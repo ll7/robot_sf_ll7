@@ -20,6 +20,25 @@ NEW_SCENARIO = "configs/scenarios/single/issue_10520_passable_doorway_dev_v1.yam
 NEW_PROOF = "configs/benchmarks/issue_10520_passable_doorway_proof_v1.yaml"
 EXISTING_SCENARIO = "configs/scenarios/single/existing_v1.yaml"
 EXISTING_PLANNER = "robot_sf/planner/existing.py"
+TRAINING_SCRIPT = "scripts/training/train_existing.py"
+NEW_SCRIPT = "scripts/validation/issue_10520/run_passable_doorway.py"
+
+# A stand-in for the canonical smoke: it writes the four required outputs. They
+# name a map and every single-scenario config, so a discovered new file changes them.
+TOY_SMOKE = """import pathlib
+import sys
+
+out = pathlib.Path(sys.argv[sys.argv.index("--output-dir") + 1])
+out.mkdir(parents=True, exist_ok=True)
+found = sorted(p.as_posix() for p in pathlib.Path("configs/scenarios/single").glob("*.yaml"))
+for name in (
+    "campaign_main_empty_world.yaml",
+    "scenarios_main_empty_world.yaml",
+    "campaign_width_empty_world.yaml",
+    "scenarios_width_empty_world.yaml",
+):
+    (out / name).write_text("map_file: maps/a.svg\\nscenarios: " + repr(found) + "\\n")
+"""
 
 
 def _git(root: Path, *args: str) -> str:
@@ -47,6 +66,9 @@ def repo(tmp_path):
     _write(root, "robot_sf/planner/shadowed.py", "VALUE = 2\n")
     _write(root, "uv.lock", "version = 1\n")
     _write(root, "docs/notes.md", "notes\n")
+    _write(root, "maps/a.svg", "<svg/>\n")
+    _write(root, equivalence.SMOKE_SCRIPT, TOY_SMOKE)
+    _write(root, TRAINING_SCRIPT, 'import yaml\n\nif __name__ == "__main__":\n    pass\n')
     _git(root, "add", "-A")
     _git(root, "commit", "-m", "base")
     return root, _git(root, "rev-parse", "HEAD")
@@ -61,7 +83,7 @@ def _commit(root: Path, message: str = "head") -> str:
 def _additive_head(root: Path) -> str:
     _write(root, NEW_SCENARIO, "name: passable_doorway\n")
     _write(root, NEW_PROOF, "scenario: passable_doorway\n")
-    _write(root, "scripts/validation/run_issue_10520_passable_doorway.py", "print(1)\n")
+    _write(root, NEW_SCRIPT, 'if __name__ == "__main__":\n    print(1)\n')
     _write(root, "docs/notes.md", "notes, edited outside trigger paths\n")
     return _commit(root)
 
@@ -88,8 +110,16 @@ def _body(header: dict) -> str:
     return f"<!-- {equivalence.MARKER}\n{json.dumps(header)}\n-->"
 
 
-def _validate(root: Path, header: dict, base: str, head: str) -> None:
-    equivalence.validate_header(header, root, base, head, gate.is_trigger_path)
+def _trusted(base_outputs=None, head_outputs=None):
+    """Stand-in for the base-owned recomputation (the smoke itself is tested below)."""
+    result = (dict(base_outputs or OUTPUTS), dict(head_outputs or OUTPUTS))
+    return lambda _root, _base, _head: result
+
+
+def _validate(root: Path, header: dict, base: str, head: str, recompute=None) -> None:
+    equivalence.validate_header(
+        header, root, base, head, gate.is_trigger_path, recompute or _trusted()
+    )
 
 
 # --- today's gate --------------------------------------------------------------
@@ -101,14 +131,14 @@ def test_todays_gate_rejects_a_pure_addition_pr():
     assert blockers and "behaviour receipt missing" in blockers[0]
 
 
-def test_report_only_equivalence_never_changes_admission(monkeypatch, repo):
+def test_report_only_equivalence_never_changes_admission(monkeypatch, repo, tmp_path):
     """While report-only, a valid equivalence receipt does not satisfy the gate."""
     root, base = repo
     head = _additive_head(root)
     monkeypatch.setattr(gate, "ROOT", root)
     monkeypatch.setenv("BEHAVIOUR_PR_HEAD_SHA", head)
     assert equivalence.ENFORCING is False
-    body = _body(_header(base, head))
+    body = _body(equivalence.produce(root, base, head, tmp_path / "scratch"))
     report = equivalence.evaluate(body, root, base, head, gate.is_trigger_path)
     assert report["state"] == "eligible" and report["merge_authorized"] is False
     assert gate.check_receipt(body, [NEW_SCENARIO, NEW_PROOF], "ll7/robot_sf_ll7", base)
@@ -232,13 +262,16 @@ def test_mismatched_or_unbound_digests_are_refused(repo, fault):
 def test_evaluate_reports_absent_duplicate_and_refused(repo):
     root, base = repo
     head = _additive_head(root)
-    absent = equivalence.evaluate("", root, base, head, gate.is_trigger_path)
+    def evaluate(body):
+        return equivalence.evaluate(body, root, base, head, gate.is_trigger_path, _trusted())
+
+    absent = evaluate("")
     assert absent["state"] == "absent"
     good = _body(_header(base, head))
-    duplicate = equivalence.evaluate(good + good, root, base, head, gate.is_trigger_path)
+    duplicate = evaluate(good + good)
     assert duplicate["state"] == "refused"
     bad = _body({**_header(base, head), "head_sha": base})
-    refused = equivalence.evaluate(bad, root, base, head, gate.is_trigger_path)
+    refused = evaluate(bad)
     assert refused["state"] == "refused" and refused["reason"]
     for report in (absent, duplicate, refused):
         assert report["mode"] == "report-only" and report["merge_authorized"] is False
@@ -247,23 +280,136 @@ def test_evaluate_reports_absent_duplicate_and_refused(repo):
 # --- enforcing mode (disabled until separately adopted) ---------------------------
 
 
-def test_enforcing_mode_admits_only_equivalent_additive_prs(monkeypatch, repo):
+def test_enforcing_mode_admits_only_equivalent_additive_prs(monkeypatch, repo, tmp_path):
     root, base = repo
     head = _additive_head(root)
     monkeypatch.setattr(equivalence, "ENFORCING", True)
     monkeypatch.setattr(gate, "ROOT", root)
     monkeypatch.setenv("BEHAVIOUR_PR_HEAD_SHA", head)
     changed = [NEW_SCENARIO, NEW_PROOF]
-    assert gate.check_receipt(_body(_header(base, head)), changed, "ll7/robot_sf_ll7", base) == []
-    differs = dict(OUTPUTS)
+    honest = equivalence.produce(root, base, head, tmp_path / "scratch")
+    assert gate.check_receipt(_body(honest), changed, "ll7/robot_sf_ll7", base) == []
+    # F1: a fabricated but self-consistent manifest is refused by recomputation.
+    assert gate.check_receipt(_body(_header(base, head)), changed, "ll7/robot_sf_ll7", base)
+    differs = dict(honest["head_outputs"])
     differs[equivalence.REQUIRED_OUTPUTS[1]] = "f" * 64
-    body = _body(_header(base, head, head_outputs=differs))
+    body = _body(_header(base, head, honest["base_outputs"], differs))
     assert gate.check_receipt(body, changed, "ll7/robot_sf_ll7", base)
     _write(root, EXISTING_SCENARIO, "name: edited\n")
     edited = _commit(root, "edit")
     monkeypatch.setenv("BEHAVIOUR_PR_HEAD_SHA", edited)
     body = _body(_header(base, edited))
     assert gate.check_receipt(body, [*changed, EXISTING_SCENARIO], "ll7/robot_sf_ll7", base)
+
+
+# --- F1: the gate recomputes; it never trusts the receipt --------------------------
+
+
+def _forged(base: str, head: str) -> dict:
+    """Reviewer mutation R1: invented digests with consistent aggregates."""
+    manifest = {name: "a" * 64 for name in equivalence.REQUIRED_OUTPUTS}
+    return _header(base, head, manifest, manifest)
+
+
+def test_forged_self_consistent_receipt_is_refused(repo):
+    """The pre-fix validator accepted this receipt; the base-owned recomputation refuses it."""
+    root, base = repo
+    head = _additive_head(root)
+    report = equivalence.evaluate(_body(_forged(base, head)), root, base, head, gate.is_trigger_path)
+    assert report["state"] == "refused"
+    assert "recomputation" in report["reason"]
+
+
+def test_validation_without_recomputation_fails_closed(repo):
+    root, base = repo
+    head = _additive_head(root)
+    with pytest.raises(ValueError, match="recomputation"):
+        equivalence.validate_header(
+            _forged(base, head), root, base, head, gate.is_trigger_path, None
+        )
+
+
+def test_recomputation_is_bound_to_committed_trees(repo, tmp_path):
+    """Recomputation uses clean checkouts, so uncommitted edits cannot move it."""
+    root, base = repo
+    head = _additive_head(root)
+    honest = equivalence.produce(root, base, head, tmp_path / "scratch")
+    assert honest["base_outputs"] == honest["head_outputs"]
+    assert "ref:maps/a.svg" in honest["head_outputs"]
+    (root / "maps/a.svg").write_text("<svg>dirty working tree</svg>\n")
+    assert equivalence.recompute_smokes(root, base, head) == (
+        honest["base_outputs"],
+        honest["head_outputs"],
+    )
+    body = _body(honest)
+    assert equivalence.evaluate(body, root, base, head, gate.is_trigger_path)["state"] == "eligible"
+
+
+def test_head_that_the_default_path_discovers_is_refused_despite_claimed_equality(repo):
+    """An additive file the smoke discovers changes the recomputed head outputs."""
+    root, base = repo
+    head = _additive_head(root)
+    base_outputs, head_outputs = equivalence.recompute_smokes(root, base, head)
+    assert base_outputs != head_outputs  # the toy smoke lists single-scenario configs
+    claimed = _header(base, head, base_outputs, base_outputs)
+    report = equivalence.evaluate(_body(claimed), root, base, head, gate.is_trigger_path)
+    assert report["state"] == "refused" and "head" in report["reason"]
+
+
+def test_smoke_environment_carries_no_tokens(monkeypatch, tmp_path):
+    monkeypatch.setenv("GH_TOKEN", "secret-value")
+    monkeypatch.setenv("GITHUB_TOKEN", "secret-value")
+    env = equivalence.smoke_environment(tmp_path)
+    assert "GH_TOKEN" not in env and "GITHUB_TOKEN" not in env
+    assert env["PYTHONPATH"].split(":")[0] == str(tmp_path)
+
+
+# --- F2: import shadowing -----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "scripts/training/yaml.py",  # reviewer mutation R2: shadows PyYAML for __main__ scripts
+        "scripts/training/helper_v1.py",  # any new module beside a __main__ script
+        "scripts/validation/run_issue_10520_passable_doorway.py",  # #10524's layout
+        "scripts/validation/json.py",  # outside trigger scope, beside the smoke itself
+        "robot_sf/planner/json.py",  # stdlib name
+        "robot_sf/planner/numpy/__init__.py",  # installed top-level package name
+    ],
+)
+def test_additions_that_can_shadow_imports_are_refused(repo, path):
+    root, base = repo
+    _write(root, path, "VALUE = 1\n")
+    head = _commit(root)
+    violations = equivalence.additive_violations(root, base, head, gate.is_trigger_path)
+    assert any("shadow" in reason for reason in violations), violations
+
+
+def test_new_python_in_a_new_directory_is_not_a_shadow(repo):
+    root, base = repo
+    head = _additive_head(root)
+    assert equivalence.additive_violations(root, base, head, gate.is_trigger_path) == []
+
+
+# --- F3: relative scratch ----------------------------------------------------------------
+
+
+def test_relative_scratch_is_resolved(monkeypatch, repo, tmp_path, capsys):
+    root, base = repo
+    _git(root, "branch", "merge-base-ref", base)
+    _additive_head(root)
+    work = tmp_path / "caller"
+    work.mkdir()
+    monkeypatch.chdir(work)
+    monkeypatch.setattr(equivalence, "ROOT", root)
+    code = equivalence.main(
+        ["produce", "--base-ref", "merge-base-ref", "--head", "HEAD", "--scratch", "rel"]
+    )
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert '"state": "eligible"' in captured.err
+    assert (work / "rel" / "base.log").is_file() and (work / "rel" / "head.log").is_file()
 
 
 # --- the smoke and its normalization ----------------------------------------------

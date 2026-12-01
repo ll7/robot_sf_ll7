@@ -296,3 +296,12 @@ def test_smoke_command_is_the_gate_default_path():
     suite = command[command.index("--suite") + 1]
     seeds = command[command.index("--seeds") + 1 : command.index("--output-dir")]
     assert suite == "both" and [int(s) for s in seeds] == list(range(1001, 1031))
+
+
+def test_report_failure_never_raises_into_the_gate(monkeypatch, repo):
+    """An unresolvable base ref is reported, not raised, so admission is unchanged."""
+    root, _ = repo
+    head = _additive_head(root)
+    monkeypatch.setattr(gate, "ROOT", root)
+    report = gate.report_equivalence(_body(_header("d" * 40, head)), "no-such-ref", head)
+    assert report["state"] == "refused" and report["merge_authorized"] is False

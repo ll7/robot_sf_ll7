@@ -564,3 +564,15 @@ See 0.0.8 D-080 for the approved decision-record policy; its tooling is a separa
 - **Implemented in:** `SinglePedestrianDefinition`, scenario loading, authored population/controller initialization, and the join/leave scenario files. Frozen artifacts and release branches remain untouched.
 - **Enforced by:** `tests/test_authored_group_behaviors.py` (real physics transitions, repeated reset and pedestrian-present benchmark row writing); `tests/training/test_authored_group_roles.py` (five real-loader rejection cases); `test_join_without_target_keeps_group_zero_after_arrival` (valid group zero stays latched). The historical s30 hash test strips only the new authoring fields and retains its original pinned digest.
 - **Reopen:** A new material failure in membership, physical transitions, reset or benchmark writing, or an explicit author ruling.
+
+### D-024: In 0.x the minor number names a plant line
+- **Date:** 2026-11-30
+- **Question:** How are releases numbered once 0.1.0 is split into small releases so that finished work does not wait for the successor plant?
+- **Choice:** In 0.x the minor number names a plant line. **0.1.y** is the 0.0.8 plant and pedestrian model with defaults unchanged; a patch may add opt-in scenarios, metrics, diagnostics or evaluation-tier confirmations but never changes a previously released row (every earlier released row must reproduce byte for byte). **0.2.y** is the successor plant, not comparable with 0.0.x or 0.1.x. One Zenodo concept per line, patches as its versions. Development-tier bundles may carry their development seed values in their rows; notes, issues and milestone text stay seed-free.
+- **Reason:** Finished work ships without waiting for the successor plant, and a reader can tell comparability from the version number alone.
+- **Decided by:** author (re-staging approved 2026-11-30). Supersedes the version name in D-001: the successor plant planned there ships as 0.2.0.
+- **Alternatives:** one 0.1.0 release holding all planned work (the 2026-10-02 plan).
+- **Evidence:** #10098 (re-staging comment, 2026-11-30).
+- **Implemented in:** Versioning Policy in `docs/benchmark_release_protocol.md`.
+- **Enforced by:** none yet: a release check that re-runs every earlier released 0.1.y row and compares bytes.
+- **Reopen:** A 0.1.x patch is found to change an earlier released row.

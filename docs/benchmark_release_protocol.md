@@ -53,6 +53,22 @@ Benchmark release versioning is independent from `pyproject.toml`.
 While the release process is still evolving, benchmark releases remain in the
 `0.x.y` line.
 
+### Line rule in 0.x (D-024)
+
+From 0.1.0 on, the minor number in `0.x` names a plant line. This overrides
+the patch/minor/major split above for `0.x` releases.
+
+- `0.1.y`: the 0.0.8 plant and pedestrian model with defaults unchanged. A
+  patch may add opt-in scenarios, metrics, diagnostics or evaluation-tier
+  confirmations. It never changes a previously released row: every earlier
+  released `0.1.y` row must reproduce byte for byte.
+- `0.2.y`: the successor plant. Not comparable with `0.0.x` or `0.1.x`.
+- Zenodo: one concept per line; each patch is a version of its line's concept.
+- Seeds: development-tier bundles may carry their development seed values in
+  their rows. Release notes, issues and milestone text stay seed-free.
+- Reopen if a `0.1.x` patch is found to change an earlier released row. Record:
+  [`docs/release/0.1.0/decisions.md`](release/0.1.0/decisions.md) D-024.
+
 ## Historical 0.0.7 Canonical Release Unit
 
 The approved S30/H600 benchmark-data campaign is:

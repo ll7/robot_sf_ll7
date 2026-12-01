@@ -352,3 +352,13 @@ def test_state_refuses_malformed_recorded_put_dates(recorded: Any) -> None:
     state["metadata_put_utc_dates"] = recorded
     with pytest.raises(publisher.ZenodoPublisherError, match="metadata PUT dates"):
         publisher._validate_state_for_operation(publisher._seal_state(state))
+
+
+def test_new_version_records_its_metadata_put_dates(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The successor PUT is also a metadata write whose UTC dates must be recorded."""
+    from tests.benchmark.test_zenodo_publisher_edge_cases import _new_version, _new_version_fixture
+
+    monkeypatch.setattr(publisher, "_utc_today", _Clock("2026-10-09", "2026-10-10"), raising=False)
+    state = _new_version(_new_version_fixture())
+    assert state["metadata_put_utc_dates"] == ["2026-10-09", "2026-10-10"]
+    publisher._validate_state_for_operation(state)

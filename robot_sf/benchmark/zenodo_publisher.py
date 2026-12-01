@@ -12,6 +12,7 @@ import unicodedata
 from collections.abc import Callable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Protocol
 from urllib.parse import quote, unquote, urlsplit
@@ -42,6 +43,12 @@ _CREDENTIAL_SHAPED_FILENAME_RE = re.compile(
     r"^authorization\s*[:=]\s*\S+\s+\S(?:[^\r\n]*\S)?$|"
     r"^(?:authorization|access[_ -]?token|api[_ -]?key|password|secret|token)\s*[:=]\s*\S+$"
 )
+# Unbound metadata defaults the legacy deposit API populates (issue #10286).
+# Only these exact names/values are tolerated, and only when the caller leaves
+# the name unbound; a caller-bound name is always compared exactly.
+_ZENODO_DEFAULT_IMPRINT_PUBLISHER = "Zenodo"
+_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_METADATA_PUT_DATES_KEY = "metadata_put_utc_dates"
 _DELETE_READBACK_ATTEMPTS = 3
 _STABLE_READBACK_COUNT = 2
 
@@ -234,6 +241,106 @@ def _metadata_sha256(metadata: Mapping[str, Any]) -> str:
         Lowercase hexadecimal SHA-256 digest.
     """
     return hashlib.sha256(_canonical_bytes(_metadata_contract(metadata))).hexdigest()
+
+
+def _utc_today() -> date:
+    """Return the current UTC calendar date (test seam for metadata PUT dates)."""
+    return datetime.now(UTC).date()
+
+
+def _canonical_iso_date(value: Any) -> str | None:
+    """Return ``value`` when it is a canonical ``YYYY-MM-DD`` date string, else ``None``."""
+    if not isinstance(value, str) or not _ISO_DATE_RE.fullmatch(value):
+        return None
+    try:
+        parsed = date.fromisoformat(value)
+    except ValueError:
+        return None
+    return value if parsed.isoformat() == value else None
+
+
+def _created_utc_date(value: Any) -> str | None:
+    """Return the UTC date of a timezone-aware deposition ``created`` timestamp.
+
+    Naive, malformed or non-string timestamps return ``None`` and therefore
+    never authorize a server-populated publication date.
+    """
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return None
+    return parsed.astimezone(UTC).date().isoformat()
+
+
+def _recorded_metadata_put_dates(state: Mapping[str, Any]) -> list[str]:
+    """Return the validated UTC dates recorded around the last successful metadata PUT.
+
+    Raises:
+        ZenodoPublisherError: If the recorded value is present but malformed.
+    """
+    if _METADATA_PUT_DATES_KEY not in state:
+        return []
+    recorded = state[_METADATA_PUT_DATES_KEY]
+    if (
+        not isinstance(recorded, list)
+        or not 1 <= len(recorded) <= 2
+        or any(_canonical_iso_date(item) is None for item in recorded)
+        or recorded != sorted(set(recorded))
+    ):
+        raise ZenodoPublisherError("Zenodo state metadata PUT dates are malformed")
+    return list(recorded)
+
+
+def _metadata_put_dates(started: date, finished: date) -> list[str]:
+    """Return the sorted UTC dates spanned by one metadata PUT request."""
+    return sorted({started.isoformat(), finished.isoformat()})
+
+
+def _unbound_metadata_problems(
+    observed: Mapping[str, Any],
+    contract: Mapping[str, Any],
+    *,
+    publication_dates: set[str],
+    published_doi: str | None = None,
+) -> list[str]:
+    """Describe deposition metadata keys outside the caller-bound contract.
+
+    Tolerated without being caller-bound: Zenodo's ``prereserve_doi`` hint,
+    ``imprint_publisher`` exactly ``"Zenodo"``, ``publication_date`` exactly
+    equal to a recorded metadata PUT UTC date or the deposition's UTC created
+    date, and (for a published deposition only) ``doi`` exactly equal to the
+    reserved version DOI. Every other extra is reported. Keys the caller binds
+    never reach this function's tolerance rules.
+
+    Returns:
+        Sorted problem strings naming the offending ``metadata.<key>`` fields.
+    """
+    problems: list[str] = []
+    for key in sorted(set(observed) - set(contract) - {"prereserve_doi"}):
+        value = observed[key]
+        if key == "imprint_publisher" and value == _ZENODO_DEFAULT_IMPRINT_PUBLISHER:
+            continue
+        if key == "publication_date" and isinstance(value, str) and value in publication_dates:
+            continue
+        if key == "doi" and published_doi is not None and value == published_doi:
+            continue
+        problems.append(f"metadata.{key} is neither caller-bound nor an accepted Zenodo default")
+    return problems
+
+
+def _accepted_publication_dates(
+    payload: Mapping[str, Any], put_dates: list[str] | tuple[str, ...]
+) -> set[str]:
+    """Return publication dates a server default may carry for one deposition."""
+    dates = set(put_dates)
+    created = _created_utc_date(payload.get("created"))
+    if created is not None:
+        dates.add(created)
+    return dates
 
 
 def _remote_metadata_contract_sha256(payload: Mapping[str, Any]) -> str:
@@ -1267,6 +1374,7 @@ def _validate_state_for_operation(state: Mapping[str, Any]) -> None:
         raise ZenodoPublisherError("Zenodo state lifecycle is not an admissible operation state")
     _validate_reconciliation_receipt(state)
     _validated_upload_attempt(state)
+    _recorded_metadata_put_dates(state)
 
 
 def _contains_control_character(value: str) -> bool:
@@ -2591,18 +2699,37 @@ def _validate_draft_update_identity(
 
 
 def _validate_draft_update_metadata(
-    payload: Mapping[str, Any], metadata: Mapping[str, Any], operation: str
+    payload: Mapping[str, Any],
+    metadata: Mapping[str, Any],
+    operation: str,
+    *,
+    put_dates: list[str],
 ) -> None:
     """Compare caller fields exactly after the existing Zenodo license/creator aliases.
 
     Description, source relations and all other fields receive no normalization.
+    Only the exact unbound server defaults accepted by
+    :func:`_unbound_metadata_problems` may appear beside the caller contract.
     """
     observed = payload.get("metadata")
     if not isinstance(observed, Mapping):
         raise ZenodoPublisherError(f"Zenodo {operation} metadata readback omitted metadata")
     contract = _metadata_contract(metadata)
-    if set(observed) - {"prereserve_doi"} != set(contract):
-        raise ZenodoPublisherError(f"Zenodo {operation} metadata readback has unexpected fields")
+    missing = sorted(set(contract) - set(observed))
+    if missing:
+        raise ZenodoPublisherError(
+            f"Zenodo {operation} metadata readback is missing bound fields: "
+            + ", ".join(f"metadata.{key}" for key in missing)
+        )
+    extras = _unbound_metadata_problems(
+        observed,
+        contract,
+        publication_dates=_accepted_publication_dates(payload, put_dates),
+    )
+    if extras:
+        raise ZenodoPublisherError(
+            f"Zenodo {operation} metadata readback has unexpected fields: " + "; ".join(extras)
+        )
     for key, value in contract.items():
         actual = _canonical_metadata_value_for_comparison(key, observed.get(key))
         expected = _canonical_metadata_value_for_comparison(key, value)
@@ -2644,6 +2771,10 @@ def update_draft_metadata(
     url = f"{validated_base}/deposit/depositions/{working_state['deposition_id']}"
     remote = _get_json_object(session, url, "update-draft-metadata preflight")
     _validate_draft_update_identity(remote, working_state, "update-draft-metadata preflight")
+    # Record the UTC dates spanning this PUT: Zenodo stamps an unbound
+    # publication_date while processing it. A later retry/resume date is never
+    # a substitute; only a new successful PUT replaces these dates.
+    put_started = _utc_today()
     updated = _json_object(
         session.put(
             url,
@@ -2653,12 +2784,18 @@ def update_draft_metadata(
         ),
         "update-draft-metadata PUT",
     )
+    put_dates = _metadata_put_dates(put_started, _utc_today())
     _validate_draft_update_identity(updated, working_state, "update-draft-metadata PUT")
-    _validate_draft_update_metadata(updated, normalized_metadata, "update-draft-metadata PUT")
+    _validate_draft_update_metadata(
+        updated, normalized_metadata, "update-draft-metadata PUT", put_dates=put_dates
+    )
     readback = _get_json_object(session, url, "update-draft-metadata readback")
     _validate_draft_update_identity(readback, working_state, "update-draft-metadata readback")
-    _validate_draft_update_metadata(readback, normalized_metadata, "update-draft-metadata readback")
+    _validate_draft_update_metadata(
+        readback, normalized_metadata, "update-draft-metadata readback", put_dates=put_dates
+    )
     working_state.pop("verification_receipt", None)
+    working_state[_METADATA_PUT_DATES_KEY] = put_dates
     return _seal_state(working_state)
 
 
@@ -2812,6 +2949,7 @@ def new_version(  # noqa: C901, PLR0913
         _assert_deposition_identity(state, binding)
 
     successor_metadata = _metadata_contract(normalized_metadata)
+    put_started = _utc_today()
     updated = _json_object(
         session.put(
             f"{base}/deposit/depositions/{state['deposition_id']}",
@@ -2821,6 +2959,7 @@ def new_version(  # noqa: C901, PLR0913
         ),
         "new-version metadata update",
     )
+    put_dates = _metadata_put_dates(put_started, _utc_today())
     updated_state = _validate_successor_payload(
         updated,
         predecessor_deposition_id=predecessor_id,
@@ -2844,6 +2983,7 @@ def new_version(  # noqa: C901, PLR0913
                 "deposition_id": predecessor_id,
                 "doi": expected_predecessor_doi,
             },
+            _METADATA_PUT_DATES_KEY: put_dates,
         }
     )
     if binding is not None:
@@ -3245,7 +3385,16 @@ def publish(  # noqa: C901, PLR0912
     for key in ("deposition_id", "record_id", "concept_record_id", "doi"):
         if published.get(key) != working_state.get(key):
             raise ZenodoPublisherError(f"Zenodo publish response changed {key}")
-    published["files"] = list(working_state["files"])
+    # Carry the recorded metadata PUT dates so published verification can
+    # still authorize Zenodo's server-populated publication_date.
+    published.update(
+        files=list(working_state["files"]),
+        **{
+            key: list(working_state[key])
+            for key in (_METADATA_PUT_DATES_KEY,)
+            if key in working_state
+        },
+    )
     if working_state.get("release_binding") is not None:
         published["release_binding"] = dict(working_state["release_binding"])
     published["verification_receipt"] = dict(receipt)
@@ -3337,6 +3486,19 @@ def verify(  # noqa: C901, PLR0912, PLR0915
             key, remote_value
         ) != _canonical_metadata_value_for_comparison(key, value):
             problems.append(f"metadata.{key} does not match requested metadata")
+    # Deposition-path extras: only exact unbound Zenodo defaults are tolerated.
+    # The public /records serializer (relations, access_right_category, ...)
+    # is never compared as caller metadata; it is checked for identity only.
+    problems.extend(
+        _unbound_metadata_problems(
+            remote_metadata,
+            expected_metadata,
+            publication_dates=_accepted_publication_dates(
+                remote, _recorded_metadata_put_dates(working_state)
+            ),
+            published_doi=(str(working_state.get("doi")) if remote_submitted is True else None),
+        )
+    )
     try:
         source_tag = _source_tag(normalized_metadata)
     except (

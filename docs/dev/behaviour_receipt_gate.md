@@ -7,7 +7,7 @@
 equivalence receipt is evaluated and reported, but it never admits or blocks a
 merge: the full v2 receipt below remains the only merge evidence. New gate
 paths start report-only under the #10451 policy ("every new check starts
-report-only, with a justification and a measured burden"). Adoption flips that
+report-only, with a justification and a measured burden"). Adoption (#10530) flips that
 one constant in a separate PR that needs an independent exact-head review. A
 PR can never adopt the mode for itself, because CI runs the base copy of the
 validator.
@@ -104,7 +104,7 @@ schedule is digest-pinned. That also counts as a refusal.
 **Known limits.** The smoke cannot see a directory scan that happens only while
 an episode runs. At this base, the campaign resolves every scenario map
 through an explicit `map_file`. The only default-pool directory scan reads
-`robot_sf/maps/`, which is not a trigger path, so the full gate does not cover
+`robot_sf/maps/`, which is not a trigger path (#10531), so the full gate does not cover
 it either. Dependency and environment identity are held equal by refusing
 dependency-file changes, not by measurement. Digests establish byte identity,
 not scientific truth. Reopen the mode if an eligible PR is later shown to have

@@ -71,7 +71,7 @@ def _update(
         puts.append(deepcopy(kwargs))
         return original_put(url, **kwargs)
 
-    session.put = recording_put  # type: ignore[method-assign]
+    setattr(session, "put", recording_put)  # noqa: B010 - instance-level spy
     state = publisher.update_draft_metadata(
         session,
         _reserved_state(),

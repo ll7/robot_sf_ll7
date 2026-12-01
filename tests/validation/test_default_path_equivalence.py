@@ -461,3 +461,173 @@ def test_report_failure_never_raises_into_the_gate(monkeypatch, repo):
     monkeypatch.setattr(gate, "ROOT", root)
     report = gate.report_equivalence(_body(_header("d" * 40, head)), "no-such-ref", head)
     assert report["state"] == "refused" and report["merge_authorized"] is False
+
+
+# --- G1: every new-file type that can shadow an import --------------------------
+
+
+def _add_bytes(root: Path, path: str, data: bytes = b"\x00binary\n") -> str:
+    target = root / path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(data)
+    _git(root, "add", "-f", "--", path)  # force: .gitignore may list compiled files
+    return _commit(root)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "scripts/validation/yaml.pyc",  # reviewer mutation G1: sourceless module beside the smoke
+        "scripts/validation/yaml.pyo",
+        "scripts/validation/yaml.so",
+        "scripts/validation/yaml.abi3.so",
+        "scripts/validation/yaml.cpython-312-x86_64-linux-gnu.so",
+        "scripts/validation/yaml.pyd",
+        "scripts/validation/yaml.cp312-win_amd64.pyd",
+        "scripts/validation/yaml/__init__.pyc",  # sourceless package directory
+        "scripts/validation/yaml/__init__.so",  # extension package directory
+        "scripts/training/helper.pyc",  # non-shadowing name, still a binary module
+        "robot_sf/planner/shadowed/__init__.pyc",  # package over an existing module
+        "tests/validation/yaml.pyc",
+        "docs/yaml.PYC",  # suffix case does not matter
+    ],
+)
+def test_new_sourceless_or_extension_modules_are_refused_anywhere(repo, path):
+    root, base = repo
+    head = _add_bytes(root, path)
+    violations = equivalence.additive_violations(root, base, head, gate.is_trigger_path)
+    assert any(path in reason for reason in violations), violations
+
+
+def test_g1_sourceless_shadow_is_refused_by_evaluate(repo):
+    """End to end: the reviewer's probe is refused even with matching manifests."""
+    root, base = repo
+    head = _add_bytes(root, "scripts/validation/yaml.pyc")
+    report = equivalence.evaluate(
+        _body(_header(base, head)), root, base, head, gate.is_trigger_path, _trusted()
+    )
+    assert report["state"] == "refused" and "yaml.pyc" in report["reason"]
+
+
+@pytest.mark.parametrize(
+    ("path", "target"),
+    [
+        ("scripts/validation/yaml", "../../robot_sf/planner"),  # symlinked package directory
+        ("scripts/validation/helper.py", "../../robot_sf/planner/existing.py"),
+        ("docs/linked", "../robot_sf"),  # outside trigger scope
+    ],
+)
+def test_new_symlinks_are_refused_anywhere(repo, path, target):
+    root, base = repo
+    link = root / path
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(target)
+    head = _commit(root)
+    violations = equivalence.additive_violations(root, base, head, gate.is_trigger_path)
+    assert any(path in reason for reason in violations), violations
+
+
+def test_new_gitlink_is_refused(repo):
+    root, base = repo
+    commit = _git(root, "rev-parse", "HEAD")
+    _git(root, "update-index", "--add", "--cacheinfo", f"160000,{commit},scripts/validation/yaml")
+    _git(root, "commit", "-m", "gitlink")
+    head = _git(root, "rev-parse", "HEAD")
+    violations = equivalence.additive_violations(root, base, head, gate.is_trigger_path)
+    assert any("scripts/validation/yaml" in reason for reason in violations), violations
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "scripts/validation/yaml/notes.txt",  # namespace dir named like an installed module
+        "scripts/training/numpy/data.json",
+        "robot_sf/planner/json/data.yaml",  # stdlib name, any depth
+        "scripts/training/optional_dep/data.json",  # name the base imports optionally
+    ],
+)
+def test_new_namespace_directories_that_can_shadow_are_refused(repo, path):
+    root, base = repo
+    _write(
+        root,
+        "scripts/training/uses_optional.py",
+        "try:\n    import optional_dep\nexcept ImportError:\n    optional_dep = None\n",
+    )
+    base = _commit(root, "base with an optional import")
+    _write(root, path, "{}\n")
+    head = _commit(root)
+    violations = equivalence.additive_violations(root, base, head, gate.is_trigger_path)
+    assert any("shadow" in reason and path in reason for reason in violations), violations
+
+
+def test_new_data_directory_with_a_fresh_name_is_not_a_shadow(repo):
+    root, base = repo
+    _write(root, "scripts/validation/issue_10520_assets/notes.txt", "x\n")
+    head = _additive_head(root)
+    assert equivalence.additive_violations(root, base, head, gate.is_trigger_path) == []
+
+
+# --- N1: report-only never raises -------------------------------------------------
+
+
+def test_unexpected_report_exception_never_raises_into_the_gate(monkeypatch, repo):
+    import yaml
+
+    root, base = repo
+    head = _additive_head(root)
+    monkeypatch.setattr(gate, "ROOT", root)
+
+    def broken(*_args, **_kwargs):
+        raise yaml.YAMLError("smoke output does not parse")
+
+    monkeypatch.setattr(equivalence, "recompute_smokes", broken)
+    report = gate.report_equivalence(_body(_header(base, head)), base, head)
+    assert report["state"] == "refused" and report["merge_authorized"] is False
+
+
+def test_evaluate_fails_closed_on_unexpected_exception(repo):
+    import yaml
+
+    root, base = repo
+    head = _additive_head(root)
+
+    def broken(*_args):
+        raise yaml.YAMLError("smoke output does not parse")
+
+    report = equivalence.evaluate(
+        _body(_header(base, head)), root, base, head, gate.is_trigger_path, broken
+    )
+    assert report["state"] == "refused" and "does not parse" in report["reason"]
+
+
+# --- N2: one deadline for both smokes, below the job limit ---------------------------
+
+
+def test_both_smokes_share_one_deadline_below_the_job_limit(monkeypatch, repo):
+    root, base = repo
+    head = _additive_head(root)
+    timeouts = []
+
+    def fake_run(_checkout, _sha, _out, _log, timeout):
+        timeouts.append(timeout)
+        return dict(OUTPUTS)
+
+    monkeypatch.setattr(equivalence, "run_smoke", fake_run)
+    equivalence.recompute_smokes(root, base, head)
+    assert len(timeouts) == 2
+    assert sum(timeouts) <= equivalence.SMOKE_BUDGET_SECONDS + 1
+    workflow = Path(__file__).resolve().parents[2] / ".github/workflows/pr-contract-check.yml"
+    job_limit_minutes = (
+        20
+        if not workflow.is_file()
+        else int(workflow.read_text().split("timeout-minutes:", 1)[1].split()[0])
+    )
+    assert equivalence.SMOKE_BUDGET_SECONDS < job_limit_minutes * 60 / 2
+
+
+def test_exhausted_budget_refuses_before_the_head_smoke(monkeypatch, repo):
+    root, base = repo
+    head = _additive_head(root)
+    monkeypatch.setattr(equivalence, "SMOKE_BUDGET_SECONDS", 0)
+    with pytest.raises(subprocess.TimeoutExpired):
+        equivalence.recompute_smokes(root, base, head)

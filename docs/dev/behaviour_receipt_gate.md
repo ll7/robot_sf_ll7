@@ -1,5 +1,125 @@
 # Behaviour receipt gate integration
 
+## Default-path equivalence for additive opt-in PRs (report-only)
+
+**Status: report-only.** The base-owned constant `ENFORCING` in
+`scripts/ci/default_path_equivalence.py` is `False`. While it is `False`, an
+equivalence receipt is evaluated and reported, but it never admits or blocks a
+merge: the full v2 receipt below remains the only merge evidence. New gate
+paths start report-only under the #10451 policy ("every new check starts
+report-only, with a justification and a measured burden"). Adoption flips that
+one constant in a separate PR that needs an independent exact-head review. A
+PR can never adopt the mode for itself, because CI runs the base copy of the
+validator.
+
+### When the mode applies
+
+An additive PR, for example a new opt-in scenario such as #10524, may present a
+*default-path equivalence* receipt instead of the full v2 receipt only when all
+three conditions hold:
+
+1. **Additive diff.** In the merge-base..head diff (rename detection off),
+   every changed path that the gate triggers on is a **new regular file** with
+   an admitted suffix (`.py`, `.yaml`, `.yml`, `.json`, `.svg`, `.csv`,
+   `.txt`). There is one exception: a file listed in the base-owned
+   `OPT_IN_REGISTRY_FILES` may gain lines, but no existing line may change or
+   be removed. That list is **empty** today, so only new files qualify.
+   Adding a registry to it is a gate-policy change. The mode is refused for any
+   of the following:
+   - an edit, deletion, rename or mode change of an existing trigger file;
+   - any change to the scope inventory or to a dependency file
+     (`uv.lock`, `pyproject.toml`, root or `fast-pysf/`);
+   - a new symlink;
+   - a new compiled or `.pth` file;
+   - a new Python package or `__init__.py` that would shadow an existing
+     module or directory.
+2. **Byte-identical default-path smoke.** The *canonical default-path smoke*
+   is the gate's own sweep in derive-only mode: every arm, every scenario of
+   both suites (`main` and `width`), and the gate seeds 1001–1030.
+
+   ```bash
+   uv run --frozen python scripts/validation/run_empty_world_sweep.py --check-only \
+     --head-sha "$SHA" --suite both --seeds $(seq 1001 1030) --output-dir "$OUT"
+   ```
+
+   It runs the same `load_campaign_config` / `load_scenarios` derivation that
+   the full sweep executes, writes the derived campaign configs and the
+   actor-free scenario matrices, and stops before simulating. The digest
+   manifest has two kinds of entry:
+   - `out:` entries hash each output, after the checkout root and the output
+     root are replaced by fixed placeholders;
+   - `ref:` entries hash every repository file the outputs name, followed
+     transitively through referenced YAML and JSON: maps, algorithm configs,
+     horizon schedules and model paths.
+
+   The base and head manifests must be equal.
+3. **Binding.** The receipt binds the merge-base SHA, the head SHA, the exact
+   smoke identity, both manifests and their canonical SHA-256 aggregates
+   (sorted keys, `separators=(",", ":")`).
+
+Any change to existing default behaviour still needs the full v2 receipt.
+
+### Producing and verifying
+
+```bash
+# Author: build the PR-body block (about 21 KB) from fresh detached checkouts.
+uv run python scripts/ci/default_path_equivalence.py produce \
+  --base-ref origin/main --head "$PR_HEAD"
+# Independent reviewer: recompute both sides and compare with the PR body.
+uv run python scripts/ci/default_path_equivalence.py verify \
+  --base-ref origin/main --head "$PR_HEAD" --body-file pr_body.md
+```
+
+Paste the printed `<!-- behaviour-default-path-equivalence:v1 ... -->` block
+into the PR body. The gate prints a `default_path_equivalence` report line with
+`mode`, `state` (`absent`, `eligible` or `refused`), `reason` and
+`merge_authorized: false`. The receipt binds the merge base, so a merge from
+main or a new commit requires a new receipt. A smoke that fails at either SHA
+counts as a refusal.
+
+### Justification
+
+The full gate compares the outcomes of executing the default sweep at head and
+at the release baseline. An additive PR cannot change those outcomes unless one
+of two things happens:
+
+- something the default sweep loads changes. Condition 1 forbids changes to
+  existing trigger files. Condition 2 forbids changes to every file that the
+  derived inputs name.
+- the default path discovers a new file, through a glob, a scenario include or
+  a registry. The derived inputs would then differ, and condition 2 fails.
+
+Under those conditions the head's default execution is the base's default
+execution. Re-running 21,420 episodes per side would only re-measure the same
+inputs. The receipt therefore proves *default-path equivalence*, not the
+correctness of the new opt-in feature. The new feature still needs its own
+tests and review.
+
+A live negative control appended one comment line to a main-suite map SVG.
+The mode was refused, and the manifest diff named exactly
+`ref:maps/successor_svg_maps/issue_10063_classic_station_platform_safe_spawn_v1.svg`.
+An edit to the horizon schedule made the smoke itself fail, because the
+schedule is digest-pinned. That also counts as a refusal.
+
+**Known limits.** The smoke cannot see a directory scan that happens only while
+an episode runs. At this base, the campaign resolves every scenario map
+through an explicit `map_file`. The only default-pool directory scan reads
+`robot_sf/maps/`, which is not a trigger path, so the full gate does not cover
+it either. Dependency and environment identity are held equal by refusing
+dependency-file changes, not by measurement. Digests establish byte identity,
+not scientific truth. Reopen the mode if an eligible PR is later shown to have
+changed a default-path outcome.
+
+### Burden estimate
+
+| Path | Compute per PR | Wall time | Reviewer work |
+| --- | --- | --- | --- |
+| Full v2 receipt | about 353–360 allocated CPU-hours per side (#10451 measurement), plus a release baseline; scalar jobs currently hit the 24 h limit (#10323) | days | full classification and refute review |
+| Default-path equivalence | two derive-only smokes, on one core | about 46 s measured for #10524 (base and head together, warm `uv` cache, 0.55 GB peak RSS) | about 47 s `verify` recompute, plus checking the diff is additive |
+
+The CI validator does only Git object reads. It runs no simulator and no
+smoke.
+
 ## Frozen train reports (v3, shadow only)
 
 Train scheduling, external preflight and promotion reports are **report-only**.

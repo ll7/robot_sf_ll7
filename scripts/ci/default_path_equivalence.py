@@ -34,7 +34,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -194,21 +194,21 @@ def validate_header(
 ) -> None:
     """Raise ValueError unless the receipt proves additive default-path equivalence."""
     _require(isinstance(header, dict), "equivalence receipt must be a JSON object")
-    assert isinstance(header, dict)
-    _require(set(header) == HEADER_KEYS, "equivalence receipt fields are not exact")
-    _require(header["schema_version"] == SCHEMA_VERSION, "unknown equivalence schema")
-    _require(_hex(header["base_sha"], 40) and _hex(header["head_sha"], 40), "invalid SHA")
-    _require(header["head_sha"] == head, "equivalence receipt head is stale")
-    _require(header["base_sha"] == base, "equivalence receipt is not bound to the merge base")
-    _require(header["smoke"] == SMOKE_IDENTITY, "smoke is not the gate's default path")
-    base_outputs = _check_manifest(header["base_outputs"], "base")
-    head_outputs = _check_manifest(header["head_outputs"], "head")
+    fields = cast("dict[str, object]", header)
+    _require(set(fields) == HEADER_KEYS, "equivalence receipt fields are not exact")
+    _require(fields["schema_version"] == SCHEMA_VERSION, "unknown equivalence schema")
+    _require(_hex(fields["base_sha"], 40) and _hex(fields["head_sha"], 40), "invalid SHA")
+    _require(fields["head_sha"] == head, "equivalence receipt head is stale")
+    _require(fields["base_sha"] == base, "equivalence receipt is not bound to the merge base")
+    _require(fields["smoke"] == SMOKE_IDENTITY, "smoke is not the gate's default path")
+    base_outputs = _check_manifest(fields["base_outputs"], "base")
+    head_outputs = _check_manifest(fields["head_outputs"], "head")
     _require(
-        header["base_outputs_sha256"] == manifest_digest(base_outputs),
+        fields["base_outputs_sha256"] == manifest_digest(base_outputs),
         "base output digest contradicts its manifest",
     )
     _require(
-        header["head_outputs_sha256"] == manifest_digest(head_outputs),
+        fields["head_outputs_sha256"] == manifest_digest(head_outputs),
         "head output digest contradicts its manifest",
     )
     _require(base_outputs == head_outputs, "default-path smoke outputs differ at base and head")

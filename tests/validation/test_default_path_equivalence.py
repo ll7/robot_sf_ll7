@@ -24,13 +24,14 @@ TRAINING_SCRIPT = "scripts/training/train_existing.py"
 NEW_SCRIPT = "scripts/validation/issue_10520/run_passable_doorway.py"
 
 # A stand-in for the canonical smoke: it writes the four required outputs. They
-# name a map and every single-scenario config, so a discovered new file changes them.
+# name a map and every config in a discovery directory, so a discovered new file changes them.
 TOY_SMOKE = """import pathlib
 import sys
 
+DISCOVERED_DIR = "configs/scenarios/default"
 out = pathlib.Path(sys.argv[sys.argv.index("--output-dir") + 1])
 out.mkdir(parents=True, exist_ok=True)
-found = sorted(p.as_posix() for p in pathlib.Path("configs/scenarios/single").glob("*.yaml"))
+found = sorted(p.as_posix() for p in pathlib.Path(DISCOVERED_DIR).glob("*.yaml"))
 for name in (
     "campaign_main_empty_world.yaml",
     "scenarios_main_empty_world.yaml",
@@ -262,6 +263,7 @@ def test_mismatched_or_unbound_digests_are_refused(repo, fault):
 def test_evaluate_reports_absent_duplicate_and_refused(repo):
     root, base = repo
     head = _additive_head(root)
+
     def evaluate(body):
         return equivalence.evaluate(body, root, base, head, gate.is_trigger_path, _trusted())
 
@@ -307,7 +309,7 @@ def test_enforcing_mode_admits_only_equivalent_additive_prs(monkeypatch, repo, t
 
 def _forged(base: str, head: str) -> dict:
     """Reviewer mutation R1: invented digests with consistent aggregates."""
-    manifest = {name: "a" * 64 for name in equivalence.REQUIRED_OUTPUTS}
+    manifest = dict.fromkeys(equivalence.REQUIRED_OUTPUTS, "a" * 64)
     return _header(base, head, manifest, manifest)
 
 
@@ -315,7 +317,9 @@ def test_forged_self_consistent_receipt_is_refused(repo):
     """The pre-fix validator accepted this receipt; the base-owned recomputation refuses it."""
     root, base = repo
     head = _additive_head(root)
-    report = equivalence.evaluate(_body(_forged(base, head)), root, base, head, gate.is_trigger_path)
+    report = equivalence.evaluate(
+        _body(_forged(base, head)), root, base, head, gate.is_trigger_path
+    )
     assert report["state"] == "refused"
     assert "recomputation" in report["reason"]
 
@@ -348,9 +352,11 @@ def test_recomputation_is_bound_to_committed_trees(repo, tmp_path):
 def test_head_that_the_default_path_discovers_is_refused_despite_claimed_equality(repo):
     """An additive file the smoke discovers changes the recomputed head outputs."""
     root, base = repo
-    head = _additive_head(root)
+    _write(root, "configs/scenarios/default/discovered_v1.yaml", "name: discovered\n")
+    head = _commit(root, "discovered")
+    assert equivalence.additive_violations(root, base, head, gate.is_trigger_path) == []
     base_outputs, head_outputs = equivalence.recompute_smokes(root, base, head)
-    assert base_outputs != head_outputs  # the toy smoke lists single-scenario configs
+    assert base_outputs != head_outputs  # the toy smoke lists the discovery directory
     claimed = _header(base, head, base_outputs, base_outputs)
     report = equivalence.evaluate(_body(claimed), root, base, head, gate.is_trigger_path)
     assert report["state"] == "refused" and "head" in report["reason"]
@@ -376,6 +382,7 @@ def test_smoke_environment_carries_no_tokens(monkeypatch, tmp_path):
         "scripts/validation/json.py",  # outside trigger scope, beside the smoke itself
         "robot_sf/planner/json.py",  # stdlib name
         "robot_sf/planner/numpy/__init__.py",  # installed top-level package name
+        "tests/validation/yaml.py",  # test modules keep the name check
     ],
 )
 def test_additions_that_can_shadow_imports_are_refused(repo, path):
@@ -386,8 +393,11 @@ def test_additions_that_can_shadow_imports_are_refused(repo, path):
     assert any("shadow" in reason for reason in violations), violations
 
 
-def test_new_python_in_a_new_directory_is_not_a_shadow(repo):
+def test_new_python_in_a_new_directory_or_beside_tests_is_not_a_shadow(repo):
     root, base = repo
+    _write(root, "tests/validation/test_existing.py", 'if __name__ == "__main__":\n    pass\n')
+    base = _commit(root, "base with a test module")
+    _write(root, "tests/validation/test_issue_10520_passable_doorway.py", "VALUE = 1\n")
     head = _additive_head(root)
     assert equivalence.additive_violations(root, base, head, gate.is_trigger_path) == []
 

@@ -18,6 +18,9 @@ file. This module checks both, narrowly:
       placeholders.
 (iii) The receipt binds the merge-base SHA, the head SHA and both output
       manifests with their canonical aggregate digests.
+(iv)  The receipt is never trusted. The base-owned validator reruns the smoke
+      at the merge base and at the head in clean temporary checkouts and
+      requires the claimed manifests to equal its own recomputation.
 
 The mode is report-only (``ENFORCING = False``): it never changes merge
 admission. Adoption is a separate, independently reviewed base change.
@@ -28,7 +31,9 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.metadata
 import json
+import os
 import re
 import subprocess
 import sys
@@ -38,6 +43,8 @@ from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    Recompute = Callable[[Path, str, str], tuple[dict[str, str], dict[str, str]]]
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
@@ -86,6 +93,12 @@ HEADER_KEYS = frozenset(
     }
 )
 MAX_MANIFEST_ENTRIES = 2048
+SMOKE_TIMEOUT_SECONDS = 600
+TEST_ROOT = "tests/"
+# Directories that are on sys.path for default-path code regardless of the script run.
+IMPORT_ROOTS = frozenset({"", "fast-pysf"})
+# The smoke subprocess runs head code; it gets no credentials from the gate's environment.
+SMOKE_ENV_KEYS = ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "UV_CACHE_DIR")
 REPO_PLACEHOLDER = "<repo>"
 OUT_PLACEHOLDER = "<smoke-out>"
 
@@ -121,9 +134,52 @@ def _exists_at(root: Path, sha: str, path: str) -> bool:
     )
 
 
-def _shadow_reason(root: Path, base: str, path: str) -> str | None:
+def _top_level_names() -> frozenset[str]:
+    """Return stdlib, builtin and installed top-level module names."""
+    names = set(sys.stdlib_module_names) | set(sys.builtin_module_names)
+    names.update(importlib.metadata.packages_distributions())
+    return frozenset(name.lower() for name in names)
+
+
+def _main_script_dirs(root: Path, base: str) -> frozenset[str]:
+    """Return base directories holding a Python file that can run as ``__main__``."""
+    listing = subprocess.run(
+        ["git", "grep", "-l", "-z", "-F", "__main__", base, "--", "*.py"],
+        cwd=root,
+        capture_output=True,
+        check=False,
+        text=True,
+    )
+    _require(listing.returncode in (0, 1), "cannot list base __main__ scripts")
+    # The smoke script itself runs as __main__ whether or not it has a guard.
+    dirs = set(IMPORT_ROOTS) | {_parent(SMOKE_SCRIPT)}
+    for entry in filter(None, listing.stdout.split("\0")):
+        dirs.add(_parent(entry.split(":", 1)[1]))
+    return frozenset(dirs)
+
+
+def _parent(path: str) -> str:
+    parent = PurePosixPath(path).parent.as_posix()
+    return "" if parent == "." else parent
+
+
+def _shadow_reason(
+    root: Path, base: str, path: str, main_dirs: frozenset[str], top_level: frozenset[str]
+) -> str | None:
     """Refuse new Python files that could take precedence over existing imports."""
     parts = PurePosixPath(path).parts
+    # Test modules never load on the default path; they keep the name check below.
+    if _parent(path) in main_dirs and not path.startswith(TEST_ROOT):
+        return f"new module may shadow imports of a __main__ script beside it: {path}"
+    names = [PurePosixPath(path).stem] if parts[-1] != "__init__.py" else []
+    names += [
+        part
+        for depth, part in enumerate(parts[:-1], 1)
+        if not _exists_at(root, base, "/".join(parts[:depth]))
+    ]
+    for name in names:
+        if name.lower() in top_level:
+            return f"new module name shadows a stdlib or installed module ({name}): {path}"
     for depth in range(1, len(parts)):
         if _exists_at(root, base, "/".join(parts[:depth]) + ".py"):
             return f"new package shadows existing module: {path}"
@@ -137,6 +193,16 @@ def _pure_addition(root: Path, base: str, head: str, path: str) -> bool:
     return len(numstat) >= 3 and numstat[1] == "0" and numstat[0] not in {"-", "0"}
 
 
+def _shadow_violations(root: Path, base: str, added_python: list[str]) -> list[str]:
+    """Check every new module: shadowing acts through sys.path, not trigger scope."""
+    if not added_python:
+        return []
+    main_dirs = _main_script_dirs(root, base)
+    top_level = _top_level_names()
+    reasons = (_shadow_reason(root, base, path, main_dirs, top_level) for path in added_python)
+    return [reason for reason in reasons if reason]
+
+
 def additive_violations(
     root: Path, base: str, head: str, is_trigger: Callable[[str], bool]
 ) -> list[str]:
@@ -146,6 +212,7 @@ def additive_violations(
     raw = _git(root, "diff", "--raw", "-z", "--no-renames", "--no-abbrev", base, head)
     fields = raw.split("\0")
     violations: list[str] = []
+    added_python: list[str] = []
     for meta, path in zip(fields[0::2], fields[1::2], strict=False):
         if not meta:
             continue
@@ -153,6 +220,8 @@ def additive_violations(
         if path == SCOPE_FILE or path in DEPENDENCY_FILES:
             violations.append(f"scope inventory or dependency file changed: {path}")
             continue
+        if status == "A" and path.endswith(".py"):
+            added_python.append(path)
         if not is_trigger(path):
             continue
         if status == "A":
@@ -160,8 +229,6 @@ def additive_violations(
                 violations.append(f"new non-regular file under a trigger path: {path}")
             elif PurePosixPath(path).suffix.lower() not in ALLOWED_NEW_SUFFIXES:
                 violations.append(f"new file type not admitted: {path}")
-            elif path.endswith(".py") and (reason := _shadow_reason(root, base, path)):
-                violations.append(reason)
         elif (
             status == "M"
             and path in OPT_IN_REGISTRY_FILES
@@ -171,7 +238,7 @@ def additive_violations(
             continue
         else:
             violations.append(f"existing trigger file changed ({status}): {path}")
-    return violations
+    return violations + _shadow_violations(root, base, added_python)
 
 
 def _check_manifest(manifest: object, label: str) -> dict:
@@ -190,9 +257,18 @@ def _check_manifest(manifest: object, label: str) -> dict:
 
 
 def validate_header(
-    header: object, root: Path, base: str, head: str, is_trigger: Callable[[str], bool]
+    header: object,
+    root: Path,
+    base: str,
+    head: str,
+    is_trigger: Callable[[str], bool],
+    recompute: Recompute | None,
 ) -> None:
-    """Raise ValueError unless the receipt proves additive default-path equivalence."""
+    """Raise ValueError unless the receipt proves additive default-path equivalence.
+
+    The receipt's manifests are claims. They must equal ``recompute(root, base,
+    head)``, a base-owned rerun of the smoke; without one the receipt is refused.
+    """
     _require(isinstance(header, dict), "equivalence receipt must be a JSON object")
     fields = cast("dict[str, object]", header)
     _require(set(fields) == HEADER_KEYS, "equivalence receipt fields are not exact")
@@ -214,12 +290,26 @@ def validate_header(
     _require(base_outputs == head_outputs, "default-path smoke outputs differ at base and head")
     violations = additive_violations(root, base, head, is_trigger)
     _require(not violations, "PR is not additive: " + "; ".join(violations[:5]))
+    # Only an additive head reaches the smoke, so no edited default-path code runs here.
+    _require(recompute is not None, "no base-owned recomputation; a receipt is never trusted")
+    assert recompute is not None
+    base_actual, head_actual = recompute(root, base, head)
+    _require(base_outputs == base_actual, "base manifest contradicts the base-owned recomputation")
+    _require(head_outputs == head_actual, "head manifest contradicts the base-owned recomputation")
 
 
 def evaluate(
-    body: str, root: Path, base: str, head: str, is_trigger: Callable[[str], bool]
+    body: str,
+    root: Path,
+    base: str,
+    head: str,
+    is_trigger: Callable[[str], bool],
+    recompute: Recompute | None = None,
 ) -> dict:
-    """Report eligibility without ever authorizing a merge."""
+    """Report eligibility without ever authorizing a merge.
+
+    ``recompute`` defaults to :func:`recompute_smokes`; tests may substitute it.
+    """
     report = {
         "mode": "enforcing" if ENFORCING else "report-only",
         "state": "absent",
@@ -230,7 +320,9 @@ def evaluate(
         return report
     try:
         _require(len(matches) == 1, "equivalence receipt duplicated")
-        validate_header(json.loads(matches[0]), root, base, head, is_trigger)
+        validate_header(
+            json.loads(matches[0]), root, base, head, is_trigger, recompute or recompute_smokes
+        )
     except (ValueError, TypeError, KeyError, subprocess.SubprocessError, OSError) as exc:
         report.update(state="refused", reason=str(exc)[:500])
         return report
@@ -329,33 +421,64 @@ def digest_smoke_outputs(out_dir: Path, repo_root: Path) -> dict[str, str]:
     return manifest
 
 
+def smoke_environment(checkout: Path) -> dict[str, str]:
+    """Return a credential-free environment importing only ``checkout``'s code."""
+    env = {key: os.environ[key] for key in SMOKE_ENV_KEYS if key in os.environ}
+    env["PYTHONPATH"] = os.pathsep.join((str(checkout), str(checkout / "fast-pysf")))
+    env["PYTHONNOUSERSITE"] = "1"
+    return env
+
+
 def run_smoke(checkout: Path, sha: str, out_dir: Path, log: Path) -> dict[str, str]:
-    """Run the default-path smoke in ``checkout`` (at ``sha``) and digest its outputs."""
+    """Run the default-path smoke in ``checkout`` (at ``sha``) and digest its outputs.
+
+    The smoke runs under the gate's own interpreter and locked environment;
+    ``PYTHONPATH`` puts the checkout's code ahead of any installed copy.
+    """
+    command = smoke_command(sha, out_dir)
     with log.open("wb") as handle:
         subprocess.run(
-            ["uv", "run", "--frozen", *smoke_command(sha, out_dir)],
+            [sys.executable, *command[1:]],
             cwd=checkout,
+            env=smoke_environment(checkout),
             stdout=handle,
             stderr=subprocess.STDOUT,
             check=True,
+            timeout=SMOKE_TIMEOUT_SECONDS,
         )
     return digest_smoke_outputs(out_dir, checkout)
 
 
-def produce(root: Path, base_ref: str, head: str, scratch: Path) -> dict:
+def recompute_smokes(
+    root: Path, base: str, head: str, scratch: Path | None = None
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Rerun the smoke at ``base`` and ``head`` in clean detached checkouts.
+
+    This is the base-owned recomputation a receipt is compared against. It reads
+    committed trees only, so neither the receipt nor the working tree can move it.
+    """
+    with tempfile.TemporaryDirectory(prefix="default-path-smoke-") as temp:
+        scratch = (scratch or Path(temp)).resolve()
+        scratch.mkdir(parents=True, exist_ok=True)
+        manifests = []
+        for label, sha in (("base", base), ("head", head)):
+            checkout = scratch / label
+            _git(root, "worktree", "add", "--detach", str(checkout), sha)
+            try:
+                manifests.append(
+                    run_smoke(checkout, sha, scratch / f"{label}-out", scratch / f"{label}.log")
+                )
+            finally:
+                _git(root, "worktree", "remove", "--force", str(checkout))
+    return manifests[0], manifests[1]
+
+
+def produce(root: Path, base_ref: str, head: str, scratch: Path | None = None) -> dict:
     """Build an equivalence header from fresh detached checkouts of base and head."""
     head = _git(root, "rev-parse", f"{head}^{{commit}}").strip()
     base = _git(root, "merge-base", base_ref, head).strip()
-    manifests = {}
-    for label, sha in (("base", base), ("head", head)):
-        checkout = scratch / label
-        _git(root, "worktree", "add", "--detach", str(checkout), sha)
-        try:
-            manifests[label] = run_smoke(
-                checkout, sha, scratch / f"{label}-out", scratch / f"{label}.log"
-            )
-        finally:
-            _git(root, "worktree", "remove", "--force", str(checkout))
+    base_outputs, head_outputs = recompute_smokes(root, base, head, scratch)
+    manifests = {"base": base_outputs, "head": head_outputs}
     return {
         "schema_version": SCHEMA_VERSION,
         "base_sha": base,
@@ -379,15 +502,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--body-file", type=Path, help="PR body holding the receipt (verify)")
     parser.add_argument("--scratch", type=Path, help="Empty scratch directory (default: temp)")
     args = parser.parse_args(argv)
-    with tempfile.TemporaryDirectory(prefix="default-path-smoke-") as temp:
-        scratch = args.scratch or Path(temp)
-        try:
-            header = produce(ROOT, args.base_ref, args.head, scratch)
-        except subprocess.CalledProcessError as exc:
-            # A smoke that cannot derive the default path at either SHA is a refusal.
-            reason = f"default-path smoke failed (exit {exc.returncode}); rerun with --scratch to keep logs"
-            print(json.dumps({"state": "refused", "reason": reason}, sort_keys=True))
-            return 1
+    scratch = args.scratch.resolve() if args.scratch else None
+    try:
+        header = produce(ROOT, args.base_ref, args.head, scratch)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+        # A smoke that cannot derive the default path at either SHA is a refusal.
+        reason = f"default-path smoke failed ({exc}); rerun with --scratch to keep logs"
+        print(json.dumps({"state": "refused", "reason": reason[:500]}, sort_keys=True))
+        return 1
     if args.command == "verify":
         body = args.body_file.read_text() if args.body_file else ""
         matches = MARKER_RE.findall(body)
@@ -402,6 +524,7 @@ def main(argv: list[str] | None = None) -> int:
         header["base_sha"],
         header["head_sha"],
         is_trigger_path,
+        lambda _root, _base, _head: (header["base_outputs"], header["head_outputs"]),
     )
     print(json.dumps(report, sort_keys=True), file=sys.stderr)
     if args.command == "produce":

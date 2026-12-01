@@ -16,7 +16,7 @@ validator.
 
 An additive PR, for example a new opt-in scenario such as #10524, may present a
 *default-path equivalence* receipt instead of the full v2 receipt only when all
-three conditions hold:
+four conditions hold:
 
 1. **Additive diff.** In the merge-base..head diff (rename detection off),
    every changed path that the gate triggers on is a **new regular file** with
@@ -33,6 +33,22 @@ three conditions hold:
    - a new compiled or `.pth` file;
    - a new Python package or `__init__.py` that would shadow an existing
      module or directory.
+
+   Import shadowing is checked for **every** new `.py` file, under trigger
+   paths or not, because it acts through `sys.path` rather than through the
+   trigger scope. The mode is refused for:
+   - a new `.py` file in a directory that, at the merge base, holds a script
+     run as `__main__`. That is a file containing `__main__`, the smoke
+     script's own directory, the repository root or `fast-pysf/`. A script
+     run as `__main__` has its own directory first on `sys.path`. Directories
+     under `tests/` are exempt from this rule because the default path never
+     imports test modules; they keep the name rule below;
+   - a new module or new package directory whose name matches a stdlib,
+     builtin or installed top-level module, for example
+     `scripts/training/yaml.py`.
+
+   A new script therefore belongs in a new directory, for example
+   `scripts/validation/issue_10520/`, and not beside an existing script.
 2. **Byte-identical default-path smoke.** The *canonical default-path smoke*
    is the gate's own sweep in derive-only mode: every arm, every scenario of
    both suites (`main` and `width`), and the gate seeds 1001–1030.
@@ -56,6 +72,15 @@ three conditions hold:
 3. **Binding.** The receipt binds the merge-base SHA, the head SHA, the exact
    smoke identity, both manifests and their canonical SHA-256 aggregates
    (sorted keys, `separators=(",", ":")`).
+4. **Base-owned recomputation.** The receipt is a claim, never evidence on
+   its own. Once conditions 1 and 3 hold, the base-owned validator reruns the
+   canonical smoke at the merge base and at the head, in clean temporary
+   detached checkouts. It uses its own interpreter and locked environment,
+   with only the checkout's code on `PYTHONPATH`, and gives the smoke an
+   environment without credentials. Both claimed manifests must equal the
+   recomputed ones. A forged but self-consistent manifest is therefore
+   refused, and so is a validation with no recomputation. The smoke runs
+   only after the additive check, so no edited default-path code runs.
 
 Any change to existing default behaviour still needs the full v2 receipt.
 
@@ -66,9 +91,15 @@ Any change to existing default behaviour still needs the full v2 receipt.
 uv run python scripts/ci/default_path_equivalence.py produce \
   --base-ref origin/main --head "$PR_HEAD"
 # Independent reviewer: recompute both sides and compare with the PR body.
-uv run python scripts/ci/default_path_equivalence.py verify \
-  --base-ref origin/main --head "$PR_HEAD" --body-file pr_body.md
+# Run the tool from a checkout of the merge base, never from the PR head:
+# scripts/ci/ is not a trigger path, so the PR could have changed the tool.
+git worktree add --detach ../gate-base "$(git merge-base origin/main "$PR_HEAD")"
+(cd ../gate-base && uv run python scripts/ci/default_path_equivalence.py verify \
+  --base-ref origin/main --head "$PR_HEAD" --body-file pr_body.md)
 ```
+
+`--scratch DIR` keeps the checkouts' smoke logs; a relative `DIR` is resolved
+against the caller's working directory.
 
 Paste the printed `<!-- behaviour-default-path-equivalence:v1 ... -->` block
 into the PR body. The gate prints a `default_path_equivalence` report line with
@@ -107,7 +138,11 @@ through an explicit `map_file`. The only default-pool directory scan reads
 `robot_sf/maps/`, which is not a trigger path (#10531), so the full gate does not cover
 it either. Dependency and environment identity are held equal by refusing
 dependency-file changes, not by measurement. Digests establish byte identity,
-not scientific truth. Reopen the mode if an eligible PR is later shown to have
+not scientific truth. The smoke's reference closure also names seven
+default-path inputs outside the trigger scope: six under `configs/policy_search/`
+and one under `docs/context/`. An edit to one of them needs no receipt today.
+Equivalence is also proved at the merge base, not at the merge result. Both are
+tracked in #10545. Reopen the mode if an eligible PR is later shown to have
 changed a default-path outcome.
 
 ### Burden estimate
@@ -115,10 +150,11 @@ changed a default-path outcome.
 | Path | Compute per PR | Wall time | Reviewer work |
 | --- | --- | --- | --- |
 | Full v2 receipt | about 353–360 allocated CPU-hours per side (#10451 measurement), plus a release baseline; scalar jobs currently hit the 24 h limit (#10323) | days | full classification and refute review |
-| Default-path equivalence | two derive-only smokes, on one core | about 46 s measured for #10524 (base and head together, warm `uv` cache, 0.55 GB peak RSS) | about 47 s `verify` recompute, plus checking the diff is additive |
+| Default-path equivalence | two derive-only smokes, on one core | about 46 s measured for #10524 with the first `produce` (base and head together, warm `uv` cache, 0.55 GB peak RSS); about 12–13 s after the smokes moved to the gate's own interpreter | the same recomputation, which CI now runs itself, plus checking the diff is additive |
 
-The CI validator does only Git object reads. It runs no simulator and no
-smoke.
+When an equivalence block is present, the CI validator runs that
+recomputation, about 12 s on a pure-addition probe at merge base `3bc27ca38`.
+It runs derive-only smokes only, never the simulator.
 
 ## Frozen train reports (v3, shadow only)
 

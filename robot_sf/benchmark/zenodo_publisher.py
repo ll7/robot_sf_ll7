@@ -292,7 +292,7 @@ def _recorded_metadata_put_dates(state: Mapping[str, Any]) -> list[str]:
         or recorded != sorted(set(recorded))
     ):
         raise ZenodoPublisherError("Zenodo state metadata PUT dates are malformed")
-    return list(recorded)
+    return [str(item) for item in recorded]
 
 
 def _metadata_put_dates(started: date, finished: date) -> list[str]:
@@ -3489,9 +3489,12 @@ def verify(  # noqa: C901, PLR0912, PLR0915
     # Deposition-path extras: only exact unbound Zenodo defaults are tolerated.
     # The public /records serializer (relations, access_right_category, ...)
     # is never compared as caller metadata; it is checked for identity only.
+    observed_metadata: Mapping[str, Any] = (
+        remote_metadata if isinstance(remote_metadata, Mapping) else {}
+    )
     problems.extend(
         _unbound_metadata_problems(
-            remote_metadata,
+            observed_metadata,
             expected_metadata,
             publication_dates=_accepted_publication_dates(
                 remote, _recorded_metadata_put_dates(working_state)

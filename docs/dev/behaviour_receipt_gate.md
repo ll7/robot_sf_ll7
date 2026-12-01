@@ -44,8 +44,8 @@ four conditions hold:
      under `tests/` are exempt from this rule because the default path never
      imports test modules; they keep the name rule below;
    - a new module or new package directory whose name matches a stdlib,
-     builtin or installed top-level module, for example
-     `scripts/training/yaml.py`.
+     builtin or installed top-level module, for example a new module named
+     `yaml` under `scripts/training/`.
 
    A new script therefore belongs in a new directory, for example
    `scripts/validation/issue_10520/`, and not beside an existing script.

@@ -597,15 +597,7 @@ def report_equivalence(body: str, base_ref: str, head: str) -> dict:
             ["git", "merge-base", base_ref, head], cwd=ROOT, text=True
         ).strip()
         return equivalence.evaluate(body, ROOT, base, head, is_trigger_path)
-    except (
-        ImportError,
-        OSError,
-        ValueError,
-        TypeError,
-        KeyError,
-        RecursionError,
-        subprocess.SubprocessError,
-    ) as exc:
+    except Exception as exc:  # noqa: BLE001 - report-only output must never change admission
         # A report failure must not change admission.
         return {
             "mode": "report-only",

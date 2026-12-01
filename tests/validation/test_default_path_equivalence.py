@@ -542,7 +542,8 @@ def test_new_gitlink_is_refused(repo):
     [
         "scripts/validation/yaml/notes.txt",  # namespace dir named like an installed module
         "scripts/training/numpy/data.json",
-        "robot_sf/planner/json/data.yaml",  # stdlib name, any depth
+        "json/data.yaml",  # stdlib name at the repo root (on sys.path)
+        "fast-pysf/yaml/data.yaml",
         "scripts/training/optional_dep/data.json",  # name the base imports optionally
     ],
 )
@@ -606,23 +607,22 @@ def test_evaluate_fails_closed_on_unexpected_exception(repo):
 def test_both_smokes_share_one_deadline_below_the_job_limit(monkeypatch, repo):
     root, base = repo
     head = _additive_head(root)
+    clock = [1000.0]
     timeouts = []
 
     def fake_run(_checkout, _sha, _out, _log, timeout):
         timeouts.append(timeout)
+        clock[0] += 100.0  # each smoke takes 100 s of the shared budget
         return dict(OUTPUTS)
 
+    monkeypatch.setattr(equivalence.time, "monotonic", lambda: clock[0])
     monkeypatch.setattr(equivalence, "run_smoke", fake_run)
     equivalence.recompute_smokes(root, base, head)
-    assert len(timeouts) == 2
-    assert sum(timeouts) <= equivalence.SMOKE_BUDGET_SECONDS + 1
+    budget = equivalence.SMOKE_BUDGET_SECONDS
+    assert timeouts == [budget, budget - 100.0]
     workflow = Path(__file__).resolve().parents[2] / ".github/workflows/pr-contract-check.yml"
-    job_limit_minutes = (
-        20
-        if not workflow.is_file()
-        else int(workflow.read_text().split("timeout-minutes:", 1)[1].split()[0])
-    )
-    assert equivalence.SMOKE_BUDGET_SECONDS < job_limit_minutes * 60 / 2
+    job_minutes = int(workflow.read_text().split("timeout-minutes:", 1)[1].split()[0])
+    assert budget <= job_minutes * 60 / 2
 
 
 def test_exhausted_budget_refuses_before_the_head_smoke(monkeypatch, repo):

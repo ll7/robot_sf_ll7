@@ -29,14 +29,26 @@ four conditions hold:
    - an edit, deletion, rename or mode change of an existing trigger file;
    - any change to the scope inventory or to a dependency file
      (`uv.lock`, `pyproject.toml`, root or `fast-pysf/`);
-   - a new symlink;
    - a new compiled or `.pth` file;
    - a new Python package or `__init__.py` that would shadow an existing
      module or directory.
 
-   Import shadowing is checked for **every** new `.py` file, under trigger
-   paths or not, because it acts through `sys.path` rather than through the
-   trigger scope. The mode is refused for:
+   Import shadowing is checked for **every** new file, under trigger paths or
+   not, because it acts through `sys.path` rather than through the trigger
+   scope. The mode is refused, anywhere in the diff, for:
+   - a new symlink or gitlink, which can alias any module or package
+     directory;
+   - a new sourceless or extension module: `.pyc`, `.pyo`, `.so` (including
+     ABI-tagged names such as `.abi3.so`), `.pyd`, or any other suffix in
+     `importlib.machinery.all_suffixes()` except `.py`. Python imports these
+     from any `sys.path` entry, ahead of site-packages, and a source PR has no
+     reason to add one;
+   - a new directory, even one holding only data files, whose parent is on
+     `sys.path` (the repository root, `fast-pysf/`, or a directory holding a
+     `__main__` script) and whose name matches a stdlib, builtin or installed
+     top-level module, or a name that some base Python file imports. Such a
+     directory imports as a namespace package, so it can satisfy an
+     optional `import name` that the base guards with `except ImportError`;
    - a new `.py` file in a directory that, at the merge base, holds a script
      run as `__main__`. That is a file containing `__main__`, the smoke
      script's own directory, the repository root or `fast-pysf/`. A script
@@ -47,8 +59,9 @@ four conditions hold:
      builtin or installed top-level module, for example a new module named
      `yaml` under `scripts/training/`.
 
-   A new script therefore belongs in a new directory, for example
-   `scripts/validation/issue_10520/`, and not beside an existing script.
+   A new script therefore belongs in a new, freshly named directory, for
+   example `scripts/validation/issue_10520/`, and not beside an existing
+   script.
 2. **Byte-identical default-path smoke.** The *canonical default-path smoke*
    is the gate's own sweep in derive-only mode: every arm, every scenario of
    both suites (`main` and `width`), and the gate seeds 1001–1030.
@@ -81,6 +94,11 @@ four conditions hold:
    recomputed ones. A forged but self-consistent manifest is therefore
    refused, and so is a validation with no recomputation. The smoke runs
    only after the additive check, so no edited default-path code runs.
+   Both smokes share one 480 s deadline (measured: about 12–33 s together),
+   which stays well below the 20-minute job limit. Any failure while proving
+   equivalence, including a timeout or an output that does not parse, is a
+   refusal. While the mode is report-only, no failure on the report path can
+   change admission.
 
 Any change to existing default behaviour still needs the full v2 receipt.
 

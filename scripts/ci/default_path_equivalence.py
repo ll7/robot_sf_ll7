@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.machinery
 import importlib.metadata
 import json
 import os
@@ -38,6 +39,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, cast
 
@@ -93,7 +95,18 @@ HEADER_KEYS = frozenset(
     }
 )
 MAX_MANIFEST_ENTRIES = 2048
-SMOKE_TIMEOUT_SECONDS = 600
+# One deadline for both smokes (measured: about 12-33 s together). It stays well
+# below the pr-contract job limit (20 min), so the report path can never time the job out.
+SMOKE_BUDGET_SECONDS = 480
+# Suffixes under which a file imports as a module without source: bytecode and
+# extension modules, for every platform (ABI-tagged names end in one of these too).
+COMPILED_MODULE_SUFFIXES = frozenset(
+    {".pyc", ".pyo", ".pyd", ".so"}
+    | {suffix.lower() for suffix in importlib.machinery.all_suffixes()}
+) - {".py", ".pyw"}
+SOURCE_MODULE_SUFFIXES = (".py", ".pyw")
+# Matches a top-level name in ``import a, b`` and ``from a import b`` statements.
+IMPORT_STATEMENT_RE = re.compile(r"^\s*(?:from\s+([A-Za-z_]\w*)|import\s+([^#;\n]+))", re.M)
 TEST_ROOT = "tests/"
 # Directories that are on sys.path for default-path code regardless of the script run.
 IMPORT_ROOTS = frozenset({"", "fast-pysf"})
@@ -193,14 +206,108 @@ def _pure_addition(root: Path, base: str, head: str, path: str) -> bool:
     return len(numstat) >= 3 and numstat[1] == "0" and numstat[0] not in {"-", "0"}
 
 
-def _shadow_violations(root: Path, base: str, added_python: list[str]) -> list[str]:
-    """Check every new module: shadowing acts through sys.path, not trigger scope."""
-    if not added_python:
+def _compiled_module(path: str) -> bool:
+    name = PurePosixPath(path).name.lower()
+    return any(name.endswith(suffix) for suffix in COMPILED_MODULE_SUFFIXES)
+
+
+def _base_imported_names(root: Path, base: str) -> frozenset[str]:
+    """Return top-level module names some base Python file imports, optional ones included."""
+    listing = subprocess.run(
+        ["git", "grep", "-h", "-E", r"^\s*(from|import)\s+[A-Za-z_]", base, "--", "*.py"],
+        cwd=root,
+        capture_output=True,
+        check=False,
+        text=True,
+    )
+    _require(listing.returncode in (0, 1), "cannot list base imports")
+    names: set[str] = set()
+    for source, imported in IMPORT_STATEMENT_RE.findall(listing.stdout):
+        if source:
+            names.add(source)
+        for item in imported.split(","):
+            head = item.strip().split(" ")[0].split(".")[0]
+            if head.isidentifier():
+                names.add(head)
+    return frozenset(name.lower() for name in names)
+
+
+def _new_directory_reasons(
+    root: Path,
+    base: str,
+    added: list[str],
+    main_dirs: frozenset[str],
+    top_level: frozenset[str],
+) -> list[str]:
+    """Refuse new directories that can import as a (namespace) package over a real name.
+
+    A data-only directory still imports as a namespace package. That can satisfy an
+    optional ``import name`` the base guards with ``except ImportError``, so names the
+    base imports also count. Only directories whose parent is on ``sys.path`` (the repo
+    root, ``fast-pysf/`` or beside a ``__main__`` script) can import by a bare name.
+    """
+    imported: frozenset[str] | None = None
+    reasons = {}
+    seen: set[str] = set()
+    for path in added:
+        parts = PurePosixPath(path).parts
+        for depth in range(1, len(parts)):
+            directory = "/".join(parts[:depth])
+            if directory in seen:
+                continue
+            seen.add(directory)
+            # A directory under a parent off sys.path imports only by a qualified name.
+            if _parent(directory) not in main_dirs or _exists_at(root, base, directory):
+                continue
+            if imported is None:
+                imported = _base_imported_names(root, base)
+            name = parts[depth - 1].lower()
+            if name in top_level or name in imported:
+                reasons[directory] = (
+                    f"new directory shadows an imported module name ({name}): {path}"
+                )
+    return list(reasons.values())
+
+
+def _shadow_violations(
+    root: Path, base: str, added_python: list[str], added: list[str]
+) -> list[str]:
+    """Check every new module and directory: shadowing acts through sys.path, not trigger scope."""
+    if not added:
         return []
     main_dirs = _main_script_dirs(root, base)
     top_level = _top_level_names()
     reasons = (_shadow_reason(root, base, path, main_dirs, top_level) for path in added_python)
-    return [reason for reason in reasons if reason]
+    module_reasons = [reason for reason in reasons if reason]
+    return module_reasons + _new_directory_reasons(root, base, added, main_dirs, top_level)
+
+
+def _new_file_type_reason(path: str, mode: str) -> str | None:
+    """Refuse new files that import as modules without being reviewable source."""
+    if mode not in REGULAR_MODES:
+        # A symlink or gitlink can alias any module or package directory.
+        return f"new non-regular file (symlink or gitlink): {path}"
+    if _compiled_module(path):
+        return f"new bytecode or extension module may shadow imports: {path}"
+    return None
+
+
+def _trigger_reason(
+    root: Path, base: str, head: str, path: str, status: str, same_mode: bool
+) -> str | None:
+    """Admit only new files of admitted types, or pure additions to a registry file."""
+    if status == "A":
+        if PurePosixPath(path).suffix.lower() not in ALLOWED_NEW_SUFFIXES:
+            return f"new file type not admitted: {path}"
+        return None
+    if (
+        status == "M"
+        and path in OPT_IN_REGISTRY_FILES
+        and same_mode
+        and _pure_addition(root, base, head, path)
+    ):
+        return None
+    return f"existing trigger file changed ({status}): {path}"
 
 
 def additive_violations(
@@ -213,6 +320,7 @@ def additive_violations(
     fields = raw.split("\0")
     violations: list[str] = []
     added_python: list[str] = []
+    added: list[str] = []
     for meta, path in zip(fields[0::2], fields[1::2], strict=False):
         if not meta:
             continue
@@ -220,25 +328,19 @@ def additive_violations(
         if path == SCOPE_FILE or path in DEPENDENCY_FILES:
             violations.append(f"scope inventory or dependency file changed: {path}")
             continue
-        if status == "A" and path.endswith(".py"):
-            added_python.append(path)
-        if not is_trigger(path):
-            continue
         if status == "A":
-            if new_mode not in REGULAR_MODES:
-                violations.append(f"new non-regular file under a trigger path: {path}")
-            elif PurePosixPath(path).suffix.lower() not in ALLOWED_NEW_SUFFIXES:
-                violations.append(f"new file type not admitted: {path}")
-        elif (
-            status == "M"
-            and path in OPT_IN_REGISTRY_FILES
-            and old_mode == new_mode
-            and _pure_addition(root, base, head, path)
-        ):
-            continue
-        else:
-            violations.append(f"existing trigger file changed ({status}): {path}")
-    return violations + _shadow_violations(root, base, added_python)
+            # Import shadowing acts through sys.path, so these rules ignore trigger scope.
+            added.append(path)
+            reason = _new_file_type_reason(path, new_mode)
+            if reason:
+                violations.append(reason)
+                continue
+            if path.lower().endswith(SOURCE_MODULE_SUFFIXES):
+                added_python.append(path)
+        if is_trigger(path):
+            reason = _trigger_reason(root, base, head, path, status, old_mode == new_mode)
+            violations.extend([reason] if reason else [])
+    return violations + _shadow_violations(root, base, added_python, added)
 
 
 def _check_manifest(manifest: object, label: str) -> dict:
@@ -323,8 +425,8 @@ def evaluate(
         validate_header(
             json.loads(matches[0]), root, base, head, is_trigger, recompute or recompute_smokes
         )
-    except (ValueError, TypeError, KeyError, subprocess.SubprocessError, OSError) as exc:
-        report.update(state="refused", reason=str(exc)[:500])
+    except Exception as exc:  # noqa: BLE001 - any failure to prove equivalence is a refusal
+        report.update(state="refused", reason=f"{type(exc).__name__}: {exc}"[:500])
         return report
     report["state"] = "eligible"
     return report
@@ -429,7 +531,7 @@ def smoke_environment(checkout: Path) -> dict[str, str]:
     return env
 
 
-def run_smoke(checkout: Path, sha: str, out_dir: Path, log: Path) -> dict[str, str]:
+def run_smoke(checkout: Path, sha: str, out_dir: Path, log: Path, timeout: float) -> dict[str, str]:
     """Run the default-path smoke in ``checkout`` (at ``sha``) and digest its outputs.
 
     The smoke runs under the gate's own interpreter and locked environment;
@@ -444,7 +546,7 @@ def run_smoke(checkout: Path, sha: str, out_dir: Path, log: Path) -> dict[str, s
             stdout=handle,
             stderr=subprocess.STDOUT,
             check=True,
-            timeout=SMOKE_TIMEOUT_SECONDS,
+            timeout=timeout,
         )
     return digest_smoke_outputs(out_dir, checkout)
 
@@ -461,12 +563,22 @@ def recompute_smokes(
         scratch = (scratch or Path(temp)).resolve()
         scratch.mkdir(parents=True, exist_ok=True)
         manifests = []
+        deadline = time.monotonic() + SMOKE_BUDGET_SECONDS
         for label, sha in (("base", base), ("head", head)):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise subprocess.TimeoutExpired(smoke_command(sha, scratch), SMOKE_BUDGET_SECONDS)
             checkout = scratch / label
             _git(root, "worktree", "add", "--detach", str(checkout), sha)
             try:
                 manifests.append(
-                    run_smoke(checkout, sha, scratch / f"{label}-out", scratch / f"{label}.log")
+                    run_smoke(
+                        checkout,
+                        sha,
+                        scratch / f"{label}-out",
+                        scratch / f"{label}.log",
+                        remaining,
+                    )
                 )
             finally:
                 _git(root, "worktree", "remove", "--force", str(checkout))

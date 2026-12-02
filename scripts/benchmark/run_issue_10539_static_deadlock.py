@@ -262,6 +262,16 @@ def _record_name(scenario: str, index: int) -> str:
     return f"{scenario}-sample-{index:02d}.json"
 
 
+def _silence_worker() -> None:
+    """Keep simulator libraries from writing seed-bearing output to the console."""
+    sink = os.open(os.devnull, os.O_WRONLY)
+    try:
+        os.dup2(sink, 1)
+        os.dup2(sink, 2)
+    finally:
+        os.close(sink)
+
+
 def _run_case(
     scenario: str,
     index: int,
@@ -270,6 +280,7 @@ def _run_case(
     contract: dict[str, Any],
     contract_sha: str,
 ) -> str:
+    _silence_worker()
     output = Path(out_dir) / "episodes" / _record_name(scenario, index)
     work = Path(scratch_dir) / scenario / f"sample-{index:02d}"
     work.mkdir(parents=True, exist_ok=True)

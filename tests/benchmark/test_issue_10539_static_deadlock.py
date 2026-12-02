@@ -97,3 +97,16 @@ def test_episode_outcome_uses_the_registered_boundary():
     assert result["valid"] is False
     assert result["deadlock"] is None
     assert "missing_or_invalid_trace" in result["invalid_reasons"]
+
+
+def test_worker_silences_python_and_native_streams():
+    import subprocess
+    import sys
+
+    code = (
+        "from scripts.benchmark.run_issue_10539_static_deadlock import _silence_worker; "
+        "import os; _silence_worker(); print('hidden'); os.write(2, b'hidden')"
+    )
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, check=True)
+    assert result.stdout == b""
+    assert result.stderr == b""

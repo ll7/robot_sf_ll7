@@ -6,7 +6,7 @@ import numpy as np
 
 from robot_sf.planner.predictive_mppi import PredictiveMPPIAdapter
 from scripts.benchmark.perfplan.drive import integrate_batch, rollout_parameters
-from scripts.benchmark.perfplan.geometry import VectorizedGeometryMPPI
+from scripts.benchmark.perfplan.geometry import VectorizedGeometryMPPI, batch_clearance
 
 
 class NumbaDriveMPPI(PredictiveMPPIAdapter):
@@ -24,19 +24,25 @@ class NumbaDriveMPPI(PredictiveMPPIAdapter):
         horizon = batch.shape[1]
         cos_h, sin_h = np.cos(heading), np.sin(heading)
         rotation = np.array([[cos_h, -sin_h], [sin_h, cos_h]])
-        # The scalar geometry and coordinate transform also used by the reference
-        # arbitration path stay in the loop for terminal braking.
-        rollouts = []
-        for state, length in zip(states, lengths, strict=True):
+        coast_clearances = self._coast_clearances(states, lengths, horizon, robot_pos, rotation)
+        return [
+            (np.ascontiguousarray(state[:horizon, :2]), state[:horizon, 2], float(coast))
+            for state, coast in zip(states, coast_clearances, strict=True)
+        ]
+
+    def _coast_clearances(self, states, lengths, horizon, robot_pos, rotation):
+        coast_clearances = np.full(len(states), np.inf)
+        for sample, (state, length) in enumerate(zip(states, lengths, strict=True)):
             positions = np.ascontiguousarray(state[:length, :2])
             previous = robot_pos + rotation @ positions[horizon - 1]
-            coast = float("inf")
             for local_point in positions[horizon:]:
                 point = robot_pos + rotation @ local_point
-                coast = min(coast, self._exact_obstacle_clearance(point, previous=previous))
+                coast_clearances[sample] = min(
+                    coast_clearances[sample],
+                    self._exact_obstacle_clearance(point, previous=previous),
+                )
                 previous = point
-            rollouts.append((positions[:horizon], state[:horizon, 2], coast))
-        return rollouts
+        return coast_clearances
 
 
 class CudaDriveMPPI(NumbaDriveMPPI):
@@ -55,3 +61,26 @@ class CombinedNumbaMPPI(NumbaDriveMPPI, VectorizedGeometryMPPI):
 
 class CombinedCudaMPPI(CudaDriveMPPI, VectorizedGeometryMPPI):
     """Combine the CUDA recurrence and vectorized geometry prototypes."""
+
+
+class BatchedCoastMPPI(CombinedNumbaMPPI):
+    """Batch static clearance over all valid terminal braking segments."""
+
+    def _coast_clearances(self, states, lengths, horizon, robot_pos, rotation):
+        coast_clearances = np.full(len(states), np.inf)
+        terminal_steps = np.arange(horizon, states.shape[1])
+        samples, columns = np.nonzero(terminal_steps < lengths[:, None])
+        if not len(samples):
+            return coast_clearances
+        steps = terminal_steps[columns]
+        endpoints = np.stack((states[samples, steps - 1, :2], states[samples, steps, :2]), axis=1)
+        world = robot_pos + (rotation @ endpoints[..., None])[..., 0]
+        distances = batch_clearance(
+            self._static_clearance,
+            world[:, 1],
+            world[:, 0],
+            float(self.config.socnav.predictive_robot_radius),
+            include_endpoint=False,
+        )
+        np.minimum.at(coast_clearances, samples, distances)
+        return coast_clearances

@@ -22,7 +22,7 @@ from robot_sf.benchmark.camera_ready.campaign import (
 )
 from robot_sf.benchmark.map_runner.map_runner import run_map_batch
 from scripts.benchmark.perfplan.stage_timing import stage_times
-from scripts.benchmark.perfplan.variants import VARIANTS, activate
+from scripts.benchmark.perfplan.variants import MPPI_VARIANTS, VARIANTS, activate
 
 MATRIX = Path(
     "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_0_8_candidate_authored.yaml"
@@ -225,10 +225,7 @@ def main() -> None:
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
 
-    if (
-        args.variant in {"numpy", "numba", "cuda", "numpy-numba", "numpy-cuda", "numpy-numba-path"}
-        and args.arm != "predictive_mppi"
-    ):
+    if args.variant in MPPI_VARIANTS and args.arm != "predictive_mppi":
         parser.error("this variant requires the predictive_mppi arm")
     timing = stage_times() if args.stage_timing else nullcontext()
     with activate(args.variant), timing as measured_stages:

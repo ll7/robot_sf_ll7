@@ -15,10 +15,13 @@ from shapely import Polygon
 from robot_sf.planner.clearance_geometry import StaticObstacleClearance
 from robot_sf.planner.drive_rollout import native_drive_rollout
 from robot_sf.planner.grid_route import GridRoutePlannerAdapter
+from robot_sf.planner.predictive_mppi import PredictiveMPPIConfig
+from robot_sf.planner.socnav_base import SocNavPlannerConfig
 from robot_sf.planner.socnav_occupancy import OccupancyAwarePlannerMixin
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
 from scripts.benchmark.perfplan import drive, geometry, grid_route, occupancy
 from scripts.benchmark.perfplan.forces import fused_legacy_wall_force, fused_social_force
+from scripts.benchmark.perfplan.mppi_backends import BatchedCoastMPPI, NumbaDriveMPPI
 
 ATOL = 1e-12
 RTOL = 1e-12
@@ -219,6 +222,31 @@ def path_fixture() -> dict[str, Callable]:
     }
 
 
+def coast_fixture() -> dict[str, Callable]:
+    """Reuse identical valid terminal segments for scalar and batched GEOS."""
+    config = PredictiveMPPIConfig(socnav=SocNavPlannerConfig(), clearance_model="surface_v2")
+    reference = NumbaDriveMPPI(config=config)
+    candidate = BatchedCoastMPPI(config=config)
+    obstacle = StaticObstacleClearance(
+        [[(1.0, -3.0), (1.0, 4.0)]],
+        [Polygon([(2.0, 0.1), (3.0, 0.1), (3.0, 2.0), (2.0, 2.0)])],
+    )
+    reference._static_clearance = obstacle
+    candidate._static_clearance = obstacle
+    horizon = 8
+    axis = np.arange(128 * horizon, dtype=float).reshape(128, horizon)
+    commands = np.stack((0.7 + 0.5 * np.cos(axis), np.sin(axis)), axis=-1)
+    settings = DifferentialDriveSettings()
+    params, tail = drive.rollout_parameters(settings, 0.5, 0.1)
+    states, lengths = drive.integrate_batch(commands, 0.5, 0.3, 0.1, params, tail)
+    rotation = np.array([[np.cos(0.7), -np.sin(0.7)], [np.sin(0.7), np.cos(0.7)]])
+    inputs = (states, lengths, horizon, np.array([0.3, -0.2]), rotation)
+    return {
+        "scalar": partial(reference._coast_clearances, *inputs),
+        "numpy_geos": partial(candidate._coast_clearances, *inputs),
+    }
+
+
 def route_fixture() -> dict:
     """Compare grid routes' two costly kernels with occupied, empty and edge cases."""
     planner = GridRoutePlannerAdapter()
@@ -276,6 +304,7 @@ def main() -> None:
         for count in (128, 2048)
     }
     data["path_occupancy"] = experiment(path_fixture(), args.repeats)
+    data["coast_clearance"] = experiment(coast_fixture(), args.repeats)
     data["route_grid"] = {
         label: experiment(methods, args.repeats) for label, methods in route_fixture().items()
     }

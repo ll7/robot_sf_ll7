@@ -3,26 +3,23 @@
 from contextlib import ExitStack, contextmanager
 from unittest.mock import patch
 
-VARIANTS = (
-    "baseline",
+MPPI_VARIANTS = (
     "numpy",
     "numba",
     "cuda",
     "numpy-numba",
     "numpy-cuda",
-    "numpy-path",
     "numpy-numba-path",
-    "fused-forces",
-    "rust-force",
-    "grid-route",
+    "numpy-numba-path-coast",
 )
+VARIANTS = ("baseline", *MPPI_VARIANTS, "numpy-path", "fused-forces", "rust-force", "grid-route")
 
 
 @contextmanager
 def activate(variant: str):
     """Temporarily bind the requested prototype to the normal map runner."""
     with ExitStack() as stack:
-        if variant in {"numpy-path", "numpy-numba-path"}:
+        if variant in {"numpy-path", "numpy-numba-path", "numpy-numba-path-coast"}:
             from scripts.benchmark.perfplan.occupancy import vectorized_path_penalty
 
             stack.enter_context(
@@ -31,9 +28,10 @@ def activate(variant: str):
                     vectorized_path_penalty,
                 )
             )
-        if variant in {"numpy", "numba", "cuda", "numpy-numba", "numpy-cuda", "numpy-numba-path"}:
+        if variant in MPPI_VARIANTS:
             from scripts.benchmark.perfplan.geometry import VectorizedGeometryMPPI
             from scripts.benchmark.perfplan.mppi_backends import (
+                BatchedCoastMPPI,
                 CombinedCudaMPPI,
                 CombinedNumbaMPPI,
                 CudaDriveMPPI,
@@ -46,6 +44,7 @@ def activate(variant: str):
                 "cuda": CudaDriveMPPI,
                 "numpy-numba": CombinedNumbaMPPI,
                 "numpy-numba-path": CombinedNumbaMPPI,
+                "numpy-numba-path-coast": BatchedCoastMPPI,
                 "numpy-cuda": CombinedCudaMPPI,
             }[variant]
             stack.enter_context(

@@ -45,6 +45,7 @@ performs both operations in the same call.
 | `numpy-numba`, `numpy-cuda` | Batched GEOS with the corresponding rollout backend |
 | `numpy-path` | Vectorized grid indexing for supported path occupancy queries |
 | `numpy-numba-path` | Batched GEOS, Numba drive and vectorized grid indexing |
+| `numpy-numba-path-coast` | Combined CPU prototype with batched terminal braking clearance |
 | `fused-forces` | Fused pair filtering and accumulation plus a legacy wall-force loop |
 | `rust-force` | Rust pair-force extension with zero-copy strided input views |
 | `grid-route` | Compiled square obstacle inflation and Manhattan clearance map |

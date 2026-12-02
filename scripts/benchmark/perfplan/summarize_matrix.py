@@ -52,7 +52,8 @@ def sampled_profile(path: Path, stages: dict) -> dict:
     loop_frames = set()
     for index, frame in enumerate(frames):
         file = frame.get("file", "").rsplit("/", 1)[-1]
-        signature = (file, frame["name"])
+        name = frame["name"].rsplit(".", 1)[-1]
+        signature = (file, name)
         if signature == ("map_runner_episode.py", "_execute_step_loop"):
             loop_frames.add(index)
         if signature in signature_to_kernel:
@@ -184,6 +185,7 @@ def weight_profiles(archive: dict, profiles: Path, stage_runs: list[Path]) -> di
             "scenario": episode["scenario"],
             "steps": episode["steps"],
             "status": episode["status"],
+            "outcome": episode["outcome"],
             "profile": profile,
             "stage_seconds": stages,
             "archive_scaled_phase_hours": phases,

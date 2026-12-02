@@ -83,7 +83,7 @@ def force_factory(target, multiplier):
             finally:
                 sim.peds.max_speeds = cap
 
-        sim.peds.max_speeds = target * multiplier
+        sim.peds.assign_desired_speeds(target * multiplier)
         return [drive_with_original_target, *force_list[1:]]
 
     return make

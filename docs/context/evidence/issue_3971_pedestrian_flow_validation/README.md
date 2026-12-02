@@ -32,7 +32,10 @@ Major caveats: short CPU fixtures, synthetic maps, no robot inserted, no human-s
 This is pedestrian-only development evidence for these geometries and initial conditions.
 The run imported `robot_sf` and `fast-pysf` from release commit
 `373dbfde4f39667cf9e8732dabe7df5118bdeab1` and used the release's default
-pedestrian force stack, 0.1 s timestep and legacy force laws. It used explicit
+pedestrian force stack with the default legacy-unwrapped pedestrian kernel
+(`legacy_unwrapped_v1`) and a 0.1 s timestep. All #10533 measurements and
+verdicts below apply to this kernel in the pedestrian-only development scenes.
+The benchmark selects `wrapped_v2`, which this study did not measure. It used explicit
 initial states and goals without the robot, population respawns or benchmark
 route management. The released-calibration speed cap was 0.65 m/s. Faster
 sensitivity cells reused the historical 1.3 m/s calibration with a 0.2 m/s
@@ -142,6 +145,7 @@ rotation, doorway reversals, and abreast versus V-shaped groups.
 
 ### Results
 
+These results use the 0.0.8 plant's default legacy-unwrapped pedestrian kernel.
 The refreshed archive covers all 1,250 episodes, including 300 matched
 control episodes. The SHA-256 digest of its `SHA256SUMS` inventory is
 `1b3e479c41dbce4aefc45b01530447148ec465b23199f135afa606bade8fc679`.

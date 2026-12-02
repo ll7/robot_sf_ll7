@@ -243,13 +243,15 @@ def main():
         for replicate, seed in enumerate(seeds[: 1 if args.pilot else case.replicates], 1)
     ]
     script_dir = Path(__file__).resolve().parent
+    plant_config = SimulatorConfig()
     manifest = {
         "status": "in_progress",
         "source_commit": PLANT_SHA,
+        "pedestrian_kernel": plant_config.social_force_config.kernel_version,
         "core_package_sources": origins,
         "scenario_config": {name: [asdict(c) for c in value[0]] for name, value in studies.items()},
         "plant_defaults": {
-            field.name: asdict(getattr(SimulatorConfig(), field.name))
+            field.name: asdict(getattr(plant_config, field.name))
             for field in fields(SimulatorConfig)
             if field.name == "scene_config" or field.name.endswith("_force_config")
         },

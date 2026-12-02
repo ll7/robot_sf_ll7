@@ -158,3 +158,33 @@ def test_group_shape_distinguishes_abreast_from_a_v(study, abreast):
     assert metrics["apex_forward_m"] == pytest.approx(apex)
     assert metrics["apex_angle_deg"] == pytest.approx(180 if abreast else 90)
     assert metrics["abreast_fraction"] == float(abreast)
+
+
+def test_archive_manifest_records_resolved_pedestrian_kernel(study, monkeypatch, tmp_path):
+    """The archive names the effective angle rule even when the plant defaults it."""
+    import json
+    from argparse import Namespace
+
+    run = study("rsf10533_run")
+    core = study("rsf10533_core")
+    roster = tmp_path / "roster.txt"
+    roster.touch()
+    output = tmp_path / "archive"
+    (tmp_path / "uv.lock").touch()
+    monkeypatch.setattr(run, "activate_plant", lambda _: ({}, {}))
+    monkeypatch.setattr(
+        run, "git", lambda _, command, *_args: run.PLANT_SHA if command == "rev-parse" else ""
+    )
+    monkeypatch.setattr(
+        run, "registry", lambda: {"group": ([core.Case("empty", 1, 0)], None, None)}
+    )
+    monkeypatch.setattr(
+        run,
+        "parse_args",
+        lambda: Namespace(plant=tmp_path, seed_file=roster, output=output, pilot=True, workers=1),
+    )
+
+    run.main()
+
+    manifest = json.loads((output / "manifest.json").read_text())
+    assert manifest.get("pedestrian_kernel") == "legacy_unwrapped_v1"

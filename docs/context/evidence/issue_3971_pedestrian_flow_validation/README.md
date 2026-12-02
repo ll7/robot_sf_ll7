@@ -118,6 +118,29 @@ and Weidmann's planar relation. The Seyfried measurement was single-file,
 with an envelope for comparison to planar data. [Seyfried et al.](https://arxiv.org/abs/physics/0506170)
 [Weidmann](https://doi.org/10.3929/ethz-b-000242008)
 
+### Factorial and density-window follow-up
+
+The one-factor screen selected desired speed, pedestrian repulsion strength and
+wall law for a full 2×2×2 factorial. Speed was the only single intervention
+that put a corridor cell inside the Seyfried envelope. Stronger pedestrian
+repulsion raised passing clearances and lane indices. The body-edge wall law
+improved clearance in several head-on offsets and materially changed aperture
+throughput. The angular sweep also recovered individual head-on offsets.
+We fixed the factorial desired-speed spread at 0.26 m/s to test the
+literature-typical mean with heterogeneity. The levels were 0.90 or 1.34 m/s,
+a social force factor of 5.1 or 10.2, and the legacy or body-edge exponential
+wall law. Relaxation stayed at 0.50 s. The open geometry makes the wall-law
+levels duplicates for crossing circulation.
+
+In the 16 m initial corridor the faster arms drained the 5 m observation
+window and largely fell outside the comparator domain. As a secondary check,
+we doubled the initial lattice length to 32 m and selected populations of
+120, 154 and 184 to span approximately the historical attained densities.
+We kept the 4 m width, 5 m window, 3–10 s measurement period, wall segments,
+native integrator and metrics. The extension adds upstream walkers and
+changes the initial lattice. It tests sensitivity to supply in a finite
+corridor and still differs from Seyfried's periodic single-file experiment.
+
 ### Sweep checkpoints
 
 <details>

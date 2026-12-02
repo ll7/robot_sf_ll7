@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+from itertools import product
 from pathlib import Path
 
 FIELDS = {
@@ -25,6 +26,19 @@ FIELDS = {
     "lanes": ("overlap_lane_index", "eligible_overlap_s"),
     "vortex": ("persistent_coherence", "vortex_hit", "eligible_crossing_s"),
 }
+
+
+def factorial_design():
+    """Return the frozen full factorial selected after the one-factor screen."""
+    levels = product(
+        (0.90, 1.34),
+        (5.1, 10.2),
+        ("legacy_shifted_gradient_v1", "body_edge_exponential_v3"),
+    )
+    return [
+        {"mean": mean, "std": 0.26, "social_factor": force, "wall_law": wall}
+        for mean, force, wall in levels
+    ]
 
 
 def estimate(metric):
@@ -55,6 +69,9 @@ def render(path):
         "",
     ]
     for pattern, fields in FIELDS.items():
+        cells = [cell for cell in sweep["cells"] if cell["pattern"] == pattern]
+        if not cells:
+            continue
         lines.append(f"**{pattern.replace('_', ' ').capitalize()}**")
         lines.append("")
         headers = [
@@ -67,9 +84,7 @@ def render(path):
         lines.extend(
             ["| " + " | ".join(headers) + " |", "| " + " | ".join(["---"] * len(headers)) + " |"]
         )
-        for cell in sweep["cells"]:
-            if cell["pattern"] != pattern:
-                continue
+        for cell in cells:
             row = [label(cell["setting"]), cell["case"]["name"], str(cell["n"])]
             row.extend(estimate(cell["metrics"][field]) for field in fields)
             verdict = cell["verdict"]
@@ -85,8 +100,15 @@ def render(path):
 def main():
     """Render one aggregate summary as a Markdown checkpoint."""
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("summary", type=Path)
-    print(render(cli.parse_args().summary))
+    cli.add_argument("summary", nargs="?", type=Path)
+    cli.add_argument("--factorial-design", action="store_true")
+    args = cli.parse_args()
+    if args.factorial_design == (args.summary is not None):
+        cli.error("provide a summary or --factorial-design")
+    if args.factorial_design:
+        print(json.dumps(factorial_design(), indent=2))
+    else:
+        print(render(args.summary))
 
 
 if __name__ == "__main__":

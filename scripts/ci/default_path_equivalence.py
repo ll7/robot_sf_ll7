@@ -7,8 +7,7 @@ file. This module checks both, narrowly:
 
 (i)   ``additive_violations``: every file the merge-base..head diff adds must be
       on an ALLOW-LIST: a data file under ``DATA_DIRECTORIES``, or a ``.py``
-      file under ``tests/`` or ``scripts/validation/`` whose name no
-      default-path interpreter imports. Existing files may change only if they
+      file under ``tests/`` whose name no default-path interpreter imports. Existing files may change only if they
       are Markdown, or gain lines if the base registers them as opt-in
       registries. Everything else refuses the mode.
 (ii)  The canonical default-path smoke is ``run_empty_world_sweep.py
@@ -112,10 +111,14 @@ DATA_DIRECTORIES = (
     "maps/imported/",
 )
 DATA_SUFFIXES = frozenset({".yaml", ".yml", ".json", ".svg", ".csv", ".txt"})
-# (b) Python files no default-path code imports by name: test modules and
-#     validation scripts, under a fresh name (see _reserved_module_names).
-CODE_DIRECTORIES = ("tests/", "scripts/validation/")
-TEST_ROOT = "tests/"
+# (b) Python files no default-path code imports by name: test modules under a
+#     fresh name (see _reserved_module_names). Only tests/ qualifies: pytest runs
+#     with --import-mode=importlib, and no default-path interpreter has a tests/
+#     directory on sys.path. scripts/validation/ is NOT listed (review J1): every
+#     script there, the smoke included, has that directory as sys.path[0], so an
+#     added module there runs whenever installed third-party code try-imports its
+#     name, and such names cannot be enumerated.
+CODE_DIRECTORIES = ("tests/",)
 # Names Python's site module or pytest import with no import statement naming them.
 IMPLICIT_MODULE_NAMES = frozenset(
     {"sitecustomize", "usercustomize", "conftest", "__main__", "__init__"}
@@ -210,22 +213,18 @@ def _reserved_module_names(root: Path, base: str) -> frozenset[str]:
 
 
 def _code_name_reason(root: Path, base: str, path: str, reserved: frozenset[str]) -> str | None:
-    """Admit a new ``.py`` file under a code directory only under a fresh, inert name."""
+    """Admit a new ``.py`` file under ``tests/`` only under a fresh, inert name."""
     pure = PurePosixPath(path)
-    in_tests = path.startswith(TEST_ROOT)
     if pure.name == "__init__.py":
         # A package marker is admitted only for a new test directory.
-        if not in_tests or _exists_at(root, base, pure.parent.as_posix()):
+        if _exists_at(root, base, pure.parent.as_posix()):
             return f"new __init__.py outside a new test directory: {path}"
     elif pure.stem.lower() in reserved:
         return f"new module name is importable or imported implicitly ({pure.stem}): {path}"
-    root_depth = len(PurePosixPath(TEST_ROOT if in_tests else "scripts/validation").parts)
-    for depth in range(root_depth + 1, len(pure.parts)):
+    for depth in range(2, len(pure.parts)):
         directory = "/".join(pure.parts[:depth])
         if _exists_at(root, base, directory):
             continue
-        if not in_tests:
-            return f"new package directory outside tests/ ({directory}): {path}"
         if pure.parts[depth - 1].lower() in reserved:
             return f"new test directory name is importable ({directory}): {path}"
     if _exists_at(root, base, path[: -len(".py")]):
@@ -283,7 +282,7 @@ def additive_violations(
     """List every reason the merge-base..head diff is not purely additive.
 
     Added files pass only through the allow-list (data under ``DATA_DIRECTORIES``,
-    inert ``.py`` under ``CODE_DIRECTORIES``); existing files may change only if
+    inert ``.py`` under ``CODE_DIRECTORIES``, which is ``tests/`` only); existing files may change only if
     they are Markdown or base-registered opt-in registries.
     """
     from scripts.ci.behaviour_receipt import DEPENDENCY_FILES, SCOPE_FILE

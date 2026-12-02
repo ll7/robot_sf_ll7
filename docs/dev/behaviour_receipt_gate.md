@@ -29,7 +29,7 @@ four conditions hold:
      entries under `configs/scenarios/` and `configs/benchmarks/` resolve to
      these map directories, or to map files under `configs/scenarios/` itself.
      Condition 2 catches any data file the default path discovers.
-   - **(b) Python** `.py` files under `tests/` or `scripts/validation/`. The
+   - **(b) Python** `.py` files under `tests/` only. The
      base name must not match any name in this list (case-insensitive):
      - names that are imported implicitly: `sitecustomize`, `usercustomize`,
        `conftest`, `__main__`;
@@ -40,15 +40,25 @@ four conditions hold:
      - any top-level name a base Python file imports, including optional
        imports.
 
-     Outside `tests/` no new directory is admitted: a new `.py` file must sit
-     in `scripts/validation/` or an existing subdirectory of it. Under `tests/`
-     a new directory is admitted only if its name is not on the list above, and
-     an `__init__.py` file only inside such a new directory.
+     A new directory under `tests/` is admitted only if its name is not on
+     the list above, and an `__init__.py` file only inside such a new
+     directory. `tests/` is safe because pytest runs with
+     `--import-mode=importlib`, which does not put test directories on
+     `sys.path`, and no default-path script runs from `tests/`.
+
+     `scripts/validation/` is **not** admitted (round 4, J1). Every script
+     there, the canonical smoke included, runs with that directory as
+     `sys.path[0]`. A new module there runs whenever installed third-party
+     code try-imports its name as an optional dependency (for example
+     `colorama` from numba, or `xxhash` from pooch). Those names change with
+     the lockfile and cannot be enumerated. A new validation script therefore
+     needs the full v2 receipt, or must live under `tests/` (for example
+     `tests/validation/`).
 
    Refused explicitly, whatever their place: `.pth` files, which run import
    lines at every interpreter start; symlinks and gitlinks; root-level files;
-   new packages or modules outside `tests/` and `scripts/validation/`, for
-   example under `robot_sf/`; compiled or extension modules; added Markdown.
+   new `.py` files anywhere outside `tests/`, for example under `robot_sf/` or
+   `scripts/validation/`; compiled or extension modules; added Markdown.
 
    **Existing files** may change only in two ways. A Markdown file (`.md`) may
    be edited or deleted. A file listed in the base-owned `OPT_IN_REGISTRY_FILES`
@@ -60,12 +70,15 @@ four conditions hold:
    dependency file (`uv.lock`, `pyproject.toml`, root or `fast-pysf/`) is
    refused too.
 
-   A PR like #10524 is eligible. It adds two YAML files under
-   `configs/scenarios/` and `configs/benchmarks/`, plus
-   a new script `run_issue_10520_passable_doorway` in `scripts/validation/`,
-   and a new test module `test_issue_10520_passable_doorway` in
-   `tests/validation/`.
-   `test_pr_10524_layout_stays_eligible` pins this.
+   PR #10524 **as currently laid out is not eligible**. It adds two YAML
+   files under `configs/scenarios/` and `configs/benchmarks/` and a test module
+   `test_issue_10520_passable_doorway` in `tests/validation/`, which are all
+   admitted. But it also adds the runner
+   `scripts/validation/run_issue_10520_passable_doorway.py`, which J1 refuses.
+   The same additions are eligible once the runner moves under `tests/` (for
+   example `tests/validation/`); otherwise #10524 takes the full v2 receipt.
+   `test_pr_10524_layout_is_refused_for_its_validation_runner` and
+   `test_pr_10524_layout_with_runner_under_tests_is_eligible` pin both cases.
 
 2. **Byte-identical default-path smoke.** The *canonical default-path smoke*
    is the gate's own sweep in derive-only mode: every arm, every scenario of
@@ -118,18 +131,21 @@ code to run on the default path while the smoke outputs stayed byte-identical:
 | 1 | `8640f3c39` | F2 | a new module named `yaml` in `scripts/training/` shadows PyYAML for every `__main__` script there |
 | 2 | `aff738b6b` | G1 | a sourceless `yaml` bytecode module in `scripts/validation/`, outside trigger scope, shadows PyYAML for the smoke itself |
 | 3 | `2e93607b6` | H1 | a root-level `sitecustomize/` package runs in every interpreter, because `site` imports it by name |
+| 4 | `1b967b7ff` | J1 | an allow-listed `scripts/validation/colorama.py` runs inside the smoke, because numba try-imports `colorama` and the smoke's directory is `sys.path[0]` |
 
 A deny-list has to enumerate every way Python can load a file: by import name,
-by suffix, by `site` hooks, by `.pth` files, by pytest discovery. The three
-rounds show that this enumeration stays incomplete. An allow-list inverts the
+by suffix, by `site` hooks, by `.pth` files, by pytest discovery. Rounds 1-3 show that this enumeration stays incomplete. An allow-list inverts the
 burden. A file is admitted only if its kind is known to be inert on the default
-path: data the smoke digests, or a test or validation module that nothing
-imports by its name. Admitting a new kind is a base-owned policy change that
+path: data the smoke digests, or a test module under `tests/` that nothing
+imports by its name. Round 4 (J1) showed that a name check is still a
+deny-list wherever the directory is on `sys.path`, so `scripts/validation/`
+was removed from the allow-list. Admitting a new kind is a base-owned policy change that
 needs its own review. The allow-list also covers changes to existing files, so
 existing code outside trigger paths can no longer change silently. The cost is
-that some harmless additions, such as a new helper under `robot_sf/`, now need
-the full v2 receipt. The mode exists for opt-in scenario PRs such as #10524,
-which the allow-list keeps eligible.
+that some harmless additions, such as a new helper under `robot_sf/` or a new
+validation script under `scripts/validation/`, now need the full v2 receipt.
+The mode exists for opt-in scenario PRs such as #10524; those stay eligible
+when their runner lives under `tests/`.
 
 Tests that pin the rules: `test_allow_list_refuses_every_other_added_file`
 (H1 and siblings: `sitecustomize`, `usercustomize`, `conftest`, `.pth`,
@@ -137,7 +153,10 @@ root-level files, new packages under `robot_sf/` and `scripts/validation/`,
 data outside the data directories, importable names),
 `test_h1_sitecustomize_is_refused_end_to_end` (also with `ENFORCING = True`),
 `test_changes_to_existing_non_markdown_files_are_refused`,
-`test_pr_10524_layout_stays_eligible`, and
+`test_j1_new_python_outside_tests_is_refused`,
+`test_j1_try_imported_name_is_refused_end_to_end` (also with `ENFORCING = True`),
+`test_pr_10524_layout_is_refused_for_its_validation_runner`,
+`test_pr_10524_layout_with_runner_under_tests_is_eligible`, and
 `test_h2_unequal_recomputed_outputs_are_refused`. The last one pins the
 base-equals-head check: with that check replaced by `pass`, it is the test
 that fails.

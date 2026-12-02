@@ -22,7 +22,9 @@ EXISTING_SCENARIO = "configs/scenarios/single/existing_v1.yaml"
 EXISTING_PLANNER = "robot_sf/planner/existing.py"
 TRAINING_SCRIPT = "scripts/training/train_existing.py"
 # PR #10524's exact layout: two configs, a script beside the smoke and a test module.
+# J1: a runner in scripts/validation/ is refused; the same runner under tests/ is admitted.
 NEW_SCRIPT = "scripts/validation/run_issue_10520_passable_doorway.py"
+NEW_TEST_RUNNER = "tests/validation/run_issue_10520_passable_doorway.py"
 NEW_TEST = "tests/validation/test_issue_10520_passable_doorway.py"
 PR_10524_FILES = (NEW_SCENARIO, NEW_PROOF, NEW_SCRIPT, NEW_TEST)
 
@@ -84,10 +86,10 @@ def _commit(root: Path, message: str = "head") -> str:
     return _git(root, "rev-parse", "HEAD")
 
 
-def _additive_head(root: Path) -> str:
+def _additive_head(root: Path, runner: str = NEW_TEST_RUNNER) -> str:
     _write(root, NEW_SCENARIO, "name: passable_doorway\n")
     _write(root, NEW_PROOF, "scenario: passable_doorway\n")
-    _write(root, NEW_SCRIPT, 'if __name__ == "__main__":\n    print(1)\n')
+    _write(root, runner, 'if __name__ == "__main__":\n    print(1)\n')
     _write(root, NEW_TEST, "def test_doorway():\n    assert True\n")
     _write(root, "docs/notes.md", "notes, edited outside trigger paths\n")
     return _commit(root)
@@ -639,17 +641,76 @@ def test_exhausted_budget_refuses_before_the_head_smoke(monkeypatch, repo):
 # --- fr10532c: allow-list of added files (replaces the shadowing deny-list) -------
 
 
-def test_pr_10524_layout_stays_eligible(repo):
-    """#10524 adds two configs, a script beside the smoke and a test module: eligible."""
+def test_pr_10524_layout_is_refused_for_its_validation_runner(repo):
+    """J1: #10524's exact layout, runner in scripts/validation/, is refused."""
     root, base = repo
-    head = _additive_head(root)
+    head = _additive_head(root, runner=NEW_SCRIPT)
     added = _git(root, "diff", "--name-only", "--diff-filter=A", base, head).split()
     assert sorted(added) == sorted(PR_10524_FILES)
+    violations = equivalence.additive_violations(root, base, head, gate.is_trigger_path)
+    assert violations == [f"added file is not on the allow-list: {NEW_SCRIPT}"], violations
+    report = equivalence.evaluate(
+        _body(_header(base, head)), root, base, head, gate.is_trigger_path, _trusted()
+    )
+    assert report["state"] == "refused" and NEW_SCRIPT in report["reason"]
+
+
+def test_pr_10524_layout_with_runner_under_tests_is_eligible(repo):
+    """The same additions with the runner moved under tests/ stay eligible."""
+    root, base = repo
+    head = _additive_head(root, runner=NEW_TEST_RUNNER)
+    added = _git(root, "diff", "--name-only", "--diff-filter=A", base, head).split()
+    assert sorted(added) == sorted((NEW_SCENARIO, NEW_PROOF, NEW_TEST_RUNNER, NEW_TEST))
     assert equivalence.additive_violations(root, base, head, gate.is_trigger_path) == []
     report = equivalence.evaluate(
         _body(_header(base, head)), root, base, head, gate.is_trigger_path, _trusted()
     )
     assert report["state"] == "eligible"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        # J1: a name third-party code try-imports (numba imports colorama optionally).
+        "scripts/validation/colorama.py",
+        "scripts/validation/xxhash.py",
+        # Any fresh name outside tests/ is refused too: no name enumeration is trusted.
+        "scripts/validation/run_fresh_name_v1.py",
+        "scripts/validation/existing_subdir/run_fresh_name_v1.py",
+        "scripts/training/run_fresh_name_v1.py",
+        "scripts/run_fresh_name_v1.py",
+        "fast-pysf/run_fresh_name_v1.py",
+        "robot_sf/planner/run_fresh_name_v1.py",
+        "examples/run_fresh_name_v1.py",
+    ],
+)
+def test_j1_new_python_outside_tests_is_refused(repo, path):
+    root, base = repo
+    _write(root, "scripts/validation/existing_subdir/keep.md", "keep\n")
+    base = _commit(root, "base with a validation subdirectory")
+    _write(root, path, "raise ImportError('pretend to be absent')\n")
+    head = _commit(root)
+    violations = equivalence.additive_violations(root, base, head, gate.is_trigger_path)
+    assert violations == [f"added file is not on the allow-list: {path}"], violations
+
+
+def test_j1_try_imported_name_is_refused_end_to_end(monkeypatch, repo, tmp_path):
+    """J1: the reviewer's colorama probe is refused although the smoke cannot see it."""
+    root, base = repo
+    path = "scripts/validation/colorama.py"
+    _write(root, path, "raise ImportError('pretend to be absent')\n")
+    head = _commit(root)
+    report = equivalence.evaluate(
+        _body(_header(base, head)), root, base, head, gate.is_trigger_path, _trusted()
+    )
+    assert report["state"] == "refused" and path in report["reason"], report
+    monkeypatch.setattr(equivalence, "ENFORCING", True)
+    monkeypatch.setattr(gate, "ROOT", root)
+    monkeypatch.setenv("BEHAVIOUR_PR_HEAD_SHA", head)
+    honest = equivalence.produce(root, base, head, tmp_path / "scratch")
+    assert honest["base_outputs"] == honest["head_outputs"]  # the smoke cannot see it
+    blockers = gate.check_receipt(_body(honest), [NEW_SCENARIO], "ll7/robot_sf_ll7", base)
+    assert blockers and path in blockers[0], blockers
 
 
 @pytest.mark.parametrize(

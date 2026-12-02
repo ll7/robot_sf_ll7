@@ -55,7 +55,11 @@ ROW_FIELDS = (
     "metric_values",
     "safety_predicates",
 )
-TRACE_FIELDS = ("simulation_step_trace", "planner_decision_trace", "robot_force_samples")
+TRACE_FIELDS = (
+    "simulation_step_trace",
+    "planner_decision_trace",
+    "robot_force_samples",
+)
 
 
 def evidence(row: dict) -> dict:
@@ -69,7 +73,7 @@ def evidence(row: dict) -> dict:
     ledger = dict(row["event_ledger"])
     ledger.pop("software_commit", None)
     normalized["event_ledger"] = ledger
-    encoded = json.dumps(normalized, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    encoded = json.dumps(normalized, sort_keys=True, separators=(",", ":"))
     return {
         "scenario": row["scenario_id"],
         "outcome": row["outcome"],
@@ -81,7 +85,9 @@ def evidence(row: dict) -> dict:
 
 def checked_rows(path, summary, selected, expected_source, benchmark):
     """Read the exact episode set from a successful native batch."""
-    if summary["written"] != len(selected) or summary["successful_jobs"] != len(selected):
+    if summary["written"] != len(selected) or summary["successful_jobs"] != len(
+        selected
+    ):
         raise RuntimeError("Incomplete episode coverage")
     with path.open() as stream:
         rows = [json.loads(line) for line in stream]
@@ -90,7 +96,9 @@ def checked_rows(path, summary, selected, expected_source, benchmark):
     for row in rows:
         if row["git_hash"] != expected_source:
             raise RuntimeError("Unexpected runtime source")
-        if row["algorithm_metadata"].get("status") != "ok":
+        metadata = row["algorithm_metadata"]
+        prediction = metadata.get("foresight_prediction") or {}
+        if metadata.get("status") != "ok" or prediction.get("fallback_used") is True:
             raise RuntimeError("Non-native or failed runtime")
         if not benchmark and row["horizon"] > 20:
             raise RuntimeError("Unexpected smoke horizon")
@@ -106,7 +114,9 @@ def acquire(args: argparse.Namespace) -> None:
         _scenario_with_kinematics,
         load_campaign_config,
     )
-    from robot_sf.benchmark.camera_ready._summaries import _scenario_family_from_scenario
+    from robot_sf.benchmark.camera_ready._summaries import (
+        _scenario_family_from_scenario,
+    )
     from robot_sf.benchmark.camera_ready.campaign import (
         DEFAULT_EPISODE_SCHEMA_PATH,
         _resolve_arm_safety_wrapper,
@@ -129,8 +139,15 @@ def acquire(args: argparse.Namespace) -> None:
     else:
         selected = sorted({*reps.values(), named})
         arms = COMPONENTS[args.component]
-    output = {"families": reps, "rows": {}}
-    expected_source = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    output = {
+        "families": reps,
+        "workers": args.workers,
+        "benchmark": args.benchmark,
+        "rows": {},
+    }
+    expected_source = subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], text=True
+    ).strip()
     for arm in arms:
         planner = next(spec for spec in cfg.planners if spec.key == arm)
         scenarios = []
@@ -142,7 +159,10 @@ def acquire(args: argparse.Namespace) -> None:
             )
             scenario["seeds"] = [DEV_SEEDS[0]]
             if not args.benchmark:
-                scenario["horizon"] = min(scenario.get("horizon") or 20, 20)
+                # This is a bounded diagnostic episode, with no release schedule claim.
+                scenario["simulation_config"]["max_episode_steps"] = 20
+                scenario["metadata"].pop("scenario_horizon", None)
+                scenario["metadata"]["campaign_horizon"] = {"mode": "fixed"}
             scenarios.append(scenario)
         path = args.output / f"{arm}.jsonl"
         elapsed = time.perf_counter()
@@ -158,7 +178,9 @@ def acquire(args: argparse.Namespace) -> None:
             record_planner_decision_trace=True,
             record_simulation_step_trace=True,
             algo=planner.algo,
-            algo_config_path=str(planner.algo_config_path) if planner.algo_config_path else None,
+            algo_config_path=str(planner.algo_config_path)
+            if planner.algo_config_path
+            else None,
             benchmark_profile=planner.benchmark_profile,
             socnav_missing_prereq_policy="fail-fast",
             adapter_impact_eval=planner.adapter_impact_eval,
@@ -179,7 +201,9 @@ def acquire(args: argparse.Namespace) -> None:
 
 def compare(args: argparse.Namespace) -> None:
     """Check baseline versus candidate and repeat at a second worker count."""
-    reports = [json.loads((folder / "summary.json").read_text()) for folder in args.inputs]
+    reports = [
+        json.loads((folder / "summary.json").read_text()) for folder in args.inputs
+    ]
     reference = reports[0]
     for report in reports[1:]:
         if (
@@ -189,14 +213,19 @@ def compare(args: argparse.Namespace) -> None:
             raise SystemExit("Unequal scenario families or arm coverage")
         for arm, runs in reference["rows"].items():
             expected = {row["scenario"]: row["sha256"] for row in runs["episodes"]}
-            actual = {row["scenario"]: row["sha256"] for row in report["rows"][arm]["episodes"]}
+            actual = {
+                row["scenario"]: row["sha256"]
+                for row in report["rows"][arm]["episodes"]
+            }
             mismatched = sorted(
                 key
                 for key in expected.keys() | actual.keys()
                 if expected.get(key) != actual.get(key)
             )
             if mismatched:
-                raise SystemExit(f"Deterministic episode bytes differ for {arm}: {mismatched}")
+                raise SystemExit(
+                    f"Deterministic episode bytes differ for {arm}: {mismatched}"
+                )
     print(json.dumps({"byte_identical": True, "runs": reports}, indent=2))
 
 
@@ -218,7 +247,9 @@ def main() -> None:
         compare(args)
     else:
         if any(os.environ.get(key) != "1" for key in THREAD_VARS):
-            parser.error("set each native thread-pool environment variable to 1 before Python")
+            parser.error(
+                "set each native thread-pool environment variable to 1 before Python"
+            )
         args.output.mkdir(parents=True, exist_ok=False)
         acquire(args)
 

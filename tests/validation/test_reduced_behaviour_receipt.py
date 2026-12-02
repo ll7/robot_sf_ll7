@@ -10,6 +10,94 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
+# Pin the reviewed policy and scope so these tests do not follow a moving main.
+REVIEW_BASE = "3db9299afadd314b732a23fb126080bd91455f24"
+RUNTIME_FILE = "robot_sf/sim/simulator.py"
+DOC_FILE = "docs/dev/behaviour_receipt_gate.md"
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected"),
+    [
+        pytest.param({RUNTIME_FILE: "edit"}, True, id="runtime-edit"),
+        pytest.param(
+            {
+                RUNTIME_FILE: "edit",
+                DOC_FILE: "edit",
+                "tests/validation/test_reduced_diff_companion.py": "add",
+            },
+            True,
+            id="inert-companions",
+        ),
+        pytest.param({"robot_sf/sim/reduced_diff_new.py": "add"}, False, id="runtime-add"),
+        pytest.param(
+            {RUNTIME_FILE: "delete", "robot_sf/planner/goal_target.py": "edit"},
+            False,
+            id="runtime-delete",
+        ),
+        pytest.param({RUNTIME_FILE: "chmod"}, False, id="mode-change"),
+        pytest.param({RUNTIME_FILE: "edit", "uv.lock": "edit"}, False, id="dependency-edit"),
+        pytest.param(
+            {RUNTIME_FILE: "edit", "configs/benchmarks/camera_ready_baseline_safe.yaml": "edit"},
+            False,
+            id="config-edit",
+        ),
+        pytest.param(
+            {RUNTIME_FILE: "edit", "scripts/validation/run_empty_world_sweep.py": "edit"},
+            False,
+            id="producer-edit",
+        ),
+        pytest.param(
+            {RUNTIME_FILE: "edit", "scripts/ci/behaviour_receipt.py": "edit"},
+            False,
+            id="gate-edit",
+        ),
+        pytest.param({DOC_FILE: "edit"}, False, id="docs-only"),
+    ],
+)
+def test_reduced_diff_scope(tmp_path, changes, expected):
+    """Classify real Git changes on top of the reviewed merge base."""
+    from scripts.ci.reduced_behaviour_receipt import eligible_diff, git
+
+    git(tmp_path, "init", "--quiet", "--template=")
+    objects = git(ROOT, "rev-parse", "--path-format=absolute", "--git-path", "objects")
+    (tmp_path / ".git/objects/info/alternates").write_bytes(objects)
+    # Load the base index without copying the source tree or updating any branch.
+    git(tmp_path, "read-tree", REVIEW_BASE)
+    for path, action in changes.items():
+        if action == "delete":
+            git(tmp_path, "update-index", "--force-remove", "--", path)
+            continue
+        target = tmp_path / path
+        if action == "add":
+            target.parent.mkdir(parents=True, exist_ok=True)
+        else:
+            git(tmp_path, "checkout-index", "--", path)
+        if action == "chmod":
+            git(tmp_path, "update-index", "--chmod=+x", "--", path)
+        else:
+            with target.open("a", encoding="utf-8") as source:
+                source.write("\n# Synthetic diff-scope test change.\n")
+            git(tmp_path, "add", "--", path)
+    tree = git(tmp_path, "write-tree").decode().strip()
+    head = (
+        git(
+            tmp_path,
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit-tree",
+            tree,
+            "-p",
+            REVIEW_BASE,
+            "-m",
+            "Synthetic scope test",
+        )
+        .decode()
+        .strip()
+    )
+    assert eligible_diff(tmp_path, REVIEW_BASE, head) is expected
 
 
 @pytest.fixture
@@ -17,7 +105,7 @@ def acquisition(tmp_path):
     """Write complete paired observations with distinct digests for every episode."""
     from scripts.ci import reduced_behaviour_receipt as receipt
 
-    plan = receipt.build_plan(ROOT, "origin/main", "origin/main")
+    plan = receipt.build_plan(ROOT, REVIEW_BASE, REVIEW_BASE)
     for task in (*plan.preflight, *plan.sweep):
         rows = {slot: hashlib.sha256(slot.encode()).hexdigest() for slot in task.slots}
         binding = (

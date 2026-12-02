@@ -14,7 +14,7 @@ failed admission leaves all jobs hosted, even with stale positive capacity.
 
 `ROBOT_SF_SELF_HOSTED_CI_ENABLED` must be exactly `true` to allow acceleration.
 Unset, `false`, or any other value selects hosted on the next routing decision.
-This switch does not migrate jobs already queued; the watchdog covers that race.
+Jobs already queued keep their runner assignment.
 It remains off until reviewed infrastructure is ready. Changing repository
 variables or secrets is a separate authorized settings action.
 
@@ -52,8 +52,13 @@ rollout switch or change the provenance policy.
 
 ## Queue recovery
 
-The separate default-branch `CI runner queue watchdog` watches first-attempt CI
-runs. It never checks out a triggering PR, restores its cache, or downloads its
+The default-branch `CI runner queue watchdog` is disabled by default. Its
+recovery job starts only when `ROBOT_SF_CI_RUNNER_WATCHDOG_ENABLED` is set to
+`true` and the run passes the existing trust checks. To recover a stranded
+first attempt manually, rerun all jobs. The next attempt uses hosted runners.
+
+When enabled, the watchdog watches first-attempt CI runs using default-branch
+source. It never checks out a triggering PR, restores its cache, or downloads its
 artifacts. Every minute it reads the exact run attempt and all job pages. After
 ten minutes of continuously **observed** self-hosted queue time (normally a
 10–11 minute bound from first observation), it rechecks the current head and
@@ -75,10 +80,9 @@ for cancellation/rerun before any write; its hosted job timeout is 120 minutes.
 
 GitHub control-plane outages, hosted queue delays and watchdog failure can
 exceed the normal bound. Inspect the watchdog's `ci-runner-watchdog` decision
-logs before repair. A cancelled first attempt can be rerun manually; attempt
-two is always hosted. Do not automatically retry an ambiguous POST. The
-watchdog is active only after its workflow is present on the default branch;
-pre-merge PR CI stays hosted if its base lacks the routing module.
+logs before repair. Do not automatically retry an ambiguous POST. The
+watchdog gate takes effect from the default branch. Pre-merge PR CI stays
+hosted if its base lacks the routing module.
 
 ## Threat note for independent review
 
@@ -110,8 +114,8 @@ pre-merge PR CI stays hosted if its base lacks the routing module.
   routing/workload jobs. Non-main pushes and non-main PR bases cannot probe.
   Recovery refuses stale/ambiguous state
   and never promotes an untrusted run or loops on its own retry.
-- **Residual races:** inventory may change before scheduling; the watchdog
-  repairs that liveness failure. GitHub has no compare-and-swap cancel endpoint;
+- **Residual races:** inventory may change before scheduling. GitHub has no
+  compare-and-swap cancel endpoint;
   a job can start after the final read and be cancelled. Head updates or human
   reruns between API reads/writes may also race. No security acceptance may
   claim stronger atomicity than the API supports.

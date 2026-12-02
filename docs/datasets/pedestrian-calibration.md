@@ -47,9 +47,7 @@ run = load_juelich_run(
     dataset / "extracted" / "uni_corr_500_01.txt",
     dataset / "2013unidirectional_metadata.json",
 )
-point = speed_density(
-    run, MeasurementArea((-2, 2), (0, 5)), (30, 60), axis="x", direction=-1
-)
+point = speed_density(run, MeasurementArea((-2, 2), (0, 5)), (30, 60), axis="x", direction=-1)
 ```
 
 - **Fundamental diagram** uses time-averaged head count divided by rectangle area and person-time-weighted forward velocity from consecutive samples. A track with a missing velocity contributes to occupancy.

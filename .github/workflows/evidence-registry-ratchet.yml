@@ -118,7 +118,7 @@ jobs:
             printf '### Research finding freshness (advisory)\n\n'
             jq -r '.findings[] | "- \(.id): \(.status), \(.staleness)"' output/evidence/research-findings.json
             jq -r '.diagnostics[] | "- Diagnostic: \(.code) \(.id)"' output/evidence/research-findings.json
-            jq -r '.burden | "\n\(.path_queries) bound-path queries, \(.elapsed_seconds) s"' output/evidence/research-findings.json
+            jq -r '.burden | "\n\(.path_records_examined) records examined for bound-path changes, \(.elapsed_seconds) s"' output/evidence/research-findings.json
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload ratchet log

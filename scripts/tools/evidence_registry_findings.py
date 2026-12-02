@@ -442,7 +442,7 @@ def report_findings(repo: Path, args: Namespace) -> dict:
         "diagnostics": diagnostics,
         "burden": {
             "records": len(findings),
-            "path_queries": sum(row["staleness"] != "superseded" for row in rows)
+            "path_records_examined": sum(row["staleness"] != "superseded" for row in rows)
             if full_history
             else 0,
             "probe_timeout_seconds_each": PROBE_TIMEOUT_SECONDS,

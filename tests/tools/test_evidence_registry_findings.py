@@ -140,7 +140,7 @@ def test_reports_bound_history_on_main_even_after_revert(
     report = _report(repo, capsys, "--staleness", "possibly-stale")
     assert [row["id"] for row in report["findings"]] == ["active"]
     assert report["findings"][0]["changing_commits"] == [revert, change]
-    assert report["burden"]["path_queries"] == 2
+    assert report["burden"]["path_records_examined"] == 2
 
 
 def test_reports_review_deadline_and_supersession(

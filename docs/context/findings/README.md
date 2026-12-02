@@ -82,7 +82,7 @@ Treat a stale row as a request to inspect its commits and repeat the cheapest de
 Keep the historical result and append the independent recheck, or supersede it if the claim or
 binding changes. Findings and diagnostics are advisory under
 [#10451](https://github.com/ll7/robot_sf_ll7/issues/10451). The existing registry workflow publishes the report on its scheduled and manual runs. The job
-summary lists the findings, and the downloadable report includes changing commits. The command
-reports elapsed time and the number of path queries. The initial five records took about half a second on a local
-full-history checkout. Each opt-in probe has a ten-second timeout. The CLI does not launch a
-campaign or download evidence.
+summary lists the findings, and the downloadable report includes changing commits. The
+`burden` section reports elapsed time and `path_records_examined`, the number of records
+examined for bound-path changes. Each opt-in probe has a ten-second timeout. The CLI does
+not launch a campaign or download evidence.

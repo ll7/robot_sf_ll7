@@ -199,14 +199,17 @@ corridor therefore provides a transient measurement even after the initial
 | 1.197 | -0.114 [-0.124, -0.104] | -0.008 [-0.009, -0.006] |
 | 1.440 | -0.161 [-0.174, -0.148] | -0.013 [-0.018, -0.008] |
 
-The independent periodic-corridor replication corroborates the weak density
-response in a stationary window. After excluding 40 s of warm-up, run means
+The unpublished PATREP periodic-corridor replication used
+`legacy_unwrapped_v1`. Its report describes a stationary window. After
+excluding 40 s of warm-up, run means
 across 0.50–2.50 people/m² showed an endpoint fall of 0.020 m/s (paired 95% CI
 0.017–0.023), compared with a 0.847 m/s Weidmann fall. Its largest absolute
 first-to-last 20 s speed change was 0.00133 m/s and every paired drift interval
 lay within ±0.00378 m/s. Density stayed at its assigned level. The replication
 was within the Seyfried conversions at 1.70 people/m² and above both at 2.50,
 where it also exceeded Weidmann.
+These unpublished results are context for interpreting the transient #10533
+corridor measurements. Corroboration requires a publicly inspectable artifact.
 
 #### Head-on encounters
 
@@ -228,9 +231,9 @@ if evaluated at the force backend's 0.70 m diameter.
 | 0.45 | 0.396 | 0.136 | -0.068 | 3.788 [3.774, 3.801] | 0.573 [0.570, 0.575] | 10/10 | 0.227 [0.225, 0.230] | 10/10 | 10/10 |
 | 0.6 | 0.527 | 0.187 | -0.048 | 3.437 [3.425, 3.449] | 0.559 [0.557, 0.560] | 10/10 | 0.242 [0.240, 0.243] | 10/10 | 10/10 |
 
-The independent head-on replication used a different corridor and offset
-design. All of its 50 pairs also passed and departed, with overlap under both
-release radius conventions.
+The unpublished PATREP head-on replication used `legacy_unwrapped_v1` in a
+different corridor and offset design. Its report records passage, departure
+and overlap under both release radius conventions for all 50 pairs.
 
 #### Exit front curvature
 

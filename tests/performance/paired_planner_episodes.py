@@ -85,9 +85,7 @@ def evidence(row: dict) -> dict:
 
 def checked_rows(path, summary, selected, expected_source, benchmark):
     """Read the exact episode set from a successful native batch."""
-    if summary["written"] != len(selected) or summary["successful_jobs"] != len(
-        selected
-    ):
+    if summary["written"] != len(selected) or summary["successful_jobs"] != len(selected):
         raise RuntimeError("Incomplete episode coverage")
     with path.open() as stream:
         rows = [json.loads(line) for line in stream]
@@ -145,9 +143,7 @@ def acquire(args: argparse.Namespace) -> None:
         "benchmark": args.benchmark,
         "rows": {},
     }
-    expected_source = subprocess.check_output(
-        ["git", "rev-parse", "HEAD"], text=True
-    ).strip()
+    expected_source = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     for arm in arms:
         planner = next(spec for spec in cfg.planners if spec.key == arm)
         scenarios = []
@@ -178,9 +174,7 @@ def acquire(args: argparse.Namespace) -> None:
             record_planner_decision_trace=True,
             record_simulation_step_trace=True,
             algo=planner.algo,
-            algo_config_path=str(planner.algo_config_path)
-            if planner.algo_config_path
-            else None,
+            algo_config_path=str(planner.algo_config_path) if planner.algo_config_path else None,
             benchmark_profile=planner.benchmark_profile,
             socnav_missing_prereq_policy="fail-fast",
             adapter_impact_eval=planner.adapter_impact_eval,
@@ -201,9 +195,7 @@ def acquire(args: argparse.Namespace) -> None:
 
 def compare(args: argparse.Namespace) -> None:
     """Check baseline versus candidate and repeat at a second worker count."""
-    reports = [
-        json.loads((folder / "summary.json").read_text()) for folder in args.inputs
-    ]
+    reports = [json.loads((folder / "summary.json").read_text()) for folder in args.inputs]
     reference = reports[0]
     for report in reports[1:]:
         if (
@@ -213,19 +205,14 @@ def compare(args: argparse.Namespace) -> None:
             raise SystemExit("Unequal scenario families or arm coverage")
         for arm, runs in reference["rows"].items():
             expected = {row["scenario"]: row["sha256"] for row in runs["episodes"]}
-            actual = {
-                row["scenario"]: row["sha256"]
-                for row in report["rows"][arm]["episodes"]
-            }
+            actual = {row["scenario"]: row["sha256"] for row in report["rows"][arm]["episodes"]}
             mismatched = sorted(
                 key
                 for key in expected.keys() | actual.keys()
                 if expected.get(key) != actual.get(key)
             )
             if mismatched:
-                raise SystemExit(
-                    f"Deterministic episode bytes differ for {arm}: {mismatched}"
-                )
+                raise SystemExit(f"Deterministic episode bytes differ for {arm}: {mismatched}")
     print(json.dumps({"byte_identical": True, "runs": reports}, indent=2))
 
 
@@ -247,9 +234,7 @@ def main() -> None:
         compare(args)
     else:
         if any(os.environ.get(key) != "1" for key in THREAD_VARS):
-            parser.error(
-                "set each native thread-pool environment variable to 1 before Python"
-            )
+            parser.error("set each native thread-pool environment variable to 1 before Python")
         args.output.mkdir(parents=True, exist_ok=False)
         acquire(args)
 

@@ -171,6 +171,8 @@ def test_archive_manifest_records_resolved_pedestrian_kernel(study, monkeypatch,
     roster.touch()
     output = tmp_path / "archive"
     (tmp_path / "uv.lock").touch()
+    for setting in run.THREAD_SETTINGS:
+        monkeypatch.setenv(setting, "1")
     monkeypatch.setattr(run, "activate_plant", lambda _: ({}, {}))
     monkeypatch.setattr(
         run, "git", lambda _, command, *_args: run.PLANT_SHA if command == "rev-parse" else ""

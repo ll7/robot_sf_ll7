@@ -1630,10 +1630,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     command = sys.argv[1:] if argv is None else argv
     if "--list-findings" in command:
-        if __name__ == "__main__" and not __package__:
-            import evidence_registry_findings as research
-        else:
-            from scripts.tools import evidence_registry_findings as research
+        from scripts.tools import evidence_registry_findings as research
+
         research.add_arguments(parser)
     args = parser.parse_args(command)
     repo_root = args.repo_root.resolve() if args.repo_root else _repo_root_from_git()

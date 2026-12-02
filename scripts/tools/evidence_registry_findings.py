@@ -18,6 +18,8 @@ from jsonschema import Draft202012Validator
 if TYPE_CHECKING:
     from argparse import ArgumentParser, Namespace
 
+    from jsonschema.protocols import Validator
+
 RECORDS = Path("docs/context/findings")
 SCHEMA = Path(__file__).resolve().parents[2] / RECORDS / "finding.schema.json"
 MAIN = "refs/remotes/origin/main"
@@ -32,7 +34,7 @@ def _git(repo: Path, *args: str) -> str:
     )
 
 
-def _read_record(path: Path, text: str, validator: Draft202012Validator) -> list[dict]:
+def _read_record(path: Path, text: str, validator: Validator) -> list[dict]:
     """Check individual documents and bind the filename to the immutable ID."""
     documents = list(yaml.safe_load_all(text))
     if not documents or not isinstance(documents[0], dict) or documents[0].get("id") != path.stem:
@@ -46,7 +48,7 @@ def _read_record(path: Path, text: str, validator: Draft202012Validator) -> list
         ):
             raise ValueError(f"document {number} requires a result, transition or recheck event")
         error = next(
-            validator.evolve(schema={"$ref": f"#/$defs/{kind}"}).iter_errors(document), None
+            iter(validator.evolve(schema={"$ref": f"#/$defs/{kind}"}).iter_errors(document)), None
         )
         if error is not None:
             field = ".".join(map(str, error.absolute_path)) or "document"

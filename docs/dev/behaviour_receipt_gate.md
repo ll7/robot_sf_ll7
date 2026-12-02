@@ -1,5 +1,239 @@
 # Behaviour receipt gate integration
 
+## Default-path equivalence for additive opt-in PRs (report-only)
+
+**Status: report-only.** The base-owned constant `ENFORCING` in
+`scripts/ci/default_path_equivalence.py` is `False`. While it is `False`, an
+equivalence receipt is evaluated and reported, but it never admits or blocks a
+merge: the full v2 receipt below remains the only merge evidence. New gate
+paths start report-only under the #10451 policy ("every new check starts
+report-only, with a justification and a measured burden"). Adoption (#10530) flips that
+one constant in a separate PR that needs an independent exact-head review. A
+PR can never adopt the mode for itself, because CI runs the base copy of the
+validator.
+
+### When the mode applies
+
+An additive PR, for example a new opt-in scenario such as #10524, may present a
+*default-path equivalence* receipt instead of the full v2 receipt only when all
+four conditions hold:
+
+1. **Additive diff, by allow-list.** In the merge-base..head diff (rename
+   detection off), every **added** file must be a regular file on this
+   allow-list. Every other added file refuses the mode.
+   - **(a) Data** with a `.yaml`, `.yml`, `.json`, `.svg`, `.csv` or `.txt`
+     suffix (exact, lower case) under one of the directories that the
+     repository's scenario configs and maps live in (`DATA_DIRECTORIES`):
+     `configs/scenarios/`, `configs/benchmarks/`, `maps/svg_maps/`,
+     `maps/successor_svg_maps/` and `maps/imported/`. The scenario `map_file`
+     entries under `configs/scenarios/` and `configs/benchmarks/` resolve to
+     these map directories, or to map files under `configs/scenarios/` itself.
+     Condition 2 catches any data file the default path discovers.
+   - **(b) Python** `.py` files under `tests/` only. The
+     base name must not match any name in this list (case-insensitive):
+     - names that are imported implicitly: `sitecustomize`, `usercustomize`,
+       `conftest`, `__main__`;
+     - stdlib and builtin modules;
+     - top-level names of installed distributions;
+     - any top-level module the gate's interpreter can import from `sys.path`;
+     - the base's top-level entries in the repository root and `fast-pysf/`;
+     - any top-level name a base Python file imports, including optional
+       imports.
+
+     A new directory under `tests/` is admitted only if its name is not on
+     the list above, and an `__init__.py` file only inside such a new
+     directory. `tests/` is safe because pytest runs with
+     `--import-mode=importlib`, which does not put test directories on
+     `sys.path`, and no default-path script runs from `tests/`.
+
+     `scripts/validation/` is **not** admitted (round 4, J1). Every script
+     there, the canonical smoke included, runs with that directory as
+     `sys.path[0]`. A new module there runs whenever installed third-party
+     code try-imports its name as an optional dependency (for example
+     `colorama` from numba, or `xxhash` from pooch). Those names change with
+     the lockfile and cannot be enumerated. A new validation script therefore
+     needs the full v2 receipt, or must live under `tests/` (for example
+     `tests/validation/`).
+
+   Refused explicitly, whatever their place: `.pth` files, which run import
+   lines at every interpreter start; symlinks and gitlinks; root-level files;
+   new `.py` files anywhere outside `tests/`, for example under `robot_sf/` or
+   `scripts/validation/`; compiled or extension modules; added Markdown.
+
+   **Existing files** may change only in two ways. A Markdown file (`.md`) may
+   be edited or deleted. A file listed in the base-owned `OPT_IN_REGISTRY_FILES`
+   may gain lines, but no existing line may change or be removed. That list is
+   **empty** today, and adding a registry to it is a gate-policy change. Any
+   other edit, deletion or mode change is refused, also outside trigger paths.
+   An example is `robot_sf/__init__.py`, which is not a trigger path but runs on
+   every import of the package. Any change to the scope inventory or to a
+   dependency file (`uv.lock`, `pyproject.toml`, root or `fast-pysf/`) is
+   refused too.
+
+   PR #10524 **as currently laid out is not eligible**. It adds two YAML
+   files under `configs/scenarios/` and `configs/benchmarks/` and a test module
+   `test_issue_10520_passable_doorway` in `tests/validation/`, which are all
+   admitted. But it also adds a new runner script under `scripts/validation/`,
+   which J1 refuses.
+   The same additions are eligible once the runner moves under `tests/` (for
+   example `tests/validation/`); otherwise #10524 takes the full v2 receipt.
+   `test_pr_10524_layout_is_refused_for_its_validation_runner` and
+   `test_pr_10524_layout_with_runner_under_tests_is_eligible` pin both cases.
+
+2. **Byte-identical default-path smoke.** The *canonical default-path smoke*
+   is the gate's own sweep in derive-only mode: every arm, every scenario of
+   both suites (`main` and `width`), and the gate seeds 1001–1030.
+
+   ```bash
+   uv run --frozen python scripts/validation/run_empty_world_sweep.py --check-only \
+     --head-sha "$SHA" --suite both --seeds $(seq 1001 1030) --output-dir "$OUT"
+   ```
+
+   It runs the same `load_campaign_config` / `load_scenarios` derivation that
+   the full sweep executes, writes the derived campaign configs and the
+   actor-free scenario matrices, and stops before simulating. The digest
+   manifest has two kinds of entry:
+   - `out:` entries hash each output, after the checkout root and the output
+     root are replaced by fixed placeholders;
+   - `ref:` entries hash every repository file the outputs name, followed
+     transitively through referenced YAML and JSON: maps, algorithm configs,
+     horizon schedules and model paths.
+
+   The base and head manifests must be equal.
+3. **Binding.** The receipt binds the merge-base SHA, the head SHA, the exact
+   smoke identity, both manifests and their canonical SHA-256 aggregates
+   (sorted keys, `separators=(",", ":")`).
+4. **Base-owned recomputation.** The receipt is a claim, never evidence on
+   its own. Once conditions 1 and 3 hold, the base-owned validator reruns the
+   canonical smoke at the merge base and at the head, in clean temporary
+   detached checkouts. It uses its own interpreter and locked environment,
+   with only the checkout's code on `PYTHONPATH`, and gives the smoke an
+   environment without credentials. Both claimed manifests must equal the
+   recomputed ones. A forged but self-consistent manifest is therefore
+   refused, and so is a validation with no recomputation. The smoke runs
+   only after the additive check, so no edited default-path code runs.
+   Both smokes share one 480 s deadline (measured: about 12–33 s together),
+   which stays well below the 20-minute job limit. Any failure while proving
+   equivalence, including a timeout or an output that does not parse, is a
+   refusal. While the mode is report-only, no failure on the report path can
+   change admission.
+
+Any change to existing default behaviour still needs the full v2 receipt.
+
+### Why an allow-list, and why the deny-list was dropped
+
+The first three revisions of this mode admitted any new file and then refused
+known-dangerous ones. Each independent review round found a new way for added
+code to run on the default path while the smoke outputs stayed byte-identical:
+
+| Round | Reviewed head | Finding | Vector |
+| --- | --- | --- | --- |
+| 1 | `8640f3c39` | F2 | a new module named `yaml` in `scripts/training/` shadows PyYAML for every `__main__` script there |
+| 2 | `aff738b6b` | G1 | a sourceless `yaml` bytecode module in `scripts/validation/`, outside trigger scope, shadows PyYAML for the smoke itself |
+| 3 | `2e93607b6` | H1 | a root-level `sitecustomize/` package runs in every interpreter, because `site` imports it by name |
+| 4 | `1b967b7ff` | J1 | an allow-listed new module named `colorama` in `scripts/validation/` runs inside the smoke, because numba try-imports `colorama` and the smoke's directory is `sys.path[0]` |
+
+A deny-list has to enumerate every way Python can load a file: by import name,
+by suffix, by `site` hooks, by `.pth` files, by pytest discovery. Rounds 1-3 show that this enumeration stays incomplete. An allow-list inverts the
+burden. A file is admitted only if its kind is known to be inert on the default
+path: data the smoke digests, or a test module under `tests/` that nothing
+imports by its name. Round 4 (J1) showed that a name check is still a
+deny-list wherever the directory is on `sys.path`, so `scripts/validation/`
+was removed from the allow-list. Admitting a new kind is a base-owned policy change that
+needs its own review. The allow-list also covers changes to existing files, so
+existing code outside trigger paths can no longer change silently. The cost is
+that some harmless additions, such as a new helper under `robot_sf/` or a new
+validation script under `scripts/validation/`, now need the full v2 receipt.
+The mode exists for opt-in scenario PRs such as #10524; those stay eligible
+when their runner lives under `tests/`.
+
+Tests that pin the rules: `test_allow_list_refuses_every_other_added_file`
+(H1 and siblings: `sitecustomize`, `usercustomize`, `conftest`, `.pth`,
+root-level files, new packages under `robot_sf/` and `scripts/validation/`,
+data outside the data directories, importable names),
+`test_h1_sitecustomize_is_refused_end_to_end` (also with `ENFORCING = True`),
+`test_changes_to_existing_non_markdown_files_are_refused`,
+`test_j1_new_python_outside_tests_is_refused`,
+`test_j1_try_imported_name_is_refused_end_to_end` (also with `ENFORCING = True`),
+`test_pr_10524_layout_is_refused_for_its_validation_runner`,
+`test_pr_10524_layout_with_runner_under_tests_is_eligible`, and
+`test_h2_unequal_recomputed_outputs_are_refused`. The last one pins the
+base-equals-head check: with that check replaced by `pass`, it is the test
+that fails.
+
+### Producing and verifying
+
+```bash
+# Author: build the PR-body block (about 21 KB) from fresh detached checkouts.
+uv run python scripts/ci/default_path_equivalence.py produce \
+  --base-ref origin/main --head "$PR_HEAD"
+# Independent reviewer: recompute both sides and compare with the PR body.
+# Run the tool from a checkout of the merge base, never from the PR head:
+# scripts/ci/ is not a trigger path, so the PR could have changed the tool.
+git worktree add --detach ../gate-base "$(git merge-base origin/main "$PR_HEAD")"
+(cd ../gate-base && uv run python scripts/ci/default_path_equivalence.py verify \
+  --base-ref origin/main --head "$PR_HEAD" --body-file pr_body.md)
+```
+
+`--scratch DIR` keeps the checkouts' smoke logs; a relative `DIR` is resolved
+against the caller's working directory.
+
+Paste the printed `<!-- behaviour-default-path-equivalence:v1 ... -->` block
+into the PR body. The gate prints a `default_path_equivalence` report line with
+`mode`, `state` (`absent`, `eligible` or `refused`), `reason` and
+`merge_authorized: false`. The receipt binds the merge base, so a merge from
+main or a new commit requires a new receipt. A smoke that fails at either SHA
+counts as a refusal.
+
+### Justification
+
+The full gate compares the outcomes of executing the default sweep at head and
+at the release baseline. An additive PR cannot change those outcomes unless one
+of two things happens:
+
+- something the default sweep loads changes. Condition 1 forbids changes to
+  existing trigger files. Condition 2 forbids changes to every file that the
+  derived inputs name.
+- the default path discovers a new file, through a glob, a scenario include or
+  a registry. The derived inputs would then differ, and condition 2 fails.
+
+Under those conditions the head's default execution is the base's default
+execution. Re-running 21,420 episodes per side would only re-measure the same
+inputs. The receipt therefore proves *default-path equivalence*, not the
+correctness of the new opt-in feature. The new feature still needs its own
+tests and review.
+
+A live negative control appended one comment line to a main-suite map SVG.
+The mode was refused, and the manifest diff named exactly
+`ref:maps/successor_svg_maps/issue_10063_classic_station_platform_safe_spawn_v1.svg`.
+An edit to the horizon schedule made the smoke itself fail, because the
+schedule is digest-pinned. That also counts as a refusal.
+
+**Known limits.** The smoke cannot see a directory scan that happens only while
+an episode runs. At this base, the campaign resolves every scenario map
+through an explicit `map_file`. The only default-pool directory scan reads
+`robot_sf/maps/`, which is not a trigger path (#10531), so the full gate does not cover
+it either. Dependency and environment identity are held equal by refusing
+dependency-file changes, not by measurement. Digests establish byte identity,
+not scientific truth. The smoke's reference closure also names seven
+default-path inputs outside the trigger scope: six under `configs/policy_search/`
+and one under `docs/context/`. An edit to one of them needs no receipt today,
+although this mode now refuses it, because only Markdown may change.
+Equivalence is also proved at the merge base, not at the merge result. Both are
+tracked in #10545. Reopen the mode if an eligible PR is later shown to have
+changed a default-path outcome.
+
+### Burden estimate
+
+| Path | Compute per PR | Wall time | Reviewer work |
+| --- | --- | --- | --- |
+| Full v2 receipt | about 353–360 allocated CPU-hours per side (#10451 measurement), plus a release baseline; scalar jobs currently hit the 24 h limit (#10323) | days | full classification and refute review |
+| Default-path equivalence | two derive-only smokes, on one core | about 46 s measured for #10524 with the first `produce` (base and head together, warm `uv` cache, 0.55 GB peak RSS); about 12–13 s after the smokes moved to the gate's own interpreter | the same recomputation, which CI now runs itself, plus checking the diff is additive |
+
+When an equivalence block is present, the CI validator runs that
+recomputation, about 12 s on a pure-addition probe at merge base `3bc27ca38`.
+It runs derive-only smokes only, never the simulator.
+
 ## Frozen train reports (v3, shadow only)
 
 Train scheduling, external preflight and promotion reports are **report-only**.

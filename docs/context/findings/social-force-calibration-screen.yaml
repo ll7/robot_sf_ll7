@@ -14,6 +14,7 @@ sources:
   - https://github.com/ll7/robot_sf_ll7/issues/10554
   - https://github.com/ll7/robot_sf_ll7/pull/10556#issuecomment-7341793175
   - https://github.com/ll7/robot_sf_ll7/pull/10556#issuecomment-7342446509
+  - https://github.com/ll7/robot_sf_ll7/pull/10556#issuecomment-7343479139
 experiment: 'PATCAL development screen and corrected review replay'
 evidence_tier: development
 what_would_change_our_mind: >-
@@ -27,7 +28,8 @@ date: '2026-12-02'
 started: null
 summary: >-
   The revised study reports no joint pass. Faster drive changed the bottleneck response.
-  A candidate general profile remains open, and independent review of the revised head is pending.
+  A candidate general profile remains open. The independent re-review at the pinned head
+  returned FIX on the in-domain sample count for one extended-corridor cell.
 data:
   pointer: https://github.com/ll7/robot_sf_ll7/blob/53aa0009dd0be05b0bef5d68ac362c6ec55fe3d6/docs/context/evidence/issue_3971_pedestrian_flow_validation/README.md
   sha256: 46de6988ad22342a91f23ade8c4c9093d21ba20896f508d79bafcb10d1dc1b0b

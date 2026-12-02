@@ -29,8 +29,9 @@ event: result
 date: '2026-12-02'
 started: null
 summary: >-
-  Independent comparison confirmed exact matches for outcome, step count, minimum distance
-  and mean pedestrian force. The opt-in model was selected but used the same translation.
+  The pilot comparison reported exact matches for outcome, step count, minimum distance
+  and mean pedestrian force. The follow-up PR investigated how the selected model reached
+  the translation step.
 data:
   pointer: https://github.com/ll7/robot_sf_ll7/issues/10517#issuecomment-7319696950
   sha256: null
@@ -42,11 +43,4 @@ interval: null
 uncertainty: >-
   The checked rows are an exact descriptive match for this pilot. The linked regression is
   a supplemental replay, and the original archive digest is absent from the public receipt.
----
-event: transition
-date: '2026-12-02'
-from: hypothesis
-to: supported
-evidence: https://github.com/ll7/robot_sf_ll7/pull/10551
-reviewer: ll7
-recheck_due: '2027-01-15'
+  The finding awaits an independent verdict on the pilot claim.

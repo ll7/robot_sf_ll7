@@ -42,11 +42,4 @@ uncertainty: >-
   The digest covers the canonical 126-row sets with clock fields excluded. Nine episodes
   per arm and setting were profiled descriptively. Ambient load varied, and the original
   timed-out allocations have unknown effective numerical thread settings.
----
-event: transition
-date: '2026-12-02'
-from: hypothesis
-to: supported
-evidence: https://github.com/ll7/robot_sf_ll7/issues/10323#issuecomment-7342498472
-reviewer: ll7
-recheck_due: '2027-01-15'
+  The finding awaits an independent verdict on the timing claim.

@@ -1,8 +1,9 @@
 schema_version: evidence_registry_finding.v1
 id: release-008-pedestrian-patterns
 statement: >-
-  The 0.0.8 development checks and independent replication found weak speed–density response
-  and head-on passage with overlap under both release radius conventions.
+  In the 0.0.8 pedestrian-only development study using legacy_unwrapped_v1, forward speed
+  changed little over the measured transient density range, and all head-on pairs passed
+  with overlap under the 0.80 m collision-accounting and 0.70 m force-model diameters.
 created: '2026-12-02'
 code:
   commit: 373dbfde4f39667cf9e8732dabe7df5118bdeab1
@@ -13,11 +14,11 @@ code:
 sources:
   - https://github.com/ll7/robot_sf_ll7/issues/10533
   - https://github.com/ll7/robot_sf_ll7/pull/10550
-experiment: 'Issue #10533 release pattern checks and PATREP replication'
+experiment: 'Issue #10533 release pattern checks under legacy_unwrapped_v1'
 evidence_tier: development
 what_would_change_our_mind: >-
-  A matched periodic-corridor rerun establishes a substantially stronger density response,
-  or a matched head-on rerun demonstrates overlap-free passage under the same radii.
+  A matched open-corridor rerun under the same kernel finds a substantially larger speed
+  decrease, or a matched head-on rerun finds a pair passing without overlap at either diameter.
 preregistration:
   state: historical
 ---
@@ -25,8 +26,9 @@ event: result
 date: '2026-12-02'
 started: null
 summary: >-
-  PATREP measured a 0.020 m/s endpoint speed decrease in a stationary periodic window.
-  All 50 head-on pairs in the replication passed and departed with overlap.
+  Mean forward speed fell from 0.588 to 0.558 m/s at attained density endpoints of
+  0.160 and 1.440 people/m². All 50 original head-on pairs passed and departed with
+  overlap at both diameters. All 40 non-centred pairs switched sides.
 data:
   pointer: https://github.com/ll7/robot_sf_ll7/blob/b5f454ea6f59eebf17c5b66c57d6ea14b57803b8/docs/context/evidence/issue_3971_pedestrian_flow_validation/README.md#results
   sha256: 1b3e479c41dbce4aefc45b01530447148ec465b23199f135afa606bade8fc679
@@ -34,17 +36,19 @@ analysis:
   script: tests/rsf10533_study/rsf10533_run.py
   pr: https://github.com/ll7/robot_sf_ll7/pull/10550
 n: 1250
-interval: 'PATREP speed decrease paired 95% CI 0.017–0.023 m/s.'
+interval: 'Pointwise 95% Student intervals for endpoint speeds were 0.586–0.589 and 0.554–0.561 m/s (10 episodes per cell).'
 uncertainty: >-
-  The digest covers the original archive inventory. The count covers the original development
-  study, including matched controls. The public replication note reports 50 head-on pairs.
-  The support applies to these two observations. The revised PR head still awaits domain review.
-  The density-comparator interpretation depends on geometry, the speed cap and the measured window.
+  The digest covers the original archive inventory and the count covers all original study
+  episodes, including matched controls. The transient open-corridor response depends on
+  geometry, the 0.65 m/s speed cap and the measured window. The independent re-review reproduced
+  overlap at both diameters under the legacy kernel and found the 0.70 m result changed
+  under the benchmark's wrapped_v2 kernel. PATREP remains unreviewed pending a linked artifact
+  and identified kernel.
 ---
 event: transition
 date: '2026-12-02'
 from: hypothesis
 to: supported
-evidence: https://github.com/ll7/robot_sf_ll7/pull/10550#issuecomment-7341083794
+evidence: https://github.com/ll7/robot_sf_ll7/pull/10550#issuecomment-7343330740
 reviewer: ll7
 recheck_due: '2027-01-15'

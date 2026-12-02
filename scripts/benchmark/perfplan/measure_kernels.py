@@ -14,9 +14,10 @@ from shapely import Polygon
 
 from robot_sf.planner.clearance_geometry import StaticObstacleClearance
 from robot_sf.planner.drive_rollout import native_drive_rollout
+from robot_sf.planner.grid_route import GridRoutePlannerAdapter
 from robot_sf.planner.socnav_occupancy import OccupancyAwarePlannerMixin
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
-from scripts.benchmark.perfplan import drive, geometry, occupancy
+from scripts.benchmark.perfplan import drive, geometry, grid_route, occupancy
 from scripts.benchmark.perfplan.forces import fused_legacy_wall_force, fused_social_force
 
 ATOL = 1e-12
@@ -219,6 +220,37 @@ def path_fixture() -> dict[str, Callable]:
     }
 
 
+def route_fixture() -> dict:
+    """Compare grid routes' two costly kernels with occupied, empty and edge cases."""
+    planner = GridRoutePlannerAdapter()
+    row, col = np.indices((160, 160))
+    blocked = ((row % 12 < 3) & (col % 15 < 5)) | (row == 0) | (col == 159)
+    empty = np.zeros_like(blocked)
+
+    def dilate(kernel):
+        return np.stack(
+            [
+                kernel(blocked, inflation_cells=3),
+                kernel(empty, inflation_cells=3),
+                kernel(blocked, inflation_cells=0),
+            ]
+        )
+
+    def clearance(kernel):
+        return np.stack([kernel(blocked), kernel(empty)])
+
+    return {
+        "inflation": {
+            "scalar": partial(dilate, planner._inflate_obstacles),
+            "compiled": partial(dilate, partial(grid_route.compiled_inflation, planner)),
+        },
+        "clearance": {
+            "scalar": partial(clearance, planner._compute_clearance_map),
+            "compiled": partial(clearance, grid_route.compiled_clearance_map),
+        },
+    }
+
+
 def dispatcher_info(dispatcher) -> dict:
     """Read nopython and object-mode state from warmed Numba specializations."""
     return {
@@ -245,6 +277,9 @@ def main() -> None:
         for count in (128, 2048)
     }
     data["path_occupancy"] = experiment(path_fixture(), args.repeats)
+    data["route_grid"] = {
+        label: experiment(methods, args.repeats) for label, methods in route_fixture().items()
+    }
 
     for count in (5, 32, 128):
         fixture = force_fixture(count, args.rust)

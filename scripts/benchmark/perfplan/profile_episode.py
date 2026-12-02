@@ -6,6 +6,7 @@ import json
 import pstats
 import time
 from contextlib import nullcontext
+from inspect import unwrap
 from pathlib import Path
 
 from pysocialforce import forces
@@ -88,7 +89,7 @@ def profile_breakdown(profile: Path) -> dict[str, float | bool | None]:
     )
 
     def force_time(force_type: type) -> float:
-        code = force_type.__call__.__code__
+        code = unwrap(force_type.__call__).__code__
         return sum(
             edge[3]
             for (file, line, name), (_, _, _, _, callers) in stats.items()
@@ -125,13 +126,14 @@ def profile_breakdown(profile: Path) -> dict[str, float | bool | None]:
         "pair_force_cold_compile": parent_compile(
             "/pysocialforce/forces.py",
             "__call__",
-            forces.SocialForce.__call__.__code__.co_firstlineno,
+            unwrap(forces.SocialForce.__call__).__code__.co_firstlineno,
         ),
         "wall_force_cold_compile": parent_compile(
             "/pysocialforce/forces.py",
             "__call__",
-            forces.ObstacleForce.__call__.__code__.co_firstlineno,
+            unwrap(forces.ObstacleForce.__call__).__code__.co_firstlineno,
         ),
+        "fast_pysf_cold_compile": parent_compile("/pysocialforce/forces.py", "__call__"),
         "pedestrian_cold_compile": parent_compile("/pysocialforce/forces.py", "__call__")
         + parent_compile("/ped_npc/ped_robot_force.py", "__call__"),
         "robot_dynamics": robot,
@@ -144,6 +146,9 @@ def profile_breakdown(profile: Path) -> dict[str, float | bool | None]:
         "prediction_native_drive_rollout": total("socnav_prediction.py", "_bound_drive_rollout"),
         "prediction_static_footprint": total("socnav_prediction.py", "_static_footprint_clearance"),
         "path_occupancy": total("socnav_occupancy.py", "_path_penalty"),
+        "grid_index": total("socnav_occupancy.py", "_world_to_grid"),
+        "route_grid_inflation": total("grid_route.py", "_inflate_obstacles"),
+        "route_grid_clearance": total("grid_route.py", "_compute_clearance_map"),
     }
 
 

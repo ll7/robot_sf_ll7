@@ -68,11 +68,11 @@ def compare_pair(baseline: Path, candidate: Path, *, atol: float, rtol: float) -
     fields = ("steps", "metrics", "metric_values")
     am, bm = a["algorithm_metadata"], b["algorithm_metadata"]
     evidence = {}
-    for key in ("simulation_step_trace", "planner_decision_trace", "robot_force_samples"):
-        if key in am and key in bm:
-            evidence[key] = compare_payload(am[key], bm[key], atol=atol, rtol=rtol)
-    if "simulation_step_trace" not in evidence:
+    if any("simulation_step_trace" not in metadata for metadata in (am, bm)):
         raise ValueError("Both episodes must capture the simulation step trace")
+    for key in ("simulation_step_trace", "planner_decision_trace", "robot_force_samples"):
+        if key in am or key in bm:
+            evidence[key] = compare_payload(am.get(key), bm.get(key), atol=atol, rtol=rtol)
     a_outcome = {key: a[key] for key in outcome_keys}
     b_outcome = {key: b[key] for key in outcome_keys}
     return {

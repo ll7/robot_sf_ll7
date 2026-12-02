@@ -24,12 +24,12 @@ def stage_times():
     active: Counter = Counter()
     calls: Counter = Counter()
 
-    def attach(stack, owner, name, key, *, inside=None):
+    def attach(stack, owner, name, key, *, inside=None, outside=None):
         target = getattr(owner, name)
 
         @wraps(target)
         def timed(*args, **kwargs):
-            if inside is not None and not active[inside]:
+            if (inside is not None and not active[inside]) or active[outside]:
                 return target(*args, **kwargs)
             started = time.process_time()
             active[key] += 1
@@ -66,8 +66,22 @@ def stage_times():
         )
         attach(stack, forces.ObstacleForce, "__call__", "wall_force", inside="fast_pysf_forces")
         attach(stack, RobotState, "step", "observation_state", inside="loop")
-        attach(stack, OccupancyGrid, "generate", "occupancy_generation", inside="loop")
-        attach(stack, OccupancyGrid, "to_observation", "occupancy_export", inside="loop")
+        attach(
+            stack,
+            OccupancyGrid,
+            "generate",
+            "occupancy_generation",
+            inside="loop",
+            outside="observation_state",
+        )
+        attach(
+            stack,
+            OccupancyGrid,
+            "to_observation",
+            "occupancy_export",
+            inside="loop",
+            outside="observation_state",
+        )
         result: dict = {}
         yield result
 

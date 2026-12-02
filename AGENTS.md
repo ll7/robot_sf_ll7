@@ -41,6 +41,21 @@ Resolution rules:
 When this contract resolves a recurring conflict, update the active issue or PR, patch the stale
 instruction, or open a bounded follow-up issue.
 
+## State of the art, right measure (author ruling 2026-12-02)
+
+Before designing or changing a process, tool, check, experiment, data store, branch model, or code
+structure, take these steps.
+
+1. Name the established practice from software engineering, research methods, data provenance, or
+   review.
+2. Choose the variant that fits this project's size. Adopt what pays for itself and state in one
+   line what you deliberately skip and why. Avoid both under- and over-engineering.
+3. Make the adopted practices requirements in briefs and lane prompts.
+
+For example, use trunk-based development with feature switches and short-lived release branches
+instead of three long-lived release branches. Use YAML findings with links instead of a full W3C
+PROV store.
+
 ## Task-Scoped Context Entrypoints
 
 The machine-readable profile and route mapping is `.agents/task_scope_manifest.yaml`; the human route

@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from multiprocessing import get_all_start_methods, get_context
 from typing import TYPE_CHECKING, Any
+
+import pytest
 
 from robot_sf.benchmark.map_runner.map_runner_batch_runner import (
     BatchExecutionResult,
@@ -13,6 +18,74 @@ from robot_sf.benchmark.map_runner.map_runner_batch_runner import (
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+
+def _read_worker_threads(args: tuple) -> dict[str, Any]:
+    """Measure thread settings inside a real map batch worker."""
+    import numba
+    import torch
+    from threadpoolctl import threadpool_info
+
+    return {
+        **_noop_run_map_job(args),
+        "pid": os.getpid(),
+        "env": [
+            os.getenv(name)
+            for name in (
+                "OMP_NUM_THREADS",
+                "MKL_NUM_THREADS",
+                "OPENBLAS_NUM_THREADS",
+                "NUMBA_NUM_THREADS",
+            )
+        ],
+        "torch": [torch.get_num_threads(), torch.get_num_interop_threads()],
+        "numba": numba.get_num_threads(),
+        "blas": sorted(
+            {pool["num_threads"] for pool in threadpool_info() if pool["user_api"] == "blas"}
+        ),
+    }
+
+
+@pytest.mark.parametrize("opt_out", [False, True])
+def test_parallel_worker_defaults_to_one_compute_thread(
+    tmp_path: Path, monkeypatch, *, opt_out: bool
+) -> None:
+    """Override inherited BLAS and Torch capacity before executing a parallel job."""
+    if "fork" not in get_all_start_methods():
+        pytest.skip("This regression exercises inherited native pools via fork")
+    from threadpoolctl import threadpool_limits
+
+    monkeypatch.delenv("ROBOT_SF_PIN_WORKER_THREADS", raising=False)
+    if opt_out:
+        monkeypatch.setenv("ROBOT_SF_PIN_WORKER_THREADS", "0")
+    for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
+        monkeypatch.setenv(name, "2")
+    with threadpool_limits(limits=2, user_api="blas"):
+        result = execute_map_jobs(
+            jobs=[({"name": "probe"}, os.getpid())],
+            fixed_params={},
+            out_path=tmp_path / "probe.jsonl",
+            schema={},
+            workers=2,
+            run_map_job=_read_worker_threads,
+            write_validated_to_handle=_write_record,
+            apply_worker_metadata_bridge=_noop_bridge,
+            scenario_id=_scenario_id,
+            executor_cls=ProcessPoolExecutor,
+            as_completed_fn=as_completed,
+            multiprocessing_context=get_context("fork"),
+        )
+    assert result.failures == []
+    (record,) = result.episode_records
+    assert record["pid"] != os.getpid()
+    if opt_out:
+        assert record["env"][:3] == ["2"] * 3
+        assert record["blas"] == [2]
+        return
+    assert record["env"][:3] == ["1"] * 3
+    assert record["torch"] == [1, 1]
+    assert record["numba"] == 1
+    assert record["blas"] == [1]
 
 
 def _noop_run_map_job(args: tuple) -> dict[str, Any]:

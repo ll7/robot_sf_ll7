@@ -29,112 +29,144 @@ Major caveats: short CPU fixtures, synthetic maps, no robot inserted, no human-s
 
 ## PATCAL development calibration study (#10554)
 
-### Results and 0.1.6 recommendation
+### Diagnostic results
 
-**No tested setting recovered all five patterns.** The smallest supported
-opt-in is a **bottleneck stress-test profile** with
-`desired_speed_mean: 1.34` m/s and `desired_speed_std: 0.26` m/s, at the
-existing 0.50 s relaxation time and with existing repulsion and wall-law
-settings. It recovered arching at all four widths. The same setting
-overshot the corridor references at comparable densities and failed
-fixed-disc head-on avoidance, lane segregation and crossing circulation.
-Keep the joint calibration issue open. The speed profile uses existing
-scenario settings.
+**No tested setting met all five #10550 diagnostic criteria.** The lane
+cut is defined by the repository and the circulation screen is defined by
+the study. Their scope is the measured two-sided index and sustained four-quadrant rotation.
 
-**Speed–density.** With the development default, average forward speed was
-0.558–0.568 m/s at the three comparable attained densities of 0.943, 1.197
-and 1.440 people/m². The deficit to the Seyfried lower bound was
-0.416 [0.409, 0.423], 0.230 [0.215, 0.244] and 0.100 [0.097, 0.102] m/s,
-respectively, (n=10) per cell. The 0.90 m/s target produced four
-Seyfried-compatible cells across the original and extended corridor
-geometries. These are tested points, with the density intervals below.
-Each cell has (n=10) and 95% intervals.
+**Speed–density.** The default forward speed was 0.558–0.568 m/s
+(`v/v0` 0.858–0.874) at the three highest occupied densities.
+Only the 1.197 and 1.440 people/m² cells supported a Seyfried comparison.
+Their deficits to the lower bound were 0.230 [0.215, 0.244] and
+0.100 [0.097, 0.102] m/s, respectively. The 0.943 people/m² cell was
+outside the density domain. The default's speed cap is 0.65 m/s.
 
-| Corridor | Desired SD | Social factor | Wall law | Attained people/m² | Forward m/s | Difference to Weidmann m/s |
-| --- | ---: | ---: | --- | --- | --- | --- |
-| Original | 0 | 5.1 | Legacy | 1.281 [1.275, 1.287] | 0.796 [0.793, 0.799] | −0.115 [−0.119, −0.111] |
-| Extended | 0.26 | 5.1 | Legacy | 1.422 [1.371, 1.472] | 0.792 [0.773, 0.810] | −0.052 [−0.088, −0.015] |
-| Extended | 0.26 | 5.1 | Body-edge | 1.395 [1.353, 1.438] | 0.810 [0.790, 0.829] | −0.046 [−0.080, −0.011] |
-| Extended | 0.26 | 10.2 | Legacy | 1.410 [1.364, 1.457] | 0.727 [0.709, 0.746] | −0.121 [−0.157, −0.086] |
+At the tested 0.90 m/s target with zero spread, the original-corridor
+point at 1.281 [1.275, 1.287] people/m² fell inside the Seyfried envelope
+post hoc. Its forward speed was 0.796 [0.793, 0.799] m/s
+(`v/v0` 0.884 [0.881, 0.888]) and its Weidmann difference was
+−0.115 [−0.119, −0.111] m/s. The factorial selected this speed after
+the one-factor screen. In the original corridor at about 1.27 people/m²,
+the 0.90 ± 0.26 m/s arms with default repulsion were near the lower
+Seyfried boundary. Differences to the lower bound were
+−0.014 [−0.033, 0.004] m/s with legacy walls and 0.014 [−0.004, 0.032] m/s
+with body-edge walls. Those cells were 0.182 and 0.154 m/s below Weidmann,
+respectively. Across both corridor lengths, four tested 0.90 m/s cells
+met the envelope criterion. No setting met it across all density targets.
 
-The high-speed original window frequently fell outside the comparator
-domain. In the extended corridor, all four 1.34 ± 0.26 m/s arms overshot
-both references in the two fully comparable cells per arm. The mean
-excess over Seyfried's upper bound was 0.174–0.272 m/s, with all eight
-intervals above zero. No setting agreed across all three density targets.
-The 0.90 m/s crossings of the band reflect a partial speed correction
-with a residual Weidmann deficit.
+**Stationarity check.** Each episode contributed a late-minus-early
+difference using 6.5–10 s and 3–6.5 s. The reported intervals are
+pointwise. Density fell after warm-up in all six original default
+cells. At the in-band 0.90 m/s point it fell by 0.361 [0.345, 0.376]
+people/m² and speed fell by 0.028 [0.023, 0.034] m/s. The extended
+lattice changes the supply of walkers. Across the 27 extended cells, 10 density-difference
+intervals and five speed-difference intervals excluded zero. At default,
+the three density-difference intervals spanned zero, while two speed
+intervals resolved an increase of 0.007–0.009 m/s.
+Treat the finite-window means as transient, including when a point
+falls inside a published envelope.
+In the fully comparable extended 1.34 ± 0.26 m/s cells, forward speed
+was 1.158–1.249 m/s and `v/v0` was 0.874–0.935. The absolute overshoot
+therefore coexists with speeds below the assigned drive targets.
 
-**Head-on.** The default closest center distances averaged 0.558–0.610 m
-across offsets, with fixed-disc overlap in all 10 replicates at each
-offset. At a scoring radius of 0.25 m, all five offset cells passed
-10/10 [72.2%, 100%] with identical closest distances and lateral
-deflections. A 0.30 m radius passed only the zero-offset cell. The fixed
-0.80 m criterion also recovered through changes to motion:
+**Head-on disc clearance.** At default, all pairs passed and departed, met
+the 0.10 m deflection check, and remained inside the corridor. The only
+failed encounter component was continuous disc clearance. Every episode
+overlapped at both the 0.80 m `ped_radius` collision diameter and the 0.70 m
+force-model diameter. The mean closest distance by offset was 0.558–0.610 m.
+All 40 non-centred pairs swapped sides at default, and all 40 swapped sides
+at angular exponent 1. At the 0.60 m offset their signed passing gaps
+averaged −0.559 m and −0.785 m, respectively. A centred start has no
+reference side.
 
-- Reducing the angular exponent (n) from 2 to 1 passed 10/10 at 0.00 m.
-  Reducing the relative-velocity weight from 2 to 1 passed 10/10 at 0.45
-  and 0.60 m. Each Wilson interval was [72.2%, 100%].
-- The body-edge wall law alone passed 10/10 [72.2%, 100%] at 0.30, 0.45
-  and 0.60 m. Its finite wall range changes the lateral response even
-  in this corridor. The legacy wall factor halved to 5 passed 10/10 at
-  0.60 m.
-- The broadest fixed-disc recovery was 0.90 ± 0.26 m/s, social factor
-  10.2 and the body-edge wall law. It passed 9/10 [59.6%, 98.2%] at
-  0.15 m and 10/10 [72.2%, 100%] at 0.30–0.60 m. At zero offset it
-  passed 1/10 [1.8%, 40.4%]. No single setting passed all five fixed-disc
-  offset cells. The soft, radius-independent pair force has no
-  mechanism that enforces disk non-overlap.
+The angular-exponent-1 arm cleared the 0.80 m disc in 10/10 centred
+episodes. Every non-centred cell that met the fixed-disc criterion stayed
+on the starting sides in all 10 replicates. This includes relative-velocity
+weight 1 at 0.45–0.60 m, body-edge walls at 0.30–0.60 m and half the legacy
+wall factor at 0.60 m. Those cells each cleared the disc in 10/10
+[72.2%, 100%]. The broadest factorial arm (0.90 ± 0.26 m/s, social factor
+10.2, body-edge walls) cleared it in 9/10 [59.6%, 98.2%] at 0.15 m
+and 10/10 at 0.30–0.60 m. At zero offset it cleared in 1/10 [1.8%, 40.4%].
+No arm cleared at every offset. The 0.80 m convention comes from simulation
+collision accounting, and the soft pair force does not enforce it.
+In the original radius sweep, scoring at 0.25 m gave 10/10 clearances
+at each offset while retaining the same distances and deflections.
+At 0.30 m only the zero-offset cell met the criterion.
 
-**Arching.** The default hit counts at 0.8, 1.2, 1.8 and 2.4 m were
-0/30, 21/30, 26/30 and 29/30. The minimum speed profile above raised
-the 0.8 m hit rate to 24/30 [62.7%, 90.5%] and passed 30/30 [88.6%, 100%]
-at every wider door. With the body-edge wall law the 0.8 m rate was
-25/30 [66.4%, 92.7%], and mean aperture crossings rose from 13.97
-[13.55, 14.39] to 17.83 [16.99, 18.68], both (n=30). At default
-speed that wall law yielded 24.4 [23.8, 25.0] crossings but just
-6/30 [9.5%, 37.3%] arch hits at 0.8 m. Body-center throughput and
-a sustained arch measure different features of the flow. The aperture
-goal limits these crossing counts to entry at the plane.
+**Exit front and speed dependence.** A convex upstream front met the
+curvature-plus-concentration criterion at all four widths with
+1.34 ± 0.26 m/s under the default wall and repulsion settings. The 0.8 m
+default queue stayed blocked. It averaged 0.40 [0.19, 0.61] directed
+centre crossings out of 40, with zero crossings in 19/30 episodes. With
+faster drive, that opening averaged 13.97 [13.55, 14.39] crossings and
+24/30 [62.7%, 90.5%] front hits. The three wider doors each had 30/30
+[88.6%, 100%] hits. At 2.4 m, the default 29/30 front hits fell to 0/30
+with the jambs removed and to 0/30 with the pedestrian force off, in
+matched controls on the development stack. In the 1.55 m/s zero-spread
+arm, 2.4 m front hits also fell to 7/30 [11.8%, 40.9%]. The detector
+measures front geometry and concentration. The decline at higher drive
+shows why it cannot stand in for the reported onset of clogging above
+about 1.5 m/s in the escape model. The goal on the aperture plane limits
+crossings to passage through that plane.
+[Helbing, Farkas and Vicsek](https://arxiv.org/abs/cond-mat/0009448)
 
-**Lanes.** No cell cleared the 0.5 lower-bound criterion. The highest
-index was 0.522 [0.464, 0.579] at double social repulsion in the
-16 × 3.5 m corridor, (n=30). The default there was 0.396
-[0.334, 0.458], (n=30). At 0.90 ± 0.26 m/s with double repulsion
-and legacy walls, it was 0.501 [0.436, 0.565], (n=30). Larger tau also
-increased segregation in several widths. The tested combinations show
-partial separation while leaving the clear-lane threshold unresolved.
+**Lanes.** Every cell fell short of the repository's `LANE_SEGREGATION_CLEAR`
+criterion, which requires the lower confidence bound of its two-sided
+index to exceed 0.50. Symmetric alternating lanes can give near-zero
+correlation, so this cut describes only the two-sided index. At default,
+overlap-conditioned six-band purity was 0.480–0.620 versus 0.175–0.207
+in matched force-off corridors. Paired purity increased in each of the
+four geometries. In the 16 × 3.5 m corridor with social factor 10.2, the
+index was 0.522 [0.464, 0.579] versus 0.152 [0.103, 0.201] force-off, and
+purity was 0.685 [0.650, 0.719] versus 0.175 [0.128, 0.222]. The paired
+purity difference was 0.509 [0.448, 0.571], with 30 pairs. The results
+show directional sorting within bands under these conditions.
 
-**Crossing vortex.** Every original-geometry arm returned 0/30
-[0%, 11.4%] eligible hits. The highest mean persistent coherence was
-0.0048 [0.0008, 0.0088] at angular exponent 1, (n=30), versus the
-0.15 threshold. This geometry, kernel and tested region failed to
-produce sustained four-quadrant circulation. The finite crossing
-experiment cannot determine whether other forcing, geometry or inflow
-could sustain vortices in the wider social-force model class.
+**Crossing circulation.** Every arm returned 0/30 [0%, 11.4%] hits in
+the study-defined four-quadrant rotation screen. The largest mean
+coherence was 0.0048 [0.0008, 0.0088] at angular exponent 1, given a cut
+of 0.15. A constructed positive control at the default 0.65 m/s cap
+detected rigid rotation at ±0.20 rad/s near a 1 m radius. The 0.15 rad/s
+rotation and straight-through controls stayed below the cut. For two
+orthogonal streams the documented collective pattern is diagonal
+striping, including chevrons. This study did not measure stripe order.
+[Cividini, Appert-Rolland and Hilhorst](https://arxiv.org/abs/1209.1529)
+
+**Bottleneck stress-test option.** Existing scenario settings can apply
+`desired_speed_mean: 1.34` m/s and `desired_speed_std: 0.26` m/s with
+the default 0.50 s relaxation time, pedestrian repulsion and wall law.
+Limit its use to a diagnostic bottleneck stress test. It produced the
+measured upstream fronts and overshot both corridor references at
+comparable densities. The four fast factorial arms overshot the
+Seyfried upper bound by 0.174–0.272 m/s in the seven fully comparable
+extended-corridor cells, with all seven intervals above zero. The eighth
+cell had nine of ten episodes in domain and a partial-sample excess
+of 0.225 [0.179, 0.270] m/s. The
+default-wall, default-repulsion profile also fell short of the fixed
+disc, lane and circulation criteria. Profile selection under #10554
+still needs provenance for a selected profile, byte-identity proof with
+that profile disabled, and matched planner runs. The additive PR receipt
+covers the existing default path. All selection and evaluation here use
+the same development roster, and no planners were run.
 
 **Trade-offs.** Doubling pedestrian repulsion brought the narrow 16 m
-corridor closer to lane segregation and improved some passing clearances.
-At 1.34 ± 0.26 m/s it cut the 0.8 m arch count from 24 to 8 of 30 with
-legacy walls, and from 25 to 3 of 30 with body-edge walls. The broadest
-head-on recovery also had 0/30 narrow arch hits and missed the lane
-threshold. At 1.55 m/s with zero spread the 2.4 m arch count fell to
-7/30 [11.8%, 40.9%]. Typical desired speed improves arching but moves
-comparable corridor speeds above both references. Smaller integration
-steps and a looser cap recovered none of the default failed criteria.
-
-For a general 0.1.6 adaptation, separate the contact question from
-speed and wall calibration. If hard non-overlap is required, use an
-explicit contact or collision rule and verify continuous clearance.
-The narrower-disc data alone support a geometry sensitivity check.
-Validate free speed, doorway wall clearance and density response
-together before using an adapted profile in benchmark comparisons.
+corridor closer to the two-sided lane cut and improved some passing
+clearances. At 1.34 ± 0.26 m/s it cut the 0.8 m front count from 24 to 8
+of 30 with legacy walls, and from 25 to 3 of 30 with body-edge walls.
+The broadest fixed-disc arm had 0/30 narrow front hits and fell short
+of the lane cut. If an adaptation needs hard non-overlap, a continuous
+contact or collision rule needs its own validation. Keep joint
+calibration open under #10554.
 
 ### Hypotheses and study design
 
-Written before the first simulation. Development base
-`3db9299afadd314b732a23fb126080bd91455f24`, clean at checkout. Scenario and metric
-harness from [PR #10550 at adca689](https://github.com/ll7/robot_sf_ll7/tree/adca6891fed71c3c2e722339453c1534889b8bc3/tests/rsf10533_study).
+The hypotheses were written before the first simulation. Development base
+`3db9299afadd314b732a23fb126080bd91455f24`, clean at checkout. The original acquisition
+used the #10550 harness at `adca6891fed71c3c2e722339453c1534889b8bc3`.
+The review replay uses six byte-identical scenario and measurement modules from
+the corrected #10550 head, `b5f454ea6f59eebf17c5b66c57d6ea14b57803b8`.
+[Corrected source modules](https://github.com/ll7/robot_sf_ll7/tree/b5f454ea6f59eebf17c5b66c57d6ea14b57803b8/tests/rsf10533_study)
 The historical 0.8 m arching miss applies to released speed. The faster arm
 already met the criterion. The Seyfried envelope and the Weidmann curve are distinct.
 
@@ -167,7 +199,7 @@ already met the criterion. The Seyfried envelope and the Weidmann curve are dist
   here. Competing repulsion at the two jambs, the low drive and the goal's
   0.20 m braking zone on the aperture plane can inhibit feeding into the
   narrowest opening. Greater drive, a changed wall law or strength, or less
-  crowd braking may recover curvature there. Faster discharge can also
+  crowd braking may change the upstream front there. Faster discharge can also
   erase the sustained upstream arc at wider doors. A dense arc can be a
   stalled queue. Track unique center crossings separately.
 - **Lanes.** Relative motion makes opposing encounters yield a different
@@ -202,7 +234,26 @@ Missing eligibility stays visible. Use atomic local shards, aggregate-only
 public checkpoints and a fixed CPU envelope. Neither the screening
 intervals nor the factorial are held-out confirmation.
 
-#### Reference values
+#### Reference values and sweep levels
+
+The one-factor levels are multipliers of the development defaults or
+engineering probes for discrete choices and quantities with zero default
+spread. The physical references below motivated selected speed, relaxation
+and radius levels. The remaining levels bracket the kernel defaults for the
+sensitivity screen.
+
+| Parameter | Default | Tested levels relative to default |
+| --- | --- | --- |
+| Desired speed mean | 0.65 m/s | 1.38×, 1.77×, 2.06× and 2.38× (0.90, 1.15, 1.34 and 1.55 m/s) |
+| Desired speed SD | 0 m/s | 0.13 and 0.26 m/s absolute |
+| Relaxation time | 0.50 s | 0.5×, 1.5×, 2× |
+| Social factor | 5.1 | 0.5×, 1.5×, 2× |
+| Pair range `gamma` | 0.35 | 0.57×, 1.43×, 2× |
+| Radius in scenario settings | 0.35 m force radius, 0.40 m collision scoring radius | 0.20, 0.25, 0.30 m absolute (0.50×, 0.625×, 0.75× for collision scoring) |
+| Lateral exponent and relative-velocity weight | 2 each | Exponent 0.5× or 2×, weight 0.5×, and an angular kernel switch |
+| Wall factor and law | 10, legacy law | Factor 0.5× or 2×, and two alternate laws |
+| Integration step | 0.10 s | 0.5×, 0.25× |
+| Integration cap | 1× drive target | 1.3×, 1.6× with the drive target fixed |
 
 Helbing and Molnár (1995), Sec. IV, used a Gaussian desired speed of
 1.34 ± 0.26 m/s and a 0.50 s relaxation time. Their angular weighting and
@@ -226,7 +277,7 @@ wall law for a full 2×2×2 factorial. Speed was the only single intervention
 that put a corridor cell inside the Seyfried envelope. Stronger pedestrian
 repulsion raised passing clearances and lane indices. The body-edge wall law
 improved clearance in several head-on offsets and materially changed aperture
-throughput. The angular sweep also recovered individual head-on offsets.
+throughput. The angular sweep also found disc clearance at individual head-on offsets.
 We fixed the factorial desired-speed spread at 0.26 m/s to test the
 literature-typical mean with heterogeneity. The levels were 0.90 or 1.34 m/s,
 a social force factor of 5.1 or 10.2, and the legacy or body-edge exponential
@@ -246,19 +297,19 @@ corridor and still differs from Seyfried's periodic single-file experiment.
 
 These are pedestrian-only development diagnostics. The development base is
 `3db9299afadd314b732a23fb126080bd91455f24`. The six acquisition and metric
-modules are copied byte for byte from the pinned #10550 harness. The runner
-uses that harness's geometry, durations and default force stack, changing
-only the listed settings. It holds initial speed fixed when changing mean
+modules match the corrected #10550 commit cited above. The runner
+uses that harness's geometry, durations and default force stack and applies
+the listed development settings. It holds initial speed fixed when changing mean
 or spread. The desired speed is also the cap except in the isolated cap
 sweep. Smaller integration steps retain the original episode duration.
 
 | Pattern | Criterion and uncertainty |
 | --- | --- |
-| Speed–density | Episode mean forward speed in the occupied window. Agreement requires the pointwise 95% Student intervals of both episode differences to lie inside the Seyfried bounds. Weidmann is a separate point curve, shown with speed-minus-reference intervals. |
-| Head-on | Mean lateral deflection of at least 0.10 m, continuous closest center distance at least the scored diameter, passage, departure and no corridor-center escape. The listed interval is Wilson 95%. |
-| Exit arching | An episode needs a density ratio of at least 2 and a curved three-band upstream front in at least half the late frames. The listed interval is Wilson 95%. Aperture crossings are a separate throughput measure. |
-| Lanes | Mean overlap-conditioned segregation index. Eligible episodes need at least one second of locally overlapping counterflow. A reproduced cell needs at least 15 eligible episodes and a 95% Student lower bound above 0.5. |
-| Crossing vortex | Residual transverse circulation must share a sign in all four quadrants, with coherence of at least 0.15 for 2 s. The wall-free geometry uses a cap-normalized score and at least 15 eligible episodes per verdict. The listed event interval is Wilson 95%. |
+| Speed–density | The forward mean and mean desired speed weight each pedestrian by time spent inside the occupied window. The ratio `v/v0` divides those means and uses the drive target even in the cap-only sweep. The stationarity check compares density and forward speed across 3–6.5 s and 6.5–10 s within each episode. Seyfried comparison uses the supported density and speed domain and requires both pointwise 95% Student intervals to lie inside the envelope. Weidmann is a separate point curve. |
+| Head-on | The corrected criterion uses continuous clearance under the 0.80 m `ped_radius` collision convention. The 0.70 m force-radius comparison and the original encounter checks (passage, departure, at least 0.10 m lateral deflection and no corridor escape) are reported separately. Negative signed passing gap means the pair has swapped sides. |
+| Exit front | A density ratio of at least 2 and convex upstream curvature in at least half the late frames give a front hit. Unique directed center crossings at the aperture and late crossing counts measure flow at the goal plane. |
+| Lanes | The two-sided index is the absolute correlation of travel direction and lateral position during overlapping counterflow. The repository cut `LANE_SEGREGATION_CLEAR` requires at least 15 episodes with one second of overlap and a 95% Student lower bound above 0.50. Six-band purity uses the same eligible frames, weighting by eligible person-frames. |
+| Crossing circulation | The study-defined screen requires residual transverse circulation of the same sign in four quadrants, coherence of at least 0.15 for 2 s, and at least 15 eligible episodes per cell verdict. Its score is normalized by the speed cap. |
 
 The event verdict requires the Wilson lower bound above 0.5. For all five
 checks, an unresolved interval and an ineligible cell can both appear as
@@ -291,6 +342,23 @@ confirmation.
 
 ### Reproduce
 
+From the repository root, run the focused replay and render its seed-free
+aggregate checkpoints. The runner uses the repository development roster
+and defaults to two workers.
+
+```bash
+export PYTHONPATH="$PWD:$PWD/fast-pysf"
+uv run --frozen python tests/patcal_study/patcal_review.py all --out review-output --workers 2
+uv run --frozen python tests/patcal_study/patcal_analysis.py --review review-output
+```
+
+The replay covers the fundamental diagram, the reservoir extension, all
+previous fixed-disc-positive head-on arms and the side-swap reference arms.
+It adds matched exit and lane controls and constructed crossing controls.
+The other original measures remain available in the archived checkpoints
+below. [Corrected diagnostic checkpoints](patcal_review_checkpoints.md)
+
+For the original acquisition, start from the historical revisions below.
 From the repository root in the project environment, put the checkout's
 `robot_sf` and `fast-pysf` on the Python import path. The commands below
 use an explicit output directory and the repository's development roster.
@@ -315,7 +383,12 @@ native integration refreshes cached speeds. It touches only the cap
 intervention. For the original checkpoint bytes, use the corresponding
 runner revision. The cap sweep ran after the correction.
 
-### Sweep checkpoints
+### Original sweep checkpoints
+
+These tables preserve the original acquisition and hashes. The historical
+Seyfried comparisons outside the supported density domain and the historical
+head-on verdicts use the earlier metrics. Use the corrected checkpoints for
+current corridor and passing-side interpretation.
 
 <details>
 <summary>baseline · 380 episodes</summary>

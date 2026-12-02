@@ -26,6 +26,44 @@ FIELDS = {
     "lanes": ("overlap_lane_index", "eligible_overlap_s"),
     "vortex": ("persistent_coherence", "vortex_hit", "eligible_crossing_s"),
 }
+REVIEW_FIELDS = {
+    "fundamental": (
+        "density_m2",
+        "forward_speed_m_s",
+        "forward_speed_over_v0",
+        "late_minus_early_density_m2",
+        "late_minus_early_speed_m_s",
+        "delta_lower_m_s",
+        "delta_upper_m_s",
+        "delta_weidmann_m_s",
+    ),
+    "head_on": (
+        "passed_on_opposite_side",
+        "signed_passing_lateral_m",
+        "longitudinal_gap_at_crossover_m",
+        "closest_center_distance_m",
+        "overlap_collision_disc",
+        "overlap_force_disc",
+        "other_encounter_criteria_met",
+    ),
+    "arching": (
+        "exit_density_ratio",
+        "curved_frame_fraction",
+        "arch_hit",
+        "unique_exit_passes",
+        "late_forward_crossings",
+    ),
+    "lanes": ("overlap_lane_index", "overlap_band_purity", "eligible_overlap_s"),
+}
+REVIEW_BATCHES = (
+    "fundamental",
+    "reservoir",
+    "head_on",
+    "lanes-default",
+    "lanes-double",
+    "exit-default",
+    "exit-faster",
+)
 
 
 def factorial_design():
@@ -57,7 +95,7 @@ def label(setting):
     return ", ".join(f"{key}={value}" for key, value in setting.items()) or "development default"
 
 
-def render(path):
+def render(path, *, review=False):
     """Generate an evidence section with source digest and complete cell coverage."""
     data = path.read_bytes()
     sweep = json.loads(data)
@@ -68,7 +106,7 @@ def render(path):
         f"Aggregate JSON SHA-256 `{hashlib.sha256(data).hexdigest()}`.",
         "",
     ]
-    for pattern, fields in FIELDS.items():
+    for pattern, fields in (REVIEW_FIELDS if review else FIELDS).items():
         cells = [cell for cell in sweep["cells"] if cell["pattern"] == pattern]
         if not cells:
             continue
@@ -80,7 +118,7 @@ def render(path):
             "Episodes",
             *[field.replace("_", " ") for field in fields],
         ]
-        headers.append("Verdict")
+        headers.append("Diagnostic criterion" if review else "Verdict")
         lines.extend(
             ["| " + " | ".join(headers) + " |", "| " + " | ".join(["---"] * len(headers)) + " |"]
         )
@@ -88,6 +126,8 @@ def render(path):
             row = [label(cell["setting"]), cell["case"]["name"], str(cell["n"])]
             row.extend(estimate(cell["metrics"][field]) for field in fields)
             verdict = cell["verdict"]
+            if review and verdict == "reproduced":
+                verdict = "met"
             if pattern == "head_on" and cell["setting"].get("radius"):
                 verdict += f" / {cell['adapted_verdict']} (adapted radius)"
             row.append(verdict)
@@ -97,16 +137,65 @@ def render(path):
     return "\n".join(lines)
 
 
+def render_review(root):
+    """Render current, seed-free review aggregates with their source digests."""
+    sections = [
+        "# PATCAL corrected diagnostic checkpoints",
+        "[Study and interpretation](README.md#patcal-development-calibration-study-10554)",
+        "Intervals are pointwise 95% Student intervals for means and Wilson intervals for event fractions. "
+        "Mean rows show the contributing episode count in parentheses. A dash denotes an unavailable estimate. "
+        "Signed passing gaps are relative to the starting sides. Centered starts provide no side reference. "
+        "The fundamental-diagram ratio uses occupancy-weighted desired speed. "
+        "Drift compares the 6.5–10 s window with the 3–6.5 s window.",
+        *(render(root / batch / "summary.json", review=True) for batch in REVIEW_BATCHES),
+    ]
+    lane_lifts = [
+        "| Social factor | Corridor (m) | Paired index difference | Paired purity difference |",
+        "| --- | --- | --- | --- |",
+    ]
+    for batch, factor in (("lanes-default", 5.1), ("lanes-double", 10.2)):
+        lane = json.loads((root / batch / "summary.json").read_bytes())
+        for geometry, metrics in lane["paired_force_on_minus_off"].items():
+            index = estimate(metrics["overlap_lane_index"])
+            purity = estimate(metrics["overlap_band_purity"])
+            lane_lifts.append(f"| {factor} | {geometry} | {index} | {purity} |")
+    sections.extend(
+        ("## Paired lane differences (force on minus force off)", "\n".join(lane_lifts))
+    )
+
+    data = (root / "vortex" / "controls.json").read_bytes()
+    vortex_lines = [
+        "| Rotation (rad/s) | Eligible time (s) | Persistent coherence | Detected |",
+        "| ---: | ---: | ---: | --- |",
+    ]
+    for row in json.loads(data)["cases"]:
+        detected = "yes" if row["vortex_hit"] else "no"
+        vortex_lines.append(
+            f"| {row['angular_speed_rad_s']:.2f} | {row['eligible_crossing_s']:.2f} "
+            f"| {row['persistent_coherence']:.3f} | {detected} |"
+        )
+    sections.extend(
+        (
+            "## Constructed crossing controls",
+            f"Controls JSON SHA-256 `{hashlib.sha256(data).hexdigest()}`.",
+            "\n".join(vortex_lines),
+        )
+    )
+    return "\n\n".join(sections)
+
+
 def main():
     """Render one aggregate summary as a Markdown checkpoint."""
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("summary", nargs="?", type=Path)
-    cli.add_argument("--factorial-design", action="store_true")
+    mode = cli.add_mutually_exclusive_group(required=True)
+    mode.add_argument("summary", nargs="?", type=Path)
+    mode.add_argument("--factorial-design", action="store_true")
+    mode.add_argument("--review", type=Path)
     args = cli.parse_args()
-    if args.factorial_design == (args.summary is not None):
-        cli.error("provide a summary or --factorial-design")
     if args.factorial_design:
         print(json.dumps(factorial_design(), indent=2))
+    elif args.review:
+        print(render_review(args.review))
     else:
         print(render(args.summary))
 

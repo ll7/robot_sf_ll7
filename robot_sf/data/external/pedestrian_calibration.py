@@ -315,6 +315,12 @@ def lane_order(
     direction. Use frames with at least three agents in each direction moving above
     0.10 m/s along their direction and with overlapping longitudinal extents.
 
+    This two-band measure can under-score multi-lane segregation. For a local order
+    parameter that captures multiple lanes, see Rex and Löwen (2007),
+    https://doi.org/10.1103/PhysRevE.75.051402.
+    NumPy covers the adapter's fixed-geometry measurements, so the adapter omits
+    a PedPy dependency and skips Voronoi density and speed.
+
     Returns:
         Mean absolute correlation if at least one second is eligible, and overlap duration.
     """

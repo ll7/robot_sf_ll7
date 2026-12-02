@@ -2,6 +2,12 @@
 
 The calibration adapter reads one locally staged Jülich PeTrack run and its publisher JSON sidecar into pedestrian IDs, frame times in seconds, planar positions in metres, and per-run geometry metadata. Source WKT and notes are retained as supplied. The existing ETH/UCY parsed-track type can be adapted when authorized data are available. Measurement areas, time windows, direction and aperture are explicit caller inputs.
 
+## Methods and deliberate omissions
+
+Density and speed follow the classic measurement-area method, and flow follows line-crossing (N–t) counting, as implemented in Jülich's PedPy. [PedPy analysis methods](https://pedpy.readthedocs.io/stable/api/methods.html)
+The existing NumPy dependency covers this fixed-geometry subset, so the adapter omits a PedPy dependency and skips Voronoi density and speed.
+The lane index measures two-band separation and can under-score multi-lane segregation. For example, equally populated, symmetrically spaced lanes ordered `+`, `−`, `−`, `+` score zero. A local laning order parameter can capture multiple lanes. [Rex and Löwen (2007)](https://doi.org/10.1103/PhysRevE.75.051402)
+
 ## Sources and terms
 
 Reviewed 2026-12-02. The five Jülich trajectory-only text archives and their run metadata were staged externally for research.

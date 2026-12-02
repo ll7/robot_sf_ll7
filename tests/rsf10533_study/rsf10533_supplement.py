@@ -39,11 +39,16 @@ def doorway_execute(case, seed):
 
     trace = legacy_scene(case, seed, "narrow_doorway", build_narrow_doorway)
     settings = case.settings["extra"]
-    passes = aperture_passes(trace, settings["door_x"], settings["door_half_width"])
+    return trace, doorway_measure(trace, settings["door_x"], settings["door_half_width"])
+
+
+def doorway_measure(trace, door_x, half_width):
+    """Measure directed crossing reversals in one-second bins."""
+    passes = aperture_passes(trace, door_x, half_width)
     counts = passes.reshape(-1, round(1 / trace.dt), passes.shape[1]).sum(axis=(1, 2))
     signs = np.sign(counts[counts != 0])
     flips = int((signs[1:] != signs[:-1]).sum())
-    return trace, {
+    return {
         "reversals": flips,
         "crossings_per_s": float(np.abs(passes).sum() / trace.times[-1]),
         "doorway_hit": flips >= 2,
@@ -67,6 +72,11 @@ def group_execute(case, seed):
     directions = np.tile([1.0, 0.0], (3, 1))
     state = pedestrians(pos, directions, 20.0, speed_input(case.speed))
     trace = record(state, corridor(30.0, 8.0), directions, case.steps, groups=[[0, 1, 2]])
+    return trace, group_measure(trace)
+
+
+def group_measure(trace):
+    """Measure the center walker relative to the two wings."""
     positions = trace.positions[(trace.times >= 4) & (trace.times <= 12)]
     sorted_xy = np.take_along_axis(
         positions, np.argsort(positions[..., 1], axis=1)[..., None], axis=1
@@ -83,7 +93,7 @@ def group_execute(case, seed):
             )
         )
     )
-    return trace, {
+    return {
         "apex_forward_m": float((-0.5 * (left[:, 0] + right[:, 0])).mean()),
         "apex_angle_deg": float(angle.mean()),
         "abreast_fraction": float(

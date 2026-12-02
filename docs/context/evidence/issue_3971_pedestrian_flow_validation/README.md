@@ -39,57 +39,68 @@ sensitivity cells reused the historical 1.3 m/s calibration with a 0.2 m/s
 spread for the existing scenes and a homogeneous cap for crossing and group
 scenes. Their results describe the speed intervention only.
 
-The study reused the corrected release builders and order parameters for arching,
-doorways and lanes. [Earlier corrected-wall replay](../issue_10056_wall_order_2026-09/README.md) It follows the measurement goals of #10074 (V3/V4, V6 and
-V7) where the designs overlap. The companion #10075 harness is outside the pinned
-tree. The bottleneck measurements here describe an exit arch and aperture crossings.
-The head-on measure is lateral deviation with two reactive walkers. Huber et al.'s
-published turning-onset distance measures a different quantity with a prescribed
-interferer. [Huber et al. (2014)](https://doi.org/10.1371/journal.pone.0089589)
+The study reused the corrected release builders and order parameters for exits,
+doorways and lanes. It follows the measurement goals of #10074 (V3/V4, V6 and V7)
+where the designs overlap. The companion #10075 harness is outside the pinned
+tree. [Earlier corrected-wall replay](../issue_10056_wall_order_2026-09/README.md)
 
 ### Measures and verdict rules
 
 - **Fundamental diagram.** Mean count divided by area and person-time-weighted forward
-  speed in the central 5 m × 4 m section from 3 to 10 s. Initial positions fill a
-  16 m × 4 m patch in a straight corridor, with no recycling. Compare paired
-  episode speed-minus-reference-bound differences at the attained local density.
-  The published envelope uses Seyfried et al. Eq. 2 and Fig. 8, with
-  `rho = 1 / ((0.36 + 1.06 v) (0.46 + beta v))` and the two published
-  effective width coefficients, `beta = 0.05 s` and `0.30 s`. Inversion is
-  limited to the reported fit domain of 0.1–1.0 m/s. The envelope reflects the
-  range of width assumptions. Weidmann's planar curve is shown as a point
-  comparator across all cells. For a band verdict, every episode in the cell
-  needs a band comparison, and the intervals for both signed differences
-  must establish either agreement or a clear miss. [Seyfried et al. (2005), Eq. 2,
-  Fig. 8 and reference 25](https://arxiv.org/abs/physics/0506170)
-- **Head-on.** Interpolate lateral centre separation and each walker's departure
-  from their initial straight path at the first longitudinal position exchange.
-  Measure the continuous closest approach between adjacent states. Safe
-  avoidance requires at least 0.10 m mean lateral deflection, 0.80 m minimum
-  centre separation (the release collision-disc diameter), both walkers
-  departing the encounter and neither leaving the walls. Separation and
-  deflection intervals refer to passes only. Each cell starts on a collision course.
-- **Arching.** Reuse the legacy exit concentration ratio and require an
-  additional spatial signal. In the last half of the 50 s run, measure the
-  closest upstream pedestrian in the centre band and in each flank, within
-  4 m upstream and 3 m laterally of the exit. A frame shows curvature when
-  both flanks sit at least 0.20 m behind the central front. A hit requires
-  this curvature in at least half the frames and a legacy ratio of at least
-  2.0. Aperture passes use interpolated crossing positions.
-- **Lanes.** Absolute direction–lateral position correlation in the central
-  8 m, when at least three walkers per direction are progressing above
+  speed in the central 5 m × 4 m section. Walkers start in a 16 m × 4 m patch in
+  a straight corridor with no recycling. Exclude the first 3 s as warm-up. Check
+  stationarity with paired late-minus-early changes in density and speed for
+  [6.5, 10] s versus [3, 6.5) s. Report speed relative to the 0.65 m/s release cap
+  and in m/s. Compare episode speed-minus-reference-bound differences at the
+  episode's attained local density. The Seyfried comparison is confined to
+  `1 < rho < 5 people/m²` and the fitted speed domain of 0.1–1.0 m/s. The envelope
+  inverts `rho = 1 / ((0.36 + 1.06 v) (0.46 + beta v))` using the two published
+  effective width coefficients `beta = 0.05 s` and `0.30 s`. Weidmann's planar
+  curve provides a point comparator at all six densities. A band verdict
+  requires a comparison for every episode and intervals that resolve whether
+  the two signed differences place the cell inside or outside the band.
+  [Seyfried et al. (2005), Eq. 2 and Fig. 8](https://arxiv.org/abs/physics/0506170)
+- **Head-on.** Interpolate the signed lateral centre gap during approach and
+  at the first longitudinal position exchange. A negative gap means the
+  walkers switched sides relative to their starting offset. A centred start
+  has no reference side. The original encounter rubric requires at least
+  0.10 m mean lateral deflection, at least 0.80 m continuous minimum centre
+  separation between steps, both walkers departing the encounter and neither
+  leaving the walls. The 0.80 m diameter is twice the release collision-accounting
+  `ped_radius` of 0.40 m. The force backend's 0.35 m `agent_radius` gives a
+  separate 0.70 m overlap comparison. Huber et al. measure turning onset
+  against a prescribed interferer. [Huber et al. (2014)](https://doi.org/10.1371/journal.pone.0089589)
+- **Exit front curvature.** In the last 25 s, find the closest upstream
+  pedestrian in the centre band and in each flank, within 4 m upstream
+  and 3 m laterally of the exit. A frame counts as curved when both flanks
+  sit at least 0.20 m behind the central front. A hit requires curvature
+  in at least half the frames and a legacy concentration ratio of at least
+  2.0. That ratio uses a longitudinal strip count divided by a disc area,
+  relative to bulk density estimated from the position envelope. For the
+  2.4 m released-speed aperture, rerun with no jambs and separately with
+  the pedestrian-pedestrian force set to zero.
+- **Lanes.** Measure absolute direction–lateral position correlation in the
+  central 8 m when at least three walkers per direction are progressing above
   0.10 m/s and the two directions' longitudinal ranges overlap. Require
   at least 1 s of overlap per episode and 15 eligible episodes per cell.
-  Compare the mean with the historical clear-lane threshold of 0.50.
-  The full-trajectory second-half index is a separate legacy diagnostic.
-- **Crossing vortex.** Use the velocity component perpendicular to each
-  stream's original heading, removing apparent angular motion from straight
-  crossing alone. In a central 2.5 m radius, divide the signed tangential
-  moment in each quadrant by the sum of radius times speed cap. A hit requires
-  one common sign and a magnitude of at least 0.15 in all four quadrants for
-  2 s continuously. A valid window has all quadrants occupied and at least
-  two walkers from each stream. Require 15 eligible episodes. This is a
-  descriptive kinematic screen with a study-defined threshold.
+  The clear-lane cut of 0.50 is the repository's `LANE_SEGREGATION_CLEAR`.
+  Symmetric alternating lanes can cancel the correlation. Report purity as
+  the sum of absolute directional count imbalances in six equal corridor
+  bands, divided by occupancy across those same eligible frames. The null
+  uses the same initial conditions with the pedestrian-pedestrian force set
+  to zero. Report differences across paired eligible episodes. The
+  full-trajectory second-half index is a separate legacy diagnostic.
+- **Crossing vortex.** Project out each stream's original forward velocity
+  and compute the signed tangential moment in each quadrant within 0.25–2.5 m
+  of the crossing centre. Divide by the sum of radius times speed cap for the
+  corresponding quadrant. Require a common sign and score of at least 0.15
+  for 2 s continuously with all quadrants occupied and at least two walkers
+  from each stream. Require 15 eligible episodes. At the released speed cap,
+  the synthetic symmetric ring at about 1 m radius detects rigid rotation of
+  0.20 rad/s in either direction and misses 0.15 rad/s. Sensitivity depends
+  on radius, stream membership and speed cap. The 0.15 score cut is
+  study-defined. Diagonal stripes are the documented crossing-flow pattern
+  and were not tested. [Cividini et al., EPL 102, 20002 (2013)](https://arxiv.org/abs/1209.1529)
 - **Supplementary checks.** Doorway reversals count sign changes in nonzero
   one-second aperture-crossing balances. At least two reversals constitutes
   a hit. For the three-person group, report the middle walker's forward
@@ -97,20 +108,18 @@ interferer. [Huber et al. (2014)](https://doi.org/10.1371/journal.pone.0089589)
   of frames from 4 to 12 s with both wings within 0.20 m longitudinally of
   the middle walker.
 
-Intervals are pointwise 95% Student intervals across episode means and Wilson
-intervals for event fractions. A binary-pattern verdict requires the Wilson
-interval to resolve a 50% event rate. The width/length and speed cells share
-the same development replicate roster. The analysis treats each cell separately
-and makes no family-wide inference. A cell can be **not measurable** because
-the comparison lacks coverage or the interval fails to resolve its criterion.
-The band is a published reference envelope with no associated coverage probability.
+Intervals are pointwise 95% Student intervals across episodes or paired episode
+differences, and Wilson intervals for event fractions. A binary-pattern verdict
+requires the Wilson interval to resolve a 50% event rate. Each cell has its own
+inference and there is no family-wise correction. A cell can be **not measurable**
+when the comparison lacks coverage or its interval fails to resolve the criterion.
+The published reference envelope has no associated coverage probability.
 
-The speed and density observations are from a finite unidirectional planar
-corridor window. The measured population can disperse below its initial density.
+The speed and density observations come from a finite planar corridor window.
 Seyfried's underlying experiment was periodic and single-file. Some high-population
-cells start with intersecting 0.40 m discs, and the legacy plant does not enforce
-pedestrian non-penetration. This limits the comparison to a diagnostic result at
-the measured densities. No threshold or scene was tuned to the outcomes.
+cells start with intersecting 0.40 m discs and the legacy plant evolves them
+without a non-penetration constraint. The comparisons are diagnostic at the
+measured densities.
 
 ### Reproduce
 
@@ -125,92 +134,171 @@ python -B tests/rsf10533_study/rsf10533_run.py \
   --workers 6 --output "$STUDY_OUTPUT"
 ```
 
+The constructed controls in `test_rsf10533_controls.py` cover out-of-domain
+density comparisons, warm-up exclusion and measured drift, crossing and
+overlap geometry, curved versus flat or dilute exit fronts, segregated versus
+mixed lane bands, rigid rotation versus straight flow and subthreshold
+rotation, doorway reversals, and abreast versus V-shaped groups.
+
 ### Results
 
-The archived bundle includes all 950 native trajectories and the acquisition manifest. Its `SHA256SUMS` digest is
-`d5de8380b293a7a0caf35cada846ec61d1301e86bfe5a711d9995dcefa809d92`.
+The refreshed archive covers all 1,250 episodes, including 300 matched
+control episodes. The SHA-256 digest of its `SHA256SUMS` inventory is
+`1b3e479c41dbce4aefc45b01530447148ec465b23199f135afa606bade8fc679`.
+The acquisition used six single-threaded workers and took
+48.10 s wall and 274.62 CPU s.
 
-The campaign ran 950 episodes using six single-threaded workers in **37.72 s wall**
-and **171.68 CPU s** (user plus system time, including startup and artifact writing).
-The following tables use the pinned release plant.
-
-| Pattern | Released-speed observations | n | Verdict |
-| --- | --- | ---: | --- |
-| Fundamental diagram | Mean speed below the Seyfried envelope at all three comparable densities and below the Weidmann curve at all six tested densities | 60; 30 within band domain | not reproduced |
-| Head-on avoidance | All pairs passed and departed, with 0.559–0.610 m cell-mean lateral separation and 0.190–0.242 m mean disc overlap | 50 | not reproduced |
-| Exit arching | Curvature and concentration reproduced at 1.2, 1.8 and 2.4 m exits. At 1.2 m, 21/30 hit the criterion (95% CI 52.1–83.3%) | 120; 30 per width | reproduced at 1.2, 1.8 and 2.4 m |
-| Bidirectional lanes | Mean overlap-conditioned segregation index of 0.209–0.396 across the four corridor cells. All 95% upper bounds were below 0.50 | 120; 30 per geometry | not reproduced |
-| Crossing vortex | 0/30 episodes met the persistent four-quadrant circulation criterion (95% CI 0–11.4%) | 30 | not reproduced |
-
-The 0.8 m exit did not reproduce arching. Passage counts measure centre crossings
-within the physical opening. The existing arching builder puts the walking goal
-on the exit plane, so these crossings do not measure verified clearance to a downstream goal.
+| Pattern | Released-speed observations | Verdict |
+| --- | --- | --- |
+| Fundamental diagram | Weak speed response in a transient window. Speeds below the Seyfried band at the two in-domain densities. | not established on the experiment code |
+| Head-on | All pairs passed and departed. All non-centred pairs switched sides. Every pair overlapped under the 0.80 m collision convention. | Overlap-free passage not established on the experiment code |
+| Exit front | Convex upstream fronts at 1.2–2.4 m. The room remained blocked at 0.8 m. | Convex-front criterion met at 1.2–2.4 m |
+| Bidirectional lanes | All clear-lane index upper bounds below 0.50. Band purity above the no-interaction null in each released-speed corridor. | Segregation present but below the repository cut |
+| Crossing vortex | 0/30 persistent four-quadrant rotation hits. Diagonal stripes were not tested. | Persistent rotation not established on the experiment code |
 
 #### Speed versus density
 
-| n | Attained density (people/m²) | Speed (m/s) | Seyfried band (m/s) | Speed minus lower bound (m/s) | Weidmann (m/s) | Speed minus Weidmann (m/s) | Band verdict |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 10 | 0.160 [0.157, 0.162] | 0.588 [0.586, 0.589] | — | — | 1.340 | -0.752 [-0.754, -0.751] | not measurable |
-| 10 | 0.414 [0.396, 0.431] | 0.601 [0.597, 0.605] | — | — | 1.321 | -0.720 [-0.726, -0.715] | not measurable |
-| 10 | 0.671 [0.653, 0.688] | 0.580 [0.575, 0.586] | — | — | 1.230 | -0.649 [-0.656, -0.643] | not measurable |
-| 10 | 0.943 [0.938, 0.949] | 0.568 [0.565, 0.572] | 0.984–1.000 | -0.416 [-0.423, -0.409] | 1.089 | -0.520 [-0.526, -0.515] | not reproduced |
-| 10 | 1.197 [1.175, 1.220] | 0.561 [0.556, 0.567] | 0.791–1.000 | -0.230 [-0.244, -0.215] | 0.954 | -0.392 [-0.404, -0.380] | not reproduced |
-| 10 | 1.440 [1.433, 1.447] | 0.558 [0.554, 0.561] | 0.657–0.951 | -0.100 [-0.102, -0.097] | 0.834 | -0.276 [-0.279, -0.274] | not reproduced |
+Mean forward speed fell about 5%, from 0.588 to 0.558 m/s (0.904 to 0.858 of
+the release cap), over the attained 0.160–1.440 people/m² endpoint range. Weidmann's
+curve fell about 38%, from 1.340 to 0.834 m/s. The 0.65 m/s cap constrains attainable
+absolute speed and lies below the mean lower Seyfried bound in both comparable cells.
+The normalized speeds show the weak density response within that cap. Reference
+columns average the episode-specific values at the measured densities.
 
-Published reference columns show the means of episode-specific reference values at measured densities.
+| n | Attained density (people/m²) | Speed (m/s) | Speed / cap | Seyfried band (m/s) | Speed minus lower bound (m/s) | Weidmann (m/s) | Speed minus Weidmann (m/s) | Band verdict |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 10 | 0.160 [0.157, 0.162] | 0.588 [0.586, 0.589] | 0.904 | — | — | 1.340 | -0.752 [-0.754, -0.751] | not measurable |
+| 10 | 0.414 [0.396, 0.431] | 0.601 [0.597, 0.605] | 0.924 | — | — | 1.321 | -0.720 [-0.726, -0.715] | not measurable |
+| 10 | 0.671 [0.653, 0.688] | 0.580 [0.575, 0.586] | 0.893 | — | — | 1.230 | -0.649 [-0.656, -0.643] | not measurable |
+| 10 | 0.943 [0.938, 0.949] | 0.568 [0.565, 0.572] | 0.874 | — | — | 1.089 | -0.520 [-0.526, -0.515] | not measurable |
+| 10 | 1.197 [1.175, 1.220] | 0.561 [0.556, 0.567] | 0.864 | 0.791–1.000 | -0.230 [-0.244, -0.215] | 0.954 | -0.392 [-0.404, -0.380] | not established on the experiment code |
+| 10 | 1.440 [1.433, 1.447] | 0.558 [0.554, 0.561] | 0.858 | 0.657–0.951 | -0.100 [-0.102, -0.097] | 0.834 | -0.276 [-0.279, -0.274] | not established on the experiment code |
+
+The late-minus-early density intervals all exclude zero, with decreases of
+0.022–0.161 people/m². Four of six speed intervals also exclude zero. The open
+corridor therefore provides a transient measurement even after the initial
+3 s warm-up.
+
+| Attained density (people/m²) | Late minus early density (people/m²) | Late minus early speed (m/s) |
+| --- | --- | --- |
+| 0.160 | -0.022 [-0.031, -0.014] | 0.052 [0.044, 0.060] |
+| 0.414 | -0.026 [-0.043, -0.009] | -0.005 [-0.014, 0.003] |
+| 0.671 | -0.065 [-0.080, -0.049] | -0.015 [-0.023, -0.007] |
+| 0.943 | -0.082 [-0.091, -0.073] | -0.005 [-0.011, 0.002] |
+| 1.197 | -0.114 [-0.124, -0.104] | -0.008 [-0.009, -0.006] |
+| 1.440 | -0.161 [-0.174, -0.148] | -0.013 [-0.018, -0.008] |
+
+The independent periodic-corridor replication corroborates the weak density
+response in a stationary window. After excluding 40 s of warm-up, run means
+across 0.50–2.50 people/m² showed an endpoint fall of 0.020 m/s (paired 95% CI
+0.017–0.023), compared with a 0.847 m/s Weidmann fall. Its largest absolute
+first-to-last 20 s speed change was 0.00133 m/s and every paired drift interval
+lay within ±0.00378 m/s. Density stayed at its assigned level. The replication
+was within the Seyfried conversions at 1.70 people/m² and above both at 2.50,
+where it also exceeded Weidmann.
 
 #### Head-on encounters
 
-| Initial offset (m) | n | Passing lateral separation (m) | Mean per-walker deflection (m) | Disc overlap (m) | Safe avoidance [95% CI] | Verdict |
+Walkers were already drawn toward each other's starting lines at about 11 m
+longitudinal separation.
+All 40 non-centred pairs switched sides. At a 0.60 m initial offset the mean gap
+reached zero at 3.44 m longitudinal separation. Pairs passed at about 0.56–0.61 m
+lateral separation, on the opposite side for every non-centred start. All
+50 pairs passed and both walkers departed within the walls. All met the
+deflection criterion (cell means 0.309–0.579 m). The 0.80 m collision disc was
+the sole failing component of the original rubric. All 50 pairs also overlapped
+if evaluated at the force backend's 0.70 m diameter.
+
+| Initial offset (m) | Lateral gap at 11 m | At 6 m | At 3 m | Longitudinal gap at switch (m) | Absolute passing gap (m) | Swapped sides | Overlap depth at 0.80 m | Overlap at 0.80 m | Overlap at 0.70 m |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | — | — | — | — | 0.610 [0.608, 0.613] | — | 0.190 [0.188, 0.192] | 10/10 | 10/10 |
+| 0.15 | 0.132 | 0.030 | -0.101 | 5.074 [5.056, 5.092] | 0.595 [0.594, 0.596] | 10/10 | 0.205 [0.204, 0.206] | 10/10 | 10/10 |
+| 0.3 | 0.264 | 0.083 | -0.086 | 4.272 [4.257, 4.287] | 0.584 [0.582, 0.587] | 10/10 | 0.216 [0.213, 0.218] | 10/10 | 10/10 |
+| 0.45 | 0.396 | 0.136 | -0.068 | 3.788 [3.774, 3.801] | 0.573 [0.570, 0.575] | 10/10 | 0.227 [0.225, 0.230] | 10/10 | 10/10 |
+| 0.6 | 0.527 | 0.187 | -0.048 | 3.437 [3.425, 3.449] | 0.559 [0.557, 0.560] | 10/10 | 0.242 [0.240, 0.243] | 10/10 | 10/10 |
+
+The independent head-on replication used a different corridor and offset
+design. All of its 50 pairs also passed and departed, with overlap under both
+release radius conventions.
+
+#### Exit front curvature
+
+A convex upstream front formed at released speed at apertures of 1.2–2.4 m.
+At 2.4 m the full criterion fired in 29/30 runs and curvature occupied the
+entire measured window. Removing the jambs left the concentration ratio above
+2.0, while curvature fell to 21% of frames and the combined criterion never
+fired. Removing pedestrian-pedestrian force also yielded zero hits.
+
+The 0.8 m opening equals the 0.80 m collision-disc diameter. It blocked room
+clearance in all 30 runs, and 19/30 had zero forward aperture crossings.
+A mean 0.4 of 40 pedestrians crossed at
+least once in 50 s. The closest walker in the aperture band ended a mean
+0.59 m upstream. The goal sits on the aperture plane and draws walkers back
+toward it. Centre crossings measure passage through the plane. The front
+criterion measures curvature and concentration and does not diagnose clogging
+arches.
+
+| Speed | Exit (m) | Density ratio | Curved frame fraction | Mean unique aperture crossings | Convex-front hits [95% CI] | Verdict |
 | --- | --- | --- | --- | --- | --- | --- |
-| 0.0 | 10 | 0.610 [0.608, 0.613] | 0.309 [0.303, 0.314] | 0.190 [0.188, 0.192] | 0/10 [0.0%, 27.8%] | not reproduced |
-| 0.15 | 10 | 0.595 [0.594, 0.596] | 0.372 [0.372, 0.373] | 0.205 [0.204, 0.206] | 0/10 [0.0%, 27.8%] | not reproduced |
-| 0.3 | 10 | 0.584 [0.582, 0.587] | 0.442 [0.441, 0.443] | 0.216 [0.213, 0.218] | 0/10 [0.0%, 27.8%] | not reproduced |
-| 0.45 | 10 | 0.573 [0.570, 0.575] | 0.511 [0.510, 0.512] | 0.227 [0.225, 0.230] | 0/10 [0.0%, 27.8%] | not reproduced |
-| 0.6 | 10 | 0.559 [0.557, 0.560] | 0.579 [0.578, 0.580] | 0.242 [0.240, 0.243] | 0/10 [0.0%, 27.8%] | not reproduced |
+| Released | 0.8 | 1.629 [1.507, 1.751] | 0.056 [0.032, 0.080] | 0.400 [0.190, 0.610] | 0/30 [0.0%, 11.4%] | not established on the experiment code |
+| Released | 1.2 | 2.247 [2.214, 2.279] | 0.535 [0.508, 0.562] | 13.200 [12.869, 13.531] | 21/30 [52.1%, 83.3%] | criterion met |
+| Released | 1.8 | 2.089 [2.064, 2.113] | 0.947 [0.931, 0.963] | 23.800 [23.499, 24.101] | 26/30 [70.3%, 94.7%] | criterion met |
+| Released | 2.4 | 2.167 [2.143, 2.192] | 1.000 [1.000, 1.000] | 28.700 [28.438, 28.962] | 29/30 [83.3%, 99.4%] | criterion met |
+| Faster | 0.8 | 2.253 [2.225, 2.282] | 0.614 [0.558, 0.670] | 13.900 [13.387, 14.413] | 23/30 [59.1%, 88.2%] | criterion met |
+| Faster | 1.2 | 2.212 [2.186, 2.238] | 0.976 [0.962, 0.991] | 23.000 [22.551, 23.449] | 30/30 [88.6%, 100.0%] | criterion met |
+| Faster | 1.8 | 2.275 [2.248, 2.302] | 1.000 [1.000, 1.000] | 26.833 [26.394, 27.273] | 30/30 [88.6%, 100.0%] | criterion met |
+| Faster | 2.4 | 2.295 [2.268, 2.322] | 0.982 [0.968, 0.996] | 28.733 [28.254, 29.213] | 30/30 [88.6%, 100.0%] | criterion met |
 
-#### Exit arching
-
-| Speed | Exit (m) | n | Density ratio | Curved frame fraction | Mean unique aperture crossings | Arch hits [95% CI] | Verdict |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Released | 0.8 | 30 | 1.629 [1.507, 1.751] | 0.056 [0.032, 0.080] | 0.400 [0.190, 0.610] | 0/30 [0.0%, 11.4%] | not reproduced |
-| Released | 1.2 | 30 | 2.247 [2.214, 2.279] | 0.535 [0.508, 0.562] | 13.200 [12.869, 13.531] | 21/30 [52.1%, 83.3%] | reproduced |
-| Released | 1.8 | 30 | 2.089 [2.064, 2.113] | 0.947 [0.931, 0.963] | 23.800 [23.499, 24.101] | 26/30 [70.3%, 94.7%] | reproduced |
-| Released | 2.4 | 30 | 2.167 [2.143, 2.192] | 1.000 [1.000, 1.000] | 28.700 [28.438, 28.962] | 29/30 [83.3%, 99.4%] | reproduced |
-| Faster | 0.8 | 30 | 2.253 [2.225, 2.282] | 0.614 [0.558, 0.670] | 13.900 [13.387, 14.413] | 23/30 [59.1%, 88.2%] | reproduced |
-| Faster | 1.2 | 30 | 2.212 [2.186, 2.238] | 0.976 [0.962, 0.991] | 23.000 [22.551, 23.449] | 30/30 [88.6%, 100.0%] | reproduced |
-| Faster | 1.8 | 30 | 2.275 [2.248, 2.302] | 1.000 [1.000, 1.000] | 26.833 [26.394, 27.273] | 30/30 [88.6%, 100.0%] | reproduced |
-| Faster | 2.4 | 30 | 2.295 [2.268, 2.322] | 0.982 [0.968, 0.996] | 28.733 [28.254, 29.213] | 30/30 [88.6%, 100.0%] | reproduced |
+| Released 2.4 m control | Density ratio | Curved frame fraction | Convex-front hits [95% CI] |
+| --- | --- | --- | --- |
+| without jambs | 2.797 [2.769, 2.825] | 0.213 [0.186, 0.240] | 0/30 [0.0%, 11.4%] |
+| without pedestrian force | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0/30 [0.0%, 11.4%] |
 
 #### Bidirectional lanes
 
-| Speed | Length × width (m) | n | Overlap-conditioned index | Legacy second-half index | Verdict |
-| --- | --- | --- | --- | --- | --- |
-| Released | 16 × 3.5 | 30 | 0.396 [0.334, 0.458] | 0.090 [0.070, 0.109] | not reproduced |
-| Released | 16 × 5 | 30 | 0.209 [0.178, 0.241] | 0.108 [0.079, 0.138] | not reproduced |
-| Released | 24 × 3.5 | 30 | 0.374 [0.307, 0.440] | 0.136 [0.112, 0.159] | not reproduced |
-| Released | 24 × 5 | 30 | 0.278 [0.224, 0.332] | 0.132 [0.106, 0.159] | not reproduced |
-| Faster | 16 × 3.5 | 30 | 0.284 [0.222, 0.346] | 0.107 [0.074, 0.141] | not reproduced |
-| Faster | 16 × 5 | 30 | 0.223 [0.176, 0.271] | 0.127 [0.084, 0.170] | not reproduced |
-| Faster | 24 × 3.5 | 30 | 0.324 [0.259, 0.390] | 0.104 [0.073, 0.136] | not reproduced |
-| Faster | 24 × 5 | 30 | 0.166 [0.124, 0.207] | 0.126 [0.084, 0.168] | not reproduced |
+Each run was one finite pass of 12 against 12 walkers without recycling.
+At released speed the overlap-conditioned mean index was 0.209–0.396
+against 0.152–0.173 with no pedestrian-pedestrian force. The paired index
+interval excluded zero in three of four corridors. Six-band purity was
+0.480–0.620 against 0.175–0.207, with all four paired purity intervals
+above zero. All correlation upper bounds stayed below the repository cut,
+so clear lanes by that criterion were not established on the experiment code.
+The constructed symmetric three-band control had purity 1 and correlation 0.
+The full-trajectory legacy index was 0.090–0.136 at released speed and
+0.104–0.126 in the faster sensitivity runs.
+
+| Speed | Length × width (m) | Index | Null index | Paired index change | Band purity | Null purity | Paired purity change |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Released | 16 × 3.5 | 0.396 [0.334, 0.458] | 0.152 | 0.244 [0.171, 0.316] | 0.567 [0.539, 0.594] | 0.175 | 0.391 [0.343, 0.440] |
+| Released | 16 × 5 | 0.209 [0.178, 0.241] | 0.154 | 0.055 [-0.004, 0.114] | 0.480 [0.450, 0.511] | 0.175 | 0.305 [0.242, 0.368] |
+| Released | 24 × 3.5 | 0.374 [0.307, 0.440] | 0.171 | 0.203 [0.121, 0.284] | 0.620 [0.594, 0.646] | 0.207 | 0.413 [0.367, 0.459] |
+| Released | 24 × 5 | 0.278 [0.224, 0.332] | 0.173 | 0.105 [0.035, 0.175] | 0.567 [0.516, 0.617] | 0.207 | 0.360 [0.302, 0.417] |
+| Faster | 16 × 3.5 | 0.284 [0.222, 0.346] | 0.167 | 0.117 [0.057, 0.177] | 0.528 [0.494, 0.561] | 0.182 | 0.346 [0.295, 0.397] |
+| Faster | 16 × 5 | 0.223 [0.176, 0.271] | 0.165 | 0.059 [-0.003, 0.120] | 0.419 [0.382, 0.456] | 0.182 | 0.237 [0.195, 0.280] |
+| Faster | 24 × 3.5 | 0.324 [0.259, 0.390] | 0.183 | 0.142 [0.064, 0.219] | 0.634 [0.603, 0.665] | 0.212 | 0.423 [0.372, 0.473] |
+| Faster | 24 × 5 | 0.166 [0.124, 0.207] | 0.182 | -0.017 [-0.078, 0.044] | 0.525 [0.470, 0.580] | 0.212 | 0.313 [0.239, 0.388] |
 
 #### Crossing vortex
 
+The screen found no persistent four-quadrant rotation at the coherence
+corresponding to about 0.20 rad/s in the released-speed calibration. The
+threshold describes the calibrated synthetic geometry. No diagonal-stripe
+measure was applied.
+
 | Speed | n | Eligible time (s) | Persistent coherence | Vortex hits [95% CI] | Verdict |
 | --- | --- | --- | --- | --- | --- |
-| Released | 30 | 9.717 [9.431, 10.002] | 0.000 [0.000, 0.000] | 0/30 [0.0%, 11.4%] | not reproduced |
-| Faster | 30 | 4.580 [4.476, 4.684] | 0.000 [0.000, 0.000] | 0/30 [0.0%, 11.4%] | not reproduced |
+| Released | 30 | 9.717 [9.431, 10.002] | 0.000 | 0/30 [0.0%, 11.4%] | not established on the experiment code |
+| Faster | 30 | 4.580 [4.476, 4.684] | 0.000 | 0/30 [0.0%, 11.4%] | not established on the experiment code |
 
 #### Supplementary doorway and group checks
 
 | Speed | Aperture (m) | n | Direction reversals | Crossings/s | Oscillation hits [95% CI] | Verdict |
 | --- | --- | --- | --- | --- | --- | --- |
-| Released | 0.8 | 30 | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0/30 [0.0%, 11.4%] | not reproduced |
-| Released | 1.2 | 30 | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0/30 [0.0%, 11.4%] | not reproduced |
-| Released | 1.8 | 30 | 0.433 [0.200, 0.667] | 0.119 [0.111, 0.126] | 2/30 [1.8%, 21.3%] | not reproduced |
+| Released | 0.8 | 30 | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0/30 [0.0%, 11.4%] | not established on the experiment code |
+| Released | 1.2 | 30 | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0/30 [0.0%, 11.4%] | not established on the experiment code |
+| Released | 1.8 | 30 | 0.433 [0.200, 0.667] | 0.119 [0.111, 0.126] | 2/30 [1.8%, 21.3%] | not established on the experiment code |
 | Released | 2.4 | 30 | 3.533 [2.808, 4.259] | 0.299 [0.293, 0.306] | 24/30 [62.7%, 90.5%] | reproduced |
-| Faster | 0.8 | 30 | 0.000 [0.000, 0.000] | 0.001 [-0.001, 0.003] | 0/30 [0.0%, 11.4%] | not reproduced |
+| Faster | 0.8 | 30 | 0.000 [0.000, 0.000] | 0.001 [-0.001, 0.003] | 0/30 [0.0%, 11.4%] | not established on the experiment code |
 | Faster | 1.2 | 30 | 1.967 [1.649, 2.284] | 0.139 [0.128, 0.151] | 22/30 [55.6%, 85.8%] | reproduced |
 | Faster | 1.8 | 30 | 6.167 [5.231, 7.103] | 0.386 [0.379, 0.393] | 29/30 [83.3%, 99.4%] | reproduced |
 | Faster | 2.4 | 30 | 5.800 [5.038, 6.562] | 0.480 [0.480, 0.480] | 30/30 [88.6%, 100.0%] | reproduced |

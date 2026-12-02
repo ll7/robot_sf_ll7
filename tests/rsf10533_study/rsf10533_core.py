@@ -17,7 +17,7 @@ class Case:
     settings: dict = field(default_factory=dict)
 
 
-def record(state, walls, directions, steps, groups=None):
+def record(state, walls, directions, steps, groups=None, *, pedestrian_interaction=True):
     """Step the plant's pedestrian-only default force stack at its native timestep."""
     from pysocialforce import Simulator
     from pysocialforce.config import SimulatorConfig
@@ -25,6 +25,8 @@ def record(state, walls, directions, steps, groups=None):
     from robot_sf.research.emergent_phenomena import TrajectoryRecord
 
     config = SimulatorConfig()
+    if not pedestrian_interaction:
+        config.social_force_config.factor = 0.0
     sim = Simulator(state.copy(), groups=groups, obstacles=walls, config=config)
     positions = np.empty((steps + 1, len(state), 2))
     velocities = np.empty_like(positions)
@@ -83,7 +85,17 @@ def legacy_scene(case, seed, name, builder):
     calibration = (
         RELEASED_DEFAULT_CALIBRATION if case.speed == "released" else LITERATURE_CALIBRATION
     )
-    return record(*builder(config, calibration), case.steps)
+    state, walls, directions = builder(config, calibration)
+    if settings.get("remove_exit_jambs", False):
+        exit_x = settings["length"]
+        walls = [wall for wall in walls if not (wall[0] == wall[1] == exit_x)]
+    return record(
+        state,
+        walls,
+        directions,
+        case.steps,
+        pedestrian_interaction=settings.get("pedestrian_interaction", True),
+    )
 
 
 def speed_input(speed):
@@ -134,5 +146,5 @@ def threshold_verdict(interval, threshold):
     if interval[0] > threshold:
         return "reproduced"
     if interval[1] < threshold:
-        return "not reproduced"
+        return "not established on the experiment code"
     return "not measurable"

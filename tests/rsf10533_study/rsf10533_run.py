@@ -25,7 +25,17 @@ THREAD_SETTINGS = (
 )
 MAX_WORKERS = 6
 WORKER_CPU_SECONDS = 1050
-BINARY_METRICS = {"passed", "departed", "safe_avoidance", "arch_hit", "vortex_hit", "doorway_hit"}
+BINARY_METRICS = {
+    "passed",
+    "departed",
+    "passed_on_opposite_side",
+    "overlap_collision_disc",
+    "overlap_force_disc",
+    "other_encounter_criteria_met",
+    "arch_hit",
+    "vortex_hit",
+    "doorway_hit",
+}
 
 
 def git(root, *args):
@@ -82,6 +92,8 @@ def registry():
     }
     studies["doorway"] = extra.doorway_cases(), extra.doorway_execute, extra.doorway_verdict
     studies["group"] = extra.group_cases(), extra.group_execute, None
+    studies["lanes_null"] = lanes.null_cases(), lanes.execute, None
+    studies["arching_controls"] = arch.control_cases(), arch.execute, None
     return studies
 
 
@@ -153,6 +165,29 @@ def summarize(rows, studies):
                 }
             )
         summary[name] = cells
+    for cell in summary.get("lanes", []):
+        case = cell["case"]
+        rows_by_pattern = {
+            pattern: {
+                row["replicate"]: row["metrics"]
+                for row in rows
+                if (row["pattern"], row["speed"], row["cell"])
+                == (pattern, case["speed"], case["name"])
+            }
+            for pattern in ("lanes", "lanes_null")
+        }
+        interaction, null = rows_by_pattern["lanes"], rows_by_pattern["lanes_null"]
+        pairs = [(interaction[index], null[index]) for index in sorted(interaction.keys() & null)]
+        cell["paired_minus_null"] = {
+            metric: average(
+                [
+                    full[metric] - control[metric]
+                    for full, control in pairs
+                    if full[metric] is not None and control[metric] is not None
+                ]
+            )
+            for metric in ("overlap_lane_index", "overlap_band_purity")
+        }
     return summary
 
 

@@ -1,5 +1,7 @@
 """Bidirectional lane segregation across a corridor width-by-length design."""
 
+from dataclasses import replace
+
 import numpy as np
 from rsf10533_core import Case, legacy_scene, threshold_verdict
 
@@ -24,6 +26,14 @@ def cases():
     ]
 
 
+def null_cases():
+    """Repeat each corridor with only the pedestrian-pedestrian force disabled."""
+    return [
+        replace(case, settings={**case.settings, "pedestrian_interaction": False})
+        for case in cases()
+    ]
+
+
 def execute(case, seed):
     """Use the corrected release builder and measure actually interacting flows."""
     from robot_sf.research.emergent_phenomena import build_bidirectional_corridor
@@ -38,6 +48,9 @@ def measure(trace, length, width):
 
     direction = trace.desired_directions[:, 0]
     values = []
+    pure_count = 0
+    eligible_count = 0
+    bands = np.linspace(-width / 2, width / 2, 7)[1:-1]
     for frame, v in zip(trace.positions, trace.velocities, strict=True):
         x, y = frame.T
         eligible = (
@@ -52,18 +65,26 @@ def measure(trace, length, width):
         values.append(
             abs(np.corrcoef(direction[eligible], y[eligible])[0, 1]) if y[eligible].std() else 0
         )
+        band = np.digitize(y[eligible], bands)
+        plus_counts = np.bincount(band[direction[eligible] > 0], minlength=6)
+        minus_counts = np.bincount(band[direction[eligible] < 0], minlength=6)
+        pure_count += int(np.abs(plus_counts - minus_counts).sum())
+        eligible_count += int(eligible.sum())
     count = len(values)
-    lsi = float(np.mean(values)) if count * trace.dt >= 1.0 else None
+    enough_overlap = count * trace.dt >= 1.0
     return {
         "legacy_second_half_lane_index": lane_segregation_index(trace),
         "legacy_second_half_purity": lane_purity(trace),
-        "overlap_lane_index": lsi,
+        "overlap_lane_index": float(np.mean(values)) if enough_overlap else None,
+        "overlap_band_purity": pure_count / eligible_count if enough_overlap else None,
         "eligible_overlap_s": count * trace.dt,
     }
 
 
 def verdict(metrics):
     """Compare the overlap-conditioned mean to the existing clear-lane threshold."""
+    from robot_sf.research.emergent_phenomena import LANE_SEGREGATION_CLEAR
+
     if metrics["overlap_lane_index"]["n"] < 15:
         return "not measurable"
-    return threshold_verdict(metrics["overlap_lane_index"]["ci95"], 0.5)
+    return threshold_verdict(metrics["overlap_lane_index"]["ci95"], LANE_SEGREGATION_CLEAR)

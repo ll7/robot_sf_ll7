@@ -1,0 +1,55 @@
+"""Bit-for-bit comparisons with the scalar clearance and native drive."""
+
+import numpy as np
+import pytest
+from shapely.geometry import Polygon
+
+from robot_sf.benchmark.seed_bands import DEV_SEEDS
+from robot_sf.planner.clearance_geometry import StaticObstacleClearance
+from robot_sf.planner.drive_rollout import native_drive_rollout
+from robot_sf.robot.differential_drive import DifferentialDriveSettings
+
+
+@pytest.mark.parametrize("empty", [False, True])
+@pytest.mark.parametrize("include_endpoint", [False, True])
+def test_exact_clearance_matches_scalar_sweeps(empty, include_endpoint):
+    square = Polygon([(1, 1), (2, 1), (2, 2), (1, 2)])
+    wall = [(3, -1), (3, 3)]
+    geometry = StaticObstacleClearance([] if empty else [wall], [] if empty else [square])
+    points = np.array([[1.5, 1.5], [2, 1.5], [3, 0], [4, 0], [3.001, 2.45], [0, 0], [2, 0]])
+    previous = np.array([[2.5, 1.5], [0, 0], [3, 0], [2, 0], [3.001, 2.45], [0, 0], [2, 0]])
+    radius = 0.125
+    expected = []
+    for point, prior in zip(points, previous, strict=True):
+        swept = geometry.clearance(point, radius, prior)
+        if include_endpoint:
+            swept = min(geometry.clearance(point, radius), swept)
+        expected.append(swept)
+    actual = geometry.clearance_batch(points, previous, radius, include_endpoint=include_endpoint)
+    assert actual.tobytes() == np.asarray(expected).tobytes()
+
+
+@pytest.mark.parametrize(
+    ("settings", "speed", "angular", "dt"),
+    [
+        (DifferentialDriveSettings(), 0.0, -0.5, 0.1),
+        (DifferentialDriveSettings(max_linear_decel=0.35), 1.25, 0.7, 0.2),
+        (DifferentialDriveSettings(allow_backwards=True), -1.0, 0.4, 0.13),
+        (DifferentialDriveSettings(limited_reverse=True), -0.3, -0.2, 0.1),
+    ],
+)
+def test_batched_drive_preserves_native_odometry_and_stop(settings, speed, angular, dt):
+    from robot_sf.planner.drive_rollout import batch_native_drive_rollout
+
+    commands = np.random.default_rng(DEV_SEEDS[0]).uniform(-2.0, 2.0, (25, 8, 2))
+    commands[0] = 0
+    commands[1, :, 0] = 1.25
+    commands[2, :, 0] = -1.25
+    states, lengths = batch_native_drive_rollout(commands, settings, speed, angular, dt)
+    for i, sequence in enumerate(commands):
+        positions, headings, velocity = native_drive_rollout(sequence, settings, speed, angular, dt)
+        length = len(headings)
+        assert lengths[i] == length
+        assert states[i, :length, :2].tobytes() == positions.tobytes()
+        assert states[i, :length, 2].tobytes() == headings.tobytes()
+        assert states[i, :length, 3:].tobytes() == velocity.tobytes()

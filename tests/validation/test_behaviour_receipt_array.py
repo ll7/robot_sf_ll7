@@ -106,6 +106,14 @@ def _suite(
     return part
 
 
+def _sealed_array(tmp_path, monkeypatch, *, workers=40):
+    run, _, plan_sha = _array(tmp_path, monkeypatch)
+    first = _suite(run / "shards", "0", "main", "open", workers=workers)
+    _seal_shard(first, 0, plan_sha)
+    _seal_shard(_suite(run / "shards", "1", "width", "door"), 1, plan_sha)
+    return run, first, plan_sha
+
+
 def test_merge_has_the_same_v2_receipt_as_one_job(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
     git = _git_repo(repo)
@@ -251,12 +259,110 @@ def test_merge_refuses_mutated_evidence(tmp_path, monkeypatch, capsys, mutation,
     else:
         _mutate_rows(first, mutation)
         _seal_shard(first, 0, plan_sha)
-    output = tmp_path / "merged"
+    _assert_merge_refused(run, tmp_path / "merged", capsys, reason)
+
+
+def _assert_merge_refused(run, output, capsys, reason):
     with pytest.raises(SystemExit) as exc:
         array.main(["merge", "--run-dir", str(run), "--output-dir", str(output)])
     assert exc.value.code == 1
     assert reason in capsys.readouterr().err
     assert not output.exists()
+
+
+@pytest.mark.parametrize(
+    ("mutation", "reason"),
+    [
+        ("wrong_workers", "worker count differs"),
+        ("wrong_preflight_plan", "determinism proof"),
+        ("output_inside_run", "outside the acquisition run"),
+        ("symlink", "symlink"),
+    ],
+)
+def test_merge_refuses_unsafe_array(tmp_path, monkeypatch, capsys, mutation, reason):
+    workers = 8 if mutation == "wrong_workers" else 40
+    run, first, plan_sha = _sealed_array(tmp_path, monkeypatch, workers=workers)
+    output = tmp_path / "merged"
+    if mutation == "wrong_preflight_plan":
+        proof = run / "preflight.json"
+        _write_json(proof, {**json.loads(proof.read_text()), "plan_sha256": "c" * 64})
+    elif mutation == "output_inside_run":
+        output = run / "merged"
+    elif mutation == "symlink":
+        (first / "linked-readme.md").symlink_to("README.md")
+        _seal_shard(first, 0, plan_sha)
+    _assert_merge_refused(run, output, capsys, reason)
+
+
+def test_merge_refuses_wrong_raw_controller_identity(tmp_path, monkeypatch, capsys):
+    run, first, plan_sha = _sealed_array(tmp_path, monkeypatch)
+    raw = next(first.rglob("episodes.jsonl"))
+    original = raw.read_text().splitlines()
+    for fields, metadata, reason in (
+        ({"algo": "orca"}, {"algorithm": "orca"}, "algorithm differs"),
+        ({}, {"planner_kinematics": {"execution_mode": "adapter"}}, "command mode differs"),
+    ):
+        row = json.loads(original[0])
+        row.update(fields)
+        row["algorithm_metadata"].update(metadata)
+        raw.write_text("\n".join([json.dumps(row), *original[1:]]) + "\n")
+        _seal_shard(first, 0, plan_sha)
+        _assert_merge_refused(run, tmp_path / "merged", capsys, reason)
+
+
+def test_existing_sweep_refuses_wrong_claimed_array_job(tmp_path, monkeypatch):
+    run, _, _ = _sealed_array(tmp_path, monkeypatch)
+    merged = tmp_path / "merged"
+    assert array.main(["merge", "--run-dir", str(run), "--output-dir", str(merged)]) == 0
+    before = set(tmp_path.rglob("*"))
+    digest = _artifact_digest(merged)
+
+    with pytest.raises(ValueError, match="claimed job ID differs"):
+        producer._existing_sweep(
+            "a" * 40,
+            merged,
+            artifact_uri=producer.PLACEHOLDER_EVIDENCE_URI,
+            artifact_sha256=digest,
+            job_id="999",
+        )
+
+    assert set(tmp_path.rglob("*")) == before
+    assert _artifact_digest(merged) == digest
+
+
+def test_submit_full_sweeps_refuses_partial_matrix(tmp_path, monkeypatch):
+    source = "a" * 40
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    work_dir = tmp_path / "sweeps"
+
+    def stub_submit(_checkout, _source, run):
+        run.mkdir(parents=True)
+        submission = {"array_job_id": "42"}
+        _write_json(run / "submission.json", submission)
+        return submission
+
+    monkeypatch.setattr(array, "submit", stub_submit)
+    args = producer._parse_args(
+        [
+            "--head-sha",
+            source,
+            "--receipt-id",
+            "123",
+            "--mode",
+            "sbatch",
+            "--submit-only",
+            "--head-checkout",
+            str(checkout),
+            "--baseline-checkout",
+            str(checkout),
+            "--arms",
+            "goal",
+        ]
+    )
+    with pytest.raises(ValueError, match="full v2 gate matrix"):
+        producer._submit_full_sweeps(args, work_dir, source)
+    assert not work_dir.exists()
 
 
 def _mutate_rows(shard, mutation):

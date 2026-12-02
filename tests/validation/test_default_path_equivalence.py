@@ -843,3 +843,24 @@ def test_h2_unequal_recomputed_outputs_are_refused(repo):
         _body(header), root, base, head, gate.is_trigger_path, _trusted(OUTPUTS, differs)
     )
     assert report["state"] == "refused" and "differ at base and head" in report["reason"]
+
+
+# --- K1: the base-manifest equality is pinned ------------------------------------
+
+
+def test_k1_base_manifest_forged_as_head_recomputation_is_refused(repo):
+    """Reviewer mutation RM5: a receipt that claims the head's recomputation for both
+    sides. Base == head holds and the head claim matches its recomputation, so only the
+    base-manifest equality can refuse a head that changes the default path."""
+    root, base = repo
+    _write(root, "configs/scenarios/default/discovered_v1.yaml", "name: discovered\n")
+    head = _commit(root, "discovered")
+    assert equivalence.additive_violations(root, base, head, gate.is_trigger_path) == []
+    base_actual, head_actual = equivalence.recompute_smokes(root, base, head)
+    assert base_actual != head_actual
+    forged = _header(base, head, head_actual, head_actual)
+    reason = "base manifest contradicts the base-owned recomputation"
+    with pytest.raises(ValueError, match=reason):
+        _validate(root, forged, base, head, _trusted(base_actual, head_actual))
+    report = equivalence.evaluate(_body(forged), root, base, head, gate.is_trigger_path)
+    assert report["state"] == "refused" and reason in report["reason"]

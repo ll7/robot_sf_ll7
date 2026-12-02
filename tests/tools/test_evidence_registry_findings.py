@@ -13,6 +13,14 @@ from scripts.tools.lint_evidence_registry import main
 
 RECORD_DIR = Path("docs/context/findings")
 SOURCE = "https://github.com/ll7/robot_sf_ll7/issues/123"
+PREREGISTRATION = {
+    "state": "prospective",
+    "recorded_at": "2026-01-01T10:00:00Z",
+    "predicted_outcome": "The treatment increases the measurement.",
+    "decisive_test": "Compare the paired measurements.",
+    "planned_n": 12,
+    "interval": "Paired 95% interval.",
+}
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -83,6 +91,15 @@ def _transition(before: str, after: str, **fields) -> dict:
         "evidence": SOURCE,
         "reviewer": "independent-reviewer",
         **fields,
+    }
+
+
+def _prospective_result() -> dict:
+    return {
+        **_result(),
+        "started": "2026-01-01T11:00:00Z",
+        "analysis": {"script": "probe.py", "pr": "https://github.com/ll7/robot_sf_ll7/pull/42"},
+        "interval": "Inapplicable because the result is a deterministic comparison.",
     }
 
 
@@ -296,22 +313,33 @@ def test_reports_divergence_from_a_bound_commit_merged_as_second_parent(
 def test_rejects_late_preregistration(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """A result begun before the declaration cannot support a prospective finding."""
     _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
-    prereg = {
-        "state": "prospective",
-        "recorded_at": "2026-01-01T10:00:00Z",
-        "predicted_outcome": "The treatment increases the measurement.",
-        "decisive_test": "Compare the paired measurements.",
-        "planned_n": 12,
-        "interval": "Paired 95% interval.",
-    }
-    result = {
-        **_result(),
-        "started": "2026-01-01T09:00:00Z",
-        "analysis": {"script": "probe.py", "pr": "https://github.com/ll7/robot_sf_ll7/pull/42"},
-    }
-    _write(repo, "late", result, preregistration=prereg)
-    _write(repo, "timely", {**result, "started": "2026-01-01T11:00:00Z"}, preregistration=prereg)
+    result = _prospective_result()
+    _write(
+        repo, "late", {**result, "started": "2026-01-01T09:00:00Z"}, preregistration=PREREGISTRATION
+    )
+    _write(repo, "timely", result, preregistration=PREREGISTRATION)
     report = _report(repo, capsys)
     assert [row["id"] for row in report["findings"]] == ["timely"]
     assert report["diagnostics"][0]["id"] == "late"
     assert "must start after" in report["diagnostics"][0]["message"]
+
+
+def test_rejects_prospective_result_without_interval_or_reason(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Prerecorded interval plans cannot substitute for interval text in the result."""
+    _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    result = _prospective_result()
+    review = _transition("hypothesis", "supported", recheck_due="2026-03-01")
+    _write(repo, "historical", _result(), review)
+    _write(repo, "explained", result, review, preregistration=PREREGISTRATION)
+    _write(repo, "missing", {**result, "interval": None}, review, preregistration=PREREGISTRATION)
+
+    report = _report(repo, capsys)
+    assert [(row["id"], row["status"]) for row in report["findings"]] == [
+        ("explained", "supported"),
+        ("historical", "supported"),
+    ]
+    (diagnostic,) = report["diagnostics"]
+    assert (diagnostic["id"], diagnostic["code"]) == ("missing", "invalid-record")
+    assert "interval or a reason" in diagnostic["message"]

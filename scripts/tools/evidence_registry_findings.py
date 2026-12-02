@@ -80,6 +80,8 @@ def _validate_result(record: dict, result: dict) -> None:
         raise ValueError(
             "a prospective result requires a digest, sample count, analysis script and PR"
         )
+    if result["interval"] is None:
+        raise ValueError("a prospective result requires an interval or a reason it is inapplicable")
 
 
 def _lifecycle(documents: list[dict]) -> tuple[str, str | None]:

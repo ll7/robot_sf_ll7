@@ -53,3 +53,41 @@ def test_batched_drive_preserves_native_odometry_and_stop(settings, speed, angul
         assert states[i, :length, :2].tobytes() == positions.tobytes()
         assert states[i, :length, 2].tobytes() == headings.tobytes()
         assert states[i, :length, 3:].tobytes() == velocity.tobytes()
+
+
+def test_mppi_batch_preserves_world_coast_clearance():
+    from robot_sf.planner.predictive_mppi import PredictiveMPPIAdapter, build_predictive_mppi_config
+
+    config = build_predictive_mppi_config({"clearance_model": "surface_v2"})
+    planner = PredictiveMPPIAdapter(config)
+    planner._static_clearance = StaticObstacleClearance(
+        [[(1.0, -4.0), (1.0, 4.0)]],
+        [Polygon([(2, 1), (3, 1), (3, 2), (2, 2)])],
+    )
+    robot_pos = np.array([0.38, -0.75])
+    observation = {
+        "robot": {
+            "position": robot_pos,
+            "heading": [-0.173],
+            "speed": [0.85],
+            "angular_velocity": [0.2],
+        },
+        "goal": {"current": [3.0, 2.0]},
+        "pedestrians": {},
+    }
+    commands = np.array(
+        [
+            [[0.0, -0.4], [0.0, 0.6], [0.0, 0.6], [0.0, 0.6], [0.0, 0.6]],
+            [[0.8, 0.5], [0.9, 0.5], [1.2, 0.4], [1.1, 0.1], [1.0, 0.0]],
+            [[1.1, 0.4], [1.1, 0.4], [1.1, 0.4], [1.1, 0.4], [1.1, 0.4]],
+        ]
+    )
+    heading = -0.173
+    expected = [
+        planner._recovery_drive_rollout(sequence, observation, robot_pos, heading)
+        for sequence in commands
+    ]
+    actual = planner._batch_native_rollouts(commands, observation, robot_pos, heading)
+    for result, reference in zip(actual, expected, strict=True):
+        for result_field, reference_field in zip(result, reference, strict=True):
+            assert np.asarray(result_field).tobytes() == np.asarray(reference_field).tobytes()

@@ -1,7 +1,7 @@
 """PATCAL settings and stable harness provenance."""
 
 DEVELOPMENT_BASE = "3db9299afadd314b732a23fb126080bd91455f24"
-HARNESS_COMMIT = "adca6891fed71c3c2e722339453c1534889b8bc3"
+HARNESS_COMMIT = "b5f454ea6f59eebf17c5b66c57d6ea14b57803b8"
 
 SWEEPS = {
     "baseline": [{}],

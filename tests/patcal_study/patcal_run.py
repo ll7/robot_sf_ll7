@@ -89,7 +89,7 @@ def force_factory(target, multiplier):
     return make
 
 
-def acquire(state, walls, directions, steps, groups, setting, seed):
+def acquire(state, walls, directions, steps, groups, setting, seed, *, pedestrian_interaction=True):
     """Apply one setting and record the native semi-implicit trajectory."""
     config = SimulatorConfig()
     scene = config.scene_config
@@ -105,6 +105,8 @@ def acquire(state, walls, directions, steps, groups, setting, seed):
     social.lambda_importance = setting.get("relative_velocity_weight", social.lambda_importance)
     if "kernel" in setting:
         social.kernel_version = setting["kernel"]
+    if not pedestrian_interaction:
+        social.factor = 0.0
     obstacle = config.obstacle_force_config
     obstacle.factor = setting.get("wall_factor", obstacle.factor)
     if "wall_law" in setting:
@@ -146,22 +148,49 @@ def episode(pattern, case, setting, seed):
     """Keep the upstream geometry, sampling, episode duration and measurements."""
     module = MODULES[pattern]
 
-    def record(state, walls, directions, steps, groups=None):
+    def record(state, walls, directions, steps, groups=None, *, pedestrian_interaction=True):
         nonlocal target
-        trace, target = acquire(state, walls, directions, steps, groups, setting, seed)
+        trace, target = acquire(
+            state,
+            walls,
+            directions,
+            steps,
+            groups,
+            setting,
+            seed,
+            pedestrian_interaction=pedestrian_interaction,
+        )
         return trace
 
     target = None
     recorder_module = core if pattern in {"arching", "lanes"} else module
     with patch.object(recorder_module, "record", record):
         trace, metrics = module.execute(case, seed)
+    if pattern == "fundamental":
+        position = trace.positions[
+            (trace.times >= fundamental.MEASURE_S[0]) & (trace.times <= fundamental.MEASURE_S[1])
+        ]
+        inside = (np.abs(position[..., 0]) < fundamental.WINDOW_M / 2) & (
+            np.abs(position[..., 1]) < fundamental.WIDTH_M / 2
+        )
+        occupancy = inside.sum(axis=0)
+        drive = np.average(target, weights=occupancy) if occupancy.any() else 0
+        speed = metrics["forward_speed_m_s"]
+        metrics["speed_over_cap"] = (
+            None
+            if speed is None or drive == 0
+            else speed / (drive * setting.get("cap_multiplier", 1.0))
+        )
+        metrics["forward_speed_over_v0"] = None if speed is None or drive == 0 else speed / drive
     if pattern == "head_on":
-        with patch.object(head_on, "DIAMETER_M", 2 * setting.get("radius", 0.40)):
-            adapted = head_on.measure(trace)
-        metrics["adapted_safe_avoidance"] = adapted["safe_avoidance"]
-        metrics["adapted_disc_overlap_m"] = adapted["disc_overlap_m"]
-        metrics["adapted_overlap"] = adapted["disc_overlap_m"] > 0
-        metrics["fixed_overlap"] = metrics["disc_overlap_m"] > 0
+        diameter = 2 * setting["radius"] if "radius" in setting else head_on.COLLISION_DIAMETER_M
+        adapted_overlap = max(0.0, diameter - metrics["closest_center_distance_m"])
+        other_criteria = metrics["other_encounter_criteria_met"]
+        metrics["fixed_overlap"] = metrics["overlap_collision_disc"]
+        metrics["safe_avoidance"] = other_criteria and not metrics["fixed_overlap"]
+        metrics["adapted_disc_overlap_m"] = adapted_overlap
+        metrics["adapted_overlap"] = adapted_overlap > 0
+        metrics["adapted_safe_avoidance"] = other_criteria and not metrics["adapted_overlap"]
     if pattern == "vortex" and setting:
         # Preserve the diagnostic with the actual per-pedestrian cap. Also
         # quantify cap-only arms with the drive-speed denominator held fixed.
@@ -257,14 +286,16 @@ def summarize(cell):
     result = {}
     for key in rows[0]:
         items = [row[key] for row in rows]
-        is_event = any(isinstance(item, bool) for item in items) or key == "vortex_hit"
+        is_event = key in {"vortex_hit", "passed_on_opposite_side"} or any(
+            isinstance(item, bool) for item in items
+        )
         result[key] = core.fraction(items) if is_event else core.average(items)
     name = cell["design"]["pattern"]
     summary = {**cell["design"], "n": len(rows), "metrics": result}
     summary["verdict"] = MODULES[name].verdict(result)
     if name == "head_on":
-        summary["adapted_verdict"] = head_on.verdict(
-            {"safe_avoidance": result["adapted_safe_avoidance"]}
+        summary["adapted_verdict"] = core.threshold_verdict(
+            result["adapted_safe_avoidance"]["ci95"], 0.5
         )
     return summary
 

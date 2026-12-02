@@ -8,6 +8,7 @@ LENGTH_M = 16.0
 WIDTH_M = 4.0
 WINDOW_M = 5.0
 MEASURE_S = (3.0, 10.0)
+MIDPOINT_S = 6.5
 POPULATIONS = (10, 28, 46, 64, 82, 100)
 
 
@@ -17,8 +18,8 @@ def cases():
 
 
 def seyfried_band(rho):
-    """Invert the Fig. 8 envelope within the published fit domain of 0.1–1 m/s."""
-    if rho <= 0:
+    """Invert the Fig. 8 envelope within the published density and speed domains."""
+    if not 1.0 < rho < 5.0:
         return None
 
     def residual(speed, beta):
@@ -63,11 +64,19 @@ def measure(trace, population):
     """Use counts per area and person-time-weighted forward speed, with no recycling."""
     from scipy.spatial.distance import pdist
 
+    from robot_sf.research.emergent_phenomena import DEFAULT_RELEASED_DESIRED_SPEED
+
     period = (trace.times >= MEASURE_S[0]) & (trace.times <= MEASURE_S[1])
     pos = trace.positions[period]
     inside = (np.abs(pos[..., 0]) < WINDOW_M / 2) & (np.abs(pos[..., 1]) < WIDTH_M / 2)
-    density = float(inside.sum(axis=1).mean() / (WINDOW_M * WIDTH_M))
-    speed = float(trace.velocities[period, :, 0][inside].mean()) if inside.any() else None
+    counts = inside.sum(axis=1) / (WINDOW_M * WIDTH_M)
+    forward = trace.velocities[period, :, 0]
+    density = float(counts.mean())
+    speed = float(forward[inside].mean()) if inside.any() else None
+    early = trace.times[period] < MIDPOINT_S
+    late = ~early
+    early_speed = forward[early][inside[early]]
+    late_speed = forward[late][inside[late]]
     band = seyfried_band(density)
     low = None if speed is None or band is None else speed - band[0]
     high = None if speed is None or band is None else speed - band[1]
@@ -76,6 +85,17 @@ def measure(trace, population):
         "nominal_density_m2": population / (LENGTH_M * WIDTH_M),
         "density_m2": density,
         "forward_speed_m_s": speed,
+        "speed_over_cap": None if speed is None else speed / DEFAULT_RELEASED_DESIRED_SPEED,
+        "late_minus_early_density_m2": (
+            float(counts[late].mean() - counts[early].mean())
+            if early.any() and late.any()
+            else None
+        ),
+        "late_minus_early_speed_m_s": (
+            float(late_speed.mean() - early_speed.mean())
+            if early_speed.size and late_speed.size
+            else None
+        ),
         "seyfried_lower_m_s": None if band is None else band[0],
         "seyfried_upper_m_s": None if band is None else band[1],
         "delta_lower_m_s": low,
@@ -94,7 +114,7 @@ def verdict(metrics):
     if not complete or lo is None or hi is None:
         return "not measurable"
     if lo[1] < 0 or hi[0] > 0:
-        return "not reproduced"
+        return "not established on the experiment code"
     if lo[0] >= 0 and hi[1] <= 0:
         return "reproduced"
     return "not measurable"

@@ -1,4 +1,6 @@
-"""One-way exit concentration, geometric arch, and aperture throughput."""
+"""One-way exit concentration, upstream front curvature, and aperture passage."""
+
+from dataclasses import replace
 
 import numpy as np
 from rsf10533_core import Case, legacy_scene, threshold_verdict
@@ -21,6 +23,25 @@ def cases():
         )
         for speed in ("released", "faster")
         for width in (0.8, 1.2, 1.8, 2.4)
+    ]
+
+
+def control_cases():
+    """Run matched ablations of the released-speed 2.4 m aperture."""
+    reference = next(
+        case for case in cases() if case.speed == "released" and case.name == "door_2.4"
+    )
+    return [
+        replace(
+            reference,
+            name="without_jambs",
+            settings={**reference.settings, "remove_exit_jambs": True},
+        ),
+        replace(
+            reference,
+            name="without_pedestrian_force",
+            settings={**reference.settings, "pedestrian_interaction": False},
+        ),
     ]
 
 
@@ -61,11 +82,14 @@ def measure(trace, exit_x, half_width):
     covered = np.isfinite(center) & np.isfinite(left) & np.isfinite(right)
     curved = covered & (left >= center + 0.20) & (right >= center + 0.20)
     pass_log = aperture_passes(trace, exit_x, half_width)
+    upstream = (dx[-1] >= 0) & (np.abs(y[-1]) <= half_width)
     return {
         **legacy,
         "three_band_fraction": float(covered.mean()),
         "curved_frame_fraction": float(curved.mean()),
         "unique_exit_passes": int((pass_log > 0).any(axis=0).sum()),
+        "late_forward_crossings": int((pass_log[len(trace.times) // 2 :] > 0).sum()),
+        "final_upstream_aperture_gap_m": float(dx[-1, upstream].min()) if upstream.any() else None,
         "arch_hit": bool(legacy["exit_density_ratio"] >= 2.0 and curved.mean() >= 0.5),
     }
 

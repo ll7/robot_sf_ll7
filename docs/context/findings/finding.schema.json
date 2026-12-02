@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Evidence registry finding documents",
+  "oneOf": [
+    {"$ref": "#/$defs/finding"},
+    {"$ref": "#/$defs/result"},
+    {"$ref": "#/$defs/transition"},
+    {"$ref": "#/$defs/recheck"}
+  ],
+  "$defs": {
+    "text": {"type": "string", "pattern": "\\S"},
+    "id": {"type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"},
+    "status": {
+      "type": "string",
+      "pattern": "^(hypothesis|supported|refuted|superseded-by:[a-z0-9]+(?:-[a-z0-9]+)*)$"
+    },
+    "date": {"type": "string", "format": "date"},
+    "timestamp": {"type": "string", "format": "date-time"},
+    "url": {"type": "string", "format": "uri", "pattern": "^https://[^/@?#\\s]+/"},
+    "digest": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "path": {
+      "type": "string",
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))[^/:\\\\\\u0000-\\u001f]+(?:/[^/:\\\\\\u0000-\\u001f]+)*$"
+    },
+    "finding": {
+      "type": "object",
+      "required": [
+        "schema_version", "id", "statement", "created", "code", "sources",
+        "evidence_tier", "experiment", "what_would_change_our_mind", "preregistration"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {"const": "evidence_registry_finding.v1"},
+        "id": {"$ref": "#/$defs/id"},
+        "statement": {"$ref": "#/$defs/text", "maxLength": 350},
+        "created": {"$ref": "#/$defs/date"},
+        "code": {
+          "type": "object",
+          "required": ["commit", "paths"],
+          "additionalProperties": false,
+          "properties": {
+            "commit": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
+            "paths": {
+              "type": "array", "minItems": 1, "uniqueItems": true,
+              "items": {"$ref": "#/$defs/path"}
+            }
+          }
+        },
+        "sources": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/url"}},
+        "evidence_tier": {"enum": ["development", "evaluation", "deterministic"]},
+        "experiment": {"$ref": "#/$defs/text"},
+        "what_would_change_our_mind": {"$ref": "#/$defs/text"},
+        "preregistration": {
+          "type": "object",
+          "required": ["state"],
+          "additionalProperties": false,
+          "properties": {
+            "state": {"enum": ["historical", "prospective"]},
+            "recorded_at": {"$ref": "#/$defs/timestamp"},
+            "predicted_outcome": {"$ref": "#/$defs/text"},
+            "decisive_test": {"$ref": "#/$defs/text"},
+            "planned_n": {"type": "integer", "minimum": 1},
+            "interval": {"$ref": "#/$defs/text"}
+          },
+          "if": {"properties": {"state": {"const": "prospective"}}},
+          "then": {"required": ["recorded_at", "predicted_outcome", "decisive_test", "planned_n", "interval"]},
+          "else": {"maxProperties": 1}
+        },
+        "probe": {
+          "type": "object",
+          "required": ["script", "expected"],
+          "additionalProperties": false,
+          "properties": {
+            "script": {"$ref": "#/$defs/path", "pattern": "\\.py$"},
+            "expected": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$", "maxLength": 80}
+          }
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "required": [
+        "event", "date", "started", "summary", "data", "analysis", "n", "interval", "uncertainty"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "event": {"const": "result"},
+        "date": {"$ref": "#/$defs/date"},
+        "started": {"anyOf": [{"$ref": "#/$defs/timestamp"}, {"type": "null"}]},
+        "run": {"$ref": "#/$defs/text"},
+        "summary": {"$ref": "#/$defs/text"},
+        "data": {
+          "type": "object",
+          "required": ["pointer", "sha256"],
+          "additionalProperties": false,
+          "properties": {
+            "pointer": {
+              "anyOf": [{"$ref": "#/$defs/url"}, {"pattern": "^nas-manifest:[a-f0-9]{64}$", "type": "string"}]
+            },
+            "sha256": {"anyOf": [{"$ref": "#/$defs/digest"}, {"type": "null"}]}
+          }
+        },
+        "analysis": {
+          "type": "object",
+          "required": ["script", "pr"],
+          "additionalProperties": false,
+          "properties": {
+            "script": {"anyOf": [{"$ref": "#/$defs/path"}, {"type": "null"}]},
+            "pr": {
+              "anyOf": [
+                {"$ref": "#/$defs/url", "pattern": "^https://github\\.com/ll7/robot_sf_ll7/pull/[0-9]+$"},
+                {"type": "null"}
+              ]
+            }
+          }
+        },
+        "n": {"type": ["integer", "null"], "minimum": 1},
+        "interval": {"anyOf": [{"$ref": "#/$defs/text"}, {"type": "null"}]},
+        "uncertainty": {"$ref": "#/$defs/text"}
+      }
+    },
+    "transition": {
+      "type": "object",
+      "required": ["event", "date", "from", "to", "evidence", "reviewer"],
+      "additionalProperties": false,
+      "properties": {
+        "event": {"const": "transition"},
+        "date": {"$ref": "#/$defs/date"},
+        "from": {"enum": ["hypothesis", "supported", "refuted"]},
+        "to": {"$ref": "#/$defs/status"},
+        "evidence": {"$ref": "#/$defs/url"},
+        "reviewer": {"$ref": "#/$defs/text"},
+        "recheck_due": {"$ref": "#/$defs/date"}
+      },
+      "if": {"properties": {"to": {"const": "supported"}}},
+      "then": {"required": ["recheck_due"]},
+      "else": {"not": {"required": ["recheck_due"]}}
+    },
+    "recheck": {
+      "type": "object",
+      "required": ["event", "date", "recheck_due", "evidence", "reviewer"],
+      "additionalProperties": false,
+      "properties": {
+        "event": {"const": "recheck"},
+        "date": {"$ref": "#/$defs/date"},
+        "recheck_due": {"$ref": "#/$defs/date"},
+        "evidence": {"$ref": "#/$defs/url"},
+        "reviewer": {"$ref": "#/$defs/text"}
+      }
+    }
+  }
+}

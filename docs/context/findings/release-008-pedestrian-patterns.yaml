@@ -1,0 +1,50 @@
+schema_version: evidence_registry_finding.v1
+id: release-008-pedestrian-patterns
+statement: >-
+  The 0.0.8 development checks and independent replication found weak speed–density response
+  and head-on passage with overlap under both release radius conventions.
+created: '2026-12-02'
+code:
+  commit: 373dbfde4f39667cf9e8732dabe7df5118bdeab1
+  paths:
+    - fast-pysf/pysocialforce
+    - robot_sf/research/emergent_phenomena.py
+    - robot_sf/sim/sim_config.py
+sources:
+  - https://github.com/ll7/robot_sf_ll7/issues/10533
+  - https://github.com/ll7/robot_sf_ll7/pull/10550
+experiment: 'Issue #10533 release pattern checks and PATREP replication'
+evidence_tier: development
+what_would_change_our_mind: >-
+  A matched periodic-corridor rerun establishes a substantially stronger density response,
+  or a matched head-on rerun demonstrates overlap-free passage under the same radii.
+preregistration:
+  state: historical
+---
+event: result
+date: '2026-12-02'
+started: null
+summary: >-
+  PATREP measured a 0.020 m/s endpoint speed decrease in a stationary periodic window.
+  All 50 head-on pairs in the replication passed and departed with overlap.
+data:
+  pointer: https://github.com/ll7/robot_sf_ll7/blob/b5f454ea6f59eebf17c5b66c57d6ea14b57803b8/docs/context/evidence/issue_3971_pedestrian_flow_validation/README.md#results
+  sha256: 1b3e479c41dbce4aefc45b01530447148ec465b23199f135afa606bade8fc679
+analysis:
+  script: tests/rsf10533_study/rsf10533_run.py
+  pr: https://github.com/ll7/robot_sf_ll7/pull/10550
+n: 1250
+interval: 'PATREP speed decrease paired 95% CI 0.017–0.023 m/s.'
+uncertainty: >-
+  The digest covers the original archive inventory. The count covers the original development
+  study, including matched controls. The public replication note reports 50 head-on pairs.
+  The support applies to these two observations. The revised PR head still awaits domain review.
+  The density-comparator interpretation depends on geometry, the speed cap and the measured window.
+---
+event: transition
+date: '2026-12-02'
+from: hypothesis
+to: supported
+evidence: https://github.com/ll7/robot_sf_ll7/pull/10550#issuecomment-7341083794
+reviewer: ll7
+recheck_due: '2027-01-15'

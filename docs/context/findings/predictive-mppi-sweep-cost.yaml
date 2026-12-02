@@ -1,0 +1,52 @@
+schema_version: evidence_registry_finding.v1
+id: predictive-mppi-sweep-cost
+statement: >-
+  Predictive MPPI dominated the sampled 0.0.8 sweep cost, and capping numerical threads
+  reduced the measured batch time on the matched eight-worker workload.
+created: '2026-12-02'
+code:
+  commit: 373dbfde4f39667cf9e8732dabe7df5118bdeab1
+  paths:
+    - robot_sf/planner/predictive_mppi.py
+    - configs/algos/predictive_mppi_release_v0_0_8.yaml
+    - scripts/validation/run_empty_world_sweep.py
+    - robot_sf/benchmark/map_runner
+    - uv.lock
+sources:
+  - https://github.com/ll7/robot_sf_ll7/issues/10323
+  - https://github.com/ll7/robot_sf_ll7/issues/10323#issuecomment-7342498472
+  - https://github.com/ll7/robot_sf_ll7/pull/10345
+experiment: 'Issue #10323 actor-free exact-release worker and thread comparison'
+evidence_tier: development
+what_would_change_our_mind: >-
+  A matched full-trace repeat on equivalent resources shows a different dominant arm or
+  fails to reproduce a CPU-time reduction under capped threads.
+preregistration:
+  state: historical
+---
+event: result
+date: '2026-12-02'
+started: null
+summary: >-
+  The matched MPPI batch fell from 1034.6 to 187.0 wall seconds when numerical pools were
+  capped at one thread per worker. Rollout and clearance dominated the bounded profile.
+data:
+  pointer: https://github.com/ll7/robot_sf_ll7/pull/10557
+  sha256: 05699b131cd5cdd332ca1a9bf3651ca33f21ecf2da8e759692b420d4f0cbb9e4
+analysis:
+  script: scripts/validation/run_empty_world_sweep.py
+  pr: https://github.com/ll7/robot_sf_ll7/pull/10557
+n: 9
+interval: null
+uncertainty: >-
+  The digest covers the canonical 126-row sets with clock fields excluded. Nine episodes
+  per arm and setting were profiled descriptively. Ambient load varied, and the original
+  timed-out allocations have unknown effective numerical thread settings.
+---
+event: transition
+date: '2026-12-02'
+from: hypothesis
+to: supported
+evidence: https://github.com/ll7/robot_sf_ll7/issues/10323#issuecomment-7342498472
+reviewer: ll7
+recheck_due: '2027-01-15'

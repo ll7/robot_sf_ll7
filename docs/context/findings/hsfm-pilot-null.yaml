@@ -1,0 +1,52 @@
+schema_version: evidence_registry_finding.v1
+id: hsfm-pilot-null
+statement: >-
+  In the RSF010A development pilot, selecting total-force HSFM left all four reported
+  episode measures unchanged across the 150 Social Force pairs.
+created: '2026-12-02'
+code:
+  commit: 3bc27ca3896ba6389159442f0fed197b2765e4b8
+  paths:
+    - robot_sf/sim/simulator.py
+    - robot_sf/sim/pedestrian_model_variants.py
+    - fast-pysf/pysocialforce/scene.py
+    - robot_sf/benchmark/camera_ready/_config.py
+sources:
+  - https://github.com/ll7/robot_sf_ll7/issues/10517#issuecomment-7319696950
+  - https://github.com/ll7/robot_sf_ll7/pull/10551
+experiment: RSF010A
+evidence_tier: development
+what_would_change_our_mind: >-
+  Reanalysis of the original paired rows reveals a difference, or an exact-source native
+  replay shows the selector changed pedestrian translation under the same pilot settings.
+preregistration:
+  state: historical
+probe:
+  script: scripts/tools/probe_hsfm_translation.py
+  expected: equal
+---
+event: result
+date: '2026-12-02'
+started: null
+summary: >-
+  Independent comparison confirmed exact matches for outcome, step count, minimum distance
+  and mean pedestrian force. The opt-in model was selected but used the same translation.
+data:
+  pointer: https://github.com/ll7/robot_sf_ll7/issues/10517#issuecomment-7319696950
+  sha256: null
+analysis:
+  script: tests/sim/test_hsfm_campaign_dynamics.py
+  pr: https://github.com/ll7/robot_sf_ll7/pull/10551
+n: 150
+interval: null
+uncertainty: >-
+  The checked rows are an exact descriptive match for this pilot. The linked regression is
+  a supplemental replay, and the original archive digest is absent from the public receipt.
+---
+event: transition
+date: '2026-12-02'
+from: hypothesis
+to: supported
+evidence: https://github.com/ll7/robot_sf_ll7/pull/10551
+reviewer: ll7
+recheck_due: '2027-01-15'

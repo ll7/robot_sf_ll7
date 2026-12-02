@@ -1,0 +1,228 @@
+"""Report-only finding mode exercised through the evidence registry entry point."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+import yaml
+
+from scripts.tools.lint_evidence_registry import main
+
+RECORD_DIR = Path("docs/context/findings")
+SOURCE = "https://github.com/ll7/robot_sf_ll7/issues/123"
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.check_output(["git", *args], cwd=repo, text=True).strip()
+
+
+def _commit(repo: Path, message: str) -> str:
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", message)
+    return _git(repo, "rev-parse", "HEAD")
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    """Create a small repository with one bound path and one probe."""
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "config", "user.email", "test@example.invalid")
+    _git(tmp_path, "config", "user.name", "Registry fixture")
+    (tmp_path / "plant.py").write_text("value = 1\n", encoding="utf-8")
+    (tmp_path / "probe.py").write_text("from plant import value\nprint(value)\n", encoding="utf-8")
+    _commit(tmp_path, "plant")
+    (tmp_path / RECORD_DIR).mkdir(parents=True)
+    return tmp_path
+
+
+def _write(repo: Path, name: str, *events: dict, **overrides) -> Path:
+    record = {
+        "schema_version": "evidence_registry_finding.v1",
+        "id": name,
+        "statement": "The fixture produces a measurable effect.",
+        "created": "2026-01-01",
+        "code": {
+            "commit": _git(repo, "rev-list", "--max-parents=0", "HEAD"),
+            "paths": ["plant.py"],
+        },
+        "sources": [SOURCE],
+        "evidence_tier": "development",
+        "experiment": "paired-fixture",
+        "what_would_change_our_mind": "A matched fixture produces a different result.",
+        "preregistration": {"state": "historical"},
+        **overrides,
+    }
+    path = repo / RECORD_DIR / f"{name}.yaml"
+    path.write_text(yaml.safe_dump_all([record, *events], sort_keys=False), encoding="utf-8")
+    return path
+
+
+def _result() -> dict:
+    return {
+        "event": "result",
+        "date": "2026-01-02",
+        "started": None,
+        "summary": "All matched rows agreed.",
+        "data": {"pointer": SOURCE, "sha256": "a" * 64},
+        "analysis": {"script": None, "pr": None},
+        "n": 12,
+        "interval": None,
+        "uncertainty": "Descriptive exact match.",
+    }
+
+
+def _transition(before: str, after: str, **fields) -> dict:
+    return {
+        "event": "transition",
+        "date": "2026-01-03",
+        "from": before,
+        "to": after,
+        "evidence": SOURCE,
+        "reviewer": "independent-reviewer",
+        **fields,
+    }
+
+
+def _report(repo: Path, capsys: pytest.CaptureFixture[str], *args: str) -> dict:
+    assert (
+        main(
+            [
+                "--repo-root",
+                str(repo),
+                "--list-findings",
+                "--as-of",
+                "2026-02-01",
+                *args,
+            ]
+        )
+        == 0
+    )
+    return json.loads(capsys.readouterr().out)
+
+
+def test_reports_bound_history_on_main_even_after_revert(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A reverted change stays visible and a working branch edit is ignored."""
+    _write(repo, "active")
+    _write(
+        repo, "untouched", code={"commit": _git(repo, "rev-parse", "HEAD"), "paths": ["probe.py"]}
+    )
+    _commit(repo, "register claims")
+    (repo / "plant.py").write_text("value = 2\n", encoding="utf-8")
+    change = _commit(repo, "change plant")
+    _git(repo, "revert", "--no-edit", change)
+    revert = _git(repo, "rev-parse", "HEAD")
+    (repo / "unrelated.txt").touch()
+    _commit(repo, "unrelated main change")
+    _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    (repo / "probe.py").write_text("print('branch only')\n", encoding="utf-8")
+    report = _report(repo, capsys, "--staleness", "possibly-stale")
+    assert [row["id"] for row in report["findings"]] == ["active"]
+    assert report["findings"][0]["changing_commits"] == [revert, change]
+    assert report["burden"]["path_queries"] == 2
+
+
+def test_reports_review_deadline_and_supersession(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The current review status comes from the append-only transition history."""
+    _write(
+        repo,
+        "supported",
+        _result(),
+        _transition("hypothesis", "supported", recheck_due="2026-01-31"),
+    )
+    _write(repo, "old", _transition("hypothesis", "superseded-by:supported"))
+    _git(repo, "update-ref", "refs/remotes/origin/main", _commit(repo, "register claims"))
+    report = _report(repo, capsys)
+    rows = {row["id"]: row for row in report["findings"]}
+    assert rows["old"]["staleness"] == "superseded"
+    assert rows["supported"]["staleness"] == "possibly-stale"
+    assert rows["supported"]["reasons"] == ["review-overdue"]
+    assert _report(repo, capsys, "--status", "supported")["findings"] == [rows["supported"]]
+
+
+def test_reports_rewritten_or_removed_records_and_invalid_transitions(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Only new documents may extend a published finding."""
+    removed = _write(repo, "removed")
+    _write(repo, "rewritten")
+    _write(repo, "appended")
+    _git(repo, "update-ref", "refs/remotes/origin/main", _commit(repo, "register claims"))
+    removed.unlink()
+    _write(repo, "rewritten", statement="A different claim.")
+    _write(repo, "appended", _result())
+    _write(repo, "invalid", _transition("hypothesis", "supported", recheck_due="2026-03-01"))
+    report = _report(repo, capsys)
+    assert {(item["id"], item["code"]) for item in report["diagnostics"]} == {
+        ("removed", "record-removed"),
+        ("rewritten", "history-rewritten"),
+        ("invalid", "invalid-record"),
+    }
+    assert [row["id"] for row in report["findings"]] == ["appended"]
+
+
+def test_probe_runs_only_on_request_at_the_main_snapshot(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A matching probe overrides path churn and a changed result raises staleness."""
+    _write(repo, "probed", probe={"script": "probe.py", "expected": "1"})
+    _commit(repo, "register claim")
+    (repo / "plant.py").write_text("value = 1  # refactor\n", encoding="utf-8")
+    _git(repo, "update-ref", "refs/remotes/origin/main", _commit(repo, "same behavior"))
+    assert _report(repo, capsys)["findings"][0]["staleness"] == "possibly-stale"
+    matching = _report(repo, capsys, "--run-probes")["findings"][0]
+    assert (matching["staleness"], matching["probe"]) == ("fresh", "matched")
+    (repo / "plant.py").write_text("value = 2\n", encoding="utf-8")
+    dirty = _report(repo, capsys, "--run-probes")["findings"][0]
+    assert dirty["probe"] == "unavailable"
+    _git(repo, "update-ref", "refs/remotes/origin/main", _commit(repo, "different behavior"))
+    changed = _report(repo, capsys, "--run-probes")["findings"][0]
+    assert (changed["staleness"], changed["reasons"]) == ("possibly-stale", ["probe-changed"])
+
+
+def test_reports_changes_since_the_release_fork(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An off-main producer uses the shared fork and reports main-side commits."""
+    fork = _git(repo, "rev-parse", "HEAD")
+    (repo / "plant.py").write_text("value = 7\n", encoding="utf-8")
+    release = _commit(repo, "release-only edit")
+    _git(repo, "checkout", "--detach", fork)
+    (repo / "plant.py").write_text("value = 2\n", encoding="utf-8")
+    main_change = _commit(repo, "main-only edit")
+    _git(repo, "update-ref", "refs/remotes/origin/main", main_change)
+    _write(repo, "release", code={"commit": release, "paths": ["plant.py"]})
+    row = _report(repo, capsys)["findings"][0]
+    assert row["comparison_base"] == fork
+    assert row["changing_commits"] == [main_change]
+    assert row["staleness"] == "possibly-stale"
+
+
+def test_rejects_late_preregistration(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """A result begun before the declaration cannot support a prospective finding."""
+    _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    prereg = {
+        "state": "prospective",
+        "recorded_at": "2026-01-01T10:00:00Z",
+        "predicted_outcome": "The treatment increases the measurement.",
+        "decisive_test": "Compare the paired measurements.",
+        "planned_n": 12,
+        "interval": "Paired 95% interval.",
+    }
+    result = {
+        **_result(),
+        "started": "2026-01-01T09:00:00Z",
+        "analysis": {"script": "probe.py", "pr": "https://github.com/ll7/robot_sf_ll7/pull/42"},
+    }
+    _write(repo, "late", result, preregistration=prereg)
+    _write(repo, "timely", {**result, "started": "2026-01-01T11:00:00Z"}, preregistration=prereg)
+    report = _report(repo, capsys)
+    assert [row["id"] for row in report["findings"]] == ["timely"]
+    assert report["diagnostics"][0]["id"] == "late"
+    assert "must start after" in report["diagnostics"][0]["message"]

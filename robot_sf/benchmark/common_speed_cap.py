@@ -11,7 +11,7 @@ import json
 import math
 import subprocess
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import yaml
 
@@ -230,7 +230,7 @@ def materialize_common_speed_cap(config_path: Path, output_dir: Path, cap: float
         # A generated filename is derived from the ordinal, never an untrusted key.
         path = output_dir / "planners" / f"{ordinal:03d}-{planner.algo}.yaml"
         planned[path] = _bytes(treated)
-        entry["algo_config"] = str(path)
+        cast("dict[str, Any]", entry)["algo_config"] = str(path)
     planned[matrix_path] = _bytes(matrix)
     identity = {
         "schema_version": "common-speed-cap-inputs.v1",

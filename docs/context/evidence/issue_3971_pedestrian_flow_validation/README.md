@@ -103,7 +103,10 @@ faster drive, that opening averaged 13.97 [13.55, 14.39] crossings and
 24/30 [62.7%, 90.5%] front hits. The three wider doors each had 30/30
 [88.6%, 100%] hits. At 2.4 m, the default 29/30 front hits fell to 0/30
 with the jambs removed and to 0/30 with the pedestrian force off, in
-matched controls on the development stack. With zero spread at 2.4 m,
+matched controls on the development stack. With pedestrian repulsion
+off, walkers clustered near the shared aperture-plane goal and made
+zero crossings. In the jamb-free control, an average of 37.63 out of 40
+walkers crossed the aperture plane. With zero spread at 2.4 m,
 front hits fell from 21/30 [52.1%, 83.3%] at 1.34 m/s to 7/30
 [11.8%, 40.9%] at 1.55 m/s. The detector
 measures front geometry and concentration. The decline at higher drive

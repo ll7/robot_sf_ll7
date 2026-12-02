@@ -3010,12 +3010,12 @@ def _load_and_filter_scenarios(ctx: _BatchContext) -> None:
 
     if ctx.telemetry is not None:
         profile = normalize_telemetry_profile(ctx.telemetry)
-        for scenario in ctx.scenarios:
+        mapping = profile.to_mapping()
+        for index, scenario in enumerate(ctx.scenarios):
             metadata = scenario.get("metadata")
-            if not isinstance(metadata, dict):
-                metadata = {}
-                scenario["metadata"] = metadata
-            metadata["telemetry"] = profile.to_mapping()
+            metadata = dict(metadata) if isinstance(metadata, dict) else {}
+            metadata["telemetry"] = mapping.copy()
+            ctx.scenarios[index] = {**scenario, "metadata": metadata}
 
     errors = validate_scenario_list([dict(s) for s in ctx.scenarios])
     if errors:

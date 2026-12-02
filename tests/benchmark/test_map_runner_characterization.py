@@ -14,19 +14,26 @@ inline.
 
 from __future__ import annotations
 
+import hashlib
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pytest
 
+from robot_sf.benchmark.map_runner import map_runner_episode
 from robot_sf.benchmark.map_runner.map_runner import _build_policy
 from robot_sf.benchmark.map_runner.map_runner_episode import run_map_episode
+from robot_sf.benchmark.runner import validate_and_write
 from robot_sf.common.types import Rect
 from robot_sf.nav.global_route import GlobalRoute
 from robot_sf.nav.map_config import MapDefinition
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 # ---------------------------------------------------------------------------
 # Shared fixtures
@@ -289,6 +296,10 @@ class TestRunMapEpisodeCharacterization:
         *,
         algo: str = "goal",
         algo_config: dict[str, Any] | None = None,
+        telemetry: dict[str, str] | None = None,
+        env_type: type[_DummyEnv] = _DummyEnv,
+        horizon: int | None = None,
+        advance_decision_clock: Callable[[], None] | None = None,
     ) -> dict[str, Any]:
         """Run a stubbed episode and return the record."""
         map_def = _minimal_map_def()
@@ -305,7 +316,7 @@ class TestRunMapEpisodeCharacterization:
         )
         monkeypatch.setattr(
             "robot_sf.benchmark.map_runner.map_runner_episode.make_robot_env",
-            lambda config, seed, debug: _DummyEnv(map_def),
+            lambda config, seed, debug: env_type(map_def),
         )
         monkeypatch.setattr(
             "robot_sf.benchmark.map_runner.map_runner_episode.sample_obstacle_points",
@@ -329,11 +340,19 @@ class TestRunMapEpisodeCharacterization:
             algo_config or {},
             robot_kinematics="differential_drive",
         )
+
+        def timed_policy(obs):
+            assert advance_decision_clock is not None
+            advance_decision_clock()
+            return policy(obs)
+
         scenario = _dummy_scenario()
+        if telemetry is not None:
+            scenario["telemetry"] = telemetry
         return run_map_episode(
             scenario,
             seed=1,
-            horizon=None,
+            horizon=horizon,
             dt=0.1,
             record_forces=True,
             snqi_weights=None,
@@ -342,9 +361,70 @@ class TestRunMapEpisodeCharacterization:
             scenario_path=Path("."),
             algo_config=algo_config,
             policy_builder=lambda *a, **kw: (
-                policy,
+                policy if advance_decision_clock is None else timed_policy,
                 _build_policy(algo, algo_config or {}, robot_kinematics="differential_drive")[1],
             ),
+        )
+
+    def test_planner_decision_timing_excludes_simulation_step(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Only completed policy calls should affect the timing summary."""
+        now = 0
+        decision_durations = iter((1_000_000, 3_000_000, 5_000_000))
+        steps = 0
+
+        def advance_decision_clock() -> None:
+            nonlocal now
+            now += next(decision_durations)
+
+        class SlowSimulator(_DummyEnv):
+            def step(self, action):
+                nonlocal now, steps
+                now += 1_000_000_000
+                steps += 1
+                obs, reward, _, truncated, info = super().step(action)
+                return obs, reward, steps == 3, truncated, info if steps == 3 else {}
+
+        monkeypatch.setattr(
+            map_runner_episode,
+            "time",
+            SimpleNamespace(
+                perf_counter_ns=lambda: now,
+                time=lambda: now / 1e9,
+            ),
+        )
+        record = self._run_stubbed_episode(
+            monkeypatch,
+            telemetry={"planner_decision_timing": "all"},
+            env_type=SlowSimulator,
+            horizon=3,
+            advance_decision_clock=advance_decision_clock,
+        )
+        assert record["planner_decision_timing"] == pytest.approx(
+            {"count": 3, "median_ms": 3.0, "p95_ms": 4.8, "max_ms": 5.0}
+        )
+
+    def test_default_episode_jsonl_matches_pre_timing_bytes(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        """The disabled path writes the same JSONL with deterministic provenance and clocks."""
+
+        class FrozenDatetime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2025, 1, 1, tzinfo=tz)
+
+        monkeypatch.setattr(map_runner_episode, "datetime", FrozenDatetime)
+        monkeypatch.setattr(map_runner_episode, "time", SimpleNamespace(time=lambda: 0.0))
+        monkeypatch.setattr(map_runner_episode, "_git_hash_fallback", lambda: "0" * 40)
+        record = self._run_stubbed_episode(monkeypatch)
+        assert "planner_decision_timing" not in record
+        output_path = tmp_path / "episodes.jsonl"
+        validate_and_write(record, "robot_sf/benchmark/schemas/episode.schema.v1.json", output_path)
+        assert (
+            hashlib.sha256(output_path.read_bytes()).hexdigest()
+            == "14f181a68c0c8ab1ac6a2694b790522967bcc32158f7aa07930a54d4845d74cf"
         )
 
     def test_episode_record_has_required_top_level_keys(

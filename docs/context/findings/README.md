@@ -69,12 +69,14 @@ reports `superseded`. Use `--as-of YYYY-MM-DD` to reproduce a dated report.
 Add a probe when a deterministic, cheap observable can distinguish changed behavior from source
 edits. A probe is a tracked Python script that prints one stable result token and exits zero.
 Record the script and expected token in the finding. Run `--run-probes` explicitly in a trusted,
-clean checkout of the fetched main commit. A matching probe takes precedence over path changes,
-which remain visible. A changed token flags possible staleness. Absent or failed probes fall
-back to Git, and an overdue review remains visible even after a matching probe. The
-[HSFM probe](../../../scripts/tools/probe_hsfm_translation.py) checks one deterministic
-translation step. The [campaign regression](https://github.com/ll7/robot_sf_ll7/pull/10551)
-checks the full scenario-to-trajectory path.
+clean checkout of the fetched main commit. If the probe covers the finding's scope, a match
+takes precedence over path changes, which remain visible, and a changed token flags possible
+staleness. Absent or failed probes fall back to Git, and an overdue review remains visible even
+after a matching probe. Set `informational: true` when the probe covers only part of the finding.
+The [HSFM probe](../../../scripts/tools/probe_hsfm_translation.py) reports one deterministic
+translation step while the pilot's freshness still follows Git and its review status.
+The [campaign regression](https://github.com/ll7/robot_sf_ll7/pull/10551) checks the full
+scenario-to-trajectory path.
 
 Treat a stale row as a request to inspect its commits and repeat the cheapest decisive check.
 Keep the historical result and append the independent recheck, or supersede it if the claim or

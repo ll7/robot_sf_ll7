@@ -362,11 +362,12 @@ def _freshness(
         reasons.append("review-overdue")
     if probe := record.get("probe"):
         row["probe"] = _run_probe(repo, probe, can_run_probes) if run_probes else "not-run"
-    if history_issue and (history_issue != "bound-paths-diverged" or row["probe"] != "matched"):
+    probe_signal = row["probe"] if probe and not probe.get("informational", False) else None
+    if history_issue and (history_issue != "bound-paths-diverged" or probe_signal != "matched"):
         reasons.append(history_issue)
-    if row["probe"] == "changed":
+    if probe_signal == "changed":
         reasons.append("probe-changed")
-    elif changes and row["probe"] != "matched":
+    elif changes and probe_signal != "matched":
         reasons.append("bound-paths-changed")
     row["staleness"] = "possibly-stale" if reasons else "fresh"
     return row

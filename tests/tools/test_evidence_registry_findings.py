@@ -211,6 +211,31 @@ def test_probe_runs_only_on_request_at_the_main_snapshot(
     assert (changed["staleness"], changed["reasons"]) == ("possibly-stale", ["probe-changed"])
 
 
+def test_informational_probe_cannot_clear_a_campaign_path_change(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A matching runtime probe leaves a change to the unmeasured campaign visible."""
+    campaign = repo / "campaign.py"
+    campaign.write_text("outcome = 1\n", encoding="utf-8")
+    pilot = _commit(repo, "record the pilot campaign code")
+    _write(
+        repo,
+        "pilot",
+        code={"commit": pilot, "paths": ["plant.py", "campaign.py"]},
+        probe={"script": "probe.py", "expected": "1", "informational": True},
+    )
+    _commit(repo, "register the pilot")
+    campaign.write_text("outcome = 2\n", encoding="utf-8")
+    change = _commit(repo, "change only the campaign outcome")
+    _git(repo, "update-ref", "refs/remotes/origin/main", change)
+
+    row = _report(repo, capsys, "--run-probes")["findings"][0]
+    assert row["probe"] == "matched"
+    assert row["changing_commits"] == [change]
+    assert row["staleness"] == "possibly-stale"
+    assert row["reasons"] == ["bound-paths-changed"]
+
+
 def test_reports_only_first_parent_commit_ids_for_a_path_changing_merge(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

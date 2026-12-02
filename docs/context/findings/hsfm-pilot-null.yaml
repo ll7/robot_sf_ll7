@@ -24,6 +24,7 @@ preregistration:
 probe:
   script: scripts/tools/probe_hsfm_translation.py
   expected: equal
+  informational: true
 ---
 event: result
 date: '2026-12-02'

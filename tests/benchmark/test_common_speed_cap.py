@@ -1,5 +1,7 @@
 """Contract checks for an optional common campaign speed ceiling."""
 
+import json
+from dataclasses import asdict
 from pathlib import Path
 
 import pytest
@@ -11,6 +13,7 @@ from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import 
     _resolve_policy_search_candidate_runtime,
 )
 from robot_sf.training.scenario_loader import build_robot_config_from_scenario
+from scripts.tools import run_camera_ready_benchmark as campaign_cli
 from scripts.tools.run_camera_ready_benchmark import _build_parser
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -40,6 +43,41 @@ def test_campaign_cli_accepts_an_optional_common_speed_cap():
     args = _build_parser().parse_args(["--config", "campaign.yaml", "--common-speed-cap", "1.0"])
     assert args.common_speed_cap == 1.0
     assert _build_parser().parse_args(["--config", "campaign.yaml"]).common_speed_cap is None
+
+
+def test_default_cli_passes_original_configuration_bytes_to_preflight(tmp_path, monkeypatch):
+    """Without an opt-in, the runner receives the original resolved campaign and inputs."""
+    source = _campaign(tmp_path)
+    original = load_campaign_config(source)
+    paths = {source, original.scenario_matrix_path}
+    paths.update(p.algo_config_path for p in original.planners if p.algo_config_path is not None)
+    before = {path: path.read_bytes() for path in paths}
+    expected = json.dumps(asdict(original), sort_keys=True, default=str).encode()
+    received = []
+
+    def capture_preflight(config, **_kwargs):
+        received.append(json.dumps(asdict(config), sort_keys=True, default=str).encode())
+        return {
+            "campaign_id": "default",
+            **dict.fromkeys(
+                (
+                    "campaign_root",
+                    "validate_config_path",
+                    "preview_scenarios_path",
+                    "matrix_summary_json_path",
+                    "matrix_summary_csv_path",
+                    "amv_coverage_json_path",
+                    "amv_coverage_md_path",
+                ),
+                tmp_path,
+            ),
+        }
+
+    monkeypatch.setattr(campaign_cli, "prepare_campaign_preflight", capture_preflight)
+    assert campaign_cli.main(["--config", str(source), "--mode", "preflight"]) == 0
+    assert received == [expected]
+    assert {path: path.read_bytes() for path in paths} == before
+    assert sorted(tmp_path.iterdir()) == [source]
 
 
 def test_release_roster_resolves_common_ceiling_and_preserves_source(tmp_path):

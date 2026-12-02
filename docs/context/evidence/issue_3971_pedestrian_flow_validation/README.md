@@ -150,9 +150,10 @@ of 0.225 [0.179, 0.270] m/s. The
 default-wall, default-repulsion profile also fell short of the fixed
 disc, lane and circulation criteria. Profile selection under #10554
 still needs provenance for a selected profile, byte-identity proof with
-that profile disabled, and matched planner runs. The additive PR receipt
-covers the existing default path. All selection and evaluation here use
-the same development roster, and no planners were run.
+that profile disabled, and matched planner runs. All selection and evaluation
+here use the same development roster, and no planners were run. The
+[independent review](https://github.com/ll7/robot_sf_ll7/pull/10556#issuecomment-7343479139)
+records the default-path equivalence check at the reviewed study head.
 
 **Trade-offs.** Doubling pedestrian repulsion brought the narrow 16 m
 corridor closer to the two-sided lane cut and improved some passing

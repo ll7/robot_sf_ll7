@@ -119,3 +119,55 @@ with an envelope for comparison to planar data. [Seyfried et al.](https://arxiv.
 [Weidmann](https://doi.org/10.3929/ethz-b-000242008)
 
 ### Sweep checkpoints
+
+<details>
+<summary>baseline · 380 episodes</summary>
+
+Aggregate JSON SHA-256 `64eb8c9eace00b093097da8693f55bfb1040aecc54d61a5fc76990b887cf18fe`.
+
+**Fundamental**
+
+| Setting | Geometry | Episodes | density m2 | forward speed m s | delta lower m s | delta upper m s | delta weidmann m s | Verdict |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| development default | n10 | 10 | 0.160 [0.157, 0.162] (10) | 0.588 [0.586, 0.589] (10) | — (0) | — (0) | -0.752 [-0.754, -0.751] (10) | not measurable |
+| development default | n100 | 10 | 1.440 [1.433, 1.447] (10) | 0.558 [0.554, 0.561] (10) | -0.100 [-0.102, -0.097] (10) | -0.393 [-0.397, -0.390] (10) | -0.276 [-0.279, -0.274] (10) | not reproduced |
+| development default | n28 | 10 | 0.414 [0.396, 0.431] (10) | 0.601 [0.597, 0.605] (10) | — (0) | — (0) | -0.720 [-0.726, -0.715] (10) | not measurable |
+| development default | n46 | 10 | 0.671 [0.653, 0.688] (10) | 0.580 [0.575, 0.586] (10) | — (0) | — (0) | -0.649 [-0.656, -0.643] (10) | not measurable |
+| development default | n64 | 10 | 0.943 [0.938, 0.949] (10) | 0.568 [0.565, 0.572] (10) | -0.416 [-0.423, -0.409] (10) | -0.432 [-0.435, -0.428] (10) | -0.520 [-0.526, -0.515] (10) | not reproduced |
+| development default | n82 | 10 | 1.197 [1.175, 1.220] (10) | 0.561 [0.556, 0.567] (10) | -0.230 [-0.244, -0.215] (10) | -0.439 [-0.444, -0.433] (10) | -0.392 [-0.404, -0.380] (10) | not reproduced |
+
+**Head on**
+
+| Setting | Geometry | Episodes | closest center distance m | mean lateral deflection m | fixed overlap | safe avoidance | adapted overlap | adapted safe avoidance | Verdict |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| development default | offset_0.00 | 10 | 0.610 [0.608, 0.612] (10) | 0.309 [0.303, 0.314] (10) | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | not reproduced |
+| development default | offset_0.15 | 10 | 0.595 [0.594, 0.596] (10) | 0.372 [0.372, 0.373] (10) | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | not reproduced |
+| development default | offset_0.30 | 10 | 0.584 [0.582, 0.587] (10) | 0.442 [0.441, 0.443] (10) | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | not reproduced |
+| development default | offset_0.45 | 10 | 0.573 [0.570, 0.575] (10) | 0.511 [0.510, 0.512] (10) | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | not reproduced |
+| development default | offset_0.60 | 10 | 0.558 [0.557, 0.560] (10) | 0.579 [0.578, 0.580] (10) | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | not reproduced |
+
+**Arching**
+
+| Setting | Geometry | Episodes | curved frame fraction | arch hit | unique exit passes | Verdict |
+| --- | --- | --- | --- | --- | --- | --- |
+| development default | door_0.8 | 30 | 0.056 [0.032, 0.080] (30) | 0/30 [0.000, 0.114] | 0.400 [0.190, 0.610] (30) | not reproduced |
+| development default | door_1.2 | 30 | 0.535 [0.508, 0.562] (30) | 21/30 [0.521, 0.833] | 13.200 [12.869, 13.531] (30) | reproduced |
+| development default | door_1.8 | 30 | 0.947 [0.931, 0.963] (30) | 26/30 [0.703, 0.947] | 23.800 [23.499, 24.101] (30) | reproduced |
+| development default | door_2.4 | 30 | 1.000 [1.000, 1.000] (30) | 29/30 [0.833, 0.994] | 28.700 [28.438, 28.962] (30) | reproduced |
+
+**Lanes**
+
+| Setting | Geometry | Episodes | overlap lane index | eligible overlap s | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| development default | 16x3.5 | 30 | 0.396 [0.334, 0.458] (30) | 16.370 [15.859, 16.881] (30) | not reproduced |
+| development default | 16x5 | 30 | 0.209 [0.178, 0.241] (30) | 14.100 [13.717, 14.483] (30) | not reproduced |
+| development default | 24x3.5 | 30 | 0.374 [0.307, 0.440] (30) | 18.677 [18.113, 19.240] (30) | not reproduced |
+| development default | 24x5 | 30 | 0.278 [0.224, 0.332] (30) | 16.013 [15.594, 16.432] (30) | not reproduced |
+
+**Vortex**
+
+| Setting | Geometry | Episodes | persistent coherence | vortex hit | eligible crossing s | Verdict |
+| --- | --- | --- | --- | --- | --- | --- |
+| development default | orthogonal | 30 | 0.000 [-0.000, 0.000] (30) | 0/30 [0.000, 0.114] | 9.717 [9.431, 10.002] (30) | not reproduced |
+
+</details>

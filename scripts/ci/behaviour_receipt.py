@@ -77,6 +77,16 @@ BEHAVIOUR_FILES = {
 }
 
 
+def is_trigger_path(path: str) -> bool:
+    """Return whether a changed path is in the behaviour gate's production scope."""
+    return (
+        path != SCOPE_FILE
+        and path not in DEPENDENCY_FILES
+        and PurePosixPath(path).suffix.lower() != ".md"
+        and (path in BEHAVIOUR_FILES or path.startswith(TRIGGERS))
+    )
+
+
 def current_head() -> str:
     """Bind the event source even when CI checks out a synthetic merge."""
     source = os.environ.get("BEHAVIOUR_PR_HEAD_SHA")
@@ -491,13 +501,7 @@ def check_receipt(
     import jsonschema
 
     try:
-        path_trigger = any(
-            path != SCOPE_FILE
-            and path not in DEPENDENCY_FILES
-            and PurePosixPath(path).suffix.lower() != ".md"
-            and (path in BEHAVIOUR_FILES or path.startswith(TRIGGERS))
-            for path in changed_files
-        )
+        path_trigger = any(is_trigger_path(path) for path in changed_files)
         if not path_trigger and not dependency_change_requires_receipt(changed_files, base_ref):
             return []
         if not SCOPE_PATH.is_file():
@@ -512,6 +516,20 @@ def check_receipt(
                 "BLOCKER: blocked: behaviour receipt missing or duplicated for a behaviour-changing PR"
             ]
         if not matches:
+            from scripts.ci import default_path_equivalence as equivalence
+
+            if equivalence.ENFORCING and equivalence.MARKER_RE.search(body):
+                head = current_head()
+                base = subprocess.check_output(
+                    ["git", "merge-base", base_ref, head], cwd=ROOT, text=True
+                ).strip()
+                report = equivalence.evaluate(body, ROOT, base, head, is_trigger_path)
+                if report["state"] == "eligible":
+                    return []
+                return [
+                    "BLOCKER: default-path equivalence receipt rejected; a full v2 receipt is required: "
+                    + report.get("reason", "unknown")
+                ]
             return [
                 "BLOCKER: behaviour receipt missing or duplicated for a behaviour-changing PR; WAITING_FOR_TRAIN: awaiting exact-head evidence"
             ]
@@ -568,6 +586,25 @@ def report_external(body: str, repo: str, base_ref: str) -> dict:
         return result
     result["state"] = "ready"
     return result
+
+
+def report_equivalence(body: str, base_ref: str, head: str) -> dict:
+    """Report default-path equivalence; report-only output never vetoes or admits."""
+    try:
+        from scripts.ci import default_path_equivalence as equivalence
+
+        base = subprocess.check_output(
+            ["git", "merge-base", base_ref, head], cwd=ROOT, text=True
+        ).strip()
+        return equivalence.evaluate(body, ROOT, base, head, is_trigger_path)
+    except Exception as exc:  # noqa: BLE001 - report-only output must never change admission
+        # A report failure must not change admission.
+        return {
+            "mode": "report-only",
+            "state": "refused",
+            "merge_authorized": False,
+            "reason": str(exc)[:500],
+        }
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -636,6 +673,13 @@ def main(argv: list[str] | None = None) -> int:
             sort_keys=True,
         )
     )
+    if "behaviour-default-path-equivalence:v1" in (pr.get("body") or ""):
+        print(
+            json.dumps(
+                {"default_path_equivalence": report_equivalence(pr["body"], args.base_ref, head)},
+                sort_keys=True,
+            )
+        )
     if "behaviour-change-receipt:v3" in (pr.get("body") or ""):
         print(
             json.dumps(

@@ -21,7 +21,10 @@ NEW_PROOF = "configs/benchmarks/issue_10520_passable_doorway_proof_v1.yaml"
 EXISTING_SCENARIO = "configs/scenarios/single/existing_v1.yaml"
 EXISTING_PLANNER = "robot_sf/planner/existing.py"
 TRAINING_SCRIPT = "scripts/training/train_existing.py"
-NEW_SCRIPT = "scripts/validation/issue_10520/run_passable_doorway.py"
+# PR #10524's exact layout: two configs, a script beside the smoke and a test module.
+NEW_SCRIPT = "scripts/validation/run_issue_10520_passable_doorway.py"
+NEW_TEST = "tests/validation/test_issue_10520_passable_doorway.py"
+PR_10524_FILES = (NEW_SCENARIO, NEW_PROOF, NEW_SCRIPT, NEW_TEST)
 
 # A stand-in for the canonical smoke: it writes the four required outputs. They
 # name a map and every config in a discovery directory, so a discovered new file changes them.
@@ -85,6 +88,7 @@ def _additive_head(root: Path) -> str:
     _write(root, NEW_SCENARIO, "name: passable_doorway\n")
     _write(root, NEW_PROOF, "scenario: passable_doorway\n")
     _write(root, NEW_SCRIPT, 'if __name__ == "__main__":\n    print(1)\n')
+    _write(root, NEW_TEST, "def test_doorway():\n    assert True\n")
     _write(root, "docs/notes.md", "notes, edited outside trigger paths\n")
     return _commit(root)
 
@@ -378,7 +382,6 @@ def test_smoke_environment_carries_no_tokens(monkeypatch, tmp_path):
     [
         "scripts/training/yaml.py",  # reviewer mutation R2: shadows PyYAML for __main__ scripts
         "scripts/training/helper_v1.py",  # any new module beside a __main__ script
-        "scripts/validation/run_issue_10520_passable_doorway.py",  # #10524's layout
         "scripts/validation/json.py",  # outside trigger scope, beside the smoke itself
         "robot_sf/planner/json.py",  # stdlib name
         "robot_sf/planner/numpy/__init__.py",  # installed top-level package name
@@ -390,7 +393,7 @@ def test_additions_that_can_shadow_imports_are_refused(repo, path):
     _write(root, path, "VALUE = 1\n")
     head = _commit(root)
     violations = equivalence.additive_violations(root, base, head, gate.is_trigger_path)
-    assert any("shadow" in reason for reason in violations), violations
+    assert any(path in reason for reason in violations), violations
 
 
 def test_new_python_in_a_new_directory_or_beside_tests_is_not_a_shadow(repo):
@@ -558,12 +561,12 @@ def test_new_namespace_directories_that_can_shadow_are_refused(repo, path):
     _write(root, path, "{}\n")
     head = _commit(root)
     violations = equivalence.additive_violations(root, base, head, gate.is_trigger_path)
-    assert any("shadow" in reason and path in reason for reason in violations), violations
+    assert any(path in reason for reason in violations), violations
 
 
 def test_new_data_directory_with_a_fresh_name_is_not_a_shadow(repo):
     root, base = repo
-    _write(root, "scripts/validation/issue_10520_assets/notes.txt", "x\n")
+    _write(root, "configs/scenarios/issue_10520_assets/notes.txt", "x\n")
     head = _additive_head(root)
     assert equivalence.additive_violations(root, base, head, gate.is_trigger_path) == []
 
@@ -631,3 +634,151 @@ def test_exhausted_budget_refuses_before_the_head_smoke(monkeypatch, repo):
     monkeypatch.setattr(equivalence, "SMOKE_BUDGET_SECONDS", 0)
     with pytest.raises(subprocess.TimeoutExpired):
         equivalence.recompute_smokes(root, base, head)
+
+
+# --- fr10532c: allow-list of added files (replaces the shadowing deny-list) -------
+
+
+def test_pr_10524_layout_stays_eligible(repo):
+    """#10524 adds two configs, a script beside the smoke and a test module: eligible."""
+    root, base = repo
+    head = _additive_head(root)
+    added = _git(root, "diff", "--name-only", "--diff-filter=A", base, head).split()
+    assert sorted(added) == sorted(PR_10524_FILES)
+    assert equivalence.additive_violations(root, base, head, gate.is_trigger_path) == []
+    report = equivalence.evaluate(
+        _body(_header(base, head)), root, base, head, gate.is_trigger_path, _trusted()
+    )
+    assert report["state"] == "eligible"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        # H1 and its siblings: names the interpreter or pytest imports implicitly.
+        "sitecustomize/__init__.py",  # reviewer mutation H1
+        "fast-pysf/sitecustomize/__init__.py",
+        "usercustomize.py",
+        "scripts/validation/sitecustomize.py",
+        "scripts/validation/usercustomize.py",
+        "tests/sitecustomize.py",
+        "tests/validation/conftest.py",
+        "scripts/validation/conftest.py",
+        "tests/validation/__main__.py",
+        "scripts/validation/__init__.py",  # turns the smoke's directory into a package
+        # Path configuration files execute import lines at every interpreter start.
+        "editable_hook.pth",
+        "configs/scenarios/hook.pth",
+        "tests/validation/hook.pth",
+        # Root-level files and new packages outside tests/.
+        "new_root_module.py",
+        "notes.txt",
+        "README_extra.md",
+        "robot_sf/new_feature.py",
+        "robot_sf/new_pkg/__init__.py",
+        "robot_sf/new_pkg/data.yaml",
+        "scripts/validation/issue_10520/run_passable_doorway.py",  # new package directory
+        "scripts/tools/new_helper.py",
+        # Data outside the listed data directories, or with an unlisted suffix.
+        "configs/algos/new_algo.yaml",
+        "configs/policy_search/new.json",
+        "maps/new_dir/map.svg",
+        "configs/scenarios/single/new_v1.YAML",
+        "configs/scenarios/single/new_v1.toml",
+        "configs/scenarios/single/new_v1.py",
+        # Names already importable on the default path.
+        "tests/validation/pytest.py",
+        "tests/validation/robot_sf.py",
+        "tests/validation/scripts.py",
+        "tests/yaml/test_x.py",  # a new test directory named like an installed module
+        "scripts/validation/optional_dep.py",  # a name the base imports optionally
+    ],
+)
+def test_allow_list_refuses_every_other_added_file(repo, path):
+    root, base = repo
+    _write(
+        root,
+        "scripts/training/uses_optional.py",
+        "try:\n    import optional_dep\nexcept ImportError:\n    optional_dep = None\n",
+    )
+    base = _commit(root, "base with an optional import")
+    _write(root, path, "VALUE = 1\n")
+    head = _commit(root)
+    violations = equivalence.additive_violations(root, base, head, gate.is_trigger_path)
+    assert any(path in reason for reason in violations), violations
+
+
+def test_h1_sitecustomize_is_refused_end_to_end(monkeypatch, repo, tmp_path):
+    """H1: refused by evaluate with matching manifests, and by the enforcing gate."""
+    root, base = repo
+    _write(root, "sitecustomize/__init__.py", "import sys\n")
+    head = _commit(root)
+    report = equivalence.evaluate(
+        _body(_header(base, head)), root, base, head, gate.is_trigger_path, _trusted()
+    )
+    assert report["state"] == "refused" and "sitecustomize" in report["reason"]
+    monkeypatch.setattr(equivalence, "ENFORCING", True)
+    monkeypatch.setattr(gate, "ROOT", root)
+    monkeypatch.setenv("BEHAVIOUR_PR_HEAD_SHA", head)
+    honest = equivalence.produce(root, base, head, tmp_path / "scratch")
+    assert honest["base_outputs"] == honest["head_outputs"]  # the smoke cannot see it
+    blockers = gate.check_receipt(_body(honest), [NEW_SCENARIO], "ll7/robot_sf_ll7", base)
+    assert blockers and "sitecustomize" in blockers[0]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "edit_package_init_outside_triggers",
+        "delete_python_outside_triggers",
+        "edit_policy_search_config",
+        "edit_root_conftest",
+    ],
+)
+def test_changes_to_existing_non_markdown_files_are_refused(repo, change):
+    """Only Markdown may change: existing code outside trigger paths still runs."""
+    root, base = repo
+    _write(root, "robot_sf/__init__.py", "VALUE = 0\n")
+    _write(root, "scripts/validation/helper.py", "VALUE = 0\n")
+    _write(root, "configs/policy_search/space.yaml", "a: 1\n")
+    _write(root, "conftest.py", "VALUE = 0\n")
+    base = _commit(root, "base with files outside trigger paths")
+    target = {
+        "edit_package_init_outside_triggers": "robot_sf/__init__.py",
+        "delete_python_outside_triggers": "scripts/validation/helper.py",
+        "edit_policy_search_config": "configs/policy_search/space.yaml",
+        "edit_root_conftest": "conftest.py",
+    }[change]
+    if change.startswith("delete"):
+        (root / target).unlink()
+    else:
+        _write(root, target, "VALUE = 9\n")
+    head = _commit(root)
+    violations = equivalence.additive_violations(root, base, head, gate.is_trigger_path)
+    assert any(target in reason for reason in violations), violations
+
+
+def test_markdown_edits_outside_triggers_stay_eligible(repo):
+    root, base = repo
+    _write(root, "docs/notes.md", "edited\n")
+    head = _commit(root)
+    assert equivalence.additive_violations(root, base, head, gate.is_trigger_path) == []
+
+
+# --- H2: the base == head equality is pinned ------------------------------------
+
+
+def test_h2_unequal_recomputed_outputs_are_refused(repo):
+    """An honest producer whose base and head outputs differ: every claim matches its
+    own recomputation, so only the base == head equality can refuse it."""
+    root, base = repo
+    head = _additive_head(root)
+    differs = dict(OUTPUTS)
+    differs[equivalence.REQUIRED_OUTPUTS[0]] = "f" * 64
+    header = _header(base, head, OUTPUTS, differs)
+    with pytest.raises(ValueError, match="differ at base and head"):
+        _validate(root, header, base, head, _trusted(OUTPUTS, differs))
+    report = equivalence.evaluate(
+        _body(header), root, base, head, gate.is_trigger_path, _trusted(OUTPUTS, differs)
+    )
+    assert report["state"] == "refused" and "differ at base and head" in report["reason"]

@@ -90,7 +90,8 @@ def registry():
             ("vortex", vortex),
         )
     }
-    studies["doorway"] = extra.doorway_cases(), extra.doorway_execute, extra.doorway_verdict
+    studies["doorway"] = extra.doorway_cases(), extra.doorway_execute, None
+    studies["doorway_null"] = extra.doorway_null_cases(), extra.doorway_execute, None
     studies["group"] = extra.group_cases(), extra.group_execute, None
     studies["lanes_null"] = lanes.null_cases(), lanes.execute, None
     studies["arching_controls"] = arch.control_cases(), arch.execute, None
@@ -138,6 +139,7 @@ def run_episode(job):
 def summarize(rows, studies):
     """Aggregate episode-level uncertainty within each geometry and speed."""
     from rsf10533_core import average, fraction
+    from rsf10533_supplement import doorway_verdict
 
     summary = {}
     for name, (cases, _, verdict) in studies.items():
@@ -165,6 +167,17 @@ def summarize(rows, studies):
                 }
             )
         summary[name] = cells
+    doorway_nulls = {
+        (cell["case"]["speed"], cell["case"]["name"]): cell
+        for cell in summary.get("doorway_null", [])
+    }
+    for cell in summary.get("doorway", []):
+        case = cell["case"]
+        control = doorway_nulls.get((case["speed"], case["name"]))
+        if control is None or cell["n"] != control["n"]:
+            cell["verdict"] = "not measurable"
+        else:
+            cell["verdict"] = doorway_verdict(cell["metrics"], control["metrics"])
     for cell in summary.get("lanes", []):
         case = cell["case"]
         rows_by_pattern = {
@@ -215,6 +228,9 @@ def parse_args():
     cli.add_argument(
         "--pilot", action="store_true", help="Run one replicate per cell for runtime checks"
     )
+    cli.add_argument(
+        "--doorway-only", action="store_true", help="Run doorway cells and their matched nulls only"
+    )
     return cli.parse_args()
 
 
@@ -229,6 +245,8 @@ def main():
     from pysocialforce.config import SimulatorConfig
 
     studies = registry()
+    if args.doorway_only:
+        studies = {name: studies[name] for name in ("doorway", "doorway_null")}
     seeds = [int(value) for value in args.seed_file.read_text().split()]
     required = max(case.replicates for cases, _, _ in studies.values() for case in cases)
     if len(seeds) != required or len(set(seeds)) != required:

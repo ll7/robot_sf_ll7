@@ -32,12 +32,12 @@ Major caveats: short CPU fixtures, synthetic maps, no robot inserted, no human-s
 This is pedestrian-only development evidence for these geometries and initial conditions.
 The run imported `robot_sf` and `fast-pysf` from release commit
 `373dbfde4f39667cf9e8732dabe7df5118bdeab1` and used the release's default
-pedestrian force stack with the default legacy-unwrapped pedestrian kernel
+pedestrian force stack with the legacy-unwrapped pedestrian kernel
 (`legacy_unwrapped_v1`) and a 0.1 s timestep. All #10533 measurements and
 verdicts below apply to this kernel in the pedestrian-only development scenes.
-The benchmark selects `wrapped_v2`, which this study did not measure. It used explicit
-initial states and goals without the robot, population respawns or benchmark
-route management. The released-calibration speed cap was 0.65 m/s. Faster
+The benchmark selects `wrapped_v2`, which this study did not measure.
+The scenes used explicit initial states and goals without a robot, population
+respawns or benchmark route management. The released-calibration speed cap was 0.65 m/s. Faster
 sensitivity cells reused the historical 1.3 m/s calibration with a 0.2 m/s
 spread for the existing scenes and a homogeneous cap for crossing and group
 scenes. Their results describe the speed intervention only.
@@ -106,7 +106,12 @@ tree. [Earlier corrected-wall replay](../issue_10056_wall_order_2026-09/README.m
   and were not tested. [Cividini et al., EPL 102, 20002 (2013)](https://arxiv.org/abs/1209.1529)
 - **Supplementary checks.** Doorway reversals count sign changes in nonzero
   one-second aperture-crossing balances. At least two reversals constitutes
-  a hit. For the three-person group, report the middle walker's forward
+  a hit. Match each aperture and speed to a control with the same initial
+  conditions and the pedestrian-pedestrian force set to zero. A doorway cell
+  meets the criterion above the null when the interaction Wilson interval is
+  entirely above a 50% hit rate and the null interval is entirely below it.
+  Frequent hits in the null can arise from independent crossings in both
+  directions. For the three-person group, report the middle walker's forward
   displacement relative to the wings, the apex angle, and the proportion
   of frames from 4 to 12 s with both wings within 0.20 m longitudinally of
   the middle walker.
@@ -142,6 +147,8 @@ density comparisons, warm-up exclusion and measured drift, crossing and
 overlap geometry, curved versus flat or dilute exit fronts, segregated versus
 mixed lane bands, rigid rotation versus straight flow and subthreshold
 rotation, doorway reversals, and abreast versus V-shaped groups.
+Use `--doorway-only` to acquire just the doorway cells and their paired controls.
+The archive manifest records the plant's resolved pedestrian kernel.
 
 ### Results
 
@@ -296,16 +303,25 @@ measure was applied.
 
 #### Supplementary doorway and group checks
 
-| Speed | Aperture (m) | n | Direction reversals | Crossings/s | Oscillation hits [95% CI] | Verdict |
-| --- | --- | --- | --- | --- | --- | --- |
-| Released | 0.8 | 30 | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0/30 [0.0%, 11.4%] | not established on the experiment code |
-| Released | 1.2 | 30 | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0/30 [0.0%, 11.4%] | not established on the experiment code |
-| Released | 1.8 | 30 | 0.433 [0.200, 0.667] | 0.119 [0.111, 0.126] | 2/30 [1.8%, 21.3%] | not established on the experiment code |
-| Released | 2.4 | 30 | 3.533 [2.808, 4.259] | 0.299 [0.293, 0.306] | 24/30 [62.7%, 90.5%] | reproduced |
-| Faster | 0.8 | 30 | 0.000 [0.000, 0.000] | 0.001 [-0.001, 0.003] | 0/30 [0.0%, 11.4%] | not established on the experiment code |
-| Faster | 1.2 | 30 | 1.967 [1.649, 2.284] | 0.139 [0.128, 0.151] | 22/30 [55.6%, 85.8%] | reproduced |
-| Faster | 1.8 | 30 | 6.167 [5.231, 7.103] | 0.386 [0.379, 0.393] | 29/30 [83.3%, 99.4%] | reproduced |
-| Faster | 2.4 | 30 | 5.800 [5.038, 6.562] | 0.480 [0.480, 0.480] | 30/30 [88.6%, 100.0%] | reproduced |
+The separate doorway archive contains eight geometry-speed cells, each with
+30 paired interaction and control episodes (480 total). Its manifest records
+`legacy_unwrapped_v1`. Its `SHA256SUMS` inventory digest is
+`8f6d69ba32a74d11dc4dbd8090d5de5928b9964f563fd77434d9131e7ffe2aa2`.
+At the 2.4 m released-speed aperture the detector fired in 24/30 interaction
+episodes and 29/30 no-interaction controls. The 1.2 m faster cell met the
+criterion above its matched null. At the 2.4 m faster aperture, the null
+interval spans the 50% hit-rate threshold.
+
+| Speed | Aperture (m) | Direction reversals | Crossings/s | Interaction hits [95% CI] | Null reversals | Null hits [95% CI] | Verdict against matched null |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Released | 0.8 | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0/30 [0.0%, 11.4%] | 0.000 [0.000, 0.000] | 0/30 [0.0%, 11.4%] | not established on the experiment code |
+| Released | 1.2 | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0/30 [0.0%, 11.4%] | 0.000 [0.000, 0.000] | 0/30 [0.0%, 11.4%] | not established on the experiment code |
+| Released | 1.8 | 0.433 [0.200, 0.667] | 0.119 [0.111, 0.126] | 2/30 [1.8%, 21.3%] | 0.000 [0.000, 0.000] | 0/30 [0.0%, 11.4%] | not established on the experiment code |
+| Released | 2.4 | 3.533 [2.808, 4.259] | 0.299 [0.293, 0.306] | 24/30 [62.7%, 90.5%] | 3.567 [3.070, 4.064] | 29/30 [83.3%, 99.4%] | not established on the experiment code |
+| Faster | 0.8 | 0.000 [0.000, 0.000] | 0.001 [-0.001, 0.003] | 0/30 [0.0%, 11.4%] | 0.000 [0.000, 0.000] | 0/30 [0.0%, 11.4%] | not established on the experiment code |
+| Faster | 1.2 | 1.967 [1.649, 2.284] | 0.139 [0.128, 0.151] | 22/30 [55.6%, 85.8%] | 0.067 [-0.028, 0.161] | 0/30 [0.0%, 11.4%] | criterion met above matched null |
+| Faster | 1.8 | 6.167 [5.231, 7.103] | 0.386 [0.379, 0.393] | 29/30 [83.3%, 99.4%] | 3.767 [3.149, 4.384] | 29/30 [83.3%, 99.4%] | not established on the experiment code |
+| Faster | 2.4 | 5.800 [5.038, 6.562] | 0.480 [0.480, 0.480] | 30/30 [88.6%, 100.0%] | 2.467 [1.941, 2.992] | 19/30 [45.5%, 78.1%] | not measurable |
 
 | Speed | n | Apex forward displacement (m) | Apex angle (deg) | Abreast frame fraction |
 | --- | --- | --- | --- | --- |

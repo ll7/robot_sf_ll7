@@ -1,5 +1,7 @@
 """Supplementary doorway oscillation and three-person group shape diagnostics."""
 
+from dataclasses import replace
+
 import numpy as np
 from rsf10533_arching import aperture_passes
 from rsf10533_core import (
@@ -9,7 +11,6 @@ from rsf10533_core import (
     pedestrians,
     record,
     speed_input,
-    threshold_verdict,
 )
 
 
@@ -30,6 +31,14 @@ def doorway_cases():
         )
         for speed in ("released", "faster")
         for width in (0.8, 1.2, 1.8, 2.4)
+    ]
+
+
+def doorway_null_cases():
+    """Match each doorway geometry and speed with the pedestrian force disabled."""
+    return [
+        replace(case, settings={**case.settings, "pedestrian_interaction": False})
+        for case in doorway_cases()
     ]
 
 
@@ -55,9 +64,17 @@ def doorway_measure(trace, door_x, half_width):
     }
 
 
-def doorway_verdict(metrics):
-    """Use the legacy threshold of two direction reversals per episode."""
-    return threshold_verdict(metrics["doorway_hit"]["ci95"], 0.5)
+def doorway_verdict(metrics, null_metrics):
+    """Require the interacting and null hit rates to resolve opposite sides of 50%."""
+    interaction = metrics["doorway_hit"]["ci95"]
+    null = null_metrics["doorway_hit"]["ci95"]
+    if interaction is None or null is None:
+        return "not measurable"
+    if interaction[0] > 0.5 and null[1] < 0.5:
+        return "criterion met above matched null"
+    if interaction[1] < 0.5 or null[0] > 0.5:
+        return "not established on the experiment code"
+    return "not measurable"
 
 
 def group_cases():

@@ -181,10 +181,46 @@ def test_archive_manifest_records_resolved_pedestrian_kernel(study, monkeypatch,
     monkeypatch.setattr(
         run,
         "parse_args",
-        lambda: Namespace(plant=tmp_path, seed_file=roster, output=output, pilot=True, workers=1),
+        lambda: Namespace(
+            plant=tmp_path,
+            seed_file=roster,
+            output=output,
+            pilot=True,
+            workers=1,
+            doorway_only=False,
+        ),
     )
 
     run.main()
 
     manifest = json.loads((output / "manifest.json").read_text())
     assert manifest.get("pedestrian_kernel") == "legacy_unwrapped_v1"
+
+
+@pytest.mark.parametrize(
+    ("null_hit", "expected"),
+    [(False, "criterion met above matched null"), (True, "not established on the experiment code")],
+)
+def test_doorway_verdict_uses_matched_control(study, null_hit, expected):
+    """Frequent reversals qualify only if the no-interaction control is quiet."""
+    run = study("rsf10533_run")
+    supplement = study("rsf10533_supplement")
+    case = supplement.doorway_cases()[0]
+    rows = [
+        {
+            "pattern": name,
+            "cell": case.name,
+            "speed": case.speed,
+            "replicate": replicate,
+            "metrics": {"doorway_hit": hit},
+        }
+        for name, hit in (("doorway", True), ("doorway_null", null_hit))
+        for replicate in range(case.replicates)
+    ]
+
+    summary = run.summarize(rows, run.registry())
+
+    assert summary["doorway"][0]["verdict"] == expected
+    control = summary["doorway_null"][0]
+    assert control["metrics"]["doorway_hit"]["mean"] == float(null_hit)
+    assert control["case"]["settings"] == {**case.settings, "pedestrian_interaction": False}

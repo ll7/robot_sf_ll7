@@ -1,4 +1,4 @@
-"""Default-path equivalence receipts for additive opt-in PRs (report-only).
+"""Default-path equivalence receipts for additive opt-in PRs.
 
 A PR that only *adds* opt-in files under behaviour-gate trigger paths cannot
 change what the gate's default path executes unless one of two things happens:
@@ -23,8 +23,8 @@ file. This module checks both, narrowly:
       at the merge base and at the head in clean temporary checkouts and
       requires the claimed manifests to equal its own recomputation.
 
-The mode is report-only (``ENFORCING = False``): it never changes merge
-admission. Adoption is a separate, independently reviewed base change.
+The base validator can accept a valid equivalence receipt in place of a full
+v2 receipt. Setting ``ENFORCING = False`` restores report-only behaviour.
 See docs/dev/behaviour_receipt_gate.md.
 """
 
@@ -58,7 +58,7 @@ MARKER = "behaviour-default-path-equivalence:v1"
 MARKER_RE = re.compile(r"<!--\s*behaviour-default-path-equivalence:v1\s*\n(.*?)-->", re.DOTALL)
 
 # Base-owned adoption switch. While False, reports never change merge admission.
-ENFORCING = False
+ENFORCING = True
 
 # Base-owned registry files that may gain lines (never lose or change them).
 # Empty: today only new files qualify. Adding a path is a gate-policy change.

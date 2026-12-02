@@ -1,16 +1,14 @@
 # Behaviour receipt gate integration
 
-## Default-path equivalence for additive opt-in PRs (report-only)
+## Default-path equivalence for additive opt-in PRs
 
-**Status: report-only.** The base-owned constant `ENFORCING` in
-`scripts/ci/default_path_equivalence.py` is `False`. While it is `False`, an
-equivalence receipt is evaluated and reported, but it never admits or blocks a
-merge: the full v2 receipt below remains the only merge evidence. New gate
-paths start report-only under the #10451 policy ("every new check starts
-report-only, with a justification and a measured burden"). Adoption (#10530) flips that
-one constant in a separate PR that needs an independent exact-head review. A
-PR can never adopt the mode for itself, because CI runs the base copy of the
-validator.
+The base-owned `ENFORCING` switch in `scripts/ci/default_path_equivalence.py`
+enables this alternative to the full v2 receipt once the switch is on the PR's
+base. Adoption (#10530) follows the report-only trial in #10532 and requires an
+independent review of the adoption PR's exact head under the #10451 policy.
+For a PR in receipt scope without a v2 receipt, the gate accepts a valid
+equivalence receipt. A refused or missing receipt leaves the gate blocked.
+CI runs the validator from the PR base.
 
 ### When the mode applies
 
@@ -63,20 +61,20 @@ four conditions hold:
    **Existing files** may change only in two ways. A Markdown file (`.md`) may
    be edited or deleted. A file listed in the base-owned `OPT_IN_REGISTRY_FILES`
    may gain lines, but no existing line may change or be removed. That list is
-   **empty** today, and adding a registry to it is a gate-policy change. Any
-   other edit, deletion or mode change is refused, also outside trigger paths.
+   **empty**. The qualifying doorway configs need no registry edit, and the
+   sampled planner registrations also change shared executable code. Adding a
+   registry requires evidence that its additions are inert on the default path
+   and a separate gate-policy review. Any other edit, deletion or mode change
+   is refused, also outside trigger paths.
    An example is `robot_sf/__init__.py`, which is not a trigger path but runs on
    every import of the package. Any change to the scope inventory or to a
    dependency file (`uv.lock`, `pyproject.toml`, root or `fast-pysf/`) is
    refused too.
 
-   PR #10524 **as currently laid out is not eligible**. It adds two YAML
-   files under `configs/scenarios/` and `configs/benchmarks/` and a test module
-   `test_issue_10520_passable_doorway` in `tests/validation/`, which are all
-   admitted. But it also adds a new runner script under `scripts/validation/`,
-   which J1 refuses.
-   The same additions are eligible once the runner moves under `tests/` (for
-   example `tests/validation/`); otherwise #10524 takes the full v2 receipt.
+   PR #10524's initial head `34eb5afe5` added two allowed YAML files, an
+   allowed test module and a runner under `scripts/validation/`. The runner
+   caused the refusal. Head `0932f5df3` moved the runner under
+   `tests/validation/` and passed the equivalence replay.
    `test_pr_10524_layout_is_refused_for_its_validation_runner` and
    `test_pr_10524_layout_with_runner_under_tests_is_eligible` pin both cases.
 
@@ -115,8 +113,7 @@ four conditions hold:
    Both smokes share one 480 s deadline (measured: about 12–33 s together),
    which stays well below the 20-minute job limit. Any failure while proving
    equivalence, including a timeout or an output that does not parse, is a
-   refusal. While the mode is report-only, no failure on the report path can
-   change admission.
+   refusal. Setting `ENFORCING = False` restores report-only behaviour.
 
 Any change to existing default behaviour still needs the full v2 receipt.
 
@@ -179,11 +176,11 @@ git worktree add --detach ../gate-base "$(git merge-base origin/main "$PR_HEAD")
 against the caller's working directory.
 
 Paste the printed `<!-- behaviour-default-path-equivalence:v1 ... -->` block
-into the PR body. The gate prints a `default_path_equivalence` report line with
-`mode`, `state` (`absent`, `eligible` or `refused`), `reason` and
-`merge_authorized: false`. The receipt binds the merge base, so a merge from
-main or a new commit requires a new receipt. A smoke that fails at either SHA
-counts as a refusal.
+into the PR body. The gate prints a `default_path_equivalence` report line when
+the body mentions the marker. It shows `mode`, `state` (`absent`, `eligible` or
+`refused`), `reason` on refusal, and `merge_authorized: false` because merge
+admission still depends on the other checks. A change to the receipt's merge
+base or head requires a new receipt.
 
 ### Justification
 
@@ -230,9 +227,28 @@ changed a default-path outcome.
 | Full v2 receipt | about 353–360 allocated CPU-hours per side (#10451 measurement), plus a release baseline; scalar jobs currently hit the 24 h limit (#10323) | days | full classification and refute review |
 | Default-path equivalence | two derive-only smokes, on one core | about 46 s measured for #10524 with the first `produce` (base and head together, warm `uv` cache, 0.55 GB peak RSS); about 12–13 s after the smokes moved to the gate's own interpreter | the same recomputation, which CI now runs itself, plus checking the diff is additive |
 
-When an equivalence block is present, the CI validator runs that
-recomputation, about 12 s on a pure-addition probe at merge base `3bc27ca38`.
-It runs derive-only smokes only, never the simulator.
+### Adoption evidence and burden (X6)
+
+The report-only replay for #10530 checked six source heads across five PRs
+with zero submitted equivalence receipts. Local receipt probes produced five
+refusals and one eligible result, all in agreement with manual diff review.
+The initial #10524 head added a runner beside the canonical smoke. #10506
+and #10513 changed existing production policy code and added files outside
+the allow-list. Merged PRs #10295 and #10278 changed existing trigger files.
+These five refusals occurred before smoke recomputation. The refreshed #10524
+head passed real smoke recomputation after moving the runner under `tests/`.
+CI emits an equivalence line only when the body mentions the receipt marker.
+
+A local positive control used only the two opt-in YAML additions from #10524
+on `f513f2fcf`. The real derive-only smoke produced equal manifests and the
+report returned `eligible`. Receipt generation took 17.5 s and validation took
+13.7 s (about 0.3 and 0.2 minutes). Under concurrent test load, those steps
+took 55.6 s and 38.1 s on the refreshed #10524 head. The enforcing CI entry
+point, which recomputes for admission and reporting, took 1.7 minutes on the
+positive control under concurrent test load. Estimate 1–2 minutes to triage
+an allow-list refusal and 3–5 minutes to review an eligible receipt by
+inspecting the diff, confirming its SHA binding and reading the CI result.
+The replay measured compute wall time. The reviewer timings are estimates.
 
 ## Frozen train reports (v3, shadow only)
 

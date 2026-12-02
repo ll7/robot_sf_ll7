@@ -1,9 +1,4 @@
-"""Default-path equivalence receipts for additive opt-in PRs (#10000, #10524).
-
-The first test pins today's behaviour: a PR that only adds new opt-in files under
-trigger paths still needs a full v2 receipt. The remaining tests specify the
-narrow, report-only equivalence mode and its mutation refusals.
-"""
+"""Default-path equivalence receipt admission and refusal for additive opt-in PRs."""
 
 from __future__ import annotations
 
@@ -129,11 +124,11 @@ def _validate(root: Path, header: dict, base: str, head: str, recompute=None) ->
     )
 
 
-# --- today's gate --------------------------------------------------------------
+# --- missing receipt and report-only compatibility -----------------------------
 
 
-def test_todays_gate_rejects_a_pure_addition_pr():
-    """Only new opt-in files under trigger paths, yet the full v2 receipt is demanded."""
+def test_additive_pr_without_a_receipt_is_refused():
+    """A trigger-path addition must carry a receipt."""
     blockers = gate.check_receipt("", [NEW_SCENARIO, NEW_PROOF], "ll7/robot_sf_ll7")
     assert blockers and "behaviour receipt missing" in blockers[0]
 
@@ -144,7 +139,7 @@ def test_report_only_equivalence_never_changes_admission(monkeypatch, repo, tmp_
     head = _additive_head(root)
     monkeypatch.setattr(gate, "ROOT", root)
     monkeypatch.setenv("BEHAVIOUR_PR_HEAD_SHA", head)
-    assert equivalence.ENFORCING is False
+    monkeypatch.setattr(equivalence, "ENFORCING", False)
     body = _body(equivalence.produce(root, base, head, tmp_path / "scratch"))
     report = equivalence.evaluate(body, root, base, head, gate.is_trigger_path)
     assert report["state"] == "eligible" and report["merge_authorized"] is False
@@ -266,9 +261,10 @@ def test_mismatched_or_unbound_digests_are_refused(repo, fault):
         _validate(root, header, base, head)
 
 
-def test_evaluate_reports_absent_duplicate_and_refused(repo):
+def test_evaluate_reports_absent_duplicate_and_refused(monkeypatch, repo):
     root, base = repo
     head = _additive_head(root)
+    monkeypatch.setattr(equivalence, "ENFORCING", False)
 
     def evaluate(body):
         return equivalence.evaluate(body, root, base, head, gate.is_trigger_path, _trusted())
@@ -285,13 +281,13 @@ def test_evaluate_reports_absent_duplicate_and_refused(repo):
         assert report["mode"] == "report-only" and report["merge_authorized"] is False
 
 
-# --- enforcing mode (disabled until separately adopted) ---------------------------
+# --- enforcing mode ------------------------------------------------------------
 
 
 def test_enforcing_mode_admits_only_equivalent_additive_prs(monkeypatch, repo, tmp_path):
+    """Exercise the shipped switch and refuse a mutation of an existing trigger file."""
     root, base = repo
     head = _additive_head(root)
-    monkeypatch.setattr(equivalence, "ENFORCING", True)
     monkeypatch.setattr(gate, "ROOT", root)
     monkeypatch.setenv("BEHAVIOUR_PR_HEAD_SHA", head)
     changed = [NEW_SCENARIO, NEW_PROOF]
@@ -306,8 +302,13 @@ def test_enforcing_mode_admits_only_equivalent_additive_prs(monkeypatch, repo, t
     _write(root, EXISTING_SCENARIO, "name: edited\n")
     edited = _commit(root, "edit")
     monkeypatch.setenv("BEHAVIOUR_PR_HEAD_SHA", edited)
-    body = _body(_header(base, edited))
-    assert gate.check_receipt(body, [*changed, EXISTING_SCENARIO], "ll7/robot_sf_ll7", base)
+    mutated = equivalence.produce(root, base, edited, tmp_path / "mutated-scratch")
+    assert mutated["base_outputs"] == mutated["head_outputs"]
+    blockers = gate.check_receipt(
+        _body(mutated), [*changed, EXISTING_SCENARIO], "ll7/robot_sf_ll7", base
+    )
+    assert len(blockers) == 1
+    assert f"existing trigger file changed (M): {EXISTING_SCENARIO}" in blockers[0]
 
 
 # --- F1: the gate recomputes; it never trusts the receipt --------------------------

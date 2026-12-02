@@ -15,9 +15,13 @@ def test_cached_policy_is_reset_between_episodes_and_closed_after_arm(
     builder_calls = 0
     outputs: list[int] = []
     close_calls = 0
+    counters = {"commands_evaluated": 0}
+    metadata = {"algorithm": "ppo", "kinematics_feasibility": counters}
+    episode_counters: list[dict[str, int]] = []
 
     def stateful_policy(_obs):
         stateful_policy.calls += 1
+        metadata["kinematics_feasibility"]["commands_evaluated"] += 1
         return stateful_policy.calls
 
     stateful_policy.calls = 0
@@ -36,13 +40,14 @@ def test_cached_policy_is_reset_between_episodes_and_closed_after_arm(
     def fake_build_policy(*_args, **_kwargs):
         nonlocal builder_calls
         builder_calls += 1
-        return stateful_policy, {"algorithm": "ppo"}
+        return stateful_policy, metadata
 
     def fake_run_map_episode(*_args, close_policy, policy_builder, **_kwargs):
         assert close_policy is False
-        policy, _metadata = policy_builder("ppo", {"model_id": "fixture"})
+        policy, built_metadata = policy_builder("ppo", {"model_id": "fixture"})
         policy._planner_reset(seed=7)
         outputs.append(policy({}))
+        episode_counters.append(built_metadata["kinematics_feasibility"])
         return {"scenario_id": "fixture", "seed": 7}
 
     def fake_execute_map_jobs(*, jobs, run_map_job, **_kwargs):
@@ -65,3 +70,4 @@ def test_cached_policy_is_reset_between_episodes_and_closed_after_arm(
     assert builder_calls == 1
     assert outputs == [1, 1]
     assert close_calls == 1
+    assert episode_counters == [{"commands_evaluated": 1}, {"commands_evaluated": 1}]

@@ -69,6 +69,8 @@ the patch/minor/major split above for `0.x` releases.
 - Reopen if a `0.1.x` patch is found to change an earlier released row. Record:
   [`docs/release/0.1.0/decisions.md`](release/0.1.0/decisions.md) D-024.
 
+Starting with 0.1.1, follow the [planner-copy settings review](benchmark_camera_ready_release.md#planner-copy-settings-review-for-01y) before tagging each benchmark-data release.
+
 ## Historical 0.0.7 Canonical Release Unit
 
 The approved S30/H600 benchmark-data campaign is:
@@ -90,6 +92,23 @@ The smoke selects one scenario (`francis2023_blind_corner`) and seed `111` but
 retains all 14 arms and H600. It proves construction and runtime compatibility;
 it is not a substitute for the full 20,160-episode benchmark-data release.
 The historical v1/S3 manifest is a compatibility/reproduction input only.
+
+### 0.0.7 settings errata
+
+The settings review in [#10543](https://github.com/ll7/robot_sf_ll7/issues/10543)
+compared the frozen 0.0.7 declarations with the intended test. The review
+records differences and their possible effects. The published data and tag
+stay frozen.
+
+| Setting | Declared in 0.0.7 | Review reference | Can change a reported 0.0.7 result? |
+| --- | --- | --- | --- |
+| Pedestrian-overtaking robot speed (I32) | No scenario-specific speed limit | 0.7 m/s scenario limit | Yes. A different limit can change that scenario. Whether the limit was intended for 0.0.7 is undocumented. |
+| Robot-crowding pedestrian density (I45) | 0.12 | 0.21 | Yes. A different pedestrian density can change the robot-crowding results. |
+| Planner yaw-rate limits (I54, X01) | 1.2 rad/s in the hybrids, prediction planner and risk-DWA. 1.3 rad/s in predictive MPPI. | 1.0 rad/s drive limit | Possible. The planners can score turns the drive cannot deliver. The size of the effect is unknown. |
+| Prediction-planner robot radius (I55, X04) | 0.25 m | 1.0 m robot radius | Yes. The planner uses its radius directly to calculate clearance. |
+| Prediction-planner forecast request (I55, X04) | Adaptive boost of 6 steps, requesting up to 14 | 8 steps | No from the longer request. The model caps the request at 8 steps. |
+| Hybrid fallback robot radius (X04) | 0.3 m | 1.0 m robot radius | Unlikely in the reviewed runs. The planner reads the radius from its observation and uses the copy only if the observation lacks it. |
+| Pedestrian-collision boundary (I69) | Centre distance below 1.4 m (overlap) | Centre distance at or below 1.4 m (touching or overlap) | No effect identified in the release. The rules differ only at exactly 1.4 m, and the review did not identify such a case. |
 
 ## Release Manifest
 

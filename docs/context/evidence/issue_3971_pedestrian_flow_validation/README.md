@@ -819,7 +819,9 @@ Controls JSON SHA-256 `6c94e75b5fa4ffd41c684aef5db600abc38cf9f99fe0c456b1cbd4f6c
 These tables preserve the original acquisition and hashes. The historical
 Seyfried comparisons outside the supported density domain and the historical
 head-on verdicts use the earlier metrics. Use the corrected checkpoints for
-current corridor and passing-side interpretation.
+current corridor and passing-side interpretation. The labels `reproduced`
+and `not reproduced` record only whether the historical run met the
+corresponding #10550 diagnostic criterion.
 
 <details>
 <summary>baseline · 380 episodes</summary>

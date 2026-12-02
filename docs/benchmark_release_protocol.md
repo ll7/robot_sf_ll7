@@ -100,13 +100,23 @@ compared the frozen 0.0.7 declarations with the intended test. The review
 records differences and their possible effects. The published data and tag
 stay frozen.
 
+The planner values below come from the resolved configurations at the
+benchmark-data release commit `07f7e8d4`. The v3 hybrids use their own
+limits to generate and score candidates. The differential drive applies its
+limits when it executes the selected commands.
+
 | Setting | Declared in 0.0.7 | Review reference | Can change a reported 0.0.7 result? |
 | --- | --- | --- | --- |
 | Pedestrian-overtaking robot speed (I32) | No scenario-specific speed limit | 0.7 m/s scenario limit | Yes. A different limit can change that scenario. Whether the limit was intended for 0.0.7 is undocumented. |
 | Robot-crowding pedestrian density (I45) | 0.12 | 0.21 | Yes. A different pedestrian density can change the robot-crowding results. |
-| Planner yaw-rate limits (I54, X01) | 1.2 rad/s in the hybrids, prediction planner and risk-DWA. 1.3 rad/s in predictive MPPI. | 1.0 rad/s drive limit | Possible. The planners can score turns the drive cannot deliver. The size of the effect is unknown. |
+| Planner yaw-rate limits (I54, X01) | 1.2 rad/s in the v3 hybrids, prediction planner, risk-DWA and guarded-PPO `fallback_risk_dwa.max_angular_speed`. 1.3 rad/s in predictive MPPI. | 1.0 rad/s drive limit | Possible. The planners can score turns the drive cannot deliver, including when guarded PPO invokes its fallback. The size of the effect is unknown. |
+| v3 hybrid linear speed (`max_linear_speed`) | 3.0 m/s | 2.0 m/s drive limit | Possible. The planner can score candidates that travel faster than the drive allows. |
+| v3 hybrid linear acceleration (`max_linear_accel`) | 3.0 m/s² | 1.0 m/s² drive limit | Possible. The planner can score candidates that gain speed faster than the drive allows. |
+| v3 hybrid linear braking deceleration (`max_linear_decel`) | 2.5 m/s² | 1.0 m/s² drive limit | Possible. The planner can score candidates that brake faster than the drive allows. |
+| v3 hybrid angular acceleration (`max_angular_accel`) | 4.0 rad/s² | 1.0 rad/s² drive limit | Possible. The planner can score candidates that change yaw rate faster than the drive allows. |
 | Prediction-planner robot radius (I55, X04) | 0.25 m | 1.0 m robot radius | Yes. The planner uses its radius directly to calculate clearance. |
 | Prediction-planner forecast request (I55, X04) | Adaptive boost of 6 steps, requesting up to 14 | 8 steps | No from the longer request. The model caps the request at 8 steps. |
+| Predictive MPPI forecast lengths | `horizon_steps: 12`, `predictive_horizon_steps: 10`, and an adaptive request of 16 steps (10 + 6) | 8 steps from the release forecast model | No effect from these longer requests in the released runs. The predictor and MPPI rollout both cap their step counts at the eight-step forecast. |
 | Hybrid fallback robot radius (X04) | 0.3 m | 1.0 m robot radius | Unlikely in the reviewed runs. The planner reads the radius from its observation and uses the copy only if the observation lacks it. |
 | Pedestrian-collision boundary (I69) | Centre distance below 1.4 m (overlap) | Centre distance at or below 1.4 m (touching or overlap) | No effect identified in the release. The rules differ only at exactly 1.4 m, and the review did not identify such a case. |
 

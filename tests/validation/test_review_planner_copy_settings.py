@@ -139,6 +139,57 @@ def test_missing_enabled_planner_is_an_input_error(tmp_path):
     assert not process.stdout
 
 
+def test_missing_run_reference_needs_review(tmp_path):
+    """Keep a declared planner value visible when the run has no reference for it."""
+    process = _run_review(
+        tmp_path,
+        [{"key": "mppi", "algo": "predictive_mppi"}],
+        {"mppi": {"default": {"config": {"forecast_horizon_s": 1.6}}}},
+    )
+
+    assert process.returncode == 0, process.stderr
+    report = json.loads(process.stdout)
+    assert report["copies"] == [
+        {
+            "planner": "mppi",
+            "variant": "default",
+            "field": "forecast_horizon_s",
+            "setting": "forecast_horizon_s",
+            "planner_value": 1.6,
+            "run_value": None,
+            "status": "NOT_DECLARED",
+            "disposition": "review",
+        }
+    ]
+    assert report["summary"]["needs_review"] == 1
+
+
+def test_variant_run_settings_use_scenario_speed_limit(tmp_path):
+    """Use the scenario cap for its variant and the campaign cap for the default."""
+    process = _run_review(
+        tmp_path,
+        [{"key": "hybrid", "algo": "hybrid_rule_local_planner"}],
+        {
+            "hybrid": {
+                "default": {"config": {"max_linear_speed": 2.0}},
+                "overtaking": {
+                    "config": {"max_linear_speed": 2.0},
+                    "run_settings": {"max_linear_speed": 0.7},
+                },
+            }
+        },
+    )
+
+    assert process.returncode == 0, process.stderr
+    rows = json.loads(process.stdout)["copies"]
+    assert [
+        (row["variant"], row["run_value"], row["status"], row["disposition"]) for row in rows
+    ] == [
+        ("default", 2.0, "MATCH", None),
+        ("overtaking", 0.7, "MISMATCH", "review"),
+    ]
+
+
 def test_foresight_time_step_remains_visible_when_foresight_is_disabled(tmp_path):
     """Distinguish disabled PPO foresight from a mismatched active predictor."""
     process = _run_review(

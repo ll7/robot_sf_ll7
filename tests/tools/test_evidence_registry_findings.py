@@ -28,7 +28,7 @@ def _commit(repo: Path, message: str) -> str:
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
     """Create a small repository with one bound path and one probe."""
-    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "init", "-q", "--initial-branch=main")
     _git(tmp_path, "config", "user.email", "test@example.invalid")
     _git(tmp_path, "config", "user.name", "Registry fixture")
     (tmp_path / "plant.py").write_text("value = 1\n", encoding="utf-8")
@@ -209,6 +209,25 @@ def test_probe_runs_only_on_request_at_the_main_snapshot(
     _git(repo, "update-ref", "refs/remotes/origin/main", _commit(repo, "different behavior"))
     changed = _report(repo, capsys, "--run-probes")["findings"][0]
     assert (changed["staleness"], changed["reasons"]) == ("possibly-stale", ["probe-changed"])
+
+
+def test_reports_only_first_parent_commit_ids_for_a_path_changing_merge(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A merge that takes a topic's path change contributes one full commit ID."""
+    _git(repo, "checkout", "-b", "topic")
+    (repo / "plant.py").write_text("value = 2\n", encoding="utf-8")
+    _commit(repo, "change bound path on topic")
+    _git(repo, "checkout", "main")
+    _git(repo, "merge", "--no-ff", "-m", "merge topic", "topic")
+    merge = _git(repo, "rev-parse", "HEAD")
+    (repo / "plant.py").write_text("value = 3\n", encoding="utf-8")
+    change = _commit(repo, "change bound path on main")
+    _git(repo, "update-ref", "refs/remotes/origin/main", change)
+    _write(repo, "active")
+
+    row = _report(repo, capsys)["findings"][0]
+    assert row["changing_commits"] == [change, merge]
 
 
 def test_reports_changes_since_the_release_fork(

@@ -279,6 +279,7 @@ def _path_history(
             "--first-parent",
             "--diff-merges=first-parent",
             "--format=%H",
+            "--no-patch",
             f"{base}..{main}",
             "--",
             *paths,

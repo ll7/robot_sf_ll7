@@ -307,9 +307,10 @@ def eligible_diff(root: Path, base: str, head: str) -> bool:
 
 def _validate_owner_record(record: dict, plan: Plan, claim: dict) -> None:
     manifest = record.get("manifest")
+    if not isinstance(manifest, dict):
+        raise ValueError("independent acquisition manifest missing")
     require(
-        isinstance(manifest, dict)
-        and record == {"schema": SCHEMA, "manifest": manifest, "opt_in_reviewed": True}
+        record == {"schema": SCHEMA, "manifest": manifest, "opt_in_reviewed": True}
         and record["opt_in_reviewed"] is True,
         "independent opt-in review or acquisition record missing",
     )

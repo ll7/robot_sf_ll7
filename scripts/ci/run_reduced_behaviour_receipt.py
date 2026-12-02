@@ -12,6 +12,10 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import TYPE_CHECKING, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator, Sequence
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
@@ -57,18 +61,25 @@ raise SystemExit(main(args))
 """
 
 
-def _field_locations(node: object, parts: list[str]):
+def _field_locations(node: object, parts: Sequence[str]) -> Iterator[tuple[dict[str, object], str]]:
     """Yield the exact parent/key pairs for a JSON path with optional wildcards."""
     key, *tail = parts
-    if key == "*" and isinstance(node, (dict, list)):
-        keys = node if isinstance(node, dict) else range(len(node))
-        for index in keys:
-            yield from _field_locations(node[index], tail)
-    elif isinstance(node, dict) and key in node:
-        if tail:
-            yield from _field_locations(node[key], tail)
+    if key == "*":
+        if isinstance(node, dict):
+            children = cast("dict[str, object]", node).values()
+        elif isinstance(node, list):
+            children = node
         else:
-            yield node, key
+            return
+        for child in children:
+            yield from _field_locations(child, tail)
+    elif isinstance(node, dict):
+        fields = cast("dict[str, object]", node)
+        if key in fields:
+            if tail:
+                yield from _field_locations(fields[key], tail)
+            else:
+                yield fields, key
 
 
 def episode_bytes(row: dict, source_sha: str, checkout: Path) -> bytes:

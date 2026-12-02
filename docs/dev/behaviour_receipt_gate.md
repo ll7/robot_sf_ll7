@@ -73,8 +73,8 @@ four conditions hold:
    PR #10524 **as currently laid out is not eligible**. It adds two YAML
    files under `configs/scenarios/` and `configs/benchmarks/` and a test module
    `test_issue_10520_passable_doorway` in `tests/validation/`, which are all
-   admitted. But it also adds the runner
-   `scripts/validation/run_issue_10520_passable_doorway.py`, which J1 refuses.
+   admitted. But it also adds a new runner script under `scripts/validation/`,
+   which J1 refuses.
    The same additions are eligible once the runner moves under `tests/` (for
    example `tests/validation/`); otherwise #10524 takes the full v2 receipt.
    `test_pr_10524_layout_is_refused_for_its_validation_runner` and
@@ -131,7 +131,7 @@ code to run on the default path while the smoke outputs stayed byte-identical:
 | 1 | `8640f3c39` | F2 | a new module named `yaml` in `scripts/training/` shadows PyYAML for every `__main__` script there |
 | 2 | `aff738b6b` | G1 | a sourceless `yaml` bytecode module in `scripts/validation/`, outside trigger scope, shadows PyYAML for the smoke itself |
 | 3 | `2e93607b6` | H1 | a root-level `sitecustomize/` package runs in every interpreter, because `site` imports it by name |
-| 4 | `1b967b7ff` | J1 | an allow-listed `scripts/validation/colorama.py` runs inside the smoke, because numba try-imports `colorama` and the smoke's directory is `sys.path[0]` |
+| 4 | `1b967b7ff` | J1 | an allow-listed new module named `colorama` in `scripts/validation/` runs inside the smoke, because numba try-imports `colorama` and the smoke's directory is `sys.path[0]` |
 
 A deny-list has to enumerate every way Python can load a file: by import name,
 by suffix, by `site` hooks, by `.pth` files, by pytest discovery. Rounds 1-3 show that this enumeration stays incomplete. An allow-list inverts the

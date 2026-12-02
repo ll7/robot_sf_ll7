@@ -76,7 +76,7 @@ elapsed, so they could not have met the full slow-window criterion. Collisions
 remain in the denominators rather than being silently discarded.
 
 The execution source was
-`6e3686efe176015279bacfaaec5bf10a231ec22e`. The registry digests of the PPO and
+`bad3ab5dcdcf702a6dbb72358f49e22871fce501`. The registry digests of the PPO and
 prediction checkpoints and the earlier trial's algorithm-configuration hash
 matched before execution. The public record identifies the earlier trial's
 model but does not expose that run's private checkpoint digest, so exact byte
@@ -87,9 +87,11 @@ the observed diagnostic evidence separately from the released benchmark.
 An independent pass recomputed classifications from the raw step velocities,
 checked the selected development band against the earlier trial and held-out
 sets, verified runtime and spawn status, and reproduced each Wilson interval.
-All exported checksums verified. The same 90 cases were first acquired at an
-earlier source commit and repeated after the runner's logging was hardened;
-the terminal outcomes and recorded speed series matched exactly. These repeats
-use the same cases and are not counted as additional independent observations.
+All exported checksums verified. The SHA-256 digest of the exported checksum
+list is `faa90d7fe04ffb2d42cb1f29e6d62ee08868e0e32f882b82de305bd87249b919`.
+The same 90 cases were acquired earlier and repeated after the logging and
+seed-guard refinements; terminal outcomes and recorded speed series matched
+exactly. These repeats use the same cases and are not counted as additional
+independent observations.
 This study leaves the issue's hardening leg and the identification of the
 original failure-expressing cells open.

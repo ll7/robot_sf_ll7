@@ -249,25 +249,52 @@ def test_row_bytes_exclude_only_documented_run_metadata(tmp_path):
     assert episode_bytes(paired, head, head_checkout) != expected
 
 
-def test_report_only_keeps_v2_admission_even_with_owner_record(acquisition, monkeypatch):
-    """Report a trusted reduced result without admitting a PR that still needs v2."""
-    from scripts.ci import behaviour_receipt as gate
+@pytest.fixture
+def owner_claim(acquisition, monkeypatch):
+    """Supply a valid claim and stub the independent owner publication lookup."""
     from scripts.ci import reduced_behaviour_receipt as receipt
 
     plan, output = acquisition
     manifest = receipt.verify_acquisitions(plan, output)
     claim = receipt.header(manifest)
     body = f"<!-- {receipt.SCHEMA}\n{json.dumps(claim)}\n-->"
+    record = {"schema": receipt.SCHEMA, "manifest": manifest, "opt_in_reviewed": True}
     monkeypatch.setattr(receipt, "eligible_diff", lambda *_: True)
     monkeypatch.setattr(
         receipt.frozen_candidate,
         "load_owner_record",
-        lambda *_: (
-            {"schema": receipt.SCHEMA, "manifest": manifest, "opt_in_reviewed": True},
-            {},
-        ),
+        lambda *_: (record, {}),
     )
     monkeypatch.setenv("BEHAVIOUR_PR_HEAD_SHA", plan.head_sha)
+    return plan, claim, body, record
+
+
+@pytest.mark.parametrize(
+    "owner_fields",
+    [
+        pytest.param({"opt_in_reviewed": False}, id="unreviewed"),
+        pytest.param({}, id="missing-review"),
+        pytest.param({"opt_in_reviewed": True, "unexpected": True}, id="extra-key"),
+    ],
+)
+def test_invalid_owner_record_is_refused(owner_claim, owner_fields):
+    """Require explicit independent opt-in review and an exact owner record shape."""
+    from scripts.ci import reduced_behaviour_receipt as receipt
+
+    plan, _, body, record = owner_claim
+    del record["opt_in_reviewed"]
+    record.update(owner_fields)
+    report = receipt.evaluate(body, ROOT, plan.base_sha, plan.head_sha)
+    assert report["state"] == "refused"
+    assert report["reason"] == "independent opt-in review or acquisition record missing"
+
+
+def test_report_only_keeps_v2_admission_even_with_owner_record(owner_claim, monkeypatch):
+    """Report a trusted reduced result without admitting a PR that still needs v2."""
+    from scripts.ci import behaviour_receipt as gate
+    from scripts.ci import reduced_behaviour_receipt as receipt
+
+    plan, claim, body, _ = owner_claim
     report = receipt.evaluate(body, ROOT, plan.base_sha, plan.head_sha)
     assert report == {"mode": "report-only", "state": "eligible", "merge_authorized": False}
     changed = ["robot_sf/sim/simulator.py"]

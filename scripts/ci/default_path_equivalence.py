@@ -5,10 +5,12 @@ change what the gate's default path executes unless one of two things happens:
 an existing default-path file changes, or the default path discovers the new
 file. This module checks both, narrowly:
 
-(i)   ``additive_violations``: the merge-base..head diff may add new regular
-      files under trigger paths and may append lines to base-registered
-      opt-in registry files. Any other change under a trigger path, the scope
-      inventory or a dependency file refuses the mode.
+(i)   ``additive_violations``: every file the merge-base..head diff adds must be
+      on an ALLOW-LIST: a data file under ``DATA_DIRECTORIES``, or a ``.py``
+      file under ``tests/`` or ``scripts/validation/`` whose name no
+      default-path interpreter imports. Existing files may change only if they
+      are Markdown, or gain lines if the base registers them as opt-in
+      registries. Everything else refuses the mode.
 (ii)  The canonical default-path smoke is ``run_empty_world_sweep.py
       --check-only --suite both`` over every arm, every scenario and the gate
       seeds 1001..1030. It derives the exact campaign configs and scenario
@@ -31,10 +33,10 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import importlib.machinery
 import importlib.metadata
 import json
 import os
+import pkgutil
 import re
 import subprocess
 import sys
@@ -63,7 +65,6 @@ ENFORCING = False
 # Empty: today only new files qualify. Adding a path is a gate-policy change.
 OPT_IN_REGISTRY_FILES: frozenset[str] = frozenset()
 
-ALLOWED_NEW_SUFFIXES = frozenset({".py", ".yaml", ".yml", ".json", ".svg", ".csv", ".txt"})
 REGULAR_MODES = frozenset({"100644", "100755"})
 SMOKE_SCRIPT = "scripts/validation/run_empty_world_sweep.py"
 SMOKE_SEEDS = tuple(range(1001, 1031))
@@ -98,18 +99,33 @@ MAX_MANIFEST_ENTRIES = 2048
 # One deadline for both smokes (measured: about 12-33 s together). It stays well
 # below the pr-contract job limit (20 min), so the report path can never time the job out.
 SMOKE_BUDGET_SECONDS = 480
-# Suffixes under which a file imports as a module without source: bytecode and
-# extension modules, for every platform (ABI-tagged names end in one of these too).
-COMPILED_MODULE_SUFFIXES = frozenset(
-    {".pyc", ".pyo", ".pyd", ".so"}
-    | {suffix.lower() for suffix in importlib.machinery.all_suffixes()}
-) - {".py", ".pyw"}
-SOURCE_MODULE_SUFFIXES = (".py", ".pyw")
+# The added-file ALLOW-LIST. Three review rounds each found a new way for a
+# deny-list to let added code run on the default path (import shadowing, sourceless
+# modules, sitecustomize), so every added file not named here is refused.
+# (a) Data files under the directories scenario configs and maps live in. The
+#     smoke's recomputation catches any the default path discovers.
+DATA_DIRECTORIES = (
+    "configs/scenarios/",
+    "configs/benchmarks/",
+    "maps/svg_maps/",
+    "maps/successor_svg_maps/",
+    "maps/imported/",
+)
+DATA_SUFFIXES = frozenset({".yaml", ".yml", ".json", ".svg", ".csv", ".txt"})
+# (b) Python files no default-path code imports by name: test modules and
+#     validation scripts, under a fresh name (see _reserved_module_names).
+CODE_DIRECTORIES = ("tests/", "scripts/validation/")
+TEST_ROOT = "tests/"
+# Names Python's site module or pytest import with no import statement naming them.
+IMPLICIT_MODULE_NAMES = frozenset(
+    {"sitecustomize", "usercustomize", "conftest", "__main__", "__init__"}
+)
+# Directories that are on sys.path for every default-path interpreter.
+IMPORT_ROOTS = ("", "fast-pysf")
+# Existing files may change only if no interpreter executes them.
+EDITABLE_SUFFIXES = (".md",)
 # Matches a top-level name in ``import a, b`` and ``from a import b`` statements.
 IMPORT_STATEMENT_RE = re.compile(r"^\s*(?:from\s+([A-Za-z_]\w*)|import\s+([^#;\n]+))", re.M)
-TEST_ROOT = "tests/"
-# Directories that are on sys.path for default-path code regardless of the script run.
-IMPORT_ROOTS = frozenset({"", "fast-pysf"})
 # The smoke subprocess runs head code; it gets no credentials from the gate's environment.
 SMOKE_ENV_KEYS = ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "UV_CACHE_DIR")
 REPO_PLACEHOLDER = "<repo>"
@@ -147,68 +163,9 @@ def _exists_at(root: Path, sha: str, path: str) -> bool:
     )
 
 
-def _top_level_names() -> frozenset[str]:
-    """Return stdlib, builtin and installed top-level module names."""
-    names = set(sys.stdlib_module_names) | set(sys.builtin_module_names)
-    names.update(importlib.metadata.packages_distributions())
-    return frozenset(name.lower() for name in names)
-
-
-def _main_script_dirs(root: Path, base: str) -> frozenset[str]:
-    """Return base directories holding a Python file that can run as ``__main__``."""
-    listing = subprocess.run(
-        ["git", "grep", "-l", "-z", "-F", "__main__", base, "--", "*.py"],
-        cwd=root,
-        capture_output=True,
-        check=False,
-        text=True,
-    )
-    _require(listing.returncode in (0, 1), "cannot list base __main__ scripts")
-    # The smoke script itself runs as __main__ whether or not it has a guard.
-    dirs = set(IMPORT_ROOTS) | {_parent(SMOKE_SCRIPT)}
-    for entry in filter(None, listing.stdout.split("\0")):
-        dirs.add(_parent(entry.split(":", 1)[1]))
-    return frozenset(dirs)
-
-
-def _parent(path: str) -> str:
-    parent = PurePosixPath(path).parent.as_posix()
-    return "" if parent == "." else parent
-
-
-def _shadow_reason(
-    root: Path, base: str, path: str, main_dirs: frozenset[str], top_level: frozenset[str]
-) -> str | None:
-    """Refuse new Python files that could take precedence over existing imports."""
-    parts = PurePosixPath(path).parts
-    # Test modules never load on the default path; they keep the name check below.
-    if _parent(path) in main_dirs and not path.startswith(TEST_ROOT):
-        return f"new module may shadow imports of a __main__ script beside it: {path}"
-    names = [PurePosixPath(path).stem] if parts[-1] != "__init__.py" else []
-    names += [
-        part
-        for depth, part in enumerate(parts[:-1], 1)
-        if not _exists_at(root, base, "/".join(parts[:depth]))
-    ]
-    for name in names:
-        if name.lower() in top_level:
-            return f"new module name shadows a stdlib or installed module ({name}): {path}"
-    for depth in range(1, len(parts)):
-        if _exists_at(root, base, "/".join(parts[:depth]) + ".py"):
-            return f"new package shadows existing module: {path}"
-    if parts[-1] == "__init__.py" and _exists_at(root, base, "/".join(parts[:-1])):
-        return f"new __init__.py converts an existing directory: {path}"
-    return None
-
-
 def _pure_addition(root: Path, base: str, head: str, path: str) -> bool:
     numstat = _git(root, "diff", "--numstat", "--no-renames", base, head, "--", path).split()
     return len(numstat) >= 3 and numstat[1] == "0" and numstat[0] not in {"-", "0"}
-
-
-def _compiled_module(path: str) -> bool:
-    name = PurePosixPath(path).name.lower()
-    return any(name.endswith(suffix) for suffix in COMPILED_MODULE_SUFFIXES)
 
 
 def _base_imported_names(root: Path, base: str) -> frozenset[str]:
@@ -229,118 +186,133 @@ def _base_imported_names(root: Path, base: str) -> frozenset[str]:
             head = item.strip().split(" ")[0].split(".")[0]
             if head.isidentifier():
                 names.add(head)
-    return frozenset(name.lower() for name in names)
+    return frozenset(names)
 
 
-def _new_directory_reasons(
-    root: Path,
-    base: str,
-    added: list[str],
-    main_dirs: frozenset[str],
-    top_level: frozenset[str],
-) -> list[str]:
-    """Refuse new directories that can import as a (namespace) package over a real name.
+def _reserved_module_names(root: Path, base: str) -> frozenset[str]:
+    """Return every name a new module must not take, lower-cased.
 
-    A data-only directory still imports as a namespace package. That can satisfy an
-    optional ``import name`` the base guards with ``except ImportError``, so names the
-    base imports also count. Only directories whose parent is on ``sys.path`` (the repo
-    root, ``fast-pysf/`` or beside a ``__main__`` script) can import by a bare name.
+    That is: the names the interpreter or pytest imports implicitly; stdlib and
+    builtin modules; installed distributions' top-level names; every top-level
+    module this interpreter can import from ``sys.path``; the base's top-level
+    entries under each import root; and every top-level name some base file imports.
     """
-    imported: frozenset[str] | None = None
-    reasons = {}
-    seen: set[str] = set()
-    for path in added:
-        parts = PurePosixPath(path).parts
-        for depth in range(1, len(parts)):
-            directory = "/".join(parts[:depth])
-            if directory in seen:
-                continue
-            seen.add(directory)
-            # A directory under a parent off sys.path imports only by a qualified name.
-            if _parent(directory) not in main_dirs or _exists_at(root, base, directory):
-                continue
-            if imported is None:
-                imported = _base_imported_names(root, base)
-            name = parts[depth - 1].lower()
-            if name in top_level or name in imported:
-                reasons[directory] = (
-                    f"new directory shadows an imported module name ({name}): {path}"
-                )
-    return list(reasons.values())
+    names = set(IMPLICIT_MODULE_NAMES)
+    names.update(sys.stdlib_module_names, sys.builtin_module_names)
+    names.update(importlib.metadata.packages_distributions())
+    names.update(module.name for module in pkgutil.iter_modules())
+    for import_root in IMPORT_ROOTS:
+        pathspec = [f"{import_root}/"] if import_root else []
+        listing = _git(root, "ls-tree", "--name-only", base, *pathspec)
+        names.update(PurePosixPath(entry).name.split(".")[0] for entry in listing.splitlines())
+    names.update(_base_imported_names(root, base))
+    return frozenset(name.lower() for name in names if name)
 
 
-def _shadow_violations(
-    root: Path, base: str, added_python: list[str], added: list[str]
-) -> list[str]:
-    """Check every new module and directory: shadowing acts through sys.path, not trigger scope."""
-    if not added:
-        return []
-    main_dirs = _main_script_dirs(root, base)
-    top_level = _top_level_names()
-    reasons = (_shadow_reason(root, base, path, main_dirs, top_level) for path in added_python)
-    module_reasons = [reason for reason in reasons if reason]
-    return module_reasons + _new_directory_reasons(root, base, added, main_dirs, top_level)
-
-
-def _new_file_type_reason(path: str, mode: str) -> str | None:
-    """Refuse new files that import as modules without being reviewable source."""
-    if mode not in REGULAR_MODES:
-        # A symlink or gitlink can alias any module or package directory.
-        return f"new non-regular file (symlink or gitlink): {path}"
-    if _compiled_module(path):
-        return f"new bytecode or extension module may shadow imports: {path}"
+def _code_name_reason(root: Path, base: str, path: str, reserved: frozenset[str]) -> str | None:
+    """Admit a new ``.py`` file under a code directory only under a fresh, inert name."""
+    pure = PurePosixPath(path)
+    in_tests = path.startswith(TEST_ROOT)
+    if pure.name == "__init__.py":
+        # A package marker is admitted only for a new test directory.
+        if not in_tests or _exists_at(root, base, pure.parent.as_posix()):
+            return f"new __init__.py outside a new test directory: {path}"
+    elif pure.stem.lower() in reserved:
+        return f"new module name is importable or imported implicitly ({pure.stem}): {path}"
+    root_depth = len(PurePosixPath(TEST_ROOT if in_tests else "scripts/validation").parts)
+    for depth in range(root_depth + 1, len(pure.parts)):
+        directory = "/".join(pure.parts[:depth])
+        if _exists_at(root, base, directory):
+            continue
+        if not in_tests:
+            return f"new package directory outside tests/ ({directory}): {path}"
+        if pure.parts[depth - 1].lower() in reserved:
+            return f"new test directory name is importable ({directory}): {path}"
+    if _exists_at(root, base, path[: -len(".py")]):
+        return f"new module beside a same-named directory: {path}"
     return None
 
 
-def _trigger_reason(
-    root: Path, base: str, head: str, path: str, status: str, same_mode: bool
+def _added_reason(
+    root: Path, base: str, path: str, mode: str, reserved: Callable[[], frozenset[str]]
 ) -> str | None:
-    """Admit only new files of admitted types, or pure additions to a registry file."""
-    if status == "A":
-        if PurePosixPath(path).suffix.lower() not in ALLOWED_NEW_SUFFIXES:
-            return f"new file type not admitted: {path}"
+    """Admit a new file only if the allow-list names it; refuse everything else."""
+    if mode not in REGULAR_MODES:
+        # A symlink or gitlink can alias any module or package directory.
+        return f"new non-regular file (symlink or gitlink): {path}"
+    suffix = PurePosixPath(path).suffix
+    if suffix == ".pth":
+        return f"new path configuration file runs at interpreter start: {path}"
+    if suffix in DATA_SUFFIXES and path.startswith(DATA_DIRECTORIES):
         return None
+    if suffix == ".py" and path.startswith(CODE_DIRECTORIES):
+        return _code_name_reason(root, base, path, reserved())
+    return f"added file is not on the allow-list: {path}"
+
+
+def _changed_reason(
+    root: Path,
+    base: str,
+    head: str,
+    entry: tuple[str, str, str, str],
+    is_trigger: Callable[[str], bool],
+) -> str | None:
+    """Admit only Markdown edits, or pure additions to a base-registered opt-in file."""
+    path, status, old_mode, new_mode = entry
     if (
         status == "M"
         and path in OPT_IN_REGISTRY_FILES
-        and same_mode
+        and old_mode == new_mode
         and _pure_addition(root, base, head, path)
     ):
         return None
-    return f"existing trigger file changed ({status}): {path}"
+    if (
+        status in {"M", "D"}
+        and path.endswith(EDITABLE_SUFFIXES)
+        and old_mode in REGULAR_MODES
+        and new_mode in REGULAR_MODES | {"000000"}
+    ):
+        return None
+    kind = "trigger" if is_trigger(path) else "non-Markdown"
+    return f"existing {kind} file changed ({status}): {path}"
 
 
 def additive_violations(
     root: Path, base: str, head: str, is_trigger: Callable[[str], bool]
 ) -> list[str]:
-    """List every reason the merge-base..head diff is not purely additive."""
+    """List every reason the merge-base..head diff is not purely additive.
+
+    Added files pass only through the allow-list (data under ``DATA_DIRECTORIES``,
+    inert ``.py`` under ``CODE_DIRECTORIES``); existing files may change only if
+    they are Markdown or base-registered opt-in registries.
+    """
     from scripts.ci.behaviour_receipt import DEPENDENCY_FILES, SCOPE_FILE
 
     raw = _git(root, "diff", "--raw", "-z", "--no-renames", "--no-abbrev", base, head)
     fields = raw.split("\0")
+    cache: list[frozenset[str]] = []
+
+    def reserved() -> frozenset[str]:
+        if not cache:
+            cache.append(_reserved_module_names(root, base))
+        return cache[0]
+
     violations: list[str] = []
-    added_python: list[str] = []
-    added: list[str] = []
     for meta, path in zip(fields[0::2], fields[1::2], strict=False):
         if not meta:
             continue
         old_mode, new_mode, _old, _new, status = meta.lstrip(":").split()
         if path == SCOPE_FILE or path in DEPENDENCY_FILES:
-            violations.append(f"scope inventory or dependency file changed: {path}")
-            continue
-        if status == "A":
-            # Import shadowing acts through sys.path, so these rules ignore trigger scope.
-            added.append(path)
-            reason = _new_file_type_reason(path, new_mode)
-            if reason:
-                violations.append(reason)
-                continue
-            if path.lower().endswith(SOURCE_MODULE_SUFFIXES):
-                added_python.append(path)
-        if is_trigger(path):
-            reason = _trigger_reason(root, base, head, path, status, old_mode == new_mode)
-            violations.extend([reason] if reason else [])
-    return violations + _shadow_violations(root, base, added_python, added)
+            reason: str | None = f"scope inventory or dependency file changed: {path}"
+        elif status == "A":
+            reason = _added_reason(root, base, path, new_mode, reserved)
+        else:
+            reason = _changed_reason(
+                root, base, head, (path, status, old_mode, new_mode), is_trigger
+            )
+        if reason:
+            violations.append(reason)
+    return violations
 
 
 def _check_manifest(manifest: object, label: str) -> dict:

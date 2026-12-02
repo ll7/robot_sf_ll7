@@ -18,50 +18,55 @@ An additive PR, for example a new opt-in scenario such as #10524, may present a
 *default-path equivalence* receipt instead of the full v2 receipt only when all
 four conditions hold:
 
-1. **Additive diff.** In the merge-base..head diff (rename detection off),
-   every changed path that the gate triggers on is a **new regular file** with
-   an admitted suffix (`.py`, `.yaml`, `.yml`, `.json`, `.svg`, `.csv`,
-   `.txt`). There is one exception: a file listed in the base-owned
-   `OPT_IN_REGISTRY_FILES` may gain lines, but no existing line may change or
-   be removed. That list is **empty** today, so only new files qualify.
-   Adding a registry to it is a gate-policy change. The mode is refused for any
-   of the following:
-   - an edit, deletion, rename or mode change of an existing trigger file;
-   - any change to the scope inventory or to a dependency file
-     (`uv.lock`, `pyproject.toml`, root or `fast-pysf/`);
-   - a new compiled or `.pth` file;
-   - a new Python package or `__init__.py` that would shadow an existing
-     module or directory.
+1. **Additive diff, by allow-list.** In the merge-base..head diff (rename
+   detection off), every **added** file must be a regular file on this
+   allow-list. Every other added file refuses the mode.
+   - **(a) Data** with a `.yaml`, `.yml`, `.json`, `.svg`, `.csv` or `.txt`
+     suffix (exact, lower case) under one of the directories that the
+     repository's scenario configs and maps live in (`DATA_DIRECTORIES`):
+     `configs/scenarios/`, `configs/benchmarks/`, `maps/svg_maps/`,
+     `maps/successor_svg_maps/` and `maps/imported/`. The scenario `map_file`
+     entries under `configs/scenarios/` and `configs/benchmarks/` resolve to
+     these map directories, or to map files under `configs/scenarios/` itself.
+     Condition 2 catches any data file the default path discovers.
+   - **(b) Python** `.py` files under `tests/` or `scripts/validation/`. The
+     base name must not match any name in this list (case-insensitive):
+     - names that are imported implicitly: `sitecustomize`, `usercustomize`,
+       `conftest`, `__main__`;
+     - stdlib and builtin modules;
+     - top-level names of installed distributions;
+     - any top-level module the gate's interpreter can import from `sys.path`;
+     - the base's top-level entries in the repository root and `fast-pysf/`;
+     - any top-level name a base Python file imports, including optional
+       imports.
 
-   Import shadowing is checked for **every** new file, under trigger paths or
-   not, because it acts through `sys.path` rather than through the trigger
-   scope. The mode is refused, anywhere in the diff, for:
-   - a new symlink or gitlink, which can alias any module or package
-     directory;
-   - a new sourceless or extension module: `.pyc`, `.pyo`, `.so` (including
-     ABI-tagged names such as `.abi3.so`), `.pyd`, or any other suffix in
-     `importlib.machinery.all_suffixes()` except `.py`. Python imports these
-     from any `sys.path` entry, ahead of site-packages, and a source PR has no
-     reason to add one;
-   - a new directory, even one holding only data files, whose parent is on
-     `sys.path` (the repository root, `fast-pysf/`, or a directory holding a
-     `__main__` script) and whose name matches a stdlib, builtin or installed
-     top-level module, or a name that some base Python file imports. Such a
-     directory imports as a namespace package, so it can satisfy an
-     optional `import name` that the base guards with `except ImportError`;
-   - a new `.py` file in a directory that, at the merge base, holds a script
-     run as `__main__`. That is a file containing `__main__`, the smoke
-     script's own directory, the repository root or `fast-pysf/`. A script
-     run as `__main__` has its own directory first on `sys.path`. Directories
-     under `tests/` are exempt from this rule because the default path never
-     imports test modules; they keep the name rule below;
-   - a new module or new package directory whose name matches a stdlib,
-     builtin or installed top-level module, for example a new module named
-     `yaml` under `scripts/training/`.
+     Outside `tests/` no new directory is admitted: a new `.py` file must sit
+     in `scripts/validation/` or an existing subdirectory of it. Under `tests/`
+     a new directory is admitted only if its name is not on the list above, and
+     an `__init__.py` file only inside such a new directory.
 
-   A new script therefore belongs in a new, freshly named directory, for
-   example `scripts/validation/issue_10520/`, and not beside an existing
-   script.
+   Refused explicitly, whatever their place: `.pth` files, which run import
+   lines at every interpreter start; symlinks and gitlinks; root-level files;
+   new packages or modules outside `tests/` and `scripts/validation/`, for
+   example under `robot_sf/`; compiled or extension modules; added Markdown.
+
+   **Existing files** may change only in two ways. A Markdown file (`.md`) may
+   be edited or deleted. A file listed in the base-owned `OPT_IN_REGISTRY_FILES`
+   may gain lines, but no existing line may change or be removed. That list is
+   **empty** today, and adding a registry to it is a gate-policy change. Any
+   other edit, deletion or mode change is refused, also outside trigger paths.
+   An example is `robot_sf/__init__.py`, which is not a trigger path but runs on
+   every import of the package. Any change to the scope inventory or to a
+   dependency file (`uv.lock`, `pyproject.toml`, root or `fast-pysf/`) is
+   refused too.
+
+   A PR like #10524 is eligible. It adds two YAML files under
+   `configs/scenarios/` and `configs/benchmarks/`, plus
+   a new script `run_issue_10520_passable_doorway` in `scripts/validation/`,
+   and a new test module `test_issue_10520_passable_doorway` in
+   `tests/validation/`.
+   `test_pr_10524_layout_stays_eligible` pins this.
+
 2. **Byte-identical default-path smoke.** The *canonical default-path smoke*
    is the gate's own sweep in derive-only mode: every arm, every scenario of
    both suites (`main` and `width`), and the gate seeds 1001–1030.
@@ -101,6 +106,41 @@ four conditions hold:
    change admission.
 
 Any change to existing default behaviour still needs the full v2 receipt.
+
+### Why an allow-list, and why the deny-list was dropped
+
+The first three revisions of this mode admitted any new file and then refused
+known-dangerous ones. Each independent review round found a new way for added
+code to run on the default path while the smoke outputs stayed byte-identical:
+
+| Round | Reviewed head | Finding | Vector |
+| --- | --- | --- | --- |
+| 1 | `8640f3c39` | F2 | a new module named `yaml` in `scripts/training/` shadows PyYAML for every `__main__` script there |
+| 2 | `aff738b6b` | G1 | a sourceless `yaml` bytecode module in `scripts/validation/`, outside trigger scope, shadows PyYAML for the smoke itself |
+| 3 | `2e93607b6` | H1 | a root-level `sitecustomize/` package runs in every interpreter, because `site` imports it by name |
+
+A deny-list has to enumerate every way Python can load a file: by import name,
+by suffix, by `site` hooks, by `.pth` files, by pytest discovery. The three
+rounds show that this enumeration stays incomplete. An allow-list inverts the
+burden. A file is admitted only if its kind is known to be inert on the default
+path: data the smoke digests, or a test or validation module that nothing
+imports by its name. Admitting a new kind is a base-owned policy change that
+needs its own review. The allow-list also covers changes to existing files, so
+existing code outside trigger paths can no longer change silently. The cost is
+that some harmless additions, such as a new helper under `robot_sf/`, now need
+the full v2 receipt. The mode exists for opt-in scenario PRs such as #10524,
+which the allow-list keeps eligible.
+
+Tests that pin the rules: `test_allow_list_refuses_every_other_added_file`
+(H1 and siblings: `sitecustomize`, `usercustomize`, `conftest`, `.pth`,
+root-level files, new packages under `robot_sf/` and `scripts/validation/`,
+data outside the data directories, importable names),
+`test_h1_sitecustomize_is_refused_end_to_end` (also with `ENFORCING = True`),
+`test_changes_to_existing_non_markdown_files_are_refused`,
+`test_pr_10524_layout_stays_eligible`, and
+`test_h2_unequal_recomputed_outputs_are_refused`. The last one pins the
+base-equals-head check: with that check replaced by `pass`, it is the test
+that fails.
 
 ### Producing and verifying
 
@@ -158,7 +198,8 @@ it either. Dependency and environment identity are held equal by refusing
 dependency-file changes, not by measurement. Digests establish byte identity,
 not scientific truth. The smoke's reference closure also names seven
 default-path inputs outside the trigger scope: six under `configs/policy_search/`
-and one under `docs/context/`. An edit to one of them needs no receipt today.
+and one under `docs/context/`. An edit to one of them needs no receipt today,
+although this mode now refuses it, because only Markdown may change.
 Equivalence is also proved at the merge base, not at the merge result. Both are
 tracked in #10545. Reopen the mode if an eligible PR is later shown to have
 changed a default-path outcome.

@@ -68,19 +68,18 @@ def _git(*args: str) -> str:
 
 
 def _seed_selection() -> list[int]:
-    from robot_sf.benchmark.seed_bands import (
-        DEV_SEEDS,
-        HELD_OUT_SEEDS,  # seed-holdout: setup-only
-    )
+    from robot_sf.benchmark.runtime_seed_guard import check_simulation_seed
+    from robot_sf.benchmark.seed_bands import DEV_SEEDS
 
     previous = set(yaml.safe_load(RESEARCH.read_text())["seeds"])
-    selected = [
-        value
-        for value in DEV_SEEDS
-        if value not in previous and value not in HELD_OUT_SEEDS  # seed-holdout: setup-only
-    ]
+    selected = [value for value in DEV_SEEDS if value not in previous]
     if len(selected) != EXPECTED_SAMPLES or len(set(selected)) != EXPECTED_SAMPLES:
         raise ValueError("Development band does not contain the expected number of fresh seeds")
+    try:
+        for value in selected:
+            check_simulation_seed(value, boundary="issue 10539 study")
+    except ValueError:
+        raise ValueError("Development band contains a prohibited seed") from None
     return selected
 
 
@@ -142,7 +141,7 @@ def _contract() -> dict[str, Any]:
         "baseline": "ppo_frozen",
         "wrapper_enabled": False,
         "cbf_enabled": False,
-        "seed_selection": "ordered development band minus earlier trial and held-out sets",
+        "seed_selection": "ordered development band minus earlier trial, checked by the held-out guard",
         "horizon_and_dt": "scenario and runner defaults; no overrides",
     }
 

@@ -110,3 +110,16 @@ def test_worker_silences_python_and_native_streams():
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, check=True)
     assert result.stdout == b""
     assert result.stderr == b""
+
+
+def test_held_out_guard_failure_does_not_expose_seed(monkeypatch):
+    from robot_sf.benchmark import runtime_seed_guard
+    from scripts.benchmark.run_issue_10539_static_deadlock import _seed_selection
+
+    def reject(_value, *, boundary):
+        raise ValueError("sensitive guard detail")
+
+    monkeypatch.setattr(runtime_seed_guard, "check_simulation_seed", reject)
+    with pytest.raises(ValueError, match="Development band contains a prohibited seed") as error:
+        _seed_selection()
+    assert "sensitive guard detail" not in str(error.value)

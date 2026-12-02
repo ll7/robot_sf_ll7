@@ -21,7 +21,8 @@ to establish identity with the earlier run's private checkpoint separately.
 
 Use every member of the author-approved `DEV_SEEDS` band in
 `robot_sf/benchmark/seed_bands.py`, after excluding all seeds in the earlier
-trial and all held-out seeds. Require exactly 30 eligible seeds and run each
+trial. The runtime seed guard rejects any held-out overlap before execution.
+Require exactly 30 eligible seeds and run each
 scenario once per eligible seed. The seed values are not written to public
 study artifacts. This gives 30 episodes per scenario and 90 overall; the pooled
 rate is descriptive because scenarios share seeds.

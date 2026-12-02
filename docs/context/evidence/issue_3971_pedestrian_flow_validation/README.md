@@ -1306,3 +1306,42 @@ Aggregate JSON SHA-256 `594082131787da6da876615878945109eb19036daf9ec8d13ec24235
 | mean=1.34, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | orthogonal | 30 | 0.000 [0.000, 0.000] (30) | 0/30 [0.000, 0.114] | 6.180 [5.866, 6.494] (30) | not reproduced |
 
 </details>
+
+<details>
+<summary>density-check · 270 episodes</summary>
+
+Aggregate JSON SHA-256 `4e82aac9e08e2d5e6e6a9eb0572c324dd1c7aa1b3b8c2cb39e652fc1ac62c94f`.
+
+**Fundamental**
+
+| Setting | Geometry | Episodes | density m2 | forward speed m s | delta lower m s | delta upper m s | delta weidmann m s | Verdict |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| development default | reservoir_n120 | 10 | 0.940 [0.936, 0.945] (10) | 0.580 [0.575, 0.585] (10) | -0.407 [-0.412, -0.401] (10) | -0.420 [-0.425, -0.415] (10) | -0.510 [-0.514, -0.505] (10) | not reproduced |
+| development default | reservoir_n154 | 10 | 1.209 [1.196, 1.221] (10) | 0.574 [0.571, 0.578] (10) | -0.209 [-0.218, -0.201] (10) | -0.426 [-0.429, -0.422] (10) | -0.374 [-0.381, -0.366] (10) | not reproduced |
+| development default | reservoir_n184 | 10 | 1.435 [1.423, 1.448] (10) | 0.575 [0.572, 0.578] (10) | -0.084 [-0.090, -0.078] (10) | -0.380 [-0.389, -0.370] (10) | -0.261 [-0.267, -0.255] (10) | not reproduced |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | reservoir_n120 | 10 | 0.934 [0.896, 0.973] (10) | 0.818 [0.789, 0.846] (10) | -0.158 [-0.203, -0.112] (5) | -0.200 [-0.261, -0.139] (5) | -0.276 [-0.295, -0.257] (10) | not measurable |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | reservoir_n154 | 10 | 1.208 [1.152, 1.264] (10) | 0.787 [0.758, 0.816] (10) | 0.000 [-0.027, 0.028] (10) | -0.213 [-0.242, -0.184] (10) | -0.162 [-0.187, -0.138] (10) | not measurable |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | reservoir_n184 | 10 | 1.422 [1.371, 1.472] (10) | 0.792 [0.773, 0.810] (10) | 0.124 [0.088, 0.161] (10) | -0.169 [-0.215, -0.123] (10) | -0.052 [-0.088, -0.015] (10) | reproduced |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | reservoir_n120 | 10 | 0.930 [0.890, 0.969] (10) | 0.831 [0.806, 0.855] (10) | -0.144 [-0.200, -0.088] (5) | -0.184 [-0.239, -0.128] (5) | -0.265 [-0.287, -0.244] (10) | not measurable |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | reservoir_n154 | 10 | 1.208 [1.158, 1.258] (10) | 0.804 [0.775, 0.832] (10) | 0.018 [-0.010, 0.045] (10) | -0.196 [-0.225, -0.168] (10) | -0.145 [-0.171, -0.119] (10) | not measurable |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | reservoir_n184 | 10 | 1.395 [1.353, 1.438] (10) | 0.810 [0.790, 0.829] (10) | 0.130 [0.095, 0.165] (10) | -0.165 [-0.200, -0.129] (10) | -0.046 [-0.080, -0.011] (10) | reproduced |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | reservoir_n120 | 10 | 0.936 [0.893, 0.979] (10) | 0.790 [0.759, 0.821] (10) | -0.182 [-0.231, -0.133] (6) | -0.225 [-0.275, -0.175] (6) | -0.302 [-0.327, -0.277] (10) | not measurable |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | reservoir_n154 | 10 | 1.203 [1.148, 1.258] (10) | 0.741 [0.715, 0.767] (10) | -0.048 [-0.075, -0.021] (10) | -0.259 [-0.285, -0.233] (10) | -0.210 [-0.234, -0.186] (10) | not reproduced |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | reservoir_n184 | 10 | 1.410 [1.364, 1.457] (10) | 0.727 [0.709, 0.746] (10) | 0.055 [0.018, 0.091] (10) | -0.238 [-0.277, -0.198] (10) | -0.121 [-0.157, -0.086] (10) | reproduced |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | reservoir_n120 | 10 | 0.888 [0.860, 0.916] (10) | 0.818 [0.784, 0.852] (10) | -0.231 — (1) | -0.244 — (1) | -0.300 [-0.325, -0.276] (10) | not measurable |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | reservoir_n154 | 10 | 1.075 [1.051, 1.098] (10) | 0.775 [0.741, 0.810] (10) | -0.100 [-0.121, -0.080] (10) | -0.225 [-0.259, -0.190] (10) | -0.243 [-0.267, -0.219] (10) | not reproduced |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | reservoir_n184 | 10 | 1.193 [1.159, 1.228] (10) | 0.761 [0.743, 0.779] (10) | -0.033 [-0.068, 0.002] (10) | -0.239 [-0.257, -0.221] (10) | -0.195 [-0.226, -0.164] (10) | not measurable |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | reservoir_n120 | 10 | 0.884 [0.852, 0.916] (10) | 1.249 [1.226, 1.273] (10) | 0.233 [0.115, 0.351] (2) | 0.221 [0.186, 0.256] (2) | 0.129 [0.107, 0.151] (10) | not measurable |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | reservoir_n154 | 10 | 1.175 [1.129, 1.221] (10) | 1.227 [1.205, 1.250] (10) | 0.421 [0.399, 0.443] (10) | 0.227 [0.205, 0.250] (10) | 0.262 [0.243, 0.281] (10) | not reproduced |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | reservoir_n184 | 10 | 1.404 [1.374, 1.434] (10) | 1.229 [1.198, 1.260] (10) | 0.554 [0.521, 0.587] (10) | 0.251 [0.214, 0.288] (10) | 0.378 [0.345, 0.411] (10) | not reproduced |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | reservoir_n120 | 10 | 0.894 [0.859, 0.929] (10) | 1.262 [1.239, 1.286] (10) | 0.268 [0.246, 0.289] (3) | 0.244 [0.213, 0.276] (3) | 0.147 [0.124, 0.171] (10) | not measurable |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | reservoir_n154 | 10 | 1.162 [1.119, 1.206] (10) | 1.249 [1.228, 1.269] (10) | 0.434 [0.413, 0.455] (10) | 0.249 [0.228, 0.269] (10) | 0.277 [0.259, 0.294] (10) | not reproduced |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | reservoir_n184 | 10 | 1.399 [1.365, 1.432] (10) | 1.248 [1.219, 1.278] (10) | 0.570 [0.540, 0.601] (10) | 0.272 [0.238, 0.305] (10) | 0.395 [0.364, 0.425] (10) | not reproduced |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | reservoir_n120 | 10 | 0.889 [0.860, 0.919] (10) | 1.214 [1.186, 1.241] (10) | 0.200 [0.182, 0.218] (3) | 0.187 [0.180, 0.194] (3) | 0.096 [0.073, 0.119] (10) | not measurable |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | reservoir_n154 | 10 | 1.172 [1.123, 1.221] (10) | 1.174 [1.147, 1.201] (10) | 0.366 [0.343, 0.388] (10) | 0.174 [0.147, 0.201] (10) | 0.207 [0.188, 0.227] (10) | not reproduced |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | reservoir_n184 | 10 | 1.395 [1.366, 1.425] (10) | 1.158 [1.131, 1.185] (10) | 0.478 [0.448, 0.508] (10) | 0.179 [0.147, 0.210] (10) | 0.302 [0.273, 0.332] (10) | not reproduced |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | reservoir_n120 | 10 | 0.852 [0.825, 0.880] (10) | 1.261 [1.238, 1.284] (10) | — (0) | — (0) | 0.123 [0.102, 0.145] (10) | not measurable |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | reservoir_n154 | 10 | 1.055 [1.012, 1.099] (10) | 1.238 [1.205, 1.271] (10) | 0.346 [0.321, 0.371] (10) | 0.238 [0.205, 0.271] (10) | 0.209 [0.186, 0.232] (10) | not reproduced |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | reservoir_n184 | 10 | 1.195 [1.166, 1.223] (10) | 1.213 [1.184, 1.242] (10) | 0.420 [0.386, 0.455] (10) | 0.213 [0.184, 0.242] (10) | 0.258 [0.225, 0.291] (10) | not reproduced |
+
+</details>

@@ -624,10 +624,92 @@ name rather than the tag. Selection preserves publication order. Conflicting
 versions, an unversioned newest publication, duplicate highest-version records,
 or tied latest publications fail closed. Older unversioned dataset publications
 do not displace a uniquely identified newest release. For real evidence, run
-from the SLURM host and use
-`--mode sbatch --submit-only` to submit the head and baseline empty-world sweeps;
-after both jobs finish, rerun with `--mode existing` and the two completed sweep
-directories to write `receipts/behaviour/<id>.json` and print the header.
+the Slurm preflight and array for each side, then merge each completed array.
+Pass the merged directories to `--mode existing` to write
+`receipts/behaviour/<id>.json` and print the header.
+
+### Submit and merge the full sweep
+
+The acquisition uses scatter/gather over a Slurm job array with an `afterok`
+dependency on the preflight. Merge verifies each sealed SHA-256 manifest on a
+staged copy, then publishes the merged sweep atomically with `rename`. The 31
+static tasks need no workflow engine such as Snakemake or Nextflow. Failed runs
+are resubmitted to a fresh directory, so the workflow skips requeue and
+checkpoint/resume. The determinism preflight compares one and two workers and
+skips comparison at the 40-worker production width.
+
+On the Slurm submission machine, prepare read-only checkouts at the exact head
+execution commit and the published release source. Prepare each checkout's own
+frozen `.venv`, native planner dependencies and checkpoint assets before
+submission. Use an immutable tooling checkout and a shared evidence directory
+with room for both the original and merged sweeps. Apply any site-specific
+partition or account settings through the standard Slurm submission environment.
+
+```bash
+uv run --no-sync python scripts/ci/make_behaviour_receipt.py \
+  --mode sbatch --submit-only --receipt-id "$PR_NUMBER" \
+  --head-sha "$HEAD_SOURCE_SHA" --baseline latest \
+  --head-checkout "$HEAD_CHECKOUT" --baseline-checkout "$BASELINE_CHECKOUT" \
+  --work-dir "$EVIDENCE_DIR"
+```
+
+For a single side, use the same array launcher with its exact source SHA.
+
+```bash
+uv run --no-sync python scripts/ci/behaviour_receipt_array.py submit \
+  --checkout "$SOURCE_CHECKOUT" --source-sha "$SOURCE_SHA" \
+  --run-dir "$EVIDENCE_DIR/arrays/$SIDE"
+```
+
+Each side records its array inputs and scheduler IDs under its run directory.
+The preflight compares canonical raw rows at one and two workers for every arm,
+on one main scenario and every width scenario, with two development repetitions
+per cell. It compares outcomes, metrics, controller metadata and full traces
+byte-for-byte after excluding the runner's wall-clock fields `timestamps`,
+`wall_time_sec` and `timing`. A runner or audit failure also blocks the dependent
+array. The underlying source and checkpoint must support both suites. For
+example, the published baseline has recorded width-checkpoint and worker
+determinism failures in [#10323](https://github.com/ll7/robot_sf_ll7/issues/10323).
+
+The array takes up to six tasks at a time, each with 40 CPUs, one numerical
+thread per worker, and a four-hour limit. Each task covers one suite and arm
+over an assigned scenario group. Main predictive MPPI is split into four
+groups of 12 scenarios. The rest of the matrix uses one task per suite and arm,
+for 31 tasks per side. At the pinned costs in #10323, six available allocations
+give an estimated **36–45 minutes per side for the array**, with the longest
+task at about 19 minutes. Doubling the conservative cost and adding ten minutes
+per task gives about **2 h 25 min per side**, with the longest task at 47 minutes.
+Queueing, the separate preflight, merge and artifact transfer are additional.
+These estimates use 40-worker waves and the issue's measured per-episode rates,
+which were sampled with eight workers.
+
+After Slurm accounting shows completion, merge each side into a new directory.
+
+```bash
+for side in head baseline; do
+  uv run --no-sync python scripts/ci/behaviour_receipt_array.py merge \
+    --run-dir "$EVIDENCE_DIR/arrays/$side" \
+    --output-dir "$EVIDENCE_DIR/merged/$side"
+done
+HEAD_SWEEP_DIR="$EVIDENCE_DIR/merged/head"
+BASELINE_SWEEP_DIR="$EVIDENCE_DIR/merged/baseline"
+HEAD_JOB_ID=$(jq -er .array_job_id "$EVIDENCE_DIR/arrays/head/submission.json")
+BASELINE_JOB_ID=$(jq -er .array_job_id "$EVIDENCE_DIR/arrays/baseline/submission.json")
+```
+
+Merge requires successful preflight and task accounting, exactly one sealed
+artifact per task, matching file digests, exact suite/arm/scenario coverage and
+auditable raw controller evidence. It publishes only a completed union and
+preserves each shard's original files inside it. If accounting has not caught
+up, retry merge when all task records are visible. For a failed preflight or
+task, preserve the run and its logs, fix the failure, and submit to a fresh run
+directory. Publish the exact merged directories in durable evidence storage
+appropriate for raw campaign files. The existing producer uses the same v2
+schema and digest rules. Equivalent raw evidence yields identical receipt
+payload and audit digests. Each artifact digest binds the bytes of its own
+sweep directory, including the shard provenance in a merged artifact.
+
+### Collect the receipt
 
 One-command collection flow after both sweeps complete (no `PYTHONPATH` needed):
 
@@ -672,7 +754,8 @@ refute requirements remain separate admission gates. No receipt is accepted
 from partial acquisitions or from this classification alone.
 
 Receipt assembly decodes each linked raw campaign file once per invocation and
-indexes its scenario/seed identities. Duplicate matches, wrong arms, summary/raw
+indexes its scenario/seed identities and compact receipt evidence. Duplicate
+matches, wrong arms, summary/raw
 outcome disagreements and escaping source paths retain their existing rejection
 checks. The index is discarded after each load; another invocation rereads current
 bytes. Keep input artifacts immutable during assembly, as with the artifact digest.

@@ -5,6 +5,13 @@ paper-matrix arm and authored scenario budget. It can record a cProfile capture,
 process CPU time at the main episode boundaries, or activate one experimental backend in
 the current process. The released dataset remains a read-only workload reference.
 
+## Measurement design
+
+Use paired A/B benchmarks with the same input, scenario, horizon, planner config and
+thread settings. Capture the source revision, traces and outcome for each pair. Keep
+the experiments on a short-lived branch with explicit backend selection in the runner.
+A full factorial sweep exceeds the study's three-hour compute budget.
+
 ## Run an episode
 
 Use a frozen project environment with the benchmark and planner extras for the arms under

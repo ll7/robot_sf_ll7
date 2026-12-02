@@ -20,13 +20,15 @@ from robot_sf.benchmark.camera_ready.campaign import (
     _resolve_arm_safety_wrapper,
 )
 from robot_sf.benchmark.map_runner.map_runner import run_map_batch
+from scripts.benchmark.perfplan.stage_timing import stage_times
+from scripts.benchmark.perfplan.variants import VARIANTS, activate
 
 MATRIX = Path(
     "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_0_8_candidate_authored.yaml"
 )
 
 
-def profile_breakdown(profile: Path) -> dict[str, float]:
+def profile_breakdown(profile: Path) -> dict[str, float | bool | None]:
     """Return profiled loop CPU seconds and nonoverlapping top-level subtotals."""
     stats = pstats.Stats(str(profile)).stats
 
@@ -87,28 +89,61 @@ def profile_breakdown(profile: Path) -> dict[str, float]:
 
     def force_time(force_type: type) -> float:
         code = force_type.__call__.__code__
-        _, _, _, _, callers = stats.get(
-            (code.co_filename, code.co_firstlineno, code.co_name), (0, 0, 0, 0, {})
-        )
         return sum(
-            edge[3] for (_, _, name), edge in callers.items() if name == "_sum_forces_explicitly"
+            edge[3]
+            for (file, line, name), (_, _, _, _, callers) in stats.items()
+            if file.endswith("/pysocialforce/forces.py")
+            and line == code.co_firstlineno
+            and name == code.co_name
+            for (_, _, parent), edge in callers.items()
+            if parent == "_sum_forces_explicitly"
+        )
+
+    def parent_compile(file_suffix: str, function: str, line: int | None = None) -> float:
+        return sum(
+            edge[3]
+            for (file, _, name), (_, _, _, _, callers) in stats.items()
+            if file.endswith("/numba/core/dispatcher.py") and name == "_compile_for_args"
+            for (parent_file, parent_line, parent), edge in callers.items()
+            if parent_file.endswith(file_suffix)
+            and parent == function
+            and (line is None or line == parent_line)
         )
 
     pedestrian = sim - robot - nav
     sensing = state + policy_prep
     planner = inference - policy_prep
+    valid = loop > 0 and inference > 0 and 0 <= planner <= loop
     return {
-        "loop": loop,
-        "decision_boundary": planner,
+        "valid_top_level": valid,
+        "loop": loop if valid else None,
+        "decision_boundary": planner if valid else None,
         "pedestrian": pedestrian,
         "fast_pysf_forces": force,
-        "pedestrian_pair_force_including_neighbor_search": force_time(forces.SocialForce),
+        "pair_force_including_search": force_time(forces.SocialForce),
         "wall_force": force_time(forces.ObstacleForce),
+        "pair_force_cold_compile": parent_compile(
+            "/pysocialforce/forces.py",
+            "__call__",
+            forces.SocialForce.__call__.__code__.co_firstlineno,
+        ),
+        "wall_force_cold_compile": parent_compile(
+            "/pysocialforce/forces.py",
+            "__call__",
+            forces.ObstacleForce.__call__.__code__.co_firstlineno,
+        ),
+        "pedestrian_cold_compile": parent_compile("/pysocialforce/forces.py", "__call__")
+        + parent_compile("/ped_npc/ped_robot_force.py", "__call__"),
         "robot_dynamics": robot,
         "sensing": sensing,
-        "runner_and_navigation_residual": loop - planner - pedestrian - sensing - robot,
+        "runner_and_navigation_residual": loop - planner - pedestrian - sensing - robot
+        if valid
+        else None,
         "exact_static_clearance": total("clearance_geometry.py", "clearance"),
         "native_drive_rollout": total("drive_rollout.py", "native_drive_rollout"),
+        "prediction_native_drive_rollout": total("socnav_prediction.py", "_bound_drive_rollout"),
+        "prediction_static_footprint": total("socnav_prediction.py", "_static_footprint_clearance"),
+        "path_occupancy": total("socnav_occupancy.py", "_path_penalty"),
     }
 
 
@@ -180,21 +215,18 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--profile", action="store_true")
     parser.add_argument("--trace", action="store_true")
-    parser.add_argument("--variant", choices=("baseline", "numpy"), default="baseline")
+    parser.add_argument("--stage-timing", action="store_true")
+    parser.add_argument("--variant", choices=VARIANTS, default="baseline")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
 
-    activation = nullcontext()
-    if args.variant == "numpy":
-        from unittest.mock import patch
-
-        from scripts.benchmark.perfplan.geometry import VectorizedGeometryMPPI
-
-        activation = patch(
-            "robot_sf.benchmark.map_runner.map_runner.PredictiveMPPIAdapter",
-            VectorizedGeometryMPPI,
-        )
-    with activation:
+    if (
+        args.variant in {"numpy", "numba", "cuda", "numpy-numba", "numpy-cuda", "numpy-numba-path"}
+        and args.arm != "predictive_mppi"
+    ):
+        parser.error("this variant requires the predictive_mppi arm")
+    timing = stage_times() if args.stage_timing else nullcontext()
+    with activate(args.variant), timing as measured_stages:
         if args.profile:
             profile = cProfile.Profile(timer=time.process_time)
             try:
@@ -204,6 +236,8 @@ def main() -> None:
             result["profile_seconds"] = profile_breakdown(args.output / "episode.prof")
         else:
             result = run_episode(args)
+    if measured_stages is not None:
+        result["stage_seconds"] = measured_stages
     result["variant"] = args.variant
     (args.output / "summary.json").write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result))

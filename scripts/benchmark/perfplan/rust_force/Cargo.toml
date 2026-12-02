@@ -1,0 +1,13 @@
+[package]
+name = "perfplan-rust-force"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "perfplan_rust_force"
+crate-type = ["cdylib"]
+
+[dependencies]
+numpy = "0.27"
+pyo3 = { version = "0.27", features = ["extension-module"] }

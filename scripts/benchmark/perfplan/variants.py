@@ -1,0 +1,68 @@
+"""Activate experimental kernels for the current diagnostic process only."""
+
+from contextlib import ExitStack, contextmanager
+from unittest.mock import patch
+
+VARIANTS = (
+    "baseline",
+    "numpy",
+    "numba",
+    "cuda",
+    "numpy-numba",
+    "numpy-cuda",
+    "numpy-path",
+    "numpy-numba-path",
+    "fused-forces",
+    "rust-force",
+)
+
+
+@contextmanager
+def activate(variant: str):
+    """Temporarily bind the requested prototype to the normal map runner."""
+    with ExitStack() as stack:
+        if variant in {"numpy-path", "numpy-numba-path"}:
+            from scripts.benchmark.perfplan.occupancy import vectorized_path_penalty
+
+            stack.enter_context(
+                patch(
+                    "robot_sf.planner.socnav_occupancy.OccupancyAwarePlannerMixin._path_penalty",
+                    vectorized_path_penalty,
+                )
+            )
+        if variant in {"numpy", "numba", "cuda", "numpy-numba", "numpy-cuda", "numpy-numba-path"}:
+            from scripts.benchmark.perfplan.geometry import VectorizedGeometryMPPI
+            from scripts.benchmark.perfplan.mppi_backends import (
+                CombinedCudaMPPI,
+                CombinedNumbaMPPI,
+                CudaDriveMPPI,
+                NumbaDriveMPPI,
+            )
+
+            adapter = {
+                "numpy": VectorizedGeometryMPPI,
+                "numba": NumbaDriveMPPI,
+                "cuda": CudaDriveMPPI,
+                "numpy-numba": CombinedNumbaMPPI,
+                "numpy-numba-path": CombinedNumbaMPPI,
+                "numpy-cuda": CombinedCudaMPPI,
+            }[variant]
+            stack.enter_context(
+                patch("robot_sf.benchmark.map_runner.map_runner.PredictiveMPPIAdapter", adapter)
+            )
+        elif variant in {"fused-forces", "rust-force"}:
+            from scripts.benchmark.perfplan.forces import (
+                fused_legacy_wall_force,
+                fused_social_force,
+            )
+
+            if variant == "rust-force":
+                from perfplan_rust_force import social_force as social
+            else:
+                social = fused_social_force
+                stack.enter_context(
+                    patch("pysocialforce.forces.all_obstacle_forces", fused_legacy_wall_force)
+                )
+            stack.enter_context(patch("pysocialforce.forces.social_force", social))
+            stack.enter_context(patch("pysocialforce.forces._social_force_gil_releasing", social))
+        yield

@@ -48,5 +48,43 @@ underlying episode records would be needed to remove that caveat.
 
 ## Results
 
-The study has not yet run. Results will be filled in after valid episodes are
-recorded and checked.
+The speed-defined criterion occurred in **1 of 90 valid episodes** (1.1%) on
+the earlier trial's three scenarios. All 90 planned episodes completed; none
+was excluded for invalid, unavailable, fallback, or degraded execution.
+
+| Scenario | Valid episodes | Speed-defined deadlocks | Rate | Wilson 95% interval | Collision episodes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `classic_bottleneck_low` | 30 | 0 | 0.0% | 0.0–11.4% | 30 |
+| `classic_head_on_corridor_low` | 30 | 1 | 3.3% | 0.6–16.7% | 8 |
+| `narrow_passage` | 30 | 0 | 0.0% | 0.0–11.4% | 29 |
+
+The single flagged robot remained slow for 10.4 seconds, then reached its goal
+without collision. Two pedestrians were present; their closest recorded surface
+clearance during that interval was approximately 6.0 m. The existing
+route-progress deadlock metric was false for the episode. The speed rule thus
+found a temporary stall, but this evidence does **not** establish reproduction
+of a persistent static-obstacle deadlock or identify its cause. The other
+scenario-specific intervals are compatible with nonzero rates. Wilson intervals
+use a binomial model for each fixed development set; the 90-case aggregate is
+only descriptive because the same seeds are reused across scenarios.
+
+The first two scenarios used a 500-step horizon and `narrow_passage` used a
+320-step horizon, all at 0.1 s per step. There were 67 collision terminations;
+10 `classic_bottleneck_low` episodes ended before five simulated seconds had
+elapsed, so they could not have met the full slow-window criterion. Collisions
+remain in the denominators rather than being silently discarded.
+
+The execution source was
+`c83a881f5be254382c911b4954d503d90154c3c3`. The registry digests of the PPO and
+prediction checkpoints and the earlier trial's algorithm-configuration hash
+matched before execution. The public record identifies the earlier trial's
+model but does not expose that run's private checkpoint digest, so exact byte
+identity with the earlier run was not independently established. The run
+manifest, per-episode speed series, accounting, and SHA-256 checksums preserve
+the observed diagnostic evidence separately from the released benchmark.
+
+An independent pass recomputed classifications from the raw step velocities,
+checked the selected development band against the earlier trial and held-out
+sets, verified runtime and spawn status, and reproduced each Wilson interval.
+All exported checksums verified. This study leaves the issue's hardening leg
+and the identification of the original failure-expressing cells open.

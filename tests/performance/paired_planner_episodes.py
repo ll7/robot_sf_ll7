@@ -69,7 +69,7 @@ def evidence(row: dict) -> dict:
     ledger = dict(row["event_ledger"])
     ledger.pop("software_commit", None)
     normalized["event_ledger"] = ledger
-    encoded = json.dumps(normalized, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    encoded = json.dumps(normalized, sort_keys=True, separators=(",", ":"))
     return {
         "scenario": row["scenario_id"],
         "outcome": row["outcome"],

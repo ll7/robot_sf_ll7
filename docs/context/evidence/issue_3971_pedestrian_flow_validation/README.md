@@ -142,7 +142,7 @@ measured upstream fronts and overshot both corridor references at
 comparable densities. The four fast factorial arms overshot the
 Seyfried upper bound by 0.174–0.272 m/s in the seven fully comparable
 extended-corridor cells, with all seven intervals above zero. The eighth
-cell had nine of ten episodes in domain and a partial-sample excess
+cell had seven of ten episodes in domain and a partial-sample excess
 of 0.225 [0.179, 0.270] m/s. The
 default-wall, default-repulsion profile also fell short of the fixed
 disc, lane and circulation criteria. Profile selection under #10554

@@ -133,6 +133,15 @@ def test_window_with_missing_first_frame_is_rejected():
         speed_density(run, MeasurementArea((0, 4), (0, 2)), (1, 4), axis="x", direction=1)
 
 
+def test_window_with_interior_unobserved_frame_is_rejected():
+    """Reject an interior gap even when both window boundaries are observed."""
+    run = TrajectoryRun.from_samples(
+        "g", np.array([[1, 0, 0, 0], [1, 1, 1, 0], [1, 3, 3, 0], [1, 4, 3.5, 0]]), fps=1
+    )
+    with pytest.raises(ValueError, match="unobserved frames"):
+        speed_density(run, MeasurementArea((0, 4), (0, 2)), (0, 5), axis="x", direction=1)
+
+
 def test_bottleneck_counts_only_directed_in_aperture_passages():
     """Gate crossings use consecutive pairs and the interpolated lateral position."""
     run = TrajectoryRun.from_samples(

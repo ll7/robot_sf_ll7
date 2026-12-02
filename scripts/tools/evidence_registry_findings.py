@@ -117,29 +117,94 @@ def _report_diagnostic(diagnostics: list[dict], record_id: str, code: str, messa
     diagnostics.append({"id": record_id, "code": code, "message": message})
 
 
+def _report_worktree_history_issue(
+    diagnostics: list[dict], path: Path, code: str, message: str
+) -> None:
+    """Report a local violation when the published audit has no matching diagnostic."""
+    if not any(item["id"] == path.stem and item["code"] == code for item in diagnostics):
+        _report_diagnostic(diagnostics, path.stem, code, message)
+
+
+def _published_findings(
+    repo: Path, main: str, validator: Validator, diagnostics: list[dict]
+) -> dict[Path, list[dict]]:
+    """Audit the published first-parent timeline and retain each valid document prefix."""
+    revisions = _git(
+        repo,
+        "log",
+        "--first-parent",
+        "--diff-merges=first-parent",
+        "--no-patch",
+        "--reverse",
+        "--format=%H",
+        main,
+        "--",
+        str(RECORDS),
+    ).splitlines()
+    accepted: dict[Path, list[dict]] = {}
+    previous: dict[Path, str] = {}
+    for revision in revisions:
+        entries = _git(
+            repo,
+            "ls-tree",
+            "-r",
+            "-z",
+            "--format=%(objectname)%x09%(path)",
+            revision,
+            "--",
+            str(RECORDS),
+        ).split("\0")
+        snapshot = {}
+        for entry in filter(None, entries):
+            blob, filename = entry.split("\t", 1)
+            path = Path(filename)
+            if path.parent == RECORDS and path.suffix == ".yaml":
+                snapshot[path] = blob
+        for path in sorted(previous.keys() - snapshot.keys()):
+            _report_diagnostic(
+                diagnostics, path.stem, "record-removed", f"record removed in {revision}"
+            )
+        for path, blob in snapshot.items():
+            if previous.get(path) == blob:
+                continue
+            try:
+                documents = _read_record(path, _git(repo, "cat-file", "blob", blob), validator)
+                _lifecycle(documents)
+            except (ValueError, yaml.YAMLError, subprocess.CalledProcessError):
+                _report_diagnostic(
+                    diagnostics, path.stem, "invalid-record", f"invalid record in {revision}"
+                )
+                continue
+            original = accepted.get(path, [])
+            if documents[: len(original)] != original:
+                _report_diagnostic(
+                    diagnostics, path.stem, "history-rewritten", f"history rewritten in {revision}"
+                )
+                continue
+            accepted[path] = documents
+        previous = snapshot
+    return accepted
+
+
 def _load_findings(
     repo: Path, main: str | None, diagnostics: list[dict]
 ) -> dict[str, tuple[dict, str, str | None]]:
     """Read working-tree records and check the published history prefix."""
     schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
     validator = Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
-    published = (
-        {
-            Path(path)
-            for path in _git(
-                repo, "ls-tree", "-r", "--name-only", "-z", main, "--", str(RECORDS)
-            ).split("\0")
-            if Path(path).suffix == ".yaml" and Path(path).parent == RECORDS
-        }
-        if main
-        else set()
-    )
+    try:
+        published = _published_findings(repo, main, validator, diagnostics) if main else {}
+    except (UnicodeError, subprocess.CalledProcessError):
+        _report_diagnostic(
+            diagnostics, "", "published-history-unavailable", "could not read published findings"
+        )
+        published = {}
     paths = {path.relative_to(repo) for path in (repo / RECORDS).glob("*.yaml")}
     findings = {}
-    for path in sorted(published | paths):
+    for path in sorted(published.keys() | paths):
         if path not in paths:
-            _report_diagnostic(
-                diagnostics, path.stem, "record-removed", "restore the published record"
+            _report_worktree_history_issue(
+                diagnostics, path, "record-removed", "restore the published record"
             )
             continue
         try:
@@ -147,20 +212,16 @@ def _load_findings(
                 raise ValueError("finding files must be regular files")
             documents = _read_record(path, (repo / path).read_text(encoding="utf-8"), validator)
             status, due = _lifecycle(documents)
-            if path in published:
-                original = _read_record(path, _git(repo, "show", f"{main}:{path}"), validator)
-                if documents[: len(original)] != original:
-                    _report_diagnostic(
-                        diagnostics,
-                        path.stem,
-                        "history-rewritten",
-                        "restore the published documents",
-                    )
-                    continue
+            original = published.get(path, [])
+            if documents[: len(original)] != original:
+                _report_worktree_history_issue(
+                    diagnostics, path, "history-rewritten", "restore the published documents"
+                )
+                continue
         except ValueError as exc:
             _report_diagnostic(diagnostics, path.stem, "invalid-record", str(exc))
             continue
-        except (OSError, yaml.YAMLError, subprocess.CalledProcessError):
+        except (OSError, yaml.YAMLError):
             _report_diagnostic(
                 diagnostics, path.stem, "invalid-record", "could not read finding YAML"
             )

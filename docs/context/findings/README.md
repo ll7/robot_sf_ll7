@@ -37,8 +37,9 @@ checksummed evidence payloads.
    Keep the first document and previous events as published. Give a materially changed claim or
    a claim rebound to different software a new ID, then append a transition to
    `superseded-by:<new-id>` on the old finding and link the evidence. Keep both files. The
-   CLI compares parsed documents against `origin/main` and reports rewrites, removals and broken
-   supersession chains.
+   CLI audits parsed document prefixes across the first-parent history of `origin/main` and
+   checks working files against the published prefixes. The report identifies the main commits
+   that rewrote or removed records and flags broken supersession chains.
 
 Use quoted dates of the form `'YYYY-MM-DD'` and quoted timestamps so YAML preserves them as
 strings. For an example with research evidence and review history, see

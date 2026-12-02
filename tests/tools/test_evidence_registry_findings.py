@@ -167,6 +167,31 @@ def test_reports_rewritten_or_removed_records_and_invalid_transitions(
     assert [row["id"] for row in report["findings"]] == ["appended"]
 
 
+def test_reports_rewrites_and_deletions_already_published_on_main(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The scheduled command audits past main snapshots after the file has disappeared."""
+    record = _write(repo, "published")
+    _write(repo, "valid")
+    _commit(repo, "register claims")
+    _write(repo, "published", _result())
+    _write(repo, "valid", _result())
+    _commit(repo, "append valid results")
+    _write(repo, "published")
+    rewrite = _commit(repo, "rewrite published history by dropping a result")
+    record.unlink()
+    deletion = _commit(repo, "delete a published finding")
+    _git(repo, "update-ref", "refs/remotes/origin/main", deletion)
+
+    report = _report(repo, capsys)
+    assert report["report_only"] is True
+    assert [row["id"] for row in report["findings"]] == ["valid"]
+    diagnostics = {(item["id"], item["code"]): item["message"] for item in report["diagnostics"]}
+    assert rewrite in diagnostics["published", "history-rewritten"]
+    assert deletion in diagnostics["published", "record-removed"]
+    assert len(report["diagnostics"]) == 2
+
+
 def test_probe_runs_only_on_request_at_the_main_snapshot(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

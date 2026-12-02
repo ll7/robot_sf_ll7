@@ -109,8 +109,11 @@ def build_plan(root: Path, base_ref: str, head_ref: str) -> Plan:
     require(len(bases) == 1, "expected one merge base")
     base = bases[0]
     scope = json.loads(git(root, "show", f"{base}:{gate.SCOPE_FILE}"))
-    main = yaml.safe_load(git(root, "show", f"{base}:{SUITES['main']}"))
-    width = yaml.safe_load(git(root, "show", f"{base}:{scope['sources']['width']['matrix']}"))
+    try:
+        main = yaml.safe_load(git(root, "show", f"{base}:{SUITES['main']}"))
+        width = yaml.safe_load(git(root, "show", f"{base}:{scope['sources']['width']['matrix']}"))
+    except yaml.YAMLError as exc:
+        raise ValueError("base scope YAML is invalid") from exc
     width_names = {row["name"] for row in width["scenarios"]}
     scenarios = tuple(cell for cell in scope["maps"] if cell not in width_names)
     arms = tuple(scope["arms"])
@@ -361,7 +364,16 @@ def evaluate(body: str, root: Path, base_ref: str, head: str) -> dict:
             f"artifact/behaviour-reduced-{claim['manifest_sha256']}", ACQUISITION_OWNER_IDS
         )
         _validate_owner_record(record, plan, claim)
-    except Exception as exc:  # noqa: BLE001 - Advisory failures must leave v2 admission intact.
+    except (
+        AttributeError,
+        ImportError,
+        KeyError,
+        OSError,
+        RecursionError,
+        TypeError,
+        ValueError,
+        subprocess.SubprocessError,
+    ) as exc:
         # Avoid echoing raw Git/CLI errors, paths, or any supplied claim content.
         reason = str(exc) if type(exc) is ValueError else "independent acquisition unavailable"
         if isinstance(exc, (json.JSONDecodeError, UnicodeError)):

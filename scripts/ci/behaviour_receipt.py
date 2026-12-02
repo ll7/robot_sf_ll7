@@ -633,7 +633,7 @@ def report_reduced(body: str, base_ref: str, head: str) -> dict | None:
         from scripts.ci import reduced_behaviour_receipt as reduced
 
         return reduced.evaluate(body, ROOT, base_ref, head)
-    except Exception:  # noqa: BLE001 - Advisory output must not veto admission.
+    except ImportError:
         return {
             "mode": "report-only",
             "state": "refused",

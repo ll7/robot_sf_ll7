@@ -158,6 +158,9 @@ control episodes. The SHA-256 digest of its `SHA256SUMS` inventory is
 `1b3e479c41dbce4aefc45b01530447148ec465b23199f135afa606bade8fc679`.
 The acquisition used six single-threaded workers and took
 48.10 s wall and 274.62 CPU s.
+The kernel provenance addendum binds the resolved rule to the two earlier
+archive inventories without changing those inventories. Its manifest SHA-256
+is `b449d4be24a3ae85ed5cb0695fed579415f807cec694ebdf9b37832c6c9b6655`.
 
 | Pattern | Released-speed observations | Verdict |
 | --- | --- | --- |
@@ -280,6 +283,13 @@ so clear lanes by that criterion were not established on the experiment code.
 The constructed symmetric three-band control had purity 1 and correlation 0.
 The full-trajectory legacy index was 0.090–0.136 at released speed and
 0.104–0.126 in the faster sensitivity runs.
+
+For the released-speed 16 × 5 m cell, remeasurement of all 30 stored
+trajectories in the original checksum-verified archive confirmed the
+overlap-conditioned index of 0.209 [0.178, 0.241] and band purity of
+0.480 [0.450, 0.511]. The independent review reports a separate acquisition
+at 0.289 [0.235, 0.343]. The archived row is specific to its original
+episodes.
 
 | Speed | Length × width (m) | Index | Null index | Paired index change | Band purity | Null purity | Paired purity change |
 | --- | --- | --- | --- | --- | --- | --- | --- |

@@ -268,6 +268,13 @@ does not establish that property.
 
 ### Acquisition and comparison
 
+The tier uses paired back-to-back (differential) regression testing on a fixed
+stratified sample of the paper grid. As in reproducible-build verification, it
+compares canonicalized outputs byte for byte. It deliberately skips
+tolerance-based statistical equivalence testing, such as two one-sided tests
+(TOST), because any byte difference requires full v2. It also skips exhaustive
+seed coverage because full v2 covers the complete seed grid.
+
 - Freeze the latest merge base and exact PR head. Use one identical locked
   dependency environment and clean detached worktrees. On each side the
   orchestrator executes the empty-world producer file extracted from the merge

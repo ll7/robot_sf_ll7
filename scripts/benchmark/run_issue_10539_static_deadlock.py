@@ -24,7 +24,7 @@ import subprocess
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import yaml
 
@@ -175,7 +175,7 @@ def trace_speeds(trace: dict[str, Any], expected_steps: int) -> tuple[list[float
         raise ValueError("Missing or incomplete simulation trace")
     speeds: list[float] = []
     longest = run = 0
-    for index, item in enumerate(steps):
+    for index, item in enumerate(cast("list[dict[str, Any]]", steps)):
         if item["step"] != index or not math.isclose(
             float(item["time_s"]), (index + 1) * dt, rel_tol=1e-7, abs_tol=1e-7
         ):

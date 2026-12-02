@@ -481,6 +481,14 @@ Pass the merged directories to `--mode existing` to write
 
 ### Submit and merge the full sweep
 
+The acquisition uses scatter/gather over a Slurm job array with an `afterok`
+dependency on the preflight. Merge verifies each sealed SHA-256 manifest on a
+staged copy, then publishes the merged sweep atomically with `rename`. The 31
+static tasks need no workflow engine such as Snakemake or Nextflow. Failed runs
+are resubmitted to a fresh directory, so the workflow skips requeue and
+checkpoint/resume. The determinism preflight compares one and two workers and
+skips comparison at the 40-worker production width.
+
 On the Slurm submission machine, prepare read-only checkouts at the exact head
 execution commit and the published release source. Prepare each checkout's own
 frozen `.venv`, native planner dependencies and checkpoint assets before

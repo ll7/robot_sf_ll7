@@ -345,6 +345,28 @@ def test_build_policy_guarded_ppo_arbitrates_and_tracks_guard_stats(monkeypatch)
     assert guard.closed
 
 
+def test_guarded_ppo_opt_in_bypasses_guard_and_still_projects_action(monkeypatch):
+    """The same PPO action conversion and plant limits apply with the guard disabled."""
+    _DummyGuardedPPOAdapter.instances = []
+    monkeypatch.setattr(map_runner, "PPOPlanner", _DummyPPOPlanner)
+    monkeypatch.setattr(map_runner, "GuardedPPOAdapter", _DummyGuardedPPOAdapter)
+    monkeypatch.setattr(map_runner, "build_guarded_ppo_fallback", lambda cfg: object())
+    policy, meta = map_runner._build_policy(
+        "guarded_ppo",
+        {
+            "obs_mode": "dict",
+            "ablation_disable_ppo_guard": True,
+        },
+        robot_kinematics="differential_drive",
+    )
+
+    assert policy(_sample_obs()) == pytest.approx((0.5, 0.0))
+    assert _DummyGuardedPPOAdapter.instances[-1].last_command is None
+    assert meta["guard_stats"]["ppo_guard_disabled"] == 1
+    assert meta["guard_stats"]["fallback_safe"] == 0
+    assert meta["kinematics_feasibility"]["commands_evaluated"] == 1
+
+
 def test_build_policy_guarded_ppo_binds_ppo_and_guard_env(monkeypatch):
     """Guarded PPO should bind both PPO obs adapter and guard map context."""
     _DummyGuardedPPOAdapter.instances = []

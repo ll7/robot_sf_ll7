@@ -1593,6 +1593,9 @@ def _build_guarded_ppo_policy(  # noqa: C901, PLR0915
     Returns:
         tuple[Callable, dict[str, Any]]: Policy callable and enriched metadata.
     """
+    disable_guard = algo_config.get("ablation_disable_ppo_guard", False)
+    if not isinstance(disable_guard, bool):
+        raise TypeError("ablation_disable_ppo_guard must be a boolean")
     ppo_config = _ppo_planner_config(algo_config)
     ppo_planner = PPOPlanner(ppo_config, seed=None)
     guard_adapter = GuardedPPOAdapter(
@@ -1673,11 +1676,17 @@ def _build_guarded_ppo_policy(  # noqa: C901, PLR0915
             kinematics_model=ppo_kinematics_model,
             project_command=False,
         )
-        shield_decision = _choose_shield_command(
-            guard_adapter,
-            obs,
-            (float(linear), float(angular)),
-        )
+        proposed = (float(linear), float(angular))
+        if disable_guard:
+            shield_decision = ShieldDecision(
+                proposed_action=proposed,
+                filtered_action=proposed,
+                decision_label="ppo_guard_disabled",
+                intervention_reason="ablation_disabled",
+                intervened=False,
+            )
+        else:
+            shield_decision = _choose_shield_command(guard_adapter, obs, proposed)
         chosen, decision = shield_decision.as_command_result()
         linear, angular = _project_with_feasibility(
             model=ppo_kinematics_model,
@@ -1708,7 +1717,8 @@ def _build_guarded_ppo_policy(  # noqa: C901, PLR0915
         _update_adapter_impact_metrics(
             meta,
             conversion_mode,
-            count_native=conversion_mode == "native" and decision in {"ppo_clear", "ppo_safe"},
+            count_native=conversion_mode == "native"
+            and decision in {"ppo_clear", "ppo_safe", "ppo_guard_disabled"},
         )
         return linear, angular
 

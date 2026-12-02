@@ -1114,3 +1114,195 @@ Aggregate JSON SHA-256 `0b37cf10ead54c39a17db2884c62e1fa12c93119a7afa4ab53ed5b97
 | cap_multiplier=1.6 | orthogonal | 30 | 0.000 [0.000, 0.000] (30) | 0/30 [0.000, 0.114] | 10.823 [10.586, 11.061] (30) | not reproduced |
 
 </details>
+
+<details>
+<summary>factorial · 3040 episodes</summary>
+
+Aggregate JSON SHA-256 `594082131787da6da876615878945109eb19036daf9ec8d13ec24235a39a8c89`.
+
+**Fundamental**
+
+| Setting | Geometry | Episodes | density m2 | forward speed m s | delta lower m s | delta upper m s | delta weidmann m s | Verdict |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | n10 | 10 | 0.143 [0.128, 0.158] (10) | 0.828 [0.776, 0.880] (10) | — (0) | — (0) | -0.512 [-0.564, -0.460] (10) | not measurable |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | n100 | 10 | 1.267 [1.202, 1.332] (10) | 0.737 [0.700, 0.774] (10) | -0.014 [-0.033, 0.004] (10) | -0.263 [-0.300, -0.226] (10) | -0.182 [-0.199, -0.165] (10) | not measurable |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | n28 | 10 | 0.366 [0.348, 0.384] (10) | 0.825 [0.788, 0.863] (10) | — (0) | — (0) | -0.504 [-0.540, -0.468] (10) | not measurable |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | n46 | 10 | 0.587 [0.548, 0.626] (10) | 0.771 [0.738, 0.805] (10) | — (0) | — (0) | -0.494 [-0.516, -0.472] (10) | not measurable |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | n64 | 10 | 0.833 [0.787, 0.879] (10) | 0.754 [0.719, 0.789] (10) | — (0) | — (0) | -0.393 [-0.423, -0.363] (10) | not measurable |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | n82 | 10 | 1.076 [1.048, 1.105] (10) | 0.737 [0.712, 0.763] (10) | -0.137 [-0.159, -0.115] (10) | -0.263 [-0.288, -0.237] (10) | -0.280 [-0.301, -0.259] (10) | not reproduced |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | n10 | 10 | 0.135 [0.123, 0.148] (10) | 0.857 [0.800, 0.915] (10) | — (0) | — (0) | -0.483 [-0.540, -0.425] (10) | not measurable |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | n100 | 10 | 1.273 [1.210, 1.336] (10) | 0.761 [0.723, 0.800] (10) | 0.014 [-0.004, 0.032] (10) | -0.237 [-0.274, -0.201] (10) | -0.154 [-0.173, -0.136] (10) | not measurable |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | n28 | 10 | 0.359 [0.339, 0.379] (10) | 0.850 [0.809, 0.892] (10) | — (0) | — (0) | -0.480 [-0.520, -0.439] (10) | not measurable |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | n46 | 10 | 0.586 [0.549, 0.623] (10) | 0.791 [0.758, 0.824] (10) | — (0) | — (0) | -0.475 [-0.498, -0.452] (10) | not measurable |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | n64 | 10 | 0.846 [0.800, 0.893] (10) | 0.771 [0.731, 0.810] (10) | — (0) | — (0) | -0.370 [-0.399, -0.340] (10) | not measurable |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | n82 | 10 | 1.086 [1.045, 1.127] (10) | 0.755 [0.728, 0.783] (10) | -0.113 [-0.136, -0.090] (10) | -0.245 [-0.272, -0.217] (10) | -0.257 [-0.277, -0.237] (10) | not reproduced |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | n10 | 10 | 0.142 [0.127, 0.158] (10) | 0.822 [0.772, 0.873] (10) | — (0) | — (0) | -0.517 [-0.568, -0.467] (10) | not measurable |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | n100 | 10 | 1.300 [1.252, 1.348] (10) | 0.662 [0.629, 0.696] (10) | -0.069 [-0.089, -0.049] (10) | -0.337 [-0.371, -0.304] (10) | -0.240 [-0.260, -0.219] (10) | not reproduced |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | n28 | 10 | 0.368 [0.350, 0.386] (10) | 0.795 [0.759, 0.830] (10) | — (0) | — (0) | -0.534 [-0.569, -0.500] (10) | not measurable |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | n46 | 10 | 0.581 [0.543, 0.619] (10) | 0.745 [0.712, 0.779] (10) | — (0) | — (0) | -0.523 [-0.547, -0.498] (10) | not measurable |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | n64 | 10 | 0.836 [0.797, 0.874] (10) | 0.710 [0.676, 0.744] (10) | — (0) | — (0) | -0.436 [-0.460, -0.412] (10) | not measurable |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | n82 | 10 | 1.090 [1.057, 1.123] (10) | 0.680 [0.658, 0.702] (10) | -0.185 [-0.206, -0.164] (10) | -0.320 [-0.342, -0.298] (10) | -0.330 [-0.348, -0.312] (10) | not reproduced |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | n10 | 10 | 0.136 [0.123, 0.149] (10) | 0.852 [0.795, 0.910] (10) | — (0) | — (0) | -0.488 [-0.545, -0.430] (10) | not measurable |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | n100 | 10 | 1.157 [1.110, 1.204] (10) | 0.711 [0.665, 0.756] (10) | -0.108 [-0.135, -0.081] (10) | -0.289 [-0.335, -0.244] (10) | -0.264 [-0.293, -0.234] (10) | not reproduced |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | n28 | 10 | 0.361 [0.344, 0.379] (10) | 0.832 [0.795, 0.869] (10) | — (0) | — (0) | -0.498 [-0.534, -0.462] (10) | not measurable |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | n46 | 10 | 0.593 [0.561, 0.625] (10) | 0.764 [0.733, 0.795] (10) | — (0) | — (0) | -0.499 [-0.523, -0.476] (10) | not measurable |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | n64 | 10 | 0.808 [0.771, 0.846] (10) | 0.751 [0.705, 0.797] (10) | — (0) | — (0) | -0.409 [-0.442, -0.377] (10) | not measurable |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | n82 | 10 | 1.009 [0.963, 1.054] (10) | 0.733 [0.702, 0.765] (10) | -0.189 [-0.217, -0.162] (9) | -0.271 [-0.305, -0.237] (9) | -0.320 [-0.344, -0.296] (10) | not measurable |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | n10 | 10 | 0.091 [0.083, 0.100] (10) | 1.248 [1.175, 1.322] (10) | — (0) | — (0) | -0.092 [-0.165, -0.018] (10) | not measurable |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | n100 | 10 | 0.871 [0.830, 0.912] (10) | 1.139 [1.109, 1.170] (10) | 0.109 — (1) | 0.049 — (1) | 0.012 [-0.005, 0.029] (10) | not measurable |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | n28 | 10 | 0.232 [0.221, 0.243] (10) | 1.233 [1.200, 1.266] (10) | — (0) | — (0) | -0.107 [-0.139, -0.074] (10) | not measurable |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | n46 | 10 | 0.384 [0.363, 0.404] (10) | 1.168 [1.140, 1.196] (10) | — (0) | — (0) | -0.158 [-0.185, -0.132] (10) | not measurable |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | n64 | 10 | 0.567 [0.538, 0.596] (10) | 1.156 [1.123, 1.188] (10) | — (0) | — (0) | -0.118 [-0.143, -0.094] (10) | not measurable |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | n82 | 10 | 0.732 [0.702, 0.762] (10) | 1.141 [1.119, 1.164] (10) | — (0) | — (0) | -0.058 [-0.074, -0.042] (10) | not measurable |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | n10 | 10 | 0.085 [0.077, 0.093] (10) | 1.291 [1.203, 1.379] (10) | — (0) | — (0) | -0.049 [-0.137, 0.039] (10) | not measurable |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | n100 | 10 | 0.850 [0.806, 0.894] (10) | 1.159 [1.126, 1.191] (10) | 0.117 — (1) | 0.068 — (1) | 0.020 [0.005, 0.034] (10) | not measurable |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | n28 | 10 | 0.220 [0.206, 0.233] (10) | 1.264 [1.232, 1.297] (10) | — (0) | — (0) | -0.075 [-0.107, -0.043] (10) | not measurable |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | n46 | 10 | 0.370 [0.346, 0.395] (10) | 1.199 [1.164, 1.235] (10) | — (0) | — (0) | -0.129 [-0.162, -0.097] (10) | not measurable |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | n64 | 10 | 0.548 [0.517, 0.579] (10) | 1.177 [1.140, 1.214] (10) | — (0) | — (0) | -0.104 [-0.132, -0.076] (10) | not measurable |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | n82 | 10 | 0.712 [0.678, 0.747] (10) | 1.163 [1.138, 1.188] (10) | — (0) | — (0) | -0.046 [-0.063, -0.030] (10) | not measurable |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | n10 | 10 | 0.092 [0.084, 0.101] (10) | 1.238 [1.167, 1.310] (10) | — (0) | — (0) | -0.102 [-0.173, -0.030] (10) | not measurable |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | n100 | 10 | 0.937 [0.891, 0.984] (10) | 1.058 [1.024, 1.093] (10) | 0.082 [0.053, 0.111] (5) | 0.028 [-0.019, 0.074] (5) | -0.034 [-0.048, -0.019] (10) | not measurable |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | n28 | 10 | 0.239 [0.226, 0.251] (10) | 1.198 [1.165, 1.230] (10) | — (0) | — (0) | -0.142 [-0.174, -0.109] (10) | not measurable |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | n46 | 10 | 0.394 [0.371, 0.417] (10) | 1.135 [1.102, 1.168] (10) | — (0) | — (0) | -0.189 [-0.220, -0.159] (10) | not measurable |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | n64 | 10 | 0.588 [0.555, 0.621] (10) | 1.111 [1.080, 1.143] (10) | — (0) | — (0) | -0.154 [-0.175, -0.133] (10) | not measurable |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | n82 | 10 | 0.771 [0.743, 0.799] (10) | 1.074 [1.055, 1.093] (10) | — (0) | — (0) | -0.106 [-0.121, -0.092] (10) | not measurable |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | n10 | 10 | 0.086 [0.078, 0.094] (10) | 1.288 [1.200, 1.376] (10) | — (0) | — (0) | -0.052 [-0.140, 0.036] (10) | not measurable |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | n100 | 10 | 0.825 [0.783, 0.867] (10) | 1.120 [1.083, 1.156] (10) | — (0) | — (0) | -0.032 [-0.051, -0.014] (10) | not measurable |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | n28 | 10 | 0.225 [0.211, 0.238] (10) | 1.240 [1.208, 1.271] (10) | — (0) | — (0) | -0.100 [-0.131, -0.069] (10) | not measurable |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | n46 | 10 | 0.374 [0.354, 0.395] (10) | 1.181 [1.147, 1.215] (10) | — (0) | — (0) | -0.147 [-0.179, -0.115] (10) | not measurable |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | n64 | 10 | 0.550 [0.519, 0.582] (10) | 1.162 [1.124, 1.199] (10) | — (0) | — (0) | -0.118 [-0.145, -0.091] (10) | not measurable |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | n82 | 10 | 0.702 [0.663, 0.741] (10) | 1.141 [1.105, 1.178] (10) | — (0) | — (0) | -0.073 [-0.096, -0.049] (10) | not measurable |
+
+**Head on**
+
+| Setting | Geometry | Episodes | closest center distance m | mean lateral deflection m | fixed overlap | safe avoidance | adapted overlap | adapted safe avoidance | Verdict |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | offset_0.00 | 10 | 0.502 [0.484, 0.520] (10) | 0.264 [0.247, 0.282] (10) | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | not reproduced |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | offset_0.15 | 10 | 0.500 [0.487, 0.514] (10) | 0.285 [0.240, 0.330] (10) | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | not reproduced |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | offset_0.30 | 10 | 0.479 [0.457, 0.500] (10) | 0.362 [0.307, 0.417] (10) | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | not reproduced |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | offset_0.45 | 10 | 0.469 [0.434, 0.504] (10) | 0.419 [0.344, 0.495] (10) | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | not reproduced |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | offset_0.60 | 10 | 0.460 [0.409, 0.510] (10) | 0.476 [0.378, 0.574] (10) | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | not reproduced |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | offset_0.00 | 10 | 0.574 [0.553, 0.595] (10) | 0.287 [0.277, 0.297] (10) | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | not reproduced |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | offset_0.15 | 10 | 0.661 [0.639, 0.684] (10) | 0.256 [0.244, 0.267] (10) | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | not reproduced |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | offset_0.30 | 10 | 0.757 [0.733, 0.781] (10) | 0.229 [0.217, 0.241] (10) | 9/10 [0.596, 0.982] | 1/10 [0.018, 0.404] | 9/10 [0.596, 0.982] | 1/10 [0.018, 0.404] | not reproduced |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | offset_0.45 | 10 | 0.864 [0.838, 0.891] (10) | 0.207 [0.194, 0.220] (10) | 1/10 [0.018, 0.404] | 9/10 [0.596, 0.982] | 1/10 [0.018, 0.404] | 9/10 [0.596, 0.982] | reproduced |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | offset_0.60 | 10 | 0.988 [0.953, 1.022] (10) | 0.194 [0.176, 0.211] (10) | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | reproduced |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | offset_0.00 | 10 | 0.660 [0.637, 0.683] (10) | 0.340 [0.323, 0.358] (10) | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | not reproduced |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | offset_0.15 | 10 | 0.657 [0.642, 0.673] (10) | 0.363 [0.313, 0.413] (10) | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | not reproduced |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | offset_0.30 | 10 | 0.659 [0.634, 0.684] (10) | 0.401 [0.317, 0.485] (10) | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | not reproduced |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | offset_0.45 | 10 | 0.627 [0.596, 0.658] (10) | 0.499 [0.419, 0.579] (10) | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | not reproduced |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | offset_0.60 | 10 | 0.618 [0.575, 0.660] (10) | 0.557 [0.456, 0.658] (10) | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | not reproduced |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | offset_0.00 | 10 | 0.769 [0.741, 0.797] (10) | 0.384 [0.370, 0.398] (10) | 9/10 [0.596, 0.982] | 1/10 [0.018, 0.404] | 9/10 [0.596, 0.982] | 1/10 [0.018, 0.404] | not reproduced |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | offset_0.15 | 10 | 0.846 [0.816, 0.875] (10) | 0.348 [0.333, 0.362] (10) | 1/10 [0.018, 0.404] | 9/10 [0.596, 0.982] | 1/10 [0.018, 0.404] | 9/10 [0.596, 0.982] | reproduced |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | offset_0.30 | 10 | 0.931 [0.900, 0.962] (10) | 0.315 [0.300, 0.331] (10) | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | reproduced |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | offset_0.45 | 10 | 1.022 [0.991, 1.053] (10) | 0.286 [0.270, 0.302] (10) | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | reproduced |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | offset_0.60 | 10 | 1.120 [1.087, 1.154] (10) | 0.260 [0.244, 0.277] (10) | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | reproduced |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | offset_0.00 | 10 | 0.449 [0.440, 0.457] (10) | 0.240 [0.223, 0.257] (10) | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | not reproduced |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | offset_0.15 | 10 | 0.490 [0.483, 0.498] (10) | 0.208 [0.185, 0.232] (10) | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | not reproduced |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | offset_0.30 | 10 | 0.538 [0.532, 0.544] (10) | 0.182 [0.155, 0.210] (10) | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | not reproduced |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | offset_0.45 | 10 | 0.592 [0.587, 0.597] (10) | 0.155 [0.129, 0.182] (10) | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | not reproduced |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | offset_0.60 | 10 | 0.622 [0.562, 0.683] (10) | 0.159 [0.071, 0.247] (10) | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | not reproduced |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | offset_0.00 | 10 | 0.508 [0.496, 0.519] (10) | 0.254 [0.248, 0.259] (10) | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | not reproduced |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | offset_0.15 | 10 | 0.591 [0.579, 0.603] (10) | 0.221 [0.214, 0.227] (10) | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | not reproduced |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | offset_0.30 | 10 | 0.683 [0.670, 0.696] (10) | 0.191 [0.185, 0.198] (10) | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | not reproduced |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | offset_0.45 | 10 | 0.784 [0.770, 0.798] (10) | 0.167 [0.160, 0.174] (10) | 9/10 [0.596, 0.982] | 1/10 [0.018, 0.404] | 9/10 [0.596, 0.982] | 1/10 [0.018, 0.404] | not reproduced |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | offset_0.60 | 10 | 0.895 [0.880, 0.910] (10) | 0.147 [0.140, 0.155] (10) | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | reproduced |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | offset_0.00 | 10 | 0.586 [0.574, 0.599] (10) | 0.307 [0.291, 0.324] (10) | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | not reproduced |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | offset_0.15 | 10 | 0.626 [0.615, 0.637] (10) | 0.273 [0.250, 0.295] (10) | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | not reproduced |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | offset_0.30 | 10 | 0.668 [0.658, 0.678] (10) | 0.245 [0.218, 0.273] (10) | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | not reproduced |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | offset_0.45 | 10 | 0.713 [0.706, 0.720] (10) | 0.220 [0.191, 0.250] (10) | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | not reproduced |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | offset_0.60 | 10 | 0.762 [0.756, 0.768] (10) | 0.192 [0.163, 0.222] (10) | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | not reproduced |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | offset_0.00 | 10 | 0.676 [0.660, 0.693] (10) | 0.338 [0.330, 0.346] (10) | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | not reproduced |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | offset_0.15 | 10 | 0.751 [0.734, 0.767] (10) | 0.300 [0.292, 0.309] (10) | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | not reproduced |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | offset_0.30 | 10 | 0.833 [0.816, 0.851] (10) | 0.267 [0.258, 0.275] (10) | 1/10 [0.018, 0.404] | 9/10 [0.596, 0.982] | 1/10 [0.018, 0.404] | 9/10 [0.596, 0.982] | reproduced |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | offset_0.45 | 10 | 0.921 [0.903, 0.938] (10) | 0.235 [0.227, 0.244] (10) | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | reproduced |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | offset_0.60 | 10 | 1.017 [0.998, 1.036] (10) | 0.209 [0.199, 0.218] (10) | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | 0/10 [0.000, 0.278] | 10/10 [0.722, 1.000] | reproduced |
+
+**Arching**
+
+| Setting | Geometry | Episodes | curved frame fraction | arch hit | unique exit passes | Verdict |
+| --- | --- | --- | --- | --- | --- | --- |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | door_0.8 | 30 | 0.393 [0.344, 0.442] (30) | 5/30 [0.073, 0.336] | 7.500 [7.075, 7.925] (30) | not reproduced |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | door_1.2 | 30 | 0.774 [0.730, 0.818] (30) | 29/30 [0.833, 0.994] | 17.533 [17.026, 18.040] (30) | reproduced |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | door_1.8 | 30 | 0.996 [0.992, 1.000] (30) | 30/30 [0.886, 1.000] | 22.833 [22.269, 23.397] (30) | reproduced |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | door_2.4 | 30 | 1.000 [1.000, 1.000] (30) | 30/30 [0.886, 1.000] | 24.267 [23.730, 24.803] (30) | reproduced |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | door_0.8 | 30 | 0.502 [0.463, 0.541] (30) | 17/30 [0.392, 0.726] | 18.767 [18.149, 19.384] (30) | not measurable |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | door_1.2 | 30 | 0.763 [0.734, 0.792] (30) | 30/30 [0.886, 1.000] | 21.667 [21.084, 22.250] (30) | reproduced |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | door_1.8 | 30 | 0.850 [0.829, 0.871] (30) | 30/30 [0.886, 1.000] | 24.067 [23.495, 24.638] (30) | reproduced |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | door_2.4 | 30 | 0.935 [0.922, 0.948] (30) | 30/30 [0.886, 1.000] | 27.300 [26.780, 27.820] (30) | reproduced |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | door_0.8 | 30 | 0.229 [0.183, 0.274] (30) | 1/30 [0.006, 0.167] | 8.900 [8.426, 9.374] (30) | not reproduced |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | door_1.2 | 30 | 0.490 [0.448, 0.532] (30) | 13/30 [0.274, 0.608] | 17.733 [17.206, 18.261] (30) | not measurable |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | door_1.8 | 30 | 0.903 [0.880, 0.926] (30) | 30/30 [0.886, 1.000] | 21.867 [21.478, 22.256] (30) | reproduced |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | door_2.4 | 30 | 0.993 [0.988, 0.998] (30) | 30/30 [0.886, 1.000] | 23.367 [22.934, 23.800] (30) | reproduced |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | door_0.8 | 30 | 0.335 [0.303, 0.367] (30) | 0/30 [0.000, 0.114] | 14.533 [13.915, 15.151] (30) | not reproduced |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | door_1.2 | 30 | 0.481 [0.449, 0.514] (30) | 12/30 [0.246, 0.577] | 17.500 [16.930, 18.070] (30) | not measurable |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | door_1.8 | 30 | 0.625 [0.595, 0.656] (30) | 28/30 [0.787, 0.982] | 19.967 [19.425, 20.508] (30) | reproduced |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | door_2.4 | 30 | 0.722 [0.690, 0.755] (30) | 30/30 [0.886, 1.000] | 22.000 [21.472, 22.528] (30) | reproduced |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | door_0.8 | 30 | 0.646 [0.584, 0.707] (30) | 24/30 [0.627, 0.905] | 13.967 [13.545, 14.388] (30) | reproduced |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | door_1.2 | 30 | 0.991 [0.986, 0.996] (30) | 30/30 [0.886, 1.000] | 22.267 [21.875, 22.658] (30) | reproduced |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | door_1.8 | 30 | 1.000 [1.000, 1.000] (30) | 30/30 [0.886, 1.000] | 25.800 [25.379, 26.221] (30) | reproduced |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | door_2.4 | 30 | 0.998 [0.996, 1.000] (30) | 30/30 [0.886, 1.000] | 27.367 [26.923, 27.810] (30) | reproduced |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | door_0.8 | 30 | 0.578 [0.547, 0.608] (30) | 25/30 [0.664, 0.927] | 17.833 [16.989, 18.677] (30) | reproduced |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | door_1.2 | 30 | 0.836 [0.811, 0.860] (30) | 30/30 [0.886, 1.000] | 20.033 [19.187, 20.880] (30) | reproduced |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | door_1.8 | 30 | 0.918 [0.904, 0.931] (30) | 30/30 [0.886, 1.000] | 24.967 [24.230, 25.704] (30) | reproduced |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | door_2.4 | 30 | 0.967 [0.957, 0.978] (30) | 30/30 [0.886, 1.000] | 30.700 [30.056, 31.344] (30) | reproduced |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | door_0.8 | 30 | 0.408 [0.350, 0.466] (30) | 8/30 [0.142, 0.444] | 11.400 [10.832, 11.968] (30) | not reproduced |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | door_1.2 | 30 | 0.727 [0.680, 0.775] (30) | 29/30 [0.833, 0.994] | 18.667 [18.173, 19.160] (30) | reproduced |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | door_1.8 | 30 | 0.957 [0.939, 0.975] (30) | 30/30 [0.886, 1.000] | 22.767 [22.300, 23.234] (30) | reproduced |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | door_2.4 | 30 | 0.997 [0.995, 0.999] (30) | 30/30 [0.886, 1.000] | 24.967 [24.581, 25.353] (30) | reproduced |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | door_0.8 | 30 | 0.378 [0.347, 0.409] (30) | 3/30 [0.035, 0.256] | 12.800 [12.259, 13.341] (30) | not reproduced |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | door_1.2 | 30 | 0.595 [0.556, 0.634] (30) | 22/30 [0.556, 0.858] | 16.100 [15.397, 16.803] (30) | reproduced |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | door_1.8 | 30 | 0.736 [0.706, 0.765] (30) | 30/30 [0.886, 1.000] | 19.500 [18.906, 20.094] (30) | reproduced |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | door_2.4 | 30 | 0.820 [0.797, 0.843] (30) | 30/30 [0.886, 1.000] | 22.767 [22.104, 23.429] (30) | reproduced |
+
+**Lanes**
+
+| Setting | Geometry | Episodes | overlap lane index | eligible overlap s | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | 16x3.5 | 30 | 0.428 [0.369, 0.486] (30) | 13.687 [12.838, 14.535] (30) | not reproduced |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | 16x5 | 30 | 0.271 [0.219, 0.323] (30) | 12.803 [11.882, 13.725] (30) | not reproduced |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | 24x3.5 | 30 | 0.323 [0.274, 0.372] (30) | 15.463 [14.464, 16.462] (30) | not reproduced |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | 24x5 | 30 | 0.286 [0.243, 0.328] (30) | 14.597 [13.608, 15.585] (30) | not reproduced |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | 16x3.5 | 30 | 0.278 [0.216, 0.340] (30) | 12.650 [11.738, 13.562] (30) | not reproduced |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | 16x5 | 30 | 0.185 [0.149, 0.221] (30) | 11.450 [10.718, 12.182] (30) | not reproduced |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | 24x3.5 | 30 | 0.236 [0.188, 0.284] (30) | 13.937 [13.126, 14.748] (30) | not reproduced |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | 24x5 | 30 | 0.180 [0.150, 0.210] (30) | 13.327 [12.462, 14.192] (30) | not reproduced |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | 16x3.5 | 30 | 0.501 [0.436, 0.565] (30) | 15.090 [14.072, 16.108] (30) | not measurable |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | 16x5 | 30 | 0.341 [0.278, 0.404] (30) | 14.060 [13.023, 15.097] (30) | not reproduced |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | 24x3.5 | 30 | 0.458 [0.403, 0.512] (30) | 16.343 [15.249, 17.437] (30) | not measurable |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | 24x5 | 30 | 0.391 [0.321, 0.462] (30) | 15.693 [14.484, 16.903] (30) | not reproduced |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | 16x3.5 | 30 | 0.432 [0.353, 0.511] (30) | 13.800 [12.775, 14.825] (30) | not measurable |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | 16x5 | 30 | 0.320 [0.260, 0.381] (30) | 13.800 [12.741, 14.859] (30) | not reproduced |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | 24x3.5 | 30 | 0.382 [0.314, 0.450] (30) | 16.103 [14.866, 17.340] (30) | not reproduced |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | 24x5 | 30 | 0.289 [0.232, 0.345] (30) | 14.707 [13.779, 15.634] (30) | not reproduced |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | 16x3.5 | 30 | 0.333 [0.278, 0.388] (30) | 7.420 [7.006, 7.834] (30) | not reproduced |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | 16x5 | 30 | 0.210 [0.161, 0.259] (30) | 6.990 [6.538, 7.442] (30) | not reproduced |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | 24x3.5 | 30 | 0.353 [0.291, 0.416] (30) | 8.660 [8.147, 9.173] (30) | not reproduced |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | 24x5 | 30 | 0.261 [0.209, 0.313] (30) | 7.843 [7.387, 8.299] (30) | not reproduced |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | 16x3.5 | 30 | 0.199 [0.155, 0.243] (30) | 7.050 [6.656, 7.444] (30) | not reproduced |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | 16x5 | 30 | 0.160 [0.114, 0.205] (30) | 5.980 [5.610, 6.350] (30) | not reproduced |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | 24x3.5 | 30 | 0.192 [0.154, 0.229] (30) | 8.347 [7.891, 8.802] (30) | not reproduced |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | 24x5 | 30 | 0.171 [0.132, 0.209] (30) | 7.630 [7.152, 8.108] (30) | not reproduced |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | 16x3.5 | 30 | 0.469 [0.393, 0.545] (30) | 8.837 [8.346, 9.327] (30) | not measurable |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | 16x5 | 30 | 0.268 [0.196, 0.340] (30) | 7.970 [7.495, 8.445] (30) | not reproduced |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | 24x3.5 | 30 | 0.450 [0.384, 0.517] (30) | 9.463 [8.977, 9.950] (30) | not measurable |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | 24x5 | 30 | 0.303 [0.240, 0.366] (30) | 9.037 [8.439, 9.635] (30) | not reproduced |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | 16x3.5 | 30 | 0.335 [0.273, 0.397] (30) | 7.603 [7.086, 8.120] (30) | not reproduced |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | 16x5 | 30 | 0.218 [0.161, 0.276] (30) | 7.277 [6.870, 7.684] (30) | not reproduced |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | 24x3.5 | 30 | 0.345 [0.290, 0.401] (30) | 9.100 [8.555, 9.645] (30) | not reproduced |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | 24x5 | 30 | 0.224 [0.174, 0.274] (30) | 8.603 [8.181, 9.026] (30) | not reproduced |
+
+**Vortex**
+
+| Setting | Geometry | Episodes | persistent coherence | vortex hit | eligible crossing s | Verdict |
+| --- | --- | --- | --- | --- | --- | --- |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | orthogonal | 30 | 0.001 [-0.000, 0.001] (30) | 0/30 [0.000, 0.114] | 9.010 [8.435, 9.585] (30) | not reproduced |
+| mean=0.9, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | orthogonal | 30 | 0.001 [-0.000, 0.001] (30) | 0/30 [0.000, 0.114] | 9.010 [8.435, 9.585] (30) | not reproduced |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | orthogonal | 30 | 0.000 [-0.000, 0.001] (30) | 0/30 [0.000, 0.114] | 9.313 [8.564, 10.063] (30) | not reproduced |
+| mean=0.9, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | orthogonal | 30 | 0.000 [-0.000, 0.001] (30) | 0/30 [0.000, 0.114] | 9.313 [8.564, 10.063] (30) | not reproduced |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=legacy_shifted_gradient_v1 | orthogonal | 30 | 0.000 [0.000, 0.000] (30) | 0/30 [0.000, 0.114] | 5.670 [5.366, 5.974] (30) | not reproduced |
+| mean=1.34, social_factor=5.1, std=0.26, wall_law=body_edge_exponential_v3 | orthogonal | 30 | 0.000 [0.000, 0.000] (30) | 0/30 [0.000, 0.114] | 5.670 [5.366, 5.974] (30) | not reproduced |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=legacy_shifted_gradient_v1 | orthogonal | 30 | 0.000 [0.000, 0.000] (30) | 0/30 [0.000, 0.114] | 6.180 [5.866, 6.494] (30) | not reproduced |
+| mean=1.34, social_factor=10.2, std=0.26, wall_law=body_edge_exponential_v3 | orthogonal | 30 | 0.000 [0.000, 0.000] (30) | 0/30 [0.000, 0.114] | 6.180 [5.866, 6.494] (30) | not reproduced |
+
+</details>

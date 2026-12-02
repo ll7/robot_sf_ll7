@@ -68,11 +68,16 @@ def _git(*args: str) -> str:
 
 
 def _seed_selection() -> list[int]:
-    from robot_sf.benchmark.seed_bands import DEV_SEEDS, HELD_OUT_SEEDS
+    from robot_sf.benchmark.seed_bands import (
+        DEV_SEEDS,
+        HELD_OUT_SEEDS,  # seed-holdout: setup-only
+    )
 
     previous = set(yaml.safe_load(RESEARCH.read_text())["seeds"])
     selected = [
-        value for value in DEV_SEEDS if value not in previous and value not in HELD_OUT_SEEDS
+        value
+        for value in DEV_SEEDS
+        if value not in previous and value not in HELD_OUT_SEEDS  # seed-holdout: setup-only
     ]
     if len(selected) != EXPECTED_SAMPLES or len(set(selected)) != EXPECTED_SAMPLES:
         raise ValueError("Development band does not contain the expected number of fresh seeds")

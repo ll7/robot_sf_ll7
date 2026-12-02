@@ -71,7 +71,10 @@ standalone proxy with an extra checksum reduction to keep gathered arrays live.
 
 Profile each published arm into its own subdirectory. Pass the extracted publication
 bundle's run directory and the directory that holds the profiles. For an arm with an
-incomplete enclosing cProfile frame, add its matched baseline stage summary.
+incomplete enclosing cProfile frame, add its matched baseline stage summary. A py-spy
+speedscope recording named `episode.speedscope.json` can accompany a run with direct
+stage timing. The summary uses the fraction of active episode-loop stacks to estimate
+kernel shares in that run.
 
 ```bash
 uv run --no-sync python -m scripts.benchmark.perfplan.summarize_matrix \
@@ -79,7 +82,10 @@ uv run --no-sync python -m scripts.benchmark.perfplan.summarize_matrix \
 ```
 
 The phase projection scales each measured CPU fraction by the archived arm's summed
-episode time, which is its row count times its mean. Kernel entries are child timings
-that can overlap. The result is a workload-mix estimate from one scenario per arm.
+episode time, which is its row count times its mean. The count-weighted CPU estimate
+scales current episode-loop time by the same row counts. Where a direct stage capture
+is available, it supplies the loop time and the profile supplies kernel fractions.
+Kernel entries are child timings that can overlap. Both projections use one scenario
+per arm.
 Compare paired outcome flags, actions, robot and pedestrian traces and metrics before
 interpreting runtime gains. The raw timing, trace and profiler artifacts are local inputs.

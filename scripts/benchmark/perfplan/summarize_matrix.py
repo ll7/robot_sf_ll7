@@ -136,6 +136,7 @@ def weight_profiles(archive: dict, profiles: Path, stage_runs: list[Path]) -> di
 
     aggregate_phases: Counter = Counter()
     aggregate_kernels: Counter = Counter()
+    count_scaled_phases: Counter = Counter()
     count_scaled_kernels: Counter = Counter()
     count_scaled_span_hours = 0.0
     arms = {}
@@ -164,13 +165,19 @@ def weight_profiles(archive: dict, profiles: Path, stage_runs: list[Path]) -> di
         profiled_span = profile["loop"] or episode["batch_seconds"]["cpu"]
         kernels = {key: weight * profile[key] / profiled_span for key in KERNELS}
         episode_count = historical["count"]
-        count_scaled_span_hours += episode_count * profiled_span / 3600
-        count_scaled_kernels.update({key: episode_count * profile[key] / 3600 for key in KERNELS})
+        loop_cpu = phase_seconds["loop"] or profiled_span
+        count_scaled_span_hours += episode_count * loop_cpu / 3600
+        count_scaled_kernels.update(
+            {key: episode_count * loop_cpu * profile[key] / profiled_span / 3600 for key in KERNELS}
+        )
         phases = {}
         if phase_seconds["loop"] is not None:
             phases = {
                 key: weight * phase_seconds.get(key, 0.0) / phase_seconds["loop"] for key in PHASES
             }
+            count_scaled_phases.update(
+                {key: episode_count * phase_seconds.get(key, 0.0) / 3600 for key in PHASES}
+            )
         aggregate_phases.update(phases)
         aggregate_kernels.update(kernels)
         arms[arm] = {
@@ -187,6 +194,7 @@ def weight_profiles(archive: dict, profiles: Path, stage_runs: list[Path]) -> di
         "archive_scaled_phase_hours": dict(aggregate_phases.most_common()),
         "archive_scaled_kernel_hours": dict(aggregate_kernels.most_common()),
         "count_scaled_profiled_span_hours": count_scaled_span_hours,
+        "count_scaled_phase_cpu_hours": dict(count_scaled_phases.most_common()),
         "count_scaled_kernel_cpu_hours": dict(count_scaled_kernels.most_common()),
     }
 

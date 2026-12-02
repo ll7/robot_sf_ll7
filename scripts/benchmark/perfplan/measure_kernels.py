@@ -50,11 +50,10 @@ def compare(reference: np.ndarray, candidate: np.ndarray) -> dict:
     exact = reference.dtype == candidate.dtype and reference.tobytes() == candidate.tobytes()
     close = np.allclose(reference, candidate, rtol=RTOL, atol=ATOL)
     finite = np.isfinite(reference) & np.isfinite(candidate)
+    error = np.subtract(reference[finite], candidate[finite], dtype=np.float64)
     return {
         "equivalence": "byte-identical" if exact else "within-tolerance" if close else "different",
-        "max_absolute_error": float(
-            np.max(np.abs(reference[finite] - candidate[finite]), initial=0)
-        ),
+        "max_absolute_error": float(np.max(np.abs(error), initial=0)),
     }
 
 

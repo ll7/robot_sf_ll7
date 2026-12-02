@@ -481,7 +481,45 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
         )
         return -reward
 
-    def _batch_sequence_rollout(  # noqa: PLR0913, C901, PLR0915, PLR0912
+    def _batch_native_rollouts(
+        self,
+        batch: np.ndarray,
+        observation: dict[str, object],
+        robot_pos: np.ndarray,
+        heading: float,
+    ) -> list[tuple[np.ndarray, np.ndarray, float]]:
+        """Collect trajectories for the native drive model.
+
+        Returns:
+            The local positions, headings and terminal coast clearance of each sample.
+        """
+        return [
+            self._recovery_drive_rollout(sequence, observation, robot_pos, heading)
+            for sequence in batch
+        ]
+
+    def _batch_obstacle_clearances(
+        self,
+        points: np.ndarray,
+        previous: np.ndarray,
+        observation: dict[str, object],
+        grid_payload: tuple[np.ndarray, dict[str, object]] | None,
+    ) -> np.ndarray:
+        """Evaluate endpoint and swept clearance for the current batch step.
+
+        Returns:
+            The lower of the endpoint and swept clearance for each sample.
+        """
+        clearance = np.empty(len(points), dtype=float)
+        for sample, point in enumerate(points):
+            obs_clear = self._min_obstacle_clearance(
+                point, observation=observation, grid_payload=grid_payload
+            )
+            swept = self._exact_obstacle_clearance(point, previous=previous[sample])
+            clearance[sample] = min(obs_clear, swept) if swept is not None else obs_clear
+        return clearance
+
+    def _batch_sequence_rollout(  # noqa: PLR0913, C901, PLR0915
         self,
         batch: np.ndarray,
         *,
@@ -531,10 +569,7 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
         )
         drive_rollouts = None
         if self._native_rollout_available():
-            drive_rollouts = [
-                self._recovery_drive_rollout(sequence, observation, robot_pos, heading)
-                for sequence in batch
-            ]
+            drive_rollouts = self._batch_native_rollouts(batch, observation, robot_pos, heading)
             min_obs = np.minimum(min_obs, [rollout[2] for rollout in drive_rollouts])
 
         previous_world = np.tile(robot_pos, (samples, 1))
@@ -572,21 +607,15 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
             world_pos_x = robot_pos[0] + cos_h * local_pos[:, 0] - sin_h * local_pos[:, 1]
             world_pos_y = robot_pos[1] + sin_h * local_pos[:, 0] + cos_h * local_pos[:, 1]
 
-            # Obstacle clearance per sample
-            for s in range(samples):
-                obs_clear = self._min_obstacle_clearance(
-                    np.array([world_pos_x[s], world_pos_y[s]], dtype=float),
-                    observation=observation,
-                    grid_payload=grid_payload,
-                )
-                point = np.array([world_pos_x[s], world_pos_y[s]])
-                swept = self._exact_obstacle_clearance(point, previous=previous_world[s])
-                if swept is not None:
-                    obs_clear = min(obs_clear, swept)
-                previous_world[s] = point
-                min_obs[s] = min(min_obs[s], obs_clear)
-                if step == 0:
-                    first_obs[s] = min(first_obs[s], obs_clear)
+            points = np.column_stack((world_pos_x, world_pos_y))
+            obs_clear = self._batch_obstacle_clearances(
+                points, previous_world, observation, grid_payload
+            )
+            previous_world = points
+            # Match min(previous, candidate), including ties and NaNs.
+            np.copyto(min_obs, obs_clear, where=obs_clear < min_obs)
+            if step == 0:
+                np.copyto(first_obs, obs_clear, where=obs_clear < first_obs)
 
             action_col = batch[:, step, :]  # (samples, 2)
             smooth_pen += np.linalg.norm(action_col - prev_action, axis=1)

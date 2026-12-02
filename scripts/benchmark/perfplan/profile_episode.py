@@ -5,6 +5,7 @@ import cProfile
 import json
 import pstats
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 from pysocialforce import forces
@@ -179,18 +180,31 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--profile", action="store_true")
     parser.add_argument("--trace", action="store_true")
+    parser.add_argument("--variant", choices=("baseline", "numpy"), default="baseline")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
 
-    if args.profile:
-        profile = cProfile.Profile(timer=time.process_time)
-        try:
-            result = profile.runcall(run_episode, args)
-        finally:
-            profile.dump_stats(str(args.output / "episode.prof"))
-        result["profile_seconds"] = profile_breakdown(args.output / "episode.prof")
-    else:
-        result = run_episode(args)
+    activation = nullcontext()
+    if args.variant == "numpy":
+        from unittest.mock import patch
+
+        from scripts.benchmark.perfplan.geometry import VectorizedGeometryMPPI
+
+        activation = patch(
+            "robot_sf.benchmark.map_runner.map_runner.PredictiveMPPIAdapter",
+            VectorizedGeometryMPPI,
+        )
+    with activation:
+        if args.profile:
+            profile = cProfile.Profile(timer=time.process_time)
+            try:
+                result = profile.runcall(run_episode, args)
+            finally:
+                profile.dump_stats(str(args.output / "episode.prof"))
+            result["profile_seconds"] = profile_breakdown(args.output / "episode.prof")
+        else:
+            result = run_episode(args)
+    result["variant"] = args.variant
     (args.output / "summary.json").write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result))
 

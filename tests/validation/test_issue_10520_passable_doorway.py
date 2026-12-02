@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from scripts.validation.run_issue_10520_passable_doorway import summarize_trace
+from tests.validation.run_issue_10520_passable_doorway import summarize_trace
 
 
 def _frames(*, robot_x: float = 14.0, pedestrian_y: float = 5.0) -> list[dict]:

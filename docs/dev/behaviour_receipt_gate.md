@@ -250,6 +250,148 @@ an allow-list refusal and 3–5 minutes to review an eligible receipt by
 inspecting the diff, confirming its SHA binding and reading the CI result.
 The replay measured compute wall time. The reviewer timings are estimates.
 
+## Reduced paired receipt for existing opt-in code (report-only)
+
+The reduced tier covers work such as #10551 and #10552, where an opt-in feature
+edits existing runtime Python on the default path. The additive tier cannot
+establish equivalence for those edits from derived inputs alone. The reduced
+tier executes the default path and compares each complete raw episode, including
+commands, traces, outcomes, metrics, and fallback and integrity fields.
+
+Base policy identifies a candidate by its diff. It permits ordinary in-place
+edits to existing `robot_sf/` Python files in the behaviour gate scope and
+regular Markdown and inert Python test companions under `docs/` and `tests/`.
+Runtime additions, deletions, mode changes, dependency and config edits, and
+changes to producer or gate files are outside this tier. An independent reviewer
+confirms from the exact diff that the feature is opt-in. The diff filter alone
+does not establish that property.
+
+### Acquisition and comparison
+
+- Freeze the latest merge base and exact PR head. Use one identical locked
+  dependency environment and clean detached worktrees. On each side the
+  orchestrator executes the empty-world producer file extracted from the merge
+  base, importing the runtime from the checkout under test. The acquisition
+  inherits no credentials from the invoking environment.
+- Derive the main paper matrix from the reviewed scope and exclude the separate
+  doorway-width suite. Run every one of the 14 arms at every one of the 48 cells
+  with the three fixed development seeds selected by base policy. This is 2,016
+  episodes per side. The default horizon, planner configuration, and trace
+  recording apply.
+- Before the sweep, replay the same first paper cell and three development
+  seeds at one and six workers for `goal`, `prediction_planner`, and
+  `predictive_mppi` on both revisions. A comparison job checks the six
+  within-revision pairs. The sweep array depends on its successful exit,
+  and every sweep observation binds the independently checked preflight digest.
+- The collector checks the expected source, arm, worker count, and complete
+  slot set. It uses the v2 real-row audit to refuse fallback, degraded, or
+  incomplete execution. It compares episode bytes by SHA-256 keyed by
+  arm, cell, and seed. Both sides must contain exactly the expected slot
+  inventory, and each digest must match. Row ordering across workers is
+  immaterial. A missing, extra, duplicate, or different row requires full v2.
+- The raw row must use the existing sorted JSONL encoding. Comparison
+  canonically serializes that row after removing exactly four wall-clock
+  fields: `timestamps.start`, `timestamps.end`, `wall_time_sec`, and
+  `timing.steps_per_second`. Other timing fields are compared, including
+  simulation time. There is no tolerance, rounding, metric projection, or
+  wildcard clock exclusion.
+
+The source commit is independently bound to each run. These row fields replace
+that exact source SHA with a fixed token when it occurs:
+`git_hash`, `provenance.git_hash`, `result_provenance.repo_commit`,
+`event_ledger.software_commit`, `algorithm_metadata.analysis_trace.git_hash`,
+`algorithm_metadata.paired_effect_native_trace.source_commit`,
+`algorithm_metadata.paired_effect_metric_producer.source.source_commit`, and
+`algorithm_metadata.obstacle_force_law.sites.*.source_commit`. Other values
+at these fields are retained. The checkout prefix is similarly canonicalized
+at `selected_map_identity.path`, `runtime_input_records.*.path`,
+`algorithm_metadata.planner_runtime.checkpoint_provenance.checkpoint_path`,
+and `algorithm_metadata.planner_runtime.foresight_prediction.requested_checkpoint_path`.
+Relative paths, map and checkpoint digests, and all other fields are compared.
+
+### Running and reporting
+
+Run the orchestration script from a trusted checkout. The plan selects the
+base-owned producer even for a PR whose merge base predates the reduced tier.
+Stage the pinned learned-planner checkpoints in both worktrees before enabling
+network isolation. Resolve the model IDs referenced by the base campaign's arm
+configs with the base registry's `resolve_model_path`, then provide the same
+verified checkpoint bytes at the corresponding paths in the two worktrees.
+Public release assets use the registry's checksum-verified model cache.
+
+With the two exact-source worktrees prepared and the locked environment installed:
+
+```bash
+receipt_cli=(uv run --frozen python scripts/ci/run_reduced_behaviour_receipt.py
+  --base-ref origin/main --head "$PR_HEAD" --output-dir "$ACQUISITION_DIR")
+"${receipt_cli[@]}" plan
+"${receipt_cli[@]}" submit --base-checkout "$BASE_WORKTREE" \
+  --head-checkout "$HEAD_WORKTREE" --isolation-wrapper "$ISOLATION_WRAPPER"
+"${receipt_cli[@]}" verify
+```
+
+The scheduler submits two arrays separated by the preflight comparison job. Each
+sweep task owns one arm and either two cells for the two expensive planners or six
+cells for the other arms. It requests six CPUs and applies no niceness adjustment.
+The default concurrency is 16 tasks across base and head. `--partition`,
+`--account`, and `--parallel-tasks` are cluster inputs. Each shard writes a
+complete observation atomically and preserves its raw output and log in its own
+directory. To retry a failed shard, use `run-task --stage STAGE --index INDEX`
+with the same checkout arguments and acquisition directory. Retain the frozen
+inputs, raw rows, and logs in independent custody.
+
+The cluster operator supplies an isolation wrapper invoked as
+`WRAPPER CHECKOUT TASK_SCRATCH COMMAND ...`. It must run the command with the
+checkout, base producer file, and dependency environment read-only, allow writes
+only to task scratch, and prevent access to other task outputs, credentials, the
+trusted verifier, and the network. The verifier runs outside that boundary.
+Local diagnostics on reviewed sources can use `run-task` directly.
+
+`verify` reconstructs the manifest from every shard and prints a compact
+`behaviour-reduced-paired:v1` body block. An independent operator can verify an
+existing claim with `verify --body-file PR_BODY`, using observations from the
+operator's own acquisition. The body block and raw outputs supplied by the
+author carry no authority. The hosted report can validate the compact claim
+against an independently published immutable owner record. That record uses
+`record.json` with `schema`, the verified `manifest`, and `opt_in_reviewed: true`,
+at `artifact/behaviour-reduced-<manifest digest>`. The base policy pins the
+authorized owner IDs and reuses the train gate's immutable release asset
+lookup. Until owner provisioning, a submitted body claim cannot become hosted
+`eligible`. The no-claim `candidate` report and local verification are available
+for the trial.
+
+The base-owned `ENFORCING` switch is off under #10451. Candidate, eligible, and
+refused reports have no merge authority. A separate adoption PR needs an
+independent review and must configure the trusted owner before enabling the
+switch. A source or acquisition-policy change invalidates both the claim and the observations. The
+full v2 path remains available, and a mismatch, untrusted record, or missing
+preflight still requires it if the reduced tier is eventually adopted.
+
+### Coverage and burden
+
+This catches deterministic changes to default execution that a derive-only
+smoke cannot see, including a changed command or step in an otherwise identical
+outcome. Its scope is the empty-world paper grid with a development sample.
+Seed-specific effects outside the sample, pedestrian interactions, the doorway
+width slice, and a result that changes only after integration require other
+evidence. The independent reviewer must inspect the switch and its call sites.
+
+A diff replay of seven PR heads on 2026-12-02 flagged two candidates, #10551
+and #10552. #10524, #10506, #10513, #10295, and #10278 were outside the
+reduced tier's diff scope. This is a targeted comparison cohort, so 2/7
+estimates hits in that cohort only. No reduced receipt verdict follows from
+the diff replay.
+
+The campaign runs 4,032 paired episodes plus 36 preflight episodes. Scaling
+the 353–360 allocated CPU-hours per full side measured in #10451 by episode
+count gives roughly 66–68 allocated CPU-hours for the pair. At 96 occupied
+CPU slots this is about 42 minutes before preflight, startup, and shard
+imbalance. Budget about 60–75 minutes per hit after allocation and 5–10
+reviewer minutes to inspect the scope, switch, source binding and verdict.
+These are planning estimates. #10323 documents why a scalar estimate alone
+is insufficient. The report-only trial must measure real scheduler wall
+time, startup, and the expensive shard tail before adoption.
+
 ## Frozen train reports (v3, shadow only)
 
 Train scheduling, external preflight and promotion reports are **report-only**.

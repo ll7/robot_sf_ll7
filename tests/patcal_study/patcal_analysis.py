@@ -140,8 +140,7 @@ def render(path, *, review=False):
 def render_review(root):
     """Render current, seed-free review aggregates with their source digests."""
     sections = [
-        "# PATCAL corrected diagnostic checkpoints",
-        "[Study and interpretation](README.md#patcal-development-calibration-study-10554)",
+        "### Corrected diagnostic checkpoints",
         "Intervals are pointwise 95% Student intervals for means and Wilson intervals for event fractions. "
         "Mean rows show the contributing episode count in parentheses. A dash denotes an unavailable estimate. "
         "Signed passing gaps are relative to the starting sides. Centered starts provide no side reference. "
@@ -160,7 +159,7 @@ def render_review(root):
             purity = estimate(metrics["overlap_band_purity"])
             lane_lifts.append(f"| {factor} | {geometry} | {index} | {purity} |")
     sections.extend(
-        ("## Paired lane differences (force on minus force off)", "\n".join(lane_lifts))
+        ("#### Paired lane differences (force on minus force off)", "\n".join(lane_lifts))
     )
 
     data = (root / "vortex" / "controls.json").read_bytes()
@@ -176,7 +175,7 @@ def render_review(root):
         )
     sections.extend(
         (
-            "## Constructed crossing controls",
+            "#### Constructed crossing controls",
             f"Controls JSON SHA-256 `{hashlib.sha256(data).hexdigest()}`.",
             "\n".join(vortex_lines),
         )

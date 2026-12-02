@@ -18,6 +18,7 @@ from robot_sf.benchmark.circuit_breaker import (
     error_signature,
     normalize_circuit_breaker_threshold,
 )
+from robot_sf.common.optional_import import try_import
 
 # Set PyTorch allocator configuration early before torch is loaded.
 os.environ.setdefault("PYTORCH_ALLOC_CONF", "expandable_segments:True")
@@ -39,12 +40,8 @@ def initialize_map_worker_threads() -> None:
         # its environment then can break later JIT refreshes. Mask the live pool.
         numba.set_num_threads(1)
 
-    try:
-        import torch  # noqa: PLC0415
-    except ModuleNotFoundError as exc:
-        if exc.name != "torch":
-            raise
-    else:
+    torch = try_import("torch")
+    if torch is not None:
         torch.set_num_threads(1)
         # Inter-op can only be set once, including across in-process arms.
         if torch.get_num_interop_threads() != 1:

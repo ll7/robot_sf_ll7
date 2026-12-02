@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -53,9 +54,7 @@ def test_worker_thread_cap_preserves_episode_bytes() -> None:
         "TF_NUM_INTEROP_THREADS",
     ):
         env[name] = "1"
-    # Use the same output path on both sides, then retain each acquisition separately.
     # Native env vars cap intra-op work. The wrapper also caps Torch inter-op for the control.
-    output = evidence / "current"
     command = [
         sys.executable,
         "-c",
@@ -72,18 +71,28 @@ def test_worker_thread_cap_preserves_episode_bytes() -> None:
         "--arm-isolation",
         "in_process",
         "--output-dir",
-        str(output),
     ]
-    assert not output.exists(), f"Preserve or move previous acquisition at {output}"
-    runs = {}
-    for label in ("opt-out", "default"):
+    labels = ("opt-out", "default")
+    assert all(not (evidence / label).exists() for label in labels), (
+        "Use a fresh evidence directory"
+    )
+
+    def run_sweep(label: str) -> tuple[dict[tuple[str, str, int], bytes], str, float]:
+        """Run one four-worker acquisition and return its records and digest."""
+        output = evidence / label
+        launch_env = env.copy()
         if label == "opt-out":
-            env["ROBOT_SF_PIN_WORKER_THREADS"] = "0"
+            launch_env["ROBOT_SF_PIN_WORKER_THREADS"] = "0"
         else:
-            env.pop("ROBOT_SF_PIN_WORKER_THREADS", None)
+            launch_env.pop("ROBOT_SF_PIN_WORKER_THREADS", None)
         with (evidence / f"{label}.log").open("w", encoding="utf-8") as log:
             result = subprocess.run(
-                command, cwd=REPO_ROOT, env=env, stdout=log, stderr=log, check=False
+                [*command, str(output)],
+                cwd=REPO_ROOT,
+                env=launch_env,
+                stdout=log,
+                stderr=log,
+                check=False,
             )
         assert result.returncode == 0, f"{label} sweep failed. See {evidence / f'{label}.log'}"
         metadata = json.loads((output / "execution_main.json").read_text(encoding="utf-8"))
@@ -97,11 +106,13 @@ def test_worker_thread_cap_preserves_episode_bytes() -> None:
         digest_manifest = "\n".join(
             hashlib.sha256(episodes[slot]).hexdigest() for slot in sorted(episodes)
         ).encode()
-        runs[label] = (episodes, hashlib.sha256(digest_manifest).hexdigest(), metadata)
-        output.rename(evidence / label)
+        return episodes, hashlib.sha256(digest_manifest).hexdigest(), metadata["runtime_s"]
 
-    control, control_digest, control_meta = runs["opt-out"]
-    default, default_digest, default_meta = runs["default"]
+    # Both acquisitions together stay within the eight-worker budget.
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        (control, control_digest, control_seconds), (default, default_digest, default_seconds) = (
+            executor.map(run_sweep, labels)
+        )
     assert control.keys() == default.keys(), "episode slot sets differ"
     matching = sum(control[slot] == default[slot] for slot in control)
     receipt = {
@@ -119,8 +130,8 @@ def test_worker_thread_cap_preserves_episode_bytes() -> None:
             "default": default_digest,
         },
         "campaign_runtime_seconds": {
-            "opt_out": control_meta["runtime_s"],
-            "default": default_meta["runtime_s"],
+            "opt_out": control_seconds,
+            "default": default_seconds,
         },
     }
     (evidence / "byte-identity.json").write_text(

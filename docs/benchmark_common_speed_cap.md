@@ -29,3 +29,29 @@ Conditional collision-avoidance, braking, turning, clearance and escape rules ma
 speeds; equal global ceilings do not make those rules, policy inputs, or behaviors equivalent.
 The treatment must also account for scenario-specific planner overrides and drive limits. A
 resolved-configuration audit is required before interpreting any run.
+
+## Opt-in treatment
+
+For a non-paper campaign with publication export disabled, pass `--common-speed-cap M_PER_S`
+and `--common-cap-config-dir DIR` to `scripts/tools/run_camera_ready_benchmark.py`. The command
+writes separate campaign, scenario and planner inputs into that persistent directory; it never
+edits the source files. Reusing the directory verifies the saved bytes and source identity, and
+refuses a mismatch. Use a fresh directory for a changed treatment. The option is absent by
+default, so an ordinary campaign uses its original inputs. Unsupported planners, kinematics,
+release SNQI-v2 bindings, and invalid ceilings are refused.
+
+The scenario input sets `robot_config.max_linear_speed` for every selected scenario. Each
+planner receives `max_linear_speed`; goal also receives `max_speed`, PPO receives `v_max`, social
+force receives `social_force_desired_speed`, and SACADRL receives `sacadrl_pref_speed`. Guarded
+PPO additionally receives the ceiling in `fallback_risk_dwa.max_linear_speed`. Hybrid candidate
+`params`, any overriding family or scenario cap, and each scenario-specific ORCA switch receive
+the ceiling after their base configurations are resolved. Risk-DWA's absolute candidate speeds
+are rescaled in proportion to its old ceiling. The generated hybrids drop the release-freeze
+marker because the treatment is a new diagnostic configuration.
+
+This treatment changes the learned controllers' operating conditions, including SACADRL's
+preferred-speed input and the PPO action clamp. It does not retrain either policy. Conditional
+slowing can still give configurations different speeds and is part of the treatment's design,
+not proof of identical control policies. Compare the treatment with a matched development-seed
+control; do not treat it as a new release or as an isolated effect of speed independent of the
+planners' reactions to the new limit.

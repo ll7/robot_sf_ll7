@@ -1,0 +1,254 @@
+"""Materialize an opt-in common-speed treatment for release planner campaigns.
+
+The generated inputs are diagnostic artifacts, not new release configurations.
+"""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+import math
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from robot_sf.benchmark.camera_ready._config import _load_campaign_scenarios, load_campaign_config
+from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import _parse_algo_config
+from robot_sf.common.artifact_paths import get_repository_root
+from robot_sf.training.scenario_loader import _resolve_includes
+
+_SUPPORTED = frozenset(
+    {
+        "goal",
+        "social_force",
+        "orca",
+        "ppo",
+        "prediction_planner",
+        "socnav_sampling",
+        "sacadrl",
+        "hybrid_rule_local_planner",
+        "guarded_ppo",
+        "predictive_mppi",
+        "risk_dwa",
+    }
+)
+
+
+def _limit_config(algo: str, original: dict[str, Any], cap: float) -> dict[str, Any]:  # noqa: C901, PLR0912
+    """Return a treated copy, including inner planner and scenario-switch ceilings."""
+    if algo not in _SUPPORTED:
+        raise ValueError(f"Common speed ceiling does not support planner {algo!r}")
+    result = copy.deepcopy(original)
+    if algo == "hybrid_rule_local_planner":
+        # A modified candidate is no longer the frozen release candidate.
+        result.pop("release_parameter_freeze", None)
+        params = result.setdefault("params", {})
+        if not isinstance(params, dict):
+            raise ValueError("Hybrid candidate params must be a mapping")
+        params["max_linear_speed"] = cap
+        for section in ("family_overrides", "scenario_overrides"):
+            entries = result.get(section, {})
+            if not isinstance(entries, dict):
+                raise ValueError(f"{section} must be a mapping")
+            for entry in entries.values():
+                if not isinstance(entry, dict):
+                    raise ValueError(f"{section} entry must be a mapping")
+                if "max_linear_speed" in entry:
+                    entry["max_linear_speed"] = cap
+        switches = result.get("scenario_algo_overrides", {})
+        if not isinstance(switches, dict):
+            raise ValueError("scenario_algo_overrides must be a mapping")
+        for entry in switches.values():
+            if not isinstance(entry, dict) or entry.get("algo") != "orca":
+                raise ValueError("Unsupported hybrid scenario algorithm override")
+            nested = entry.setdefault("params", {})
+            if not isinstance(nested, dict):
+                raise ValueError("Hybrid scenario algorithm params must be a mapping")
+            nested["max_linear_speed"] = cap
+        return result
+    if algo == "goal":
+        result["max_speed"] = cap
+    if algo in {"ppo", "guarded_ppo"}:
+        result["v_max"] = cap
+    result["max_linear_speed"] = cap
+    if algo == "social_force":
+        result["social_force_desired_speed"] = cap
+    if algo == "sacadrl":
+        result["sacadrl_pref_speed"] = cap
+    if algo == "guarded_ppo":
+        fallback = result.setdefault("fallback_risk_dwa", {})
+        if not isinstance(fallback, dict):
+            raise ValueError("fallback_risk_dwa must be a mapping")
+        fallback["max_linear_speed"] = cap
+    if algo == "risk_dwa" and "linear_candidates" in result:
+        old_cap = float(original["max_linear_speed"])
+        values = original["linear_candidates"]
+        if not math.isfinite(old_cap) or old_cap <= 0 or not isinstance(values, list):
+            raise ValueError("Invalid Risk-DWA candidate grid")
+        if any(not isinstance(v, (int, float)) or not 0 <= v <= old_cap for v in values):
+            raise ValueError("Risk-DWA candidates must lie within the original ceiling")
+        result["linear_candidates"] = [float(v) * cap / old_cap for v in values]
+    return result
+
+
+def _bytes(payload: Any) -> bytes:
+    return yaml.safe_dump(payload, sort_keys=False, allow_unicode=True).encode("utf-8")
+
+
+def _write_once(path: Path, data: bytes) -> None:
+    """Refuse a changed input on resume; repair a missing file after interruption."""
+    if path.exists():
+        if path.read_bytes() != data:
+            raise ValueError(f"Derived input changed; use a fresh directory: {path.name}")
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_bytes(data)
+    temporary.replace(path)
+
+
+def _source_inventory(cfg: Any, source_path: Path) -> dict[str, str]:  # noqa: C901
+    """Hash the scenario include closure, maps, and planner config dependencies.
+
+    Returns:
+        Mapping of input paths to SHA-256 digests.
+    """
+    root = get_repository_root().resolve()
+    paths = {
+        source_path.resolve(),
+        (root / "model/registry.yaml").resolve(),
+        Path(__file__).resolve(),
+    }
+    pending = [cfg.scenario_matrix_path.resolve()]
+    while pending:
+        path = pending.pop()
+        if path in paths:
+            continue
+        paths.add(path)
+        payload = yaml.safe_load(path.read_bytes())
+        if isinstance(payload, dict):
+            pending.extend(_resolve_includes(payload, source=path))
+    for scenario in _load_campaign_scenarios(cfg):
+        map_file = scenario.get("map_file")
+        if isinstance(map_file, str):
+            path = Path(map_file)
+            paths.add((path if path.is_absolute() else root / path).resolve())
+    for planner in cfg.planners:
+        if planner.algo_config_path is None:
+            continue
+        path = planner.algo_config_path.resolve()
+        paths.add(path)
+        payload = yaml.safe_load(path.read_bytes())
+        if isinstance(payload, dict):
+            references = [payload.get("base_config_path")]
+            for entry in payload.get("scenario_algo_overrides", {}).values():
+                if isinstance(entry, dict):
+                    references.append(entry.get("base_config_path"))
+            for reference in references:
+                if isinstance(reference, str):
+                    candidate = (path.parent / reference).resolve()
+                    paths.add(candidate if candidate.is_file() else (root / reference).resolve())
+    for path in (
+        cfg.scenario_horizons_path,
+        cfg.route_clearance_certifications_path,
+        cfg.comparability_mapping_path,
+        cfg.retained_metric_contract_path,
+        cfg.snqi_weights_path,
+        cfg.snqi_baseline_path,
+        cfg.seed_policy.seed_sets_path if cfg.seed_policy.mode == "seed-set" else None,
+    ):
+        if path is not None:
+            paths.add(path.resolve())
+    return {str(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in sorted(paths)}
+
+
+def materialize_common_speed_cap(config_path: Path, output_dir: Path, cap: float) -> Path:  # noqa: C901
+    """Create stable, resumable campaign inputs with a common global ceiling.
+
+    The source is not modified. Release/frozen claims and publication export are
+    refused: generated treatments are separate development campaigns.
+
+    Returns:
+        Path to the derived campaign configuration.
+    """
+    if isinstance(cap, bool) or not math.isfinite(cap) or cap <= 0:
+        raise ValueError("Common speed ceiling must be finite and positive")
+    config_path = config_path.resolve()
+    output_dir = output_dir.resolve()
+    source = yaml.safe_load(config_path.read_bytes())
+    if not isinstance(source, dict):
+        raise ValueError("Campaign configuration must be a mapping")
+    if source.get("paper_facing") or source.get("export_publication_bundle", True):
+        raise ValueError("Common speed treatments must be non-paper and disable publication export")
+    if source.get("snqi_v2_spec") is not None:
+        raise ValueError("Common speed treatment does not admit a release SNQI-v2 binding")
+    cfg = load_campaign_config(config_path)
+    if cfg.kinematics_matrix != ("differential_drive",):
+        raise ValueError("Common speed treatment requires differential-drive campaigns")
+    if any(p.algo not in _SUPPORTED for p in cfg.planners if p.enabled):
+        raise ValueError("Common speed treatment has an unsupported planner")
+    derived = copy.deepcopy(source)
+    for key, path in (
+        ("scenario_horizons", cfg.scenario_horizons_path),
+        ("route_clearance_certifications", cfg.route_clearance_certifications_path),
+        ("comparability_mapping", cfg.comparability_mapping_path),
+        ("retained_metric_contract", cfg.retained_metric_contract_path),
+        ("snqi_weights", cfg.snqi_weights_path),
+        ("snqi_baseline", cfg.snqi_baseline_path),
+    ):
+        if key in source and path is not None:
+            derived[key] = str(path.resolve())
+    if cfg.seed_policy.mode == "seed-set" and "seed_sets_path" in source.get("seed_policy", {}):
+        derived["seed_policy"]["seed_sets_path"] = str(cfg.seed_policy.seed_sets_path.resolve())
+    matrix = {
+        "schema_version": "robot_sf.scenario_matrix.v1",
+        "includes": [str(cfg.scenario_matrix_path.resolve())],
+        "scenario_overrides": {"robot_config": {"max_linear_speed": cap}},
+    }
+    matrix_path = output_dir / "scenarios.yaml"
+    derived["scenario_matrix"] = str(matrix_path)
+    source_files = _source_inventory(cfg, config_path)
+    root = get_repository_root().resolve()
+    source_head = subprocess.check_output(
+        ["git", "-C", str(root), "rev-parse", "HEAD"], text=True
+    ).strip()
+    tracked_diff = subprocess.check_output(["git", "-C", str(root), "diff", "--binary", "HEAD"])
+    planners = derived.get("planners")
+    if not isinstance(planners, list) or len(planners) != len(cfg.planners):
+        raise ValueError("Campaign planner inventory could not be resolved")
+    planned: dict[Path, bytes] = {}
+    for ordinal, (entry, planner) in enumerate(zip(planners, cfg.planners, strict=True)):
+        if not planner.enabled:
+            continue
+        original = (
+            _parse_algo_config(str(planner.algo_config_path)) if planner.algo_config_path else {}
+        )
+        treated = _limit_config(planner.algo, original, float(cap))
+        # A generated filename is derived from the ordinal, never an untrusted key.
+        path = output_dir / "planners" / f"{ordinal:03d}-{planner.algo}.yaml"
+        planned[path] = _bytes(treated)
+        entry["algo_config"] = str(path)
+    planned[matrix_path] = _bytes(matrix)
+    identity = {
+        "schema_version": "common-speed-cap-inputs.v1",
+        "speed_cap_m_s": cap,
+        "source_files_sha256": source_files,
+        "source_head": source_head,
+        "tracked_diff_sha256": hashlib.sha256(tracked_diff).hexdigest(),
+        "repository_root": str(root),
+    }
+    planned[output_dir / "input_identity.json"] = (
+        json.dumps(identity, indent=2, sort_keys=True) + "\n"
+    ).encode()
+    derived_path = output_dir / "campaign.yaml"
+    planned[derived_path] = _bytes(derived)
+    # Check every existing file before writing any missing file.
+    for path, data in planned.items():
+        if path.exists() and path.read_bytes() != data:
+            raise ValueError(f"Derived input changed; use a fresh directory: {path.name}")
+    for path, data in planned.items():
+        _write_once(path, data)
+    return derived_path

@@ -1,0 +1,100 @@
+"""Contract checks for an optional common campaign speed ceiling."""
+
+from pathlib import Path
+
+import pytest
+import yaml
+
+from robot_sf.benchmark.camera_ready._config import _load_campaign_scenarios, load_campaign_config
+from robot_sf.benchmark.common_speed_cap import materialize_common_speed_cap
+from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import (
+    _resolve_policy_search_candidate_runtime,
+)
+from robot_sf.training.scenario_loader import build_robot_config_from_scenario
+from scripts.tools.run_camera_ready_benchmark import _build_parser
+
+ROOT = Path(__file__).resolve().parents[2]
+RELEASE = (
+    ROOT
+    / "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_0_8_candidate_authored.yaml"
+)
+
+
+def _campaign(tmp_path: Path) -> Path:
+    release = yaml.safe_load(RELEASE.read_text())
+    source = {
+        "name": "common_cap_test",
+        "paper_facing": False,
+        "export_publication_bundle": False,
+        "scenario_matrix": release["scenario_matrix"],
+        "kinematics_matrix": ["differential_drive"],
+        "planners": release["planners"],
+    }
+    path = tmp_path / "source.yaml"
+    path.write_text(yaml.safe_dump(source))
+    return path
+
+
+def test_campaign_cli_accepts_an_optional_common_speed_cap():
+    """The treatment is requested through the normal campaign entry point."""
+    args = _build_parser().parse_args(["--config", "campaign.yaml", "--common-speed-cap", "1.0"])
+    assert args.common_speed_cap == 1.0
+    assert _build_parser().parse_args(["--config", "campaign.yaml"]).common_speed_cap is None
+
+
+def test_release_roster_resolves_common_ceiling_and_preserves_source(tmp_path):
+    """Both normal and scenario-switched planners and the drive receive the cap."""
+    source = _campaign(tmp_path)
+    before = source.read_bytes()
+    cap = 1.0
+    output = materialize_common_speed_cap(source, tmp_path / "derived", cap)
+    cfg = load_campaign_config(output)
+    assert source.read_bytes() == before
+    assert len(cfg.planners) == 14
+    scenarios = _load_campaign_scenarios(cfg)
+    assert scenarios
+    orca_switches = set()
+    for scenario in scenarios:
+        # The campaign supplies a repository-root scoped_scenarios path to the runner.
+        env = build_robot_config_from_scenario(
+            scenario, scenario_path=ROOT / "scoped_scenarios.json"
+        )
+        assert env.robot_config.max_linear_speed == cap
+        for planner in cfg.planners:
+            algo, resolved = _resolve_policy_search_candidate_runtime(
+                default_algo=planner.algo,
+                algo_config_path=str(planner.algo_config_path),
+                scenario=scenario,
+            )
+            assert resolved["max_linear_speed"] == cap, (planner.key, scenario["name"])
+            if planner.algo == "hybrid_rule_local_planner" and algo == "orca":
+                orca_switches.add(planner.key)
+            if algo == "goal":
+                assert resolved["max_speed"] == cap
+            if algo in {"ppo", "guarded_ppo"}:
+                assert resolved["v_max"] == cap
+            if algo == "social_force":
+                assert resolved["social_force_desired_speed"] == cap
+            if algo == "sacadrl":
+                assert resolved["sacadrl_pref_speed"] == cap
+            if algo == "guarded_ppo":
+                assert resolved["fallback_risk_dwa"]["max_linear_speed"] == cap
+            if algo == "risk_dwa":
+                assert max(resolved["linear_candidates"]) == pytest.approx(cap)
+    assert len(orca_switches) == 2
+    assert materialize_common_speed_cap(source, tmp_path / "derived", cap) == output
+
+
+def test_changed_derived_inputs_cannot_be_reused(tmp_path):
+    """Resuming an experiment cannot silently reuse changed treatment inputs."""
+    source = _campaign(tmp_path)
+    output = materialize_common_speed_cap(source, tmp_path / "derived", 1.0)
+    output.write_text("changed: true\n")
+    with pytest.raises(ValueError, match="Derived input changed"):
+        materialize_common_speed_cap(source, tmp_path / "derived", 1.0)
+
+
+@pytest.mark.parametrize("cap", [0.0, -1.0, float("nan"), float("inf")])
+def test_invalid_speed_caps_are_rejected(tmp_path, cap):
+    with pytest.raises(ValueError, match="finite and positive"):
+        materialize_common_speed_cap(_campaign(tmp_path), tmp_path / "derived", cap)

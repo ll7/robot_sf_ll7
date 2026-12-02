@@ -1,6 +1,7 @@
 """Deterministic checks for opt-in empirical trajectory measurements."""
 
 import json
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -73,7 +74,7 @@ def test_juelich_converts_position_and_frame_and_keeps_run_geometry(
 
 
 def test_eth_ucy_adapter_preserves_relative_times_and_id():
-    """Pass the existing staged parser's output type through the common representation."""
+    """Adapt fully parsed tracks and refuse a partial set with skipped formats."""
     track_set = EthUcyTrackSet(
         asset_id="eth-ucy",
         group="eth",
@@ -91,6 +92,9 @@ def test_eth_ucy_adapter_preserves_relative_times_and_id():
     np.testing.assert_array_equal(run.t_s, [0.0, 0.8])
     np.testing.assert_array_equal(run.xy_m, [[1.0, 2.0], [3.0, 4.0]])
     assert run.geometry is None
+
+    with pytest.raises(ValueError, match="skipped formats"):
+        from_eth_ucy_tracks(replace(track_set, skipped_formats=("vsp",)))
 
 
 def test_duplicate_observation_is_rejected():

@@ -300,12 +300,13 @@ def summarize(cell):
     return summary
 
 
-def make_jobs(output, provenance, settings):
+def make_jobs(output, provenance, settings, *, cases=None):
     """Find complete valid checkpoints and schedule only missing cells."""
     pending = []
     complete = []
+    cases = tuple(study_cases() if cases is None else cases)
     for arm, setting in enumerate(settings):
-        for pattern, case in study_cases():
+        for pattern, case in cases:
             path = output / "cells" / f"{arm:02d}-{pattern}-{case.name}.json"
             fingerprint = digest([provenance, setting, pattern, asdict(case)])
             if path.exists():

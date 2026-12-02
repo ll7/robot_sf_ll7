@@ -494,6 +494,39 @@ class TrainEvidenceError(ValueError):
     """A bounded, public-safe refusal from frozen candidate validation."""
 
 
+def _reduced_policy_installed() -> bool:
+    return Path(__file__).with_name("reduced_behaviour_receipt.py").is_file()
+
+
+def _missing_v2_receipt(body: str, base_ref: str) -> list[str]:
+    if "behaviour-default-path-equivalence:v1" in body:
+        from scripts.ci import default_path_equivalence as equivalence
+
+        if equivalence.ENFORCING and equivalence.MARKER_RE.search(body):
+            head = current_head()
+            base = subprocess.check_output(
+                ["git", "merge-base", base_ref, head], cwd=ROOT, text=True
+            ).strip()
+            report = equivalence.evaluate(body, ROOT, base, head, is_trigger_path)
+            if report["state"] == "eligible":
+                return []
+            return [
+                "BLOCKER: default-path equivalence receipt rejected; a full v2 receipt is required: "
+                + report.get("reason", "unknown")
+            ]
+    if "behaviour-reduced-paired:v1" in body and _reduced_policy_installed():
+        from scripts.ci import reduced_behaviour_receipt as reduced
+
+        if reduced.ENFORCING:
+            report = reduced.evaluate(body, ROOT, base_ref, current_head())
+            if report["state"] == "eligible":
+                return []
+            return ["BLOCKER: reduced paired receipt rejected; a full v2 receipt is required"]
+    return [
+        "BLOCKER: behaviour receipt missing or duplicated for a behaviour-changing PR; WAITING_FOR_TRAIN: awaiting exact-head evidence"
+    ]
+
+
 def check_receipt(
     body: str, changed_files: list[str], repo: str, base_ref: str = "origin/main"
 ) -> list[str]:
@@ -516,23 +549,7 @@ def check_receipt(
                 "BLOCKER: blocked: behaviour receipt missing or duplicated for a behaviour-changing PR"
             ]
         if not matches:
-            from scripts.ci import default_path_equivalence as equivalence
-
-            if equivalence.ENFORCING and equivalence.MARKER_RE.search(body):
-                head = current_head()
-                base = subprocess.check_output(
-                    ["git", "merge-base", base_ref, head], cwd=ROOT, text=True
-                ).strip()
-                report = equivalence.evaluate(body, ROOT, base, head, is_trigger_path)
-                if report["state"] == "eligible":
-                    return []
-                return [
-                    "BLOCKER: default-path equivalence receipt rejected; a full v2 receipt is required: "
-                    + report.get("reason", "unknown")
-                ]
-            return [
-                "BLOCKER: behaviour receipt missing or duplicated for a behaviour-changing PR; WAITING_FOR_TRAIN: awaiting exact-head evidence"
-            ]
+            return _missing_v2_receipt(body, base_ref)
         _require(len(body) <= 65536, "PR body exceeds GitHub's 65,536 character limit")
         header = json.loads(matches[0])
         head = current_head()
@@ -544,6 +561,7 @@ def check_receipt(
         return [f"BLOCKER: blocked: external behaviour receipt rejected: {exc}"]
     except (
         OSError,
+        ImportError,
         ValueError,
         KeyError,
         TypeError,
@@ -604,6 +622,23 @@ def report_equivalence(body: str, base_ref: str, head: str) -> dict:
             "state": "refused",
             "merge_authorized": False,
             "reason": str(exc)[:500],
+        }
+
+
+def report_reduced(body: str, base_ref: str, head: str) -> dict | None:
+    """Evaluate the advisory tier without affecting the v2 result."""
+    if not _reduced_policy_installed():
+        return None
+    try:
+        from scripts.ci import reduced_behaviour_receipt as reduced
+
+        return reduced.evaluate(body, ROOT, base_ref, head)
+    except ImportError:
+        return {
+            "mode": "report-only",
+            "state": "refused",
+            "merge_authorized": False,
+            "reason": "reduced policy unavailable",
         }
 
 
@@ -680,6 +715,12 @@ def main(argv: list[str] | None = None) -> int:
                 sort_keys=True,
             )
         )
+    if "behaviour-reduced-paired:v1" in (pr.get("body") or "") or any(
+        is_trigger_path(p) for p in changed_files
+    ):
+        report = report_reduced(pr.get("body") or "", args.base_ref, head)
+        if report and report["state"] != "not_applicable":
+            print(json.dumps({"reduced_paired_receipt": report}, sort_keys=True))
     if "behaviour-change-receipt:v3" in (pr.get("body") or ""):
         print(
             json.dumps(

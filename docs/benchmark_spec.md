@@ -424,6 +424,32 @@ Each episode record is schema-validated against
   for threshold provenance and reproducibility
 * Git/config hashes for reproducibility
 
+### Optional planner decision timing
+
+Add this block to a camera-ready campaign YAML to record planner timings.
+
+```yaml
+telemetry:
+  planner_decision_timing: all
+```
+
+For the benchmark batch or synthetic episode API, pass
+`telemetry={"planner_decision_timing": "all"}`. The default is `"off"`, which
+omits the `planner_decision_timing` field and skips the per-decision clock reads.
+
+The optional episode field contains `count`, `median_ms`, `p95_ms`, and
+`max_ms`. The median and p95 use linear interpolation over completed planner
+calls in that episode. An episode with zero calls has a zero count and null
+durations. Individual samples stay in memory until the summary is calculated.
+
+The timer measures elapsed wall time of the policy callable, including any
+synchronous observation adaptation, inference, and command preparation inside
+it. Simulator stepping, environment observation preparation, and runner-side
+action handling outside that callable are excluded. The existing
+`wall_time_sec` still reports whole-episode runtime. Host load, hardware,
+software, and warm-up can affect the measurements. The summary describes the
+observed run and provides no real-time guarantee or deployment-hardware evidence.
+
 Collision compatibility: schema v1 consumers should read `outcome.collision_event` for the
 canonical per-episode collision status and treat `metrics.collisions` as the agreeing count metric.
 Older bundles that only carry legacy `status`, `collision_rate`, or inconsistent collision counts

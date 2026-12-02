@@ -69,11 +69,13 @@ def test_runner_observation_and_episode_data_share_resolved_radii():
     assert ep.ped_radius == 0.24
 
 
-def test_runner_single_episode_tmp(tmp_path: Path):
+@pytest.mark.parametrize("record_timing", [False, True])
+def test_runner_single_episode_tmp(tmp_path: Path, record_timing: bool):
     """Run one benchmark episode and validate schema-compliant JSONL persistence.
 
     Args:
         tmp_path: Temporary directory for writing the smoke output JSONL.
+        record_timing: Whether to record the planner decision summary.
     """
     scenario = {
         "id": "smoke-uni-low-open",
@@ -86,6 +88,8 @@ def test_runner_single_episode_tmp(tmp_path: Path):
         "robot_context": "embedded",
         "repeats": 1,
     }
+    if record_timing:
+        scenario["telemetry"] = {"planner_decision_timing": "all"}
     record = run_episode(scenario, seed=1013, horizon=15, dt=0.1, record_forces=False)
     # Basic field presence
     assert record["scenario_id"] == scenario["id"]
@@ -103,6 +107,12 @@ def test_runner_single_episode_tmp(tmp_path: Path):
         line = f.readline().strip()
     reloaded = json.loads(line)
     assert reloaded["episode_id"] == record["episode_id"]
+    if record_timing:
+        timing = reloaded["planner_decision_timing"]
+        assert timing["count"] == record["steps"] == 15
+        assert 0.0 <= timing["median_ms"] <= timing["p95_ms"] <= timing["max_ms"]
+    else:
+        assert "planner_decision_timing" not in reloaded
 
 
 def test_runner_surfaces_child_planner_fallback_diagnostics(monkeypatch):

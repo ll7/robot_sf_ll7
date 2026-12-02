@@ -1418,6 +1418,18 @@
             },
             "additionalProperties": true
         },
+        "planner_decision_timing": {
+            "description": "Optional wall-time summary of completed planner decision calls.",
+            "type": "object",
+            "required": ["count", "median_ms", "p95_ms", "max_ms"],
+            "properties": {
+                "count": {"type": "integer", "minimum": 0},
+                "median_ms": {"type": ["number", "null"], "minimum": 0},
+                "p95_ms": {"type": ["number", "null"], "minimum": 0},
+                "max_ms": {"type": ["number", "null"], "minimum": 0}
+            },
+            "additionalProperties": false
+        },
         "timing": {
             "type": "object",
             "required": [

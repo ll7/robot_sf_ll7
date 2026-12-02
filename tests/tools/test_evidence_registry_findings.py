@@ -246,6 +246,26 @@ def test_reports_changes_since_the_release_fork(
     assert row["comparison_base"] == fork
     assert row["changing_commits"] == [main_change]
     assert row["staleness"] == "possibly-stale"
+    assert "bound-paths-diverged" in row["reasons"]
+
+
+def test_reports_divergence_from_a_bound_commit_merged_as_second_parent(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Main keeps its own bound file even though the study commit becomes an ancestor."""
+    _git(repo, "checkout", "-b", "study")
+    (repo / "plant.py").write_text("value = 2\n", encoding="utf-8")
+    study = _commit(repo, "study uses a different plant")
+    _git(repo, "checkout", "main")
+    _git(repo, "merge", "--no-ff", "-s", "ours", "-m", "keep main plant", "study")
+    _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _write(repo, "studied", code={"commit": study, "paths": ["plant.py"]})
+
+    row = _report(repo, capsys)["findings"][0]
+    assert row["comparison_base"] == study
+    assert row["changing_commits"] == []
+    assert row["staleness"] == "possibly-stale"
+    assert row["reasons"] == ["bound-paths-diverged"]
 
 
 def test_rejects_late_preregistration(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:

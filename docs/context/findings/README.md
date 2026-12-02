@@ -60,7 +60,9 @@ uv run python scripts/tools/lint_evidence_registry.py --list-findings \
 The report reads the finding files in the working tree and evaluates them against one resolved
 `origin/main` commit. It lists first-parent commits that changed a bound path, including changes
 later reverted. For a diverged release commit, it reports main-side changes since the shared Git
-ancestor and flags remaining differences against the release. A missing commit, bound path or
+ancestor and flags remaining differences against the release. When the main-side log shows no
+bound-path changes, the report also compares the bound and main trees to catch a study commit
+merged through another parent. A missing commit, bound path or
 complete history produces `possibly-stale`, as does an overdue review. A superseded finding
 reports `superseded`. Use `--as-of YYYY-MM-DD` to reproduce a dated report.
 

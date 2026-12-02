@@ -284,7 +284,9 @@ def _path_history(
             "--",
             *paths,
         ).splitlines()
-        if base != bound and _git(repo, "diff", "--name-only", bound, main, "--", *paths):
+        # A merge may keep main's version of the paths while making the study an ancestor.
+        compare_endpoints = base != bound or (bound != main and not changes)
+        if compare_endpoints and _git(repo, "diff", "--name-only", bound, main, "--", *paths):
             return base, changes, "bound-paths-diverged"
     except subprocess.CalledProcessError:
         return None, [], "bound-path-history-unavailable"

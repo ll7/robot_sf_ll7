@@ -5,6 +5,8 @@ from math import ceil, isfinite, pi
 from typing import Any
 
 from pysocialforce.config import (
+    GROUPED_WALL_V1,
+    GroupedWallConfig,
     resolve_obstacle_force_law_with_mode,
     resolve_social_force_kernel_version_with_mode,
 )
@@ -454,6 +456,8 @@ class SimulationSettings:
 
     obstacle_force_law: Any = None
     """Versioned pedestrian obstacle-force law; 0.1.0 retains the legacy default."""
+    grouped_wall: GroupedWallConfig | dict[str, Any] | None = field(default=None, kw_only=True)
+    """Optional settings for the grouped wall law."""
 
     social_force_kernel_version: InitVar[Any] = None
     """Versioned pedestrian pair-kernel selector; missing preserves 0.0.7."""
@@ -537,6 +541,8 @@ class SimulationSettings:
             The standard dataclass mapping plus the selector only when it was supplied.
         """
         payload = asdict(self)
+        if self.grouped_wall is None:
+            payload.pop("grouped_wall", None)
         payload.update(self._config_hash_overrides())
         return payload
 
@@ -713,6 +719,9 @@ class SimulationSettings:
         # Restore nested force configuration objects serialized by ``to_dict``.
         self.prf_config = _restore_nested_config(self.prf_config, PedRobotForceConfig)
         self.apf_config = _restore_nested_config(self.apf_config, AdversarialPedForceConfig)
+        self.grouped_wall = _restore_nested_config(self.grouped_wall, GroupedWallConfig)
+        if self.grouped_wall is not None and self.obstacle_force_law != GROUPED_WALL_V1:
+            raise ValueError("grouped_wall requires the grouped wall force law")
         # Check that the pedestrian-robot force configuration is specified
         if not self.prf_config:
             raise ValueError("Pedestrian-Robot-Force settings need to be specified!")

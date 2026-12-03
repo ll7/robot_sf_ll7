@@ -16,6 +16,7 @@ import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import asdict
 from math import atan2, exp
 from typing import Any, Protocol
 
@@ -30,6 +31,8 @@ from pysocialforce.config import (
     BODY_EDGE_EXPONENTIAL_V3_PHYSICAL_MARGIN,
     BODY_EDGE_EXPONENTIAL_V3_RANGE_ONLY,
     CAPPED_SEGMENT_SUM_V1,
+    DEFAULT_GROUPED_WALL,
+    GROUPED_WALL_V1,
     HELBING_MOLNAR_1995_BORDER_V1,
     LEGACY_SHIFTED_GRADIENT_V1,
     MAP_WALL_LAW_VERSIONS,
@@ -49,7 +52,11 @@ from pysocialforce.config import (
 )
 from pysocialforce.logging import logger
 from pysocialforce.scene import Line2D, PedState, Point2D
-from pysocialforce.wall_geometry import COLLINEAR_TOLERANCE_M, merge_collinear_segments
+from pysocialforce.wall_geometry import (
+    COLLINEAR_TOLERANCE_M,
+    group_physical_walls,
+    merge_collinear_segments,
+)
 
 logging.getLogger("numba").setLevel(logging.WARNING)
 
@@ -446,10 +453,13 @@ class ObstacleForce:
         self.config = config
         self.get_obstacles = sim.get_raw_obstacles
         self.get_peds = sim.peds.pos
+        self._peds = sim.peds
         self.get_agent_radius = lambda: sim.peds.agent_radius
         self.get_obstacle_group_ends = lambda: getattr(
             getattr(sim, "env", None), "obstacle_group_ends", None
         )
+        self._group_source = None
+        self._grouped_obstacles: tuple[np.ndarray, np.ndarray] | None = None
         self._merge_source = None
         self._merged_obstacles = None
         if getattr(config, "law_version", None) == MERGED_COLLINEAR_SEGMENTS_V1:
@@ -469,6 +479,33 @@ class ObstacleForce:
             self._merged_obstacles = merged
         return merged
 
+    def _grouped_geometry(self) -> tuple[np.ndarray, np.ndarray]:
+        """Cache merged geometry until the map replaces its raw segment array.
+
+        Returns:
+            The merged segment array and cumulative wall group ends.
+        """
+        raw = self.get_obstacles()
+        if self._grouped_obstacles is None or self._group_source is not raw:
+            self._grouped_obstacles = group_physical_walls(raw, self.get_obstacle_group_ends())
+            self._group_source = raw
+        return self._grouped_obstacles
+
+    def contact_segments(self) -> np.ndarray | None:
+        """Select hard contact geometry only when enabled.
+
+        Returns:
+            The merged segment array or None for a force-only law.
+        """
+        options = self.config.grouped_wall or DEFAULT_GROUPED_WALL
+        if (
+            self.config.law_version == GROUPED_WALL_V1
+            and options.project_contact
+            and self.config.factor
+        ):
+            return self._grouped_geometry()[0]
+        return None
+
     def __call__(self) -> np.ndarray:
         """Compute obstacle forces for each pedestrian.
 
@@ -476,9 +513,20 @@ class ObstacleForce:
             np.ndarray: Force vectors with shape (num_peds, 2).
         """
 
-        return self.evaluate_at(self.get_peds(), track_applied=True)
+        positions = self.get_peds()
+        options = self.config.grouped_wall or DEFAULT_GROUPED_WALL
+        headings = None
+        if self.config.law_version == GROUPED_WALL_V1 and options.side_weight < 1:
+            headings = self._peds.goal() - positions
+        return self.evaluate_at(positions, track_applied=True, headings=headings)
 
-    def evaluate_at(self, ped_positions: np.ndarray, *, track_applied: bool = False) -> np.ndarray:
+    def evaluate_at(
+        self,
+        ped_positions: np.ndarray,
+        *,
+        track_applied: bool = False,
+        headings: np.ndarray | None = None,
+    ) -> np.ndarray:
         """Evaluate this wall model at arbitrary positions in the loaded map.
 
         Returns:
@@ -495,6 +543,31 @@ class ObstacleForce:
         threshold = self.config.threshold
         agent_radius = self.get_agent_radius()
 
+        if law_version == GROUPED_WALL_V1:
+            if factor == 0.0:
+                return forces
+            options = self.config.grouped_wall or DEFAULT_GROUPED_WALL
+            segments, group_ends = self._grouped_geometry()
+            _grouped_wall_forces(
+                forces,
+                ped_positions,
+                headings,
+                segments,
+                group_ends,
+                agent_radius,
+                options.amplitude,
+                options.decay_m,
+                options.cutoff_m,
+                options.stiffness,
+                options.side_weight,
+                options.aggregation == "cap",
+                options.kernel == "exponential",
+                factor,
+                threshold + agent_radius * sigma,
+            )
+            if track_applied and len(ped_positions):
+                self._obstacle_force_applied = True
+            return forces
         if law_version == LEGACY_SHIFTED_GRADIENT_V1:
             threshold = threshold + agent_radius * sigma
             all_obstacle_forces(forces, ped_positions, obstacles, threshold)
@@ -566,6 +639,15 @@ class ObstacleForce:
                         ),
                     }
                 )
+        elif law_version == GROUPED_WALL_V1:
+            geometry_convention = "merged_nearest_point_per_physical_wall"
+            radius_convention = "physical_body_edge_clearance"
+            parameters = {
+                **asdict(self.config.grouped_wall or DEFAULT_GROUPED_WALL),
+                "agent_radius": agent_radius,
+                "factor": factor,
+                "effective_offset": threshold + agent_radius * sigma,
+            }
         elif law_version == HELBING_MOLNAR_1995_BORDER_V1:
             geometry_convention = "nearest_finite_segment_point_per_border"
             radius_convention = "centre_to_border_distance"
@@ -601,6 +683,69 @@ class ObstacleForce:
             resolution_mode=getattr(self.config, "obstacle_force_law_resolution_mode", None),
             parameters=parameters,
         )
+
+
+@njit(cache=True)
+def _grouped_wall_forces(  # noqa: PLR0913 - scalar Numba kernel parameters
+    out,
+    points,
+    headings,
+    segments,
+    group_ends,
+    radius,
+    amplitude,
+    decay,
+    cutoff,
+    stiffness,
+    side_weight,
+    cap,
+    exponential,
+    legacy_factor,
+    legacy_offset,
+):
+    """Sum or cap social repulsion. Keep the per-wall compression unweighted."""
+    for i, point in enumerate(points):
+        soft_x, soft_y, strongest = 0.0, 0.0, 0.0
+        contact_x, contact_y = 0.0, 0.0
+        heading_x, heading_y = 0.0, 0.0
+        if headings is not None:
+            heading_x, heading_y = headings[i]
+        heading_norm = np.hypot(heading_x, heading_y)
+        start = 0
+        for end in group_ends:
+            nearest_squared, dx, dy = np.inf, 0.0, 0.0
+            for j in range(start, end):
+                cx, cy = closest_point_on_segment(segments[j, :4], point)
+                sx, sy = point[0] - cx, point[1] - cy
+                distance_squared = sx * sx + sy * sy
+                if distance_squared < nearest_squared:
+                    nearest_squared, dx, dy = distance_squared, sx, sy
+            start = end
+            distance = np.sqrt(nearest_squared)
+            if distance <= OBSTACLE_FORCE_DISTANCE_FLOOR:
+                continue
+            nx, ny = dx / distance, dy / distance
+            clearance = distance - radius
+            if exponential:
+                strength = amplitude * max(
+                    0.0, exp(-max(clearance, 0.0) / decay) - exp(-cutoff / decay)
+                )
+                compression = stiffness * max(0.0, -clearance)
+                contact_x += compression * nx
+                contact_y += compression * ny
+            else:
+                effective_distance = max(distance - legacy_offset, OBSTACLE_FORCE_DISTANCE_FLOOR)
+                strength = legacy_factor * distance / effective_distance**4
+            if heading_norm > 0:
+                forward = max(0.0, -(heading_x * nx + heading_y * ny) / heading_norm)
+                strength *= side_weight + (1.0 - side_weight) * forward
+            strongest = max(strongest, strength)
+            soft_x += strength * nx
+            soft_y += strength * ny
+        magnitude = np.hypot(soft_x, soft_y)
+        scale = strongest / magnitude if cap and magnitude > strongest else 1.0
+        out[i, 0] = scale * soft_x + contact_x
+        out[i, 1] = scale * soft_y + contact_y
 
 
 @njit(fastmath=True, nogil=True)

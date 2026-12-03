@@ -22,7 +22,7 @@ from pysocialforce.config import (
     GroupedWallConfig,
 )
 from pysocialforce.forces import ObstacleForce
-from pysocialforce.simulator import Simulator
+from pysocialforce.simulator import ForceFactory, Simulator, make_forces
 
 from robot_sf.benchmark.runtime_seed_guard import check_simulation_seed
 from robot_sf.research.emergent_phenomena import released_default_config
@@ -165,7 +165,17 @@ def _crowd_start(case: Case, rng: np.random.Generator) -> tuple[np.ndarray, np.n
     return start, direction
 
 
-def _simulator(law, options, start, goals, walls: Borders, dt, speed) -> Simulator:
+def _simulator(
+    law,
+    options,
+    start,
+    goals,
+    walls: Borders,
+    dt,
+    speed,
+    *,
+    force_factory: ForceFactory = make_forces,
+) -> Simulator:
     config = released_default_config()
     config.scene_config.dt_secs = dt
     config.obstacle_force_config.law_version = law
@@ -177,6 +187,7 @@ def _simulator(law, options, start, goals, walls: Borders, dt, speed) -> Simulat
         state,
         obstacles=list(itertools.chain.from_iterable(walls)),
         config=config,
+        make_forces=force_factory,
         obstacle_group_sizes=tuple(map(len, walls)),
     )
     sim.peds.assign_desired_speeds(np.full(len(start), speed))
@@ -220,11 +231,11 @@ def _swept_clearance(track: np.ndarray, walls: Borders) -> np.ndarray:
     return minimum - RADIUS
 
 
-def _passages(track, case, direction):
+def _passage_events(track, case, direction):
     """Count first directed centre crossings followed by whole-disc departure."""
     x = track[:, :, 0] * np.asarray(direction)
     crossing = (x[:-1] < 0) & (x[1:] >= 0)
-    times = []
+    events = []
     successful = np.zeros(len(direction), dtype=bool)
     recross = 0
     for i in range(len(direction)):
@@ -238,13 +249,68 @@ def _passages(track, case, direction):
             if not len(first_departure) or np.any(downstream[: first_departure[0]] < 0):
                 continue
             successful[i] = True
-            times.append((t + fraction) * case.dt)
+            events.append(((t + fraction) * case.dt, i))
             recross += int(np.any(downstream[first_departure[0] :] < 0))
             break
-    return sorted(times), successful, recross
+    return sorted(events), successful, recross
 
 
-def _measure(law, options, case: Case, seed: int) -> dict:
+def _passages(track, case, direction):
+    events, successful, recross = _passage_events(track, case, direction)
+    return [time for time, _ in events], successful, recross
+
+
+def _measure_passage(
+    result, track, swept, case, direction, horizon, approach_force_max, extra_metrics
+):
+    events, success, recross = _passage_events(track, case, direction)
+    times = [time for time, _ in events]
+    if extra_metrics and case.kind == "counter":
+        ordered = [int(direction[i]) for _, i in events]
+        bursts = []
+        for side, walkers in itertools.groupby(ordered):
+            bursts.append([side, sum(1 for _ in walkers)])
+        result.update(direction_switches=max(0, len(bursts) - 1), directional_bursts=bursts)
+    x = track[:, :, 0] * np.asarray(direction)
+    late_speed = result["late_speed"]
+    stopped = (
+        not success.any()
+        and late_speed < 0.03
+        and x[:, 0].max() < -case.depth / 2
+        and swept.min() >= -PENETRATION_TOLERANCE
+    )
+    result.update(
+        passed=len(times),
+        recross=recross,
+        stopped=bool(stopped),
+        final_x=float(x[-1, 0]),
+        approach_force_max=approach_force_max,
+        deadlock=bool(
+            case.kind in {"counter", "flow"}
+            and not success.all()
+            and (not times or horizon - times[-1] > 10)
+        ),
+        specific_flow=(len(times) - 1) / ((times[-1] - times[0]) * case.width)
+        if len(times) > 1 and times[-1] > times[0]
+        else 0.0,
+    )
+    if case.kind in {"counter", "flow"}:
+        separation = np.linalg.norm(track[:, :, None, :2] - track[:, None, :, :2], axis=-1)
+        pairs = np.triu_indices(track.shape[1], k=1)
+        result["overlap_fraction"] = float(
+            (separation[:, pairs[0], pairs[1]] < 2 * RADIUS - PENETRATION_TOLERANCE).mean()
+        )
+
+
+def _measure(
+    law,
+    options,
+    case: Case,
+    seed: int,
+    *,
+    force_factory: ForceFactory = make_forces,
+    extra_metrics: bool = False,
+) -> dict:
     rng = np.random.default_rng(seed)
     crowd = case.kind in {"flow", "counter"}
     if crowd:
@@ -258,7 +324,14 @@ def _measure(law, options, case: Case, seed: int) -> dict:
         goals = np.array([route[0]])
         direction = np.sign(goals[:, 0] - start[:, 0])
     sim = _simulator(
-        law, options, start, goals, walls, case.dt, CROWD_SPEED if crowd else LONE_SPEED
+        law,
+        options,
+        start,
+        goals,
+        walls,
+        case.dt,
+        CROWD_SPEED if crowd else LONE_SPEED,
+        force_factory=force_factory,
     )
     track = np.empty((1 + round(horizon / case.dt), len(start), 4))
     track[0] = sim.peds.state[:, :4]
@@ -292,32 +365,12 @@ def _measure(law, options, case: Case, seed: int) -> dict:
         ),
         "trajectory_sha256": hashlib.sha256(track.tobytes()).hexdigest(),
     }
+    if extra_metrics:
+        result["mean_speed"] = float(speed.mean())
     if case.kind in {"lone", "threshold", "blocked", "counter", "flow"}:
-        times, success, recross = _passages(track, case, direction)
-        x = track[:, :, 0] * np.asarray(direction)
-        stopped = (
-            not success.any()
-            and late_speed < 0.03
-            and x[:, 0].max() < -case.depth / 2
-            and swept.min() >= -PENETRATION_TOLERANCE
+        _measure_passage(
+            result, track, swept, case, direction, horizon, approach_force_max, extra_metrics
         )
-        result.update(
-            passed=len(times),
-            recross=recross,
-            stopped=bool(stopped),
-            final_x=float(x[-1, 0]),
-            approach_force_max=approach_force_max,
-            deadlock=bool(crowd and not success.all() and (not times or horizon - times[-1] > 10)),
-            specific_flow=(len(times) - 1) / ((times[-1] - times[0]) * case.width)
-            if len(times) > 1 and times[-1] > times[0]
-            else 0.0,
-        )
-        if crowd:
-            separation = np.linalg.norm(track[:, :, None, :2] - track[:, None, :, :2], axis=-1)
-            pairs = np.triu_indices(len(start), k=1)
-            result["overlap_fraction"] = float(
-                (separation[:, pairs[0], pairs[1]] < 2 * RADIUS - PENETRATION_TOLERANCE).mean()
-            )
     elif case.kind == "wall":
         result.update(final_clearance=float(-track[-1, 0, 0] - RADIUS))
     elif case.kind == "clearance":

@@ -1,5 +1,7 @@
 # Pedestrian wall-force comparison
 
+<!-- AI-GENERATED - NEEDS-REVIEW -->
+
 **Recommendation for 0.1.x:** offer `merged_collinear_segments_v1` for the geometry fix in #10364. It removed the effect of segment splitting and overlap while preserving the sum from distinct parallel walls. Its door results matched legacy in this fixture, where the jambs already had one segment each. The 1.2 m lone-walker stand-off in #10061 remains. Wall range, strength, and physical contact still need calibration and validation under the v2 work package. [Release audit](https://github.com/ll7/robot_sf_ll7/issues/10364) · [Lone-walker stand-off](https://github.com/ll7/robot_sf_ll7/issues/10061) · [Opt-in plan](https://github.com/ll7/robot_sf_ll7/issues/10101) · [v2 wall specification](https://github.com/ll7/robot_sf_ll7/issues/10576)
 
 ## Published wall terms and implementation history

@@ -59,3 +59,16 @@ def test_swept_disc_cannot_cut_across_a_jamb_tip():
     sim = _simulation([[(0, 0, 0, 2)]], [[-1.0, -0.2, 20, 0, 10, -0.2, 0.5]])
     sim.step()
     assert sim.peds.state[0, 1] < -0.35
+
+
+def test_exported_step_cannot_cut_across_a_second_wall_after_sliding():
+    """Keep the recorded chord clear when a resolved slide bends around another wall."""
+    start = np.array([0.0057, 0.9760])
+    velocity = np.array([1.1721, -0.9106]) / 0.1
+    walls = [[(-1.0, 1.0, 0.0, 0.0)], [(0.8, 1.7, 0.9, 0.7)]]
+    sim = _simulation(walls, [[*start, *velocity, 5, 2, 0.5]])
+    sim.advance_pedestrians(np.zeros((1, 2)))
+    delta = sim.peds.pos()[0] - start
+    tip = np.array([0.8, 0.9])
+    closest_time = np.clip(np.dot(tip - start, delta) / np.dot(delta, delta), 0.0, 1.0)
+    assert np.linalg.norm(start + closest_time * delta - tip) >= sim.peds.agent_radius - 1e-9

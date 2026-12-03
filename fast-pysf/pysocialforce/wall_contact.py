@@ -92,6 +92,7 @@ def project_wall_step(positions, displacement, velocities, walls, radius):
         x, y = px, py
         dx, dy = displacement[i]
         vx, vy = velocities[i]
+        contacted = False
         for _ in range(_MAX_CONTACTS_PER_STEP):
             if dx * dx + dy * dy < _CONTACT_EPS**2:
                 break
@@ -102,6 +103,7 @@ def project_wall_step(positions, displacement, velocities, walls, radius):
             y += advance * dy
             if fraction == 1.0:
                 break
+            contacted = True
             remaining = 1.0 - advance
             inward = min(0.0, dx * nx + dy * ny)
             dx = remaining * (dx - inward * nx)
@@ -111,5 +113,17 @@ def project_wall_step(positions, displacement, velocities, walls, radius):
             vy -= inward_speed * ny
         else:
             vx, vy = 0.0, 0.0
-        displacement[i, 0], displacement[i, 1] = x - px, y - py
+        dx, dy = x - px, y - py
+        if contacted:
+            # Even a clear piecewise slide can hide a corner cut in the chord
+            # used by trajectory consumers. Clip the published chord as well.
+            fraction, nx, ny = _first_hit(px, py, dx, dy, walls, radius)
+            if fraction < 1.0:
+                advance = max(0.0, fraction - _CONTACT_EPS)
+                dx *= advance
+                dy *= advance
+                inward_speed = min(0.0, vx * nx + vy * ny)
+                vx -= inward_speed * nx
+                vy -= inward_speed * ny
+        displacement[i, 0], displacement[i, 1] = dx, dy
         velocities[i, 0], velocities[i, 1] = vx, vy

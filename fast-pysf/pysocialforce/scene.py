@@ -1,12 +1,13 @@
 """This module tracks the state of scene and scene elements
 like pedestrians, groups and obstacles"""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from math import atan2, cos, pi, sin
 
 import numpy as np
 
 from pysocialforce.config import SceneConfig
+from pysocialforce.wall_contact import project_wall_step
 
 Line2D = tuple[float, float, float, float]
 Point2D = tuple[float, float]
@@ -368,13 +369,21 @@ class PedState:
             raise ValueError("diagnostics row count must match pedestrian state")
         self.last_step_diagnostics = diagnostics
 
-    def step(self, force, groups=None, *, capture_diagnostics: bool = False):
+    def step(
+        self,
+        force,
+        groups=None,
+        *,
+        capture_diagnostics: bool = False,
+        contact_segments: np.ndarray | None = None,
+    ):
         """Advance pedestrians by one integration step.
 
         Args:
             force: Per-pedestrian force vectors.
             groups: Optional updated group assignments.
             capture_diagnostics: Retain exact velocity-cap and integration values.
+            contact_segments: Static boundaries for optional swept disc contact.
         """
         if not capture_diagnostics:
             self.last_step_diagnostics = None
@@ -396,7 +405,23 @@ class PedState:
 
         # update state
         next_state = self.state
-        next_state[:, 0:2] += position_velocity * self.d_t
+        displacement = position_velocity * self.d_t
+        if contact_segments is not None and len(contact_segments):
+            desired_velocity = desired_velocity.copy()
+            project_wall_step(
+                next_state[:, :2],
+                displacement,
+                desired_velocity,
+                contact_segments,
+                self.agent_radius,
+            )
+            if diagnostics is not None:
+                self.last_step_diagnostics = replace(
+                    diagnostics,
+                    applied_velocity=desired_velocity.copy(),
+                    position_velocity=displacement / self.d_t,
+                )
+        next_state[:, 0:2] += displacement
         next_state[:, 2:4] = desired_velocity
         next_groups = groups if groups is not None else self.groups
         self.update(next_state, next_groups)

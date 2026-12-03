@@ -14,6 +14,7 @@ import numpy as np
 
 from pysocialforce import forces
 from pysocialforce.config import (
+    GROUPED_WALL_V1,
     OBSTACLE_FORCE_DISTANCE_FLOOR,
     SimulatorConfig,
     obstacle_force_law_metadata,
@@ -85,6 +86,14 @@ def _sum_forces_explicitly(force_list: list[forces.Force], ped_state: PedState) 
     for force in force_list:
         combined += force()
     return combined
+
+
+def _wall_contact_segments(config: SimulatorConfig, force_list: list[forces.Force]):
+    if config.obstacle_force_config.law_version == GROUPED_WALL_V1:
+        for force in force_list:
+            if isinstance(force, forces.ObstacleForce):
+                return force.contact_segments()
+    return None
 
 
 def make_forces(sim: ForceContext, config: SimulatorConfig) -> list[forces.Force]:
@@ -257,7 +266,11 @@ class Simulator_v2:
         Performs a single step in the simulation.
         """
         forces = _sum_forces_explicitly(self.forces, self.peds)
-        self.peds.step(forces)
+        segments = _wall_contact_segments(self.config, self.forces)
+        if segments is None:
+            self.peds.step(forces)
+        else:
+            self.peds.step(forces, contact_segments=segments)
         for behavior in self.behaviors:
             behavior.step()
 
@@ -404,9 +417,29 @@ class Simulator:
         """
         return self.env.obstacles_raw
 
+    def advance_pedestrians(
+        self,
+        force: np.ndarray,
+        groups: list[list[int]] | None = None,
+        *,
+        capture_diagnostics: bool = False,
+    ) -> None:
+        """Integrate a supplied force with the configured static contact rule."""
+        segments = _wall_contact_segments(self.config, self.forces)
+        if segments is not None:
+            self.peds.step(
+                force, groups, capture_diagnostics=capture_diagnostics, contact_segments=segments
+            )
+        elif capture_diagnostics:
+            self.peds.step(force, groups, capture_diagnostics=True)
+        elif groups is not None:
+            self.peds.step(force, groups)
+        else:
+            self.peds.step(force)
+
     def step_once(self) -> None:
-        """step once"""
-        self.peds.step(self.compute_forces())
+        """Integrate the current forces for one step."""
+        self.advance_pedestrians(self.compute_forces())
 
     def step(self, n: int = 1) -> None:
         """Step n time"""

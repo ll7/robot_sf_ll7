@@ -26,13 +26,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from math import atan2, cos, isfinite, pi, sin
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 from loguru import logger
 from pysocialforce import Simulator as PySFSimulator
 from pysocialforce.config import (
+    DEFAULT_GROUPED_WALL,
+    GROUPED_WALL_V1,
     HELBING_MOLNAR_1995_BORDER_V1,
+    GroupedWallConfig,
     obstacle_force_law_metadata,
     social_force_kernel_metadata,
 )
@@ -550,6 +553,23 @@ def _build_pysf_simulation(  # noqa: PLR0913
         "obstacle_force_law_resolution_mode",
         pysf_config.obstacle_force_config.obstacle_force_law_resolution_mode,
     )
+    grouped_wall = config.grouped_wall
+    if isinstance(grouped_wall, dict):
+        grouped_wall = GroupedWallConfig(**cast("dict[str, Any]", grouped_wall))
+    pysf_config.obstacle_force_config.grouped_wall = grouped_wall
+    if (
+        pysf_config.obstacle_force_config.law_version == GROUPED_WALL_V1
+        and (grouped_wall or DEFAULT_GROUPED_WALL).project_contact
+        and normalize_pedestrian_model(config.pedestrian_model)
+        in {
+            HSFM_TOTAL_FORCE_V1,
+            HSFM_TTC_PREDICTIVE_V1,
+            HSFM_ZANLUNGO_COLLISION_PREDICTION_V1,
+            HSFM_ANISOTROPIC_FOV_V1,
+            HSFM_ALIGNMENT_TORQUE_V1,
+        }
+    ):
+        raise ValueError("Grouped wall contact requires the standard social-force integrator")
     pysf_config.social_force_config.kernel_version = getattr(
         config, "social_force_kernel_version", None
     )
@@ -617,7 +637,10 @@ def _build_pysf_simulation(  # noqa: PLR0913
         pedestrian_response_multipliers = None
 
     obstacle_group_sizes: tuple[int, ...] | None = None
-    if pysf_config.obstacle_force_config.law_version == HELBING_MOLNAR_1995_BORDER_V1:
+    if pysf_config.obstacle_force_config.law_version in {
+        HELBING_MOLNAR_1995_BORDER_V1,
+        GROUPED_WALL_V1,
+    }:
         # MapDefinition stores polygon edges first, followed by the map bounds.
         obstacle_group_sizes = (
             *(
@@ -1551,7 +1574,14 @@ class Simulator:
             HSFM_ANISOTROPIC_FOV_V1,
             HSFM_ALIGNMENT_TORQUE_V1,
         }:
-            if capture_diagnostics:
+            if (
+                getattr(getattr(self, "config", None), "obstacle_force_law", None)
+                == GROUPED_WALL_V1
+            ):
+                self.pysf_sim.advance_pedestrians(
+                    ped_forces, groups, capture_diagnostics=capture_diagnostics
+                )
+            elif capture_diagnostics:
                 self.pysf_sim.peds.step(
                     ped_forces,
                     groups,

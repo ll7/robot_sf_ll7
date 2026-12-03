@@ -4,6 +4,7 @@ import hashlib
 import json
 from collections.abc import Mapping
 from dataclasses import InitVar, dataclass, field, fields
+from math import isfinite
 from typing import Any
 
 from pysocialforce.ped_population import PedSpawnConfig
@@ -135,6 +136,7 @@ NEAREST_WALL_POINT_V1 = "nearest_wall_point_v1"
 CAPPED_SEGMENT_SUM_V1 = "capped_segment_sum_v1"
 HELBING_MOLNAR_1995_BORDER_V1 = "helbing_molnar_1995_border_v1"
 SURFACE_DISTANCE_UNIT_NORMAL_V2 = "surface_distance_unit_normal_v2"
+GROUPED_WALL_V1 = "grouped_wall_v1"
 BODY_EDGE_EXPONENTIAL_V3 = "body_edge_exponential_v3"
 BODY_EDGE_EXPONENTIAL_V3_RANGE_ONLY = "body_edge_exponential_v3_range_only"
 BODY_EDGE_EXPONENTIAL_V3_PHYSICAL_MARGIN = "body_edge_exponential_v3_physical_margin"
@@ -156,6 +158,7 @@ MAP_WALL_LAW_VERSIONS = frozenset(
         NEAREST_WALL_POINT_V1,
         CAPPED_SEGMENT_SUM_V1,
         HELBING_MOLNAR_1995_BORDER_V1,
+        GROUPED_WALL_V1,
     }
 )
 OBSTACLE_FORCE_LAW_VERSIONS = frozenset(
@@ -585,6 +588,49 @@ class SocialForceConfig:
         ) and (self._config_hash_overrides() == other._config_hash_overrides())
 
 
+@dataclass(frozen=True)
+class GroupedWallConfig:
+    """Parameters for the opt-in nearest-point-per-wall law.
+
+    The exponential amplitude and stiffness are accelerations in m/s² and
+    m/s² per metre, independent of the legacy inverse-power factor.
+    """
+
+    kernel: str = "exponential"
+    aggregation: str = "sum"
+    amplitude: float = 3.5
+    decay_m: float = 0.025
+    cutoff_m: float = 0.20
+    stiffness: float = 0.0
+    side_weight: float = 1.0
+    project_contact: bool = True
+
+    def __post_init__(self) -> None:
+        """Reject undefined or nonfinite wall profiles."""
+        if self.kernel not in {"exponential", "inverse_power"}:
+            raise ValueError("Unknown grouped wall kernel")
+        if self.aggregation not in {"sum", "cap"}:
+            raise ValueError("Unknown grouped wall aggregation")
+        if any(
+            not isfinite(value)
+            for value in (
+                self.amplitude,
+                self.decay_m,
+                self.cutoff_m,
+                self.stiffness,
+                self.side_weight,
+            )
+        ):
+            raise ValueError("Grouped wall parameters must be finite")
+        if min(self.amplitude, self.stiffness) < 0 or not 0 < self.decay_m <= self.cutoff_m:
+            raise ValueError("Invalid grouped wall strength, stiffness or range")
+        if not 0 <= self.side_weight <= 1 or not isinstance(self.project_contact, bool):
+            raise ValueError("Invalid grouped wall side weight or projection flag")
+
+
+DEFAULT_GROUPED_WALL = GroupedWallConfig()
+
+
 @dataclass
 class ObstacleForceConfig:
     """Parameters for repulsion from static obstacles and map boundaries.
@@ -605,6 +651,7 @@ class ObstacleForceConfig:
     sigma: float = 0.0
     threshold: float = -0.57
     law_version: Any = None
+    grouped_wall: GroupedWallConfig | None = None
 
     def __setattr__(self, name: str, value: Any) -> None:
         """Resolve law assignments immediately and retain selector provenance."""

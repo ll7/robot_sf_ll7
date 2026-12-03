@@ -144,7 +144,10 @@ class YieldAtOpening(DesiredForce):
             self.wait_since = self.sim.t if owner_approaches else None
             handoff_due = False
 
-        self.waiting = approaching & ((direction != self.owner) | handoff_due)
+        positive_occupant = np.any(committed & (direction > 0))
+        negative_occupant = np.any(committed & (direction < 0))
+        oppose_occupant = np.where(direction > 0, negative_occupant, positive_occupant)
+        self.waiting = approaching & ((direction != self.owner) | handoff_due | oppose_occupant)
 
     def __call__(self) -> np.ndarray:
         """Brake at a holding line, and let committed walkers clear."""

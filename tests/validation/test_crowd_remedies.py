@@ -61,6 +61,9 @@ def test_yielding_waits_for_committed_walker_then_hands_off():
     sim.t += 1
     assert drive()[1] < 0, "the waiting stream must get the next turn after clearance"
     assert drive()[2] < 0, "the old stream must yield after handoff"
+    sim.peds.state[0, 0] = 0.1
+    sim.t += 1
+    assert drive()[1] > 0, "reservation cannot overrule an opposing occupant"
 
 
 def test_ttc_only_repels_a_projected_collision():

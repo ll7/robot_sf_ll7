@@ -923,8 +923,8 @@ def test_fetch_pr_snapshot_accepts_complete_docs_only_scope_without_check() -> N
             _gh_response(stdout=json.dumps({"base": {"sha": "base_sha"}})),
             _gh_response(stdout=json.dumps({"total_count": 0, "check_runs": []})),
             _changed_files_response(
-                "README.md",
-                "docs/dev_guide.md",
+                "docs/context/example_note.md",
+                "docs/example_guide.md",
                 ".agents/skills/example/SKILL.md",
             ),
         ]
@@ -1064,8 +1064,8 @@ def test_fetch_pr_snapshot_accepts_skipped_coverage_with_docs_only_proof() -> No
                 )
             ),
             _changed_files_response(
-                "README.md",
-                "docs/dev_guide.md",
+                "docs/context/example_note.md",
+                "docs/example_guide.md",
                 ".agents/skills/example/SKILL.md",
             ),
         ]

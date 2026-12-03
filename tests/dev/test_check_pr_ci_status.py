@@ -693,7 +693,7 @@ def test_complete_docs_only_scope_converts_absent_required_checks_to_success(
     monkeypatch.setattr(
         ci_status,
         "_fetch_pr_changed_files",
-        lambda *args, **kwargs: (["README.md", "docs/monitoring.md"], None),
+        lambda *args, **kwargs: (["docs/context/example_note.md", "docs/monitoring.md"], None),
     )
     data = _fetch_with_rollup(monkeypatch, list(BOT_ONLY_ROLLUP))
 
@@ -776,7 +776,7 @@ def test_docs_only_success_is_exposed_in_monitor_metadata(
     monkeypatch.setattr(
         ci_status,
         "_fetch_pr_changed_files",
-        lambda *args, **kwargs: (["CHANGELOG.md"], None),
+        lambda *args, **kwargs: (["docs/context/example_note.md"], None),
     )
     with patch("scripts.dev.check_pr_ci_status.subprocess.run") as mock_run:
         mock_run.return_value = MagicMock(returncode=0, stdout=json.dumps(payload), stderr="")

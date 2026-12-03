@@ -570,6 +570,7 @@ def test_ci_paths_ignore_manifest_matches_workflow_triggers() -> None:
         ("rename_in", False),
         ("rename_out", False),
         ("delete_docs", True),
+        ("test_input_doc", False),
         ("empty", False),
         ("missing_base", False),
     ],
@@ -591,25 +592,27 @@ def test_ci_docs_only_admission_executes_complete_git_diff(
 
     (repo / "docs").mkdir()
     (repo / "src").mkdir()
-    (repo / "README.md").write_text("Baseline docs\n", encoding="utf-8")
+    (repo / "NOTES.md").write_text("Baseline docs\n", encoding="utf-8")
     (repo / "src/code.py").write_text("print(1)\n", encoding="utf-8")
     git("add", ".")
     git("commit", "-qm", "base")
     base = git("rev-parse", "HEAD")
     if change == "leading_space":
-        (repo / " README.md").write_text("Ambiguous normalized path\n", encoding="utf-8")
-    elif change == "docs":
-        (repo / "docs/notes.json").write_text("{}\n", encoding="utf-8")
+        (repo / " NOTES.md").write_text("Ambiguous normalized path\n", encoding="utf-8")
+    elif change in {"docs", "test_input_doc"}:
+        # The boot-router tests read AGENTS.md, so it is a test input (incident #10566).
+        changed_doc = "docs/notes.json" if change == "docs" else "AGENTS.md"
+        (repo / changed_doc).write_text("{}\n", encoding="utf-8")
     elif change in {"code", "mixed"}:
         (repo / "src/code.py").write_text("print(2)\n", encoding="utf-8")
         if change == "mixed":
-            (repo / "README.md").write_text("Updated docs\n", encoding="utf-8")
+            (repo / "NOTES.md").write_text("Updated docs\n", encoding="utf-8")
     elif change == "rename_in":
         git("mv", "src/code.py", "docs/code.py")
     elif change == "rename_out":
-        git("mv", "README.md", "src/readme.txt")
+        git("mv", "NOTES.md", "src/readme.txt")
     elif change == "delete_docs":
-        git("rm", "README.md")
+        git("rm", "NOTES.md")
     git("add", ".")
     git("commit", "--allow-empty", "-qm", "changed")
     head = git("rev-parse", "HEAD")

@@ -19,9 +19,13 @@ Event-specific rules preserved from the workflow:
 from __future__ import annotations
 
 import argparse
+import ast
 import fnmatch
+import functools
 import json
+import subprocess
 import sys
+from pathlib import Path
 from typing import Any
 
 REQUIRED_JOBS = (
@@ -45,6 +49,8 @@ AGGREGATE_JOB = "ci"
 # The workflow always reports a check. This manifest selects documentation-only
 # internal admission, where heavy jobs and changed coverage are unnecessary.
 # The workflow, CI monitor and merge-queue gate share the same path contract.
+# A matching path that a test reads (``docs_read_by_tests``) is a test input and
+# still requires full CI; see ``docs_only_changed_files``.
 CI_DOCS_ONLY_PATTERNS = ("**/*.md", "docs/**")
 # Compatibility alias for existing imports and persisted audit source identities;
 # these patterns no longer suppress workflow triggers.
@@ -82,13 +88,131 @@ def is_ci_path_ignored(path: str) -> bool:
     return False
 
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
+# Tests whose input is a changed document must run even when no code changed.
+TEST_SOURCE_ROOTS = ("tests", "fast-pysf/tests")
+_GLOB_METHODS = frozenset({"glob", "rglob"})
+
+
+def _constant_path(node: ast.AST, names: dict[str, str]) -> str | None:
+    """Return the constant suffix of a ``Path`` join, e.g. ``ROOT / "a" / "b.md"``.
+
+    A non-constant root (``REPO_ROOT``, ``tmp_path``) contributes nothing, so
+    ``tmp_path / "AGENTS.md"`` also yields ``AGENTS.md``. That over-approximation
+    only sends more changes through full CI, never fewer.
+    """
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value.strip("/")
+    if isinstance(node, ast.Name):
+        return names.get(node.id)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+        left = _constant_path(node.left, names)
+        right = _constant_path(node.right, names)
+        if right is None:
+            return None
+        return f"{left}/{right}" if left else right
+    if isinstance(node, ast.Call) and node.args:
+        func = node.func
+        if isinstance(func, ast.Name) and func.id in {"Path", "PurePath", "PurePosixPath"}:
+            return _constant_path(node.args[0], names)
+        if isinstance(func, ast.Attribute) and func.attr == "joinpath":
+            parts = [_constant_path(func.value, names)] + [
+                _constant_path(arg, names) for arg in node.args
+            ]
+            if parts[-1] is None:
+                return None
+            return "/".join(part for part in parts if part)
+    return None
+
+
+def scan_test_source(text: str) -> tuple[set[str], set[str]]:
+    """Return (path literals, glob patterns) a test source can read.
+
+    Literals are string constants and constant ``Path`` join suffixes. Globs are
+    ``base.glob(pattern)`` / ``base.rglob(pattern)`` calls whose base is a join or
+    a module-level name bound to one.
+    """
+    tree = ast.parse(text)
+    names: dict[str, str] = {}
+    for statement in tree.body:
+        if (
+            isinstance(statement, ast.Assign)
+            and len(statement.targets) == 1
+            and isinstance(statement.targets[0], ast.Name)
+        ):
+            value = _constant_path(statement.value, names)
+            if value:
+                names[statement.targets[0].id] = value
+    literals: set[str] = set()
+    globs: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Constant, ast.BinOp, ast.Call)):
+            value = _constant_path(node, names)
+            if value:
+                literals.add(value)
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr in _GLOB_METHODS
+            and node.args
+            and isinstance(node.args[0], ast.Constant)
+            and isinstance(node.args[0].value, str)
+        ):
+            base = _constant_path(node.func.value, names)
+            if base:
+                prefix = f"{base}/" if node.func.attr == "glob" else f"{base}/**/"
+                globs.add(prefix + node.args[0].value)
+                if node.func.attr == "rglob":
+                    globs.add(f"{base}/{node.args[0].value}")
+    return literals, globs
+
+
+@functools.lru_cache(maxsize=4)
+def docs_read_by_tests(root: Path = REPO_ROOT) -> frozenset[str]:
+    """Return tracked docs-only paths that a tracked test source reads.
+
+    A change to any of these paths is a test input change: it must run the full
+    test lanes instead of the documentation-only fast path.
+    """
+    tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=root, text=True).split("\0")
+    docs = {path for path in tracked if path and is_ci_path_ignored(path)}
+    sources = [
+        path
+        for path in tracked
+        if path.endswith(".py") and path.startswith(tuple(f"{r}/" for r in TEST_SOURCE_ROOTS))
+    ]
+    literals: set[str] = set()
+    globs: set[str] = set()
+    for source in sources:
+        target = root / source
+        if not target.is_file():
+            continue
+        found_literals, found_globs = scan_test_source(target.read_text(encoding="utf-8"))
+        literals |= found_literals
+        globs |= found_globs
+    inputs = docs & literals
+    for pattern in globs:
+        inputs.update(fnmatch.filter(docs - inputs, pattern))
+    return frozenset(inputs)
+
+
 def docs_only_changed_files(changed_files: Any, *, complete: bool) -> bool:
-    """Prove that a complete, non-empty changed-file set needs only docs CI."""
+    """Prove that a complete, non-empty changed-file set needs only docs CI.
+
+    A document that a test reads (see :func:`docs_read_by_tests`) is a test input,
+    so changing it keeps full CI. Scanner failure keeps full CI (fail closed).
+    """
     if not complete or not isinstance(changed_files, list) or not changed_files:
         return False
     if any(not isinstance(path, str) or not path.strip() for path in changed_files):
         return False
-    return all(is_ci_path_ignored(path) for path in changed_files)
+    if not all(is_ci_path_ignored(path) for path in changed_files):
+        return False
+    try:
+        inputs = docs_read_by_tests()
+    except (OSError, SyntaxError, UnicodeError, ValueError, subprocess.CalledProcessError):
+        return False
+    return not any(path in inputs for path in changed_files)
 
 
 def required_check_identities() -> tuple[str, ...]:

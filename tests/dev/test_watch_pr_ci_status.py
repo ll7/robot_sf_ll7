@@ -180,7 +180,7 @@ def test_fetch_exact_commit_ci_status_applies_docs_only_to_verified_pr_head(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Missing required jobs may pass only with green exact checks and complete docs scope."""
-    inventory = MagicMock(return_value=(["docs/dev/local_ci.md"], None))
+    inventory = MagicMock(return_value=(["docs/context/example_note.md"], None))
     monkeypatch.setattr(ci_status, "_fetch_pr_changed_files", inventory)
 
     result = fetch_exact_commit_ci_status(
@@ -981,7 +981,7 @@ def test_once_on_complete_docs_only_scope_reports_success(
     monkeypatch.setattr(
         ci_status,
         "_fetch_pr_changed_files",
-        lambda *args, **kwargs: (["README.md", "docs/monitor.md"], None),
+        lambda *args, **kwargs: (["docs/context/example_note.md", "docs/monitor.md"], None),
     )
 
     result = watch_pr_ci_status(

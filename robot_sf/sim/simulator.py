@@ -616,19 +616,17 @@ def _build_pysf_simulation(  # noqa: PLR0913
         # issue #4618 R2: PedSimulator keeps an unscaled PedRobotForce (None multipliers).
         pedestrian_response_multipliers = None
 
-    wall_group_kwargs = {}
+    obstacle_group_sizes: tuple[int, ...] | None = None
     if pysf_config.obstacle_force_config.law_version == HELBING_MOLNAR_1995_BORDER_V1:
         # MapDefinition stores polygon edges first, followed by the map bounds.
-        wall_group_kwargs = {
-            "obstacle_group_sizes": (
-                *(
-                    len(group)
-                    for obstacle in map_def.obstacles
-                    for group in obstacle.boundary_line_groups()
-                ),
-                *(1 for _ in map_def.bounds),
-            )
-        }
+        obstacle_group_sizes = (
+            *(
+                len(group)
+                for obstacle in map_def.obstacles
+                for group in obstacle.boundary_line_groups()
+            ),
+            *(1 for _ in map_def.bounds),
+        )
     pysf_sim = PySFSimulator(
         pysf_state.pysf_states(),
         groups.groups_as_lists,
@@ -643,7 +641,7 @@ def _build_pysf_simulation(  # noqa: PLR0913
             config.apf_config,
             pedestrian_response_multipliers,
         ),
-        **wall_group_kwargs,
+        obstacle_group_sizes=obstacle_group_sizes,
     )
     pysf_sim.peds.max_speed_multiplier = config.peds_speed_mult
     _enforce_ped_desired_speeds(pysf_sim.peds, config)

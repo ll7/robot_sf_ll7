@@ -23,6 +23,7 @@ from pysocialforce.config import (
     BODY_EDGE_EXPONENTIAL_V3_CONTACT_STIFF,
     BODY_EDGE_EXPONENTIAL_V3_MULTI_SEGMENT,
     BODY_EDGE_EXPONENTIAL_V3_PHYSICAL_MARGIN,
+    MAP_WALL_LAW_VERSIONS,
     OBSTACLE_FORCE_DISTANCE_FLOOR,
     resolve_obstacle_force_law,
 )
@@ -74,6 +75,7 @@ class FastPysfWrapper:
         }
         self._warned_fallback_reasons: set[str] = set()
         self._obstacle_force_applied = False
+        self._geometry_wall_force: pf_forces.ObstacleForce | None = None
 
     def _resolve_obstacle_force_law(self) -> str:
         """Resolve the configured law before entering numerical fallback paths.
@@ -84,6 +86,17 @@ class FastPysfWrapper:
         return resolve_obstacle_force_law(
             getattr(self.sim.config.obstacle_force_config, "law_version", None)
         )
+
+    def _wall_force_for_loaded_map(self) -> pf_forces.ObstacleForce:
+        """Reuse the simulator wall evaluator for geometry-aware queries.
+
+        Returns:
+            The wall evaluator bound to the current simulator configuration.
+        """
+        config = self.sim.config.obstacle_force_config
+        if self._geometry_wall_force is None or self._geometry_wall_force.config is not config:
+            self._geometry_wall_force = pf_forces.ObstacleForce(config, self.sim)
+        return self._geometry_wall_force
 
     def _obstacle_force_enabled(self) -> bool:
         """Return whether the configured obstacle-force factor can contribute."""
@@ -98,6 +111,12 @@ class FastPysfWrapper:
         factor = float(getattr(config, "factor", 1.0))
         agent_radius = float(self.sim.peds.agent_radius)
         law_version = self._resolve_obstacle_force_law()
+        if law_version in MAP_WALL_LAW_VERSIONS:
+            return {
+                **self._wall_force_for_loaded_map().law_metadata(),
+                "site": "fast_pysf_wrapper",
+                "applied": self._obstacle_force_applied,
+            }
         parameters = {
             "factor": factor,
             "agent_radius": agent_radius,
@@ -444,6 +463,11 @@ class FastPysfWrapper:
             return forces
         if points.size == 0:
             return forces
+        if law_version in MAP_WALL_LAW_VERSIONS:
+            result = self._wall_force_for_loaded_map().evaluate_at(points.astype(float))
+            if self._obstacle_force_enabled():
+                self._obstacle_force_applied = True
+            return result
 
         try:
             pf_forces.all_obstacle_forces_for_law(
@@ -506,7 +530,7 @@ class FastPysfWrapper:
             np.ndarray: 2D force vector [fx, fy] representing the combined force from
                 social interactions, obstacles, and optionally desired goal and robot repulsion.
         """
-        self._resolve_obstacle_force_law()
+        law = self._resolve_obstacle_force_law()
         p = np.asarray(point, dtype=float).reshape(2)
         total = np.zeros(2, dtype=float)
 
@@ -514,7 +538,10 @@ class FastPysfWrapper:
             total += self._compute_desired_force(p, desired_goal)
 
         total += self._compute_social_force_at_point(p)
-        total += self._compute_obstacle_force_at_point(p)
+        if law in MAP_WALL_LAW_VERSIONS:
+            total += self._compute_obstacle_forces_at_points(p.reshape(1, 2))[0]
+        else:
+            total += self._compute_obstacle_force_at_point(p)
 
         if include_robot and robot_state is not None:
             total += self._compute_robot_force_at_point(p, robot_state)

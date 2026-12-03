@@ -468,13 +468,21 @@ class EnvState:
 
     _orig_obstacles: list[Line2D]
     _resolution: float = 10
+    obstacle_group_sizes: tuple[int, ...] | None = None
     _obstacles_linspace: list[np.ndarray] = field(init=False)
     _obstacles_raw: np.ndarray = field(init=False)
+    obstacle_group_ends: np.ndarray | None = field(init=False, default=None)
 
     def __post_init__(self):
         """Initialize cached obstacle representations."""
         self._obstacles_raw = self._update_obstacles_raw(self._orig_obstacles)
         self._obstacles_linspace = self._update_obstacles_linspace(self._orig_obstacles)
+        if self.obstacle_group_sizes is not None:
+            if any(size <= 0 for size in self.obstacle_group_sizes) or sum(
+                self.obstacle_group_sizes
+            ) != len(self._orig_obstacles):
+                raise ValueError("obstacle group sizes must partition the supplied segments")
+            self.obstacle_group_ends = np.cumsum(self.obstacle_group_sizes, dtype=np.intp)
 
     @property
     def obstacles_raw(self) -> np.ndarray:
@@ -492,10 +500,12 @@ class EnvState:
 
     @obstacles.setter
     def obstacles(self, obstacles: list[Line2D]):
-        """Input an list of (start_x, end_x, start_y, end_y) as start and end of a line"""
+        """Replace the geometry with flat segments, each an independent border."""
         self._orig_obstacles = obstacles
         self._obstacles_raw = self._update_obstacles_raw(obstacles)
         self._obstacles_linspace = self._update_obstacles_linspace(obstacles)
+        self.obstacle_group_sizes = None
+        self.obstacle_group_ends = None
 
     def _update_obstacles_linspace(self, obs_lines: list[Line2D]) -> list[np.ndarray]:
         """Convert obstacle segments into sampled polyline points.

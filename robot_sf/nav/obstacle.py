@@ -217,12 +217,20 @@ class Obstacle:
         Returns:
             list[Line2D]: Obstacle boundary and interior-hole segments.
         """
-        lines: list[Line2D] = []
+        return [line for group in self.boundary_line_groups() for line in group]
+
+    def boundary_line_groups(self) -> list[list[Line2D]]:
+        """Return one group per polygon with its exterior and hole edges."""
+        if self.geometry is None:
+            return [self.lines] if self.lines else []
+        groups = []
         for polygon in self.iter_polygons():
-            lines.extend(self._ring_to_lines(polygon.exterior))
+            lines = self._ring_to_lines(polygon.exterior)
             for interior in polygon.interiors:
                 lines.extend(self._ring_to_lines(interior))
-        return lines
+            if lines:
+                groups.append(lines)
+        return groups
 
 
 def obstacle_from_svgrectangle(svg_rectangle: SvgRectangle) -> Obstacle:

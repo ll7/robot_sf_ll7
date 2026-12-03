@@ -19,6 +19,7 @@ from pysocialforce.config import (
 from pysocialforce.forces import ObstacleForce
 from pysocialforce.simulator import Simulator
 
+from robot_sf.benchmark import seed_bands
 from robot_sf.benchmark.runtime_seed_guard import check_simulation_seed
 from robot_sf.research.emergent_phenomena import released_default_config
 
@@ -167,11 +168,20 @@ def main():
     parser.add_argument("--development-seed-file", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    seeds = json.loads(args.development_seed_file.read_text())
-    if not isinstance(seeds, list) or not 1 <= len(seeds) <= 30 or len(set(seeds)) != len(seeds):
+    raw_seeds = json.loads(args.development_seed_file.read_text())
+    if not isinstance(raw_seeds, list) or not 1 <= len(raw_seeds) <= len(seed_bands.DEV_SEEDS):
         parser.error("Provide a JSON list of up to 30 unique development seeds.")
-    for seed in seeds:
+    seeds: list[int] = []
+    for raw_seed in raw_seeds:
+        if not isinstance(raw_seed, int) or isinstance(raw_seed, bool):
+            parser.error("Development seeds must be integers.")
+        seed = int(raw_seed)
+        if seed not in seed_bands.DEV_SEEDS:
+            parser.error("Development seeds must belong to the reserved development band.")
         check_simulation_seed(seed, boundary="wall-law comparison")
+        seeds.append(seed)
+    if len(set(seeds)) != len(seeds):
+        parser.error("Development seeds must be unique.")
 
     probes, doorway_trials, no_wall_controls = [], [], []
     for index, seed in enumerate(seeds):

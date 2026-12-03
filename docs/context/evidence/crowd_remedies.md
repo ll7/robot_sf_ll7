@@ -115,7 +115,7 @@ done
 
 One full train-plus-holdout matrix took about 110 CPU seconds. Repeat timings, rounded across both splits, were about 8 s for grouped walls, 11 s for each O1 dose, 7 s for O2, 9 s for O3 and 9 s for O4. These times include trajectory recording and clearance analysis. They describe this small-crowd comparison. O2 replaces the original pair kernel, and O3 adds a second pair loop.
 
-All 3,014 trial trajectory hashes and per-trial metrics matched across fresh-process runs. After the occupancy correction, both O4 variants and their shared control were repeated on both splits, yielding identical outputs. The run manifest, raw receipts, and CPU logs are retained with the lane. The published aggregates bind to the following SHA-256 digests.
+All 3,014 trial trajectory hashes and per-trial metrics matched across fresh-process runs. After the occupancy correction, both O4 variants and their shared control were repeated on both splits, yielding identical outputs. A full rerun on the corrected source matched both assembled receipts byte for byte. The run manifest, raw receipts, and CPU logs are retained with the lane. The published aggregates bind to the following SHA-256 digests.
 
 | Record | SHA-256 |
 |---|---|

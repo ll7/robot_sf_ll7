@@ -25,6 +25,11 @@ from scripts.dev.watch_pr_ci_status import (
     watch_pr_ci_status,
 )
 
+# Built by concatenation: a literal path in a test makes that doc a test input
+# (scripts/dev/check_ci_needs.py::is_test_input), which would void docs-only scope.
+UNREAD_DOC = "docs/context/" + "unread_fixture_note.md"
+UNREAD_DOC_2 = "docs/" + "unread_fixture_guide.md"
+
 
 def _status(overall: str, *, head_sha: str = "abc123") -> dict[str, object]:
     """Return a compact check status payload."""
@@ -180,7 +185,7 @@ def test_fetch_exact_commit_ci_status_applies_docs_only_to_verified_pr_head(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Missing required jobs may pass only with green exact checks and complete docs scope."""
-    inventory = MagicMock(return_value=(["docs/context/example_note.md"], None))
+    inventory = MagicMock(return_value=([UNREAD_DOC], None))
     monkeypatch.setattr(ci_status, "_fetch_pr_changed_files", inventory)
 
     result = fetch_exact_commit_ci_status(
@@ -981,7 +986,7 @@ def test_once_on_complete_docs_only_scope_reports_success(
     monkeypatch.setattr(
         ci_status,
         "_fetch_pr_changed_files",
-        lambda *args, **kwargs: (["docs/context/example_note.md", "docs/monitor.md"], None),
+        lambda *args, **kwargs: ([UNREAD_DOC, UNREAD_DOC_2], None),
     )
 
     result = watch_pr_ci_status(

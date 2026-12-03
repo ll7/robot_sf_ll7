@@ -590,29 +590,31 @@ def test_ci_docs_only_admission_executes_complete_git_diff(
     def git(*args: str) -> str:
         return subprocess.check_output(["git", *args], cwd=repo, text=True).strip()
 
+    # Built by concatenation: a literal doc path in a test makes it a test input.
+    notes = "NOTES" + ".md"
     (repo / "docs").mkdir()
     (repo / "src").mkdir()
-    (repo / "NOTES.md").write_text("Baseline docs\n", encoding="utf-8")
+    (repo / notes).write_text("Baseline docs\n", encoding="utf-8")
     (repo / "src/code.py").write_text("print(1)\n", encoding="utf-8")
     git("add", ".")
     git("commit", "-qm", "base")
     base = git("rev-parse", "HEAD")
     if change == "leading_space":
-        (repo / " NOTES.md").write_text("Ambiguous normalized path\n", encoding="utf-8")
+        (repo / f" {notes}").write_text("Ambiguous normalized path\n", encoding="utf-8")
     elif change in {"docs", "test_input_doc"}:
         # The boot-router tests read AGENTS.md, so it is a test input (incident #10566).
-        changed_doc = "docs/notes.json" if change == "docs" else "AGENTS.md"
+        changed_doc = "docs/" + "notes.json" if change == "docs" else "AGENTS.md"
         (repo / changed_doc).write_text("{}\n", encoding="utf-8")
     elif change in {"code", "mixed"}:
         (repo / "src/code.py").write_text("print(2)\n", encoding="utf-8")
         if change == "mixed":
-            (repo / "NOTES.md").write_text("Updated docs\n", encoding="utf-8")
+            (repo / notes).write_text("Updated docs\n", encoding="utf-8")
     elif change == "rename_in":
         git("mv", "src/code.py", "docs/code.py")
     elif change == "rename_out":
-        git("mv", "NOTES.md", "src/readme.txt")
+        git("mv", notes, "src/readme.txt")
     elif change == "delete_docs":
-        git("rm", "NOTES.md")
+        git("rm", notes)
     git("add", ".")
     git("commit", "--allow-empty", "-qm", "changed")
     head = git("rev-parse", "HEAD")

@@ -28,6 +28,11 @@ from scripts.dev.check_pr_ci_status import (
     main,
 )
 
+# Built by concatenation: a literal path in a test makes that doc a test input
+# (scripts/dev/check_ci_needs.py::is_test_input), which would void docs-only scope.
+UNREAD_DOC = "docs/context/" + "unread_fixture_note.md"
+UNREAD_DOC_2 = "docs/" + "unread_fixture_guide.md"
+
 # Full 40-hex SHA used wherever --expected-head-sha must pass startup validation.
 FULL_SHA = "a6640d7141e8f7c3b2a5d9049f1c6e3a8b7d5f2e"
 
@@ -693,7 +698,7 @@ def test_complete_docs_only_scope_converts_absent_required_checks_to_success(
     monkeypatch.setattr(
         ci_status,
         "_fetch_pr_changed_files",
-        lambda *args, **kwargs: (["README.md", "docs/monitoring.md"], None),
+        lambda *args, **kwargs: ([UNREAD_DOC, UNREAD_DOC_2], None),
     )
     data = _fetch_with_rollup(monkeypatch, list(BOT_ONLY_ROLLUP))
 
@@ -776,7 +781,7 @@ def test_docs_only_success_is_exposed_in_monitor_metadata(
     monkeypatch.setattr(
         ci_status,
         "_fetch_pr_changed_files",
-        lambda *args, **kwargs: (["CHANGELOG.md"], None),
+        lambda *args, **kwargs: ([UNREAD_DOC], None),
     )
     with patch("scripts.dev.check_pr_ci_status.subprocess.run") as mock_run:
         mock_run.return_value = MagicMock(returncode=0, stdout=json.dumps(payload), stderr="")

@@ -190,16 +190,11 @@ def _verified_rows(
     source_sha: str,
     shard: Shard,
     seeds: tuple[int, ...],
-    algorithm: str,
+    scope: dict,
     *,
     workers: int,
     fingerprints: dict | None = None,
 ) -> list[dict]:
-    from robot_sf.benchmark.algorithm_metadata import (
-        canonical_algorithm_name,
-        enrich_algorithm_metadata,
-    )
-
     suite = shard.suite
     summary_file = root / f"episodes_{suite}.jsonl"
     if set(root.glob("episodes_*.jsonl")) != {summary_file}:
@@ -214,14 +209,16 @@ def _verified_rows(
         raise ValueError("missing or extra raw episode files")
     summaries = _index_summaries(summary_file, shard, raw_file, seeds)
     seen = set()
-    expected_algorithm = canonical_algorithm_name(algorithm)
-    profile = enrich_algorithm_metadata(algo=expected_algorithm)["planner_kinematics"]
-    expected_mode = "native" if profile["supports_native_commands"] else "adapter"
+    arms = gate._reviewed_campaign_arms(scope, suite)
+    commands = gate._reviewed_arm_commands(
+        scope["arm_algorithms"][shard.arm], arms.get(shard.arm, {}), shard.scenarios
+    )
     for raw in _jsonl(campaign / raw_file):
         key = (raw["scenario_id"], raw["seed"])
         if key in seen or key not in summaries:
             raise ValueError("duplicate or unexpected raw episode in shard")
         seen.add(key)
+        expected_algorithm, expected_mode = commands[key[0]]
         _validate_raw(raw, summaries[key], source_sha, expected_algorithm, expected_mode)
         if fingerprints is not None:
             fingerprints[(suite, shard.arm, *key)] = _deterministic_digest(raw)
@@ -345,7 +342,7 @@ def merge(run: Path, output: Path) -> None:
                 plan["source_sha"],
                 shard,
                 producer.DEFAULT_SEEDS,
-                scope["arm_algorithms"][shard.arm],
+                scope,
                 workers=WORKERS,
             )
             for row in rows:
@@ -529,7 +526,7 @@ def _preflight(checkout: Path, run: Path) -> None:
                 plan["source_sha"],
                 sample,
                 seeds,
-                scope["arm_algorithms"][sample.arm],
+                scope,
                 workers=workers,
                 fingerprints=current,
             )

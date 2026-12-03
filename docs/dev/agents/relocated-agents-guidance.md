@@ -22,6 +22,7 @@ Git history, and historical issue references stay discoverable through `docs/con
 | Commit and pull request workflow | `docs/dev_guide.md` and `docs/code_review.md` | requested delivery or review |
 | Communication depth | `AGENTS.md` Delivery And Communication | user-facing reporting |
 | Planning convention | `.agents/PLANS.md` | coordinated or evidence-critical work |
+| State of the art, right measure | [`.agents/PLANS.md`](../../../.agents/PLANS.md#state-of-the-art-right-measure-author-ruling-2026-12-02) | designing or changing processes, tools, checks, experiments, data stores, branch models, or code structure |
 | GitHub workflow batching and Project #5 metadata | `docs/context/issue_713_batch_first_issue_workflow.md` | issue batches and metadata |
 | Exact-head REST review publication | `scripts/dev/gh_pr_review_rest.py` | publishing review verdicts |
 | Key Codex skills | `.agents/skills/README.md` | choosing a delivery skill |

@@ -198,9 +198,11 @@ def _test_reads(root: Path) -> tuple[frozenset[str], tuple[str, ...]]:
     prefixes = tuple(f"{source_root}/" for source_root in TEST_SOURCE_ROOTS)
     literals: set[str] = set()
     globs: set[str] = set()
+    scanned = 0
     for source in tracked:
         if not (source.endswith(".py") and source.startswith(prefixes)):
             continue
+        scanned += 1
         target = root / source
         if not target.is_file():
             continue
@@ -210,6 +212,9 @@ def _test_reads(root: Path) -> tuple[frozenset[str], tuple[str, ...]]:
         found_literals, found_globs = scan_test_source(text)
         literals |= found_literals
         globs |= found_globs
+    if not scanned:
+        # An empty inventory proves nothing; raising also keeps it out of the cache.
+        raise ValueError("no tracked test sources found; cannot prove docs-only scope")
     return frozenset(literals), tuple(sorted(globs))
 
 

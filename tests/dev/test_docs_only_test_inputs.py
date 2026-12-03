@@ -151,3 +151,21 @@ def test_scanner_failure_keeps_full_ci(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(check_ci_needs, "is_test_input", _broken)
     assert not check_ci_needs.docs_only_changed_files([UNREAD_NOTE], complete=True)
+
+
+def test_empty_test_inventory_fails_closed_and_is_not_cached(tmp_path: Path) -> None:
+    """A repository view without test sources (e.g. a mocked git) proves nothing."""
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    with pytest.raises(ValueError, match="no tracked test sources"):
+        check_ci_needs.is_test_input(UNREAD_NOTE, tmp_path)
+    with pytest.raises(ValueError, match="no tracked test sources"):
+        check_ci_needs.is_test_input(UNREAD_NOTE, tmp_path)
+
+
+def test_mocked_git_cannot_poison_the_scan(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A stubbed git inventory must neither admit a read doc nor poison later calls."""
+    check_ci_needs._test_reads.cache_clear()
+    monkeypatch.setattr(check_ci_needs.subprocess, "check_output", lambda *a, **k: "")
+    assert not check_ci_needs.docs_only_changed_files([AGENTS], complete=True)
+    monkeypatch.undo()
+    assert AGENTS in check_ci_needs.docs_read_by_tests()

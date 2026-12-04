@@ -648,6 +648,21 @@ _DELETE = object()
             "component identity",
             id="wrong_controller",
         ),
+        pytest.param(
+            f"{_GUARD}.override_applied", False, "composite override assertion", id="wrong_override"
+        ),
+        pytest.param(
+            f"{_GUARD}.fallback_controller_state.action_adaptation.hard_guard_authoritative",
+            False,
+            "composite action adaptation",
+            id="wrong_guard_authority",
+        ),
+        pytest.param(
+            f"{_META}.simulation_step_trace.reset.robot.angular_velocity",
+            _DELETE,
+            "composite reset yaw rate",
+            id="missing_reset_yaw_rate",
+        ),
         pytest.param(f"{_META}.adapter_impact.requested", False, "recording", id="recording_off"),
         pytest.param(f"{_DECISIONS}.2", _DELETE, "incomplete composite trace", id="incomplete"),
         pytest.param(f"{_SIM_STEPS}.0.time_s", 0.0, "composite trace time", id="wrong_start"),
@@ -703,6 +718,21 @@ def _validate_retained_composite(raw, manifest, declaration):
         composition=declaration,
         manifest=manifest,
     )
+
+
+def test_composite_rejects_recomputed_acceleration_from_wrong_reset_yaw_rate():
+    raw, manifest, declaration = _retained_composite()
+    trace = raw["algorithm_metadata"]["simulation_step_trace"]
+    planner = trace["steps"][0]["planner"]
+    # Keep the conversion arithmetic consistent while contradicting the reset record.
+    yaw_rate = trace["reset"]["robot"]["angular_velocity"] + 0.25
+    planner["action_conversion"]["pre_step_speed"]["angular_velocity"] = yaw_rate
+    planner["applied_environment_action"]["angular_velocity"] = (
+        planner["selected_action"]["angular_velocity"] - yaw_rate
+    ) / trace["dt"]
+
+    with pytest.raises(ValueError, match="composite reset yaw rate"):
+        _validate_retained_composite(raw, manifest, declaration)
 
 
 def test_composite_rejects_renumbered_trace_gaps():
@@ -768,6 +798,7 @@ def test_composite_accepts_direct_adaptation_for_near_equal_stop():
     # its comparison tolerance of the selected stop, even if they differ.
     decision["proposed_command"] = [1e-9, 0.0]
     guard["proposed_action"] = [1e-9, 0.0]
+    guard["override_applied"] = False
     guard["fallback_controller_state"]["action_adaptation"].update(
         mode="direct_policy_command",
         raw_policy_action=[1e-9, 0.0],

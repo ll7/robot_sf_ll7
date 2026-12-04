@@ -1485,7 +1485,15 @@ def _command_pair(value: Any) -> tuple[float, float]:
     return value[0], value[1]
 
 
-def _composite_step(decision: dict, sim: dict, declaration: dict, model: Any, dt: float) -> tuple:
+def _composite_step(
+    decision: dict,
+    sim: dict,
+    declaration: dict,
+    model: Any,
+    dt: float,
+    *,
+    reset_yaw_rate: float | None = None,
+) -> tuple:
     """Reconcile the frozen guard choice and commands before and after conversion."""
     check = behaviour_receipt._require
     label = decision.get("selected_source")
@@ -1516,6 +1524,15 @@ def _composite_step(decision: dict, sim: dict, declaration: dict, model: Any, dt
         and (label != "stop_safe" or filtered == (0.0, 0.0)),
         "contradictory composite component command",
     )
+    # ShieldDecision.override_applied uses a tighter tolerance than the adapter below.
+    override_applied = any(
+        not math.isclose(policy, chosen, rel_tol=1e-9, abs_tol=1e-9)
+        for policy, chosen in zip(proposed, filtered, strict=True)
+    )
+    check(
+        guard.get("override_applied") is override_applied,
+        "contradictory composite override assertion",
+    )
     # The frozen writer uses numpy.isclose with the filtered command as the
     # reference. A near-equal substitute leaves the direct adaptation intact.
     matches_policy = all(
@@ -1527,6 +1544,7 @@ def _composite_step(decision: dict, sim: dict, declaration: dict, model: Any, dt
     adaptation = controller.get("action_adaptation")
     check(
         isinstance(adaptation, dict)
+        and adaptation.get("hard_guard_authoritative") is True
         and adaptation.get("mode") == expected_mode
         and _command_pair(adaptation.get("raw_policy_action")) == proposed
         and _command_pair(adaptation.get("adapted_action")) == expected_adapted,
@@ -1543,6 +1561,10 @@ def _composite_step(decision: dict, sim: dict, declaration: dict, model: Any, dt
         "composite selected command or conversion differs from shield choice",
     )
     previous = _command_pair(conversion.get("pre_step_speed"))
+    check(
+        reset_yaw_rate is None or previous[1] == reset_yaw_rate,
+        "composite reset yaw rate disagrees with first conversion",
+    )
     check(
         applied == ((selected[0] - previous[0]) / dt, (selected[1] - previous[1]) / dt),
         "composite applied command disagrees with conversion",
@@ -1607,6 +1629,11 @@ def _composite_proof(row: dict, manifest: dict, declaration: dict) -> dict:
     )
     dt = sim["dt"]
     time_tolerance = dt * 1e-9
+    reset_yaw_rate = sim["reset"]["robot"].get("angular_velocity")
+    check(
+        type(reset_yaw_rate) in (float, int) and math.isfinite(reset_yaw_rate),
+        "missing or invalid composite reset yaw rate",
+    )
     components = dict.fromkeys(("ppo_clear", "ppo_safe", "fallback_safe", "stop"), 0)
     commands = []
     for index, (raw_decision, raw_step) in enumerate(zip(decisions, steps, strict=True)):
@@ -1629,14 +1656,22 @@ def _composite_proof(row: dict, manifest: dict, declaration: dict) -> dict:
             and expected_time - time_tolerance <= time_s <= expected_time + time_tolerance,
             f"invalid composite trace time at step {index}",
         )
-        command = _composite_step(decision, step.get("planner") or {}, declaration, model, dt)
+        command = _composite_step(
+            decision,
+            step.get("planner") or {},
+            declaration,
+            model,
+            dt,
+            reset_yaw_rate=reset_yaw_rate if index == 0 else None,
+        )
         components[command[0]] += 1
         commands.append(command)
     last = decisions[-1]["safety_guard"]
     for snapshot in (runtime, meta.get("shield_stats") or {}):
         recorded = snapshot.get("last_decision") or {}
         check(
-            all(
+            recorded.get("override_applied") is last["override_applied"]
+            and all(
                 recorded.get(field) == last[field]
                 for field in (
                     "schema_version",

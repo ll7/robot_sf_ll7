@@ -36,8 +36,8 @@ def _seal_shard(out, index, plan_sha):
     )
 
 
-def _array(tmp_path, monkeypatch, *, source_sha="a" * 40):
-    scope = {
+def _array(tmp_path, monkeypatch, *, source_sha="a" * 40, scope=None):
+    scope = scope or {
         "arms": ["goal"],
         "maps": ["open", "door"],
         "arm_algorithms": {"goal": "goal"},
@@ -567,6 +567,42 @@ def _retained_composite(*, with_trace_gaps=False):
         "checkpoint_sha256": "8367af109a27e8879ced0c8913f6eff26df7ec59c31ea88f9a297bb2c141eb09",
     }
     return retained["row"], retained["manifest"], declaration
+
+
+def test_merge_reports_null_checkpoint_reference_as_validation_error(tmp_path, monkeypatch, capsys):
+    """Malformed checkpoint reference entries must produce an ordinary CLI error."""
+    raw, manifest, declaration = _retained_composite()
+    manifest["planners"][0]["checkpoint_provenance"]["references"] = [None]
+    arm = "guarded_ppo"
+    seed = raw["seed"]
+    source_sha = raw["git_hash"]
+    monkeypatch.setattr(producer, "DEFAULT_SEEDS", (seed,))
+    scope = {
+        "arms": [arm],
+        "maps": ["open", "door"],
+        "arm_algorithms": {arm: arm},
+        "composite_planners": {arm: declaration},
+    }
+    run, _, plan_sha = _array(tmp_path, monkeypatch, source_sha=source_sha, scope=scope)
+    for index, (suite, scenario) in enumerate((("main", "open"), ("width", "door"))):
+        part = _suite(
+            run / "shards", str(index), suite, scenario, seeds=(seed,), source_sha=source_sha
+        )
+        campaign = part / "campaigns" / f"empty_world_{suite}"
+        old_raw = next(campaign.rglob("episodes.jsonl"))
+        raw_path = old_raw.parent.with_name(f"{arm}__differential_drive") / old_raw.name
+        old_raw.parent.rename(raw_path.parent)
+        _write_json(raw_path, {**raw, "scenario_id": scenario})
+        summary_path = part / f"episodes_{suite}.jsonl"
+        summary = json.loads(summary_path.read_text())
+        summary.update(arm=arm, source_file=raw_path.relative_to(campaign).as_posix())
+        _write_json(summary_path, summary)
+        _write_json(campaign / "campaign_manifest.json", manifest)
+        _seal_shard(part, index, plan_sha)
+
+    _assert_merge_refused(
+        run, tmp_path / "merged", capsys, "composite checkpoint hash is missing or contradictory"
+    )
 
 
 _CHECKPOINT = "row.algorithm_metadata.planner_runtime.checkpoint_provenance"

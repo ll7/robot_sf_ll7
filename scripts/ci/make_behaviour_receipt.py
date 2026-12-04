@@ -1463,6 +1463,7 @@ def _composite_checkpoint(row: dict, manifest: dict, declaration: dict) -> str:
         and observed.get("checkpoint_sha256") == digest
         and isinstance(checksums, list)
         and len(checksums) == 1
+        and isinstance(checksums[0], dict)
         and checksums[0].get("model_id") == model_id
         and checksums[0].get("checkpoint_sha256") == digest
         and checksums[0].get("hash_source") == "computed_file",

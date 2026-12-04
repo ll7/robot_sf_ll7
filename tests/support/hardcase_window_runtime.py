@@ -18,6 +18,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from numba import config as numba_config
 
 from robot_sf.benchmark.map_runner.map_runner import build_map_policy, run_map_batch
 from robot_sf.benchmark.map_runner.map_runner_episode import run_map_episode
@@ -99,8 +100,14 @@ if __name__ == "__main__":
             # checkpoint again. Share only the pinned compiler/import context.
             for number in (1, 2):
                 replay(Path(sys.argv[2]) / f"replay-{number}.jsonl", Path(sys.argv[3]))
+        elif sys.argv[1] == "numba-target":
+            Path(sys.argv[2]).write_text(
+                json.dumps(
+                    {"cpu_name": numba_config.CPU_NAME, "cpu_features": numba_config.CPU_FEATURES}
+                )
+            )
         else:
-            raise ValueError("expected capture or replay-pair")
+            raise ValueError("expected capture, replay-pair or numba-target")
     except pytest.skip.Exception as exc:
         # Preserve an installed pytest audit interlock across the process boundary.
         print(str(exc), file=sys.stderr)

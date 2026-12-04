@@ -66,7 +66,9 @@ def _run_source_pinned_runtime(mode: str, output: Path, scenario: Path | None = 
     """
     environment = os.environ.copy()
     environment["NUMBA_CPU_NAME"] = "znver2"
-    environment.pop("NUMBA_CPU_FEATURES", None)
+    # An empty override uses the named CPU's LLVM defaults. Unsetting this
+    # setting lets Numba override those defaults with the host's feature map.
+    environment["NUMBA_CPU_FEATURES"] = ""
     environment["NPY_ENABLE_CPU_FEATURES"] = "X86_V3"
     environment.pop("NPY_DISABLE_CPU_FEATURES", None)
     # OpenBLAS chooses its kernels independently of NumPy's ufunc dispatch.
@@ -85,6 +87,13 @@ def _run_source_pinned_runtime(mode: str, output: Path, scenario: Path | None = 
     if result.returncode == 77:
         pytest.skip(result.stderr.strip().splitlines()[-1])
     assert result.returncode == 0, result.stderr[-4000:]
+
+
+def test_replay_subprocess_uses_named_numba_cpu_features(tmp_path: Path) -> None:
+    """Use the named target's feature set in a fresh replay interpreter."""
+    target_path = tmp_path / "numba-target.json"
+    _run_source_pinned_runtime("numba-target", target_path)
+    assert json.loads(target_path.read_text()) == {"cpu_name": "znver2", "cpu_features": ""}
 
 
 def test_seed1001_window_does_not_complete_at_its_boundary(tmp_path: Path) -> None:

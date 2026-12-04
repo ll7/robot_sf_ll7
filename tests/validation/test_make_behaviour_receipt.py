@@ -1400,6 +1400,117 @@ def test_guarded_ppo_default_calibration_is_provenance_at_raw_row_boundary():
     assert row == original
 
 
+def _frozen_guarded_ppo_row(seed, steps, fallback_safe, ppo_clear):
+    """Keep the shield metadata from the 0.0.8 rows with a synthetic step trace."""
+    row = _raw_row(seed)
+    row.update(
+        algo="guarded_ppo",
+        scenario_id="classic_bottleneck_high",
+        git_hash="373dbfde4f39667cf9e8732dabe7df5118bdeab1",
+        execution_status="written",
+        steps=steps,
+    )
+    metadata = row["algorithm_metadata"]
+    metadata["simulation_step_trace"]["steps"] *= steps
+    counts = {"fallback_safe": fallback_safe, "ppo_clear": ppo_clear}
+    decision = {
+        "schema_version": "shield-decision.v1",
+        "decision_label": "ppo_clear",
+        "prediction": {"calibration": {"status": "not_calibrated"}},
+    }
+    metadata.update(
+        algorithm="ppo",
+        canonical_algorithm="guarded_ppo",
+        planner_contract={"planner_id": "guarded_ppo"},
+        planner_kinematics={
+            "execution_mode": "mixed",
+            "adapter_active": True,
+            "adapter_name": "guarded_ppo_action_to_unicycle",
+            "supports_adapter_commands": True,
+            "supports_native_commands": True,
+        },
+        adapter_impact={
+            "requested": False,
+            "status": "disabled",
+            "native_steps": 0,
+            "adapted_steps": 0,
+        },
+        safety_shield_contract={
+            "calibration_status": "not_calibrated",
+            "fallback_policy": "RiskDWAPlannerAdapter",
+            "prediction_source": "short_horizon_rollout",
+            "schema_version": "safety-shield-contract.v1",
+            "shield_name": "GuardedPPOAdapter",
+        },
+        planner_runtime={
+            "checkpoint_provenance": {"load_succeeded": True, "fallback_triggered": False},
+            "last_decision": decision,
+        },
+        guard_stats=counts,
+        shield_stats={
+            "schema_version": "safety-shield-stats.v1",
+            "decision_counts": counts,
+            "last_decision": copy.deepcopy(decision),
+        },
+    )
+    return row
+
+
+@pytest.mark.parametrize(
+    ("seed", "steps", "fallback_safe", "ppo_clear"),
+    [(1001, 204, 171, 33), (1002, 212, 338, 78)],
+)
+def test_frozen_guarded_ppo_calibration_does_not_degrade_a_mixed_row(
+    seed, steps, fallback_safe, ppo_clear
+):
+    row = _frozen_guarded_ppo_row(seed, steps, fallback_safe, ppo_clear)
+    original = copy.deepcopy(row)
+
+    assert (
+        producer._controller_runtime_marker(row, row["algorithm_metadata"], "guarded_ppo") is None
+    )
+    evidence = producer._execution_evidence(row)
+    assert evidence == {
+        "algorithm": "guarded_ppo",
+        "execution_mode": "unknown",
+        "controller_executed": True,
+        "fallback": False,
+        "degraded": False,
+    }
+    assert producer._audit_status([evidence]) == "fail"
+    assert row == original
+
+
+@pytest.mark.parametrize(
+    ("path", "value", "marker_field"),
+    [
+        ("safety_shield_contract.calibration_status", "degraded", "calibration_status"),
+        ("safety_shield_contract.schema_version", "unknown", "calibration_status"),
+        ("safety_shield_contract.fallback_policy", True, "fallback_policy"),
+        ("safety_shield_contract.degraded", True, "degraded"),
+        (
+            "shield_stats.last_decision.prediction.calibration.status",
+            "degraded",
+            "status",
+        ),
+        ("planner_runtime.checkpoint_provenance.fallback_triggered", True, "fallback_triggered"),
+        ("guard_stats.uncertainty_fallback_stop", 1, "uncertainty_fallback_stop"),
+    ],
+)
+def test_frozen_guarded_ppo_shield_provenance_does_not_hide_faults(path, value, marker_field):
+    row = _frozen_guarded_ppo_row(1001, 204, 171, 33)
+    metadata = row["algorithm_metadata"]
+    parts = path.split(".")
+    parent = metadata
+    for key in parts[:-1]:
+        parent = parent[key]
+    parent[parts[-1]] = value
+    assert producer._controller_runtime_marker(row, metadata, "guarded_ppo")[0] == (
+        ".".join(("algorithm_metadata", *parts[:-1], marker_field))
+    )
+    assert producer._execution_evidence(row)["degraded"] is True
+
+
 @pytest.mark.parametrize(
     "fault",
     [

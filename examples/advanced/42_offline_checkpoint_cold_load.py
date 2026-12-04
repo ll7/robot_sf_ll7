@@ -7,6 +7,9 @@ navigation, training, a benchmark, or scientific evaluation.
 
 Real learned-policy provenance (see ``docs/context/artifact_evidence_vocabulary.md``) requires a tracked config and training/data-generation commit; this fixture records their absence rather than inferring them.
 
+The original fixture pins Torch 2.13.0. Its manifest also records Torch 2.14.1 as a
+verified cold-load runtime for the same checkpoint and normalizer bytes.
+
 Run from the repository root with ``uv run python examples/advanced/42_offline_checkpoint_cold_load.py --isolated-cache --json``. ``--isolated-cache`` explicitly asserts the cache-disabled execution contract; isolation remains enforced by default. ``--fixture`` accepts ``synthetic_ppo_v1`` or a local manifest path.
 """
 
@@ -48,6 +51,7 @@ CLAIM_BOUNDARY = "loader-contract smoke-only; source/config lineage unavailable;
 STALE_ALIASES = frozenset({"latest", "best-success"})
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 DEPENDENCIES = (("stable-baselines3", "stable_baselines3", "2.9.0"), ("torch", "torch", "2.13.0"), ("gymnasium", "gymnasium", "1.1.1"))  # fmt: skip
+COMPATIBLE_TORCH_VERSIONS = ("2.14.1",)
 OWNER_MARKER = '{"schema":"offline_cold_load_owner.v1","owner":"issue-8901"}\n'
 MANIFEST_KEYS = set("artifact claim_boundary dependencies fixture_id fixture_rights inference loader manifest_version model normalizer observation action registry source_config aliases schema".split())  # fmt: skip
 
@@ -179,13 +183,19 @@ def _validate_manifest(manifest: Mapping[str, Any]) -> dict[str, Any]:
     _require(not (rights["license"] != "repository" or rights["basis"] != "project-authored synthetic test fixture; no external weights or data" or not isinstance(rights["evidence"], list) or not {"scripts/validation/asset_rights_inventory.v1.yaml", "LICENSE"}.issubset(rights["evidence"])), "fixture_rights_invalid")  # fmt: skip
     dependencies = manifest["dependencies"]
     expected_dependencies = [{"distribution": d, "import": i, "version": v} for d, i, v in DEPENDENCIES]  # fmt: skip
-    _require(dependencies == expected_dependencies, "dependency_manifest_invalid")
+    compatible_dependencies = [
+        {**dependency, "compatible_versions": list(COMPATIBLE_TORCH_VERSIONS)}
+        if dependency["distribution"] == "torch"
+        else dependency
+        for dependency in expected_dependencies
+    ]
+    _require(dependencies in (expected_dependencies, compatible_dependencies), "dependency_manifest_invalid")  # fmt: skip
 
     source = _keys(manifest["source_config"], {"reason", "status"}, "source_identity_invalid")
     _require(source == {"status": "unavailable", "reason": SOURCE_CONFIG_REASON}, "source_identity_invalid")  # fmt: skip
     aliases = _keys(manifest["aliases"], {"accepted", "canonical", "stale"})
     _require(not (aliases["accepted"] != [FIXTURE_ID] or aliases["canonical"] != FIXTURE_ID or set(aliases["stale"]) != STALE_ALIASES), "alias_manifest_invalid")  # fmt: skip
-    return {"artifact": artifacts, "normalizer": {"path": artifacts["normalizer"]["path"], "shape": normalizer_shape}, "observation": {**observation, "sample": sample}, "action": action, "model": dict(model), "loader": dict(loader), "source_config": dict(source), "dependencies": [{"distribution": d, "version": v} for d, _, v in DEPENDENCIES]}  # fmt: skip
+    return {"artifact": artifacts, "normalizer": {"path": artifacts["normalizer"]["path"], "shape": normalizer_shape}, "observation": {**observation, "sample": sample}, "action": action, "model": dict(model), "loader": dict(loader), "source_config": dict(source), "dependencies": dependencies}  # fmt: skip
 
 
 def resolve_fixture(identifier: str | Path = FIXTURE_ID) -> Path:
@@ -275,7 +285,9 @@ def _check_dependencies(data: Mapping[str, Any]) -> None:
             observed = str(package_version(dependency["distribution"])).split("+", 1)[0]
         except PackageNotFoundError:
             _fail("dependency_unavailable")
-        if observed != dependency["version"]:
+        if observed != dependency["version"] and observed not in dependency.get(
+            "compatible_versions", ()
+        ):
             _fail("dependency_version_mismatch")
 
 

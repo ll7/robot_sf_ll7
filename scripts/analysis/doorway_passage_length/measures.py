@@ -20,11 +20,11 @@ WAIT_SPEED_M_S = 0.1
 MAX_CONTINUOUS_SPEED_M_S = 10.0
 EPS = 1e-9
 
-type Position = tuple[float, float]
-type Sample = tuple[float, Position]
-type Bounds = tuple[float, float, float, float]
-type Side = Literal["left", "right"]
-type Clearer = Literal["robot", "pedestrian", "tie", "neither"]
+Position = tuple[float, float]
+Sample = tuple[float, Position]
+Bounds = tuple[float, float, float, float]
+Side = Literal["left", "right"]
+Clearer = Literal["robot", "pedestrian", "tie", "neither"]
 
 
 @dataclass

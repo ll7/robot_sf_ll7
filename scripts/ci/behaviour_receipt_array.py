@@ -176,6 +176,7 @@ def _validate_raw(
     *,
     composition: dict | None = None,
     manifest: dict | None = None,
+    counter_start: tuple[int, int] = (0, 0),
 ) -> dict:
     if raw.get("git_hash") != source_sha:
         raise ValueError("raw episode source SHA differs from shard plan")
@@ -187,6 +188,7 @@ def _validate_raw(
         {**raw, "execution_status": summary["execution_status"]},
         composition=composition,
         manifest=manifest,
+        counter_start=counter_start,
     )
     if producer._audit_status([evidence]) != "pass":
         raise ValueError("raw episode has fallback, degraded or missing controller evidence")
@@ -195,6 +197,16 @@ def _validate_raw(
     if evidence["execution_mode"] != mode:
         raise ValueError("raw episode command mode differs from reviewed arm")
     return evidence
+
+
+def _check_counter_cache_config(raw: dict, previous: str | None) -> str:
+    """Require the reviewed serial shard to use one effective policy configuration."""
+    config_hash = (raw.get("scenario_params") or {}).get("algo_config_hash")
+    if not isinstance(config_hash, str) or not re.fullmatch(r"[0-9a-f]{16}", config_hash):
+        raise ValueError("missing composite recording counter cache identity")
+    if previous is not None and config_hash != previous:
+        raise ValueError("composite recording counters changed cache identity within a shard")
+    return config_hash
 
 
 def _verified_rows(
@@ -230,12 +242,19 @@ def _verified_rows(
         shard.scenarios,
         composition=composition,
     )
+    # The frozen serial Guarded PPO writer caches the configured policy for the
+    # shard and emits rows in execution order. Parallel jobs build a fresh policy.
+    cached_counters = composition is not None and workers == 1
+    counter_start = (0, 0)
+    cache_config = None
     for raw in _jsonl(campaign / raw_file):
         key = (raw["scenario_id"], raw["seed"])
         if key in seen or key not in summaries:
             raise ValueError("duplicate or unexpected raw episode in shard")
         seen.add(key)
         expected_algorithm, expected_mode = commands[key[0]]
+        if cached_counters:
+            cache_config = _check_counter_cache_config(raw, cache_config)
         evidence = _validate_raw(
             raw,
             summaries[key],
@@ -244,7 +263,11 @@ def _verified_rows(
             expected_mode,
             composition=composition,
             manifest=manifest,
+            counter_start=counter_start,
         )
+        if cached_counters:
+            impact = raw["algorithm_metadata"]["adapter_impact"]
+            counter_start = (impact["native_steps"], impact["adapted_steps"])
         if fingerprints is not None:
             fingerprints[(suite, shard.arm, *key)] = (
                 _deterministic_digest(raw)

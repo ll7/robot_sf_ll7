@@ -1647,7 +1647,9 @@ def _check_composite_completion(row: dict, steps: list[dict]) -> None:
         check(terminated and not truncated and reason in (None, expected_reason), error)
 
 
-def _composite_proof(row: dict, manifest: dict, declaration: dict) -> dict:
+def _composite_proof(
+    row: dict, manifest: dict, declaration: dict, *, counter_start: tuple[int, int]
+) -> dict:
     from robot_sf.benchmark.fallback_policy import is_verified_guarded_ppo
     from robot_sf.planner.kinematics_model import resolve_benchmark_kinematics_model
     from scripts.validation.run_empty_world_sweep import _trace_complete
@@ -1779,12 +1781,11 @@ def _composite_proof(row: dict, manifest: dict, declaration: dict) -> dict:
             "contradictory final composite decision",
         )
     native, adapted = impact.get("native_steps"), impact.get("adapted_steps")
-    # Frozen single-worker runs cache the policy, making these counters cumulative.
     check(
         type(native) is int
         and type(adapted) is int
-        and native >= components["ppo_clear"] + components["ppo_safe"]
-        and adapted >= components["fallback_safe"] + components["stop"],
+        and native - counter_start[0] == components["ppo_clear"] + components["ppo_safe"]
+        and adapted - counter_start[1] == components["fallback_safe"] + components["stop"],
         "contradictory composite recording counters",
     )
     return {
@@ -1825,12 +1826,20 @@ def _composite_runtime_row(row: dict) -> dict:
 
 
 def _execution_evidence(
-    row: dict[str, Any], *, composition: dict | None = None, manifest: dict | None = None
+    row: dict[str, Any],
+    *,
+    composition: dict | None = None,
+    manifest: dict | None = None,
+    counter_start: tuple[int, int] = (0, 0),
 ) -> dict[str, Any]:
     from robot_sf.benchmark.fallback_policy import resolve_execution_mode
     from scripts.validation.run_empty_world_sweep import _trace_complete
 
-    proof = _composite_proof(row, manifest or {}, composition) if composition is not None else None
+    proof = (
+        _composite_proof(row, manifest or {}, composition, counter_start=counter_start)
+        if composition is not None
+        else None
+    )
     if proof is not None:
         row = _composite_runtime_row(row)
     metadata = row.get("algorithm_metadata")

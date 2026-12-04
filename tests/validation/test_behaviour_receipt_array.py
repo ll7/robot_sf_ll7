@@ -591,20 +591,24 @@ def _composite_suite(out, label, suite, scenario, rows, manifest, *, workers):
     return part
 
 
-def test_merge_reports_null_checkpoint_reference_as_validation_error(tmp_path, monkeypatch, capsys):
-    """Malformed checkpoint reference entries must produce an ordinary CLI error."""
-    raw, manifest, declaration = _retained_composite()
-    manifest["planners"][0]["checkpoint_provenance"]["references"] = [None]
+def _composite_scope(declaration):
     arm = "guarded_ppo"
-    seed = raw["seed"]
-    source_sha = raw["git_hash"]
-    monkeypatch.setattr(producer, "DEFAULT_SEEDS", (seed,))
-    scope = {
+    return {
         "arms": [arm],
         "maps": ["open", "door"],
         "arm_algorithms": {arm: arm},
         "composite_planners": {arm: declaration},
     }
+
+
+def test_merge_reports_null_checkpoint_reference_as_validation_error(tmp_path, monkeypatch, capsys):
+    """Malformed checkpoint reference entries must produce an ordinary CLI error."""
+    raw, manifest, declaration = _retained_composite()
+    manifest["planners"][0]["checkpoint_provenance"]["references"] = [None]
+    seed = raw["seed"]
+    source_sha = raw["git_hash"]
+    monkeypatch.setattr(producer, "DEFAULT_SEEDS", (seed,))
+    scope = _composite_scope(declaration)
     run, _, plan_sha = _array(tmp_path, monkeypatch, source_sha=source_sha, scope=scope)
     for index, (suite, scenario) in enumerate((("main", "open"), ("width", "door"))):
         part = _composite_suite(
@@ -620,19 +624,14 @@ def test_merge_reports_null_checkpoint_reference_as_validation_error(tmp_path, m
 @pytest.mark.parametrize("clearance_change", [False, True], ids=["wall_time_only", "clearance"])
 def test_composite_preflight_compares_shield_diagnostics(tmp_path, monkeypatch, clearance_change):
     retained, _, declaration = _retained_composite()
-    arm = "guarded_ppo"
-    scope = {
-        "arms": [arm],
-        "maps": ["open", "door"],
-        "arm_algorithms": {arm: arm},
-        "composite_planners": {arm: declaration},
-    }
+    scope = _composite_scope(declaration)
     monkeypatch.setattr(producer, "DEFAULT_SEEDS", (retained["seed"],))
     run, _, _ = _array(tmp_path, monkeypatch, source_sha=retained["git_hash"], scope=scope)
     (run / "preflight.json").unlink()
 
     def fixture_sweep(_checkout, _source, out, _seeds, *, workers, shard, scope):
         raw, manifest, _ = _retained_composite()
+        raw["scenario_params"] = {"algo_config_hash": "a" * 16}
         guard = raw["algorithm_metadata"]["planner_decision_trace"]["steps"][_RISK_DWA_STEP][
             "safety_guard"
         ]
@@ -661,6 +660,41 @@ def test_composite_preflight_compares_shield_diagnostics(tmp_path, monkeypatch, 
     else:
         array._preflight(tmp_path, run)
         assert (run / "preflight.json").is_file()
+
+
+@pytest.mark.parametrize(
+    ("workers", "counter_multiplier", "accepted"),
+    [
+        pytest.param(1, 1, False, id="cached_stale"),
+        pytest.param(1, 2, True, id="cached_delta"),
+        pytest.param(2, 2, False, id="parallel_overcount"),
+        pytest.param(2, 1, True, id="parallel_local"),
+    ],
+)
+def test_composite_requires_episode_recording_counts(
+    tmp_path, workers, counter_multiplier, accepted
+):
+    first, manifest, declaration = _retained_composite()
+    second, _, _ = _retained_composite()
+    second["seed"] = first["seed"] + 1
+    for row in (first, second):
+        row["scenario_params"] = {"algo_config_hash": "a" * 16}
+    impact = second["algorithm_metadata"]["adapter_impact"]
+    for field in ("native_steps", "adapted_steps"):
+        impact[field] *= counter_multiplier
+    part = _composite_suite(
+        tmp_path, "shard", "main", "open", [first, second], manifest, workers=workers
+    )
+    shard = array.Shard("main", "guarded_ppo", {"open": "open"})
+    seeds = (first["seed"], second["seed"])
+    scope = _composite_scope(declaration)
+
+    if accepted:
+        rows = array._verified_rows(part, first["git_hash"], shard, seeds, scope, workers=workers)
+        assert [row["seed"] for row in rows] == list(seeds)
+    else:
+        with pytest.raises(ValueError, match="composite recording counters"):
+            array._verified_rows(part, first["git_hash"], shard, seeds, scope, workers=workers)
 
 
 _CHECKPOINT = "row.algorithm_metadata.planner_runtime.checkpoint_provenance"

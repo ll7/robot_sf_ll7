@@ -14,9 +14,10 @@ profile and one of the algorithm configurations below. Each file includes
 ## How the planners choose a command
 
 The **velocity-aware sampler** projects two-stage commands within the
-robot's drive limits. It uses tracked pedestrian velocities to estimate
-clearance through the turns, and checks the robot's path to a stop against
-walls. After a stall it can consider a turn in place. It asks Optimal
+robot's drive limits and requires native RVO2 for its ORCA handoffs. It uses
+tracked pedestrian velocities to estimate clearance through the turns, and
+checks the robot's path to a stop against walls. After a stall it can consider
+a turn in place. It asks Optimal
 Reciprocal Collision Avoidance (ORCA) for a command if it stalls near a
 walker without a clear way forward, or if the selected sample predicts
 contact before the robot can stop and no clear sample is available. The
@@ -27,8 +28,7 @@ fresh prediction at the next decision.
 ORCA half-planes bound the robot velocities that avoid a predicted contact. An
 optional cost, `velocity_sampler.orca_half_plane_weight`, penalizes the
 first segment's velocity by how far it falls outside those half-planes.
-The evaluated profile uses a weight of zero. Earlier trials that used
-the half-planes to change sample selection lost completions.
+The evaluated profile uses a weight of zero.
 
 **DRA-MPPI**, or dynamic risk-aware model predictive path integral control,
 uses the unimodal prediction model from Trevisan et al. It samples sequences
@@ -36,9 +36,10 @@ of drive commands and estimates the chance of contact with any pedestrian at
 each forecast step. In a corridor with room to pass, it assigns a side lane and
 adds samples that steer into it. If none clear both the walls and the 5%
 risk threshold, it checks a braking path before issuing a turn to yield.
-The crossing profile adds a check near route openings. It keeps a command
-that can stop clear and wait, tries the lowest-cost sample that passes the
-check if the proposed command fails, or commands a stop if none pass.
+When no corridor passing lane is active, the crossing profile checks whether
+the proposed command can stop clear and wait near a route opening. If the
+command fails the check, it tries the lowest-cost sample that passes or
+commands a stop if none pass.
 [Dynamic Risk-Aware MPPI](https://arxiv.org/abs/2506.21205)
 
 ## Paired development results

@@ -58,8 +58,10 @@ class VelocitySamplerWeights:
             value = getattr(self, name)
             if not np.isfinite(value) or value < 0:
                 raise ValueError(f"{name} must be finite and nonnegative")
-        if self.speed_samples < 2 or self.turn_samples < 2:
-            raise ValueError("at least two speed and turn samples are required")
+        for name in ("speed_samples", "turn_samples"):
+            value = getattr(self, name)
+            if not isinstance(value, (int, np.integer)) or value < 2:
+                raise ValueError(f"{name} must be an integer of at least two")
 
 
 def reachable_commands(

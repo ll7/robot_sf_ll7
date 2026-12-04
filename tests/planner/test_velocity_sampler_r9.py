@@ -7,7 +7,8 @@ import numpy as np
 import pytest
 import yaml
 
-from robot_sf.benchmark.map_runner.map_runner import build_map_policy
+from robot_sf.benchmark.map_runner.map_runner import _preflight_policy, build_map_policy
+from robot_sf.planner import socnav
 from robot_sf.planner.socnav_orca import ORCAPlannerAdapter
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
 
@@ -125,6 +126,39 @@ def test_candidate_factory_requires_explicit_opt_in(algo: str) -> None:
     """Direct factory users must opt in before constructing either candidate."""
     with pytest.raises(ValueError, match="allow_testing_algorithms"):
         build_map_policy(algo, {"sampling_pedestrian_prediction": True})
+
+
+def test_velocity_sampler_preflight_rejects_missing_rvo2(monkeypatch) -> None:
+    """The shipped sampler needs native ORCA even if its first decision is clear."""
+    monkeypatch.setattr(socnav, "rvo2", None)
+    config = yaml.safe_load(CONFIG.read_bytes())
+
+    with pytest.raises(RuntimeError, match="Velocity sampler requires native rvo2"):
+        _preflight_policy(
+            algo="velocity_sampler",
+            algo_config=config,
+            benchmark_profile="experimental",
+            missing_prereq_policy="fail-fast",
+            robot_kinematics="differential_drive",
+        )
+
+
+@pytest.mark.parametrize("count_name", ["speed_samples", "turn_samples"])
+@pytest.mark.parametrize("sample_count", [3.5, 3.0])
+def test_velocity_sampler_preflight_rejects_noninteger_counts(count_name, sample_count) -> None:
+    """Counts that NumPy cannot use as grid sizes fail before simulation starts."""
+    config = yaml.safe_load(CONFIG.read_bytes())
+    config["velocity_sampler"][count_name] = sample_count
+
+    with pytest.raises(RuntimeError, match=rf"{count_name} must be an integer") as error:
+        _preflight_policy(
+            algo="velocity_sampler",
+            algo_config=config,
+            benchmark_profile="experimental",
+            missing_prereq_policy="fail-fast",
+            robot_kinematics="differential_drive",
+        )
+    assert isinstance(error.value.__cause__, ValueError)
 
 
 def test_orca_half_plane_cost_penalizes_motion_toward_a_walker() -> None:

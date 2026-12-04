@@ -6,6 +6,7 @@ from typing import Any
 
 import numpy as np
 
+from robot_sf.planner import socnav
 from robot_sf.planner.clearance_geometry import swept_pedestrian_clearance
 from robot_sf.planner.socnav_base import SocNavPlannerConfig
 from robot_sf.planner.socnav_orca import ORCAPlannerAdapter
@@ -21,6 +22,11 @@ class ProgressVelocitySamplerAdapter(RecoveryTurnVelocitySamplerAdapter[PassingW
 
     def __init__(self, *, config: SocNavPlannerConfig, weights: PassingWeightsT) -> None:
         """Use the release ORCA defaults at the sampler's configured speed limits."""
+        if socnav.rvo2 is None:
+            raise RuntimeError(
+                "Velocity sampler requires native rvo2 for ORCA handoffs. "
+                "Install it from third_party/python-rvo2."
+            )
         self._orca = ORCAPlannerAdapter(
             config=SocNavPlannerConfig(
                 max_linear_speed=config.max_linear_speed, max_angular_speed=config.max_angular_speed

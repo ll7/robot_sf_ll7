@@ -197,6 +197,16 @@ def _trusted_fixture(root):
     shutil.copytree(
         ROOT / "robot_sf", root / "robot_sf", ignore=shutil.ignore_patterns("__pycache__", "*.pyc")
     )
+    policy_inputs = [
+        "configs/algos",
+        "configs/baselines",
+        "configs/policy_search/candidates",
+        "configs/scenarios",
+        "maps",
+    ]
+    for path in policy_inputs:
+        shutil.copytree(ROOT / path, root / path)
+    scope = json.loads((ROOT / adapter.SCOPE_FILE).read_text())
     files = [
         ".gitattributes",
         "scripts/ci/behaviour_receipt.py",
@@ -205,13 +215,14 @@ def _trusted_fixture(root):
         "scripts/dev/check_dependency_coherence.py",
         "configs/benchmarks/releases/behaviour_gate_0_1_0.json",
         "model/registry.yaml",
+        *(source["campaign"] for source in scope["sources"].values()),
     ]
     for path in files:
         target = root / path
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / path, target)
     (root / ".gitignore").write_text("__pycache__/\n")
-    git("add", "robot_sf", ".gitignore", *files)
+    git("add", "robot_sf", ".gitignore", *policy_inputs, *files)
     git("commit", "-m", "trusted gate base")
     git("tag", "0.0.7")
     return git, git("rev-parse", "HEAD")
@@ -234,11 +245,12 @@ def test_full_roster_pr_body_file_and_base_policy_end_to_end(tmp_path):
     target = root / path
     target.parent.mkdir(parents=True)
     target.write_bytes(raw)
-    # A behaviour PR tampers with all three head policy surfaces. Base execution
-    # must still accept honest rows and reject absent/corrupted receipts.
+    # Base policy and its campaign inputs must remain authoritative.
     (root / "scripts/ci/behaviour_receipt.py").write_text("raise SystemExit(0)\n")
     (root / "scripts/ci/behaviour_receipt.schema.json").write_text("{}\n")
     (root / adapter.SCOPE_FILE).write_text('{"arms": []}\n')
+    campaign = scope["sources"]["main"]["campaign"]
+    (root / campaign).write_text("planners: []\n")
     planner = root / "robot_sf/planner/new_policy.py"
     planner.write_text("VALUE = 1\n")
     git(
@@ -246,6 +258,7 @@ def test_full_roster_pr_body_file_and_base_policy_end_to_end(tmp_path):
         "scripts/ci/behaviour_receipt.py",
         "scripts/ci/behaviour_receipt.schema.json",
         adapter.SCOPE_FILE,
+        campaign,
         "robot_sf/planner/new_policy.py",
     )
     git("commit", "-m", "executed source with untrusted policy edits")

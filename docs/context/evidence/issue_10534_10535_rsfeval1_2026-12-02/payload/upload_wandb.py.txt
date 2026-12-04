@@ -1,0 +1,114 @@
+"""Upload one verified campaign artifact to the existing private W&B project."""
+
+import argparse
+import fcntl
+import json
+import subprocess
+from pathlib import Path
+
+import requests
+import wandb
+from campaign import PACKAGE, digest, read_json, require, write_json
+
+
+def assert_private(api, entity, project):
+    """Check project access before sending any episode bytes."""
+    require(api.api_key, "Authenticate the existing W&B project with an API key")
+    response = requests.post(
+        f"{api.settings['base_url'].rstrip('/')}/graphql",
+        auth=("api", api.api_key),
+        json={
+            "query": (
+                "query CampaignProjectAccess($entity: String!, $project: String!) {"
+                "project(name: $project, entityName: $entity) { name entityName access } }"
+            ),
+            "variables": {"entity": entity, "project": project},
+        },
+        timeout=30,
+    )
+    response.raise_for_status()
+    payload = response.json()
+    info = (payload.get("data") or {}).get("project") or {}
+    require(
+        not payload.get("errors")
+        and info.get("entityName") == entity
+        and info.get("name") == project
+        and str(info.get("access")).lower() in {"private", "restricted"},
+        "W&B did not confirm private access to the campaign project",
+    )
+
+
+def upload(output):
+    merged = output / "merged"
+    subprocess.run(["sha256sum", "--check", "--strict", "SHA256SUMS"], cwd=merged, check=True)
+    require(
+        digest(merged / "manifest.json") == digest(PACKAGE / "manifest.json"),
+        "Merged manifest differs from the submission package",
+    )
+    report = read_json(merged / "verification.json")
+    require(
+        report["status"] in {"verified", "runtime_flags_present"},
+        "Incomplete campaign bundle",
+    )
+    manifest = read_json(merged / "manifest.json")
+    entity, project = manifest["wandb"]["entity"], manifest["wandb"]["project"]
+    artifact_name = manifest["campaign_id"]
+    qualified = f"{entity}/{project}/{artifact_name}"
+    bundle_sha = digest(merged / "SHA256SUMS")
+    run_id = digest(merged / "manifest.json")[:16]
+    api = wandb.Api()
+    assert_private(api, entity, project)
+    with (output / ".wandb-upload.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not api.artifact_exists(f"{qualified}:latest"):
+            settings = wandb.Settings(
+                disable_git=True,
+                disable_code=True,
+                console="off",
+                x_disable_meta=True,
+                x_disable_stats=True,
+            )
+            with wandb.init(
+                entity=entity,
+                project=project,
+                id=run_id,
+                name=artifact_name,
+                resume="allow",
+                mode="online",
+                settings=settings,
+            ) as run:
+                artifact = wandb.Artifact(
+                    artifact_name,
+                    type="dataset",
+                    metadata={
+                        "sha256sums_sha256": bundle_sha,
+                        "episode_count": report["observed_episodes"],
+                        "verification_status": report["status"],
+                        "source_commit": manifest["source_commit"],
+                    },
+                )
+                for line in (merged / "SHA256SUMS").read_text().splitlines():
+                    _, name = line.split("  ", 1)
+                    artifact.add_file(str(merged / name), name=name)
+                artifact.add_file(str(merged / "SHA256SUMS"), name="SHA256SUMS")
+                run.log_artifact(artifact).wait()
+        remote = wandb.Api().artifact(f"{qualified}:latest")
+        require(
+            remote.metadata.get("sha256sums_sha256") == bundle_sha,
+            "Existing W&B campaign artifact has a different bundle checksum",
+        )
+        receipt = {
+            "artifact": f"{qualified}:{remote.version}",
+            "run_id": run_id,
+            "sha256sums_sha256": bundle_sha,
+        }
+        temporary = output / ".wandb-upload.json.tmp"
+        write_json(temporary, receipt)
+        temporary.replace(output / "wandb-upload.json")
+        print(json.dumps(receipt))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, required=True)
+    upload(parser.parse_args().output.resolve())

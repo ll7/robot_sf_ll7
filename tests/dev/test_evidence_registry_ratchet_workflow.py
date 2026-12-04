@@ -88,3 +88,17 @@ def test_ratchet_workflow_binds_explicit_projection_and_persists_report() -> Non
     assert "missing exact candidate head" in run
     assert "missing exact frozen base" in run
     assert "--report-output output/evidence/ratchet-report.json" in run
+
+
+def test_scheduled_finding_report_is_advisory() -> None:
+    """Surface research freshness without adding a PR gate or executing probes."""
+    steps = _ratchet_job()["steps"]
+    report = next((step for step in steps if step.get("id") == "research-findings"), None)
+    assert report is not None, "the scheduled registry run must report research freshness"
+    assert report["continue-on-error"] == "true"
+    assert "github.event_name == 'schedule'" in report["if"]
+    assert "pull_request" not in report["if"]
+    assert "--list-findings" in report["run"]
+    assert "--run-probes" not in report["run"]
+    upload = next(step for step in steps if step.get("name") == "Upload ratchet log")
+    assert "output/evidence/research-findings.json" in upload["with"]["path"]

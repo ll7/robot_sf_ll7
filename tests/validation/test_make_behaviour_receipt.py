@@ -1678,7 +1678,7 @@ def test_seed_guard_names_wider_dev_range_but_keeps_current_gate_contract():
 def test_raw_trace_file_is_decoded_once_per_invocation(tmp_path, monkeypatch):
     """Receipt assembly scales by raw bytes, rather than rereading per summary row."""
     out = _sweep_rows(tmp_path, "head")
-    original = Path.read_text
+    original = Path.open
     reads = []
 
     def track_reads(path, *args, **kwargs):
@@ -1686,7 +1686,7 @@ def test_raw_trace_file_is_decoded_once_per_invocation(tmp_path, monkeypatch):
             reads.append(path)
         return original(path, *args, **kwargs)
 
-    monkeypatch.setattr(Path, "read_text", track_reads)
+    monkeypatch.setattr(Path, "open", track_reads)
     rows = producer._load_sweep_rows(out)
     assert len(rows) == 30
     assert rows[("goal", "open", 1001)]["metrics"]["success"] is True

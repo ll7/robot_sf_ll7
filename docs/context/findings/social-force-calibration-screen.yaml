@@ -1,0 +1,44 @@
+schema_version: evidence_registry_finding.v1
+id: social-force-calibration-screen
+statement: >-
+  No setting tested in the Social Force development sweep met all five pedestrian diagnostic
+  criteria from the release study.
+created: '2026-12-02'
+code:
+  commit: 3db9299afadd314b732a23fb126080bd91455f24
+  paths:
+    - fast-pysf/pysocialforce
+    - robot_sf/research/emergent_phenomena.py
+    - robot_sf/sim/sim_config.py
+sources:
+  - https://github.com/ll7/robot_sf_ll7/issues/10554
+  - https://github.com/ll7/robot_sf_ll7/pull/10556#issuecomment-7341793175
+  - https://github.com/ll7/robot_sf_ll7/pull/10556#issuecomment-7342446509
+  - https://github.com/ll7/robot_sf_ll7/pull/10556#issuecomment-7343479139
+experiment: 'PATCAL development screen and corrected review replay'
+evidence_tier: development
+what_would_change_our_mind: >-
+  A replay with the fixed detectors finds a tested setting meeting all five criteria,
+  or independent review identifies a measurement error affecting the conjunction.
+preregistration:
+  state: historical
+---
+event: result
+date: '2026-12-02'
+started: null
+summary: >-
+  The revised study reports no joint pass. Faster drive changed the bottleneck response.
+  A candidate general profile remains open. The independent re-review at the pinned head
+  returned FIX on the in-domain sample count for one extended-corridor cell.
+data:
+  pointer: https://github.com/ll7/robot_sf_ll7/blob/53aa0009dd0be05b0bef5d68ac362c6ec55fe3d6/docs/context/evidence/issue_3971_pedestrian_flow_validation/README.md
+  sha256: 46de6988ad22342a91f23ade8c4c9093d21ba20896f508d79bafcb10d1dc1b0b
+analysis:
+  script: tests/patcal_study/patcal_analysis.py
+  pr: https://github.com/ll7/robot_sf_ll7/pull/10556
+n: 3510
+interval: 'Pointwise 95% Student intervals for means and Wilson intervals for event fractions.'
+uncertainty: >-
+  The digest covers the linked aggregate report. The count is for the corrected replay.
+  Selection reused the development roster, and lanes and crossing use diagnostic thresholds.
+  The study ran no planners.

@@ -74,7 +74,7 @@ def _clip(start: Position, end: Position, box: Bounds) -> tuple[float, float] | 
 
 def _tracks(trace: dict) -> dict[str, list[Sample]]:
     tracks: dict[str, list[Sample]] = {}
-    frames = [{"time_s": 0.0, **trace["reset"]}, *trace["steps"]]
+    frames: list[dict] = [{"time_s": 0.0, **trace["reset"]}, *trace["steps"]]
     for frame in frames:
         positions = {"robot": frame["robot"]["position"]}
         positions.update(

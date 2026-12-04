@@ -58,15 +58,17 @@ def test_checkpoint_refuses_digest_valid_external_symlink(tmp_path: Path, member
 
 
 def _run_source_pinned_runtime(mode: str, output: Path, scenario: Path | None = None) -> None:
-    """Use the producer's LLVM CPU target before any Numba kernel is imported.
+    """Select the producer's Numba and NumPy CPU targets before importing either.
 
-    The retained oracle was produced on AMD Zen 2. Native fastmath dispatch on
-    another CPU changes the exact trace even with identical checkout/dependency
-    bytes. A fresh interpreter also avoids reusing a worker's compiled kernels.
+    The retained oracle was produced on AMD Zen 2 (x86-64-v3). Numba fastmath
+    and NumPy ufunc dispatch can each change the trace at the last bit. NumPy's
+    x86-64-v4 arctan2 loop, for example, is separate from Numba's LLVM target.
     """
     environment = os.environ.copy()
     environment["NUMBA_CPU_NAME"] = "znver2"
     environment.pop("NUMBA_CPU_FEATURES", None)
+    environment["NPY_ENABLE_CPU_FEATURES"] = "X86_V3"
+    environment.pop("NPY_DISABLE_CPU_FEATURES", None)
     command = [sys.executable]
     if environment.get("ROBOT_SF_PYTEST_COVERAGE") == "1":
         # pytest-cov 7 no longer starts coverage in subprocesses. Retain the
@@ -135,7 +137,12 @@ def captured_seed1001(tmp_path_factory: pytest.TempPathFactory) -> dict:
     checkpoint = tmp_path / "checkpoint.json"
     config_path = "configs/algos/social_force_release_v0_0_8.yaml"
 
-    _run_source_pinned_runtime("capture", tmp_path)
+    # Exercise the subprocess isolation with a parent using a different NumPy
+    # dispatch level. The independent source digest still has to match exactly.
+    with pytest.MonkeyPatch.context() as environment:
+        environment.delenv("NPY_ENABLE_CPU_FEATURES", raising=False)
+        environment.setenv("NPY_DISABLE_CPU_FEATURES", "X86_V3")
+        _run_source_pinned_runtime("capture", tmp_path)
     captured = json.loads((tmp_path / "captured.json").read_text())
     captured_steps = captured["algorithm_metadata"]["simulation_step_trace"]["steps"]
     assert canonical_step_trace_digest(captured_steps) == (

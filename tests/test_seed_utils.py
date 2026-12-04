@@ -85,10 +85,13 @@ def test_matplotlib_headless_default():
     assert os.environ.get("MPLBACKEND") == "Agg"
 
 
-def test_torch_213_runtime_guard_disables_compile_wrapper(monkeypatch):
-    """Guard the optimizer path that segfaults with Torch 2.13 on Python 3.12+."""
+@pytest.mark.parametrize(
+    ("version", "compile_disabled"), [("2.13.0+cpu", "1"), ("2.14.1+cu130", "0")]
+)
+def test_torch_runtime_guard_preloads_triton(monkeypatch, version, compile_disabled):
+    """Preload Triton for both affected releases and preserve 2.14 compilation."""
     monkeypatch.setattr(sys, "version_info", (3, 13))
-    monkeypatch.setattr(seed_module, "package_version", lambda _name: "2.13.0+cpu")
+    monkeypatch.setattr(seed_module, "package_version", lambda _name: version)
     for module_name in ("tensorflow", "tensorboard", "keras"):
         monkeypatch.delitem(sys.modules, module_name, raising=False)
     imported: list[str] = []
@@ -99,9 +102,9 @@ def test_torch_213_runtime_guard_disables_compile_wrapper(monkeypatch):
     )
     monkeypatch.setenv("TORCH_COMPILE_DISABLE", "0")
 
-    assert seed_module._configure_torch_213_runtime()
+    assert seed_module._configure_torch_runtime()
     assert imported == ["triton"]
-    assert os.environ["TORCH_COMPILE_DISABLE"] == "1"
+    assert os.environ["TORCH_COMPILE_DISABLE"] == compile_disabled
 
 
 def test_model_package_preloads_torch_runtime_before_direct_ppo_import():
@@ -155,7 +158,7 @@ def test_torch_213_runtime_guard_is_limited_to_supported_versions(monkeypatch):
     monkeypatch.setattr(seed_module, "package_version", lambda _name: "2.13.0+cpu")
     monkeypatch.setenv("TORCH_COMPILE_DISABLE", "0")
 
-    assert not seed_module._configure_torch_213_runtime()
+    assert not seed_module._configure_torch_runtime()
     assert os.environ["TORCH_COMPILE_DISABLE"] == "0"
 
 
@@ -177,7 +180,7 @@ def test_torch_213_runtime_guard_skips_triton_when_conflicting_modules_imported(
     # Temporarily inject one conflicting top-level module into sys.modules.
     with monkeypatch.context() as ctx:
         ctx.setitem(sys.modules, conflicting_module, object())
-        assert seed_module._configure_torch_213_runtime()
+        assert seed_module._configure_torch_runtime()
         # Should not have tried to import 'triton'
         assert imported == []
         assert os.environ["TORCH_COMPILE_DISABLE"] == "1"

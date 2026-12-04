@@ -24,16 +24,16 @@ from typing import Any
 
 import numpy as np
 
-from robot_sf.baselines.ppo import _configure_torch_213_runtime
 from robot_sf.benchmark.local_model_artifacts import validate_no_local_model_path_value
 from robot_sf.common.optional_import import try_import
+from robot_sf.common.seed import _configure_torch_runtime
 from robot_sf.models import resolve_model_path
 from robot_sf.planner.learned_policy_adapter import (
     LearnedPolicyAdapterContractError,
     LearnedPolicyStepResult,
 )
 
-_configure_torch_213_runtime()
+_configure_torch_runtime()
 
 try:  # Lazy import; not required for type-check only
     from sb3_contrib import RecurrentPPO

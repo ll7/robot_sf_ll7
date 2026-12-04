@@ -39,7 +39,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from robot_sf.common.seed import _configure_torch_213_runtime  # noqa: E402
+from robot_sf.common.seed import _configure_torch_runtime  # noqa: E402
 from robot_sf.models.registry import resolve_model_path, sha256_of_file  # noqa: E402
 
 DEFAULT_FIXTURE = REPO_ROOT / "examples/fixtures/offline_cold_load_v1/manifest.json"
@@ -397,7 +397,7 @@ def run_cold_load(manifest_path: str | Path = FIXTURE_ID, *, isolated_root: str 
         with _isolated_environment(root, assert_cache=assert_isolated_cache):
             artifact_root, registry_path = _stage(root, path, data)
             _check_dependencies(data)
-            _configure_torch_213_runtime()
+            _configure_torch_runtime()
             try:
                 importlib.import_module("torch")
                 importlib.import_module("gymnasium")

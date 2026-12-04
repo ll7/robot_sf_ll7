@@ -564,3 +564,46 @@ See 0.0.8 D-080 for the approved decision-record policy; its tooling is a separa
 - **Implemented in:** `SinglePedestrianDefinition`, scenario loading, authored population/controller initialization, and the join/leave scenario files. Frozen artifacts and release branches remain untouched.
 - **Enforced by:** `tests/test_authored_group_behaviors.py` (real physics transitions, repeated reset and pedestrian-present benchmark row writing); `tests/training/test_authored_group_roles.py` (five real-loader rejection cases); `test_join_without_target_keeps_group_zero_after_arrival` (valid group zero stays latched). The historical s30 hash test strips only the new authoring fields and retains its original pinned digest.
 - **Reopen:** A new material failure in membership, physical transitions, reset or benchmark writing, or an explicit author ruling.
+
+### D-024: In 0.x the minor number names a plant line
+- **Date:** 2026-11-30
+- **Question:** How are releases numbered once 0.1.0 is split into small releases so that finished work does not wait for the successor plant?
+- **Choice:** In 0.x the minor number names a plant line. **0.1.y** is the 0.0.8 plant and pedestrian model with defaults unchanged; a patch may add opt-in scenarios, metrics, diagnostics or evaluation-tier confirmations but never changes a previously released row (every earlier released row must reproduce byte for byte). **0.2.y** is the successor plant, not comparable with 0.0.x or 0.1.x. One Zenodo concept per line, patches as its versions. Development-tier bundles may carry their development seed values in their rows; notes, issues and milestone text stay seed-free.
+- **Reason:** Finished work ships without waiting for the successor plant, and a reader can tell comparability from the version number alone.
+- **Decided by:** author (re-staging approved 2026-11-30). Supersedes the version name in D-001: the successor plant planned there ships as 0.2.0.
+- **Alternatives:** one 0.1.0 release holding all planned work (the 2026-10-02 plan).
+- **Evidence:** #10098 (re-staging comment, 2026-11-30).
+- **Implemented in:** Versioning Policy in `docs/benchmark_release_protocol.md`.
+- **Enforced by:** none yet: a release check that re-runs every earlier released 0.1.y row and compares bytes.
+- **Reopen:** A 0.1.x patch is found to change an earlier released row.
+
+### D-025: Use one integration trunk and short-lived release branches
+- **Date:** 2026-12-02
+- **Question:** How do we ship 0.1.x while integrating work on the 0.2 successor plant?
+- **Choice:**
+  - `main` is the single integration line for 0.1.x. Keep its default path
+    equivalent to the 0.0.8 plant. For in-scope PRs, the behaviour gate accepts
+    a default-path equivalence receipt against the merge base for eligible
+    additive changes. Any change to existing default behaviour requires a full
+    v2 receipt. D-024's unchanged defaults and byte-for-byte reproduction
+    requirements still apply.
+  - Land 0.2 changes on `main` behind opt-in feature switches that default to
+    off. Turn them on at 0.2.0.
+  - Cut the short-lived `release/0.1.0` branch from `main` at freeze. Land only
+    fixes there. Cherry-pick fixes in one direction only, from `main` to the
+    release branch. Tag the resulting release head.
+  - Create a long-lived `next/0.2` branch only if a 0.2 change cannot be put
+    behind a switch. Merge `main` into `next/0.2` at least weekly, in that
+    direction only.
+- **Reason:** Trunk-based development with feature flags and short-lived release
+  branches fits one active integration line and keeps release fixes on the trunk.
+- **Decided by:** release owner, with author agreement on 2026-12-02.
+- **Alternatives:** Skip a GitFlow `develop` branch and three long-lived release
+  lines because they multiply merge and review costs under the receipt gate.
+- **Evidence:** D-024 (#10528) and the 2026-12-02 release-owner ruling.
+- **Implemented in:** branch policy recorded here. Apply it when integrating
+  successor work and at the release freeze.
+- **Enforced by:** the [behaviour receipt gate](../../dev/behaviour_receipt_gate.md)
+  for in-scope PRs and release-owner review for branch cuts and fix direction.
+- **Reopen:** More than one release line needs simultaneous maintenance fixes for
+  longer than a month.

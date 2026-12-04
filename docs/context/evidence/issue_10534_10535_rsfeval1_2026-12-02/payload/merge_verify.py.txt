@@ -1,0 +1,323 @@
+"""Verify every expected episode and collect one checksummed campaign bundle."""
+
+import argparse
+import gzip
+import json
+import math
+import shutil
+import tempfile
+from collections import Counter
+from pathlib import Path
+
+from campaign import (
+    PACKAGE,
+    RELEASE,
+    digest,
+    read_json,
+    release_inputs,
+    require,
+    require_source,
+    verified_plan,
+    write_json,
+)
+
+
+def verify_receipt(root, shard, manifest):
+    receipt = read_json(root / "DONE.json")
+    expected = manifest["paired_blocks_per_shard"]
+    require(
+        receipt["shard"] == shard
+        and receipt["source_commit"] == RELEASE
+        and receipt["manifest_sha256"] == digest(PACKAGE / "manifest.json")
+        and receipt["expected_episodes"] == expected * len(manifest["arms"])
+        and receipt["checkpoint_sha256"] == manifest["checkpoint"]["sha256"]
+        and receipt["slurm_array_task_id"] == str(shard)
+        and receipt["workers"] == manifest["slurm"]["cpus_per_task"]
+        and receipt.get("python") == manifest["python_version"]
+        and isinstance(receipt.get("cpu_model"), str)
+        and receipt["cpu_model"].strip(),
+        f"Wrong completion receipt for shard {shard:02d}",
+    )
+    files = set()
+    for arm in manifest["arms"]:
+        names = ["episodes.jsonl", "episodes.jsonl.provenance.json", "run.json"]
+        if not arm["guard"] or arm["escape"] is False:
+            names.append("algo.yaml")
+        files.update(f"{arm['id']}/{name}" for name in names)
+    require(
+        set(receipt["files"]) == files,
+        f"Wrong shard file inventory for shard {shard:02d}",
+    )
+    for name in sorted(files):
+        require(
+            digest(root / name) == receipt["files"][name],
+            f"Shard checksum mismatch: {name}",
+        )
+    return receipt
+
+
+def rows_for_arm(
+    root,
+    arm,
+    blocks,
+    scenarios,
+    manifest,
+    flags,
+    outcomes,
+    native,
+    index,
+):
+    from robot_sf.benchmark.camera_ready._runtime_identity import (
+        expected_runtime_identity,
+        row_runtime_identity_errors,
+    )
+    from robot_sf.benchmark.fallback_policy import (
+        algorithm_metadata_runtime_marker,
+        runtime_fallback_or_degraded_marker,
+    )
+
+    directory = root / arm["id"]
+    batch = read_json(directory / "run.json")
+    require(
+        batch["total_jobs"]
+        == batch["written"]
+        == batch["successful_jobs"]
+        == len(blocks)
+        and batch["failed_jobs"] == batch["skipped_jobs"] == 0
+        and not batch["failures"],
+        f"Failed or incomplete jobs for {arm['id']}",
+    )
+    variant = directory / "algo.yaml"
+    algo_config = variant if variant.is_file() else Path(arm["released_config"])
+    require(
+        digest(algo_config) == arm["effective_config_sha256"],
+        f"Wrong effective config for {arm['id']}",
+    )
+    expected = {"algo": arm["algorithm"], "algo_config_path": algo_config}
+    pending = set(blocks)
+    runtime = {}
+    maps = {}
+    with (directory / "episodes.jsonl").open() as stream:
+        for line in stream:
+            row = json.loads(line)
+            cell = row["scenario_id"]
+            slot = (cell, row["seed"])
+            require(
+                slot in pending,
+                f"Unexpected or duplicate episode for {arm['id']}/{cell}",
+            )
+            pending.remove(slot)
+            if cell not in runtime:
+                scenario = scenarios[cell]
+                runtime[cell] = expected_runtime_identity(
+                    expected, scenario, row["seed"]
+                )
+                maps[cell] = digest(scenario["map_file"])
+            algorithm, _ = runtime[cell]
+            problems = row_runtime_identity_errors(row, runtime[cell])
+            require(
+                not problems,
+                f"Runtime identity drift for {arm['id']}/{cell}: {sorted(problems)}",
+            )
+            require(
+                row["git_hash"] == RELEASE, f"Wrong plant source in {arm['id']}/{cell}"
+            )
+            require(
+                row["selected_map_identity"]["sha256"] == maps[cell],
+                f"Wrong map asset in {arm['id']}/{cell}",
+            )
+            budget = scenarios[cell]["simulation_config"]["max_episode_steps"]
+            params = row["scenario_params"]
+            require(
+                row["effective_budget_steps"] == budget
+                and 0 < row["steps"] <= budget
+                and params["run_dt"] == manifest["dt"]
+                and params["record_forces"] is True,
+                f"Wrong episode timing, budget or acquisition settings in {arm['id']}/{cell}",
+            )
+            outcome = row["outcome"]
+            for key in ("route_complete", "collision_event", "timeout_event"):
+                require(type(outcome[key]) is bool, f"Invalid endpoint {key}")
+            require(
+                row["termination_reason"]
+                in {"success", "collision", "timeout", "max_steps"},
+                f"Unexpected termination in {arm['id']}/{cell}",
+            )
+            metrics = row["metrics"]
+            for key in ("success", "ped_collision_count", "obstacle_collision_count"):
+                value = metrics[key]
+                require(
+                    type(value) in (bool, float, int)
+                    and math.isfinite(value)
+                    and value >= 0,
+                    f"Invalid metric {key} in {arm['id']}/{cell}",
+                )
+            meta = row["algorithm_metadata"]
+            mode = meta["planner_kinematics"]["execution_mode"]
+            require(
+                mode in {"native", "adapter", "mixed"},
+                f"Invalid execution mode: {mode}",
+            )
+            marker = algorithm_metadata_runtime_marker(
+                meta, expected_algorithm=algorithm
+            )
+            marker = marker or runtime_fallback_or_degraded_marker(row["integrity"])
+            if row["integrity"].get("contradictions"):
+                marker = marker or ("integrity.contradictions", "present")
+            if marker:
+                flags.append(
+                    {
+                        "arm": arm["id"],
+                        "scenario": cell,
+                        "seed_index": index[row["seed"]],
+                        "marker": list(marker),
+                    }
+                )
+            counts = outcomes[arm["id"]]
+            counts["episodes"] += 1
+            counts["collision_free_completion"] += int(
+                outcome["route_complete"] and not outcome["collision_event"]
+            )
+            counts["collision"] += int(outcome["collision_event"])
+            counts["timeout"] += int(outcome["timeout_event"])
+            counts[f"execution_{mode}"] += 1
+            if arm["planner"] == "guarded_ppo":
+                checkpoint = meta["planner_runtime"]["checkpoint_provenance"]
+                require(
+                    checkpoint["model_id"] == manifest["checkpoint"]["model_id"]
+                    and checkpoint["checkpoint_sha256"]
+                    in (None, manifest["checkpoint"]["sha256"])
+                    and checkpoint["load_succeeded"] is True
+                    and checkpoint["fallback_triggered"] is False,
+                    f"Wrong PPO runtime checkpoint for {arm['id']}/{cell}",
+                )
+                stats = meta["guard_stats"]
+                off_steps = stats.get("ppo_guard_disabled", 0)
+                require(
+                    off_steps == (0 if arm["guard"] else sum(stats.values())),
+                    "PPO guard switch did not bind",
+                )
+                if not arm["guard"]:
+                    require(
+                        off_steps > 0,
+                        "PPO guard-off episode has no passthrough decisions",
+                    )
+                native[arm["id"]].update(stats)
+            row["planner_key"] = arm["id"]
+            yield row
+    require(not pending, f"Missing episodes in {arm['id']}")
+
+
+def merge(root):
+    require_source(pristine=False)
+    config, scenarios = release_inputs()
+    manifest, shard_plan = verified_plan(config, scenarios)
+    shards = root / "shards"
+    output = root / "merged"
+    require(not output.exists(), "A merged bundle already exists")
+    expected_ids = {f"{i:02d}" for i in range(len(shard_plan))}
+    completed_ids = {
+        p.name for p in shards.iterdir() if p.is_dir() and not p.name.startswith(".")
+    }
+    require(
+        completed_ids == expected_ids,
+        f"Wrong shard inventory; missing {sorted(expected_ids - completed_ids)}, "
+        f"unexpected {sorted(completed_ids - expected_ids)}",
+    )
+    flags = []
+    outcomes = {arm["id"]: Counter() for arm in manifest["arms"]}
+    native = {"guarded_ppo__g1": Counter(), "guarded_ppo__g0": Counter()}
+    receipts = []
+    seed_index = {
+        seed: i for i, seed in enumerate(next(iter(scenarios.values()))["seeds"])
+    }
+    with tempfile.TemporaryDirectory(prefix=".merge.", dir=root) as temp:
+        staging = Path(temp)
+        with (staging / "episodes.jsonl.gz").open("wb") as stream:
+            with gzip.GzipFile(
+                filename="", mode="wb", fileobj=stream, mtime=0
+            ) as archive:
+                for shard, blocks in enumerate(shard_plan):
+                    directory = shards / f"{shard:02d}"
+                    receipts.append(verify_receipt(directory, shard, manifest))
+                    for arm in manifest["arms"]:
+                        for row in rows_for_arm(
+                            directory,
+                            arm,
+                            blocks,
+                            scenarios,
+                            manifest,
+                            flags,
+                            outcomes,
+                            native,
+                            seed_index,
+                        ):
+                            archive.write(
+                                (json.dumps(row, separators=(",", ":")) + "\n").encode()
+                            )
+        counts = sum(c["episodes"] for c in outcomes.values())
+        require(counts == manifest["expected_episodes"], "Wrong total episode count")
+        require(
+            all(
+                c["episodes"] == manifest["expected_episodes_per_arm"]
+                for c in outcomes.values()
+            ),
+            "Wrong per-arm episode count",
+        )
+        write_json(
+            staging / "verification.json",
+            {
+                "status": "runtime_flags_present" if flags else "verified",
+                "expected_episodes": manifest["expected_episodes"],
+                "observed_episodes": counts,
+                "shard_receipts": receipts,
+                "outcomes": outcomes,
+                "runtime_fallback_or_degraded": flags,
+                "native_ppo_guard_decisions": native,
+                "failed_jobs": 0,
+            },
+        )
+        if not flags:
+            from analysis import analyze
+
+            write_json(
+                staging / "effects.json",
+                analyze(staging / "episodes.jsonl.gz", manifest, list(seed_index)),
+            )
+        shutil.copyfile(PACKAGE / "manifest.json", staging / "manifest.json")
+        shutil.copyfile(PACKAGE / "PREREGISTRATION.md", staging / "PREREGISTRATION.md")
+        (staging / "SHA256SUMS").write_text(
+            "".join(
+                f"{digest(path)}  {path.name}\n" for path in sorted(staging.iterdir())
+            )
+        )
+        staging.rename(output)
+    print(
+        f"Verified {counts} episodes across {len(receipts)} shards. Runtime flags: {len(flags)}."
+    )
+    return not flags
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, required=True)
+    root = parser.parse_args().output.resolve()
+    try:
+        clean = merge(root)
+    except (OSError, ValueError, KeyError) as error:
+        failed = []
+        for batch in sorted((root / "shards").glob(".*/*/run.json")):
+            result = read_json(batch)
+            if result.get("failed_jobs"):
+                failed.append(
+                    {
+                        "attempt": batch.parent.parent.name,
+                        "arm": batch.parent.name,
+                        "failed_jobs": result["failed_jobs"],
+                    }
+                )
+        write_json(
+            root / "merge-failure.json", {"error": str(error), "failed_batches": failed}
+        )
+        raise
+    raise SystemExit(0 if clean else 2)

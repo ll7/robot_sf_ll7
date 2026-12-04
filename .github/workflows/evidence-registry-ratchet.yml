@@ -107,6 +107,20 @@ jobs:
           printf 'Committed baseline findings: '
           python -c "import json;print(json.load(open('scripts/validation/evidence_registry_baseline.json'))['summary']['total_findings'])" || true
 
+      - name: Report research finding freshness
+        id: research-findings
+        if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        continue-on-error: true
+        run: |
+          mkdir -p output/evidence
+          uv run python scripts/tools/lint_evidence_registry.py --list-findings > output/evidence/research-findings.json
+          {
+            printf '### Research finding freshness (advisory)\n\n'
+            jq -r '.findings[] | "- \(.id): \(.status), \(.staleness)"' output/evidence/research-findings.json
+            jq -r '.diagnostics[] | "- Diagnostic: \(.code) \(.id)"' output/evidence/research-findings.json
+            jq -r '.burden | "\n\(.path_records_examined) records examined for bound-path changes, \(.elapsed_seconds) s"' output/evidence/research-findings.json
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload ratchet log
         if: always()
         env:
@@ -117,4 +131,5 @@ jobs:
           path: |
             output/evidence/ratchet.log
             output/evidence/ratchet-report.json
+            output/evidence/research-findings.json
           if-no-files-found: warn

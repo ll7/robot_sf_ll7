@@ -1,0 +1,7 @@
+{
+  "schema_version": "evidence-review-marker.v1",
+  "artifact_path": "docs/context/evidence/issue_10534_10535_rsfeval1_2026-12-02/checksums.sha256",
+  "artifact_sha256": "96395267e7dc6cbe509bd218460e6b2acf3ae1643bb20998388e12c623e080cc",
+  "preserved_exact_bytes": true,
+  "review_marker": "AI-GENERATED NEEDS-REVIEW"
+}

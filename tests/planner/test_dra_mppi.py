@@ -11,7 +11,7 @@ from shapely.geometry import Polygon
 
 from robot_sf.benchmark.map_runner.map_runner import build_map_policy
 from robot_sf.planner.clearance_geometry import StaticObstacleClearance
-from robot_sf.planner.dra_mppi import DRAMPPIAdapter
+from robot_sf.planner.dra_mppi import DRAMPPIAdapter, DRAMPPIConfig
 from robot_sf.planner.dra_mppi_risk import joint_collision_probabilities
 from robot_sf.planner.drive_rollout import native_drive_rollout, native_drive_rollout_batch
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
@@ -113,6 +113,19 @@ def test_registered_dra_policy_uses_risk_and_restarts_its_warm_start() -> None:
     assert near[0] < first[0]
     vars(policy)["_planner_reset"]()
     assert policy(_observation()) == first
+
+
+def test_dra_reset_keeps_configured_random_stream_with_an_episode_seed() -> None:
+    """The planner restarts its configured samples even when given an episode seed."""
+    adapter = DRAMPPIAdapter(DRAMPPIConfig(random_seed=_DEV_SEED))
+    adapter.bind_env(_environment())
+    observation = _observation([(2.3, 0.2)])
+    first = adapter.plan(observation)
+    adapter.plan(observation)
+
+    for seed in (1001, 1002):
+        adapter.reset(seed=seed)
+        assert adapter.plan(observation) == first
 
 
 def _corridor_policy():

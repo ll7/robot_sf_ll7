@@ -122,8 +122,13 @@ class DRAMPPIAdapter(OccupancyAwarePlannerMixin):
         self._drive_settings: DifferentialDriveSettings | None = None
         self.reset()
 
-    def reset(self) -> None:
-        """Clear episode-local warm start, reference segment, and diagnostics."""
+    def reset(self, *, seed: int | None = None) -> None:
+        """Clear episode state and restart sampling from the configured planner seed.
+
+        The episode seed is accepted for the planner interface. The configured
+        ``random_seed`` controls both the fixed Halton bank and the risk shifts.
+        """
+        del seed
         self._rng = np.random.default_rng(self.config.random_seed)
         self._nominal = np.zeros((self.config.horizon_steps, 2))
         self._beta = 1.0

@@ -249,14 +249,7 @@ def _verified_rows(
             fingerprints[(suite, shard.arm, *key)] = (
                 _deterministic_digest(raw)
                 if composition is None
-                else producer._canonical_digest(
-                    {
-                        "evidence": evidence,
-                        "simulation_trace": raw["algorithm_metadata"]["simulation_step_trace"],
-                        "outcome": raw["outcome"],
-                        "termination_reason": raw.get("termination_reason"),
-                    }
-                )
+                else _composite_deterministic_digest(raw, evidence)
             )
     if seen != summaries.keys():
         raise ValueError("missing raw episode in shard")
@@ -298,6 +291,29 @@ def _deterministic_digest(raw: dict) -> str:
         }
     }
     return producer._canonical_digest(payload)
+
+
+def _composite_deterministic_digest(raw: dict, evidence: dict) -> str:
+    """Keep the guard and controller diagnostics while excluding measured timing."""
+    metadata = raw["algorithm_metadata"]
+    trace = metadata["planner_decision_trace"]
+    decisions = []
+    for step in trace["steps"]:
+        guard = {
+            key: value
+            for key, value in step["safety_guard"].items()
+            if key not in {"finished_at_utc", "total_runtime"}
+        }
+        decisions.append({**step, "safety_guard": guard})
+    return producer._canonical_digest(
+        {
+            "evidence": evidence,
+            "simulation_trace": metadata["simulation_step_trace"],
+            "planner_decision_trace": {**trace, "steps": decisions},
+            "outcome": raw["outcome"],
+            "termination_reason": raw.get("termination_reason"),
+        }
+    )
 
 
 def _copy_shard(source: Path, target: Path, *, plan_sha: str, job: str, index: int) -> None:

@@ -571,6 +571,26 @@ def _retained_composite(*, with_trace_gaps=False):
     return retained["row"], retained["manifest"], declaration
 
 
+def _composite_suite(out, label, suite, scenario, rows, manifest, *, workers):
+    seeds = tuple(row["seed"] for row in rows)
+    source_sha = rows[0]["git_hash"]
+    part = _suite(out, label, suite, scenario, seeds=seeds, workers=workers, source_sha=source_sha)
+    campaign = part / "campaigns" / f"empty_world_{suite}"
+    old_raw = next(campaign.rglob("episodes.jsonl"))
+    raw_path = old_raw.parent.with_name("guarded_ppo__differential_drive") / old_raw.name
+    old_raw.parent.rename(raw_path.parent)
+    raw_path.write_text(
+        "".join(json.dumps({**row, "scenario_id": scenario}) + "\n" for row in rows)
+    )
+    summary_path = part / f"episodes_{suite}.jsonl"
+    summaries = [json.loads(line) for line in summary_path.read_text().splitlines()]
+    for summary in summaries:
+        summary.update(arm="guarded_ppo", source_file=raw_path.relative_to(campaign).as_posix())
+    summary_path.write_text("".join(json.dumps(row) + "\n" for row in summaries))
+    _write_json(campaign / "campaign_manifest.json", manifest)
+    return part
+
+
 def test_merge_reports_null_checkpoint_reference_as_validation_error(tmp_path, monkeypatch, capsys):
     """Malformed checkpoint reference entries must produce an ordinary CLI error."""
     raw, manifest, declaration = _retained_composite()
@@ -587,24 +607,60 @@ def test_merge_reports_null_checkpoint_reference_as_validation_error(tmp_path, m
     }
     run, _, plan_sha = _array(tmp_path, monkeypatch, source_sha=source_sha, scope=scope)
     for index, (suite, scenario) in enumerate((("main", "open"), ("width", "door"))):
-        part = _suite(
-            run / "shards", str(index), suite, scenario, seeds=(seed,), source_sha=source_sha
+        part = _composite_suite(
+            run / "shards", str(index), suite, scenario, [raw], manifest, workers=array.WORKERS
         )
-        campaign = part / "campaigns" / f"empty_world_{suite}"
-        old_raw = next(campaign.rglob("episodes.jsonl"))
-        raw_path = old_raw.parent.with_name(f"{arm}__differential_drive") / old_raw.name
-        old_raw.parent.rename(raw_path.parent)
-        _write_json(raw_path, {**raw, "scenario_id": scenario})
-        summary_path = part / f"episodes_{suite}.jsonl"
-        summary = json.loads(summary_path.read_text())
-        summary.update(arm=arm, source_file=raw_path.relative_to(campaign).as_posix())
-        _write_json(summary_path, summary)
-        _write_json(campaign / "campaign_manifest.json", manifest)
         _seal_shard(part, index, plan_sha)
 
     _assert_merge_refused(
         run, tmp_path / "merged", capsys, "composite checkpoint hash is missing or contradictory"
     )
+
+
+@pytest.mark.parametrize("clearance_change", [False, True], ids=["wall_time_only", "clearance"])
+def test_composite_preflight_compares_shield_diagnostics(tmp_path, monkeypatch, clearance_change):
+    retained, _, declaration = _retained_composite()
+    arm = "guarded_ppo"
+    scope = {
+        "arms": [arm],
+        "maps": ["open", "door"],
+        "arm_algorithms": {arm: arm},
+        "composite_planners": {arm: declaration},
+    }
+    monkeypatch.setattr(producer, "DEFAULT_SEEDS", (retained["seed"],))
+    run, _, _ = _array(tmp_path, monkeypatch, source_sha=retained["git_hash"], scope=scope)
+    (run / "preflight.json").unlink()
+
+    def fixture_sweep(_checkout, _source, out, _seeds, *, workers, shard, scope):
+        raw, manifest, _ = _retained_composite()
+        guard = raw["algorithm_metadata"]["planner_decision_trace"]["steps"][_RISK_DWA_STEP][
+            "safety_guard"
+        ]
+        if workers == 2:
+            guard.update(total_runtime=0.25, finished_at_utc="2026-01-01T00:00:00Z")
+            if clearance_change:
+                guard["selected_evaluation"]["min_obs_clear"] += 0.1
+        out.parent.mkdir(parents=True, exist_ok=True)
+        _composite_suite(
+            out.parent,
+            out.name,
+            shard.suite,
+            next(iter(shard.scenarios)),
+            [raw],
+            manifest,
+            workers=workers,
+        )
+
+    monkeypatch.setattr(array, "_run_planned_shard", fixture_sweep)
+    monkeypatch.setenv("SLURM_JOB_ID", "41")
+    monkeypatch.setenv("SLURM_CPUS_PER_TASK", "2")
+    if clearance_change:
+        with pytest.raises(ValueError, match="parallel determinism preflight differs"):
+            array._preflight(tmp_path, run)
+        assert not (run / "preflight.json").exists()
+    else:
+        array._preflight(tmp_path, run)
+        assert (run / "preflight.json").is_file()
 
 
 _CHECKPOINT = "row.algorithm_metadata.planner_runtime.checkpoint_provenance"

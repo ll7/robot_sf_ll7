@@ -7,7 +7,7 @@
 schema_version: robot_sf.scenario_matrix.v1
 scenarios:
   - name: newgeom_passing_bays_12m_low
-    map_file: ../../../maps/svg_maps/newgeom_passing_bays_12m_low.svg
+    map_file: newgeom_maps/newgeom_passing_bays_12m_low.svg
     simulation_config:
       max_episode_steps: 600
       ped_density: 0.0
@@ -24,7 +24,7 @@ scenarios:
       - id: p1
         speed_m_s: 1.2
   - name: newgeom_passing_bays_12m_medium
-    map_file: ../../../maps/svg_maps/newgeom_passing_bays_12m_medium.svg
+    map_file: newgeom_maps/newgeom_passing_bays_12m_medium.svg
     simulation_config:
       max_episode_steps: 600
       ped_density: 0.0
@@ -43,7 +43,7 @@ scenarios:
       - id: p2
         speed_m_s: 1.2
   - name: newgeom_passing_bays_12m_high
-    map_file: ../../../maps/svg_maps/newgeom_passing_bays_12m_high.svg
+    map_file: newgeom_maps/newgeom_passing_bays_12m_high.svg
     simulation_config:
       max_episode_steps: 600
       ped_density: 0.0
@@ -64,7 +64,7 @@ scenarios:
       - id: p3
         speed_m_s: 1.2
   - name: newgeom_passing_bays_20m_low
-    map_file: ../../../maps/svg_maps/newgeom_passing_bays_20m_low.svg
+    map_file: newgeom_maps/newgeom_passing_bays_20m_low.svg
     simulation_config:
       max_episode_steps: 600
       ped_density: 0.0
@@ -81,7 +81,7 @@ scenarios:
       - id: p1
         speed_m_s: 1.2
   - name: newgeom_passing_bays_20m_medium
-    map_file: ../../../maps/svg_maps/newgeom_passing_bays_20m_medium.svg
+    map_file: newgeom_maps/newgeom_passing_bays_20m_medium.svg
     simulation_config:
       max_episode_steps: 600
       ped_density: 0.0
@@ -100,7 +100,7 @@ scenarios:
       - id: p2
         speed_m_s: 1.2
   - name: newgeom_passing_bays_20m_high
-    map_file: ../../../maps/svg_maps/newgeom_passing_bays_20m_high.svg
+    map_file: newgeom_maps/newgeom_passing_bays_20m_high.svg
     simulation_config:
       max_episode_steps: 600
       ped_density: 0.0
@@ -121,7 +121,7 @@ scenarios:
       - id: p3
         speed_m_s: 1.2
   - name: newgeom_island_symmetric
-    map_file: ../../../maps/svg_maps/newgeom_island_symmetric.svg
+    map_file: newgeom_maps/newgeom_island_symmetric.svg
     simulation_config:
       max_episode_steps: 600
       ped_density: 0.0
@@ -135,7 +135,7 @@ scenarios:
       spawn_mode: markers
       flow: bi
   - name: newgeom_island_asymmetric
-    map_file: ../../../maps/svg_maps/newgeom_island_asymmetric.svg
+    map_file: newgeom_maps/newgeom_island_asymmetric.svg
     simulation_config:
       max_episode_steps: 600
       ped_density: 0.0

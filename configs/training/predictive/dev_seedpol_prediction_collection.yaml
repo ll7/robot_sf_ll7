@@ -16,7 +16,7 @@ supervision_schema: predictive_planner_dataset_v2_identity
 allow_legacy_supervision: false
 training:
   epochs: 220
-  batch_size: 128
+  batch_size: 128  # seed-holdout: setup-only (optimizer minibatch size)
   lr: 0.0002
   weight_decay: 1.0e-05
   val_split: 0.2

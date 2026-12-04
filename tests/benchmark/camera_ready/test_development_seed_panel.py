@@ -83,7 +83,11 @@ def test_mixed_seed_roles_fail_before_evaluator_construction(tmp_path):
         ({"seeds": []}, "explicit fixed-list"),
         ({"seeds": [*PANEL[:-1], PANEL[0]]}, "duplicate IDs"),
         ({"seeds": PANEL[::-1], "panel_sha256": _digest(PANEL[::-1])}, "ordered roster"),
+        # These retired endpoints are refusal inputs and never reach evaluator setup.
+        # seed-holdout: setup-only begin
         ({"seeds": [111]}, "allowed seed bands"),
+        ({"seeds": [140]}, "allowed seed bands"),
+        # seed-holdout: setup-only end
         ({"seeds": [987654321]}, "allowed seed bands"),
         ({"seeds": [str(seed) for seed in PANEL]}, "allowed seed bands"),
         ({"development_panel": "unknown"}, "unknown development seed panel"),

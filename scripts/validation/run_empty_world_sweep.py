@@ -139,13 +139,13 @@ def pedestrian_residue(scenario: dict[str, Any]) -> list[str]:
     return problems
 
 
-def _git(*args: str) -> str:
+def _git(repo_root: Path, *args: str) -> str:
     return subprocess.run(
-        ["git", "-C", str(REPO_ROOT), *args], check=True, capture_output=True, text=True
+        ["git", "-C", str(repo_root), *args], check=True, capture_output=True, text=True
     ).stdout.strip()
 
 
-def verify_head(head_sha: str) -> str:
+def verify_head(head_sha: str, *, repo_root: Path = REPO_ROOT) -> str:
     """Confirm the checkout holds the tree of ``head_sha`` (plus this sweep's own files).
 
     Returns:
@@ -154,12 +154,12 @@ def verify_head(head_sha: str) -> str:
     Raises:
         RuntimeError: If the tree differs from the tested head or the worktree is dirty.
     """
-    full = _git("rev-parse", "--verify", f"{head_sha}^{{commit}}")
+    full = _git(repo_root, "rev-parse", "--verify", f"{head_sha}^{{commit}}")
     excludes = [f":(exclude){p}" for p in SWEEP_OWN_PATHS]
-    diff = _git("diff", "--name-only", full, "HEAD", "--", ".", *excludes)
+    diff = _git(repo_root, "diff", "--name-only", full, "HEAD", "--", ".", *excludes)
     if diff:
         raise RuntimeError(f"checkout differs from tested head {full}: {diff.splitlines()[:5]}")
-    dirty = _git("status", "--porcelain", "--untracked-files=no", "--", ".", *excludes)
+    dirty = _git(repo_root, "status", "--porcelain", "--untracked-files=no", "--", ".", *excludes)
     if dirty:
         raise RuntimeError(f"worktree has uncommitted changes: {dirty.splitlines()[:5]}")
     return full
@@ -197,6 +197,7 @@ def build_derived_inputs(  # noqa: C901
     workers: int,
     out_dir: Path,
     step_trace: bool,
+    repo_root: Path = REPO_ROOT,
 ) -> tuple[Path, list[dict[str, Any]]]:
     """Write the derived scenario matrix and campaign config for ``suite``.
 
@@ -208,14 +209,14 @@ def build_derived_inputs(  # noqa: C901
 
     seeds = assert_dev_seeds(seeds)
     out_dir = out_dir.resolve()
-    template_path = REPO_ROOT / SUITES[suite]
+    template_path = repo_root / SUITES[suite]
     if not template_path.is_file():
         raise FileNotFoundError(
             f"{template_path} is missing; check out a head that carries the 0.0.8 {suite} inputs"
         )
     payload = yaml.safe_load(template_path.read_text(encoding="utf-8"))
     matrix_rel = payload["scenario_matrix"]
-    matrix_path = (REPO_ROOT / matrix_rel).resolve()
+    matrix_path = (repo_root / matrix_rel).resolve()
     loaded = load_scenarios(matrix_path, base_dir=matrix_path.parent)
 
     scenarios: list[dict[str, Any]] = []
@@ -225,7 +226,7 @@ def build_derived_inputs(  # noqa: C901
         if isinstance(map_file, str) and not Path(map_file).is_absolute():
             candidates = [
                 (matrix_path.parent / map_file).resolve(),
-                (REPO_ROOT / map_file).resolve(),
+                (repo_root / map_file).resolve(),
             ]
             candidate = next((p for p in candidates if p.is_file()), None)
             if candidate is None:
@@ -274,7 +275,7 @@ def build_derived_inputs(  # noqa: C901
     from robot_sf.benchmark.camera_ready._config import _load_campaign_scenarios
 
     resolved = _load_campaign_scenarios(cfg)
-    verify_actor_free(resolved, REPO_ROOT / "scoped_scenarios.json")
+    verify_actor_free(resolved, repo_root / "scoped_scenarios.json")
     seen = {int(s) for sc in resolved for s in sc.get("seeds", [])}
     assert_dev_seeds(sorted(seen))
     return cfg_out, scenarios
@@ -686,9 +687,15 @@ def main(argv: list[str] | None = None) -> int:
 
     Returns:
         Process exit code: 1 for failed/incomplete execution or requested traces;
-        episode outcomes alone do not cause a nonzero exit. CLI flags are unchanged.
+        episode outcomes alone do not cause a nonzero exit.
     """
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--source-checkout",
+        type=Path,
+        default=REPO_ROOT,
+        help="Checkout providing the runtime and campaign inputs (default: this repository)",
+    )
     parser.add_argument("--head-sha", required=True, help="Commit under test (checkout must match)")
     parser.add_argument("--suite", choices=[*SUITES, "both"], default="both")
     parser.add_argument("--seeds", type=int, nargs="+", default=list(DEFAULT_SEEDS))
@@ -705,8 +712,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     seeds = assert_dev_seeds(args.seeds)  # abort before anything else happens
-    full_sha = verify_head(args.head_sha)
-    sys.path.insert(0, str(REPO_ROOT))
+    repo_root = args.source_checkout.resolve()
+    full_sha = verify_head(args.head_sha, repo_root=repo_root)
+    sys.path.insert(0, str(repo_root))
     from loguru import logger
 
     logger.remove()
@@ -731,6 +739,7 @@ def main(argv: list[str] | None = None) -> int:
             workers=args.workers,
             out_dir=out_dir,
             step_trace=not args.no_step_trace,
+            repo_root=repo_root,
         )
         cfg = load_campaign_config(cfg_path)
         if args.summarize_only:
@@ -753,7 +762,6 @@ def main(argv: list[str] | None = None) -> int:
         if args.check_only:
             print(f"{suite}: derived inputs verified actor-free ({cfg_path})")
             continue
-        cfg = load_campaign_config(cfg_path)
         t0 = time.time()
         try:
             result = run_campaign(

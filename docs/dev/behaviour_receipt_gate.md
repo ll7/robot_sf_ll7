@@ -644,6 +644,10 @@ frozen `.venv`, native planner dependencies and checkpoint assets before
 submission. Use an immutable tooling checkout and a shared evidence directory
 with room for both the original and merged sweeps. Apply any site-specific
 partition or account settings through the standard Slurm submission environment.
+The array uses the tooling checkout's empty-world sweep harness with each
+source checkout's interpreter, runtime, and campaign inputs. The harness keeps
+all width cells and omits the archived SNQI anchors, which use v1 definitions
+and are incompatible with the v2 episode metrics.
 
 ```bash
 uv run --no-sync python scripts/ci/make_behaviour_receipt.py \

@@ -1,0 +1,52 @@
+# Exploratory doorway variants from the release 0.0.8 goal-zone-entry successor.
+# The campaign uses these maps with each of the three release doorway densities.
+scenario_overrides:
+  simulation_config:
+    max_episode_steps: 500
+    ped_density: 0.02
+    route_spawn_distribution: spread
+    route_spawn_jitter_frac: 0.2
+    max_peds_per_group: 1
+    social_force_kernel_version: wrapped_v2
+    robot_goal_sampling_policy: footprint_clearance_v1
+scenarios:
+- name: doorway_length_0p1m
+  map_file: ../../../maps/experiment_svg_maps/doorway_passage_length/doorway_length_0p1m.svg
+  simulation_config: {}
+  robot_config: {}
+  metadata:
+    archetype: doorway
+    purpose: Compare passage lengths at a fixed opening width.
+  seeds: [1001]
+- name: doorway_length_0p5m
+  map_file: ../../../maps/experiment_svg_maps/doorway_passage_length/doorway_length_0p5m.svg
+  simulation_config: {}
+  robot_config: {}
+  metadata:
+    archetype: doorway
+    purpose: Compare passage lengths at a fixed opening width.
+  seeds: [1001]
+- name: doorway_length_1p0m
+  map_file: ../../../maps/experiment_svg_maps/doorway_passage_length/doorway_length_1p0m.svg
+  simulation_config: {}
+  robot_config: {}
+  metadata:
+    archetype: doorway
+    purpose: Compare passage lengths at a fixed opening width.
+  seeds: [1001]
+- name: doorway_length_2p0m
+  map_file: ../../../maps/experiment_svg_maps/doorway_passage_length/doorway_length_2p0m.svg
+  simulation_config: {}
+  robot_config: {}
+  metadata:
+    archetype: doorway
+    purpose: Compare passage lengths at a fixed opening width.
+  seeds: [1001]
+- name: doorway_length_3p0m
+  map_file: ../../../maps/experiment_svg_maps/doorway_passage_length/doorway_length_3p0m.svg
+  simulation_config: {}
+  robot_config: {}
+  metadata:
+    archetype: doorway
+    purpose: Compare passage lengths at a fixed opening width.
+  seeds: [1001]

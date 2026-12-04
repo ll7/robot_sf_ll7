@@ -1610,6 +1610,43 @@ def _composite_drive(
     return drive, (math.hypot(*reset_velocity), reset_yaw_rate)
 
 
+def _check_composite_completion(row: dict, steps: list[dict]) -> None:
+    """Reconcile the outcome with the simulator's terminal sample or runner cap."""
+    check = behaviour_receipt._require
+    error = "contradictory composite episode completion"
+    for step in steps[:-1]:
+        rl = step.get("rl") or {}
+        check(rl.get("terminated") is False and rl.get("truncated") is False, error)
+    last = steps[-1]
+    rl = last.get("rl") or {}
+    terminated, truncated = rl.get("terminated"), rl.get("truncated")
+    outcome = row.get("outcome") or {}
+    reached = outcome.get("route_complete")
+    collided = outcome.get("collision_event")
+    timeout = outcome.get("timeout_event")
+    check(
+        all(type(flag) is bool for flag in (terminated, truncated, reached, collided, timeout))
+        and sum((reached, collided, timeout)) <= 1,
+        error,
+    )
+    collision = last.get("collision") or {}
+    check(
+        collided
+        is any(collision.get(kind) is True for kind in ("obstacle", "pedestrian", "robot")),
+        error,
+    )
+    reason = row.get("termination_reason")
+    if reason == "max_steps":
+        # The runner can exhaust its cap without a simulator termination signal.
+        budget = row.get("effective_budget_steps")
+        check(timeout and type(budget) is int and len(steps) == budget and not truncated, error)
+    elif reason == "truncated":
+        check(timeout and truncated and not terminated, error)
+    else:
+        expected_reason = "success" if reached else "collision" if collided else "terminated"
+        check(terminated and not truncated and reason in (None, expected_reason), error)
+
+
 def _composite_proof(row: dict, manifest: dict, declaration: dict) -> dict:
     from robot_sf.benchmark.fallback_policy import is_verified_guarded_ppo
     from robot_sf.planner.kinematics_model import resolve_benchmark_kinematics_model
@@ -1721,6 +1758,7 @@ def _composite_proof(row: dict, manifest: dict, declaration: dict) -> dict:
         expected_speed = drive._robot_velocity(expected_speed, applied, dt)
         components[component] += 1
         commands.append(command)
+    _check_composite_completion(row, steps)
     last = decisions[-1]["safety_guard"]
     for snapshot in (runtime, meta.get("shield_stats") or {}):
         recorded = snapshot.get("last_decision") or {}

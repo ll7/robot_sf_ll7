@@ -819,6 +819,9 @@ def test_retained_composite_accepts_policy_controller_and_stop():
         "fallback_safe": 108,
         "stop": 1,
     }
+    assert evidence["composition"]["trace_sha256"] == (
+        "bce142b515a79ac9a7ae251732a3a96219eeaa20d11e5a8df9d1b08eaaeefc4e"
+    )
 
 
 def _set_final_guard_snapshots(metadata, guard):
@@ -826,6 +829,45 @@ def _set_final_guard_snapshots(metadata, guard):
     # the contradiction, even when it is repeated in the snapshots.
     for snapshot in (metadata["planner_runtime"], metadata["shield_stats"]):
         snapshot["last_decision"] = guard
+
+
+def test_composite_rejects_success_after_removing_the_terminal_sample():
+    raw, manifest, declaration = _retained_composite()
+    metadata = raw["algorithm_metadata"]
+    decisions = metadata["planner_decision_trace"]["steps"]
+    steps = metadata["simulation_step_trace"]["steps"]
+    assert raw["outcome"]["route_complete"] and steps[-1]["rl"]["terminated"]
+    decisions.pop()
+    steps.pop()
+    raw["steps"] -= 1
+    _set_final_guard_snapshots(metadata, decisions[-1]["safety_guard"])
+
+    with pytest.raises(ValueError, match="composite episode completion"):
+        _validate_retained_composite(raw, manifest, declaration)
+
+
+def test_composite_rejects_samples_after_terminal_flag():
+    raw, manifest, declaration = _retained_composite()
+    steps = raw["algorithm_metadata"]["simulation_step_trace"]["steps"]
+    steps[-2]["rl"]["terminated"] = True
+
+    with pytest.raises(ValueError, match="composite episode completion"):
+        _validate_retained_composite(raw, manifest, declaration)
+
+
+def test_composite_accepts_runner_budget_without_simulator_terminal_flag():
+    raw, manifest, declaration = _retained_composite()
+    raw["termination_reason"] = "max_steps"
+    raw["effective_budget_steps"] = raw["steps"]
+    raw["outcome"].update(route_complete=False, timeout_event=True)
+    steps = raw["algorithm_metadata"]["simulation_step_trace"]["steps"]
+    steps[-1]["rl"]["terminated"] = False
+
+    assert _validate_retained_composite(raw, manifest, declaration)["execution_mode"] == "composite"
+
+    raw["effective_budget_steps"] += 1
+    with pytest.raises(ValueError, match="composite episode completion"):
+        _validate_retained_composite(raw, manifest, declaration)
 
 
 @pytest.mark.parametrize(

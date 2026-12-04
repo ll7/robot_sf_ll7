@@ -1624,11 +1624,15 @@ def _check_composite_completion(row: dict, steps: list[dict]) -> None:
     reached = outcome.get("route_complete")
     collided = outcome.get("collision_event")
     timeout = outcome.get("timeout_event")
-    check(
-        all(type(flag) is bool for flag in (terminated, truncated, reached, collided, timeout))
-        and sum((reached, collided, timeout)) <= 1,
-        error,
-    )
+    if (
+        type(terminated) is not bool
+        or type(truncated) is not bool
+        or type(reached) is not bool
+        or type(collided) is not bool
+        or type(timeout) is not bool
+    ):
+        raise ValueError(error)
+    check(sum((reached, collided, timeout)) <= 1, error)
     collision = last.get("collision") or {}
     check(
         collided

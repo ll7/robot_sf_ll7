@@ -6,6 +6,8 @@ import hashlib
 import importlib.util
 import json
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -43,6 +45,25 @@ def test_positive_load_is_direct_sb3_deterministic_and_cleans_root(tmp_path: Pat
     assert report["validation"]["parameters_finite"] and report["validation"]["feature_extractor_class"] == "stable_baselines3.common.torch_layers.FlattenExtractor"  # fmt: skip
     assert report["action"]["shape"] == [2] and report["action"]["within_bounds"] is True
     assert root.exists() is False
+
+
+def test_examples_smoke_cli_loads_the_default_checkpoint() -> None:
+    """The examples-smoke command cold-loads the shipped fixture with its runtime."""
+    result = subprocess.run(
+        [sys.executable, str(SOURCE), "--isolated-cache", "--json"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    report = json.loads(result.stdout)
+    assert report["fixture_id"] == "synthetic_ppo_v1"
+    assert report["evidence_status"] == "smoke_only"
+    assert report["validation"]["digest_verified"] is True
+    assert report["validation"]["deterministic_output"] is True
 
 
 def test_missing_companion_state_fails_closed(tmp_path: Path) -> None:

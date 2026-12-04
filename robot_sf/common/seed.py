@@ -51,44 +51,43 @@ def _import_torch():
         return None
 
 
-def _configure_torch_213_runtime() -> bool:
-    """Disable Torch's crashing compile wrapper on the supported 2.13/Python path.
+def _configure_torch_runtime() -> bool:
+    """Preload Triton before TensorFlow for the affected Torch releases.
 
-    Torch 2.13.0 on Python 3.11+ can segfault when the first optimizer operation
-    imports its ``torch._dynamo``/Triton wrapper.  Preloading Triton gives its
-    native extension a safe import point before that lazy wrapper is entered.
-    ``TORCH_COMPILE_DISABLE=1`` is also set for Torch builds that honor the
-    corresponding non-compiling path. The guard is limited to the affected Torch
-    release and is applied before any benchmark or training code constructs an
-    optimizer.
+    Torch 2.13.0 and 2.14.1 can segfault when an optimizer lazily imports
+    Triton after TensorFlow. Preload Triton while the import order is safe.
+    Keep the existing compile-disable setting for Torch 2.13.0.
 
     Returns:
         bool: Whether the compatibility guard was applied.
     """
-    if sys.version_info[:2] >= (3, 11):  # noqa: UP036 - Python 3.11 remains supported.
-        try:
-            version = package_version("torch")
-        except PackageNotFoundError:
-            return False
-        if not str(version).split("+", 1)[0].startswith("2.13.0"):
-            return False
-        if any(m in sys.modules for m in ("tensorflow", "tensorboard", "keras")):
-            os.environ["TORCH_COMPILE_DISABLE"] = "1"
-            return True
-        try:
-            importlib.import_module("triton")
-        except ImportError:  # pragma: no cover - triton is optional on CPU-only installs
-            pass
+    if sys.version_info[:2] < (3, 11):  # noqa: UP036 - Python 3.11 remains supported.
+        return False
+    try:
+        version = package_version("torch").split("+", 1)[0]
+    except PackageNotFoundError:
+        return False
+
+    disable_compile = version.startswith("2.13.0")
+    if not disable_compile and version != "2.14.1":
+        return False
+    if disable_compile:
         os.environ["TORCH_COMPILE_DISABLE"] = "1"
-        return True
-    return False
+    if any(module in sys.modules for module in ("tensorflow", "tensorboard", "keras")):
+        return disable_compile
+
+    try:
+        importlib.import_module("triton")
+    except ImportError:  # pragma: no cover - triton is optional on CPU-only installs
+        return disable_compile
+    return True
 
 
 # Apply the process-level guard while the optional Torch graph is still in its
 # import-safe phase. Direct PPO imports also call the helper before importing
 # Stable-Baselines3, but keeping this initialization here covers benchmark CLI
 # imports where that optional module is loaded before the seed helper is used.
-_TORCH_213_RUNTIME_GUARD_APPLIED = _configure_torch_213_runtime()
+_TORCH_RUNTIME_GUARD_APPLIED = _configure_torch_runtime()
 
 
 def _set_torch_deterministic_algorithms(torch_module: Any, deterministic: bool) -> bool:

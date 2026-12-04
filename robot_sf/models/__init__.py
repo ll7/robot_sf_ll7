@@ -1,6 +1,6 @@
 """Helpers for managing trained policy artifacts."""
 
-from robot_sf.common.seed import _TORCH_213_RUNTIME_GUARD_APPLIED
+from robot_sf.common.seed import _TORCH_RUNTIME_GUARD_APPLIED
 from robot_sf.models.preflight import (
     ModelPreflightError,
     preflight_model,
@@ -23,7 +23,7 @@ from robot_sf.models.registry import (
 # direct ``stable_baselines3.PPO`` import. Consume the result here so this
 # package boundary documents and retains the ordering without running the
 # version/optional-module probe a second time.
-_ = _TORCH_213_RUNTIME_GUARD_APPLIED
+_ = _TORCH_RUNTIME_GUARD_APPLIED
 
 __all__ = [
     "ModelPreflightError",

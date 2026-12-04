@@ -6,6 +6,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -426,6 +427,22 @@ def test_shipped_recipes_cover_all_execution_classes() -> None:
     assert report["private_overlay"]["ok"] is True
     classes = {r["execution_class"] for r in report["recipes"]}
     assert classes == {"cpu_batch", "gpu_training", "carla_platform", "local_analysis"}
+
+
+def test_gpu_training_recipe_binds_locked_python_packages() -> None:
+    """The shipped GPU recipe declares the versions installed from its lock."""
+    recipe = json.loads((SHIPPED_RECIPES / "gpu_training.v1.json").read_text(encoding="utf-8"))
+    lock_path = REPO_ROOT / recipe["source_identity"]["lockfile"]
+    lock = tomllib.loads(lock_path.read_text(encoding="utf-8"))
+    locked_packages = {(package["name"], package.get("version")) for package in lock["package"]}
+    bindings = {
+        (binding["name"], binding["version"])
+        for binding in recipe["identity_bindings"]
+        if binding["kind"] == "python-package"
+    }
+
+    assert {"torch", "stable-baselines3"} <= {name for name, _ in bindings}
+    assert bindings <= locked_packages
 
 
 def test_cli_is_deterministic(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

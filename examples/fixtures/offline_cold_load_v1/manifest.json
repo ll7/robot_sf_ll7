@@ -16,7 +16,7 @@
   "registry": {"model_id": "offline_synthetic_ppo_v1", "local_only": true, "tags": ["synthetic", "smoke-only", "not-for-benchmark"]},
   "dependencies": [
     {"distribution": "stable-baselines3", "import": "stable_baselines3", "version": "2.9.0"},
-    {"distribution": "torch", "import": "torch", "version": "2.13.0"},
+    {"distribution": "torch", "import": "torch", "version": "2.13.0", "compatible_versions": ["2.14.1"]},
     {"distribution": "gymnasium", "import": "gymnasium", "version": "1.1.1"}
   ],
   "fixture_rights": {"status": "project-authored", "license": "repository", "basis": "project-authored synthetic test fixture; no external weights or data", "evidence": ["scripts/validation/asset_rights_inventory.v1.yaml", "LICENSE"]},

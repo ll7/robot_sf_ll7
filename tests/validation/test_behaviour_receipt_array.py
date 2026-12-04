@@ -745,6 +745,27 @@ def test_composite_rejects_recomputed_acceleration_from_wrong_reset_yaw_rate():
         _validate_retained_composite(raw, manifest, declaration)
 
 
+@pytest.mark.parametrize(
+    ("index", "component", "forged_speed", "error"),
+    [
+        (0, "linear_velocity", 0.25, "composite reset linear speed"),
+        (1, "angular_velocity", 0.35, "composite pre-step speed at step 1"),
+    ],
+    ids=["reset_linear", "later_yaw"],
+)
+def test_composite_rejects_speed_inconsistent_with_simulator(index, component, forged_speed, error):
+    raw, manifest, declaration = _retained_composite()
+    trace = raw["algorithm_metadata"]["simulation_step_trace"]
+    planner = trace["steps"][index]["planner"]
+    planner["action_conversion"]["pre_step_speed"][component] = forged_speed
+    planner["applied_environment_action"][component] = (
+        planner["selected_action"][component] - forged_speed
+    ) / trace["dt"]
+
+    with pytest.raises(ValueError, match=error):
+        _validate_retained_composite(raw, manifest, declaration)
+
+
 def test_composite_rejects_renumbered_trace_gaps():
     raw, manifest, declaration = _retained_composite(with_trace_gaps=True)
     with pytest.raises(ValueError, match="composite trace time"):
@@ -760,7 +781,8 @@ def test_composite_rejects_sparse_positions_under_rewritten_clock():
         _validate_retained_composite(raw, manifest, declaration)
 
 
-def test_composite_rejects_deleted_step_after_renumbering_and_retiming():
+@pytest.mark.parametrize("repair_velocity", [False, True], ids=["retimed", "velocity_repaired"])
+def test_composite_rejects_deleted_step_after_renumbering_and_retiming(repair_velocity):
     raw, manifest, declaration = _retained_composite()
     metadata = raw["algorithm_metadata"]
     decisions = metadata["planner_decision_trace"]["steps"]
@@ -773,7 +795,17 @@ def test_composite_rejects_deleted_step_after_renumbering_and_retiming():
         decision["step"] = step["step"] = index
         step["time_s"] = (index + 1) * simulation["dt"]
 
-    with pytest.raises(ValueError, match=f"composite trace velocity at step {_RISK_DWA_STEP}"):
+    error = f"composite trace velocity at step {_RISK_DWA_STEP}"
+    if repair_velocity:
+        previous = steps[_RISK_DWA_STEP - 1]["robot"]["position"]
+        robot = steps[_RISK_DWA_STEP]["robot"]
+        robot["velocity"] = [
+            (current - before) / simulation["dt"]
+            for current, before in zip(robot["position"], previous, strict=True)
+        ]
+        error = f"composite pre-step speed at step {_RISK_DWA_STEP}"
+
+    with pytest.raises(ValueError, match=error):
         _validate_retained_composite(raw, manifest, declaration)
 
 

@@ -17,6 +17,8 @@ from typing import TYPE_CHECKING, Any, cast
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
+    from robot_sf.robot.differential_drive import DifferentialDriveMotion
+
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -1492,7 +1494,8 @@ def _composite_step(
     model: Any,
     dt: float,
     *,
-    reset_yaw_rate: float | None = None,
+    expected_speed: tuple[float, float],
+    index: int,
 ) -> tuple:
     """Reconcile the frozen guard choice and commands before and after conversion."""
     check = behaviour_receipt._require
@@ -1561,15 +1564,50 @@ def _composite_step(
         "composite selected command or conversion differs from shield choice",
     )
     previous = _command_pair(conversion.get("pre_step_speed"))
-    check(
-        reset_yaw_rate is None or previous[1] == reset_yaw_rate,
-        "composite reset yaw rate disagrees with first conversion",
-    )
+    if index == 0:
+        check(
+            math.isclose(previous[0], expected_speed[0], rel_tol=0.0, abs_tol=1e-9),
+            "composite reset linear speed disagrees with first conversion",
+        )
+        check(
+            previous[1] == expected_speed[1],
+            "composite reset yaw rate disagrees with first conversion",
+        )
+    else:
+        check(
+            all(
+                math.isclose(recorded, expected, rel_tol=0.0, abs_tol=1e-9)
+                for recorded, expected in zip(previous, expected_speed, strict=True)
+            ),
+            f"invalid composite pre-step speed at step {index}",
+        )
     check(
         applied == ((selected[0] - previous[0]) / dt, (selected[1] - previous[1]) / dt),
         "composite applied command disagrees with conversion",
     )
     return "stop" if label == "stop_safe" else label, proposed, filtered, selected, applied
+
+
+def _composite_drive(
+    row: dict, reset_robot: dict
+) -> tuple[DifferentialDriveMotion, tuple[float, float]]:
+    """Resolve the plant and its initial speed for replaying the composite commands."""
+    from robot_sf.robot.differential_drive import DifferentialDriveMotion
+    from robot_sf.training.scenario_loader import _differential_robot_settings
+
+    check = behaviour_receipt._require
+    reset_yaw_rate = reset_robot.get("angular_velocity")
+    check(
+        type(reset_yaw_rate) in (float, int) and math.isfinite(reset_yaw_rate),
+        "missing or invalid composite reset yaw rate",
+    )
+    reset_velocity = _command_pair(reset_robot.get("velocity"))
+    # The reviewed differential-drive runs start at rest and have no reverse motion.
+    scenario = row.get("scenario_params") or {}
+    drive = DifferentialDriveMotion(
+        _differential_robot_settings(scenario.get("robot_config") or {})
+    )
+    return drive, (math.hypot(*reset_velocity), reset_yaw_rate)
 
 
 def _composite_proof(row: dict, manifest: dict, declaration: dict) -> dict:
@@ -1630,11 +1668,7 @@ def _composite_proof(row: dict, manifest: dict, declaration: dict) -> dict:
     dt = sim["dt"]
     time_tolerance = dt * 1e-9
     reset_robot = sim["reset"]["robot"]
-    reset_yaw_rate = reset_robot.get("angular_velocity")
-    check(
-        type(reset_yaw_rate) in (float, int) and math.isfinite(reset_yaw_rate),
-        "missing or invalid composite reset yaw rate",
-    )
+    drive, expected_speed = _composite_drive(row, reset_robot)
     previous_position = reset_robot["position"]
     components = dict.fromkeys(("ppo_clear", "ppo_safe", "fallback_safe", "stop"), 0)
     commands = []
@@ -1679,9 +1713,13 @@ def _composite_proof(row: dict, manifest: dict, declaration: dict) -> dict:
             declaration,
             model,
             dt,
-            reset_yaw_rate=reset_yaw_rate if index == 0 else None,
+            expected_speed=expected_speed,
+            index=index,
         )
-        components[command[0]] += 1
+        component, _, _, _, applied = command
+        # Replay the plant's clipped acceleration and speed update from the frozen writer.
+        expected_speed = drive._robot_velocity(expected_speed, applied, dt)
+        components[component] += 1
         commands.append(command)
     last = decisions[-1]["safety_guard"]
     for snapshot in (runtime, meta.get("shield_stats") or {}):

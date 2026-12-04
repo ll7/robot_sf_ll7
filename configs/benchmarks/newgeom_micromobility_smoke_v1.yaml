@@ -47,11 +47,13 @@ planners:
     algo: orca
     planner_group: core
     algo_config: configs/algos/orca_release_v0_0_8.yaml
+    socnav_missing_prereq_policy: fail-fast
     benchmark_profile: baseline-safe
   - key: socnav_sampling
     algo: socnav_sampling
     planner_group: experimental
     algo_config: configs/algos/socnav_sampling_release_v0_0_8.yaml
+    socnav_missing_prereq_policy: fail-fast
     benchmark_profile: experimental
   - key: hybrid_rule_v4_fast_progress_static_escape_continuous
     algo: hybrid_rule_local_planner

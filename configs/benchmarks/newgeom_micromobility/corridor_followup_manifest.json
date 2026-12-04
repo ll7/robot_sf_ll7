@@ -1,0 +1,216 @@
+{
+  "batches": [
+    {
+      "batch": "original_empty",
+      "map_sha256_by_scenario": {
+        "newgeom_passing_bays_12m_empty": "aa560abbea63f5bf774e720355b680889bd6e609f5944a0fbd755609995189bd",
+        "newgeom_passing_bays_20m_empty": "38e1c364de0ad22269e675dceb3c41ba835672f781813462ddccb7fad97850e2"
+      },
+      "raw_traces": [
+        {
+          "file": "goal.jsonl",
+          "rows": 2,
+          "sha256": "cea1560da041880db94e5640ade0e02eb69a085fbf7d55adc561fc960b18591d"
+        },
+        {
+          "file": "orca.jsonl",
+          "rows": 2,
+          "sha256": "da22801be570b2aab64516b3ec4d5f9cd60027704f65bd1e9a19cf110655ab22"
+        },
+        {
+          "file": "socnav_sampling.jsonl",
+          "rows": 2,
+          "sha256": "3bd2bf4813458c36f01bdbdff54996703235448eeb5ee864d93f6a9f83e83448"
+        },
+        {
+          "file": "hybrid_rule_v4_fast_progress_static_escape_continuous.jsonl",
+          "rows": 2,
+          "sha256": "02c3a93a4a8bc280a28e2e77c3628fa5526018215aa7addccc2189393259d67f"
+        }
+      ],
+      "seeds": [
+        1001
+      ]
+    },
+    {
+      "batch": "original_width_probe",
+      "map_sha256_by_scenario": {
+        "newgeom_passing_bays_12m_empty_2.40": "68114f9aac71a077e340c2bb5e06124643f12c6c9138d56f076c8d8fd33da309",
+        "newgeom_passing_bays_12m_empty_2.60": "82c54da05133676fae81d94cc427ebea11efeebe22606640350d34ce0239affa",
+        "newgeom_passing_bays_12m_empty_2.80": "21b1e264b670ae7dc20f3a87d5b1531c744165983e467252f0d16f6dd72bda6c",
+        "newgeom_passing_bays_12m_empty_3.20": "41e125ea91241b8beefea4b64cfbcf53064ece6853bfe917c3b871d90155792c",
+        "newgeom_passing_bays_12m_empty_4.40": "3339ef711c638462ddd9c8bf17a08f4e553ec5eae63a87c8a3dd3b9c7d23d624"
+      },
+      "raw_traces": [
+        {
+          "file": "goal.jsonl",
+          "rows": 5,
+          "sha256": "f774592f9737d910fb82735f0bea81172ed6f9115f11e76952ef762a1c2c1916"
+        },
+        {
+          "file": "orca.jsonl",
+          "rows": 5,
+          "sha256": "9d791d5e7bc64984c41b74ceb38d35fc24c61b843ab5e1601976403206396e8b"
+        },
+        {
+          "file": "socnav_sampling.jsonl",
+          "rows": 5,
+          "sha256": "0f00dbc71ffe0cc4b654ebd0af3b6805d39895b42584cee72f1515487217719e"
+        },
+        {
+          "file": "hybrid_rule_v4_fast_progress_static_escape_continuous.jsonl",
+          "rows": 5,
+          "sha256": "55b6f2294fc399f931cc9bc30349467c7a23e39c9abd40d84d9ae1887674794f"
+        }
+      ],
+      "seeds": [
+        1001
+      ]
+    },
+    {
+      "batch": "repaired_empty",
+      "map_sha256_by_scenario": {
+        "newgeom_passing_bays_12m_empty": "332819fd584737ef5cc30646f557580d92f9a489d40502cc16f4e417acb2f4ab",
+        "newgeom_passing_bays_20m_empty": "759bd6722dc26aeef2fac558a23a6ef1baa1899462109608024470391363166c"
+      },
+      "raw_traces": [
+        {
+          "file": "goal.jsonl",
+          "rows": 40,
+          "sha256": "ce6db07f6beb57b30fd03005269b0cd4c35a7a1c25f76feec52b62f68c508160"
+        },
+        {
+          "file": "orca.jsonl",
+          "rows": 40,
+          "sha256": "a963dc67b2d9264bdcb3994ffe98f1bed58a8df4e043c33c4614c02ae9f5c7a9"
+        },
+        {
+          "file": "socnav_sampling.jsonl",
+          "rows": 40,
+          "sha256": "e1d51c108d7db66ec4106d2dd66e00580410a089450fdd81e58eb78a0446aa74"
+        },
+        {
+          "file": "hybrid_rule_v4_fast_progress_static_escape_continuous.jsonl",
+          "rows": 40,
+          "sha256": "fe6309bbda14ab89fc48d9883e1def3a6ad3e4287cebf594259357d43665689e"
+        }
+      ],
+      "seeds": [
+        1001,
+        1002,
+        1003,
+        1004,
+        1005,
+        1006,
+        1007,
+        1008,
+        1009,
+        1010,
+        1011,
+        1012,
+        1013,
+        1014,
+        1015,
+        1016,
+        1017,
+        1018,
+        1019,
+        1020
+      ]
+    },
+    {
+      "batch": "repaired_populated",
+      "map_sha256_by_scenario": {
+        "newgeom_passing_bays_12m_high": "6f0f789c33b5a45cad902527d0a6583897cd8c7ceffcfcce1dba8bc4367e923f",
+        "newgeom_passing_bays_12m_low": "332819fd584737ef5cc30646f557580d92f9a489d40502cc16f4e417acb2f4ab",
+        "newgeom_passing_bays_12m_medium": "0685562de9a794bf1d676073a96fef71c6ed9ffc425465a233d45d5acceca52d",
+        "newgeom_passing_bays_20m_high": "2e1907eb0f950e85105e53c803d4bbdec43700ef2682e1d778ebd89cb2d055d0",
+        "newgeom_passing_bays_20m_low": "759bd6722dc26aeef2fac558a23a6ef1baa1899462109608024470391363166c",
+        "newgeom_passing_bays_20m_medium": "7c18ef3a2d178b75258ed661bcdee326ddf1fb7944b4862fa1dee836fd7a4d0c"
+      },
+      "raw_traces": [
+        {
+          "file": "goal.jsonl",
+          "rows": 30,
+          "sha256": "d0ef73962a814a868cfa519f10b6dea90bbc11bde30a8dfe7480caa16aa16f54"
+        },
+        {
+          "file": "orca.jsonl",
+          "rows": 30,
+          "sha256": "f64d910fe74c591f4e6c39da383263eca97c87b09a3f19ba72634c0e51eddb7d"
+        },
+        {
+          "file": "socnav_sampling.jsonl",
+          "rows": 30,
+          "sha256": "d364212d94499c78a3aa1f5ba228e9d5facc9c20cd51e1e201dba3f3f9078a83"
+        },
+        {
+          "file": "hybrid_rule_v4_fast_progress_static_escape_continuous.jsonl",
+          "rows": 30,
+          "sha256": "6b4fada0374d634423fddcb550ab5dfa9fbc58c4cf27fe4b4ea0e6aa50b95bb1"
+        }
+      ],
+      "seeds": [
+        1001,
+        1002,
+        1003,
+        1004,
+        1005
+      ]
+    }
+  ],
+  "classification": "exploratory development diagnostic only",
+  "derived_csv_sha256": {
+    "corridor_followup_episodes.csv": "ea65c9a2bd9f30de50a43970cf7500388325dd45366d218b404deacb3f7073a2",
+    "corridor_original_outcomes.csv": "af2c106bd3eb647e8b4830a65949ef050cd814876b7cd18ba85777d5e4700571"
+  },
+  "force_logging": false,
+  "horizon_steps": 600,
+  "inputs": {
+    "configs/algos/hybrid_rule_v4_clearance_braking.yaml": "5dbc4f17a1ca8b44c2f78dc4e5c83e94a60615ebd7e97892109124323bc9c4ab",
+    "configs/algos/orca_release_v0_0_8.yaml": "5840b9e47088a3da14d684091ad0880a6480340fd274fbf88d3ab5b9a1bda5e4",
+    "configs/algos/socnav_sampling_release_v0_0_8.yaml": "375df080cae0a1317d43bd2239cf078ecc9c5bc69b10d9973bbe153cb4d1d1a6",
+    "configs/benchmarks/newgeom_micromobility_smoke_v1.yaml": "22e73e22b51ab0d51fa302a73cdccace2f60c58460c6237c557992f2cf4f12a6",
+    "configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_continuous_s30_h600_release_0_0_8_frozen.yaml": "044931a38f31a7b7c01ba8a750a1d34a79a58200309806e538761a94eff94888",
+    "configs/scenarios/maps/newgeom/newgeom_passing_bays_12m_high.svg": "6f0f789c33b5a45cad902527d0a6583897cd8c7ceffcfcce1dba8bc4367e923f",
+    "configs/scenarios/maps/newgeom/newgeom_passing_bays_12m_low.svg": "332819fd584737ef5cc30646f557580d92f9a489d40502cc16f4e417acb2f4ab",
+    "configs/scenarios/maps/newgeom/newgeom_passing_bays_12m_medium.svg": "0685562de9a794bf1d676073a96fef71c6ed9ffc425465a233d45d5acceca52d",
+    "configs/scenarios/maps/newgeom/newgeom_passing_bays_20m_high.svg": "2e1907eb0f950e85105e53c803d4bbdec43700ef2682e1d778ebd89cb2d055d0",
+    "configs/scenarios/maps/newgeom/newgeom_passing_bays_20m_low.svg": "759bd6722dc26aeef2fac558a23a6ef1baa1899462109608024470391363166c",
+    "configs/scenarios/maps/newgeom/newgeom_passing_bays_20m_medium.svg": "7c18ef3a2d178b75258ed661bcdee326ddf1fb7944b4862fa1dee836fd7a4d0c",
+    "configs/scenarios/sets/newgeom_micromobility_dev_v1.yaml": "fb834ef55853269d163883d282be9fcfc10b876ddf8378862beaf9c87bbcdaea",
+    "uv.lock": "1e0fc543bca221ee66a459b272ce24722cda119a9cd853c768545120bba2115c"
+  },
+  "original_manifest_sha256": "cc87d3acde524db43a335595a568bc30b25391d1a2d27466196935703f6d0bb5",
+  "original_source": "d71b9a8aeb9034eb74d000db00d86bec786e659c",
+  "planner_runtime_config_hashes": {
+    "goal": [
+      "44136fa355b3678a"
+    ],
+    "hybrid_rule_v4_fast_progress_static_escape_continuous": [
+      "569bd63d6c5f808b"
+    ],
+    "orca": [
+      "ccb35d4a39da189c"
+    ],
+    "socnav_sampling": [
+      "30e3d5f40b64bd19"
+    ]
+  },
+  "repaired_source": "8f6718bee8ed62064a11ee5fbd93aedf97d1ee38",
+  "short_static_grid_probe": {
+    "actor_count": 0,
+    "grid_resolution_m": 0.2,
+    "horizon_steps": 15,
+    "orca_nearest_inflated_obstacle_m": 0.715,
+    "sampling_blocked_rollout_clearance_bound_m": 0.7621,
+    "scenario": "newgeom_passing_bays_12m_low",
+    "seed": 1001,
+    "source": "8f6718bee8ed62064a11ee5fbd93aedf97d1ee38",
+    "trace_sha256": {
+      "orca": "5a0a7b051dda87d1cf45da103a1f2b889d8f1877b571d3915a0d22c8844ff555",
+      "socnav_sampling": "ae13cc1ec0c021ee6b155d4040174b4b5ef547f8d2accb74a10c2a123798b31a"
+    }
+  },
+  "step_size_s": 0.1
+}

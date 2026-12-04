@@ -421,7 +421,8 @@ _DEVELOPMENT_SEED_PANELS = {
 
 def _verify_development_seed_panel(policy: SeedPolicy) -> None:
     """Verify the positive allowlist, ordered roster and digest before seed resolution."""
-    panel, digest = policy.development_panel, policy.panel_sha256
+    panel = getattr(policy, "development_panel", None)
+    digest = getattr(policy, "panel_sha256", None)
     if panel is None and digest is None:
         return
     if not isinstance(panel, str) or panel not in _DEVELOPMENT_SEED_PANELS:
@@ -446,7 +447,9 @@ def _validate_development_seed_campaign(cfg: CampaignConfig) -> None:
     """Admit an opted-in panel only for a development campaign."""
     policy = cfg.seed_policy
     _verify_development_seed_panel(policy)
-    if policy.development_panel is not None and (cfg.paper_facing or cfg.export_publication_bundle):
+    if getattr(policy, "development_panel", None) is not None and (
+        cfg.paper_facing or cfg.export_publication_bundle
+    ):
         raise ValueError("development seed panel requires publication export disabled")
 
 

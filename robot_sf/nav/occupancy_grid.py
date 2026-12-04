@@ -659,18 +659,15 @@ class OccupancyGrid:
                     return _ShapelyMultiPolygon(
                         [_to_ego_polygon(poly) for poly in shape.geoms if not poly.is_empty]
                     )
-                ext_coords = np.asarray(shape.exterior.coords[:-1], dtype=float)
+                ext_coords = np.asarray(shape.exterior.coords, dtype=float)[:-1]
                 ext_ego = _transform_xy(ext_coords)
-                exterior = [tuple(row) for row in ext_ego]
-                interiors = []
-                for ring in shape.interiors:
-                    ring_coords = np.asarray(ring.coords[:-1], dtype=float)
-                    ring_ego = _transform_xy(ring_coords)
-                    interiors.append([tuple(row) for row in ring_ego])
-                return _ShapelyPolygon(exterior, interiors)
+                interiors = [
+                    _transform_xy(np.asarray(ring.coords, dtype=float)[:-1])
+                    for ring in shape.interiors
+                ]
+                return _ShapelyPolygon(ext_ego, interiors)
             verts = np.asarray(polygon, dtype=float)
-            ego_verts = _transform_xy(verts)
-            return _ShapelyPolygon([tuple(row) for row in ego_verts])
+            return _ShapelyPolygon(_transform_xy(verts))
 
         # Vectorized obstacle endpoint transform
         if obstacles:
@@ -843,7 +840,12 @@ class OccupancyGrid:
         source_indices = [
             idx for idx, ch in enumerate(self.config.channels) if ch != GridChannel.COMBINED
         ]
-        if source_indices:
+        if len(source_indices) == 2:
+            left, right = source_indices
+            np.maximum(
+                self._grid_data[left], self._grid_data[right], out=self._grid_data[combined_idx]
+            )
+        elif source_indices:
             np.maximum.reduce(
                 self._grid_data[source_indices],
                 axis=0,

@@ -22,7 +22,10 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 from loguru import logger
+from shapely import box as _shp_box
 from shapely import contains_xy as _shp_contains_xy
+from shapely import intersects as _shp_intersects
+from shapely import prepare as _shp_prepare
 from shapely.geometry import MultiPolygon as _ShapelyMultiPolygon
 from shapely.geometry import Polygon as _ShapelyPolygon
 
@@ -98,12 +101,10 @@ def rasterize_line_segment(
     # Bresenham's line algorithm (vectorized)
     rows, cols = _bresenham_line(row0, col0, row1, col1)
 
-    # Set occupancy for all cells on the line, skipping cells outside the grid
-    valid = (rows >= 0) & (rows < config.grid_height) & (cols >= 0) & (cols < config.grid_width)
-    if np.any(valid):
-        rows_valid = rows[valid]
-        cols_valid = cols[valid]
-        grid_array[rows_valid, cols_valid] = np.maximum(grid_array[rows_valid, cols_valid], value)
+    # The endpoint conversion clamps both endpoints, and Bresenham stays
+    # between them. A zero-cell dimension can yield a negative index.
+    if min(row0, col0, row1, col1) >= 0:
+        grid_array[rows, cols] = np.maximum(grid_array[rows, cols], value)
     return True
 
 
@@ -566,9 +567,7 @@ def rasterize_polygon(
     rows = np.arange(row_start, row_end)
     xv = grid_origin_x + (cols + 0.5) * config.resolution
     yv = grid_origin_y + (rows + 0.5) * config.resolution
-    mesh_x, mesh_y = np.meshgrid(xv, yv)
-
-    inside_mask = _points_in_polygon(mesh_x, mesh_y, polygon)
+    inside_mask = _points_in_polygon(xv, yv, polygon)
     if not inside_mask.any():
         return 0
 
@@ -578,11 +577,11 @@ def rasterize_polygon(
 
 
 def _points_in_polygon(
-    mesh_x: np.ndarray,
-    mesh_y: np.ndarray,
+    x: np.ndarray,
+    y: np.ndarray,
     polygon: list[tuple[float, float]] | _ShapelyPolygon,
 ) -> np.ndarray:
-    """Return a boolean mask of points inside a polygon."""
+    """Return the strict-interior mask on the Cartesian product of x and y."""
     if isinstance(polygon, _ShapelyPolygon):
         poly = polygon if polygon.is_valid else polygon.buffer(0)
     else:
@@ -590,12 +589,30 @@ def _points_in_polygon(
         if not poly.is_valid:  # pragma: no cover - defensive
             poly = poly.buffer(0)
     if poly.is_empty:
-        return np.zeros_like(mesh_x, dtype=bool)
+        return np.zeros((y.size, x.size), dtype=bool)
 
-    flat_x = mesh_x.ravel()
-    flat_y = mesh_y.ravel()
-    flat_mask = _shp_contains_xy(poly, flat_x, flat_y)
-    return flat_mask.reshape(mesh_x.shape)
+    block_size = 12
+    if min(x.size, y.size) < block_size or x.size * y.size < 1024:
+        return _shp_contains_xy(poly, x[None, :], y[:, None])
+
+    # A box that misses the polygon boundary is entirely inside or outside.
+    # Use one center to classify such boxes. Keep the point-by-point predicate
+    # for boxes touching any boundary, including the boundary of a hole.
+    x_min, y_min = x[::block_size], y[::block_size]
+    x_max = x[np.minimum(np.arange(x_min.size) * block_size + block_size - 1, x.size - 1)]
+    y_max = y[np.minimum(np.arange(y_min.size) * block_size + block_size - 1, y.size - 1)]
+    boxes = _shp_box(x_min[None, :], y_min[:, None], x_max[None, :], y_max[:, None])
+    valid_boxes = (x_max > x_min)[None, :] & (y_max > y_min)[:, None]
+    boundary = poly.boundary
+    _shp_prepare(boundary)
+    mixed = _shp_intersects(boundary, boxes, where=valid_boxes, out=~valid_boxes)
+    interior = _shp_contains_xy(
+        poly, x_min[None, :], y_min[:, None], where=~mixed, out=np.zeros_like(valid_boxes)
+    )
+
+    inside_mask = interior.repeat(block_size, axis=0).repeat(block_size, axis=1)[: y.size, : x.size]
+    check_points = mixed.repeat(block_size, axis=0).repeat(block_size, axis=1)[: y.size, : x.size]
+    return _shp_contains_xy(poly, x[None, :], y[:, None], where=check_points, out=inside_mask)
 
 
 __all__ = [

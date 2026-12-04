@@ -50,11 +50,18 @@ Social Force term with earliest-approach projection, but retains goal, obstacle,
 group and robot force equations and a total-force heading update. It only partly
 addresses predictor/simulator equation sharing; ORCA is the independent choice.
 
-These are diagnostic development options for #10407, outside standard campaigns
-and uncalibrated for Robot SF. Tests prove selection, SFM bypass, deterministic
-trajectory differences, and exact default-path equivalence; they do not prove
-predictor gains or realism. Future evaluations must keep robot dynamics,
-scenarios, and compute budgets matched and use dev seeds `1001–1200` only.
+The ORCA option is uncalibrated and the evidence tier for #10407 is diagnostic
+smoke. Runtime tests check scenario selection, SFM bypass, deterministic
+trajectories, and exact default-path equivalence. The [realism validation
+contract](../../configs/benchmark/realism_validation_contract.v1.yaml) retains
+its seven preregistered arms in their original order. Its contract test checks
+that exact roster and therefore guards against adding an opt-in runtime model
+to the study by registering it.
+
+Benchmark-domain sign-off for #10407 covers implementation integrity only.
+The [matched predictor comparison](https://github.com/ll7/robot_sf_ll7/issues/10408)
+will evaluate predictor gains under matched robot dynamics, scenarios, and
+compute budgets, using development seeds `1001–1200` only.
 
 Run the implementation check with:
 

@@ -525,7 +525,7 @@ def test_real_diff_scope_controls(monkeypatch, tmp_path, paths, blocked):
     blockers = _checks(monkeypatch, "", changed)
     if blocked:
         assert blockers == [
-            "BLOCKER: behaviour receipt missing or duplicated for a behaviour-changing PR"
+            "BLOCKER: reviewed scope inventory is not installed; merge the release integration owner's inventory before enabling this gate"
         ]
     else:
         assert blockers == []
@@ -601,17 +601,26 @@ def _inventory_receipt(scope):
     receipt["exceptions"] = scope["exceptions"]
     prototype = receipt["rows"][0]
     receipt["rows"] = []
+    orca_leave_group_arms = {
+        "scenario_adaptive_hybrid_orca_v2_bottleneck_yield_v4",
+        "scenario_adaptive_hybrid_orca_v2_collision_guard_v4",
+    }
     for arm in scope["arms"]:
         algo = canonical_algorithm_name(scope["arm_algorithms"][arm])
         profile = enrich_algorithm_metadata(algo=algo)["planner_kinematics"]
         mode = "native" if profile["supports_native_commands"] else "adapter"
+        if algo == "hybrid_rule_local_planner":
+            mode = "adapter"
         for map_id in scope["maps"]:
+            effective_algo = algo
+            if arm in orca_leave_group_arms and map_id == "francis2023_leave_group":
+                effective_algo = "orca"
             for seed in range(1001, 1031):
                 receipt["rows"].append(
                     {
                         **prototype,
                         "arm": arm,
-                        "algorithm": algo,
+                        "algorithm": effective_algo,
                         "execution_mode": mode,
                         "map": map_id,
                         "seed": seed,

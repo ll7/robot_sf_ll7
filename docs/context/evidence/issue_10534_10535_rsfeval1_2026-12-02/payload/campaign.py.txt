@@ -1,0 +1,550 @@
+"""Plan and run the guard/escape evaluation on the pinned 0.0.8 plant."""
+
+import argparse
+import hashlib
+import json
+import os
+import platform
+import subprocess
+from contextlib import contextmanager
+from pathlib import Path
+
+import yaml
+
+PACKAGE = Path(__file__).resolve().parent
+RELEASE = "373dbfde4f39667cf9e8732dabe7df5118bdeab1"
+RECIPE = Path(
+    "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_0_8_candidate_authored.yaml"
+)
+SCHEMA = Path("robot_sf/benchmark/schemas/episode.schema.v1.json")
+CHECKPOINT = "ppo_expert_br06_v3_15m_all_maps_randomized_20260304T075200"
+HYBRIDS = (
+    "hybrid_rule_v4_fast_progress_static_escape",
+    "hybrid_rule_v4_fast_progress_static_escape_continuous",
+    "scenario_adaptive_hybrid_orca_v2_bottleneck_yield_v4",
+    "scenario_adaptive_hybrid_orca_v2_collision_guard_v4",
+)
+PPO = "guarded_ppo"
+ESCAPE_SWITCHES = (
+    "static_clearance_escape_enabled",
+    "static_recenter_enabled",
+    "static_corridor_transit_enabled",
+    "corridor_subgoal_enabled",
+)
+SLOTS_PER_SHARD = 120
+SHARDS = 12
+ADAPTIVE_CELL = "francis2023_leave_group"
+SMOKE_CELLS = ("classic_doorway_low", "francis2023_narrow_hallway", ADAPTIVE_CELL)
+DEVELOPMENT_STUDY_SHA256 = (
+    "2592159dab7d7bfcff851be67b64f3780f87d9051d3a480b98621824539bc9b1"
+)
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def digest(path):
+    with Path(path).open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def read_json(path):
+    return json.loads(Path(path).read_text())
+
+
+def write_json(path, obj):
+    Path(path).write_text(json.dumps(obj, indent=2, sort_keys=True) + "\n")
+
+
+def load_yaml(path):
+    return yaml.safe_load(Path(path).read_text())
+
+
+def arms():
+    for planner in HYBRIDS:
+        for guard in (True, False):
+            for escape in (True, False):
+                yield {
+                    "id": f"{planner}__g{int(guard)}e{int(escape)}",
+                    "planner": planner,
+                    "guard": guard,
+                    "escape": escape,
+                }
+    for guard in (True, False):
+        yield {
+            "id": f"{PPO}__g{int(guard)}",
+            "planner": PPO,
+            "guard": guard,
+            "escape": None,
+        }
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args])
+
+
+def require_source(*, pristine):
+    require(git("rev-parse", "HEAD").decode().strip() == RELEASE, "Wrong release HEAD")
+    require(
+        Path.cwd().resolve()
+        == Path(git("rev-parse", "--show-toplevel").decode().strip()),
+        "Run from the root of the release checkout",
+    )
+    expected = b"" if pristine else (PACKAGE / "guard-ablation.patch").read_bytes()
+    require(
+        git(
+            "diff",
+            "--binary",
+            "--full-index",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-color",
+            "HEAD",
+            "--",
+        )
+        == expected,
+        "Source patch does not match package",
+    )
+
+
+def release_inputs():
+    from robot_sf.benchmark.camera_ready._config import (
+        _campaign_scenario_id,
+        _load_campaign_scenarios,
+        _scenario_with_kinematics,
+        load_campaign_config,
+    )
+
+    config = load_campaign_config(RECIPE, repository_root=Path.cwd())
+    require(
+        config.kinematics_matrix == ("differential_drive",),
+        "Unexpected release kinematics",
+    )
+    scenarios = {}
+    for raw in _load_campaign_scenarios(config, repository_root=Path.cwd()):
+        scenario = _scenario_with_kinematics(
+            raw,
+            kinematics=config.kinematics_matrix[0],
+            holonomic_command_mode=config.holonomic_command_mode,
+        )
+        key = _campaign_scenario_id(scenario)
+        require(key not in scenarios, "Repeated release scenario")
+        scenarios[key] = scenario
+    require(len(scenarios) == 48, "Unexpected release scenario count")
+    return config, scenarios
+
+
+def arm_config(spec, arm, destination):
+    """Keep control bytes and scenario-adaptive routing from the release."""
+    source = spec.algo_config_path
+    if arm["guard"] and arm["escape"] is not False:
+        return source
+    payload = load_yaml(source)
+    if arm["planner"] == PPO:
+        payload["ablation_disable_ppo_guard"] = True
+    else:
+        payload.pop("release_parameter_freeze")
+        params = payload["params"]
+        if not arm["guard"]:
+            params["ablation_disable_hard_guard"] = True
+        if not arm["escape"]:
+            params.update(dict.fromkeys(ESCAPE_SWITCHES, False))
+            for override in payload.get("scenario_overrides", {}).values():
+                for switch in set(ESCAPE_SWITCHES).intersection(override):
+                    override[switch] = False
+    destination.write_text(yaml.safe_dump(payload, sort_keys=True))
+    return destination
+
+
+def checkpoint(*, stage):
+    from robot_sf.models.registry import get_registry_entry, resolve_model_path
+
+    entry = get_registry_entry(CHECKPOINT)
+    artifact = entry["github_release"]
+    path = resolve_model_path(CHECKPOINT, allow_download=stage)
+    require(
+        path.stat().st_size == artifact["size_bytes"]
+        and digest(path) == artifact["sha256"],
+        "Guarded-PPO checkpoint bytes differ from the release registry",
+    )
+    return artifact["sha256"]
+
+
+def run_batch(config, spec, algo_config, scenarios, output, workers):
+    from robot_sf.benchmark.map_runner.map_runner import run_map_batch
+
+    return run_map_batch(
+        scenarios,
+        out_path=output,
+        schema_path=SCHEMA,
+        scenario_path=Path.cwd() / "scoped_scenarios.json",
+        provenance_scenario_path=config.scenario_matrix_path,
+        horizon=spec.horizon_override or config.horizon or 0,
+        dt=spec.dt_override or config.dt,
+        record_forces=config.record_forces,
+        algo=spec.algo,
+        algo_config_path=str(algo_config),
+        benchmark_profile=spec.benchmark_profile,
+        socnav_missing_prereq_policy="fail-fast",
+        adapter_impact_eval=spec.adapter_impact_eval,
+        observation_mode=spec.observation_mode or config.observation_mode,
+        observation_noise=config.observation_noise,
+        workers=workers,
+        resume=False,
+    )
+
+
+def verify_treatments(config, scenarios, manifest):
+    """Check that the treatment changes only the intended controls in every effective branch."""
+    import tempfile
+
+    from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import (
+        resolve_episode_policy_runtime,
+    )
+
+    specs = {spec.key: spec for spec in config.planners}
+    with tempfile.TemporaryDirectory() as temp:
+        for arm in manifest["arms"]:
+            spec = specs[arm["planner"]]
+            source = spec.algo_config_path
+            variant = arm_config(spec, arm, Path(temp) / "algo.yaml")
+            for cell, scenario in scenarios.items():
+                binding = {
+                    "default_algo": spec.algo,
+                    "scenario": scenario,
+                    "seed": scenario["seeds"][0],
+                }
+                expected_algo, expected = resolve_episode_policy_runtime(
+                    algo_config_path=str(source),
+                    **binding,
+                )
+                actual_algo, observed = resolve_episode_policy_runtime(
+                    algo_config_path=str(variant),
+                    **binding,
+                )
+                if actual_algo == "hybrid_rule_local_planner":
+                    if not arm["guard"]:
+                        expected["ablation_disable_hard_guard"] = True
+                    if not arm["escape"]:
+                        expected.update(dict.fromkeys(ESCAPE_SWITCHES, False))
+                elif actual_algo == PPO and not arm["guard"]:
+                    expected["ablation_disable_ppo_guard"] = True
+                require(
+                    expected_algo == actual_algo and expected == observed,
+                    f"Unexpected semantic config change in {arm['id']}/{cell}",
+                )
+                require(
+                    Path(scenario["map_file"]).is_file(),
+                    f"Missing map asset for {cell}",
+                )
+
+
+def present_plan(config, scenarios):
+    """Expand release scenarios and ordered seed membership into paired blocks."""
+    from robot_sf.benchmark.camera_ready._config import _resolve_seed_override
+
+    seeds = _resolve_seed_override(config.seed_policy)
+    require(len(seeds) == 30 and len(set(seeds)) == 30, "Unexpected release seed set")
+    require(
+        all(row["seeds"] == seeds for row in scenarios.values()), "Release seed drift"
+    )
+    blocks = [(cell, seed) for seed in seeds for cell in scenarios]
+    return [
+        blocks[start : start + SLOTS_PER_SHARD]
+        for start in range(0, len(blocks), SLOTS_PER_SHARD)
+    ]
+
+
+def campaign_identity(config, scenarios):
+    """Bind the execution recipe and every generated treatment config."""
+    import tempfile
+
+    files = (
+        RECIPE,
+        config.scenario_matrix_path,
+        config.scenario_horizons_path,
+        config.seed_policy.seed_sets_path,
+        Path("uv.lock"),
+        Path("model/registry.yaml"),
+    )
+    specs = {spec.key: spec for spec in config.planners}
+    require(len(specs) == 14, "Unexpected frozen planner roster")
+    groups = load_yaml(PACKAGE / "groups.yaml")
+    group_cells = [cell for members in groups.values() for cell in members]
+    require(
+        len(set(group_cells)) == len(group_cells) == 18
+        and set(group_cells) <= scenarios.keys(),
+        "Confinement group roster differs from the release matrix",
+    )
+    with tempfile.TemporaryDirectory() as directory:
+        generated = []
+        for arm in arms():
+            spec = specs[arm["planner"]]
+            effective = arm_config(spec, arm, Path(directory) / "algo.yaml")
+            generated.append(
+                {
+                    **arm,
+                    "algorithm": spec.algo,
+                    "released_config": spec.algo_config_path.relative_to(
+                        Path.cwd()
+                    ).as_posix(),
+                    "released_config_sha256": digest(spec.algo_config_path),
+                    "effective_config_sha256": digest(effective),
+                }
+            )
+    from robot_sf.models.registry import get_registry_entry
+
+    artifact = get_registry_entry(CHECKPOINT)["github_release"]
+    return {
+        "campaign_id": "paper-matrix-v2-guard-escape-eval-0.1.2",
+        "source_commit": RELEASE,
+        "package_version": "0.1.2",
+        "python_version": "3.13.14",
+        "release_tag": f"paper-matrix-v2-h600-s30-2026-10-{RELEASE}",
+        "frozen_config": str(RECIPE),
+        "frozen_config_sha256": digest(RECIPE),
+        "frozen_input_sha256": {
+            Path(path).resolve().relative_to(Path.cwd()).as_posix(): digest(path)
+            for path in files
+        },
+        "package_input_sha256": {
+            name: digest(PACKAGE / name)
+            for name in (
+                "campaign.py",
+                "merge_verify.py",
+                "analysis.py",
+                "upload_wandb.py",
+                "campaign.sbatch",
+                "groups.yaml",
+                "PREREGISTRATION.md",
+                "guard-ablation.patch",
+            )
+        },
+        "scenario_matrix": config.scenario_matrix_path.relative_to(
+            Path.cwd()
+        ).as_posix(),
+        "scenario_horizon_schedule": config.scenario_horizons_path.relative_to(
+            Path.cwd()
+        ).as_posix(),
+        "scenario_ids": list(scenarios),
+        "primary_groups": groups,
+        "hybrid_descriptive_only_scenario_ids": [
+            cell for cell in scenarios if cell not in group_cells
+        ],
+        "seed_set": config.seed_policy.seed_set,
+        "seeds_per_scenario": 30,
+        "development_study_sha256": DEVELOPMENT_STUDY_SHA256,
+        "development_replication_commit": "11984012349ca29c69de90321c6062cc28744f22",
+        "predecessor_patch_commit": "a52874c39e4e2d0d39e812c976ce29e2c29f51cf",
+        "planner_roster": [*HYBRIDS, PPO],
+        "arms": generated,
+        "checkpoint": {
+            "model_id": CHECKPOINT,
+            "sha256": artifact["sha256"],
+            "bytes": artifact["size_bytes"],
+        },
+        "dt": config.dt,
+        "kinematics": list(config.kinematics_matrix),
+        "shard_count": SHARDS,
+        "paired_blocks_per_shard": SLOTS_PER_SHARD,
+        "expected_episodes_per_arm": len(scenarios) * 30,
+        "expected_episodes": len(scenarios) * 30 * len(generated),
+        "slurm": {
+            "partition": "a30",
+            "qos": "a30-cpu",
+            "cpus_per_task": 40,
+            "memory_gib": 64,
+            "time_limit": "12:00:00",
+        },
+        "output_layout": {
+            "stdout": "slurm/<array_job>_<task>.out",
+            "staging": "shards/.<task>.<attempt>/",
+            "completed": "shards/<task>/{DONE.json,<arm>/{episodes.jsonl,episodes.jsonl.provenance.json,run.json,algo.yaml}}",
+            "merge": "merged/{episodes.jsonl.gz,verification.json,effects.json,manifest.json,SHA256SUMS}",
+            "upload": "wandb-upload.json",
+        },
+        "wandb": {"entity": "ll7", "project": "robot_sf"},
+    }
+
+
+def verified_plan(config, scenarios):
+    manifest = read_json(PACKAGE / "manifest.json")
+    require(
+        manifest == campaign_identity(config, scenarios), "Campaign manifest mismatch"
+    )
+    shards = present_plan(config, scenarios)
+    require(
+        len(shards) == SHARDS
+        and all(len(shard) == SLOTS_PER_SHARD for shard in shards),
+        "Wrong shard inventory",
+    )
+    return manifest, shards
+
+
+def acquire(config, scenarios, active_arms, blocks, output, workers):
+    specs = {spec.key: spec for spec in config.planners}
+    by_cell = {}
+    for cell, seed in blocks:
+        by_cell.setdefault(cell, []).append(seed)
+    batch = [dict(scenarios[key], seeds=seeds) for key, seeds in by_cell.items()]
+    for arm in active_arms:
+        dest = output / arm["id"]
+        dest.mkdir()
+        spec = specs[arm["planner"]]
+        algo_config = arm_config(spec, arm, dest / "algo.yaml")
+        result = run_batch(
+            config, spec, algo_config, batch, dest / "episodes.jsonl", workers
+        )
+        write_json(dest / "run.json", result)
+        require(
+            result["written"] == len(blocks) and result["failed_jobs"] == 0,
+            f"Episode acquisition incomplete for {arm['id']}",
+        )
+        print(f"{arm['id']}: {result['written']} episodes", flush=True)
+
+
+@contextmanager
+def complete_shard(output, shard, expected, workers, checkpoint_sha256):
+    import tempfile
+
+    cpu_info = subprocess.check_output(
+        ["lscpu"], env={**os.environ, "LC_ALL": "C"}, text=True
+    )
+    fields = (line.partition(":") for line in cpu_info.splitlines())
+    cpu_model = next(
+        (value.strip() for key, _, value in fields if key.strip() == "Model name"), ""
+    )
+    require(cpu_model, "Missing CPU model in lscpu output")
+    root = output / "shards"
+    root.mkdir(parents=True, exist_ok=True)
+    attempt = Path(tempfile.mkdtemp(prefix=f".{shard:02d}.", dir=root))
+    try:
+        yield attempt
+        require(
+            checkpoint(stage=False) == checkpoint_sha256,
+            "Checkpoint changed during the shard",
+        )
+        files = {
+            file.relative_to(attempt).as_posix(): digest(file)
+            for file in sorted(attempt.glob("*/*"))
+            if file.is_file()
+        }
+        receipt = {
+            "source_commit": RELEASE,
+            "manifest_sha256": digest(PACKAGE / "manifest.json"),
+            "shard": shard,
+            "expected_episodes": expected,
+            "workers": workers,
+            "checkpoint_sha256": checkpoint_sha256,
+            "slurm_array_job_id": os.environ.get("SLURM_ARRAY_JOB_ID"),
+            "slurm_array_task_id": os.environ.get("SLURM_ARRAY_TASK_ID"),
+            "python": platform.python_version(),
+            "cpu_model": cpu_model,
+            "files": files,
+        }
+        write_json(attempt / "DONE.json", receipt)
+        attempt.rename(root / f"{shard:02d}")
+    except BaseException:
+        print(f"Partial shard preserved as {attempt}", flush=True)
+        raise
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--workers", type=int, default=2)
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--smoke-study", type=Path)
+    parser.add_argument("--pristine-controls", action="store_true")
+    parser.add_argument("--smoke-adaptive", action="store_true")
+    parser.add_argument("--write-manifest", action="store_true")
+    parser.add_argument("--preflight", action="store_true")
+    parser.add_argument("--shard", type=int)
+    args = parser.parse_args()
+    require_source(pristine=args.pristine_controls)
+    config, scenarios = release_inputs()
+    if args.write_manifest:
+        write_json(PACKAGE / "manifest.json", campaign_identity(config, scenarios))
+        return
+    if args.preflight:
+        manifest, _ = verified_plan(config, scenarios)
+        require(
+            platform.python_version() == manifest["python_version"],
+            "Wrong Python version",
+        )
+        verify_treatments(config, scenarios, manifest)
+        checkpoint(stage=True)
+        print(f"Verified {SHARDS} paired shards and staged the frozen PPO checkpoint.")
+        return
+    require(args.output, "Supply the output directory")
+    checkpoint_sha256 = checkpoint(stage=False)
+    output = args.output.resolve()
+    if args.smoke_study:
+        require(
+            digest(args.smoke_study) == DEVELOPMENT_STUDY_SHA256,
+            "Development study hash differs",
+        )
+        study = load_yaml(args.smoke_study)
+        require(
+            study["release_base_commit"] == RELEASE, "Wrong development study source"
+        )
+        seed = study["seeds"][0]
+        require(
+            seed not in next(iter(scenarios.values()))["seeds"],
+            "Development/evaluation overlap",
+        )
+        active_arms = [
+            arm
+            for arm in arms()
+            if not args.pristine_controls
+            or (arm["guard"] and arm["escape"] is not False)
+        ]
+        smoke_cells = SMOKE_CELLS
+        if args.smoke_adaptive:
+            smoke_cells = (ADAPTIVE_CELL,)
+            active_arms = [arm for arm in active_arms if arm["planner"] in HYBRIDS[2:]]
+        output.mkdir(parents=True, exist_ok=True)
+        acquire(
+            config,
+            scenarios,
+            active_arms,
+            [(cell, seed) for cell in smoke_cells],
+            output,
+            args.workers,
+        )
+        return
+    require(
+        args.shard is not None
+        and 0 <= args.shard < SHARDS
+        and not args.pristine_controls,
+        "Supply an evaluation shard within the manifest range",
+    )
+    manifest, shards = verified_plan(config, scenarios)
+    require(
+        platform.python_version() == manifest["python_version"], "Wrong Python version"
+    )
+    require(
+        args.workers == manifest["slurm"]["cpus_per_task"], "Wrong worker allocation"
+    )
+    shard = args.shard
+    done = output / "shards" / f"{shard:02d}" / "DONE.json"
+    if done.exists():
+        from merge_verify import verify_receipt
+
+        verify_receipt(done.parent, shard, manifest)
+        print(f"Shard {shard:02d} already complete.")
+        return
+    blocks = shards[shard]
+    with complete_shard(
+        output,
+        shard,
+        len(blocks) * len(manifest["arms"]),
+        args.workers,
+        checkpoint_sha256,
+    ) as attempt:
+        acquire(config, scenarios, manifest["arms"], blocks, attempt, args.workers)
+
+
+if __name__ == "__main__":
+    main()

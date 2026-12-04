@@ -13,6 +13,9 @@ import os
 import pstats
 import random
 import struct
+import subprocess
+import sys
+import tempfile
 import time
 from functools import partial
 from pathlib import Path
@@ -76,15 +79,15 @@ def actions(tick, workers):
     return np.tile(np.array([speed, turn], dtype=np.float32), (workers, 1))
 
 
-def record(output, obs):
+def record(output, obs, *, grid_only=False):
     """Write all observation fields with their names, shapes, dtypes, and bytes."""
-    for name in sorted(obs):
+    for name in ("occupancy_grid",) if grid_only else sorted(obs):
         value = np.asarray(obs[name])
         output.write(json.dumps([name, value.dtype.str, value.shape]).encode() + b"\n")
         output.write(value.tobytes(order="C"))
 
 
-def replay(prefix, warm_profile):
+def replay(prefix, warm_profile, *, grid_only=False):
     """Profile steps across fixed map/seed episodes and save full observation streams."""
     if warm_profile:
         for map_index in range(len(SCENARIOS)):
@@ -106,15 +109,14 @@ def replay(prefix, warm_profile):
                 try:
                     obs, _ = env.reset(seed=DEV_SEEDS[rank])
                     output.write(f"{name} {DEV_SEEDS[rank]}\n".encode())
-                    record(output, obs)
+                    record(output, obs, grid_only=grid_only)
+                    step = env.step if grid_only else partial(step_profile.runcall, env.step)
                     tick = 0
                     while True:
                         action = actions(tick, 1)[0]
-                        obs, reward, terminated, truncated, _ = step_profile.runcall(
-                            env.step, action
-                        )
+                        obs, reward, terminated, truncated, _ = step(action)
                         output.write(struct.pack("<d??", reward, terminated, truncated))
-                        record(output, obs)
+                        record(output, obs, grid_only=grid_only)
                         tick += 1
                         if terminated or truncated:
                             break
@@ -122,10 +124,59 @@ def replay(prefix, warm_profile):
                 finally:
                     env.close()
     print(json.dumps({"episodes": per_episode, "steps": sum(row[-1] for row in per_episode)}))
+    if grid_only:
+        return
     step_profile.dump_stats(str(prefix) + ".prof")
     pstats.Stats(step_profile).strip_dirs().sort_stats("cumulative").print_stats(10)
     pstats.Stats(step_profile).strip_dirs().sort_stats("time").print_stats(10)
     pstats.Stats(step_profile).strip_dirs().sort_stats("cumulative").print_stats("occupancy_grid")
+
+
+def check_grid_equivalence(reference: Path) -> None:
+    """Compare every raster cell on the fixed workload with the pre-change checkout."""
+    harness = Path(__file__).resolve()
+    candidate = harness.parents[2]
+    reference = reference.resolve()
+    if reference == candidate:
+        raise ValueError("use a separate checkout with the reference rasterizer")
+    with tempfile.TemporaryDirectory(prefix="occupancy-equivalence-") as directory:
+        captures = []
+        for side, checkout in (("reference", reference), ("candidate", candidate)):
+            prefix = Path(directory) / side
+            env = {
+                **os.environ,
+                "PYTHONPATH": os.pathsep.join(map(str, (checkout, checkout / "fast-pysf"))),
+                "PYTHONHASHSEED": "0",
+                "CUDA_VISIBLE_DEVICES": "",
+                **dict.fromkeys(
+                    (
+                        "OMP_NUM_THREADS",
+                        "OPENBLAS_NUM_THREADS",
+                        "MKL_NUM_THREADS",
+                        "NUMEXPR_NUM_THREADS",
+                        "NUMBA_NUM_THREADS",
+                    ),
+                    "1",
+                ),
+            }
+            subprocess.run(
+                [sys.executable, str(harness), "--grid-replay", str(prefix)],
+                cwd=checkout,
+                env=env,
+                check=True,
+            )
+            captures.append(prefix.with_suffix(".obs.gz"))
+
+        with gzip.open(captures[0], "rb") as old, gzip.open(captures[1], "rb") as new:
+            offset = 0
+            while expected := old.read(1 << 20):
+                actual = new.read(len(expected))
+                if actual != expected:
+                    raise AssertionError(f"occupancy replay differs in block at byte {offset}")
+                offset += len(expected)
+            if new.read(1):
+                raise AssertionError("candidate occupancy replay has extra data")
+            print(f"Occupancy grid replay matched exactly ({offset:,} bytes).")
 
 
 def bench(workers, steps, reps):
@@ -194,9 +245,17 @@ def vector_replay(workers, steps, target):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--replay", type=Path)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--replay", type=Path)
+    modes.add_argument("--grid-replay", type=Path, help=argparse.SUPPRESS)
+    modes.add_argument(
+        "--check-grid-equivalence",
+        type=Path,
+        metavar="REFERENCE_CHECKOUT",
+        help="compare all occupancy cells against a checkout of the pre-change source",
+    )
     parser.add_argument("--warm-profile", action="store_true")
-    parser.add_argument("--vec-replay", type=Path)
+    modes.add_argument("--vec-replay", type=Path)
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--steps", type=int, default=600)
     parser.add_argument("--reps", type=int, default=3)
@@ -205,7 +264,11 @@ if __name__ == "__main__":
         parser.error(f"--workers must be between 1 and {len(DEV_SEEDS)}")
     if args.steps < 1 or args.reps < 1:
         parser.error("--steps and --reps must be positive")
-    if args.replay:
+    if args.check_grid_equivalence:
+        check_grid_equivalence(args.check_grid_equivalence)
+    elif args.grid_replay:
+        replay(args.grid_replay, False, grid_only=True)
+    elif args.replay:
         replay(args.replay, args.warm_profile)
     elif args.vec_replay:
         vector_replay(args.workers, args.steps, args.vec_replay)

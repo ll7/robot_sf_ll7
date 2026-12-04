@@ -767,7 +767,9 @@ def test_docs_only_success_is_exposed_in_monitor_metadata(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture,
 ) -> None:
-    """The one-shot monitor carries the docs-only reason in JSON and human output."""
+    """The one-shot monitor carries the docs-only reason in its JSON output."""
+    # Exercise the file scan even if a previous test warmed its cache.
+    check_ci_needs._test_reads.cache_clear()
     payload = {
         "number": 9174,
         "title": "docs-only monitor",
@@ -783,8 +785,8 @@ def test_docs_only_success_is_exposed_in_monitor_metadata(
         "_fetch_pr_changed_files",
         lambda *args, **kwargs: ([UNREAD_DOC], None),
     )
-    with patch("scripts.dev.check_pr_ci_status.subprocess.run") as mock_run:
-        mock_run.return_value = MagicMock(returncode=0, stdout=json.dumps(payload), stderr="")
+    with patch.object(ci_status, "_gh") as mock_gh:
+        mock_gh.return_value = MagicMock(returncode=0, stdout=json.dumps(payload), stderr="")
         rc = main(["9174", "--json"])
 
     assert rc == 0

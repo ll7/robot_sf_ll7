@@ -1515,6 +1515,22 @@ def _composite_step(decision: dict, sim: dict, declaration: dict, model: Any, dt
         and (label != "stop_safe" or filtered == (0.0, 0.0)),
         "contradictory composite component command",
     )
+    # The frozen writer uses numpy.isclose with the filtered command as the
+    # reference. A near-equal substitute leaves the direct adaptation intact.
+    matches_policy = all(
+        abs(policy - chosen) <= 1e-8 + 1e-5 * abs(chosen)
+        for policy, chosen in zip(proposed, filtered, strict=True)
+    )
+    expected_mode = "direct_policy_command" if matches_policy else "guard_selected_command"
+    expected_adapted = proposed if matches_policy else filtered
+    adaptation = controller.get("action_adaptation")
+    check(
+        isinstance(adaptation, dict)
+        and adaptation.get("mode") == expected_mode
+        and _command_pair(adaptation.get("raw_policy_action")) == proposed
+        and _command_pair(adaptation.get("adapted_action")) == expected_adapted,
+        "contradictory composite action adaptation",
+    )
     selected = _command_pair(sim.get("selected_action"))
     applied = _command_pair(sim.get("applied_environment_action"))
     conversion = sim.get("action_conversion") or {}

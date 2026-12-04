@@ -687,6 +687,62 @@ def test_retained_composite_accepts_policy_controller_and_stop():
     }
 
 
+def _set_final_guard_snapshots(metadata, guard):
+    # Keep both final snapshots in agreement so the per-step check must catch
+    # the contradiction, even when it is repeated in the snapshots.
+    for snapshot in (metadata["planner_runtime"], metadata["shield_stats"]):
+        snapshot["last_decision"] = guard
+
+
+@pytest.mark.parametrize(
+    ("index", "label"),
+    [(0, "ppo_clear"), (0, "ppo_safe"), (1, "fallback_safe"), (2, "stop_safe")],
+)
+@pytest.mark.parametrize(
+    ("field", "replacement"),
+    [
+        ("raw_policy_action", [0.0, 0.0]),
+        ("adapted_action", [0.25, 0.125]),
+        ("mode", "prior_residual"),
+    ],
+    ids=["raw-policy-action", "adapted-action", "adaptation-mode"],
+)
+def test_composite_rejects_contradictory_action_adaptation(index, label, field, replacement):
+    raw, manifest, declaration = _retained_composite()
+    metadata = raw["algorithm_metadata"]
+    decisions = metadata["planner_decision_trace"]["steps"]
+    decision = decisions[index]
+    decision["selected_source"] = label
+    guard = decision["safety_guard"]
+    guard["decision_label"] = label
+    guard["fallback_controller_state"]["action_adaptation"][field] = replacement
+    if index == len(decisions) - 1:
+        _set_final_guard_snapshots(metadata, guard)
+
+    with pytest.raises(ValueError, match="composite action adaptation"):
+        _validate_retained_composite(raw, manifest, declaration)
+
+
+def test_composite_accepts_direct_adaptation_for_near_equal_stop():
+    raw, manifest, declaration = _retained_composite()
+    metadata = raw["algorithm_metadata"]
+    decision = metadata["planner_decision_trace"]["steps"][-1]
+    guard = decision["safety_guard"]
+    # The frozen writer keeps direct adaptation when the proposal is within
+    # its comparison tolerance of the selected stop, even if they differ.
+    decision["proposed_command"] = [1e-9, 0.0]
+    guard["proposed_action"] = [1e-9, 0.0]
+    guard["fallback_controller_state"]["action_adaptation"].update(
+        mode="direct_policy_command",
+        raw_policy_action=[1e-9, 0.0],
+        adapted_action=[1e-9, 0.0],
+    )
+    _set_final_guard_snapshots(metadata, guard)
+
+    evidence = _validate_retained_composite(raw, manifest, declaration)
+    assert evidence["composition"]["decisions"]["stop"] == 1
+
+
 def test_paired_assembly_requires_baseline_component_evidence(monkeypatch):
     raw, manifest, declaration = _retained_composite()
     evidence = _validate_retained_composite(raw, manifest, declaration)

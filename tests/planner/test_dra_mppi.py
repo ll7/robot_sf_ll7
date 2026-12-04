@@ -4,6 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 import yaml
 from scipy.stats import ncx2
 from shapely.geometry import Polygon
@@ -54,6 +55,14 @@ def test_batched_native_drive_matches_scalar_and_brakes() -> None:
         for output, expected in zip(batch, original, strict=True):
             np.testing.assert_allclose(output[index, : len(expected)], expected, atol=1e-14, rtol=0)
         assert abs(batch[2][index, -1, 0]) <= 1e-9
+
+
+def test_batched_native_drive_rejects_missing_braking_limit() -> None:
+    """Reject an incomplete drive configuration before forecasting its stopping path."""
+    drive = DifferentialDriveSettings()
+    drive.max_linear_decel = None
+    with pytest.raises(ValueError, match="requires a linear braking deceleration limit"):
+        native_drive_rollout_batch(np.zeros((1, 1, 2)), drive, 0.8, 0.0, 0.1, braking_tail=True)
 
 
 def test_batched_clearance_preserves_sweep_and_signed_solid_depth() -> None:

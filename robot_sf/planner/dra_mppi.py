@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, fields
 from math import atan2, cos, isclose, sin
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from scipy.interpolate import CubicSpline
@@ -19,6 +19,9 @@ from robot_sf.planner.socnav_occupancy import OccupancyAwarePlannerMixin
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
 
 from .dra_mppi_risk import joint_collision_probabilities
+
+if TYPE_CHECKING:
+    from robot_sf.planner.clearance_geometry import StaticObstacleClearance
 
 # Section V. The simulator's 20 Hz increment determines the diffusion per second.
 _PREDICTION_INCREMENT_S = 0.05
@@ -165,7 +168,8 @@ class DRAMPPIAdapter(OccupancyAwarePlannerMixin):
         """Return world-frame positions, polar velocities and static feasibility."""
         drive = self._drive_settings
         obstacles = self._static_clearance
-        assert drive is not None and obstacles is not None
+        if drive is None or obstacles is None:
+            raise RuntimeError("DRA-MPPI requires a bound differential drive and map geometry")
         local, _, velocities = native_drive_rollout_batch(
             np.repeat(controls, substeps, axis=1), drive, velocity[0], velocity[1], dt
         )
@@ -180,6 +184,12 @@ class DRAMPPIAdapter(OccupancyAwarePlannerMixin):
             clearance > 0.0,
         )
 
+    def _require_reference_start(self) -> np.ndarray:
+        """Return the start of the active reference segment."""
+        if self._reference_start is None:
+            raise RuntimeError("DRA-MPPI requires an initialized reference segment")
+        return self._reference_start
+
     def _stage_costs(
         self, world: np.ndarray, velocities: np.ndarray, goal: np.ndarray
     ) -> np.ndarray:
@@ -191,8 +201,7 @@ class DRAMPPIAdapter(OccupancyAwarePlannerMixin):
         config = self.config
         delta = world - goal
         distance = np.linalg.norm(delta, axis=2)
-        assert self._reference_start is not None
-        segment = goal - self._reference_start
+        segment = goal - self._require_reference_start()
         norm = np.linalg.norm(segment)
         lateral = np.zeros_like(distance)
         if norm > 0.0:
@@ -201,10 +210,10 @@ class DRAMPPIAdapter(OccupancyAwarePlannerMixin):
 
         # Near the active waypoint, use the reference speed the drive can brake from.
         drive = self._drive_settings
-        assert drive is not None and drive.max_linear_decel is not None
-        reference = np.minimum(
-            config.reference_speed, np.sqrt(2.0 * drive.max_linear_decel * distance)
-        )
+        decel = drive.max_linear_decel if drive is not None else None
+        if decel is None:
+            raise ValueError("DRA-MPPI requires a linear braking deceleration limit")
+        reference = np.minimum(config.reference_speed, np.sqrt(2.0 * decel * distance))
         return (
             config.tracking_weight * distance
             + config.lateral_weight * lateral**2
@@ -271,7 +280,7 @@ class DRAMPPIAdapter(OccupancyAwarePlannerMixin):
         return ped_positions, ped_velocities
 
     def _planning_state(
-        self, observation: dict[str, Any]
+        self, observation: dict[str, Any], obstacles: StaticObstacleClearance
     ) -> tuple[np.ndarray, float, np.ndarray, np.ndarray, np.ndarray, np.ndarray, float]:
         """Extract world-frame state and update the active tracking segment.
 
@@ -294,9 +303,8 @@ class DRAMPPIAdapter(OccupancyAwarePlannerMixin):
             self._last_target_xy = (float(goal[0]), float(goal[1]))
             self._passing_side = 0
             if self.config.crossing_yield:
-                assert self._static_clearance is not None
                 self._crossings, self._crossing_direction = crossing_spans(
-                    self._static_clearance, self._reference_start, goal, self.config.robot_radius_m
+                    obstacles, self._reference_start, goal, self.config.robot_radius_m
                 )
 
         peds, ego_velocity = self._normalize_pedestrians(pedestrians)
@@ -343,7 +351,7 @@ class DRAMPPIAdapter(OccupancyAwarePlannerMixin):
         Returns:
             Whether the robot is within the crossing or its approach and exit distances.
         """
-        progress = (position - self._reference_start) @ self._crossing_direction
+        progress = (position - self._require_reference_start()) @ self._crossing_direction
         radius = self.config.robot_radius_m
         approaching = progress >= self._crossings[:, 0] - 6.0 * radius
         leaving = progress <= self._crossings[:, 1] + 10.0 * radius
@@ -366,9 +374,9 @@ class DRAMPPIAdapter(OccupancyAwarePlannerMixin):
             raise ValueError("DRA-MPPI rollout stages must be a multiple of the control timestep")
 
         position, heading, velocity, goal, peds, ped_velocity, ped_radius = self._planning_state(
-            observation
+            observation, obstacles
         )
-        assert self._reference_start is not None
+        reference_start = self._require_reference_start()
         means = peds[:, None, :] + self._times[None, :, None] * ped_velocity[:, None, :]
         if not np.isfinite(means).all() or (len(peds) and not 0 < ped_radius < np.inf):
             raise ValueError(
@@ -383,7 +391,7 @@ class DRAMPPIAdapter(OccupancyAwarePlannerMixin):
             lane = passing_lane(
                 obstacles,
                 position,
-                np.stack((self._reference_start, goal)),
+                np.stack((reference_start, goal)),
                 peds,
                 ped_velocity,
                 config.robot_radius_m,

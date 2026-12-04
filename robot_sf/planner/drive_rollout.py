@@ -101,7 +101,8 @@ def native_drive_rollout_batch(
         Local positions, headings and polar velocities at the end of each step.
         Tail entries after translation stops repeat the stopped pose.
     """
-    assert settings.max_linear_decel is not None
+    if settings.max_linear_decel is None:
+        raise ValueError("Drive rollout requires a linear braking deceleration limit")
     decel = float(settings.max_linear_decel)
     limits = (
         settings.min_linear_speed,

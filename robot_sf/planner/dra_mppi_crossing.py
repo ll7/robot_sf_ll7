@@ -108,8 +108,10 @@ def select_stoppable_plan(  # noqa: PLR0913
     """
     # A distant walker cannot enter either the braking path or the stopped footprint.
     speed = abs(velocity[0]) + drive.max_linear_accel * dt
-    assert drive.max_linear_decel is not None
-    deceleration = min(drive.max_linear_decel, drive.max_linear_accel)
+    decel = drive.max_linear_decel
+    if decel is None:
+        raise ValueError("Crossing yield requires a linear braking deceleration limit")
+    deceleration = min(decel, drive.max_linear_accel)
     duration = dt * (1 + ceil(speed / (deceleration * dt)) + ceil(_STOP_DWELL_S / dt))
     distance = np.linalg.norm(pedestrians - position, axis=1)
     closing_speed_bound = speed + np.linalg.norm(pedestrian_velocities, axis=1)

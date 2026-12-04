@@ -80,8 +80,10 @@ def reachable_commands(
     Returns:
         tuple[np.ndarray, np.ndarray]: Linear and angular samples in matching order.
     """
-    assert drive.max_linear_decel is not None
-    lo_v = max(0.0, speed - float(drive.max_linear_decel) * dt)
+    decel = drive.max_linear_decel
+    if decel is None:
+        raise ValueError("Velocity sampling requires a linear braking deceleration limit")
+    lo_v = max(0.0, speed - float(decel) * dt)
     hi_v = min(speed_cap, float(drive.max_linear_speed), speed + drive.max_linear_accel * dt)
     lo_w = max(-turn_cap, -drive.max_angular_speed, turn - drive.max_angular_accel * dt)
     hi_w = min(turn_cap, drive.max_angular_speed, turn + drive.max_angular_accel * dt)

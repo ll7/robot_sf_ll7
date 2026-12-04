@@ -1315,9 +1315,9 @@ def _build_seed_policy(
         _resolve_path,
     )
 
-    seed_policy_raw = (
-        payload.get("seed_policy") if isinstance(payload.get("seed_policy"), dict) else {}
-    )
+    seed_policy_raw = payload.get("seed_policy")
+    if not isinstance(seed_policy_raw, dict):
+        seed_policy_raw = {}
     mode = str(seed_policy_raw.get("mode", "scenario-default"))
     seed_set = seed_policy_raw.get("seed_set")
     if {"development_panel", "panel_sha256"}.intersection(seed_policy_raw):

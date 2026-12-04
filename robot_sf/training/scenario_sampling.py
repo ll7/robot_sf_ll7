@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from contextlib import nullcontext
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 from gymnasium import Env, spaces
@@ -12,6 +12,7 @@ from loguru import logger
 
 from robot_sf.gym_env.env_util import global_reset_seed
 from robot_sf.gym_env.environment_factory import make_robot_env
+from robot_sf.gym_env.unified_config import RobotSimulationConfig
 from robot_sf.training.density_curriculum import apply_density_curriculum_stage_to_scenario
 from robot_sf.training.multi_map_protocol import DomainRandomization, apply_domain_randomization
 from robot_sf.training.scenario_loader import build_robot_config_from_scenario
@@ -20,6 +21,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
     from typing import SupportsFloat
 
+    from robot_sf.gym_env.robot_env import RobotEnv
     from robot_sf.training.density_curriculum import DensityCurriculumSchedule
     from robot_sf.training.layout_seed_journal import LayoutSeedJournal
     from robot_sf.training.seed_policy import EpisodeSeedStream
@@ -310,25 +312,31 @@ class ScenarioSwitchingEnv(Env):
             rng=domain_rng,
         )
         config = self._config_builder(scenario)
-        env_kwargs = dict(self._env_factory_kwargs)
         if journal is None:
             env_seed = self._legacy_construction_seed(seed)
+            factory_seed = env_seed
             scoped_rng = nullcontext()
         else:
+            if not isinstance(config, RobotSimulationConfig):
+                raise TypeError("layout seed journal requires a robot simulation config")
             env_seed = journal.reserve(scenario_id, "construction")
-            # Scope legacy global draws to the construction seed without reseeding PPO.
-            env_kwargs["seed_process_globals"] = False
+            # Seed the simulator's private stream directly. The factory's process-global
+            # seed argument is unset, so learner Torch RNGs remain untouched.
+            config.sim_config.pedestrian_seed = env_seed
+            factory_seed = None
             scoped_rng = global_reset_seed(env_seed)
         self._active_episode_seed = env_seed
         with scoped_rng:
             env = self._env_factory(
                 config=config,
-                seed=env_seed,
+                seed=factory_seed,
                 suite_name=self._suite_name,
                 scenario_name=scenario_id,
                 algorithm_name=self._algorithm_name,
-                **env_kwargs,
+                **self._env_factory_kwargs,
             )
+        if journal is not None:
+            cast("RobotEnv", env).applied_seed = env_seed
         return env, scenario_id
 
     def _legacy_construction_seed(self, seed: int | None) -> int:

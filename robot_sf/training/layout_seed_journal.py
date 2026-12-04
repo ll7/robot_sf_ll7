@@ -413,7 +413,7 @@ def _resume_cursors(
         or any(
             not isinstance(cursor, dict)
             or type(cursor.get("worker")) is not int
-            or cursor["worker"] != worker
+            or cursor.get("worker") != worker
             or not _nonnegative_int(cursor.get("next_ordinal"))
             or not isinstance(cursor.get("prefix_sha256"), str)
             for worker, cursor in enumerate(cursors)

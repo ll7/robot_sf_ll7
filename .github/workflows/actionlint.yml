@@ -20,6 +20,11 @@ on:
       - "tests/dev/test_actionlint_contract.py"
   workflow_dispatch:
 
+# GitHub also replaces pending runs in a shared group. Isolate non-PR runs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 

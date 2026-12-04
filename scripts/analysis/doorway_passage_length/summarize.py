@@ -214,7 +214,7 @@ def _summaries(data: dict, manifest: dict) -> Iterable[dict]:
 
 def _write_rows(path: Path, rows: list[dict]) -> None:
     with path.open("w", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+        writer = csv.DictWriter(stream, fieldnames=list(rows[0]), lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
 

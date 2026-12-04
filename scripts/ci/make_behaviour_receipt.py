@@ -8,7 +8,6 @@ import hashlib
 import json
 import math
 import re
-import shlex
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -16,7 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
@@ -43,6 +42,9 @@ EXECUTION_EVIDENCE_LOCATIONS: dict[str, Any] = {
         ("algorithm_metadata", "topology_guided_episode"): {
             "configured_fallback_steps": "map_runner_episode.py:1060 always exports actual cumulative command substitution use.",
         },
+    },
+    "guarded_ppo_calibration_locations": {
+        "algorithm_metadata.planner_runtime.last_decision.prediction.calibration.status": "robot_sf/planner/guarded_ppo.py:_shield_decision emits not_calibrated when calibration metadata is absent; safety_shield.py:ShieldDecision.to_metadata transports provenance, not controller execution or calibration evidence.",
     },
     "non_runtime_locations": {
         "algorithm_metadata.config.fallback_to_goal": "robot_sf/baselines/ppo.py:95 config permission, not activation.",
@@ -778,7 +780,8 @@ def _canonical_digest(payload: Any) -> str:
 
 
 def _sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def _git(repo_root: Path, *args: str) -> str:
@@ -900,61 +903,21 @@ def _run_local_sweep(  # noqa: PLR0913
 
 
 def _submit_sbatch_sweep(
-    repo_root: Path,
+    checkout: Path,
     work_dir: Path,
     label: str,
     source_sha: str,
-    seeds: list[int],
-    *,
-    arms: list[str] | None,
-    scenarios: list[str] | None,
-    workers: int,
 ) -> SweepRun:
-    checkout = _ensure_worktree(repo_root, work_dir, label, source_sha)
-    output_dir = work_dir / "sweeps" / label
-    output_dir.mkdir(parents=True, exist_ok=True)
-    cmd = _sweep_command(
-        source_sha,
-        output_dir,
-        seeds,
-        arms=arms,
-        scenarios=scenarios,
-        workers=workers,
-        check_only=False,
-    )
-    script = work_dir / f"behaviour_receipt_{label}.sbatch"
-    script.write_text(
-        "\n".join(
-            [
-                "#!/usr/bin/env bash",
-                f"#SBATCH --job-name=behaviour-{label}",
-                f"#SBATCH --output={output_dir / 'slurm-%j.out'}",
-                "#SBATCH --time=24:00:00",
-                "set -euo pipefail",
-                f"cd {checkout}",
-                shlex.join(cmd),
-                "",
-            ]
-        ),
-        encoding="utf-8",
-    )
-    job_id = subprocess.check_output(["sbatch", "--parsable", str(script)], text=True).strip()
-    submission = {
-        "schema_version": "behaviour-sweep-submission.v1",
-        "label": label,
-        "source_sha": source_sha,
-        "job_id": job_id,
-        "command": cmd,
-        "script": str(script),
-    }
-    manifest = output_dir / "submission.json"
-    manifest.write_bytes(_json_bytes(submission))
+    from scripts.ci.behaviour_receipt_array import submit
+
+    output_dir = work_dir / "arrays" / label
+    submission = submit(checkout, source_sha, output_dir)
     return SweepRun(
         source_sha=source_sha,
         output_dir=output_dir,
         artifact_uri=f"{PLACEHOLDER_EVIDENCE_URI}/{label}",
-        artifact_sha256=_sha256(manifest),
-        job_id=job_id,
+        artifact_sha256=_sha256(output_dir / "submission.json"),
+        job_id=submission["array_job_id"],
     )
 
 
@@ -969,6 +932,11 @@ def _existing_sweep(
     if not output_dir.is_dir():
         raise FileNotFoundError(output_dir)
     _verify_sweep_metadata(output_dir, source_sha)
+    array_manifest = output_dir / "array.json"
+    if array_manifest.is_file():
+        submission = json.loads(array_manifest.read_text())["submission"]
+        if submission["array_job_id"] != job_id:
+            raise ValueError("claimed job ID differs from the merged array")
     digest = _canonical_digest(
         {
             path.relative_to(output_dir).as_posix(): _sha256(path)
@@ -1028,28 +996,33 @@ def _verify_sweep_metadata(output_dir: Path, source_sha: str) -> None:
 
 
 def _index_raw_episodes(
-    path: Path, cache: dict[Path, dict[tuple[Any, Any], list[dict[str, Any]]]]
+    path: Path,
+    cache: dict[Path, dict[tuple[Any, Any], list[dict[str, Any]]]],
+    project: Callable[[dict[str, Any]], dict[str, Any]] | None,
 ) -> dict[tuple[Any, Any], list[dict[str, Any]]]:
     """Decode a raw file once, retaining duplicate identities for the existing check."""
     if path in cache:
         return cache[path]
     index: dict[tuple[Any, Any], list[dict[str, Any]]] = {}
-    for line in path.read_text().splitlines():
-        if not line.strip():
-            continue
-        raw = json.loads(line)
-        identity = (raw.get("scenario_id"), raw.get("seed"))
-        try:
-            index.setdefault(identity, []).append(raw)
-        except TypeError:
-            # JSON arrays/objects cannot match a summary's (str, int) identity.
-            # The former linear scan ignored these nonmatching identities too.
-            continue
+    with path.open(encoding="utf-8") as stream:
+        for line in stream:
+            if not line.strip():
+                continue
+            raw = json.loads(line)
+            identity = (raw.get("scenario_id"), raw.get("seed"))
+            try:
+                matches = index.setdefault(identity, [])
+            except TypeError:
+                # JSON arrays/objects cannot match a summary's (str, int) identity.
+                continue
+            matches.append(project(raw) if project else raw)
     cache[path] = index
     return index
 
 
-def _load_sweep_rows(sweep_dir: Path) -> dict[tuple[str, str, int], dict[str, Any]]:
+def _load_sweep_rows(
+    sweep_dir: Path, *, project: Callable[[dict[str, Any]], dict[str, Any]] | None = None
+) -> dict[tuple[str, str, int], dict[str, Any]]:
     """Join summaries to raw traces with an invocation-local index of each file.
 
     There is no persistent cache: subsequent calls reread the current bytes.
@@ -1070,7 +1043,7 @@ def _load_sweep_rows(sweep_dir: Path) -> dict[tuple[str, str, int], dict[str, An
             source_path = (campaign / source).resolve()
             if not source_path.is_relative_to(campaign.resolve()):
                 raise ValueError("raw controller trace path escapes the campaign")
-            matches = _index_raw_episodes(source_path, raw_indexes).get(key[1:], [])
+            matches = _index_raw_episodes(source_path, raw_indexes, project).get(key[1:], [])
             if len(matches) != 1 or source_path.parent.name.split("__")[0] != key[0]:
                 raise ValueError(f"raw episode identity differs for {key}")
             raw = matches[0]
@@ -1358,6 +1331,28 @@ def _transport_path(path: tuple[str, ...]) -> tuple[str | None, ...]:
     return tuple(None if part == "*" else part for part in path)
 
 
+def _guarded_ppo_calibration_paths(row: dict[str, Any]) -> Iterator[tuple[str, ...]]:
+    """Bind the emitter's default calibration provenance without exempting its subtree."""
+    # Only the default emitted by guarded PPO's typed shield decision is
+    # provenance. Other values, transports and sibling fields remain unaudited.
+    metadata = row.get("algorithm_metadata") or {}
+    if (
+        isinstance(metadata, dict)
+        and (row.get("algo") or row.get("algorithm")) == "guarded_ppo"
+        and metadata.get("canonical_algorithm") == "guarded_ppo"
+    ):
+        for location in EXECUTION_EVIDENCE_LOCATIONS["guarded_ppo_calibration_locations"]:
+            path = tuple(location.split("."))
+            for _, decision in _runtime_objects(row, path[:-3]):
+                if (
+                    isinstance(decision, dict)
+                    and decision.get("schema_version") == "shield-decision.v1"
+                    and list(_runtime_objects(decision, path[-3:]))
+                    == [("prediction.calibration.status", "not_calibrated")]
+                ):
+                    yield path
+
+
 def _unclassified_runtime_marker(row: dict[str, Any]) -> tuple[str, str] | None:
     """Unknown fault vocabulary is evidence of an unaudited transport, even if false/zero.
 
@@ -1379,6 +1374,7 @@ def _unclassified_runtime_marker(row: dict[str, Any]) -> tuple[str, str] | None:
         _transport_path(tuple(location.split(".")))
         for location in EXECUTION_EVIDENCE_LOCATIONS["non_runtime_locations"]
     }
+    optional.update(_guarded_ppo_calibration_paths(row))
     runtime_objects = {
         _transport_path(path) for path in EXECUTION_EVIDENCE_LOCATIONS["runtime_objects"]
     }
@@ -1478,6 +1474,15 @@ def _execution_evidence(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _receipt_input(raw: dict[str, Any]) -> dict[str, Any]:
+    """Keep the outcomes and audit evidence needed for receipt assembly."""
+    return {
+        "success": _row_success(raw),
+        "collisions": _row_collisions(raw),
+        "evidence": _execution_evidence({**raw, "execution_status": "written"}),
+    }
+
+
 def build_rows_and_classifications(
     head_rows: dict[tuple[str, str, int], dict[str, Any]],
     baseline_rows: dict[tuple[str, str, int], dict[str, Any]],
@@ -1485,6 +1490,7 @@ def build_rows_and_classifications(
     *,
     classification_class: str,
     evidence_base_uri: str,
+    projected: bool = False,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, int]]:
     """Join head/baseline sweep rows into gate payload rows and classifications."""
     rows: list[dict[str, Any]] = []
@@ -1512,7 +1518,7 @@ def build_rows_and_classifications(
                         "collisions": collisions,
                         "baseline_success": baseline_success,
                         "baseline_collisions": baseline_collisions,
-                        **_execution_evidence(head),
+                        **(head["evidence"] if projected else _execution_evidence(head)),
                     }
                 )
                 evidence = f"{evidence_base_uri.rstrip('/')}/{arm}/{map_id}/{seed}"
@@ -1688,11 +1694,15 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--submit-only", action="store_true")
     parser.add_argument("--head-sweep-dir", type=Path)
     parser.add_argument("--baseline-sweep-dir", type=Path)
+    parser.add_argument("--head-checkout", type=Path, help="Prebuilt exact-source Slurm checkout")
+    parser.add_argument(
+        "--baseline-checkout", type=Path, help="Prebuilt exact-release Slurm checkout"
+    )
     parser.add_argument("--work-dir", type=Path, default=Path("output/behaviour_receipt"))
     parser.add_argument("--output-dir", type=Path, default=Path("receipts/behaviour"))
     parser.add_argument("--scope-path", type=Path, default=behaviour_receipt.SCOPE_PATH)
     parser.add_argument("--seeds", type=int, nargs="+", default=list(DEFAULT_SEEDS))
-    parser.add_argument("--workers", type=int, default=8)
+    parser.add_argument("--workers", type=int, default=8, help="Worker count for local mode")
     parser.add_argument("--arms", nargs="*")
     parser.add_argument("--scenarios", nargs="*")
     parser.add_argument("--check-only", action="store_true")
@@ -1776,27 +1786,29 @@ def _prepare_sweeps(
                 check_only=args.check_only,
             ),
         )
+    return _submit_full_sweeps(args, work_dir, baseline_source)
+
+
+def _submit_full_sweeps(
+    args: argparse.Namespace, work_dir: Path, baseline_source: str
+) -> tuple[SweepRun, SweepRun]:
+    if not args.submit_only or args.head_checkout is None or args.baseline_checkout is None:
+        raise ValueError(
+            "--mode sbatch requires --submit-only, --head-checkout and --baseline-checkout"
+        )
+    if (
+        tuple(args.seeds) != DEFAULT_SEEDS
+        or args.arms
+        or args.scenarios
+        or args.check_only
+        or args.scope_path.resolve() != behaviour_receipt.SCOPE_PATH
+    ):
+        raise ValueError("--mode sbatch requires the full v2 gate matrix")
     return (
         _submit_sbatch_sweep(
-            repo_root,
-            work_dir,
-            "head",
-            args.head_sha,
-            seeds,
-            arms=args.arms,
-            scenarios=args.scenarios,
-            workers=args.workers,
+            args.head_checkout, work_dir, "head", args.head_source_sha or args.head_sha
         ),
-        _submit_sbatch_sweep(
-            repo_root,
-            work_dir,
-            "baseline",
-            baseline_source,
-            seeds,
-            arms=args.arms,
-            scenarios=args.scenarios,
-            workers=args.workers,
-        ),
+        _submit_sbatch_sweep(args.baseline_checkout, work_dir, "baseline", baseline_source),
     )
 
 
@@ -1818,21 +1830,22 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"head_job_id": scheduler.job_id, "baseline_job_id": baseline.job_id}))
         return 0
     scope = _load_scope(args.scope_path)
-    head_rows = _load_sweep_rows(scheduler.output_dir)
-    baseline_rows = _load_sweep_rows(baseline.output_dir)
+    head_rows = _load_sweep_rows(scheduler.output_dir, project=_receipt_input)
+    baseline_rows = _load_sweep_rows(baseline.output_dir, project=_receipt_input)
     rows, classifications, totals = build_rows_and_classifications(
         head_rows,
         baseline_rows,
         scope,
         classification_class=args.classification_class,
         evidence_base_uri=args.classification_evidence_base_uri,
+        projected=True,
     )
     audit_path = (repo_root / args.work_dir / "real_row_audit.json").resolve()
     audit_source_sha = args.audit_source_sha or scheduler.source_sha
     audit_sha = write_real_row_audit(
         audit_path,
         source_sha=audit_source_sha,
-        rows=[*rows, *[_execution_evidence(row) for row in baseline_rows.values()]],
+        rows=[*rows, *(row["evidence"] for row in baseline_rows.values())],
         classifications=classifications,
     )
     if json.loads(audit_path.read_text())["status"] != "pass":

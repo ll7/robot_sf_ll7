@@ -5,6 +5,11 @@ exactly twice with a supported continuation repair. Persistence/corpus admission
 remains blocked, and the matched main audit has no introduced failures:
 [hardcase window repair and matched benchmark audit](evidence/hardcase_positive_control/followup/report.md).
 
+## Top-hybrid guard/escape follow-up
+
+Prospective 18-cell factorial on hybrid v4, development seeds 1061–1090:
+[guard_escape_top_hybrid/README.md](guard_escape_top_hybrid/README.md).
+
 Guard/escape factorial ablation: 2,160 paired development episodes, independently
 confirmed numerical results, portable compact inputs and SHA-256 custody:
 [guard_escape_ablation/README.md](guard_escape_ablation/README.md).
@@ -636,6 +641,9 @@ Soft Social Navigation Quality Index (SNQI) warning exit-lane integration state:
 
 Artifact retention, preservation, and cleanup guide: operational reference defining which Robot SF outputs are disposable, diagnostic, promoted, or protected; what counts as verified preservation; and when cleanup is safe:
 [artifact_retention_and_cleanup.md](artifact_retention_and_cleanup.md).
+
+[Research findings](findings/README.md) record interim claims, preregistration, and
+independent review, with a report-only freshness check in the evidence registry.
 
 Historical evidence registry bindings (`evidence_registry_historical_bindings.v1`): records reviewed historical references that remain valid for current evidence records after source file moves in repository history, verifying records against immutable Git identities before suppressing artifact checksum mismatches:
 [evidence_registry_historical_bindings.v1.md](evidence_registry_historical_bindings.v1.md).

@@ -2131,6 +2131,12 @@ def _submit_full_sweeps(
 def main(argv: list[str] | None = None) -> int:
     """Run the behaviour receipt producer CLI."""
     args = _parse_args(argv)
+    scope = _load_scope(args.scope_path) if args.mode == "local" else None
+    if scope is not None and scope.get("composite_planners"):
+        raise ValueError(
+            "--mode local is diagnostic-only and cannot acquire declared composite arms. "
+            "Use behaviour_receipt_array.py for acquisition and --mode existing for assembly."
+        )
     repo_root = ROOT
     head_sha = _full_sha(repo_root, args.head_sha)
     args.head_sha = head_sha
@@ -2145,7 +2151,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.submit_only:
         print(json.dumps({"head_job_id": scheduler.job_id, "baseline_job_id": baseline.job_id}))
         return 0
-    scope = _load_scope(args.scope_path)
+    if scope is None:
+        scope = _load_scope(args.scope_path)
     head_rows = _load_sweep_rows(
         scheduler.output_dir, project=_receipt_input, scope=scope, source_sha=scheduler.source_sha
     )

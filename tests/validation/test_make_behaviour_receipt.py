@@ -1600,6 +1600,34 @@ def _install_cli_fixture(tmp_path, monkeypatch):
     return git, source, head, baseline
 
 
+@pytest.mark.parametrize("arm_args", [[], ["--arms", "guarded_ppo"]], ids=["default", "explicit"])
+def test_local_cli_refuses_declared_composite_before_sweeps(tmp_path, monkeypatch, arm_args):
+    """Local receipt production must refuse a composite scope before acquisition starts."""
+    git = _git_repo(tmp_path)
+    git("commit", "--allow-empty", "-m", "synthetic release")
+    git("tag", RELEASE_TAG)
+    monkeypatch.setattr(producer, "ROOT", tmp_path)
+
+    def unexpected_sweep(*args, **kwargs):
+        pytest.fail(f"local acquisition launched the {args[2]} sweep for a composite scope")
+
+    monkeypatch.setattr(producer, "_run_local_sweep", unexpected_sweep)
+    with pytest.raises(ValueError, match=r"--mode local is diagnostic-only.*composite"):
+        producer.main(
+            [
+                "--head-sha",
+                "HEAD",
+                "--baseline",
+                RELEASE_TAG,
+                "--receipt-id",
+                "synthetic",
+                "--mode",
+                "local",
+                *arm_args,
+            ]
+        )
+
+
 def test_file_cli_and_real_gate_cover_name_only_baseline(monkeypatch, tmp_path):
     """File CLI and actual release resolution distinguish origin/main without PYTHONPATH."""
     git, source, head, baseline = _install_cli_fixture(tmp_path, monkeypatch)

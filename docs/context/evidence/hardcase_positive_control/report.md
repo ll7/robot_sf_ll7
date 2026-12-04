@@ -137,6 +137,11 @@ its independent digest and event comparison receipt are preserved. Raw companion
 logs and uncompressed records remain local and are not required to inspect the
 committed source/replay records.
 
+The original window YAML is preserved byte for byte inside
+`window.original.yaml.gz`. The `window_yaml_sha256` in `provenance.json` binds
+those decompressed bytes. The executable `window.yaml` expands its YAML aliases
+to literal values and loads to the same scenario.
+
 After obtaining this PR's evidence, run the recipe against a separate source
 checkout at the pinned commit (the evidence recipe itself is outside that source
 commit). From an evidence checkout:

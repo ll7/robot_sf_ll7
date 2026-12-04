@@ -137,8 +137,20 @@ def _validate_episode_budget(max_episode_steps: int) -> None:
         raise ValueError("max_episode_steps must be >= 1")
 
 
+class _ExplicitScenarioDumper(yaml.SafeDumper):
+    """Write shared positions as literal values for the executable seed gate."""
+
+    def ignore_aliases(self, data: Any) -> bool:
+        """Expand repeated nodes into literal values.
+
+        Returns:
+            True for every scenario node.
+        """
+        return True
+
+
 def dump_generated_scenario_yaml(result: GeneratedScenarioMaterialization) -> str:
-    """Serialize a materialized scenario deterministically.
+    """Serialize a materialized scenario deterministically without YAML aliases.
 
     Raises:
         ValueError: If the entry was not representable as a standalone scenario.
@@ -150,7 +162,7 @@ def dump_generated_scenario_yaml(result: GeneratedScenarioMaterialization) -> st
     if result.scenario_document is None:
         detail = "; ".join(result.warnings) or "unknown materialization failure"
         raise ValueError(f"generated scenario is not representable yet: {detail}")
-    return yaml.safe_dump(result.scenario_document, sort_keys=True)
+    return yaml.dump(result.scenario_document, Dumper=_ExplicitScenarioDumper, sort_keys=True)
 
 
 def generated_replay_status_entry(

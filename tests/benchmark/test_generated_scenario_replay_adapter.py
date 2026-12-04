@@ -31,7 +31,7 @@ def _entry() -> dict:
     return extract_critical_segment(
         {
             "episode_id": "generated-replay-fixture",
-            "seed": 5203,
+            "seed": 1001,
             "source_map": str(
                 Path(__file__).resolve().parents[2] / "maps/svg_maps/classic_crossing.svg"
             ),
@@ -66,9 +66,13 @@ def test_materializer_writes_deterministic_generated_only_loader_scenario(tmp_pa
 
     assert result.status == "loads_only"
     assert result.warnings == ()
-    assert dump_generated_scenario_yaml(result) == dump_generated_scenario_yaml(result)
+    serialized = dump_generated_scenario_yaml(result)
+    assert serialized == dump_generated_scenario_yaml(result)
+    assert not any(
+        isinstance(token, (yaml.AnchorToken, yaml.AliasToken)) for token in yaml.scan(serialized)
+    )
     scenario_path = tmp_path / "generated-replay.yaml"
-    scenario_path.write_text(dump_generated_scenario_yaml(result), encoding="utf-8")
+    scenario_path.write_text(serialized, encoding="utf-8")
     scenario = load_scenarios(scenario_path)[0]
     config = build_robot_config_from_scenario(scenario, scenario_path=scenario_path)
     map_def = next(iter(config.map_pool.map_defs.values()))
@@ -98,7 +102,7 @@ def test_materializer_fails_closed_for_a_dynamic_pedestrian_roster() -> None:
     assert result.warnings == ("replay_gap: pedestrian count changes at trace frame 1 (1 -> 2)",)
     assert status_entry["replay"] == {
         "schema_version": "generated-scenario-replay.v1",
-        "source_seed": 5203,
+        "source_seed": 1001,
         "replay_contract": "source_episode_seed_pinned.v1",
         "status": "not_representable_yet",
         "warnings": ["replay_gap: pedestrian count changes at trace frame 1 (1 -> 2)"],

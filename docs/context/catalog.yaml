@@ -8377,6 +8377,10 @@ entries:
   status: evidence
   freshness: evidence
   area: benchmark_evidence
+- path: docs/context/evidence/hardcase_positive_control/window.original.yaml.gz
+  status: evidence
+  freshness: evidence
+  area: benchmark_evidence
 - path: docs/context/evidence/hardcase_positive_control/window.yaml
   status: evidence
   freshness: evidence

@@ -19,15 +19,15 @@
   </g>
   <g inkscape:label="pedestrians">
     <rect x="39" y="5.5" width="6" height="1" fill="#ffd482" inkscape:label="ped_spawn_zone_0" />
-    <rect x="6" y="5.5" width="6" height="1" fill="#e9a23b" inkscape:label="ped_goal_zone_0" />
-    <path id="ped_route_0_0" d="M 42 6 L 9 6" fill="none" stroke="#ac5e11" stroke-width="0.18" stroke-dasharray="0.5 0.3" inkscape:label="ped_route_0_0" />
+    <rect x="10.6" y="3.4" width="2.8" height="0.5" fill="#e9a23b" inkscape:label="ped_goal_zone_0" />
+    <path id="ped_route_0_0" d="M 42 6 L 12 6 L 12 3.65" fill="none" stroke="#ac5e11" stroke-width="0.18" stroke-dasharray="0.5 0.3" inkscape:label="ped_route_0_0" />
   </g>
   <g inkscape:label="single_pedestrians">
     <circle cx="40" cy="6" r="0.4" fill="#ac5e11" stroke="#ac5e11" stroke-width="0.1" inkscape:label="single_ped_p1_start" />
-    <circle cx="10" cy="6" r="0.4" fill="none" stroke="#ac5e11" stroke-width="0.1" inkscape:label="single_ped_p1_goal" />
+    <circle cx="10.8" cy="3.65" r="0.4" fill="none" stroke="#ac5e11" stroke-width="0.1" inkscape:label="single_ped_p1_goal" />
     <circle cx="42" cy="6" r="0.4" fill="#ac5e11" stroke="#ac5e11" stroke-width="0.1" inkscape:label="single_ped_p2_start" />
-    <circle cx="8" cy="6" r="0.4" fill="none" stroke="#ac5e11" stroke-width="0.1" inkscape:label="single_ped_p2_goal" />
+    <circle cx="12" cy="3.65" r="0.4" fill="none" stroke="#ac5e11" stroke-width="0.1" inkscape:label="single_ped_p2_goal" />
     <circle cx="44" cy="6" r="0.4" fill="#ac5e11" stroke="#ac5e11" stroke-width="0.1" inkscape:label="single_ped_p3_start" />
-    <circle cx="6" cy="6" r="0.4" fill="none" stroke="#ac5e11" stroke-width="0.1" inkscape:label="single_ped_p3_goal" />
+    <circle cx="13.2" cy="3.65" r="0.4" fill="none" stroke="#ac5e11" stroke-width="0.1" inkscape:label="single_ped_p3_goal" />
   </g>
 </svg>

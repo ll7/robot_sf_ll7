@@ -2,7 +2,8 @@
 # Robot width is 2.00 m and pedestrian diameter is 0.80 m. The 2.40 m
 # single track fits either alone but falls 0.40 m short of their combined width.
 # The 4.40 m wide, 4.00 m long bays leave 1.60 m of combined lateral clearance.
-# Fixed counts keep an oncoming pedestrian present at every corridor tier.
+# Fixed counts keep oncoming pedestrians on the track until they turn into the
+# first bay, where they finish clear of the track.
 # The island line crosses the obstacle. Each branch has one pedestrian.
 schema_version: robot_sf.scenario_matrix.v1
 scenarios:
@@ -13,6 +14,7 @@ scenarios:
       ped_density: 0.0
       ped_radius: 0.4
       robot_goal_sampling_policy: footprint_clearance_v1
+      goal_completion_policy: goal_zone_entry_v1
     robot_config:
       radius: 1.0
     metadata:
@@ -23,6 +25,10 @@ scenarios:
     single_pedestrians:
       - id: p1
         speed_m_s: 1.2
+        goal: null
+        trajectory:
+          - [10.8, 6]
+          - [10.8, 3.65]
   - name: newgeom_passing_bays_12m_medium
     map_file: ../maps/newgeom/newgeom_passing_bays_12m_medium.svg
     simulation_config:
@@ -30,6 +36,7 @@ scenarios:
       ped_density: 0.0
       ped_radius: 0.4
       robot_goal_sampling_policy: footprint_clearance_v1
+      goal_completion_policy: goal_zone_entry_v1
     robot_config:
       radius: 1.0
     metadata:
@@ -40,8 +47,16 @@ scenarios:
     single_pedestrians:
       - id: p1
         speed_m_s: 1.2
+        goal: null
+        trajectory:
+          - [10.8, 6]
+          - [10.8, 3.65]
       - id: p2
         speed_m_s: 1.2
+        goal: null
+        trajectory:
+          - [12, 6]
+          - [12, 3.65]
   - name: newgeom_passing_bays_12m_high
     map_file: ../maps/newgeom/newgeom_passing_bays_12m_high.svg
     simulation_config:
@@ -49,6 +64,7 @@ scenarios:
       ped_density: 0.0
       ped_radius: 0.4
       robot_goal_sampling_policy: footprint_clearance_v1
+      goal_completion_policy: goal_zone_entry_v1
     robot_config:
       radius: 1.0
     metadata:
@@ -59,10 +75,22 @@ scenarios:
     single_pedestrians:
       - id: p1
         speed_m_s: 1.2
+        goal: null
+        trajectory:
+          - [10.8, 6]
+          - [10.8, 3.65]
       - id: p2
         speed_m_s: 1.2
+        goal: null
+        trajectory:
+          - [12, 6]
+          - [12, 3.65]
       - id: p3
         speed_m_s: 1.2
+        goal: null
+        trajectory:
+          - [13.2, 6]
+          - [13.2, 3.65]
   - name: newgeom_passing_bays_20m_low
     map_file: ../maps/newgeom/newgeom_passing_bays_20m_low.svg
     simulation_config:
@@ -70,6 +98,7 @@ scenarios:
       ped_density: 0.0
       ped_radius: 0.4
       robot_goal_sampling_policy: footprint_clearance_v1
+      goal_completion_policy: goal_zone_entry_v1
     robot_config:
       radius: 1.0
     metadata:
@@ -80,6 +109,10 @@ scenarios:
     single_pedestrians:
       - id: p1
         speed_m_s: 1.2
+        goal: null
+        trajectory:
+          - [10.8, 6]
+          - [10.8, 3.65]
   - name: newgeom_passing_bays_20m_medium
     map_file: ../maps/newgeom/newgeom_passing_bays_20m_medium.svg
     simulation_config:
@@ -87,6 +120,7 @@ scenarios:
       ped_density: 0.0
       ped_radius: 0.4
       robot_goal_sampling_policy: footprint_clearance_v1
+      goal_completion_policy: goal_zone_entry_v1
     robot_config:
       radius: 1.0
     metadata:
@@ -97,8 +131,16 @@ scenarios:
     single_pedestrians:
       - id: p1
         speed_m_s: 1.2
+        goal: null
+        trajectory:
+          - [10.8, 6]
+          - [10.8, 3.65]
       - id: p2
         speed_m_s: 1.2
+        goal: null
+        trajectory:
+          - [12, 6]
+          - [12, 3.65]
   - name: newgeom_passing_bays_20m_high
     map_file: ../maps/newgeom/newgeom_passing_bays_20m_high.svg
     simulation_config:
@@ -106,6 +148,7 @@ scenarios:
       ped_density: 0.0
       ped_radius: 0.4
       robot_goal_sampling_policy: footprint_clearance_v1
+      goal_completion_policy: goal_zone_entry_v1
     robot_config:
       radius: 1.0
     metadata:
@@ -116,10 +159,22 @@ scenarios:
     single_pedestrians:
       - id: p1
         speed_m_s: 1.2
+        goal: null
+        trajectory:
+          - [10.8, 6]
+          - [10.8, 3.65]
       - id: p2
         speed_m_s: 1.2
+        goal: null
+        trajectory:
+          - [12, 6]
+          - [12, 3.65]
       - id: p3
         speed_m_s: 1.2
+        goal: null
+        trajectory:
+          - [13.2, 6]
+          - [13.2, 3.65]
   - name: newgeom_island_symmetric
     map_file: ../maps/newgeom/newgeom_island_symmetric.svg
     simulation_config:

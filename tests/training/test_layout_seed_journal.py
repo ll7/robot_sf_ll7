@@ -4,8 +4,10 @@ import hashlib
 import json
 import multiprocessing
 import os
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
+from threading import Event, current_thread
 
 import numpy as np
 import pytest
@@ -399,7 +401,7 @@ def test_new_journal_ancestors_are_synced_before_worker_plans_are_returned(tmp_p
         run_id="nested",
         checkpoint=None,
     )
-    assert synced == [directory, directory.parent, directory.parent.parent, tmp_path]
+    assert synced[:4] == [directory, directory.parent, directory.parent.parent, tmp_path]
 
 
 def test_checkpoint_sync_failure_prevents_watermark_publication(tmp_path, monkeypatch):
@@ -423,5 +425,89 @@ def test_checkpoint_sync_failure_prevents_watermark_publication(tmp_path, monkey
         with pytest.raises(OSError, match="checkpoint sync failure"):
             write_layout_checkpoint_watermark(checkpoint, [journal.cursor()])
         assert not checkpoint.with_suffix(".layout-seeds.json").exists()
+    finally:
+        journal.close()
+
+
+def test_winning_initializer_syncs_directories_created_by_competing_launcher(tmp_path, monkeypatch):
+    """The launcher that publishes the attempt must sync an already-visible directory chain."""
+    from robot_sf.training import layout_seed_journal
+
+    directory = tmp_path / "run" / "attempts" / "journal"
+    initializer_waiting = Event()
+    release_initializer = Event()
+    synced = []
+    real_lock = layout_seed_journal._lock
+    real_sync = layout_seed_journal._sync_directory
+
+    def pause_first_launcher(handle):
+        if (
+            current_thread().name.startswith("journal-first")
+            and Path(handle.name).name == ".attempt.lock"
+        ):
+            initializer_waiting.set()
+            assert release_initializer.wait(10)
+        real_lock(handle)
+
+    def sync(path):
+        real_sync(path)
+        synced.append(path)
+
+    def prepare():
+        return prepare_layout_workers(
+            {"directory": directory, "attempt": 0},
+            master=MASTER,
+            worker_count=1,
+            run_id="competing",
+            checkpoint=None,
+        )
+
+    monkeypatch.setattr(layout_seed_journal, "_lock", pause_first_launcher)
+    monkeypatch.setattr(layout_seed_journal, "_sync_directory", sync)
+    with ThreadPoolExecutor(1, thread_name_prefix="journal-first") as executor:
+        first = executor.submit(prepare)
+        try:
+            assert initializer_waiting.wait(10)
+            assert directory.is_dir() and not synced
+            prepare()
+        finally:
+            release_initializer.set()
+        with pytest.raises(ValueError, match="already exists"):
+            first.result(timeout=10)
+    assert synced[:4] == [directory, directory.parent, directory.parent.parent, tmp_path]
+
+
+def test_fresh_checkpoint_parent_chain_is_durable_before_watermark(tmp_path, monkeypatch):
+    """Check that the checkpoint and its sidecar remain reachable after publication."""
+    from robot_sf.training import layout_seed_journal
+
+    (plan,) = prepare_layout_workers(
+        {"directory": tmp_path / "journal", "attempt": 0},
+        master=MASTER,
+        worker_count=1,
+        run_id="nested-checkpoint",
+        checkpoint=None,
+    )
+    checkpoint = tmp_path / "artifacts" / "checkpoints" / "policy" / "model.zip"
+    checkpoint.parent.mkdir(parents=True)
+    checkpoint.write_bytes(b"checkpoint")
+    synced = []
+    real_sync = layout_seed_journal._sync_directory
+    real_publish = layout_seed_journal.atomic_write_json
+
+    def sync(path):
+        real_sync(path)
+        synced.append(path)
+
+    def publish(path, data):
+        assert synced[:4] == [checkpoint.parent, *list(checkpoint.parents)[1:4]]
+        assert synced[-1].is_mount()
+        real_publish(path, data)
+
+    monkeypatch.setattr(layout_seed_journal, "_sync_directory", sync)
+    monkeypatch.setattr(layout_seed_journal, "atomic_write_json", publish)
+    journal = plan.open()
+    try:
+        assert write_layout_checkpoint_watermark(checkpoint, [journal.cursor()]).is_file()
     finally:
         journal.close()

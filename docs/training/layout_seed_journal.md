@@ -41,7 +41,7 @@ Scoped Python and NumPy initialization during construction uses that constructio
 without changing the learner RNG state. Initializing those RNGs does not consume another seed.
 Each worker exclusively owns `worker-N.jsonl`. A reservation carries `role: layout`, the worker,
 zero-based ordinal, scenario ID, layout seed, attempt and phase (`construction` or `reset`).
-The runtime syncs new journal directories up to their pre-existing ancestor. Each reservation
+The runtime syncs the journal path up to its filesystem mount root. Each reservation
 is flushed and fsynced before passing its seed to the factory or reset. Size the
 budget by draws per worker, since a short episode can consume a construction and a reset seed.
 
@@ -51,7 +51,8 @@ budget by draws per worker, since a short episode can consume a construction and
    Each cursor contains `manifest_sha256`, `attempt`, `worker`, `next_ordinal` and
    `prefix_sha256`. The latter hashes the exact first `next_ordinal` JSONL lines including newlines.
 2. Save the checkpoint and call `write_layout_checkpoint_watermark(checkpoint, cursors)` while that
-   state is still current. The trainer syncs the checkpoint file before publishing its sidecar.
+   state is still current. The trainer syncs the checkpoint file and its directory chain through
+   the filesystem mount root before publishing the sidecar.
    The sidecar is `<checkpoint-stem>.layout-seeds.json`. It includes the checkpoint file SHA-256,
    manifest digest, checkpoint attempt and every worker prefix in index order. Publish the verified
    checkpoint and watermark together through the recovery owner's custody mechanism.

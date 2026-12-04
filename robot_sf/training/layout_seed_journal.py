@@ -67,6 +67,15 @@ def _sync_directory(path: Path) -> None:
         os.close(fd)
 
 
+def _sync_directory_chain(path: Path) -> None:
+    """Persist each directory entry on the run's filesystem up to its mount root."""
+    path = path.resolve(strict=True)
+    for ancestor in (path, *path.parents):
+        _sync_directory(ancestor)
+        if ancestor.is_mount():
+            break
+
+
 def _lock(handle: BinaryIO) -> None:
     """Refuse a competing writer without waiting for it."""
     import fcntl  # noqa: PLC0415 - only the opt-in journal requires POSIX locks
@@ -464,9 +473,6 @@ def _prepare_workers(
         raise ValueError("layout seed journal attempt does not match checkpoint resume")
     manifest, slices = _manifest_and_slices(master, worker_count, run_id, seed_range)
     manifest_sha256 = _digest(manifest)
-    existing_ancestor = directory
-    while not existing_ancestor.exists():
-        existing_ancestor = existing_ancestor.parent
     directory.mkdir(exist_ok=True, parents=True)
     attempt_path = directory / "attempt.json"
     manifest_path = directory / "manifest.json"
@@ -491,12 +497,8 @@ def _prepare_workers(
         if checkpoint is None:
             atomic_write_json(manifest_path, manifest)
         atomic_write_json(attempt_path, {"attempt": attempt})
-        # A file fsync cannot preserve a newly created ancestor's directory entry.
-        sync_path = directory
-        while sync_path != existing_ancestor:
-            _sync_directory(sync_path)
-            sync_path = sync_path.parent
-        _sync_directory(existing_ancestor)
+        # Existence alone does not prove durability if another launcher created the path.
+        _sync_directory_chain(directory)
     return plans
 
 
@@ -556,7 +558,7 @@ def write_layout_checkpoint_watermark(checkpoint: Path, cursors: Sequence[dict[s
     manifest_sha256, attempt = identity.pop()
     path = checkpoint.with_suffix(".layout-seeds.json")
     checkpoint_sha256 = _checkpoint_digest(checkpoint, sync=True)
-    _sync_directory(checkpoint.parent)
+    _sync_directory_chain(checkpoint.parent)
     atomic_write_json(
         path,
         {

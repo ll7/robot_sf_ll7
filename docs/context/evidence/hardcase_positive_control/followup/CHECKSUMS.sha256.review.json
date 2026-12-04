@@ -1,6 +1,6 @@
 {
   "artifact_path": "docs/context/evidence/hardcase_positive_control/followup/CHECKSUMS.sha256",
-  "artifact_sha256": "6136695eee0da70948c74550b0d6432fc5e0a96e0b0501cc58aa8a3a208d8218",
+  "artifact_sha256": "c88efa1ba82407db6dbd09bdb40d5582bdae81ce362870b80c0b23b39b83e839",
   "preserved_exact_bytes": true,
   "review_marker": "AI-GENERATED NEEDS-REVIEW",
   "schema_version": "evidence-review-marker.v1"

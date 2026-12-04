@@ -8,7 +8,7 @@ This report supersedes that report for the authorized follow-up.
 
 Base/source main: `53721be3248600e08641a9816d094b605e3c93e4`.
 Production repair: `1baaa3eb08cfbc1866f18702eb939c1f60b400fd`.
-Branch: `lane/hardcase-positive-control`.
+Pull request: #10331.
 This is one-case development simulator evidence, not a release, paper,
 real-world safety result, adversarial search campaign or generic checkpoint claim.
 All real episodes used **1001**. No sealed-seed reset/replay, frozen artifact edit,

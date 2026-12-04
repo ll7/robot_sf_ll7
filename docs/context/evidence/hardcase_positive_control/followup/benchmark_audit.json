@@ -720,7 +720,7 @@
         {
           "id": "tests.benchmark.test_snqi_context_fix_round::test_release_census_normalizes_recorded_algorithm",
           "kind": "failed",
-          "main_message": "FileNotFoundError: [Errno 2] No such file or directory: '/tmp/pytest-of-luttkule/wt-f130430963/proc-3612219/pytest-of-luttkule/pytest-0/test_release_census_normalizes0/out/campaign_release/release/release_result.json'",
+          "main_message": "FileNotFoundError: [Errno 2] No such file or directory: '<tmp>/pytest-0/test_release_census_normalizes0/out/campaign_release/release/release_result.json'",
           "present_on_final_branch": true
         },
         {
@@ -756,7 +756,7 @@
         {
           "id": "tests.benchmark.test_snqi_execution_context::test_recorded_context_gate_precedes_full_release_acceptance[equal]",
           "kind": "failed",
-          "main_message": "FileNotFoundError: [Errno 2] No such file or directory: '/tmp/pytest-of-luttkule/wt-f130430963/proc-3612219/pytest-of-luttkule/pytest-0/test_recorded_context_gate_pre2/out/campaign_release/release/release_result.json'",
+          "main_message": "FileNotFoundError: [Errno 2] No such file or directory: '<tmp>/pytest-0/test_recorded_context_gate_pre2/out/campaign_release/release/release_result.json'",
           "present_on_final_branch": true
         },
         {

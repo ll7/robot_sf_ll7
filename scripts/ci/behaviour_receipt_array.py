@@ -167,7 +167,16 @@ def _jsonl(path: Path):
                 yield json.loads(line)
 
 
-def _validate_raw(raw: dict, summary: dict, source_sha: str, algorithm: str, mode: str) -> None:
+def _validate_raw(
+    raw: dict,
+    summary: dict,
+    source_sha: str,
+    algorithm: str,
+    mode: str,
+    *,
+    composition: dict | None = None,
+    manifest: dict | None = None,
+) -> dict:
     if raw.get("git_hash") != source_sha:
         raise ValueError("raw episode source SHA differs from shard plan")
     if producer._row_success(raw) != producer._row_success(summary) or producer._row_collisions(
@@ -175,7 +184,9 @@ def _validate_raw(raw: dict, summary: dict, source_sha: str, algorithm: str, mod
     ) != producer._row_collisions(summary):
         raise ValueError("raw episode outcome differs from summary")
     evidence = producer._execution_evidence(
-        {**raw, "execution_status": summary["execution_status"]}
+        {**raw, "execution_status": summary["execution_status"]},
+        composition=composition,
+        manifest=manifest,
     )
     if producer._audit_status([evidence]) != "pass":
         raise ValueError("raw episode has fallback, degraded or missing controller evidence")
@@ -183,6 +194,7 @@ def _validate_raw(raw: dict, summary: dict, source_sha: str, algorithm: str, mod
         raise ValueError("raw episode algorithm differs from reviewed arm")
     if evidence["execution_mode"] != mode:
         raise ValueError("raw episode command mode differs from reviewed arm")
+    return evidence
 
 
 def _verified_rows(
@@ -210,8 +222,13 @@ def _verified_rows(
     summaries = _index_summaries(summary_file, shard, raw_file, seeds)
     seen = set()
     arms = gate._reviewed_campaign_arms(scope, suite)
+    composition = gate._declared_composition(scope, shard.arm)
+    manifest = _read_json(campaign / "campaign_manifest.json") if composition is not None else None
     commands = gate._reviewed_arm_commands(
-        scope["arm_algorithms"][shard.arm], arms.get(shard.arm, {}), shard.scenarios
+        scope["arm_algorithms"][shard.arm],
+        arms.get(shard.arm, {}),
+        shard.scenarios,
+        composition=composition,
     )
     for raw in _jsonl(campaign / raw_file):
         key = (raw["scenario_id"], raw["seed"])
@@ -219,9 +236,28 @@ def _verified_rows(
             raise ValueError("duplicate or unexpected raw episode in shard")
         seen.add(key)
         expected_algorithm, expected_mode = commands[key[0]]
-        _validate_raw(raw, summaries[key], source_sha, expected_algorithm, expected_mode)
+        evidence = _validate_raw(
+            raw,
+            summaries[key],
+            source_sha,
+            expected_algorithm,
+            expected_mode,
+            composition=composition,
+            manifest=manifest,
+        )
         if fingerprints is not None:
-            fingerprints[(suite, shard.arm, *key)] = _deterministic_digest(raw)
+            fingerprints[(suite, shard.arm, *key)] = (
+                _deterministic_digest(raw)
+                if composition is None
+                else producer._canonical_digest(
+                    {
+                        "evidence": evidence,
+                        "simulation_trace": raw["algorithm_metadata"]["simulation_step_trace"],
+                        "outcome": raw["outcome"],
+                        "termination_reason": raw.get("termination_reason"),
+                    }
+                )
+            )
     if seen != summaries.keys():
         raise ValueError("missing raw episode in shard")
     return [summaries[key] for key in sorted(summaries)]
@@ -412,6 +448,116 @@ def _run_sweep(
         subprocess.run(command, cwd=checkout, env=env, check=True, stdout=sys.stderr)
 
 
+def _capture_composite(
+    checkout: Path,
+    source_sha: str,
+    out: Path,
+    suite: str,
+    seeds: list[int],
+    workers: int,
+    names: list[str],
+) -> None:
+    """Run the pinned source with a derived config that records both traces."""
+    import runpy
+
+    import yaml
+
+    if checkout != Path.cwd() or producer._git(checkout, "rev-parse", "HEAD") != source_sha:
+        raise ValueError("composite capture differs from the planned source checkout")
+    if producer._git(checkout, "status", "--porcelain", "--untracked-files=no"):
+        raise ValueError("source checkout has tracked modifications")
+    sys.path.insert(0, str(checkout))
+    from robot_sf.benchmark.camera_ready_campaign import load_campaign_config, run_campaign
+
+    # Execute the source's derivation functions from their real path, including
+    # their release-specific scenario and horizon handling.
+    source = runpy.run_path(str(checkout / "scripts/validation/run_empty_world_sweep.py"))
+    seeds = source["assert_dev_seeds"](seeds)
+    config, scenarios = source["build_derived_inputs"](
+        suite,
+        seeds=seeds,
+        arms=["guarded_ppo"],
+        scenarios_filter=names,
+        workers=workers,
+        out_dir=out,
+        step_trace=True,
+    )
+    if {scenario["name"] for scenario in scenarios} != set(names):
+        raise ValueError("composite scenario inventory differs from the shard")
+    derived = yaml.safe_load(config.read_text())
+    derived["record_planner_decision_trace"] = True
+    derived["planners"][0]["adapter_impact_eval"] = True
+    # As in the receipt sweep, the diagnostic runs without historical scoring anchors.
+    derived.update(snqi_weights=None, snqi_baseline=None)
+    config.write_text(yaml.safe_dump(derived, sort_keys=False), encoding="utf-8")
+    cfg = load_campaign_config(config)
+    result = run_campaign(
+        cfg,
+        output_root=out / "campaigns",
+        campaign_id=f"empty_world_{suite}",
+        skip_publication_bundle=True,
+        arm_isolation="in_process",
+    )
+    campaign = Path(result["campaign_root"])
+    rows, axes = source["reconcile_execution"](
+        cfg,
+        scenarios,
+        source["load_rows"](campaign),
+        campaign,
+        result,
+        step_trace=True,
+    )
+    meta = {"suite": suite, "head_sha": source_sha, "seeds": seeds, "workers": workers, **axes}
+    source["write_outputs"](out, rows, suite, meta)
+    _write_json(out / f"execution_{suite}.json", meta)
+    producer._verify_sweep_metadata(out, source_sha)
+
+
+def _run_planned_shard(
+    checkout: Path,
+    source_sha: str,
+    out: Path,
+    seeds: tuple[int, ...],
+    *,
+    workers: int,
+    shard: Shard,
+    scope: dict,
+) -> None:
+    if gate._declared_composition(scope, shard.arm) is None:
+        _run_sweep(checkout, source_sha, out, seeds, workers=workers, shard=shard)
+        return
+    interpreter = checkout / ".venv/bin/python"
+    command = [
+        str(interpreter),
+        str(Path(__file__).resolve()),
+        "record-composite",
+        "--checkout",
+        str(checkout),
+        "--source-sha",
+        source_sha,
+        "--suite",
+        shard.suite,
+        "--output-dir",
+        str(out),
+        "--workers",
+        str(workers),
+        "--seeds",
+        *map(str, seeds),
+        "--scenarios",
+        *shard.scenarios.values(),
+    ]
+    with tempfile.TemporaryDirectory(prefix="receipt-cache-") as scratch:
+        env = {
+            **os.environ,
+            **dict.fromkeys(THREAD_LIMITS, "1"),
+            "PYTHONNOUSERSITE": "1",
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "PYTHONPATH": os.pathsep.join(map(str, (checkout, checkout / "fast-pysf"))),
+            "MPLCONFIGDIR": scratch,
+        }
+        subprocess.run(command, cwd=checkout, env=env, check=True, stdout=sys.stderr)
+
+
 def _discover_scenarios(checkout: Path, source_sha: str, out: Path, scope: dict) -> dict:
     import yaml
 
@@ -520,7 +666,15 @@ def _preflight(checkout: Path, run: Path) -> None:
         current: dict[tuple, str] = {}
         for sample in _preflight_samples(plan, scope):
             part = out / str(workers) / sample.suite / sample.arm
-            _run_sweep(checkout, plan["source_sha"], part, seeds, workers=workers, shard=sample)
+            _run_planned_shard(
+                checkout,
+                plan["source_sha"],
+                part,
+                seeds,
+                workers=workers,
+                shard=sample,
+                scope=scope,
+            )
             _verified_rows(
                 part,
                 plan["source_sha"],
@@ -563,8 +717,14 @@ def _run_task(checkout: Path, run: Path, preflight_id: str) -> None:
     shard = shards[index]
     out = run / "shards" / str(index)
     out.mkdir()
-    _run_sweep(
-        checkout, plan["source_sha"], out, producer.DEFAULT_SEEDS, workers=WORKERS, shard=shard
+    _run_planned_shard(
+        checkout,
+        plan["source_sha"],
+        out,
+        producer.DEFAULT_SEEDS,
+        workers=WORKERS,
+        shard=shard,
+        scope=scope,
     )
     _write_json(
         out / "complete.json",
@@ -592,6 +752,14 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("--checkout", type=Path, required=True)
     launch.add_argument("--source-sha", required=True)
     task.add_argument("--preflight-job-id", required=True)
+    capture = commands.add_parser("record-composite", help="Record a Guarded PPO shard locally")
+    capture.add_argument("--checkout", type=Path, required=True)
+    capture.add_argument("--source-sha", required=True)
+    capture.add_argument("--output-dir", type=Path, required=True)
+    capture.add_argument("--suite", choices=SUITES, required=True)
+    capture.add_argument("--workers", type=int, required=True)
+    capture.add_argument("--seeds", type=int, nargs="+", required=True)
+    capture.add_argument("--scenarios", nargs="+", required=True)
     args = parser.parse_args(argv)
     try:
         if args.command == "merge":
@@ -600,6 +768,16 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(submit(args.checkout, args.source_sha, args.run_dir)))
         elif args.command == "preflight":
             _preflight(args.checkout.resolve(), args.run_dir.resolve())
+        elif args.command == "record-composite":
+            _capture_composite(
+                args.checkout.resolve(),
+                args.source_sha,
+                args.output_dir.resolve(),
+                args.suite,
+                args.seeds,
+                args.workers,
+                args.scenarios,
+            )
         else:
             _run_task(args.checkout.resolve(), args.run_dir.resolve(), args.preflight_job_id)
     except (OSError, KeyError, TypeError, ValueError, subprocess.CalledProcessError) as error:

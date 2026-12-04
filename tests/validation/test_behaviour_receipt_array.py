@@ -547,3 +547,148 @@ def test_task_requires_its_preflight_proof(tmp_path, monkeypatch, capsys):
     assert exc.value.code == 1
     assert "preflight.json" in capsys.readouterr().err
     assert not list((run / "shards").iterdir())
+
+
+def _retained_composite():
+    path = Path(__file__).with_name("fixtures") / "guarded_ppo_composite.json"
+    retained = json.loads(path.read_text())
+    declaration = {
+        "schema_version": "guarded-ppo-composition.v1",
+        "shield": "GuardedPPOAdapter",
+        "fallback_controller": "RiskDWAPlannerAdapter",
+        "model_id": "ppo_expert_br06_v3_15m_all_maps_randomized_20260304T075200",
+        "checkpoint_sha256": "8367af109a27e8879ced0c8913f6eff26df7ec59c31ea88f9a297bb2c141eb09",
+    }
+    return retained["row"], retained["manifest"], declaration
+
+
+_CHECKPOINT = "row.algorithm_metadata.planner_runtime.checkpoint_provenance"
+_MANIFEST = "manifest.planners.0.checkpoint_provenance"
+_META = "row.algorithm_metadata"
+_DECISIONS = f"{_META}.planner_decision_trace.steps"
+_GUARD = f"{_DECISIONS}.1.safety_guard"
+_DELETE = object()
+
+
+@pytest.mark.parametrize(
+    ("path", "replacement", "error"),
+    [
+        pytest.param("row.algo", "risk_dwa", "algorithm differs", id="substitute"),
+        pytest.param(
+            f"{_CHECKPOINT}.fallback_triggered",
+            True,
+            "checkpoint did not load cleanly",
+            id="fallback",
+        ),
+        pytest.param(
+            f"{_CHECKPOINT}.load_succeeded",
+            False,
+            "checkpoint did not load cleanly",
+            id="load_failed",
+        ),
+        pytest.param(
+            f"{_MANIFEST}.references", _DELETE, "checkpoint hash", id="missing_checkpoint"
+        ),
+        pytest.param(
+            f"{_CHECKPOINT}.checkpoint_sha256",
+            "0" * 64,
+            "checkpoint hash",
+            id="checkpoint_mismatch",
+        ),
+        pytest.param(
+            f"{_META}.safety_shield_contract", _DELETE, "shield identity", id="missing_shield"
+        ),
+        pytest.param(
+            f"{_GUARD}.fallback_controller_state.policy",
+            "ORCAPlannerAdapter",
+            "component identity",
+            id="wrong_controller",
+        ),
+        pytest.param(f"{_META}.adapter_impact.requested", False, "recording", id="recording_off"),
+        pytest.param(f"{_DECISIONS}.2", _DELETE, "incomplete composite trace", id="incomplete"),
+        pytest.param(
+            f"{_META}.simulation_step_trace.steps.1.planner.applied_environment_action.linear_velocity",
+            0.0,
+            "applied command",
+            id="contradictory_command",
+        ),
+        pytest.param(
+            f"{_DECISIONS}.2.safety_guard.hard_constraint_violation",
+            True,
+            "component decision",
+            id="unsafe_stop",
+        ),
+        pytest.param(
+            f"{_DECISIONS}.0.safety_guard.fallback_used", True, "runtime fault", id="step_fallback"
+        ),
+        pytest.param(
+            f"{_META}.shield_stats.last_decision.fallback_controller_state.policy",
+            "RiskDWAPlannerAdapter",
+            "contradictory final",
+            id="contradictory_snapshot",
+        ),
+    ],
+)
+def test_composite_raw_refusals(path, replacement, error):
+    raw, manifest, declaration = _retained_composite()
+    *parents, field = [int(key) if key.isdigit() else key for key in path.split(".")]
+    target = {"row": raw, "manifest": manifest}
+    for key in parents:
+        target = target[key]
+    if replacement is _DELETE:
+        del target[field]
+    else:
+        target[field] = replacement
+    with pytest.raises(ValueError, match=error):
+        _validate_retained_composite(raw, manifest, declaration)
+
+
+def _validate_retained_composite(raw, manifest, declaration):
+    return array._validate_raw(
+        raw,
+        {**raw, "execution_status": "written"},
+        raw["git_hash"],
+        "guarded_ppo",
+        "composite",
+        composition=declaration,
+        manifest=manifest,
+    )
+
+
+def test_retained_composite_accepts_policy_controller_and_stop():
+    raw, manifest, declaration = _retained_composite()
+    evidence = _validate_retained_composite(raw, manifest, declaration)
+    assert evidence["execution_mode"] == "composite"
+    assert evidence["composition"]["decisions"] == {
+        "ppo_clear": 1,
+        "ppo_safe": 0,
+        "fallback_safe": 1,
+        "stop": 1,
+    }
+
+
+def test_paired_assembly_requires_baseline_component_evidence(monkeypatch):
+    raw, manifest, declaration = _retained_composite()
+    evidence = _validate_retained_composite(raw, manifest, declaration)
+    key = ("guarded_ppo", raw["scenario_id"], raw["seed"])
+    monkeypatch.setattr(producer, "DEFAULT_SEEDS", (key[2],))
+    scope = {
+        "arms": [key[0]],
+        "maps": [key[1]],
+        "composite_planners": {key[0]: declaration},
+    }
+    projected = {"success": True, "collisions": 0, "evidence": evidence}
+    head, baseline = {key: projected}, {key: {**projected, "evidence": dict(evidence)}}
+    options = {
+        "classification_class": "defect",
+        "evidence_base_uri": "https://example.org/rows",
+        "projected": True,
+    }
+    rows, classifications, totals = producer.build_rows_and_classifications(
+        head, baseline, scope, **options
+    )
+    assert rows[0]["composition"] == rows[0]["baseline_composition"] == evidence["composition"]
+    assert classifications == [] and totals["episodes"] == 1
+    del baseline[key]["evidence"]["composition"]
+    with pytest.raises(ValueError, match="missing eligible paired composite evidence"):
+        producer.build_rows_and_classifications(head, baseline, scope, **options)

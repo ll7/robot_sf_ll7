@@ -157,8 +157,15 @@
             "enum": [
               "native",
               "adapter",
-              "mixed"
+              "mixed",
+              "composite"
             ]
+          },
+          "composition": {
+            "$ref": "#/$defs/guarded_ppo_composition"
+          },
+          "baseline_composition": {
+            "$ref": "#/$defs/guarded_ppo_composition"
           },
           "algorithm": {
             "type": "string",
@@ -360,6 +367,57 @@
   "additionalProperties": false,
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$defs": {
+    "guarded_ppo_composition": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": "guarded-ppo-composition.v1"
+        },
+        "checkpoint_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "trace_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "decisions": {
+          "type": "object",
+          "properties": {
+            "ppo_clear": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "ppo_safe": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "fallback_safe": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "stop": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "ppo_clear",
+            "ppo_safe",
+            "fallback_safe",
+            "stop"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schema_version",
+        "checkpoint_sha256",
+        "trace_sha256",
+        "decisions"
+      ],
+      "additionalProperties": false
+    },
     "header": {
       "type": "object",
       "properties": {
@@ -681,8 +739,15 @@
                 "enum": [
                   "native",
                   "adapter",
-                  "mixed"
+                  "mixed",
+                  "composite"
                 ]
+              },
+              "composition": {
+                "$ref": "#/$defs/guarded_ppo_composition"
+              },
+              "baseline_composition": {
+                "$ref": "#/$defs/guarded_ppo_composition"
               },
               "algorithm": {
                 "type": "string",

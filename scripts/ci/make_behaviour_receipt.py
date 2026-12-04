@@ -115,6 +115,13 @@ EXECUTION_EVIDENCE_LOCATIONS: dict[str, Any] = {
     },
     "runtime_objects": {
         (
+            "algorithm_metadata",
+            "planner_decision_trace",
+            "steps",
+            "*",
+            "safety_guard",
+        ): "Per-step Guarded PPO runtime decision when recording is enabled.",
+        (
             "pedestrian_model",
         ): "ped_model_sensitivity.py:97/286-305 exports robot algorithm/planner faults; map_runner_episode.py:5088 transports the report.",
         (
@@ -988,12 +995,18 @@ def _verify_sweep_metadata(output_dir: Path, source_sha: str) -> None:
 def _index_raw_episodes(
     path: Path,
     cache: dict[Path, dict[tuple[Any, Any], list[dict[str, Any]]]],
-    project: Callable[[dict[str, Any]], dict[str, Any]] | None,
+    project: Callable[..., dict[str, Any]] | None,
+    *,
+    composition: dict | None = None,
+    source_sha: str | None = None,
 ) -> dict[tuple[Any, Any], list[dict[str, Any]]]:
     """Decode a raw file once, retaining duplicate identities for the existing check."""
     if path in cache:
         return cache[path]
     index: dict[tuple[Any, Any], list[dict[str, Any]]] = {}
+    manifest = None
+    if composition is not None:
+        manifest = json.loads((path.parents[2] / "campaign_manifest.json").read_text())
     with path.open(encoding="utf-8") as stream:
         for line in stream:
             if not line.strip():
@@ -1005,13 +1018,22 @@ def _index_raw_episodes(
             except TypeError:
                 # JSON arrays/objects cannot match a summary's (str, int) identity.
                 continue
-            matches.append(project(raw) if project else raw)
+            if project and composition is not None:
+                if source_sha is not None and raw.get("git_hash") != source_sha:
+                    raise ValueError("composite raw episode differs from acquisition source")
+                matches.append(project(raw, composition=composition, manifest=manifest))
+            else:
+                matches.append(project(raw) if project else raw)
     cache[path] = index
     return index
 
 
 def _load_sweep_rows(
-    sweep_dir: Path, *, project: Callable[[dict[str, Any]], dict[str, Any]] | None = None
+    sweep_dir: Path,
+    *,
+    project: Callable[..., dict[str, Any]] | None = None,
+    scope: dict | None = None,
+    source_sha: str | None = None,
 ) -> dict[tuple[str, str, int], dict[str, Any]]:
     """Join summaries to raw traces with an invocation-local index of each file.
 
@@ -1033,7 +1055,10 @@ def _load_sweep_rows(
             source_path = (campaign / source).resolve()
             if not source_path.is_relative_to(campaign.resolve()):
                 raise ValueError("raw controller trace path escapes the campaign")
-            matches = _index_raw_episodes(source_path, raw_indexes, project).get(key[1:], [])
+            declaration = behaviour_receipt._declared_composition(scope, key[0]) if scope else None
+            matches = _index_raw_episodes(
+                source_path, raw_indexes, project, composition=declaration, source_sha=source_sha
+            ).get(key[1:], [])
             if len(matches) != 1 or source_path.parent.name.split("__")[0] != key[0]:
                 raise ValueError(f"raw episode identity differs for {key}")
             raw = matches[0]
@@ -1402,10 +1427,254 @@ def _unclassified_runtime_marker(row: dict[str, Any]) -> tuple[str, str] | None:
     return walk(row)
 
 
-def _execution_evidence(row: dict[str, Any]) -> dict[str, Any]:
+def _composite_checkpoint(row: dict, manifest: dict, declaration: dict) -> str:
+    """Bind the frozen writer's row load state to the campaign's computed file hash."""
+    check = behaviour_receipt._require
+    metadata = row["algorithm_metadata"]
+    model_id = declaration["model_id"]
+    digest = declaration["checkpoint_sha256"]
+    raw = metadata.get("planner_runtime", {}).get("checkpoint_provenance") or {}
+    check(
+        raw.get("model_id") == model_id
+        and raw.get("load_succeeded") is True
+        and raw.get("fallback_triggered") is False
+        and raw.get("load_status") == "loaded"
+        and raw.get("load_error") is None,
+        "composite checkpoint did not load cleanly",
+    )
+    arms = [item for item in manifest.get("planners", []) if item.get("key") == "guarded_ppo"]
+    check(
+        len(arms) == 1
+        and arms[0].get("algo") == "guarded_ppo"
+        and manifest.get("git", {}).get("commit") == row.get("git_hash"),
+        "composite campaign identity differs from raw source",
+    )
+    observed = arms[0].get("checkpoint_provenance") or {}
+    check(
+        observed.get("model_id") == model_id
+        and observed.get("status") == "loaded"
+        and observed.get("load_succeeded") is True
+        and observed.get("fallback_triggered") is False,
+        "composite campaign checkpoint did not load cleanly",
+    )
+    checksums = observed.get("references")
+    check(
+        raw.get("checkpoint_sha256") in (None, digest)
+        and observed.get("checkpoint_sha256") == digest
+        and isinstance(checksums, list)
+        and len(checksums) == 1
+        and checksums[0].get("model_id") == model_id
+        and checksums[0].get("checkpoint_sha256") == digest
+        and checksums[0].get("hash_source") == "computed_file",
+        "composite checkpoint hash is missing or contradictory",
+    )
+    return digest
+
+
+def _command_pair(value: Any) -> tuple[float, float]:
+    """Read the selected, proposed or simulator command in linear/angular order."""
+    if isinstance(value, dict):
+        value = [value.get("linear_velocity"), value.get("angular_velocity")]
+    behaviour_receipt._require(
+        isinstance(value, list)
+        and len(value) == 2
+        and all(type(item) in (float, int) and math.isfinite(item) for item in value),
+        "missing or invalid composite command",
+    )
+    return value[0], value[1]
+
+
+def _composite_step(decision: dict, sim: dict, declaration: dict, model: Any, dt: float) -> tuple:
+    """Reconcile the frozen guard choice and commands before and after conversion."""
+    check = behaviour_receipt._require
+    label = decision.get("selected_source")
+    guard = decision.get("safety_guard") or {}
+    controller = guard.get("fallback_controller_state") or {}
+    check(
+        label in {"ppo_clear", "ppo_safe", "fallback_safe", "stop_safe"}
+        and guard.get("schema_version") == "shield-decision.v1"
+        and guard.get("decision_label") == label
+        and decision.get("planner_mode") == "guarded_ppo"
+        and guard.get("hard_constraint_violation") is False
+        and guard.get("selected_evaluation", {}).get("safe") is True,
+        "invalid composite component decision",
+    )
+    check(
+        controller.get("policy")
+        == ("stop" if label == "stop_safe" else declaration["fallback_controller"])
+        and controller.get("prior_available") is False
+        and guard.get("prediction", {}).get("calibration", {}).get("status") == "not_calibrated",
+        "contradictory composite component identity",
+    )
+    proposed = _command_pair(guard.get("proposed_action"))
+    filtered = _command_pair(guard.get("filtered_action"))
+    check(
+        proposed == _command_pair(decision.get("proposed_command"))
+        and filtered == _command_pair(decision.get("selected_command"))
+        and (label not in {"ppo_clear", "ppo_safe"} or proposed == filtered)
+        and (label != "stop_safe" or filtered == (0.0, 0.0)),
+        "contradictory composite component command",
+    )
+    selected = _command_pair(sim.get("selected_action"))
+    applied = _command_pair(sim.get("applied_environment_action"))
+    conversion = sim.get("action_conversion") or {}
+    check(
+        selected == model.project(filtered)
+        and conversion.get("schema_version") == "policy-action-conversion.v1"
+        and conversion.get("kind") == "unicycle_velocity_to_acceleration"
+        and conversion.get("dt_s") == dt,
+        "composite selected command or conversion differs from shield choice",
+    )
+    previous = _command_pair(conversion.get("pre_step_speed"))
+    check(
+        applied == ((selected[0] - previous[0]) / dt, (selected[1] - previous[1]) / dt),
+        "composite applied command disagrees with conversion",
+    )
+    return "stop" if label == "stop_safe" else label, proposed, filtered, selected, applied
+
+
+def _composite_proof(row: dict, manifest: dict, declaration: dict) -> dict:
+    from robot_sf.benchmark.fallback_policy import is_verified_guarded_ppo
+    from robot_sf.planner.kinematics_model import resolve_benchmark_kinematics_model
+    from scripts.validation.run_empty_world_sweep import _trace_complete
+
+    check = behaviour_receipt._require
+    meta = row.get("algorithm_metadata") or {}
+    algorithm = row.get("algo") or row.get("algorithm")
+    check(
+        is_verified_guarded_ppo(meta, expected_algorithm=algorithm), "composite algorithm differs"
+    )
+    checkpoint = _composite_checkpoint(row, manifest, declaration)
+    contract = meta.get("safety_shield_contract") or {}
+    profile = meta.get("planner_kinematics") or {}
+    runtime = meta.get("planner_runtime") or {}
+    check(
+        contract.get("schema_version") == "safety-shield-contract.v1"
+        and contract.get("shield_name") == declaration["shield"]
+        and contract.get("fallback_policy") == declaration["fallback_controller"]
+        and contract.get("calibration_status") == "not_calibrated"
+        and contract.get("prediction_source") == "short_horizon_rollout"
+        and runtime.get("planner_type") == declaration["shield"]
+        and (runtime.get("fallback_diagnostics") or {}).get("planner_type")
+        == declaration["fallback_controller"]
+        and profile.get("adapter_name") == "guarded_ppo_action_to_unicycle"
+        and profile.get("robot_kinematics") == "differential_drive"
+        and profile.get("planner_command_space") == "unicycle_vw"
+        and profile.get("supports_native_commands") is True
+        and profile.get("supports_adapter_commands") is True,
+        "missing or contradictory composite shield identity",
+    )
+    impact = meta.get("adapter_impact") or {}
+    check(
+        impact.get("requested") is True and impact.get("status") == "complete",
+        "composite recording was not enabled",
+    )
+    count = row.get("steps")
+    trace = meta.get("planner_decision_trace") or {}
+    sim = meta.get("simulation_step_trace") or {}
+    decisions, steps = trace.get("steps"), sim.get("steps")
+    check(
+        trace.get("schema_version") == "planner-decision-trace.v1"
+        and isinstance(decisions, list)
+        and isinstance(steps, list)
+        and type(count) is int
+        and len(decisions) == len(steps) == count
+        and _trace_complete(row)
+        and trace.get("dt") == sim.get("dt"),
+        "incomplete composite trace",
+    )
+    config = meta.get("config") or {}
+    check(config.get("action_space") == "unicycle", "composite policy command space differs")
+    model = resolve_benchmark_kinematics_model(
+        robot_kinematics="differential_drive", command_limits=config
+    )
+    components = dict.fromkeys(("ppo_clear", "ppo_safe", "fallback_safe", "stop"), 0)
+    commands = []
+    for index, (decision, step) in enumerate(zip(decisions, steps, strict=True)):
+        check(
+            type(decision.get("step")) is int
+            and type(step.get("step")) is int
+            and decision["step"] == step["step"] == index,
+            "incomplete composite trace step identities",
+        )
+        command = _composite_step(
+            decision, step.get("planner") or {}, declaration, model, sim["dt"]
+        )
+        components[command[0]] += 1
+        commands.append(command)
+    last = decisions[-1]["safety_guard"]
+    for snapshot in (runtime, meta.get("shield_stats") or {}):
+        recorded = snapshot.get("last_decision") or {}
+        check(
+            all(
+                recorded.get(field) == last[field]
+                for field in (
+                    "schema_version",
+                    "decision_label",
+                    "proposed_action",
+                    "filtered_action",
+                    "fallback_controller_state",
+                    "hard_constraint_violation",
+                    "prediction",
+                )
+            ),
+            "contradictory final composite decision",
+        )
+    native, adapted = impact.get("native_steps"), impact.get("adapted_steps")
+    # Frozen single-worker runs cache the policy, making these counters cumulative.
+    check(
+        type(native) is int
+        and type(adapted) is int
+        and native >= components["ppo_clear"] + components["ppo_safe"]
+        and adapted >= components["fallback_safe"] + components["stop"],
+        "contradictory composite recording counters",
+    )
+    return {
+        "schema_version": declaration["schema_version"],
+        "checkpoint_sha256": checkpoint,
+        "trace_sha256": _canonical_digest(commands),
+        "decisions": components,
+    }
+
+
+def _composite_runtime_row(row: dict) -> dict:
+    """Project validated declarative fields away from the unchanged fault scanner."""
+    metadata = dict(row["algorithm_metadata"])
+    contract = dict(metadata["safety_shield_contract"])
+    del contract["calibration_status"], contract["fallback_policy"]
+    metadata["safety_shield_contract"] = contract
+
+    def without_calibration(decision: dict) -> dict:
+        prediction = dict(decision["prediction"])
+        calibration = dict(prediction["calibration"])
+        if calibration.get("status") == "not_calibrated":
+            del calibration["status"]
+        return {**decision, "prediction": {**prediction, "calibration": calibration}}
+
+    for key in ("shield_stats", "planner_runtime"):
+        item = metadata.get(key) or {}
+        if isinstance(item.get("last_decision"), dict):
+            metadata[key] = {**item, "last_decision": without_calibration(item["last_decision"])}
+    trace = metadata["planner_decision_trace"]
+    metadata["planner_decision_trace"] = {
+        **trace,
+        "steps": [
+            {**step, "safety_guard": without_calibration(step["safety_guard"])}
+            for step in trace["steps"]
+        ],
+    }
+    return {**row, "algorithm_metadata": metadata}
+
+
+def _execution_evidence(
+    row: dict[str, Any], *, composition: dict | None = None, manifest: dict | None = None
+) -> dict[str, Any]:
     from robot_sf.benchmark.fallback_policy import resolve_execution_mode
     from scripts.validation.run_empty_world_sweep import _trace_complete
 
+    proof = _composite_proof(row, manifest or {}, composition) if composition is not None else None
+    if proof is not None:
+        row = _composite_runtime_row(row)
     metadata = row.get("algorithm_metadata")
     metadata = metadata if isinstance(metadata, dict) else {}
     algorithm = row.get("algo") or row.get("algorithm")
@@ -1428,6 +1697,15 @@ def _execution_evidence(row: dict[str, Any]) -> dict[str, Any]:
         if isinstance(algorithm, str)
         else ("algorithm", "invalid")
     )
+    if proof is not None:
+        behaviour_receipt._require(marker is None, f"composite runtime fault: {marker}")
+        recorded_mode = resolve_execution_mode(metadata)
+        behaviour_receipt._require(
+            recorded_mode in {"native", "adapter", "mixed"}
+            and all(value == recorded_mode for value in modes),
+            "contradictory composite command mode",
+        )
+        mode = "composite"
     required = all(
         list(_runtime_objects(row, path)) == [(".".join(path), expected)]
         for path, (expected, _) in EXECUTION_EVIDENCE_LOCATIONS["required_values"].items()
@@ -1457,6 +1735,7 @@ def _execution_evidence(row: dict[str, Any]) -> dict[str, Any]:
     return {
         "algorithm": algorithm or "unknown",
         "execution_mode": mode,
+        **({"composition": proof} if proof is not None else {}),
         "controller_executed": bool(executed),
         "fallback": row.get("fallback") is True
         or (marker is not None and "fallback" in str(marker)),
@@ -1464,12 +1743,16 @@ def _execution_evidence(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _receipt_input(raw: dict[str, Any]) -> dict[str, Any]:
+def _receipt_input(
+    raw: dict[str, Any], *, composition: dict | None = None, manifest: dict | None = None
+) -> dict[str, Any]:
     """Keep the outcomes and audit evidence needed for receipt assembly."""
     return {
         "success": _row_success(raw),
         "collisions": _row_collisions(raw),
-        "evidence": _execution_evidence({**raw, "execution_status": "written"}),
+        "evidence": _execution_evidence(
+            {**raw, "execution_status": "written"}, composition=composition, manifest=manifest
+        ),
     }
 
 
@@ -1499,6 +1782,18 @@ def build_rows_and_classifications(
                 collisions = _row_collisions(head)
                 baseline_success = _row_success(baseline)
                 baseline_collisions = _row_collisions(baseline)
+                head_evidence = head["evidence"] if projected else _execution_evidence(head)
+                paired_composition = {}
+                if behaviour_receipt._declared_composition(scope, arm) is not None:
+                    baseline_evidence = (
+                        baseline["evidence"] if projected else _execution_evidence(baseline)
+                    )
+                    if any(
+                        _audit_status([evidence]) != "pass" or "composition" not in evidence
+                        for evidence in (head_evidence, baseline_evidence)
+                    ):
+                        raise ValueError(f"missing eligible paired composite evidence for {key}")
+                    paired_composition["baseline_composition"] = baseline_evidence["composition"]
                 rows.append(
                     {
                         "arm": arm,
@@ -1508,7 +1803,8 @@ def build_rows_and_classifications(
                         "collisions": collisions,
                         "baseline_success": baseline_success,
                         "baseline_collisions": baseline_collisions,
-                        **(head["evidence"] if projected else _execution_evidence(head)),
+                        **head_evidence,
+                        **paired_composition,
                     }
                 )
                 evidence = f"{evidence_base_uri.rstrip('/')}/{arm}/{map_id}/{seed}"
@@ -1549,9 +1845,10 @@ def build_rows_and_classifications(
 def _audit_status(rows: list[dict[str, Any]]) -> str:
     if not rows or any(
         row.get("controller_executed") is not True
-        or row.get("execution_mode") not in {"native", "adapter"}
+        or row.get("execution_mode") not in {"native", "adapter", "composite"}
         or not row.get("algorithm")
         or row.get("algorithm") == "unknown"
+        or (row.get("execution_mode") == "composite" and not row.get("composition"))
         or type(row.get("fallback")) is not bool
         or type(row.get("degraded")) is not bool
         for row in rows
@@ -1820,8 +2117,12 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"head_job_id": scheduler.job_id, "baseline_job_id": baseline.job_id}))
         return 0
     scope = _load_scope(args.scope_path)
-    head_rows = _load_sweep_rows(scheduler.output_dir, project=_receipt_input)
-    baseline_rows = _load_sweep_rows(baseline.output_dir, project=_receipt_input)
+    head_rows = _load_sweep_rows(
+        scheduler.output_dir, project=_receipt_input, scope=scope, source_sha=scheduler.source_sha
+    )
+    baseline_rows = _load_sweep_rows(
+        baseline.output_dir, project=_receipt_input, scope=scope, source_sha=baseline.source_sha
+    )
     rows, classifications, totals = build_rows_and_classifications(
         head_rows,
         baseline_rows,

@@ -515,8 +515,8 @@ def test_all_named_runtime_status_locations_reject_fault_vocabulary(field, statu
             row["algo"] = "guarded_ppo"
             row["algorithm_metadata"].update(algorithm="ppo", canonical_algorithm="guarded_ppo")
             row["algorithm_metadata"]["planner_contract"]["planner_id"] = "guarded_ppo"
-        if "*" in path and path[:2] == ("algorithm_metadata", "cbf_safety_filter"):
-            row["algorithm_metadata"]["cbf_safety_filter"] = {"steps": [{}]}
+        if path[:1] == ("algorithm_metadata",) and path[2:4] == ("steps", "*"):
+            row["algorithm_metadata"].setdefault(path[1], {"steps": [{}]})
         report = _runtime_object_for_fault(row, path)
         assert producer._audit_status([producer._execution_evidence(row)]) == "pass", path
         report[field] = status

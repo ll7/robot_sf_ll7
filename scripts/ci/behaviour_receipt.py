@@ -27,6 +27,7 @@ if __name__ == "__main__":
     sys.modules["scripts.ci.behaviour_receipt"] = sys.modules[__name__]
 SCOPE_FILE = "configs/benchmarks/releases/behaviour_gate_0_1_0.json"
 SCOPE_PATH = POLICY_ROOT / SCOPE_FILE
+COMPOSITION_VERSION = "guarded-ppo-composition.v1"
 SOFTWARE_VERSION_RE = re.compile(r"(?<![\w.])v?(\d+\.\d+\.\d+(?:\.post\d+)?)(?![\w.])")
 TRIGGERS = (
     "robot_sf/planner/",
@@ -235,8 +236,30 @@ def _reviewed_campaign_arms(scope: dict, suite: str | None) -> dict[str, dict]:
     return {arm["key"]: arm for arm in arms}
 
 
+def _declared_composition(scope: dict, arm: str) -> dict | None:
+    declarations = scope.get("composite_planners", {})
+    _require(
+        isinstance(declarations, dict) and declarations.keys() <= set(scope["arms"]),
+        "composite declaration must name a reviewed arm",
+    )
+    declaration = declarations.get(arm)
+    if arm not in declarations:
+        return None
+    _require(
+        arm == "guarded_ppo"
+        and isinstance(declaration, dict)
+        and declaration.get("schema_version") == COMPOSITION_VERSION
+        and declaration.get("shield") == "GuardedPPOAdapter"
+        and declaration.get("fallback_controller") == "RiskDWAPlannerAdapter"
+        and bool(declaration.get("model_id"))
+        and _digest(declaration.get("checkpoint_sha256")),
+        "invalid Guarded PPO composite declaration",
+    )
+    return declaration
+
+
 def _reviewed_arm_commands(
-    algorithm: str, arm_config: dict, scenarios: dict[str, str]
+    algorithm: str, arm_config: dict, scenarios: dict[str, str], *, composition: dict | None = None
 ) -> dict[str, tuple[str, str]]:
     from robot_sf.benchmark.algorithm_metadata import (
         canonical_algorithm_name,
@@ -252,7 +275,7 @@ def _reviewed_arm_commands(
     config = _parse_algo_config(config_path)
     commands = {}
     for scenario_id, name in scenarios.items():
-        effective, _ = _resolve_policy_search_candidate_runtime(
+        effective, effective_config = _resolve_policy_search_candidate_runtime(
             default_algo=algorithm,
             algo_config_path=config_path,
             algo_config=config,
@@ -262,8 +285,12 @@ def _reviewed_arm_commands(
         effective = canonical_algorithm_name(effective)
         profile = enrich_algorithm_metadata(algo=effective)["planner_kinematics"]
         mode = profile["execution_mode"]
-        # The fixed differential-drive receipt uses native commands for mixed PPO arms.
-        if mode == "mixed":
+        if composition is not None:
+            _require(effective == "guarded_ppo", "composite algorithm differs from reviewed arm")
+            commands[scenario_id] = (effective, "composite")
+            continue
+        # The reviewed plain PPO config explicitly asks the policy for (v, omega).
+        if effective == "ppo" and effective_config.get("action_space") == "unicycle":
             mode = "native"
         _require(
             mode in {"native", "adapter"} and profile[f"supports_{mode}_commands"],
@@ -297,7 +324,10 @@ def _reviewed_receipt_commands(scope: dict) -> dict[tuple[str, str], tuple[str, 
         for arm in scope["arms"]:
             algorithm = scope.get("arm_algorithms", {}).get(arm, arm)
             for name, contract in _reviewed_arm_commands(
-                algorithm, arms.get(arm, {}), {name: name for name in suite_names}
+                algorithm,
+                arms.get(arm, {}),
+                {name: name for name in suite_names},
+                composition=_declared_composition(scope, arm),
             ).items():
                 commands[(arm, name)] = contract
     return commands
@@ -366,6 +396,18 @@ def validate_receipt(
             row["execution_mode"] == required_mode,
             "command execution mode does not satisfy the algorithm registry",
         )
+        composition = _declared_composition(scope, row["arm"])
+        for field in ("composition", "baseline_composition"):
+            proof = row.get(field)
+            if composition is None:
+                _require(proof is None, "undeclared composite evidence")
+            else:
+                _require(
+                    isinstance(proof, dict)
+                    and proof["checkpoint_sha256"] == composition["checkpoint_sha256"]
+                    and sum(proof["decisions"].values()) > 0,
+                    "missing or contradictory paired composite evidence",
+                )
         _require(row["controller_executed"], "intended solver/controller did not execute")
         _require(
             not row["fallback"] and not row["degraded"],
@@ -553,7 +595,9 @@ def load_receipt(header: dict, head: str) -> dict:
         "receipt payload digest mismatch",
     )
     payload = json.loads(raw)
-    jsonschema.Draft202012Validator(schema["$defs"]["rows_artifact"]).validate(payload)
+    jsonschema.Draft202012Validator(
+        {"$defs": schema["$defs"], "$ref": "#/$defs/rows_artifact"}
+    ).validate(payload)
     classifications = payload["classifications"]
     _require(
         header["classifications"]

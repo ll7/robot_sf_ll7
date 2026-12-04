@@ -104,6 +104,7 @@ uv sync --locked --python 3.13.14 --extra benchmark --extra viz
 export PYTHONPATH="$PWD:$PWD/fast-pysf" MPLBACKEND=Agg
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
 .venv/bin/python -m scripts.repro.planner_repro --summary
+.venv/bin/python -m scripts.repro.planner_repro --allow-rebuilt-rvo2 --smoke --workers 1
 .venv/bin/python -m scripts.repro.planner_repro --allow-rebuilt-rvo2 --workers 16
 ```
 
@@ -115,6 +116,9 @@ comparison or `--smoke` for one release setting on the three seeds. You can sele
 planners with `--arms orca drammpi2 drammpi3 sampler`. The native library's binary
 hash can differ after a source build. The rebuild option prints that hash and
 requires the replay to match the archived rows.
+The manifest records the acquisition lockfile and the verified replay lockfile
+after the setuptools update. Replay checks the exact root lockfile digest
+against those pins and still checks the locked simulator dependencies.
 
 The archive contains the original challenge manifests as gzip files, with
 checksums for their uncompressed bytes. They preserve the source names and

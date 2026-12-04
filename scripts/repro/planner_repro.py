@@ -74,8 +74,11 @@ def verify_environment(manifest: dict, *, allow_rebuilt_rvo2: bool) -> None:
         ROOT / sim["release_horizon_schedule"]: sim["release_horizon_schedule_sha256"],
         **{ROOT / arm["config_path"]: arm["config_sha256"] for arm in manifest["arms"].values()},
     }
+    replay_lockfile_sha256 = env.get("replay_root_lockfile_sha256")
     for path, expected in pins.items():
-        if sha256_file(path) != expected:
+        actual = sha256_file(path)
+        matches_replay_lock = path == ROOT / "uv.lock" and actual == replay_lockfile_sha256
+        if actual != expected and not matches_replay_lock:
             raise ValueError(f"SHA-256 mismatch for {path.relative_to(ROOT)}")
 
 

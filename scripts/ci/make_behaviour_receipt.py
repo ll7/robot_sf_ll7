@@ -1595,12 +1595,12 @@ def _composite_drive(
     from robot_sf.robot.differential_drive import DifferentialDriveMotion
     from robot_sf.training.scenario_loader import _differential_robot_settings
 
-    check = behaviour_receipt._require
     reset_yaw_rate = reset_robot.get("angular_velocity")
-    check(
-        type(reset_yaw_rate) in (float, int) and math.isfinite(reset_yaw_rate),
-        "missing or invalid composite reset yaw rate",
-    )
+    if not (
+        (type(reset_yaw_rate) is int or type(reset_yaw_rate) is float)
+        and math.isfinite(reset_yaw_rate)
+    ):
+        raise ValueError("missing or invalid composite reset yaw rate")
     reset_velocity = _command_pair(reset_robot.get("velocity"))
     # The reviewed differential-drive runs start at rest and have no reverse motion.
     scenario = row.get("scenario_params") or {}

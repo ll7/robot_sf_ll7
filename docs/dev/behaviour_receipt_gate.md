@@ -595,6 +595,13 @@ character limit), payloads over 32 MiB, uncommitted files, symlinks, paths outsi
 summaries. It reconstructs the full receipt and applies the existing coverage,
 source, baseline, execution, totals, exception and classification checks.
 Changes to dirty worktree payload bytes do not replace the source Git blob.
+
+The compact CI gate verifies the committed payload bytes, digests and policy
+fields. Independent review binds the compact summaries to the raw episodes by
+recomputing both sides from the retained raw artifacts. The compact gate has
+no trusted raw episode input. [#10604](https://github.com/ll7/robot_sf_ll7/issues/10604)
+tracks replay-based verification.
+
 Run the sweep and real-row audit on their recorded source commit(s), then commit
 the rows/classifications. Set the PR header's `head_sha` and refute review's
 `head_sha` to that final PR head. Keep `scheduler.source_sha` and

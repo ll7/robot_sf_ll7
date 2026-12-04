@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import yaml
 
 from robot_sf.gym_env.environment_factory import make_robot_env
 from robot_sf.sim.pedestrian_model_variants import (
@@ -20,6 +21,18 @@ from robot_sf.training.scenario_loader import build_robot_config_from_scenario, 
 SCENARIO_PATH = (
     Path(__file__).resolve().parents[2] / "configs/scenarios/predictor_pedestrian_models.yaml"
 )
+
+
+def test_shipped_predictor_scenarios_use_literal_yaml() -> None:
+    """Keep the seed-bearing scenarios free of YAML indirection for hosted admission."""
+    events = yaml.parse(SCENARIO_PATH.read_text(encoding="utf-8"), Loader=yaml.SafeLoader)
+    indirection_lines = {
+        event.start_mark.line + 1
+        for event in events
+        if (isinstance(event, yaml.events.NodeEvent) and event.anchor is not None)
+        or (isinstance(event, yaml.events.ScalarEvent) and event.value == "<<")
+    }
+    assert not indirection_lines, f"YAML indirection on lines {sorted(indirection_lines)}"
 
 
 def test_orca_selector_bypasses_social_force_runtime(monkeypatch) -> None:

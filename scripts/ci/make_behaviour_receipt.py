@@ -1588,6 +1588,8 @@ def _composite_proof(row: dict, manifest: dict, declaration: dict) -> dict:
     model = resolve_benchmark_kinematics_model(
         robot_kinematics="differential_drive", command_limits=config
     )
+    dt = sim["dt"]
+    time_tolerance = dt * 1e-9
     components = dict.fromkeys(("ppo_clear", "ppo_safe", "fallback_safe", "stop"), 0)
     commands = []
     for index, (raw_decision, raw_step) in enumerate(zip(decisions, steps, strict=True)):
@@ -1601,9 +1603,16 @@ def _composite_proof(row: dict, manifest: dict, declaration: dict) -> dict:
             and decision["step"] == step["step"] == index,
             "incomplete composite trace step identities",
         )
-        command = _composite_step(
-            decision, step.get("planner") or {}, declaration, model, sim["dt"]
+        # The frozen writer timestamps each step after the simulator advances.
+        expected_time = (index + 1) * dt
+        time_s = step.get("time_s")
+        check(
+            type(time_s) in (float, int)
+            and math.isfinite(expected_time)
+            and expected_time - time_tolerance <= time_s <= expected_time + time_tolerance,
+            f"invalid composite trace time at step {index}",
         )
+        command = _composite_step(decision, step.get("planner") or {}, declaration, model, dt)
         components[command[0]] += 1
         commands.append(command)
     last = decisions[-1]["safety_guard"]

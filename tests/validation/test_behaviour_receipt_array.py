@@ -550,9 +550,15 @@ def test_task_requires_its_preflight_proof(tmp_path, monkeypatch, capsys):
     assert not list((run / "shards").iterdir())
 
 
-def _retained_composite():
+def _retained_composite(*, with_trace_gaps=False):
     path = Path(__file__).with_name("fixtures") / "guarded_ppo_composite.json"
     retained = json.loads(path.read_text())
+    if not with_trace_gaps:
+        # The retained component samples are sparse. Use a synthetic contiguous
+        # clock for tests that exercise evidence other than trace timing.
+        steps = retained["row"]["algorithm_metadata"]["simulation_step_trace"]["steps"]
+        for step, time_s in zip(steps, (0.1, 0.2, 0.3), strict=True):
+            step["time_s"] = time_s
     declaration = {
         "schema_version": "guarded-ppo-composition.v1",
         "shield": "GuardedPPOAdapter",
@@ -567,6 +573,7 @@ _CHECKPOINT = "row.algorithm_metadata.planner_runtime.checkpoint_provenance"
 _MANIFEST = "manifest.planners.0.checkpoint_provenance"
 _META = "row.algorithm_metadata"
 _DECISIONS = f"{_META}.planner_decision_trace.steps"
+_SIM_STEPS = f"{_META}.simulation_step_trace.steps"
 _GUARD = f"{_DECISIONS}.1.safety_guard"
 _DELETE = object()
 
@@ -607,6 +614,12 @@ _DELETE = object()
         ),
         pytest.param(f"{_META}.adapter_impact.requested", False, "recording", id="recording_off"),
         pytest.param(f"{_DECISIONS}.2", _DELETE, "incomplete composite trace", id="incomplete"),
+        pytest.param(f"{_SIM_STEPS}.0.time_s", 0.0, "composite trace time", id="wrong_start"),
+        pytest.param(f"{_SIM_STEPS}.1.time_s", _DELETE, "composite trace time", id="missing_time"),
+        pytest.param(f"{_SIM_STEPS}.1.time_s", 999.0, "composite trace time", id="wrong_time"),
+        pytest.param(
+            f"{_SIM_STEPS}.1.time_s", float("nan"), "composite trace time", id="nonfinite_time"
+        ),
         pytest.param(
             f"{_META}.simulation_step_trace.steps.1.planner.applied_environment_action.linear_velocity",
             0.0,
@@ -654,6 +667,12 @@ def _validate_retained_composite(raw, manifest, declaration):
         composition=declaration,
         manifest=manifest,
     )
+
+
+def test_composite_rejects_renumbered_trace_gaps():
+    raw, manifest, declaration = _retained_composite(with_trace_gaps=True)
+    with pytest.raises(ValueError, match="composite trace time"):
+        _validate_retained_composite(raw, manifest, declaration)
 
 
 def test_retained_composite_accepts_policy_controller_and_stop():

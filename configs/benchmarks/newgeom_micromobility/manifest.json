@@ -321,40 +321,40 @@
   },
   "published_scenario_set": {
     "path": "configs/scenarios/sets/newgeom_micromobility_dev_v1.yaml",
-    "sha256": "200e94a8c25f59bfb4d6ee2313cb2615a5a79955ea75b727f733795857e618b0",
+    "sha256": "6f820865a46c72c3030b819c6f4c85692ed55189f478ff7cc8ebfcb29a7e5586",
     "note": "The published set uses literal YAML and opt-in map paths. Its parsed settings equal the acquisition settings; each map binding resolves to the same geometry."
   },
   "published_scenario_maps": {
     "newgeom_passing_bays_12m_low": {
-      "path": "configs/scenarios/sets/newgeom_maps/newgeom_passing_bays_12m_low.svg",
+      "path": "configs/scenarios/maps/newgeom/newgeom_passing_bays_12m_low.svg",
       "sha256": "b76ec781c0b48ee64008c6c000a59dd8bae2d4f01e0bcdfdd1a5a0067e1384bd"
     },
     "newgeom_passing_bays_12m_medium": {
-      "path": "configs/scenarios/sets/newgeom_maps/newgeom_passing_bays_12m_medium.svg",
+      "path": "configs/scenarios/maps/newgeom/newgeom_passing_bays_12m_medium.svg",
       "sha256": "5aa191703191a99bbdfb215639ede7d4931351333a5cc4cb4a6b07cd7a399cbe"
     },
     "newgeom_passing_bays_12m_high": {
-      "path": "configs/scenarios/sets/newgeom_maps/newgeom_passing_bays_12m_high.svg",
+      "path": "configs/scenarios/maps/newgeom/newgeom_passing_bays_12m_high.svg",
       "sha256": "99aa030edc71e3f56421e01680b409922a16eeda0ff79bd2869d42c25acb5f81"
     },
     "newgeom_passing_bays_20m_low": {
-      "path": "configs/scenarios/sets/newgeom_maps/newgeom_passing_bays_20m_low.svg",
+      "path": "configs/scenarios/maps/newgeom/newgeom_passing_bays_20m_low.svg",
       "sha256": "30426fd7f6893190b28f78bac8af70f1db117cf4d81819a461a2665bc4e88651"
     },
     "newgeom_passing_bays_20m_medium": {
-      "path": "configs/scenarios/sets/newgeom_maps/newgeom_passing_bays_20m_medium.svg",
+      "path": "configs/scenarios/maps/newgeom/newgeom_passing_bays_20m_medium.svg",
       "sha256": "ac25222c1bc9b9f375dae60a4d87e7da3a696cdec005ae39ba110c035942bcdf"
     },
     "newgeom_passing_bays_20m_high": {
-      "path": "configs/scenarios/sets/newgeom_maps/newgeom_passing_bays_20m_high.svg",
+      "path": "configs/scenarios/maps/newgeom/newgeom_passing_bays_20m_high.svg",
       "sha256": "76759cac004ab8fc58fcb972e7d1531a22f6924de916bf3001e30a5f963b08ce"
     },
     "newgeom_island_symmetric": {
-      "path": "configs/scenarios/sets/newgeom_maps/newgeom_island_symmetric.svg",
+      "path": "configs/scenarios/maps/newgeom/newgeom_island_symmetric.svg",
       "sha256": "721255d8c89439df2daf52ca0d184a41f2023d5673295df213e9646f3df16a38"
     },
     "newgeom_island_asymmetric": {
-      "path": "configs/scenarios/sets/newgeom_maps/newgeom_island_asymmetric.svg",
+      "path": "configs/scenarios/maps/newgeom/newgeom_island_asymmetric.svg",
       "sha256": "7aff996779bed7436a827361ff0d49124637cf9d1c74d420bd7755197a64952f"
     }
   }

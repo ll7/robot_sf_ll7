@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+     width="40" height="18" viewBox="0 0 40 18">
+  <title>Walkway split around a asymmetric island layout</title>
+  <rect x="0" y="0" width="40" height="18" fill="#f3f6f7" />
+  <g inkscape:label="obstacles">
+    <rect x="0" y="0" width="40" height="1" fill="#293744" inkscape:label="obstacle" />
+    <rect x="0" y="17" width="40" height="1" fill="#293744" inkscape:label="obstacle" />
+    <rect x="0" y="1" width="1" height="16" fill="#293744" inkscape:label="obstacle" />
+    <rect x="39" y="1" width="1" height="16" fill="#293744" inkscape:label="obstacle" />
+    <rect x="17" y="5" width="8" height="5" fill="#293744" inkscape:label="obstacle" />
+  </g>
+  <g inkscape:label="robot">
+    <rect x="3.6" y="8.6" width="0.8" height="0.8" fill="#79aef5" inkscape:label="robot_spawn_zone_0" />
+    <rect x="35.6" y="8.6" width="0.8" height="0.8" fill="#2459a6" inkscape:label="robot_goal_zone_0" />
+    <path id="robot_route_0_0" d="M 4 9 L 36 9" fill="none" stroke="#2459a6" stroke-width="0.18" stroke-dasharray="0.5 0.3" inkscape:label="robot_route_0_0" />
+  </g>
+  <g inkscape:label="pedestrians">
+    <rect x="32" y="2.5" width="2" height="1" fill="#ffd482" inkscape:label="ped_spawn_zone_0" />
+    <rect x="6" y="2.5" width="2" height="1" fill="#e9a23b" inkscape:label="ped_goal_zone_0" />
+    <path id="ped_route_0_0" d="M 33 3 L 7 3" fill="none" stroke="#ac5e11" stroke-width="0.18" inkscape:label="ped_route_0_0" />
+    <rect x="6" y="13.0" width="2" height="1" fill="#ffd482" inkscape:label="ped_spawn_zone_1" />
+    <rect x="32" y="13.0" width="2" height="1" fill="#e9a23b" inkscape:label="ped_goal_zone_1" />
+    <path id="ped_route_1_1" d="M 7 13.5 L 33 13.5" fill="none" stroke="#ac5e11" stroke-width="0.18" inkscape:label="ped_route_1_1" />
+  </g>
+  <g inkscape:label="single_pedestrians">
+    <circle cx="33" cy="3" r="0.4" fill="#ac5e11" stroke="#ac5e11" stroke-width="0.1" inkscape:label="single_ped_p1_start" />
+    <circle cx="7" cy="3" r="0.4" fill="none" stroke="#ac5e11" stroke-width="0.1" inkscape:label="single_ped_p1_goal" />
+    <circle cx="7" cy="13.5" r="0.4" fill="#ac5e11" stroke="#ac5e11" stroke-width="0.1" inkscape:label="single_ped_p2_start" />
+    <circle cx="33" cy="13.5" r="0.4" fill="none" stroke="#ac5e11" stroke-width="0.1" inkscape:label="single_ped_p2_goal" />
+  </g>
+</svg>

@@ -1,0 +1,85 @@
+# Exploratory scenarios for development seeds only.
+# Robot width is 2.00 m and pedestrian diameter is 0.80 m. The 2.40 m
+# single track fits either alone but falls 0.40 m short of their combined width.
+# The 4.40 m wide, 4.00 m long bays leave 1.60 m of combined lateral clearance.
+# Fixed counts keep an oncoming pedestrian present at every corridor tier.
+schema_version: robot_sf.scenario_matrix.v1
+scenarios:
+  - name: newgeom_passing_bays_12m_low
+    map_file: ../../../maps/svg_maps/newgeom_passing_bays_12m.svg
+    simulation_config: &simulation
+      max_episode_steps: 600
+      ped_density: 0.0
+      ped_radius: 0.4
+      robot_goal_sampling_policy: footprint_clearance_v1
+    robot_config: &robot
+      radius: 1.0
+    metadata: &low
+      archetype: passing_bays
+      density: low
+      spawn_mode: markers
+      flow: uni
+    single_pedestrians: &one
+      - &first {id: p1, start: [40, 6], goal: [10, 6], speed_m_s: 1.2}
+
+  - name: newgeom_passing_bays_12m_medium
+    map_file: ../../../maps/svg_maps/newgeom_passing_bays_12m.svg
+    simulation_config: *simulation
+    robot_config: *robot
+    metadata: &medium
+      <<: *low
+      density: medium
+    single_pedestrians: &two
+      - *first
+      - &second {id: p2, start: [42, 6], goal: [8, 6], speed_m_s: 1.2}
+
+  - name: newgeom_passing_bays_12m_high
+    map_file: ../../../maps/svg_maps/newgeom_passing_bays_12m.svg
+    simulation_config: *simulation
+    robot_config: *robot
+    metadata: &high
+      <<: *low
+      density: high
+    single_pedestrians: &three
+      - *first
+      - *second
+      - {id: p3, start: [44, 6], goal: [6, 6], speed_m_s: 1.2}
+
+  - name: newgeom_passing_bays_20m_low
+    map_file: ../../../maps/svg_maps/newgeom_passing_bays_20m.svg
+    simulation_config: *simulation
+    robot_config: *robot
+    metadata: *low
+    single_pedestrians: *one
+
+  - name: newgeom_passing_bays_20m_medium
+    map_file: ../../../maps/svg_maps/newgeom_passing_bays_20m.svg
+    simulation_config: *simulation
+    robot_config: *robot
+    metadata: *medium
+    single_pedestrians: *two
+
+  - name: newgeom_passing_bays_20m_high
+    map_file: ../../../maps/svg_maps/newgeom_passing_bays_20m.svg
+    simulation_config: *simulation
+    robot_config: *robot
+    metadata: *high
+    single_pedestrians: *three
+
+  # The straight line between the two robot waypoints crosses the island.
+  # Each branch carries one pedestrian, with the directions opposing.
+  - name: newgeom_island_symmetric
+    map_file: ../../../maps/svg_maps/newgeom_island_symmetric.svg
+    simulation_config: *simulation
+    robot_config: *robot
+    metadata: &island
+      archetype: split_rejoin_island
+      density: fixed_two
+      spawn_mode: markers
+      flow: bi
+
+  - name: newgeom_island_asymmetric
+    map_file: ../../../maps/svg_maps/newgeom_island_asymmetric.svg
+    simulation_config: *simulation
+    robot_config: *robot
+    metadata: *island

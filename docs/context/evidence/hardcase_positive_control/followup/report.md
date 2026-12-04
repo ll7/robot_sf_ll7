@@ -260,7 +260,7 @@ Review remediation (2026-10-12)
 | Type regressions | PASS on reviewed head | Pinned ty 0.0.58 with locked all-extras Python 3.12: docs 4, benchmark 1684 (main ceilings 4 and 1688). No ratchet increase. |
 | Native artifact custody / registry | PASS on reviewed head | Both native provenance validators accept the retained paths; the registry retains exactly 492 findings with the original finding map. |
 | New status emitters | PASS | Existing emitter registry classifies restoration provenance and materialization status by exact writer/function/key; neither grants a controller or parity verdict. |
-| Absolute paths | PASS | The main-baseline command uses `../repo/.venv`. Intentional raw custody locators and the original-byte reconstruction prefix carry the existing line-specific `allow-abs-path` annotation; no global exemption or baseline entry. |
+| Absolute paths | PASS | The current native manifests locate the committed gzip archives and record repository-relative reconstruction destinations. The raw-row tool reads the producer prefix from a private file. |
 | Source digest on hosted CI | CPU-sensitive cause reproduced; strict source-target regression added | Changing only `NUMBA_CPU_NAME=generic` makes the independently retained oracle fail at the first frame, in `planner.ammv.pedestrian_force_vectors[2][1]`, by 1.387779e-17. The first-difference diagnostic retains the full digest assertion. Fresh runtime interpreters select the producer's LLVM target `znver2` before importing any Numba kernels, including both consecutive replays. |
 | Non-behaviour PR contract findings | PASS on reviewed head | Byte-bound NEEDS-REVIEW sidecars and temporary-fixture writer exemptions address the 42 blockers. No human approval or behaviour receipt is fabricated. |
 
@@ -314,8 +314,16 @@ capture and two fresh replays at runtime commit
 independent source oracle are unchanged. Exact command:
 `NUMBA_CPU_NAME=znver2 ROBOT_SF_PYTEST_SEED_GUARD=1 PYTHONPATH=../test_guard:tests/support:. scripts/dev/run_worktree_shared_venv.sh --venv .venv -- uv run python docs/context/evidence/hardcase_positive_control/followup/reproduce.py --runtime-revision 3551282a86cad12ea825a0f701b4a24406dde2d0 --output docs/context/evidence/hardcase_positive_control/followup/packet`.
 Preserve a previous packet outside the repository before running the recipe;
-its output must be empty. Raw regenerated artifacts have lane-host custody
-locations, SHA-256 and size in the packet provenance/native manifests.
+its output must be empty. The packet and native manifests record the original
+SHA-256 and size. To reconstruct the raw rows, obtain a private file containing
+the original producer prefix bytes with no trailing newline. Set
+`PRODUCER_ROOT_FILE` to that file and run the command below from the repository
+root. The reconstruction verifies the original bytes before writing each row.
+
+```bash
+python3 docs/context/evidence/hardcase_positive_control/followup/restore_raw_rows.py \
+  --output output/hardcase-raw --producer-root-file "$PRODUCER_ROOT_FILE"
+```
 
 PASS: source capture reproduces all 600 reference frames; both window replays
 reproduce all 20 frames, 11 near-miss samples, first event at step 374 / 37.5 s,

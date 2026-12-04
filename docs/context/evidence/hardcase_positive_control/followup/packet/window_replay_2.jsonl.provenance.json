@@ -61,10 +61,10 @@
     {
       "artifact_status": "available",
       "kind": "episodes_jsonl",
-      "location": "imech156-u:/home/luttkule/lanes/hardcase/rereview_custody_raw_3551282/window_replay_2.jsonl", "_allow-abs-path:location": "Intentional durable lane-host custody locator; committed gzip and exact regeneration command are portable.",
-      "path": "/home/luttkule/lanes/hardcase/rereview_custody_raw_3551282/window_replay_2.jsonl", "_allow-abs-path:path": "Intentional durable lane-host custody locator; committed gzip and exact regeneration command are portable.",
-      "regeneration_command": "python3 docs/context/evidence/hardcase_positive_control/followup/restore_raw_rows.py --output /home/luttkule/lanes/hardcase/rereview_custody_raw_3551282", "_allow-abs-path:regeneration_command": "Intentional durable lane-host custody locator; committed gzip and exact regeneration command are portable.",
-      "regeneration_note": "Byte-exact reconstruction from committed gzip; reverses only producer-prefix normalization; no simulation or reset.",
+      "location": "docs/context/evidence/hardcase_positive_control/followup/packet/window_replay_2.jsonl.gz",
+      "path": "output/hardcase-raw/window_replay_2.jsonl",
+      "regeneration_command": "python3 docs/context/evidence/hardcase_positive_control/followup/restore_raw_rows.py --output output/hardcase-raw --producer-root-file \"$PRODUCER_ROOT_FILE\"",
+      "regeneration_note": "The location is the normalized gzip archive. With the original producer prefix provided privately, reconstruction writes the raw JSONL at path and checks its SHA-256 without simulation.",
       "sha256": "fc90bb1685027be6e79f92fe203d9f299969253ae72dbc1f58df7b2a504fcfd0",
       "size_bytes": 206931
     }
@@ -84,7 +84,7 @@
           "step": "post_process_metrics"
         }
       ],
-      "raw_artifact": "/home/luttkule/lanes/hardcase/rereview_custody_raw_3551282/window_replay_2.jsonl", "_allow-abs-path:raw_artifact": "Intentional durable lane-host custody locator; committed gzip and exact regeneration command are portable.",
+      "raw_artifact": "output/hardcase-raw/window_replay_2.jsonl",
       "repo_commit": "3551282a86cad12ea825a0f701b4a24406dde2d0",
       "scenario_id": "classic_cross_trap_high",
       "seed": 1001,
@@ -104,7 +104,6 @@
     "execution_context": {
       "cpu_model": "AMD Ryzen 9 3950X 16-Core Processor",
       "execution_context_sha256": "deadacda1f7da04473f21385798639c71cfb68111cc77d979342bd9517a273b3",
-      "hostname": "imech156-u",
       "numba_version": "0.67.0",
       "numpy_version": "2.4.6",
       "platform": "Linux-6.8.0-87-generic-x86_64-with-glibc2.39",

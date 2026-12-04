@@ -2,7 +2,6 @@
   "analytic_implementation_sha256": "fe4e5b99c0a9f51ada80cfccbf1361bb4f1872c0c523e2b35ce89e94e7b32958",
   "artifacts": [
     {
-      "location": "imech156-u:lanes/hardcase/rereview_custody_raw_3551282/source.jsonl",
       "name": "source.jsonl",
       "normalized_sha256": "63936721a212058cc961ad0f501b0c7387cb0d36ad6410b64ed802e7c98cee5d",
       "raw_bytes": 4928161,
@@ -28,7 +27,6 @@
       "retained": "window_replay_2.jsonl.gz"
     },
     {
-      "location": "imech156-u:lanes/hardcase/rereview_custody_raw_3551282/gate_source.jsonl",
       "name": "gate_source.jsonl",
       "normalized_sha256": "53a9fa9ecccf4228f9c67b30527eb3e8fe1e28d9321b264f33c28e859c770032",
       "raw_bytes": 4928274,
@@ -47,14 +45,14 @@
     },
     {
       "name": "window_replay_1.jsonl.provenance.json",
-      "normalized_sha256": "fecd344b3e448b758bfc0b8d964ecd9892490e359cfe93c5dbfe9c6448e1d18d",
+      "normalized_sha256": "b7f860db6d9b4d4c7d7391bc87eb45c72346832cc52d1fc34be1cc17b378fafe",
       "raw_bytes": 4125,
       "raw_sha256": "d95498bf37cfd272772e3ed6007c6da422c37454df920ddf7e26c3429906b425",
       "retained": "window_replay_1.jsonl.provenance.json"
     },
     {
       "name": "window_replay_2.jsonl.provenance.json",
-      "normalized_sha256": "0b82d8955b9fe21bf7d55dc407c5346acb809ecb986be08f5d63a1b0c8e443c9",
+      "normalized_sha256": "5ca21262b6714135d3d94922825227918b73db3694494168641800e0638870dd",
       "raw_bytes": 4125,
       "raw_sha256": "6fc85456e2f5fce34da45fa1006e59602bb1874ba821994c0c2a7b37f5f08240",
       "retained": "window_replay_2.jsonl.provenance.json"
@@ -76,9 +74,9 @@
     "disposition": "REMEDIATE; no new debt baseline",
     "new_simulator_episodes": 3,
     "new_simulator_resets": 3,
-    "raw_row_location": "imech156-u:lanes/hardcase/rereview_custody_raw_3551282",
+    "raw_row_location": "output/hardcase-raw",
     "reason": "Symlink security repair changes the byte-bound runtime fingerprint; fresh capture plus two fresh replays, unchanged independent gold oracle.",
-    "regeneration_command": "python3 docs/context/evidence/hardcase_positive_control/followup/restore_raw_rows.py --output ../rereview_custody_raw_3551282"
+    "regeneration_command": "python3 docs/context/evidence/hardcase_positive_control/followup/restore_raw_rows.py --output output/hardcase-raw --producer-root-file \"$PRODUCER_ROOT_FILE\""
   },
   "episode_seed": 1001,
   "fix_commit": "3551282a86cad12ea825a0f701b4a24406dde2d0",

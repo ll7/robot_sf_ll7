@@ -3,12 +3,35 @@
 from __future__ import annotations
 
 import importlib.util
+import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
+FOLLOWUP = ROOT / "docs/context/evidence/hardcase_positive_control/followup"
+
+
+@pytest.mark.new_feature_no_base(reason="base has no retained raw-row reconstruction tool")
+def test_raw_row_reconstruction_requires_private_prefix(tmp_path: Path) -> None:
+    """The committed packet alone must not reconstruct private path bytes."""
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(FOLLOWUP / "restore_raw_rows.py"),
+            "--output",
+            str(tmp_path),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+
+    assert result.returncode != 0, "raw rows reconstructed without private input"
+    assert "--producer-root-file" in result.stderr
+    assert not list(tmp_path.iterdir())
 
 
 @pytest.mark.new_feature_no_base(reason="base has no hardcase packet verifier")

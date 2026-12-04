@@ -628,3 +628,77 @@ def _inventory_receipt(scope):
                 )
     receipt["totals"]["episodes"] = 21420
     return receipt
+
+
+@pytest.mark.parametrize(
+    ("fault", "error"),
+    [
+        ("silent_omission", "missing declared arm exclusion"),
+        ("unnamed_arm", "arm exclusion declaration differs"),
+        ("wrong_reason", "arm exclusion declaration differs"),
+        ("wrong_receipt", "arm exclusion declaration differs"),
+        ("missing_diagnostic", "diagnostic coverage"),
+        ("duplicate_diagnostic", "diagnostic coverage"),
+        ("false_counts", "diagnostic counts"),
+        ("missing_admitted", "omitted or duplicate arm/map"),
+        ("admitted_mixed", "command execution mode"),
+        ("admitted_fallback", "fallback or degraded"),
+        ("admitted_degraded", "fallback or degraded"),
+    ],
+)
+def test_declared_exclusion_refuses_mutated_accounting(fault, error):
+    from scripts.ci import behaviour_receipt as adapter
+
+    scope = {
+        "arms": ["goal", "guarded_ppo"],
+        "maps": ["open", "door"],
+        "vehicle_id": "t60",
+        "exceptions": [],
+    }
+    receipt = _receipt()
+    receipt["scope_sha256"] = hashlib.sha256(
+        json.dumps(scope, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    receipt["rows"] = [row for row in receipt["rows"] if row["arm"] == "goal"]
+    receipt["totals"]["episodes"] = 60
+    diagnostic = {
+        "schema_version": "behaviour-receipt-arm-exclusion.v1",
+        "receipt_id": 10590,
+        "arm": "guarded_ppo",
+        "reason": "Guarded PPO shield substitutions lack reviewed composition semantics for nominal pairs.",
+        "counts": {"head_cells": 60, "baseline_cells": 60, "equal": 60, "not_equal": 0},
+        "rows": [
+            {
+                "map": row["map"],
+                "seed": row["seed"],
+                "head_sha256": "a" * 64,
+                "baseline_sha256": "a" * 64,
+            }
+            for row in receipt["rows"]
+        ],
+    }
+    receipt["arm_exclusion"] = diagnostic
+    if fault == "silent_omission":
+        del receipt["arm_exclusion"]
+    elif fault == "unnamed_arm":
+        diagnostic["arm"] = "goal"
+    elif fault == "wrong_reason":
+        diagnostic["reason"] = "candidate-supplied reason"
+    elif fault == "wrong_receipt":
+        diagnostic["receipt_id"] = 10594
+    elif fault == "missing_diagnostic":
+        diagnostic["rows"].pop()
+        diagnostic["counts"].update(head_cells=59, baseline_cells=59, equal=59)
+    elif fault == "duplicate_diagnostic":
+        diagnostic["rows"][-1] = diagnostic["rows"][0]
+    elif fault == "false_counts":
+        diagnostic["counts"].update(equal=59, not_equal=1)
+    elif fault == "missing_admitted":
+        receipt["rows"].pop()
+        receipt["totals"]["episodes"] -= 1
+    elif fault == "admitted_mixed":
+        receipt["rows"][0]["execution_mode"] = "mixed"
+    else:
+        receipt["rows"][0][fault.removeprefix("admitted_")] = True
+    with pytest.raises(ValueError, match=error):
+        adapter.validate_receipt(receipt, scope, HEAD, "0.0.7", "c" * 40, receipt_id=10590)

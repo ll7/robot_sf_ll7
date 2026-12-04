@@ -628,6 +628,40 @@ the Slurm preflight and array for each side, then merge each completed array.
 Pass the merged directories to `--mode existing` to write
 `receipts/behaviour/<id>.json` and print the header.
 
+### Declared Guarded PPO diagnostics for two receipts
+
+The event base declares `behaviour-receipt-arm-exclusion.v1` for
+https://github.com/ll7/robot_sf_ll7/pull/10590 and
+https://github.com/ll7/robot_sf_ll7/pull/10594. Guarded PPO shield substitutions
+lack reviewed composition semantics for a nominal pair. The ruling is bound to
+the pull request number from the GitHub event. The existing full nominal scope
+applies to other receipts. [Prior composition decision](https://github.com/ll7/robot_sf_ll7/issues/8874#issuecomment-5645866077)
+
+Run all 21,420 cells per source. Pass `--receipt-id 10590` or `--receipt-id 10594`
+to the array submit command for each head. Use either named ID for the one
+shared frozen baseline. The plan retains the whole roster, and preflight and
+merge require the diagnostic arm's reviewed algorithm, exact source and cell
+identity, matching summaries and complete controller traces. Its paired
+diagnostics do not qualify execution mode, fallback or degradation for
+admission. The existing nominal checks continue on the other 13 arms, including
+the doorway vehicle exception.
+
+The committed payload's `arm_exclusion` block carries the declaration and one
+head/baseline digest pair per Guarded PPO map and development seed. Each digest
+covers the complete recorded simulation step trace, success flag and collision
+count. Equality means equality of that projection. The base checker requires
+all 1,530 diagnostic pairs, recomputes the equal and unequal counts, and
+requires all 19,890 nominal pairs in `rows`. The real-row audit covers 39,780
+nominal source rows across the two sides. Raw artifacts and exact-head review
+remain required.
+
+For these acquisitions, use the merged base policy together with the reviewed
+frozen-width harness from https://github.com/ll7/robot_sf_ll7/pull/10594 in a
+separate tooling checkout. Run the producer from that tooling checkout with
+`--repo-root` pointing to the exact execution-source worktree that will receive
+the receipt-only commit. Submit the frozen baseline first and require its
+successful preflight before starting either head. [Composition follow-up](https://github.com/ll7/robot_sf_ll7/issues/10595)
+
 ### Submit and merge the full sweep
 
 The acquisition uses scatter/gather over a Slurm job array with an `afterok`

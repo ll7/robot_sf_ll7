@@ -167,7 +167,15 @@ def _jsonl(path: Path):
                 yield json.loads(line)
 
 
-def _validate_raw(raw: dict, summary: dict, source_sha: str, algorithm: str, mode: str) -> None:
+def _validate_raw(
+    raw: dict,
+    summary: dict,
+    source_sha: str,
+    algorithm: str,
+    mode: str,
+    *,
+    diagnostic: bool = False,
+) -> None:
     if raw.get("git_hash") != source_sha:
         raise ValueError("raw episode source SHA differs from shard plan")
     if producer._row_success(raw) != producer._row_success(summary) or producer._row_collisions(
@@ -177,6 +185,12 @@ def _validate_raw(raw: dict, summary: dict, source_sha: str, algorithm: str, mod
     evidence = producer._execution_evidence(
         {**raw, "execution_status": summary["execution_status"]}
     )
+    if diagnostic:
+        if evidence["algorithm"] != algorithm:
+            raise ValueError("diagnostic episode algorithm differs from reviewed arm")
+        if not evidence["controller_executed"]:
+            raise ValueError("diagnostic episode has missing controller trace")
+        return
     if producer._audit_status([evidence]) != "pass":
         raise ValueError("raw episode has fallback, degraded or missing controller evidence")
     if evidence["algorithm"] != algorithm:
@@ -194,6 +208,7 @@ def _verified_rows(
     *,
     workers: int,
     fingerprints: dict | None = None,
+    receipt_id: int | None = None,
 ) -> list[dict]:
     suite = shard.suite
     summary_file = root / f"episodes_{suite}.jsonl"
@@ -213,13 +228,22 @@ def _verified_rows(
     commands = gate._reviewed_arm_commands(
         scope["arm_algorithms"][shard.arm], arms.get(shard.arm, {}), shard.scenarios
     )
+    exclusion = gate.arm_exclusion_for(receipt_id)
+    diagnostic = exclusion is not None and shard.arm == exclusion["arm"]
     for raw in _jsonl(campaign / raw_file):
         key = (raw["scenario_id"], raw["seed"])
         if key in seen or key not in summaries:
             raise ValueError("duplicate or unexpected raw episode in shard")
         seen.add(key)
         expected_algorithm, expected_mode = commands[key[0]]
-        _validate_raw(raw, summaries[key], source_sha, expected_algorithm, expected_mode)
+        _validate_raw(
+            raw,
+            summaries[key],
+            source_sha,
+            expected_algorithm,
+            expected_mode,
+            diagnostic=diagnostic,
+        )
         if fingerprints is not None:
             fingerprints[(suite, shard.arm, *key)] = _deterministic_digest(raw)
     if seen != summaries.keys():
@@ -344,6 +368,7 @@ def merge(run: Path, output: Path) -> None:
                 producer.DEFAULT_SEEDS,
                 scope,
                 workers=WORKERS,
+                receipt_id=plan.get("receipt_id"),
             )
             for row in rows:
                 row["source_file"] = (
@@ -456,7 +481,7 @@ def _submit_job(command: list[str], options: list[str]) -> str:
     return job
 
 
-def submit(checkout: Path, source_sha: str, run: Path) -> dict:
+def submit(checkout: Path, source_sha: str, run: Path, *, receipt_id: int | None = None) -> dict:
     """Freeze a side's plan and submit preflight and its dependent array."""
     checkout, run = checkout.resolve(), run.resolve()
     run.mkdir(parents=True, exist_ok=False)
@@ -469,6 +494,8 @@ def submit(checkout: Path, source_sha: str, run: Path) -> dict:
         "scope_sha256": producer._canonical_digest(scope),
         "scenarios": _discover_scenarios(checkout, source_sha, run / "inputs", scope),
     }
+    if receipt_id is not None:
+        plan["receipt_id"] = receipt_id
     shards = plan_shards(plan, scope)
     _write_json(run / "plan.json", plan)
     command = [sys.executable, str(Path(__file__).resolve())]
@@ -529,6 +556,7 @@ def _preflight(checkout: Path, run: Path) -> None:
                 scope,
                 workers=workers,
                 fingerprints=current,
+                receipt_id=plan.get("receipt_id"),
             )
         if fingerprints and current != fingerprints:
             changed = current.keys() | fingerprints.keys()
@@ -591,13 +619,18 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("--run-dir", type=Path, required=True)
         command.add_argument("--checkout", type=Path, required=True)
     launch.add_argument("--source-sha", required=True)
+    launch.add_argument("--receipt-id", type=int, help="Paired receipt governing diagnostic rows")
     task.add_argument("--preflight-job-id", required=True)
     args = parser.parse_args(argv)
     try:
         if args.command == "merge":
             merge(args.run_dir.resolve(), args.output_dir.absolute())
         elif args.command == "submit":
-            print(json.dumps(submit(args.checkout, args.source_sha, args.run_dir)))
+            print(
+                json.dumps(
+                    submit(args.checkout, args.source_sha, args.run_dir, receipt_id=args.receipt_id)
+                )
+            )
         elif args.command == "preflight":
             _preflight(args.checkout.resolve(), args.run_dir.resolve())
         else:

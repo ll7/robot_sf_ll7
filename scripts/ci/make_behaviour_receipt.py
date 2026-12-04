@@ -5,12 +5,14 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import itertools
 import json
 import math
 import re
 import subprocess
 import sys
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -897,11 +899,13 @@ def _submit_sbatch_sweep(
     work_dir: Path,
     label: str,
     source_sha: str,
+    *,
+    receipt_id: int | None = None,
 ) -> SweepRun:
     from scripts.ci.behaviour_receipt_array import submit
 
     output_dir = work_dir / "arrays" / label
-    submission = submit(checkout, source_sha, output_dir)
+    submission = submit(checkout, source_sha, output_dir, receipt_id=receipt_id)
     return SweepRun(
         source_sha=source_sha,
         output_dir=output_dir,
@@ -1011,7 +1015,10 @@ def _index_raw_episodes(
 
 
 def _load_sweep_rows(
-    sweep_dir: Path, *, project: Callable[[dict[str, Any]], dict[str, Any]] | None = None
+    sweep_dir: Path,
+    *,
+    project: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
+    project_by_arm: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] | None = None,
 ) -> dict[tuple[str, str, int], dict[str, Any]]:
     """Join summaries to raw traces with an invocation-local index of each file.
 
@@ -1019,6 +1026,7 @@ def _load_sweep_rows(
     """
     rows: dict[tuple[str, str, int], dict[str, Any]] = {}
     raw_indexes: dict[Path, dict[tuple[Any, Any], list[dict[str, Any]]]] = {}
+    projectors = project_by_arm or {}
     for path in sorted(sweep_dir.glob("episodes_*.jsonl")):
         for line in path.read_text(encoding="utf-8").splitlines():
             if not line.strip():
@@ -1033,7 +1041,8 @@ def _load_sweep_rows(
             source_path = (campaign / source).resolve()
             if not source_path.is_relative_to(campaign.resolve()):
                 raise ValueError("raw controller trace path escapes the campaign")
-            matches = _index_raw_episodes(source_path, raw_indexes, project).get(key[1:], [])
+            projector = projectors.get(key[0], project)
+            matches = _index_raw_episodes(source_path, raw_indexes, projector).get(key[1:], [])
             if len(matches) != 1 or source_path.parent.name.split("__")[0] != key[0]:
                 raise ValueError(f"raw episode identity differs for {key}")
             raw = matches[0]
@@ -1473,6 +1482,56 @@ def _receipt_input(raw: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _diagnostic_input(raw: dict[str, Any], *, arm: str, source_sha: str) -> dict[str, Any]:
+    """Bind the source and hash the recorded simulation trace and outcomes."""
+    if raw.get("git_hash") != source_sha:
+        raise ValueError("diagnostic episode source SHA differs from claimed sweep")
+    row = _receipt_input(raw)
+    if row["evidence"]["algorithm"] != arm or not row["evidence"]["controller_executed"]:
+        raise ValueError("diagnostic episode has missing controller trace or mismatched algorithm")
+    projection = {
+        "success": row["success"],
+        "collisions": row["collisions"],
+        "trace": raw["algorithm_metadata"]["simulation_step_trace"],
+    }
+    return {**row, "diagnostic_sha256": _canonical_digest(projection)}
+
+
+def _project_sweep(sweep: SweepRun, excluded_arm: str | None) -> dict:
+    project_by_arm = {}
+    if excluded_arm is not None:
+        project_by_arm[excluded_arm] = partial(
+            _diagnostic_input, arm=excluded_arm, source_sha=sweep.source_sha
+        )
+    return _load_sweep_rows(sweep.output_dir, project=_receipt_input, project_by_arm=project_by_arm)
+
+
+def _paired_diagnostics(
+    declaration: dict, scope: dict, head_rows: dict, baseline_rows: dict
+) -> dict:
+    expected = set(itertools.product(scope["arms"], scope["maps"], DEFAULT_SEEDS))
+    for label, rows in (("head", head_rows), ("baseline", baseline_rows)):
+        if rows.keys() != expected:
+            raise ValueError(f"{label} sweep omitted or added arm/map/development-seed cells")
+    arm = declaration["arm"]
+    if arm not in scope["arms"]:
+        raise ValueError("declared diagnostic arm is missing from scope")
+    diagnostics = [
+        {
+            "map": map_id,
+            "seed": seed,
+            "head_sha256": head_rows[(arm, map_id, seed)]["diagnostic_sha256"],
+            "baseline_sha256": baseline_rows[(arm, map_id, seed)]["diagnostic_sha256"],
+        }
+        for map_id, seed in itertools.product(scope["maps"], DEFAULT_SEEDS)
+    ]
+    return {
+        **declaration,
+        "rows": diagnostics,
+        "counts": behaviour_receipt.diagnostic_counts(diagnostics),
+    }
+
+
 def build_rows_and_classifications(
     head_rows: dict[tuple[str, str, int], dict[str, Any]],
     baseline_rows: dict[tuple[str, str, int], dict[str, Any]],
@@ -1603,6 +1662,7 @@ def write_receipt_and_header(  # noqa: PLR0913
     audit_source_sha: str,
     refute_review_uri: str,
     output_dir: Path,
+    arm_exclusion: dict | None = None,
 ) -> tuple[Path, dict[str, Any]]:
     """Write the committed rows payload and return the compact PR header."""
     payload = {
@@ -1610,6 +1670,8 @@ def write_receipt_and_header(  # noqa: PLR0913
         "rows": rows,
         "classifications": classifications,
     }
+    if arm_exclusion is not None:
+        payload["arm_exclusion"] = arm_exclusion
     receipt_path = output_dir / f"{receipt_id}.json"
     receipt_path.parent.mkdir(parents=True, exist_ok=True)
     raw = _json_bytes(payload)
@@ -1674,6 +1736,7 @@ def _load_scope(path: Path) -> dict[str, Any]:
 def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--head-sha", required=True)
+    parser.add_argument("--repo-root", type=Path, help="Checkout receiving the receipt payload")
     parser.add_argument(
         "--head-source-sha", help="Recorded execution source before receipt-only commits"
     )
@@ -1794,23 +1857,33 @@ def _submit_full_sweeps(
         or args.scope_path.resolve() != behaviour_receipt.SCOPE_PATH
     ):
         raise ValueError("--mode sbatch requires the full v2 gate matrix")
+    exclusion = behaviour_receipt.arm_exclusion_for(args.receipt_id)
+    receipt_id = exclusion["receipt_id"] if exclusion else None
     return (
         _submit_sbatch_sweep(
-            args.head_checkout, work_dir, "head", args.head_source_sha or args.head_sha
+            args.head_checkout,
+            work_dir,
+            "head",
+            args.head_source_sha or args.head_sha,
+            receipt_id=receipt_id,
         ),
-        _submit_sbatch_sweep(args.baseline_checkout, work_dir, "baseline", baseline_source),
+        _submit_sbatch_sweep(
+            args.baseline_checkout, work_dir, "baseline", baseline_source, receipt_id=receipt_id
+        ),
     )
 
 
 def main(argv: list[str] | None = None) -> int:
     """Run the behaviour receipt producer CLI."""
     args = _parse_args(argv)
-    repo_root = ROOT
+    repo_root = args.repo_root.resolve() if args.repo_root else ROOT
     head_sha = _full_sha(repo_root, args.head_sha)
     args.head_sha = head_sha
     if args.head_source_sha:
         args.head_source_sha = _full_sha(repo_root, args.head_source_sha)
-        behaviour_receipt.require_receipt_only_ancestor(args.head_source_sha, head_sha, "job")
+        behaviour_receipt.require_receipt_only_ancestor(
+            args.head_source_sha, head_sha, "job", repo_root=repo_root
+        )
     baseline_release = (
         behaviour_receipt.latest_release(args.repo) if args.baseline == "latest" else args.baseline
     )
@@ -1820,12 +1893,18 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"head_job_id": scheduler.job_id, "baseline_job_id": baseline.job_id}))
         return 0
     scope = _load_scope(args.scope_path)
-    head_rows = _load_sweep_rows(scheduler.output_dir, project=_receipt_input)
-    baseline_rows = _load_sweep_rows(baseline.output_dir, project=_receipt_input)
+    declaration = behaviour_receipt.arm_exclusion_for(args.receipt_id)
+    excluded_arm = declaration["arm"] if declaration else None
+    head_rows = _project_sweep(scheduler, excluded_arm)
+    baseline_rows = _project_sweep(baseline, excluded_arm)
+    diagnostics = (
+        _paired_diagnostics(declaration, scope, head_rows, baseline_rows) if declaration else None
+    )
+    nominal_scope = {**scope, "arms": [arm for arm in scope["arms"] if arm != excluded_arm]}
     rows, classifications, totals = build_rows_and_classifications(
         head_rows,
         baseline_rows,
-        scope,
+        nominal_scope,
         classification_class=args.classification_class,
         evidence_base_uri=args.classification_evidence_base_uri,
         projected=True,
@@ -1835,7 +1914,10 @@ def main(argv: list[str] | None = None) -> int:
     audit_sha = write_real_row_audit(
         audit_path,
         source_sha=audit_source_sha,
-        rows=[*rows, *(row["evidence"] for row in baseline_rows.values())],
+        rows=[
+            *rows,
+            *(row["evidence"] for key, row in baseline_rows.items() if key[0] != excluded_arm),
+        ],
         classifications=classifications,
     )
     if json.loads(audit_path.read_text())["status"] != "pass":
@@ -1869,6 +1951,7 @@ def main(argv: list[str] | None = None) -> int:
         audit_source_sha=audit_source_sha,
         refute_review_uri=args.refute_review_uri,
         output_dir=(repo_root / args.output_dir).resolve(),
+        arm_exclusion=diagnostics,
     )
     print(f"wrote {receipt_path.relative_to(repo_root)}", file=sys.stderr)
     print("<!-- behaviour-change-receipt:v2")

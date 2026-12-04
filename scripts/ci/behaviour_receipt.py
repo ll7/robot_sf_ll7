@@ -78,6 +78,29 @@ BEHAVIOUR_FILES = {
 }
 
 
+def arm_exclusion_for(receipt_id: int | str | None) -> dict | None:
+    """Return the base-owned ruling for the two named paired receipts."""
+    if str(receipt_id) not in {"10590", "10594"}:
+        return None
+    return {
+        "schema_version": "behaviour-receipt-arm-exclusion.v1",
+        "receipt_id": int(str(receipt_id)),
+        "arm": "guarded_ppo",
+        "reason": "Guarded PPO shield substitutions lack reviewed composition semantics for nominal pairs.",
+    }
+
+
+def diagnostic_counts(rows: list[dict]) -> dict[str, int]:
+    """Summarize paired trace and outcome digests without treating equality as admission."""
+    equal = sum(row["head_sha256"] == row["baseline_sha256"] for row in rows)
+    return {
+        "head_cells": len(rows),
+        "baseline_cells": len(rows),
+        "equal": equal,
+        "not_equal": len(rows) - equal,
+    }
+
+
 def is_trigger_path(path: str) -> bool:
     """Return whether a changed path is in the behaviour gate's production scope."""
     return (
@@ -187,20 +210,23 @@ def _key(row: dict) -> tuple:
     return row["arm"], row["map"], row["seed"]
 
 
-def require_receipt_only_ancestor(source: str, head: str, label: str) -> None:
+def require_receipt_only_ancestor(
+    source: str, head: str, label: str, *, repo_root: Path | None = None
+) -> None:
     """Preserve execution bytes when evidence is committed after a run or audit."""
     if source == head:
         return
     ancestry = subprocess.run(
         ["git", "merge-base", "--is-ancestor", source, head],
-        cwd=ROOT,
+        cwd=repo_root or ROOT,
         capture_output=True,
         check=False,
     )
     _require(ancestry.returncode == 0, f"{label} source is not an ancestor of PR head")
     changed = (
         subprocess.check_output(
-            ["git", "diff", "--name-only", "-z", "--no-renames", source, head], cwd=ROOT
+            ["git", "diff", "--name-only", "-z", "--no-renames", source, head],
+            cwd=repo_root or ROOT,
         )
         .decode()
         .split("\0")
@@ -273,7 +299,9 @@ def _reviewed_arm_commands(
     return commands
 
 
-def _reviewed_receipt_commands(scope: dict) -> dict[tuple[str, str], tuple[str, str]]:
+def _reviewed_receipt_commands(
+    scope: dict, excluded_arm: str | None
+) -> dict[tuple[str, str], tuple[str, str]]:
     from robot_sf.training.scenario_loader import load_scenarios
 
     scenarios = {}
@@ -295,6 +323,8 @@ def _reviewed_receipt_commands(scope: dict) -> dict[tuple[str, str], tuple[str, 
     for suite, suite_names in scenarios.items():
         arms = _reviewed_campaign_arms(scope, suite)
         for arm in scope["arms"]:
+            if arm == excluded_arm:
+                continue
             algorithm = scope.get("arm_algorithms", {}).get(arm, arm)
             for name, contract in _reviewed_arm_commands(
                 algorithm, arms.get(arm, {}), {name: name for name in suite_names}
@@ -303,8 +333,45 @@ def _reviewed_receipt_commands(scope: dict) -> dict[tuple[str, str], tuple[str, 
     return commands
 
 
+def _validate_arm_exclusion(
+    receipt: dict, expected: set[tuple], receipt_id: int | None
+) -> str | None:
+    declaration = arm_exclusion_for(receipt_id)
+    diagnostic = receipt.get("arm_exclusion")
+    if declaration is None:
+        _require(diagnostic is None, "arm exclusion is undeclared for this receipt")
+        return None
+    if diagnostic is None:
+        raise ValueError("missing declared arm exclusion and diagnostic rows")
+    _require(
+        {key: value for key, value in diagnostic.items() if key not in {"rows", "counts"}}
+        == declaration,
+        "arm exclusion declaration differs from base policy",
+    )
+    arm = declaration["arm"]
+    diagnostic_keys = [(arm, row["map"], row["seed"]) for row in diagnostic["rows"]]
+    excluded = {key for key in expected if key[0] == arm}
+    _require(
+        bool(excluded)
+        and len(diagnostic_keys) == len(excluded)
+        and set(diagnostic_keys) == excluded,
+        "omitted or duplicate diagnostic coverage",
+    )
+    _require(
+        diagnostic["counts"] == diagnostic_counts(diagnostic["rows"]),
+        "contradictory diagnostic counts",
+    )
+    return arm
+
+
 def validate_receipt(
-    receipt: dict, scope: dict, head: str, release: str, baseline_source: str
+    receipt: dict,
+    scope: dict,
+    head: str,
+    release: str,
+    baseline_source: str,
+    *,
+    receipt_id: int | None = None,
 ) -> None:
     """Check exact coverage, provenance, exceptions and exhaustive classifications."""
     import jsonschema
@@ -351,13 +418,15 @@ def validate_receipt(
             "required scope inventory is empty or duplicated",
         )
     expected = set(itertools.product(scope["arms"], scope["maps"], range(1001, 1031)))
+    excluded_arm = _validate_arm_exclusion(receipt, expected, receipt_id)
+    expected = {key for key in expected if key[0] != excluded_arm}
     rows = receipt["rows"]
     keys = [_key(row) for row in rows]
     _require(
         len(keys) == len(set(keys)) and set(keys) == expected,
         "omitted or duplicate arm/map/development-seed coverage",
     )
-    commands = _reviewed_receipt_commands(scope)
+    commands = _reviewed_receipt_commands(scope, excluded_arm)
     new = {}
     for row in rows:
         expected_algo, required_mode = commands[(row["arm"], row["map"])]
@@ -553,7 +622,9 @@ def load_receipt(header: dict, head: str) -> dict:
         "receipt payload digest mismatch",
     )
     payload = json.loads(raw)
-    jsonschema.Draft202012Validator(schema["$defs"]["rows_artifact"]).validate(payload)
+    jsonschema.Draft202012Validator(
+        {"$ref": "#/$defs/rows_artifact", "$defs": schema["$defs"]}
+    ).validate(payload)
     classifications = payload["classifications"]
     _require(
         header["classifications"]
@@ -571,6 +642,8 @@ def load_receipt(header: dict, head: str) -> dict:
         rows=payload["rows"],
         classifications=classifications,
     )
+    if "arm_exclusion" in payload:
+        receipt["arm_exclusion"] = payload["arm_exclusion"]
     return receipt
 
 
@@ -612,7 +685,12 @@ def _missing_v2_receipt(body: str, base_ref: str) -> list[str]:
 
 
 def check_receipt(
-    body: str, changed_files: list[str], repo: str, base_ref: str = "origin/main"
+    body: str,
+    changed_files: list[str],
+    repo: str,
+    base_ref: str = "origin/main",
+    *,
+    receipt_id: int | None = None,
 ) -> list[str]:
     """Fail closed for production changes, loading a compact header and source file."""
     import jsonschema
@@ -640,7 +718,9 @@ def check_receipt(
         receipt = load_receipt(header, head)
         scope = json.loads(SCOPE_PATH.read_text())
         release = latest_release(repo)
-        validate_receipt(receipt, scope, head, release, release_source(release))
+        validate_receipt(
+            receipt, scope, head, release, release_source(release), receipt_id=receipt_id
+        )
     except TrainEvidenceError as exc:
         return [f"BLOCKER: blocked: external behaviour receipt rejected: {exc}"]
     except (
@@ -770,6 +850,7 @@ def main(argv: list[str] | None = None) -> int:
         [p for p in changed_files if p],
         event["repository"]["full_name"],
         args.base_ref,
+        receipt_id=pr.get("number"),
     )
     waiting = blockers and all("WAITING_FOR_TRAIN:" in item for item in blockers)
     state = args.train_state

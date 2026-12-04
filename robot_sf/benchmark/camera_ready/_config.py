@@ -33,6 +33,7 @@ from robot_sf.benchmark.camera_ready._config_types import (
     TUNING_SOURCE_DECLARED,
     AmvProfileConfig,
     CampaignConfig,
+    DevelopmentSeedPolicy,
     PlannerSpec,
     RadiusSweepConfig,
     ScenarioCandidateSelection,
@@ -1327,7 +1328,7 @@ def _build_seed_policy(
             raise ValueError("development seed panel requires a known name and digest")
         if "seed_sets_path" in seed_policy_raw:
             raise ValueError("development seed panel requires an explicit fixed-list of seeds")
-        policy = SeedPolicy(
+        policy = DevelopmentSeedPolicy(
             mode=mode,
             seed_set=seed_set,
             seeds=tuple(seed_policy_raw["seeds"])

@@ -68,17 +68,29 @@ class SeedPolicy:
     seed_set: str | None = None
     seeds: tuple[int, ...] = ()
     seed_sets_path: Path = DEFAULT_SEED_SETS_PATH
-    development_panel: str | None = None
-    panel_sha256: str | None = None
 
-    def development_panel_metadata(self) -> dict[str, str | None]:
-        """Emit opt-in provenance while preserving historical artifact shapes.
+    def development_panel_metadata(self) -> dict[str, str]:
+        """Keep legacy seed-policy artifact fields unchanged.
 
         Returns:
-            The configured binding fields, if present.
+            Empty development-panel metadata.
         """
-        if self.development_panel is None:
-            return {}
+        return {}
+
+
+@dataclass(frozen=True, kw_only=True)
+class DevelopmentSeedPolicy(SeedPolicy):
+    """Fixed development panel whose extra fields exist only on opted-in configs."""
+
+    development_panel: str
+    panel_sha256: str
+
+    def development_panel_metadata(self) -> dict[str, str]:
+        """Expose the opted-in binding to the report manifest.
+
+        Returns:
+            The development panel name and digest.
+        """
         return {"development_panel": self.development_panel, "panel_sha256": self.panel_sha256}
 
 

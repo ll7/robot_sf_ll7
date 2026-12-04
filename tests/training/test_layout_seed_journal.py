@@ -334,3 +334,94 @@ def test_legacy_single_scenario_factory_keeps_explicit_reset(tmp_path):
         assert not (tmp_path / "manifest.json").exists()
     finally:
         vec.close()
+
+
+def test_explicit_crowd_spawn_seed_cannot_bypass_journal(tmp_path, monkeypatch):
+    """Refuse the override before any simulator draw or layout reservation."""
+    config = _config(tmp_path)
+    config.env_overrides = {"sim_config": {"route_spawn_seed": 100001}}
+
+    def population_started(**kwargs):
+        pytest.fail(
+            f"explicit spawn RNG seed {kwargs['config'].route_spawn_seed} reached population creation"
+        )
+
+    monkeypatch.setattr(simulator, "_build_pysf_simulation", population_started)
+    with pytest.raises(ValueError, match="layout seed override.*route_spawn_seed"):
+        _start(config)
+    assert _rows(tmp_path) == []
+
+
+def test_journal_dry_run_manifests_omit_inline_evaluation(tmp_path, monkeypatch):
+    """Read both real manifests without running PPO or an evaluator."""
+    scenario_path = tmp_path / "scenarios.yaml"
+    scenario_path.write_text(yaml.safe_dump([SCENARIO]))
+    monkeypatch.setenv("ROBOT_SF_ARTIFACT_ROOT", str(tmp_path / "artifacts"))
+    config = _config(tmp_path / "journal")
+    config.scenario_config = scenario_path
+    result = train_ppo.run_expert_training(config, dry_run=True, run_id="journal-test")
+
+    expert = json.loads(result.expert_manifest_path.read_bytes())
+    training = json.loads(result.training_run_manifest_path.read_bytes())
+    assert (
+        set(expert["metrics"])
+        == set(training["metrics"])
+        == {
+            "total_timesteps_executed",
+            "timesteps_to_convergence",
+        }
+    )
+    assert not result.expert_artifact.metrics_synthetic
+    assert expert["validation_state"] == "draft"
+    assert training["metadata"]["inline_evaluation"] == "disabled"
+    assert training["eval_timeline_path"] is None
+    assert training["eval_per_scenario_path"] is None
+    assert training["evaluation_scenario_config"] is None
+
+
+def test_new_journal_ancestors_are_synced_before_worker_plans_are_returned(tmp_path, monkeypatch):
+    """Observe all directory entries needed to recover an externally nested journal."""
+    from robot_sf.training import layout_seed_journal
+
+    directory = tmp_path / "run" / "attempts" / "journal"
+    synced = []
+    real_sync = layout_seed_journal._sync_directory
+
+    def track_sync(path):
+        real_sync(path)
+        synced.append(path)
+
+    monkeypatch.setattr(layout_seed_journal, "_sync_directory", track_sync)
+    prepare_layout_workers(
+        {"directory": directory, "attempt": 0},
+        master=MASTER,
+        worker_count=1,
+        run_id="nested",
+        checkpoint=None,
+    )
+    assert synced == [directory, directory.parent, directory.parent.parent, tmp_path]
+
+
+def test_checkpoint_sync_failure_prevents_watermark_publication(tmp_path, monkeypatch):
+    """A watermark must never be published following a failed ZIP sync."""
+    config = {"directory": tmp_path / "journal", "attempt": 0}
+    (plan,) = prepare_layout_workers(
+        config, master=MASTER, worker_count=1, run_id="zip-sync", checkpoint=None
+    )
+    checkpoint = tmp_path / "model.zip"
+    checkpoint.write_bytes(b"checkpoint")
+    real_fsync = os.fsync
+
+    def fail_checkpoint_sync(fd):
+        if os.path.samestat(os.fstat(fd), checkpoint.stat()):
+            raise OSError("injected checkpoint sync failure")
+        real_fsync(fd)
+
+    journal = plan.open()
+    try:
+        monkeypatch.setattr(os, "fsync", fail_checkpoint_sync)
+        with pytest.raises(OSError, match="checkpoint sync failure"):
+            write_layout_checkpoint_watermark(checkpoint, [journal.cursor()])
+        assert not checkpoint.with_suffix(".layout-seeds.json").exists()
+    finally:
+        journal.close()

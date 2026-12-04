@@ -796,3 +796,23 @@ def test_resolver_mapping_receipt_fails_closed_on_incomplete_package(
     incomplete.mkdir()
     with pytest.raises(TraceReexportPackagingError, match="complete trace package"):
         build_resolver_mapping_receipt(incomplete)
+
+
+def test_legacy_trace_expectation_keeps_frozen_config_digest(monkeypatch):
+    """The pre-binding trace hash is stable for an existing campaign config shape."""
+    from robot_sf.benchmark import trace_reexport_packaging as trace_packager
+    from robot_sf.benchmark.camera_ready._config_types import CampaignConfig, PlannerSpec
+
+    config = CampaignConfig(
+        name="legacy-trace-fixture",
+        scenario_matrix_path=Path("legacy_matrix.yaml"),
+        planners=(PlannerSpec(key="goal", algo="goal"),),
+    )
+    monkeypatch.chdir(REPO_ROOT)
+    monkeypatch.setattr(trace_packager, "_CONFIGS", {"legacy": Path("legacy.yaml")})
+    monkeypatch.setattr(trace_packager, "load_campaign_config", lambda _path: config)
+    monkeypatch.setattr(
+        trace_packager, "_load_campaign_scenarios", lambda _cfg: [{"name": "dev", "seeds": [1001]}]
+    )
+    # Measured from the raw asdict projection of the adopted main configuration types.
+    assert campaign_expectations(REPO_ROOT)["legacy"].config_hash == "53efd77132a14f3d"

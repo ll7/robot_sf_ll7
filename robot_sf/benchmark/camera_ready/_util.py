@@ -118,10 +118,6 @@ def _config_hash_payload(cfg: Any) -> dict[str, Any]:
     """
     spec = getattr(cfg, "snqi_v2_spec", None)
     payload = asdict(replace(cfg, snqi_v2_spec=None)) if spec is not None else asdict(cfg)
-    seed_policy = payload.get("seed_policy")
-    if isinstance(seed_policy, dict) and seed_policy.get("development_panel") is None:
-        seed_policy.pop("development_panel", None)
-        seed_policy.pop("panel_sha256", None)
     if payload.get("numerical_mode") is None:
         payload.pop("numerical_mode", None)
     payload.pop("snqi_v2_spec", None)

@@ -196,6 +196,20 @@ class ScenarioSampler:
         return self._scenario_map[scenario_id], scenario_id
 
 
+def _refuse_layout_seed_overrides(config: RobotSimulationConfig) -> None:
+    """Require each population substream to derive from the reserved layout identity."""
+    fields = (
+        "pedestrian_seed",
+        "route_spawn_seed",
+        "archetype_seed",
+        "response_law_seed",
+        "desired_speed_seed",
+    )
+    overrides = [field for field in fields if getattr(config.sim_config, field) is not None]
+    if overrides:
+        raise ValueError(f"explicit layout seed override refused: {', '.join(overrides)}")
+
+
 class ScenarioSwitchingEnv(Env):
     """Gymnasium environment wrapper that swaps scenarios between episodes."""
 
@@ -319,6 +333,7 @@ class ScenarioSwitchingEnv(Env):
         else:
             if not isinstance(config, RobotSimulationConfig):
                 raise TypeError("layout seed journal requires a robot simulation config")
+            _refuse_layout_seed_overrides(config)
             env_seed = journal.reserve(scenario_id, "construction")
             # Seed the simulator's private stream directly. The factory's process-global
             # seed argument is unset, so learner Torch RNGs remain untouched.

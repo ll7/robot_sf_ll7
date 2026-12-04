@@ -3669,6 +3669,27 @@ def _apply_synthetic_metrics_fallback(
     return True
 
 
+def _write_inline_evaluation_artifacts(
+    run_id: str, outputs: TrainingOutputs, *, enabled: bool
+) -> tuple[Path | None, Path | None]:
+    """Persist reports only for runs with inline evaluation.
+
+    Returns:
+        Paths to the timeline and per-scenario reports when evaluation is enabled.
+    """
+    if not enabled:
+        return None, None
+    return (
+        _write_eval_timeline(run_id=run_id, timeline=outputs.eval_timeline),
+        _write_eval_per_scenario(
+            run_id=run_id,
+            rows=_per_scenario_eval_rows_from_episode_records(
+                episode_records=outputs.episode_records
+            ),
+        ),
+    )
+
+
 def run_expert_training(
     config: ExpertTrainingConfig,
     *,
@@ -3732,7 +3753,8 @@ def run_expert_training(
         runtime_ctx=runtime_ctx,
     )
 
-    aggregates = _aggregate_metrics(outputs.metrics_raw)
+    inline_evaluation = config.training_seed_journal is None
+    aggregates = _aggregate_metrics(outputs.metrics_raw) if inline_evaluation else {}
     zero_shot_decay = _zero_shot_decay_metric(
         outputs.episode_records,
         config.multi_map_protocol,
@@ -3784,7 +3806,7 @@ def run_expert_training(
         dry_run=dry_run,
         training_seed=training_seed,
     )
-    metrics_synthetic = _apply_synthetic_metrics_fallback(
+    metrics_synthetic = inline_evaluation and _apply_synthetic_metrics_fallback(
         aggregates,
         primary_keys=primary_keys,
         notes=notes,
@@ -3812,10 +3834,8 @@ def run_expert_training(
 
     episode_log_path = common.get_imitation_report_dir() / "episodes" / f"{run_id}.jsonl"
     _write_episode_log(episode_log_path, outputs.episode_records)
-    eval_timeline_path = _write_eval_timeline(run_id=run_id, timeline=outputs.eval_timeline)
-    eval_per_scenario_path = _write_eval_per_scenario(
-        run_id=run_id,
-        rows=_per_scenario_eval_rows_from_episode_records(episode_records=outputs.episode_records),
+    eval_timeline_path, eval_per_scenario_path = _write_inline_evaluation_artifacts(
+        run_id, outputs, enabled=inline_evaluation
     )
 
     wall_clock_seconds = max(0.0, time.perf_counter() - start_time)
@@ -3844,11 +3864,12 @@ def run_expert_training(
         eval_timeline_path=eval_timeline_path,
         eval_per_scenario_path=eval_per_scenario_path,
         perf_summary_path=perf_summary_path,
-        evaluation_scenario_config=evaluation_ctx.scenario_config,
+        evaluation_scenario_config=evaluation_ctx.scenario_config if inline_evaluation else None,
         wall_clock_hours=wall_clock_hours,
         status=common.TrainingRunStatus.COMPLETED,
         scenario_coverage=scenario_coverage,
         notes=notes,
+        metadata={} if inline_evaluation else {"inline_evaluation": "disabled"},
     )
 
     expert_manifest_path = write_expert_policy_manifest(expert_artifact)

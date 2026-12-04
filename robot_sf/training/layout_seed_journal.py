@@ -93,13 +93,15 @@ def _published_attempt(path: Path) -> int:
     return state["attempt"]
 
 
-def _checkpoint_digest(path: Path) -> str:
+def _checkpoint_digest(path: Path, *, sync: bool = False) -> str:
     """Bind the saved cursor prefixes to the checkpoint bytes.
 
     Returns:
         The SHA-256 of the checkpoint bytes.
     """
     with path.open("rb") as handle:
+        if sync:
+            os.fsync(handle.fileno())
         return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
@@ -462,6 +464,9 @@ def _prepare_workers(
         raise ValueError("layout seed journal attempt does not match checkpoint resume")
     manifest, slices = _manifest_and_slices(master, worker_count, run_id, seed_range)
     manifest_sha256 = _digest(manifest)
+    existing_ancestor = directory
+    while not existing_ancestor.exists():
+        existing_ancestor = existing_ancestor.parent
     directory.mkdir(exist_ok=True, parents=True)
     attempt_path = directory / "attempt.json"
     manifest_path = directory / "manifest.json"
@@ -486,8 +491,12 @@ def _prepare_workers(
         if checkpoint is None:
             atomic_write_json(manifest_path, manifest)
         atomic_write_json(attempt_path, {"attempt": attempt})
-        _sync_directory(directory)
-        _sync_directory(directory.parent)
+        # A file fsync cannot preserve a newly created ancestor's directory entry.
+        sync_path = directory
+        while sync_path != existing_ancestor:
+            _sync_directory(sync_path)
+            sync_path = sync_path.parent
+        _sync_directory(existing_ancestor)
     return plans
 
 
@@ -546,11 +555,13 @@ def write_layout_checkpoint_watermark(checkpoint: Path, cursors: Sequence[dict[s
         raise ValueError("inconsistent layout seed watermark workers")
     manifest_sha256, attempt = identity.pop()
     path = checkpoint.with_suffix(".layout-seeds.json")
+    checkpoint_sha256 = _checkpoint_digest(checkpoint, sync=True)
+    _sync_directory(checkpoint.parent)
     atomic_write_json(
         path,
         {
             "schema": _WATERMARK_SCHEMA,
-            "checkpoint_sha256": _checkpoint_digest(checkpoint),
+            "checkpoint_sha256": checkpoint_sha256,
             "manifest_sha256": manifest_sha256,
             "attempt": attempt,
             "workers": [

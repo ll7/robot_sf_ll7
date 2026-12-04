@@ -21,9 +21,11 @@ evaluation:
 ```
 
 Campaign masters are 4208001 and 4208002. Master 4208003 is reserved for replication. The journal
-profile requires empty scalar seeds and reset pools. It supports the ordinary single-process
-and spawned subprocess trainer paths. A checkpoint step schedule remains available through
-`evaluation.step_schedule`. Evaluation runs separately through the development panel.
+profile requires empty scalar seeds and reset pools. Resolved scenario simulation settings
+must leave the pedestrian, route spawn, archetype, response-law and desired-speed seeds unset.
+Those substreams derive from each reservation. The profile supports single-process and spawned
+subprocess trainer paths. Configure checkpoints through `evaluation.step_schedule`.
+The training manifests omit evaluation scores and reports. The development evaluator runs separately.
 
 The master drives NumPy SeedSequence keys 0 for PPO, 1 for scenario choice, 2 for the PCG64 layout
 permutation, and 3 for scenario domain randomization. Keys 1 and 3 also take the worker index and
@@ -39,7 +41,8 @@ Scoped Python and NumPy initialization during construction uses that constructio
 without changing the learner RNG state. Initializing those RNGs does not consume another seed.
 Each worker exclusively owns `worker-N.jsonl`. A reservation carries `role: layout`, the worker,
 zero-based ordinal, scenario ID, layout seed, attempt and phase (`construction` or `reset`).
-The writer flushes and fsyncs each line before passing the seed to the factory or reset. Size the
+The runtime syncs new journal directories up to their pre-existing ancestor. Each reservation
+is flushed and fsynced before passing its seed to the factory or reset. Size the
 budget by draws per worker, since a short episode can consume a construction and a reset seed.
 
 ## RLREC checkpoint and recovery contract
@@ -48,7 +51,7 @@ budget by draws per worker, since a short episode can consume a construction and
    Each cursor contains `manifest_sha256`, `attempt`, `worker`, `next_ordinal` and
    `prefix_sha256`. The latter hashes the exact first `next_ordinal` JSONL lines including newlines.
 2. Save the checkpoint and call `write_layout_checkpoint_watermark(checkpoint, cursors)` while that
-   state is still current. The trainer writes this sidecar for its journal-enabled checkpoints.
+   state is still current. The trainer syncs the checkpoint file before publishing its sidecar.
    The sidecar is `<checkpoint-stem>.layout-seeds.json`. It includes the checkpoint file SHA-256,
    manifest digest, checkpoint attempt and every worker prefix in index order. Publish the verified
    checkpoint and watermark together through the recovery owner's custody mechanism.

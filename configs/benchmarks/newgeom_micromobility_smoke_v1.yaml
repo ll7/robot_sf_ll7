@@ -1,5 +1,7 @@
 # Exploratory development smoke. The four planner entries match the 0.0.8
-# authored candidate. The scenario set and seed list are specific to this run.
+# authored candidate. Run via the map batch runner as described in the smoke report.
+# The release campaign preflight requires a clear authored route centerline.
+# Both island maps intentionally leave the choice of branch to the planner.
 name: newgeom_micromobility_smoke_v1
 paper_facing: false
 scenario_matrix: configs/scenarios/sets/newgeom_micromobility_dev_v1.yaml

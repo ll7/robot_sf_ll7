@@ -6,7 +6,7 @@
 schema_version: robot_sf.scenario_matrix.v1
 scenarios:
   - name: newgeom_passing_bays_12m_low
-    map_file: ../../../maps/svg_maps/newgeom_passing_bays_12m.svg
+    map_file: ../../../maps/svg_maps/newgeom_passing_bays_12m_low.svg
     simulation_config: &simulation
       max_episode_steps: 600
       ped_density: 0.0
@@ -20,10 +20,10 @@ scenarios:
       spawn_mode: markers
       flow: uni
     single_pedestrians: &one
-      - &first {id: p1, start: [40, 6], goal: [10, 6], speed_m_s: 1.2}
+      - &first {id: p1, speed_m_s: 1.2}
 
   - name: newgeom_passing_bays_12m_medium
-    map_file: ../../../maps/svg_maps/newgeom_passing_bays_12m.svg
+    map_file: ../../../maps/svg_maps/newgeom_passing_bays_12m_medium.svg
     simulation_config: *simulation
     robot_config: *robot
     metadata: &medium
@@ -31,10 +31,10 @@ scenarios:
       density: medium
     single_pedestrians: &two
       - *first
-      - &second {id: p2, start: [42, 6], goal: [8, 6], speed_m_s: 1.2}
+      - &second {id: p2, speed_m_s: 1.2}
 
   - name: newgeom_passing_bays_12m_high
-    map_file: ../../../maps/svg_maps/newgeom_passing_bays_12m.svg
+    map_file: ../../../maps/svg_maps/newgeom_passing_bays_12m_high.svg
     simulation_config: *simulation
     robot_config: *robot
     metadata: &high
@@ -43,24 +43,24 @@ scenarios:
     single_pedestrians: &three
       - *first
       - *second
-      - {id: p3, start: [44, 6], goal: [6, 6], speed_m_s: 1.2}
+      - {id: p3, speed_m_s: 1.2}
 
   - name: newgeom_passing_bays_20m_low
-    map_file: ../../../maps/svg_maps/newgeom_passing_bays_20m.svg
+    map_file: ../../../maps/svg_maps/newgeom_passing_bays_20m_low.svg
     simulation_config: *simulation
     robot_config: *robot
     metadata: *low
     single_pedestrians: *one
 
   - name: newgeom_passing_bays_20m_medium
-    map_file: ../../../maps/svg_maps/newgeom_passing_bays_20m.svg
+    map_file: ../../../maps/svg_maps/newgeom_passing_bays_20m_medium.svg
     simulation_config: *simulation
     robot_config: *robot
     metadata: *medium
     single_pedestrians: *two
 
   - name: newgeom_passing_bays_20m_high
-    map_file: ../../../maps/svg_maps/newgeom_passing_bays_20m.svg
+    map_file: ../../../maps/svg_maps/newgeom_passing_bays_20m_high.svg
     simulation_config: *simulation
     robot_config: *robot
     metadata: *high

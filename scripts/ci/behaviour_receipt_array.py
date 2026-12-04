@@ -467,7 +467,8 @@ def _capture_composite(
     if producer._git(checkout, "status", "--porcelain", "--untracked-files=no"):
         raise ValueError("source checkout has tracked modifications")
     sys.path.insert(0, str(checkout))
-    from robot_sf.benchmark.camera_ready_campaign import load_campaign_config, run_campaign
+    from robot_sf.benchmark.camera_ready._config import load_campaign_config
+    from robot_sf.benchmark.camera_ready.campaign import run_campaign
 
     # Execute the source's derivation functions from their real path, including
     # their release-specific scenario and horizon handling.

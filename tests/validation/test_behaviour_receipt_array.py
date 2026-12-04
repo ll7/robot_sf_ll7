@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -632,7 +633,7 @@ _DELETE = object()
 def test_composite_raw_refusals(path, replacement, error):
     raw, manifest, declaration = _retained_composite()
     *parents, field = [int(key) if key.isdigit() else key for key in path.split(".")]
-    target = {"row": raw, "manifest": manifest}
+    target: Any = {"row": raw, "manifest": manifest}
     for key in parents:
         target = target[key]
     if replacement is _DELETE:
@@ -678,7 +679,8 @@ def test_paired_assembly_requires_baseline_component_evidence(monkeypatch):
         "composite_planners": {key[0]: declaration},
     }
     projected = {"success": True, "collisions": 0, "evidence": evidence}
-    head, baseline = {key: projected}, {key: {**projected, "evidence": dict(evidence)}}
+    baseline_evidence = dict(evidence)
+    head, baseline = {key: projected}, {key: {**projected, "evidence": baseline_evidence}}
     options = {
         "classification_class": "defect",
         "evidence_base_uri": "https://example.org/rows",
@@ -689,6 +691,6 @@ def test_paired_assembly_requires_baseline_component_evidence(monkeypatch):
     )
     assert rows[0]["composition"] == rows[0]["baseline_composition"] == evidence["composition"]
     assert classifications == [] and totals["episodes"] == 1
-    del baseline[key]["evidence"]["composition"]
+    del baseline_evidence["composition"]
     with pytest.raises(ValueError, match="missing eligible paired composite evidence"):
         producer.build_rows_and_classifications(head, baseline, scope, **options)

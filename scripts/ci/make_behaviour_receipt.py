@@ -12,7 +12,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -1573,10 +1573,10 @@ def _composite_proof(row: dict, manifest: dict, declaration: dict) -> dict:
     trace = meta.get("planner_decision_trace") or {}
     sim = meta.get("simulation_step_trace") or {}
     decisions, steps = trace.get("steps"), sim.get("steps")
+    if not isinstance(decisions, list) or not isinstance(steps, list):
+        raise ValueError("incomplete composite trace")
     check(
         trace.get("schema_version") == "planner-decision-trace.v1"
-        and isinstance(decisions, list)
-        and isinstance(steps, list)
         and type(count) is int
         and len(decisions) == len(steps) == count
         and _trace_complete(row)
@@ -1590,7 +1590,11 @@ def _composite_proof(row: dict, manifest: dict, declaration: dict) -> dict:
     )
     components = dict.fromkeys(("ppo_clear", "ppo_safe", "fallback_safe", "stop"), 0)
     commands = []
-    for index, (decision, step) in enumerate(zip(decisions, steps, strict=True)):
+    for index, (raw_decision, raw_step) in enumerate(zip(decisions, steps, strict=True)):
+        if not isinstance(raw_decision, dict) or not isinstance(raw_step, dict):
+            raise ValueError("incomplete composite trace step identities")
+        decision = cast("dict[str, Any]", raw_decision)
+        step = cast("dict[str, Any]", raw_step)
         check(
             type(decision.get("step")) is int
             and type(step.get("step")) is int

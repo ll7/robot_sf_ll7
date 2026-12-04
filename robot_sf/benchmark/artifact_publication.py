@@ -2767,13 +2767,16 @@ def _snqi_v2_validate_metrics(metrics: object) -> None:  # noqa: C901
     from robot_sf.benchmark.snqi.v2_spec import TERMS, WEIGHTS  # noqa: PLC0415
 
     def number(value: object, label: str) -> float:
-        if (
-            isinstance(value, bool)
-            or not isinstance(value, (int, float))
-            or not math.isfinite(value)
-        ):
-            raise ValueError(f"SNQI-v2 {label} must be finite numeric data")
-        return float(value)
+        invalid = f"SNQI-v2 {label} must be finite numeric data"
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(invalid)
+        try:
+            converted = float(value)
+        except OverflowError as exc:
+            raise ValueError(invalid) from exc
+        if not math.isfinite(converted):
+            raise ValueError(invalid)
+        return converted
 
     if not isinstance(metrics, dict):
         raise ValueError("SNQI-v2 metrics are missing")

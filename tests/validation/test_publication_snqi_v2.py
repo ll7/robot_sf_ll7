@@ -98,9 +98,20 @@ def test_v2_refuses_score_without_diagnostics(tmp_path):
     assert any("diagnostics" in reason for reason in result["violations"])
 
 
-@pytest.mark.parametrize("score", [1.0, -999.0])
-def test_publication_preflight_enforces_v2_numerical_result(tmp_path, score):
-    """The public admission gate accepts a valid score and refuses the audited bypass."""
+@pytest.mark.parametrize(
+    "score,rejection",
+    [
+        (1.0, None),
+        (-999.0, "SNQI-v2 score violates"),
+        pytest.param(
+            10**400,
+            r"runs/goal/episodes\.jsonl:1: SNQI-v2 score must be finite numeric data",
+            id="overflowing-integer-score",
+        ),
+    ],
+)
+def test_publication_preflight_enforces_v2_numerical_result(tmp_path, score, rejection):
+    """The public admission gate gives structured rejections for invalid v2 scores."""
     import hashlib
 
     from robot_sf.benchmark.artifact_publication import (
@@ -138,11 +149,11 @@ def test_publication_preflight_enforces_v2_numerical_result(tmp_path, score):
     (tmp_path / "checksums.sha256").write_text(
         "".join(f"{e['sha256']}  payload/{e['path']}\n" for e in entries)
     )
-    if score == 1:
+    if rejection is None:
         report = verify_publication_bundle_preflight(tmp_path, require_release_reconciliation=False)
         assert report["evidence"]["snqi_field_consistency"]["checked"] is True
     else:
-        with pytest.raises(PublicationPreflightError, match="SNQI-v2 score violates"):
+        with pytest.raises(PublicationPreflightError, match=rejection):
             verify_publication_bundle_preflight(tmp_path, require_release_reconciliation=False)
 
 

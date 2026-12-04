@@ -1,0 +1,154 @@
+{
+  "artifacts_sha256": {
+    "backout.png": "838bbd3836d6b917451a977ce0d10f95df922aeccf76b052e954fffb891bded7",
+    "clear_order.png": "6e5138e764c28eeeb578f02f89d1c345734dddade50ec91c6a8edbfc8d2815ca",
+    "execution.csv": "0750cd3105bcef08c872673e4d551dee00b46bad99f1c0b5a03d77938d03a00c",
+    "summary.csv": "7e679b1625ab6e5f0e8b4ea15686c989b7309e682549af8601343a72ea7845b0",
+    "waiting.png": "ab429e75900a92850a62d35739eac345ef2b656cd359c274a68d0128e3aae7b2"
+  },
+  "bootstrap": {
+    "draws": 10000,
+    "rng_seed": 1001,
+    "unit": "matched seed block"
+  },
+  "densities": {
+    "high": 0.08,
+    "low": 0.02,
+    "medium": 0.05
+  },
+  "dt_s": 0.1,
+  "evidence_tier": "exploratory",
+  "execution_status_counts": {
+    "adapter": 1350,
+    "native": 900
+  },
+  "expected_episodes": 2250,
+  "horizon_steps": 500,
+  "input_sha256": {
+    "configs/algos/orca_release_v0_0_8.yaml": "5840b9e47088a3da14d684091ad0880a6480340fd274fbf88d3ab5b9a1bda5e4",
+    "configs/algos/socnav_sampling_release_v0_0_8.yaml": "375df080cae0a1317d43bd2239cf078ecc9c5bc69b10d9973bbe153cb4d1d1a6",
+    "configs/baselines/ppo_release_robot_0_0_8_cpu.yaml": "a5a25bcbba51215acfc808e6cd707c146df5333073d477908e32dff5289b194a",
+    "configs/benchmarks/horizon_schedules/release_0_0_8_authored_v1.yaml": "032bbf8ad354ea9394492659aa50188e2bc40078930975ef30cd3ba77208675e",
+    "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_0_8_candidate_authored.yaml": "de627db9f2999b17ed56378b9d793ee13a4b1bc15d1eb442513360d45f6d76d5",
+    "configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_s30_h600_release_0_0_8_frozen.yaml": "1329d3934decb0bf50a803071af69b99e3f12e534083fc3d82e20d4706c76811",
+    "configs/scenarios/classic_interactions_francis2023_release_0_0_8_v1.yaml": "af4e9a7a22f9d5f373eb4a3323984e0de6d79edd4263f1c023e9efddff2fd25f",
+    "configs/scenarios/sets/doorway_passage_length.yaml": "01c6c71d31dc6cca1f96784cb4da80fec37821259f5afb28bb7f242a040524dd",
+    "uv.lock": "1e0fc543bca221ee66a459b272ce24722cda119a9cd853c768545120bba2115c"
+  },
+  "kinematics": "differential_drive",
+  "maps": [
+    {
+      "length_m": 0.1,
+      "map": "maps/experiment_svg_maps/doorway_passage_length/doorway_length_0p1m.svg",
+      "sha256": "d48fae81e91a36aedd1200e2cbac04192b1c4ce1990031f1ffa7aea3281e95a1"
+    },
+    {
+      "length_m": 0.5,
+      "map": "maps/experiment_svg_maps/doorway_passage_length/doorway_length_0p5m.svg",
+      "sha256": "8427721abf7053a29844949ecd4546c50e7bf70c3d7df49b9a76689b702c8fad"
+    },
+    {
+      "length_m": 1.0,
+      "map": "maps/experiment_svg_maps/doorway_passage_length/doorway_length_1p0m.svg",
+      "sha256": "075b67ad5887465c12665dd95c5db6db08e5a5467153b9aad38c040a2b014948"
+    },
+    {
+      "length_m": 2.0,
+      "map": "maps/experiment_svg_maps/doorway_passage_length/doorway_length_2p0m.svg",
+      "sha256": "81f9bba890418075d0801b4463bef4c2f72a812dd81ab4d3d4d1900e16827897"
+    },
+    {
+      "length_m": 3.0,
+      "map": "maps/experiment_svg_maps/doorway_passage_length/doorway_length_3p0m.svg",
+      "sha256": "c10d54d3fdffe9b38db0f1ec015df9e698a037d716cd91c76b7b3c923ba6a879"
+    }
+  ],
+  "matched_blocks_with_changed_reset_positions_by_density": {
+    "0.02": 30,
+    "0.05": 30
+  },
+  "observations": "release runner defaults, resolved per planner",
+  "packages": {
+    "PyYAML": "6.0.3",
+    "numpy": "2.4.6",
+    "pyrvo2": "0.0.0",
+    "stable-baselines3": "2.9.0",
+    "torch": "2.13.0"
+  },
+  "planners": [
+    {
+      "algo": "goal",
+      "benchmark_profile": "baseline-safe",
+      "key": "goal",
+      "planner_group": "core"
+    },
+    {
+      "algo": "orca",
+      "algo_config": "configs/algos/orca_release_v0_0_8.yaml",
+      "benchmark_profile": "baseline-safe",
+      "key": "orca",
+      "planner_group": "core",
+      "socnav_missing_prereq_policy": "fail-fast"
+    },
+    {
+      "algo": "socnav_sampling",
+      "algo_config": "configs/algos/socnav_sampling_release_v0_0_8.yaml",
+      "benchmark_profile": "experimental",
+      "key": "socnav_sampling",
+      "planner_group": "experimental",
+      "socnav_missing_prereq_policy": "fail-fast"
+    },
+    {
+      "algo": "hybrid_rule_local_planner",
+      "algo_config": "configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_s30_h600_release_0_0_8_frozen.yaml",
+      "benchmark_profile": "experimental",
+      "key": "hybrid_rule_v4_fast_progress_static_escape",
+      "planner_group": "experimental"
+    },
+    {
+      "adapter_impact_eval": true,
+      "algo": "ppo",
+      "algo_config": "configs/baselines/ppo_release_robot_0_0_8_cpu.yaml",
+      "benchmark_profile": "experimental",
+      "key": "ppo",
+      "planner_group": "experimental"
+    }
+  ],
+  "ppo_checkpoint_sha256": "764a7d88f5b608237641d973634899e05a67b25e65f8b1607cfca025459824bc",
+  "python": "3.13.14",
+  "record_forces": true,
+  "seeds": [
+    1001,
+    1002,
+    1003,
+    1004,
+    1005,
+    1006,
+    1007,
+    1008,
+    1009,
+    1010,
+    1011,
+    1012,
+    1013,
+    1014,
+    1015,
+    1016,
+    1017,
+    1018,
+    1019,
+    1020,
+    1021,
+    1022,
+    1023,
+    1024,
+    1025,
+    1026,
+    1027,
+    1028,
+    1029,
+    1030
+  ],
+  "source_commit": "5c9156a24ba3bf9949d6d9c487bb0cb572175048",
+  "workers": 20
+}

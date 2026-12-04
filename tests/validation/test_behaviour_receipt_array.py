@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import shutil
+from pathlib import Path
 
 import pytest
 
@@ -308,6 +309,54 @@ def test_merge_refuses_wrong_raw_controller_identity(tmp_path, monkeypatch, caps
         raw.write_text("\n".join([json.dumps(row), *original[1:]]) + "\n")
         _seal_shard(first, 0, plan_sha)
         _assert_merge_refused(run, tmp_path / "merged", capsys, reason)
+
+
+@pytest.mark.parametrize(
+    ("scenario", "algorithm", "mode", "error"),
+    [
+        ("classic_bottleneck_low", "hybrid_rule_local_planner", "adapter", None),
+        ("classic_bottleneck_low", "hybrid_rule_local_planner", "native", "command mode differs"),
+        ("francis2023_leave_group", "orca", "adapter", None),
+        ("francis2023_leave_group", "hybrid_rule_local_planner", "adapter", "algorithm differs"),
+    ],
+)
+def test_adaptive_arm_checks_resolved_algorithm_and_mode(
+    tmp_path, scenario, algorithm, mode, error
+):
+    """The reviewed bottleneck-yield arm keeps its adapter and switches to ORCA for leave-group."""
+    arm = "scenario_adaptive_hybrid_orca_v2_bottleneck_yield_v4"
+    source = "373dbfde4f39667cf9e8732dabe7df5118bdeab1"
+    seeds = (1001,)
+    part = _suite(tmp_path, "adaptive", "main", scenario, seeds=seeds, workers=1, source_sha=source)
+    original = next(part.rglob("episodes.jsonl"))
+    raw = original.parent.with_name(f"{arm}__differential_drive") / original.name
+    original.parent.rename(raw.parent)
+    summary = part / "episodes_main.jsonl"
+    row = json.loads(summary.read_text())
+    row.update(arm=arm, source_file=f"runs/{raw.parent.name}/{raw.name}")
+    if scenario == "classic_bottleneck_low" and mode == "adapter":
+        fixture = (
+            Path(__file__).resolve().parents[1]
+            / f"analysis/fixtures/behaviour_receipt_baseline_31302/{raw.parent.name}.jsonl"
+        )
+        raw.write_bytes(fixture.read_bytes())
+        episode = json.loads(raw.read_text())
+        row.update(
+            success=producer._row_success(episode), collisions=producer._row_collisions(episode)
+        )
+    else:
+        episode = json.loads(raw.read_text())
+        episode["algo"] = algorithm
+        episode["algorithm_metadata"]["planner_kinematics"]["execution_mode"] = mode
+        _write_json(raw, episode)
+    _write_json(summary, row)
+    shard = array.Shard("main", arm, {scenario: scenario})
+    scope = array._read_scope()
+    if error is None:
+        assert array._verified_rows(part, source, shard, seeds, scope, workers=1) == [row]
+    else:
+        with pytest.raises(ValueError, match=error):
+            array._verified_rows(part, source, shard, seeds, scope, workers=1)
 
 
 def test_existing_sweep_refuses_wrong_claimed_array_job(tmp_path, monkeypatch):

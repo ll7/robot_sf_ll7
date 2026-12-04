@@ -866,11 +866,16 @@ The vehicle is `differential_drive_r1m`, the current differential-drive body wit
 exception, linked to its declaration at the integration base. Release integration
 owns inventory maintenance; missing inventory blocks behaviour admission.
 
-Each row binds its algorithm and command execution mode. Native-capable
-algorithms require native commands; adapter-only algorithms require supported
-adapter commands. `controller_executed` must be true and `fallback`/`degraded`
-false. Every new failure/collision must be classified with evidence. No success
-rate is required, and this gate does not test pedestrian interaction.
+Each row binds its effective algorithm and command execution mode. The array
+verifier and receipt gate resolve the reviewed campaign's planner config for
+that scenario through the release runner's policy resolver. For example, the
+bottleneck-yield arm uses the hybrid adapter on `classic_bottleneck_low` and
+the ORCA adapter on `francis2023_leave_group`. The registry supplies the
+effective planner's default execution mode. The fixed differential-drive
+receipt requires native commands for mixed-mode PPO arms.
+`controller_executed` must be true and `fallback`/`degraded` false. Every new
+failure/collision must be classified with evidence. No success rate is
+required, and this gate does not test pedestrian interaction.
 
 Digests establish byte identity, not scientific truth. A fabricated receipt can
 be internally consistent: independent review must verify its linked job,

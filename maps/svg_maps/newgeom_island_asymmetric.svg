@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
      width="40" height="18" viewBox="0 0 40 18">
-  <title>Walkway split around a asymmetric island layout</title>
+  <title>Walkway split around an asymmetric island layout</title>
   <rect x="0" y="0" width="40" height="18" fill="#f3f6f7" />
   <g inkscape:label="obstacles">
     <rect x="0" y="0" width="40" height="1" fill="#293744" inkscape:label="obstacle" />

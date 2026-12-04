@@ -3149,7 +3149,7 @@ maps:
     rule_ids: []
 - map_id: newgeom_island_asymmetric
   path: svg_maps/newgeom_island_asymmetric.svg
-  source_sha256: 6c110a592a66e3f8d5f6e809081f40c999f075fdab9ef2cca70997ba41f83ff9
+  source_sha256: 7aff996779bed7436a827361ff0d49124637cf9d1c74d420bd7755197a64952f
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -3288,7 +3288,7 @@ maps:
     rule_ids: []
 - map_id: newgeom_passing_bays_12m_low
   path: svg_maps/newgeom_passing_bays_12m_low.svg
-  source_sha256: 51f4767c5e99d0eabd5e480a1b46e45df30bbcd36f8c5af2514e9c7d40951a5a
+  source_sha256: b76ec781c0b48ee64008c6c000a59dd8bae2d4f01e0bcdfdd1a5a0067e1384bd
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -3423,7 +3423,7 @@ maps:
     rule_ids: []
 - map_id: newgeom_passing_bays_20m_low
   path: svg_maps/newgeom_passing_bays_20m_low.svg
-  source_sha256: 9d1fa63be1acba10f7bcf533b7eda0eda07c1b9addd19c74694e8e6b001323a4
+  source_sha256: 30426fd7f6893190b28f78bac8af70f1db117cf4d81819a461a2665bc4e88651
   role: robot_runtime
   capabilities:
     robot_runtime: true

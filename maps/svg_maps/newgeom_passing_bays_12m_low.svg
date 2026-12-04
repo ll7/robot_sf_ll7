@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
      width="48" height="10" viewBox="0 0 48 10">
-  <title>Single-track walkway with 12 m bay spacing and 1 oncoming pedestrians</title>
+  <title>Single-track walkway with 12 m bay spacing and 1 oncoming pedestrian</title>
   <rect x="0" y="0" width="48" height="10" fill="#f3f6f7" />
   <g inkscape:label="obstacles">
     <rect x="0" y="0" width="48" height="2.8" fill="#293744" inkscape:label="obstacle" />

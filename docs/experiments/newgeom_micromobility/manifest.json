@@ -310,5 +310,13 @@
     "Raw traces retained separately. The public CSV contains derived rows only.",
     "A documentation and PNG commit was pushed during acquisition. The recorded heads have identical runtime and input files.",
     "The island waypoints state the destination. Each planner chooses how to reach it."
-  ]
+  ],
+  "published_svg_title_edits": {
+    "note": "The published SVGs below have corrected title text. Every other byte matches the acquisition input.",
+    "sha256_by_path": {
+      "maps/svg_maps/newgeom_passing_bays_12m_low.svg": "b76ec781c0b48ee64008c6c000a59dd8bae2d4f01e0bcdfdd1a5a0067e1384bd",
+      "maps/svg_maps/newgeom_passing_bays_20m_low.svg": "30426fd7f6893190b28f78bac8af70f1db117cf4d81819a461a2665bc4e88651",
+      "maps/svg_maps/newgeom_island_asymmetric.svg": "7aff996779bed7436a827361ff0d49124637cf9d1c74d420bd7755197a64952f"
+    }
+  }
 }

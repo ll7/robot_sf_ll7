@@ -58,7 +58,7 @@ def test_checkpoint_refuses_digest_valid_external_symlink(tmp_path: Path, member
 
 
 def _run_source_pinned_runtime(mode: str, output: Path, scenario: Path | None = None) -> None:
-    """Select the producer's Numba and NumPy CPU targets before importing either.
+    """Select the source-compatible math kernels before importing the runtime.
 
     The retained oracle was produced on AMD Zen 2 (x86-64-v3). Numba fastmath
     and NumPy ufunc dispatch can each change the trace at the last bit. NumPy's
@@ -69,6 +69,8 @@ def _run_source_pinned_runtime(mode: str, output: Path, scenario: Path | None = 
     environment.pop("NUMBA_CPU_FEATURES", None)
     environment["NPY_ENABLE_CPU_FEATURES"] = "X86_V3"
     environment.pop("NPY_DISABLE_CPU_FEATURES", None)
+    # OpenBLAS chooses its kernels independently of NumPy's ufunc dispatch.
+    environment["OPENBLAS_CORETYPE"] = "Haswell"
     command = [sys.executable]
     if environment.get("ROBOT_SF_PYTEST_COVERAGE") == "1":
         # pytest-cov 7 no longer starts coverage in subprocesses. Retain the
@@ -137,11 +139,12 @@ def captured_seed1001(tmp_path_factory: pytest.TempPathFactory) -> dict:
     checkpoint = tmp_path / "checkpoint.json"
     config_path = "configs/algos/social_force_release_v0_0_8.yaml"
 
-    # Exercise the subprocess isolation with a parent using a different NumPy
-    # dispatch level. The independent source digest still has to match exactly.
+    # Challenge both NumPy and its separately dispatched BLAS library. The
+    # child still has to reproduce the independent source digest exactly.
     with pytest.MonkeyPatch.context() as environment:
         environment.delenv("NPY_ENABLE_CPU_FEATURES", raising=False)
         environment.setenv("NPY_DISABLE_CPU_FEATURES", "X86_V3")
+        environment.setenv("OPENBLAS_CORETYPE", "Sandybridge")
         _run_source_pinned_runtime("capture", tmp_path)
     captured = json.loads((tmp_path / "captured.json").read_text())
     captured_steps = captured["algorithm_metadata"]["simulation_step_trace"]["steps"]

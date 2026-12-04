@@ -18,7 +18,7 @@
       "requirements": {
         "scikit-learn": "scikit-learn>=1.9.0",
         "stable-baselines3": "stable-baselines3>=2.9.0",
-        "torch": "torch>=2.13.0,<2.14.0"
+        "torch": "torch>=2.13.0,<2.15.0"
       },
       "required_jobs": [
         "examples-smoke"

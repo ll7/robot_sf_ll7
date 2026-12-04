@@ -98,7 +98,7 @@ def _profile_project(group_name: str | None, *, published_update: bool = False) 
     "robot_sf[viz,benchmark]",
     "scikit-learn>=1.9.0",
     "stable-baselines3>=2.9.0",
-    "torch>=2.13.0,<2.14.0",
+    "torch>=2.13.0,<2.15.0",
 ]
 """
     return f"""[project]
@@ -109,7 +109,7 @@ dependencies = []
 training = [
     "{scikit_learn}",
     "{stable_baselines}",
-    "torch>=2.13.0,<2.14.0",
+    "torch>=2.13.0,<2.15.0",
 ]
 {group_block}"""
 
@@ -162,7 +162,7 @@ source = {{ registry = "https://pypi.org/simple" }}
         'extras = ["viz", "benchmark"] }, { name = "scikit-learn", '
         'specifier = ">=1.9.0" }, { name = "stable-baselines3", '
         'specifier = ">=2.9.0" }, { name = "torch", '
-        'specifier = ">=2.13.0,<2.14.0" }] } }'
+        'specifier = ">=2.13.0,<2.15.0" }] } }'
         if group_name is not None
         else "metadata = { requires-dev = {} }"
     )
@@ -202,7 +202,7 @@ def _run_profile_policy_case(
         "robot_sf[viz,benchmark]",
         "scikit-learn>=1.9.0",
         "stable-baselines3>=2.9.0",
-        "torch>=2.13.0,<2.14.0",
+        "torch>=2.13.0,<2.15.0",
     ]
     if published_update:
         changed_requirements.extend(["scikit-learn>=1.10.0", "stable-baselines3>=2.10.0"])

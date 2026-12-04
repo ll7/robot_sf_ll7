@@ -548,6 +548,7 @@ def make_robot_env(  # noqa: PLR0913
     telemetry_pane_layout: str = "vertical_split",
     telemetry_decimation: int = 1,
     asymmetric_critic: bool = False,
+    seed_process_globals: bool = True,
 ) -> SingleAgentEnv:
     """Create a robot environment with lidar-based observations (non-image).
 
@@ -557,8 +558,9 @@ def make_robot_env(  # noqa: PLR0913
 
     Args:
         config: Optional pre-constructed config; a default instance is created if None.
-        seed: Deterministic seed (Python random, NumPy, and PyTorch). Stored on
-            the returned env as ``applied_seed``.
+        seed: Deterministic seed stored on the returned env as ``applied_seed``.
+        seed_process_globals: Also seed Python, NumPy, and PyTorch globally. Set false
+            when the caller provides scoped construction randomness.
         peds_have_obstacle_forces: Deprecated. Controls static obstacle forces for pedestrians.
             Use ``config.peds_have_static_obstacle_forces`` (obstacle forces) and
             ``config.peds_have_robot_repulsion`` (robot repulsion) going forward.
@@ -626,7 +628,8 @@ def make_robot_env(  # noqa: PLR0913
         else:
             reward_func = build_reward_function(reward_name, reward_kwargs=reward_kwargs)
 
-    _apply_global_seed(seed)
+    if seed_process_globals:
+        _apply_global_seed(seed)
 
     # Validate configuration and log resolved config (T030/T031)
     _validate_and_log_config(config)

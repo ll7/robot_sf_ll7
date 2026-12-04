@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -9,6 +10,7 @@ import numpy as np
 from gymnasium import Env, spaces
 from loguru import logger
 
+from robot_sf.gym_env.env_util import global_reset_seed
 from robot_sf.gym_env.environment_factory import make_robot_env
 from robot_sf.training.density_curriculum import apply_density_curriculum_stage_to_scenario
 from robot_sf.training.multi_map_protocol import DomainRandomization, apply_domain_randomization
@@ -19,6 +21,7 @@ if TYPE_CHECKING:
     from typing import SupportsFloat
 
     from robot_sf.training.density_curriculum import DensityCurriculumSchedule
+    from robot_sf.training.layout_seed_journal import LayoutSeedJournal
     from robot_sf.training.seed_policy import EpisodeSeedStream
 
 
@@ -174,13 +177,19 @@ class ScenarioSampler:
             raise ValueError("Scenario weights must include at least one positive entry.")
         return weights / weights.sum()
 
-    def sample(self) -> tuple[Mapping[str, Any], str]:
+    def sample(
+        self, *, rng: np.random.Generator | None = None, cycle_index: int | None = None
+    ) -> tuple[Mapping[str, Any], str]:
         """Return a scenario mapping and its stable identifier."""
         if self.strategy == "cycle":
-            idx = self._cycle_index
-            self._cycle_index = (self._cycle_index + 1) % len(self._scenario_ids)
+            if cycle_index is None:
+                idx = self._cycle_index
+                self._cycle_index = (self._cycle_index + 1) % len(self._scenario_ids)
+            else:
+                idx = cycle_index % len(self._scenario_ids)
         else:
-            idx = int(self._rng.choice(len(self._scenario_ids), p=self._weights_array))
+            rng = self._rng if rng is None else rng
+            idx = int(rng.choice(len(self._scenario_ids), p=self._weights_array))
         scenario_id = self._scenario_ids[idx]
         return self._scenario_map[scenario_id], scenario_id
 
@@ -204,6 +213,7 @@ class ScenarioSwitchingEnv(Env):
         domain_randomization: DomainRandomization | None = None,
         episode_seed_pool: tuple[int, ...] | None = None,
         episode_seed_stream: EpisodeSeedStream | None = None,
+        layout_seed_journal: LayoutSeedJournal | None = None,
     ) -> None:
         """Initialize a wrapper that swaps scenarios between episodes."""
         super().__init__()
@@ -234,6 +244,11 @@ class ScenarioSwitchingEnv(Env):
                 raise ValueError("episode_seed_pool must contain non-negative integer seeds")
             if seed is not None and seed not in self._episode_seed_pool:
                 raise ValueError("seed must belong to episode_seed_pool")
+        self._layout_seed_journal = layout_seed_journal
+        if layout_seed_journal is not None and (
+            seed is not None or episode_seed_pool is not None or episode_seed_stream is not None
+        ):
+            raise ValueError("layout seed journal owns all training layout seeds")
         self._episode_seed_stream = episode_seed_stream
         if episode_seed_stream is not None and episode_seed_pool is not None:
             raise ValueError("episode seed stream and pool are mutually exclusive")
@@ -277,36 +292,70 @@ class ScenarioSwitchingEnv(Env):
         Returns:
             Newly created environment and active scenario id.
         """
-        scenario, scenario_id = self._scenario_sampler.sample()
+        journal = self._layout_seed_journal
+        if journal is None:
+            scenario, scenario_id = self._scenario_sampler.sample()
+            domain_rng = self._rng
+        else:
+            scenario, scenario_id = self._scenario_sampler.sample(
+                rng=journal.scenario_rng(), cycle_index=journal.construction_count
+            )
+            domain_rng = journal.scenario_rng(domain_randomization=True)
         if self._density_curriculum is not None:
             stage = self._density_curriculum.stage_for_timestep(self._curriculum_timestep)
             scenario = apply_density_curriculum_stage_to_scenario(scenario, stage)
         scenario, _sampled_randomization = apply_domain_randomization(
             scenario,
             self._domain_randomization,
-            rng=self._rng,
+            rng=domain_rng,
         )
-        env_seed = (
-            int(seed)
-            if seed is not None
-            else (
-                int(self._rng.choice(self._episode_seed_pool))
-                if self._episode_seed_pool is not None
-                else int(self._rng.integers(0, 2**31 - 1))
-            )
-        )
-        if self._episode_seed_stream is not None:
-            env_seed = self._episode_seed_stream.next_seed()
+        config = self._config_builder(scenario)
+        env_kwargs = dict(self._env_factory_kwargs)
+        if journal is None:
+            env_seed = self._legacy_construction_seed(seed)
+            scoped_rng = nullcontext()
+        else:
+            env_seed = journal.reserve(scenario_id, "construction")
+            # Scope legacy global draws to the construction seed without reseeding PPO.
+            env_kwargs["seed_process_globals"] = False
+            scoped_rng = global_reset_seed(env_seed)
         self._active_episode_seed = env_seed
-        env = self._env_factory(
-            config=self._config_builder(scenario),
-            seed=env_seed,
-            suite_name=self._suite_name,
-            scenario_name=scenario_id,
-            algorithm_name=self._algorithm_name,
-            **self._env_factory_kwargs,
-        )
+        with scoped_rng:
+            env = self._env_factory(
+                config=config,
+                seed=env_seed,
+                suite_name=self._suite_name,
+                scenario_name=scenario_id,
+                algorithm_name=self._algorithm_name,
+                **env_kwargs,
+            )
         return env, scenario_id
+
+    def _legacy_construction_seed(self, seed: int | None) -> int:
+        """Resolve the construction seed for existing non-journal profiles.
+
+        Returns:
+            The seed previously selected by the legacy stream.
+        """
+        if seed is not None:
+            env_seed = int(seed)
+        elif self._episode_seed_pool is not None:
+            env_seed = int(self._rng.choice(self._episode_seed_pool))
+        else:
+            env_seed = int(self._rng.integers(0, 2**31 - 1))
+        if self._episode_seed_stream is not None:
+            return self._episode_seed_stream.next_seed()
+        return env_seed
+
+    def layout_seed_cursor(self) -> dict[str, Any]:
+        """Expose the durable journal prefix to the checkpoint owner.
+
+        Returns:
+            The durable journal prefix for this worker.
+        """
+        if self._layout_seed_journal is None:
+            raise ValueError("training layout seed journal is disabled")
+        return self._layout_seed_journal.cursor()
 
     def _activate_env(self, env: Env, scenario_id: str) -> None:
         """Register a newly accepted active environment instance."""
@@ -324,6 +373,11 @@ class ScenarioSwitchingEnv(Env):
         Returns:
             Reset observation and info from the active environment.
         """
+        journal = self._layout_seed_journal
+        if seed is not None and journal is not None:
+            raise ValueError(
+                "explicit reset seed refused: the layout seed journal owns worker draws"
+            )
         if seed is not None and self._episode_seed_stream is None:
             if self._episode_seed_pool is not None and seed not in self._episode_seed_pool:
                 raise ValueError("seed must belong to episode_seed_pool")
@@ -374,6 +428,9 @@ class ScenarioSwitchingEnv(Env):
             if self._episode_seed_stream is not None
             else seed
         )
+        if journal is not None:
+            assert self._current_scenario_id is not None
+            reset_seed = journal.reserve(self._current_scenario_id, "reset")
         return self._current_env.reset(seed=reset_seed, options=options)
 
     def step(self, action) -> tuple[Any, SupportsFloat, bool, bool, dict[str, Any]]:
@@ -398,9 +455,13 @@ class ScenarioSwitchingEnv(Env):
 
     def close(self) -> None:
         """Close the active environment."""
-        if self._current_env is not None:
-            self._current_env.close()
-            self._current_env = None
+        try:
+            if self._current_env is not None:
+                self._current_env.close()
+                self._current_env = None
+        finally:
+            if self._layout_seed_journal is not None:
+                self._layout_seed_journal.close()
 
     def __getattr__(self, name: str):
         """Forward attribute access to the active environment.

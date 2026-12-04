@@ -68,6 +68,18 @@ class SeedPolicy:
     seed_set: str | None = None
     seeds: tuple[int, ...] = ()
     seed_sets_path: Path = DEFAULT_SEED_SETS_PATH
+    development_panel: str | None = None
+    panel_sha256: str | None = None
+
+    def development_panel_metadata(self) -> dict[str, str | None]:
+        """Emit opt-in provenance while preserving historical artifact shapes.
+
+        Returns:
+            The configured binding fields, if present.
+        """
+        if self.development_panel is None:
+            return {}
+        return {"development_panel": self.development_panel, "panel_sha256": self.panel_sha256}
 
 
 @dataclass(frozen=True)

@@ -99,6 +99,16 @@ class TrainingSeedPolicy:
         return EpisodeSeedStream(self, worker_index, worker_count)
 
 
+def permute_training_seeds(seed_range: tuple[int, int], rng: np.random.Generator) -> np.ndarray:
+    """Shuffle every seed in the inclusive range once.
+
+    Returns:
+        The complete training permutation before worker partitioning.
+    """
+    low, high = seed_range
+    return rng.permutation(high - low + 1) + low
+
+
 class EpisodeSeedStream:
     """Finite shuffled range; exhaustion refuses reuse instead of silently cycling."""
 
@@ -107,8 +117,10 @@ class EpisodeSeedStream:
         low, high = policy.seed_range
         if not 0 <= worker_index < worker_count <= high - low + 1:
             raise ValueError("invalid training seed worker partition")
-        permutation = np.random.default_rng(policy.master_seed).permutation(high - low + 1)
-        self._seeds = permutation[worker_index::worker_count] + low
+        permutation = permute_training_seeds(
+            policy.seed_range, np.random.default_rng(policy.master_seed)
+        )
+        self._seeds = permutation[worker_index::worker_count]
         self._position = 0
 
     def next_seed(self) -> int:

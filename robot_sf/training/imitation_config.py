@@ -6,7 +6,7 @@ import difflib
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, fields
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from robot_sf.common import ensure_seed_tuple
 from robot_sf.telemetry.progress import PipelineStepDefinition
@@ -80,6 +80,7 @@ class ExpertTrainingConfig:
     resume_from: Path | None = None
     resume_model_id: str | None = None
     resume_source_step: int | None = None
+    training_seed_journal: dict[str, Any] | None = None
 
     @classmethod
     def from_raw(  # noqa: PLR0913
@@ -90,6 +91,7 @@ class ExpertTrainingConfig:
         randomize_seeds: bool = False,
         training_seed_range: tuple[int, int] | None = None,
         training_master_seed: int | None = None,
+        training_seed_journal: dict[str, Any] | None = None,
         development_evaluation_seeds: tuple[int, ...] = (),
         total_timesteps: int,
         policy_id: str,
@@ -138,6 +140,7 @@ class ExpertTrainingConfig:
             randomize_seeds=bool(randomize_seeds),
             training_seed_range=training_seed_range,
             training_master_seed=training_master_seed,
+            training_seed_journal=training_seed_journal,
             development_evaluation_seeds=tuple(development_evaluation_seeds),
             total_timesteps=total_timesteps,
             policy_id=policy_id,

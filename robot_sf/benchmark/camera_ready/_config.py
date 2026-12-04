@@ -8,6 +8,7 @@ re-exports these private helpers for compatibility.
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 import re
 from collections.abc import Mapping, Sequence
@@ -409,6 +410,44 @@ def _load_seed_sets(path: Path) -> dict[str, list[int]]:
         if isinstance(value, list) and value:
             out[str(key)] = [int(seed) for seed in value]
     return out
+
+
+_RLEXEC_DEVELOPMENT_SEEDS = (*range(1101, 1116), *range(4001, 4016))
+_DEVELOPMENT_SEED_PANELS = {
+    "rlexec-primary-v1": _RLEXEC_DEVELOPMENT_SEEDS,
+    "rlexec-transfer-v1": _RLEXEC_DEVELOPMENT_SEEDS,
+}
+
+
+def _verify_development_seed_panel(policy: SeedPolicy) -> None:
+    """Verify the positive allowlist, ordered roster and digest before seed resolution."""
+    panel, digest = policy.development_panel, policy.panel_sha256
+    if panel is None and digest is None:
+        return
+    if not isinstance(panel, str) or panel not in _DEVELOPMENT_SEED_PANELS:
+        raise ValueError("unknown development seed panel")
+    if policy.mode != "fixed-list" or policy.seed_set is not None or not policy.seeds:
+        raise ValueError("development seed panel requires an explicit fixed-list of seeds")
+    if any(
+        type(seed) is not int or not (1001 <= seed <= 1200 or 4001 <= seed <= 4600)
+        for seed in policy.seeds
+    ):
+        raise ValueError("development seed panel contains IDs outside the allowed seed bands")
+    if len(set(policy.seeds)) != len(policy.seeds):
+        raise ValueError("development seed panel contains duplicate IDs")
+    if tuple(policy.seeds) != _DEVELOPMENT_SEED_PANELS[panel]:
+        raise ValueError("development seed panel does not match the locked ordered roster")
+    encoded = json.dumps(policy.seeds, separators=(",", ":")).encode()
+    if digest != hashlib.sha256(encoded).hexdigest():
+        raise ValueError("development seed panel digest mismatch")
+
+
+def _validate_development_seed_campaign(cfg: CampaignConfig) -> None:
+    """Admit an opted-in panel only for a development campaign."""
+    policy = cfg.seed_policy
+    _verify_development_seed_panel(policy)
+    if policy.development_panel is not None and (cfg.paper_facing or cfg.export_publication_bundle):
+        raise ValueError("development seed panel requires publication export disabled")
 
 
 def _resolve_seed_override(policy: SeedPolicy) -> list[int] | None:
@@ -951,6 +990,7 @@ def _resolved_seed_inventory(scenarios: list[dict[str, Any]]) -> list[int]:
 
 def _validate_campaign_config(cfg: CampaignConfig) -> None:  # noqa: C901, PLR0912, PLR0915
     """Validate campaign-level invariants after config parsing."""
+    _validate_development_seed_campaign(cfg)
     if (
         cfg.retained_metric_contract_path is not None
         and not cfg.retained_metric_contract_path.is_file()
@@ -1277,6 +1317,24 @@ def _build_seed_policy(
     )
     mode = str(seed_policy_raw.get("mode", "scenario-default"))
     seed_set = seed_policy_raw.get("seed_set")
+    if {"development_panel", "panel_sha256"}.intersection(seed_policy_raw):
+        if not isinstance(seed_policy_raw.get("development_panel"), str) or not isinstance(
+            seed_policy_raw.get("panel_sha256"), str
+        ):
+            raise ValueError("development seed panel requires a known name and digest")
+        if "seed_sets_path" in seed_policy_raw:
+            raise ValueError("development seed panel requires an explicit fixed-list of seeds")
+        policy = SeedPolicy(
+            mode=mode,
+            seed_set=seed_set,
+            seeds=tuple(seed_policy_raw["seeds"])
+            if isinstance(seed_policy_raw.get("seeds"), list)
+            else (),
+            development_panel=seed_policy_raw["development_panel"],
+            panel_sha256=seed_policy_raw["panel_sha256"],
+        )
+        _verify_development_seed_panel(policy)
+        return policy
     seeds = seed_policy_raw.get("seeds") if isinstance(seed_policy_raw.get("seeds"), list) else []
     seed_sets_path_raw = seed_policy_raw.get("seed_sets_path")
     seed_sets_path = (

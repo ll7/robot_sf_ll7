@@ -57,3 +57,5 @@ curriculum and reward programme.
 
 The completed comparison is diagnosed in [dev_seedpol_diagnosis.md](dev_seedpol_diagnosis.md).
 The reported checkpoint outcome does not isolate a causal episode-seed-policy effect.
+
+The later #9628 development screen uses the separate [layout journal and ordered panel contract](../../../docs/training/layout_seed_journal.md).

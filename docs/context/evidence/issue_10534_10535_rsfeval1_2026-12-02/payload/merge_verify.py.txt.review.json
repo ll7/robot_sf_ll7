@@ -1,0 +1,7 @@
+{
+  "schema_version": "evidence-review-marker.v1",
+  "artifact_path": "docs/context/evidence/issue_10534_10535_rsfeval1_2026-12-02/payload/merge_verify.py.txt",
+  "artifact_sha256": "134afc9045b2c50865777b34a18487eb35994509b6dd46601941a7c803319786",
+  "preserved_exact_bytes": true,
+  "review_marker": "AI-GENERATED NEEDS-REVIEW"
+}

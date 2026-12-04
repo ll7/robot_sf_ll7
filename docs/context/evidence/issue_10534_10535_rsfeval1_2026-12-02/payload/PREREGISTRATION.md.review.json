@@ -1,0 +1,7 @@
+{
+  "schema_version": "evidence-review-marker.v1",
+  "artifact_path": "docs/context/evidence/issue_10534_10535_rsfeval1_2026-12-02/payload/PREREGISTRATION.md",
+  "artifact_sha256": "61d1fc478b197ef815cf746280b64caf9141b8e38d02cce1a2dd41c4b2de04c5",
+  "preserved_exact_bytes": true,
+  "review_marker": "AI-GENERATED NEEDS-REVIEW"
+}

@@ -1576,7 +1576,7 @@ def _repo_root_from_git() -> Path:
 
 def main(argv: list[str] | None = None) -> int:
     """Run the report-only or strict evidence registry linter."""
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument(
         "--repo-root", type=Path, default=None, help="Repository root (defaults to Git root)."
     )
@@ -1625,8 +1625,29 @@ def main(argv: list[str] | None = None) -> int:
             "must be paired with --candidate-head."
         ),
     )
-    args = parser.parse_args(argv)
+    parser.add_argument(
+        "--list-findings", action="store_true", help="Report research findings and freshness."
+    )
+    command = sys.argv[1:] if argv is None else argv
+    if "--list-findings" in command:
+        from scripts.tools import evidence_registry_findings as research
+
+        research.add_arguments(parser)
+    args = parser.parse_args(command)
     repo_root = args.repo_root.resolve() if args.repo_root else _repo_root_from_git()
+    if args.list_findings:
+        if (
+            args.strict
+            or args.strict_exclusion_policy
+            or args.exclude_codes
+            or args.candidate_head
+            or args.frozen_base
+        ):
+            parser.error(
+                "--list-findings is a report-only mode and cannot use integrity gate options"
+            )
+        print(json.dumps(research.report_findings(repo_root, args), indent=2))
+        return 0
     registry_root = (
         args.registry_root if args.registry_root.is_absolute() else repo_root / args.registry_root
     )

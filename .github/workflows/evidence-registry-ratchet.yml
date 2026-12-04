@@ -83,6 +83,7 @@ jobs:
       - name: Run evidence-registry ratchet
         id: ratchet
         env:
+          NODE_OPTIONS: --use-openssl-ca
           EVENT_NAME: ${{ github.event_name }}
           CANDIDATE_HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || (github.event_name == 'merge_group' && github.sha || '') }}
           FROZEN_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || (github.event_name == 'merge_group' && github.event.merge_group.base_sha || '') }}
@@ -99,17 +100,36 @@ jobs:
 
       - name: Summarize ratchet outcome
         if: always()
+        env:
+          NODE_OPTIONS: --use-openssl-ca
         run: |
           printf 'evidence-registry ratchet exit: %s\n' "${{ steps.ratchet.outcome }}"
           printf 'Committed baseline findings: '
           python -c "import json;print(json.load(open('scripts/validation/evidence_registry_baseline.json'))['summary']['total_findings'])" || true
 
+      - name: Report research finding freshness
+        id: research-findings
+        if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        continue-on-error: true
+        run: |
+          mkdir -p output/evidence
+          uv run python scripts/tools/lint_evidence_registry.py --list-findings > output/evidence/research-findings.json
+          {
+            printf '### Research finding freshness (advisory)\n\n'
+            jq -r '.findings[] | "- \(.id): \(.status), \(.staleness)"' output/evidence/research-findings.json
+            jq -r '.diagnostics[] | "- Diagnostic: \(.code) \(.id)"' output/evidence/research-findings.json
+            jq -r '.burden | "\n\(.path_records_examined) records examined for bound-path changes, \(.elapsed_seconds) s"' output/evidence/research-findings.json
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload ratchet log
         if: always()
+        env:
+          NODE_OPTIONS: --use-openssl-ca
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: evidence-registry-ratchet-log
           path: |
             output/evidence/ratchet.log
             output/evidence/ratchet-report.json
+            output/evidence/research-findings.json
           if-no-files-found: warn

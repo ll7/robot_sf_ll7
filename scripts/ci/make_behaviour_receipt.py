@@ -1629,11 +1629,13 @@ def _composite_proof(row: dict, manifest: dict, declaration: dict) -> dict:
     )
     dt = sim["dt"]
     time_tolerance = dt * 1e-9
-    reset_yaw_rate = sim["reset"]["robot"].get("angular_velocity")
+    reset_robot = sim["reset"]["robot"]
+    reset_yaw_rate = reset_robot.get("angular_velocity")
     check(
         type(reset_yaw_rate) in (float, int) and math.isfinite(reset_yaw_rate),
         "missing or invalid composite reset yaw rate",
     )
+    previous_position = reset_robot["position"]
     components = dict.fromkeys(("ppo_clear", "ppo_safe", "fallback_safe", "stop"), 0)
     commands = []
     for index, (raw_decision, raw_step) in enumerate(zip(decisions, steps, strict=True)):
@@ -1656,6 +1658,21 @@ def _composite_proof(row: dict, manifest: dict, declaration: dict) -> dict:
             and expected_time - time_tolerance <= time_s <= expected_time + time_tolerance,
             f"invalid composite trace time at step {index}",
         )
+        robot = step["robot"]
+        position = robot["position"]
+        velocity = robot.get("velocity")
+        # The frozen writer records the finite difference over one simulator step.
+        expected_velocity = [
+            (current - previous) / dt
+            for current, previous in zip(position, previous_position, strict=True)
+        ]
+        check(
+            isinstance(velocity, list)
+            and all(type(value) in (float, int) and math.isfinite(value) for value in velocity)
+            and velocity == expected_velocity,
+            f"invalid composite trace velocity at step {index}",
+        )
+        previous_position = position
         command = _composite_step(
             decision,
             step.get("planner") or {},

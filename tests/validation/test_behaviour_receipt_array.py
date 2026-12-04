@@ -1,5 +1,6 @@
 """Exercise receipt array collection through the CLI and the one-job producer."""
 
+import gzip
 import hashlib
 import json
 import os
@@ -551,14 +552,15 @@ def test_task_requires_its_preflight_proof(tmp_path, monkeypatch, capsys):
 
 
 def _retained_composite(*, with_trace_gaps=False):
-    path = Path(__file__).with_name("fixtures") / "guarded_ppo_composite.json"
-    retained = json.loads(path.read_text())
-    if not with_trace_gaps:
-        # The retained component samples are sparse. Use a synthetic contiguous
-        # clock for tests that exercise evidence other than trace timing.
-        steps = retained["row"]["algorithm_metadata"]["simulation_step_trace"]["steps"]
-        for step, time_s in zip(steps, (0.1, 0.2, 0.3), strict=True):
-            step["time_s"] = time_s
+    fixtures = Path(__file__).with_name("fixtures")
+    if with_trace_gaps:
+        retained = json.loads((fixtures / "guarded_ppo_composite.json").read_text())
+    else:
+        # A complete episode from the frozen writer, with local metadata removed.
+        with gzip.open(
+            fixtures / "guarded_ppo_composite_contiguous.json.gz", "rt", encoding="utf-8"
+        ) as stream:
+            retained = json.load(stream)
     declaration = {
         "schema_version": "guarded-ppo-composition.v1",
         "shield": "GuardedPPOAdapter",
@@ -610,7 +612,9 @@ _MANIFEST = "manifest.planners.0.checkpoint_provenance"
 _META = "row.algorithm_metadata"
 _DECISIONS = f"{_META}.planner_decision_trace.steps"
 _SIM_STEPS = f"{_META}.simulation_step_trace.steps"
-_GUARD = f"{_DECISIONS}.1.safety_guard"
+_RISK_DWA_STEP = 8
+_STOP_STEP = 191
+_GUARD = f"{_DECISIONS}.{_RISK_DWA_STEP}.safety_guard"
 _DELETE = object()
 
 
@@ -672,13 +676,19 @@ _DELETE = object()
             f"{_SIM_STEPS}.1.time_s", float("nan"), "composite trace time", id="nonfinite_time"
         ),
         pytest.param(
+            f"{_SIM_STEPS}.1.robot.velocity",
+            _DELETE,
+            "composite trace velocity",
+            id="missing_velocity",
+        ),
+        pytest.param(
             f"{_META}.simulation_step_trace.steps.1.planner.applied_environment_action.linear_velocity",
             0.0,
             "applied command",
             id="contradictory_command",
         ),
         pytest.param(
-            f"{_DECISIONS}.2.safety_guard.hard_constraint_violation",
+            f"{_DECISIONS}.{_STOP_STEP}.safety_guard.hard_constraint_violation",
             True,
             "component decision",
             id="unsafe_stop",
@@ -688,7 +698,7 @@ _DELETE = object()
         ),
         pytest.param(
             f"{_META}.shield_stats.last_decision.fallback_controller_state.policy",
-            "RiskDWAPlannerAdapter",
+            "ORCAPlannerAdapter",
             "contradictory final",
             id="contradictory_snapshot",
         ),
@@ -741,14 +751,40 @@ def test_composite_rejects_renumbered_trace_gaps():
         _validate_retained_composite(raw, manifest, declaration)
 
 
+def test_composite_rejects_sparse_positions_under_rewritten_clock():
+    raw, manifest, declaration = _retained_composite(with_trace_gaps=True)
+    trace = raw["algorithm_metadata"]["simulation_step_trace"]
+    for index, step in enumerate(trace["steps"], start=1):
+        step["time_s"] = index * trace["dt"]
+    with pytest.raises(ValueError, match="composite trace velocity at step 1"):
+        _validate_retained_composite(raw, manifest, declaration)
+
+
+def test_composite_rejects_deleted_step_after_renumbering_and_retiming():
+    raw, manifest, declaration = _retained_composite()
+    metadata = raw["algorithm_metadata"]
+    decisions = metadata["planner_decision_trace"]["steps"]
+    simulation = metadata["simulation_step_trace"]
+    steps = simulation["steps"]
+    assert decisions[_RISK_DWA_STEP]["selected_source"] == "fallback_safe"
+    del decisions[_RISK_DWA_STEP], steps[_RISK_DWA_STEP]
+    raw["steps"] -= 1
+    for index, (decision, step) in enumerate(zip(decisions, steps, strict=True)):
+        decision["step"] = step["step"] = index
+        step["time_s"] = (index + 1) * simulation["dt"]
+
+    with pytest.raises(ValueError, match=f"composite trace velocity at step {_RISK_DWA_STEP}"):
+        _validate_retained_composite(raw, manifest, declaration)
+
+
 def test_retained_composite_accepts_policy_controller_and_stop():
     raw, manifest, declaration = _retained_composite()
     evidence = _validate_retained_composite(raw, manifest, declaration)
     assert evidence["execution_mode"] == "composite"
     assert evidence["composition"]["decisions"] == {
-        "ppo_clear": 1,
+        "ppo_clear": 132,
         "ppo_safe": 0,
-        "fallback_safe": 1,
+        "fallback_safe": 108,
         "stop": 1,
     }
 
@@ -762,7 +798,13 @@ def _set_final_guard_snapshots(metadata, guard):
 
 @pytest.mark.parametrize(
     ("index", "label"),
-    [(0, "ppo_clear"), (0, "ppo_safe"), (1, "fallback_safe"), (2, "stop_safe")],
+    [
+        (0, "ppo_clear"),
+        (0, "ppo_safe"),
+        (_RISK_DWA_STEP, "fallback_safe"),
+        (_STOP_STEP, "stop_safe"),
+        (-1, "ppo_clear"),
+    ],
 )
 @pytest.mark.parametrize(
     ("field", "replacement"),
@@ -782,7 +824,7 @@ def test_composite_rejects_contradictory_action_adaptation(index, label, field, 
     guard = decision["safety_guard"]
     guard["decision_label"] = label
     guard["fallback_controller_state"]["action_adaptation"][field] = replacement
-    if index == len(decisions) - 1:
+    if index == -1:
         _set_final_guard_snapshots(metadata, guard)
 
     with pytest.raises(ValueError, match="composite action adaptation"):
@@ -792,7 +834,7 @@ def test_composite_rejects_contradictory_action_adaptation(index, label, field, 
 def test_composite_accepts_direct_adaptation_for_near_equal_stop():
     raw, manifest, declaration = _retained_composite()
     metadata = raw["algorithm_metadata"]
-    decision = metadata["planner_decision_trace"]["steps"][-1]
+    decision = metadata["planner_decision_trace"]["steps"][_STOP_STEP]
     guard = decision["safety_guard"]
     # The frozen writer keeps direct adaptation when the proposal is within
     # its comparison tolerance of the selected stop, even if they differ.
@@ -804,8 +846,6 @@ def test_composite_accepts_direct_adaptation_for_near_equal_stop():
         raw_policy_action=[1e-9, 0.0],
         adapted_action=[1e-9, 0.0],
     )
-    _set_final_guard_snapshots(metadata, guard)
-
     evidence = _validate_retained_composite(raw, manifest, declaration)
     assert evidence["composition"]["decisions"]["stop"] == 1
 

@@ -1,0 +1,314 @@
+{
+  "evidence_tier": "exploratory development smoke",
+  "source_commit": "f7b4e084b510607a84b3893cb3367109c4c66cf1",
+  "recorded_head_commits": [
+    "2aabdc0a3c3361811a5f54abea68e3794c7c8ef3",
+    "f7b4e084b510607a84b3893cb3367109c4c66cf1"
+  ],
+  "environment": {
+    "python": "3.13.17",
+    "packages": {
+      "robot-sf": "0.0.7.dev1682+g1ae2d106b",
+      "numpy": "2.4.6",
+      "numba": "0.67.0",
+      "shapely": "2.1.2"
+    },
+    "native_threads": 1
+  },
+  "campaign": {
+    "path": "configs/benchmarks/newgeom_micromobility_smoke_v1.yaml",
+    "sha256": "22e73e22b51ab0d51fa302a73cdccace2f60c58460c6237c557992f2cf4f12a6"
+  },
+  "scenario_set": {
+    "path": "configs/scenarios/sets/newgeom_micromobility_dev_v1.yaml",
+    "sha256": "1f6a6335efa85ef2b1686489862f24b73929ef9b71b123ceb6ac0ecbc218066f"
+  },
+  "lockfile": {
+    "path": "uv.lock",
+    "sha256": "1e0fc543bca221ee66a459b272ce24722cda119a9cd853c768545120bba2115c"
+  },
+  "planner_roster_source": {
+    "path": "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_0_8_candidate_authored.yaml",
+    "sha256": "de627db9f2999b17ed56378b9d793ee13a4b1bc15d1eb442513360d45f6d76d5"
+  },
+  "episode_schema": {
+    "path": "robot_sf/benchmark/schemas/episode.schema.v1.json",
+    "sha256": "180d6bb952811535ec3b2182bb4e21d47eb7679c8daa238abf9eef41958fd162"
+  },
+  "runner": "robot_sf.benchmark.map_runner.map_runner.run_map_batch",
+  "simulator": "fast-pysf",
+  "simulator_source_tree": "e7923fb1bde87b55b7d8bcf593d0f759aaa867aa",
+  "dt_s": 0.1,
+  "horizon_steps": 600,
+  "kinematics": "differential_drive",
+  "workers_per_batch": 1,
+  "acquisition": {
+    "single_batch_arms": [
+      "goal",
+      "orca"
+    ],
+    "one_batch_per_scenario_arms": [
+      "socnav_sampling",
+      "hybrid_rule_v4_fast_progress_static_escape_continuous"
+    ],
+    "shard_receipt": {
+      "trace_only_equivalence_control": {
+        "matched_serial_pilot_rows": 9
+      },
+      "excluded_pilot_count": 9,
+      "maximum_concurrent_batches": 10,
+      "shards": [
+        {
+          "planner": "socnav_sampling",
+          "scenario": "newgeom_passing_bays_12m_low",
+          "rows": 20,
+          "sha256": "ced093b20c8c169e5995cff3f15e51aa081f3adef5f26cf0774f11adf437a686"
+        },
+        {
+          "planner": "socnav_sampling",
+          "scenario": "newgeom_passing_bays_12m_medium",
+          "rows": 20,
+          "sha256": "d368f90f96a43747666d294d264c69906b083e4deb90082259133d7012e2a5de"
+        },
+        {
+          "planner": "socnav_sampling",
+          "scenario": "newgeom_passing_bays_12m_high",
+          "rows": 20,
+          "sha256": "6f489336a779904843e839c33c770d068e5d41af24698c846707df70400ac3b7"
+        },
+        {
+          "planner": "socnav_sampling",
+          "scenario": "newgeom_passing_bays_20m_low",
+          "rows": 20,
+          "sha256": "6d59c9d9de9677b7154d65d32bd06ae42089bee7312931cc7cb455a1a317317e"
+        },
+        {
+          "planner": "socnav_sampling",
+          "scenario": "newgeom_passing_bays_20m_medium",
+          "rows": 20,
+          "sha256": "02a7805c4837e3023eed88c210e494cef2d6936e3f73678b0c4639a0e234a63b"
+        },
+        {
+          "planner": "socnav_sampling",
+          "scenario": "newgeom_passing_bays_20m_high",
+          "rows": 20,
+          "sha256": "1c03d71e486e3f3cfcf534a6c5335ce50165968cb12092ce92775343f1f41b28"
+        },
+        {
+          "planner": "socnav_sampling",
+          "scenario": "newgeom_island_symmetric",
+          "rows": 20,
+          "sha256": "f25dfa2082eb0793dcc2e92195eab39616fd006b392d8f33784c6c4a43c94a2a"
+        },
+        {
+          "planner": "socnav_sampling",
+          "scenario": "newgeom_island_asymmetric",
+          "rows": 20,
+          "sha256": "09d700f553901a267dfa5c56fde14e7dc01d2b87d6e587fe310e179f8a06fcc1"
+        },
+        {
+          "planner": "hybrid_rule_v4_fast_progress_static_escape_continuous",
+          "scenario": "newgeom_passing_bays_12m_low",
+          "rows": 20,
+          "sha256": "1e3c2af260e9d711f2660cdc558a30d83ae4dead1531cce67875fde0e48e736f"
+        },
+        {
+          "planner": "hybrid_rule_v4_fast_progress_static_escape_continuous",
+          "scenario": "newgeom_passing_bays_12m_medium",
+          "rows": 20,
+          "sha256": "816f8a98a338e2c8b5442f42560d22e11ecafa27e2c0e1e8d7d0b5911503c7b1"
+        },
+        {
+          "planner": "hybrid_rule_v4_fast_progress_static_escape_continuous",
+          "scenario": "newgeom_passing_bays_12m_high",
+          "rows": 20,
+          "sha256": "8b4c664192e55c3c2c9e0c90d59dd2d551c1abeecc487030aaed6c1d2eb30001"
+        },
+        {
+          "planner": "hybrid_rule_v4_fast_progress_static_escape_continuous",
+          "scenario": "newgeom_passing_bays_20m_low",
+          "rows": 20,
+          "sha256": "8fcf2383afdf60ac5dc81d1f72840198f4e9d9837336423dfe61d7ccf8d99c83"
+        },
+        {
+          "planner": "hybrid_rule_v4_fast_progress_static_escape_continuous",
+          "scenario": "newgeom_passing_bays_20m_medium",
+          "rows": 20,
+          "sha256": "55e30e81214d84be45a3fff13dba49ef8f8404a3541526ad3902020443aa2c98"
+        },
+        {
+          "planner": "hybrid_rule_v4_fast_progress_static_escape_continuous",
+          "scenario": "newgeom_passing_bays_20m_high",
+          "rows": 20,
+          "sha256": "ff538dc610f24c9d8e9766a32362ecb7d690cfbc80f3b3bae0af6b6adf39f33c"
+        },
+        {
+          "planner": "hybrid_rule_v4_fast_progress_static_escape_continuous",
+          "scenario": "newgeom_island_symmetric",
+          "rows": 20,
+          "sha256": "59f86a1ad38f638bf91ab2e204acf8a7101af4139a978a6328797c4009e2954b"
+        },
+        {
+          "planner": "hybrid_rule_v4_fast_progress_static_escape_continuous",
+          "scenario": "newgeom_island_asymmetric",
+          "rows": 20,
+          "sha256": "aee4aa587449ea7d3394ebf91969b1b5eb968ebd18722b0c209f4c969ee94178"
+        }
+      ]
+    }
+  },
+  "seeds": [
+    1001,
+    1002,
+    1003,
+    1004,
+    1005,
+    1006,
+    1007,
+    1008,
+    1009,
+    1010,
+    1011,
+    1012,
+    1013,
+    1014,
+    1015,
+    1016,
+    1017,
+    1018,
+    1019,
+    1020
+  ],
+  "planners": [
+    {
+      "key": "goal",
+      "algo": "goal",
+      "config": null,
+      "runtime_config_hashes": [
+        "44136fa355b3678a"
+      ],
+      "execution_modes": [
+        "native"
+      ],
+      "physical_reverse_caps_m_s": [
+        0.0
+      ]
+    },
+    {
+      "key": "orca",
+      "algo": "orca",
+      "config": {
+        "path": "configs/algos/orca_release_v0_0_8.yaml",
+        "sha256": "5840b9e47088a3da14d684091ad0880a6480340fd274fbf88d3ab5b9a1bda5e4"
+      },
+      "runtime_config_hashes": [
+        "ccb35d4a39da189c"
+      ],
+      "execution_modes": [
+        "adapter"
+      ],
+      "physical_reverse_caps_m_s": [
+        0.0
+      ]
+    },
+    {
+      "key": "socnav_sampling",
+      "algo": "socnav_sampling",
+      "config": {
+        "path": "configs/algos/socnav_sampling_release_v0_0_8.yaml",
+        "sha256": "375df080cae0a1317d43bd2239cf078ecc9c5bc69b10d9973bbe153cb4d1d1a6"
+      },
+      "runtime_config_hashes": [
+        "30e3d5f40b64bd19"
+      ],
+      "execution_modes": [
+        "adapter"
+      ],
+      "physical_reverse_caps_m_s": [
+        0.0
+      ]
+    },
+    {
+      "key": "hybrid_rule_v4_fast_progress_static_escape_continuous",
+      "algo": "hybrid_rule_local_planner",
+      "config": {
+        "path": "configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_continuous_s30_h600_release_0_0_8_frozen.yaml",
+        "sha256": "044931a38f31a7b7c01ba8a750a1d34a79a58200309806e538761a94eff94888"
+      },
+      "runtime_config_hashes": [
+        "569bd63d6c5f808b"
+      ],
+      "execution_modes": [
+        "adapter"
+      ],
+      "physical_reverse_caps_m_s": [
+        0.0
+      ]
+    }
+  ],
+  "scenario_maps": {
+    "newgeom_passing_bays_12m_low": {
+      "path": "maps/svg_maps/newgeom_passing_bays_12m_low.svg",
+      "sha256": "51f4767c5e99d0eabd5e480a1b46e45df30bbcd36f8c5af2514e9c7d40951a5a"
+    },
+    "newgeom_passing_bays_12m_medium": {
+      "path": "maps/svg_maps/newgeom_passing_bays_12m_medium.svg",
+      "sha256": "5aa191703191a99bbdfb215639ede7d4931351333a5cc4cb4a6b07cd7a399cbe"
+    },
+    "newgeom_passing_bays_12m_high": {
+      "path": "maps/svg_maps/newgeom_passing_bays_12m_high.svg",
+      "sha256": "99aa030edc71e3f56421e01680b409922a16eeda0ff79bd2869d42c25acb5f81"
+    },
+    "newgeom_passing_bays_20m_low": {
+      "path": "maps/svg_maps/newgeom_passing_bays_20m_low.svg",
+      "sha256": "9d1fa63be1acba10f7bcf533b7eda0eda07c1b9addd19c74694e8e6b001323a4"
+    },
+    "newgeom_passing_bays_20m_medium": {
+      "path": "maps/svg_maps/newgeom_passing_bays_20m_medium.svg",
+      "sha256": "ac25222c1bc9b9f375dae60a4d87e7da3a696cdec005ae39ba110c035942bcdf"
+    },
+    "newgeom_passing_bays_20m_high": {
+      "path": "maps/svg_maps/newgeom_passing_bays_20m_high.svg",
+      "sha256": "76759cac004ab8fc58fcb972e7d1531a22f6924de916bf3001e30a5f963b08ce"
+    },
+    "newgeom_island_symmetric": {
+      "path": "maps/svg_maps/newgeom_island_symmetric.svg",
+      "sha256": "721255d8c89439df2daf52ca0d184a41f2023d5673295df213e9646f3df16a38"
+    },
+    "newgeom_island_asymmetric": {
+      "path": "maps/svg_maps/newgeom_island_asymmetric.svg",
+      "sha256": "6c110a592a66e3f8d5f6e809081f40c999f075fdab9ef2cca70997ba41f83ff9"
+    }
+  },
+  "raw_trace_files": [
+    {
+      "filename": "goal.jsonl",
+      "sha256": "41c1af96b3256e4ab850e1e9ac5fcdc2dd6758966e05101ad687c18c61317c06",
+      "rows": 160
+    },
+    {
+      "filename": "orca.jsonl",
+      "sha256": "c0d429498c697b60169ae69eed97c1c441c402af35241817343aac531a757621",
+      "rows": 160
+    },
+    {
+      "filename": "socnav_sampling.jsonl",
+      "sha256": "d644f2944a774f37224f16fc7b43df9bdc081421a74a0ec4b2d2be2b66aaf972",
+      "rows": 160
+    },
+    {
+      "filename": "hybrid_rule_v4_fast_progress_static_escape_continuous.jsonl",
+      "sha256": "10b91f3eaa9af809f3f99473e57001aee94118abf25bb3cde1ba9ec46c5a956f",
+      "rows": 160
+    }
+  ],
+  "derived_episode_csv": {
+    "path": "episodes.csv",
+    "sha256": "5126618ae62b64fd1181d0b0822e3fa517415f0097e1237b5912f9246858491e"
+  },
+  "notes": [
+    "Raw traces retained separately. The public CSV contains derived rows only.",
+    "A documentation and PNG commit was pushed during acquisition. The recorded heads have identical runtime and input files.",
+    "The island waypoints state the destination. Each planner chooses how to reach it."
+  ]
+}

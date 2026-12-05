@@ -1,0 +1,162 @@
+"""Acceptance and refusal controls for the legacy wall census."""
+
+import importlib
+import importlib.util
+import io
+import json
+from argparse import Namespace
+from hashlib import sha256
+from itertools import pairwise
+from pathlib import Path
+from zipfile import ZipFile
+
+import numpy as np
+import pytest
+from shapely.geometry import LineString, box
+from shapely.ops import unary_union
+
+MODULE = "scripts.validation.issue_10017_wall_contact.legacy_census"
+
+
+@pytest.fixture
+def census():
+    """Load the tracked campaign entry point."""
+    assert importlib.util.find_spec(MODULE) is not None, "legacy census contract is missing"
+    return importlib.import_module(MODULE)
+
+
+@pytest.fixture
+def aperture():
+    """The harness aperture with a 1.2 m opening and 0.2 m-deep throat."""
+    return unary_union([box(4.9, 0, 5.1, 3.4), box(4.9, 4.6, 5.1, 8)])
+
+
+def test_route_validation_and_signed_geometry(census, aperture):
+    """Distinguish a valid route from wall chords and invalid spawn footprints."""
+    assert census.route_clearance([(2, 4), (8, 4)], aperture, 0.4) == pytest.approx(0.2)
+    assert census.route_clearance([(2, 3), (8, 3)], aperture, 0.4) == pytest.approx(-0.4)
+    assert census.route_clearance([(5, 3.6), (8, 4)], aperture, 0.4) < 0
+    assert census.route_clearance([(2, 3), (4.4, 4), (8, 4)], aperture, 0.4) > 0
+    clear, signed = census.wall_clearance(np.array([[5, 3], [5, 4], [4.6, 3]]), aperture, 0.4)
+    assert clear.tolist() == pytest.approx([-0.4, 0.2, -0.1])
+    assert signed.tolist() == pytest.approx([-0.5, 0.2, -0.1])
+
+
+def test_lone_walker_stand_off_and_crossing_are_separate(census, aperture):
+    """Prevent stalling upstream, clipping a jamb and traversing from sharing an outcome."""
+    gate = census.Gap("door", 0, 4.9, 5.1, 3.4, 4.6)
+    through = [(2, 4), (8, 4)]
+    assert census.gap_direction(through, gate, 0.4) == 1
+    assert census.gap_direction(through[::-1], gate, 0.4) == -1
+    assert census.gap_direction([(4.8, 4.5), (8, 4.5)], gate, 0.4) == 1
+    assert census.gap_direction([(2, 3), (8, 3)], gate, 0.4) is None
+    assert census.gap_direction([(6, 4), (8, 4)], gate, 0.4) is None
+
+    stopped = np.array([[2, 4], [3, 4], [3, 4], [3, 4]], dtype=float)
+    clearance = np.array(
+        [LineString([a, b]).distance(aperture) - 0.4 for a, b in pairwise(stopped)]
+    )
+    stall = census.measure_gap(stopped, clearance, gate, 1, 0.4, 1.0, stalled=True)
+    assert stall["outcome"] == "upstream_stall"
+    assert stall["risk_s"] == 3.0
+    assert stall["final_progress_from_exit_m"] == pytest.approx(-2.1)
+
+    passed = np.array([[4, 4], [5, 4], [6, 4]], dtype=float)
+    crossing = census.measure_gap(passed, np.array([0.2, 0.2]), gate, 1, 0.4, 1.0, False)
+    assert crossing["outcome"] == "clean_crossing"
+    assert crossing["risk_s"] == pytest.approx(1.5)
+    clipped = census.measure_gap(passed, np.array([-0.1, 0.2]), gate, 1, 0.4, 1.0, False)
+    assert clipped["outcome"] == "crossing_with_overlap"
+    around = passed.copy()
+    around[:, 1] = 4.8
+    missed = census.measure_gap(around, np.array([-0.4, -0.4]), gate, 1, 0.4, 1.0, False)
+    assert missed["outcome"] == "unfinished"
+
+
+def test_preregistered_expected_rows(census):
+    """Keep 48 cells and ten unique allowed seeds in a stable paired ledger."""
+    config = Path("configs/benchmarks/issue_10017_legacy_wall_census_v1.yaml")
+    spec = census.read_spec(config)
+    items = census.expected_slots(spec)
+    assert len(items) == 480
+    assert items[0] == ("classic_bottleneck_low", 1001)
+    assert items[-1] == ("francis2023_robot_crowding", 1010)
+    assert len(set(items)) == 480
+    assert census.paired_id(*items[0]) != census.paired_id(*items[1])
+    with pytest.raises(ValueError, match="development seed"):
+        census.expected_slots({**spec, "seeds": [17, *spec["seeds"][1:]]})
+    with pytest.raises(ValueError, match="unique"):
+        census.expected_slots({**spec, "scenarios": [spec["scenarios"][0]] * 48})
+
+
+def test_reuse_intake_checks_matching_source_and_immutable_bytes(census, tmp_path):
+    """Reject stale sources, tampered traces, duplicate and foreign identities."""
+    key = "classic_doorway_low/1001"
+    trace = io.BytesIO()
+    np.savez_compressed(
+        trace,
+        state=np.zeros((2, 0, 4)),
+        last_tick=np.array([], dtype=int),
+        initial=np.zeros((0, 7)),
+    )
+    raw = trace.getvalue()
+    binding = {
+        "paired_id": census.paired_id("classic_doorway_low", 1001),
+        "scenario": "classic_doorway_low",
+        "seed": 1001,
+        "source": "a" * 40,
+        "map_sha256": "b" * 64,
+        "spec_sha256": "c" * 64,
+        "observer_sha256": "d" * 64,
+        "source_sha256": "e" * 64,
+        "scenario_sha256": "f" * 64,
+    }
+    row = {
+        **binding,
+        "schema": "legacy-wall-census-row.v1",
+        "status": "complete",
+        "fallback": False,
+        "trace_sha256": sha256(raw).hexdigest(),
+        "geometry_sha256": "f" * 64,
+        "initial_state_sha256": sha256(b"").hexdigest(),
+        "law": "legacy_shifted_gradient_v1",
+        "steps": 1,
+        "dt_s": 0.1,
+        "actors": [],
+        "gates": [],
+    }
+    slot = tmp_path / "rows" / f"{key}.zip"
+    slot.parent.mkdir(parents=True)
+    with ZipFile(slot, "w") as archive:
+        archive.writestr("row.json", json.dumps(row))
+        archive.writestr("trace.npz", raw)
+    digest = sha256(slot.read_bytes()).hexdigest()
+    receipt = {"schema": "legacy-wall-census-coverage.v1", "rows": {key: digest}}
+    assert census.inspect_coverage(tmp_path, {key: binding}, receipt) == {key: digest}
+    receipt_file = tmp_path / "coverage.json"
+    receipt_file.write_bytes(census.json_bytes(receipt))
+    output = tmp_path / "continued"
+    args = Namespace(
+        output=output,
+        prior=receipt_file,
+        prior_sha256=sha256(receipt_file.read_bytes()).hexdigest(),
+    )
+    census.create_plan(args, {key: binding})
+    plan = census.read_plan(output, {key: binding})
+    assert plan["array_indices"] == []
+    assert (output / "rows" / f"{key}.zip").read_bytes() == slot.read_bytes()
+    args.index = 0
+    with pytest.raises(ValueError, match="outside planned missing coverage"):
+        census.run_cell(args, plan, {}, {})
+    with pytest.raises(ValueError, match="source"):
+        census.inspect_coverage(tmp_path, {key: {**binding, "source": "0" * 40}}, receipt)
+    with pytest.raises(ValueError, match="unexpected slot"):
+        census.inspect_coverage(tmp_path, {}, receipt)
+    with pytest.raises(ValueError, match="archive digest"):
+        census.inspect_coverage(tmp_path, {key: binding}, {**receipt, "rows": {key: "1" * 64}})
+    with ZipFile(slot, "w") as archive:
+        archive.writestr("row.json", json.dumps(row))
+        archive.writestr("trace.npz", raw + b"changed")
+    bad_trace = {**receipt, "rows": {key: sha256(slot.read_bytes()).hexdigest()}}
+    with pytest.raises(ValueError, match="trace digest"):
+        census.inspect_coverage(tmp_path, {key: binding}, bad_trace)

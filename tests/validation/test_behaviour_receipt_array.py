@@ -478,6 +478,78 @@ def test_submit_preflights_before_array(tmp_path, monkeypatch):
     }
 
 
+def test_array_task_pins_native_threads_and_preserves_sweep_arguments(tmp_path, monkeypatch, capfd):
+    """Launch the planned shard with its exact sweep arguments and one native thread per worker."""
+    checkout = tmp_path / "source checkout"
+    git = _git_repo(checkout)
+    git("commit", "--allow-empty", "-m", "Fixture source")
+    source = git("rev-parse", "HEAD")
+    run, _, _ = _array(tmp_path, monkeypatch, source_sha=source)
+    monkeypatch.setattr(producer, "DEFAULT_SEEDS", (1001, 1002))
+    monkeypatch.setenv("SLURM_ARRAY_TASK_ID", "0")
+    monkeypatch.setenv("SLURM_ARRAY_JOB_ID", "42")
+    monkeypatch.setenv("SLURM_CPUS_PER_TASK", "40")
+
+    thread_settings = (
+        "OMP_NUM_THREADS",
+        "OPENBLAS_NUM_THREADS",
+        "MKL_NUM_THREADS",
+        "TORCH_NUM_THREADS",
+        "TORCH_NUM_INTEROP_THREADS",
+        "NUMEXPR_NUM_THREADS",
+        "BLIS_NUM_THREADS",
+        "VECLIB_MAXIMUM_THREADS",
+    )
+    for name in thread_settings:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("MKL_NUM_THREADS", "2")
+
+    launcher = checkout / ".venv/bin/python"
+    launcher.parent.mkdir(parents=True)
+    launcher.write_text(
+        '#!/bin/sh\nprintf "%s\\n" "$@"\nprintf "%s\\n" '
+        + " ".join(f'"${{{name}-}}"' for name in thread_settings)
+        + "\n"
+    )
+    launcher.chmod(0o755)
+    capfd.readouterr()
+
+    task = [
+        "task",
+        "--run-dir",
+        str(run),
+        "--checkout",
+        str(checkout),
+        "--preflight-job-id",
+        "41",
+    ]
+    assert array.main(task) == 0
+
+    output = capfd.readouterr().err.splitlines()
+    assert output[: -len(thread_settings)] == [
+        "scripts/validation/run_empty_world_sweep.py",
+        "--head-sha",
+        source,
+        "--suite",
+        "main",
+        "--seeds",
+        "1001",
+        "1002",
+        "--workers",
+        "40",
+        "--output-dir",
+        str(run / "shards/0"),
+        "--arms",
+        "goal",
+        "--scenarios",
+        "open",
+    ]
+    effective_threads = output[-len(thread_settings) :]
+    assert dict(zip(thread_settings, effective_threads, strict=True)) == dict.fromkeys(
+        thread_settings, "1"
+    )
+
+
 @pytest.mark.parametrize("trace_change", [False, True])
 def test_preflight_compares_controller_traces_at_two_worker_counts(
     tmp_path,

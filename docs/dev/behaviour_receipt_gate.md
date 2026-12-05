@@ -683,6 +683,10 @@ Queueing, the separate preflight, merge and artifact transfer are additional.
 These estimates use 40-worker waves and the issue's measured per-episode rates,
 which were sampled with eight workers.
 
+The preflight and array enforce the same one-thread limits for OpenMP,
+OpenBLAS, MKL, Torch, NumExpr, BLIS and vecLib. These limits take precedence
+over thread settings inherited from the submission environment.
+
 After Slurm accounting shows completion, merge each side into a new directory.
 
 ```bash

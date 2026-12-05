@@ -16,6 +16,7 @@ from typing import Any, cast
 import yaml
 
 from robot_sf.benchmark.camera_ready._config import _load_campaign_scenarios, load_campaign_config
+from robot_sf.benchmark.camera_ready._run_state import _resolve_path as _resolve_campaign_path
 from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import (
     _parse_algo_config,
     _resolve_config_path,
@@ -137,8 +138,10 @@ def _write_once(path: Path, data: bytes) -> None:
     temporary.replace(path)
 
 
-def _source_inventory(cfg: Any, source_path: Path) -> dict[str, str]:  # noqa: C901
-    """Hash the scenario include closure, maps, and planner config dependencies.
+def _source_inventory(  # noqa: C901
+    cfg: Any, source_path: Path, *, observation_noise_path: Path | None
+) -> dict[str, str]:
+    """Hash the campaign sidecars, scenario include closure, maps, and planner dependencies.
 
     Returns:
         Mapping of input paths to SHA-256 digests.
@@ -185,6 +188,7 @@ def _source_inventory(cfg: Any, source_path: Path) -> dict[str, str]:  # noqa: C
         cfg.retained_metric_contract_path,
         cfg.snqi_weights_path,
         cfg.snqi_baseline_path,
+        observation_noise_path,
         cfg.seed_policy.seed_sets_path if cfg.seed_policy.mode == "seed-set" else None,
     ):
         if path is not None:
@@ -217,6 +221,12 @@ def materialize_common_speed_cap(config_path: Path, output_dir: Path, cap: float
         raise ValueError("Common speed treatment requires differential-drive campaigns")
     if any(p.algo not in _SUPPORTED for p in cfg.planners if p.enabled):
         raise ValueError("Common speed treatment has an unsupported planner")
+    raw_noise = source.get("observation_noise")
+    observation_noise_path = (
+        _resolve_campaign_path(raw_noise, base_dir=config_path.parent)
+        if isinstance(raw_noise, str)
+        else None
+    )
     derived = copy.deepcopy(source)
     for key, path in (
         ("scenario_horizons", cfg.scenario_horizons_path),
@@ -225,6 +235,7 @@ def materialize_common_speed_cap(config_path: Path, output_dir: Path, cap: float
         ("retained_metric_contract", cfg.retained_metric_contract_path),
         ("snqi_weights", cfg.snqi_weights_path),
         ("snqi_baseline", cfg.snqi_baseline_path),
+        ("observation_noise", observation_noise_path),
     ):
         if key in source and path is not None:
             derived[key] = str(path.resolve())
@@ -237,7 +248,9 @@ def materialize_common_speed_cap(config_path: Path, output_dir: Path, cap: float
     }
     matrix_path = output_dir / "scenarios.yaml"
     derived["scenario_matrix"] = str(matrix_path)
-    source_files = _source_inventory(cfg, config_path)
+    source_files = _source_inventory(
+        cfg, config_path, observation_noise_path=observation_noise_path
+    )
     root = get_repository_root().resolve()
     source_head = subprocess.check_output(
         ["git", "-C", str(root), "rev-parse", "HEAD"], text=True

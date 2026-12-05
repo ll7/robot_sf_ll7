@@ -39,6 +39,17 @@ def _campaign(tmp_path: Path) -> Path:
     return path
 
 
+def _goal_campaign_with_noise_profile(tmp_path: Path) -> tuple[Path, Path]:
+    source = _campaign(tmp_path)
+    profile = source.with_name("noise.yaml")
+    profile.write_text("profile: sibling_noise\npose_noise_std_m: 0.1\n")
+    campaign = yaml.safe_load(source.read_text())
+    campaign["planners"] = [{"algo": "goal"}]
+    campaign["observation_noise"] = profile.name
+    source.write_text(yaml.safe_dump(campaign))
+    return source, profile
+
+
 def test_campaign_cli_accepts_an_optional_common_speed_cap():
     """The treatment is requested through the normal campaign entry point."""
     args = _build_parser().parse_args(["--config", "campaign.yaml", "--common-speed-cap", "1.0"])
@@ -197,6 +208,29 @@ def test_changed_derived_inputs_cannot_be_reused(tmp_path):
     output.write_text("changed: true\n")
     with pytest.raises(ValueError, match="Derived input changed"):
         materialize_common_speed_cap(source, tmp_path / "derived", 1.0)
+
+
+def test_treatment_preserves_campaign_relative_observation_noise(tmp_path):
+    """The generated campaign loads the same noise profile as its source campaign."""
+    source, _ = _goal_campaign_with_noise_profile(tmp_path)
+    original = load_campaign_config(source).observation_noise
+    assert original is not None
+    assert original["profile"] == "sibling_noise"
+    assert original["pose_noise_std_m"] == 0.1
+    derived = materialize_common_speed_cap(source, tmp_path / "derived", 1.0)
+    assert load_campaign_config(derived).observation_noise == original
+
+
+def test_treatment_refuses_resume_after_observation_noise_profile_changes(tmp_path):
+    """A change to the source profile invalidates the previously generated inputs."""
+    source, profile = _goal_campaign_with_noise_profile(tmp_path)
+    output_dir = tmp_path / "derived"
+    derived = materialize_common_speed_cap(source, output_dir, 1.0)
+    assert materialize_common_speed_cap(source, output_dir, 1.0) == derived
+
+    profile.write_text("profile: sibling_noise\npose_noise_std_m: 0.2\n")
+    with pytest.raises(ValueError, match=r"Derived input changed.*input_identity\.json"):
+        materialize_common_speed_cap(source, output_dir, 1.0)
 
 
 @pytest.mark.parametrize("cap", [0.0, -1.0, float("nan"), float("inf")])

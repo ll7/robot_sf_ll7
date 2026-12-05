@@ -45,7 +45,12 @@ def initialize_map_worker_threads() -> None:
         torch.set_num_threads(1)
         # Inter-op can only be set once, including across in-process arms.
         if torch.get_num_interop_threads() != 1:
-            torch.set_num_interop_threads(1)
+            try:
+                torch.set_num_interop_threads(1)
+            except RuntimeError as exc:
+                if "cannot set number of interop threads" not in str(exc):
+                    raise
+                logger.debug("Keeping the Torch inter-op thread count already set by the runtime")
 
     # The environment only covers future imports. A fork inherits loaded native
     # pools, and spawn can also import the main module before the initializer.

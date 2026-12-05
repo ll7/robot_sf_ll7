@@ -14,6 +14,7 @@ from robot_sf.benchmark.map_runner.map_runner_batch_runner import (
     BatchExecutionResult,
     _initial_feasibility_totals,
     execute_map_jobs,
+    initialize_map_worker_threads,
 )
 
 if TYPE_CHECKING:
@@ -46,6 +47,52 @@ def _read_worker_threads(args: tuple) -> dict[str, Any]:
     }
 
 
+def _execute_thread_probe(out_path: Path, workers: int = 2) -> BatchExecutionResult:
+    """Execute a thread probe through the normal map job callback."""
+    return execute_map_jobs(
+        jobs=[({"name": "probe"}, 1001)],
+        fixed_params={},
+        out_path=out_path,
+        schema={},
+        workers=workers,
+        run_map_job=_read_worker_threads,
+        write_validated_to_handle=_write_record,
+        apply_worker_metadata_bridge=_noop_bridge,
+        scenario_id=_scenario_id,
+        executor_cls=ProcessPoolExecutor,
+        as_completed_fn=as_completed,
+        multiprocessing_context=get_context("fork") if workers > 1 else None,
+    )
+
+
+def _probe_preconfigured_torch(out_path: Path, workers: int) -> BatchExecutionResult:
+    """Configure Torch once in a fresh process before running a map batch."""
+    import torch
+
+    torch.set_num_interop_threads(2)
+    if workers == 1:
+        initialize_map_worker_threads()
+    return _execute_thread_probe(out_path, workers)
+
+
+@pytest.mark.parametrize("workers", [1, 2], ids=["in-process", "forked"])
+def test_preconfigured_torch_interop_allows_map_jobs(tmp_path, monkeypatch, workers) -> None:
+    """Complete the batch and cap available pools when Torch inter-op is fixed."""
+    if workers > 1 and "fork" not in get_all_start_methods():
+        pytest.skip("This regression exercises inherited Torch state via fork")
+    pytest.importorskip("torch")
+    monkeypatch.delenv("ROBOT_SF_PIN_WORKER_THREADS", raising=False)
+    with ProcessPoolExecutor(max_workers=1, mp_context=get_context("spawn")) as executor:
+        result = executor.submit(
+            _probe_preconfigured_torch, tmp_path / "probe.jsonl", workers
+        ).result(timeout=30)
+
+    assert result.failures == []
+    (record,) = result.episode_records
+    assert record["torch"] == [1, 2]
+    assert record["blas"] == [1]
+
+
 @pytest.mark.parametrize("opt_out", [False, True])
 def test_parallel_worker_defaults_to_one_compute_thread(
     tmp_path: Path, monkeypatch, *, opt_out: bool
@@ -61,20 +108,7 @@ def test_parallel_worker_defaults_to_one_compute_thread(
     for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
         monkeypatch.setenv(name, "2")
     with threadpool_limits(limits=2, user_api="blas"):
-        result = execute_map_jobs(
-            jobs=[({"name": "probe"}, os.getpid())],
-            fixed_params={},
-            out_path=tmp_path / "probe.jsonl",
-            schema={},
-            workers=2,
-            run_map_job=_read_worker_threads,
-            write_validated_to_handle=_write_record,
-            apply_worker_metadata_bridge=_noop_bridge,
-            scenario_id=_scenario_id,
-            executor_cls=ProcessPoolExecutor,
-            as_completed_fn=as_completed,
-            multiprocessing_context=get_context("fork"),
-        )
+        result = _execute_thread_probe(tmp_path / "probe.jsonl")
     assert result.failures == []
     (record,) = result.episode_records
     assert record["pid"] != os.getpid()

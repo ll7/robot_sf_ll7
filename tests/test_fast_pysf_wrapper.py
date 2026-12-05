@@ -5,7 +5,7 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 from pysocialforce import Simulator
-from pysocialforce.config import SURFACE_DISTANCE_UNIT_NORMAL_V2
+from pysocialforce.config import SOCIAL_FORCE_KERNEL_WRAPPED_V2, SURFACE_DISTANCE_UNIT_NORMAL_V2
 
 from robot_sf.sim import fast_pysf_wrapper as wrapper_module
 from robot_sf.sim.fast_pysf_wrapper import FastPysfWrapper
@@ -496,3 +496,31 @@ def test_head_on_pedestrian_force_points_away_with_kernel_magnitude():
     assert batch_force == pytest.approx(expected)
     assert batch_force[0] < 0, "batched head-on force must point away from the pedestrian"
     assert abs(batch_force[0]) > 1e-6, "batched head-on force must not vanish"
+
+
+@pytest.mark.parametrize("batched", [False, True], ids=["scalar", "batch"])
+def test_wrapped_force_query_is_rotation_equivariant_across_angle_branch(batched):
+    """The wrapped query should preserve the same force after rotating the scene."""
+    state = np.array([[1.0, 0.1, -1.0, 0.5, 5.0, 0.0, 0.5]])
+    rotated_state = state.copy()
+    rotated_state[:, :6] *= -1
+    sim = Simulator(state=state, obstacles=[])
+    rotated_sim = Simulator(state=rotated_state, obstacles=[])
+
+    def query(simulator):
+        wrapper = FastPysfWrapper(simulator)
+        point = np.zeros(2)
+        return wrapper.get_forces_at_points([point])[0] if batched else wrapper.get_forces_at(point)
+
+    # In the given orientation the two atan2 values straddle the cut. In the
+    # rotated orientation they do not, so the historical query has a visible seam.
+    legacy_force = query(sim)
+    reference = -query(rotated_sim)
+    assert np.linalg.norm(legacy_force) < 1e-12
+    assert reference[0] < -0.5
+    assert reference[1] < -0.5
+
+    sim.config.social_force_config.kernel_version = SOCIAL_FORCE_KERNEL_WRAPPED_V2
+    rotated_sim.config.social_force_config.kernel_version = SOCIAL_FORCE_KERNEL_WRAPPED_V2
+    np.testing.assert_allclose(query(sim), reference, atol=1e-12)
+    np.testing.assert_allclose(query(rotated_sim), -reference, atol=1e-12)

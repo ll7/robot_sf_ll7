@@ -390,6 +390,92 @@ class OccupancyAwarePlannerMixin:
         ped_penalty = float(np.mean(ped_vals)) if ped_vals else 0.0
         return obstacle_penalty, ped_penalty
 
+    def _batched_path_penalty(
+        self,
+        robot_pos: np.ndarray,
+        direction: np.ndarray,
+        observation: dict,
+        base_distance: float,
+        num_samples: int,
+        grid_payload: tuple[np.ndarray, dict[str, Any]] | None = None,
+    ) -> tuple[float, float]:
+        """Gather both occupancy channels with one coordinate conversion.
+
+        Returns:
+            The mean obstacle and pedestrian occupancy along the path.
+        """
+        if grid_payload is None:
+            grid_payload = self._extract_grid_payload(observation)
+        norm = np.linalg.norm(direction)
+        if grid_payload is None or norm < 1e-6:
+            return 0.0, 0.0
+
+        grid, meta = grid_payload
+        # The fast path uses the same float64 arithmetic as the planner inputs.
+        # Keep scalar promotion and validation for other observation layouts.
+        if (
+            grid.ndim == 3
+            and min(grid.shape[1:]) > 0
+            and np.shape(robot_pos) == np.shape(direction) == (2,)
+            and np.asarray(robot_pos).dtype == np.asarray(direction).dtype == np.float64
+            and num_samples > 0
+        ):
+            unit_direction = direction / (norm + 1e-9)
+            distances = np.linspace(base_distance / num_samples, base_distance, num_samples)
+            points = robot_pos + distances[:, None] * unit_direction
+            indices = self._batch_path_indices(points, meta, grid.shape[1:])
+            if indices is not None:
+                valid, rows, cols = indices
+                channels = (
+                    self._preferred_channel(meta),
+                    self._grid_channel_index(meta, "pedestrians"),
+                )
+                values = np.ones((2, num_samples))
+                for i, channel in enumerate(channels):
+                    if channel < 0:
+                        values[i] = 0.0
+                    elif channel < len(grid):
+                        values[i, valid] = grid[channel, rows, cols]
+                obstacle, pedestrian = np.mean(values, axis=1)
+                return float(obstacle), float(pedestrian)
+
+        return OccupancyAwarePlannerMixin._path_penalty(
+            self, robot_pos, direction, observation, base_distance, num_samples, grid_payload
+        )
+
+    def _batch_path_indices(
+        self, points: np.ndarray, meta: dict[str, Any], grid_shape: tuple[int, int]
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+        """Index finite points using the scalar grid's closed upper edges.
+
+        Returns:
+            The in-bounds mask and corresponding row and column indices, or None
+            when the scalar lookup must handle the input.
+        """
+        resolution = self._as_1d_float(meta.get("resolution", [0.0]))
+        if resolution.size == 0 or not np.isfinite(resolution[0]) or resolution[0] <= 0:
+            return None
+        origin = self._as_1d_float(meta.get("origin", [0.0, 0.0]), pad=2)
+        size = self._as_1d_float(meta.get("size", [0.0, 0.0]), pad=2)
+        use_ego = self._as_1d_float(meta.get("use_ego_frame", [0.0]), pad=1)[0] > 0.5
+        pose = self._as_1d_float(meta.get("robot_pose", [0.0, 0.0, 0.0]), pad=3)
+        if use_ego:
+            x, y = world_to_ego(points[:, 0], points[:, 1], ((pose[0], pose[1]), pose[2]))
+            points = np.column_stack((x, y))
+        if origin.shape != (2,) or size.shape != (2,):
+            return None
+        local = points - origin
+        if not np.all(np.isfinite(local)) or not np.all(np.isfinite(size)):
+            return None
+        valid = np.all((local >= 0.0) & (local <= size), axis=1)
+        cells = local[valid] / resolution[0]
+        if not np.all(np.isfinite(cells)):
+            return None
+        # Clip before converting so far-away finite points cannot overflow intp.
+        height, width = grid_shape
+        cols, rows = np.minimum(cells, (width - 1, height - 1)).astype(np.intp).T
+        return valid, rows, cols
+
     def _select_safe_heading(
         self,
         robot_pos: np.ndarray,

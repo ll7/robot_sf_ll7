@@ -8,8 +8,11 @@ Tests verify that coordinate transformations preserve invariants:
 
 from __future__ import annotations
 
+from typing import assert_type
+
 import numpy as np
 import pytest
+from numpy.typing import NDArray
 
 from robot_sf.nav.occupancy_grid import GridConfig
 from robot_sf.nav.occupancy_grid_utils import (
@@ -366,6 +369,16 @@ class TestEgoEdgeCases:
         ex, ey = world_to_ego(5.0, 7.0, pose)
         assert ex == pytest.approx(2.0)
         assert ey == pytest.approx(3.0)
+
+    def test_batch_preserves_coordinate_pairs(self) -> None:
+        world_x = np.array([3.0, 4.5, 1.0], dtype=np.float64)
+        world_y = np.array([4.0, 2.0, 4.5], dtype=np.float64)
+        ego_x, ego_y = assert_type(
+            world_to_ego(world_x, world_y, ((3.0, 4.0), 0.0)),
+            tuple[NDArray[np.float64], NDArray[np.float64]],
+        )
+        np.testing.assert_array_equal(ego_x, [0.0, 1.5, -2.0])
+        np.testing.assert_array_equal(ego_y, [0.0, -2.0, 0.5])
 
     def test_pure_rotation_no_translation(self):
         pose = ((0.0, 0.0), np.pi / 2)

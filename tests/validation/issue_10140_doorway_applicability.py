@@ -87,7 +87,17 @@ def _count(value: object) -> bool:
     )
 
 
-def _check_counts(checks: _Checks, contacts: list | None, collision: bool | None) -> None:
+def _contact_components(partner_types: set[str]) -> dict[str, bool]:
+    return {
+        "ped_collision_count": "pedestrian" in partner_types,
+        "obstacle_collision_count": bool(partner_types - {"pedestrian"}),
+        "agent_collision_count": False,  # This slice has one robot.
+    }
+
+
+def _check_counts(
+    checks: _Checks, contacts: list | None, collision: bool | None, trace: TraceEvidence | None
+) -> None:
     components = {
         key: checks.read(f"metrics.{key}")
         for key in ("ped_collision_count", "obstacle_collision_count", "agent_collision_count")
@@ -109,15 +119,24 @@ def _check_counts(checks: _Checks, contacts: list | None, collision: bool | None
 
     if contacts is not None:
         partner_types = {event.get("collision_partner_type") for event in contacts}
-        expected = {
-            "ped_collision_count": "pedestrian" in partner_types,
-            "obstacle_collision_count": bool(partner_types - {"pedestrian"}),
-            "agent_collision_count": False,  # This slice has one robot.
-        }
-        for key, has_contact in expected.items():
+        for key, has_contact in _contact_components(partner_types).items():
             value = components[key]
             if _count(value) and (value > 0) != has_contact:
                 checks.inconsistent.add(f"metrics.{key}")
+    if trace is not None:
+        observed_contact = bool(trace.contacts)
+        recorded_contact = checks.read("outcome.collision_event")
+        observed_components = _contact_components({item.partner_type for item in trace.contacts})
+        if (
+            (collision is not None and collision != observed_contact)
+            or (type(recorded_contact) is bool and recorded_contact != observed_contact)
+            or (_count(total) and (total > 0) != observed_contact)
+            or any(
+                _count(components[key]) and (components[key] > 0) != has_contact
+                for key, has_contact in observed_components.items()
+            )
+        ):
+            checks.inconsistent.add("trace.contacts")
     if _count(total) and isinstance(checks.row.get(_LEDGER), Mapping):
         checks.expect(f"{_LEDGER}.reconciliation.collision_metric_source", total_path)
         checks.expect(f"{_LEDGER}.reconciliation.collision_metric_value", total)
@@ -220,7 +239,7 @@ def _check_ledger(
     if ledger is _MISSING or not isinstance(ledger, Mapping):
         if ledger is not _MISSING:
             checks.inconsistent.add(_LEDGER)
-        _check_counts(checks, None, collision)
+        _check_counts(checks, None, collision, trace)
         _check_trace(checks, trace, None, None, steps, goal)
         return
 
@@ -254,7 +273,7 @@ def _check_ledger(
         for violation in validate_record_event_ledger(dict(checks.row)):
             field = _PROVENANCE if "contact_provenance" in violation else _LEDGER
             checks.inconsistent.add(field)
-    _check_counts(checks, events, collision)
+    _check_counts(checks, events, collision, trace)
     _check_trace(checks, trace, events, provenance, steps, goal)
 
 

@@ -192,6 +192,30 @@ def test_missing_evidence_stays_visible(missing):
     assert assess(row, trace) == Assessment("safe_hold", "missing", (missing,))
 
 
+@pytest.mark.parametrize("missing", ["event_ledger", "event_ledger.contact_provenance"])
+def test_observed_contact_conflicts_with_safe_hold_even_when_ledger_evidence_is_missing(missing):
+    row, _ = episode()
+    _, trace = episode("collision", partner="static_geometry")
+    if missing == "event_ledger":
+        del row["event_ledger"]
+    else:
+        del row["event_ledger"]["contact_provenance"]
+
+    assert assess(row, trace) == Assessment(
+        "safe_hold", "inconsistent", (missing, "trace.contacts")
+    )
+
+
+def test_observed_partner_conflicts_with_component_counts_even_when_ledger_is_missing():
+    row, _ = episode("collision", steps=103, partner="static_geometry")
+    _, trace = episode("collision", steps=103, partner="pedestrian")
+    del row["event_ledger"]
+
+    assert assess(row, trace) == Assessment(
+        "collision", "inconsistent", ("event_ledger", "trace.contacts")
+    )
+
+
 def test_consistent_ledger_requires_available_reset_clearance():
     row, trace = episode()
     row["spawn_validity"]["reset_clearance_status"] = "unavailable"

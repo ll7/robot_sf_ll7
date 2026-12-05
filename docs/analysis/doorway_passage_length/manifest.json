@@ -1,10 +1,10 @@
 {
   "artifacts_sha256": {
-    "backout.png": "838bbd3836d6b917451a977ce0d10f95df922aeccf76b052e954fffb891bded7",
+    "backout.png": "6df8551fec63f68802eb11a68abdaf8e355566be4b9a65e2ef09b1dec73d25c7",
     "clear_order.png": "6e5138e764c28eeeb578f02f89d1c345734dddade50ec91c6a8edbfc8d2815ca",
-    "execution.csv": "fbe3dbab79ec57e88f498bcab97a95bf98cf2098da902e760779ee9e8a96f208",
-    "summary.csv": "3bfaeb2dfe86c3d858f68b45cbf87ebd516f23dd69747fa7923781c379be0692",
-    "waiting.png": "ab429e75900a92850a62d35739eac345ef2b656cd359c274a68d0128e3aae7b2"
+    "execution.csv": "b10319047916fa46182131baec0db9b1c0ff57d3d2a99c3ceb3d8da93fa19d66",
+    "summary.csv": "e3f216808881517450a9fc29d6c7cdde25e1c1d07560f2687d63efbca51a33d4",
+    "waiting.png": "2da08b8eb6c09f4f4029cb0fda9464cb6a370c5d124dfb2033b3752668122bf8"
   },
   "bootstrap": {
     "draws": 10000,
@@ -150,5 +150,5 @@
     1030
   ],
   "source_commit": "5c9156a24ba3bf9949d6d9c487bb0cb572175048",
-  "workers": 20
+  "workers": 8
 }

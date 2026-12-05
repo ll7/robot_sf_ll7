@@ -45,7 +45,9 @@ mean share of steps per episode with a nearest-pedestrian surface gap from
 
 ## Results
 
-From 2 to 3 m, success fell by 12–13 percentage points at every density, and robots that reached the doorway waited 0.86–2.01 seconds longer. The paired 95% intervals excluded zero for both changes at all three densities. At the highest density, where reset positions matched across lengths, successful runs took 3.88 seconds longer [2.49, 5.31]. Pedestrian waiting and pedestrian collision rates varied with density without a common trend. Back-outs were rare. There were 50 overlapping robot–pedestrian visits, all at 2 or 3 m, so the order of clearing the passage is uncertain.
+From 2 to 3 m, the success rate fell by 12–13 percentage points across the three densities. Robots that reached the doorway waited 0.86–2.01 seconds longer. The paired 95% intervals excluded zero for both changes at every density. At the highest density, where starting positions matched across lengths, successful runs took 3.99 seconds longer (95% interval 2.54–5.48 s).
+
+Pedestrian waiting and pedestrian collision rates changed in different directions across densities. Robots rarely backed out. The robot and a pedestrian shared the passage in 50 pairs of visits, all at 2 or 3 m. These few visits leave the order of exit uncertain.
 
 Pedestrian reset positions differed across lengths in 30 of 150 matched
 planner-and-seed groups at each of the two lower densities. The simulator
@@ -54,6 +56,9 @@ the combined effect of longer walls on the rollout and on that initial
 placement rule. At the highest density all reset positions matched.
 
 ## Evidence and reproduction
+
+The tables and plots come from the verified replay. The [archive record](custody.md)
+identifies the replay and records how it differs from the original acquisition.
 
 [Summary data](summary.csv) gives each length and density, both pooled across the
 fixed planner roster and for each planner. The interval columns give pointwise
@@ -68,17 +73,12 @@ and can collapse to zero.
 - [Inputs and artifact hashes](manifest.json)
 - [Episode execution flags and raw trace hashes](execution.csv)
 
-Use the source commit in the manifest for acquisition. Install the project's
-training dependencies and place the published PPO checkpoint in the model
-cache using `model/registry.yaml`. Use the analysis code at the commit that
-contains this report to summarize the recorded traces.
+Retrieve and verify the archived replay as described in the archive record. From
+this repository, point the analysis at the archive's `raw-traces` directory.
 
 ```bash
-OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMBA_NUM_THREADS=1 \
-  uv run --frozen --extra training --extra benchmark --extra viz \
-  python -m scripts.analysis.doorway_passage_length.acquire raw-traces --with-ppo --workers 20
-
-uv run --frozen --extra viz python -m scripts.analysis.doorway_passage_length.summarize \
+MPLBACKEND=Agg OPENBLAS_NUM_THREADS=1 \
+  uv run --frozen --extra viz python -m scripts.analysis.doorway_passage_length.summarize \
   raw-traces results episode-measures.jsonl.gz
 ```
 

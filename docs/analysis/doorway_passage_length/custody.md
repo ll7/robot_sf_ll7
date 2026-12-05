@@ -1,49 +1,43 @@
-# Doorway passage-length custody
+# Doorway passage-length replay archive
 
-## Durable retrieval
+## Retrieve the replay
 
-The campaign custodian, who looks after the archive, saved a replay in the
-private Weights & Biases project. On a lab host with project access, retrieve
-artifact `doorway-passage-length-9af0a8c270e69e50:v0`. The archive contains
-the position traces and measures for all 2,250 episodes.
+With access to the private Weights & Biases project, retrieve artifact
+`doorway-passage-length-9af0a8c270e69e50:v0`. It contains the position traces
+and measures behind the published results for all 2,250 episodes.
 
 | Record | SHA-256 |
 | --- | --- |
 | Archive (`doorway-evidence.tar.gz`) | `1900d4206c4083e1984e8379ac68418c1bdf584eacff8e3a546d29514189eab7` |
 | File list (`SHA256SUMS`) | `9af0a8c270e69e5093380e7c6c0e1074ef38252763c19f9d3a3c1d695e208c95` |
 | Replay measures (`episode-measures.jsonl.gz`) | `a001d40af6556243bfa3226bc9bf0cfff75b9a5db499e6f986259b27a6121ea1` |
-| Published [execution table](execution.csv) | `fbe3dbab79ec57e88f498bcab97a95bf98cf2098da902e760779ee9e8a96f208` |
+| Published replay [execution table](execution.csv) | `b10319047916fa46182131baec0db9b1c0ff57d3d2a99c3ceb3d8da93fa19d66` |
 
-The file list gives a SHA-256 value computed from the contents of each file.
-A fresh download matched the archive and file list values above. After opening the
-archive, `sha256sum --check --strict SHA256SUMS` verified all 2,267
-listed files.
+Check the SHA-256 values, which identify files by their contents, against the
+table. Open the archive and run `sha256sum --check --strict SHA256SUMS` from the
+archive directory to verify all 2,267 listed files.
 
-## Run inputs
+## Run inputs and verification
 
 The replay uses producer commit `5c9156a24ba3bf9949d6d9c487bb0cb572175048`,
 the published [scenario set](../../../configs/scenarios/sets/doorway_passage_length.yaml),
 and development seeds `1001–1030`. A seed sets the random draws for a run. The
-[study manifest](manifest.json) gives SHA-256 values for the maps,
-settings and saved policy file. The replay matched these inputs and used the
-recorded software versions. The archive contains the replay's input record
-and the comparison with the published tables.
+[study manifest](manifest.json) gives SHA-256 values for the maps, settings and
+saved policy file.
 
-## Comparison with published results
+The independent reviewer checked the archived files, the simulator commit and
+the SHA-256 values of 14 inputs stored in Git. The
+[study analysis](README.md#evidence-and-reproduction) reproduced all five
+result files and the manifest exactly from the archived traces.
+The contents of the compressed per-episode files also matched.
+[Independent replay verification](https://github.com/ll7/robot_sf_ll7/pull/10600#issuecomment-7445340955)
 
-The replay differs from the published summary in 437 values. Four episodes
-with the learned planner ended in success in the replay and in collision in
-the published run. At the highest crowd density, the mean time to goal among
-successful runs rose by 3.99 seconds from 2 to 3 m in the replay. The published
-increase was 3.88 seconds. The archive lists every difference.
+## Superseded acquisition
 
-The counts of groups with changed starting positions matched, as did the
-plot of which agent left the passage first. The plots of waiting and how
-often the robot turned back have different SHA-256 values. Each new trace
-file also has a different SHA-256 value from the published execution table.
-
-The original trace files and per-episode measures could not be located. The
-replay’s execution table links each trace to its episode. Run the second
-command in the [study instructions](README.md) to check the source commit
-and map for each trace and calculate the measures again. Independent review
-of the replay and acceptance of the separate behaviour receipt are pending.
+The original acquisition is superseded because its traces and per-episode
+measures were unavailable for verification. None of its 2,250 trace SHA-256
+values matched the replay. Four episodes with the learned PPO planner ended
+in collision in the original and in success in the replay. Across the summary,
+437 fields differ. At the highest density, the 2 to 3 m increase in time to
+goal for successful runs was 3.88 s in the original and 3.99 s in the replay.
+The archive contains both sets of tables and lists every difference.

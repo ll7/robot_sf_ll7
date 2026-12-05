@@ -2877,6 +2877,7 @@ def _set_simulation_override_attr(
         )
     elif attr in {
         "pedestrian_uncertainty_envelope_enabled",
+        "reset_heading_toward_target",
         "oracle_force_trace_enabled",
         "sampler_capture_enabled",
     }:
@@ -3022,6 +3023,7 @@ _SIMULATION_OVERRIDE_ATTRS = (
     "goal_radius",
     "goal_completion_policy",
     "robot_goal_sampling_policy",
+    "reset_heading_toward_target",
     "pedestrian_model",
     "obstacle_force_law",
     "social_force_kernel_version",

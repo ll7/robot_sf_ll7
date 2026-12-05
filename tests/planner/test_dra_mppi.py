@@ -10,7 +10,7 @@ from scipy.stats import ncx2
 from shapely.geometry import Polygon
 
 from robot_sf.benchmark.map_runner.map_runner import build_map_policy
-from robot_sf.planner import dra_mppi_risk, drive_rollout
+from robot_sf.planner import dra_mppi_corridor, dra_mppi_risk, drive_rollout
 from robot_sf.planner.clearance_geometry import StaticObstacleClearance
 from robot_sf.planner.dra_mppi import DRAMPPIAdapter, DRAMPPIConfig
 from robot_sf.planner.drive_rollout import native_drive_rollout, native_drive_rollout_batch
@@ -172,6 +172,33 @@ def _corridor_policy():
     )
     vars(policy)["_planner_bind_env"](_environment(half_width=2.2))
     return policy
+
+
+@pytest.mark.parametrize("interpret_kernel", [False, True], ids=["compiled", "python"])
+def test_corridor_passing_controls_offer_bounded_approaches_and_stops(
+    monkeypatch: pytest.MonkeyPatch, interpret_kernel: bool
+) -> None:
+    """The planner can steer toward either lane and stop at several horizons."""
+    sample_controls = dra_mppi_corridor.passing_controls
+    if interpret_kernel:
+        sample_controls = sample_controls.py_func
+        for name in ("_steering_error", "_steering_target"):
+            monkeypatch.setattr(dra_mppi_corridor, name, getattr(dra_mppi_corridor, name).py_func)
+
+    left, left_yield = sample_controls(1.0, 2 * np.pi, 4, 0.1, 1.5, 0.5, 1.0)
+    right, right_yield = sample_controls(-1.0, 0.0, 4, 0.1, 1.5, 0.5, 1.0)
+    speeds, turns = left[:, :, 0], left[:, :, 1]
+    moving = speeds > 0.0
+
+    assert set(moving.sum(axis=1)) == {1, 2, 3, 4}
+    assert not np.any(~moving[:, :-1] & moving[:, 1:])
+    assert ((speeds >= 0.0) & (speeds <= 1.5)).all()
+    assert (np.abs(turns) <= 0.5).all()
+    assert (turns[:, 0] > 0.0).all()
+    assert left_yield == 0.5
+    assert right_yield == -0.5
+    np.testing.assert_allclose(speeds, right[:, :, 0], atol=1e-12, rtol=0.0)
+    np.testing.assert_allclose(turns, -right[:, :, 1], atol=1e-12, rtol=0.0)
 
 
 def test_corridor_profile_steers_away_from_a_waiting_walker() -> None:

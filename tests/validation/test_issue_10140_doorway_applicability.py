@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from robot_sf.benchmark.event_ledger import build_event_ledger
@@ -209,6 +211,32 @@ def test_saved_ledger_needs_independent_attribution(trace):
     row, _ = episode("collision", steps=103, partner="static_geometry")
 
     assert assess(row, trace) == Assessment("collision", "inconsistent", ("trace.contacts",))
+
+
+@pytest.mark.parametrize(
+    ("trace_changes", "measurement", "trace_fields"),
+    [
+        pytest.param({}, "missing", (), id="matching"),
+        pytest.param(
+            {"partner_id": "obstacle:1"}, "inconsistent", ("trace.contacts",), id="partner-id"
+        ),
+        pytest.param({"step": 101}, "inconsistent", ("trace.contacts",), id="step"),
+        pytest.param({"speed_m_s": 0.2}, "inconsistent", ("trace.contacts",), id="speed"),
+        pytest.param(
+            {"partner_type": "boundary"}, "inconsistent", ("trace.contacts",), id="partner-type"
+        ),
+    ],
+)
+def test_typed_contacts_reconcile_even_without_contact_provenance(
+    trace_changes, measurement, trace_fields
+):
+    row, trace = episode("collision", steps=103, partner="static_geometry")
+    del row["event_ledger"]["contact_provenance"]
+    trace = replace(trace, contacts=(replace(trace.contacts[0], **trace_changes),))
+
+    assert assess(row, trace) == Assessment(
+        "collision", measurement, ("event_ledger.contact_provenance", *trace_fields)
+    )
 
 
 @pytest.mark.parametrize("missing", ["event_ledger", "metrics.total_collision_count", "trace"])

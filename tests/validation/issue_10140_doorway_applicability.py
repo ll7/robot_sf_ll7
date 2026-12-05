@@ -198,21 +198,22 @@ def _check_trace(
         checks.inconsistent.add("trace.steps")
     if goal is not None and goal != trace.route_complete:
         checks.inconsistent.add("trace.route_complete")
-    if events is None or not isinstance(provenance, list) or len(events) != len(provenance):
+    if events is None:
         return
 
     observed = {(item.step, item.partner_type, item.partner_id): item for item in trace.contacts}
     if len(observed) != len(trace.contacts) or len(observed) != len(events):
         checks.inconsistent.add("trace.contacts")
         return
-    for event, attribution in zip(events, provenance, strict=True):
+    aligned_provenance = isinstance(provenance, list) and len(events) == len(provenance)
+    for index, event in enumerate(events):
+        attribution = provenance[index] if aligned_provenance else _MISSING
         _compare_contact(checks, event, attribution, observed)
 
 
 def _compare_contact(checks: _Checks, event: Mapping, attribution: object, observed: dict) -> None:
-    if not isinstance(attribution, Mapping):
+    if attribution is not _MISSING and not isinstance(attribution, Mapping):
         checks.inconsistent.add(_PROVENANCE)
-        return
     partner_id = event.get("collision_partner_id")
     if "collision_partner_id" not in event or (
         partner_id is not None and not isinstance(partner_id, str)
@@ -221,13 +222,18 @@ def _compare_contact(checks: _Checks, event: Mapping, attribution: object, obser
         return
     key = (event["contact_step_index"], event["collision_partner_type"], partner_id)
     independently_observed = observed.pop(key, None)
+    if independently_observed is None:
+        checks.inconsistent.add("trace.contacts")
     speed = event.get("robot_speed_at_contact_m_s")
     if type(speed) not in (int, float) or not isfinite(speed) or speed < 0:
         checks.inconsistent.add(_PROVENANCE)
-    elif (
-        independently_observed is None
-        or attribution.get("contact_class") != independently_observed.contact_class
-        or not isclose(speed, independently_observed.speed_m_s, abs_tol=1e-9, rel_tol=0.0)
+        return
+    if independently_observed is not None and (
+        not isclose(speed, independently_observed.speed_m_s, abs_tol=1e-9, rel_tol=0.0)
+        or (
+            isinstance(attribution, Mapping)
+            and attribution.get("contact_class") != independently_observed.contact_class
+        )
     ):
         checks.inconsistent.add("trace.contacts")
 

@@ -2,8 +2,8 @@ schema_version: evidence_registry_finding.v1
 id: pedestrian-counterflow-lanes
 statement: >-
   The force between pedestrians increases separation by travel direction in the
-  Robot SF 0.0.8 counterflow fixtures, while the correlation score can miss separated
-  lanes when one stream uses both sides.
+  Robot SF 0.0.8 tests with streams walking in opposite directions, while the correlation
+  score can miss separated lanes when one stream uses both sides.
 created: '2026-12-05'
 code:
   commit: 373dbfde4f39667cf9e8732dabe7df5118bdeab1
@@ -15,11 +15,11 @@ code:
 sources:
   - https://github.com/ll7/robot_sf_ll7/issues/10533
   - https://github.com/ll7/robot_sf_ll7/pull/10550
-experiment: 'PEDDIAG matched counterflow with pair force on and off, plus a three-lane detector control'
+experiment: 'PEDDIAG matched opposing streams with pair force on and off, plus a three-lane detector control'
 evidence_tier: development
 what_would_change_our_mind: >-
   Matched passages show no separation made by the pair force, or the correlation
-  classifies the symmetric three-lane control as separated.
+  detects the three lanes in the control with evenly spaced lanes.
 preregistration:
   state: historical
 ---
@@ -47,4 +47,4 @@ uncertainty: >-
   the force on. The linked study supplies the overlap measure and the PEDDIAG
   inventory contains its force-off and wrapped counterparts. Each run captures a
   single passage. The matched result and the detector control address different questions:
-  whether separation increases and whether the score recognises it.
+  whether separation increases and whether the score detects it.

@@ -39,7 +39,7 @@ analysis:
   script: tests/rsf10533_study/rsf10533_arching.py
   pr: https://github.com/ll7/robot_sf_ll7/pull/10550
 n: 2
-interval: 'Two deterministic single-walker traces with a goal beyond the opening.'
+interval: 'Two fixed single-walker traces with a goal beyond the opening.'
 uncertainty: >-
   The digest covers exit_min_past_plane.npz with the opening intact. The linked PR
   supplies the crossing measure and the PEDDIAG inventory includes the matched

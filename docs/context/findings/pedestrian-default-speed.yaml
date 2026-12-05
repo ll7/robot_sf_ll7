@@ -30,10 +30,10 @@ event: result
 date: '2026-12-05'
 started: null
 summary: >-
-  The default multiplies the 0.50 m/s spawn speed by 1.3, which gives a 0.65 m/s target
+  The default uses 1.3 times the 0.50 m/s speed at spawn. This gives a 0.65 m/s target
   and a limit of 0.65 m/s on the total speed. Pull request 5042 retained this default
-  for compatibility and benchmark reproducibility while adding an opt-in speed setting.
-  Forward speed ranged from 0.557 to 0.599 m/s across mean densities of 0.160 to 1.438
+  so earlier benchmark runs could be repeated, and added an opt-in speed setting.
+  Forward speed ranged from 0.557 to 0.599 m/s across a mean density range of 0.160 to 1.438
   people per square metre. Without pair force, the traced repeats reached mean forward
   speeds of 0.646 to 0.648 m/s. Removing only the speed limit let the crowd push some
   walkers above the target.
@@ -44,10 +44,10 @@ analysis:
   script: tests/rsf10533_study/rsf10533_fundamental.py
   pr: https://github.com/ll7/robot_sf_ll7/pull/10550
 n: 24
-interval: 'Observed means from four repeats at each of six densities, over seconds 3 to 10.'
+interval: 'Observed means from four repeats at each of six density levels, over seconds 3 to 10.'
 uncertainty: >-
   The digest covers fd_trace_n100.npz, the native trace at the highest sampled density.
   The linked PR supplies the study measures and the PEDDIAG inventory includes the
-  remaining densities and controls. The density changed during each run. Pair forces,
+  remaining density levels and controls. The density changed during each run. Pair forces,
   walls and the speed limit acted together, so the small decrease belongs to this
   temporary flow through an open corridor.

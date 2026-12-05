@@ -41,10 +41,11 @@ summary: >-
   pair force pointed outward. At about 11 m of forward separation the side-to-side gap
   had narrowed from 0.60 m to 0.53 m, including with the pair force off. With the pair
   force on, the wall-induced sideways velocity changed the approach angle and the pair
-  force then steered the walkers across. Neither mirror crossed with the pair force off.
-  The original PEDDIAG controls also passed on their starting sides without walls and
-  still crossed with wrapped_v2. The old unwrapped angle suppressed one walker's steering
-  just after crossover, amplifying the difference between walkers. These controls refute
+  force then turned the walkers across. Neither mirror crossed with the pair force off.
+  In the original PEDDIAG controls, walkers passed on their starting sides without walls.
+  With walls they still crossed under wrapped_v2, which keeps the angle between −π and π. The old rule
+  used the raw angle difference. It nearly erased one walker's steering just after
+  crossover and increased the difference between the two walkers. These controls overturn
   the prediction of inward pair force at the start and rule out the angle bug as the cause
   of crossover in this corridor.
 data:
@@ -54,11 +55,11 @@ analysis:
   script: tests/rsf10533_study/rsf10533_head_on.py
   pr: https://github.com/ll7/robot_sf_ll7/pull/10550
 n: 2
-interval: 'Two deterministic mirrored starts, each with a matched pair-force-off control.'
+interval: 'Two fixed mirrored starts, each with a matched pair-force-off control.'
 uncertainty: >-
   The digest covers the original head_min_default.npz, which the post-registration
-  replay reproduced byte for byte. The linked review is the public study context.
-  The replay used the PEDDIAG force recorder and the linked study's trajectory measures.
+  replay matched exactly. The linked review is the public study context.
+  The replay used the PEDDIAG force recorder and the linked study's measures of walker motion.
   The wrapped trace reached a minimum centre distance of 0.694 m compared with 0.560 m
   in the legacy trace. Both distances describe this geometry. The register verdict
   awaits independent review of the replay and its controls.

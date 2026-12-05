@@ -18,7 +18,7 @@ code:
 sources:
   - https://github.com/ll7/robot_sf_ll7/issues/10533
   - https://github.com/ll7/robot_sf_ll7/pull/10556
-experiment: 'PEDDIAG radius comparison and rescoring with the trajectories held fixed'
+experiment: 'PEDDIAG radius comparison and new scores with walker and robot paths held fixed'
 evidence_tier: development
 what_would_change_our_mind: >-
   A source audit finds the same radius in both roles, or a matched repeat fails to
@@ -32,8 +32,8 @@ started: null
 summary: >-
   The force radius sets the range of the robot's force on a pedestrian and enters the
   benchmark force reference. The force between two pedestrians takes no radius input.
-  With the same trajectories, changing the contact radius from 0.40 to 0.35 m increased
-  minimum clearance by 5 cm in all 24 runs. In paired map reruns with both radii at
+  With the same paths, changing the contact radius from 0.40 to 0.35 m increased
+  minimum clearance by 5 cm in all 24 runs. In paired map runs with both radii set to
   0.35 m, one crowd-navigation episode under goal control changed from a collision to
   a success.
 data:
@@ -45,8 +45,8 @@ analysis:
 n: 72
 interval: 'Development sensitivity check with 24 matched groups of three radius settings.'
 uncertainty: >-
-  The digest covers radius_fixed_trace.json. The paired map reruns are in the PEDDIAG
-  trace inventory. The linked PR is the earlier sensitivity study. The reruns can change
-  both the motion and when an episode ends, while the fixed-trajectory comparison isolates
-  the effect of the radius on clearance. This sample establishes sensitivity in the tested
+  The digest covers radius_fixed_trace.json. The paired map runs are in the PEDDIAG
+  trace inventory. The linked PR is the earlier sensitivity study. In the repeated map
+  runs the agents can take different paths and stop at different times. Using the same paths for both scores shows how the
+  contact radius alone changes clearance. This sample establishes sensitivity in the tested
   maps and does not estimate its frequency across the release.

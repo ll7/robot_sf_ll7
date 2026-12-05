@@ -219,3 +219,86 @@ def test_foresight_time_step_remains_visible_when_foresight_is_disabled(tmp_path
         ("active", "MISMATCH", "review"),
         ("inactive", "MISMATCH", "inactive_foresight"),
     ]
+
+
+def test_scenario_review_uses_effective_run_and_bound_policy_settings(tmp_path):
+    """Resolve included scenario overrides and keep findings advisory and read-only."""
+    map_file = SCRIPT.parents[2] / "maps/svg_maps/francis2023/francis2023_ped_overtaking.svg"
+    common = {
+        "map_file": str(map_file),
+        "robot_config": {"max_linear_speed": 2.0, "radius": 1.0},
+        "simulation_config": {"ped_density": 0.06},
+    }
+    inputs = {
+        "scenarios.yaml": {
+            "scenarios": [
+                {"name": "plain", **common},
+                {"name": "slow", **common},
+                {"name": "excluded", "supported": False, **common},
+            ]
+        },
+        "matrix.yaml": {
+            "includes": ["scenarios.yaml"],
+            "scenario_overrides_by_name": {
+                "slow": {
+                    "robot_config": {"max_linear_speed": 0.7, "radius": 0.8},
+                    "simulation_config": {"ped_density": 0.12},
+                },
+            },
+        },
+        "base.yaml": {
+            "max_linear_speed": 2.0,
+            "max_angular_speed": 1.0,
+            "forecast_horizon_steps": 9,
+            "ped_density": 0.06,
+        },
+        "candidate.yaml": {
+            "base_config_path": "base.yaml",
+            "scenario_algo_overrides": {
+                "slow": {
+                    "algo": "predictive_mppi",
+                    "base_config_path": "base.yaml",
+                    "params": {"max_linear_speed": 1.1, "horizon_steps": 11, "robot_radius": 1.0},
+                },
+            },
+        },
+        "campaign.yaml": {
+            "scenario_matrix": "matrix.yaml",
+            "dt": 0.1,
+            "horizon": 30,
+            "kinematics_matrix": ["differential_drive", "holonomic"],
+            "planners": [{"key": "arm", "algo": "orca", "algo_config": "candidate.yaml"}],
+        },
+    }
+    for name, value in inputs.items():
+        (tmp_path / name).write_text(json.dumps(value))
+    before = {path.name: path.read_bytes() for path in tmp_path.iterdir()}
+
+    completed = subprocess.run(
+        [sys.executable, str(SCRIPT), "--campaign", "campaign.yaml", "--scenarios"],
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=tmp_path,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    report = json.loads(completed.stdout)
+    assert report["mode"] == "report-only"
+    assert report["summary"]["needs_review"] > 0
+    assert report["skipped_scenarios"] == {"excluded": ["scenario marked unsupported"]}
+    rows = {(row["variant"], row["field"]): row for row in report["copies"]}
+    plain = "plain__differential_drive"
+    slow = "slow__differential_drive"
+    assert set(report["coverage"]["arm"]) == {plain, slow, "plain__holonomic", "slow__holonomic"}
+    assert rows[plain, "max_linear_speed"]["status"] == "MATCH"
+    assert rows[plain, "max_linear_speed"]["run_value"] == 2.0
+    assert rows[slow, "max_linear_speed"]["status"] == "MISMATCH"
+    assert rows[slow, "max_linear_speed"]["run_value"] == 0.7
+    assert rows[slow, "max_linear_speed"]["planner_value"] == 1.1
+    assert rows[slow, "robot_radius"]["run_value"] == 0.8
+    assert rows[slow, "ped_density"]["run_value"] == 0.12
+    assert rows[slow, "horizon_steps"]["status"] == "NOT_DECLARED"
+    assert rows[slow, "horizon_steps"]["run_value"] is None
+    assert rows["slow__holonomic", "max_angular_speed"]["status"] == "NOT_DECLARED"
+    assert {path.name: path.read_bytes() for path in tmp_path.iterdir()} == before

@@ -6,9 +6,12 @@ import argparse
 import json
 import math
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
+
+if TYPE_CHECKING:
+    from robot_sf.gym_env.unified_config import RobotSimulationConfig
 
 _FIELD_GROUPS = {
     "max_linear_speed": ("max_linear_speed", "max_forward_speed_m_s", "v_max"),
@@ -17,6 +20,7 @@ _FIELD_GROUPS = {
     "max_linear_accel": ("max_linear_accel", "max_linear_acceleration", "max_forward_accel_m_s2"),
     "max_linear_decel": ("max_linear_decel", "max_braking_decel_m_s2"),
     "max_angular_accel": ("max_angular_accel", "max_angular_acceleration", "max_yaw_accel"),
+    "ped_density": ("ped_density", "peds_per_area_m2"),
     "robot_radius": (
         "robot_radius",
         "robot_radius_m",
@@ -232,10 +236,15 @@ def review(campaign: dict[str, Any], resolved: dict[str, Any]) -> dict[str, Any]
             rows.extend(comparisons)
             counts[planner][name] = len(comparisons)
 
+    return _report(rows, counts)
+
+
+def _report(rows: list[dict[str, Any]], counts: dict[str, dict[str, int]]) -> dict[str, Any]:
+    """Summarize comparisons, including arms with no declared copies."""
     return {
         "mode": "report-only",
         "summary": {
-            "planners": len(algorithms),
+            "planners": len(counts),
             "copies": len(rows),
             "mismatches": sum(row["status"] == "MISMATCH" for row in rows),
             "needs_review": sum(row["disposition"] == "review" for row in rows),
@@ -245,17 +254,126 @@ def review(campaign: dict[str, Any], resolved: dict[str, Any]) -> dict[str, Any]
     }
 
 
+def _scenario_references(config: RobotSimulationConfig) -> dict[str, int | float]:
+    """Project comparable settings from the runner's resolved environment config."""
+    from robot_sf.robot.actuation_envelope import actuation_envelope_for_run_config
+
+    robot = config.robot_config
+    settings = {
+        "robot_radius": robot.radius,
+        "ped_density": config.sim_config.peds_per_area_m2,
+        "dt": config.sim_config.time_per_step_in_secs,
+    }
+    envelope = actuation_envelope_for_run_config(config) or {}
+    for setting, field in (
+        ("max_linear_speed", "peak_forward_speed_m_s"),
+        ("max_linear_accel", "max_forward_accel_m_s2"),
+        ("max_linear_decel", "max_braking_decel_m_s2"),
+    ):
+        if field in envelope:
+            settings[setting] = envelope[field]
+    for setting, attr in (
+        ("min_linear_speed", "min_linear_speed"),
+        ("min_linear_speed", "min_velocity"),
+        ("max_angular_speed", "max_angular_speed"),
+        ("max_angular_accel", "max_angular_accel"),
+    ):
+        value = getattr(robot, attr, None)
+        if value is not None:
+            settings[setting] = value
+    if getattr(robot, "command_mode", None) == "unicycle_vw":
+        settings["max_linear_speed"] = robot.max_speed
+    elif getattr(robot, "command_mode", None) == "vx_vy":
+        settings.pop("max_angular_speed", None)
+    return settings
+
+
+def review_scenarios(campaign_path: Path) -> dict[str, Any]:
+    """Compare declared policy copies against the release runner's scenario settings."""
+    from robot_sf.benchmark.camera_ready._config import (
+        _campaign_scenario_id,
+        _load_campaign_scenarios,
+        _scenario_with_kinematics,
+        load_campaign_config,
+    )
+    from robot_sf.benchmark.camera_ready._util import _kinematics_matrix_or_default
+    from robot_sf.benchmark.map_runner.map_runner import _validate_behavior_sanity
+    from robot_sf.benchmark.map_runner.map_runner_env import build_env_config
+    from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import (
+        resolve_episode_policy_runtime,
+    )
+    from robot_sf.common.artifact_paths import get_repository_root
+
+    cfg = load_campaign_config(campaign_path)
+    planners = [planner for planner in cfg.planners if planner.enabled]
+    counts: dict[str, dict[str, int]] = {planner.key: {} for planner in planners}
+    settings = {planner.key: {} for planner in planners}
+    skipped = {}
+    rows = []
+    root = get_repository_root()
+    kinematics_matrix = _kinematics_matrix_or_default(cfg.kinematics_matrix)
+    for scenario in _load_campaign_scenarios(cfg):
+        name = _campaign_scenario_id(scenario)
+        if (
+            scenario.get("supported") is False
+            or scenario.get("metadata", {}).get("supported") is False
+        ):
+            skipped[name] = ["scenario marked unsupported"]
+            continue
+        if reasons := _validate_behavior_sanity(scenario):
+            skipped[name] = reasons
+            continue
+        for kinematics in kinematics_matrix:
+            variant = f"{name}__{kinematics}"
+            scoped = _scenario_with_kinematics(
+                scenario, kinematics=kinematics, holonomic_command_mode=cfg.holonomic_command_mode
+            )
+            config = build_env_config(scoped, scenario_path=root / "scoped_scenarios.json")
+            run_settings = _scenario_references(config)
+            for planner in planners:
+                dt = planner.dt_override if planner.dt_override is not None else cfg.dt
+                reference = run_settings | ({"dt": dt} if dt is not None and dt > 0 else {})
+                algo, policy_config = resolve_episode_policy_runtime(
+                    default_algo=planner.algo,
+                    algo_config_path=str(planner.algo_config_path)
+                    if planner.algo_config_path
+                    else None,
+                    scenario=scoped,
+                    # The policy resolver needs a selector context. No policy is run.
+                    seed=1001,
+                    config_root=root,
+                )
+                comparisons = _compare(
+                    planner.key, algo, variant, {"config": policy_config}, reference
+                )
+                rows.extend(comparisons)
+                counts[planner.key][variant] = len(comparisons)
+                settings[planner.key][variant] = {"effective_algo": algo, "run_settings": reference}
+    return {
+        **_report(rows, counts),
+        "scenario_settings": settings,
+        "skipped_scenarios": skipped,
+    }
+
+
 def main() -> int:
-    """Read a campaign YAML and resolved planner records, then write the JSON report."""
+    """Read campaign inputs and print the advisory JSON report."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--campaign", required=True, type=Path)
-    parser.add_argument("--resolved", required=True, type=Path)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--resolved", type=Path, help="compare supplied resolved planner records")
+    source.add_argument("--scenarios", action="store_true", help="resolve the campaign's scenarios")
     args = parser.parse_args()
     try:
-        campaign = _mapping(yaml.safe_load(args.campaign.read_text(encoding="utf-8")), "campaign")
-        resolved = _mapping(json.loads(args.resolved.read_text(encoding="utf-8")), "resolved")
-        report = review(campaign, resolved)
-    except (OSError, ValueError, yaml.YAMLError) as exc:
+        if args.scenarios:
+            report = review_scenarios(args.campaign)
+        else:
+            campaign = _mapping(
+                yaml.safe_load(args.campaign.read_text(encoding="utf-8")), "campaign"
+            )
+            resolved = _mapping(json.loads(args.resolved.read_text(encoding="utf-8")), "resolved")
+            report = review(campaign, resolved)
+    except (OSError, TypeError, ValueError, yaml.YAMLError) as exc:
         parser.exit(2, f"invalid review input: {exc}\n")
     print(json.dumps(report, indent=2))
     return 0

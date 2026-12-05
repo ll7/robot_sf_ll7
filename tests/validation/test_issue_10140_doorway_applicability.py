@@ -1,0 +1,227 @@
+"""Headless positive and negative controls for the doorway measurement protocol."""
+
+from __future__ import annotations
+
+import pytest
+
+from robot_sf.benchmark.event_ledger import build_event_ledger
+from tests.validation.issue_10140_doorway_applicability import (
+    Assessment,
+    TraceContact,
+    TraceEvidence,
+    assess,
+)
+
+
+def episode(termination="max_steps", *, steps=400, partner=None):
+    """Build a producer-shaped synthetic row with an independent trace projection."""
+    collision = partner is not None
+    goal = termination == "success"
+    timeout = termination in {"max_steps", "truncated"}
+    row = {
+        "scenario_id": "francis2023_narrow_doorway",
+        "seed": 4600,
+        "algo": "synthetic",
+        "status": {"success": "success", "collision": "collision"}.get(termination, "failure"),
+        "steps": steps,
+        "horizon": 400,
+        "termination_reason": termination,
+        "spawn_validity": {"reset_clearance_status": "available"},
+        "scenario_params": {"collision_attribution_version": "v1"},
+        "outcome": {"route_complete": goal, "collision_event": collision, "timeout_event": timeout},
+        "metrics": {
+            "success": float(goal),
+            "ped_collision_count": float(partner == "pedestrian"),
+            "obstacle_collision_count": float(
+                partner in {"static_geometry", "boundary", "goal_artifact"}
+            ),
+            "agent_collision_count": 0.0,
+            "total_collision_count": float(collision),
+        },
+    }
+    events = []
+    contacts = ()
+    if collision:
+        pedestrian = partner == "pedestrian"
+        events.append(
+            {
+                "collision_partner_type": partner,
+                "collision_partner_id": "0" if pedestrian else "obstacle:0",
+                "collision_time": steps / 10,
+                "relative_speed_at_contact": 0.4,
+                "clearance_series_source": (
+                    "runtime.step.pedestrian_positions"
+                    if pedestrian
+                    else "runtime.step.map.obstacles"
+                ),
+                "exact_event_source": (
+                    "runtime.step.meta.is_pedestrian_collision"
+                    if pedestrian
+                    else "runtime.step.meta.is_obstacle_collision"
+                ),
+                "contact_step_index": steps - 1,
+                "robot_speed_at_contact_m_s": 0.4,
+            }
+        )
+        contact_class = "moving_robot_pedestrian_contact" if pedestrian else "geometry_contact"
+        contacts = (
+            TraceContact(
+                steps - 1, partner, "0" if pedestrian else "obstacle:0", 0.4, contact_class
+            ),
+        )
+    row["event_ledger"] = build_event_ledger(row, collision_events=events)
+    return row, TraceEvidence(steps, goal, contacts)
+
+
+@pytest.mark.parametrize("partner", ["static_geometry", "pedestrian"])
+def test_consistent_collision_remains_a_collision(partner):
+    row, trace = episode("collision", steps=103, partner=partner)
+
+    assert assess(row, trace) == Assessment("collision", "consistent", ())
+
+
+def test_consistent_safe_hold_requires_h400():
+    row, trace = episode()
+
+    assert assess(row, trace) == Assessment("safe_hold", "consistent", ())
+
+
+def test_consistent_route_completion_is_a_goal():
+    row, trace = episode("success", steps=212)
+
+    assert assess(row, trace) == Assessment("goal_reached", "consistent", ())
+
+
+@pytest.mark.parametrize("termination", ["terminated", "truncated", "error"])
+def test_non_horizon_termination_is_never_safe_hold(termination):
+    row, trace = episode(termination, steps=120)
+
+    assert assess(row, trace) == Assessment("other_termination", "consistent", ())
+
+
+def test_premature_max_steps_contradicts_horizon():
+    row, trace = episode(steps=120)
+
+    assert assess(row, trace) == Assessment("other_termination", "inconsistent", ("steps",))
+
+
+@pytest.mark.parametrize(
+    ("path", "replacement", "reason"),
+    [
+        (("status",), "success", "status"),
+        (("horizon",), 399, "horizon"),
+        (("outcome", "route_complete"), True, "outcome.route_complete"),
+        (("outcome", "timeout_event"), True, "outcome.timeout_event"),
+        (("metrics", "success"), 1.0, "metrics.success"),
+        (("metrics", "ped_collision_count"), 1.0, "metrics.ped_collision_count"),
+        (("metrics", "obstacle_collision_count"), 0.0, "metrics.obstacle_collision_count"),
+        (("metrics", "agent_collision_count"), 1.0, "metrics.agent_collision_count"),
+        (("metrics", "total_collision_count"), 2.0, "metrics.total_collision_count"),
+        (
+            ("event_ledger", "exact_events", "collision"),
+            False,
+            "event_ledger.exact_events.collision",
+        ),
+        (
+            ("event_ledger", "exact_events", "goal_reached"),
+            True,
+            "event_ledger.exact_events.goal_reached",
+        ),
+        (("event_ledger", "collision_events"), [], "event_ledger.collision_events"),
+        (("event_ledger", "contact_provenance", "contacts"), [], "event_ledger.contact_provenance"),
+    ],
+)
+def test_contradictions_do_not_erase_recorded_collision(path, replacement, reason):
+    row, trace = episode("collision", steps=103, partner="static_geometry")
+    parent = row
+    for component in path[:-1]:
+        parent = parent[component]
+    parent[path[-1]] = replacement
+
+    result = assess(row, trace)
+
+    assert (result.outcome, result.measurement) == ("collision", "inconsistent")
+    assert reason in result.fields
+
+
+@pytest.mark.parametrize(
+    "trace",
+    [
+        TraceEvidence(103, False, ()),
+        TraceEvidence(
+            103,
+            False,
+            (TraceContact(102, "static_geometry", "obstacle:0", 0.2, "geometry_contact"),),
+        ),
+        TraceEvidence(
+            103,
+            False,
+            (TraceContact(102, "static_geometry", "obstacle:0", 0.4, "respawn_contact"),),
+        ),
+        TraceEvidence(
+            103,
+            False,
+            (TraceContact(101, "static_geometry", "obstacle:0", 0.4, "geometry_contact"),),
+        ),
+        TraceEvidence(
+            103,
+            False,
+            (TraceContact(102, "static_geometry", "obstacle:1", 0.4, "geometry_contact"),),
+        ),
+        TraceEvidence(
+            103, False, (TraceContact(102, "boundary", "obstacle:0", 0.4, "geometry_contact"),)
+        ),
+    ],
+)
+def test_saved_ledger_needs_independent_attribution(trace):
+    row, _ = episode("collision", steps=103, partner="static_geometry")
+
+    assert assess(row, trace) == Assessment("collision", "inconsistent", ("trace.contacts",))
+
+
+@pytest.mark.parametrize("missing", ["event_ledger", "metrics.total_collision_count", "trace"])
+def test_missing_evidence_stays_visible(missing):
+    row, trace = episode()
+    if missing == "metrics.total_collision_count":
+        del row["metrics"]["total_collision_count"]
+    elif missing == "event_ledger":
+        del row["event_ledger"]
+    else:
+        trace = None
+
+    assert assess(row, trace) == Assessment("safe_hold", "missing", (missing,))
+
+
+def test_consistent_ledger_requires_available_reset_clearance():
+    row, trace = episode()
+    row["spawn_validity"]["reset_clearance_status"] = "unavailable"
+    row["event_ledger"] = build_event_ledger(row)
+
+    assert assess(row, trace) == Assessment(
+        "safe_hold", "missing", ("event_ledger.contact_provenance.classification_status",)
+    )
+
+
+def test_stored_audit_failure_remains_a_conflict():
+    row, trace = episode()
+    row["event_ledger"]["reconciliation"]["audit_result"] = "fail"
+
+    assert assess(row, trace) == Assessment(
+        "safe_hold", "inconsistent", ("event_ledger.reconciliation.audit_result",)
+    )
+
+
+def test_malformed_flag_is_not_missing_evidence():
+    row, trace = episode()
+    row["outcome"]["collision_event"] = 0
+
+    assert assess(row, trace) == Assessment(
+        "safe_hold", "inconsistent", ("outcome.collision_event",)
+    )
+
+
+def test_known_contradiction_takes_precedence_over_missing_trace():
+    row, _ = episode()
+    row["status"] = "success"
+
+    assert assess(row, None) == Assessment("safe_hold", "inconsistent", ("status", "trace"))

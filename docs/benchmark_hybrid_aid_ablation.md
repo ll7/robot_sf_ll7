@@ -68,3 +68,9 @@ from two single-episode inputs as canonical bytes, alongside the configuration,
 map, outcome and termination. Such a check establishes identity only for the
 executed sample. All campaign results are fixed-roster development diagnostics,
 not release, population-safety, or manuscript-admission evidence.
+
+The [producer evidence for PR #10584](context/hybrid_aid_ablation/README.md)
+includes a checksum-verified review copy and instructions for reproducing the
+analysis from the acquired episodes. The development roster has 15 confinement
+cells and three crowding controls. The 18-confinement-cell target in #10536
+remains open.

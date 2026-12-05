@@ -67,6 +67,7 @@ from robot_sf.benchmark.analysis_trace import (
     normalize_telemetry_profile,
     summarize_planner_decision_timing,
     telemetry_from_scenario,
+    telemetry_with_timing_defaults,
     trace_coverage,
 )
 from robot_sf.benchmark.circuit_breaker import (  # noqa: F401 - compatibility export.
@@ -199,7 +200,8 @@ def _apply_track_metadata_to_scenarios(
         if telemetry is not None:
             metadata = payload.get("metadata")
             metadata = dict(metadata) if isinstance(metadata, dict) else {}
-            metadata["telemetry"] = normalize_telemetry_profile(telemetry).to_mapping()
+            defaults = normalize_telemetry_profile(telemetry).to_mapping()
+            metadata["telemetry"] = telemetry_with_timing_defaults(payload, defaults)
             payload["metadata"] = metadata
         tracked.append(payload)
     return tracked
@@ -2379,10 +2381,12 @@ def run_episode(  # noqa: PLR0913, PLR0915 - admission precedes existing episode
 
     robot_radius = _scenario_robot_radius_m(scenario_params)
     ped_radius = _scenario_ped_radius_m(scenario_params)
-    telemetry_payload = dict(scenario_params)
-    if telemetry is not None:
-        telemetry_payload["telemetry"] = telemetry
-    telemetry_profile = telemetry_from_scenario(telemetry_payload)
+    if telemetry is None:
+        telemetry_profile = telemetry_from_scenario(scenario_params)
+    else:
+        telemetry_profile = normalize_telemetry_profile(
+            telemetry_with_timing_defaults(scenario_params, telemetry)
+        )
     planner_decision_samples_ns: list[int] | None = (
         [] if telemetry_profile.planner_decision_timing == "all" else None
     )

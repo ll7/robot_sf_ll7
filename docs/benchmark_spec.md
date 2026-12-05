@@ -436,9 +436,11 @@ telemetry:
 For the benchmark batch or synthetic episode API, pass
 `telemetry={"planner_decision_timing": "all"}`. The default is `"off"`, which
 omits the `planner_decision_timing` field and skips the per-decision clock reads.
-In map batches, a scenario inherits batch timing when its telemetry omits the
-timing selector. A scenario can keep its own analysis trace settings and can
-explicitly disable timing with `planner_decision_timing: off`.
+When a map batch, synthetic batch, or camera-ready campaign opts into timing,
+its telemetry supplies defaults for selectors omitted by a scenario. The
+scenario uses its top-level telemetry, falling back to `metadata.telemetry`.
+This preserves explicit trace settings and allows a scenario to disable timing
+with `planner_decision_timing: off`.
 
 The optional episode field contains `count`, `median_ms`, `p95_ms`, and
 `max_ms`. The median and p95 use linear interpolation over completed planner

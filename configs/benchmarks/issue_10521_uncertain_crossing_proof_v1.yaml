@@ -1,0 +1,11 @@
+# Launch only with tests/validation/run_issue_10521_uncertain_crossing.py.
+# Standard benchmark execution loads the scenario geometry with oracle observations.
+schema_version: robot_sf.uncertain_crossing_proof.v1
+scenario_matrix: ../scenarios/single/issue_10521_uncertain_crossing_dev_v1.yaml
+loss:
+  # Zero-based planner input steps on the 0.1 s clock. End is exclusive.
+  first_step: 35
+  end_step: 50
+planners:
+  orca: {max_linear_speed: 1.0, allow_fallback: false}
+  goal: {max_speed: 1.0}

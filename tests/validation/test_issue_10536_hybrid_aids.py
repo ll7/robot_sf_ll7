@@ -291,7 +291,7 @@ def _synthetic_campaign(tmp_path, monkeypatch):
     (run / "campaign_manifest.json").write_text(
         json.dumps({"git": {"commit": source_sha}, "finished_at_utc": "complete"})
     )
-    config = {"route_guide_enabled": True, "freezing_weight": 0.8, "oscillation_weight": 0.5}
+    config = _resolve(study.CANDIDATE, matrix["scenarios"][0])
     paths = {}
     for arm, changes in study.ARMS.items():
         path = run / "runs" / f"{arm}__differential_drive" / "episodes.jsonl"
@@ -339,6 +339,23 @@ def _synthetic_campaign(tmp_path, monkeypatch):
         path.write_text("".join(json.dumps(row) + "\n" for row in records))
         paths[arm] = path
     return contract, cell, source_sha, inputs, run, paths
+
+
+def test_collection_rejects_configuration_drift_shared_by_all_arms(tmp_path, monkeypatch):
+    """Paired arms cannot all drift away from the frozen candidate."""
+    _, _, _, inputs, run, paths = _synthetic_campaign(tmp_path, monkeypatch)
+    study.collect(run, inputs)
+
+    for path in paths.values():
+        rows = [json.loads(line) for line in path.read_text().splitlines()]
+        for row in rows:
+            config = row["algorithm_metadata"]["config"]
+            assert config["max_linear_speed"] == 2.0
+            config["max_linear_speed"] = 0.1
+        path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+
+    with pytest.raises(ValueError, match="Frozen candidate configuration mismatch"):
+        study.collect(run, inputs)
 
 
 def test_collection_rejects_duplicate_and_nonfactor_config_changes(tmp_path, monkeypatch):

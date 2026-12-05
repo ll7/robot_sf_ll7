@@ -187,8 +187,11 @@ def _rows(path: Path):
 
 
 def collect(run: Path, inputs: Path) -> tuple[dict, dict]:
-    """Fail closed on mismatched slots, maps, factors, or adapter execution."""
+    """Validate slots, maps, the frozen baseline, factors, and adapter execution."""
     from robot_sf.benchmark.fallback_policy import runtime_fallback_or_degraded_marker
+    from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import (
+        _resolve_policy_search_candidate_runtime,
+    )
 
     study, _, matrix = load_study()
     hashes = json.loads((inputs / "map_hashes.json").read_text())
@@ -197,6 +200,15 @@ def collect(run: Path, inputs: Path) -> tuple[dict, dict]:
     }
     expected_scenarios = {scenario["name"]: scenario for scenario in matrix["scenarios"]}
     require(hashes == expected_hashes, "Map digest inventory differs from the roster")
+    frozen_configs = {
+        cell: _resolve_policy_search_candidate_runtime(
+            default_algo="hybrid_rule_local_planner",
+            algo_config_path=str(CANDIDATE),
+            scenario=scenario,
+            config_root=ROOT,
+        )[1]
+        for cell, scenario in expected_scenarios.items()
+    }
     manifest = json.loads((run / "campaign_manifest.json").read_text())
     source_sha = manifest.get("git", {}).get("commit")
     require(
@@ -279,6 +291,11 @@ def collect(run: Path, inputs: Path) -> tuple[dict, dict]:
                 "max_steps": "timeout_event",
             }
             require(outcome[reason[row["termination_reason"]]], "Termination/outcome mismatch")
+            if arm == "full":
+                require(
+                    meta.get("config") == frozen_configs[key[0]],
+                    f"Frozen candidate configuration mismatch in {key[0]}",
+                )
             for k, value in changes.items():
                 require(meta["config"].get(k) == value, f"Intervention mismatch in {arm}")
             stall = row["metrics"].get("stalled_time")

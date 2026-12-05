@@ -399,6 +399,14 @@
             "stop": {
               "type": "integer",
               "minimum": 0
+            },
+            "fallback_best_effort": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "stop_best_effort": {
+              "type": "integer",
+              "minimum": 0
             }
           },
           "required": [

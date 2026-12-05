@@ -29,6 +29,7 @@ DEV_SEED_MIN = 1001
 DEV_SEED_MAX = 1200
 GATE_SEED_MAX = 1030
 DEFAULT_SEEDS = tuple(range(DEV_SEED_MIN, GATE_SEED_MAX + 1))
+BEST_EFFORT_LABELS = ("fallback_best_effort", "stop_best_effort")
 PLACEHOLDER_REVIEW_URI = "https://example.org/replace-with-independent-exact-head-refute-review"
 PLACEHOLDER_EVIDENCE_URI = "https://example.org/replace-with-durable-behaviour-evidence"
 
@@ -1503,17 +1504,26 @@ def _composite_step(
     guard = decision.get("safety_guard") or {}
     controller = guard.get("fallback_controller_state") or {}
     check(
-        label in {"ppo_clear", "ppo_safe", "fallback_safe", "stop_safe"}
+        label in ("ppo_clear", "ppo_safe", "fallback_safe", "stop_safe", *BEST_EFFORT_LABELS)
         and guard.get("schema_version") == "shield-decision.v1"
         and guard.get("decision_label") == label
-        and decision.get("planner_mode") == "guarded_ppo"
-        and guard.get("hard_constraint_violation") is False
-        and guard.get("selected_evaluation", {}).get("safe") is True,
+        and decision.get("planner_mode") == "guarded_ppo",
         "invalid composite component decision",
     )
+    evaluation = guard.get("selected_evaluation")
+    best_effort = label in BEST_EFFORT_LABELS
     check(
-        controller.get("policy")
-        == ("stop" if label == "stop_safe" else declaration["fallback_controller"])
+        isinstance(evaluation, dict)
+        and (
+            evaluation.get("safe") is False
+            if best_effort
+            else evaluation.get("safe") is True and guard.get("hard_constraint_violation") is False
+        ),
+        "invalid composite component decision",
+    )
+    is_stop = label in ("stop_safe", "stop_best_effort")
+    check(
+        controller.get("policy") == ("stop" if is_stop else declaration["fallback_controller"])
         and controller.get("prior_available") is False
         and guard.get("prediction", {}).get("calibration", {}).get("status") == "not_calibrated",
         "contradictory composite component identity",
@@ -1524,7 +1534,7 @@ def _composite_step(
         proposed == _command_pair(decision.get("proposed_command"))
         and filtered == _command_pair(decision.get("selected_command"))
         and (label not in {"ppo_clear", "ppo_safe"} or proposed == filtered)
-        and (label != "stop_safe" or filtered == (0.0, 0.0)),
+        and (not is_stop or filtered == (0.0, 0.0)),
         "contradictory composite component command",
     )
     # ShieldDecision.override_applied uses a tighter tolerance than the adapter below.
@@ -1762,7 +1772,7 @@ def _composite_proof(
         component, _, _, _, applied = command
         # Replay the plant's clipped acceleration and speed update from the frozen writer.
         expected_speed = drive._robot_velocity(expected_speed, applied, dt)
-        components[component] += 1
+        components[component] = components.get(component, 0) + 1
         commands.append(command)
     _check_composite_completion(row, steps)
     last = decisions[-1]["safety_guard"]
@@ -1785,11 +1795,12 @@ def _composite_proof(
             "contradictory final composite decision",
         )
     native, adapted = impact.get("native_steps"), impact.get("adapted_steps")
+    native_steps = components["ppo_clear"] + components["ppo_safe"]
     check(
         type(native) is int
         and type(adapted) is int
-        and native - counter_start[0] == components["ppo_clear"] + components["ppo_safe"]
-        and adapted - counter_start[1] == components["fallback_safe"] + components["stop"],
+        and native - counter_start[0] == native_steps
+        and adapted - counter_start[1] == len(commands) - native_steps,
         "contradictory composite recording counters",
     )
     return {
@@ -2139,6 +2150,27 @@ def _load_scope(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _print_best_effort_summary(rows: list[dict[str, Any]]) -> None:
+    """Print per-run episode and decision counts beside the receipt header."""
+    composite_rows = [row for row in rows if "composition" in row]
+    if not composite_rows:
+        return
+    print("\nGuarded PPO best-effort decisions\n")
+    fallback_label, stop_label = BEST_EFFORT_LABELS
+    print(f"| Run | Episodes with a best-effort decision | `{fallback_label}` | `{stop_label}` |")
+    print("| --- | ---: | ---: | ---: |")
+    for run, field in (("Baseline", "baseline_composition"), ("Candidate", "composition")):
+        episodes = fallback_decisions = stop_decisions = 0
+        for row in composite_rows:
+            counts = row[field]["decisions"]
+            fallback_count = counts.get(fallback_label, 0)
+            stop_count = counts.get(stop_label, 0)
+            episodes += int(fallback_count + stop_count > 0)
+            fallback_decisions += fallback_count
+            stop_decisions += stop_count
+        print(f"| {run} | {episodes} | {fallback_decisions} | {stop_decisions} |")
+
+
 def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--head-sha", required=True)
@@ -2353,6 +2385,7 @@ def main(argv: list[str] | None = None) -> int:
     print("<!-- behaviour-change-receipt:v2")
     print(json.dumps(header, indent=2, sort_keys=True))
     print("-->")
+    _print_best_effort_summary(rows)
     return 0
 
 

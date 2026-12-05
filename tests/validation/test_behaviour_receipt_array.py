@@ -921,6 +921,142 @@ def _set_final_guard_snapshots(metadata, guard):
         snapshot["last_decision"] = guard
 
 
+def _relabel_composite_step(raw, index, label, *, safe, violation):
+    metadata = raw["algorithm_metadata"]
+    decision = metadata["planner_decision_trace"]["steps"][index]
+    guard = decision["safety_guard"]
+    for counts in (metadata["guard_stats"], metadata["shield_stats"]["decision_counts"]):
+        counts[decision["selected_source"]] -= 1
+        counts[label] = counts.get(label, 0) + 1
+    decision["selected_source"] = guard["decision_label"] = label
+    guard["selected_evaluation"]["safe"] = safe
+    guard["hard_constraint_violation"] = violation
+    return guard
+
+
+@pytest.mark.parametrize("violation", [True, False])
+@pytest.mark.parametrize(
+    ("index", "label"),
+    [(_RISK_DWA_STEP, "fallback_best_effort"), (_STOP_STEP, "stop_best_effort")],
+)
+def test_composite_admits_and_counts_best_effort(index, label, violation):
+    raw, manifest, declaration = _retained_composite()
+    _relabel_composite_step(raw, index, label, safe=False, violation=violation)
+
+    evidence = _validate_retained_composite(raw, manifest, declaration)
+
+    counts = evidence["composition"]["decisions"]
+    assert counts[label] == 1
+    assert counts["fallback_safe"] == (107 if label == "fallback_best_effort" else 108)
+    assert counts["stop"] == (0 if label == "stop_best_effort" else 1)
+    assert sum(counts.values()) == raw["steps"]
+
+
+@pytest.mark.parametrize(
+    ("label", "safe"),
+    [("fallback_safe", False), ("fallback_best_effort", True), ("unknown", True)],
+)
+def test_composite_rejects_invalid_decision_safety_or_label(label, safe):
+    raw, manifest, declaration = _retained_composite()
+    _relabel_composite_step(raw, _RISK_DWA_STEP, label, safe=safe, violation=False)
+
+    with pytest.raises(ValueError, match="invalid composite component decision"):
+        _validate_retained_composite(raw, manifest, declaration)
+
+
+@pytest.mark.parametrize(
+    ("index", "policy", "error"),
+    [
+        (_STOP_STEP, "RiskDWAPlannerAdapter", "component identity"),
+        (_RISK_DWA_STEP, "stop", "component command"),
+    ],
+)
+def test_composite_best_effort_stop_requires_stop_controller_and_command(index, policy, error):
+    raw, manifest, declaration = _retained_composite()
+    guard = _relabel_composite_step(raw, index, "stop_best_effort", safe=False, violation=True)
+    guard["fallback_controller_state"]["policy"] = policy
+
+    with pytest.raises(ValueError, match=error):
+        _validate_retained_composite(raw, manifest, declaration)
+
+
+def test_paired_receipt_reports_best_effort_per_run(tmp_path, monkeypatch, capsys):
+    git = _git_repo(tmp_path)
+    git("commit", "--allow-empty", "-m", "Fixture baseline")
+    git("tag", "0.0.8")
+    baseline_sha = git("rev-parse", "HEAD")
+    git("commit", "--allow-empty", "-m", "Fixture candidate")
+    candidate_sha = git("rev-parse", "HEAD")
+    raw, _, declaration = _retained_composite()
+    seeds = (raw["seed"], raw["seed"] + 1)
+    monkeypatch.setattr(producer, "ROOT", tmp_path)
+    monkeypatch.setattr(producer, "DEFAULT_SEEDS", seeds)
+    scope_path = tmp_path / "scope.json"
+    scope = {
+        **_composite_scope(declaration),
+        "maps": ["open"],
+        "vehicle_id": "fixture",
+        "exceptions": [],
+    }
+    _write_json(scope_path, scope)
+
+    def sweep(side, source, decisions_by_episode):
+        rows = []
+        for seed, decisions in zip(seeds, decisions_by_episode, strict=True):
+            row, manifest, _ = _retained_composite()
+            row.update(seed=seed, git_hash=source)
+            manifest["git"]["commit"] = source
+            for index, label in decisions:
+                _relabel_composite_step(row, index, label, safe=False, violation=True)
+            rows.append(row)
+        return _composite_suite(tmp_path, side, "main", "open", rows, manifest, workers=2)
+
+    fallback = (_RISK_DWA_STEP, "fallback_best_effort")
+    stop = (_STOP_STEP, "stop_best_effort")
+    baseline = sweep("baseline", baseline_sha, [(fallback, stop), ()])
+    candidate = sweep(
+        "candidate", candidate_sha, [(fallback,), (fallback, (_RISK_DWA_STEP + 1, fallback[1]))]
+    )
+
+    assert (
+        producer.main(
+            [
+                "--head-sha",
+                candidate_sha,
+                "--baseline",
+                "0.0.8",
+                "--receipt-id",
+                "fixture",
+                "--scope-path",
+                str(scope_path),
+                "--head-sweep-dir",
+                str(candidate),
+                "--baseline-sweep-dir",
+                str(baseline),
+            ]
+        )
+        == 0
+    )
+    output = capsys.readouterr().out
+    assert (
+        "| Run | Episodes with a best-effort decision | `fallback_best_effort` | `stop_best_effort` |"
+        in output
+    )
+    assert "| Baseline | 1 | 1 | 1 |" in output
+    assert "| Candidate | 2 | 3 | 0 |" in output
+    header = json.loads(output.split("\n", 1)[1].split("-->", 1)[0])
+    git("add", header["rows_artifact"]["path"])
+    git("commit", "-m", "Fixture receipt")
+    monkeypatch.setattr(gate, "ROOT", tmp_path)
+    head = git("rev-parse", "HEAD")
+    header.update(head_sha=head)
+    header["refute_review"].update(head_sha=head, verdict="accepted")
+    receipt = gate.load_receipt(header, head)
+    first, second = receipt["rows"]
+    assert first["baseline_composition"]["decisions"]["stop_best_effort"] == 1
+    assert second["composition"]["decisions"]["fallback_best_effort"] == 2
+
+
 def test_composite_rejects_success_after_removing_the_terminal_sample():
     raw, manifest, declaration = _retained_composite()
     metadata = raw["algorithm_metadata"]

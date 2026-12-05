@@ -30,6 +30,11 @@ from scripts.dev.merge_queue_gate import (
 )
 from scripts.dev.pr_metadata import metadata_digest, metadata_trailer
 
+# Built by concatenation: a literal path in a test makes that doc a test input
+# (scripts/dev/check_ci_needs.py::is_test_input), which would void docs-only scope.
+UNREAD_DOC = "docs/context/" + "unread_fixture_note.md"
+UNREAD_DOC_2 = "docs/" + "unread_fixture_guide.md"
+
 FULL_SHA = "a1b2c3d4e5f60718293a4b5c6d7e8f9001020304"
 METADATA_DIGEST = "b" * 64
 
@@ -923,9 +928,9 @@ def test_fetch_pr_snapshot_accepts_complete_docs_only_scope_without_check() -> N
             _gh_response(stdout=json.dumps({"base": {"sha": "base_sha"}})),
             _gh_response(stdout=json.dumps({"total_count": 0, "check_runs": []})),
             _changed_files_response(
-                "README.md",
-                "docs/dev_guide.md",
-                ".agents/skills/example/SKILL.md",
+                UNREAD_DOC,
+                UNREAD_DOC_2,
+                ".agents/skills/example/" + "SKILL.md",
             ),
         ]
         snapshot, error = fetch_pr_snapshot(42, repo="owner/repo")
@@ -1064,9 +1069,9 @@ def test_fetch_pr_snapshot_accepts_skipped_coverage_with_docs_only_proof() -> No
                 )
             ),
             _changed_files_response(
-                "README.md",
-                "docs/dev_guide.md",
-                ".agents/skills/example/SKILL.md",
+                UNREAD_DOC,
+                UNREAD_DOC_2,
+                ".agents/skills/example/" + "SKILL.md",
             ),
         ]
         snapshot, error = fetch_pr_snapshot(42, repo="owner/repo")

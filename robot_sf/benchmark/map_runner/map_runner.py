@@ -3015,6 +3015,13 @@ def _load_and_filter_scenarios(ctx: _BatchContext) -> None:
             metadata = scenario.get("metadata")
             metadata = dict(metadata) if isinstance(metadata, dict) else {}
             metadata["telemetry"] = mapping.copy()
+            scenario_telemetry = scenario.get("telemetry")
+            if profile.planner_decision_timing == "all" and isinstance(scenario_telemetry, dict):
+                # The episode reads top-level telemetry in preference to metadata.
+                scenario = {
+                    **scenario,
+                    "telemetry": {"planner_decision_timing": "all", **scenario_telemetry},
+                }
             ctx.scenarios[index] = {**scenario, "metadata": metadata}
 
     errors = validate_scenario_list([dict(s) for s in ctx.scenarios])

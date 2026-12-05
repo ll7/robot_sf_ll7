@@ -15,6 +15,7 @@ inline.
 from __future__ import annotations
 
 import hashlib
+import json
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -24,7 +25,7 @@ import numpy as np
 import pytest
 
 from robot_sf.benchmark.map_runner import map_runner_episode
-from robot_sf.benchmark.map_runner.map_runner import _build_policy
+from robot_sf.benchmark.map_runner.map_runner import _build_policy, run_map_batch
 from robot_sf.benchmark.map_runner.map_runner_episode import run_map_episode
 from robot_sf.benchmark.runner import validate_and_write
 from robot_sf.common.types import Rect
@@ -285,6 +286,51 @@ class TestBuildPolicyCharacterization:
 # ---------------------------------------------------------------------------
 # run_map_episode characterization: episode-loop output structure
 # ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("scenario_telemetry", "timing_enabled"),
+    [
+        pytest.param(None, True, id="batch-only"),
+        pytest.param({"analysis_trace": "all"}, True, id="scenario-trace"),
+        pytest.param(
+            {"analysis_trace": "all", "planner_decision_timing": "off"},
+            False,
+            id="scenario-timing-off",
+        ),
+    ],
+)
+def test_map_batch_planner_decision_timing(
+    tmp_path: Path, scenario_telemetry: dict[str, str] | None, timing_enabled: bool
+) -> None:
+    """Batch timing fills an omitted scenario selector while preserving scenario tracing."""
+    scenario: dict[str, Any] = {
+        "name": "map-batch-timing",
+        "map_file": "maps/svg_maps/classic_crossing.svg",
+        "simulation_config": {"max_episode_steps": 3},
+        "seeds": [1001],
+    }
+    if scenario_telemetry is not None:
+        scenario["telemetry"] = scenario_telemetry
+    output_path = tmp_path / "episodes.jsonl"
+
+    result = run_map_batch(
+        [scenario],
+        output_path,
+        "robot_sf/benchmark/schemas/episode.schema.v1.json",
+        horizon=3,
+        resume=False,
+        telemetry={"planner_decision_timing": "all"},
+    )
+
+    assert result["written"] == 1
+    record = json.loads(output_path.read_text(encoding="utf-8"))
+    if scenario_telemetry is not None:
+        assert record["algorithm_metadata"]["analysis_trace"]["steps"]
+    if timing_enabled:
+        assert record["planner_decision_timing"]["count"] == 3
+    else:
+        assert "planner_decision_timing" not in record
 
 
 class TestRunMapEpisodeCharacterization:

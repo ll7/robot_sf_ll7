@@ -1,0 +1,7 @@
+{
+  "artifact_path": "docs/context/evidence/hardcase_positive_control/validation.json",
+  "artifact_sha256": "441857be731ca71ff86b4ebac13570272b7e75ada5bc7b3fc9d66a0145e507be",
+  "preserved_exact_bytes": true,
+  "review_marker": "AI-GENERATED NEEDS-REVIEW",
+  "schema_version": "evidence-review-marker.v1"
+}

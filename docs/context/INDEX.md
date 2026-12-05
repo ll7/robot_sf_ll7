@@ -1,5 +1,10 @@
 # Context Retrieval Index
 
+Current-main positive control #10330: the seed-1001 near-miss window now replays
+exactly twice with a supported continuation repair. Persistence/corpus admission
+remains blocked, and the matched main audit has no introduced failures:
+[hardcase window repair and matched benchmark audit](evidence/hardcase_positive_control/followup/report.md).
+
 ## Top-hybrid guard/escape follow-up
 
 Prospective 18-cell factorial on hybrid v4, development seeds 1061–1090:

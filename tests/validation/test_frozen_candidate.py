@@ -598,6 +598,9 @@ def test_base_owned_standalone_gate_reads_external_candidate(candidate):
             target = trusted / "scripts/ci" / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, target)
+    # Match the checked-out base's regular package boundary. An editable
+    # installation elsewhere must not supply the trusted policy's imports.
+    shutil.copyfile(policy_root.parent / "__init__.py", trusted / "scripts/__init__.py")
     scope = trusted / gate.SCOPE_FILE
     scope.parent.mkdir(parents=True)
     shutil.copyfile(gate.SCOPE_PATH, scope)

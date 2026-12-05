@@ -595,6 +595,13 @@ character limit), payloads over 32 MiB, uncommitted files, symlinks, paths outsi
 summaries. It reconstructs the full receipt and applies the existing coverage,
 source, baseline, execution, totals, exception and classification checks.
 Changes to dirty worktree payload bytes do not replace the source Git blob.
+
+The compact CI gate verifies the committed payload bytes, digests and policy
+fields. Independent review binds the compact summaries to the raw episodes by
+recomputing both sides from the retained raw artifacts. The compact gate has
+no trusted raw episode input. [#10604](https://github.com/ll7/robot_sf_ll7/issues/10604)
+tracks replay-based verification.
+
 Run the sweep and real-row audit on their recorded source commit(s), then commit
 the rows/classifications. Set the PR header's `head_sha` and refute review's
 `head_sha` to that final PR head. Keep `scheduler.source_sha` and
@@ -649,15 +656,8 @@ source checkout's interpreter, runtime, and campaign inputs. The harness keeps
 all width cells and omits the archived SNQI anchors, which use v1 definitions
 and are incompatible with the v2 episode metrics.
 
-```bash
-uv run --no-sync python scripts/ci/make_behaviour_receipt.py \
-  --mode sbatch --submit-only --receipt-id "$PR_NUMBER" \
-  --head-sha "$HEAD_SOURCE_SHA" --baseline latest \
-  --head-checkout "$HEAD_CHECKOUT" --baseline-checkout "$BASELINE_CHECKOUT" \
-  --work-dir "$EVIDENCE_DIR"
-```
-
-For a single side, use the same array launcher with its exact source SHA.
+For each side, run the array launcher with its exact source SHA. The legacy
+single-job producer does not enable composite recording.
 
 ```bash
 uv run --no-sync python scripts/ci/behaviour_receipt_array.py submit \
@@ -668,10 +668,16 @@ uv run --no-sync python scripts/ci/behaviour_receipt_array.py submit \
 Each side records its array inputs and scheduler IDs under its run directory.
 The preflight compares canonical raw rows at one and two workers for every arm,
 on one main scenario and every width scenario, with two development repetitions
-per cell. It compares outcomes, metrics, controller metadata and full traces
-byte-for-byte after excluding the runner's wall-clock fields `timestamps`,
-`wall_time_sec` and `timing`. A runner or audit failure also blocks the dependent
-array. The underlying source and checkpoint must support both suites. For
+per cell. It compares canonical raw rows after excluding the runner's
+wall-clock fields `timestamps`, `wall_time_sec` and `timing`. For Guarded PPO it
+compares the verified per-episode component evidence, simulation trace, outcome,
+and planner decision trace, including the shield's selected evaluation and controller
+diagnostics. The comparison excludes `finished_at_utc` and `total_runtime` within
+each shield decision. Guarded PPO's adapter counters must account for the full
+episode's decisions. For the frozen single-worker runner, the verifier checks the
+increment since the previous episode in the same shard and policy configuration.
+It checks episode-local counts directly for parallel workers. A runner or audit failure also blocks the
+dependent array. The underlying source and checkpoint must support both suites. For
 example, the published baseline has recorded width-checkpoint and worker
 determinism failures in [#10323](https://github.com/ll7/robot_sf_ll7/issues/10323).
 
@@ -686,6 +692,10 @@ per task gives about **2 h 25 min per side**, with the longest task at 47 minute
 Queueing, the separate preflight, merge and artifact transfer are additional.
 These estimates use 40-worker waves and the issue's measured per-episode rates,
 which were sampled with eight workers.
+
+The preflight and array enforce the same one-thread limits for OpenMP,
+OpenBLAS, MKL, Torch, NumExpr, BLIS and vecLib. These limits take precedence
+over thread settings inherited from the submission environment.
 
 After Slurm accounting shows completion, merge each side into a new directory.
 
@@ -712,6 +722,34 @@ appropriate for raw campaign files. The existing producer uses the same v2
 schema and digest rules. Equivalent raw evidence yields identical receipt
 payload and audit digests. Each artifact digest binds the bytes of its own
 sweep directory, including the shard provenance in a merged artifact.
+
+### Acquire Guarded PPO on both sides
+
+Use this policy from the reviewed base before acquiring receipts for #10590
+and #10594. For those receipts the tooling checkout also needs #10594's frozen
+width launcher. Use the same tooling pin for baseline and both heads. Start
+with a fresh baseline submission and check its preflight before submitting
+the heads. The array enables `adapter_impact_eval` and
+`record_planner_decision_trace` for the Guarded PPO shard of each suite on each
+side. Confirm `adapter_impact.requested=true` in the raw rows. Keep the
+campaign manifests and both traces with the sealed shards.
+
+The versioned scope names `guarded_ppo`, its PPO checkpoint, its shield and
+the RiskDWA controller the shield can select. The raw verifier binds the
+campaign's computed checkpoint hash to a successful load in each row. It
+joins the proposed command, guard choice, selected command and simulator
+input by step. A policy command, a safe RiskDWA substitution and a safe stop
+are all choices of this planner. A fallback that replaces the planner, a
+failed checkpoint load, an unsupported guard decision or a trace gap fails
+the audit. The frozen writer emits safe stops as `stop_safe`. The receipt
+counts them as `stop`.
+
+The receipt binds the checkpoint, command-trace digest and component counts
+on each side. It still requires every Guarded PPO slot. Keep earlier
+acquisitions for diagnosis and use their original policy revision to replay
+their historical results. Equality in the development recording probe only
+shows that enabling the counters preserved actions in that probe. Admission
+requires a complete paired acquisition and independent review of its evidence.
 
 ### Collect the receipt
 
@@ -875,9 +913,10 @@ Each row binds its effective algorithm and command execution mode. The array
 verifier and receipt gate resolve the reviewed campaign's planner config for
 that scenario through the release runner's policy resolver. For example, the
 bottleneck-yield arm uses the hybrid adapter on `classic_bottleneck_low` and
-the ORCA adapter on `francis2023_leave_group`. The registry supplies the
-effective planner's default execution mode. The fixed differential-drive
-receipt requires native commands for mixed-mode PPO arms.
+the ORCA adapter on `francis2023_leave_group`. The registry
+supplies the effective planner's default execution mode. Plain PPO uses native
+commands when its reviewed configuration specifies unicycle commands. Guarded
+PPO uses composite mode under its versioned declaration.
 `controller_executed` must be true and `fallback`/`degraded` false. Every new
 failure/collision must be classified with evidence. No success rate is
 required, and this gate does not test pedestrian interaction.

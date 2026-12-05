@@ -803,7 +803,9 @@ def test_policy_pending_package_count_counts_rows_not_failure_messages() -> None
     # Regenerated with build_inventory(..., distributions=[], selected_profile_ids=["all"]);
     # these rows remain policy-pending rather than gaining a license approval.
     # Setuptools 84.2.1 adds one review-required row because the disposition is version-specific.
-    assert expected == 132
+    # W&B 0.31.2 removes two review-required rows: googleapis-common-protos and
+    # opentelemetry-exporter-otlp-proto-http.
+    assert expected == 130
     assert inventory["summary"]["policy_pending_package_count"] == expected
     assert inventory["summary"]["policy_pending_package_count"] != 155
 
@@ -831,7 +833,7 @@ def test_policy_pending_count_excludes_pending_external_policy_rows() -> None:
         )
         == 36
     )
-    assert selected_policy_pending_package_count(selected_rows) == 132
+    assert selected_policy_pending_package_count(selected_rows) == 130
     # The setuptools 83.0.0 external disposition remains on file for that version.
 
 

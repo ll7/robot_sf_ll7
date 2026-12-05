@@ -257,9 +257,10 @@ def _report(rows: list[dict[str, Any]], counts: dict[str, dict[str, int]]) -> di
 def _scenario_references(config: RobotSimulationConfig) -> dict[str, int | float]:
     """Project comparable settings from the runner's resolved environment config."""
     from robot_sf.robot.actuation_envelope import actuation_envelope_for_run_config
+    from robot_sf.robot.holonomic_drive import HolonomicDriveSettings
 
     robot = config.robot_config
-    settings = {
+    settings: dict[str, int | float] = {
         "robot_radius": robot.radius,
         "ped_density": config.sim_config.peds_per_area_m2,
         "dt": config.sim_config.time_per_step_in_secs,
@@ -281,10 +282,11 @@ def _scenario_references(config: RobotSimulationConfig) -> dict[str, int | float
         value = getattr(robot, attr, None)
         if value is not None:
             settings[setting] = value
-    if getattr(robot, "command_mode", None) == "unicycle_vw":
-        settings["max_linear_speed"] = robot.max_speed
-    elif getattr(robot, "command_mode", None) == "vx_vy":
-        settings.pop("max_angular_speed", None)
+    if isinstance(robot, HolonomicDriveSettings):
+        if robot.command_mode == "unicycle_vw":
+            settings["max_linear_speed"] = robot.max_speed
+        else:
+            settings.pop("max_angular_speed", None)
     return settings
 
 

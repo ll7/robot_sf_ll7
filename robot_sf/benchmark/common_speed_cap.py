@@ -20,6 +20,7 @@ from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import 
     _parse_algo_config,
     _resolve_config_path,
 )
+from robot_sf.benchmark.policy_search_manifest import is_candidate_manifest
 from robot_sf.common.artifact_paths import get_repository_root
 from robot_sf.training.scenario_loader import _resolve_includes
 
@@ -48,6 +49,9 @@ def _limit_config(algo: str, original: dict[str, Any], cap: float) -> dict[str, 
     if algo == "hybrid_rule_local_planner":
         # A modified candidate is no longer the frozen release candidate.
         result.pop("release_parameter_freeze", None)
+        if not is_candidate_manifest(result):
+            result["max_linear_speed"] = cap
+            return result
         params = result.setdefault("params", {})
         if not isinstance(params, dict):
             raise ValueError("Hybrid candidate params must be a mapping")

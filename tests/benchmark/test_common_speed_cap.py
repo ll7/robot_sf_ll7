@@ -124,6 +124,30 @@ def test_release_roster_resolves_common_ceiling_and_preserves_source(tmp_path):
     assert materialize_common_speed_cap(source, tmp_path / "derived", cap) == output
 
 
+def test_hybrid_treatment_preserves_flat_runtime_config(tmp_path):
+    """The speed cap preserves all other settings of a flat hybrid planner config."""
+    source = _campaign(tmp_path)
+    planner_path = ROOT / "configs/algos/hybrid_rule_v4_clearance_braking.yaml"
+    campaign = yaml.safe_load(source.read_text())
+    campaign["planners"] = [{"algo": "hybrid_rule_local_planner", "algo_config": str(planner_path)}]
+    source.write_text(yaml.safe_dump(campaign))
+
+    def resolve(campaign_path):
+        (planner,) = load_campaign_config(campaign_path).planners
+        return resolve_episode_policy_runtime(
+            default_algo=planner.algo,
+            algo_config_path=str(planner.algo_config_path),
+            scenario={"name": "ordinary"},
+            seed=1001,
+        )
+
+    expected_algo, original_config = resolve(source)
+    assert original_config["max_angular_speed"] == 1.2
+    assert original_config["heading_smoothness_weight"] == 0.4
+    derived = materialize_common_speed_cap(source, tmp_path / "derived", 1.0)
+    assert resolve(derived) == (expected_algo, {**original_config, "max_linear_speed": 1.0})
+
+
 @pytest.mark.parametrize(
     ("scenario_name", "expected_algo", "angular_speed"),
     [("ordinary", "hybrid_rule_local_planner", 0.6), ("switched", "orca", 0.9)],

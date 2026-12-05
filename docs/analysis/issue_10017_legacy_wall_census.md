@@ -77,6 +77,17 @@ historical rows met the v1 intake binding in the materials accessible to this la
   body radius. Signed distance along the gap axis describes stand-off separately
   from wall contact. An upstream stall does not establish wall-force causality.
 
+### Review-time denominator check
+
+The [published census summary](https://github.com/ll7/robot_sf_ll7/pull/10610#issuecomment-7437657920)
+reports 154 assignments from the original observer. Replaying startup on the pinned
+producer for all 130 slots with registered gates reproduced that count. The
+continuous-traversal rule drops one assignment in `classic_doorway_high`, leaving
+153 overall and 93 across the three classic doorway cells. A one-episode replay
+with development seed 1002 classified the removed assignment as a clean crossing
+under the original observer. That replay identifies the outcome affected by the
+denominator change. The published counts and receipt describe the original observer.
+
 ## Plan, acquire and verify
 
 Use the [Slurm job](../../SLURM/issue_10017_legacy_wall_census.sbatch) with the

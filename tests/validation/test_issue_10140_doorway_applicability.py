@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from robot_sf.benchmark.event_ledger import build_event_ledger
+from robot_sf.benchmark.spawn_validity import build_spawn_validity
 from tests.validation.issue_10140_doorway_applicability import (
     Assessment,
     TraceContact,
@@ -96,7 +97,9 @@ def test_consistent_route_completion_is_a_goal():
 def test_non_horizon_termination_is_never_safe_hold(termination):
     row, trace = episode(termination, steps=120)
 
-    assert assess(row, trace) == Assessment("other_termination", "consistent", ())
+    assert assess(row, trace) == Assessment(
+        "other_termination", "consistent", (), invalid_run=termination == "error"
+    )
 
 
 def test_premature_max_steps_contradicts_horizon():
@@ -222,8 +225,36 @@ def test_consistent_ledger_requires_available_reset_clearance():
     row["event_ledger"] = build_event_ledger(row)
 
     assert assess(row, trace) == Assessment(
-        "safe_hold", "missing", ("event_ledger.contact_provenance.classification_status",)
+        "safe_hold",
+        "missing",
+        (
+            "event_ledger.contact_provenance.classification_status",
+            "spawn_validity.reset_clearance_status",
+        ),
     )
+
+
+def test_unmeasured_reset_is_missing_evidence_and_invalid_execution():
+    row, trace = episode()
+    row["spawn_validity"] = build_spawn_validity(None, [])
+    row["event_ledger"] = build_event_ledger(row)
+
+    result = assess(row, trace)
+
+    assert (result.outcome, result.measurement) == ("safe_hold", "missing")
+    assert result.fields == ("spawn_validity.reset_clearance_status",)
+    assert result.invalid_run is True
+
+
+def test_measured_spawn_overlap_reconciles_but_is_invalid_execution():
+    row, trace = episode()
+    row["spawn_validity"] = build_spawn_validity({"overlap": True}, [])
+    row["event_ledger"] = build_event_ledger(row)
+
+    result = assess(row, trace)
+
+    assert (result.outcome, result.measurement, result.fields) == ("safe_hold", "consistent", ())
+    assert result.invalid_run is True
 
 
 def test_stored_audit_failure_remains_a_conflict():

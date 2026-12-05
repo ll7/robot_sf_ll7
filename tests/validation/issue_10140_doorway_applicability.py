@@ -12,6 +12,7 @@ from robot_sf.benchmark.event_ledger import (
     EPISODE_EVENT_LEDGER_SCHEMA_VERSION,
     validate_record_event_ledger,
 )
+from robot_sf.benchmark.spawn_validity import record_has_invalid_spawn
 from robot_sf.benchmark.termination_reason import (
     TERMINATION_REASONS,
     status_from_termination_reason,
@@ -47,11 +48,12 @@ class TraceEvidence:
 
 @dataclass(frozen=True)
 class Assessment:
-    """Recorded outcome and independent measurement status with implicated fields."""
+    """Recorded outcome, measurement status and execution validity for admission."""
 
     outcome: Literal["collision", "safe_hold", "goal_reached", "other_termination"]
     measurement: Literal["consistent", "missing", "inconsistent"]
     fields: tuple[str, ...]
+    invalid_run: bool = False
 
 
 @dataclass
@@ -230,7 +232,11 @@ def _compare_contact(checks: _Checks, event: Mapping, attribution: object, obser
 
 
 def _check_ledger(
-    checks: _Checks, termination: object, steps: object, trace: TraceEvidence | None
+    checks: _Checks,
+    termination: object,
+    steps: object,
+    trace: TraceEvidence | None,
+    invalid_run: bool,
 ) -> None:
     known = termination in TERMINATION_REASONS
     collision = termination == "collision" if known else None
@@ -259,7 +265,7 @@ def _check_ledger(
     if known:
         checks.expect(f"{_LEDGER}.exact_events.collision", collision)
         checks.expect(f"{_LEDGER}.exact_events.goal_reached", goal)
-        checks.expect(f"{_LEDGER}.exact_events.invalid_run", termination == "error")
+        checks.expect(f"{_LEDGER}.exact_events.invalid_run", invalid_run)
         timeout = checks.read("outcome.timeout_event")
         if type(timeout) is bool:
             checks.expect(f"{_LEDGER}.exact_events.timeout", timeout)
@@ -309,13 +315,22 @@ def assess(row: Mapping, trace: TraceEvidence | None) -> Assessment:
     """Classify the reported termination and reconcile its recorded evidence.
 
     Returns:
-        The reported outcome, consistency status, and sorted missing or conflicting fields.
+        The reported outcome, consistency status, sorted evidence gaps or conflicts,
+        and the invalid-execution flag used by admission.
     """
     checks = _Checks(row)
     termination = checks.read("termination_reason")
     steps = checks.read("steps")
     _check_row(checks, termination, steps)
-    _check_ledger(checks, termination, steps, trace)
+    clearance_path = "spawn_validity.reset_clearance_status"
+    if checks.read(clearance_path) == "unavailable":
+        checks.missing.add(clearance_path)
+    invalid_run = (
+        termination == "error"
+        or row.get("status") in ("error", "invalid")
+        or record_has_invalid_spawn(row)
+    )
+    _check_ledger(checks, termination, steps, trace, invalid_run)
     outcome = "other_termination"
     if termination == "collision":
         outcome = "collision"
@@ -326,4 +341,6 @@ def assess(row: Mapping, trace: TraceEvidence | None) -> Assessment:
     measurement = (
         "inconsistent" if checks.inconsistent else "missing" if checks.missing else "consistent"
     )
-    return Assessment(outcome, measurement, tuple(sorted(checks.missing | checks.inconsistent)))
+    return Assessment(
+        outcome, measurement, tuple(sorted(checks.missing | checks.inconsistent)), invalid_run
+    )

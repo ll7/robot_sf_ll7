@@ -114,8 +114,10 @@ required field or independent evidence is absent, and `inconsistent` when
 present evidence conflicts or is malformed. A known contradiction takes
 precedence over a missing field. Preserve field-level reasons and the reported
 outcome in both cases. Treat unresolved attribution or unavailable clearance as
-incomplete evidence. A near-miss or sampled clearance proxy alone supplies
-neither exact contact nor corroboration. A consistent 2.0 m collision may
+incomplete evidence. Record the invalid-execution flag separately and exclude
+invalid runs at admission even when the available measurements agree. A
+near-miss or sampled clearance proxy alone supplies neither exact contact nor
+corroboration. A consistent 2.0 m collision may
 satisfy the control only when the independent evidence attributes it to
 physical contact during a valid run. Preserve planner interventions, setup
 and goal-artifact classes for review.

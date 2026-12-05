@@ -4,7 +4,7 @@
   "execution_class": "gpu_training",
   "title": "GPU training environment (NVIDIA driver, CUDA torch, single-GPU discipline)",
   "verification_status": "verified",
-  "source_identity": {"repository": "ll7/robot_sf_ll7", "lockfile": "uv.lock", "lockfile_sha256": "3f7f1fcdcd35f90fa7ce88d78ced06a8c8b0973018827feead4caf0d8987bd42"},
+  "source_identity": {"repository": "ll7/robot_sf_ll7", "lockfile": "uv.lock", "lockfile_sha256": "eeb96a6d553ac154527ebd00730e28e34587950b6fd3656721d092f9e582dc95"},
   "prerequisites": [
     {"id": "nvidia-driver", "kind": "driver", "identity": "nvidia>=560", "probe": {"argv": ["nvidia-smi", "--query-gpu=driver_version,name", "--format=csv,noheader"], "expect_exit_code": 0}},
     {"id": "uv", "kind": "binary", "identity": "uv>=0.11", "probe": {"argv": ["uv", "--version"], "expect_exit_code": 0}}

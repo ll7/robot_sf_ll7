@@ -1,8 +1,8 @@
 schema_version: evidence_registry_finding.v1
 id: pedestrian-default-speed
 statement: >-
-  Robot SF 0.0.8 deliberately retains a default in which spawn speed sets both target
-  and maximum pedestrian speed, and the measured forward speed falls only slightly
+  The pinned Robot SF release keeps a default in which speed at spawn sets both
+  target and maximum pedestrian speed. Measured forward speed fell only slightly
   across the tested density range.
 created: '2026-12-05'
 code:
@@ -28,17 +28,23 @@ preregistration:
 ---
 event: result
 date: '2026-12-05'
-started: null
+started: '2026-12-05T18:36:45+00:00'
 summary: >-
-  The default uses 1.3 times the 0.50 m/s speed at spawn. This gives a 0.65 m/s target
-  and a limit of 0.65 m/s on the total speed. Pull request 5042 retained this default
-  so earlier benchmark runs could be repeated and made other speeds opt-in.
-  Forward speed ranged from 0.557 to 0.599 m/s across a mean density range of 0.160 to 1.438
-  people per square metre. Without pair force, the traced repeats reached mean forward
-  speeds of 0.646 to 0.648 m/s. Removing only the speed limit let the crowd push some
-  walkers above the target.
+  The default uses 1.3 times the 0.50 m/s speed at spawn. This gives a 0.65 m/s target and a
+  limit of 0.65 m/s on the total speed. Pull request 5042 retained this default so earlier
+  benchmark runs could be repeated and made other speeds opt-in. Forward speed ranged from
+  0.557 to 0.599 m/s across a mean density range of 0.160 to 1.438 people per square metre.
+  Without pair force, the traced repeats reached mean forward speeds of 0.646 to 0.648 m/s.
+  Removing only the speed limit raised the fastest individual step to 1.54 m/s.
 data:
-  pointer: https://github.com/ll7/robot_sf_ll7/pull/10550
+  # Seeds: First four seeds of the development manifest, within the 1001–1200 range.
+  # From the pinned plant root: bash ../evidence/run.sh speed
+  # SHA256SUMS digest: 6eee639fc1ac7f517952692d8dadb35d7ac9eddc4e93d2824c74f711a2bb8257
+  # Primary trace: speed/fd_trace_n100.npz
+  # speed/fd_trace_off_n100.npz: afa69b1d06070ee0ebdb67323bc58dfab61c0d82e0d9beabbb29cb2d8ed54fb5
+  # speed/fd_trace_uncapped_n100.npz: 941819301ebea8b29b5047e2ba44c40fa915e84175f8d02b0bc897c8d52ad90a
+  # speed/result.json: b793598fdce02bbe1e6f57bfea86afa837836b3762a164cc1ff38e3750df82ef
+  pointer: https://forge.coreweave.com/wandb/ll7/robot_sf/artifacts/dataset/pedestrian-diagnostic-replay-6eee639fc1ac/v0
   sha256: 275c7608b1555f3d6153c9935913a75227199ccca47461fd663b64d604414441
 analysis:
   script: tests/rsf10533_study/rsf10533_fundamental.py
@@ -46,8 +52,7 @@ analysis:
 n: 24
 interval: 'Observed means from four repeats at each of six density levels, over seconds 3 to 10.'
 uncertainty: >-
-  The digest covers fd_trace_n100.npz, the native trace at the highest sampled density.
-  The linked PR supplies the study measures and the PEDDIAG inventory includes the
-  remaining density levels and controls. The density changed during each run. Pair forces,
-  walls and the speed limit acted together, so the small decrease belongs to this
-  temporary flow through an open corridor.
+  The replay repeated all six density levels and matched the original native, force-off and
+  speed-limit control traces exactly. The density changed during each run. Pair forces, walls
+  and the speed limit acted together, so the small decrease belongs to this temporary flow
+  through an open corridor.

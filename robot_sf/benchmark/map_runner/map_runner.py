@@ -2992,6 +2992,31 @@ def _normalize_batch_specs(ctx: _BatchContext) -> None:
     )
 
 
+def _apply_batch_telemetry(ctx: _BatchContext) -> None:
+    """Apply the batch profile and fill omitted scenario decision timing."""
+    if ctx.telemetry is None:
+        return
+
+    profile = normalize_telemetry_profile(ctx.telemetry)
+    mapping = profile.to_mapping()
+    for index, scenario in enumerate(ctx.scenarios):
+        metadata = scenario.get("metadata")
+        metadata = dict(metadata) if isinstance(metadata, dict) else {}
+        metadata_telemetry = metadata.get("telemetry")
+        metadata["telemetry"] = mapping.copy()
+        if profile.planner_decision_timing == "all":
+            # Match the episode's telemetry precedence when filling the timing selector.
+            scenario_telemetry = scenario.get("telemetry")
+            if isinstance(scenario_telemetry, dict):
+                scenario = {
+                    **scenario,
+                    "telemetry": {"planner_decision_timing": "all", **scenario_telemetry},
+                }
+            elif scenario_telemetry is None and isinstance(metadata_telemetry, dict):
+                metadata["telemetry"] = {"planner_decision_timing": "all", **metadata_telemetry}
+        ctx.scenarios[index] = {**scenario, "metadata": metadata}
+
+
 def _load_and_filter_scenarios(ctx: _BatchContext) -> None:
     """Load scenarios, validate, and filter unsupported entries."""
     if isinstance(ctx.scenarios_or_path, (str, Path)):
@@ -3008,21 +3033,7 @@ def _load_and_filter_scenarios(ctx: _BatchContext) -> None:
         else ctx.scenario_path
     )
 
-    if ctx.telemetry is not None:
-        profile = normalize_telemetry_profile(ctx.telemetry)
-        mapping = profile.to_mapping()
-        for index, scenario in enumerate(ctx.scenarios):
-            metadata = scenario.get("metadata")
-            metadata = dict(metadata) if isinstance(metadata, dict) else {}
-            metadata["telemetry"] = mapping.copy()
-            scenario_telemetry = scenario.get("telemetry")
-            if profile.planner_decision_timing == "all" and isinstance(scenario_telemetry, dict):
-                # The episode reads top-level telemetry in preference to metadata.
-                scenario = {
-                    **scenario,
-                    "telemetry": {"planner_decision_timing": "all", **scenario_telemetry},
-                }
-            ctx.scenarios[index] = {**scenario, "metadata": metadata}
+    _apply_batch_telemetry(ctx)
 
     errors = validate_scenario_list([dict(s) for s in ctx.scenarios])
     if errors:

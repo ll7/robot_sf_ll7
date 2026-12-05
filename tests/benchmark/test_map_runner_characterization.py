@@ -289,19 +289,33 @@ class TestBuildPolicyCharacterization:
 
 
 @pytest.mark.parametrize(
-    ("scenario_telemetry", "timing_enabled"),
+    ("scenario_fields", "timing_enabled"),
     [
-        pytest.param(None, True, id="batch-only"),
-        pytest.param({"analysis_trace": "all"}, True, id="scenario-trace"),
+        pytest.param({}, True, id="batch-only"),
+        pytest.param({"telemetry": {"analysis_trace": "all"}}, True, id="scenario-trace"),
         pytest.param(
-            {"analysis_trace": "all", "planner_decision_timing": "off"},
+            {"telemetry": {"analysis_trace": "all", "planner_decision_timing": "off"}},
             False,
             id="scenario-timing-off",
+        ),
+        pytest.param(
+            {"metadata": {"telemetry": {"analysis_trace": "all"}}},
+            True,
+            id="metadata-trace",
+        ),
+        pytest.param(
+            {
+                "metadata": {
+                    "telemetry": {"analysis_trace": "all", "planner_decision_timing": "off"},
+                },
+            },
+            False,
+            id="metadata-timing-off",
         ),
     ],
 )
 def test_map_batch_planner_decision_timing(
-    tmp_path: Path, scenario_telemetry: dict[str, str] | None, timing_enabled: bool
+    tmp_path: Path, scenario_fields: dict[str, Any], timing_enabled: bool
 ) -> None:
     """Batch timing fills an omitted scenario selector while preserving scenario tracing."""
     scenario: dict[str, Any] = {
@@ -309,9 +323,8 @@ def test_map_batch_planner_decision_timing(
         "map_file": "maps/svg_maps/classic_crossing.svg",
         "simulation_config": {"max_episode_steps": 3},
         "seeds": [1001],
+        **scenario_fields,
     }
-    if scenario_telemetry is not None:
-        scenario["telemetry"] = scenario_telemetry
     output_path = tmp_path / "episodes.jsonl"
 
     result = run_map_batch(
@@ -325,12 +338,12 @@ def test_map_batch_planner_decision_timing(
 
     assert result["written"] == 1
     record = json.loads(output_path.read_text(encoding="utf-8"))
-    if scenario_telemetry is not None:
-        assert record["algorithm_metadata"]["analysis_trace"]["steps"]
     if timing_enabled:
         assert record["planner_decision_timing"]["count"] == 3
     else:
         assert "planner_decision_timing" not in record
+    if scenario_fields:
+        assert record["algorithm_metadata"]["analysis_trace"]["steps"]
 
 
 class TestRunMapEpisodeCharacterization:

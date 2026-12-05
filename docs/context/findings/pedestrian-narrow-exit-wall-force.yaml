@@ -2,7 +2,8 @@ schema_version: evidence_registry_finding.v1
 id: pedestrian-narrow-exit-wall-force
 statement: >-
   In the synthetic exit test on the pinned Robot SF release, force from the sides of
-  the 0.80 m opening can stop a pedestrian even when the goal lies beyond it.
+  the 0.80 m opening can stop a pedestrian before the opening even when the goal
+  lies beyond it.
 created: '2026-12-05'
 code:
   commit: 373dbfde4f39667cf9e8732dabe7df5118bdeab1

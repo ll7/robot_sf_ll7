@@ -1,9 +1,9 @@
 schema_version: evidence_registry_finding.v1
 id: pedestrian-wrapper-kernel-selector
 statement: >-
-  In Robot SF, FastPysfWrapper, which reports forces at one or more points,
-  drops the wrapped angle setting, making an otherwise identical pair force depend on
-  how the scene is rotated.
+  In the pinned Robot SF release, FastPysfWrapper drops the wrapped angle setting
+  when it reports forces at one or more points. As a result, rotating the scene
+  changes the strength of the reported pair force.
 created: '2026-12-05'
 code:
   commit: 373dbfde4f39667cf9e8732dabe7df5118bdeab1

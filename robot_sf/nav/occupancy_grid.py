@@ -157,6 +157,8 @@ class GridConfig:
             channel is not included in ``channels``, this value is unused.
         center_on_robot: When False (default), world-frame grids start at (0,0); when True,
             grids translate to keep the robot near center without rotating axes.
+        cell_centered_circles: When True, test circular occupancy at cell centres;
+            False retains the legacy corner-aligned circle rasterizer.
 
     Invariants:
         - resolution is finite and > 0
@@ -185,6 +187,7 @@ class GridConfig:
     # rasterization and benchmark metrics. See issue #4856 for details.
     robot_radius: float = 0.3
     center_on_robot: bool = False
+    cell_centered_circles: bool = False
 
     def __post_init__(self):
         """Validate configuration parameters."""
@@ -205,6 +208,8 @@ class GridConfig:
             raise ValueError(f"robot_radius must be > 0, got {self.robot_radius}")
         if not isinstance(self.center_on_robot, bool):
             raise ValueError("center_on_robot must be a boolean")
+        if not isinstance(self.cell_centered_circles, bool):
+            raise ValueError("cell_centered_circles must be a boolean")
 
         # Validate dtype
         valid_dtypes = (np.float16, np.float32, np.float64, np.uint8)

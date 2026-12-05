@@ -1,5 +1,7 @@
 """Ensure polygon obstacles mark interior occupancy cells."""
 
+import numpy as np
+from shapely import contains_xy
 from shapely.geometry import Polygon
 
 from robot_sf.nav.obstacle import Obstacle
@@ -10,6 +12,7 @@ from robot_sf.nav.occupancy_grid import (
     POIQuery,
     POIQueryType,
 )
+from robot_sf.nav.occupancy_grid_rasterization import rasterize_polygon
 
 
 def test_polygon_fill_marks_interior_cells():
@@ -69,3 +72,23 @@ def test_polygon_hole_remains_free() -> None:
 
     assert solid.occupancy > 0.0
     assert hole.occupancy == 0.0
+
+
+def test_large_polygon_fill_matches_strict_containment_at_every_cell_center() -> None:
+    """Block classification preserves holes, exact edges, and partial blocks."""
+    config = GridConfig(resolution=1.0, width=61.0, height=61.0)
+    polygon = Polygon(
+        [(-10.0, 0.5), (70.0, 0.5), (70.0, 70.0), (40.5, 70.0), (-10.0, 39.5)],
+        holes=[[(20.5, 20.5), (36.5, 20.5), (36.5, 36.5), (20.5, 36.5)]],
+    )
+    x, y = np.meshgrid(np.arange(61) + 0.5, np.arange(61) + 0.5)
+    inside = contains_xy(polygon, x, y)
+    actual = np.full((61, 61), 0.25, dtype=np.float32)
+    actual[10, 10] = 1.0
+    expected = actual.copy()
+    expected[inside & (expected < 0.75)] = 0.75
+
+    count = rasterize_polygon(polygon, actual, config, value=0.75)
+
+    assert count == np.count_nonzero(inside)
+    assert actual.tobytes() == expected.tobytes()

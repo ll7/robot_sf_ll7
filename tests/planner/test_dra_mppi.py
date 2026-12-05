@@ -10,7 +10,7 @@ from scipy.stats import ncx2
 from shapely.geometry import Polygon
 
 from robot_sf.benchmark.map_runner.map_runner import build_map_policy
-from robot_sf.planner import dra_mppi_risk
+from robot_sf.planner import dra_mppi_risk, drive_rollout
 from robot_sf.planner.clearance_geometry import StaticObstacleClearance
 from robot_sf.planner.dra_mppi import DRAMPPIAdapter, DRAMPPIConfig
 from robot_sf.planner.drive_rollout import native_drive_rollout, native_drive_rollout_batch
@@ -59,6 +59,37 @@ def test_batched_native_drive_matches_scalar_and_brakes() -> None:
         for output, expected in zip(batch, original, strict=True):
             np.testing.assert_allclose(output[index, : len(expected)], expected, atol=1e-14, rtol=0)
         assert abs(batch[2][index, -1, 0]) <= 1e-9
+
+
+@pytest.mark.parametrize("interpret_kernel", [False, True], ids=["compiled", "python"])
+def test_batched_native_drive_brakes_from_reverse_and_pads_stopped_pose(
+    monkeypatch: pytest.MonkeyPatch, interpret_kernel: bool
+) -> None:
+    """The reverse stop uses forward acceleration and preserves the stopped pose."""
+    if interpret_kernel:
+        monkeypatch.setattr(
+            drive_rollout, "_native_drive_batch", drive_rollout._native_drive_batch.py_func
+        )
+    drive = DifferentialDriveSettings(
+        max_linear_speed=1.0, allow_backwards=True, max_linear_accel=0.5, max_linear_decel=1.0
+    )
+    commands = np.array([[[-1.0, 0.0]], [[0.0, 0.0]]])
+    positions, headings, velocities = native_drive_rollout_batch(
+        commands, drive, -1.0, 0.0, 0.5, braking_tail=True
+    )
+
+    # Each braking tick gains 0.25 m/s. Average endpoint speeds give the
+    # displacement per tick. The second sample starts braking one tick sooner.
+    np.testing.assert_allclose(
+        velocities[:, :, 0], [[-1.0, -0.75, -0.5, -0.25, 0.0], [-0.75, -0.5, -0.25, 0.0, 0.0]]
+    )
+    np.testing.assert_allclose(
+        positions[:, :, 0],
+        [[-0.5, -0.9375, -1.25, -1.4375, -1.5], [-0.4375, -0.75, -0.9375, -1, -1]],
+    )
+    np.testing.assert_array_equal(positions[:, :, 1], 0.0)
+    np.testing.assert_array_equal(headings, 0.0)
+    np.testing.assert_array_equal(velocities[:, :, 1], 0.0)
 
 
 def test_batched_native_drive_rejects_missing_braking_limit() -> None:

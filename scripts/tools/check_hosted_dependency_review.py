@@ -93,10 +93,13 @@ def _verify_profile(
     resolved = _resolve_profile(profile, packages, manifest, repo)
     if resolved["status"] != "complete" or package["package_id"] not in resolved["package_ids"]:
         raise ValueError("Pillow is not resolved in the frozen fast-pysf profile")
+    mode = profile.get("distribution_mode")
+    if not isinstance(mode, str):
+        raise ValueError("Pillow requires an explicit string distribution mode")
     match, failures = _match_package_disposition(
         package,
         {"license_expression": change["license"]},
-        profile.get("distribution_mode"),
+        mode,
         {PROFILE},
         target,
         {PACKAGE: [row]},

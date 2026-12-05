@@ -6,6 +6,21 @@ notes or no persistent plan. A plan records intent, decisions, and intended proo
 current code, evidence, or repository invariants. Repository-internal precedence is owned by the
 `Instruction Precedence` contract in `AGENTS.md`.
 
+## State of the art, right measure (author ruling 2026-12-02)
+
+Before designing or changing a process, tool, check, experiment, data store, branch model, or code
+structure, take these steps.
+
+1. Name the established practice from software engineering, research methods, data provenance, or
+   review.
+2. Choose the variant that fits this project's size. Adopt what pays for itself and state in one
+   line what you deliberately skip and why. Avoid both under- and over-engineering.
+3. Make the adopted practices requirements in briefs and lane prompts.
+
+For example, use trunk-based development with feature switches and short-lived release branches
+instead of three long-lived release branches. Use YAML findings with links instead of a full W3C
+PROV store.
+
 ## When A Plan Is Required
 
 | Profile | Persistent plan |

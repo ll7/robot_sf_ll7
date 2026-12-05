@@ -41,6 +41,8 @@ Resolution rules:
 When this contract resolves a recurring conflict, update the active issue or PR, patch the stale
 instruction, or open a bounded follow-up issue.
 
+**[State of the art, right measure](.agents/PLANS.md#state-of-the-art-right-measure-author-ruling-2026-12-02).** Before designing or changing a process, tool, check, experiment, data store, branch model, or code structure, name the established practice, choose a variant that fits the project's size, state in one line what you skip and why, and make adopted practices requirements in briefs and lane prompts.
+
 ## Task-Scoped Context Entrypoints
 
 The machine-readable profile and route mapping is `.agents/task_scope_manifest.yaml`; the human route

@@ -45,8 +45,8 @@ summary: >-
   In the original PEDDIAG controls, walkers passed on their starting sides without walls.
   With walls they still crossed under wrapped_v2, which keeps the angle between −π and π. The old rule
   used the raw angle difference. It nearly erased one walker's steering just after
-  crossover and increased the difference between the two walkers. These controls overturn
-  the prediction of inward pair force at the start and rule out the angle bug as the cause
+  crossover and increased the difference between the two walkers. These controls show that walls
+  start the inward motion and rule out the angle bug as the cause
   of crossover in this corridor.
 data:
   pointer: https://github.com/ll7/robot_sf_ll7/pull/10550#issuecomment-7341083794

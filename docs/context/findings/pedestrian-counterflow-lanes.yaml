@@ -19,7 +19,7 @@ experiment: 'PEDDIAG matched opposing streams with pair force on and off, plus a
 evidence_tier: development
 what_would_change_our_mind: >-
   Matched passages show no separation made by the pair force, or the correlation
-  detects the three lanes in the control with evenly spaced lanes.
+  scores the three-lane control above the study's threshold.
 preregistration:
   state: historical
 ---
@@ -47,4 +47,4 @@ uncertainty: >-
   the force on. The linked study supplies the overlap measure and the PEDDIAG
   inventory contains its force-off and wrapped counterparts. Each run captures a
   single passage. The matched result and the detector control address different questions:
-  whether separation increases and whether the score detects it.
+  whether separation increases and whether the score shows it.

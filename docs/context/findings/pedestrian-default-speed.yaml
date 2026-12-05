@@ -32,7 +32,7 @@ started: null
 summary: >-
   The default uses 1.3 times the 0.50 m/s speed at spawn. This gives a 0.65 m/s target
   and a limit of 0.65 m/s on the total speed. Pull request 5042 retained this default
-  so earlier benchmark runs could be repeated, and added an opt-in speed setting.
+  so earlier benchmark runs could be repeated and made other speeds opt-in.
   Forward speed ranged from 0.557 to 0.599 m/s across a mean density range of 0.160 to 1.438
   people per square metre. Without pair force, the traced repeats reached mean forward
   speeds of 0.646 to 0.648 m/s. Removing only the speed limit let the crowd push some

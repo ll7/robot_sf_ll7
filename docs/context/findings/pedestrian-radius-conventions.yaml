@@ -33,8 +33,7 @@ summary: >-
   The force radius sets the range of the robot's force on a pedestrian and enters the
   benchmark force reference. The force between two pedestrians takes no radius input.
   With the same paths, changing the contact radius from 0.40 to 0.35 m increased
-  minimum clearance by 5 cm in all 24 runs. In paired map runs with both radii set to
-  0.35 m, one crowd-navigation episode under goal control changed from a collision to
+  minimum clearance by 5 cm in all 24 runs. In paired map runs with both settings at 0.35 m, one crowd-navigation episode under goal control changed from a collision to
   a success.
 data:
   pointer: https://github.com/ll7/robot_sf_ll7/pull/10556

@@ -39,11 +39,12 @@ class TraceContact:
 
 @dataclass(frozen=True)
 class TraceEvidence:
-    """Independent step count, route completion and contacts for one episode."""
+    """Independent step count, route completion, contacts and terminal timeout."""
 
     steps: int
     route_complete: bool
     contacts: tuple[TraceContact, ...]
+    terminal_timeout: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -311,6 +312,21 @@ def _check_row(checks: _Checks, termination: object, steps: object) -> None:
         checks.inconsistent.add("termination_reason")
 
 
+def _check_terminal_timeout(checks: _Checks, trace: TraceEvidence) -> None:
+    path = "trace.terminal_timeout"
+    observed = trace.terminal_timeout
+    if observed is None:
+        checks.missing.add(path)
+    elif type(observed) is not bool:
+        checks.inconsistent.add(path)
+    else:
+        recorded = checks.read("outcome.timeout_event")
+        if type(recorded) is bool and recorded != observed:
+            checks.inconsistent.add(path)
+        if isinstance(checks.row.get(_LEDGER), Mapping):
+            checks.expect(f"{_LEDGER}.exact_events.timeout", observed)
+
+
 def assess(row: Mapping, trace: TraceEvidence | None) -> Assessment:
     """Classify the reported termination and reconcile its recorded evidence.
 
@@ -322,6 +338,8 @@ def assess(row: Mapping, trace: TraceEvidence | None) -> Assessment:
     termination = checks.read("termination_reason")
     steps = checks.read("steps")
     _check_row(checks, termination, steps)
+    if termination == "terminated" and trace is not None:
+        _check_terminal_timeout(checks, trace)
     clearance_path = "spawn_validity.reset_clearance_status"
     if checks.read(clearance_path) == "unavailable":
         checks.missing.add(clearance_path)

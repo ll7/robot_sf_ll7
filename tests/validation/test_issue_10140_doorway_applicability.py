@@ -71,7 +71,9 @@ def episode(termination="max_steps", *, steps=400, partner=None):
             ),
         )
     row["event_ledger"] = build_event_ledger(row, collision_events=events)
-    return row, TraceEvidence(steps, goal, contacts)
+    return row, TraceEvidence(
+        steps, goal, contacts, terminal_timeout=False if termination == "terminated" else None
+    )
 
 
 @pytest.mark.parametrize("partner", ["static_geometry", "pedestrian"])
@@ -100,6 +102,33 @@ def test_non_horizon_termination_is_never_safe_hold(termination):
     assert assess(row, trace) == Assessment(
         "other_termination", "consistent", (), invalid_run=termination == "error"
     )
+
+
+@pytest.mark.parametrize(
+    ("reported_timeout", "terminal_timeout", "expected"),
+    [
+        (False, False, "consistent"),
+        (True, True, "consistent"),
+        (True, False, "inconsistent"),
+        (False, True, "inconsistent"),
+        (False, None, "missing"),
+    ],
+)
+def test_terminated_row_reconciles_timeout_to_the_independent_terminal_step(
+    reported_timeout, terminal_timeout, expected
+):
+    row, _ = episode("terminated", steps=120)
+    row["outcome"]["timeout_event"] = reported_timeout
+    row["event_ledger"] = build_event_ledger(row)
+    trace = TraceEvidence(120, False, (), terminal_timeout=terminal_timeout)
+
+    result = assess(row, trace)
+
+    assert (result.outcome, result.measurement) == ("other_termination", expected)
+    if expected == "consistent":
+        assert result.fields == ()
+    else:
+        assert "trace.terminal_timeout" in result.fields
 
 
 def test_premature_max_steps_contradicts_horizon():

@@ -241,7 +241,7 @@ def test_scenario_review_uses_effective_run_and_bound_policy_settings(tmp_path):
             "includes": ["scenarios.yaml"],
             "scenario_overrides_by_name": {
                 "slow": {
-                    "robot_config": {"max_linear_speed": 0.7, "radius": 0.8},
+                    "robot_config": {"max_linear_speed": 0.7, "max_speed": 0.7, "radius": 0.8},
                     "simulation_config": {"ped_density": 0.12},
                 },
             },
@@ -267,6 +267,7 @@ def test_scenario_review_uses_effective_run_and_bound_policy_settings(tmp_path):
             "dt": 0.1,
             "horizon": 30,
             "kinematics_matrix": ["differential_drive", "holonomic"],
+            "holonomic_command_mode": "vx_vy",
             "planners": [{"key": "arm", "algo": "orca", "algo_config": "candidate.yaml"}],
         },
     }
@@ -290,7 +291,8 @@ def test_scenario_review_uses_effective_run_and_bound_policy_settings(tmp_path):
     rows = {(row["variant"], row["field"]): row for row in report["copies"]}
     plain = "plain__differential_drive"
     slow = "slow__differential_drive"
-    assert set(report["coverage"]["arm"]) == {plain, slow, "plain__holonomic", "slow__holonomic"}
+    slow_holonomic = "slow__holonomic"
+    assert set(report["coverage"]["arm"]) == {plain, slow, "plain__holonomic", slow_holonomic}
     assert rows[plain, "max_linear_speed"]["status"] == "MATCH"
     assert rows[plain, "max_linear_speed"]["run_value"] == 2.0
     assert rows[slow, "max_linear_speed"]["status"] == "MISMATCH"
@@ -300,5 +302,9 @@ def test_scenario_review_uses_effective_run_and_bound_policy_settings(tmp_path):
     assert rows[slow, "ped_density"]["run_value"] == 0.12
     assert rows[slow, "horizon_steps"]["status"] == "NOT_DECLARED"
     assert rows[slow, "horizon_steps"]["run_value"] is None
-    assert rows["slow__holonomic", "max_angular_speed"]["status"] == "NOT_DECLARED"
+    assert rows[slow_holonomic, "max_linear_speed"]["run_value"] == 0.7
+    assert rows[slow_holonomic, "max_linear_speed"]["planner_value"] == 1.1
+    assert rows[slow_holonomic, "max_linear_speed"]["status"] == "MISMATCH"
+    assert rows[slow_holonomic, "max_angular_speed"]["status"] == "NOT_DECLARED"
+    assert rows[slow_holonomic, "max_angular_speed"]["run_value"] is None
     assert {path.name: path.read_bytes() for path in tmp_path.iterdir()} == before

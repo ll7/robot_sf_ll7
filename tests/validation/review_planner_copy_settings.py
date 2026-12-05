@@ -283,9 +283,8 @@ def _scenario_references(config: RobotSimulationConfig) -> dict[str, int | float
         if value is not None:
             settings[setting] = value
     if isinstance(robot, HolonomicDriveSettings):
-        if robot.command_mode == "unicycle_vw":
-            settings["max_linear_speed"] = robot.max_speed
-        else:
+        settings["max_linear_speed"] = robot.max_speed
+        if robot.command_mode == "vx_vy":
             settings.pop("max_angular_speed", None)
     return settings
 

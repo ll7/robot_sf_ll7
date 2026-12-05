@@ -382,9 +382,13 @@ def _run_sweep(
     interpreter = checkout / ".venv/bin/python"
     if not interpreter.is_file():
         raise ValueError("source checkout requires a prebuilt .venv")
+    # Use the same diagnostic harness on both sides. The frozen release sweep
+    # predates the omission of historical SNQI anchors from empty-world runs.
     command = [
         str(interpreter),
-        "scripts/validation/run_empty_world_sweep.py",
+        str(ROOT / "scripts/validation/run_empty_world_sweep.py"),
+        "--source-checkout",
+        str(checkout),
         "--head-sha",
         source_sha,
         "--suite",

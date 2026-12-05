@@ -644,6 +644,10 @@ frozen `.venv`, native planner dependencies and checkpoint assets before
 submission. Use an immutable tooling checkout and a shared evidence directory
 with room for both the original and merged sweeps. Apply any site-specific
 partition or account settings through the standard Slurm submission environment.
+The array uses the tooling checkout's empty-world sweep harness with each
+source checkout's interpreter, runtime, and campaign inputs. The harness keeps
+all width cells and omits the archived SNQI anchors, which use v1 definitions
+and are incompatible with the v2 episode metrics.
 
 ```bash
 uv run --no-sync python scripts/ci/make_behaviour_receipt.py \
@@ -745,17 +749,18 @@ from a written summary. Missing controller evidence fails the audit; fallback
 or degraded evidence produces a failed or degraded audit. Both head and baseline
 are audited, and unsuccessful audits prevent receipt emission.
 
-The guarded PPO emitter (`GuardedPPOAdapter._shield_decision`) defaults to
-`{"status": "not_calibrated"}` when calibration metadata is absent.
-`ShieldDecision.to_metadata` transports this as
-`algorithm_metadata.planner_runtime.last_decision.prediction.calibration.status`.
-The raw-row audit classifies only that value at that exact path, bound to guarded
-PPO identity and `shield-decision.v1`, as calibration provenance. It establishes
-neither calibrated safety nor controller fallback. Other status values, sibling
-fields and transports remain fail-closed; actual fallback/degradation, mixed
-command evidence, source identity, complete paired coverage and independent
-refute requirements remain separate admission gates. No receipt is accepted
-from partial acquisitions or from this classification alone.
+Guarded PPO writes the default `not_calibrated` in
+`algorithm_metadata.safety_shield_contract.calibration_status` and in
+`prediction.calibration.status` within the serialized `last_decision` copies
+in `algorithm_metadata.planner_runtime` and `algorithm_metadata.shield_stats`.
+The audit binds those values to verified guarded PPO identity and the enclosing
+`safety-shield-contract.v1` or `shield-decision.v1` schema. The same typed
+contract identifies the configured fallback controller class. These fields
+describe setup and calibration provenance. The audit still checks sibling
+fields, actual runtime fallback and degradation, and the required command mode.
+A completed trace with a `mixed` mode still fails the native/adapter receipt
+check. Source identity, full paired coverage, and independent refute review
+remain required for admission.
 
 Receipt assembly decodes each linked raw campaign file once per invocation and
 indexes its scenario/seed identities and compact receipt evidence. Duplicate

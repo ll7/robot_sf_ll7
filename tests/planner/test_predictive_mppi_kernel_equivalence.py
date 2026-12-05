@@ -5,6 +5,7 @@ import pytest
 from shapely.geometry import Polygon
 
 from robot_sf.benchmark.seed_bands import DEV_SEEDS
+from robot_sf.planner import drive_rollout
 from robot_sf.planner.clearance_geometry import StaticObstacleClearance
 from robot_sf.planner.drive_rollout import native_drive_rollout
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
@@ -29,6 +30,7 @@ def test_exact_clearance_matches_scalar_sweeps(empty, include_endpoint):
     assert actual.tobytes() == np.asarray(expected).tobytes()
 
 
+@pytest.mark.parametrize("compiled", [True, False], ids=["jit", "python"])
 @pytest.mark.parametrize(
     ("settings", "speed", "angular", "dt"),
     [
@@ -38,14 +40,20 @@ def test_exact_clearance_matches_scalar_sweeps(empty, include_endpoint):
         (DifferentialDriveSettings(limited_reverse=True), -0.3, -0.2, 0.1),
     ],
 )
-def test_batched_drive_preserves_native_odometry_and_stop(settings, speed, angular, dt):
-    from robot_sf.planner.drive_rollout import batch_native_drive_rollout
-
+def test_batched_drive_preserves_native_odometry_and_stop(
+    settings, speed, angular, dt, compiled, monkeypatch
+):
+    if not compiled:
+        # Coverage can trace the original Python kernel as well as verify its output.
+        kernel = drive_rollout._integrate_batch
+        monkeypatch.setattr(drive_rollout, "_integrate_batch", getattr(kernel, "py_func", kernel))
     commands = np.random.default_rng(DEV_SEEDS[0]).uniform(-2.0, 2.0, (25, 8, 2))
     commands[0] = 0
     commands[1, :, 0] = 1.25
     commands[2, :, 0] = -1.25
-    states, lengths = batch_native_drive_rollout(commands, settings, speed, angular, dt)
+    states, lengths = drive_rollout.batch_native_drive_rollout(
+        commands, settings, speed, angular, dt
+    )
     for i, sequence in enumerate(commands):
         positions, headings, velocity = native_drive_rollout(sequence, settings, speed, angular, dt)
         length = len(headings)

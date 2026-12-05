@@ -29,6 +29,7 @@ from loguru import logger
 
 from robot_sf.benchmark.aggregate import read_jsonl
 from robot_sf.benchmark.algorithm_readiness import get_algorithm_readiness
+from robot_sf.benchmark.analysis_trace import telemetry_with_timing_defaults
 from robot_sf.benchmark.assurance_fragment import (
     build_assurance_fragment,
     validate_assurance_fragment,
@@ -767,7 +768,7 @@ def _prepare_campaign_planner_variant_run(
             holonomic_command_mode=cfg.holonomic_command_mode,
         )
         if cfg.telemetry is not None:
-            scoped["telemetry"] = dict(cfg.telemetry)
+            scoped["telemetry"] = telemetry_with_timing_defaults(scoped, cfg.telemetry)
         scoped_scenarios.append(scoped)
     return _CampaignPlannerVariantRun(
         kinematics=kinematics,

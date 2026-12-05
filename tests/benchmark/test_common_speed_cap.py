@@ -135,6 +135,81 @@ def test_release_roster_resolves_common_ceiling_and_preserves_source(tmp_path):
     assert materialize_common_speed_cap(source, tmp_path / "derived", cap) == output
 
 
+@pytest.mark.parametrize(
+    ("algo", "candidate", "family", "original_cap"),
+    [
+        ("orca", "scenario_adaptive_orca_v1", "classic", 0.92),
+        ("orca", "scenario_adaptive_orca_v1", "francis2023", 1.15),
+        ("risk_dwa", "risk_dwa_camera_ready", "francis2023", 1.2),
+    ],
+)
+def test_treatment_limits_effective_candidate_settings(
+    tmp_path, algo, candidate, family, original_cap
+):
+    """The episode resolver sees the requested cap and keeps other planner settings."""
+    source = _campaign(tmp_path)
+    manifest = ROOT / "configs/policy_search/candidates" / f"{candidate}.yaml"
+    campaign = yaml.safe_load(source.read_text())
+    campaign["planners"] = [{"algo": algo, "algo_config": str(manifest)}]
+    source.write_text(yaml.safe_dump(campaign))
+    base = ROOT / yaml.safe_load(manifest.read_text())["base_config_path"]
+    before = {path: path.read_bytes() for path in (source, manifest, base)}
+
+    def resolve(campaign_path):
+        config = load_campaign_config(campaign_path)
+        (planner,) = config.planners
+        scenario = next(
+            s for s in _load_campaign_scenarios(config) if s["name"].startswith(f"{family}_")
+        )
+        drive = build_robot_config_from_scenario(
+            scenario, scenario_path=ROOT / "scoped_scenarios.json"
+        )
+        runtime = resolve_episode_policy_runtime(
+            default_algo=planner.algo,
+            algo_config_path=str(planner.algo_config_path),
+            scenario=scenario,
+            seed=1001,
+        )
+        return drive.robot_config.max_linear_speed, runtime
+
+    _, (original_algo, original) = resolve(source)
+    assert original_algo == algo
+    assert original["max_linear_speed"] == original_cap
+    expected = {**original, "max_linear_speed": 1.0}
+    if algo == "risk_dwa":
+        assert original["linear_candidates"] == [0.0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2]
+        expected["linear_candidates"] = pytest.approx([i / 6 for i in range(7)])
+    derived = materialize_common_speed_cap(source, tmp_path / "derived", 1.0)
+    assert resolve(derived) == (1.0, (algo, expected))
+    assert {path: path.read_bytes() for path in before} == before
+
+
+@pytest.mark.parametrize(
+    ("algo", "manifest"),
+    [
+        ("goal", {"params": {"max_speed": 1.5}}),
+        ("orca", {"scenario_algo_overrides": {"classic_crossing_low": {"algo": "goal"}}}),
+        ("risk_dwa", {"family_overrides": {"classic": {"max_linear_speed": 1.5}}}),
+    ],
+)
+def test_treatment_refuses_unsupported_candidate_before_writing(tmp_path, algo, manifest):
+    """An unsupported manifest cannot leave behind a partially derived campaign."""
+    source = _campaign(tmp_path)
+    candidate = tmp_path / "candidate.yaml"
+    candidate.write_text(yaml.safe_dump(manifest))
+    campaign = yaml.safe_load(source.read_text())
+    campaign["planners"] = [
+        {"algo": "goal"},
+        {"algo": algo, "algo_config": candidate.name, "key": "candidate"},
+    ]
+    source.write_text(yaml.safe_dump(campaign))
+    output_dir = tmp_path / "derived"
+
+    with pytest.raises(ValueError, match=rf"Unsupported {algo} candidate manifest"):
+        materialize_common_speed_cap(source, output_dir, 1.0)
+    assert not output_dir.exists()
+
+
 def test_hybrid_treatment_preserves_flat_runtime_config(tmp_path):
     """The speed cap preserves all other settings of a flat hybrid planner config."""
     source = _campaign(tmp_path)

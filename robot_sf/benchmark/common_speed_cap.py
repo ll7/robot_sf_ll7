@@ -21,7 +21,7 @@ from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import 
     _parse_algo_config,
     _resolve_config_path,
 )
-from robot_sf.benchmark.policy_search_manifest import is_candidate_manifest
+from robot_sf.benchmark.policy_search_manifest import deep_merge_config, is_candidate_manifest
 from robot_sf.common.artifact_paths import get_repository_root
 from robot_sf.training.scenario_loader import _resolve_includes
 
@@ -40,10 +40,47 @@ _SUPPORTED = frozenset(
         "risk_dwa",
     }
 )
+_CANDIDATE_FIELDS = frozenset(
+    {"name", "algo", "base_config_path", "params", "release_parameter_freeze"}
+)
+_ADDITIONAL_CANDIDATE_FIELDS = {
+    "orca": frozenset({"family_overrides"}),
+    "risk_dwa": frozenset(),
+}
+
+
+def _rescale_risk_dwa_grid(config: dict[str, Any], cap: float) -> list[float]:
+    """Rescale absolute candidate speeds using their original effective ceiling.
+
+    Returns:
+        Candidate speeds at the requested ceiling.
+    """
+    values = config.get("linear_candidates")
+    try:
+        old_cap = float(config.get("max_linear_speed", 0))
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("Invalid Risk-DWA candidate grid ceiling") from exc
+    if not math.isfinite(old_cap) or old_cap <= 0 or not isinstance(values, list):
+        raise ValueError("Invalid Risk-DWA candidate grid")
+    if any(not isinstance(v, (int, float)) or not 0 <= v <= old_cap for v in values):
+        raise ValueError("Risk-DWA candidates must lie within the original ceiling")
+    return [(float(v) / old_cap) * cap for v in values]
+
+
+def _limit_speed_overrides(config: dict[str, Any], section: str, cap: float) -> None:
+    """Apply the ceiling to overrides that would otherwise replace the default cap."""
+    entries = config.get(section, {})
+    if not isinstance(entries, dict):
+        raise ValueError(f"{section} must be a mapping")
+    for entry in entries.values():
+        if not isinstance(entry, dict):
+            raise ValueError(f"{section} entry must be a mapping")
+        if "max_linear_speed" in entry:
+            entry["max_linear_speed"] = cap
 
 
 def _limit_config(algo: str, original: dict[str, Any], cap: float) -> dict[str, Any]:  # noqa: C901, PLR0912
-    """Return a treated copy, including inner planner and scenario-switch ceilings."""
+    """Return a treated copy of a flat or hybrid planner configuration."""
     if algo not in _SUPPORTED:
         raise ValueError(f"Common speed ceiling does not support planner {algo!r}")
     result = copy.deepcopy(original)
@@ -58,14 +95,7 @@ def _limit_config(algo: str, original: dict[str, Any], cap: float) -> dict[str, 
             raise ValueError("Hybrid candidate params must be a mapping")
         params["max_linear_speed"] = cap
         for section in ("family_overrides", "scenario_overrides"):
-            entries = result.get(section, {})
-            if not isinstance(entries, dict):
-                raise ValueError(f"{section} must be a mapping")
-            for entry in entries.values():
-                if not isinstance(entry, dict):
-                    raise ValueError(f"{section} entry must be a mapping")
-                if "max_linear_speed" in entry:
-                    entry["max_linear_speed"] = cap
+            _limit_speed_overrides(result, section, cap)
         switches = result.get("scenario_algo_overrides", {})
         if not isinstance(switches, dict):
             raise ValueError("scenario_algo_overrides must be a mapping")
@@ -92,13 +122,44 @@ def _limit_config(algo: str, original: dict[str, Any], cap: float) -> dict[str, 
             raise ValueError("fallback_risk_dwa must be a mapping")
         fallback["max_linear_speed"] = cap
     if algo == "risk_dwa" and "linear_candidates" in result:
-        old_cap = float(original["max_linear_speed"])
-        values = original["linear_candidates"]
-        if not math.isfinite(old_cap) or old_cap <= 0 or not isinstance(values, list):
-            raise ValueError("Invalid Risk-DWA candidate grid")
-        if any(not isinstance(v, (int, float)) or not 0 <= v <= old_cap for v in values):
-            raise ValueError("Risk-DWA candidates must lie within the original ceiling")
-        result["linear_candidates"] = [float(v) * cap / old_cap for v in values]
+        result["linear_candidates"] = _rescale_risk_dwa_grid(original, cap)
+    return result
+
+
+def _limit_non_hybrid_candidate(
+    algo: str, manifest: dict[str, Any], cap: float, source: Path, root: Path
+) -> dict[str, Any]:
+    """Apply the ceiling to the supported ORCA and Risk-DWA manifest fields.
+
+    Returns:
+        Treated manifest with its base path anchored to the source file.
+    """
+    additional_fields = _ADDITIONAL_CANDIDATE_FIELDS.get(algo)
+    if additional_fields is None or manifest.keys() - (_CANDIDATE_FIELDS | additional_fields):
+        raise ValueError(f"Unsupported {algo} candidate manifest fields")
+
+    result = copy.deepcopy(manifest)
+    result.pop("release_parameter_freeze", None)
+    params = result.setdefault("params", {})
+    if not isinstance(params, dict):
+        raise ValueError(f"Unsupported {algo} candidate manifest: params must be a mapping")
+
+    base = {}
+    if "base_config_path" in result:
+        path = _resolve_config_path(source.parent, result["base_config_path"], config_root=root)
+        if path is None:
+            raise ValueError(f"Unsupported {algo} candidate manifest: invalid base_config_path")
+        base = _parse_algo_config(str(path))
+        if is_candidate_manifest(base):
+            raise ValueError(f"Unsupported {algo} candidate manifest: base config must be flat")
+        result["base_config_path"] = str(path)
+
+    if algo == "risk_dwa":
+        original = deep_merge_config(base, params)
+        params["linear_candidates"] = _rescale_risk_dwa_grid(original, cap)
+    else:
+        _limit_speed_overrides(result, "family_overrides", cap)
+    params["max_linear_speed"] = cap
     return result
 
 
@@ -109,12 +170,18 @@ def _bytes(payload: Any) -> bytes:
 def _treated_planner_config(
     algo: str, source: Path | None, cap: float, root: Path
 ) -> dict[str, Any]:
-    """Apply the ceiling while keeping hybrid base paths tied to the source file.
+    """Apply the ceiling while keeping manifest base paths tied to the source file.
 
     Returns:
         Planner config ready to write to the generated campaign directory.
     """
     original = _parse_algo_config(str(source)) if source is not None else {}
+    if (
+        source is not None
+        and algo != "hybrid_rule_local_planner"
+        and is_candidate_manifest(original)
+    ):
+        return _limit_non_hybrid_candidate(algo, original, cap, source, root)
     treated = _limit_config(algo, original, cap)
     if algo == "hybrid_rule_local_planner" and source is not None:
         for entry in (treated, *treated.get("scenario_algo_overrides", {}).values()):
@@ -248,9 +315,6 @@ def materialize_common_speed_cap(config_path: Path, output_dir: Path, cap: float
     }
     matrix_path = output_dir / "scenarios.yaml"
     derived["scenario_matrix"] = str(matrix_path)
-    source_files = _source_inventory(
-        cfg, config_path, observation_noise_path=observation_noise_path
-    )
     root = get_repository_root().resolve()
     source_head = subprocess.check_output(
         ["git", "-C", str(root), "rev-parse", "HEAD"], text=True
@@ -269,6 +333,9 @@ def materialize_common_speed_cap(config_path: Path, output_dir: Path, cap: float
         planned[path] = _bytes(treated)
         cast("dict[str, Any]", entry)["algo_config"] = str(path)
     planned[matrix_path] = _bytes(matrix)
+    source_files = _source_inventory(
+        cfg, config_path, observation_noise_path=observation_noise_path
+    )
     identity = {
         "schema_version": "common-speed-cap-inputs.v1",
         "speed_cap_m_s": cap,

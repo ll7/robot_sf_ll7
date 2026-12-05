@@ -503,9 +503,16 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
         _, _, speed, _ = self._extract_state(observation)
         angular = float(self._as_1d_float(robot_state.get("angular_velocity", [0.0]), pad=1)[0])
         dt = float(self.config.rollout_dt)
-        states, lengths = batch_native_drive_rollout(
-            batch, self._drive_settings, speed, angular, dt
-        )
+        try:
+            states, lengths = batch_native_drive_rollout(
+                batch, self._drive_settings, speed, angular, dt
+            )
+        except MemoryError:
+            # Scalar integration stores only the coast each candidate actually executes.
+            return [
+                self._recovery_drive_rollout(sequence, observation, robot_pos, heading)
+                for sequence in batch
+            ]
         horizon = batch.shape[1]
         coast_clearances = self._batch_coast_clearances(
             states, lengths, horizon, robot_pos, heading

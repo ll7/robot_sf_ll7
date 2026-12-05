@@ -164,14 +164,17 @@ def test_predictive_mppi_is_deterministic_for_fixed_seed() -> None:
     assert planner_a.plan(observation) == planner_b.plan(observation)
 
 
-def test_predictive_mppi_plans_with_tiny_forward_acceleration() -> None:
-    """A stationary forward-only drive can plan with independent braking authority."""
+@pytest.mark.parametrize("allow_backwards", [False, True], ids=["forward-only", "reverse-enabled"])
+def test_predictive_mppi_plans_with_tiny_forward_acceleration(allow_backwards: bool) -> None:
+    """Forward commands remain viable even when a reverse stop would be impractical."""
     config = build_predictive_mppi_config(
         {"clearance_model": "surface_v2", "rollout_dt": 0.1, "sample_count": 8, "iterations": 1}
     )
     planner = PredictiveMPPIAdapter(config)
     planner._predictor = _StubPredictor(np.zeros((0, 8, 2), dtype=np.float32))
-    settings = DifferentialDriveSettings(max_linear_accel=1e-310, max_linear_decel=1.0)
+    settings = DifferentialDriveSettings(
+        allow_backwards=allow_backwards, max_linear_accel=1e-310, max_linear_decel=1.0
+    )
     planner.bind_env(
         SimpleNamespace(
             simulator=SimpleNamespace(robots=[SimpleNamespace(config=settings)]),

@@ -9,6 +9,8 @@ from numba.extending import register_jitable
 from robot_sf.common.math_utils import clip_scalar
 from robot_sf.robot.differential_drive import DifferentialDriveRobot, DifferentialDriveSettings
 
+_MAX_BATCH_COAST_BYTES = 64 * 1024**2
+
 
 def native_drive_rollout(
     sequence: np.ndarray,
@@ -57,6 +59,9 @@ def batch_native_drive_rollout(
     Returns:
         Dense trajectories and the number of integrated commands including
         braking for each sample.
+
+    Raises:
+        MemoryError: If dense braking padding exceeds the batch workspace budget.
     """
     if not math.isfinite(dt) or dt <= 0.0:
         raise ValueError("rollout timestep must be finite and positive")
@@ -68,11 +73,16 @@ def batch_native_drive_rollout(
     for _ in range(sequences.shape[1]):
         slowest = clip_scalar(slowest - reverse_step, min_speed, max_speed)
         fastest = clip_scalar(fastest + forward_step, min_speed, max_speed)
+    # Each padded step stores five float64 state values per sample.
+    max_tail = _MAX_BATCH_COAST_BYTES // (max(1, len(sequences)) * 5 * 8)
     tail = 0
     # Positive speed brakes with deceleration, negative speed with acceleration.
     for terminal_speed, braking_step in ((fastest, reverse_step), (-slowest, forward_step)):
         if terminal_speed > 1e-9:
-            tail = max(tail, math.ceil(terminal_speed / braking_step) + 2)
+            steps = terminal_speed / braking_step if braking_step > 0.0 else math.inf
+            if not math.isfinite(steps) or steps > max_tail - 2:
+                raise MemoryError("dense braking tail exceeds the batch workspace budget")
+            tail = max(tail, math.ceil(steps) + 2)
     params = (
         min_speed,
         max_speed,

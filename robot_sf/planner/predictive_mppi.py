@@ -503,10 +503,10 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
         _, _, speed, _ = self._extract_state(observation)
         angular = float(self._as_1d_float(robot_state.get("angular_velocity", [0.0]), pad=1)[0])
         dt = float(self.config.rollout_dt)
+        settings = self._drive_settings
+        assert settings is not None
         try:
-            states, lengths = batch_native_drive_rollout(
-                batch, self._drive_settings, speed, angular, dt
-            )
+            states, lengths = batch_native_drive_rollout(batch, settings, speed, angular, dt)
         except MemoryError:
             # Scalar integration stores only the coast each candidate actually executes.
             return [
@@ -546,7 +546,9 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
         rotation = np.array([[cos_h, -sin_h], [sin_h, cos_h]])
         # Batched matvec preserves the scalar rotation's floating-point order.
         world = robot_pos + (rotation @ endpoints[..., None])[..., 0]
-        distances = self._static_clearance.clearance_batch(
+        geometry = self._static_clearance
+        assert geometry is not None
+        distances = geometry.clearance_batch(
             world[:, 1],
             world[:, 0],
             float(self.config.socnav.predictive_robot_radius),

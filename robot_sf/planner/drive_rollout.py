@@ -65,6 +65,8 @@ def batch_native_drive_rollout(
     """
     if not math.isfinite(dt) or dt <= 0.0:
         raise ValueError("rollout timestep must be finite and positive")
+    # DifferentialDriveSettings resolves the optional constructor default.
+    assert settings.max_linear_decel is not None
     decel = float(settings.max_linear_decel)
     min_speed, max_speed = settings.min_linear_speed, settings.max_linear_speed
     forward_step = dt * settings.max_linear_accel

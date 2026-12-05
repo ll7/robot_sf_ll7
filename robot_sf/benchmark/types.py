@@ -227,6 +227,15 @@ class PlannerDecisionTrace(TypedDict, total=False):
     steps: list[PlannerDecisionTraceEntry]
 
 
+class PlannerDecisionTiming(TypedDict):
+    """Wall-time summary of completed planner calls in one episode."""
+
+    count: int
+    median_ms: float | None
+    p95_ms: float | None
+    max_ms: float | None
+
+
 class EpisodeRecordDict(TypedDict, total=False):
     """Top-level episode record returned by ``run_map_episode``.
 
@@ -262,6 +271,7 @@ class EpisodeRecordDict(TypedDict, total=False):
     horizon: int
     wall_time_sec: float
     timing: dict[str, float]
+    planner_decision_timing: PlannerDecisionTiming
     termination_reason: str
     outcome: OutcomePayload
     integrity: dict[str, Any]

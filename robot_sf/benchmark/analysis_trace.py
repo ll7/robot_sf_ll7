@@ -16,9 +16,12 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
+
+if TYPE_CHECKING:
+    from robot_sf.benchmark.types import PlannerDecisionTiming
 
 ANALYSIS_TRACE_SCHEMA_VERSION = "analysis-telemetry-profile.v1"
 ANALYSIS_TRACE_RECORD_SCHEMA_VERSION = "analysis-trace.v1"
@@ -32,14 +35,17 @@ class TelemetryProfile:
 
     analysis_trace: str = "off"
     planner_debug_trace: str = "none"
+    planner_decision_timing: str = "off"
 
     def __post_init__(self) -> None:
-        """Validate the two stable profile selectors."""
+        """Validate the telemetry profile selectors."""
 
         if self.analysis_trace not in {"off", "all"}:
             raise ValueError("telemetry.analysis_trace must be 'off' or 'all'")
         if self.planner_debug_trace not in {"none", "all"}:
             raise ValueError("telemetry.planner_debug_trace must be 'none' or 'all'")
+        if self.planner_decision_timing not in {"off", "all"}:
+            raise ValueError("telemetry.planner_decision_timing must be 'off' or 'all'")
 
     @property
     def analysis_enabled(self) -> bool:
@@ -50,11 +56,14 @@ class TelemetryProfile:
     def to_mapping(self) -> dict[str, str]:
         """Return the stable configuration mapping."""
 
-        return {
+        mapping = {
             "schema_version": ANALYSIS_TRACE_SCHEMA_VERSION,
             "analysis_trace": self.analysis_trace,
             "planner_debug_trace": self.planner_debug_trace,
         }
+        if self.planner_decision_timing == "all":
+            mapping["planner_decision_timing"] = self.planner_decision_timing
+        return mapping
 
 
 def normalize_telemetry_profile(value: Any) -> TelemetryProfile:
@@ -75,7 +84,18 @@ def normalize_telemetry_profile(value: Any) -> TelemetryProfile:
     return TelemetryProfile(
         analysis_trace=str(value.get("analysis_trace", "off")),
         planner_debug_trace=str(value.get("planner_debug_trace", "none")),
+        planner_decision_timing=str(value.get("planner_decision_timing", "off")),
     )
+
+
+def _scenario_telemetry_value(scenario: dict[str, Any]) -> Any:
+    """Return the raw scenario profile so omitted selectors stay distinguishable."""
+    value = scenario.get("telemetry")
+    if value is None:
+        metadata = scenario.get("metadata")
+        if isinstance(metadata, dict):
+            value = metadata.get("telemetry")
+    return value
 
 
 def telemetry_from_scenario(scenario: dict[str, Any]) -> TelemetryProfile:
@@ -84,13 +104,49 @@ def telemetry_from_scenario(scenario: dict[str, Any]) -> TelemetryProfile:
     Returns:
         Normalized profile, defaulting to legacy recording behavior.
     """
+    return normalize_telemetry_profile(_scenario_telemetry_value(scenario))
 
-    value = scenario.get("telemetry")
+
+def scenario_telemetry_for_timing(
+    scenario: dict[str, Any], defaults: dict[str, Any]
+) -> dict[str, Any] | None:
+    """Resolve a scenario's explicit selectors against batch defaults for timing.
+
+    Returns:
+        The merged profile when a scenario profile is present and the batch
+        enables timing or the scenario explicitly selects a timing mode.
+        Otherwise, callers keep their legacy profile.
+    """
+    value = _scenario_telemetry_value(scenario)
     if value is None:
-        metadata = scenario.get("metadata")
-        if isinstance(metadata, dict):
-            value = metadata.get("telemetry")
-    return normalize_telemetry_profile(value)
+        return None
+    batch_timing = defaults.get("planner_decision_timing") == "all"
+    if not isinstance(value, dict):
+        if not batch_timing and not isinstance(value, TelemetryProfile):
+            return None
+        profile = normalize_telemetry_profile(value)
+        value = {**profile.to_mapping(), "planner_decision_timing": profile.planner_decision_timing}
+    if batch_timing or value.get("planner_decision_timing") in ("all", "off"):
+        return {**defaults, **value}
+    return None
+
+
+def summarize_planner_decision_timing(samples_ns: list[int]) -> PlannerDecisionTiming:
+    """Summarize one episode's completed decision calls in milliseconds.
+
+    Returns:
+        Count, linearly interpolated median and p95, and maximum. With no
+        completed calls the count is zero and all duration fields are null.
+    """
+    if not samples_ns:
+        return {"count": 0, "median_ms": None, "p95_ms": None, "max_ms": None}
+    median, p95 = np.percentile(samples_ns, [50, 95])
+    return {
+        "count": len(samples_ns),
+        "median_ms": float(median) / 1e6,
+        "p95_ms": float(p95) / 1e6,
+        "max_ms": max(samples_ns) / 1e6,
+    }
 
 
 def canonical_json(value: Any) -> str:

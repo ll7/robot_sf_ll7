@@ -1356,10 +1356,9 @@ def _build_ppo_policy(  # noqa: C901
         Returns:
             tuple[float, float]: Linear and angular command after conversion/projection.
         """
-        if ppo_obs_mode in {"dict", "native_dict", "multi_input"}:
-            ppo_obs = obs
-        else:
-            ppo_obs = _obs_to_ppo_format(obs)
+        ppo_obs = _obs_to_ppo_format(
+            obs, native_dict=ppo_obs_mode in {"dict", "native_dict", "multi_input"}
+        )
         action = ppo_planner.step(ppo_obs)
         if not isinstance(action, dict):
             raise TypeError(f"PPO planner returned non-dict action: {type(action)}")
@@ -1658,10 +1657,9 @@ def _build_guarded_ppo_policy(  # noqa: C901, PLR0915
         Returns:
             tuple[float, float]: Selected and projected command.
         """
-        if ppo_obs_mode in {"dict", "native_dict", "multi_input"}:
-            ppo_obs = obs
-        else:
-            ppo_obs = _obs_to_ppo_format(obs)
+        ppo_obs = _obs_to_ppo_format(
+            obs, native_dict=ppo_obs_mode in {"dict", "native_dict", "multi_input"}
+        )
         action = ppo_planner.step(ppo_obs)
         if not isinstance(action, dict):
             raise TypeError(f"Guarded PPO planner returned non-dict action: {type(action)}")

@@ -20,6 +20,27 @@ uv run python scripts/training/train_ppo.py \
 `scripts/training_ppo.py` entrypoint fails closed with a migration command so old notes or shell
 history cannot silently launch an unsupported run.
 
+## Explicit Next-Waypoint Validity
+
+The `socnav_goal_next_valid.v1` observation schema uses the SocNav producer's
+`include_goal_next_valid` switch. In the training config, use
+`feature_extractor: grid_socnav`, set `feature_extractor_kwargs.observation_schema:
+socnav_goal_next_valid.v1`, and set `env_overrides.include_goal_next_valid: true`
+with SocNav and the occupancy grid enabled.
+
+The validity leaf is `goal.next_valid` in the nested Dict and `goal_next_valid`
+after flattening. It is a float32 array of shape `(1,)`. A value of 0 means the
+route has no next waypoint. A value of 1 means the waypoint exists, including
+at world origin. Both networks receive the bit. The extractor sets the
+robot-relative next-waypoint vector to zero when the bit is 0.
+
+Use the same environment override for map-runner evaluation, with
+`obs_mode: dict` and `observation_schema: socnav_goal_next_valid.v1` in the
+PPO baseline config. The adapter checks the checkpoint schema and requires a
+valid bit on every observation. This profile uses native PPO inference and
+requires fresh weights. Existing checkpoint profiles retain their original
+inputs. [Successor validity issue #10105](https://github.com/ll7/robot_sf_ll7/issues/10105)
+
 ## Multi-Map Train/Test Protocol
 
 Issue #4982 adds a declared geometry-held-out PPO protocol at

@@ -32,3 +32,39 @@ preregistration:
     pedestrian–pedestrian term disabled. Require the predicted effect in both mirrors.
   planned_n: 2
   interval: 'Two deterministic mirrored pairs, with the signed force and displacement reported for each.'
+---
+event: result
+date: '2026-12-05'
+started: '2026-12-05T18:36:28+00:00'
+summary: >-
+  In both mirrored starts the nearer wall pushed each walker inward while the initial pair
+  force pointed outward. At about 11 m of forward separation the side-to-side gap narrowed
+  from 0.60 m to 0.53 m, including with the pair force off. The walkers swapped sides in both
+  force-on runs and in neither force-off run. The registered prediction about the source of
+  the first inward motion failed. Without walls the walkers passed on their starting sides.
+  With walls they also swapped sides under the wrapped angle rule, which keeps the angle
+  between −π and π.
+data:
+  # Seeds: Fixed mirrored starts with no random input.
+  # From the pinned plant root: bash ../evidence/run.sh head-on
+  # SHA256SUMS digest: 6eee639fc1ac7f517952692d8dadb35d7ac9eddc4e93d2824c74f711a2bb8257
+  # Primary trace: head-on/plus-pair-on.npz
+  # head-on/minus-pair-on.npz: a833d6d732adcba20e147f65169b875785d36f29105265b162f9dcf267de0005
+  # head-on/plus-pair-off.npz: 137ae6f3ee19858f1abb383bc15fb52edba8bf8bde5c799761dca0ce45201037
+  # head-on/minus-pair-off.npz: 6561dae8244c91044fa7c4a57e2b40d0ce078aaa3a4cca8701bb241f2a88adfb
+  # head-on/head_min_walls_off.npz: a243995a819a11128d0b4a4afff9d3c1b309cabf4461c57a85e416ad9cb2fb0e
+  # head-on/head_min_wrapped.npz: ca6bece312645861f7b962b46d99d685257839bdf2946cde6536476fcd88608b
+  # head-on/result.json: d5dab60549fe498f765b8540c3b42c321aeb62b89cea449d57c642c8a5f0938b
+  pointer: https://forge.coreweave.com/wandb/ll7/robot_sf/artifacts/dataset/pedestrian-diagnostic-replay-6eee639fc1ac/v0
+  sha256: a6e112e4fcf09b76e945f64e44d00892c035ba0db2c69cd5e9854edaff3819c0
+analysis:
+  script: tests/rsf10533_study/rsf10533_head_on.py
+  pr: https://github.com/ll7/robot_sf_ll7/pull/10550
+n: 2
+interval: 'Two fixed mirrored starts, each with a matched pair-force-off control.'
+uncertainty: >-
+  The signed force and displacement for both walkers in each arm are in the result file. All
+  four mirrored traces match the earlier replay exactly. Three also match the original
+  diagnostic traces. The fourth, the mirrored force-off arm, first ran in the earlier replay.
+  The closest centre distance was 0.694 m under the wrapped angle rule and 0.560 m under the
+  old rule. Each distance describes this corridor.

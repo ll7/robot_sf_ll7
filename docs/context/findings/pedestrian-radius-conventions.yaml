@@ -1,0 +1,60 @@
+schema_version: evidence_registry_finding.v1
+id: pedestrian-radius-conventions
+statement: >-
+  The pinned Robot SF release uses a 0.35 m radius for selected pedestrian force
+  calculations and a 0.40 m radius for contact and clearance. The difference can
+  change a benchmark outcome.
+created: '2026-12-05'
+code:
+  commit: 373dbfde4f39667cf9e8732dabe7df5118bdeab1
+  paths:
+    - fast-pysf/pysocialforce/config.py
+    - fast-pysf/pysocialforce/forces.py
+    - robot_sf/ped_npc/ped_robot_force.py
+    - robot_sf/sim/fast_pysf_wrapper.py
+    - robot_sf/sim/sim_config.py
+    - robot_sf/nav/occupancy.py
+    - robot_sf/benchmark/metrics.py
+    - robot_sf/benchmark/map_runner/map_runner_episode.py
+sources:
+  - https://github.com/ll7/robot_sf_ll7/issues/10533
+  - https://github.com/ll7/robot_sf_ll7/pull/10556
+experiment: 'PEDDIAG radius comparison and new scores with walker and robot paths held fixed'
+evidence_tier: development
+what_would_change_our_mind: >-
+  A source audit finds the same radius in both roles, or a matched repeat fails to
+  reproduce the clearance shift or the reported outcome change.
+preregistration:
+  state: historical
+---
+event: result
+date: '2026-12-05'
+started: '2026-12-05T18:36:26+00:00'
+summary: >-
+  The force radius sets the range of the robot's force on a pedestrian and enters the
+  benchmark force reference. The force between two pedestrians takes no radius input. With
+  the same paths, changing the contact radius from 0.40 to 0.35 m increased minimum clearance
+  by 5 cm in all 24 runs. In paired map runs with both settings at 0.35 m, one
+  crowd-navigation episode under goal control changed from a collision to a success. The
+  replay recovered the same step traces, measured scores and outcomes for all 72 map
+  episodes.
+data:
+  # Seeds: First three seeds of the development manifest, within the 1001–1200 range.
+  # From the pinned plant root: bash ../evidence/run.sh radius
+  # SHA256SUMS digest: 6eee639fc1ac7f517952692d8dadb35d7ac9eddc4e93d2824c74f711a2bb8257
+  # Primary trace: radius/radius_fixed_trace.json
+  # radius/radius_summary.json: 42d7a4a8dd095c2c73f028f9f5f95f92590c6ee198444cf0d68bee5e088a78ea
+  # radius/force-probes.txt: 9dc149a5d4b6040659eaec2d905fb6c0a7f0087a60e3eb3fa172bc55e52cadcc
+  pointer: https://forge.coreweave.com/wandb/ll7/robot_sf/artifacts/dataset/pedestrian-diagnostic-replay-6eee639fc1ac/v0
+  sha256: 5b8f014ceb9068f6ed91c7b3a11c9b4db62a428d104d8c248a8679132907f964
+analysis:
+  script: null
+  pr: null
+n: 72
+interval: 'Development sensitivity check with 24 matched groups of three radius settings.'
+uncertainty: >-
+  The fixed-path scores match the earlier comparison exactly. The compressed episode files
+  also record this run's time and path metadata. When the radius changes in the simulator,
+  walkers can follow different paths and runs can end at different times. Scoring the same
+  paths with both radius settings measures how the contact radius changes clearance. This
+  test shows sensitivity in the selected maps.

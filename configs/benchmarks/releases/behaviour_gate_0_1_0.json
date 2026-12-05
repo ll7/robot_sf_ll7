@@ -32,6 +32,15 @@
     "predictive_mppi": "predictive_mppi",
     "risk_dwa": "risk_dwa"
   },
+  "composite_planners": {
+    "guarded_ppo": {
+      "schema_version": "guarded-ppo-composition.v1",
+      "shield": "GuardedPPOAdapter",
+      "fallback_controller": "RiskDWAPlannerAdapter",
+      "model_id": "ppo_expert_br06_v3_15m_all_maps_randomized_20260304T075200",
+      "checkpoint_sha256": "8367af109a27e8879ced0c8913f6eff26df7ec59c31ea88f9a297bb2c141eb09"
+    }
+  },
   "maps": [
     "classic_bottleneck_low",
     "classic_bottleneck_medium",

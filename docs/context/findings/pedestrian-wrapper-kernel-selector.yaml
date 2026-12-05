@@ -1,0 +1,54 @@
+schema_version: evidence_registry_finding.v1
+id: pedestrian-wrapper-kernel-selector
+statement: >-
+  In the pinned Robot SF release, FastPysfWrapper drops the wrapped angle setting
+  when it reports forces at one or more points. As a result, rotating the scene
+  changes the strength of the reported pair force.
+created: '2026-12-05'
+code:
+  commit: 373dbfde4f39667cf9e8732dabe7df5118bdeab1
+  paths:
+    - robot_sf/sim/fast_pysf_wrapper.py
+    - fast-pysf/pysocialforce/config.py
+    - fast-pysf/pysocialforce/forces.py
+    - fast-pysf/pysocialforce/simulator.py
+    - robot_sf/benchmark/map_runner/map_runner_episode.py
+    - configs/algos/social_force_release_v0_0_8.yaml
+    - configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_0_8_candidate_authored.yaml
+sources:
+  - https://github.com/ll7/robot_sf_ll7/issues/10562
+  - https://github.com/ll7/robot_sf_ll7/pull/10565
+experiment: >-
+  PEDDIAG rotation test of single-point and multi-point force queries,
+  repeated in the release impact study
+evidence_tier: deterministic
+what_would_change_our_mind: >-
+  On the pinned release, both queries match the native wrapped pair force before
+  and after rotating the same geometry by half a turn.
+preregistration:
+  state: historical
+---
+event: result
+date: '2026-12-05'
+started: '2026-12-05T18:36:33+00:00'
+summary: >-
+  Both queries returned a vector of order 10⁻⁷² m/s² where the old rule crosses the boundary
+  between −π and π. The native wrapped force was about 1.05 m/s². Rotating the geometry by
+  half a turn restored that magnitude in both old queries. The point queries omitted the
+  angle setting at both calls, while the native simulator passed it.
+data:
+  # Seeds: Fixed point and half-turn geometry with no random input.
+  # From the pinned plant root: bash ../evidence/run.sh wrapper
+  # SHA256SUMS digest: 6eee639fc1ac7f517952692d8dadb35d7ac9eddc4e93d2824c74f711a2bb8257
+  # Primary trace: wrapper/fixture-base.json
+  pointer: https://forge.coreweave.com/wandb/ll7/robot_sf/artifacts/dataset/pedestrian-diagnostic-replay-6eee639fc1ac/v0
+  sha256: 1e04173813086197579e123129e7d19ec75c6c134de7752987161d4c4965af2f
+analysis:
+  script: tests/test_fast_pysf_wrapper.py
+  pr: https://github.com/ll7/robot_sf_ll7/pull/10565
+n: 2
+interval: 'Fixed point query and its half-turn, each measured by both query methods.'
+uncertainty: >-
+  The point and half-turn trace matches the earlier release test exactly. This replay tests
+  the defect on the pinned simulator. The query fix is tracked in pull request 10565 and
+  release impact in issue 10562.

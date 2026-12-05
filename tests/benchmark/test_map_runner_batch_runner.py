@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from importlib.util import find_spec
 from multiprocessing import get_all_start_methods, get_context
 from typing import TYPE_CHECKING, Any
 
@@ -14,8 +15,8 @@ from robot_sf.benchmark.map_runner.map_runner_batch_runner import (
     BatchExecutionResult,
     _initial_feasibility_totals,
     execute_map_jobs,
-    initialize_map_worker_threads,
 )
+from robot_sf.common.optional_import import try_import
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -24,9 +25,9 @@ if TYPE_CHECKING:
 def _read_worker_threads(args: tuple) -> dict[str, Any]:
     """Measure thread settings inside a real map batch worker."""
     import numba
-    import torch
     from threadpoolctl import threadpool_info
 
+    torch = try_import("torch")
     return {
         **_noop_run_map_job(args),
         "pid": os.getpid(),
@@ -39,7 +40,7 @@ def _read_worker_threads(args: tuple) -> dict[str, Any]:
                 "NUMBA_NUM_THREADS",
             )
         ],
-        "torch": [torch.get_num_threads(), torch.get_num_interop_threads()],
+        "torch": [torch.get_num_threads(), torch.get_num_interop_threads()] if torch else None,
         "numba": numba.get_num_threads(),
         "blas": sorted(
             {pool["num_threads"] for pool in threadpool_info() if pool["user_api"] == "blas"}
@@ -71,6 +72,10 @@ def _probe_preconfigured_torch(out_path: Path, workers: int) -> BatchExecutionRe
 
     torch.set_num_interop_threads(2)
     if workers == 1:
+        from robot_sf.benchmark.map_runner.map_runner_batch_runner import (
+            initialize_map_worker_threads,
+        )
+
         initialize_map_worker_threads()
     return _execute_thread_probe(out_path, workers)
 
@@ -117,9 +122,9 @@ def test_parallel_worker_defaults_to_one_compute_thread(
         assert record["blas"] == [2]
         return
     assert record["env"][:3] == ["1"] * 3
-    assert record["torch"] == [1, 1]
     assert record["numba"] == 1
     assert record["blas"] == [1]
+    assert record["torch"] == ([1, 1] if find_spec("torch") is not None else None)
 
 
 def _noop_run_map_job(args: tuple) -> dict[str, Any]:

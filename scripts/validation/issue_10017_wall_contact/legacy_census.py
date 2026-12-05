@@ -171,22 +171,32 @@ def wall_clearance(positions, solid, radius, walls=None):
 
 
 def gap_direction(points, gap, radius):
-    """Find an intended passage from the initial side through the jamb segment."""
+    """Find a continuous intended passage from the initial side through the aperture."""
     if not points or abs(points[0][gap.axis] - gap.middle) <= EPS:
         return None
     direction = 1 if points[0][gap.axis] < gap.middle else -1
     exit_face = gap.high_face if direction == 1 else gap.low_face
+    plane = direction * gap.middle
+    clear_at = direction * exit_face + radius
     lateral = 1 - gap.axis
-    for i, (start, end) in enumerate(pairwise(points)):
-        before = (start[gap.axis] - gap.middle) * direction
-        after = (end[gap.axis] - gap.middle) * direction
-        if before < 0 <= after:
-            fraction = -before / (after - before)
-            at_plane = start[lateral] + fraction * (end[lateral] - start[lateral])
-            if gap.low_jamb <= at_plane <= gap.high_jamb and any(
-                (p[gap.axis] - exit_face) * direction >= radius - EPS for p in points[i + 1 :]
-            ):
-                return direction
+    in_aperture = False
+    for start, end in pairwise(points):
+        before, after = direction * start[gap.axis], direction * end[gap.axis]
+        lateral_delta = end[lateral] - start[lateral]
+        if before < plane <= after:
+            at_plane = start[lateral] + (plane - before) / (after - before) * lateral_delta
+            in_aperture = gap.low_jamb <= at_plane <= gap.high_jamb
+        if not in_aperture or after < plane:
+            in_aperture = False
+            continue
+
+        cleared = after >= clear_at - EPS
+        at_end = end[lateral]
+        if after > clear_at:
+            at_end = start[lateral] + (clear_at - before) / (after - before) * lateral_delta
+        in_aperture = gap.low_jamb <= at_end <= gap.high_jamb
+        if in_aperture and cleared:
+            return direction
     return None
 
 

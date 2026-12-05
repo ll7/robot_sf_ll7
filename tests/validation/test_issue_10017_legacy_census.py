@@ -73,6 +73,23 @@ def test_lone_walker_stand_off_and_crossing_are_separate(census, aperture):
     assert missed["outcome"] == "unfinished"
 
 
+def test_route_retreat_does_not_assign_first_of_two_openings(census):
+    """An assigned gap requires clearing that opening during one traversal."""
+    walls = unary_union([box(4.9, 0, 5.9, 2), box(4.9, 4, 5.9, 6), box(4.9, 8, 5.9, 10)])
+    doorway = census.Gap("doorway", 0, 4.9, 5.9, 2, 4)
+    other_opening = census.Gap("other_opening", 0, 4.9, 5.9, 6, 8)
+    points = [(2, 3), (5.5, 3), (2, 3), (2, 7), (8, 7)]
+    radius = 0.4
+    assert census.route_clearance(points, walls, radius) == pytest.approx(0.6)
+    assigned = [
+        gate.name
+        for gate in (doorway, other_opening)
+        if census.gap_direction(points, gate, radius) is not None
+    ]
+    assert assigned == ["other_opening"]
+    assert census.gap_direction([(2, 3), (5.5, 3), (2, 3), (8, 3)], doorway, radius) == 1
+
+
 def test_preregistered_expected_rows(census):
     """Keep 48 cells and ten unique allowed seeds in a stable paired ledger."""
     config = Path("configs/benchmarks/issue_10017_legacy_wall_census_v1.yaml")

@@ -58,10 +58,15 @@ historical rows met the v1 intake binding in the materials accessible to this la
 - The config preregisters passage sections in the bottleneck, classic doorway,
   Francis doorway and hallway, room and elevator maps. The plan checks each
   section's jambs against the loaded map. A gap assignment requires the intended
-  polyline to pass between the jambs in a specified direction and plan to clear the
-  far face. Gate risk counts time from trip entry after delay until first crossing
-  or censoring. A crossing requires passing the centre plane inside the aperture
-  and clearing its far face by one radius. Swept contact during traversal gives a
+  polyline to pass the centre plane and clear the far face by one body radius
+  within the same aperture in one traversal. A retreat across the centre plane or
+  a lateral departure from the aperture ends that attempt. Gate risk counts time
+  from the first observed sample after any scripted delay until the first crossing,
+  the last pre-respawn sample, or the 70 s boundary, whichever comes first. The
+  actor clock stops at first arrival within 1 m of the goal. The gate clock can
+  continue after that arrival so the gate records whether the body clears the far
+  face. A crossing requires passing the centre plane inside the aperture and
+  clearing its far face by one radius. Swept contact during traversal gives a
   separate `crossing_with_overlap` outcome. The remaining categories include an
   upstream stall, invalid assignment and unfinished exposure. Cells without a
   registered section contribute actor-route and contact counts, with zero measured

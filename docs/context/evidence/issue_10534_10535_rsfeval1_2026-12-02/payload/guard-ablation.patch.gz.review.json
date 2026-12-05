@@ -1,0 +1,7 @@
+{
+  "schema_version": "evidence-review-marker.v1",
+  "artifact_path": "docs/context/evidence/issue_10534_10535_rsfeval1_2026-12-02/payload/guard-ablation.patch.gz",
+  "artifact_sha256": "c03fd026dca682eae9bb086171c7e8d79c4ea124604806225c032a3343581bff",
+  "preserved_exact_bytes": true,
+  "review_marker": "AI-GENERATED NEEDS-REVIEW"
+}

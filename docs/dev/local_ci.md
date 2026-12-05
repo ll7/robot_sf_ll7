@@ -21,6 +21,33 @@ explicitly marks it irrelevant to that PR; merge groups and main require every
 heavy job. PR body checks share the `pr-contract-check` runner and retain their
 advisory annotations.
 
+### Historical cost of excluding test inputs from docs-only CI
+
+For PR #10589, replaying the admission rules on 200 merged PRs found 24 eligible under the old
+path-only rule. The reviewed rule sends 16 of those PRs to full CI because a changed document
+matches a tracked test reference. Another 3 go to full CI solely because they change Python
+under `docs/` (#10490, #10491, #10512). The remaining 5 retain docs-only admission.
+
+Reproduce the count using these inputs and checks.
+
+1. Page through GitHub GraphQL search with
+   `repo:ll7/robot_sf_ll7 is:pr is:merged merged:2026-10-03T07:38:49Z..2026-12-03T05:41:43Z`.
+   Collect `number`, `mergedAt`, and `changedFiles`. Sort by `mergedAt` and then PR number.
+   The inclusive merge-time window returns 200 PRs, from #10100 through #10585 in that order.
+2. Paginate `GET /repos/ll7/robot_sf_ll7/pulls/{number}/files?per_page=100` for each PR. Verify
+   each list length against `changedFiles`. Use `filename`, including for deleted entries, and
+   repeat with `previous_filename` added for renames. Both runs yield the same groups.
+3. Use `docs_only_changed_files(paths, complete=True)` from
+   [`scripts/dev/check_ci_needs.py`](../../scripts/dev/check_ci_needs.py) at
+   `1b80c31fbb585a53f7da4da56c7cb5a77614704b` for the old rule and at
+   `256f129718bc71e2936ff36801ca169ce868570d` for the reviewed rule. Within the old admissions,
+   count PRs with a non-Python path that matches the reviewed `is_test_input()` first. Count the
+   remaining PRs with a `.py` path under `docs/` separately. The reviewed predicate confirms that
+   the other PRs stay docs-only. Match historical paths directly, including paths absent from the
+   reviewed tree.
+4. For the inventory, run `git ls-files -z` in the reviewed checkout. Of the 6,921 tracked paths
+   accepted by `is_ci_path_ignored()`, `len(docs_read_by_tests())` returns 665 static matches.
+
 ## Dependency profiles
 
 `run_tests_parallel.sh` checks dependencies before resolving workers or starting pytest:

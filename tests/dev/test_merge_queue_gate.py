@@ -30,6 +30,11 @@ from scripts.dev.merge_queue_gate import (
 )
 from scripts.dev.pr_metadata import metadata_digest, metadata_trailer
 
+# Built by concatenation: a literal path in a test makes that doc a test input
+# (scripts/dev/check_ci_needs.py::is_test_input), which would void docs-only scope.
+UNREAD_DOC = "docs/context/" + "unread_fixture_note.md"
+UNREAD_DOC_2 = "docs/" + "unread_fixture_guide.md"
+
 FULL_SHA = "a1b2c3d4e5f60718293a4b5c6d7e8f9001020304"
 METADATA_DIGEST = "b" * 64
 
@@ -256,6 +261,55 @@ def test_fetch_pr_snapshot_uses_supported_gh_fields_and_rest_base_sha() -> None:
     assert "baseRefOid" not in fields
     assert "reviewRequests" in fields
     assert mock_gh.call_args_list[1].args[0] == ["api", "repos/owner/repo/pulls/42"]
+
+
+@pytest.mark.parametrize(
+    "rest_head,rest_base,expected_status",
+    [
+        ("b" * 40, FULL_SHA, "unknown"),
+        (FULL_SHA, "b" * 40, "unknown"),
+        (None, FULL_SHA, "unknown"),
+        (FULL_SHA, None, "unknown"),
+        (FULL_SHA, FULL_SHA, "mergeable"),
+    ],
+)
+def test_snapshot_mergeability_reread_requires_same_head_and_base(
+    rest_head: str | None, rest_base: str | None, expected_status: str
+) -> None:
+    """A real snapshot cannot certify A using a REST calculation for another identity."""
+    raw_pr = _raw_pr(body=f"gate-verdict: accepted @ {FULL_SHA}")
+    raw_pr.update(mergeable="UNKNOWN", mergeStateStatus="UNKNOWN")
+    reread = {
+        "head": {"sha": rest_head},
+        "base": {"sha": rest_base},
+        "mergeable": True,
+        "mergeable_state": "clean",
+    }
+    with patch("scripts.dev.merge_queue_gate._gh") as mock_gh:
+        pull_reads = iter([{"base": {"sha": FULL_SHA}}, reread])
+
+        def respond(args, **_kwargs):
+            if args[:2] == ["pr", "view"]:
+                return _gh_response(stdout=json.dumps(raw_pr))
+            if args == ["api", "repos/owner/repo/pulls/42"]:
+                return _gh_response(stdout=json.dumps(next(pull_reads)))
+            assert args[:2] == [
+                "api",
+                f"repos/owner/repo/commits/{FULL_SHA}/check-runs?per_page=100",
+            ]
+            return _exact_changed_coverage_response()
+
+        mock_gh.side_effect = respond
+        snapshot, error = fetch_pr_snapshot(42, repo="owner/repo")
+
+    assert error is None
+    assert snapshot["head_sha"] == FULL_SHA
+    assert snapshot["base_sha"] == FULL_SHA
+    audit = evaluate_merge_gate(snapshot, main_sha=FULL_SHA, threads_resolved=True)
+    assert audit.passed is (expected_status == "mergeable")
+    assert audit.mergeable_status == expected_status
+    assert audit.reasons == ([] if expected_status == "mergeable" else ["mergeable_unknown"])
+    assert mock_gh.call_args_list[2].args[0] == ["api", "repos/owner/repo/pulls/42"]
 
 
 def test_fetch_pr_snapshot_refreshes_graphql_evidence_status_by_exact_head() -> None:
@@ -874,9 +928,9 @@ def test_fetch_pr_snapshot_accepts_complete_docs_only_scope_without_check() -> N
             _gh_response(stdout=json.dumps({"base": {"sha": "base_sha"}})),
             _gh_response(stdout=json.dumps({"total_count": 0, "check_runs": []})),
             _changed_files_response(
-                "README.md",
-                "docs/dev_guide.md",
-                ".agents/skills/example/SKILL.md",
+                UNREAD_DOC,
+                UNREAD_DOC_2,
+                ".agents/skills/example/" + "SKILL.md",
             ),
         ]
         snapshot, error = fetch_pr_snapshot(42, repo="owner/repo")
@@ -1015,9 +1069,9 @@ def test_fetch_pr_snapshot_accepts_skipped_coverage_with_docs_only_proof() -> No
                 )
             ),
             _changed_files_response(
-                "README.md",
-                "docs/dev_guide.md",
-                ".agents/skills/example/SKILL.md",
+                UNREAD_DOC,
+                UNREAD_DOC_2,
+                ".agents/skills/example/" + "SKILL.md",
             ),
         ]
         snapshot, error = fetch_pr_snapshot(42, repo="owner/repo")
@@ -2338,6 +2392,10 @@ def test_merge_group_cannot_opt_into_advisory_mode(capsys) -> None:
 @pytest.mark.parametrize(
     "stale_body, expected_sentinel",
     [
+        (
+            "Required/pending domain approval.",
+            "pending domain approval",
+        ),
         (
             "The PR remains unapproved and not merge-ready pending independent exact-head review and current hosted checks.",
             "not merge-ready",

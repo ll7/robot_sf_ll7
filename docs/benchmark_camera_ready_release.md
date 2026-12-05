@@ -367,6 +367,84 @@ header in a receipt or log.
   - `release_asset_url`
   - `doi_url`
 
+### Planner-copy settings review for 0.1.y
+
+Starting with 0.1.1, run this check before each benchmark-data release tag.
+Running and recording the review are required. The findings are report-only
+under [#10451](https://github.com/ll7/robot_sf_ll7/issues/10451) and do not
+block tagging. A run-level check alone missed the 0.0.7 hybrid drive limits
+and predictive MPPI forecast lengths.
+
+Use the candidate campaign YAML and prepare a JSON record of the resolved
+configs for all enabled campaign arms. Use the same configs as the release
+runner, with defaults, nested wrappers and scenario overrides resolved. For
+a bundle review, the episode records supply planner configs and the run
+summaries supply the actuation envelope. Include each distinct resolved
+variant, and include nested settings from the bound source config when a
+record contains only a projection. An arm without any local copies still
+needs a variant with an empty `config` object.
+
+```bash
+uv run python tests/validation/review_planner_copy_settings.py \
+  --campaign candidate.yaml --resolved resolved-planners.json > planner-copy-review.json
+```
+
+The input JSON uses the campaign's exact planner keys. Each planner maps
+variant labels to records with a `config` object. The top-level `run_settings`
+contains the run's actual drive limits and robot radius, and the intended
+forecast length in steps. Supply `forecast_horizon_s` when a planner declares
+its forecast in seconds. Use m/s, rad/s, m/s², rad/s², metres, and seconds.
+The time step comes from campaign `dt` or from `run_settings.dt` if the
+campaign omits it. A variant may contain `run_settings` overrides when the
+run authority varies, for example when a scenario sets a lower speed limit.
+This is a minimal input example for a single-arm campaign.
+
+```json
+{
+  "run_settings": {
+    "max_linear_speed": 2.0,
+    "min_linear_speed": 0.0,
+    "max_angular_speed": 1.0,
+    "max_linear_accel": 1.0,
+    "max_linear_decel": 1.0,
+    "max_angular_accel": 1.0,
+    "robot_radius": 1.0,
+    "forecast_horizon_steps": 8
+  },
+  "planners": {
+    "hybrid": {
+      "default": {
+        "config": {
+          "planner_variant": "hybrid_rule_v4_clearance_braking",
+          "max_angular_speed": 1.2,
+          "rollout_dt": 0.2
+        },
+        "drive_limits": {"max_angular_speed": 1.0},
+        "state_sources": {"dt": "observation.sim_timestep"}
+      }
+    }
+  }
+}
+```
+
+For v4 hybrids, copy `drive_limits` and `state_sources` from the resolved
+runtime record when available. They explain drive clipping and the difference
+between a rollout interval and the observed simulation step. The report lists
+every recognized copy by arm, variant and field, including nested fields and
+adaptive forecast requests. It keeps both values and flags every difference,
+including a lower planner cap and disabled PPO foresight. A lower cap fits
+within the drive envelope and can still influence planner behavior. Review
+every difference against the intended planner behavior. A missing run reference
+is marked `NOT_DECLARED`. Add aliases to the check when a new planner exposes
+these settings under new names.
+
+Keep the report with the release validation record and write a short
+disposition for each unresolved or unexplained difference. Invalid input
+returns an error. A completed report returns success even with findings.
+Budget 10–20 minutes to assemble and review a campaign's records. The
+read-only comparison took about 0.05 seconds per published 14-arm campaign
+and ran zero episodes.
+
 ## Cold verification and exact identity checks
 
 Perform these checks from a clean temporary directory that contains neither

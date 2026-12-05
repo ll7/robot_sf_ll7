@@ -392,6 +392,10 @@ entries:
   status: evidence
   freshness: evidence
   area: release_evidence
+- path: docs/context/evidence/pillow_13.0.0_surface_disposition_2026-12-04.md
+  status: evidence
+  freshness: evidence
+  area: release_evidence
 - path: docs/context/evidence/dependency_license_batch_2026-09-01.md
   status: evidence
   freshness: evidence

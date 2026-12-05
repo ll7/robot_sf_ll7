@@ -113,8 +113,9 @@ def scenario_telemetry_for_timing(
     """Resolve a scenario's explicit selectors against batch defaults for timing.
 
     Returns:
-        The merged profile if either side opts into timing and a scenario
-        profile is present. Otherwise, callers keep their legacy profile.
+        The merged profile when a scenario profile is present and the batch
+        enables timing or the scenario explicitly selects a timing mode.
+        Otherwise, callers keep their legacy profile.
     """
     value = _scenario_telemetry_value(scenario)
     if value is None:
@@ -125,7 +126,7 @@ def scenario_telemetry_for_timing(
             return None
         profile = normalize_telemetry_profile(value)
         value = {**profile.to_mapping(), "planner_decision_timing": profile.planner_decision_timing}
-    if batch_timing or value.get("planner_decision_timing") == "all":
+    if batch_timing or value.get("planner_decision_timing") in ("all", "off"):
         return {**defaults, **value}
     return None
 

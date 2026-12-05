@@ -10,29 +10,33 @@ from scipy.stats import ncx2
 from shapely.geometry import Polygon
 
 from robot_sf.benchmark.map_runner.map_runner import build_map_policy
+from robot_sf.planner import dra_mppi_risk
 from robot_sf.planner.clearance_geometry import StaticObstacleClearance
 from robot_sf.planner.dra_mppi import DRAMPPIAdapter, DRAMPPIConfig
-from robot_sf.planner.dra_mppi_risk import joint_collision_probabilities
 from robot_sf.planner.drive_rollout import native_drive_rollout, native_drive_rollout_batch
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
 
 _DEV_SEED = 1031
 
 
-def test_joint_collision_probability_integrates_each_pedestrian_first() -> None:
+@pytest.mark.parametrize("interpret_kernel", [False, True], ids=["compiled", "python"])
+def test_joint_collision_probability_integrates_each_pedestrian_first(
+    monkeypatch: pytest.MonkeyPatch, interpret_kernel: bool
+) -> None:
     """Two individually sub-threshold pedestrians can exceed the joint threshold."""
+    integrate = dra_mppi_risk.joint_collision_probabilities
+    if interpret_kernel:
+        # Use the same kernels without JIT so CI can trace the executed branches.
+        integrate = integrate.py_func
+        for name in ("_prepare_densities", "_disk_probability"):
+            monkeypatch.setattr(dra_mppi_risk, name, getattr(dra_mppi_risk, name).py_func)
     radius = 1.4
     sigma = 0.09
     means = np.array([[[1.56, 0.0]], [[0.0, -1.56]]])
     rollout = np.array([[[0.0, 0.0]], [[0.05, 0.02]], [[-0.1, 0.0]]])
     shifts = np.random.default_rng(_DEV_SEED).random((24, 1, 2))
     estimate = np.mean(
-        [
-            joint_collision_probabilities(
-                rollout, means, np.array([sigma]), radius, shift, 160, 125
-            )
-            for shift in shifts
-        ],
+        [integrate(rollout, means, np.array([sigma]), radius, shift, 160, 125) for shift in shifts],
         axis=0,
     )
     # For a Gaussian with isotropic covariance, the scaled squared separation

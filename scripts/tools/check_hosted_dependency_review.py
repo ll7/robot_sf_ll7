@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 from scripts.tools.check_dependency_license_inventory import (
     CANONICAL_POLICY,
     CANONICAL_PROFILE_MANIFEST,
+    _canonicalize_name,
     _lock_packages,
     _match_package_disposition,
     _read_json,
@@ -48,7 +49,11 @@ def _records(value: Any) -> list[dict[str, Any]]:
 def _approved_disposition(repo: Path) -> dict[str, Any]:
     rows = _records(_read_json(repo / CANONICAL_POLICY).get("package_dispositions"))
     candidates = [
-        row for row in rows if row.get("package") == PACKAGE and row.get("version") == VERSION
+        row
+        for row in rows
+        if row.get("version") == VERSION
+        and isinstance(name := row.get("package"), str)
+        and _canonicalize_name(name) == PACKAGE
     ]
     if len(candidates) != 1:
         raise ValueError("Pillow requires one matching package disposition")

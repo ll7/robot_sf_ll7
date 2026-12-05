@@ -93,15 +93,24 @@ class ExactDependencyReviewTests(unittest.TestCase):
             if item["id"] == "pillow-13-0-0-external-install"
         )
         remainder = [item for item in policy["package_dispositions"] if item != row]
+        mixed_case_duplicate = row | {
+            "id": "pillow-13-0-0-mixed-case-duplicate",
+            "package": "Pillow",
+            "source": row["source"] | {"metadata_url": "https://pypi.org/pypi/Pillow/13.0.0/json"},
+        }
         for rows, reason in (
             ([], "requires one matching package disposition"),
             ([row, row], "requires one matching package disposition"),
+            ([row, mixed_case_duplicate], "requires one matching package disposition"),
             (
                 [row | {"allowed_distribution_modes": ["bundled_source"]}],
                 "differs from the approved disposition",
             ),
         ):
-            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+            with (
+                self.subTest(packages=[item["package"] for item in rows], reason=reason),
+                self.assertRaisesRegex(ValueError, reason),
+            ):
                 path.write_text(
                     json.dumps(policy | {"package_dispositions": remainder + rows}),
                     encoding="utf-8",

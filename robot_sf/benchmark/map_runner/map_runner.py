@@ -80,7 +80,8 @@ from robot_sf.benchmark.map_runner.map_runner_episode import (
 )
 from robot_sf.benchmark.map_runner.map_runner_identity import (
     _compute_map_episode_id,
-    _resolve_seed_list,
+    _resolve_seed_list,  # noqa: F401 - legacy import surface
+    _resolve_suite_seed_fallback,
     _scenario_identity_payload,
     _scenario_with_episode_seed_defaults,
     _select_seeds,  # noqa: F401 - compatibility re-export for tests.
@@ -3021,8 +3022,8 @@ def _load_and_filter_scenarios(ctx: _BatchContext) -> None:
     if errors:
         raise ValueError(f"Scenario validation failed: {errors[:3]} (total {len(errors)})")
 
-    ctx.suite_seeds = _resolve_seed_list(
-        get_repository_root() / "configs/benchmarks/seed_list_v1.yaml"
+    ctx.suite_seeds = _resolve_suite_seed_fallback(
+        get_repository_root() / "configs/benchmarks/seed_list_v1.yaml", ctx.scenarios
     )
     ctx.suite_key = _suite_key(ctx.provenance_scenario_path)
     _normalize_batch_specs(ctx)

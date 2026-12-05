@@ -65,6 +65,19 @@ def _resolve_seed_list(path: Path) -> dict[str, list[int]]:
     return {str(k): [int(s) for s in v] for k, v in data.items() if isinstance(v, list)}
 
 
+def _resolve_suite_seed_fallback(
+    path: Path, scenarios: list[dict[str, Any]]
+) -> dict[str, list[int]]:
+    """Read the suite seed inventory only for scenarios without explicit seeds.
+
+    Returns:
+        Suite seeds when an explicit scenario inventory is missing.
+    """
+    if all(isinstance(scenario.get("seeds"), list) and scenario["seeds"] for scenario in scenarios):
+        return {}
+    return _resolve_seed_list(path)
+
+
 def _suite_key(scenario_path: Path) -> str:
     """Infer the seed-suite key from a scenario config filename.
 

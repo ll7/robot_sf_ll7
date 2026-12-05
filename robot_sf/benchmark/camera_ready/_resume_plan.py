@@ -85,7 +85,7 @@ def _expected_job_identities(
             build_seed_jobs,
         )
         from robot_sf.benchmark.map_runner.map_runner_identity import (  # noqa: PLC0415
-            _resolve_seed_list,
+            _resolve_suite_seed_fallback,
             _suite_key,
         )
         from robot_sf.common.artifact_paths import get_repository_root  # noqa: PLC0415
@@ -93,7 +93,9 @@ def _expected_job_identities(
         repo = get_repository_root()
         jobs = build_seed_jobs(
             scenarios,
-            suite_seeds=_resolve_seed_list(repo / "configs/benchmarks/seed_list_v1.yaml"),
+            suite_seeds=_resolve_suite_seed_fallback(
+                repo / "configs/benchmarks/seed_list_v1.yaml", scenarios
+            ),
             suite_key=_suite_key(scenario_path or repo / "scoped_scenarios.json"),
         )
     else:

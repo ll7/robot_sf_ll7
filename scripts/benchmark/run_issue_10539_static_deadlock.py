@@ -21,6 +21,7 @@ import multiprocessing
 import os
 import subprocess
 import sys
+from concurrent.futures.process import BrokenProcessPool
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
@@ -470,19 +471,38 @@ def main() -> int:  # noqa: C901, PLR0915
             jobs: dict[concurrent.futures.Future[str], tuple[str, int]] = {}
             iterator = iter(pending)
 
-            def submit_next() -> bool:
+            def record_failure(scenario: str, index: int, code: str) -> None:
+                nonlocal failed
+                failed = True
+                _event(
+                    out_dir,
+                    {"event": "error", "scenario": scenario, "sample_index": index, "code": code},
+                )
+
+            def submit_next() -> None:
                 try:
                     scenario, index = next(iterator)
                 except StopIteration:
-                    return False
-                future = pool.submit(
-                    _run_case, scenario, index, str(out_dir), str(scratch), contract, contract_sha
-                )
-                jobs[future] = (scenario, index)
-                return True
+                    return
+                try:
+                    future = pool.submit(
+                        _run_case,
+                        scenario,
+                        index,
+                        str(out_dir),
+                        str(scratch),
+                        contract,
+                        contract_sha,
+                    )
+                except (BrokenProcessPool, OSError):
+                    record_failure(scenario, index, "pool_failed")
+                else:
+                    jobs[future] = (scenario, index)
 
             for _ in range(min(args.workers, len(pending))):
                 submit_next()
+                if failed:
+                    break
             while jobs:
                 done, _ = concurrent.futures.wait(
                     jobs, return_when=concurrent.futures.FIRST_COMPLETED
@@ -491,6 +511,11 @@ def main() -> int:  # noqa: C901, PLR0915
                     scenario, index = jobs.pop(future)
                     try:
                         result = future.result()
+                    except BrokenProcessPool:
+                        record_failure(scenario, index, "pool_failed")
+                    except (OSError, RuntimeError, ValueError, yaml.YAMLError):
+                        record_failure(scenario, index, "case_failed")
+                    else:
                         _event(
                             out_dir,
                             {
@@ -498,17 +523,6 @@ def main() -> int:  # noqa: C901, PLR0915
                                 "scenario": scenario,
                                 "sample_index": index,
                                 "result": result,
-                            },
-                        )
-                    except Exception:  # noqa: BLE001 - record worker crashes without exposing seeds
-                        failed = True
-                        _event(
-                            out_dir,
-                            {
-                                "event": "error",
-                                "scenario": scenario,
-                                "sample_index": index,
-                                "code": "case_failed",
                             },
                         )
                     _refresh(out_dir, contract, contract_sha, "error" if failed else "running")

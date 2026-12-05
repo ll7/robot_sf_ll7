@@ -5,6 +5,7 @@ import json
 import math
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 
 import pytest
 
@@ -137,7 +138,7 @@ def study_output(monkeypatch, tmp_path):
             "--workers",
             "1",
             "--max-new",
-            "2",
+            "3",
         ],
     )
     return out_dir
@@ -169,6 +170,66 @@ def test_worker_failure_exports_only_a_fixed_code(monkeypatch, study_output, cap
     assert stop["state"] == "error"
     checksum = f"{hashlib.sha256(events).hexdigest()}  events.jsonl"
     assert checksum in (study_output / "SHA256SUMS").read_text().splitlines()
+
+
+def test_unexpected_worker_error_propagates(monkeypatch, study_output):
+    def fail_case(*_args):
+        raise AssertionError("broken worker invariant")
+
+    monkeypatch.setattr(study, "_run_case", fail_case)
+
+    with pytest.raises(AssertionError, match="broken worker invariant"):
+        study.main()
+    assert "broken worker invariant" not in (study_output / "events.jsonl").read_text()
+
+
+@pytest.mark.parametrize("failure_at", ["result", "submit"])
+def test_broken_pool_stops_refilling_and_preserves_receipts(monkeypatch, study_output, failure_at):
+    completed, failed, _ = study.SCENARIOS
+    submitted = []
+
+    class FailingPool(ThreadPoolExecutor):
+        def submit(self, fn, /, *args, **kwargs):
+            scenario = args[0]
+            submitted.append(scenario)
+            if scenario == failed and failure_at == "submit":
+                raise BrokenProcessPool("private pool detail")
+            return super().submit(fn, *args, **kwargs)
+
+    def run_case(scenario, index, _out_dir, _scratch, _contract, contract_sha):
+        if scenario == failed:
+            raise BrokenProcessPool("private pool detail")
+        receipt = {
+            "scenario": scenario,
+            "sample_index": index,
+            "contract_sha256": contract_sha,
+            "valid": True,
+            "deadlock": False,
+        }
+        (study_output / "episodes" / f"{scenario}-sample-{index:02d}.json").write_text(
+            json.dumps(receipt)
+        )
+        return "valid"
+
+    monkeypatch.setattr(
+        study.concurrent.futures,
+        "ProcessPoolExecutor",
+        lambda max_workers, **_: FailingPool(max_workers=max_workers),
+    )
+    monkeypatch.setattr(study, "_run_case", run_case)
+
+    assert study.main() == 1
+    assert submitted == [completed, failed]
+    _, success, error, stop = map(
+        json.loads, (study_output / "events.jsonl").read_text().splitlines()
+    )
+    assert success["scenario"] == completed
+    error.pop("time_utc")
+    assert error == {"event": "error", "scenario": failed, "sample_index": 0, "code": "pool_failed"}
+    assert stop["state"] == "error"
+    manifest = json.loads((study_output / "manifest.json").read_text())
+    assert manifest["state"] == "error"
+    assert manifest["recorded_episodes"] == 1
 
 
 def test_held_out_guard_failure_does_not_expose_seed(monkeypatch):

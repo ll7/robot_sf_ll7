@@ -22,12 +22,13 @@ def _write_tree(root: Path, files: dict[str, str]) -> None:
         target.write_text(text, encoding="utf-8")
 
 
-def test_clean_lane_passes(tmp_path: Path) -> None:
-    """In-profile imports (numpy) pass with no errors."""
-    _write_tree(tmp_path, {"tests/common/test_ok.py": "import numpy\n"})
+@pytest.mark.parametrize("dependency", ["numpy", "threadpoolctl"])
+def test_clean_lane_passes(tmp_path: Path, dependency: str) -> None:
+    """Declared base dependencies are accepted by the slim compatibility gate."""
+    _write_tree(tmp_path, {"tests/common/test_ok.py": f"import {dependency}\n"})
     errors, report = check_profile(tmp_path)
     assert errors == []
-    assert "numpy" in report
+    assert dependency in report
 
 
 def test_heavy_collection_import_fails_with_module_name(tmp_path: Path) -> None:
@@ -374,7 +375,7 @@ def test_transitive_owner_import_is_checked(tmp_path: Path) -> None:
     "owner,dependencies",
     [
         ("robot_sf/baselines/pinned_actor.py", ("torch",)),
-        ("robot_sf/_numerical_mode.py", ("torch", "threadpoolctl")),
+        ("robot_sf/_numerical_mode.py", ("torch",)),
     ],
 )
 def test_pinned_learned_owner_registration_is_deferred_and_scoped(

@@ -57,6 +57,7 @@ PROFILE_IMPORTS = frozenset(
         "tqdm",
         "yaml",
         "orjson",
+        "threadpoolctl",
         # Workspace member, always installed editable.
         "pysocialforce",
         # Viz extra (tests/render, matplotlib/pillow users).
@@ -97,7 +98,6 @@ ACCEPTED_SKIPS = {
 OWNER_RUNTIME_IMPORT_EXEMPTIONS = {
     "robot_sf/_numerical_mode.py": {
         "torch": "optional pinned learned-planner runtime validation",
-        "threadpoolctl": "optional pinned learned-planner kernel inspection",
     },
     "robot_sf/baselines/pinned_actor.py": {
         "torch": "optional pinned learned-planner checkpoint adapter",

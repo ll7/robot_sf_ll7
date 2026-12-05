@@ -1,7 +1,7 @@
 schema_version: robot_sf.scenario_matrix.v1
 scenarios:
 - name: issue_10521_uncertain_crossing_dev_v1
-  map_file: ../../../maps/svg_maps/issue_10521_uncertain_crossing_dev_v1.svg
+  map_file: issue_10521_uncertain_crossing_dev_v1.svg
   simulation_config:
     max_episode_steps: 220
     time_per_step_in_secs: 0.1

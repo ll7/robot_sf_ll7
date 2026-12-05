@@ -1,12 +1,27 @@
 """Regression controls for the uncertain-crossing planner observation boundary."""
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 
+from robot_sf.training.scenario_loader import load_scenarios
 from tests.validation.run_issue_10521_uncertain_crossing import (
     observe_policy,
     validate_observations,
 )
+
+
+def test_crossing_map_resolves_beside_scenario() -> None:
+    """Keep the development-only map with its opt-in scenario."""
+    repo_root = Path(__file__).resolve().parents[2]
+    scenario_path = (
+        repo_root / "configs/scenarios/single/issue_10521_uncertain_crossing_dev_v1.yaml"
+    )
+    (scenario,) = load_scenarios(scenario_path)
+    map_path = (scenario_path.parent / scenario["map_file"]).resolve()
+    assert map_path == scenario_path.with_suffix(".svg")
+    assert map_path.is_file()
 
 
 def _observe(loss_steps: range) -> tuple[list[dict], list[dict]]:

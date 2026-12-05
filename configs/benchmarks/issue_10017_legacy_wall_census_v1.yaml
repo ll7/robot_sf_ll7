@@ -67,26 +67,34 @@ scenarios:
   - francis2023_robot_crowding
 # Per-gate values are longitudinal axis, low/high faces, and lateral jamb bounds (metres).
 # A hallway cross-section has coincident faces.
+# Keep repeated gates literal so the seed-holdout check can inspect this file.
 gaps:
-  classic_bottleneck_low: &bottleneck
+  classic_bottleneck_low:
     throat: [y, 20.0, 20.0, 17.785749, 22.095201]
-  classic_bottleneck_medium: *bottleneck
-  classic_bottleneck_high: *bottleneck
+  classic_bottleneck_medium:
+    throat: [y, 20.0, 20.0, 17.785749, 22.095201]
+  classic_bottleneck_high:
+    throat: [y, 20.0, 20.0, 17.785749, 22.095201]
   classic_realworld_double_bottleneck_high:
     west: [x, 18.0, 22.0, 13.0, 17.0]
     east: [x, 38.0, 42.0, 12.0, 17.0]
-  classic_doorway_low: &classic_door
+  classic_doorway_low:
     doorway: [x, 21.0, 23.0, 12.240171, 15.537233]
-  classic_doorway_medium: *classic_door
-  classic_doorway_high: *classic_door
+  classic_doorway_medium:
+    doorway: [x, 21.0, 23.0, 12.240171, 15.537233]
+  classic_doorway_high:
+    doorway: [x, 21.0, 23.0, 12.240171, 15.537233]
   francis2023_narrow_hallway:
     hallway_midsection: [x, 15.0, 15.0, 1.0, 5.0]
   francis2023_narrow_doorway:
     doorway: [x, 15.0, 16.0, 4.0, 6.0]
-  francis2023_entering_room: &room
+  francis2023_entering_room:
     doorway: [x, 14.0, 15.0, 7.0, 11.0]
     open_wall_end: [x, 14.0, 15.0, 15.0, 17.0]
-  francis2023_exiting_room: *room
-  francis2023_entering_elevator: &elevator
+  francis2023_exiting_room:
+    doorway: [x, 14.0, 15.0, 7.0, 11.0]
+    open_wall_end: [x, 14.0, 15.0, 15.0, 17.0]
+  francis2023_entering_elevator:
     doorway: [x, 12.0, 13.0, 7.6, 12.4]
-  francis2023_exiting_elevator: *elevator
+  francis2023_exiting_elevator:
+    doorway: [x, 12.0, 13.0, 7.6, 12.4]

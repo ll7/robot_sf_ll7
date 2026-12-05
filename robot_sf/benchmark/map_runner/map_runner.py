@@ -3005,15 +3005,15 @@ def _apply_batch_telemetry(ctx: _BatchContext) -> None:
         metadata_telemetry = metadata.get("telemetry")
         metadata["telemetry"] = mapping.copy()
         if profile.planner_decision_timing == "all":
-            # Match the episode's telemetry precedence when filling the timing selector.
+            # Keep batch defaults for selectors omitted by the effective scenario profile.
             scenario_telemetry = scenario.get("telemetry")
             if isinstance(scenario_telemetry, dict):
                 scenario = {
                     **scenario,
-                    "telemetry": {"planner_decision_timing": "all", **scenario_telemetry},
+                    "telemetry": {**mapping, **scenario_telemetry},
                 }
             elif scenario_telemetry is None and isinstance(metadata_telemetry, dict):
-                metadata["telemetry"] = {"planner_decision_timing": "all", **metadata_telemetry}
+                metadata["telemetry"] = {**mapping, **metadata_telemetry}
         ctx.scenarios[index] = {**scenario, "metadata": metadata}
 
 

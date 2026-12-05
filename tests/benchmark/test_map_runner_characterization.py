@@ -346,6 +346,33 @@ def test_map_batch_planner_decision_timing(
         assert record["algorithm_metadata"]["analysis_trace"]["steps"]
 
 
+@pytest.mark.parametrize("batch_timing", ["off", "all"])
+def test_map_batch_timing_preserves_batch_analysis_trace(tmp_path: Path, batch_timing: str) -> None:
+    """A scenario timing opt-out leaves the batch analysis trace enabled."""
+    scenario = {
+        "name": "map-batch-trace",
+        "map_file": "maps/svg_maps/classic_crossing.svg",
+        "simulation_config": {"max_episode_steps": 3},
+        "seeds": [1001],
+        "metadata": {"telemetry": {"planner_decision_timing": "off"}},
+    }
+    output_path = tmp_path / "episodes.jsonl"
+
+    result = run_map_batch(
+        [scenario],
+        output_path,
+        "robot_sf/benchmark/schemas/episode.schema.v1.json",
+        horizon=3,
+        resume=False,
+        telemetry={"analysis_trace": "all", "planner_decision_timing": batch_timing},
+    )
+
+    assert result["written"] == 1
+    record = json.loads(output_path.read_text(encoding="utf-8"))
+    assert record["algorithm_metadata"]["analysis_trace"]["steps"]
+    assert "planner_decision_timing" not in record
+
+
 class TestRunMapEpisodeCharacterization:
     """Pin the record shape returned by ``run_map_episode`` on a tiny scenario."""
 

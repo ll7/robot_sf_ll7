@@ -27,6 +27,7 @@ from tests.ci.test_self_hosted_job_hook import (
 )
 from tests.ci.test_self_hosted_routing import (
     CI_WORKFLOW,
+    HOSTED_RUNNERS,
     ROOT,
     ROUTED_JOBS,
     _evaluate_node,
@@ -92,7 +93,7 @@ def _assert_decision(tmp_path: Path, *, expected: bool, event: str = "pull_reque
         actual = _resolve_runs_on(
             workflow["jobs"][name]["runs-on"], _github_context(event), provenance=provenance
         )
-        assert actual == ("robot-sf-ci-ephemeral" if expected else "ubuntu-latest"), name
+        assert actual == ("robot-sf-ci-ephemeral" if expected else HOSTED_RUNNERS[name]), name
     assert hook.returncode == (0 if expected else 1), hook.stderr
 
 
@@ -253,7 +254,7 @@ def test_gate_failure_or_missing_output_routes_hosted(tmp_path: Path, value: str
     for name in ROUTED_JOBS:
         assert (
             _resolve_runs_on(jobs[name]["runs-on"], _github_context("push"), provenance=value)
-            == "ubuntu-latest"
+            == HOSTED_RUNNERS[name]
         )
         assert "self-hosted-admission" in jobs[name]["needs"]
 

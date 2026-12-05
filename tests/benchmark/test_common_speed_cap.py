@@ -11,6 +11,7 @@ from robot_sf.benchmark.camera_ready._config import _load_campaign_scenarios, lo
 from robot_sf.benchmark.common_speed_cap import materialize_common_speed_cap
 from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import (
     _resolve_policy_search_candidate_runtime,
+    resolve_episode_policy_runtime,
 )
 from robot_sf.training.scenario_loader import build_robot_config_from_scenario
 from scripts.tools import run_camera_ready_benchmark as campaign_cli
@@ -121,6 +122,48 @@ def test_release_roster_resolves_common_ceiling_and_preserves_source(tmp_path):
                 assert max(resolved["linear_candidates"]) == pytest.approx(cap)
     assert len(orca_switches) == 2
     assert materialize_common_speed_cap(source, tmp_path / "derived", cap) == output
+
+
+@pytest.mark.parametrize(
+    ("scenario_name", "expected_algo", "angular_speed"),
+    [("ordinary", "hybrid_rule_local_planner", 0.6), ("switched", "orca", 0.9)],
+)
+def test_hybrid_treatment_preserves_planner_relative_base_configs(
+    tmp_path, scenario_name, expected_algo, angular_speed
+):
+    """Both hybrid runtime branches retain settings from their source-relative base."""
+    source = _campaign(tmp_path)
+    source_planners = tmp_path / "source_planners"
+    source_planners.mkdir()
+    (source_planners / "base.yaml").write_text("max_linear_speed: 1.5\nmax_angular_speed: 0.6\n")
+    (source_planners / "orca.yaml").write_text("max_linear_speed: 1.5\nmax_angular_speed: 0.9\n")
+    planner_path = source_planners / "hybrid.yaml"
+    planner_path.write_text(
+        "base_config_path: base.yaml\n"
+        "scenario_algo_overrides:\n"
+        "  switched:\n"
+        "    algo: orca\n"
+        "    base_config_path: orca.yaml\n"
+    )
+    campaign = yaml.safe_load(source.read_text())
+    campaign["planners"] = [
+        {"algo": "hybrid_rule_local_planner", "algo_config": "source_planners/hybrid.yaml"}
+    ]
+    source.write_text(yaml.safe_dump(campaign))
+
+    def resolve(campaign_path):
+        (planner,) = load_campaign_config(campaign_path).planners
+        return resolve_episode_policy_runtime(
+            default_algo=planner.algo,
+            algo_config_path=str(planner.algo_config_path),
+            scenario={"name": scenario_name},
+            seed=1001,
+        )
+
+    original_config = {"max_linear_speed": 1.5, "max_angular_speed": angular_speed}
+    assert resolve(source) == (expected_algo, original_config)
+    derived = materialize_common_speed_cap(source, tmp_path / "derived", 1.0)
+    assert resolve(derived) == (expected_algo, {**original_config, "max_linear_speed": 1.0})
 
 
 def test_changed_derived_inputs_cannot_be_reused(tmp_path):

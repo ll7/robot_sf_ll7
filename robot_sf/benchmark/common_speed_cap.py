@@ -16,7 +16,10 @@ from typing import Any, cast
 import yaml
 
 from robot_sf.benchmark.camera_ready._config import _load_campaign_scenarios, load_campaign_config
-from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import _parse_algo_config
+from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import (
+    _parse_algo_config,
+    _resolve_config_path,
+)
 from robot_sf.common.artifact_paths import get_repository_root
 from robot_sf.training.scenario_loader import _resolve_includes
 
@@ -98,6 +101,26 @@ def _bytes(payload: Any) -> bytes:
     return yaml.safe_dump(payload, sort_keys=False, allow_unicode=True).encode("utf-8")
 
 
+def _treated_planner_config(
+    algo: str, source: Path | None, cap: float, root: Path
+) -> dict[str, Any]:
+    """Apply the ceiling while keeping hybrid base paths tied to the source file.
+
+    Returns:
+        Planner config ready to write to the generated campaign directory.
+    """
+    original = _parse_algo_config(str(source)) if source is not None else {}
+    treated = _limit_config(algo, original, cap)
+    if algo == "hybrid_rule_local_planner" and source is not None:
+        for entry in (treated, *treated.get("scenario_algo_overrides", {}).values()):
+            path = _resolve_config_path(
+                source.parent, entry.get("base_config_path"), config_root=root
+            )
+            if path is not None:
+                entry["base_config_path"] = str(path)
+    return treated
+
+
 def _write_once(path: Path, data: bytes) -> None:
     """Refuse a changed input on resume; repair a missing file after interruption."""
     if path.exists():
@@ -148,9 +171,9 @@ def _source_inventory(cfg: Any, source_path: Path) -> dict[str, str]:  # noqa: C
                 if isinstance(entry, dict):
                     references.append(entry.get("base_config_path"))
             for reference in references:
-                if isinstance(reference, str):
-                    candidate = (path.parent / reference).resolve()
-                    paths.add(candidate if candidate.is_file() else (root / reference).resolve())
+                candidate = _resolve_config_path(path.parent, reference, config_root=root)
+                if candidate is not None:
+                    paths.add(candidate)
     for path in (
         cfg.scenario_horizons_path,
         cfg.route_clearance_certifications_path,
@@ -223,10 +246,7 @@ def materialize_common_speed_cap(config_path: Path, output_dir: Path, cap: float
     for ordinal, (entry, planner) in enumerate(zip(planners, cfg.planners, strict=True)):
         if not planner.enabled:
             continue
-        original = (
-            _parse_algo_config(str(planner.algo_config_path)) if planner.algo_config_path else {}
-        )
-        treated = _limit_config(planner.algo, original, float(cap))
+        treated = _treated_planner_config(planner.algo, planner.algo_config_path, float(cap), root)
         # A generated filename is derived from the ordinal, never an untrusted key.
         path = output_dir / "planners" / f"{ordinal:03d}-{planner.algo}.yaml"
         planned[path] = _bytes(treated)

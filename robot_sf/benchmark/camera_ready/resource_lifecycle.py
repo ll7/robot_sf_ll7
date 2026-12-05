@@ -76,6 +76,7 @@ class _SubprocessArmParams:
     safety_wrapper: dict[str, Any] | None = None
     # Versioned retained-row contract forwarded to the worker for post-run validation (issue #6970).
     retained_metric_contract_path: Path | None = None
+    pin_serial_worker: bool = False
 
 
 # Path-typed fields on _SubprocessArmParams. dataclasses.asdict() returns these as
@@ -238,6 +239,12 @@ def _run_single_arm_subprocess(params: _SubprocessArmParams) -> dict[str, Any]:
     status = "ok"
     warnings: list[str] = []
     try:
+        if params.pin_serial_worker:
+            from robot_sf.benchmark.map_runner.map_runner_batch_runner import (  # noqa: PLC0415
+                initialize_map_worker_threads,
+            )
+
+            initialize_map_worker_threads()
         summary = run_batch(
             scoped_scenarios,
             out_path=params.episodes_path,

@@ -4,7 +4,7 @@
   "execution_class": "carla_platform",
   "title": "CARLA platform environment (digest-pinned Docker server, host CARLA client group)",
   "verification_status": "verified",
-  "source_identity": {"repository": "ll7/robot_sf_ll7", "lockfile": "uv.lock", "lockfile_sha256": "eeb96a6d553ac154527ebd00730e28e34587950b6fd3656721d092f9e582dc95"},
+  "source_identity": {"repository": "ll7/robot_sf_ll7", "lockfile": "uv.lock", "lockfile_sha256": "91c2ef19071c2feaff88c1e9d9db4e63fb97edf254bf59ffd035a604f54f1836"},
   "prerequisites": [
     {"id": "docker", "kind": "container-runtime", "identity": "docker>=29", "probe": {"argv": ["docker", "--version"], "expect_exit_code": 0}},
     {"id": "nvidia-container-toolkit", "kind": "container-runtime", "identity": "nvidia-container-toolkit>=1.17", "probe": {"argv": ["docker", "info", "--format", "{{.Runtimes}}"], "expect_exit_code": 0}}

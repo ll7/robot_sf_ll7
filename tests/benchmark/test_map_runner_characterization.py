@@ -18,8 +18,10 @@ import hashlib
 import json
 from datetime import datetime
 from pathlib import Path
+from shutil import copyfile
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -385,6 +387,45 @@ def test_map_batch_timing_preserves_batch_analysis_trace(
     else:
         assert "planner_decision_timing" not in record
     assert record["algorithm_metadata"]["analysis_trace"]["steps"]
+
+
+def test_map_batch_scenario_yaml_timing_opt_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The YAML opt-out keeps the batch trace and skips decision-clock reads."""
+    episode_clock = Mock(wraps=map_runner_episode.time)
+    monkeypatch.setattr(map_runner_episode, "time", episode_clock)
+    copyfile("maps/svg_maps/classic_crossing.svg", tmp_path / "classic_crossing.svg")
+    scenario_path = tmp_path / "scenarios.yaml"
+    scenario_path.write_text(
+        """\
+scenarios:
+  - name: map-batch-yaml-timing-opt-out
+    map_file: classic_crossing.svg
+    simulation_config:
+      max_episode_steps: 3
+    seeds: [1001]
+    telemetry:
+      planner_decision_timing: 'off'
+""",
+        encoding="utf-8",
+    )
+    output_path = tmp_path / "episodes.jsonl"
+
+    result = run_map_batch(
+        scenario_path,
+        output_path,
+        "robot_sf/benchmark/schemas/episode.schema.v1.json",
+        horizon=3,
+        resume=False,
+        telemetry={"analysis_trace": "all", "planner_decision_timing": "all"},
+    )
+
+    assert result["written"] == 1
+    record = json.loads(output_path.read_text(encoding="utf-8"))
+    assert record["algorithm_metadata"]["analysis_trace"]["steps"]
+    assert "planner_decision_timing" not in record
+    episode_clock.perf_counter_ns.assert_not_called()
 
 
 class TestRunMapEpisodeCharacterization:

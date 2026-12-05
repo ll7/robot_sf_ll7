@@ -85,6 +85,34 @@ def test_consistent_collision_remains_a_collision(partner):
     assert assess(row, trace) == Assessment("collision", "consistent", ())
 
 
+@pytest.mark.parametrize(
+    ("trace_changes", "measurement", "fields"),
+    [
+        ({}, "missing", ("steps",)),
+        ({"partner_id": "obstacle:1"}, "inconsistent", ("steps", "trace.contacts")),
+        ({"step": 101}, "inconsistent", ("steps", "trace.contacts")),
+    ],
+)
+def test_missing_steps_preserve_collision_and_reconcile_typed_contacts(
+    trace_changes, measurement, fields
+):
+    row, trace = episode("collision", steps=103, partner="static_geometry")
+    del row["steps"]
+    trace = replace(trace, contacts=(replace(trace.contacts[0], **trace_changes),))
+
+    assert assess(row, trace) == Assessment("collision", measurement, fields)
+
+
+def test_malformed_steps_leave_collision_inconsistent():
+    row, trace = episode("collision", steps=103, partner="static_geometry")
+    row["steps"] = None
+
+    result = assess(row, trace)
+
+    assert (result.outcome, result.measurement) == ("collision", "inconsistent")
+    assert "steps" in result.fields
+
+
 def test_consistent_safe_hold_requires_h400():
     row, trace = episode()
 
@@ -95,6 +123,35 @@ def test_consistent_route_completion_is_a_goal():
     row, trace = episode("success", steps=212)
 
     assert assess(row, trace) == Assessment("goal_reached", "consistent", ())
+
+
+@pytest.mark.parametrize(
+    ("route_complete", "only_source"),
+    [
+        (True, None),
+        (False, None),
+        (False, "outcome"),
+        (False, "metrics"),
+        (False, "ledger"),
+    ],
+)
+def test_missing_termination_reconciles_available_route_completion(route_complete, only_source):
+    row, trace = episode("success", steps=212)
+    del row["termination_reason"]
+    if only_source is not None:
+        if only_source != "outcome":
+            del row["outcome"]["route_complete"]
+        if only_source != "metrics":
+            del row["metrics"]["success"]
+        if only_source != "ledger":
+            del row["event_ledger"]["exact_events"]["goal_reached"]
+
+    result = assess(row, replace(trace, route_complete=route_complete))
+
+    assert result.outcome == "other_termination"
+    assert result.measurement == ("missing" if route_complete else "inconsistent")
+    assert "termination_reason" in result.fields
+    assert ("trace.route_complete" in result.fields) is not route_complete
 
 
 @pytest.mark.parametrize("termination", ["terminated", "truncated", "error"])

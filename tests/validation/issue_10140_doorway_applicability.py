@@ -168,8 +168,8 @@ def _read_events(checks: _Checks, collision: bool | None, steps: object) -> list
         )
         if (
             type(step) is not int
-            or type(steps) is not int
-            or not 0 <= step < steps
+            or step < 0
+            or (steps is not _MISSING and (type(steps) is not int or step >= steps))
             or type(time_s) not in (int, float)
             or not isclose(time_s, (step + 1) * DT_S, abs_tol=1e-9, rel_tol=0.0)
             or partner_type not in COLLISION_PARTNER_TYPES
@@ -178,7 +178,7 @@ def _read_events(checks: _Checks, collision: bool | None, steps: object) -> list
             checks.inconsistent.add(_EVENTS)
             return None
         recorded_steps.append(step)
-    if collision and events and max(recorded_steps) != steps - 1:
+    if collision and events and steps is not _MISSING and max(recorded_steps) != steps - 1:
         checks.inconsistent.add(_EVENTS)
     return events
 
@@ -189,14 +189,25 @@ def _check_trace(
     events: list | None,
     provenance: object,
     steps: object,
-    goal: bool | None,
+    termination: object,
 ) -> None:
     if trace is None:
         checks.missing.add("trace")
         return
     if steps is not _MISSING and steps != trace.steps:
         checks.inconsistent.add("trace.steps")
-    if goal is not None and goal != trace.route_complete:
+    if termination is _MISSING:
+        for path, accepted_types in (
+            ("outcome.route_complete", (bool,)),
+            ("metrics.success", (bool, int, float)),
+            (f"{_LEDGER}.exact_events.goal_reached", (bool,)),
+        ):
+            value = checks.read(path)
+            if value is not _MISSING and (
+                type(value) not in accepted_types or value != trace.route_complete
+            ):
+                checks.inconsistent.add("trace.route_complete")
+    elif termination in TERMINATION_REASONS and (termination == "success") != trace.route_complete:
         checks.inconsistent.add("trace.route_complete")
     if events is None:
         return
@@ -253,7 +264,7 @@ def _check_ledger(
         if ledger is not _MISSING:
             checks.inconsistent.add(_LEDGER)
         _check_counts(checks, None, collision, trace)
-        _check_trace(checks, trace, None, None, steps, goal)
+        _check_trace(checks, trace, None, None, steps, termination)
         return
 
     schema = f"{_LEDGER}.schema_version"
@@ -276,7 +287,8 @@ def _check_ledger(
         timeout = checks.read("outcome.timeout_event")
         if type(timeout) is bool:
             checks.expect(f"{_LEDGER}.exact_events.timeout", timeout)
-    events = _read_events(checks, collision, steps)
+    event_step_count = trace.steps if steps is _MISSING and trace is not None else steps
+    events = _read_events(checks, collision, event_step_count)
     if (
         ledger.get("schema_version") == EPISODE_EVENT_LEDGER_SCHEMA_VERSION
         and events is not None
@@ -287,7 +299,7 @@ def _check_ledger(
             field = _PROVENANCE if "contact_provenance" in violation else _LEDGER
             checks.inconsistent.add(field)
     _check_counts(checks, events, collision, trace)
-    _check_trace(checks, trace, events, provenance, steps, goal)
+    _check_trace(checks, trace, events, provenance, steps, termination)
 
 
 def _check_row(checks: _Checks, termination: object, steps: object) -> None:

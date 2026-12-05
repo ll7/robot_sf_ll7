@@ -1,9 +1,14 @@
 """Boundary checks for the issue 10539 study's trajectory and interval rules."""
 
+import hashlib
+import json
 import math
+import sys
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
+from scripts.benchmark import run_issue_10539_static_deadlock as study
 from scripts.benchmark.run_issue_10539_static_deadlock import trace_speeds, wilson
 
 
@@ -101,7 +106,6 @@ def test_episode_outcome_uses_the_registered_boundary():
 
 def test_worker_silences_python_and_native_streams():
     import subprocess
-    import sys
 
     code = (
         "from scripts.benchmark.run_issue_10539_static_deadlock import _silence_worker; "
@@ -110,6 +114,61 @@ def test_worker_silences_python_and_native_streams():
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, check=True)
     assert result.stdout == b""
     assert result.stderr == b""
+
+
+@pytest.fixture
+def study_output(monkeypatch, tmp_path):
+    out_dir = tmp_path / "export"
+    monkeypatch.setattr(study, "_contract", lambda: {"source_commit": "test-source"})
+    monkeypatch.setattr(
+        study.concurrent.futures,
+        "ProcessPoolExecutor",
+        lambda max_workers, **_: ThreadPoolExecutor(max_workers=max_workers),
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "study",
+            "--output-dir",
+            str(out_dir),
+            "--scratch-dir",
+            str(tmp_path / "scratch"),
+            "--workers",
+            "1",
+            "--max-new",
+            "2",
+        ],
+    )
+    return out_dir
+
+
+def test_worker_failure_exports_only_a_fixed_code(monkeypatch, study_output, capsys):
+    worker_label = ".".join(("synthetic-worker", "invalid"))
+    private_path = str(study_output.parent / "scratch" / "private-artifact")
+
+    def fail_case(*_args):
+        raise ValueError(f"{worker_label} could not read {private_path}")
+
+    monkeypatch.setattr(study, "_run_case", fail_case)
+
+    assert study.main() == 1
+    events = (study_output / "events.jsonl").read_bytes()
+    output = capsys.readouterr()
+    for private_text in (worker_label, private_path):
+        assert private_text.encode() not in events, "worker detail leaked into the public export"
+        assert private_text not in output.out + output.err
+    _, failure, stop = map(json.loads, events.splitlines())
+    failure.pop("time_utc")
+    assert failure == {
+        "event": "error",
+        "scenario": "classic_bottleneck_low",
+        "sample_index": 0,
+        "code": "case_failed",
+    }
+    assert stop["state"] == "error"
+    checksum = f"{hashlib.sha256(events).hexdigest()}  events.jsonl"
+    assert checksum in (study_output / "SHA256SUMS").read_text().splitlines()
 
 
 def test_held_out_guard_failure_does_not_expose_seed(monkeypatch):

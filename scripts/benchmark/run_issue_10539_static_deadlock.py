@@ -19,7 +19,6 @@ import json
 import math
 import multiprocessing
 import os
-import re
 import subprocess
 import sys
 from datetime import UTC, datetime
@@ -501,19 +500,15 @@ def main() -> int:  # noqa: C901, PLR0915
                                 "result": result,
                             },
                         )
-                    except Exception as exc:  # noqa: BLE001 - record worker crashes without exposing seeds
+                    except Exception:  # noqa: BLE001 - record worker crashes without exposing seeds
                         failed = True
-                        message = re.sub(r"\d+", "<number>", str(exc)).replace(
-                            str(Path.home()), "<home>"
-                        )
                         _event(
                             out_dir,
                             {
                                 "event": "error",
                                 "scenario": scenario,
                                 "sample_index": index,
-                                "exception": type(exc).__name__,
-                                "detail": message[:1000],
+                                "code": "case_failed",
                             },
                         )
                     _refresh(out_dir, contract, contract_sha, "error" if failed else "running")

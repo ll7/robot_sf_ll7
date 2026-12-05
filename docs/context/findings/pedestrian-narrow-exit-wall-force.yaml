@@ -1,0 +1,49 @@
+schema_version: evidence_registry_finding.v1
+id: pedestrian-narrow-exit-wall-force
+statement: >-
+  In the synthetic Robot SF 0.0.8 exit test, force from the sides of the 0.80 m opening
+  can stop a pedestrian before the opening even when the goal lies beyond it.
+created: '2026-12-05'
+code:
+  commit: 373dbfde4f39667cf9e8732dabe7df5118bdeab1
+  paths:
+    - fast-pysf/pysocialforce/config.py
+    - fast-pysf/pysocialforce/forces.py
+    - fast-pysf/pysocialforce/scene.py
+    - fast-pysf/pysocialforce/simulator.py
+    - robot_sf/research/emergent_phenomena.py
+sources:
+  - https://github.com/ll7/robot_sf_ll7/issues/10533
+  - https://github.com/ll7/robot_sf_ll7/pull/10550
+experiment: 'PEDDIAG narrow-exit control with the goal beyond the opening and with the sides removed'
+evidence_tier: development
+what_would_change_our_mind: >-
+  A matched single-walker run crosses with the opening intact, or the walker still
+  stalls after removing the sides while the goal remains beyond the opening.
+preregistration:
+  state: historical
+---
+event: result
+date: '2026-12-05'
+started: null
+summary: >-
+  The lone walker stopped 1.61 m before the opening. The wall force acted backward
+  and balanced the forward drive at 1.30 m/s². Moving the goal beyond the opening
+  left the stall in place. Removing the sides let the walker cross. In one matched
+  crowd comparison with the goal on the exit plane, 25 of 40 walked through after
+  the sides were removed, compared with one when they were present.
+data:
+  pointer: https://github.com/ll7/robot_sf_ll7/pull/10550
+  sha256: 96e54e2a6aa792997445f27b86ace19b4a3de9e9e9424b0dbaf97aa6198874f0
+analysis:
+  script: tests/rsf10533_study/rsf10533_arching.py
+  pr: https://github.com/ll7/robot_sf_ll7/pull/10550
+n: 2
+interval: 'Two deterministic single-walker traces with a goal beyond the opening.'
+uncertainty: >-
+  The digest covers exit_min_past_plane.npz with the opening intact. The linked PR
+  supplies the crossing measure and the PEDDIAG inventory includes the matched
+  trace with the sides removed. A goal on the exit plane can also make an approaching
+  walker brake or pull a walker back after crossing. Some pedestrians crossed the
+  narrow opening in the crowd repeats. The stall distance applies to the single-walker
+  fixture, and 0.80 m is the width of the opening.

@@ -1,0 +1,53 @@
+schema_version: evidence_registry_finding.v1
+id: pedestrian-default-speed
+statement: >-
+  Robot SF 0.0.8 deliberately retains a default in which spawn speed sets both target
+  and maximum pedestrian speed, and the measured forward speed falls only slightly
+  across the tested density range.
+created: '2026-12-05'
+code:
+  commit: 373dbfde4f39667cf9e8732dabe7df5118bdeab1
+  paths:
+    - robot_sf/ped_npc/ped_population.py
+    - robot_sf/sim/sim_config.py
+    - robot_sf/sim/simulator.py
+    - fast-pysf/pysocialforce/config.py
+    - fast-pysf/pysocialforce/forces.py
+    - fast-pysf/pysocialforce/scene.py
+    - robot_sf/research/emergent_phenomena.py
+sources:
+  - https://github.com/ll7/robot_sf_ll7/pull/5042
+  - https://github.com/ll7/robot_sf_ll7/pull/10550
+experiment: 'PEDDIAG density traces with matched pair-force and speed-cap controls'
+evidence_tier: development
+what_would_change_our_mind: >-
+  A matching configuration gives different target and maximum speeds, or repeats
+  of the same corridor and measurement window show a larger forward speed decrease.
+preregistration:
+  state: historical
+---
+event: result
+date: '2026-12-05'
+started: null
+summary: >-
+  The default multiplies the 0.50 m/s spawn speed by 1.3, which gives a 0.65 m/s target
+  and a limit of 0.65 m/s on the total speed. Pull request 5042 retained this default
+  for compatibility and benchmark reproducibility while adding an opt-in speed setting.
+  Forward speed ranged from 0.557 to 0.599 m/s across mean densities of 0.160 to 1.438
+  people per square metre. Without pair force, the traced repeats reached mean forward
+  speeds of 0.646 to 0.648 m/s. Removing only the speed limit let the crowd push some
+  walkers above the target.
+data:
+  pointer: https://github.com/ll7/robot_sf_ll7/pull/10550
+  sha256: 275c7608b1555f3d6153c9935913a75227199ccca47461fd663b64d604414441
+analysis:
+  script: tests/rsf10533_study/rsf10533_fundamental.py
+  pr: https://github.com/ll7/robot_sf_ll7/pull/10550
+n: 24
+interval: 'Observed means from four repeats at each of six densities, over seconds 3 to 10.'
+uncertainty: >-
+  The digest covers fd_trace_n100.npz, the native trace at the highest sampled density.
+  The linked PR supplies the study measures and the PEDDIAG inventory includes the
+  remaining densities and controls. The density changed during each run. Pair forces,
+  walls and the speed limit acted together, so the small decrease belongs to this
+  temporary flow through an open corridor.

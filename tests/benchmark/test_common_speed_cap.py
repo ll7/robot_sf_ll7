@@ -308,6 +308,58 @@ def test_treatment_refuses_resume_after_observation_noise_profile_changes(tmp_pa
         materialize_common_speed_cap(source, output_dir, 1.0)
 
 
+def test_campaign_cli_refuses_resume_after_route_override_changes(tmp_path, capsys):
+    """The run CLI rejects edited route bytes before reusing a completed episode."""
+    route_path = tmp_path / "route.yaml"
+    waypoints = [[13.5, 10.0], [17.5, 10.0]]
+    route = {"robot_routes": [{"spawn_id": 0, "goal_id": 0, "waypoints": waypoints}]}
+    route_path.write_text(yaml.safe_dump(route))
+    (tmp_path / "matrix.yaml").write_text(
+        "scenarios:\n"
+        "  - name: empty_map_east\n"
+        "    map_id: atomic_empty_frame_test\n"
+        "    route_overrides_file: route.yaml\n"
+        "    simulation_config: {ped_density: 0.0, max_episode_steps: 250}\n"
+    )
+    source = tmp_path / "campaign.yaml"
+    source.write_text(
+        "name: common_cap_route_resume\n"
+        "scenario_matrix: matrix.yaml\n"
+        "planners: [{algo: goal}]\n"
+        "seed_policy: {mode: fixed-list, seeds: [1001]}\n"
+        "workers: 1\n"
+        "resume: true\n"
+        "paper_facing: false\n"
+        "export_publication_bundle: false\n"
+    )
+    args = [
+        "--config",
+        str(source),
+        "--mode",
+        "run",
+        "--campaign-id",
+        "route-resume",
+        "--output-root",
+        str(tmp_path / "campaigns"),
+        "--common-speed-cap",
+        "1.0",
+        "--common-cap-config-dir",
+        str(tmp_path / "derived"),
+    ]
+    assert campaign_cli.main(args) == 0
+    result = json.loads(capsys.readouterr().out)
+    (episodes,) = (Path(result["campaign_root"]) / "runs").glob("*/episodes.jsonl")
+    banked_episode = episodes.read_bytes()
+    assert len(banked_episode.splitlines()) == 1
+    assert campaign_cli.main(args) == 0
+
+    waypoints.insert(1, [15.5, 10.0])
+    route_path.write_text(yaml.safe_dump(route))
+    with pytest.raises(ValueError, match=r"Derived input changed.*input_identity\.json"):
+        campaign_cli.main(args)
+    assert episodes.read_bytes() == banked_episode
+
+
 @pytest.mark.parametrize("cap", [0.0, -1.0, float("nan"), float("inf")])
 def test_invalid_speed_caps_are_rejected(tmp_path, cap):
     with pytest.raises(ValueError, match="finite and positive"):

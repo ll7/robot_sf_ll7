@@ -23,7 +23,7 @@ from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import 
 )
 from robot_sf.benchmark.policy_search_manifest import deep_merge_config, is_candidate_manifest
 from robot_sf.common.artifact_paths import get_repository_root
-from robot_sf.training.scenario_loader import _resolve_includes
+from robot_sf.training.scenario_loader import _resolve_includes, _resolve_route_overrides_path
 
 _SUPPORTED = frozenset(
     {
@@ -208,7 +208,7 @@ def _write_once(path: Path, data: bytes) -> None:
 def _source_inventory(  # noqa: C901
     cfg: Any, source_path: Path, *, observation_noise_path: Path | None
 ) -> dict[str, str]:
-    """Hash the campaign sidecars, scenario include closure, maps, and planner dependencies.
+    """Hash the campaign sidecars, scenario manifests and assets, and planner dependencies.
 
     Returns:
         Mapping of input paths to SHA-256 digests.
@@ -233,6 +233,12 @@ def _source_inventory(  # noqa: C901
         if isinstance(map_file, str):
             path = Path(map_file)
             paths.add((path if path.is_absolute() else root / path).resolve())
+        route_file = scenario.get("route_overrides_file")
+        if isinstance(route_file, str) and route_file.strip():
+            path = _resolve_route_overrides_path(
+                route_file, scenario_path=root / "scoped_scenarios.json"
+            )
+            paths.add(path.resolve())
     for planner in cfg.planners:
         if planner.algo_config_path is None:
             continue

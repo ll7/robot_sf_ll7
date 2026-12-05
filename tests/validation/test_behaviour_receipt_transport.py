@@ -228,19 +228,46 @@ def _trusted_fixture(root):
     return git, git("rev-parse", "HEAD")
 
 
-def test_full_roster_pr_body_file_and_base_policy_end_to_end(tmp_path):
+def _receipt_payload(receipt, receipt_id):
+    """Populate the declared fixture independently of the policy and producer."""
+    payload = {
+        "schema_version": "behaviour-change-rows.v1",
+        "rows": receipt["rows"],
+        "classifications": receipt["classifications"],
+    }
+    if receipt_id is not None:
+        guarded = [row for row in receipt["rows"] if row["arm"] == "guarded_ppo"]
+        receipt["rows"] = payload["rows"] = [
+            row for row in receipt["rows"] if row["arm"] != "guarded_ppo"
+        ]
+        receipt["totals"]["episodes"] = 19890
+        payload["arm_exclusion"] = {
+            "schema_version": "behaviour-receipt-arm-exclusion.v1",
+            "receipt_id": receipt_id,
+            "arm": "guarded_ppo",
+            "reason": "Guarded PPO shield substitutions lack reviewed composition semantics for nominal pairs.",
+            "counts": {"head_cells": 1530, "baseline_cells": 1530, "equal": 1529, "not_equal": 1},
+            "rows": [
+                {
+                    "map": row["map"],
+                    "seed": row["seed"],
+                    "head_sha256": "a" * 64,
+                    "baseline_sha256": ("b" if index == 0 else "a") * 64,
+                }
+                for index, row in enumerate(guarded)
+            ],
+        }
+    return json.dumps(payload).encode()
+
+
+@pytest.mark.parametrize("receipt_id", [None, 10594], ids=["full", "declared"])
+def test_full_roster_pr_body_file_and_base_policy_end_to_end(tmp_path, receipt_id):
     """The deployed shell accepts compact source data and rejects head-policy bypasses."""
     root = tmp_path / "repo"
     git, base = _trusted_fixture(root)
     scope = json.loads((ROOT / adapter.SCOPE_FILE).read_text())
     receipt = _inventory_receipt(scope)
-    raw = json.dumps(
-        {
-            "schema_version": "behaviour-change-rows.v1",
-            "rows": receipt["rows"],
-            "classifications": receipt["classifications"],
-        }
-    ).encode()
+    raw = _receipt_payload(receipt, receipt_id)
     path = "receipts/behaviour/sweep.json"
     target = root / path
     target.parent.mkdir(parents=True)
@@ -289,7 +316,7 @@ def test_full_roster_pr_body_file_and_base_policy_end_to_end(tmp_path):
     receipt["baseline"]["source_sha"] = base
     body = _header(receipt, raw)
     assert len(body) < 65536 < len(raw)
-    assert len(receipt["rows"]) == 21420
+    assert len(receipt["rows"]) == (19890 if receipt_id else 21420)
     # Deliberately dirty worktree bytes must not replace the committed source blob.
     target.write_text("forged checkout bytes\n")
     tools = tmp_path / "tools"
@@ -317,7 +344,12 @@ def test_full_roster_pr_body_file_and_base_policy_end_to_end(tmp_path):
         "GITHUB_WORKSPACE": str(root),
         "GITHUB_EVENT_PATH": str(event_path),
     }
-    for index, variant in enumerate(("valid", "missing", "digest", "classification")):
+    variants = (
+        ("valid", "wrong_receipt")
+        if receipt_id
+        else ("valid", "missing", "digest", "classification")
+    )
+    for index, variant in enumerate(variants):
         header = json.loads(body.split("\n", 1)[1].rsplit("\n", 1)[0])
         if variant == "digest":
             header["rows_artifact"]["sha256"] = "0" * 64
@@ -332,7 +364,11 @@ def test_full_roster_pr_body_file_and_base_policy_end_to_end(tmp_path):
             json.dumps(
                 {
                     "repository": {"full_name": "ll7/robot_sf_ll7"},
-                    "pull_request": {"head": {"sha": head}, "body": candidate},
+                    "pull_request": {
+                        "head": {"sha": head},
+                        "body": candidate,
+                        "number": 123 if variant == "wrong_receipt" else receipt_id,
+                    },
                 }
             )
         )
@@ -354,8 +390,6 @@ def test_full_roster_pr_body_file_and_base_policy_end_to_end(tmp_path):
             assert result.returncode == 1, output
             assert "BLOCKER: behaviour receipt" in output
         assert git("rev-parse", "HEAD") == merge
-    # An inline all-row receipt would exceed GitHub's body cap; the new body is small.
-    assert len(json.dumps(receipt)) > 65536
 
 
 def test_base_gate_bootstrap_never_executes_head_policy(tmp_path):

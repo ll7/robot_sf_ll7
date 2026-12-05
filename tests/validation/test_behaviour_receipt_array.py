@@ -385,7 +385,7 @@ def test_submit_full_sweeps_refuses_partial_matrix(tmp_path, monkeypatch):
     checkout.mkdir()
     work_dir = tmp_path / "sweeps"
 
-    def stub_submit(_checkout, _source, run):
+    def stub_submit(_checkout, _source, run, *, receipt_id=None):
         run.mkdir(parents=True)
         submission = {"array_job_id": "42"}
         _write_json(run / "submission.json", submission)
@@ -619,3 +619,59 @@ def test_task_requires_its_preflight_proof(tmp_path, monkeypatch, capsys):
     assert exc.value.code == 1
     assert "preflight.json" in capsys.readouterr().err
     assert not list((run / "shards").iterdir())
+
+
+@pytest.mark.parametrize(
+    ("receipt_id", "mutation", "error"),
+    [
+        (10594, None, None),
+        (None, None, "fallback, degraded or missing controller"),
+        (123, None, "fallback, degraded or missing controller"),
+        (10590, "source", "source SHA differs"),
+        (10590, "trace", "missing controller"),
+        (10590, "algorithm", "algorithm differs"),
+        (10590, "outcome", "outcome differs"),
+        (10590, "admitted_mixed", "fallback, degraded or missing controller"),
+        (10590, "admitted_fallback", "fallback, degraded or missing controller"),
+        (10590, "admitted_degraded", "fallback, degraded or missing controller"),
+    ],
+)
+def test_array_exclusion_qualifies_diagnostics_only(tmp_path, receipt_id, mutation, error):
+    scenario = "classic_bottleneck_low"
+    source = "a" * 40
+    seeds = (1001,)
+    part = _suite(tmp_path, "part", "main", scenario, seeds=seeds, workers=1)
+    summary = part / "episodes_main.jsonl"
+    row = json.loads(summary.read_text())
+    raw = part / "campaigns/empty_world_main" / row["source_file"]
+    episode = json.loads(raw.read_text())
+    arm = "social_force" if (mutation or "").startswith("admitted_") else "guarded_ppo"
+    raw = raw.parent.rename(raw.parent.with_name(f"{arm}__differential_drive")) / raw.name
+    row.update(arm=arm, source_file=f"runs/{arm}__differential_drive/episodes.jsonl")
+    episode["algo"] = arm
+    metadata = episode["algorithm_metadata"]
+    metadata["planner_kinematics"]["execution_mode"] = "mixed"
+    if mutation == "source":
+        episode["git_hash"] = "b" * 40
+    elif mutation == "trace":
+        metadata["simulation_step_trace"]["steps"] = []
+    elif mutation == "algorithm":
+        episode["algo"] = "goal"
+    elif mutation == "outcome":
+        row["success"] = False
+    elif mutation in {"admitted_fallback", "admitted_degraded"}:
+        metadata["planner_kinematics"]["execution_mode"] = "native"
+        episode[mutation.removeprefix("admitted_")] = True
+    _write_json(raw, episode)
+    _write_json(summary, row)
+    shard = array.Shard("main", arm, {scenario: scenario})
+    scope = array._read_scope()
+    if error is None:
+        assert array._verified_rows(
+            part, source, shard, seeds, scope, workers=1, receipt_id=receipt_id
+        ) == [row]
+    else:
+        with pytest.raises(ValueError, match=error):
+            array._verified_rows(
+                part, source, shard, seeds, scope, workers=1, receipt_id=receipt_id
+            )

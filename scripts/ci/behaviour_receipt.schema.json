@@ -118,6 +118,9 @@
       ],
       "additionalProperties": false
     },
+    "arm_exclusion": {
+      "$ref": "#/$defs/arm_exclusion"
+    },
     "rows": {
       "type": "array",
       "items": {
@@ -360,6 +363,42 @@
   "additionalProperties": false,
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$defs": {
+    "arm_exclusion": {
+      "type": "object",
+      "properties": {
+        "schema_version": {"const": "behaviour-receipt-arm-exclusion.v1"},
+        "receipt_id": {"type": "integer"},
+        "arm": {"type": "string"},
+        "reason": {"type": "string"},
+        "counts": {
+          "type": "object",
+          "properties": {
+            "head_cells": {"type": "integer", "minimum": 0},
+            "baseline_cells": {"type": "integer", "minimum": 0},
+            "equal": {"type": "integer", "minimum": 0},
+            "not_equal": {"type": "integer", "minimum": 0}
+          },
+          "required": ["head_cells", "baseline_cells", "equal", "not_equal"],
+          "additionalProperties": false
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "map": {"type": "string", "minLength": 1},
+              "seed": {"type": "integer", "minimum": 1001, "maximum": 1030},
+              "head_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+              "baseline_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+            },
+            "required": ["map", "seed", "head_sha256", "baseline_sha256"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["schema_version", "receipt_id", "arm", "reason", "counts", "rows"],
+      "additionalProperties": false
+    },
     "header": {
       "type": "object",
       "properties": {
@@ -641,6 +680,9 @@
       "properties": {
         "schema_version": {
           "const": "behaviour-change-rows.v1"
+        },
+        "arm_exclusion": {
+          "$ref": "#/$defs/arm_exclusion"
         },
         "rows": {
           "type": "array",

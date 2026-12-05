@@ -1738,3 +1738,105 @@ def test_raw_index_preserves_planted_regression_detection(tmp_path, fault, reaso
     summary_path.write_text("".join(json.dumps(row) + "\n" for row in summary))
     with pytest.raises(ValueError, match=reason):
         producer._load_sweep_rows(out)
+
+
+@pytest.mark.parametrize(
+    "mutation", [None, "head_missing", "baseline_missing", "source", "trace", "baseline_fallback"]
+)
+def test_producer_paired_arm_exclusion(tmp_path, capsys, mutation):
+    """Assemble both sides through the CLI and audit only the nominal pairs."""
+    repo = tmp_path / "source"
+    git = _git_repo(repo)
+    git("commit", "--allow-empty", "-m", "baseline")
+    baseline = git("rev-parse", "HEAD")
+    git("tag", "0.0.8")
+    git("commit", "--allow-empty", "-m", "head")
+    head = git("rev-parse", "HEAD")
+    for label, source in (("head", head), ("baseline", baseline)):
+        sweep = _sweep_rows(tmp_path, label, source_sha=source)
+        summary = sweep / "episodes_main.jsonl"
+        summaries = [json.loads(line) for line in summary.read_text().splitlines()]
+        relpath = "runs/guarded_ppo__differential_drive/episodes.jsonl"
+        raw = sweep / "campaigns/empty_world_main" / relpath
+        raw.parent.mkdir()
+        if label == "baseline" and mutation == "baseline_fallback":
+            nominal = raw.parent.parent / "goal__differential_drive" / "episodes.jsonl"
+            rows = [json.loads(line) for line in nominal.read_text().splitlines()]
+            rows[0]["fallback"] = True
+            nominal.write_text("".join(json.dumps(row) + "\n" for row in rows))
+        guarded = []
+        for row in summaries.copy():
+            seed = row["seed"]
+            if mutation == f"{label}_missing" and seed == 1001:
+                continue
+            episode = {**_raw_row(seed), "git_hash": source, "algo": "guarded_ppo"}
+            metadata = episode["algorithm_metadata"]
+            metadata["planner_kinematics"]["execution_mode"] = "mixed"
+            trace = metadata["simulation_step_trace"]
+            if label == "head" and seed == 1001:
+                trace["steps"][0]["robot"]["position"][0] = 0.2
+                if mutation == "source":
+                    episode["git_hash"] = "b" * 40
+                if mutation == "trace":
+                    trace["steps"].clear()
+            guarded.append(episode)
+            summaries.append({**row, "arm": "guarded_ppo", "source_file": relpath})
+        raw.write_text("".join(json.dumps(row) + "\n" for row in guarded))
+        summary.write_text("".join(json.dumps(row) + "\n" for row in summaries))
+        execution = sweep / "execution_main.json"
+        execution.write_text(
+            json.dumps(
+                {
+                    **json.loads(execution.read_text()),
+                    **dict.fromkeys(
+                        ("expected_slots", "written_rows", "total_episodes"), len(summaries)
+                    ),
+                }
+            )
+        )
+    scope_path = tmp_path / "scope.json"
+    scope_path.write_text(json.dumps({**_scope(), "arms": ["goal", "guarded_ppo"]}))
+    args = [
+        "--repo-root",
+        str(repo),
+        "--head-sha",
+        head,
+        "--baseline",
+        "0.0.8",
+        "--receipt-id",
+        "10590",
+        "--head-sweep-dir",
+        str(tmp_path / "head"),
+        "--baseline-sweep-dir",
+        str(tmp_path / "baseline"),
+        "--scope-path",
+        str(scope_path),
+    ]
+    if mutation:
+        message = {
+            "head_missing": "head sweep omitted or added",
+            "baseline_missing": "baseline sweep omitted or added",
+            "source": "diagnostic episode source",
+            "trace": "diagnostic episode has missing controller trace",
+            "baseline_fallback": "real-row audit did not pass",
+        }[mutation]
+        with pytest.raises(ValueError, match=message):
+            producer.main(args)
+        return
+    assert producer.main(args) == 0
+    payload = json.loads((repo / "receipts/behaviour/10590.json").read_text())
+    diagnostic = payload["arm_exclusion"]
+    assert {row["arm"] for row in payload["rows"]} == {"goal"}
+    assert diagnostic["arm"] == "guarded_ppo"
+    assert diagnostic["counts"] == {
+        "head_cells": 30,
+        "baseline_cells": 30,
+        "equal": 29,
+        "not_equal": 1,
+    }
+    first = diagnostic["rows"][0]
+    assert first["map"] == "open" and first["seed"] == 1001
+    assert first["head_sha256"] != first["baseline_sha256"]
+    audit = json.loads((repo / "output/behaviour_receipt/real_row_audit.json").read_text())
+    assert audit["status"] == "pass" and audit["rows"] == 60
+    assert "behaviour-change-receipt:v2" in capsys.readouterr().out

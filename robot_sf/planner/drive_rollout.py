@@ -62,9 +62,17 @@ def batch_native_drive_rollout(
         raise ValueError("rollout timestep must be finite and positive")
     decel = float(settings.max_linear_decel)
     min_speed, max_speed = settings.min_linear_speed, settings.max_linear_speed
-    largest_speed = max(abs(speed), abs(min_speed), max_speed)
-    slowest_braking = min(decel, settings.max_linear_accel)
-    tail = math.ceil(largest_speed / (dt * slowest_braking)) + 2
+    forward_step = dt * settings.max_linear_accel
+    reverse_step = dt * decel
+    slowest, fastest = speed, speed
+    for _ in range(sequences.shape[1]):
+        slowest = clip_scalar(slowest - reverse_step, min_speed, max_speed)
+        fastest = clip_scalar(fastest + forward_step, min_speed, max_speed)
+    tail = 0
+    # Positive speed brakes with deceleration, negative speed with acceleration.
+    for terminal_speed, braking_step in ((fastest, reverse_step), (-slowest, forward_step)):
+        if terminal_speed > 1e-9:
+            tail = max(tail, math.ceil(terminal_speed / braking_step) + 2)
     params = (
         min_speed,
         max_speed,

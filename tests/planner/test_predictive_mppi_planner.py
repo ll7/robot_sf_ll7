@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -12,10 +13,17 @@ from robot_sf.planner.predictive_mppi import (
     PredictiveMPPIAdapter,
     build_predictive_mppi_config,
 )
+from robot_sf.robot.differential_drive import DifferentialDriveSettings
 
 
 def _obs(
-    *, robot=(0.0, 0.0), heading=0.0, goal=(2.0, 0.0), ped_positions=None, ped_velocities=None
+    *,
+    robot=(0.0, 0.0),
+    heading=0.0,
+    speed=0.2,
+    goal=(2.0, 0.0),
+    ped_positions=None,
+    ped_velocities=None,
 ) -> dict[str, object]:
     """Build the compact observation payload consumed by predictive MPPI tests."""
     ped_positions = [] if ped_positions is None else ped_positions
@@ -24,7 +32,7 @@ def _obs(
         "robot": {
             "position": np.asarray(robot, dtype=float),
             "heading": np.asarray([heading], dtype=float),
-            "speed": np.asarray([0.2], dtype=float),
+            "speed": np.asarray([speed], dtype=float),
             "radius": np.asarray([0.25], dtype=float),
         },
         "goal": {
@@ -154,6 +162,26 @@ def test_predictive_mppi_is_deterministic_for_fixed_seed() -> None:
     planner_b._predictor = _StubPredictor(future, anchor=(0.35, 0.0))
     observation = _obs(ped_positions=[(0.9, 0.2), (1.1, -0.2)])
     assert planner_a.plan(observation) == planner_b.plan(observation)
+
+
+def test_predictive_mppi_plans_with_tiny_forward_acceleration() -> None:
+    """A stationary forward-only drive can plan with independent braking authority."""
+    config = build_predictive_mppi_config(
+        {"clearance_model": "surface_v2", "rollout_dt": 0.1, "sample_count": 8, "iterations": 1}
+    )
+    planner = PredictiveMPPIAdapter(config)
+    planner._predictor = _StubPredictor(np.zeros((0, 8, 2), dtype=np.float32))
+    settings = DifferentialDriveSettings(max_linear_accel=1e-310, max_linear_decel=1.0)
+    planner.bind_env(
+        SimpleNamespace(
+            simulator=SimpleNamespace(robots=[SimpleNamespace(config=settings)]),
+            _get_static_grid_obstacles=lambda: ([], []),
+        )
+    )
+    command = planner.plan(_obs(speed=0.0))
+
+    assert 0.0 < command[0] <= settings.max_linear_speed
+    assert abs(command[1]) <= settings.max_angular_speed
 
 
 def test_predictive_mppi_caches_absent_grid_payload_and_accepts_full_elite_fraction(

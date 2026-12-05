@@ -107,23 +107,27 @@ def telemetry_from_scenario(scenario: dict[str, Any]) -> TelemetryProfile:
     return normalize_telemetry_profile(_scenario_telemetry_value(scenario))
 
 
-def telemetry_with_timing_defaults(
+def scenario_telemetry_for_timing(
     scenario: dict[str, Any], defaults: dict[str, Any]
-) -> dict[str, Any]:
-    """Overlay explicit scenario selectors when the batch opts into timing.
+) -> dict[str, Any] | None:
+    """Resolve a scenario's explicit selectors against batch defaults for timing.
 
     Returns:
-        A profile for dispatch that preserves an explicit timing opt-out.
+        The merged profile if either side opts into timing and a scenario
+        profile is present. Otherwise, callers keep their legacy profile.
     """
-    if defaults.get("planner_decision_timing") != "all":
-        return dict(defaults)
     value = _scenario_telemetry_value(scenario)
     if value is None:
-        return dict(defaults)
-    if isinstance(value, dict):
+        return None
+    batch_timing = defaults.get("planner_decision_timing") == "all"
+    if not isinstance(value, dict):
+        if not batch_timing and not isinstance(value, TelemetryProfile):
+            return None
+        profile = normalize_telemetry_profile(value)
+        value = {**profile.to_mapping(), "planner_decision_timing": profile.planner_decision_timing}
+    if batch_timing or value.get("planner_decision_timing") == "all":
         return {**defaults, **value}
-    profile = normalize_telemetry_profile(value)
-    return {**profile.to_mapping(), "planner_decision_timing": profile.planner_decision_timing}
+    return None
 
 
 def summarize_planner_decision_timing(samples_ns: list[int]) -> PlannerDecisionTiming:

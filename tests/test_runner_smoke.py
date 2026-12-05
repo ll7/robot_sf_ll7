@@ -183,6 +183,12 @@ def test_runner_surfaces_child_planner_fallback_diagnostics(monkeypatch):
             True,
             id="inherits-batch-timing",
         ),
+        pytest.param(
+            {"analysis_trace": "all"},
+            {"planner_decision_timing": "all"},
+            True,
+            id="scenario-opt-in",
+        ),
     ],
 )
 def test_run_batch_analysis_trace_telemetry_is_provenance_bound(

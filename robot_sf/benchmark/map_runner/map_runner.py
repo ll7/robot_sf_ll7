@@ -31,7 +31,10 @@ from robot_sf.benchmark.algorithm_readiness import (
     BenchmarkProfile,
     require_algorithm_allowed,
 )
-from robot_sf.benchmark.analysis_trace import normalize_telemetry_profile
+from robot_sf.benchmark.analysis_trace import (
+    normalize_telemetry_profile,
+    scenario_telemetry_for_timing,
+)
 from robot_sf.benchmark.circuit_breaker import normalize_circuit_breaker_threshold
 from robot_sf.benchmark.fallback_policy import availability_payload
 from robot_sf.benchmark.latency.latency_stress import (
@@ -2997,23 +3000,17 @@ def _apply_batch_telemetry(ctx: _BatchContext) -> None:
     if ctx.telemetry is None:
         return
 
-    profile = normalize_telemetry_profile(ctx.telemetry)
-    mapping = profile.to_mapping()
+    mapping = normalize_telemetry_profile(ctx.telemetry).to_mapping()
     for index, scenario in enumerate(ctx.scenarios):
         metadata = scenario.get("metadata")
         metadata = dict(metadata) if isinstance(metadata, dict) else {}
-        metadata_telemetry = metadata.get("telemetry")
         metadata["telemetry"] = mapping.copy()
-        if profile.planner_decision_timing == "all":
-            # Keep batch defaults for selectors omitted by the effective scenario profile.
-            scenario_telemetry = scenario.get("telemetry")
-            if isinstance(scenario_telemetry, dict):
-                scenario = {
-                    **scenario,
-                    "telemetry": {**mapping, **scenario_telemetry},
-                }
-            elif scenario_telemetry is None and isinstance(metadata_telemetry, dict):
-                metadata["telemetry"] = {**mapping, **metadata_telemetry}
+        merged = scenario_telemetry_for_timing(scenario, mapping)
+        if merged is not None:
+            if scenario.get("telemetry") is None:
+                metadata["telemetry"] = merged
+            else:
+                scenario = {**scenario, "telemetry": merged}
         ctx.scenarios[index] = {**scenario, "metadata": metadata}
 
 

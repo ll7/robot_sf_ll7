@@ -346,15 +346,24 @@ def test_map_batch_planner_decision_timing(
         assert record["algorithm_metadata"]["analysis_trace"]["steps"]
 
 
-@pytest.mark.parametrize("batch_timing", ["off", "all"])
-def test_map_batch_timing_preserves_batch_analysis_trace(tmp_path: Path, batch_timing: str) -> None:
-    """A scenario timing opt-out leaves the batch analysis trace enabled."""
+@pytest.mark.parametrize(
+    ("batch_timing", "scenario_timing"),
+    [
+        pytest.param("off", "off", id="disabled"),
+        pytest.param("all", "off", id="scenario-opt-out"),
+        pytest.param("off", "all", id="scenario-opt-in"),
+    ],
+)
+def test_map_batch_timing_preserves_batch_analysis_trace(
+    tmp_path: Path, batch_timing: str, scenario_timing: str
+) -> None:
+    """A scenario timing choice leaves the batch analysis trace enabled."""
     scenario = {
         "name": "map-batch-trace",
         "map_file": "maps/svg_maps/classic_crossing.svg",
         "simulation_config": {"max_episode_steps": 3},
         "seeds": [1001],
-        "metadata": {"telemetry": {"planner_decision_timing": "off"}},
+        "metadata": {"telemetry": {"planner_decision_timing": scenario_timing}},
     }
     output_path = tmp_path / "episodes.jsonl"
 
@@ -370,7 +379,10 @@ def test_map_batch_timing_preserves_batch_analysis_trace(tmp_path: Path, batch_t
     assert result["written"] == 1
     record = json.loads(output_path.read_text(encoding="utf-8"))
     assert record["algorithm_metadata"]["analysis_trace"]["steps"]
-    assert "planner_decision_timing" not in record
+    if scenario_timing == "all":
+        assert record["planner_decision_timing"]["count"] == 3
+    else:
+        assert "planner_decision_timing" not in record
 
 
 class TestRunMapEpisodeCharacterization:

@@ -2783,15 +2783,24 @@ def test_table_artifact_writer_projects_headers_and_escapes_markdown(
 
 
 @pytest.mark.parametrize("arm_isolation", ["in_process", "subprocess"])
-def test_campaign_timing_preserves_scenario_telemetry(tmp_path: Path, arm_isolation: str) -> None:
-    """Campaign timing leaves a scenario's analysis trace and timing opt-out intact."""
+@pytest.mark.parametrize(
+    ("campaign_timing", "scenario_timing"),
+    [
+        pytest.param("all", "off", id="scenario-opt-out"),
+        pytest.param("off", "all", id="scenario-opt-in"),
+    ],
+)
+def test_campaign_timing_preserves_scenario_telemetry(
+    tmp_path: Path, arm_isolation: str, campaign_timing: str, scenario_timing: str
+) -> None:
+    """A campaign preserves the scenario's analysis trace and explicit timing choice."""
     scenario_path = tmp_path / "scenarios.yaml"
     scenario_path.write_text(
         "- name: campaign-telemetry\n"
         "  map_file: maps/svg_maps/classic_crossing.svg\n"
         "  simulation_config: {max_episode_steps: 3}\n"
         "  metadata:\n"
-        "    telemetry: {analysis_trace: all, planner_decision_timing: 'off'}\n",
+        f"    telemetry: {{analysis_trace: all, planner_decision_timing: '{scenario_timing}'}}\n",
         encoding="utf-8",
     )
     cfg = CampaignConfig(
@@ -2801,7 +2810,7 @@ def test_campaign_timing_preserves_scenario_telemetry(tmp_path: Path, arm_isolat
         seed_policy=SeedPolicy(mode="fixed-list", seeds=(1001,)),
         horizon=3,
         dt=0.1,
-        telemetry={"planner_decision_timing": "all"},
+        telemetry={"planner_decision_timing": campaign_timing},
         stop_on_failure=True,
     )
     output_root = tmp_path / "output"
@@ -2817,7 +2826,7 @@ def test_campaign_timing_preserves_scenario_telemetry(tmp_path: Path, arm_isolat
     assert (
         bool(record["algorithm_metadata"].get("analysis_trace", {}).get("steps")),
         "planner_decision_timing" in record,
-    ) == (True, False)
+    ) == (True, scenario_timing == "all")
 
 
 def test_run_campaign_writes_core_artifacts(tmp_path: Path, monkeypatch):  # noqa: PLR0915

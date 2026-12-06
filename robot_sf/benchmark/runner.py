@@ -65,6 +65,8 @@ from robot_sf.benchmark.algorithm_metadata import enrich_algorithm_metadata
 from robot_sf.benchmark.analysis_trace import (
     build_analysis_trace,
     normalize_telemetry_profile,
+    scenario_telemetry_for_timing,
+    summarize_planner_decision_timing,
     telemetry_from_scenario,
     trace_coverage,
 )
@@ -198,7 +200,8 @@ def _apply_track_metadata_to_scenarios(
         if telemetry is not None:
             metadata = payload.get("metadata")
             metadata = dict(metadata) if isinstance(metadata, dict) else {}
-            metadata["telemetry"] = normalize_telemetry_profile(telemetry).to_mapping()
+            defaults = normalize_telemetry_profile(telemetry).to_mapping()
+            metadata["telemetry"] = scenario_telemetry_for_timing(payload, defaults) or defaults
             payload["metadata"] = metadata
         tracked.append(payload)
     return tracked
@@ -2068,7 +2071,7 @@ def _maybe_encode_video(
         )
 
 
-def _simulate_episode_with_policy(
+def _simulate_episode_with_policy(  # noqa: PLR0913
     scenario_params: dict[str, Any],
     seed: int,
     robot_policy: Callable[[np.ndarray, np.ndarray, np.ndarray, np.ndarray, float], np.ndarray],
@@ -2077,6 +2080,8 @@ def _simulate_episode_with_policy(
     robot_start: Sequence[float] | None,
     robot_goal: Sequence[float] | None,
     record_forces: bool,
+    *,
+    planner_decision_samples_ns: list[int] | None = None,
 ) -> tuple[
     list[np.ndarray],
     list[np.ndarray],
@@ -2134,7 +2139,12 @@ def _simulate_episode_with_policy(
         Returns:
             Tuple of (new_pos, new_vel, acceleration).
         """
-        new_vel = robot_policy(curr_pos, curr_vel, robot_goal_arr, ped_positions, dt)
+        if planner_decision_samples_ns is None:
+            new_vel = robot_policy(curr_pos, curr_vel, robot_goal_arr, ped_positions, dt)
+        else:
+            started_ns = time.perf_counter_ns()
+            new_vel = robot_policy(curr_pos, curr_vel, robot_goal_arr, ped_positions, dt)
+            planner_decision_samples_ns.append(time.perf_counter_ns() - started_ns)
         new_pos = curr_pos + new_vel * dt
         acc_vec = (new_vel - curr_vel) / dt
         return new_pos, new_vel, acc_vec
@@ -2371,6 +2381,16 @@ def run_episode(  # noqa: PLR0913, PLR0915 - admission precedes existing episode
 
     robot_radius = _scenario_robot_radius_m(scenario_params)
     ped_radius = _scenario_ped_radius_m(scenario_params)
+    if telemetry is None:
+        telemetry_profile = telemetry_from_scenario(scenario_params)
+    else:
+        telemetry_profile = normalize_telemetry_profile(
+            scenario_telemetry_for_timing(scenario_params, telemetry) or telemetry
+        )
+    planner_decision_samples_ns: list[int] | None = (
+        [] if telemetry_profile.planner_decision_timing == "all" else None
+    )
+
     # Create robot policy based on algorithm
     robot_policy, algo_metadata = _create_robot_policy(
         algo,
@@ -2394,6 +2414,7 @@ def run_episode(  # noqa: PLR0913, PLR0915 - admission precedes existing episode
             robot_start,
             robot_goal,
             record_forces,
+            planner_decision_samples_ns=planner_decision_samples_ns,
         )
     finally:
         _close_robot_policy(robot_policy)
@@ -2506,10 +2527,6 @@ def run_episode(  # noqa: PLR0913, PLR0915 - admission precedes existing episode
     # objectives can bind temporal margins to the actual simulation configuration.
     record["dt_s"] = float(dt)
 
-    telemetry_payload = dict(scenario_params_record)
-    if telemetry is not None:
-        telemetry_payload["telemetry"] = telemetry
-    telemetry_profile = telemetry_from_scenario(telemetry_payload)
     if telemetry_profile.analysis_enabled:
         trace = build_analysis_trace(
             steps=_build_lightweight_analysis_steps(
@@ -2584,6 +2601,10 @@ def run_episode(  # noqa: PLR0913, PLR0915 - admission precedes existing episode
     record["timing"] = {
         "steps_per_second": float(steps_taken) / wall_time if wall_time > 0 else 0.0,
     }
+    if planner_decision_samples_ns is not None:
+        record["planner_decision_timing"] = summarize_planner_decision_timing(
+            planner_decision_samples_ns
+        )
     return record
 
 

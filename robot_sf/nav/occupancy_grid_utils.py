@@ -12,7 +12,7 @@ while maintaining high performance (Numba JIT compilation where beneficial).
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, overload
 
 import numpy as np
 
@@ -171,12 +171,28 @@ def is_within_grid(
     return (0 <= local_x <= config.width) and (0 <= local_y <= config.height)
 
 
+@overload
 def world_to_ego(
     world_x: float,
     world_y: float,
     robot_pose: RobotPose,
-) -> tuple[float, float]:
-    """Transform world coordinates to robot's ego frame.
+) -> tuple[float, float]: ...
+
+
+@overload
+def world_to_ego(
+    world_x: np.ndarray,
+    world_y: np.ndarray,
+    robot_pose: RobotPose,
+) -> tuple[np.ndarray, np.ndarray]: ...
+
+
+def world_to_ego(
+    world_x: float | np.ndarray,
+    world_y: float | np.ndarray,
+    robot_pose: RobotPose,
+) -> tuple[float | np.ndarray, float | np.ndarray]:
+    """Transform scalar or batched world coordinates to robot's ego frame.
 
     Args:
         world_x: X coordinate in world frame

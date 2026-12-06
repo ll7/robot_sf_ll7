@@ -900,8 +900,8 @@ def test_fetch_pr_snapshot_binds_changed_coverage_to_exact_head() -> None:
     assert "changed_coverage_proof_stale" in audit.reasons
 
 
-@pytest.mark.parametrize("second_page_count", [30, 29])
-def test_fetch_pr_snapshot_requires_complete_exact_head_check_pages(second_page_count: int) -> None:
+@pytest.mark.parametrize("second_page_case", ["complete", "short", "overlap", "missing_id"])
+def test_fetch_pr_snapshot_requires_complete_exact_head_check_pages(second_page_case: str) -> None:
     """Both receipt proofs may appear on page two, which must be complete."""
     coverage = json.loads(_exact_changed_coverage_response().stdout)["check_runs"][0]
     evidence = json.loads(_exact_evidence_registry_response().stdout)["check_runs"][0]
@@ -909,7 +909,13 @@ def test_fetch_pr_snapshot_requires_complete_exact_head_check_pages(second_page_
     raw_pr["statusCheckRollup"] = [*raw_pr["statusCheckRollup"], evidence]
     other_runs = [{"id": index, "name": f"check-{index}"} for index in range(128)]
     first_page = other_runs[:100]
-    second_page = [coverage, evidence, *other_runs[100:]][:second_page_count]
+    second_page = [coverage, evidence, *other_runs[100:]]
+    if second_page_case == "short":
+        second_page.pop()
+    elif second_page_case == "overlap":
+        second_page[-1] = first_page[-1]
+    elif second_page_case == "missing_id":
+        second_page[-1] = {"name": "unidentified run"}
     endpoint = f"repos/owner/repo/commits/{FULL_SHA}/check-runs?per_page=100"
 
     def fake_gh(args: list[str], **_kwargs: object) -> MagicMock:
@@ -924,17 +930,22 @@ def test_fetch_pr_snapshot_requires_complete_exact_head_check_pages(second_page_
     with patch("scripts.dev.merge_queue_gate._gh", side_effect=fake_gh) as mock_gh:
         snapshot, error = fetch_pr_snapshot(42, repo="owner/repo")
 
-    if second_page_count == 30:
+    if second_page_case == "complete":
         assert error is None
         assert snapshot["changed_coverage"]["check_run_id"] == coverage["id"]
         assert snapshot["changed_coverage"]["status"] == "success"
         assert snapshot["evidence_registry"]["check_run_id"] == evidence["id"]
         assert snapshot["evidence_registry"]["status"] == "success"
     else:
+        expected_errors = {
+            "short": "exact-head check-run response is incomplete; refusing stale-proof bypass",
+            "overlap": "exact-head check-run response contains a duplicate check-run ID",
+            "missing_id": "exact-head check-run response contains an invalid check-run ID",
+        }
         assert snapshot == {}
-        assert error == (
-            "failed to fetch exact-head changed coverage: "
-            "exact-head check-run response is incomplete; refusing stale-proof bypass"
+        assert (
+            error
+            == f"failed to fetch exact-head changed coverage: {expected_errors[second_page_case]}"
         )
     assert any(call.args[0] == ["api", f"{endpoint}&page=2"] for call in mock_gh.call_args_list)
 

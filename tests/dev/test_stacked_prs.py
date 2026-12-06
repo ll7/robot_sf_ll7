@@ -8,6 +8,8 @@ import json
 import subprocess
 from typing import TYPE_CHECKING, Any
 
+import pytest
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -460,23 +462,45 @@ def test_paginated_list_accepts_check_run_object_envelope() -> None:
     assert pagination is not None and pagination["row_count"] == 1
 
 
-def test_paginated_list_rejects_short_check_run_inventory() -> None:
-    """A short page cannot complete the check inventory below its reported total."""
+@pytest.mark.parametrize("second_page_case", ["complete", "short", "overlap", "missing_id"])
+def test_paginated_list_requires_complete_check_run_inventory(second_page_case: str) -> None:
+    """All pages must account for the reported number of distinct check runs."""
+    first_page = [{"id": index} for index in range(100)]
+    second_page = [{"id": index} for index in range(100, 130)]
+    if second_page_case == "short":
+        second_page.pop()
+    elif second_page_case == "overlap":
+        second_page[-1] = first_page[-1]
+    elif second_page_case == "missing_id":
+        second_page[-1] = {}
 
     def fake_api(method: str, path: str, payload: dict[str, Any] | None) -> tuple[Any, None]:
         assert method == "GET"
         assert payload is None
-        ids = range(100, 129) if path.endswith("page=2") else range(100)
-        return {"total_count": 130, "check_runs": [{"id": index} for index in ids]}, None
+        return {
+            "total_count": 130,
+            "check_runs": second_page if path.endswith("page=2") else first_page,
+        }, None
 
-    rows, _pagination, error = _get_paginated_list(
+    rows, pagination, error = _get_paginated_list(
         "repos/owner/repo/commits/sha/check-runs?per_page=100",
         api=fake_api,
         response_key="check_runs",
     )
 
-    assert rows is None
-    assert "incomplete" in (error or "")
+    if second_page_case == "complete":
+        assert rows == first_page + second_page
+        assert pagination is not None and pagination["pages_read"] == 2
+        assert error is None
+    else:
+        expected_errors = {
+            "short": "check-run response is incomplete",
+            "overlap": "check-run response contains a duplicate check-run ID",
+            "missing_id": "check-run response contains an invalid check-run ID",
+        }
+        assert rows is None
+        assert pagination is None
+        assert expected_errors[second_page_case] in (error or "")
 
 
 def test_paginated_list_rejects_malformed_page() -> None:

@@ -27,12 +27,25 @@ _CHECK_RUN_PAGE_SIZE = 100
 INCOMPLETE_CHECK_RUNS = "exact-head check-run response is incomplete"
 
 
+def record_check_run_ids(page_runs: list[dict[str, Any]], seen_run_ids: set[int]) -> str | None:
+    """Record each ID once and report any row that prevents proving completeness."""
+    for run in page_runs:
+        run_id = run.get("id")
+        if type(run_id) is not int:
+            return "contains an invalid check-run ID"
+        if run_id in seen_run_ids:
+            return "contains a duplicate check-run ID"
+        seen_run_ids.add(run_id)
+    return None
+
+
 def read_check_run_pages(
     path: str, fetch_page: Callable[[str], tuple[Any, str | None]]
 ) -> tuple[list[dict[str, Any]], str | None]:
     """Collect check-run pages up to a stable total and refuse partial results."""
     endpoint = f"{path}?per_page={_CHECK_RUN_PAGE_SIZE}"
     runs: list[dict[str, Any]] = []
+    seen_run_ids: set[int] = set()
     total_count: int | None = None
     page = 1
     while True:
@@ -48,6 +61,8 @@ def read_check_run_pages(
             return [], "exact-head check-run response has an invalid or incomplete total_count"
         if total_count is not None and page_total != total_count:
             return [], "exact-head check-run response has an inconsistent total_count"
+        if identity_error := record_check_run_ids(page_runs, seen_run_ids):
+            return [], f"exact-head check-run response {identity_error}"
         total_count = page_total
         runs.extend(page_runs)
         if len(runs) == total_count:

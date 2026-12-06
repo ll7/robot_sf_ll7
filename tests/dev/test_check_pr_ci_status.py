@@ -2134,6 +2134,7 @@ def test_fetch_ci_status_falls_back_to_rest_on_graphql_quota(
         "total_count": 1,
         "check_runs": [
             {
+                "id": 1,
                 "name": "ci",
                 "status": "in_progress",
                 "conclusion": None,
@@ -2209,6 +2210,7 @@ def test_fetch_ci_status_retries_transient_graphql_then_uses_rest(
                             "total_count": 1,
                             "check_runs": [
                                 {
+                                    "id": 1,
                                     "name": "ci",
                                     "status": "completed",
                                     "conclusion": "success",

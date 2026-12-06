@@ -1131,6 +1131,82 @@ def test_yaml_semantics_inspect_unchanged_values_in_changed_file(tmp_path):
     assert check_diff(diff, tmp_path)
 
 
+@pytest.mark.parametrize(
+    ("change", "expected_finding"),
+    [
+        ("registry_provenance", None),
+        ("changed_control", "seeds:"),
+        ("new_seed", "extra_probe:"),
+        ("new_anchor", "YAML indirection is not allowed"),
+        ("other_field", "seeds:"),
+        ("other_path", "seeds:"),
+        ("missing_base", "seeds:"),
+    ],
+)
+def test_frozen_doorway_controls_survive_only_registry_provenance_refresh(
+    tmp_path, change, expected_finding
+):
+    contract_path = "configs/adversarial/issue_5303_search_promotion_contract_v2.yaml"
+    before = (Path(__file__).resolve().parents[2] / contract_path).read_text()
+    contract = yaml.safe_load(before)
+    registry_pin = next(
+        item["sha256"]
+        for item in contract["input_provenance"]["required_inputs"]
+        if item["id"] == "algorithm_metadata"
+    )
+    after = before.replace(
+        f"      sha256: {registry_pin}",
+        f"      # Refresh the additive registry binding.\n      sha256: {'f' * 64}",
+        1,
+    )
+    assert after != before
+    path = contract_path if change != "other_path" else "configs/adversarial/pilot.yaml"
+    if change != "missing_base":
+        _write(tmp_path, path, before)
+    for args in (
+        ["init", "-q"],
+        ["add", "."],
+        [
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "-qm",
+            "base",
+            "--allow-empty",
+        ],
+    ):
+        subprocess.run(["git", "-C", str(tmp_path), *args], check=True, capture_output=True)
+    if change == "changed_control":
+        seeds = contract["controls"]["rejection_controls"][0]["seeds"]
+        after = after.replace(f"      seeds: {seeds}", f"      seeds: {seeds[::-1]}", 1)
+    elif change == "new_seed":
+        after += f"extra_probe: {min(seed_bands.HELD_OUT_SEEDS)}\n"
+    elif change == "new_anchor":
+        after += "extra_probe: &probe 1001\n"
+    elif change == "other_field":
+        after = after.replace(
+            "do_not_reuse_issue_3275_outcomes: true", "do_not_reuse_issue_3275_outcomes: false"
+        )
+    _write(tmp_path, path, after)
+    diff = "".join(
+        difflib.unified_diff(
+            before.splitlines(True),
+            after.splitlines(True),
+            fromfile="a/" + path,
+            tofile="b/" + path,
+        )
+    )
+    findings = check_diff(diff, tmp_path, base_ref="HEAD")
+    if expected_finding is None:
+        assert not findings, (
+            "a registry digest refresh treated frozen doorway controls as new seeds"
+        )
+    else:
+        assert any(finding.text.startswith(expected_finding) for finding in findings)
+
+
 @pytest.mark.parametrize("source", ["value: [\n", "value: !unknown 1001\n"])
 def test_yaml_unparseable_document_fails_closed(tmp_path, source):
     path = "configs/probe.yaml"

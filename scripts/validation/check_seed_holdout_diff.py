@@ -10,6 +10,8 @@ and quoted numeric seed-list continuations are checked.
 Changed YAML files use parser events to refuse new anchors, aliases and merge keys;
 only byte-identical base lines may retain existing indirection. All resolved scalars
 and range-like containers are checked across each post-change document.
+The legacy #5303 doorway controls may carry forward from the base when only
+the bound algorithm registry digest and its comment lines change.
 Literal Python ``range`` loops use complete-file AST context when available.
 Positional episode seeds require a resolvable local or directly imported source
 signature with a parameter named ``seed``; unresolved callees use keywords only.
@@ -49,6 +51,21 @@ RELEASE_CONFIGS = frozenset(
         "configs/benchmarks/releases/benchmark_data_release_s30_h600.yaml",
         "configs/benchmarks/releases/benchmark_data_release_s30_h600.template.yaml",
     }
+)
+POWERED_SEARCH_CONTRACT = "configs/adversarial/issue_5303_search_promotion_contract_v2.yaml"
+REGISTRY_PROVENANCE_ENTRY = re.compile(
+    r"(?m)^    - id: algorithm_metadata\n"
+    r"      path: robot_sf/benchmark/algorithm_metadata\.py\n"
+    r"(?:      #[ -~]*\n)*"
+    r"      sha256: [0-9a-f]{64}$"
+)
+FROZEN_DOORWAY_CONTROL = re.compile(
+    r"(?m)^controls:\n"
+    r"  rejection_controls:\n"
+    r"    - family: doorway\n"
+    r"      config: configs/scenarios/archetypes/classic_doorway\.yaml\n"
+    r"(?P<seeds>      seeds: \[[0-9]+, [0-9]+\])\n"
+    r"      role: must_not_yield_discoveries_counted_as_weak_points$"
 )
 # Explicit consumers of release identities. New executable consumers require review.
 SEALED_REFERENCE_ALLOWLIST = frozenset(
@@ -812,6 +829,16 @@ def _unchanged_yaml_indirection(source: str, base: str) -> set[tuple[int, int, s
     return unchanged
 
 
+def _unchanged_doorway_seed_line(source: str, base: str) -> int | None:
+    """Find the frozen control only when every byte outside the registry pin matches."""
+    normalized_base, base_count = REGISTRY_PROVENANCE_ENTRY.subn("", base)
+    normalized_source, source_count = REGISTRY_PROVENANCE_ENTRY.subn("", source)
+    if base_count != 1 or source_count != 1 or normalized_base != normalized_source:
+        return None
+    control = FROZEN_DOORWAY_CONTROL.search(source)
+    return source.count("\n", 0, control.start("seeds")) + 1 if control else None
+
+
 def _yaml_semantic_findings(  # noqa: C901 - graph traversal, range checks and source exemptions
     path: str, source: str
 ) -> list[Finding]:
@@ -925,18 +952,21 @@ def _yaml_file_findings(path: str, root: Path, base_ref: str | None) -> list[Fin
         # Decode bytes directly so CRLF changes cannot masquerade as identical lines.
         source = (root / path).read_bytes().decode("utf-8")
         events = _yaml_indirection(source)
-        unchanged = (
-            _unchanged_yaml_indirection(source, _base_yaml(root, path, base_ref))
-            if events
-            else set()
-        )
+        base = _base_yaml(root, path, base_ref) if events or path == POWERED_SEARCH_CONTRACT else ""
+        unchanged = _unchanged_yaml_indirection(source, base) if events else set()
         forbidden = [event for event in events if event not in unchanged]
         if forbidden:
             return [
                 Finding(path, line, "YAML indirection is not allowed in seed-bearing configs")
                 for line in sorted({event[0] for event in forbidden})
             ]
-        return [] if path in RELEASE_CONFIGS else _yaml_semantic_findings(path, source)
+        if path in RELEASE_CONFIGS:
+            return []
+        findings = _yaml_semantic_findings(path, source)
+        if path == POWERED_SEARCH_CONTRACT:
+            legacy_line = _unchanged_doorway_seed_line(source, base)
+            return [finding for finding in findings if finding.line != legacy_line]
+        return findings
     except (yaml.YAMLError, UnicodeError, RecursionError, ValueError) as exc:
         mark = getattr(exc, "problem_mark", None)
         return [

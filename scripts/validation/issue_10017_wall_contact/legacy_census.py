@@ -36,7 +36,7 @@ PRODUCER = "66f402ba176b13e45210d0da0b2cf20fcdc0cc02"
 MANIFEST = "configs/scenarios/classic_interactions_francis2023_release_0_0_8_v1.yaml"
 EPS = 1e-8
 SMOKE_CELL = "classic_doorway_high"
-SMOKE_SEED = 1101
+SMOKE_SEED = 1011
 CENSUS_SEEDS = tuple(range(1001, 1011))
 
 

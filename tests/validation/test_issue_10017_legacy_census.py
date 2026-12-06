@@ -15,6 +15,8 @@ import pytest
 from shapely.geometry import LineString, box
 from shapely.ops import unary_union
 
+from robot_sf.benchmark.seed_bands import DEV_SEEDS
+
 MODULE = "scripts.validation.issue_10017_wall_contact.legacy_census"
 
 
@@ -104,6 +106,36 @@ def test_preregistered_expected_rows(census):
         census.expected_slots({**spec, "seeds": [17, *spec["seeds"][1:]]})
     with pytest.raises(ValueError, match="unique"):
         census.expected_slots({**spec, "scenarios": [spec["scenarios"][0]] * 48})
+
+
+def test_smoke_uses_approved_seed_outside_census(census, monkeypatch, tmp_path):
+    """The smoke cases pass an approved, separate seed to the native observer."""
+    spec = census.read_spec(Path("configs/benchmarks/issue_10017_legacy_wall_census_v1.yaml"))
+    slots = census.expected_slots(spec)
+    approved_smoke_seeds = set(DEV_SEEDS) - {seed for _, seed in slots}
+    bindings = {f"{cell}/{seed}": {} for cell, seed in slots}
+    scenarios = dict.fromkeys(spec["scenarios"])
+    observed = []
+
+    def run_slot(producer, scenario, binding, spec, scratch, *, fixture=False):
+        assert binding["seed"] in approved_smoke_seeds
+        observed.append(fixture)
+        return b"smoke archive"
+
+    stalled_actor = {
+        "route_outcome": "stalled",
+        "gaps": [{"outcome": "upstream_stall"}],
+        "final_wall_clearance_m": 0.1,
+        "wall_overlap": False,
+    }
+    monkeypatch.setattr(census, "run_slot", run_slot)
+    monkeypatch.setattr(
+        census,
+        "archive_row",
+        lambda *_: {"actors": [stalled_actor], "simulation_and_metrics_wall_s": 0},
+    )
+    census.smoke(Namespace(output=tmp_path, producer=None, scratch=None), bindings, spec, scenarios)
+    assert observed == [False, True]
 
 
 def test_reuse_intake_checks_matching_source_and_immutable_bytes(census, tmp_path):

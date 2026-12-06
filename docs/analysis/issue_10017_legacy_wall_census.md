@@ -103,7 +103,7 @@ uses four entry points.
 | Stage | Required behaviour |
 | --- | --- |
 | `plan` | Require an explicit custody decision. For reuse, provide `--prior` and `--prior-sha256` for a coverage receipt with intact archives. With custody exhausted, use `--custody-reviewed-no-matching-rows`. The immutable `plan.json` records 480 bindings, existing receipts and indices of cells with missing slots. An empty index list requires zero job submissions. |
-| `smoke` | Run one named release cell and one deterministic fixture with development seed 1101, outside the census schedule. The fixture must stall upstream with positive final clearance and zero overlap. |
+| `smoke` | Run one named release cell and one deterministic fixture with approved benchmark development seed 1011, outside the census schedule. The fixture must stall upstream with positive final clearance and zero overlap. |
 | `cell` | Use only the planned seed slots of one cell. Verify existing archives and skip them. Exclusively publish each new durable archive after local validation. A mismatch, dirty or wrong source, missing planned prior row, or degraded result fails the task. |
 | `verify` | Require exactly the preregistered census for complete intake. Compute the archive checksums, preserve a structured missing list for an explicit `--allow-partial` readback, and write cell totals for route categories, crossings, at-risk seconds and overlap. |
 

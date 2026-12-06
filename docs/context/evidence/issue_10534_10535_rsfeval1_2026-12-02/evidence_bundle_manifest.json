@@ -1,0 +1,81 @@
+{
+  "schema_version": "evidence_bundle.v1",
+  "review_marker": "AI-GENERATED NEEDS-REVIEW",
+  "bundle_name": "issue_10534_10535_rsfeval1_2026-12-02",
+  "created_at_utc": "2026-12-02T18:49:13Z",
+  "source_root": "docs/context/evidence/issue_10534_10535_rsfeval1_2026-12-02/payload",
+  "command": "cd docs/context/evidence/issue_10534_10535_rsfeval1_2026-12-02 && sha256sum --strict -c checksums.sha256",
+  "commit": "373dbfde4f39667cf9e8732dabe7df5118bdeab1",
+  "claim_boundary": "diagnostic_only_preregistered_campaign_on_frozen_0_0_8_plant_pending_dissertation_claim_admission",
+  "policy": {
+    "large_raw_artifacts": "excluded",
+    "output_tree_mirroring": "forbidden",
+    "paper_or_benchmark_claim": "not_established_by_bundle_alone"
+  },
+  "totals": {
+    "file_count": 10,
+    "total_bytes": 71678
+  },
+  "files": [
+    {
+      "path": "PREREGISTRATION.md",
+      "size_bytes": 3071,
+      "sha256": "61d1fc478b197ef815cf746280b64caf9141b8e38d02cce1a2dd41c4b2de04c5",
+      "kind": "provenance"
+    },
+    {
+      "path": "analysis.py.txt",
+      "size_bytes": 4742,
+      "sha256": "c2d8c2c0d22eeec1f350c0d7386ba057231f00ff058749e86391fb8ac6d43160",
+      "kind": "provenance"
+    },
+    {
+      "path": "campaign.py.txt",
+      "size_bytes": 19811,
+      "sha256": "27e4708c0daa6c6266dfed710c2d315a2f410f8c427925c2f07d2b83760f8a03",
+      "kind": "provenance"
+    },
+    {
+      "path": "groups.yaml",
+      "size_bytes": 559,
+      "sha256": "955d161ae6fa849c2c9cf54d899e0da8fea4e8b5c8a2c254bb93f3c0a624fa16",
+      "kind": "config"
+    },
+    {
+      "path": "guard-ablation.patch.gz",
+      "size_bytes": 3804,
+      "sha256": "c03fd026dca682eae9bb086171c7e8d79c4ea124604806225c032a3343581bff",
+      "kind": "provenance"
+    },
+    {
+      "path": "handoff.md",
+      "size_bytes": 4241,
+      "sha256": "7c773f59900dd59d143c1208c701f41ea77f4dd86e06a6df937902bea607e9d3",
+      "kind": "report"
+    },
+    {
+      "path": "manifest.json.txt",
+      "size_bytes": 17709,
+      "sha256": "839faa05a2f9e156a91475b8e0db5629e2bc2eb919965c727d9949a7915dcdd9",
+      "kind": "provenance"
+    },
+    {
+      "path": "merge_verify.py.txt",
+      "size_bytes": 12525,
+      "sha256": "134afc9045b2c50865777b34a18487eb35994509b6dd46601941a7c803319786",
+      "kind": "provenance"
+    },
+    {
+      "path": "package.SHA256SUMS",
+      "size_bytes": 808,
+      "sha256": "5420dda7118e9fc92923b6f4bf4044b4c5ae60b49d24469bd46b51e58de5262a",
+      "kind": "provenance"
+    },
+    {
+      "path": "upload_wandb.py.txt",
+      "size_bytes": 4408,
+      "sha256": "9e72192de0f765352089e04541970edfe5a87580456d8d4471d38906242c9fe2",
+      "kind": "provenance"
+    }
+  ]
+}

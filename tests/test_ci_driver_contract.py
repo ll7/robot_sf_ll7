@@ -422,6 +422,23 @@ def test_ci_workflow_splits_fast_feedback_from_smoke_artifacts() -> None:
     ]
 
 
+def test_ci_driver_perf_command_inherits_safe_path_for_cold_samples() -> None:
+    """Cold Python children must not import benchmark/types.py as stdlib types."""
+    driver = CI_DRIVER.read_text(encoding="utf-8")
+    perf_array = driver.split("local perf_cmd=(", 1)[1].split(")", 1)[0]
+    assert shlex.split(perf_array)[:7] == [
+        "env",
+        "PYTHONSAFEPATH=1",
+        "uv",
+        "run",
+        "python",
+        "-m",
+        "robot_sf.benchmark.perf_cold_warm",
+    ]
+    assert '"${perf_cmd[@]}" --fail-on-regression' in driver
+    assert '\n    "${perf_cmd[@]}"\n' in driver
+
+
 def test_ci_workflow_combines_sharded_main_coverage_before_enforcing_floor() -> None:
     """Keep main fast by combining complete coverage from six full-suite shards."""
     workflow = yaml.safe_load(_workflow_text())
@@ -810,8 +827,11 @@ def test_wheel_install_smoke_uses_dependency_resolution_and_runtime_env_step() -
     """Wheel smoke should catch missing package metadata and core runtime dependencies."""
     smoke_text = WHEEL_INSTALL_SMOKE.read_text(encoding="utf-8")
 
-    assert '"${PIP_BIN}" install --no-cache-dir "${WHEEL_PATH}"' in smoke_text
-    assert "--no-deps" not in smoke_text
+    project_install = next(
+        line for line in smoke_text.splitlines() if line.startswith('"${PIP_BIN}" install ')
+    )
+    assert "--no-deps" not in project_install
+    assert '--no-cache-dir "${WHEEL_PATH}"' in project_install
     assert "wheel_with_dependency_resolution" in smoke_text
     assert "make_crowd_sim_env" in smoke_text
     assert "env.reset(seed=1001)" in smoke_text
@@ -1407,7 +1427,7 @@ def test_matrix_shares_one_duration_snapshot_including_failed_job_retries() -> N
     assert "--snapshot-input .test_durations --output .test_durations" in freeze["run"]
     assert freeze["if"] == "steps.decision.outputs.run_full_ci == 'true'"
     upload = next(s for s in dispatch["steps"] if s["name"] == "Upload frozen test durations")
-    assert upload["uses"] == "actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a"
+    assert upload["uses"] == "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
     assert upload["if"] == freeze["if"]
     assert upload["with"] == {
         "name": "test-duration-snapshot",
@@ -1419,7 +1439,7 @@ def test_matrix_shares_one_duration_snapshot_including_failed_job_retries() -> N
     assert fast["needs"] == ["dispatch-ownership", "self-hosted-admission", "runner-availability"]
     assert fast["permissions"] == {"contents": "read", "actions": "read"}
     download = next(s for s in fast["steps"] if s["name"] == "Download frozen test durations")
-    assert download["uses"] == "actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c"
+    assert download["uses"] == "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333"
     # An explicit token selects the run-scoped REST lookup, which sees the
     # successful owner's original artifact during a failed-jobs-only rerun.
     assert download["with"] == {

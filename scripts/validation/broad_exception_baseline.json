@@ -37,6 +37,8 @@
       "scripts/benchmark/run_scenario_criticality_optimization.py": 1,
       "scripts/benchmark_ped_policy_collisions.py": 1,
       "scripts/benchmark_repro_check.py": 2,
+      "scripts/ci/behaviour_receipt.py": 2,
+      "scripts/ci/default_path_equivalence.py": 1,
       "scripts/classic_benchmark_full.py": 1,
       "scripts/coverage/open_coverage_report.py": 1,
       "scripts/demo/run_robot_sf_smoke.py": 1,
@@ -99,6 +101,7 @@
       "scripts/validate_snqi_scripts.py": 2,
       "scripts/validation/check_docstring_todos.py": 1,
       "scripts/validation/check_issue_6158_topology_parallel_nmpc_offline_verdict.py": 1,
+      "scripts/validation/cross_cpu_20261013/sitecustomize.py": 1,
       "scripts/validation/extended_osm_validation.py": 12,
       "scripts/validation/measure_pedfix_planners.py": 1,
       "scripts/validation/performance_smoke_test.py": 2,
@@ -116,7 +119,7 @@
       "scripts/validation/verify_maps.py": 1,
       "scripts/validation/verify_sf_implementation.py": 4
     },
-    "total": 206
+    "total": 210
   },
   "description": "Broad exception handler baseline for benchmark/script surfaces. Run scripts/validation/check_broad_exceptions.py --write-baseline to refresh after intentionally removing or approving entries.",
   "entries": [
@@ -767,6 +770,36 @@
       "lineno": 190,
       "path": "scripts/benchmark_repro_check.py",
       "source": "except Exception as e:"
+    },
+    {
+      "col_offset": 4,
+      "context": "report_external",
+      "fingerprint": "9bae1407bba9554c",
+      "handler": "Exception",
+      "lineno": 564,
+      "path": "scripts/ci/behaviour_receipt.py",
+      "review_reason": "Report-only v3 preflight must contain every ordinary decoding, import, transport and validation exception so it cannot veto the mandatory v2 admission result. Deep JSON RecursionError and unexpected loader/validator exceptions become blocked shadow reports; KeyboardInterrupt and SystemExit propagate. Required by PR #10447 second review; real CLI and fresh-subprocess regressions cover valid-v2 and missing-v2 controls.",
+      "source": "except Exception as exc:  # noqa: BLE001 - No report-only failure may veto v2 admission."
+    },
+    {
+      "col_offset": 4,
+      "context": "report_equivalence",
+      "fingerprint": "b0cde13199736f65",
+      "handler": "Exception",
+      "lineno": 600,
+      "path": "scripts/ci/behaviour_receipt.py",
+      "review_reason": "Report-only default-path equivalence boundary (#10532 review N1): any ordinary failure while reporting, including yaml.YAMLError from an unparseable smoke output, becomes a refused report with merge_authorized false, so the report path can never change v2 admission. KeyboardInterrupt and SystemExit propagate. Covered by test_unexpected_report_exception_never_raises_into_the_gate.",
+      "source": "except Exception as exc:  # noqa: BLE001 - report-only output must never change admission"
+    },
+    {
+      "col_offset": 4,
+      "context": "evaluate",
+      "fingerprint": "c01e93f899d0b42e",
+      "handler": "Exception",
+      "lineno": 428,
+      "path": "scripts/ci/default_path_equivalence.py",
+      "review_reason": "Fail-closed equivalence proof (#10532 review N1): any ordinary failure while validating or recomputing a default-path equivalence receipt is a refusal, never eligibility, in both report-only and enforcing modes. KeyboardInterrupt and SystemExit propagate. Covered by test_evaluate_fails_closed_on_unexpected_exception.",
+      "source": "except Exception as exc:  # noqa: BLE001 - any failure to prove equivalence is a refusal"
     },
     {
       "col_offset": 4,
@@ -1676,6 +1709,16 @@
       "lineno": 1139,
       "path": "scripts/validation/check_issue_6158_topology_parallel_nmpc_offline_verdict.py",
       "source": "except Exception as exc:  # noqa: BLE001 - evidence collection must record any gate failure."
+    },
+    {
+      "col_offset": 4,
+      "context": "initialize",
+      "fingerprint": "d791f216aa28b0b7",
+      "handler": "Exception",
+      "lineno": 55,
+      "path": "scripts/validation/cross_cpu_20261013/sitecustomize.py",
+      "review_reason": "Fatal interpreter-startup boundary for the explicitly marked cross-CPU diagnostic. Python catches ordinary sitecustomize exceptions and continues startup, so narrowing to known dependency types would admit an unpinned run after an unexpected Torch/threadpool/config/recording error. Log the traceback and terminate immediately with os._exit(70); no fallback, recovery or success substitution. BaseException propagates. Subprocess fault-injection controls verify exit 70 before user code for both marked modes. Registered in response to independent PR #10371 P2 review.",
+      "source": "except Exception:  # noqa: BLE001 - sitecustomize must fail closed on every startup error."
     },
     {
       "col_offset": 4,

@@ -515,8 +515,8 @@ def test_all_named_runtime_status_locations_reject_fault_vocabulary(field, statu
             row["algo"] = "guarded_ppo"
             row["algorithm_metadata"].update(algorithm="ppo", canonical_algorithm="guarded_ppo")
             row["algorithm_metadata"]["planner_contract"]["planner_id"] = "guarded_ppo"
-        if "*" in path and path[:2] == ("algorithm_metadata", "cbf_safety_filter"):
-            row["algorithm_metadata"]["cbf_safety_filter"] = {"steps": [{}]}
+        if path[:1] == ("algorithm_metadata",) and path[2:4] == ("steps", "*"):
+            row["algorithm_metadata"].setdefault(path[1], {"steps": [{}]})
         report = _runtime_object_for_fault(row, path)
         assert producer._audit_status([producer._execution_evidence(row)]) == "pass", path
         report[field] = status
@@ -1364,6 +1364,82 @@ def test_real_row_unclassified_fault_fields_fail_closed_even_in_optional_objects
     assert row == original
 
 
+def _guarded_ppo_calibration_row():
+    """Attach the production shield serializer to an archived raw-row shape."""
+    from robot_sf.planner.guarded_ppo import GuardedPPOAdapter, GuardedPPOConfig
+
+    guard = GuardedPPOAdapter(config=GuardedPPOConfig())
+    decision = guard._shield_decision(
+        ppo_command=(0.2, 0.0),
+        filtered_command=(0.2, 0.0),
+        label="ppo_safe",
+        reason="safe",
+        ppo_eval={"safe": True},
+        selected_eval={"safe": True},
+    ).to_metadata()
+    assert decision["prediction"]["calibration"] == {"status": "not_calibrated"}
+    row = _executed_goal_with_optional_metrics()
+    row["algo"] = "guarded_ppo"
+    metadata = row["algorithm_metadata"]
+    metadata.update(algorithm="ppo", canonical_algorithm="guarded_ppo")
+    metadata["planner_contract"]["planner_id"] = "guarded_ppo"
+    metadata["planner_runtime"] = {"last_decision": decision}
+    return row
+
+
+def test_guarded_ppo_default_calibration_is_provenance_at_raw_row_boundary():
+    row = _guarded_ppo_calibration_row()
+    original = copy.deepcopy(row)
+    assert producer._controller_runtime_marker(row, row["algorithm_metadata"], row["algo"]) is None
+    assert producer._audit_status([producer._execution_evidence(row)]) == "pass"
+    row["algorithm_metadata"]["planner_kinematics"]["execution_mode"] = "mixed"
+    assert producer._audit_status([producer._execution_evidence(row)]) == "fail"
+    row["algorithm_metadata"]["planner_kinematics"] = original["algorithm_metadata"][
+        "planner_kinematics"
+    ]
+    assert row == original
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "status",
+        "sibling",
+        "parent",
+        "other_path",
+        "algorithm",
+        "canonical",
+        "schema",
+        "fallback",
+        "counter",
+    ],
+)
+def test_guarded_ppo_calibration_does_not_exempt_runtime_faults(fault):
+    row = _guarded_ppo_calibration_row()
+    metadata = row["algorithm_metadata"]
+    decision = metadata["planner_runtime"]["last_decision"]
+    calibration = decision["prediction"]["calibration"]
+    if fault == "status":
+        calibration["status"] = "degraded"
+    elif fault == "sibling":
+        calibration["sibling_status"] = "not_calibrated"
+    elif fault == "parent":
+        decision["prediction"]["status"] = "not_calibrated"
+    elif fault == "other_path":
+        metadata["other_calibration"] = calibration
+    elif fault == "algorithm":
+        row["algo"] = "goal"
+    elif fault == "canonical":
+        metadata["canonical_algorithm"] = "goal"
+    elif fault == "schema":
+        decision["schema_version"] = "unbound"
+    elif fault == "fallback":
+        metadata["planner_runtime"]["fallback_used"] = True
+    else:
+        metadata["guard_stats"] = {"uncertainty_fallback_stop": 1}
+    assert producer._controller_runtime_marker(row, metadata, row["algo"]) is not None
+
+
 def _payload_fixture(tmp_path, monkeypatch):
     git = _git_repo(tmp_path)
     _fake_release_api(tmp_path, monkeypatch)
@@ -1524,6 +1600,34 @@ def _install_cli_fixture(tmp_path, monkeypatch):
     return git, source, head, baseline
 
 
+@pytest.mark.parametrize("arm_args", [[], ["--arms", "guarded_ppo"]], ids=["default", "explicit"])
+def test_local_cli_refuses_declared_composite_before_sweeps(tmp_path, monkeypatch, arm_args):
+    """Local receipt production must refuse a composite scope before acquisition starts."""
+    git = _git_repo(tmp_path)
+    git("commit", "--allow-empty", "-m", "synthetic release")
+    git("tag", RELEASE_TAG)
+    monkeypatch.setattr(producer, "ROOT", tmp_path)
+
+    def unexpected_sweep(*args, **kwargs):
+        pytest.fail(f"local acquisition launched the {args[2]} sweep for a composite scope")
+
+    monkeypatch.setattr(producer, "_run_local_sweep", unexpected_sweep)
+    with pytest.raises(ValueError, match=r"--mode local is diagnostic-only.*composite"):
+        producer.main(
+            [
+                "--head-sha",
+                "HEAD",
+                "--baseline",
+                RELEASE_TAG,
+                "--receipt-id",
+                "synthetic",
+                "--mode",
+                "local",
+                *arm_args,
+            ]
+        )
+
+
 def test_file_cli_and_real_gate_cover_name_only_baseline(monkeypatch, tmp_path):
     """File CLI and actual release resolution distinguish origin/main without PYTHONPATH."""
     git, source, head, baseline = _install_cli_fixture(tmp_path, monkeypatch)
@@ -1549,6 +1653,7 @@ def test_file_cli_and_real_gate_cover_name_only_baseline(monkeypatch, tmp_path):
         "456",
     ]
     first = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True, check=True)
+    assert first.stdout.rstrip().endswith("-->")
     assert (
         json.loads(first.stdout.split("\n", 1)[1].rsplit("-->", 1)[0])["baseline"]["release"]
         == RELEASE_TAG
@@ -1597,3 +1702,68 @@ def test_seed_guard_names_wider_dev_range_but_keeps_current_gate_contract():
         producer._check_seed_range([1031])
     with pytest.raises(ValueError, match="outside development range"):
         producer._check_seed_range([1201])
+
+
+def test_raw_trace_file_is_decoded_once_per_invocation(tmp_path, monkeypatch):
+    """Receipt assembly scales by raw bytes, rather than rereading per summary row."""
+    out = _sweep_rows(tmp_path, "head")
+    original = Path.open
+    reads = []
+
+    def track_reads(path, *args, **kwargs):
+        if path.name == "episodes.jsonl":
+            reads.append(path)
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", track_reads)
+    rows = producer._load_sweep_rows(out)
+    assert len(rows) == 30
+    assert rows[("goal", "open", 1001)]["metrics"]["success"] is True
+    assert len(reads) == 1
+
+
+@pytest.mark.parametrize(
+    ("fault", "reason"),
+    [
+        ("missing_raw", "raw episode identity differs"),
+        ("duplicate_raw", "raw episode identity differs"),
+        ("wrong_arm", "raw episode identity differs"),
+        ("success", "raw episode outcome differs"),
+        ("collision", "raw episode outcome differs"),
+        ("duplicate_summary", "duplicate sweep row"),
+        ("escape", "raw controller trace path escapes"),
+        ("missing_source", "missing raw controller trace source"),
+    ],
+)
+def test_raw_index_preserves_planted_regression_detection(tmp_path, fault, reason):
+    """Reject tampering even after a previous successful read of the same files."""
+    out = _sweep_rows(tmp_path, "head")
+    assert len(producer._load_sweep_rows(out)) == 30
+    summary_path = out / "episodes_main.jsonl"
+    raw_path = out / "campaigns/empty_world_main/runs/goal__differential_drive/episodes.jsonl"
+    summary = [json.loads(line) for line in summary_path.read_text().splitlines()]
+    raw = [json.loads(line) for line in raw_path.read_text().splitlines()]
+    # Plant on the last slot: earlier successful rows must not hide a later fault.
+    if fault == "missing_raw":
+        raw.pop()
+    elif fault == "duplicate_raw":
+        raw.append(copy.deepcopy(raw[-1]))
+    elif fault == "wrong_arm":
+        wrong_path = raw_path.parent.with_name("orca__differential_drive") / "episodes.jsonl"
+        wrong_path.parent.mkdir()
+        wrong_path.write_text(raw_path.read_text())
+        summary[-1]["source_file"] = "runs/orca__differential_drive/episodes.jsonl"
+    elif fault == "success":
+        raw[-1]["metrics"]["success"] = False
+    elif fault == "collision":
+        raw[-1]["metrics"]["total_collision_count"] = 1
+    elif fault == "duplicate_summary":
+        summary.append(copy.deepcopy(summary[-1]))
+    elif fault == "escape":
+        summary[-1]["source_file"] = "../outside.jsonl"
+    elif fault == "missing_source":
+        summary[-1].pop("source_file")
+    raw_path.write_text("".join(json.dumps(row) + "\n" for row in raw))
+    summary_path.write_text("".join(json.dumps(row) + "\n" for row in summary))
+    with pytest.raises(ValueError, match=reason):
+        producer._load_sweep_rows(out)

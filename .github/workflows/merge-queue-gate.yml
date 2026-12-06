@@ -1,9 +1,30 @@
 name: Merge Queue Gate
 
-# Required status check for the GitHub native merge queue (issue #6274).
+# NOT currently a required check anywhere. Read this before relying on it.
 #
-# After a maintainer activates this required check, the native merge queue must
-# not auto-merge a PR until this gate passes. It enforces the same fail-closed
+# Configuration rechecked read-only on 2026-10-16 (issue #10398):
+#   * `main` has no classic branch protection (404); the only protection is the
+#     `main-protection` ruleset, whose entire required status-check set is
+#     `ty-advisory-ratchet` and `pr-contract-check` for non-bypassing actors.
+#   * An active RepositoryRole actor (ID 5) has `bypass_mode: always`; the
+#     authenticated reader reports `current_user_can_bypass: always`.
+#   * That ruleset has no `merge_queue` rule, so the native merge queue is not
+#     enabled. The API lists zero retained `merge_group` runs; deleted
+#     historical runs cannot be ruled out by that observation.
+#   * `scripts/dev/single_account_merge_receipt.py` nevertheless treats
+#     `merge-queue-gate` as required, so `scripts/dev/gh_pr_merge.sh` refuses a
+#     merge until this job completes. Its absence alone does not block a
+#     merge under the measured GitHub required-check set.
+#
+# So the queue-side contract below is dormant, and `gh_pr_merge.sh` is the only
+# thing enforcing it. Anyone reading this file alone would otherwise conclude a
+# queue-time gate is in force. The maintained reference is
+# `docs/dev_guide_reference.md` ("Merge queue gate (issue #6274)"), which states
+# the same toggle requirement in prose.
+#
+# Intended behaviour once a maintainer activates this required check: the native
+# merge queue must not auto-merge a PR until this gate passes. It enforces the
+# same fail-closed
 # preflight as the in-repository `gh-pr-merger` skill:
 # non-draft state, current `merge-ready` label, a current exact-head
 # `gate-verdict: accepted @ <head_sha>` trailer, and a current
@@ -27,8 +48,8 @@ name: Merge Queue Gate
 # conversation resolution before merging" in the branch-protection rules for
 # `main`. The workflow does not locate or control direct merge dispatchers that
 # can bypass GitHub branch protection.
-# See docs/dev_guide.md ("Merge queue gate") for the exact configuration and
-# residual issue #6274 acceptance proof.
+# See docs/dev_guide_reference.md ("Merge queue gate (issue #6274)") for the exact
+# configuration and residual issue #6274 acceptance proof.
 
 on:
   pull_request:
@@ -142,13 +163,15 @@ jobs:
           echo "::notice::Trusted base does not contain scripts/dev/merge_queue_gate.py; source-head evaluation is advisory and was skipped."
 
       - name: Set up Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
       - name: Install gate runtime dependencies
         if: steps.gate-source.outputs.available == 'true'
-        run: python -m pip install --quiet pyyaml==6.0.3
+        run: |
+          python -m pip install --disable-pip-version-check --no-input --no-deps --only-binary=:all: --upgrade "pip @ https://files.pythonhosted.org/packages/3f/06/3e4420302363fbb71be3c7f35ce042f54bfca330e3e66b3a2e3c4cca579f/pip-26.2.2-py3-none-any.whl#sha256=fd7f4dfa8190e014013b9f08f3e973f4e4c26ffd179a204895533a7254813a70"
+          python -m pip install --quiet pyyaml==6.0.3
 
       - name: Run merge-queue gate (merge_group)
         if: github.event_name == 'merge_group' && steps.gate-source.outputs.available == 'true'

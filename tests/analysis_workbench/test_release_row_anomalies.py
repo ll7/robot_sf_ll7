@@ -139,9 +139,9 @@ def test_updated_legacy_report_keeps_collision_gate_opt_in() -> None:
         config=release_row_anomalies.DEFAULT_CONFIG,
     )
 
-    # Golden includes detector engine v1.5 provenance; collision opt-in is unchanged.
+    # Golden includes detector engine v1.7 provenance; collision opt-in is unchanged.
     assert hashlib.sha256(canonical_json(report).encode()).hexdigest() == (
-        "84ae978a189d83df11bd31167bc59aa88c9f936031ab2bc943930d67fd6db5bf"
+        "8c82b8c37b3d7ec00333743102ff7997de98a1641c89899d9900bfc7e05ffa23"
     )
     assert "collision_metric_contract" not in report["config"]
     assert "collision_metric_inconsistent" not in {
@@ -302,6 +302,10 @@ def test_collision_metric_gate_preserves_large_integer_count_arithmetic(
 
     typed = deepcopy(rows)
     typed[1]["event_ledger"] = {
+        "scenario_id": typed[1]["scenario_id"],
+        "seed": typed[1]["seed"],
+        "planner": typed[1]["algo"],
+        "software_commit": None,
         "schema_version": EPISODE_EVENT_LEDGER_SCHEMA_VERSION,
         "exact_events": {"collision": True, "invalid_run": False},
         "reconciliation": {
@@ -345,6 +349,10 @@ def test_collision_metric_gate_reconciles_typed_ledger_without_counting_events(
 
     row = _row("typed-ledger", 111, "goal", steps=100, collision=True, timeout=False)
     row["event_ledger"] = {
+        "scenario_id": row["scenario_id"],
+        "seed": row["seed"],
+        "planner": row["algo"],
+        "software_commit": None,
         "schema_version": EPISODE_EVENT_LEDGER_SCHEMA_VERSION,
         "exact_events": {"collision": True, "invalid_run": False},
         "collision_events": [{"collision_partner_type": "pedestrian"}] * 2,

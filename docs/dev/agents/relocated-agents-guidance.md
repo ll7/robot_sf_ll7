@@ -11,7 +11,6 @@ Git history, and historical issue references stay discoverable through `docs/con
 | Autonomous usage stop guard | `docs/templates/token_efficient_thread_profile.md` and the `goal-autopilot` skill | usage-bounded goal loops |
 | Native worker feedback, completed-worker messages, active-thread capacity | `docs/templates/token_efficient_thread_profile.md` | completed-worker feedback or thread-limit failures |
 | SLURM lane priority and submission preparation | `SLURM/AGENTS.md` and the `goal-slurm-experiment` skill | cluster campaign work |
-| Shared knowledge graph | `docs/ai/understand_anything.md` | architecture discovery before broad reads |
 | Local machine context | `docs/templates/local.machine.example.md` | expensive or host-specific commands |
 | Worktree bootstrap, branch synchronization, teardown, stash safety | `docs/dev/worktree_lifecycle.md` | linked worktree creation, sync, or cleanup |
 | Knowledge capture, context notes, durable memory | `docs/context/README.md` and `memory/MEMORY.md` | reusable findings or handoffs |
@@ -23,6 +22,7 @@ Git history, and historical issue references stay discoverable through `docs/con
 | Commit and pull request workflow | `docs/dev_guide.md` and `docs/code_review.md` | requested delivery or review |
 | Communication depth | `AGENTS.md` Delivery And Communication | user-facing reporting |
 | Planning convention | `.agents/PLANS.md` | coordinated or evidence-critical work |
+| State of the art, right measure | [`.agents/PLANS.md`](../../../.agents/PLANS.md#state-of-the-art-right-measure-author-ruling-2026-12-02) | designing or changing processes, tools, checks, experiments, data stores, branch models, or code structure |
 | GitHub workflow batching and Project #5 metadata | `docs/context/issue_713_batch_first_issue_workflow.md` | issue batches and metadata |
 | Exact-head REST review publication | `scripts/dev/gh_pr_review_rest.py` | publishing review verdicts |
 | Key Codex skills | `.agents/skills/README.md` | choosing a delivery skill |

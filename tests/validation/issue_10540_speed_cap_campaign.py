@@ -15,7 +15,7 @@ import time
 from copy import deepcopy
 from importlib.metadata import version
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
 from loguru import logger
@@ -37,6 +37,9 @@ from robot_sf.planner.guarded_ppo import build_guarded_ppo_fallback
 from robot_sf.planner.socnav_base import SocNavPlannerConfig
 from robot_sf.robot.differential_drive import DifferentialDriveMotion, DifferentialDriveState
 from robot_sf.training.scenario_loader import build_robot_config_from_scenario
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 ROOT = Path(__file__).resolve().parents[2]
 SEEDS = list(range(1001, 1031))
@@ -182,14 +185,19 @@ def _audit_cell(planner, control: dict, treatment: dict, target: float) -> dict:
         raise ValueError("paired scenario inputs differ beyond the drive ceiling")
     if original.max_linear_speed < target or common.max_linear_speed != target:
         raise ValueError("scenario drive ceiling would defeat or reverse the treatment")
-    kwargs = {
-        "default_algo": planner.algo,
-        "algo_config_path": str(planner.algo_config_path) if planner.algo_config_path else None,
-        "seed": SEEDS[0],
-    }
-    algo, effective = resolve_episode_policy_runtime(scenario=control, **kwargs)
-    if (algo, effective) != resolve_episode_policy_runtime(scenario=treatment, **kwargs):
+    config_path = str(planner.algo_config_path) if planner.algo_config_path else None
+    resolved, treated = (
+        resolve_episode_policy_runtime(
+            default_algo=planner.algo,
+            algo_config_path=config_path,
+            scenario=scenario,
+            seed=SEEDS[0],
+        )
+        for scenario in (control, treatment)
+    )
+    if resolved != treated:
         raise ValueError("paired effective controller configs differ")
+    algo, effective = resolved
     caps = _inner_caps(algo, effective)
     if any(not math.isfinite(cap) or cap <= 0 for cap in caps.values()):
         raise ValueError("invalid inner ceiling")
@@ -272,7 +280,7 @@ def build_plan(config: Path, scratch: Path) -> dict:
     }
 
 
-def _validate_episode(row: dict, algo: str) -> None:
+def _validate_episode(row: Mapping[str, Any], algo: str) -> None:
     metadata = row["algorithm_metadata"]
     identity_matches = metadata.get("algorithm") == algo or is_verified_guarded_ppo(
         metadata, expected_algorithm=algo
@@ -318,7 +326,7 @@ def _runtime_witness(scratch: Path, plan: dict) -> list[dict]:
     Returns:
         Bounded diagnostic records with saturation and episode-trace observations.
     """
-    samples = {}
+    samples: dict[tuple[str, str], dict] = {}
     for entry in plan["ledger"]:
         samples.setdefault((entry["binding"], entry["algorithm"]), entry)
     proof = []

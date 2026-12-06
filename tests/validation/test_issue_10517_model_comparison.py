@@ -282,3 +282,17 @@ def test_verify_refuses_invalid_observed_speed(synthetic_receipt, tmp_path, fiel
     result = _packet_command("verify", source, tmp_path / "verify", output)
     assert result.returncode == 2, result.stdout
     assert "Admission refused: observed pedestrian speed mismatch" in result.stdout
+
+
+def test_verify_refuses_truncated_witness(synthetic_receipt, tmp_path):
+    """Matching repeats cannot stand in for all declared witness steps."""
+    source, output = synthetic_receipt
+    path = output / "witness.json"
+    witness = json.loads(path.read_text())
+    for key in ("sf_slow_position_runs", "hsfm_slow_position_runs"):
+        witness[key] = [run[:2] for run in witness[key]]
+    path.write_text(json.dumps(witness))
+    _seal_receipt(output)
+    result = _packet_command("verify", source, tmp_path / "verify", output)
+    assert result.returncode == 2, result.stdout
+    assert "Admission refused: incomplete witness trace" in result.stdout

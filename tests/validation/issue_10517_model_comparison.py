@@ -510,7 +510,14 @@ def verify_results(output, design, expected, planned):
         and witness["steps"] == spec["witness_steps"],
         "receipt witness identity mismatch",
     )
-    delta = compare_motion(*witness["sf_slow_position_runs"], *witness["hsfm_slow_position_runs"])
+    sf, sf_repeat = witness["sf_slow_position_runs"]
+    hsfm, hsfm_repeat = witness["hsfm_slow_position_runs"]
+    frame_count = spec["witness_steps"] + 1
+    require(
+        all(len(run) == frame_count for run in (sf, sf_repeat, hsfm, hsfm_repeat)),
+        "incomplete witness trace",
+    )
+    delta = compare_motion(sf, sf_repeat, hsfm, hsfm_repeat)
     require(delta == witness["max_position_delta_m"], "receipt witness measurement mismatch")
     require(
         _analyse(rows, design) == json.loads((output / "analysis.json").read_text()),

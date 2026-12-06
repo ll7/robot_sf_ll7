@@ -57,6 +57,9 @@ class Gap:
         return (self.low_face + self.high_face) * 0.5
 
 
+SMOKE_FIXTURE_GATE = Gap("lone_door", 0, 4.9, 5.1, 3.4, 4.6)
+
+
 @dataclass(frozen=True)
 class Assignment:
     """The first continuous trip from the actual spawn towards its assigned targets."""
@@ -537,11 +540,7 @@ def run_slot(producer, scenario, binding, spec, scratch, *, fixture=False):
     walls = unary_union(
         [solid, *[LineString(edge[:4].reshape(2, 2)) for edge in sim.get_obstacle_lines()]]
     )
-    gates = (
-        [Gap("lone_door", 0, 4.9, 5.1, 3.4, 4.6)]
-        if fixture
-        else gaps_for(spec, binding["scenario"], solid)
-    )
+    gates = [SMOKE_FIXTURE_GATE] if fixture else gaps_for(spec, binding["scenario"], solid)
     started = time.monotonic()
     initial, intent, state, last_tick = observe(sim, spec["steps"])
     if len(initial):
@@ -656,8 +655,8 @@ def aperture_fixture(seed, spec):
     )
 
 
-def archive_row(payload, binding):
-    """Check all identity bindings, the raw trace and the first-trip inventory."""
+def archive_row(payload, binding, spec, *, fixture=False):
+    """Check the identity bindings, raw trace, actor inventory and registered gates."""
     with ZipFile(io.BytesIO(payload)) as archive:
         require(
             sorted(archive.namelist()) == ["row.json", "trace.npz"], "unexpected archive members"
@@ -676,9 +675,12 @@ def archive_row(payload, binding):
         and re.fullmatch(r"[a-f0-9]{64}", row["geometry_sha256"]),
         "invalid geometry digest",
     )
+    registered_gates = (
+        [SMOKE_FIXTURE_GATE.name] if fixture else list(spec["gaps"].get(binding["scenario"], {}))
+    )
     require(
-        isinstance(row.get("gates"), list) and len(set(row["gates"])) == len(row["gates"]),
-        "invalid gate inventory",
+        row.get("gates") == registered_gates,
+        "row gate inventory does not match the preregistered cell",
     )
     with np.load(io.BytesIO(raw), allow_pickle=False) as trace:
         state, stop, initial = trace["state"], trace["last_tick"], trace["initial"]
@@ -702,10 +704,17 @@ def archive_row(payload, binding):
             [actor["pedestrian"] for actor in row["actors"]] == list(range(len(stop))),
             "missing or duplicate actor",
         )
+    for actor in row["actors"]:
+        gaps = actor.get("gaps")
+        require(isinstance(gaps, list), "invalid actor gap records")
+        require(
+            all(isinstance(gap, dict) and gap.get("gap") in registered_gates for gap in gaps),
+            "actor gap record names an unregistered gate",
+        )
     return row
 
 
-def inspect_coverage(root, bindings, receipt):
+def inspect_coverage(root, bindings, receipt, spec):
     """Read each referenced archive without changing its bytes."""
     require(receipt.get("schema") == COVERAGE_SCHEMA, "unsupported coverage receipt")
     require(isinstance(receipt.get("rows"), dict), "coverage receipt has no row inventory")
@@ -718,7 +727,7 @@ def inspect_coverage(root, bindings, receipt):
         archive = root / "rows" / f"{key}.zip"
         payload = archive.read_bytes()
         require(sha256(payload).hexdigest() == digest, "archive digest mismatch")
-        archive_row(payload, bindings[key])
+        archive_row(payload, bindings[key], spec)
     return receipt["rows"]
 
 
@@ -738,7 +747,7 @@ def publish(path, payload):
             os.close(fd)
 
 
-def create_plan(args, bindings):
+def create_plan(args, bindings, spec):
     """Stage verified custody rows and publish the frozen missing-slot plan."""
     root = args.output
     root.mkdir(parents=True, exist_ok=True)
@@ -753,7 +762,7 @@ def create_plan(args, bindings):
             require(
                 args.prior_sha256 == sha256(payload).hexdigest(), "prior receipt digest mismatch"
             )
-            reused = inspect_coverage(args.prior.parent, bindings, read_json(payload))
+            reused = inspect_coverage(args.prior.parent, bindings, read_json(payload), spec)
             require(existing <= reused.keys(), "unplanned rows already exist")
             for key, digest in reused.items():
                 path = Path("rows") / f"{key}.zip"
@@ -822,11 +831,11 @@ def run_cell(args, plan, spec, scenarios):
                         sha256(payload).hexdigest() == plan["reused_rows"][key],
                         "verified prior archive changed",
                     )
-                archive_row(payload, binding)
+                archive_row(payload, binding, spec)
                 continue
             require(key not in plan["reused_rows"], "verified prior row disappeared")
             raw = run_slot(args.producer, scenarios[name], binding, spec, args.scratch)
-            archive_row(raw, binding)
+            archive_row(raw, binding, spec)
             publish(path, raw)
     print(f"verified cell index {args.index}")
 
@@ -839,7 +848,7 @@ def present_slots(root):
     }
 
 
-def coverage(args, plan):
+def coverage(args, plan, spec):
     """Read back the exact campaign denominator and report validated counts by cell."""
     root = args.output
     bindings = plan["bindings"]
@@ -854,7 +863,7 @@ def coverage(args, plan):
             missing.append(key)
             continue
         payload = (root / "rows" / f"{key}.zip").read_bytes()
-        row = archive_row(payload, binding)
+        row = archive_row(payload, binding, spec)
         rows[key] = sha256(payload).hexdigest()
         if key in plan["reused_rows"]:
             require(rows[key] == plan["reused_rows"][key], "verified prior archive changed")
@@ -916,7 +925,7 @@ def smoke(args, bindings, spec, scenarios):
         raw = run_slot(
             args.producer, scenarios[source_cell], binding, spec, args.scratch, fixture=fixture
         )
-        row = archive_row(raw, binding)
+        row = archive_row(raw, binding, spec, fixture=fixture)
         if fixture:
             require(len(row["actors"]) == 1, "lone-walker fixture identity mismatch")
             actor = row["actors"][0]
@@ -985,7 +994,7 @@ def main(argv=None):
         spec = read_spec(args.config)
         scenarios, bindings = scenario_inputs(args.producer, spec, args.config)
         if args.command == "plan":
-            create_plan(args, bindings)
+            create_plan(args, bindings, spec)
         elif args.command == "smoke":
             smoke(args, bindings, spec, scenarios)
         elif args.command == "cell":
@@ -995,7 +1004,7 @@ def main(argv=None):
                 re.fullmatch(r"[a-z0-9_-]+\.json", args.receipt) and args.receipt != "plan.json",
                 "invalid coverage receipt name",
             )
-            coverage(args, read_plan(args.output, bindings))
+            coverage(args, read_plan(args.output, bindings), spec)
     except ValueError as exc:
         # Own refusal strings are stable. Parser/third-party errors can contain private paths.
         if (

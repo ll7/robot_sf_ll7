@@ -132,7 +132,7 @@ def test_smoke_uses_approved_seed_outside_census(census, monkeypatch, tmp_path):
     monkeypatch.setattr(
         census,
         "archive_row",
-        lambda *_: {"actors": [stalled_actor], "simulation_and_metrics_wall_s": 0},
+        lambda *_args, **_kwargs: {"actors": [stalled_actor], "simulation_and_metrics_wall_s": 0},
     )
     census.smoke(Namespace(output=tmp_path, producer=None, scratch=None), bindings, spec, scenarios)
     assert observed == [False, True]
@@ -140,13 +140,15 @@ def test_smoke_uses_approved_seed_outside_census(census, monkeypatch, tmp_path):
 
 def test_reuse_intake_checks_matching_source_and_immutable_bytes(census, tmp_path):
     """Reject stale sources, tampered traces, duplicate and foreign identities."""
+    spec = census.read_spec(Path("configs/benchmarks/issue_10017_legacy_wall_census_v1.yaml"))
     key = "classic_doorway_low/1001"
+    initial = np.zeros((1, 7), dtype="<f8")
     trace = io.BytesIO()
     np.savez_compressed(
         trace,
-        state=np.zeros((2, 0, 4)),
-        last_tick=np.array([], dtype=int),
-        initial=np.zeros((0, 7)),
+        state=np.zeros((2, 1, 4)),
+        last_tick=np.array([1]),
+        initial=initial,
     )
     raw = trace.getvalue()
     binding = {
@@ -167,12 +169,12 @@ def test_reuse_intake_checks_matching_source_and_immutable_bytes(census, tmp_pat
         "fallback": False,
         "trace_sha256": sha256(raw).hexdigest(),
         "geometry_sha256": "f" * 64,
-        "initial_state_sha256": sha256(b"").hexdigest(),
+        "initial_state_sha256": sha256(initial.tobytes()).hexdigest(),
         "law": "legacy_shifted_gradient_v1",
         "steps": 1,
         "dt_s": 0.1,
-        "actors": [],
-        "gates": [],
+        "actors": [{"pedestrian": 0, "gaps": [{"gap": "doorway"}]}],
+        "gates": ["doorway"],
     }
     slot = tmp_path / "rows" / f"{key}.zip"
     slot.parent.mkdir(parents=True)
@@ -181,7 +183,7 @@ def test_reuse_intake_checks_matching_source_and_immutable_bytes(census, tmp_pat
         archive.writestr("trace.npz", raw)
     digest = sha256(slot.read_bytes()).hexdigest()
     receipt = {"schema": "legacy-wall-census-coverage.v1", "rows": {key: digest}}
-    assert census.inspect_coverage(tmp_path, {key: binding}, receipt) == {key: digest}
+    assert census.inspect_coverage(tmp_path, {key: binding}, receipt, spec) == {key: digest}
     receipt_file = tmp_path / "coverage.json"
     receipt_file.write_bytes(census.json_bytes(receipt))
     output = tmp_path / "continued"
@@ -190,7 +192,7 @@ def test_reuse_intake_checks_matching_source_and_immutable_bytes(census, tmp_pat
         prior=receipt_file,
         prior_sha256=sha256(receipt_file.read_bytes()).hexdigest(),
     )
-    census.create_plan(args, {key: binding})
+    census.create_plan(args, {key: binding}, spec)
     plan = census.read_plan(output, {key: binding})
     assert plan["array_indices"] == []
     assert (output / "rows" / f"{key}.zip").read_bytes() == slot.read_bytes()
@@ -198,14 +200,111 @@ def test_reuse_intake_checks_matching_source_and_immutable_bytes(census, tmp_pat
     with pytest.raises(ValueError, match="outside planned missing coverage"):
         census.run_cell(args, plan, {}, {})
     with pytest.raises(ValueError, match="source"):
-        census.inspect_coverage(tmp_path, {key: {**binding, "source": "0" * 40}}, receipt)
+        census.inspect_coverage(tmp_path, {key: {**binding, "source": "0" * 40}}, receipt, spec)
     with pytest.raises(ValueError, match="unexpected slot"):
-        census.inspect_coverage(tmp_path, {}, receipt)
+        census.inspect_coverage(tmp_path, {}, receipt, spec)
     with pytest.raises(ValueError, match="archive digest"):
-        census.inspect_coverage(tmp_path, {key: binding}, {**receipt, "rows": {key: "1" * 64}})
+        census.inspect_coverage(
+            tmp_path, {key: binding}, {**receipt, "rows": {key: "1" * 64}}, spec
+        )
     with ZipFile(slot, "w") as archive:
         archive.writestr("row.json", json.dumps(row))
         archive.writestr("trace.npz", raw + b"changed")
     bad_trace = {**receipt, "rows": {key: sha256(slot.read_bytes()).hexdigest()}}
     with pytest.raises(ValueError, match="trace digest"):
-        census.inspect_coverage(tmp_path, {key: binding}, bad_trace)
+        census.inspect_coverage(tmp_path, {key: binding}, bad_trace, spec)
+
+
+@pytest.mark.parametrize("intake", ["prior", "verify", "verify-partial"])
+@pytest.mark.parametrize(
+    ("gates", "actor_gates", "reason"),
+    [
+        pytest.param(
+            ["doorway"],
+            ["open_wall_end"],
+            "actor gap record names an unregistered gate",
+            id="foreign-actor-gate",
+        ),
+        pytest.param(
+            ["doorway", "open_wall_end"],
+            ["open_wall_end"],
+            "row gate inventory does not match the preregistered cell",
+            id="foreign-row-and-actor-gate",
+        ),
+        pytest.param(
+            [], [], "row gate inventory does not match the preregistered cell", id="missing-gate"
+        ),
+    ],
+)
+def test_intake_rejects_gates_outside_registered_cell(
+    census, monkeypatch, tmp_path, capsys, intake, gates, actor_gates, reason
+):
+    """Keep foreign assignments and incomplete gate inventories out of verified census rows."""
+    scenario = "classic_doorway_low"
+    seed = 1001
+    binding = {"scenario": scenario, "seed": seed, "steps": 700}
+    key = f"{scenario}/{seed}"
+    bindings = {key: binding}
+    if intake == "verify-partial":
+        bindings[f"{scenario}/1002"] = {**binding, "seed": 1002}
+    monkeypatch.setattr(census, "scenario_inputs", lambda *_: ({}, bindings))
+    config = "configs/benchmarks/issue_10017_legacy_wall_census_v1.yaml"
+    output = tmp_path / "output"
+    cli = ["--producer", str(tmp_path / "producer"), "--config", config, "--output", str(output)]
+    if intake != "prior":
+        assert census.main([*cli, "plan", "--custody-reviewed-no-matching-rows"]) == 0
+
+    initial = np.zeros((1, 7))
+    trace = io.BytesIO()
+    np.savez_compressed(trace, state=np.zeros((701, 1, 4)), last_tick=[700], initial=initial)
+    raw = trace.getvalue()
+    row = {
+        **binding,
+        "schema": "legacy-wall-census-row.v1",
+        "status": "complete",
+        "fallback": False,
+        "trace_sha256": sha256(raw).hexdigest(),
+        "geometry_sha256": "f" * 64,
+        "initial_state_sha256": sha256(initial.astype("<f8").tobytes()).hexdigest(),
+        "law": "legacy_shifted_gradient_v1",
+        "gates": gates,
+        "actors": [
+            {
+                "pedestrian": 0,
+                "assignment": "route",
+                "route_outcome": "goal_reached",
+                "wall_overlap": False,
+                "risk_s": 1.0,
+                "gaps": [
+                    {"gap": name, "outcome": "clean_crossing", "risk_s": 1.0}
+                    for name in actor_gates
+                ],
+            }
+        ],
+    }
+    archive_root = tmp_path / "prior" if intake == "prior" else output
+    slot = archive_root / "rows" / f"{key}.zip"
+    slot.parent.mkdir(parents=True)
+    with ZipFile(slot, "w") as archive:
+        archive.writestr("row.json", census.json_bytes(row))
+        archive.writestr("trace.npz", raw)
+
+    if intake == "prior":
+        receipt = archive_root / "coverage.json"
+        receipt.write_bytes(
+            census.json_bytes(
+                {"schema": "legacy-wall-census-coverage.v1", "rows": {key: census.file_sha(slot)}}
+            )
+        )
+        command = ["plan", "--prior", str(receipt), "--prior-sha256", census.file_sha(receipt)]
+    elif intake == "verify-partial":
+        command = ["verify", "--allow-partial"]
+    else:
+        command = ["verify"]
+
+    assert census.main([*cli, *command]) == 2
+    assert reason in capsys.readouterr().err
+    assert not (output / "coverage.json").exists()
+    if intake == "prior":
+        assert not (output / "plan.json").exists()
+        assert not (output / "rows" / f"{key}.zip").exists()

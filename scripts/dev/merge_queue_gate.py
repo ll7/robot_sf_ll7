@@ -83,6 +83,7 @@ from scripts.ci.pr_contract_check import (  # noqa: E402
     check_closes_discipline,
     get_pr_commit_messages,
 )
+from scripts.dev._gh_pagination import INCOMPLETE_CHECK_RUNS, read_check_run_pages  # noqa: E402
 from scripts.dev.check_ci_needs import (  # noqa: E402
     CI_PATHS_IGNORE_PATTERNS,
     docs_only_changed_files,
@@ -916,26 +917,31 @@ def _classify_changed_coverage_checks(
     }
 
 
+def _fetch_exact_head_check_runs(
+    head_sha: str, *, repo: str
+) -> tuple[list[dict[str, Any]], str | None]:
+    """Read the complete check-run inventory used by the receipt proofs."""
+
+    def fetch_page(path: str) -> tuple[Any, str | None]:
+        result = _gh(["api", path])
+        if result.returncode != 0:
+            return None, result.stderr.strip() or "exact-head check-run query failed"
+        return _parse_json(result.stdout)
+
+    return read_check_run_pages(f"repos/{repo}/commits/{head_sha}/check-runs", fetch_page)
+
+
 def _fetch_exact_head_changed_coverage(
     head_sha: str, *, repo: str
 ) -> tuple[dict[str, Any], str | None]:
     """Fetch changed-coverage evidence from the exact PR-head check-run list."""
     if not re.fullmatch(r"[0-9a-fA-F]{40}", head_sha):
         return {}, "PR head SHA is missing or malformed"
-    result = _gh(["api", f"repos/{repo}/commits/{head_sha}/check-runs?per_page=100"])
-    if result.returncode != 0:
-        return {}, result.stderr.strip() or "exact-head check-run query failed"
-    payload, err = _parse_json(result.stdout)
-    if err or not isinstance(payload, dict):
-        return {}, err or "exact-head check-run response is not a JSON object"
-    check_runs = payload.get("check_runs")
-    if not isinstance(check_runs, list) or any(not isinstance(item, dict) for item in check_runs):
-        return {}, "exact-head check-run response is missing a valid check_runs list"
-    total_count = payload.get("total_count")
-    if type(total_count) is not int or total_count < len(check_runs):
-        return {}, "exact-head check-run response has an invalid or incomplete total_count"
-    if total_count > len(check_runs):
-        return {}, "exact-head check-run response is incomplete; refusing stale-proof bypass"
+    check_runs, err = _fetch_exact_head_check_runs(head_sha, repo=repo)
+    if err == INCOMPLETE_CHECK_RUNS:
+        return {}, f"{err}; refusing stale-proof bypass"
+    if err:
+        return {}, err
     return _classify_changed_coverage_checks(check_runs, head_sha=head_sha), None
 
 
@@ -1019,20 +1025,9 @@ def _fetch_exact_head_evidence_registry(
     """Fetch only the canonical evidence check status for one exact commit."""
     if not re.fullmatch(r"[0-9a-fA-F]{40}", head_sha):
         return {}, "evidence proof head SHA is missing or malformed"
-    result = _gh(["api", f"repos/{repo}/commits/{head_sha}/check-runs?per_page=100"])
-    if result.returncode != 0:
-        return {}, result.stderr.strip() or "exact-head evidence check query failed"
-    payload, err = _parse_json(result.stdout)
-    if err or not isinstance(payload, dict):
-        return {}, err or "exact-head evidence check response is not a JSON object"
-    check_runs = payload.get("check_runs")
-    if not isinstance(check_runs, list) or any(not isinstance(item, dict) for item in check_runs):
-        return {}, "exact-head evidence check response has no valid check_runs list"
-    total_count = payload.get("total_count")
-    if type(total_count) is not int or total_count < len(check_runs):
-        return {}, "exact-head evidence check response has an invalid total_count"
-    if total_count > len(check_runs):
-        return {}, "exact-head evidence check response is incomplete"
+    check_runs, err = _fetch_exact_head_check_runs(head_sha, repo=repo)
+    if err:
+        return {}, err
     return _classify_evidence_registry_checks(check_runs, head_sha=head_sha), None
 
 

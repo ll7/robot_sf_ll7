@@ -1,0 +1,20 @@
+{
+  "campaign_id": "issue_10536_full",
+  "config_hash": "633f16d3f468c7a4",
+  "effective_physics_episode_count": 2160,
+  "effective_physics_missing_episode_count": 0,
+  "effective_physics_status": "complete",
+  "effective_physics_witnessed_episode_count": 2160,
+  "finished_at_utc": "2026-12-02T15:32:41.376355Z",
+  "git": {
+    "commit": "f513f2fcf880a01282fed14f63e6f9b04fe7e639"
+  },
+  "scenario_matrix_hash": "f346ef20451b",
+  "schema_version": "benchmark-camera-ready-campaign.v2",
+  "seed_policy": {
+    "development_blocks": 30,
+    "mode": "fixed-list",
+    "roster": "docs/context/guard_escape_ablation/inputs/study.yaml"
+  },
+  "started_at_utc": "2026-12-02T09:14:50.717013Z"
+}

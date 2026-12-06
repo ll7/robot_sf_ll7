@@ -1,0 +1,283 @@
+{
+  "analysis_commit": "e6c568d286d0ccddeaf45c275a4f7335ef1a2606",
+  "arms": {
+    "anti_oscillation_off": {
+      "campaign_identity": {
+        "algorithm": "hybrid_rule_local_planner",
+        "config_hash": "99f059b13c7dd141",
+        "input_bundle_sha256": "c7f71f2a76b305dcdc7c9059cb99ee86918ef101f6411826cac88b431677f586",
+        "scenario_matrix_hash": "d94aeece3167fa1d",
+        "suite_key": "default",
+        "total_jobs": 540,
+        "written": 540
+      },
+      "completeness": {
+        "required_fields_checked": [
+          "algorithm",
+          "campaign_identity",
+          "completeness",
+          "config_hash",
+          "episode_id",
+          "input_binding_schema_version",
+          "input_bundle_sha256",
+          "inputs",
+          "repo_commit",
+          "repo_commit",
+          "run",
+          "run_id",
+          "runner",
+          "scenario_id",
+          "scenario_matrix_hash",
+          "schema_version",
+          "seed",
+          "total_jobs",
+          "written"
+        ],
+        "status": "complete"
+      },
+      "counts": {
+        "failed_jobs": 0,
+        "skipped_jobs": 0,
+        "successful_jobs": 540,
+        "total_jobs": 540,
+        "written": 540
+      },
+      "inputs": {
+        "algo_config": {
+          "artifact_status": "available",
+          "sha256": "737f17880bfc853a08ea6e7875cbdf2718932a549c8640a895f37f77b9bb49fe"
+        },
+        "scenario_matrix": {
+          "artifact_status": "available",
+          "sha256": "16fc80fe29ad07fac21c6ff76f927261567f9482f80311b8f19c8f35d704fc4a"
+        },
+        "schema_path": {
+          "artifact_status": "available",
+          "sha256": "180d6bb952811535ec3b2182bb4e21d47eb7679c8daa238abf9eef41958fd162"
+        }
+      },
+      "run": {
+        "protocol_version": "0.1.0",
+        "repo_commit": "f513f2fcf880a01282fed14f63e6f9b04fe7e639",
+        "run_id": "2b079cefc5064d58b0d05a567911a192"
+      },
+      "source_provenance": "full/run/issue_10536_full/runs/anti_oscillation_off__differential_drive/episodes.jsonl.provenance.json",
+      "source_provenance_sha256": "8cc3db74e44a147d3fbfec98622a3cad389046bfc74b30b6094c4cc1b612765c",
+      "source_rows": "full/run/issue_10536_full/runs/anti_oscillation_off__differential_drive/episodes.jsonl",
+      "source_rows_sha256": "20c7efe61b81e1e95f9c79ff5cde1a7e1ffc4aa333f4e4a97838bc30fe2b6252",
+      "source_summary": "full/run/issue_10536_full/runs/anti_oscillation_off__differential_drive/summary.json"
+    },
+    "anti_standstill_off": {
+      "campaign_identity": {
+        "algorithm": "hybrid_rule_local_planner",
+        "config_hash": "3c8f18413731b072",
+        "input_bundle_sha256": "03090bccd3d3779d5c835b596bdb8d90677ed8dcc1cf38a330bfcf6fc8155b4d",
+        "scenario_matrix_hash": "d94aeece3167fa1d",
+        "suite_key": "default",
+        "total_jobs": 540,
+        "written": 540
+      },
+      "completeness": {
+        "required_fields_checked": [
+          "algorithm",
+          "campaign_identity",
+          "completeness",
+          "config_hash",
+          "episode_id",
+          "input_binding_schema_version",
+          "input_bundle_sha256",
+          "inputs",
+          "repo_commit",
+          "repo_commit",
+          "run",
+          "run_id",
+          "runner",
+          "scenario_id",
+          "scenario_matrix_hash",
+          "schema_version",
+          "seed",
+          "total_jobs",
+          "written"
+        ],
+        "status": "complete"
+      },
+      "counts": {
+        "failed_jobs": 0,
+        "skipped_jobs": 0,
+        "successful_jobs": 540,
+        "total_jobs": 540,
+        "written": 540
+      },
+      "inputs": {
+        "algo_config": {
+          "artifact_status": "available",
+          "sha256": "0df82480028349fd2d9aaa851e26b34f4f08fdd8923e4e774ca972f1f243d94c"
+        },
+        "scenario_matrix": {
+          "artifact_status": "available",
+          "sha256": "16fc80fe29ad07fac21c6ff76f927261567f9482f80311b8f19c8f35d704fc4a"
+        },
+        "schema_path": {
+          "artifact_status": "available",
+          "sha256": "180d6bb952811535ec3b2182bb4e21d47eb7679c8daa238abf9eef41958fd162"
+        }
+      },
+      "run": {
+        "protocol_version": "0.1.0",
+        "repo_commit": "f513f2fcf880a01282fed14f63e6f9b04fe7e639",
+        "run_id": "2443bee33d5844b099d0559ac35fdfbb"
+      },
+      "source_provenance": "full/run/issue_10536_full/runs/anti_standstill_off__differential_drive/episodes.jsonl.provenance.json",
+      "source_provenance_sha256": "9f2260bb88ded0676d32477c2c5d2cca9495d937474a435b40ff1091178ab332",
+      "source_rows": "full/run/issue_10536_full/runs/anti_standstill_off__differential_drive/episodes.jsonl",
+      "source_rows_sha256": "c7a55dc1c0a29542efab350a6ffd0b4af66a735bc3eb695ff7555ec170973f01",
+      "source_summary": "full/run/issue_10536_full/runs/anti_standstill_off__differential_drive/summary.json"
+    },
+    "full": {
+      "campaign_identity": {
+        "algorithm": "hybrid_rule_local_planner",
+        "config_hash": "9d1c5e4e6ea55267",
+        "input_bundle_sha256": "7a8d6b8b3deeca0453ba1e2f07d848744617944346e4ab9a638ccc4903e25f87",
+        "scenario_matrix_hash": "d94aeece3167fa1d",
+        "suite_key": "default",
+        "total_jobs": 540,
+        "written": 540
+      },
+      "completeness": {
+        "required_fields_checked": [
+          "algorithm",
+          "campaign_identity",
+          "completeness",
+          "config_hash",
+          "episode_id",
+          "input_binding_schema_version",
+          "input_bundle_sha256",
+          "inputs",
+          "repo_commit",
+          "repo_commit",
+          "run",
+          "run_id",
+          "runner",
+          "scenario_id",
+          "scenario_matrix_hash",
+          "schema_version",
+          "seed",
+          "total_jobs",
+          "written"
+        ],
+        "status": "complete"
+      },
+      "counts": {
+        "failed_jobs": 0,
+        "skipped_jobs": 0,
+        "successful_jobs": 540,
+        "total_jobs": 540,
+        "written": 540
+      },
+      "inputs": {
+        "algo_config": {
+          "artifact_status": "available",
+          "sha256": "044931a38f31a7b7c01ba8a750a1d34a79a58200309806e538761a94eff94888"
+        },
+        "scenario_matrix": {
+          "artifact_status": "available",
+          "sha256": "16fc80fe29ad07fac21c6ff76f927261567f9482f80311b8f19c8f35d704fc4a"
+        },
+        "schema_path": {
+          "artifact_status": "available",
+          "sha256": "180d6bb952811535ec3b2182bb4e21d47eb7679c8daa238abf9eef41958fd162"
+        }
+      },
+      "run": {
+        "protocol_version": "0.1.0",
+        "repo_commit": "f513f2fcf880a01282fed14f63e6f9b04fe7e639",
+        "run_id": "7430a2871dbb4888800e9e7b7e95a496"
+      },
+      "source_provenance": "full/run/issue_10536_full/runs/full__differential_drive/episodes.jsonl.provenance.json",
+      "source_provenance_sha256": "ed5efb5359bbcb71794eba1b9cf0878dab09e73e08af1c56cd96c960e14e7b78",
+      "source_rows": "full/run/issue_10536_full/runs/full__differential_drive/episodes.jsonl",
+      "source_rows_sha256": "abd3b0f155eaa7a0387d023f216a26c9854785a4ea1c0292c267b2b2b3b48b42",
+      "source_summary": "full/run/issue_10536_full/runs/full__differential_drive/summary.json"
+    },
+    "route_guide_off": {
+      "campaign_identity": {
+        "algorithm": "hybrid_rule_local_planner",
+        "config_hash": "7bdbae924337e11c",
+        "input_bundle_sha256": "fbfe70da88a415d893dfe379e98c54950be0d78d7d31be07e31180510bc3831c",
+        "scenario_matrix_hash": "d94aeece3167fa1d",
+        "suite_key": "default",
+        "total_jobs": 540,
+        "written": 540
+      },
+      "completeness": {
+        "required_fields_checked": [
+          "algorithm",
+          "campaign_identity",
+          "completeness",
+          "config_hash",
+          "episode_id",
+          "input_binding_schema_version",
+          "input_bundle_sha256",
+          "inputs",
+          "repo_commit",
+          "repo_commit",
+          "run",
+          "run_id",
+          "runner",
+          "scenario_id",
+          "scenario_matrix_hash",
+          "schema_version",
+          "seed",
+          "total_jobs",
+          "written"
+        ],
+        "status": "complete"
+      },
+      "counts": {
+        "failed_jobs": 0,
+        "skipped_jobs": 0,
+        "successful_jobs": 540,
+        "total_jobs": 540,
+        "written": 540
+      },
+      "inputs": {
+        "algo_config": {
+          "artifact_status": "available",
+          "sha256": "d4c6ad282fac6a12a9bb52f98a01c37eb1c174ca48004f7e27f17b0edb693277"
+        },
+        "scenario_matrix": {
+          "artifact_status": "available",
+          "sha256": "16fc80fe29ad07fac21c6ff76f927261567f9482f80311b8f19c8f35d704fc4a"
+        },
+        "schema_path": {
+          "artifact_status": "available",
+          "sha256": "180d6bb952811535ec3b2182bb4e21d47eb7679c8daa238abf9eef41958fd162"
+        }
+      },
+      "run": {
+        "protocol_version": "0.1.0",
+        "repo_commit": "f513f2fcf880a01282fed14f63e6f9b04fe7e639",
+        "run_id": "1b05b33509e74a139944def18dee2c16"
+      },
+      "source_provenance": "full/run/issue_10536_full/runs/route_guide_off__differential_drive/episodes.jsonl.provenance.json",
+      "source_provenance_sha256": "940a608bb7e69ae64431fb634002cffc932fe1eed6e99fa41d9e0b6efaa4a7ae",
+      "source_rows": "full/run/issue_10536_full/runs/route_guide_off__differential_drive/episodes.jsonl",
+      "source_rows_sha256": "1527c431d8153789f2a424932f164efcdea872b53386d427fce3d7a3593159de",
+      "source_summary": "full/run/issue_10536_full/runs/route_guide_off__differential_drive/summary.json"
+    }
+  },
+  "episode_design": {
+    "arms": 4,
+    "cells": 18,
+    "confinement_cells": 15,
+    "control_cells": 3,
+    "development_blocks": 30,
+    "planned_episodes": 2160,
+    "simulation_workers": 6,
+    "validated_episodes": 2160
+  },
+  "pull_request": 10584,
+  "reviewed_head": "d6338a3e636c2d218837e8c34e7a1498702f7249",
+  "source_commit": "f513f2fcf880a01282fed14f63e6f9b04fe7e639",
+  "source_manifest_sha256": "788379eea61a86e2dd17e6f84776c198337861645b0c144eddb1250b9d86c1ef"
+}

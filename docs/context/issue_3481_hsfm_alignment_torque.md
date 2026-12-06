@@ -25,9 +25,10 @@ which is the behavior the issue wants so a planner cannot exploit an instant hea
 
 ## Selector key
 
-- `hsfm_alignment_torque_v1`: reuses the `hsfm_total_force_v1` position/velocity stepping, but
-  replaces the instant heading snap with a damped second-order alignment torque. The total-force
-  direction becomes the *desired* orientation; the actual body orientation relaxes toward it.
+- `hsfm_alignment_torque_v1`: reuses the position/velocity integrator and uses a damped second-order
+  alignment torque for heading. The total-force direction becomes the *desired* orientation and
+  the actual body orientation relaxes toward it. The lateral damping introduced for
+  `hsfm_total_force_v1` in #10517 is specific to that selector.
 
 The default pedestrian model and all prior selectors are unchanged; a regression test pins that
 `hsfm_total_force_v1` still snaps its heading.

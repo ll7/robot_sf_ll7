@@ -1,0 +1,47 @@
+name: issue_10517_model_comparison_v1
+paper_facing: false
+scenario_matrix: configs/scenarios/sets/issue_10517_model_comparison_dev_v1.yaml
+workers: 8
+horizon: 600
+dt: 0.1
+kinematics_matrix: [differential_drive]
+record_forces: true
+resume: false
+stop_on_failure: true
+export_publication_bundle: false
+checkpoint_provenance_enforcement: error
+seed_policy:
+  mode: fixed-list
+  seeds: [1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010]
+planners:
+  - key: orca
+    algo: orca
+    algo_config: configs/algos/orca_release_v0_0_8.yaml
+    benchmark_profile: baseline-safe
+    socnav_missing_prereq_policy: fail-fast
+  - key: social_force
+    algo: social_force
+    algo_config: configs/algos/social_force_release_v0_0_8.yaml
+    benchmark_profile: baseline-safe
+  - key: goal
+    algo: goal
+    benchmark_profile: baseline-safe
+model_comparison:
+  witness_scenario: classic_head_on_corridor_low
+  witness_seed: 1001
+  witness_steps: 12
+  bootstrap_samples: 2000
+  bootstrap_seed: 10517
+  arms:
+    sf_slow:
+      pedestrian_model: social_force_default
+      desired_speed_mean: 0.65
+      desired_speed_std: 0.0
+    sf_typical:
+      pedestrian_model: social_force_default
+      desired_speed_mean: 1.29
+      desired_speed_std: 0.0
+    hsfm_slow:
+      pedestrian_model: hsfm_total_force_v1
+      desired_speed_mean: 0.65
+      desired_speed_std: 0.0

@@ -1639,9 +1639,10 @@ class Simulator:
                 None,
                 ped_forces,
             )
+        elif self.pedestrian_model == HSFM_TOTAL_FORCE_V1:
+            ped_forces = self._apply_hsfm_lateral_damping(current_state, ped_forces)
         else:
-            # ``HSFM_TOTAL_FORCE_V1`` and the alignment-torque variant preserve the
-            # force values but use a dedicated integration/orientation stage.
+            # The alignment-torque variant changes orientation only.
             self._set_model_variant_stage(
                 ForceOperationKind.TRANSFORMED,
                 "dedicated_integrator",
@@ -1687,6 +1688,26 @@ class Simulator:
         if diagnostics is not None:
             self.last_step_diagnostics = diagnostics
             self.pysf_sim.peds.record_step_diagnostics(diagnostics)
+
+    def _apply_hsfm_lateral_damping(self, state: np.ndarray, total_force: np.ndarray) -> np.ndarray:
+        """Return and record total force with damping across the current body heading.
+
+        For damping alone, the backward-Euler increment relaxes lateral velocity
+        toward zero with the pedestrian's existing relaxation time.
+        """
+        lateral_axis = np.column_stack((-np.sin(self.ped_headings), np.cos(self.ped_headings)))
+        lateral_speed = np.sum(state[:, PYSF_VELOCITY_SLICE] * lateral_axis, axis=1)
+        relaxation_step = state[:, PYSF_TAU_INDEX] + self.config.time_per_step_in_secs
+        damping_delta = -(lateral_speed / relaxation_step)[:, None] * lateral_axis
+        applied_force = total_force + damping_delta
+        self.last_ped_forces = applied_force
+        self._set_model_variant_stage(
+            ForceOperationKind.ADDITIVE,
+            "additive_delta",
+            damping_delta,
+            applied_force,
+        )
+        return applied_force
 
     def _set_model_variant_stage(
         self,

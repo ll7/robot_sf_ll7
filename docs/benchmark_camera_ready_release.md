@@ -375,14 +375,41 @@ under [#10451](https://github.com/ll7/robot_sf_ll7/issues/10451) and do not
 block tagging. A run-level check alone missed the 0.0.7 hybrid drive limits
 and predictive MPPI forecast lengths.
 
-Use the candidate campaign YAML and prepare a JSON record of the resolved
-configs for all enabled campaign arms. Use the same configs as the release
-runner, with defaults, nested wrappers and scenario overrides resolved. For
-a bundle review, the episode records supply planner configs and the run
-summaries supply the actuation envelope. Include each distinct resolved
-variant, and include nested settings from the bound source config when a
-record contains only a projection. An arm without any local copies still
-needs a variant with an empty `config` object.
+Run the scenario review after the candidate campaign YAML and its source
+inputs are selected. Run from the repository root with `REVIEW_CAMPAIGN`
+set to that YAML.
+
+```bash
+uv run --no-sync python tests/validation/review_planner_copy_settings.py \
+  --campaign "$REVIEW_CAMPAIGN" --scenarios > planner-copy-scenario-review.json
+```
+
+The report uses the release loader, drive settings, and policy binding
+for every enabled arm and supported scenario/kinematics pair. It records
+the effective algorithm, scenario references, zero-copy configurations,
+and skipped scenarios. It compares recognized declarations in the bound
+policy config, including nested copies. References without a directly
+comparable setting, such as a forecast horizon with no run declaration,
+remain visible as `NOT_DECLARED`. The command does not instantiate
+planners, load checkpoints, or run episodes. Use archived runtime records
+to review adapter defaults and live clipping. Save the report with the
+release validation record. Review findings do not feed PR readiness,
+landing, or release admission.
+
+The command above took 1.77 s wall time with an installed environment and
+stdout redirected to the report. The development workload covered two
+scenarios (`classic_bottleneck_low` and `francis2023_pedestrian_overtaking`),
+two arms (ORCA and Risk DWA), one kinematics mode, and 20 comparisons.
+The [0.0.8 overtaking dispositions](release/0.1.1/planner_copy_overtaking.md)
+record the archived runtime checks.
+
+For a publication-bundle review, use the candidate campaign YAML and a
+JSON record of the resolved configs for all enabled campaign arms. The
+episode records supply planner configs and the run summaries supply the
+actuation envelope. Include each distinct resolved variant, and include
+nested settings from the bound source config when a record contains only
+a projection. An arm without any local copies still needs a variant
+with an empty `config` object.
 
 ```bash
 uv run python tests/validation/review_planner_copy_settings.py \

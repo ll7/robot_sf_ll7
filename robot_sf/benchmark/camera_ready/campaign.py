@@ -98,6 +98,7 @@ from robot_sf.benchmark.fallback_policy import (
     summarize_campaign_status_axes,
 )
 from robot_sf.benchmark.latency.latency_stress import not_available_latency_metrics
+from robot_sf.benchmark.map_runner.map_runner_batch_runner import initialize_map_worker_threads
 from robot_sf.benchmark.observation_noise import (
     normalize_observation_noise_spec,
     observation_noise_hash,
@@ -658,6 +659,8 @@ def _execute_campaign_planner_batch(
         else {}
     )
     try:
+        if cfg.workers > 1 and run.effective_workers <= 1:
+            initialize_map_worker_threads()
         summary = dependencies.run_batch(
             run.scoped_scenarios,
             out_path=run.episodes_path,
@@ -1129,6 +1132,7 @@ def _build_subprocess_arm_params(
         scoped_scenarios_path=scoped_scenarios_path,
         safety_wrapper=_resolve_arm_safety_wrapper(cfg=cfg, planner=planner),
         retained_metric_contract_path=cfg.retained_metric_contract_path,
+        pin_serial_worker=cfg.workers > 1 and run.effective_workers <= 1,
     )
     # The Path-typed fields on _SubprocessArmParams must be str-converted before
     # json.dumps or the handoff crashes (issue #4957); _serialize_subprocess_arm_params

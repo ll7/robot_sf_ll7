@@ -2160,6 +2160,10 @@ from robot_sf.common import Vec2D, RobotPose, set_global_seed
 - Environments: always create via factories (`make_robot_env`, `make_image_robot_env`, `make_pedestrian_env`). Configure via `robot_sf.gym_env.unified_config` only; toggle flags before passing to the factory.
 - Simulation glue: interact with pedestrian physics through `robot_sf/sim/fast_pysf_wrapper.py`. Don’t import from `fast-pysf` directly inside envs.
 - Baselines/benchmarks: get planners with `robot_sf.baselines.get_baseline(...)`. Prefer programmatic runners; CLI exists at `robot_sf/benchmark/cli.py` for convenience.
+- Parallel map benchmarks default to one native compute thread per worker. The cap also applies
+  to serial arms in a campaign configured for multiple workers. Set `ROBOT_SF_PIN_WORKER_THREADS=0`
+  before starting the runner to use launcher or library defaults. In-process arms share one runtime,
+  and their thread settings persist in that process.
 - Local planner adapters: start from `docs/dev/planner_adapter_template.md` and the diagnostic
   `reference_adapter` path before adding a new map-runner planner key.
 - Demos/trainings: keep runnable examples in `examples/` and scripts in `scripts/`. Place models in `model/`, maps in `maps/svg_maps/`, and write outputs under `output/`.

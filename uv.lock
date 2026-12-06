@@ -5535,6 +5535,7 @@ dependencies = [
     { name = "rich" },
     { name = "shapely" },
     { name = "svgelements" },
+    { name = "threadpoolctl" },
     { name = "tqdm" },
 ]
 
@@ -5740,6 +5741,7 @@ requires-dist = [
     { name = "tensorboard", marker = "extra == 'training'", specifier = ">=2.21.0" },
     { name = "tensorflow", marker = "extra == 'all'", specifier = ">=2.15.0" },
     { name = "tensorflow", marker = "extra == 'sacadrl'", specifier = ">=2.15.0" },
+    { name = "threadpoolctl", specifier = ">=3.6.0" },
     { name = "torch", marker = "extra == 'all'", specifier = ">=2.13.0,<2.14.0" },
     { name = "torch", marker = "extra == 'training'", specifier = ">=2.13.0,<2.14.0" },
     { name = "torch", extras = ["cuda"], marker = "extra == 'all'", specifier = ">=2.13.0,<2.14.0" },

@@ -10,17 +10,51 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from loguru import logger
+from threadpoolctl import threadpool_limits
 
+from robot_sf._numerical_thread_env import THREAD_ENV_VARS
 from robot_sf.benchmark.circuit_breaker import (
     build_abort_metadata,
     error_signature,
     normalize_circuit_breaker_threshold,
 )
+from robot_sf.common.optional_import import try_import
 
 # Set PyTorch allocator configuration early before torch is loaded.
 os.environ.setdefault("PYTORCH_ALLOC_CONF", "expandable_segments:True")
 
 FeasibilityTotals = dict[str, float | int]
+
+
+def initialize_map_worker_threads() -> None:
+    """Use one compute thread in a map worker unless the caller opts out."""
+    if os.environ.get("ROBOT_SF_PIN_WORKER_THREADS") == "0":
+        return
+
+    os.environ.update(dict.fromkeys(THREAD_ENV_VARS, "1"))
+    numba = sys.modules.get("numba")
+    if numba is None or numba.config.NUMBA_NUM_THREADS == 1:
+        os.environ["NUMBA_NUM_THREADS"] = "1"
+    else:
+        # A fork can inherit an imported Numba with a fixed pool capacity. Changing
+        # its environment then can break later JIT refreshes. Mask the live pool.
+        numba.set_num_threads(1)
+
+    torch = try_import("torch")
+    if torch is not None:
+        torch.set_num_threads(1)
+        # Inter-op can only be set once, including across in-process arms.
+        if torch.get_num_interop_threads() != 1:
+            try:
+                torch.set_num_interop_threads(1)
+            except RuntimeError as exc:
+                if "cannot set number of interop threads" not in str(exc):
+                    raise
+                logger.debug("Keeping the Torch inter-op thread count already set by the runtime")
+
+    # The environment only covers future imports. A fork inherits loaded native
+    # pools, and spawn can also import the main module before the initializer.
+    threadpool_limits(limits=1)
 
 
 class BatchExecutionResult(NamedTuple):
@@ -235,7 +269,10 @@ def _parallel_execute_map_jobs(  # noqa: PLR0913
     adapter_samples_seen = False
     runtime_algorithm_contract: dict[str, Any] | None = None
     results_by_idx: dict[int, dict[str, Any]] = {}
-    executor_kwargs: dict[str, Any] = {"max_workers": int(workers)}
+    executor_kwargs: dict[str, Any] = {
+        "max_workers": int(workers),
+        "initializer": initialize_map_worker_threads,
+    }
     if multiprocessing_context is not None:
         executor_kwargs["mp_context"] = multiprocessing_context
     with executor_cls(**executor_kwargs) as ex:

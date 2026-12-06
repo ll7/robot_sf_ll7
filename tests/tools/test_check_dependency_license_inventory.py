@@ -967,7 +967,12 @@ def test_duplicate_package_identity_cannot_be_masked_by_another_row(tmp_path: Pa
     policy = json.loads(
         (root / "scripts/validation/dependency_license_policy.v1.json").read_text(encoding="utf-8")
     )
-    duplicate = copy.deepcopy(policy["package_dispositions"][0])
+    llvmlite_disposition = next(
+        row
+        for row in policy["package_dispositions"]
+        if row["id"] == "llvmlite-0-49-0-external-install"
+    )
+    duplicate = copy.deepcopy(llvmlite_disposition)
     duplicate["id"] = "shadow-duplicate-package-identity"
     duplicate["status"] = "pending_review"
     duplicate["reviewer"] = None
@@ -2023,7 +2028,12 @@ def test_exact_llvmlite_policy_rejects_another_with_expression(tmp_path: Path) -
     policy = json.loads(
         (root / "scripts/validation/dependency_license_policy.v1.json").read_text(encoding="utf-8")
     )
-    policy["package_dispositions"][0]["license_expression"] = "BSD-2-Clause WITH Apache-2.0"
+    llvmlite_disposition = next(
+        row
+        for row in policy["package_dispositions"]
+        if row["id"] == "llvmlite-0-49-0-external-install"
+    )
+    llvmlite_disposition["license_expression"] = "BSD-2-Clause WITH Apache-2.0"
     policy_path = tmp_path / "policy.json"
     policy_path.write_text(json.dumps(policy, indent=2) + "\n", encoding="utf-8")
 

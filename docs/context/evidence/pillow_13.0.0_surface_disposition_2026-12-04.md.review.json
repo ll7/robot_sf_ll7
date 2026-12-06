@@ -1,0 +1,7 @@
+{
+  "schema_version": "evidence-review-marker.v1",
+  "artifact_path": "docs/context/evidence/pillow_13.0.0_surface_disposition_2026-12-04.md",
+  "artifact_sha256": "af9484519dca40b4f1bbf1aa9620b6d378606fd831ff97de3c0d4208a6d0fcee",
+  "review_marker": "AI-GENERATED NEEDS-REVIEW",
+  "preserved_exact_bytes": true
+}

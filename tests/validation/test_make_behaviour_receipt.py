@@ -515,8 +515,8 @@ def test_all_named_runtime_status_locations_reject_fault_vocabulary(field, statu
             row["algo"] = "guarded_ppo"
             row["algorithm_metadata"].update(algorithm="ppo", canonical_algorithm="guarded_ppo")
             row["algorithm_metadata"]["planner_contract"]["planner_id"] = "guarded_ppo"
-        if "*" in path and path[:2] == ("algorithm_metadata", "cbf_safety_filter"):
-            row["algorithm_metadata"]["cbf_safety_filter"] = {"steps": [{}]}
+        if path[:1] == ("algorithm_metadata",) and path[2:4] == ("steps", "*"):
+            row["algorithm_metadata"].setdefault(path[1], {"steps": [{}]})
         report = _runtime_object_for_fault(row, path)
         assert producer._audit_status([producer._execution_evidence(row)]) == "pass", path
         report[field] = status
@@ -1600,6 +1600,34 @@ def _install_cli_fixture(tmp_path, monkeypatch):
     return git, source, head, baseline
 
 
+@pytest.mark.parametrize("arm_args", [[], ["--arms", "guarded_ppo"]], ids=["default", "explicit"])
+def test_local_cli_refuses_declared_composite_before_sweeps(tmp_path, monkeypatch, arm_args):
+    """Local receipt production must refuse a composite scope before acquisition starts."""
+    git = _git_repo(tmp_path)
+    git("commit", "--allow-empty", "-m", "synthetic release")
+    git("tag", RELEASE_TAG)
+    monkeypatch.setattr(producer, "ROOT", tmp_path)
+
+    def unexpected_sweep(*args, **kwargs):
+        pytest.fail(f"local acquisition launched the {args[2]} sweep for a composite scope")
+
+    monkeypatch.setattr(producer, "_run_local_sweep", unexpected_sweep)
+    with pytest.raises(ValueError, match=r"--mode local is diagnostic-only.*composite"):
+        producer.main(
+            [
+                "--head-sha",
+                "HEAD",
+                "--baseline",
+                RELEASE_TAG,
+                "--receipt-id",
+                "synthetic",
+                "--mode",
+                "local",
+                *arm_args,
+            ]
+        )
+
+
 def test_file_cli_and_real_gate_cover_name_only_baseline(monkeypatch, tmp_path):
     """File CLI and actual release resolution distinguish origin/main without PYTHONPATH."""
     git, source, head, baseline = _install_cli_fixture(tmp_path, monkeypatch)
@@ -1625,6 +1653,7 @@ def test_file_cli_and_real_gate_cover_name_only_baseline(monkeypatch, tmp_path):
         "456",
     ]
     first = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True, check=True)
+    assert first.stdout.rstrip().endswith("-->")
     assert (
         json.loads(first.stdout.split("\n", 1)[1].rsplit("-->", 1)[0])["baseline"]["release"]
         == RELEASE_TAG

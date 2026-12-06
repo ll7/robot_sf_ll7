@@ -1,0 +1,943 @@
+{
+  "manifest": {
+    "git": {
+      "branch": "HEAD",
+      "commit": "373dbfde4f39667cf9e8732dabe7df5118bdeab1",
+      "remote": "https://github.com/ll7/robot_sf_ll7.git"
+    },
+    "planners": [
+      {
+        "algo": "guarded_ppo",
+        "checkpoint_provenance": {
+          "checkpoint_sha256": "8367af109a27e8879ced0c8913f6eff26df7ec59c31ea88f9a297bb2c141eb09",
+          "fallback_triggered": false,
+          "load_succeeded": true,
+          "model_id": "ppo_expert_br06_v3_15m_all_maps_randomized_20260304T075200",
+          "references": [
+            {
+              "algo": "guarded_ppo",
+              "checkpoint_sha256": "8367af109a27e8879ced0c8913f6eff26df7ec59c31ea88f9a297bb2c141eb09",
+              "fallback_triggered": false,
+              "hash_source": "computed_file",
+              "implicit": false,
+              "kind": "model_id",
+              "load_status": "loaded",
+              "load_succeeded": true,
+              "model_id": "ppo_expert_br06_v3_15m_all_maps_randomized_20260304T075200",
+              "planner_key": "guarded_ppo",
+              "status": "present_local",
+              "value": "ppo_expert_br06_v3_15m_all_maps_randomized_20260304T075200"
+            }
+          ],
+          "runtime": [
+            {
+              "checkpoint_sha256": null,
+              "fallback_triggered": false,
+              "hash_source": null,
+              "kinematics": "differential_drive",
+              "load_error": null,
+              "load_status": "loaded",
+              "load_succeeded": true,
+              "model_id": "ppo_expert_br06_v3_15m_all_maps_randomized_20260304T075200",
+              "run_status": "ok"
+            }
+          ],
+          "status": "loaded"
+        },
+        "key": "guarded_ppo"
+      }
+    ],
+    "schema_version": "benchmark-camera-ready-campaign.v1"
+  },
+  "row": {
+    "algo": "guarded_ppo",
+    "algorithm_metadata": {
+      "adapter_impact": {
+        "adapted_steps": 2,
+        "adapter_fraction": 0.6666666666666666,
+        "execution_mode": "mixed",
+        "native_steps": 1,
+        "requested": true,
+        "status": "complete"
+      },
+      "algorithm": "ppo",
+      "canonical_algorithm": "guarded_ppo",
+      "config": {
+        "action_semantics": "velocity_delta",
+        "action_space": "unicycle",
+        "deterministic": true,
+        "device": "cpu",
+        "fallback_to_goal": true,
+        "model_id": "ppo_expert_br06_v3_15m_all_maps_randomized_20260304T075200",
+        "model_path": "ppo_model_retrained_10m_2025-02-01.zip",
+        "nearest_k": 5,
+        "obs_mode": "dict",
+        "omega_max": 1.0,
+        "predictive_foresight_checkpoint_path": null,
+        "predictive_foresight_device": "cpu",
+        "predictive_foresight_ego_conditioning": false,
+        "predictive_foresight_enabled": false,
+        "predictive_foresight_front_corridor_half_width": 1.0,
+        "predictive_foresight_front_corridor_length": 3.0,
+        "predictive_foresight_horizon_steps": 8,
+        "predictive_foresight_max_agents": 16,
+        "predictive_foresight_model_id": "predictive_proxy_selected_v2_full",
+        "predictive_foresight_near_distance": 0.7,
+        "predictive_foresight_rollout_dt": 0.2,
+        "v_max": 2.0
+      },
+      "guard_stats": {
+        "fallback_best_effort": 0,
+        "fallback_safe": 1,
+        "goal_reached": 0,
+        "ppo_clear": 1,
+        "ppo_safe": 0,
+        "prior_blend_safe": 0,
+        "prior_residual_safe": 0,
+        "prior_safe": 0,
+        "stop_best_effort": 0,
+        "stop_safe": 1,
+        "uncertainty_fallback_configured": 0,
+        "uncertainty_fallback_slow_down": 0,
+        "uncertainty_fallback_stop": 0
+      },
+      "planner_contract": {
+        "action_contract": {
+          "active_robot_kinematics": "differential_drive",
+          "bounds": {},
+          "command_space": "unicycle_vw",
+          "compatible_robot_kinematics": [
+            "differential_drive"
+          ],
+          "frame": "robot",
+          "normalization": "raw",
+          "notes": "",
+          "output_keys": [
+            "v",
+            "omega"
+          ],
+          "scaling": "none",
+          "units": "mps_radps"
+        },
+        "compatibility_scope": "metadata_only",
+        "notes": "Compatibility metadata only; not a benchmark quality claim.",
+        "observation_contract": {
+          "active_mode": "socnav_state",
+          "frame": "world",
+          "missing_value": null,
+          "mode": "sensor_fusion_state",
+          "normalization": "raw",
+          "notes": "Guarded PPO uses sensor-fusion policy inputs plus a local safety guard by default; materialized BC checkpoints may request SocNav structured inputs.",
+          "observation_level": "tracked_agents_no_noise",
+          "pedestrian_ordering": "distance_ascending",
+          "perception_assumption": "perfect_tracking_without_noise",
+          "required_inputs": [
+            "robot_state",
+            "goal",
+            "lidar_rays",
+            "history",
+            "safety_guard"
+          ],
+          "supported_modes": [
+            "sensor_fusion_state",
+            "socnav_state"
+          ]
+        },
+        "planner_id": "guarded_ppo",
+        "reset_contract": "seeded_reset",
+        "scenario_requirements": []
+      },
+      "planner_decision_trace": {
+        "dt": 0.1,
+        "initial_goal_distance_m": 29.466384902645633,
+        "schema_version": "planner-decision-trace.v1",
+        "steps": [
+          {
+            "distance_to_goal_m": 29.461571983914546,
+            "goal_progress": 0.0,
+            "guard_intervened": false,
+            "guard_intervention_end": false,
+            "guard_intervention_start": false,
+            "moving_rejection_counts": {},
+            "nearest_pedestrian_distance_m": null,
+            "nearest_static_obstacle_distance_m": null,
+            "no_admissible_command": false,
+            "no_admissible_command_count": 0,
+            "planner_mode": "guarded_ppo",
+            "progress_windows": {},
+            "proposed_command": [
+              2.0,
+              0.9344547390937805
+            ],
+            "recovery_command_count": 0,
+            "rejection_counts": {},
+            "rejection_counts_by_source": {},
+            "robot_x_m": 16.260587832612078,
+            "robot_y_m": 7.746144042416063,
+            "route_arc_progress": 0.0,
+            "route_progress_from_start_m": 0.004812918731087024,
+            "safety_guard": {
+              "decision_label": "ppo_clear",
+              "fallback_controller_state": {
+                "action_adaptation": {
+                  "adapted_action": [
+                    2.0,
+                    0.9344547390937805
+                  ],
+                  "hard_guard_authoritative": true,
+                  "mode": "direct_policy_command",
+                  "raw_policy_action": [
+                    2.0,
+                    0.9344547390937805
+                  ],
+                  "residual_clipped": false
+                },
+                "policy": "RiskDWAPlannerAdapter",
+                "prior_available": false
+              },
+              "filtered_action": [
+                2.0,
+                0.9344547390937805
+              ],
+              "finished_at_utc": null,
+              "hard_constraint_violation": false,
+              "intervened": false,
+              "intervention_reason": "proposed_action_clear_of_near_field",
+              "no_admissible_command": false,
+              "no_admissible_command_count": 0,
+              "override_applied": false,
+              "prediction": {
+                "calibration": {
+                  "status": "not_calibrated"
+                },
+                "dt": 0.1,
+                "horizon_steps": 12,
+                "source": "short_horizon_rollout",
+                "uncertainty": {
+                  "mode": "deterministic_rollout"
+                }
+              },
+              "proposed_action": [
+                2.0,
+                0.9344547390937805
+              ],
+              "proposed_evaluation": {
+                "first_ped_clear": null,
+                "min_obs_clear": 3.208968662913584,
+                "min_ped_clear": null,
+                "min_ttc": null,
+                "progress": 0.6958498443543801,
+                "safe": true
+              },
+              "recovery_command_count": 0,
+              "recovery_kind": null,
+              "schema_version": "shield-decision.v1",
+              "selected_evaluation": {
+                "first_ped_clear": null,
+                "min_obs_clear": 3.208968662913584,
+                "min_ped_clear": null,
+                "min_ttc": null,
+                "progress": 0.6958498443543801,
+                "safe": true
+              },
+              "total_runtime": null,
+              "violated_constraints": []
+            },
+            "selected_command": [
+              2.0,
+              0.9344547390937805
+            ],
+            "selected_score": null,
+            "selected_source": "ppo_clear",
+            "static_recenter": 0.0,
+            "step": 0
+          },
+          {
+            "distance_to_goal_m": 29.09025319623444,
+            "goal_progress": 0.0,
+            "guard_intervened": true,
+            "guard_intervention_end": false,
+            "guard_intervention_start": true,
+            "moving_rejection_counts": {},
+            "nearest_pedestrian_distance_m": null,
+            "nearest_static_obstacle_distance_m": null,
+            "no_admissible_command": false,
+            "no_admissible_command_count": 0,
+            "planner_mode": "guarded_ppo",
+            "progress_windows": {},
+            "proposed_command": [
+              2.0,
+              -1.0
+            ],
+            "recovery_command_count": 0,
+            "rejection_counts": {},
+            "rejection_counts_by_source": {},
+            "robot_x_m": 16.513101609018733,
+            "robot_y_m": 8.05607265906871,
+            "route_arc_progress": 0.0,
+            "route_progress_from_start_m": 0.37613170641119353,
+            "safety_guard": {
+              "decision_label": "fallback_safe",
+              "fallback_controller_state": {
+                "action_adaptation": {
+                  "adapted_action": [
+                    0.9,
+                    0.0
+                  ],
+                  "hard_guard_authoritative": true,
+                  "mode": "guard_selected_command",
+                  "raw_policy_action": [
+                    2.0,
+                    -1.0
+                  ],
+                  "residual_clipped": false
+                },
+                "policy": "RiskDWAPlannerAdapter",
+                "prior_available": false
+              },
+              "filtered_action": [
+                0.9,
+                0.0
+              ],
+              "finished_at_utc": null,
+              "hard_constraint_violation": false,
+              "intervened": true,
+              "intervention_reason": "fallback_command_satisfied_short_horizon_constraints",
+              "no_admissible_command": false,
+              "no_admissible_command_count": 0,
+              "override_applied": true,
+              "prediction": {
+                "calibration": {
+                  "status": "not_calibrated"
+                },
+                "dt": 0.1,
+                "horizon_steps": 12,
+                "source": "short_horizon_rollout",
+                "uncertainty": {
+                  "mode": "deterministic_rollout"
+                }
+              },
+              "proposed_action": [
+                2.0,
+                -1.0
+              ],
+              "proposed_evaluation": {
+                "first_ped_clear": null,
+                "min_obs_clear": 0.005762331072627802,
+                "min_ped_clear": null,
+                "min_ttc": null,
+                "progress": 1.5507893942103594,
+                "safe": false
+              },
+              "recovery_command_count": 0,
+              "recovery_kind": null,
+              "schema_version": "shield-decision.v1",
+              "selected_evaluation": {
+                "first_ped_clear": null,
+                "min_obs_clear": 2.3968783410164067,
+                "min_ped_clear": null,
+                "min_ttc": null,
+                "progress": 1.0728115027695413,
+                "safe": true
+              },
+              "total_runtime": null,
+              "violated_constraints": [
+                "obstacle_clearance"
+              ]
+            },
+            "selected_command": [
+              0.9,
+              0.0
+            ],
+            "selected_score": null,
+            "selected_source": "fallback_safe",
+            "static_recenter": 0.0,
+            "step": 1
+          },
+          {
+            "distance_to_goal_m": 6.587929034034945,
+            "goal_progress": 0.0,
+            "guard_intervened": true,
+            "guard_intervention_end": false,
+            "guard_intervention_start": false,
+            "moving_rejection_counts": {},
+            "nearest_pedestrian_distance_m": null,
+            "nearest_static_obstacle_distance_m": null,
+            "no_admissible_command": false,
+            "no_admissible_command_count": 0,
+            "planner_mode": "guarded_ppo",
+            "progress_windows": {},
+            "proposed_command": [
+              2.0,
+              1.0
+            ],
+            "recovery_command_count": 0,
+            "rejection_counts": {},
+            "rejection_counts_by_source": {},
+            "robot_x_m": 39.79286807677632,
+            "robot_y_m": 15.91343093474654,
+            "route_arc_progress": 0.0,
+            "route_progress_from_start_m": 22.878455868610686,
+            "safety_guard": {
+              "decision_label": "stop_safe",
+              "fallback_controller_state": {
+                "action_adaptation": {
+                  "adapted_action": [
+                    0.0,
+                    0.0
+                  ],
+                  "hard_guard_authoritative": true,
+                  "mode": "guard_selected_command",
+                  "raw_policy_action": [
+                    2.0,
+                    1.0
+                  ],
+                  "residual_clipped": false
+                },
+                "policy": "stop",
+                "prior_available": false
+              },
+              "filtered_action": [
+                0.0,
+                0.0
+              ],
+              "finished_at_utc": null,
+              "hard_constraint_violation": false,
+              "intervened": true,
+              "intervention_reason": "stop_command_satisfied_short_horizon_constraints",
+              "no_admissible_command": false,
+              "no_admissible_command_count": 0,
+              "override_applied": true,
+              "prediction": {
+                "calibration": {
+                  "status": "not_calibrated"
+                },
+                "dt": 0.1,
+                "horizon_steps": 12,
+                "source": "short_horizon_rollout",
+                "uncertainty": {
+                  "mode": "deterministic_rollout"
+                }
+              },
+              "proposed_action": [
+                2.0,
+                1.0
+              ],
+              "proposed_evaluation": {
+                "first_ped_clear": null,
+                "min_obs_clear": -0.5975317890804206,
+                "min_ped_clear": null,
+                "min_ttc": null,
+                "progress": 1.7281175050749527,
+                "safe": false
+              },
+              "recovery_command_count": 0,
+              "recovery_kind": null,
+              "schema_version": "shield-decision.v1",
+              "selected_evaluation": {
+                "first_ped_clear": null,
+                "min_obs_clear": 0.4175803159495932,
+                "min_ped_clear": null,
+                "min_ttc": null,
+                "progress": 0.36975332434854025,
+                "safe": true
+              },
+              "total_runtime": null,
+              "violated_constraints": [
+                "obstacle_clearance"
+              ]
+            },
+            "selected_command": [
+              0.0,
+              0.0
+            ],
+            "selected_score": null,
+            "selected_source": "stop_safe",
+            "static_recenter": 0.0,
+            "step": 2
+          }
+        ]
+      },
+      "planner_kinematics": {
+        "adapter_active": true,
+        "adapter_name": "guarded_ppo_action_to_unicycle",
+        "execution_mode": "mixed",
+        "planner_command_space": "unicycle_vw",
+        "robot_kinematics": "differential_drive",
+        "supports_adapter_commands": true,
+        "supports_native_commands": true
+      },
+      "planner_runtime": {
+        "checkpoint_provenance": {
+          "checkpoint_sha256": null,
+          "fallback_triggered": false,
+          "hash_source": null,
+          "load_error": null,
+          "load_status": "loaded",
+          "load_succeeded": true,
+          "model_id": "ppo_expert_br06_v3_15m_all_maps_randomized_20260304T075200"
+        },
+        "fallback_diagnostics": {
+          "last_decision": {
+            "no_admissible_command": false,
+            "no_admissible_command_count": 0,
+            "recovery_command": false,
+            "recovery_command_count": 0,
+            "recovery_kind": null
+          },
+          "no_admissible_command": false,
+          "no_admissible_command_count": 0,
+          "planner_target_xy": [
+            43.1478157043457,
+            23.598257064819336
+          ],
+          "planner_type": "RiskDWAPlannerAdapter",
+          "recovery_command": false,
+          "recovery_command_count": 0,
+          "recovery_kind": null
+        },
+        "last_decision": {
+          "decision_label": "stop_safe",
+          "fallback_controller_state": {
+            "action_adaptation": {
+              "adapted_action": [
+                0.0,
+                0.0
+              ],
+              "hard_guard_authoritative": true,
+              "mode": "guard_selected_command",
+              "raw_policy_action": [
+                2.0,
+                1.0
+              ],
+              "residual_clipped": false
+            },
+            "policy": "stop",
+            "prior_available": false
+          },
+          "filtered_action": [
+            0.0,
+            0.0
+          ],
+          "finished_at_utc": null,
+          "hard_constraint_violation": false,
+          "intervened": true,
+          "intervention_reason": "stop_command_satisfied_short_horizon_constraints",
+          "no_admissible_command": false,
+          "no_admissible_command_count": 0,
+          "override_applied": true,
+          "prediction": {
+            "calibration": {
+              "status": "not_calibrated"
+            },
+            "dt": 0.1,
+            "horizon_steps": 12,
+            "source": "short_horizon_rollout",
+            "uncertainty": {
+              "mode": "deterministic_rollout"
+            }
+          },
+          "proposed_action": [
+            2.0,
+            1.0
+          ],
+          "proposed_evaluation": {
+            "first_ped_clear": null,
+            "min_obs_clear": -0.5975317890804206,
+            "min_ped_clear": null,
+            "min_ttc": null,
+            "progress": 1.7281175050749527,
+            "safe": false
+          },
+          "recovery_command_count": 0,
+          "recovery_kind": null,
+          "schema_version": "shield-decision.v1",
+          "selected_evaluation": {
+            "first_ped_clear": null,
+            "min_obs_clear": 0.4175803159495932,
+            "min_ped_clear": null,
+            "min_ttc": null,
+            "progress": 0.36975332434854025,
+            "safe": true
+          },
+          "total_runtime": null,
+          "violated_constraints": [
+            "obstacle_clearance"
+          ]
+        },
+        "no_admissible_command": false,
+        "no_admissible_command_count": 0,
+        "planner_type": "GuardedPPOAdapter",
+        "recovery_command_count": 0,
+        "recovery_kind": null
+      },
+      "safety_shield_contract": {
+        "calibration_status": "not_calibrated",
+        "fallback_policy": "RiskDWAPlannerAdapter",
+        "interpretation": "Benchmark instrumentation for action filtering; not a formal safety certificate.",
+        "metrics": [
+          "shield_intervention_rate",
+          "shield_override_rate",
+          "shield_hard_constraint_violation_rate"
+        ],
+        "prediction_source": "short_horizon_rollout",
+        "schema_version": "safety-shield-contract.v1",
+        "shield_name": "GuardedPPOAdapter"
+      },
+      "shield_stats": {
+        "decision_count": 3,
+        "decision_counts": {
+          "fallback_safe": 1,
+          "ppo_clear": 1,
+          "stop_safe": 1
+        },
+        "hard_constraint_violation_count": 0,
+        "intervention_count": 2,
+        "last_decision": {
+          "decision_label": "stop_safe",
+          "fallback_controller_state": {
+            "action_adaptation": {
+              "adapted_action": [
+                0.0,
+                0.0
+              ],
+              "hard_guard_authoritative": true,
+              "mode": "guard_selected_command",
+              "raw_policy_action": [
+                2.0,
+                1.0
+              ],
+              "residual_clipped": false
+            },
+            "policy": "stop",
+            "prior_available": false
+          },
+          "filtered_action": [
+            0.0,
+            0.0
+          ],
+          "finished_at_utc": null,
+          "hard_constraint_violation": false,
+          "intervened": true,
+          "intervention_reason": "stop_command_satisfied_short_horizon_constraints",
+          "override_applied": true,
+          "prediction": {
+            "calibration": {
+              "status": "not_calibrated"
+            },
+            "dt": 0.1,
+            "horizon_steps": 12,
+            "source": "short_horizon_rollout",
+            "uncertainty": {
+              "mode": "deterministic_rollout"
+            }
+          },
+          "proposed_action": [
+            2.0,
+            1.0
+          ],
+          "proposed_evaluation": {
+            "first_ped_clear": null,
+            "min_obs_clear": -0.5975317890804206,
+            "min_ped_clear": null,
+            "min_ttc": null,
+            "progress": 1.7281175050749527,
+            "safe": false
+          },
+          "schema_version": "shield-decision.v1",
+          "selected_evaluation": {
+            "first_ped_clear": null,
+            "min_obs_clear": 0.4175803159495932,
+            "min_ped_clear": null,
+            "min_ttc": null,
+            "progress": 0.36975332434854025,
+            "safe": true
+          },
+          "total_runtime": null,
+          "violated_constraints": [
+            "obstacle_clearance"
+          ]
+        },
+        "override_count": 2,
+        "pass_through_count": 1,
+        "schema_version": "safety-shield-stats.v1",
+        "violated_constraint_counts": {
+          "obstacle_clearance": 109
+        }
+      },
+      "simulation_step_trace": {
+        "dt": 0.1,
+        "initial_goal_distance_m": 29.466384902645633,
+        "reset": {
+          "collision_at_reset": false,
+          "heading_source": "unavailable: simulator heading state not exposed",
+          "min_surface_clearance_m": null,
+          "pedestrians": [],
+          "robot": {
+            "angular_velocity": 0.0,
+            "heading": 0.7820135951042175,
+            "position": [
+              16.257049172604916,
+              7.742611637377892
+            ],
+            "velocity": [
+              0.0,
+              0.0
+            ]
+          },
+          "routes": {
+            "owner": "map_def.ped_routes",
+            "reason": "route_objects_not_retained_per_episode",
+            "status": "unavailable"
+          },
+          "spawn": {
+            "owner": "robot_sf.ped_npc.ped_population.populate_simulation",
+            "reason": "spawn_sampler_decision_not_retained",
+            "scenario_echo": {},
+            "status": "unavailable"
+          }
+        },
+        "schema_version": "simulation-step-trace.v2",
+        "steps": [
+          {
+            "collision": {
+              "obstacle": false,
+              "pedestrian": false,
+              "robot": false
+            },
+            "goal": {
+              "current": [
+                17.33588766863778,
+                9.426687496559582
+              ],
+              "next": [
+                20.456654,
+                12.5264
+              ]
+            },
+            "pedestrians": [],
+            "planner": {
+              "action_conversion": {
+                "dt_s": 0.1,
+                "input_units": {
+                  "angular_velocity": "rad/s",
+                  "linear_velocity": "m/s"
+                },
+                "kind": "unicycle_velocity_to_acceleration",
+                "output_units": {
+                  "angular_velocity": "rad/s^2",
+                  "linear_velocity": "m/s^2"
+                },
+                "pre_step_speed": {
+                  "angular_velocity": 0.0,
+                  "linear_velocity": 0.0
+                },
+                "robot_config_type": "robot_sf.robot.differential_drive.DifferentialDriveSettings",
+                "schema_version": "policy-action-conversion.v1"
+              },
+              "applied_environment_action": {
+                "angular_velocity": 9.344547390937805,
+                "linear_velocity": 20.0
+              },
+              "event": "step",
+              "no_admissible_command": false,
+              "no_admissible_command_count": 0,
+              "planner_target_xy": null,
+              "recovery_command_count": 0,
+              "recovery_kind": null,
+              "selected_action": {
+                "angular_velocity": 0.9344547390937805,
+                "linear_velocity": 2.0
+              }
+            },
+            "rl": {
+              "reward": 0.002032296827708677,
+              "terminated": false,
+              "truncated": false
+            },
+            "robot": {
+              "heading": 0.787013590335846,
+              "position": [
+                16.260587832612078,
+                7.746144042416063
+              ],
+              "velocity": [
+                0.035386600071625196,
+                0.035324050381708716
+              ]
+            },
+            "step": 0,
+            "time_s": 0.1
+          },
+          {
+            "collision": {
+              "obstacle": false,
+              "pedestrian": false,
+              "robot": false
+            },
+            "goal": {
+              "current": [
+                20.456654,
+                12.5264
+              ],
+              "next": [
+                39.899761,
+                15.94626
+              ]
+            },
+            "pedestrians": [],
+            "planner": {
+              "action_conversion": {
+                "dt_s": 0.1,
+                "input_units": {
+                  "angular_velocity": "rad/s",
+                  "linear_velocity": "m/s"
+                },
+                "kind": "unicycle_velocity_to_acceleration",
+                "output_units": {
+                  "angular_velocity": "rad/s^2",
+                  "linear_velocity": "m/s^2"
+                },
+                "pre_step_speed": {
+                  "angular_velocity": -0.0710193566977978,
+                  "linear_velocity": 0.7999999999999999
+                },
+                "robot_config_type": "robot_sf.robot.differential_drive.DifferentialDriveSettings",
+                "schema_version": "policy-action-conversion.v1"
+              },
+              "applied_environment_action": {
+                "angular_velocity": 0.710193566977978,
+                "linear_velocity": 1.0000000000000009
+              },
+              "event": "step",
+              "no_admissible_command": false,
+              "no_admissible_command_count": 0,
+              "planner_target_xy": [
+                20.456653594970703,
+                12.526399612426758
+              ],
+              "recovery_command_count": 0,
+              "recovery_kind": null,
+              "selected_action": {
+                "angular_velocity": 0.0,
+                "linear_velocity": 0.9
+              }
+            },
+            "rl": {
+              "reward": 0.1721968840398912,
+              "terminated": false,
+              "truncated": false
+            },
+            "robot": {
+              "heading": 0.9065039157867432,
+              "position": [
+                16.513101609018733,
+                8.05607265906871
+              ],
+              "velocity": [
+                0.5228377830230357,
+                0.6701795674620126
+              ]
+            },
+            "step": 1,
+            "time_s": 0.9
+          },
+          {
+            "collision": {
+              "obstacle": false,
+              "pedestrian": false,
+              "robot": false
+            },
+            "goal": {
+              "current": [
+                43.147814,
+                23.598258
+              ],
+              "next": [
+                41.97193334090615,
+                22.130543088483467
+              ]
+            },
+            "pedestrians": [],
+            "planner": {
+              "action_conversion": {
+                "dt_s": 0.1,
+                "input_units": {
+                  "angular_velocity": "rad/s",
+                  "linear_velocity": "m/s"
+                },
+                "kind": "unicycle_velocity_to_acceleration",
+                "output_units": {
+                  "angular_velocity": "rad/s^2",
+                  "linear_velocity": "m/s^2"
+                },
+                "pre_step_speed": {
+                  "angular_velocity": 0.2354352816939354,
+                  "linear_velocity": 0.9
+                },
+                "robot_config_type": "robot_sf.robot.differential_drive.DifferentialDriveSettings",
+                "schema_version": "policy-action-conversion.v1"
+              },
+              "applied_environment_action": {
+                "angular_velocity": -2.354352816939354,
+                "linear_velocity": -9.0
+              },
+              "event": "step",
+              "no_admissible_command": false,
+              "no_admissible_command_count": 0,
+              "planner_target_xy": [
+                43.1478157043457,
+                23.598257064819336
+              ],
+              "recovery_command_count": 0,
+              "recovery_kind": null,
+              "selected_action": {
+                "angular_velocity": 0.0,
+                "linear_velocity": 0.0
+              }
+            },
+            "rl": {
+              "reward": 0.11814341798455102,
+              "terminated": false,
+              "truncated": false
+            },
+            "robot": {
+              "heading": 0.7396977543830872,
+              "position": [
+                39.79286807677632,
+                15.91343093474654
+              ],
+              "velocity": [
+                0.6331567285072026,
+                0.567108946452155
+              ]
+            },
+            "step": 2,
+            "time_s": 19.200000000000003
+          }
+        ]
+      },
+      "status": "ok"
+    },
+    "git_hash": "373dbfde4f39667cf9e8732dabe7df5118bdeab1",
+    "integrity": {
+      "contradictions": [],
+      "effective_view": {
+        "degraded": false,
+        "degraded_reason": null,
+        "extracted_ped_count": null,
+        "observation_ped_count": 0,
+        "pedestrian_blind_by_design": true,
+        "probed": false
+      }
+    },
+    "outcome": {
+      "collision_event": false,
+      "route_complete": true,
+      "timeout_event": false
+    },
+    "scenario_id": "classic_overtaking_low",
+    "seed": 1003,
+    "steps": 3
+  }
+}

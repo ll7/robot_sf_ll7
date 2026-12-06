@@ -1,0 +1,57 @@
+schema_version: evidence_registry_finding.v1
+id: pedestrian-narrow-exit-wall-force
+statement: >-
+  In the synthetic exit test on the pinned Robot SF release, force from the sides of
+  the 0.80 m opening can stop a pedestrian before the opening even when the goal
+  lies beyond it.
+created: '2026-12-05'
+code:
+  commit: 373dbfde4f39667cf9e8732dabe7df5118bdeab1
+  paths:
+    - fast-pysf/pysocialforce/config.py
+    - fast-pysf/pysocialforce/forces.py
+    - fast-pysf/pysocialforce/scene.py
+    - fast-pysf/pysocialforce/simulator.py
+    - robot_sf/research/emergent_phenomena.py
+sources:
+  - https://github.com/ll7/robot_sf_ll7/issues/10533
+  - https://github.com/ll7/robot_sf_ll7/pull/10550
+experiment: 'PEDDIAG narrow-exit control with the goal beyond the opening and with the sides removed'
+evidence_tier: development
+what_would_change_our_mind: >-
+  A matched single-walker run crosses with the opening intact, or the walker still
+  stalls after removing the sides while the goal remains beyond the opening.
+preregistration:
+  state: historical
+---
+event: result
+date: '2026-12-05'
+started: '2026-12-05T18:36:37+00:00'
+summary: >-
+  The lone walker stopped 1.61 m before the opening. The wall force acted backward and
+  balanced the forward drive at 1.30 m/s². Moving the goal beyond the opening left the stall
+  in place. Removing the sides let the walker cross. In the matched crowd comparison with the
+  goal on the exit plane, 25 of 40 walked through after the sides were removed, compared with
+  one when they were present.
+data:
+  # Seeds: Fixed lone-walker starts. The crowd pair uses the first development seed in the 1001–1200 range.
+  # From the pinned plant root: bash ../evidence/run.sh exit
+  # SHA256SUMS digest: 6eee639fc1ac7f517952692d8dadb35d7ac9eddc4e93d2824c74f711a2bb8257
+  # Primary trace: exit/exit_min_past_plane.npz
+  # exit/exit_min_default.npz: 4e04f4626c610fd5e3d4ab33316949c8664f2440613eced46f3c22cebb6dcb3a
+  # exit/exit_min_no_jambs_past_plane.npz: a9fa7d4c40bff07ef72b83f9b678751a3896f77cbec9087084da707c446b3959
+  # exit/exit_crowd_default.npz: a5dd203ce70321941b332ed2b0a9c0683dee89db2122c4c8447fd38bd9ff3d34
+  # exit/exit_crowd_no_jambs.npz: 3f9acf176d50f0fd21f2ce054705b726f3c788a8f9342df41ef3f3138116a951
+  # exit/result.json: a47f4b3167482147b055593f5b6b4d2a2e3a719a7f88314cb8025b66fe2fff39
+  pointer: https://forge.coreweave.com/wandb/ll7/robot_sf/artifacts/dataset/pedestrian-diagnostic-replay-6eee639fc1ac/v0
+  sha256: 96e54e2a6aa792997445f27b86ace19b4a3de9e9e9424b0dbaf97aa6198874f0
+analysis:
+  script: tests/rsf10533_study/rsf10533_arching.py
+  pr: https://github.com/ll7/robot_sf_ll7/pull/10550
+n: 2
+interval: 'Two fixed single-walker traces with a goal beyond the opening.'
+uncertainty: >-
+  The opening was 0.80 m wide. The replay matched the original single-walker and crowd traces
+  exactly. A goal on the exit plane can also make an approaching walker brake or pull a
+  walker back after crossing. Placing the goal beyond the opening rules out arrival braking
+  as the source of the single-walker stall.

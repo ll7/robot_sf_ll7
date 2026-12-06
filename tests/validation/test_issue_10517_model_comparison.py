@@ -1,6 +1,9 @@
 """Focused acceptance tests for the matched model comparison packet."""
 
+import hashlib
 import json
+import subprocess
+import sys
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
@@ -132,3 +135,150 @@ def test_witness_refuses_equal_motion(packet):
     assert packet.compare_motion(frames, frames, moved, moved) == pytest.approx(0.01)
     with pytest.raises(ValueError, match="repeat"):
         packet.compare_motion(frames, moved, moved, moved)
+
+
+def _packet_command(mode, source, scratch, output):
+    """Run the real packet CLI without stepping any episodes."""
+    return subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "tests.validation.issue_10517_model_comparison",
+            mode,
+            "--source-sha",
+            source,
+            "--scratch",
+            str(scratch),
+            "--output",
+            str(output),
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+
+@pytest.fixture(scope="module")
+def campaign_plan(tmp_path_factory):
+    """Read the real planned inventory for the checkout under test."""
+    source = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    root = tmp_path_factory.mktemp("model-comparison-plan")
+    result = _packet_command("plan", source, root / "scratch", root / "results")
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    plan = json.loads(result.stdout)
+    assert plan["expected_rows"] == 450
+    return plan
+
+
+@pytest.fixture
+def synthetic_receipt(packet, campaign_plan, tmp_path):
+    """Write a complete deterministic package for readback without native acquisition."""
+    design = packet.load_design(packet.CONFIG)
+    study = design["model_comparison"]
+    inventory = campaign_plan["episode_keys"]
+    source = campaign_plan["source_sha"]
+    provenance = {**campaign_plan, "mode": "campaign", "arms": {}}
+    rows = {}
+    output = tmp_path / "results"
+    output.mkdir()
+    for arm, treatment in study["arms"].items():
+        speed = treatment["desired_speed_mean"]
+        winning_planner = "goal" if arm == "hsfm_slow" else "orca"
+        rows[arm] = [
+            {
+                "planner": planner,
+                "scenario_id": scenario,
+                "seed": seed,
+                "source_sha": source,
+                "outcome": "success" if planner == winning_planner else "timeout",
+                "collision": False,
+                "steps": 20,
+                "min_distance": 2.0,
+                "ped_force_mean": 1.0,
+                "horizon": design["horizon"],
+                "dt": design["dt"],
+                "observed_physics": {
+                    "pedestrian_model": treatment["pedestrian_model"],
+                    "social_force_kernel": "wrapped_v2",
+                    "speed": {
+                        "identity": "clipped_normal_v1",
+                        "mean_m_s": speed,
+                        "sd_m_s": 0.0,
+                        "per_agent_caps_m_s": [speed],
+                    },
+                },
+            }
+            for planner, scenario, seed in inventory
+        ]
+        provenance["arms"][arm] = {
+            "treatment": treatment,
+            "rows": len(inventory),
+            "native_status": "ok",
+        }
+        (output / f"{arm}.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows[arm]))
+    frames = study["witness_steps"] + 1
+    sf = [[[0.0, 0.0]]] * frames
+    hsfm = [[[0.0, 0.0]]] + [[[0.125, 0.0]]] * (frames - 1)
+    witness = {
+        "scenario": study["witness_scenario"],
+        "seed": study["witness_seed"],
+        "steps": study["witness_steps"],
+        "max_position_delta_m": 0.125,
+        "sf_slow_position_runs": [sf, sf],
+        "hsfm_slow_position_runs": [hsfm, hsfm],
+    }
+    analysis = packet.paired_analysis(
+        rows,
+        PLANNERS,
+        bootstrap_samples=study["bootstrap_samples"],
+        bootstrap_seed=study["bootstrap_seed"],
+    )
+    for name, value in (("analysis", analysis), ("provenance", provenance), ("witness", witness)):
+        (output / f"{name}.json").write_text(json.dumps(value, allow_nan=False))
+    return source, output
+
+
+def _seal_receipt(output):
+    """Seal the current bytes so verification must check more than integrity."""
+    manifest = "".join(
+        f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n"
+        for path in sorted(output.iterdir())
+    )
+    (output / "SHA256SUMS").write_text(manifest)
+    (output / "VERIFIED").write_text(
+        f"{hashlib.sha256(manifest.encode()).hexdigest()}  SHA256SUMS\n"
+    )
+
+
+def test_verify_admits_complete_receipt(synthetic_receipt, tmp_path):
+    """A complete sealed synthetic package passes all readback checks."""
+    source, output = synthetic_receipt
+    _seal_receipt(output)
+    result = _packet_command("verify", source, tmp_path / "verify", output)
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert "Verified durable campaign receipt with 450 paired rows" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("field", "invalid"),
+    [
+        ("per_agent_caps_m_s", [0.65, 1.29]),
+        ("per_agent_caps_m_s", []),
+        ("identity", "unrecognized_speed_model"),
+    ],
+    ids=["wrong-cap", "no-caps", "speed-model"],
+)
+def test_verify_refuses_invalid_observed_speed(synthetic_receipt, tmp_path, field, invalid):
+    """A sealed HSFM row must still substantiate the frozen speed treatment."""
+    source, output = synthetic_receipt
+    arm = output / "hsfm_slow.jsonl"
+    first, remaining = arm.read_text().split("\n", 1)
+    row = json.loads(first)
+    row["observed_physics"]["speed"][field] = invalid
+    arm.write_text(json.dumps(row) + "\n" + remaining)
+    _seal_receipt(output)
+    result = _packet_command("verify", source, tmp_path / "verify", output)
+    assert result.returncode == 2, result.stdout
+    assert "Admission refused: observed pedestrian speed mismatch" in result.stdout

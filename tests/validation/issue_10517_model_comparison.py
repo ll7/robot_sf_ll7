@@ -260,6 +260,20 @@ def paired_analysis(rows, planners, *, bootstrap_samples, bootstrap_seed=10517):
     return result
 
 
+def _require_observed_speed(speed, arm):
+    """Enforce the frozen speed treatment at acquisition and readback."""
+    require(
+        speed["identity"] == "clipped_normal_v1"
+        and speed["mean_m_s"] == arm["desired_speed_mean"]
+        and speed["sd_m_s"] == arm["desired_speed_std"]
+        and speed["per_agent_caps_m_s"]
+        and all(
+            abs(cap - arm["desired_speed_mean"]) <= 1e-8 for cap in speed["per_agent_caps_m_s"]
+        ),
+        "observed pedestrian speed mismatch",
+    )
+
+
 def _observed_physics(row, arm):
     """Require native model and speed evidence from the constructed simulator."""
     physics = row["effective_physics"]
@@ -271,16 +285,7 @@ def _observed_physics(row, arm):
         == arm["pedestrian_model"],
         "observed pedestrian model mismatch",
     )
-    require(
-        speed["identity"] == "clipped_normal_v1"
-        and speed["mean_m_s"] == arm["desired_speed_mean"]
-        and speed["sd_m_s"] == arm["desired_speed_std"]
-        and speed["per_agent_caps_m_s"]
-        and all(
-            abs(cap - arm["desired_speed_mean"]) <= 1e-8 for cap in speed["per_agent_caps_m_s"]
-        ),
-        "observed pedestrian speed mismatch",
-    )
+    _require_observed_speed(speed, arm)
     require(kernel == "wrapped_v2", "observed pedestrian kernel mismatch")
     return {
         "pedestrian_model": physics["pedestrian_model"],
@@ -478,8 +483,9 @@ def verify_results(output, design, expected, planned):
     spec = design["model_comparison"]
     rows = {arm: load_jsonl_records(output / f"{arm}.jsonl") for arm in ARMS}
     for arm, records in rows.items():
+        treatment = spec["arms"][arm]
         require(
-            recorded["arms"][arm]["treatment"] == spec["arms"][arm]
+            recorded["arms"][arm]["treatment"] == treatment
             and recorded["arms"][arm]["rows"] == len(expected)
             and recorded["arms"][arm]["native_status"] in {"ok", "benchmark_success"},
             "receipt arm treatment or execution mismatch",
@@ -487,12 +493,11 @@ def verify_results(output, design, expected, planned):
         for row in records:
             physics = row["observed_physics"]
             require(
-                physics["pedestrian_model"] == spec["arms"][arm]["pedestrian_model"]
-                and physics["social_force_kernel"] == "wrapped_v2"
-                and physics["speed"]["mean_m_s"] == spec["arms"][arm]["desired_speed_mean"]
-                and physics["speed"]["sd_m_s"] == 0.0,
+                physics["pedestrian_model"] == treatment["pedestrian_model"]
+                and physics["social_force_kernel"] == "wrapped_v2",
                 "receipt observed physics mismatch",
             )
+            _require_observed_speed(physics["speed"], treatment)
             require(
                 row["horizon"] == design["horizon"] and row["dt"] == design["dt"],
                 "receipt integration boundary mismatch",

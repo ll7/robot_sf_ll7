@@ -116,9 +116,10 @@ comparison or `--smoke` for one release setting on the three seeds. You can sele
 planners with `--arms orca drammpi2 drammpi3 sampler`. The native library's binary
 hash can differ after a source build. The rebuild option prints that hash and
 requires the replay to match the archived rows.
-The manifest records the acquisition lockfile and the verified replay lockfile
-after the setuptools update. Replay checks the exact root lockfile digest
-against those pins and still checks the locked simulator dependencies.
+The manifest records the lockfile pairs used for acquisition and verified
+replays, including the pair after integration with main. Replay verifies the
+exact digests of the root and `fast-pysf` lockfiles together and checks the
+installed simulator dependency versions.
 
 The archive contains the original challenge manifests as gzip files, with
 checksums for their uncompressed bytes. They preserve the source names and

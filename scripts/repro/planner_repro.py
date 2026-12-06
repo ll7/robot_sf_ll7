@@ -69,16 +69,20 @@ def verify_environment(manifest: dict, *, allow_rebuilt_rvo2: bool) -> None:
 
     sim = manifest["simulator"]
     verify_archive(manifest)
+    acquisition_lockfiles = env["lockfiles_sha256"]
+    verified_lockfiles = [acquisition_lockfiles, *env.get("replay_lockfiles_sha256", [])]
+    if legacy_root_pin := env.get("replay_root_lockfile_sha256"):
+        verified_lockfiles.append({**acquisition_lockfiles, "uv.lock": legacy_root_pin})
+    actual_lockfiles = {name: sha256_file(ROOT / name) for name in acquisition_lockfiles}
+    if actual_lockfiles not in verified_lockfiles:
+        raise ValueError("Lockfile SHA-256 pair differs from acquisition and verified replay pins")
+
     pins = {
-        **{ROOT / name: digest for name, digest in env["lockfiles_sha256"].items()},
         ROOT / sim["release_horizon_schedule"]: sim["release_horizon_schedule_sha256"],
         **{ROOT / arm["config_path"]: arm["config_sha256"] for arm in manifest["arms"].values()},
     }
-    replay_lockfile_sha256 = env.get("replay_root_lockfile_sha256")
     for path, expected in pins.items():
-        actual = sha256_file(path)
-        matches_replay_lock = path == ROOT / "uv.lock" and actual == replay_lockfile_sha256
-        if actual != expected and not matches_replay_lock:
+        if sha256_file(path) != expected:
             raise ValueError(f"SHA-256 mismatch for {path.relative_to(ROOT)}")
 
 

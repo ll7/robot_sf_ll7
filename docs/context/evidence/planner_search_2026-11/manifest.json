@@ -157,6 +157,12 @@
       "fast-pysf/uv.lock": "eda0769404d02859b1d09c6db83d917bc60699a8abafa064520eebc2d5769647"
     },
     "replay_root_lockfile_sha256": "1e0fc543bca221ee66a459b272ce24722cda119a9cd853c768545120bba2115c",
+    "replay_lockfiles_sha256": [
+      {
+        "uv.lock": "eeb96a6d553ac154527ebd00730e28e34587950b6fd3656721d092f9e582dc95",
+        "fast-pysf/uv.lock": "dfa6274336b5f43ec60418dea2750ec3dce5ebbf82a1f0d7d58f8d7b4738928f"
+      }
+    ],
     "thread_counts": {
       "OPENBLAS_NUM_THREADS": 1,
       "OMP_NUM_THREADS": 1,

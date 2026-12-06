@@ -13,6 +13,7 @@ import subprocess
 import sys
 import time
 from copy import deepcopy
+from functools import partial
 from importlib.metadata import version
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -20,7 +21,12 @@ from typing import TYPE_CHECKING, Any
 import yaml
 from loguru import logger
 
+from robot_sf.benchmark import runner
 from robot_sf.benchmark.camera_ready._config import _load_campaign_scenarios, load_campaign_config
+from robot_sf.benchmark.camera_ready._runtime_identity import (
+    expected_runtime_identity,
+    row_runtime_identity_errors,
+)
 from robot_sf.benchmark.camera_ready.campaign import run_campaign
 from robot_sf.benchmark.checkpoint_staging_receipt import validate_checkpoint_staging_receipt
 from robot_sf.benchmark.common_speed_cap import materialize_common_speed_cap
@@ -297,8 +303,14 @@ def _validate_episode(row: Mapping[str, Any], algo: str) -> None:
         raise ValueError(f"non-native episode for {algo}: {marker[0]}")
 
 
-def validate_census(rows: list[dict], expected: dict[tuple[str, int], str]) -> None:
-    """Refuse duplicate, off-ledger, incomplete or non-native evidence."""
+def validate_census(
+    rows: list[dict],
+    expected: dict[tuple[str, int], tuple[str, str]],
+    *,
+    arm: str,
+    binding: str,
+) -> None:
+    """Require one native row per planned identity with the issued binding and config."""
     seen: set[tuple[str, int]] = set()
     for row in rows:
         identity = (row["scenario_id"], row["seed"])
@@ -306,7 +318,12 @@ def validate_census(rows: list[dict], expected: dict[tuple[str, int], str]) -> N
             raise ValueError("unplanned episode")
         if identity in seen:
             raise ValueError("duplicate episode")
-        _validate_episode(row, expected[identity])
+        runtime = expected[identity]
+        _validate_episode(row, runtime[0])
+        if row_runtime_identity_errors(row, runtime) or row["scenario_params"].get(
+            "metadata", {}
+        ).get("speed_cap_acquisition") != {"arm": arm, "binding": binding}:
+            raise ValueError("release binding or effective configuration mismatch")
         seen.add(identity)
     if seen != expected.keys():
         raise ValueError("missing planned episode")
@@ -415,24 +432,61 @@ def _witness_sample(arm: str, planner, cell: dict, entry: dict, dt: float) -> di
     }
 
 
+def _run_bound_batch(
+    binding_keys: Mapping[tuple[str, str | None], str],
+    arm: str,
+    scenarios: list[dict],
+    **kwargs: Any,
+) -> dict:
+    # Bind the actual configured planner before dispatch, including when two
+    # release bindings resolve to identical effective configs in a switched cell.
+    binding = binding_keys[kwargs["algo"], kwargs["algo_config_path"]]
+    tagged = [
+        {
+            **scenario,
+            "metadata": {
+                **scenario.get("metadata", {}),
+                "speed_cap_acquisition": {"arm": arm, "binding": binding},
+            },
+        }
+        for scenario in scenarios
+    ]
+    return runner.run_batch(tagged, **kwargs)
+
+
 def _run_arm(scratch: Path, arm: str, plan: dict, bundle: Path) -> None:
     raw = yaml.safe_load((scratch / f"{arm}.yaml").read_bytes())
     matched = {entry["binding"] for entry in plan["ledger"] if entry["matched"]}
     raw["planners"] = [planner for planner in raw["planners"] if planner["key"] in matched]
     acquisition_path = _write_yaml(scratch / f"{arm}-acquisition.yaml", raw)
-    cfg = load_campaign_config(acquisition_path)
+    cfg, cells = _config_and_cells(acquisition_path)
+    binding_keys = {
+        (
+            planner.algo,
+            str(planner.algo_config_path) if planner.algo_config_path else None,
+        ): planner.key
+        for planner in cfg.planners
+    }
+    if len(binding_keys) != len(cfg.planners):
+        raise ValueError("release bindings must have distinct planner inputs")
     result = run_campaign(
         cfg,
         output_root=scratch / "runs",
         campaign_id=f"issue-10540-{arm}",
         skip_publication_bundle=True,
+        run_batch=partial(_run_bound_batch, binding_keys, arm),
+        arm_isolation="in_process",
     )
     if result["exit_code"] or result["total_episodes"] != plan["matched_rows"] // len(ARMS):
         raise ValueError("campaign did not complete the matched census")
     campaign_root = Path(result["campaign_root"])
     for planner in cfg.planners:
         expected = {
-            (entry["cell"], seed): entry["algorithm"]
+            (entry["cell"], seed): expected_runtime_identity(
+                {"algo": planner.algo, "algo_config_path": planner.algo_config_path},
+                cells[entry["cell"]],
+                seed,
+            )
             for entry in plan["ledger"]
             if entry["binding"] == planner.key and entry["matched"]
             for seed in plan["seeds"]
@@ -440,7 +494,7 @@ def _run_arm(scratch: Path, arm: str, plan: dict, bundle: Path) -> None:
         source = campaign_root / "runs" / f"{planner.key}__{KINEMATICS}" / "episodes.jsonl"
         raw_rows = source.read_bytes().splitlines()
         rows = [json.loads(line) for line in raw_rows]
-        validate_census(rows, expected)
+        validate_census(rows, expected, arm=arm, binding=planner.key)
         path = bundle / f"{arm}-{planner.key}.jsonl"
         with path.open("w") as stream:
             for row, raw_row in zip(rows, raw_rows, strict=True):
@@ -466,6 +520,8 @@ def _portable_row(row: dict, raw_row: bytes) -> dict:
     }
     portable["algorithm"] = row["algorithm_metadata"]["algorithm"]
     portable["algo_config_hash"] = row["algorithm_metadata"]["config_hash"]
+    portable["effective_algo_config_hash"] = row["scenario_params"]["algo_config_hash"]
+    portable["acquisition"] = row["scenario_params"]["metadata"]["speed_cap_acquisition"]
     portable["runtime_inputs"] = [
         {key: item[key] for key in ("role", "parser", "sha256")}
         for item in row["runtime_input_records"]

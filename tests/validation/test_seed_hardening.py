@@ -386,21 +386,22 @@ def test_review_new_indirection_barrier(tmp_path, source):
 @pytest.mark.parametrize(
     "shape",
     [
-        "value: '{s}'\n",
-        "value: {s}.0\n",
-        "value: !!int '{s}'\n",
-        "value: 0x{hex}\n",
-        'value: "{unicode}"\n',
-        "value: {{min: '{lo}', max: '{hi}', step: 1}}\n",
-        "value: ['{lo}', '{hi}']\n",
-        "value: {{low: '{lo}', high: '{hi}'}}\n",
-        "value: {{start: {lo}.5, stop: {hi}.5}}\n",
-        "value: |\n  {s}\n",
-        "value: >\n  {s}\n",
+        "seed: '{s}'\n",
+        "seed: {s}.0\n",
+        "seed: !!int '{s}'\n",
+        "seed: 0x{hex}\n",
+        'seed: "{unicode}"\n',
+        "seed_range: {{min: '{lo}', max: '{hi}', step: 1}}\n",
+        "seeds: ['{lo}', '{hi}']\n",
+        "seed_range: {{low: '{lo}', high: '{hi}'}}\n",
+        "seed_range: {{start: {lo}.5, stop: {hi}.5}}\n",
+        "seed: |\n  {s}\n",
+        "seed: >\n  {s}\n",
     ],
 )
 @pytest.mark.parametrize("band", ["RETIRED_EVAL_SEEDS_0_0_7", "EVAL_SEEDS_0_0_8"])
 def test_review_other_yaml_semantics(tmp_path, shape, band):
+    """The same representation is refused only when it supplies a seed."""
     seeds = getattr(seed_bands, band)
     s = min(seeds)
     source = shape.format(
@@ -412,6 +413,10 @@ def test_review_other_yaml_semantics(tmp_path, shape, band):
     )
     _review_write(tmp_path, source)
     assert check_diff(_review_diff("", source), tmp_path)
+    _, _, value = source.partition(":")
+    metadata = f"value:{value}"
+    _review_write(tmp_path, metadata)
+    assert check_diff(_review_diff("", metadata), tmp_path) == []
 
 
 @pytest.mark.parametrize("source", ["x: [\n", "x: !include leaf.yaml\n", "x: &a [*a]\n"])
@@ -474,10 +479,10 @@ def test_review_yaml_numeric_grammars(tmp_path, band, form, container):
 
     def source(low, high):
         if container == "scalar":
-            return f"value: {encode(low)}\n"
+            return f"seed: {encode(low)}\n"
         if container == "mapping":
-            return f"value: {{min: {encode(low)}, max: {encode(high)}, step: 1}}\n"
-        return f"value: [{encode(low)}, {encode(high)}]\n"
+            return f"seed_range: {{min: {encode(low)}, max: {encode(high)}, step: 1}}\n"
+        return f"seeds: [{encode(low)}, {encode(high)}]\n"
 
     before = source(1001, 1003)
     _review_write(tmp_path, before)
@@ -499,7 +504,7 @@ def test_review_fraction_floor_or_ceiling_refuses(tmp_path, band, offset, quoted
     seed = min(getattr(seed_bands, band))
     value = Decimal(seed) + Decimal(offset)
     text = f"'{value}'" if quoted else str(value)
-    source = f"value: {text}\n"
+    source = f"seed: {text}\n"
     _review_write(tmp_path, source)
     assert check_diff(_review_diff("", source), tmp_path)
 
@@ -507,13 +512,13 @@ def test_review_fraction_floor_or_ceiling_refuses(tmp_path, band, offset, quoted
 @pytest.mark.parametrize(
     "source",
     [
-        "value: 1001.5\n",
-        "value: '1001.0001'\n",
-        "value: .inf\n",
-        "value: .nan\n",
-        "value: '0bnotnumeric'\n",
-        "value: true\n",
-        "value: {min: 1001.1, max: 1001.9}\n",
+        "seed: 1001.5\n",
+        "seed: '1001.0001'\n",
+        "seed: .inf\n",
+        "seed: .nan\n",
+        "seed: '0bnotnumeric'\n",
+        "seed: true\n",
+        "seed_range: {min: 1001.1, max: 1001.9}\n",
     ],
 )
 def test_review_numeric_controls(tmp_path, source):
@@ -523,27 +528,20 @@ def test_review_numeric_controls(tmp_path, source):
 
 @pytest.mark.parametrize("band", ["RETIRED_EVAL_SEEDS_0_0_7", "EVAL_SEEDS_0_0_8"])
 def test_review_unchanged_alias_binary_numeric_range(tmp_path, band):
-    """Keep the property line identical so only resolved semantics can refuse."""
+    """An unchanged alias can supply protected seeds to the search space."""
     from robot_sf.benchmark import seed_bands
 
-    before = "bounds: &v {min: 1001, max: 1003}\ncopy: *v\nlabel: old\n"
-    _review_write(tmp_path, before)
-    _review_git(tmp_path, "init", "-q")
-    _review_git(tmp_path, "add", "configs/probe.yaml")
-    _review_git(
-        tmp_path,
-        "-c",
-        "user.name=Review",
-        "-c",
-        "user.email=review@example.invalid",
-        "commit",
-        "-qm",
-        "base",
-    )
     seeds = getattr(seed_bands, band)
-    heldout = f"bounds: &v {{min: 0b{min(seeds) - 1:b}, max: 0b{max(seeds) + 1:b}}}\ncopy: *v\nlabel: old\n"
+    heldout = (
+        f"bounds: &v {{min: 0b{min(seeds) - 1:b}, max: 0b{max(seeds) + 1:b}}}\n"
+        + _review_space("*v")
+        + "label: old\n"
+    )
     # Commit the held-out target before an unrelated edit, preserving both alias tokens.
-    _review_write(tmp_path, heldout)
+    target = _review_write(tmp_path, heldout)
+    actual = SearchSpaceConfig.from_file(target).scenario_seed
+    assert all(actual.min <= seed <= actual.max for seed in seeds)
+    _review_git(tmp_path, "init", "-q")
     _review_git(tmp_path, "add", "configs/probe.yaml")
     _review_git(
         tmp_path,
@@ -557,7 +555,8 @@ def test_review_unchanged_alias_binary_numeric_range(tmp_path, band):
     )
     after = heldout.replace("old", "new")
     _review_write(tmp_path, after)
-    assert check_diff(_review_diff(heldout, after), tmp_path, base_ref="HEAD")
+    findings = check_diff(_review_diff(heldout, after), tmp_path, base_ref="HEAD")
+    assert [finding.line for finding in findings] == [1]
 
 
 # Independent residual boundary probes; tracked limitations remain explicit xfails.

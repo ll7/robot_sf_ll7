@@ -262,6 +262,58 @@ def test_verify_admits_complete_receipt(synthetic_receipt, tmp_path):
 
 
 @pytest.mark.parametrize(
+    ("changes", "reason"),
+    [
+        ({"outcome": "failed"}, "invalid episode outcome"),
+        ({"outcome": "success", "collision": True}, "inconsistent episode collision flag"),
+        ({"outcome": "collision", "collision": False}, "inconsistent episode collision flag"),
+        ({"outcome": "collision", "collision": 1}, "inconsistent episode collision flag"),
+        ({"steps": -1}, "invalid episode step count"),
+        ({"steps": 0}, "invalid episode step count"),
+        ({"steps": 602}, "invalid episode step count"),
+        ({"steps": 20.5}, "invalid episode step count"),
+        ({"steps": True}, "invalid episode step count"),
+    ],
+    ids=[
+        "unknown-outcome",
+        "colliding-success",
+        "collision-without-event",
+        "nonboolean-collision",
+        "negative-steps",
+        "zero-steps",
+        "beyond-horizon-allowance",
+        "fractional-steps",
+        "boolean-steps",
+    ],
+)
+def test_verify_refuses_invalid_episode_result(
+    packet, synthetic_receipt, tmp_path, changes, reason
+):
+    """Recomputing analysis and hashes cannot make an invalid episode admissible."""
+    source, output = synthetic_receipt
+    rows = {
+        arm: [json.loads(line) for line in (output / f"{arm}.jsonl").read_text().splitlines()]
+        for arm in packet.ARMS
+    }
+    rows["hsfm_slow"][0].update(changes)
+    (output / "hsfm_slow.jsonl").write_text(
+        "".join(json.dumps(row) + "\n" for row in rows["hsfm_slow"])
+    )
+    study = packet.load_design(packet.CONFIG)["model_comparison"]
+    analysis = packet.paired_analysis(
+        rows,
+        PLANNERS,
+        bootstrap_samples=study["bootstrap_samples"],
+        bootstrap_seed=study["bootstrap_seed"],
+    )
+    (output / "analysis.json").write_text(json.dumps(analysis, allow_nan=False))
+    _seal_receipt(output)
+    result = _packet_command("verify", source, tmp_path / "verify", output)
+    assert result.returncode == 2, result.stdout
+    assert f"Admission refused: {reason}" in result.stdout
+
+
+@pytest.mark.parametrize(
     ("field", "invalid"),
     [
         ("per_agent_caps_m_s", [0.65, 1.29]),

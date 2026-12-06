@@ -460,7 +460,7 @@ def _checksums(output):
 
 
 def verify_results(output, design, expected, planned):
-    """Check durable bytes, expected source and census, witness, and recomputed analysis."""
+    """Check durable bytes, episode results, source, census, witness, and analysis."""
     manifest = output / "SHA256SUMS"
     require(_checksums(output) == manifest.read_text(), "result checksum mismatch")
     require(
@@ -501,6 +501,16 @@ def verify_results(output, design, expected, planned):
             require(
                 row["horizon"] == design["horizon"] and row["dt"] == design["dt"],
                 "receipt integration boundary mismatch",
+            )
+            outcome, collision, steps = row["outcome"], row["collision"], row["steps"]
+            require(outcome in ("success", "collision", "timeout"), "invalid episode outcome")
+            require(
+                isinstance(collision, bool) and collision == (outcome == "collision"),
+                "inconsistent episode collision flag",
+            )
+            require(
+                type(steps) is int and 0 < steps <= design["horizon"] + 1,
+                "invalid episode step count",
             )
     admit_comparison(rows, expected, planned["source_sha"])
     witness = json.loads((output / "witness.json").read_text())

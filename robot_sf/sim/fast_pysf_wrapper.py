@@ -24,7 +24,9 @@ from pysocialforce.config import (
     BODY_EDGE_EXPONENTIAL_V3_MULTI_SEGMENT,
     BODY_EDGE_EXPONENTIAL_V3_PHYSICAL_MARGIN,
     OBSTACLE_FORCE_DISTANCE_FLOOR,
+    SOCIAL_FORCE_KERNEL_WRAPPED_V2,
     resolve_obstacle_force_law,
+    resolve_social_force_kernel_version,
 )
 
 if TYPE_CHECKING:
@@ -218,6 +220,15 @@ class FastPysfWrapper:
         cfg = self.sim.config.social_force_config
         return cfg.n, cfg.n_prime, cfg.lambda_importance, cfg.gamma, cfg.factor
 
+    def _wrap_social_force_angle(self) -> bool:
+        """Resolve the simulator's configured angle convention.
+
+        Returns:
+            Whether the pair kernel should use the shortest signed angle.
+        """
+        selector = getattr(self.sim.config.social_force_config, "kernel_version", None)
+        return resolve_social_force_kernel_version(selector) == SOCIAL_FORCE_KERNEL_WRAPPED_V2
+
     def _get_obstacles_raw(self) -> np.ndarray:
         # Returns array shape (M,6) where cols 0:4 are line endpoints and 4:6 orthovec
         """Extract raw obstacle line segments from the simulation environment.
@@ -305,6 +316,7 @@ class FastPysfWrapper:
 
         n, n_prime, lambda_importance, gamma, factor = self._social_params()
         factor = float(factor)
+        wrap_theta = self._wrap_social_force_angle()
         for i in range(ped_pos.shape[0]):
             other_pos = ped_pos[i]
             other_vel = ped_vel[i]
@@ -321,6 +333,7 @@ class FastPysfWrapper:
                     int(n_prime),
                     float(lambda_importance),
                     float(gamma),
+                    wrap_theta,
                 )
                 f_x *= factor
                 f_y *= factor
@@ -347,6 +360,7 @@ class FastPysfWrapper:
 
         n, n_prime, lambda_importance, gamma, factor = self._social_params()
         factor = float(factor)
+        wrap_theta = self._wrap_social_force_angle()
         # Same kernel convention as above: query points are static, so each
         # velocity difference is the pedestrian velocity itself.
         vel_diffs = np.asarray(ped_vel, dtype=float)
@@ -360,6 +374,7 @@ class FastPysfWrapper:
                     int(n_prime),
                     float(lambda_importance),
                     float(gamma),
+                    wrap_theta,
                 )
                 forces[i, 0] = force_x * factor
                 forces[i, 1] = force_y * factor

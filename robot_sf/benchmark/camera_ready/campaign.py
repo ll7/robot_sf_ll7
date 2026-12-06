@@ -398,6 +398,7 @@ def run_campaign(  # noqa: PLR0913
     from robot_sf.benchmark.camera_ready._config import (  # noqa: PLC0415
         _load_campaign_scenarios,
         _resolve_seed_override,
+        _validate_development_seed_campaign,
     )
     from robot_sf.benchmark.map_runner.map_runner_identity import (  # noqa: PLC0415
         _resolve_seed_list,
@@ -406,6 +407,7 @@ def run_campaign(  # noqa: PLR0913
     )
     from robot_sf.common.artifact_paths import get_repository_root  # noqa: PLC0415
 
+    _validate_development_seed_campaign(cfg)
     seed_override = _resolve_seed_override(cfg.seed_policy)
     if seed_override is not None:
         for seed in seed_override:
@@ -3171,6 +3173,7 @@ def _build_run_meta(
             "mode": cfg.seed_policy.mode,
             "seed_set": cfg.seed_policy.seed_set,
             "seeds": list(cfg.seed_policy.seeds),
+            **cfg.seed_policy.development_panel_metadata(),
             "resolved_seeds": paths.resolved_seeds,
             "seed_sets_path": _repo_relative(cfg.seed_policy.seed_sets_path),
         },

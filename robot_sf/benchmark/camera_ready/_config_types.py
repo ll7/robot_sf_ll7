@@ -69,6 +69,30 @@ class SeedPolicy:
     seeds: tuple[int, ...] = ()
     seed_sets_path: Path = DEFAULT_SEED_SETS_PATH
 
+    def development_panel_metadata(self) -> dict[str, str]:
+        """Keep legacy seed-policy artifact fields unchanged.
+
+        Returns:
+            Empty development-panel metadata.
+        """
+        return {}
+
+
+@dataclass(frozen=True, kw_only=True)
+class DevelopmentSeedPolicy(SeedPolicy):
+    """Fixed development panel whose extra fields exist only on opted-in configs."""
+
+    development_panel: str
+    panel_sha256: str
+
+    def development_panel_metadata(self) -> dict[str, str]:
+        """Expose the opted-in binding to the report manifest.
+
+        Returns:
+            The development panel name and digest.
+        """
+        return {"development_panel": self.development_panel, "panel_sha256": self.panel_sha256}
+
 
 @dataclass(frozen=True)
 class ScenarioCandidateSelection:

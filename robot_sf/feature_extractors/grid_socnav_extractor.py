@@ -21,6 +21,12 @@ def _init_classes() -> dict[str, Any]:  # noqa: C901
     )
     from torch import nn  # noqa: PLC0415
 
+    from robot_sf.sensor.socnav_observation import (  # noqa: PLC0415
+        GOAL_NEXT_VALID_KEY,
+        SOCNAV_GOAL_NEXT_VALID_SCHEMA,
+        require_goal_next_valid_space,
+    )
+
     class PedestrianAttentionHead(nn.Module):
         """Masked multi-head self-attention over variable-length pedestrian sequences."""
 
@@ -120,6 +126,7 @@ def _init_classes() -> dict[str, Any]:  # noqa: C901
             attn_d_model: int = 64,
             attn_num_heads: int = 4,
             attn_output_dim: int = 64,
+            observation_schema: str | None = None,
         ) -> None:
             if grid_channels is None:
                 grid_channels = [32, 64, 64]
@@ -209,13 +216,21 @@ def _init_classes() -> dict[str, Any]:  # noqa: C901
                 )
                 attn_out_dim = attn_output_dim
 
-            self._socnav_keys = tuple(sorted(socnav_keys))
             self._grid_key = grid_key
-
             self._goal_vector_enabled = include_ego_goal_vector and all(
                 key in observation_space.spaces
                 for key in ("robot_position", "robot_heading", "goal_next")
             )
+            if observation_schema not in (None, SOCNAV_GOAL_NEXT_VALID_SCHEMA):
+                raise ValueError(f"Unknown GridSocNav observation schema: {observation_schema}")
+            self._mask_goal_vector = observation_schema == SOCNAV_GOAL_NEXT_VALID_SCHEMA
+            if self._mask_goal_vector:
+                require_goal_next_valid_space(observation_space)
+                if not self._goal_vector_enabled:
+                    raise ValueError(f"{observation_schema} requires the next-waypoint vector")
+                if GOAL_NEXT_VALID_KEY not in socnav_keys:
+                    socnav_keys.append(GOAL_NEXT_VALID_KEY)
+            self._socnav_keys = tuple(sorted(socnav_keys))
 
             socnav_input_dim = int(
                 sum(np.prod(observation_space.spaces[key].shape) for key in self._socnav_keys)
@@ -311,6 +326,16 @@ def _init_classes() -> dict[str, Any]:  # noqa: C901
                 social-navigation features, then optional pedestrian context.
             """
             grid_obs = obs[self._grid_key]
+            validity = None
+            if self._mask_goal_vector:
+                validity = obs.get(GOAL_NEXT_VALID_KEY)
+                if (
+                    not isinstance(validity, th.Tensor)
+                    or validity.shape != (grid_obs.shape[0], 1)
+                    or validity.dtype != th.float32
+                    or not th.all((validity == 0) | (validity == 1))
+                ):
+                    raise ValueError(f"{GOAL_NEXT_VALID_KEY} must be a float32 bit per batch row")
             grid_features = self.grid_extractor(grid_obs)
 
             socnav_parts = [obs[key].view(obs[key].shape[0], -1) for key in self._socnav_keys]
@@ -325,6 +350,8 @@ def _init_classes() -> dict[str, Any]:  # noqa: C901
                 ego_x = cos_h * dx + sin_h * dy
                 ego_y = -sin_h * dx + cos_h * dy
                 goal_vec = th.stack([ego_x, ego_y], dim=1)
+                if validity is not None:
+                    goal_vec = th.where(validity == 1, goal_vec, 0.0)
                 socnav_parts.append(goal_vec)
 
             socnav_concat = (

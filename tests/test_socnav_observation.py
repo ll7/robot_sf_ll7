@@ -852,3 +852,41 @@ def test_position_cap_cache_refreshes_on_map_def_change() -> None:
     # Verify next_obs() also respects refreshed caps
     cap_via_obs = fusion.next_obs()["map"]["size"]
     np.testing.assert_array_equal(cap_via_obs, np.array([60.0, 60.0], dtype=np.float32))
+
+
+@pytest.mark.parametrize("bridge", ["training", "benchmark"])
+def test_ppo_observation_overrides_enable_goal_next_valid(bridge: str) -> None:
+    """PPO config reaches the producer and distinguishes final legs from origin targets."""
+    from robot_sf.benchmark.map_runner.map_runner_env import apply_policy_env_observation_overrides
+    from robot_sf.gym_env.robot_env import _flatten_nested_dict_spaces
+    from scripts.training.train_ppo import _apply_env_overrides
+
+    config = RobotSimulationConfig()
+    overrides = {"include_goal_next_valid": True}
+    if bridge == "training":
+        _apply_env_overrides(config, overrides)
+    else:
+        apply_policy_env_observation_overrides(config, {"env_overrides": overrides})
+
+    simulator = _build_socnav_simulator([[3.0, 3.0]])
+    simulator.robots[0].pose = ((2.0, 1.0), 0.0)
+    fusion = SocNavObservationFusion(simulator=simulator, env_config=config, max_pedestrians=2)
+    flat_fusion = _FlatteningObservationWrapper(fusion)
+    nested_space = socnav_observation_space(simulator.map_def, config, max_pedestrians=2)
+    flat_space = _flatten_nested_dict_spaces(nested_space)
+
+    assert "next_valid" in nested_space["goal"].spaces, f"{bridge} dropped include_goal_next_valid"
+    for next_goal, expected_xy, bit in (
+        (None, [0.0, 0.0], 0.0),
+        ((0.0, 0.0), [0.0, 0.0], 1.0),
+        ((4.0, 3.0), [4.0, 3.0], 1.0),
+    ):
+        simulator.next_goal_pos[0] = next_goal
+        nested = fusion.next_obs()
+        flat = flat_fusion.next_obs()
+        np.testing.assert_array_equal(nested["goal"]["next"], expected_xy)
+        np.testing.assert_array_equal(flat["goal_next"], expected_xy)
+        for value in (nested["goal"]["next_valid"], flat["goal_next_valid"]):
+            np.testing.assert_array_equal(value, np.array([bit], dtype=np.float32), strict=True)
+        assert nested_space.contains(nested)
+        assert flat_space.contains(flat)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 import torch as th
 from gymnasium import spaces
 
@@ -252,3 +253,69 @@ def test_grid_socnav_extractor_rejects_unknown_included_socnav_keys() -> None:
         assert "unknown observation keys" in str(exc)
     else:
         raise AssertionError("Expected GridSocNavExtractor to reject unknown include keys.")
+
+
+def test_ppo_actor_and_critic_mask_absent_next_waypoints() -> None:
+    """Both networks distinguish a final leg, a real origin, and a rotated successor."""
+    from stable_baselines3.common.policies import MultiInputActorCriticPolicy
+
+    obs_space = _make_ped_obs_space()
+    obs_space.spaces["goal_next_valid"] = spaces.Box(0, 1, shape=(1,), dtype=np.float32)
+    policy = MultiInputActorCriticPolicy(
+        obs_space,
+        spaces.Box(-1, 1, shape=(2,), dtype=np.float32),
+        lambda _: 0.0,
+        features_extractor_class=GridSocNavExtractor,
+        features_extractor_kwargs={
+            "include_socnav_keys": ["robot_heading"],
+            "observation_schema": "socnav_goal_next_valid.v1",
+        },
+        share_features_extractor=False,
+    )
+    obs = _make_obs_dict(obs_space, batch=3)
+    obs["robot_position"] = th.tensor([[2.0, 1.0]] * 3)
+    obs["robot_heading"] = th.tensor([[0.0], [0.0], [np.pi / 2]], dtype=th.float32)
+    obs["goal_next"] = th.tensor([[0.0, 0.0], [0.0, 0.0], [4.0, 3.0]])
+    obs["goal_next_valid"] = th.tensor([[0.0], [1.0], [1.0]])
+
+    mlp_inputs = []
+    for extractor in (policy.pi_features_extractor, policy.vf_features_extractor):
+        extractor.socnav_mlp.register_forward_pre_hook(
+            lambda _module, args: mlp_inputs.append(args[0].detach())
+        )
+    policy.extract_features(obs)
+    assert len(mlp_inputs) == 2
+    for inputs in mlp_inputs:
+        th.testing.assert_close(inputs[:, 0:1], obs["goal_next_valid"])
+        th.testing.assert_close(inputs[:, -2:], th.tensor([[0.0, 0.0], [-2.0, -1.0], [2.0, -2.0]]))
+
+    with pytest.raises(ValueError, match="goal_next_valid"):
+        policy.extract_features(
+            {key: value for key, value in obs.items() if key != "goal_next_valid"}
+        )
+    for malformed in (th.tensor([0.0, 1.0, 1.0]), th.tensor([[0.0], [0.5], [1.0]])):
+        with pytest.raises(ValueError, match="goal_next_valid"):
+            policy.extract_features({**obs, "goal_next_valid": malformed})
+
+    legacy_space = _make_ped_obs_space()
+    legacy_policy = MultiInputActorCriticPolicy(
+        legacy_space,
+        spaces.Box(-1, 1, shape=(2,), dtype=np.float32),
+        lambda _: 0.0,
+        features_extractor_class=GridSocNavExtractor,
+        features_extractor_kwargs={"include_socnav_keys": ["robot_heading"]},
+    )
+    legacy_extractor = legacy_policy.pi_features_extractor
+    legacy_extractor.socnav_mlp.register_forward_pre_hook(
+        lambda _module, args: mlp_inputs.append(args[0].detach())
+    )
+    legacy_obs = {key: obs[key] for key in legacy_space.spaces}
+    legacy_policy.extract_features(legacy_obs)
+    assert legacy_policy.observation_space == legacy_space
+    th.testing.assert_close(
+        mlp_inputs[-1],
+        th.tensor([[0.0, -2.0, -1.0], [0.0, -2.0, -1.0], [np.pi / 2, 2.0, -2.0]]),
+    )
+
+    with pytest.raises(ValueError, match="goal_next_valid"):
+        GridSocNavExtractor(legacy_space, observation_schema="socnav_goal_next_valid.v1")

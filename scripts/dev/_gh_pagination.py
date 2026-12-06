@@ -17,7 +17,6 @@ The motivation and contract are tracked in issue #4991.
 
 from __future__ import annotations
 
-from itertools import count
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -35,7 +34,8 @@ def read_check_run_pages(
     endpoint = f"{path}?per_page={_CHECK_RUN_PAGE_SIZE}"
     runs: list[dict[str, Any]] = []
     total_count: int | None = None
-    for page in count(1):
+    page = 1
+    while True:
         page_path = endpoint if page == 1 else f"{endpoint}&page={page}"
         payload, error = fetch_page(page_path)
         if error or not isinstance(payload, dict):
@@ -54,6 +54,7 @@ def read_check_run_pages(
             return runs, None
         if len(page_runs) < _CHECK_RUN_PAGE_SIZE:
             return [], INCOMPLETE_CHECK_RUNS
+        page += 1
 
 
 class GhListTruncated(RuntimeError):

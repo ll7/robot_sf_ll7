@@ -160,6 +160,18 @@ def _get_object(path: str, *, api: GhApi = _run_gh_api) -> tuple[dict[str, Any] 
     return _object(value, operation=path)
 
 
+def _unwrap_counted_page(
+    value: object, response_key: str, previous_total: int | None
+) -> tuple[Any, int | None]:
+    """Return the collection and its stable count, or no count for an invalid envelope."""
+    if not isinstance(value, dict):
+        return None, None
+    page_total = value.get("total_count")
+    if type(page_total) is not int or page_total < 0 or previous_total not in {None, page_total}:
+        return None, None
+    return value.get(response_key), page_total
+
+
 def _get_paginated_list(
     path: str,
     *,
@@ -186,15 +198,9 @@ def _get_paginated_list(
         if error:
             return None, None, error
         if response_key is not None:
-            page_total = value.get("total_count") if isinstance(value, dict) else None
-            if (
-                type(page_total) is not int
-                or page_total < 0
-                or total_count not in {None, page_total}
-            ):
+            page_value, total_count = _unwrap_counted_page(value, response_key, total_count)
+            if total_count is None:
                 return None, None, f"{page_path} returned an invalid or inconsistent total_count"
-            total_count = page_total
-            page_value = value.get(response_key)
         else:
             page_value = value
         page_rows, error = _list(page_value, operation=page_path)

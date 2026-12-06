@@ -159,7 +159,8 @@ class Simulator_v2:
             if map_definition.obstacles
             else []
         )
-        self.env = EnvState(obstacles, self.config.scene_config.resolution)
+        group_sizes = tuple(len(o.lines) for o in map_definition.obstacles or [] if o.lines)
+        self.env = EnvState(obstacles, self.config.scene_config.resolution, group_sizes)
         self.peds: PedState = PedState(
             self.states.raw_states, self.groupings.groups_as_lists, self.config.scene_config
         )
@@ -284,6 +285,8 @@ class Simulator:
         config: SimulatorConfig | None = None,
         make_forces: ForceFactory = make_forces,
         on_step: Callable[[int, SimState], None] = lambda t, s: None,
+        *,
+        obstacle_group_sizes: tuple[int, ...] | None = None,
     ):
         """Initialize the simulator with an initial state.
 
@@ -294,13 +297,15 @@ class Simulator:
             config: Simulator configuration.
             make_forces: Factory to build force components.
             on_step: Optional callback executed after each step.
+            obstacle_group_sizes: Consecutive edges per polygon or physical border.
+                If omitted, each supplied segment is an independent border.
         """
         if config is None:
             config = SimulatorConfig()
         self.config = config
         self.on_step = on_step
         resolution = self.config.scene_config.resolution
-        self.env = EnvState(obstacles or [], resolution)
+        self.env = EnvState(obstacles or [], resolution, obstacle_group_sizes)
         self.peds: PedState = PedState(state, groups or [], self.config.scene_config)
         self.forces = make_forces(self, self.config)
         self.t = 0

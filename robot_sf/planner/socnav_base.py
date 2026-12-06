@@ -18,6 +18,7 @@ from typing import Any
 import numpy as np
 from loguru import logger
 from pysocialforce.config import (
+    MAP_WALL_LAW_VERSIONS,
     resolve_obstacle_force_law_with_mode,
     resolve_social_force_kernel_version_with_mode,
 )
@@ -302,6 +303,18 @@ def resolve_social_force_goal_approach_version_with_mode(
     return _ResolvedSocialForceGoalApproachVersion(resolved, mode), mode
 
 
+def _resolve_socnav_obstacle_force_law(value: Any) -> tuple[str, str]:
+    """Resolve the law available to the occupancy-grid planner.
+
+    Returns:
+        The resolved selector and its provenance.
+    """
+    resolved, mode = resolve_obstacle_force_law_with_mode({} if value is None else value)
+    if resolved in MAP_WALL_LAW_VERSIONS:
+        raise ValueError(f"{resolved} requires a pedestrian simulator map")
+    return resolved, mode
+
+
 @dataclass(eq=False)
 class SocNavPlannerConfig:
     """Simple config for SocNav-like planner adapters."""
@@ -573,7 +586,7 @@ class SocNavPlannerConfig:
             return
         if name == "social_force_obstacle_law":
             # The pedestrian default must not change the robot planner's wall response.
-            resolved, mode = resolve_obstacle_force_law_with_mode({} if value is None else value)
+            resolved, mode = _resolve_socnav_obstacle_force_law(value)
             object.__setattr__(self, name, resolved)
             object.__setattr__(self, "_obstacle_force_law_resolution_mode", mode)
             return

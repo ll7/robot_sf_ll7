@@ -11,8 +11,13 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import numpy as np
-from pysocialforce.config import SURFACE_DISTANCE_UNIT_NORMAL_V2, ObstacleForceConfig
+from pysocialforce.config import (
+    HELBING_MOLNAR_1995_BORDER_V1,
+    SURFACE_DISTANCE_UNIT_NORMAL_V2,
+    ObstacleForceConfig,
+)
 from pysocialforce.forces import ObstacleForce
+from shapely.geometry import MultiPolygon, box
 
 from robot_sf.common.types import Line2D, Rect
 from robot_sf.gym_env.unified_config import (
@@ -25,7 +30,9 @@ from robot_sf.nav.map_config import (
     MapDefinitionPool,
     SinglePedestrianDefinition,
 )
+from robot_sf.nav.obstacle import Obstacle
 from robot_sf.ped_npc.ped_behavior import SinglePedestrianBehavior
+from robot_sf.sim.fast_pysf_wrapper import FastPysfWrapper
 from robot_sf.sim.sim_config import SimulationSettings
 from robot_sf.sim.simulator import (
     Simulator,
@@ -196,6 +203,29 @@ def test_simulator_wires_opt_in_obstacle_force_law_to_fast_pysf() -> None:
         SURFACE_DISTANCE_UNIT_NORMAL_V2
     )
     assert simulator.obstacle_force_law_metadata()["law_version"] == SURFACE_DISTANCE_UNIT_NORMAL_V2
+
+
+def test_published_wall_force_groups_multipolygon_components_through_map_entry_point() -> None:
+    """Keep distinct polygons separate and count only the nearest edge of each."""
+    map_def = _minimal_map()
+    map_def.obstacles.append(
+        Obstacle.from_geometry(MultiPolygon([box(4, 3, 6, 4), box(4, 6, 6, 7)]))
+    )
+    map_def.__post_init__()
+    config = _zero_ped_sim_config(map_def)
+    config.sim_config.obstacle_force_law = HELBING_MOLNAR_1995_BORDER_V1
+    sim = init_simulators(
+        config, map_def, num_robots=1, random_start_pos=False, peds_have_obstacle_forces=True
+    )[0].pysf_sim
+    wrapper = FastPysfWrapper(sim)
+    # At (5, 4.5) the two nearest polygon faces are 0.5 m below and 1.5 m above.
+    # The outer y boundaries at 0 and 10 add weak terms, and x boundaries cancel.
+    expected_y = 50 * (np.exp(-2.5) - np.exp(-7.5) + np.exp(-22.5) - np.exp(-27.5))
+    np.testing.assert_allclose(wrapper.get_forces_at([5.0, 4.5]), [0, expected_y], atol=1e-12)
+    np.testing.assert_allclose(
+        wrapper.get_forces_at_points([[5.0, 4.5]]), [[0, expected_y]], atol=1e-12
+    )
+    assert wrapper.obstacle_force_law_metadata()["site"] == "fast_pysf_wrapper"
 
 
 def test_simulator_metadata_fallback_reports_disabled_obstacle_forces() -> None:

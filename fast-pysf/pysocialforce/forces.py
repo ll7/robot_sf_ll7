@@ -29,7 +29,12 @@ from pysocialforce.config import (
     BODY_EDGE_EXPONENTIAL_V3_MULTI_SEGMENT,
     BODY_EDGE_EXPONENTIAL_V3_PHYSICAL_MARGIN,
     BODY_EDGE_EXPONENTIAL_V3_RANGE_ONLY,
+    CAPPED_SEGMENT_SUM_V1,
+    HELBING_MOLNAR_1995_BORDER_V1,
     LEGACY_SHIFTED_GRADIENT_V1,
+    MAP_WALL_LAW_VERSIONS,
+    MERGED_COLLINEAR_SEGMENTS_V1,
+    NEAREST_WALL_POINT_V1,
     OBSTACLE_FORCE_DISTANCE_FLOOR,
     SOCIAL_FORCE_KERNEL_WRAPPED_V2,
     DesiredForceConfig,
@@ -44,6 +49,7 @@ from pysocialforce.config import (
 )
 from pysocialforce.logging import logger
 from pysocialforce.scene import Line2D, PedState, Point2D
+from pysocialforce.wall_geometry import COLLINEAR_TOLERANCE_M, merge_collinear_segments
 
 logging.getLogger("numba").setLevel(logging.WARNING)
 
@@ -54,6 +60,7 @@ BODY_EDGE_EXPONENTIAL_RANGE_M = 0.2
 BODY_EDGE_EXPONENTIAL_PHYSICAL_MARGIN_M = 0.05
 BODY_EDGE_EXPONENTIAL_CONTACT_BIAS_UNSCALED = 0.6
 BODY_EDGE_EXPONENTIAL_CONTACT_STIFFNESS_UNSCALED_PER_M = 4.0
+HELBING_MOLNAR_1995_DECAY_M = 0.2
 
 _release_gil_for_social_force: ContextVar[bool] = ContextVar(
     "release_gil_for_social_force",
@@ -440,7 +447,27 @@ class ObstacleForce:
         self.get_obstacles = sim.get_raw_obstacles
         self.get_peds = sim.peds.pos
         self.get_agent_radius = lambda: sim.peds.agent_radius
+        self.get_obstacle_group_ends = lambda: getattr(
+            getattr(sim, "env", None), "obstacle_group_ends", None
+        )
+        self._merge_source = None
+        self._merged_obstacles = None
+        if getattr(config, "law_version", None) == MERGED_COLLINEAR_SEGMENTS_V1:
+            self._merge_at_load(self.get_obstacles())
         self._obstacle_force_applied = False
+
+    def _merge_at_load(self, obstacles: np.ndarray) -> np.ndarray:
+        """Cache the union for the loaded geometry and refresh after map replacement.
+
+        Returns:
+            The preprocessed segment array.
+        """
+        merged = self._merged_obstacles
+        if merged is None or self._merge_source is not obstacles:
+            merged = merge_collinear_segments(obstacles)
+            self._merge_source = obstacles
+            self._merged_obstacles = merged
+        return merged
 
     def __call__(self) -> np.ndarray:
         """Compute obstacle forces for each pedestrian.
@@ -449,7 +476,14 @@ class ObstacleForce:
             np.ndarray: Force vectors with shape (num_peds, 2).
         """
 
-        ped_positions = self.get_peds()
+        return self.evaluate_at(self.get_peds(), track_applied=True)
+
+    def evaluate_at(self, ped_positions: np.ndarray, *, track_applied: bool = False) -> np.ndarray:
+        """Evaluate this wall model at arbitrary positions in the loaded map.
+
+        Returns:
+            One force vector per query position.
+        """
         forces = np.zeros((ped_positions.shape[0], 2))
         law_version = resolve_obstacle_force_law(getattr(self.config, "law_version", None))
         obstacles = self.get_obstacles()
@@ -464,6 +498,19 @@ class ObstacleForce:
         if law_version == LEGACY_SHIFTED_GRADIENT_V1:
             threshold = threshold + agent_radius * sigma
             all_obstacle_forces(forces, ped_positions, obstacles, threshold)
+        elif law_version == MERGED_COLLINEAR_SEGMENTS_V1:
+            threshold = threshold + agent_radius * sigma
+            all_obstacle_forces(forces, ped_positions, self._merge_at_load(obstacles), threshold)
+        elif law_version == NEAREST_WALL_POINT_V1:
+            threshold = threshold + agent_radius * sigma
+            all_nearest_wall_forces(forces, ped_positions, obstacles, threshold)
+        elif law_version == CAPPED_SEGMENT_SUM_V1:
+            threshold = threshold + agent_radius * sigma
+            all_capped_wall_forces(forces, ped_positions, obstacles, threshold)
+        elif law_version == HELBING_MOLNAR_1995_BORDER_V1:
+            all_helbing_molnar_border_forces(
+                forces, ped_positions, obstacles, self.get_obstacle_group_ends()
+            )
         elif law_version in BODY_EDGE_EXPONENTIAL_LAW_VERSIONS:
             all_obstacle_forces_body_edge_exponential(
                 forces, ped_positions, obstacles, agent_radius, law_version
@@ -473,7 +520,7 @@ class ObstacleForce:
             all_obstacle_forces_surface_distance_unit_normal(
                 forces, ped_positions, obstacles, threshold
             )
-        if factor != 0.0 and ped_positions.shape[0] > 0:
+        if track_applied and factor != 0.0 and ped_positions.shape[0] > 0:
             self._obstacle_force_applied = True
         return forces * factor
 
@@ -519,6 +566,13 @@ class ObstacleForce:
                         ),
                     }
                 )
+        elif law_version == HELBING_MOLNAR_1995_BORDER_V1:
+            geometry_convention = "nearest_finite_segment_point_per_border"
+            radius_convention = "centre_to_border_distance"
+            parameters = {
+                "potential_scale_m2_s2": factor,
+                "decay_m": HELBING_MOLNAR_1995_DECAY_M,
+            }
         else:
             geometry_convention = "map_line_endpoints_orthogonal_vector"
             radius_convention = "threshold_plus_agent_radius_sigma"
@@ -530,6 +584,13 @@ class ObstacleForce:
                 "effective_offset": threshold + agent_radius * sigma,
                 "distance_floor": OBSTACLE_FORCE_DISTANCE_FLOOR,
             }
+            if law_version == MERGED_COLLINEAR_SEGMENTS_V1:
+                geometry_convention = "collinear_segment_union"
+                parameters["collinear_tolerance_m"] = COLLINEAR_TOLERANCE_M
+            elif law_version == NEAREST_WALL_POINT_V1:
+                geometry_convention = "nearest_finite_segment_point"
+            elif law_version == CAPPED_SEGMENT_SUM_V1:
+                geometry_convention = "segment_sum_capped_by_largest_term"
         return obstacle_force_law_metadata(
             getattr(self.config, "law_version", None),
             site="fast_pysf",
@@ -611,6 +672,72 @@ def closest_point_on_segment(obstacle: Line2D, ped_pos: Point2D) -> tuple[float,
     elif t > 1.0:
         t = 1.0
     return x1 + t * dx, y1 + t * dy
+
+
+@njit(nogil=True)
+def _nearest_segment(obstacles, point, start, end):
+    """Select the closest projection, keeping the first edge at equal distance.
+
+    Returns:
+        Segment index, squared distance and both displacement components.
+    """
+    best_index, best_distance = -1, np.inf
+    best_dx, best_dy = 0.0, 0.0
+    for index in range(start, end):
+        x, y = closest_point_on_segment(obstacles[index, :4], point)
+        dx, dy = point[0] - x, point[1] - y
+        distance = dx * dx + dy * dy
+        if distance < best_distance:
+            best_index, best_distance = index, distance
+            best_dx, best_dy = dx, dy
+    return best_index, best_distance, best_dx, best_dy
+
+
+@njit(nogil=True)
+def all_nearest_wall_forces(out_forces, ped_positions, obstacles, offset):
+    """Apply the legacy segment force at the globally nearest wall point."""
+    for i, point in enumerate(ped_positions):
+        index, _, _, _ = _nearest_segment(obstacles, point, 0, len(obstacles))
+        if index >= 0:
+            edge = obstacles[index]
+            fx, fy = obstacle_force(edge[:4], edge[4:], point, offset)
+            out_forces[i, 0], out_forces[i, 1] = fx, fy
+
+
+@njit(nogil=True)
+def all_capped_wall_forces(out_forces, ped_positions, obstacles, offset):
+    """Cap the legacy vector sum's magnitude while preserving its direction."""
+    for i, point in enumerate(ped_positions):
+        fx, fy, largest = 0.0, 0.0, 0.0
+        for edge in obstacles:
+            dx, dy = obstacle_force(edge[:4], edge[4:], point, offset)
+            fx += dx
+            fy += dy
+            largest = max(largest, np.hypot(dx, dy))
+        magnitude = np.hypot(fx, fy)
+        if magnitude > largest:
+            scale = largest / magnitude
+            fx *= scale
+            fy *= scale
+        out_forces[i, 0], out_forces[i, 1] = fx, fy
+
+
+@njit(nogil=True)
+def all_helbing_molnar_border_forces(out_forces, ped_positions, obstacles, group_ends):
+    """Sum analytic gradients of U(d) = exp(-d/R), once per border."""
+    group_count = len(obstacles) if group_ends is None else len(group_ends)
+    decay = HELBING_MOLNAR_1995_DECAY_M
+    for i, point in enumerate(ped_positions):
+        start = 0
+        for group in range(group_count):
+            end = group + 1 if group_ends is None else group_ends[group]
+            _, distance_squared, dx, dy = _nearest_segment(obstacles, point, start, end)
+            distance = np.sqrt(distance_squared)
+            if 0.0 < distance < np.inf:
+                scale = exp(-distance / decay) / (decay * distance)
+                out_forces[i, 0] += scale * dx
+                out_forces[i, 1] += scale * dy
+            start = end
 
 
 @njit(nogil=True)
@@ -1000,6 +1127,8 @@ def obstacle_force_for_law(
         tuple[float, float]: Force components from the selected law.
     """
     resolved = resolve_obstacle_force_law(law_version)
+    if resolved in MAP_WALL_LAW_VERSIONS:
+        raise ValueError(f"{resolved} requires the pedestrian simulator wall-force path")
     if resolved == LEGACY_SHIFTED_GRADIENT_V1:
         return obstacle_force(obstacle, ortho_vec, ped_pos, ped_radius)
     if resolved in BODY_EDGE_EXPONENTIAL_LAW_VERSIONS:
@@ -1018,6 +1147,8 @@ def all_obstacle_forces_for_law(
 ) -> None:
     """Dispatch batched obstacle forces by explicit law identifier."""
     resolved = resolve_obstacle_force_law(law_version)
+    if resolved in MAP_WALL_LAW_VERSIONS:
+        raise ValueError(f"{resolved} requires the pedestrian simulator wall-force path")
     if resolved == LEGACY_SHIFTED_GRADIENT_V1:
         all_obstacle_forces(out_forces, ped_positions, obstacles, ped_radius)
     elif resolved in BODY_EDGE_EXPONENTIAL_LAW_VERSIONS:

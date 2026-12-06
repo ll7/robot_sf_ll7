@@ -98,8 +98,9 @@ def test_durable_inventory_rejects_altered_and_extra_outputs(tmp_path):
         verify(tmp_path)
 
 
-def test_collector_rejects_applied_drift_and_unexpected_stream(tmp_path):
-    """Applied state and all produced episode streams must match the launch plan."""
+@pytest.fixture
+def collector_pilot(tmp_path):
+    """Write four otherwise valid rows for the authored narrow-passage pilot."""
     from scripts.benchmark import run_issue_10536_hybrid_aids as campaign
 
     inputs = tmp_path / "inputs"
@@ -126,8 +127,17 @@ def test_collector_rejects_applied_drift_and_unexpected_stream(tmp_path):
             "effective_budget_steps": 320,
             "steps": 30,
             "termination_reason": "success",
-            "scenario_params": {"simulation_config": matrix[0]["simulation_config"]},
-            "effective_physics": {"integration": {"dt_s": 0.1}},
+            "scenario_params": {
+                **{key: value for key, value in matrix[0].items() if key != "seeds"},
+                "simulation_config": matrix[0]["simulation_config"] | {"route_spawn_seed": seed},
+                "robot_config": {"type": "differential_drive", "radius": 0.30},
+            },
+            "effective_physics": {
+                "integration": {"dt_s": 0.1},
+                "robot_kinematics": "DifferentialDriveRobot",
+                "clearance_definition": {"robot_radius_m": 0.30},
+                "pedestrian_contact_law": {"social_kernel": {"kernel_version": "wrapped_v2"}},
+            },
             "development_pedestrian_model": {},
             "evaluation_pedestrian_model": {},
             "observation_mode": "fixture",
@@ -150,24 +160,51 @@ def test_collector_rejects_applied_drift_and_unexpected_stream(tmp_path):
         paths[arm] = path
         rows[arm] = row
         path.write_text(json.dumps(row) + "\n")
+    return (run, inputs, study, matrix, sha), rows, paths
 
-    assert all(
-        len(slots) == 1 for slots in campaign.collect(run, inputs, study, matrix, sha).values()
-    )
+
+def test_collector_rejects_applied_drift_and_unexpected_stream(collector_pilot):
+    """Applied state and all produced episode streams must match the launch plan."""
+    from scripts.benchmark import run_issue_10536_hybrid_aids as campaign
+
+    args, rows, paths = collector_pilot
+    run = args[0]
+    assert all(len(slots) == 1 for slots in campaign.collect(*args).values())
     path = paths["route_guide_off"]
     row = deepcopy(rows["route_guide_off"])
     row["algorithm_metadata"]["config"]["route_guide_enabled"] = True
     path.write_text(json.dumps(row) + "\n")
     with pytest.raises(ValueError, match="Applied baseline or intervention mismatch"):
-        campaign.collect(run, inputs, study, matrix, sha)
+        campaign.collect(*args)
     row = deepcopy(rows["route_guide_off"])
     row["algorithm_metadata"]["planner_runtime"]["fallback_count"] = 1
     path.write_text(json.dumps(row) + "\n")
     with pytest.raises(ValueError, match="fallback count"):
-        campaign.collect(run, inputs, study, matrix, sha)
+        campaign.collect(*args)
     path.write_text(json.dumps(rows["route_guide_off"]) + "\n")
     extra = run / "runs" / "unexpected__differential_drive" / "episodes.jsonl"
     extra.parent.mkdir()
     extra.write_bytes(path.read_bytes())
     with pytest.raises(ValueError, match="Unexpected episode stream census"):
-        campaign.collect(run, inputs, study, matrix, sha)
+        campaign.collect(*args)
+
+
+@pytest.mark.parametrize("drift", ["both_radius_carriers", "runtime_radius", "pedestrian_density"])
+def test_collector_rejects_drift_shared_by_all_arms(collector_pilot, drift):
+    """Agreement across arms cannot substitute for agreement with the authored cell."""
+    from scripts.benchmark import run_issue_10536_hybrid_aids as campaign
+
+    args, rows, paths = collector_pilot
+    assert all(len(slots) == 1 for slots in campaign.collect(*args).values())
+    for arm, original in rows.items():
+        row = deepcopy(original)
+        if drift == "both_radius_carriers":
+            row["scenario_params"]["robot_config"]["radius"] = 0.29
+        if drift in {"both_radius_carriers", "runtime_radius"}:
+            row["effective_physics"]["clearance_definition"]["robot_radius_m"] = 0.29
+        if drift == "pedestrian_density":
+            row["scenario_params"]["simulation_config"]["ped_density"] = 0.05
+        paths[arm].write_text(json.dumps(row) + "\n")
+
+    with pytest.raises(ValueError, match="Applied (scenario|physics).*mismatch"):
+        campaign.collect(*args)

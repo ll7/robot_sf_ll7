@@ -18,6 +18,7 @@ from pathlib import Path
 
 import yaml
 
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
 from tests.validation import issue_10536_hybrid_aids as reviewed
 
 ROOT = reviewed.ROOT
@@ -257,6 +258,50 @@ def _check_outcome(row: dict, budget: int) -> None:
     )
 
 
+def _check_scenario_and_physics(row: dict, scenario: dict, *, dt: float, budget: int) -> None:
+    from robot_sf.benchmark.map_runner.map_runner_identity import (
+        _scenario_with_episode_seed_defaults,
+    )
+    from robot_sf.robot.differential_drive import DifferentialDriveRobot
+
+    authored = _scenario_with_episode_seed_defaults(scenario, seed=row["seed"])
+    authored.pop("seeds")
+    authored.pop("map_file")  # The selected map is bound by its digest.
+    authored["robot_config"]["type"] = "differential_drive"
+    authored["simulation_config"]["max_episode_steps"] = budget
+
+    # The canonical runner adds these record fields to the applied scenario.
+    run_fields = {
+        "algo",
+        "algo_config_hash",
+        "id",
+        "map_file",
+        "observation_level",
+        "observation_mode",
+        "record_forces",
+        "record_planner_decision_trace",
+        "record_simulation_step_trace",
+        "run_dt",
+        "run_horizon",
+    }
+    applied = {key: value for key, value in row["scenario_params"].items() if key not in run_fields}
+    applied["metadata"] = {
+        key: value for key, value in applied["metadata"].items() if key != "scenario_horizon"
+    }
+    require(applied == authored, "Applied scenario settings mismatch")
+
+    physics = row["effective_physics"]
+    require(
+        physics["integration"]["dt_s"] == dt
+        and physics["robot_kinematics"] == DifferentialDriveRobot.__name__
+        and physics["clearance_definition"]["robot_radius_m"]
+        == authored["robot_config"].get("radius", DEFAULT_ROBOT_RADIUS)
+        and physics["pedestrian_contact_law"]["social_kernel"]["kernel_version"]
+        == authored["simulation_config"]["social_force_kernel_version"],
+        "Applied physics settings mismatch",
+    )
+
+
 def collect(run: Path, inputs: Path, study: dict, matrix: list[dict], sha: str) -> dict:
     """Admit only complete pairs with matching map, budget, plant and applied switches."""
     manifest = json.loads((run / "campaign_manifest.json").read_text())
@@ -294,14 +339,10 @@ def collect(run: Path, inputs: Path, study: dict, matrix: list[dict], sha: str) 
                 and map_identity["sha256"] == hashes[cell],
                 "Episode source or map digest mismatch",
             )
-            require(
-                row["effective_physics"]["integration"]["dt_s"] == study["dt"]
-                and row["scenario_params"]["simulation_config"]["social_force_kernel_version"]
-                == scenarios[cell]["simulation_config"]["social_force_kernel_version"],
-                "Applied timestep or pedestrian kernel mismatch",
-            )
+            budget = study["horizon"]["selected_budgets"][cell]
+            _check_scenario_and_physics(row, scenarios[cell], dt=study["dt"], budget=budget)
             _check_execution(row, configs[cell][arm])
-            _check_outcome(row, study["horizon"]["selected_budgets"][cell])
+            _check_outcome(row, budget)
             slots[identity] = row
         require(set(slots) == expected, f"Incomplete paired inventory in {arm}")
         records[arm] = slots

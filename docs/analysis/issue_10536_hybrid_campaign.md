@@ -32,10 +32,12 @@ identities, for 540 slots per arm and 2,160 rows.
 Verify the full resolved baseline against the frozen candidate and require
 each switch-off to change just its declared setting. At ingestion require
 the exact slot census, execution SHA and selected map digest, applied
-configuration, paired scenario and physics settings, authored budgets,
-valid endpoints and the expected adapter with zero fallback or degraded
-execution. The runtime changes are opt-in. The packet adds five files and
-preserves the default and released source files byte for byte.
+configuration, authored scenario settings and budgets, valid endpoints and the
+expected adapter with zero fallback or degraded execution. Match the runtime
+timestep, kinematics, robot radius and pedestrian kernel to the authored
+settings, then require physics parity across arms. The runtime changes are
+opt-in. The packet adds five files and preserves the default and released
+source files byte for byte.
 
 For each endpoint (success, collision, timeout), count matched events lost
 and gained against the baseline. The switch-off minus baseline difference

@@ -172,20 +172,28 @@ def _get_paginated_list(
     GitHub's review/comment endpoints return a JSON list, while the commit
     check-runs endpoint wraps that list in an object.  The first request keeps
     the historical path for deterministic fixtures and compatibility; later
-    pages add ``page=N``.  A short page is the only successful end-of-results
-    signal.  Reaching the page budget with a full page is reported as a
-    possible truncation instead of being treated as complete.
+    pages add ``page=N``. Check runs must match the reported total, and bare
+    lists end on a short page. Exhausting the page budget refuses partial rows.
     """
     if page_budget < 1:
         return None, None, "REST pagination page budget must be positive"
     rows: list[dict[str, Any]] = []
     pages_read = 0
+    total_count: int | None = None
     for page in range(1, page_budget + 1):
         page_path = path if page == 1 else f"{path}&page={page}"
         value, error = api("GET", page_path, None)
         if error:
             return None, None, error
-        if response_key is not None and isinstance(value, dict):
+        if response_key is not None:
+            page_total = value.get("total_count") if isinstance(value, dict) else None
+            if (
+                type(page_total) is not int
+                or page_total < 0
+                or total_count not in {None, page_total}
+            ):
+                return None, None, f"{page_path} returned an invalid or inconsistent total_count"
+            total_count = page_total
             page_value = value.get(response_key)
         else:
             page_value = value
@@ -194,7 +202,11 @@ def _get_paginated_list(
             return None, None, error or f"{page_path} returned no collection"
         rows.extend(page_rows)
         pages_read = page
-        if len(page_rows) < REST_PAGE_SIZE:
+        if total_count is not None and len(rows) > total_count:
+            return None, None, f"{page_path} returned more rows than total_count"
+        if len(page_rows) < REST_PAGE_SIZE or len(rows) == total_count:
+            if total_count is not None and len(rows) < total_count:
+                return None, None, f"{page_path} check-run response is incomplete"
             return (
                 rows,
                 {

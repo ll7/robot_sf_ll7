@@ -460,6 +460,25 @@ def test_paginated_list_accepts_check_run_object_envelope() -> None:
     assert pagination is not None and pagination["row_count"] == 1
 
 
+def test_paginated_list_rejects_short_check_run_inventory() -> None:
+    """A short page cannot complete the check inventory below its reported total."""
+
+    def fake_api(method: str, path: str, payload: dict[str, Any] | None) -> tuple[Any, None]:
+        assert method == "GET"
+        assert payload is None
+        ids = range(100, 129) if path.endswith("page=2") else range(100)
+        return {"total_count": 130, "check_runs": [{"id": index} for index in ids]}, None
+
+    rows, _pagination, error = _get_paginated_list(
+        "repos/owner/repo/commits/sha/check-runs?per_page=100",
+        api=fake_api,
+        response_key="check_runs",
+    )
+
+    assert rows is None
+    assert "incomplete" in (error or "")
+
+
 def test_paginated_list_rejects_malformed_page() -> None:
     def fake_api(method: str, path: str, payload: dict[str, Any] | None) -> tuple[Any, None]:
         assert method == "GET"

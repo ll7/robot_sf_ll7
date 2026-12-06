@@ -36,6 +36,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+from scripts.dev._gh_pagination import read_check_run_pages  # noqa: E402
 from scripts.dev.check_ci_needs import (  # noqa: E402
     AGGREGATE_JOB,
     CI_PATHS_IGNORE_PATTERNS,
@@ -1551,10 +1552,19 @@ def _fetch_ci_status_rest(
         }
     head = pull.get("head") or {}
     head_sha = str(head.get("sha", "") or "")
-    checks_payload = _rest_api_get_for_repo(f"commits/{head_sha}/check-runs", repo)
-    check_runs = checks_payload.get("check_runs", []) if isinstance(checks_payload, dict) else []
-    raw_check_runs = check_runs if isinstance(check_runs, list) else []
-    enriched_check_runs = _enrich_rest_check_runs(raw_check_runs, repo=repo)
+    check_runs, check_error = read_check_run_pages(
+        f"commits/{head_sha}/check-runs", lambda path: (_rest_api_get_for_repo(path, repo), None)
+    )
+    if check_error:
+        return {
+            "status": "error",
+            "error_kind": "rest_check_runs_unavailable",
+            "error": check_error,
+            "data_source": source,
+            "graphql_fallback_diagnostic": fallback_diagnostic,
+            "route_evidence_only": True,
+        }
+    enriched_check_runs = _enrich_rest_check_runs(check_runs, repo=repo)
     rest_rollup = _rest_check_runs_to_rollup(enriched_check_runs)
     effective_rest_rollup, _, _ = _latest_check_runs_with_evidence(rest_rollup)
     actions_payloads = _actions_lifecycle_payloads(effective_rest_rollup, repo=repo)

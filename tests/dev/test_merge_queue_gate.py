@@ -900,6 +900,45 @@ def test_fetch_pr_snapshot_binds_changed_coverage_to_exact_head() -> None:
     assert "changed_coverage_proof_stale" in audit.reasons
 
 
+@pytest.mark.parametrize("second_page_count", [30, 29])
+def test_fetch_pr_snapshot_requires_complete_exact_head_check_pages(second_page_count: int) -> None:
+    """Both receipt proofs may appear on page two, which must be complete."""
+    coverage = json.loads(_exact_changed_coverage_response().stdout)["check_runs"][0]
+    evidence = json.loads(_exact_evidence_registry_response().stdout)["check_runs"][0]
+    raw_pr = _raw_pr()
+    raw_pr["statusCheckRollup"] = [*raw_pr["statusCheckRollup"], evidence]
+    other_runs = [{"id": index, "name": f"check-{index}"} for index in range(128)]
+    first_page = other_runs[:100]
+    second_page = [coverage, evidence, *other_runs[100:]][:second_page_count]
+    endpoint = f"repos/owner/repo/commits/{FULL_SHA}/check-runs?per_page=100"
+
+    def fake_gh(args: list[str], **_kwargs: object) -> MagicMock:
+        if args[:2] == ["pr", "view"]:
+            return _gh_response(stdout=json.dumps(raw_pr))
+        if args == ["api", "repos/owner/repo/pulls/42"]:
+            return _gh_response(stdout=json.dumps({"base": {"sha": "base_sha"}}))
+        assert args[1] in {endpoint, f"{endpoint}&page=2"}
+        page_runs = second_page if args[1].endswith("&page=2") else first_page
+        return _gh_response(stdout=json.dumps({"total_count": 130, "check_runs": page_runs}))
+
+    with patch("scripts.dev.merge_queue_gate._gh", side_effect=fake_gh) as mock_gh:
+        snapshot, error = fetch_pr_snapshot(42, repo="owner/repo")
+
+    if second_page_count == 30:
+        assert error is None
+        assert snapshot["changed_coverage"]["check_run_id"] == coverage["id"]
+        assert snapshot["changed_coverage"]["status"] == "success"
+        assert snapshot["evidence_registry"]["check_run_id"] == evidence["id"]
+        assert snapshot["evidence_registry"]["status"] == "success"
+    else:
+        assert snapshot == {}
+        assert error == (
+            "failed to fetch exact-head changed coverage: "
+            "exact-head check-run response is incomplete; refusing stale-proof bypass"
+        )
+    assert any(call.args[0] == ["api", f"{endpoint}&page=2"] for call in mock_gh.call_args_list)
+
+
 def test_fetch_pr_snapshot_requires_a_changed_coverage_check() -> None:
     """A missing proof remains a blocker when a non-ignored file changed."""
     with patch("scripts.dev.merge_queue_gate._gh") as mock_gh:

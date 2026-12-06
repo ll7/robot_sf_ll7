@@ -12,11 +12,12 @@ import shutil
 import subprocess
 import sys
 import time
+from collections.abc import Mapping
 from copy import deepcopy
 from functools import partial
 from importlib.metadata import version
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import yaml
 from loguru import logger
@@ -44,15 +45,22 @@ from robot_sf.planner.socnav_base import SocNavPlannerConfig
 from robot_sf.robot.differential_drive import DifferentialDriveMotion, DifferentialDriveState
 from robot_sf.training.scenario_loader import build_robot_config_from_scenario
 
-if TYPE_CHECKING:
-    from collections.abc import Mapping
-
 ROOT = Path(__file__).resolve().parents[2]
 SEEDS = list(range(1001, 1031))
 ARMS = ("original", "common")
 KINEMATICS = "differential_drive"
 WITNESS_STEPS = 16
 TOLERANCE = 1e-6
+
+
+class CensusRefusal(ValueError):
+    """An acquisition refusal with the affected episode slots and reasons."""
+
+    def __init__(self, refusals: list[dict], *, context: str | None = None) -> None:
+        """Preserve every refusal and put the first reason in the exception message."""
+        self.refusals = refusals
+        reason = refusals[0]["reason"]
+        super().__init__(f"{context}: {reason}" if context else reason)
 
 
 def sha256(path: Path) -> str:
@@ -287,7 +295,9 @@ def build_plan(config: Path, scratch: Path) -> dict:
 
 
 def _validate_episode(row: Mapping[str, Any], algo: str) -> None:
-    metadata = row["algorithm_metadata"]
+    metadata = row.get("algorithm_metadata")
+    if not isinstance(metadata, Mapping):
+        raise ValueError(f"non-native episode for {algo}: missing planner metadata")
     identity_matches = metadata.get("algorithm") == algo or is_verified_guarded_ppo(
         metadata, expected_algorithm=algo
     )
@@ -303,6 +313,18 @@ def _validate_episode(row: Mapping[str, Any], algo: str) -> None:
         raise ValueError(f"non-native episode for {algo}: {marker[0]}")
 
 
+def _validate_bound_row(row: dict, runtime: tuple[str, str], arm: str, binding: str) -> None:
+    _validate_episode(row, runtime[0])
+    params = row.get("scenario_params")
+    metadata = params.get("metadata") if isinstance(params, Mapping) else None
+    if (
+        not isinstance(metadata, Mapping)
+        or metadata.get("speed_cap_acquisition") != {"arm": arm, "binding": binding}
+        or row_runtime_identity_errors(row, runtime)
+    ):
+        raise ValueError("release binding or effective configuration mismatch")
+
+
 def validate_census(
     rows: list[dict],
     expected: dict[tuple[str, int], tuple[str, str]],
@@ -312,21 +334,34 @@ def validate_census(
 ) -> None:
     """Require one native row per planned identity with the issued binding and config."""
     seen: set[tuple[str, int]] = set()
+    refusals = []
     for row in rows:
-        identity = (row["scenario_id"], row["seed"])
-        if type(row["seed"]) is not int or identity not in expected:
-            raise ValueError("unplanned episode")
-        if identity in seen:
-            raise ValueError("duplicate episode")
-        runtime = expected[identity]
-        _validate_episode(row, runtime[0])
-        if row_runtime_identity_errors(row, runtime) or row["scenario_params"].get(
-            "metadata", {}
-        ).get("speed_cap_acquisition") != {"arm": arm, "binding": binding}:
-            raise ValueError("release binding or effective configuration mismatch")
-        seen.add(identity)
-    if seen != expected.keys():
-        raise ValueError("missing planned episode")
+        cell, seed = row.get("scenario_id"), row.get("seed")
+        try:
+            if not isinstance(cell, str) or type(seed) is not int:
+                raise ValueError("unplanned episode")
+            identity = (cell, seed)
+            if identity not in expected:
+                raise ValueError("unplanned episode")
+            if identity in seen:
+                raise ValueError("duplicate episode")
+            seen.add(identity)
+            _validate_bound_row(row, expected[identity], arm, binding)
+        except ValueError as exc:
+            refusals.append(
+                {
+                    "cell": cell if isinstance(cell, str) else None,
+                    "seed": seed if type(seed) is int else None,
+                    "reason": str(exc),
+                }
+            )
+    refusals.extend(
+        {"cell": cell, "seed": seed, "reason": "missing planned episode"}
+        for cell, seed in expected
+        if (cell, seed) not in seen
+    )
+    if refusals:
+        raise CensusRefusal(refusals)
 
 
 def _plateau(settings, command_cap: float) -> float:
@@ -454,6 +489,80 @@ def _run_bound_batch(
     return runner.run_batch(tagged, **kwargs)
 
 
+def _read_census_rows(source: Path, refusals: list[dict]) -> list[tuple[dict, bytes]]:
+    try:
+        lines = source.read_bytes().splitlines()
+    except FileNotFoundError:
+        return []
+    except OSError as exc:
+        refusals.append({"reason": "episode file unreadable", "detail": str(exc)})
+        return []
+    rows = []
+    for line_number, raw in enumerate(lines, start=1):
+        try:
+            row = json.loads(raw)
+            if not isinstance(row, dict):
+                raise ValueError("expected a JSON object")
+            rows.append((row, raw))
+        except ValueError:
+            refusals.append({"line": line_number, "reason": "invalid episode row"})
+    return rows
+
+
+def _worker_errors(source: Path) -> dict[tuple[str, int], str]:
+    try:
+        summary = json.loads(source.with_name("summary.json").read_bytes())
+    except (OSError, ValueError):
+        return {}
+    failures = summary.get("failures") if isinstance(summary, dict) else None
+    return {
+        (failure["scenario_id"], failure["seed"]): failure["error"]
+        for failure in (failures if isinstance(failures, list) else [])
+        if isinstance(failure, dict)
+        and isinstance(failure.get("scenario_id"), str)
+        and type(failure.get("seed")) is int
+        and isinstance(failure.get("error"), str)
+    }
+
+
+def _collect_binding(
+    source: Path,
+    path: Path,
+    expected: dict[tuple[str, int], tuple[str, str]],
+    arm: str,
+    binding: str,
+) -> list[dict]:
+    refusals: list[dict] = []
+    rows = _read_census_rows(source, refusals)
+    try:
+        validate_census([row for row, _ in rows], expected, arm=arm, binding=binding)
+    except CensusRefusal as exc:
+        worker_errors = _worker_errors(source)
+        for finding in exc.refusals:
+            worker_error = worker_errors.get((finding["cell"], finding["seed"]))
+            if worker_error is not None:
+                finding["worker_error"] = worker_error
+        refusals.extend(exc.refusals)
+    if not refusals:
+        with path.open("w") as stream:
+            for row, raw_row in rows:
+                try:
+                    portable = json.dumps(
+                        _portable_row(row, raw_row), sort_keys=True, allow_nan=False
+                    )
+                except (KeyError, TypeError, ValueError):
+                    refusals.append(
+                        {
+                            "cell": row["scenario_id"],
+                            "seed": row["seed"],
+                            "reason": "invalid portable episode payload",
+                        }
+                    )
+                else:
+                    stream.write(portable + "\n")
+    return [{**finding, "arm": arm, "binding": binding} for finding in refusals]
+
+
 def _run_arm(scratch: Path, arm: str, plan: dict, bundle: Path) -> None:
     raw = yaml.safe_load((scratch / f"{arm}.yaml").read_bytes())
     matched = {entry["binding"] for entry in plan["ledger"] if entry["matched"]}
@@ -469,17 +578,30 @@ def _run_arm(scratch: Path, arm: str, plan: dict, bundle: Path) -> None:
     }
     if len(binding_keys) != len(cfg.planners):
         raise ValueError("release bindings must have distinct planner inputs")
-    result = run_campaign(
-        cfg,
-        output_root=scratch / "runs",
-        campaign_id=f"issue-10540-{arm}",
-        skip_publication_bundle=True,
-        run_batch=partial(_run_bound_batch, binding_keys, arm),
-        arm_isolation="in_process",
-    )
-    if result["exit_code"] or result["total_episodes"] != plan["matched_rows"] // len(ARMS):
-        raise ValueError("campaign did not complete the matched census")
-    campaign_root = Path(result["campaign_root"])
+    campaign_id = f"issue-10540-{arm}"
+    campaign_root = scratch / "runs" / campaign_id
+    arm_refusal = None
+    try:
+        result = run_campaign(
+            cfg,
+            output_root=campaign_root.parent,
+            campaign_id=campaign_id,
+            skip_publication_bundle=True,
+            run_batch=partial(_run_bound_batch, binding_keys, arm),
+            arm_isolation="in_process",
+        )
+    except Exception as exc:
+        # Inspect any rows left on disk before reporting the campaign failure.
+        arm_refusal = {"reason": "campaign runner raised", "detail": repr(exc)}
+    else:
+        campaign_root = Path(result["campaign_root"])
+        if result["exit_code"] or result["total_episodes"] != plan["matched_rows"] // len(ARMS):
+            arm_refusal = {
+                "reason": "campaign status or episode count refused",
+                "exit_code": result["exit_code"],
+                "total_episodes": result["total_episodes"],
+            }
+    refusals = []
     for planner in cfg.planners:
         expected = {
             (entry["cell"], seed): expected_runtime_identity(
@@ -492,16 +614,12 @@ def _run_arm(scratch: Path, arm: str, plan: dict, bundle: Path) -> None:
             for seed in plan["seeds"]
         }
         source = campaign_root / "runs" / f"{planner.key}__{KINEMATICS}" / "episodes.jsonl"
-        raw_rows = source.read_bytes().splitlines()
-        rows = [json.loads(line) for line in raw_rows]
-        validate_census(rows, expected, arm=arm, binding=planner.key)
         path = bundle / f"{arm}-{planner.key}.jsonl"
-        with path.open("w") as stream:
-            for row, raw_row in zip(rows, raw_rows, strict=True):
-                stream.write(
-                    json.dumps(_portable_row(row, raw_row), sort_keys=True, allow_nan=False)
-                )
-                stream.write("\n")
+        refusals.extend(_collect_binding(source, path, expected, arm, planner.key))
+    if arm_refusal is not None:
+        refusals.append({**arm_refusal, "arm": arm})
+    if refusals:
+        raise CensusRefusal(refusals, context="campaign did not complete the matched census")
 
 
 def _portable_row(row: dict, raw_row: bytes) -> dict:
@@ -552,6 +670,25 @@ def _publish(bundle: Path, output: Path) -> None:
     marker = output / ".verified"
     marker.write_text(sha256(output / "sha256.json") + "\n")
     marker.replace(output / "COMPLETE")
+
+
+def _publish_failure(
+    output: Path, plan: dict, refusals: list[dict], complete_arms: list[str], source_head: str
+) -> None:
+    output.mkdir(mode=0o700)
+    _write_json(output / "cap_ledger.json", plan)
+    partial = output / ".failure_census.json"
+    _write_json(
+        partial,
+        {
+            "schema_version": "robot_sf.matched_effective_speed_caps.failure_census.v1",
+            "source_head": source_head,
+            "job_id": os.environ.get("SLURM_JOB_ID"),
+            "complete_arms": complete_arms,
+            "refusals": refusals,
+        },
+    )
+    partial.replace(output / "failure_census.json")
 
 
 def _checkpoints(config: Path, receipt: Path) -> list[dict]:
@@ -629,9 +766,28 @@ def main() -> int:
     _write_json(bundle / "cap_ledger.json", plan)
     _write_json(bundle / "manipulation.json", proof)
     arm_seconds = {}
-    for arm in ARMS:
+    for index, arm in enumerate(ARMS):
         started = time.monotonic()
-        _run_arm(args.scratch, arm, plan, bundle)
+        try:
+            _run_arm(args.scratch, arm, plan, bundle)
+        except CensusRefusal as exc:
+            unstarted = [
+                {
+                    "arm": pending,
+                    "binding": entry["binding"],
+                    "cell": entry["cell"],
+                    "seed": seed,
+                    "reason": "arm not started after earlier refusal",
+                }
+                for pending in ARMS[index + 1 :]
+                for entry in plan["ledger"]
+                if entry["matched"]
+                for seed in plan["seeds"]
+            ]
+            _publish_failure(
+                args.output, plan, exc.refusals + unstarted, list(arm_seconds), args.source_head
+            )
+            raise
         arm_seconds[arm] = time.monotonic() - started
     _check_source(args.source_head)
     _write_json(

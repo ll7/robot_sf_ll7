@@ -59,9 +59,11 @@ scenario source, seed and horizon. Order effects remain possible.
 
 Show each ineligible binding with its affected cells, original and common effective cap by
 branch, and reason. Retain its row slots in the ledger and omit it from the matched rank table.
-Keep incomplete or failed pairs visible in a census with their refusal reason. Either missing,
-duplicate, off-ledger, fallback or degraded member invalidates the pair. The acquisition
-publishes a completion marker only after strict census and checksum verification for both arms.
+Keep incomplete or failed pairs visible in a census with their refusal reason. A missing,
+duplicate, off-ledger, wrong-binding, fallback or degraded member invalidates the pair. The
+census verifies the recorded arm, release binding and effective planner hash for each cell and
+seed, including cells that switch to ORCA. The acquisition publishes a completion marker only
+after strict census and checksum verification for both arms.
 Analysis must refuse matched rank claims from a partial bundle or unequal planner support.
 For eligible complete data, compute success-rate ranks over the same cells and identities,
 using equal cell weighting and average ranks for ties. Report the paired success-rate change
@@ -87,3 +89,9 @@ portable format. Represent undefined infinite or NaN metric values as null with 
 nonfinite category recorded. Verify the SHA-256 inventory and its digest in `COMPLETE` before
 analysis. An interrupted or refused run has no admitted completion record. The orchestrator
 owns submission, review and custody of the results.
+
+Use a private durable destination for the job. The launcher retains both process streams in a
+sibling file with the `.log` suffix. An acquisition refused during the arm census writes
+`failure_census.json` and the cap ledger to the destination. Join the refusal entries on binding,
+cell and seed to account for affected pairs. The census includes worker errors when available and
+identifies any later arm that did not start. Keep these diagnostics private.

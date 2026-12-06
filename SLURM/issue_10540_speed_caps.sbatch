@@ -10,8 +10,8 @@
 set -euo pipefail
 umask 077
 
-# The submitter supplies an absolute durable log path via --output and passes
-# the commit-pinned checkout, SHA, staged receipt and fresh durable output path.
+# Pass the commit-pinned checkout, SHA, staged receipt and fresh private durable
+# output path. The Python process writes its log beside the result directory.
 if [[ $# != 4 || ! ${SLURM_JOB_ID:-} =~ ^[0-9]+$ ||
     ${SLURM_CPUS_PER_TASK:-} != 10 || ${SLURM_JOB_NUM_NODES:-} != 1 ]]; then
     echo "Expected a single-node 10-CPU allocation and four pinned inputs." >&2
@@ -21,10 +21,12 @@ checkout="$1"
 source_head="$2"
 staging_receipt="$3"
 results="$4"
+results_parent="$(dirname -- "$results")"
+results_log="$results_parent/$(basename -- "$results").log"
 if [[ "$checkout" != /* || "$staging_receipt" != /* || "$results" != /* ||
     ! "$source_head" =~ ^[0-9a-f]{40}$ || ! -x "$checkout/.venv/bin/python" ||
-    ! -r "$staging_receipt" || -e "$results" ||
-    ! -d "$(dirname -- "$results")" ]]; then
+    ! -r "$staging_receipt" || -e "$results" || -e "$results_log" ||
+    ! -d "$results_parent" ]]; then
     echo "Prepare the pinned checkout, staged receipt and unused durable destination." >&2
     exit 2
 fi
@@ -53,12 +55,15 @@ export MPLBACKEND=Agg SDL_VIDEODRIVER=dummy CUDA_VISIBLE_DEVICES=""
 export ROBOT_SF_DISABLE_MODEL_DOWNLOADS=1
 
 cd -- "$checkout"
-# The upstream tools include absolute paths in diagnostics. The public-facing
-# scheduler log contains only bounded status messages. Evidence uses relative IDs.
-if ! "$checkout/.venv/bin/python" -m tests.validation.issue_10540_speed_cap_campaign run \
-    --config configs/benchmarks/issue_10540_equal_caps_v1.yaml \
-    --source-head "$source_head" --checkpoint-receipt "$staging_receipt" \
-    --scratch "$scratch" --output "$results" >/dev/null 2>&1; then
+# Upstream diagnostics can contain absolute paths. Keep both streams in the job's
+# private durable log. Noclobber prevents two jobs from sharing a destination.
+if ! (
+    set -o noclobber
+    "$checkout/.venv/bin/python" -m tests.validation.issue_10540_speed_cap_campaign run \
+        --config configs/benchmarks/issue_10540_equal_caps_v1.yaml \
+        --source-head "$source_head" --checkpoint-receipt "$staging_receipt" \
+        --scratch "$scratch" --output "$results" >"$results_log" 2>&1
+); then
     echo "Campaign refused or failed. No verified matched result was published." >&2
     exit 1
 fi

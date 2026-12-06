@@ -1,6 +1,9 @@
 """Acceptance and refusal controls for the issue 10540 diagnostic."""
 
 import json
+import os
+import subprocess
+import sys
 from copy import deepcopy
 from functools import partial
 from pathlib import Path
@@ -152,6 +155,8 @@ def test_acquisition_refuses_native_row_from_other_binding(
     tmp_path, monkeypatch, bindings, cell, same_effective_config
 ):
     """Native rows cannot move between release bindings that share an algorithm."""
+    if same_effective_config:
+        pytest.importorskip("rvo2", exc_type=ImportError)
     scratch = tmp_path / "scratch"
     plan = campaign.build_plan(CONFIG, scratch)
     plan["ledger"] = [
@@ -222,3 +227,137 @@ def test_acquisition_refuses_native_row_from_other_binding(
     substitute = True
     with pytest.raises(ValueError, match="release binding or effective configuration mismatch"):
         campaign._run_arm(scratch, "original", plan, bundle)
+
+
+def test_partial_acquisition_keeps_pair_census(tmp_path, monkeypatch):
+    """A refused campaign leaves enough information to account for each incomplete pair."""
+    scratch = tmp_path / "scratch"
+    output = tmp_path / "evidence"
+    cell = "classic_bottleneck_medium"
+    plan = campaign.build_plan(CONFIG, scratch)
+    plan["ledger"] = [
+        entry for entry in plan["ledger"] if entry["binding"] == "goal" and entry["cell"] == cell
+    ]
+    plan.update(seeds=[1001, 1002], matched_rows=4)
+
+    def bounded_batch(scenarios, *, out_path, algo, algo_config_path):
+        sample = deepcopy(scenarios[0])
+        sample["metadata"].pop("scenario_horizon")
+        sample["simulation_config"]["max_episode_steps"] = 2
+        row = _run_map_episode(
+            sample,
+            1001,
+            horizon=2,
+            dt=0.1,
+            record_forces=False,
+            snqi_weights=None,
+            snqi_baseline=None,
+            algo=algo,
+            algo_config_path=algo_config_path,
+            scenario_path=campaign.ROOT / "scoped_scenarios.json",
+        )
+        out_path.write_text(json.dumps(row) + "\n")
+
+    def partial_campaign(
+        cfg, *, output_root, campaign_id, skip_publication_bundle, run_batch, arm_isolation
+    ):
+        assert skip_publication_bundle and arm_isolation == "in_process"
+        assert campaign_id == "issue-10540-original"
+        root = output_root / campaign_id
+        _, cells = campaign._config_and_cells(scratch / "original.yaml")
+        source = root / "runs" / f"goal__{campaign.KINEMATICS}" / "episodes.jsonl"
+        source.parent.mkdir(parents=True)
+        run_batch([cells[cell]], out_path=source, algo=cfg.planners[0].algo, algo_config_path=None)
+        source.with_name("summary.json").write_text(
+            json.dumps(
+                {"failures": [{"scenario_id": cell, "seed": 1002, "error": "worker refused"}]}
+            )
+        )
+        return {"campaign_root": str(root), "exit_code": 1, "total_episodes": 1}
+
+    monkeypatch.setattr(campaign, "run_campaign", partial_campaign)
+    monkeypatch.setattr(runner, "run_batch", bounded_batch)
+    monkeypatch.setattr(campaign, "build_plan", lambda *_: plan)
+    monkeypatch.setattr(campaign, "_checkpoints", lambda *_: [])
+    monkeypatch.setattr(campaign, "_runtime_witness", lambda *_: [])
+    monkeypatch.setattr(campaign, "_check_source", lambda *_: None)
+    monkeypatch.setenv("SLURM_JOB_ID", "42")
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "campaign",
+            "run",
+            "--config",
+            str(CONFIG),
+            "--scratch",
+            str(scratch),
+            "--output",
+            str(output),
+            "--source-head",
+            "0" * 40,
+            "--checkpoint-receipt",
+            "test-receipt.json",
+        ],
+    )
+
+    with pytest.raises(ValueError, match="campaign did not complete the matched census"):
+        campaign.main()
+    assert not (output / "COMPLETE").exists()
+    census = json.loads((output / "failure_census.json").read_text())
+    assert census["job_id"] == "42"
+    assert census["complete_arms"] == []
+    pairs = {
+        (item["arm"], item["binding"], item["cell"], item["seed"]): item
+        for item in census["refusals"]
+        if "cell" in item
+    }
+    failed = ("original", "goal", cell, 1002)
+    unstarted = [("common", "goal", cell, seed) for seed in (1001, 1002)]
+    assert set(pairs) == {failed, *unstarted}
+    assert pairs[failed]["reason"] == "missing planned episode"
+    assert pairs[failed]["worker_error"] == "worker refused"
+    assert all(pairs[key]["reason"] == "arm not started after earlier refusal" for key in unstarted)
+
+
+@pytest.mark.parametrize("suffix", ["", "/"], ids=["plain-path", "trailing-slash"])
+def test_slurm_wrapper_keeps_failure_streams_private(tmp_path, monkeypatch, suffix):
+    """The launcher preserves both failure streams in the job's private durable log."""
+    checkout = tmp_path / "checkout"
+    launcher = checkout / ".venv/bin/python"
+    launcher.parent.mkdir(parents=True)
+    launcher.write_text("#!/bin/sh\necho 'runner stdout'\necho 'runner stderr' >&2\nexit 1\n")
+    launcher.chmod(0o700)
+    git_shim = tmp_path / "git"
+    git_shim.write_text("#!/bin/sh\nprintf '%040d\\n' 0\n")
+    git_shim.chmod(0o700)
+    receipt = tmp_path / "receipt.json"
+    receipt.touch()
+    output = tmp_path / "evidence"
+    monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
+    monkeypatch.setenv("SLURM_JOB_ID", "42")
+    monkeypatch.setenv("SLURM_CPUS_PER_TASK", "10")
+    monkeypatch.setenv("SLURM_JOB_NUM_NODES", "1")
+    monkeypatch.setenv("SLURM_TMPDIR", str(tmp_path))
+
+    result = subprocess.run(
+        [
+            "bash",
+            "SLURM/issue_10540_speed_caps.sbatch",
+            str(checkout),
+            "0" * 40,
+            str(receipt),
+            f"{output}{suffix}",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=15,
+    )
+    assert result.returncode == 1
+    assert "runner stdout" not in result.stdout
+    assert "runner stderr" not in result.stderr
+    assert not (output / "COMPLETE").exists()
+    log = output.with_suffix(".log")
+    assert log.read_text().splitlines() == ["runner stdout", "runner stderr"]
+    assert log.stat().st_mode & 0o077 == 0

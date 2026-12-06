@@ -5,19 +5,57 @@ import hashlib
 import json
 import os
 import shutil
+import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 from scripts.ci import behaviour_receipt as gate
 from scripts.ci import behaviour_receipt_array as array
 from scripts.ci import make_behaviour_receipt as producer
+from scripts.validation import run_empty_world_sweep as sweep
 from tests.validation.test_make_behaviour_receipt import _git_repo, _raw_row, _sweep_rows
 
 
 def _write_json(path, value):
     path.write_text(json.dumps(value) + "\n")
+
+
+def test_array_derives_width_without_historical_anchors_from_frozen_source(tmp_path):
+    checkout = tmp_path / "source"
+    git = _git_repo(checkout)
+    shutil.copytree(sweep.REPO_ROOT / "configs", checkout / "configs")
+    for directory in ("maps", "robot_sf", "fast-pysf"):
+        (checkout / directory).symlink_to(sweep.REPO_ROOT / directory, target_is_directory=True)
+    template = checkout / sweep.SUITES["width"]
+    source_config = yaml.safe_load(template.read_text())
+    source_config["name"] = "frozen_width"
+    template.write_text(yaml.safe_dump(source_config))
+    legacy = checkout / "scripts/validation/run_empty_world_sweep.py"
+    legacy.parent.mkdir(parents=True)
+    # Model the stock sweep's scoring failure using the real archived anchors and guard.
+    legacy.write_text(
+        "import json\n"
+        "from pathlib import Path\n"
+        "from robot_sf.benchmark.metric_definitions import require_anchor_compatibility\n"
+        f"anchors = json.loads(Path({source_config['snqi_baseline']!r}).read_text())\n"
+        "require_anchor_compatibility({'metric_schema_version': 'robot-sf-metrics.v2'}, anchors)\n"
+    )
+    git("add", "configs", "maps", "robot_sf", "fast-pysf", str(legacy.relative_to(checkout)))
+    git("commit", "-m", "Frozen width fixture")
+    source_sha = git("rev-parse", "HEAD")
+    (checkout / ".venv").symlink_to(sys.prefix, target_is_directory=True)
+
+    out = tmp_path / "inputs"
+    array._run_sweep(checkout, source_sha, out, (1001,), workers=1)
+
+    width = yaml.safe_load((out / "campaign_width_empty_world.yaml").read_text())
+    assert width["name"] == "frozen_width_empty_world_sweep_9978"
+    assert width["snqi_baseline"] is None
+    assert width["snqi_weights"] is None
+    assert git("status", "--porcelain", "--untracked-files=no") == ""
 
 
 def _seal_shard(out, index, plan_sha):
@@ -481,7 +519,7 @@ def test_submit_preflights_before_array(tmp_path, monkeypatch):
 
 
 def test_array_task_pins_native_threads_and_preserves_sweep_arguments(tmp_path, monkeypatch, capfd):
-    """Launch the planned shard with its exact sweep arguments and one native thread per worker."""
+    """Run the tooling sweep against the source checkout with one native thread per worker."""
     checkout = tmp_path / "source checkout"
     git = _git_repo(checkout)
     git("commit", "--allow-empty", "-m", "Fixture source")
@@ -529,7 +567,9 @@ def test_array_task_pins_native_threads_and_preserves_sweep_arguments(tmp_path, 
 
     output = capfd.readouterr().err.splitlines()
     assert output[: -len(thread_settings)] == [
-        "scripts/validation/run_empty_world_sweep.py",
+        str(sweep.REPO_ROOT / "scripts/validation/run_empty_world_sweep.py"),
+        "--source-checkout",
+        str(checkout),
         "--head-sha",
         source,
         "--suite",

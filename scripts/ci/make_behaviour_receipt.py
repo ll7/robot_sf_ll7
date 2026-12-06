@@ -48,6 +48,7 @@ EXECUTION_EVIDENCE_LOCATIONS: dict[str, Any] = {
     },
     "guarded_ppo_calibration_locations": {
         "algorithm_metadata.planner_runtime.last_decision.prediction.calibration.status": "robot_sf/planner/guarded_ppo.py:_shield_decision emits not_calibrated when calibration metadata is absent; safety_shield.py:ShieldDecision.to_metadata transports provenance, not controller execution or calibration evidence.",
+        "algorithm_metadata.shield_stats.last_decision.prediction.calibration.status": "robot_sf/planner/safety_shield.py:update_shield_stats stores the same serialized decision in the episode accumulator.",
     },
     "non_runtime_locations": {
         "algorithm_metadata.config.fallback_to_goal": "robot_sf/baselines/ppo.py:95 config permission, not activation.",
@@ -1349,26 +1350,40 @@ def _transport_path(path: tuple[str, ...]) -> tuple[str | None, ...]:
     return tuple(None if part == "*" else part for part in path)
 
 
-def _guarded_ppo_calibration_paths(row: dict[str, Any]) -> Iterator[tuple[str, ...]]:
-    """Bind the emitter's default calibration provenance without exempting its subtree."""
-    # Only the default emitted by guarded PPO's typed shield decision is
-    # provenance. Other values, transports and sibling fields remain unaudited.
+def _guarded_ppo_shield_provenance_paths(row: dict[str, Any]) -> Iterator[tuple[str, ...]]:
+    """Classify exact declarative fields while leaving runtime signals auditable."""
+    from robot_sf.benchmark.fallback_policy import is_verified_guarded_ppo
+
     metadata = row.get("algorithm_metadata") or {}
-    if (
-        isinstance(metadata, dict)
-        and (row.get("algo") or row.get("algorithm")) == "guarded_ppo"
-        and metadata.get("canonical_algorithm") == "guarded_ppo"
+    if not is_verified_guarded_ppo(
+        metadata, expected_algorithm=row.get("algo") or row.get("algorithm")
     ):
-        for location in EXECUTION_EVIDENCE_LOCATIONS["guarded_ppo_calibration_locations"]:
-            path = tuple(location.split("."))
-            for _, decision in _runtime_objects(row, path[:-3]):
-                if (
-                    isinstance(decision, dict)
-                    and decision.get("schema_version") == "shield-decision.v1"
-                    and list(_runtime_objects(decision, path[-3:]))
-                    == [("prediction.calibration.status", "not_calibrated")]
-                ):
-                    yield path
+        return
+
+    # The writer records the configured controller class and the default
+    # calibration status before executing any shield decisions.
+    contract = metadata.get("safety_shield_contract")
+    if (
+        isinstance(contract, dict)
+        and contract.get("schema_version") == "safety-shield-contract.v1"
+        and contract.get("shield_name") == "GuardedPPOAdapter"
+    ):
+        path = ("algorithm_metadata", "safety_shield_contract")
+        if contract.get("calibration_status") == "not_calibrated":
+            yield (*path, "calibration_status")
+        if contract.get("fallback_policy") in ("RiskDWAPlannerAdapter", "ORCAPlannerAdapter"):
+            yield (*path, "fallback_policy")
+
+    for location in EXECUTION_EVIDENCE_LOCATIONS["guarded_ppo_calibration_locations"]:
+        path = tuple(location.split("."))
+        for _, decision in _runtime_objects(row, path[:-3]):
+            if (
+                isinstance(decision, dict)
+                and decision.get("schema_version") == "shield-decision.v1"
+                and list(_runtime_objects(decision, path[-3:]))
+                == [("prediction.calibration.status", "not_calibrated")]
+            ):
+                yield path
 
 
 def _unclassified_runtime_marker(row: dict[str, Any]) -> tuple[str, str] | None:
@@ -1392,7 +1407,7 @@ def _unclassified_runtime_marker(row: dict[str, Any]) -> tuple[str, str] | None:
         _transport_path(tuple(location.split(".")))
         for location in EXECUTION_EVIDENCE_LOCATIONS["non_runtime_locations"]
     }
-    optional.update(_guarded_ppo_calibration_paths(row))
+    optional.update(_guarded_ppo_shield_provenance_paths(row))
     runtime_objects = {
         _transport_path(path) for path in EXECUTION_EVIDENCE_LOCATIONS["runtime_objects"]
     }

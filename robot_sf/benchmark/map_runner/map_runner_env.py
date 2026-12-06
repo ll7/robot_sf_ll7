@@ -26,6 +26,9 @@ def build_env_config(
 ) -> RobotSimulationConfig:
     """Build the benchmark environment config for one scenario.
 
+    Set ``occupancy_grid_cell_centered_circles`` in a scenario to opt into
+    cell-centred circle rasterization. Its absence preserves the legacy grid.
+
     Returns:
         RobotSimulationConfig: Config with SocNav structured observations and grid enabled.
     """
@@ -49,6 +52,7 @@ def build_env_config(
         ],
         use_ego_frame=True,
         center_on_robot=True,
+        cell_centered_circles=scenario.get("occupancy_grid_cell_centered_circles", False),
     )
     apply_pedestrian_reactivity_to_env_config(config, scenario=scenario)
     if "pedestrian_control_trace_labels" in scenario:

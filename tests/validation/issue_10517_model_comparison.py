@@ -294,6 +294,11 @@ def _observed_physics(row, arm):
     }
 
 
+def _require_finite_metrics(distance, force):
+    """Apply the same metric admission rule to native and retained rows."""
+    require(np.isfinite([distance, force]).all(), "non-finite distance or force outcome")
+
+
 def project_row(row, planner, treatment, campaign):
     """Retain only public-safe evidence fields from an admitted benchmark row."""
     metadata = row["algorithm_metadata"]
@@ -322,7 +327,7 @@ def project_row(row, planner, treatment, campaign):
         "effective horizon or integration step mismatch",
     )
     distance, force = (row["metrics"][key] for key in OBSERVABLES[2:])
-    require(np.isfinite([distance, force]).all(), "non-finite distance or force outcome")
+    _require_finite_metrics(distance, force)
     return {
         "planner": planner,
         "scenario_id": row["scenario_id"],
@@ -459,6 +464,27 @@ def _checksums(output):
     return "".join(f"{sha256(output / name)}  {name}\n" for name in sorted(OUTPUTS))
 
 
+def _require_witness_reset(reset, runs):
+    """Validate the retained initial state and match its positions in all traces."""
+    require(isinstance(reset, list) and reset, "invalid witness reset")
+    for pedestrian in reset:
+        require(isinstance(pedestrian, dict), "invalid witness reset")
+        for field in ("position", "velocity"):
+            pair = pedestrian.get(field)
+            require(
+                isinstance(pair, list)
+                and len(pair) == 2
+                and all(type(value) in (int, float) for value in pair)
+                and np.isfinite(pair).all(),
+                "invalid witness reset",
+            )
+    positions = [pedestrian["position"] for pedestrian in reset]
+    require(
+        all(positions == run[0] for run in runs),
+        "witness reset positions do not match trace frame zero",
+    )
+
+
 def verify_results(output, design, expected, planned):
     """Check durable bytes, episode results, source, census, witness, and analysis."""
     manifest = output / "SHA256SUMS"
@@ -512,6 +538,7 @@ def verify_results(output, design, expected, planned):
                 type(steps) is int and 0 < steps <= design["horizon"] + 1,
                 "invalid episode step count",
             )
+            _require_finite_metrics(row["min_distance"], row["ped_force_mean"])
     admit_comparison(rows, expected, planned["source_sha"])
     witness = json.loads((output / "witness.json").read_text())
     require(
@@ -522,12 +549,14 @@ def verify_results(output, design, expected, planned):
     )
     sf, sf_repeat = witness["sf_slow_position_runs"]
     hsfm, hsfm_repeat = witness["hsfm_slow_position_runs"]
+    runs = (sf, sf_repeat, hsfm, hsfm_repeat)
     frame_count = spec["witness_steps"] + 1
     require(
-        all(len(run) == frame_count for run in (sf, sf_repeat, hsfm, hsfm_repeat)),
+        all(len(run) == frame_count for run in runs),
         "incomplete witness trace",
     )
-    delta = compare_motion(sf, sf_repeat, hsfm, hsfm_repeat)
+    _require_witness_reset(witness.get("reset"), runs)
+    delta = compare_motion(*runs)
     require(delta == witness["max_position_delta_m"], "receipt witness measurement mismatch")
     require(
         _analyse(rows, design) == json.loads((output / "analysis.json").read_text()),

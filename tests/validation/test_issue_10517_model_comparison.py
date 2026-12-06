@@ -226,6 +226,7 @@ def synthetic_receipt(packet, campaign_plan, tmp_path):
         "seed": study["witness_seed"],
         "steps": study["witness_steps"],
         "max_position_delta_m": 0.125,
+        "reset": [{"position": [0.0, 0.0], "velocity": [0.0, 0.0]}],
         "sf_slow_position_runs": [sf, sf],
         "hsfm_slow_position_runs": [hsfm, hsfm],
     }
@@ -273,6 +274,8 @@ def test_verify_admits_complete_receipt(synthetic_receipt, tmp_path):
         ({"steps": 602}, "invalid episode step count"),
         ({"steps": 20.5}, "invalid episode step count"),
         ({"steps": True}, "invalid episode step count"),
+        ({"min_distance": float("inf")}, "non-finite distance or force outcome"),
+        ({"ped_force_mean": float("-inf")}, "non-finite distance or force outcome"),
     ],
     ids=[
         "unknown-outcome",
@@ -284,6 +287,8 @@ def test_verify_admits_complete_receipt(synthetic_receipt, tmp_path):
         "beyond-horizon-allowance",
         "fractional-steps",
         "boolean-steps",
+        "overflowing-distance",
+        "overflowing-force",
     ],
 )
 def test_verify_refuses_invalid_episode_result(
@@ -297,7 +302,7 @@ def test_verify_refuses_invalid_episode_result(
     }
     rows["hsfm_slow"][0].update(changes)
     (output / "hsfm_slow.jsonl").write_text(
-        "".join(json.dumps(row) + "\n" for row in rows["hsfm_slow"])
+        "".join(json.dumps(row).replace("Infinity", "1e309") + "\n" for row in rows["hsfm_slow"])
     )
     study = packet.load_design(packet.CONFIG)["model_comparison"]
     analysis = packet.paired_analysis(
@@ -306,7 +311,8 @@ def test_verify_refuses_invalid_episode_result(
         bootstrap_samples=study["bootstrap_samples"],
         bootstrap_seed=study["bootstrap_seed"],
     )
-    (output / "analysis.json").write_text(json.dumps(analysis, allow_nan=False))
+    # Use valid JSON numbers that overflow when the verifier decodes them.
+    (output / "analysis.json").write_text(json.dumps(analysis).replace("Infinity", "1e309"))
     _seal_receipt(output)
     result = _packet_command("verify", source, tmp_path / "verify", output)
     assert result.returncode == 2, result.stdout
@@ -348,3 +354,34 @@ def test_verify_refuses_truncated_witness(synthetic_receipt, tmp_path):
     result = _packet_command("verify", source, tmp_path / "verify", output)
     assert result.returncode == 2, result.stdout
     assert "Admission refused: incomplete witness trace" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("reset", "reason"),
+    [
+        (None, "invalid witness reset"),
+        ([], "invalid witness reset"),
+        ([{"position": [0.0], "velocity": [0.0, 0.0]}], "invalid witness reset"),
+        ([{"position": [0.0, 0.0]}], "invalid witness reset"),
+        ([{"position": [0.0, 0.0], "velocity": [float("inf"), 0.0]}], "invalid witness reset"),
+        (
+            [{"position": [0.25, 0.0], "velocity": [0.0, 0.0]}],
+            "witness reset positions do not match trace frame zero",
+        ),
+    ],
+    ids=["missing", "empty", "position-shape", "velocity-missing", "velocity-overflow", "mismatch"],
+)
+def test_verify_refuses_invalid_witness_reset(synthetic_receipt, tmp_path, reset, reason):
+    """The reset must be valid and agree with otherwise complete, repeatable traces."""
+    source, output = synthetic_receipt
+    path = output / "witness.json"
+    witness = json.loads(path.read_text())
+    if reset is None:
+        del witness["reset"]
+    else:
+        witness["reset"] = reset
+    path.write_text(json.dumps(witness).replace("Infinity", "1e309"))
+    _seal_receipt(output)
+    result = _packet_command("verify", source, tmp_path / "verify", output)
+    assert result.returncode == 2, result.stdout
+    assert f"Admission refused: {reason}" in result.stdout

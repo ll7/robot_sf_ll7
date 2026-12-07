@@ -10,7 +10,7 @@ import yaml
 from loguru import logger
 from shapely.geometry import LineString, Polygon
 
-from robot_sf.benchmark.doorway_probe import FOUNDATION_PROBE, verified_main_grid_probe
+from robot_sf.benchmark.scenario.doorway_probe import FOUNDATION_PROBE, verified_main_grid_probe
 from robot_sf.common.artifact_paths import get_repository_root
 from robot_sf.errors import RobotSfError
 from robot_sf.nav.svg_map_parser import convert_map

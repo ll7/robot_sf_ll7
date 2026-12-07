@@ -32,7 +32,6 @@ from scipy.ndimage import distance_transform_edt
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
-from robot_sf.benchmark.doorway_probe import verified_main_grid_probe
 from robot_sf.benchmark.identity.hash_utils import sha256_file
 from robot_sf.benchmark.map_runner.map_runner_env import build_env_config
 from robot_sf.benchmark.map_runner.map_runner_identity import (
@@ -43,6 +42,7 @@ from robot_sf.benchmark.release_candidate import (
     load_preflight_input,
     verify_prepublication_candidate_after_preflight,
 )
+from robot_sf.benchmark.scenario.doorway_probe import verified_main_grid_probe
 from robot_sf.common.artifact_paths import get_repository_root
 from robot_sf.gym_env.environment_factory import make_robot_env
 from robot_sf.nav.occupancy_grid import (

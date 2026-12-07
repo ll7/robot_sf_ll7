@@ -91,7 +91,6 @@ DEFAULT_ISSUE_5574_SCENARIO_IDS: tuple[str, ...] = (
 )
 
 # Keep the sensitivity probe at half the nominal footprint radius.
-# The reduced-envelope probe is the issue's suggested 0.5 m.
 DEFAULT_ENVELOPE_RADII_M: tuple[float, ...] = (DEFAULT_ROBOT_RADIUS, DEFAULT_ROBOT_RADIUS / 2.0)
 DEFAULT_ROLLOUT_SEED = 101
 

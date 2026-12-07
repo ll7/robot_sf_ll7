@@ -89,8 +89,6 @@ from robot_sf.benchmark.robot_force_kernel import (
 from robot_sf.benchmark.signal_metrics import calculate_signal_metrics
 from robot_sf.benchmark.social_compliance import build_social_compliance_episode_block
 from robot_sf.common.math_utils import wrap_angle_pi_array
-
-# Centralized constants imported from benchmark.constants to avoid drift.
 from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS, require_robot_radius
 
 if TYPE_CHECKING:

@@ -35,6 +35,14 @@ def _assert_pinned_modules(checkout: Path) -> None:
             raise ValueError(f"runtime module {name} did not load from pinned successor source")
 
 
+def _authored_scenario(scenario):
+    """Use the source revision's published identity rules when it has a plant selector."""
+    from robot_sf.benchmark.map_runner import map_runner_identity
+
+    normalize = getattr(map_runner_identity, "authored_plant_identity", None)
+    return normalize(scenario) if normalize is not None else scenario
+
+
 def main() -> None:  # noqa: C901, PLR0912, PLR0915 - pinned resolution stays together
     checkout = Path.cwd().resolve()
     sys.path.insert(0, str(checkout))
@@ -291,9 +299,11 @@ def main() -> None:  # noqa: C901, PLR0912, PLR0915 - pinned resolution stays to
                 track_schema_version=None,
                 telemetry=cfg.telemetry,
             )
-            scoped_hashes.append(
-                {"planner": key, "kinematics": kinematics, "hash": _config_hash(runner_scenarios)}
-            )
+            scoped_hashes.append({
+                "planner": key,
+                "kinematics": kinematics,
+                "hash": _config_hash([_authored_scenario(row) for row in runner_scenarios]),
+            })
             for scenario in runner_scenarios:
                 identity = scenario.get("name") or scenario.get("scenario_id") or scenario.get("id")
                 seeds = _select_seeds(scenario, suite_seeds=suite_seeds, suite_key=suite_key)
@@ -438,7 +448,7 @@ def main() -> None:  # noqa: C901, PLR0912, PLR0915 - pinned resolution stays to
                 "metadata_config": metadata_config,
                 "metadata_config_hash": _config_hash(metadata_config),
                 "scenario_config_hash": _config_hash(controls),
-                "scenario": seeded_scenario,
+                "scenario": _authored_scenario(seeded_scenario),
                 "path": planner["path"],
                 "controls": {key: controls[key] for key in control_fields if key in controls},
                 "observation_noise": normalize_observation_noise_spec(cfg.observation_noise),

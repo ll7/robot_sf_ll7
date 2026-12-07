@@ -284,7 +284,7 @@ def test_step_builder_annotates_heading_and_clearance() -> None:
 
     frame = state.simulation_step_trace[0]["pedestrians"][0]
     assert frame["heading"] == 0.5
-    assert frame["surface_clearance_m"] == 0.15
+    assert frame["surface_clearance_m"] == pytest.approx(0.15)
 
 
 def test_finalize_attaches_reset_block_with_schema_version() -> None:
@@ -324,7 +324,7 @@ def test_finalize_attaches_reset_block_with_schema_version() -> None:
     trace = algo_meta["simulation_step_trace"]
     assert trace["schema_version"] == "simulation-step-trace.v2"
     assert trace["reset"]["collision_at_reset"] is False
-    assert trace["reset"]["min_surface_clearance_m"] == 0.15
+    assert trace["reset"]["min_surface_clearance_m"] == pytest.approx(0.15)
 
 
 def test_reset_provenance_rejects_short_velocity_rows() -> None:

@@ -1652,10 +1652,7 @@ def test_pinned_runtime_rebinds_real_scenario_for_arm_horizon(
     from robot_sf.benchmark.map_runner import map_runner_identity
 
     assert scoped_hash == _config_hash(
-        [
-            map_runner_identity.authored_plant_identity(row) if budget is None else row
-            for row in runner_scenarios
-        ]
+        [map_runner_identity.authored_plant_identity(row) for row in runner_scenarios]
     )
 
     # Match the canonical producer envelope; the row slot binds dev seed 1001.

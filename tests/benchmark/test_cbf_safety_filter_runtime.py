@@ -28,6 +28,7 @@ from robot_sf.benchmark.safety.cbf_safety_filter_runtime import (
 
 class _Robot:
     theta = np.array([0.0], dtype=float)
+    current_speed = (0.0, 0.0)
 
 
 class _Simulator:

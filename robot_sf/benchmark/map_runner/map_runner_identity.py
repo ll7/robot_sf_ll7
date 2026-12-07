@@ -122,11 +122,9 @@ def authored_plant_identity(scenario: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(robot_config, dict) or robot_config.get("legacy_release_0_0_8") is not True:
         return scenario
     authored = dict(scenario)
-    remaining = {key: value for key, value in robot_config.items() if key != "legacy_release_0_0_8"}
-    if remaining:
-        authored["robot_config"] = remaining
-    else:
-        authored.pop("robot_config")
+    authored["robot_config"] = {
+        key: value for key, value in robot_config.items() if key != "legacy_release_0_0_8"
+    }
     return authored
 
 

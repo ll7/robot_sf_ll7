@@ -2923,7 +2923,7 @@ def test_run_map_episode_smoke(monkeypatch: pytest.MonkeyPatch) -> None:
         (),
         {
             "sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})(),
-            "robot_config": SimpleNamespace(radius=0.45),
+            "robot_config": DifferentialDriveSettings(),
         },
     )
     episode_hook_names = (

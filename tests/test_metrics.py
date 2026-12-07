@@ -285,12 +285,12 @@ def test_ttc_near_miss_counts_fast_approach_beyond_distance_threshold():
     ep.dt = 1.0
     ep.robot_pos[:, 0] = [0.0, 1.0, 2.0]
     ep.robot_vel[:, 0] = 1.0
-    ep.peds_pos[:, 0, 0] = [5.45, 4.45, 3.45]
+    ep.peds_pos[:, 0, 0] = [6.0, 5.0, 4.0]
 
     values = compute_all_metrics(ep, horizon=3, experimental_near_miss_ttc=True)
 
     assert values["near_misses"] == 0.0
-    assert values["min_clearance"] == pytest.approx(0.6)
+    assert values["min_clearance"] == pytest.approx(1.15)
     assert values["near_misses_ttc"] == 1.0
     assert values["near_misses_ttc_status"] == "ok"
     assert values["near_miss_ttc__max_closing_speed_mps"] == pytest.approx(2.0)
@@ -303,14 +303,14 @@ def test_ttc_near_miss_ignores_slow_drift_at_equal_clearance():
     ep.dt = 1.0
     ep.robot_pos[:, 0] = [0.0, 0.1, 0.2]
     ep.robot_vel[:, 0] = 0.1
-    ep.peds_pos[:, 0, 0] = 1.65
+    ep.peds_pos[:, 0, 0] = 2.2
 
     baseline = compute_all_metrics(ep, horizon=3)
     values = compute_all_metrics(ep, horizon=3, experimental_near_miss_ttc=True)
 
     assert "near_misses_ttc" not in baseline
     assert values["near_misses"] == baseline["near_misses"] == 0.0
-    assert values["min_clearance"] == baseline["min_clearance"] == pytest.approx(0.6)
+    assert values["min_clearance"] == baseline["min_clearance"] == pytest.approx(1.15)
     assert values["near_misses_ttc"] == 0.0
     assert values["near_misses_ttc_status"] == "ok"
     assert values["near_miss_ttc__max_closing_speed_mps"] == pytest.approx(0.1)

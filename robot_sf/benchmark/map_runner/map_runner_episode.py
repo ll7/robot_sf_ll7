@@ -7,6 +7,7 @@ import math
 import time
 from collections import Counter
 from collections.abc import Callable, Mapping
+from contextlib import ExitStack
 from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -118,6 +119,9 @@ from robot_sf.benchmark.map_runner_policies.map_runner_profile_metadata import (
 )
 from robot_sf.benchmark.map_runner_policies.map_runner_profile_metadata import (
     load_synthetic_actuation_profile as _load_synthetic_actuation_profile,
+)
+from robot_sf.benchmark.map_runner_policies.planner_speed_profile import (
+    resolve_planner_speed_profile,
 )
 from robot_sf.benchmark.metric_definitions import METRIC_SCHEMA_VERSION
 from robot_sf.benchmark.metrics import EpisodeData, compute_all_metrics, post_process_metrics
@@ -2247,6 +2251,7 @@ class _StepLoopSetupArgs:
     expected_population_size: int | None
     hybrid_source_field: str | None
     pair_reset_hook: _PairResetHook | None = None
+    reset_environment: tuple[Any, Any] | None = None
 
 
 @dataclass(slots=True)
@@ -2299,7 +2304,7 @@ def _read_step_goals(env: Any) -> tuple[list[float] | None, list[float] | None]:
     return current, next_goal
 
 
-def _prepare_episode_env(  # noqa: C901
+def _prepare_episode_env(
     env: Any,
     *,
     seed: int,
@@ -2354,11 +2359,16 @@ def _prepare_episode_env(  # noqa: C901
                 "instantiated_population_size": instantiated_count,
                 "declared_population_size": expected_population_size,
             }
-    if callable(planner_bind_env):
-        planner_bind_env(env)
-    if callable(planner_reset):
-        planner_reset(seed=int(seed))
+    _reset_episode_planner(env, seed, planner_bind_env, planner_reset)
     return obs
+
+
+def _reset_episode_planner(env: Any, seed: int, bind_env: Any, reset: Any) -> None:
+    """Bind the post-reset environment before resetting the planner."""
+    if callable(bind_env):
+        bind_env(env)
+    if callable(reset):
+        reset(seed=int(seed))
 
 
 def _init_step_loop_state(
@@ -3834,7 +3844,11 @@ def _setup_and_run_step_loop(args: _StepLoopSetupArgs) -> _EpisodeStepLoopResult
     check_simulation_seed(args.seed, boundary="map factory")
     check_seed_config(args.config, boundary="map factory")
     policy_fn = args.planner_runtime.policy_fn
-    env = make_robot_env(config=args.config, seed=int(args.seed), debug=False)
+    env = (
+        make_robot_env(config=args.config, seed=int(args.seed), debug=False)
+        if args.reset_environment is None
+        else args.reset_environment[0]
+    )
     state: _StepLoopState | None = None
     try:
         adapter = getattr(policy_fn, "_planner_adapter", None)
@@ -3843,15 +3857,24 @@ def _setup_and_run_step_loop(args: _StepLoopSetupArgs) -> _EpisodeStepLoopResult
         active_harness = LatencyMeasurementHarness.get_current()
         if active_harness is not None:
             policy_fn = active_harness.wrap_policy(policy_fn)
-        obs = _prepare_episode_env(
-            env,
-            seed=args.seed,
-            scenario=args.scenario,
-            planner_bind_env=args.planner_runtime.planner_bind_env,
-            planner_reset=args.planner_runtime.planner_reset,
-            expected_population_size=args.expected_population_size,
-            pedestrian_control_trace_label_builder=args.pedestrian_control_trace_label_builder,
-        )
+        if args.reset_environment is None:
+            obs = _prepare_episode_env(
+                env,
+                seed=args.seed,
+                scenario=args.scenario,
+                planner_bind_env=args.planner_runtime.planner_bind_env,
+                planner_reset=args.planner_runtime.planner_reset,
+                expected_population_size=args.expected_population_size,
+                pedestrian_control_trace_label_builder=args.pedestrian_control_trace_label_builder,
+            )
+        else:
+            _, obs = args.reset_environment
+            _reset_episode_planner(
+                env,
+                args.seed,
+                args.planner_runtime.planner_bind_env,
+                args.planner_runtime.planner_reset,
+            )
         if args.pair_reset_hook is not None:
             # Opt-in doorway custody: restore and verify the paired reset before the
             # first planner command. Ordinary benchmark episodes never enter this path.
@@ -3945,6 +3968,7 @@ def _run_episode_step_loop(  # noqa: PLR0913
     pedestrian_control_trace_label_builder: PedestrianControlTraceLabelBuilder | None = None,
     expected_population_size: int | None = None,
     pair_reset_hook: _PairResetHook | None = None,
+    reset_environment: tuple[Any, Any] | None = None,
 ) -> _EpisodeStepLoopResult:
     """Run the env reset, the per-step episode loop, and planner/env teardown.
 
@@ -3983,6 +4007,7 @@ def _run_episode_step_loop(  # noqa: PLR0913
             pedestrian_control_trace_label_builder=pedestrian_control_trace_label_builder,
             expected_population_size=expected_population_size,
             hybrid_source_field=hybrid_source_field,
+            reset_environment=reset_environment,
             pair_reset_hook=pair_reset_hook,
         )
     )
@@ -5733,21 +5758,56 @@ def run_map_episode(  # noqa: PLR0913
         # Labels are rebuilt from the actually instantiated count after reset, so
         # the pre-reset labels must not leak in and misalign the trace.
         config.sim_config.pedestrian_control_trace_labels = None
-    policy_contract = _prepare_policy_and_observation_contract(
-        scenario=scenario,
-        algo=algo,
-        policy_cfg=policy_cfg,
-        config=config,
-        observation_mode=observation_mode,
-        observation_level=observation_level,
-        robot_kinematics=robot_kinematics,
-        robot_command_mode=robot_command_mode,
-        adapter_impact_eval=adapter_impact_eval,
-        benchmark_track=benchmark_track,
-        track_schema_version=track_schema_version,
-        actuation_profile=actuation_profile,
-        policy_builder=policy_builder,
-    )
+    reset_environment = None
+    speed_profile = scenario.get("planner_speed_profile")
+    with ExitStack() as failed_setup_cleanup:
+
+        def build_profiled_policy(
+            effective_algo: str, effective_config: dict[str, Any], **kwargs: Any
+        ) -> tuple[Any, dict[str, Any]]:
+            """Resolve speed limits after the configured environment has reset.
+
+            Returns:
+                The episode policy and its metadata.
+            """
+            nonlocal reset_environment
+            check_seed_config(config, boundary="map factory")
+            env = make_robot_env(config=config, seed=int(seed), debug=False)
+            failed_setup_cleanup.callback(env.close)
+            obs = _prepare_episode_env(
+                env,
+                seed=seed,
+                scenario=scenario,
+                planner_bind_env=None,
+                planner_reset=None,
+                expected_population_size=expected_population_size,
+                pedestrian_control_trace_label_builder=pedestrian_control_trace_label_builder,
+            )
+            reset_environment = (env, obs)
+            bound_config, cap = resolve_planner_speed_profile(
+                effective_algo, effective_config, env=env, profile=speed_profile
+            )
+            policy, metadata = policy_builder(effective_algo, bound_config, **kwargs)
+            metadata["planner_speed_profile"] = {"name": speed_profile, "plant_cap_m_s": cap}
+            return policy, metadata
+
+        policy_contract = _prepare_policy_and_observation_contract(
+            scenario=scenario,
+            algo=algo,
+            policy_cfg=policy_cfg,
+            config=config,
+            observation_mode=observation_mode,
+            observation_level=observation_level,
+            robot_kinematics=robot_kinematics,
+            robot_command_mode=robot_command_mode,
+            adapter_impact_eval=adapter_impact_eval,
+            benchmark_track=benchmark_track,
+            track_schema_version=track_schema_version,
+            actuation_profile=actuation_profile,
+            policy_builder=policy_builder if speed_profile is None else build_profiled_policy,
+        )
+        # The step loop owns the successfully prepared environment from here.
+        failed_setup_cleanup.pop_all()
     loop_result = _run_episode_step_loop(
         seed=seed,
         scenario=scenario,
@@ -5781,6 +5841,7 @@ def run_map_episode(  # noqa: PLR0913
         single_pedestrian_vru_metadata=policy_contract.single_pedestrian_vru_metadata,
         pedestrian_control_trace_label_builder=pedestrian_control_trace_label_builder,
         expected_population_size=expected_population_size,
+        reset_environment=reset_environment,
         pair_reset_hook=pair_reset_hook,
     )
     post_loop = _compute_post_loop_metrics(

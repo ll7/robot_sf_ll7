@@ -401,6 +401,16 @@ class SinglePedestrianBehavior:
         """Set or update the robot pose provider callback."""
         self.robot_pose_provider = provider
 
+    def apply_authored_speed_caps(self, peds: "PedState", multiplier: float) -> None:
+        """Keep authored actor speeds when a crowd distribution supplies ordinary walkers."""
+        speeds = peds.max_speeds.copy()
+        for runtime in self._runtimes:
+            speed = runtime.definition.speed_m_s
+            if speed is not None:
+                speeds[runtime.ped_id] = float(speed) * multiplier
+                peds.initial_speeds[runtime.ped_id] = float(speed)
+        peds.assign_desired_speeds(speeds)
+
     def bind_pysf_peds(self, peds: "PedState") -> None:
         """Bind PySocialForce state for per-pedestrian start-delay speed caps.
 
@@ -418,10 +428,13 @@ class SinglePedestrianBehavior:
             if runtime.ped_id not in self._start_delay_max_speeds:
                 self._start_delay_max_speeds[runtime.ped_id] = float(max_speeds[runtime.ped_id])
             max_speeds[runtime.ped_id] = 0.0
+            peds.contact_held_indices.add(runtime.ped_id)
 
     def step(self) -> None:
         """Advance single-pedestrian behaviors for one timestep."""
         for runtime in self._runtimes:
+            if self._pysf_peds is not None:
+                self._pysf_peds.contact_held_indices.discard(runtime.ped_id)
             if self._tick_start_delay(runtime):
                 continue
             role = runtime.definition.role
@@ -445,6 +458,8 @@ class SinglePedestrianBehavior:
         if self._pysf_peds is not None:
             self._pysf_peds.groups = self.groups.groups_as_lists
         for runtime in self._runtimes:
+            if self._pysf_peds is not None:
+                self._pysf_peds.contact_held_indices.discard(runtime.ped_id)
             runtime.waypoint_index = 0
             runtime.pending_waits = {
                 rule.waypoint_index: rule.wait_s for rule in runtime.definition.wait_at or []
@@ -510,6 +525,8 @@ class SinglePedestrianBehavior:
 
     def _release_start_delay(self, runtime: SinglePedestrianRuntime) -> None:
         """Restore the pedestrian's configured goal after a start-delay dwell."""
+        if self._pysf_peds is not None:
+            self._pysf_peds.contact_held_indices.discard(runtime.ped_id)
         self._set_start_delay_speed_cap(
             runtime,
             self._start_delay_max_speeds.get(runtime.ped_id, 0.0),
@@ -548,6 +565,8 @@ class SinglePedestrianBehavior:
         if runtime.wait_remaining_s <= 0 and runtime.waiting_for_advance:
             runtime.waiting_for_advance = False
             self._advance_waypoint(runtime)
+            if self._pysf_peds is not None:
+                self._pysf_peds.contact_held_indices.discard(runtime.ped_id)
         return runtime.wait_remaining_s > 0
 
     @staticmethod
@@ -670,6 +689,8 @@ class SinglePedestrianBehavior:
 
     def _hold_position(self, runtime: SinglePedestrianRuntime) -> None:
         """Hold the pedestrian in place by zeroing velocity and goal."""
+        if self._pysf_peds is not None:
+            self._pysf_peds.contact_held_indices.add(runtime.ped_id)
         pos = self.states.pos_of(runtime.ped_id)
         self.states.redirect(runtime.ped_id, pos)
         self.states.set_velocity(runtime.ped_id, (0.0, 0.0))

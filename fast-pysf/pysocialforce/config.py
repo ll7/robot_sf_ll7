@@ -137,6 +137,17 @@ BODY_EDGE_EXPONENTIAL_V3_PHYSICAL_MARGIN = "body_edge_exponential_v3_physical_ma
 BODY_EDGE_EXPONENTIAL_V3_CONTACT_STIFF = "body_edge_exponential_v3_contact_stiff"
 BODY_EDGE_EXPONENTIAL_V3_MULTI_SEGMENT = "body_edge_exponential_v3_multi_segment"
 DEFAULT_OBSTACLE_FORCE_LAW = LEGACY_SHIFTED_GRADIENT_V1
+FOUNDATION_WALL_DEFAULT = "moussaid_2009_nearest_v1"
+FOUNDATION_WALL_ALTERNATIVE = "moussaid_2010_nearest_v1"
+FOUNDATION_WALL_DECAY_M = 0.10
+FOUNDATION_PED_RADIUS_M = 0.28
+FOUNDATION_DESIRED_SPEED_M_S = 1.3
+# Amplitude (m/s²) and desired-speed standard deviation (m/s), from the same
+# paper for each pair. A zero deviation gives a single speed for all walkers.
+FOUNDATION_WALL_PAIRS = {
+    FOUNDATION_WALL_DEFAULT: (3.0, 0.0),
+    FOUNDATION_WALL_ALTERNATIVE: (10.0, 0.2),
+}
 BODY_EDGE_EXPONENTIAL_LAW_VERSIONS = frozenset(
     {
         BODY_EDGE_EXPONENTIAL_V3,
@@ -151,6 +162,7 @@ OBSTACLE_FORCE_LAW_VERSIONS = frozenset(
         LEGACY_SHIFTED_GRADIENT_V1,
         SURFACE_DISTANCE_UNIT_NORMAL_V2,
         *BODY_EDGE_EXPONENTIAL_LAW_VERSIONS,
+        *FOUNDATION_WALL_PAIRS,
     }
 )
 OBSTACLE_FORCE_DISTANCE_FLOOR = 1e-5
@@ -206,6 +218,8 @@ def _resolve_obstacle_force_law_value(value: Any) -> tuple[str, str]:
     resolved = value.strip()
     if not resolved:
         return LEGACY_SHIFTED_GRADIENT_V1, "historical_unversioned"
+    if resolved == "legacy_v1":
+        resolved = LEGACY_SHIFTED_GRADIENT_V1
     if resolved not in OBSTACLE_FORCE_LAW_VERSIONS:
         supported = ", ".join(sorted(OBSTACLE_FORCE_LAW_VERSIONS))
         raise ValueError(
@@ -359,6 +373,18 @@ def obstacle_force_law_metadata(  # noqa: PLR0913
         "applied": bool(enabled if applied is None else applied),
         "resolution_mode": selected_mode,
     }
+    if resolved in FOUNDATION_WALL_PAIRS and site in {"fast_pysf", "fast_pysf_wrapper"}:
+        amplitude, speed_sd = FOUNDATION_WALL_PAIRS[resolved]
+        metadata["geometry_convention"] = "global_nearest_distinct_wall_points"
+        metadata["radius_convention"] = "pedestrian_center_to_wall_outline"
+        parameters = {
+            "amplitude_m_s2": amplitude,
+            "decay_m": FOUNDATION_WALL_DECAY_M,
+            "body_radius_m": FOUNDATION_PED_RADIUS_M,
+            "desired_speed_mean_m_s": FOUNDATION_DESIRED_SPEED_M_S,
+            "desired_speed_sd_m_s": speed_sd,
+        }
+        metadata["register_sha256"] = _parameters_sha256({"law": resolved, **parameters})
     if parameters is not None:
         if not isinstance(parameters, Mapping):
             raise TypeError("obstacle-force metadata parameters must be a mapping")

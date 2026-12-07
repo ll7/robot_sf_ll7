@@ -29,6 +29,8 @@ from pysocialforce.config import (
     BODY_EDGE_EXPONENTIAL_V3_MULTI_SEGMENT,
     BODY_EDGE_EXPONENTIAL_V3_PHYSICAL_MARGIN,
     BODY_EDGE_EXPONENTIAL_V3_RANGE_ONLY,
+    FOUNDATION_WALL_DECAY_M,
+    FOUNDATION_WALL_PAIRS,
     LEGACY_SHIFTED_GRADIENT_V1,
     OBSTACLE_FORCE_DISTANCE_FLOOR,
     SOCIAL_FORCE_KERNEL_WRAPPED_V2,
@@ -42,6 +44,7 @@ from pysocialforce.config import (
     resolve_obstacle_force_law,
     resolve_social_force_kernel_version,
 )
+from pysocialforce.contact import VelocityProjection
 from pysocialforce.logging import logger
 from pysocialforce.scene import Line2D, PedState, Point2D
 
@@ -440,6 +443,7 @@ class ObstacleForce:
         self.get_obstacles = sim.get_raw_obstacles
         self.get_peds = sim.peds.pos
         self.get_agent_radius = lambda: sim.peds.agent_radius
+        self._peds = sim.peds
         self._obstacle_force_applied = False
 
     def __call__(self) -> np.ndarray:
@@ -452,6 +456,13 @@ class ObstacleForce:
         ped_positions = self.get_peds()
         forces = np.zeros((ped_positions.shape[0], 2))
         law_version = resolve_obstacle_force_law(getattr(self.config, "law_version", None))
+        if law_version in FOUNDATION_WALL_PAIRS:
+            if not isinstance(getattr(self._peds, "velocity_projector", None), VelocityProjection):
+                raise ValueError("the Moussaid wall law requires projection_v2")
+            amplitude, _ = FOUNDATION_WALL_PAIRS[law_version]
+            if all_moussaid_wall_forces(forces, ped_positions, self.get_obstacles(), amplitude):
+                self._obstacle_force_applied = True
+            return forces
         obstacles = self.get_obstacles()
         if len(obstacles) == 0:
             return forces
@@ -483,8 +494,8 @@ class ObstacleForce:
         sigma = float(getattr(self.config, "sigma", 0.0))
         threshold = float(getattr(self.config, "threshold", 0.0))
         agent_radius = float(self.get_agent_radius())
-        enabled = factor != 0.0
         law_version = resolve_obstacle_force_law(getattr(self.config, "law_version", None))
+        enabled = law_version in FOUNDATION_WALL_PAIRS or factor != 0.0
         if law_version in BODY_EDGE_EXPONENTIAL_LAW_VERSIONS:
             geometry_convention = (
                 "all_nearby_distinct_surface_points"
@@ -611,6 +622,70 @@ def closest_point_on_segment(obstacle: Line2D, ped_pos: Point2D) -> tuple[float,
     elif t > 1.0:
         t = 1.0
     return x1 + t * dx, y1 + t * dy
+
+
+@njit(nogil=True)
+def moussaid_wall_force(dx: float, dy: float, amplitude: float) -> tuple[float, float]:
+    """Evaluate the published centre-distance exponential at a centre-to-wall displacement.
+
+    Returns:
+        Horizontal and vertical acceleration away from the boundary.
+    """
+    distance = np.hypot(dx, dy)
+    if distance == 0.0 or not np.isfinite(distance):
+        return 0.0, 0.0  # There is no outward direction at exact coincidence.
+    amplitude *= exp(-distance / FOUNDATION_WALL_DECAY_M)
+    return amplitude * (dx / distance), amplitude * (dy / distance)
+
+
+@njit(nogil=True)
+def all_moussaid_wall_forces(
+    out_forces: np.ndarray, positions: np.ndarray, obstacles: np.ndarray, amplitude: float
+) -> bool:
+    """Apply the nearest boundary, averaging distinct tied points at a doorway.
+
+    Returns:
+        Whether any finite pedestrian and boundary pair was evaluated.
+    """
+    evaluated = False
+    projections = np.empty((len(obstacles), 2))
+    tied_points = np.empty_like(projections)
+    for i, position in enumerate(positions):
+        nearest = np.inf
+        for j, edge in enumerate(obstacles):
+            x, y = closest_point_on_segment(edge[:4], position)
+            dx, dy = position[0] - x, position[1] - y
+            projections[j] = (dx, dy)
+            distance = np.hypot(dx, dy)
+            nearest = min(nearest, distance)
+
+        if not np.isfinite(nearest):
+            continue
+        if nearest == 0.0:
+            evaluated = True
+            continue
+        count = 0
+        sum_x, sum_y = 0.0, 0.0
+        for dx, dy in projections:
+            # One picometre absorbs rounding at a split collinear segment.
+            if not abs(np.hypot(dx, dy) - nearest) <= 1e-12:
+                continue
+            duplicate = False
+            for k in range(count):
+                if np.hypot(dx - tied_points[k, 0], dy - tied_points[k, 1]) <= 1e-12:
+                    duplicate = True
+                    break
+            if not duplicate:
+                tied_points[count] = (dx, dy)
+                count += 1
+                fx, fy = moussaid_wall_force(dx, dy, amplitude)
+                sum_x += fx
+                sum_y += fy
+        if count:
+            out_forces[i, 0] += sum_x / count
+            out_forces[i, 1] += sum_y / count
+            evaluated = True
+    return evaluated
 
 
 @njit(nogil=True)
@@ -1000,6 +1075,11 @@ def obstacle_force_for_law(
         tuple[float, float]: Force components from the selected law.
     """
     resolved = resolve_obstacle_force_law(law_version)
+    if resolved in FOUNDATION_WALL_PAIRS:
+        x, y = closest_point_on_segment(obstacle, ped_pos)
+        return moussaid_wall_force(
+            ped_pos[0] - x, ped_pos[1] - y, FOUNDATION_WALL_PAIRS[resolved][0]
+        )
     if resolved == LEGACY_SHIFTED_GRADIENT_V1:
         return obstacle_force(obstacle, ortho_vec, ped_pos, ped_radius)
     if resolved in BODY_EDGE_EXPONENTIAL_LAW_VERSIONS:
@@ -1018,7 +1098,11 @@ def all_obstacle_forces_for_law(
 ) -> None:
     """Dispatch batched obstacle forces by explicit law identifier."""
     resolved = resolve_obstacle_force_law(law_version)
-    if resolved == LEGACY_SHIFTED_GRADIENT_V1:
+    if resolved in FOUNDATION_WALL_PAIRS:
+        all_moussaid_wall_forces(
+            out_forces, ped_positions, obstacles, FOUNDATION_WALL_PAIRS[resolved][0]
+        )
+    elif resolved == LEGACY_SHIFTED_GRADIENT_V1:
         all_obstacle_forces(out_forces, ped_positions, obstacles, ped_radius)
     elif resolved in BODY_EDGE_EXPONENTIAL_LAW_VERSIONS:
         all_obstacle_forces_body_edge_exponential(

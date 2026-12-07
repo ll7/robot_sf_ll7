@@ -1,0 +1,52 @@
+# Additive planning input for the 0.2.0 campaign. The launch binds this to the frozen parent.
+kind: release_campaign_addendum
+status: awaiting_parent_and_runtime
+release: '0.2.0'
+name: benchmark_data_release_0_2_0_rq3_ablation
+parent:
+  issue: 10648
+  campaign_config: null
+  inherit:
+    - scenario_matrix
+    - scenario_horizons
+    - scenario_horizons_sha256
+    - seed_policy
+    - dt
+    - kinematics_matrix
+  scenario_selection: all
+  require_same_seed_blocks: true
+  allowed_evaluation_seed_range: [4001, 4600]
+controller:
+  algo: hybrid_rule_local_planner
+  main_planner_key: hybrid_rule_v4_fast_progress_static_escape_continuous
+  historical_config_pattern: docs/context/guard_escape_ablation/inputs/{arm}.yaml
+  runtime_reference: docs/context/evidence/issue_10534_10535_rsfeval1_2026-12-02/payload/guard-ablation.patch.gz
+  guard_switch: ablation_disable_hard_guard
+  escape_switches:
+    - static_clearance_escape_enabled
+    - static_recenter_enabled
+    - static_corridor_transit_enabled
+    - corridor_subgoal_enabled
+arms:
+  G0E0:
+    ablation_disable_hard_guard: true
+    escape_switches_enabled: false
+  G0E1:
+    ablation_disable_hard_guard: true
+    escape_switches_enabled: true
+  G1E0:
+    ablation_disable_hard_guard: false
+    escape_switches_enabled: false
+  G1E1:
+    ablation_disable_hard_guard: false
+    escape_switches_enabled: true
+analysis:
+  primary_groups_from: docs/context/guard_escape_ablation/inputs/groups.yaml
+  remaining_scenarios: descriptive
+  primary_metric: collision_free_completion
+  companion_metrics: [any_collision, pedestrian_contacts, obstacle_contacts, timeout]
+  minimum_absolute_effect_percentage_points: 5
+  resample: paired_seed_blocks
+  replicates: 10000
+  bootstrap_seed: first_declared_evaluation_seed
+  interval: pointwise_percentile_95

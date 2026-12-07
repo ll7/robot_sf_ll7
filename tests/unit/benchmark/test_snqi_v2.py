@@ -1911,6 +1911,56 @@ def calibration_archive(tmp_path, guarded_episode, request):
 
 
 @pytest.mark.parametrize(
+    ("overrides", "enabled", "legacy_fov"),
+    [
+        ({}, True, 270.0),
+        ({"fov_degrees": 90.0}, True, 90.0),
+        ({"enabled": False}, False, 360.0),
+    ],
+)
+def test_parent_visibility_receipt_reconstructs_historical_settings(overrides, enabled, legacy_fov):
+    """Rebuild the archived visibility identity from authored settings."""
+    from robot_sf.benchmark.snqi.v2_calibration import _apply_parent_visibility_defaults
+    from robot_sf.training.scenario_loader import resolve_observation_visibility
+
+    scenario = {"observation_visibility": overrides}
+    expected = resolve_observation_visibility(overrides).effective_metadata()
+    legacy = {
+        "enabled": enabled,
+        "fov_degrees": legacy_fov,
+        "max_range_m": 10.0 if enabled else None,
+        "static_occlusion": enabled,
+        "dynamic_occlusion": enabled,
+        "tracking_noise_std_m": 0.0,
+        "memory_for_lost_pedestrians": False,
+        "lost_pedestrian_memory_horizon_s": 0.0,
+        "ordering_tie_break": "legacy",
+        "include_track_ids": False,
+        "tracking_config": None,
+    }
+
+    # A recorded angle cannot override the angle determined by the scenario.
+    _apply_parent_visibility_defaults(expected, {**legacy, "fov_degrees": 120.0}, scenario)
+
+    assert expected == legacy
+
+
+def test_current_visibility_receipt_preserves_velocity_noise_and_coasting():
+    """Keep the live contract when the receipt includes the new velocity field."""
+    from robot_sf.benchmark.snqi.v2_calibration import _apply_parent_visibility_defaults
+    from robot_sf.gym_env.unified_config import ObservationVisibilitySettings
+
+    current = ObservationVisibilitySettings(
+        tracking_noise_std_m=0.1, tracking_noise_std_mps=0.1
+    ).effective_metadata()
+    expected = current.copy()
+
+    _apply_parent_visibility_defaults(expected, current, {})
+
+    assert expected == current
+
+
+@pytest.mark.parametrize(
     "mutation",
     [
         "missing_sidecar",

@@ -1,0 +1,6 @@
+includes:
+  - foundation_observation_dev_v1.yaml
+scenario_overrides:
+  observation_visibility:
+    tracking_noise_std_m: 0.05
+    tracking_noise_std_mps: 0.05

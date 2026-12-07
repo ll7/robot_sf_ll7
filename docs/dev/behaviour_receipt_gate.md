@@ -20,7 +20,7 @@ The base-owned `ENFORCING` switch in `scripts/ci/default_path_equivalence.py`
 enables this alternative to the full v2 receipt once the switch is on the PR's
 base. Adoption (#10530) follows the report-only trial in #10532 and requires an
 independent review of the adoption PR's exact head under the #10451 policy.
-For a PR in receipt scope without a v2 receipt, the gate accepts a valid
+When premerge receipt admission applies, the gate accepts a valid
 equivalence receipt. A refused or missing receipt leaves the gate blocked.
 CI runs the validator from the PR base.
 

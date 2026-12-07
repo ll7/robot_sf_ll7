@@ -682,6 +682,8 @@ def test_composite_arm_cannot_be_omitted(monkeypatch):
         ("main", "robot_sf/planner/guarded_ppo.py", False),
         ("main", "scripts/ci/behaviour_receipt.py", True),
         ("main", "scripts/dev/merge_queue_gate.py", True),
+        ("main", ".github/workflows/merge-queue-gate.yml", True),
+        ("main", "robot_sf/benchmark/artifact_publication.py", True),
         ("main", "configs/algos/orca_release_v0_0_8.yaml", True),
         ("release/0.0.8", "docs/example.md", True),
     ],

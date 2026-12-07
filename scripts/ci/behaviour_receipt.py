@@ -31,6 +31,8 @@ RECEIPT_PHASE = "postmerge"
 GATE_PATHS = (
     SCOPE_FILE,
     ".github/workflows/pr-contract-check.yml",
+    ".github/workflows/merge-queue-gate.yml",
+    "robot_sf/benchmark/artifact_publication.py",
     "scripts/ci/behaviour_receipt",
     "scripts/ci/make_behaviour_receipt.py",
     "scripts/ci/default_path_equivalence.py",
@@ -42,6 +44,8 @@ GATE_PATHS = (
     "scripts/dev/check_merge_queue_protection.py",
     "scripts/dev/gh_pr_merge.sh",
     "scripts/dev/merge_queue_gate.py",
+    "scripts/dev/pr_carrier_gate.py",
+    "scripts/dev/release_evidence_gate.py",
     "scripts/dev/promote_merge_if_ci_green.py",
 )
 FROZEN_VERSION = re.compile(r"(?<!\d)0[._]0[._]\d+(?!\d)")

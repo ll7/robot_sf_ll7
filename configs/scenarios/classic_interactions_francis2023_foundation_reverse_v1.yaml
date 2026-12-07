@@ -1,0 +1,20 @@
+# Foundation 0.2.0 reverse profile (F-12, issue #10675; author decision 2026-12-07).
+# The robot may drive backwards. The reverse cap equals the forward cap, 1.67 m/s:
+# in this speed range the motors of a differential-drive delivery robot work
+# similarly in both directions (declared operating assumption, not a standard).
+# limited_reverse with max_reverse_speed is the one reverse switch; every
+# map-runner command projection reads it from the plant. The frozen 0.0.8
+# release file below stays forward-only and unchanged.
+includes:
+- classic_interactions_francis2023_release_0_0_8_v1.yaml
+scenario_overrides:
+  robot_config:
+    max_linear_speed: 1.67
+    limited_reverse: true
+    max_reverse_speed: 1.67
+scenario_overrides_by_name:
+  francis2023_pedestrian_overtaking:
+    # The 0.0.8 file caps this scenario at 0.7 m/s; reverse keeps that cap.
+    robot_config:
+      max_linear_speed: 0.7
+      max_reverse_speed: 0.7

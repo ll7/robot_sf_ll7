@@ -43,6 +43,23 @@ MAIN_ROSTER = {
     arm["key"]
     for arm in yaml.safe_load((BENCHMARKS / f"{LEGACY_STEM}.yaml").read_text())["planners"]
 }
+# The changed caps in #10686 cover these release entries, including both adaptive hybrids.
+LEGACY_CAP_ROSTER = {
+    "goal",
+    "guarded_ppo",
+    "hybrid_rule_v4_fast_progress_static_escape",
+    "hybrid_rule_v4_fast_progress_static_escape_continuous",
+    "orca",
+    "ppo",
+    "prediction_planner",
+    "predictive_mppi",
+    "risk_dwa",
+    "sacadrl",
+    "scenario_adaptive_hybrid_orca_v2_bottleneck_yield_v4",
+    "scenario_adaptive_hybrid_orca_v2_collision_guard_v4",
+    "social_force",
+    "socnav_sampling",
+}
 DEV_SEEDS = list(range(1001, 1031))
 
 
@@ -50,6 +67,7 @@ def _test_campaign(tmp_path: Path, suffix: str):
     """Load the tracked config using small local stand-ins for pending inputs."""
     source = BENCHMARKS / f"{STEM}{suffix}.yaml"
     raw = yaml.safe_load(source.read_text())
+    assert raw.get("scenario_matrix"), "an inventory arm must declare its scenario matrix"
     path = tmp_path / source.name
     raw.pop("scenario_horizons", None)
     raw.pop("scenario_horizons_sha256", None)
@@ -87,6 +105,7 @@ def _test_campaign(tmp_path: Path, suffix: str):
         ("_main", MAIN_ROSTER, 50, 30, 21000),
         ("_speed_spread", MAIN_ROSTER, 50, 10, 7000),
         ("_legacy_plant", MAIN_ROSTER, 48, 30, 20160),
+        ("_legacy_planner_caps", LEGACY_CAP_ROSTER, 50, 30, 21000),
         ("_extension", {"velocity_sampler", "dra_mppi"}, 50, 30, 3000),
     ],
 )
@@ -118,7 +137,7 @@ def test_config_generates_full_deterministic_inventory(
 
 
 def test_native_loader_applies_main_plant_and_shared_spread_prefix(tmp_path):
-    """Check actual scenario loader output and prevent unsupported spread execution."""
+    """The spread arm changes only the seed prefix and desired-speed distribution."""
     main = _test_campaign(tmp_path, "_main")
     spread = _test_campaign(tmp_path, "_speed_spread")
     main_case = _load_campaign_scenarios(main)[0]
@@ -126,22 +145,56 @@ def test_native_loader_applies_main_plant_and_shared_spread_prefix(tmp_path):
     assert main_case["seeds"][:10] == spread_case["seeds"]
     assert main_case["simulation_config"]["desired_speed_mean"] == 1.3
     assert main_case["simulation_config"]["desired_speed_std"] == 0.0
-    assert spread_case["simulation_config"]["desired_speed_std"] == 0.2
-    assert spread_case["simulation_config"]["desired_speed_low"] == 0.8
-    assert spread_case["simulation_config"]["desired_speed_high"] == 1.8
+    assert spread_case == {
+        **main_case,
+        "seeds": DEV_SEEDS[:10],
+        "simulation_config": {
+            **main_case["simulation_config"],
+            "desired_speed_std": 0.2,
+            "desired_speed_low": 0.8,
+            "desired_speed_high": 1.8,
+            "desired_speed_sampling": "truncated_normal_rejection",
+        },
+    }
     assert main_case["robot_config"]["max_linear_speed"] == 0.7
     assert main_case["robot_config"]["radius"] == 0.45
     assert main_case["robot_config"]["allow_backwards"] is True
     assert main_case["observation_visibility"]["fov_degrees"] == 360.0
-    with pytest.raises(ValueError, match="not runnable.*clipping"):
+    assert main_case["simulation_config"]["obstacle_force_law"] == "moussaid_2009_nearest_v1"
+    with pytest.raises(ValueError, match="not runnable.*separate seed-derived stream"):
         prepare_campaign_preflight(spread)
 
 
-@pytest.mark.parametrize("suffix", ["legacy_planner_caps", "orca_conversion"])
-def test_placeholders_refuse_normal_config_loading(suffix):
-    """Show that pending variants cannot fall back to another config."""
-    with pytest.raises(ValueError, match="Campaign is not runnable"):
-        load_campaign_config(BENCHMARKS / f"{STEM}_{suffix}.yaml")
+def test_legacy_caps_use_main_inputs_and_legacy_profile(tmp_path):
+    """The cap comparison holds the main plant, matrix, schedule and seeds fixed."""
+    main = _test_campaign(tmp_path, "_main")
+    caps = _test_campaign(tmp_path, "_legacy_planner_caps")
+    main_case = _load_campaign_scenarios(main)[0]
+    assert main_case["planner_speed_profile"] == "plant_bound"
+    assert _load_campaign_scenarios(caps)[0] == {
+        **main_case,
+        "planner_speed_profile": "legacy_planner_caps",
+    }
+    main_config = yaml.safe_load((BENCHMARKS / f"{STEM}_main.yaml").read_text())
+    caps_config = yaml.safe_load((BENCHMARKS / f"{STEM}_legacy_planner_caps.yaml").read_text())
+    for field in (
+        "scenario_matrix",
+        "scenario_horizons",
+        "scenario_horizons_sha256",
+        "seed_policy",
+    ):
+        assert caps_config[field] == main_config[field]
+    with pytest.raises(ValueError, match="not runnable.*#10686"):
+        prepare_campaign_preflight(caps)
+
+
+def test_orca_conversion_is_absent_from_campaign(tmp_path):
+    """The forward-only ORCA decision leaves one ORCA arm in the main roster."""
+    assert not (BENCHMARKS / f"{STEM}_orca_conversion.yaml").exists()
+    analysis = (BENCHMARKS / "campaign_v0_2_0_analysis.md").read_text()
+    assert "ORCA conversion" not in analysis
+    main = _test_campaign(tmp_path, "_main")
+    assert sum(planner.algo == "orca" for planner in main.planners) == 1
 
 
 def test_seed_inventory_refuses_duplicate_even_outside_selected_prefix(tmp_path):

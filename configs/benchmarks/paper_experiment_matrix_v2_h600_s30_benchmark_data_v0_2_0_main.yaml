@@ -29,6 +29,7 @@ scenario_defaults:
   robot_config:
     max_linear_speed: 1.67
 scenario_overrides:
+  planner_speed_profile: plant_bound
   simulation_config:
     obstacle_force_law: moussaid_2009_nearest_v1
     ped_radius: 0.28

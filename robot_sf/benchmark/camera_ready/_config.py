@@ -946,7 +946,10 @@ def _apply_campaign_scenario_options(
         for section, values in cfg.scenario_defaults.items():
             patched[section] = {**values, **(scenario.get(section) or {})}
         for section, values in cfg.scenario_overrides.items():
-            patched[section] = {**(scenario.get(section) or {}), **values}
+            if section == "planner_speed_profile":
+                patched[section] = values
+            else:
+                patched[section] = {**(scenario.get(section) or {}), **values}
         if seeds is not None:
             patched["seeds"] = list(seeds)
         patched_scenarios.append(patched)
@@ -1926,18 +1929,33 @@ def _parse_episode_inventory_options(
     blocker = payload.get("execution_blocker")
     if blocker is not None and (not isinstance(blocker, str) or not blocker.strip()):
         raise ValueError("execution_blocker must be a non-empty reason")
+    return {
+        "episode_inventory": inventory,
+        "execution_blocker": blocker,
+        **_parse_scenario_options(payload),
+    }
+
+
+def _parse_scenario_options(payload: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Validate the campaign's scenario treatments.
+
+    Returns:
+        Scenario defaults and overrides with validated values.
+    """
     scenario_options = {}
     allowed = {"robot_config", "simulation_config", "observation_visibility"}
     for key in ("scenario_defaults", "scenario_overrides"):
         sections = payload.get(key, {})
-        if (
-            not isinstance(sections, dict)
-            or set(sections) - allowed
-            or any(not isinstance(value, dict) for value in sections.values())
-        ):
+        if not isinstance(sections, dict):
             raise ValueError(f"{key} requires supported scenario sections as mappings")
+        for section, values in sections.items():
+            if key == "scenario_overrides" and section == "planner_speed_profile":
+                if values not in ("plant_bound", "legacy_planner_caps"):
+                    raise ValueError("Invalid scenario_overrides.planner_speed_profile")
+            elif section not in allowed or not isinstance(values, dict):
+                raise ValueError(f"{key} requires supported scenario sections as mappings")
         scenario_options[key] = sections
-    return {"episode_inventory": inventory, "execution_blocker": blocker, **scenario_options}
+    return scenario_options
 
 
 def load_campaign_config(path: Path, *, repository_root: Path | None = None) -> CampaignConfig:

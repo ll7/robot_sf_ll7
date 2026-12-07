@@ -12,7 +12,7 @@ scenario and seed. The seed fixes the random inputs for pairing.
 | `_speed_spread` | 14 | 50 | 10 | 7,000 |
 | `_legacy_plant` | 14 | 48 | 30 | 20,160 |
 | `_extension` | 2 | 50 | 30 | 3,000 |
-| `_legacy_planner_caps`, `_orca_conversion` | — | — | — | 0 registered |
+| `_legacy_planner_caps` | 14 affected entries | 50 | 30 | 21,000 |
 
 The counts for the new scenario set follow the pending matrix and authored time budgets.
 The main roster and planner configurations come from 0.0.8. Both adaptive hybrids stay
@@ -23,16 +23,24 @@ The velocity-aware sampler and DRA-MPPI with the crossing handoff use the extens
 [#10506](https://github.com/ll7/robot_sf_ll7/pull/10506) ·
 [#10513](https://github.com/ll7/robot_sf_ll7/pull/10513)
 
-The main condition gives ordinary walkers a desired speed of 1.30 m/s. The spread arm uses
-a normal draw with mean 1.30 m/s and standard deviation 0.20 m/s, clipped to [0.8, 1.8] m/s,
-on the first ten seeds in the sealed order. Scripted actors keep their authored speeds.
-The main wall law uses the nearest point on a wall and the 2009 measured repulsion.
-The spread arm holds that wall law fixed. It requires the speed loader to support the
-clipping and the wall profile to accept a change to the speed distribution independently.
+The main condition gives ordinary walkers a desired speed of 1.30 m/s. For each of the
+first ten seeds in the sealed order, the spread arm draws once per pedestrian from a
+normal distribution with mean 1.30 m/s and standard deviation 0.20 m/s, retrying draws
+outside [0.8, 1.8] m/s. The sampler uses a separate stream derived from the episode seed.
+Scripted actors keep their authored speeds. Both arms use the same plant, observation and
+planners, including plant-bound caps. They share the main wall profile with coefficient
+`a = 3`, the nearest point on the physical wall and the same contact rule. Execution of
+the spread arm requires a loader and wall profile that support this independent sampling.
 [#10526](https://github.com/ll7/robot_sf_ll7/issues/10526) ·
 [Moussaïd et al. 2009, §4(a), eq. 4.2](https://pmc.ncbi.nlm.nih.gov/articles/PMC2839952/) ·
 [Moussaïd et al. 2010, Model and Simulation Design](https://pmc.ncbi.nlm.nih.gov/articles/PMC2850937/) ·
 [#10661](https://github.com/ll7/robot_sf_ll7/pull/10661)
+
+The planner-cap comparison registers the entries in the #10686 original-settings table,
+which accounts for all 14 current release entries. It uses the same scenarios, horizons,
+seeds, plant and observation settings as main. The legacy 1.15 m/s adaptive-hybrid overrides
+apply only in `francis2023_leave_group`. Execution requires the planner-cap runtime binding.
+[#10686](https://github.com/ll7/robot_sf_ll7/pull/10686)
 
 The robot radius is 0.45 m. The default forward and reverse limits are 1.67 m/s.
 The authored 0.7 m/s cap in pedestrian overtaking applies in both directions. The drive
@@ -74,7 +82,7 @@ Report median travel time only on joint successes in paired comparisons and give
 denominator. Exclude the deliberately impassable safety probe from completion rankings.
 Read a zero-contact stop on the probe as the intended safe outcome.
 
-Use within-scenario seed pairs for both the spread and 0.0.8 plant comparisons. Treat the
+Use within-scenario seed pairs for the spread, planner-cap and 0.0.8 plant comparisons. Treat the
 scenario set as fixed. For intervals, resample seed pairs jointly across planners and
 scenarios and report paired 95% percentile bootstrap intervals. Use 300 draws with the
 configured analysis seed. Flag completion or timeout shifts of at least two percentage
@@ -91,7 +99,7 @@ about a meaningful change. These thresholds guide interpretation only.
 | 0.0.8 plant, common tasks | Include the unchanged tasks and shared tasks whose only scenario change is the time budget. Show the unchanged-only result alongside it. Attribute the expanded comparison to the full protocol change. |
 | 0.0.8 plant, changed tasks | Report the bottlenecks, station platform and any changed probe separately, and show new scenarios as 0.2.0-only. The changes mix task and plant effects. A shared ID or seed alone is insufficient to identify a plant effect. |
 | Extension | Describe the two candidates separately. An exploratory comparison may use the matching main episodes. |
-| Planner caps and ORCA conversion | The placeholders contribute no rows. The ORCA comparison will use the capability suite and paired scenarios where reversing matters, with development seeds first. |
+| Legacy planner caps | Report each affected planner beside its paired main results. Keep cap-comparison rows out of pooled main rates. |
 
 Freeze the three task groups against the final matrix changelog before any outcomes are
 opened. Record any matched key whose actual start or goal differs and report it in the

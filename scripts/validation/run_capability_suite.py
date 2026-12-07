@@ -204,7 +204,7 @@ def _batch_result(
     missing = "error: no episode reported"
     try:
         results = _run_planner(planner, [scenario], dt)
-    except Exception as exc:  # noqa: BLE001 - report this error and finish the other cases.
+    except (OSError, RuntimeError, ValueError, yaml.YAMLError) as exc:
         logger.exception(
             "Capability suite could not complete {}/{}", planner["key"], scenario["name"]
         )

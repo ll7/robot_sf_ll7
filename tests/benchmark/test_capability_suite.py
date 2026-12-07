@@ -3,6 +3,7 @@
 import math
 
 import pytest
+import yaml
 
 from robot_sf.benchmark.classic_interactions_loader import iter_episode_seeds, load_classic_matrix
 from robot_sf.benchmark.map_runner.map_runner_env import build_env_config
@@ -13,9 +14,48 @@ from robot_sf.benchmark.spawn_preflight import (
     _check_release_scenario,
 )
 from robot_sf.gym_env.environment_factory import make_robot_env
+from scripts.validation import run_capability_suite
 from scripts.validation.run_capability_suite import SUITE
 
 SEEDS = (1001, 1002, 1003, 1004, 1005)
+
+
+@pytest.mark.new_feature_no_base(reason="Base has no capability suite runner.")
+def test_capability_batch_propagates_unexpected_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An invariant failure stops the suite instead of becoming episode errors."""
+
+    def fail_batch(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("broken batch invariant")
+
+    monkeypatch.setattr(run_capability_suite, "run_map_batch", fail_batch)
+    planner = {"key": "goal", "algo": "goal", "benchmark_profile": "baseline-safe"}
+    scenario = {"name": "static_obstacle", "seeds": list(SEEDS)}
+
+    with pytest.raises(AssertionError, match="broken batch invariant"):
+        run_capability_suite._batch_result((planner, scenario), dt=0.1)
+
+
+@pytest.mark.new_feature_no_base(reason="Base has no capability suite runner.")
+@pytest.mark.parametrize("error_type", [OSError, RuntimeError, ValueError, yaml.YAMLError])
+def test_capability_batch_reports_expected_errors_for_every_seed(
+    monkeypatch: pytest.MonkeyPatch, error_type: type[Exception]
+) -> None:
+    """Expected execution failures identify every affected seed in the batch."""
+
+    def fail_batch(*_args: object, **_kwargs: object) -> None:
+        raise error_type("batch execution failed")
+
+    monkeypatch.setattr(run_capability_suite, "run_map_batch", fail_batch)
+    planner = {"key": "goal", "algo": "goal", "benchmark_profile": "baseline-safe"}
+    scenario = {"name": "static_obstacle", "seeds": list(SEEDS)}
+
+    assert run_capability_suite._batch_result((planner, scenario), dt=0.1) == (
+        "goal",
+        {
+            ("static_obstacle", seed): f"error: planner run failed ({error_type.__name__})"
+            for seed in SEEDS
+        },
+    )
 
 
 @pytest.mark.new_feature_no_base(reason="Base has no capability suite fixture.")

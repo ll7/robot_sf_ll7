@@ -19,6 +19,7 @@ from .config import (
     OBSTACLE_FORCE_LAW_SELECTOR_KEYS,
     OBSTACLE_FORCE_LAW_VERSIONS,
     SURFACE_DISTANCE_UNIT_NORMAL_V2,
+    WALL_POINT_EXPONENTIAL_V4,
     DesiredForceConfig,
     GroupCoherenceForceConfig,
     GroupGazeForceConfig,

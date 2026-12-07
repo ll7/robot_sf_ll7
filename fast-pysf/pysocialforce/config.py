@@ -136,6 +136,9 @@ BODY_EDGE_EXPONENTIAL_V3_RANGE_ONLY = "body_edge_exponential_v3_range_only"
 BODY_EDGE_EXPONENTIAL_V3_PHYSICAL_MARGIN = "body_edge_exponential_v3_physical_margin"
 BODY_EDGE_EXPONENTIAL_V3_CONTACT_STIFF = "body_edge_exponential_v3_contact_stiff"
 BODY_EDGE_EXPONENTIAL_V3_MULTI_SEGMENT = "body_edge_exponential_v3_multi_segment"
+# Wall term of Moussaid et al. 2009 (doi:10.1098/rspb.2009.0405): one nearest point
+# per visible straight or convex wall piece, distance measured from the body edge.
+WALL_POINT_EXPONENTIAL_V4 = "wall_point_exponential_v4"
 DEFAULT_OBSTACLE_FORCE_LAW = LEGACY_SHIFTED_GRADIENT_V1
 BODY_EDGE_EXPONENTIAL_LAW_VERSIONS = frozenset(
     {
@@ -150,6 +153,7 @@ OBSTACLE_FORCE_LAW_VERSIONS = frozenset(
     {
         LEGACY_SHIFTED_GRADIENT_V1,
         SURFACE_DISTANCE_UNIT_NORMAL_V2,
+        WALL_POINT_EXPONENTIAL_V4,
         *BODY_EDGE_EXPONENTIAL_LAW_VERSIONS,
     }
 )

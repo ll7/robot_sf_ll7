@@ -32,6 +32,7 @@ from pysocialforce.config import (
     LEGACY_SHIFTED_GRADIENT_V1,
     OBSTACLE_FORCE_DISTANCE_FLOOR,
     SOCIAL_FORCE_KERNEL_WRAPPED_V2,
+    WALL_POINT_EXPONENTIAL_V4,
     DesiredForceConfig,
     GroupCoherenceForceConfig,
     GroupGazeForceConfig,
@@ -54,6 +55,15 @@ BODY_EDGE_EXPONENTIAL_RANGE_M = 0.2
 BODY_EDGE_EXPONENTIAL_PHYSICAL_MARGIN_M = 0.05
 BODY_EDGE_EXPONENTIAL_CONTACT_BIAS_UNSCALED = 0.6
 BODY_EDGE_EXPONENTIAL_CONTACT_STIFFNESS_UNSCALED_PER_M = 4.0
+# ``wall_point_exponential_v4``: wall term a * exp(-d_w / b) of Moussaid et al. 2009
+# (Proc. R. Soc. B 276:2755-2762, doi:10.1098/rspb.2009.0405) with a = 3 m/s^2 and
+# b = 0.1 m. The amplitude is stored unscaled so that the default obstacle factor
+# of 10 yields the published 3 m/s^2. Beyond the range the force is below
+# 1.4e-4 m/s^2 and is cut.
+WALL_POINT_EXPONENTIAL_AMPLITUDE_UNSCALED = 0.3
+WALL_POINT_EXPONENTIAL_DECAY_M = 0.1
+WALL_POINT_EXPONENTIAL_RANGE_M = 1.0
+WALL_POINT_EXPONENTIAL_POINT_TOLERANCE_M = 1e-9
 
 _release_gil_for_social_force: ContextVar[bool] = ContextVar(
     "release_gil_for_social_force",
@@ -468,6 +478,10 @@ class ObstacleForce:
             all_obstacle_forces_body_edge_exponential(
                 forces, ped_positions, obstacles, agent_radius, law_version
             )
+        elif law_version == WALL_POINT_EXPONENTIAL_V4:
+            all_obstacle_forces_wall_point_exponential(
+                forces, ped_positions, obstacles, agent_radius
+            )
         else:
             threshold = threshold + agent_radius * sigma
             all_obstacle_forces_surface_distance_unit_normal(
@@ -519,6 +533,10 @@ class ObstacleForce:
                         ),
                     }
                 )
+        elif law_version == WALL_POINT_EXPONENTIAL_V4:
+            geometry_convention = WALL_POINT_EXPONENTIAL_GEOMETRY_CONVENTION
+            radius_convention = "physical_body_edge_clearance"
+            parameters = wall_point_exponential_parameters(factor, agent_radius)
         else:
             geometry_convention = "map_line_endpoints_orthogonal_vector"
             radius_convention = "threshold_plus_agent_radius_sigma"
@@ -810,6 +828,184 @@ def all_obstacle_forces_distinct_surface_points(
             out_forces[i, 1] += fy
 
 
+WALL_POINT_EXPONENTIAL_GEOMETRY_CONVENTION = "nearest_point_per_visible_wall_piece"
+
+
+def wall_point_exponential_parameters(factor: float, agent_radius: float) -> dict[str, float]:
+    """Return the numerical parameters that define ``wall_point_exponential_v4``.
+
+    Returns:
+        JSON-safe parameter mapping for obstacle-law metadata.
+    """
+    return {
+        "factor": factor,
+        "agent_radius": agent_radius,
+        "amplitude_unscaled": WALL_POINT_EXPONENTIAL_AMPLITUDE_UNSCALED,
+        "amplitude_m_s2": factor * WALL_POINT_EXPONENTIAL_AMPLITUDE_UNSCALED,
+        "decay_m": WALL_POINT_EXPONENTIAL_DECAY_M,
+        "range_m": WALL_POINT_EXPONENTIAL_RANGE_M,
+        "distance_floor": OBSTACLE_FORCE_DISTANCE_FLOOR,
+    }
+
+
+@njit(nogil=True)
+def _wall_point_is_hidden(
+    ped_pos: np.ndarray,
+    point_x: float,
+    point_y: float,
+    obstacles: np.ndarray,
+    near_ids: np.ndarray,
+    near_count: int,
+    own_id: int,
+) -> bool:
+    """Return whether another nearby wall segment lies between ``ped_pos`` and a wall point."""
+    ray_x = point_x - ped_pos[0]
+    ray_y = point_y - ped_pos[1]
+    tolerance = 1e-9
+    for k in range(near_count):
+        other = near_ids[k]
+        if other == own_id:
+            continue
+        x1, y1, x2, y2 = (
+            obstacles[other, 0],
+            obstacles[other, 1],
+            obstacles[other, 2],
+            obstacles[other, 3],
+        )
+        seg_x = x2 - x1
+        seg_y = y2 - y1
+        den = ray_x * seg_y - ray_y * seg_x
+        if abs(den) <= 1e-15:
+            continue
+        along_ray = ((x1 - ped_pos[0]) * seg_y - (y1 - ped_pos[1]) * seg_x) / den
+        along_seg = ((x1 - ped_pos[0]) * ray_y - (y1 - ped_pos[1]) * ray_x) / den
+        if tolerance < along_ray < 1.0 - tolerance and 0.0 <= along_seg <= 1.0:
+            return True
+    return False
+
+
+@njit(nogil=True)
+def _nearest_point_on_wall_segment(
+    obstacle: np.ndarray, ped_pos: np.ndarray
+) -> tuple[float, float, bool]:
+    """Return the nearest point of one segment and whether it lies strictly inside it."""
+    x1, y1, x2, y2 = obstacle[0], obstacle[1], obstacle[2], obstacle[3]
+    seg_x = x2 - x1
+    seg_y = y2 - y1
+    denom = seg_x * seg_x + seg_y * seg_y
+    along = 0.0
+    if denom > 0.0:
+        along = ((ped_pos[0] - x1) * seg_x + (ped_pos[1] - y1) * seg_y) / denom
+    if along <= 0.0:
+        return x1, y1, False
+    if along >= 1.0:
+        return x2, y2, False
+    return x1 + along * seg_x, y1 + along * seg_y, True
+
+
+@njit(nogil=True)
+def _wall_end_is_locally_nearest(
+    own_id: int,
+    obstacles: np.ndarray,
+    point_x: np.ndarray,
+    point_y: np.ndarray,
+    near_ids: np.ndarray,
+    near_count: int,
+) -> bool:
+    """Return whether a segment end is the nearest point of every segment meeting there."""
+    tolerance = WALL_POINT_EXPONENTIAL_POINT_TOLERANCE_M
+    end_x = point_x[own_id]
+    end_y = point_y[own_id]
+    for k in range(near_count):
+        other = near_ids[k]
+        if other == own_id:
+            continue
+        touches = (
+            euclid_dist(obstacles[other, 0], obstacles[other, 1], end_x, end_y) <= tolerance
+            or euclid_dist(obstacles[other, 2], obstacles[other, 3], end_x, end_y) <= tolerance
+        )
+        if touches and euclid_dist(point_x[other], point_y[other], end_x, end_y) > tolerance:
+            return False
+    return True
+
+
+@njit(nogil=True)
+def all_obstacle_forces_wall_point_exponential(
+    out_forces: np.ndarray,
+    ped_positions: np.ndarray,
+    obstacles: np.ndarray,
+    ped_radius: float,
+):
+    """Add the Moussaid et al. (2009) wall force, once per visible wall piece.
+
+    The magnitude is ``amplitude * exp(-(distance - ped_radius) / decay)`` along the
+    unit vector from the wall point to the pedestrian centre, before the config
+    factor is applied. The wall points that act on a pedestrian are the local
+    minima of the distance to the wall outline: the foot of the perpendicular on a
+    segment, or a segment end that is the nearest point of every segment meeting
+    there (a convex corner or a free wall end). A point hidden behind another
+    segment does not act. A straight wall cut into several segments, or the faces
+    of one wall block, therefore count once; two walls that meet in a room corner
+    count twice, as a sum over walls (Helbing, Farkas and Vicsek 2000).
+    """
+    num_obstacles = obstacles.shape[0]
+    reach = ped_radius + WALL_POINT_EXPONENTIAL_RANGE_M
+    tolerance = WALL_POINT_EXPONENTIAL_POINT_TOLERANCE_M
+    point_x = np.empty(num_obstacles)
+    point_y = np.empty(num_obstacles)
+    interior = np.empty(num_obstacles, dtype=np.bool_)
+    near_ids = np.empty(num_obstacles, dtype=np.int64)
+    used_x = np.empty(num_obstacles)
+    used_y = np.empty(num_obstacles)
+    for i in range(ped_positions.shape[0]):
+        ped_pos = ped_positions[i]
+        if not (np.isfinite(ped_pos[0]) and np.isfinite(ped_pos[1])):
+            continue
+        near_count = 0
+        for j in range(num_obstacles):
+            if not np.all(np.isfinite(obstacles[j, :4])):
+                continue
+            closest_x, closest_y, inside = _nearest_point_on_wall_segment(obstacles[j], ped_pos)
+            if euclid_dist(ped_pos[0], ped_pos[1], closest_x, closest_y) >= reach:
+                continue
+            point_x[j] = closest_x
+            point_y[j] = closest_y
+            interior[j] = inside
+            near_ids[near_count] = j
+            near_count += 1
+
+        used_count = 0
+        for a in range(near_count):
+            j = near_ids[a]
+            if not interior[j]:
+                if not _wall_end_is_locally_nearest(
+                    j, obstacles, point_x, point_y, near_ids, near_count
+                ):
+                    continue
+                repeated = False
+                for k in range(used_count):
+                    if euclid_dist(used_x[k], used_y[k], point_x[j], point_y[j]) <= tolerance:
+                        repeated = True
+                        break
+                if repeated:
+                    continue
+            if _wall_point_is_hidden(
+                ped_pos, point_x[j], point_y[j], obstacles, near_ids, near_count, j
+            ):
+                continue
+            used_x[used_count] = point_x[j]
+            used_y[used_count] = point_y[j]
+            used_count += 1
+            distance = euclid_dist(ped_pos[0], ped_pos[1], point_x[j], point_y[j])
+            if distance <= OBSTACLE_FORCE_DISTANCE_FLOOR:
+                continue
+            strength = WALL_POINT_EXPONENTIAL_AMPLITUDE_UNSCALED * exp(
+                -(distance - ped_radius) / WALL_POINT_EXPONENTIAL_DECAY_M
+            )
+            out_forces[i, 0] += strength * (ped_pos[0] - point_x[j]) / distance
+            out_forces[i, 1] += strength * (ped_pos[1] - point_y[j]) / distance
+
+
 @njit(fastmath=True, nogil=True)
 def obstacle_force(
     obstacle: Line2D, ortho_vec: Point2D, ped_pos: Point2D, ped_radius: float
@@ -1006,6 +1202,13 @@ def obstacle_force_for_law(
         return obstacle_force_body_edge_exponential(
             obstacle, ortho_vec, ped_pos, ped_radius, resolved
         )
+    if resolved == WALL_POINT_EXPONENTIAL_V4:
+        out = np.zeros((1, 2))
+        row = np.array([[*obstacle, *ortho_vec]], dtype=float)
+        all_obstacle_forces_wall_point_exponential(
+            out, np.array([ped_pos], dtype=float), row, ped_radius
+        )
+        return float(out[0, 0]), float(out[0, 1])
     return obstacle_force_surface_distance_unit_normal(obstacle, ortho_vec, ped_pos, ped_radius)
 
 
@@ -1024,6 +1227,8 @@ def all_obstacle_forces_for_law(
         all_obstacle_forces_body_edge_exponential(
             out_forces, ped_positions, obstacles, ped_radius, resolved
         )
+    elif resolved == WALL_POINT_EXPONENTIAL_V4:
+        all_obstacle_forces_wall_point_exponential(out_forces, ped_positions, obstacles, ped_radius)
     else:
         all_obstacle_forces_surface_distance_unit_normal(
             out_forces, ped_positions, obstacles, ped_radius

@@ -112,7 +112,7 @@ planners:
     algo: ppo
     planner_group: experimental
     # CPU inference is the established parallel-matrix profile. GPU-backed
-    # model loading in forked workers failed closed on both imech192 and LiCCA.
+    # model loading in forked workers failed closed on two cluster hosts.
     algo_config: configs/baselines/ppo_release_robot_0_0_8_cpu.yaml
     benchmark_profile: experimental
     adapter_impact_eval: true

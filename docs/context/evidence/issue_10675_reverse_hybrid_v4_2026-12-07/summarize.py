@@ -9,13 +9,14 @@ import sys
 rows = []
 src = sys.argv[1]
 for f in [src] if os.path.isfile(src) else glob.glob(src + "/*.stdout"):
-    for l in open(f):
-        l = l.strip()
-        if l.startswith("{"):
-            rows.append(json.loads(l))
+    for raw in open(f):
+        line = raw.strip()
+        if line.startswith("{"):
+            rows.append(json.loads(line))
 
 
 def oc(r):
+    """Return the episode outcome letter: E error, S success, C collision, T timeout."""
     if r["error"]:
         return "E"
     if r["success"]:
@@ -23,6 +24,11 @@ def oc(r):
     if (r["collisions"] or 0) > 0:
         return "C"
     return "T"
+
+
+def rocking(t):
+    """Format mean / max / episodes with four or more direction changes."""
+    return f"{t[0]:.1f} / {t[1]:.0f} / {t[2]}"
 
 
 idx = {(r["variant"], r["arm"], r["scenario"], r["seed"]): r for r in rows}
@@ -94,9 +100,8 @@ for v in V:
             for sd in range(1001, 1011)
             if (v, "on", s, sd) in idx and (idx[(v, "on", s, sd)]["reverse_time_s"] or 0) > 0
         )
-        f = lambda t: f"{t[0]:.1f} / {t[1]:.0f} / {t[2]}"
         print(
-            f"| {v} | {s.replace('francis2023_', '')} | {cells[0]} | {cells[1]} | {cells[2]} | {flips[0]} | {flips[1]} | {f(rk['on'])} | {f(rk['on_nodwell'])} | {rev} |"
+            f"| {v} | {s.replace('francis2023_', '')} | {cells[0]} | {cells[1]} | {cells[2]} | {flips[0]} | {flips[1]} | {rocking(rk['on'])} | {rocking(rk['on_nodwell'])} | {rev} |"
         )
 print()
 print(dict(tot))

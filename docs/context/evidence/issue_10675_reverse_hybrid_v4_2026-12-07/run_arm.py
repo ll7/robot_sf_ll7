@@ -26,8 +26,9 @@ variant, arm, outdir = sys.argv[1], sys.argv[2], Path(sys.argv[3])
 outdir.mkdir(parents=True, exist_ok=True)
 logger.remove()
 logger.add(outdir / f"{variant}_{arm}.log", level="WARNING")
-from robot_sf.benchmark.map_runner.map_runner import run_map_batch
-from robot_sf.training.scenario_loader import load_scenarios
+# Thread and display variables must be set before robot_sf imports its dependencies.
+from robot_sf.benchmark.map_runner.map_runner import run_map_batch  # noqa: E402
+from robot_sf.training.scenario_loader import load_scenarios  # noqa: E402
 
 C = "configs/policy_search/candidates/"
 VARIANTS = {
@@ -91,7 +92,7 @@ for name in NAMES:
             traceback.print_exc()
         rec = {}
         if out.exists():
-            lines = [json.loads(l) for l in out.read_text().splitlines() if l.strip()]
+            lines = [json.loads(line) for line in out.read_text().splitlines() if line.strip()]
             rec = lines[-1] if lines else {}
         m = rec.get("metrics", {}) or {}
         row = {

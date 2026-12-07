@@ -50,7 +50,6 @@ from robot_sf.planner.predictive_foresight import (
     PredictiveForesightEncoder,
     predictive_foresight_config_from_source,
 )
-from robot_sf.robot.reverse_drive import bound_drive_settings, plant_reverse_speed
 
 # Configure the known Torch 2.13/Python 3.12+ native-crash workaround before
 # Stable-Baselines3 imports the optimizer code that first touches torch._dynamo.
@@ -356,6 +355,12 @@ class PPOPlanner:
 
         self._reverse_cap = 0.0
         if self.config.model_id in self.REVERSE_TRAINED_CHECKPOINT_IDS:
+            # Read only for reverse-trained checkpoints; imported where it is used.
+            from robot_sf.robot.reverse_drive import (  # noqa: PLC0415
+                bound_drive_settings,
+                plant_reverse_speed,
+            )
+
             plant = plant_reverse_speed(bound_drive_settings(env))
             self._reverse_cap = max(0.0, min(plant, float(self.config.v_max)))
         obs_space = getattr(env, "observation_space", None)

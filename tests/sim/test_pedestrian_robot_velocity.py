@@ -1,0 +1,128 @@
+"""Acceptance tests for the robot-only anticipatory force profile."""
+
+from hashlib import sha256
+from pathlib import Path
+
+import numpy as np
+
+from robot_sf.benchmark.map_runner.map_runner_env import build_env_config
+from robot_sf.gym_env.environment_factory import make_robot_env
+from robot_sf.gym_env.unified_config import RobotSimulationConfig
+from robot_sf.ped_npc.ped_robot_force import PedRobotForce
+from robot_sf.sim.sim_config import SimulationSettings
+from robot_sf.training.scenario_loader import _apply_simulation_overrides, load_scenarios
+from tests.sim.test_pedestrian_desired_speed import _build_simulator
+
+POSITION_ONLY = "inverse_cubic_center_distance_v1"
+TTC = "karamouzas_2014_ttc_v1"
+WALL = "moussaid_2009_nearest_v1"
+
+
+def _simulator(law=None, *, population=1):
+    settings = SimulationSettings(
+        obstacle_force_law=WALL,
+        pedestrian_seed=1001,
+        population_size=population,
+    )
+    if law is not None:
+        _apply_simulation_overrides(
+            RobotSimulationConfig(sim_config=settings), {"pedestrian_robot_force_law": law}
+        )
+    return _build_simulator(settings)
+
+
+def _head_on_force(sim, distance, robot_speed):
+    robot = sim.robots[0]
+    robot.state.pose = ((5.0 + distance, 5.0), 0.0)
+    robot.state.velocity = (robot_speed, 0.0)
+    sim.pysf_sim.peds.state[0, :4] = (5.0, 5.0, 0.8, 0.0)
+    sim.pysf_sim.compute_forces()
+    component = next(force for force in sim.pysf_sim.forces if isinstance(force, PedRobotForce))
+    return component.last_forces[0].copy()
+
+
+def test_approaching_robot_triggers_avoidance_at_a_greater_distance():
+    sim = _simulator()
+    distances = np.linspace(8.0, 2.0, 31)
+    threshold_m_s2 = 0.05
+
+    def onset(speed):
+        return next(d for d in distances if -_head_on_force(sim, d, speed)[0] >= threshold_m_s2)
+
+    assert onset(-1.0) > onset(0.0), "approach must increase the avoidance onset distance"
+
+
+def test_receding_robot_produces_less_avoidance():
+    sim = _simulator()
+    approaching = _head_on_force(sim, 3.0, -1.0)
+    receding = _head_on_force(sim, 3.0, 1.0)
+    assert np.linalg.norm(receding) < np.linalg.norm(approaching)
+    np.testing.assert_array_equal(receding, [0.0, 0.0])
+
+
+def test_stationary_robot_still_has_ttc_for_a_walker():
+    sim = _simulator()
+    distance = 3.0
+    closing_speed = 0.8
+    radius_sum = sim.robots[0].config.radius + sim.pysf_sim.peds.agent_radius
+    tau = (distance - radius_sum) / closing_speed
+    # In a collinear approach, the TTC gradient magnitude is 1 / closing_speed.
+    expected = 1.5 * np.exp(-tau / 3.0) * (2.0 / tau + 1.0 / 3.0) / tau**2 / closing_speed
+    np.testing.assert_allclose(_head_on_force(sim, distance, 0.0), [-expected, 0], atol=1e-12)
+
+    legacy = _simulator(POSITION_ONLY)
+    np.testing.assert_allclose(
+        _head_on_force(legacy, distance, 0.0), [-10.0 / distance**3, 0], atol=1e-12
+    )
+    assert abs(expected - 10.0 / distance**3) > 1e-3
+
+
+def test_robot_avoidance_preserves_wall_and_pedestrian_body_clearance():
+    sim = _simulator(population=2)
+    robot = sim.robots[0]
+    robot.state.pose = ((5.0, 1.8), -np.pi / 2.0)
+    robot.state.velocity = (1.8, 0.0)
+    peds = sim.pysf_sim.peds
+    peds.state[:, :6] = [[5, 0.35, 0, -0.8, 5, 0], [5.65, 0.35, -1, 0, 3, 0.35]]
+    old = peds.pos().copy()
+    force = sim.pysf_sim.compute_forces()
+    component = next(force for force in sim.pysf_sim.forces if isinstance(force, PedRobotForce))
+    assert component.last_forces[0, 1] < 0.0
+    proposed = peds.capped_velocity(peds.vel() + peds.d_t * force, peds.max_speeds)
+    assert old[0, 1] + peds.d_t * proposed[0, 1] < peds.agent_radius
+    peds.step(force, sim.groups.groups_as_lists)
+
+    # Reuse the swept-disc and wall tolerances from the foundation contact checks.
+    for fraction in np.linspace(0.0, 1.0, 31):
+        xy = old + fraction * (peds.pos() - old)
+        assert xy[:, 1].min() >= peds.agent_radius - 1e-12
+        assert np.linalg.norm(xy[0] - xy[1]) >= 2.0 * peds.agent_radius - 1e-12
+        assert (
+            np.linalg.norm(xy - robot.pos, axis=1).min()
+            >= peds.agent_radius + robot.config.radius - 1e-12
+        )
+
+
+def _legacy_release_digest():
+    path = Path("configs/scenarios/classic_interactions_francis2023_release_0_0_8_v1.yaml")
+    row = next(row for row in load_scenarios(path) if row["name"] == "classic_group_crossing_high")
+    env = make_robot_env(build_env_config(row, scenario_path=path), seed=1001)
+    digest = sha256()
+    try:
+        env.reset(seed=1001)
+        for _ in range(16):
+            action = np.array([0.5, 0.1], dtype=env.action_space.dtype)
+            env.step(action)
+            sim = env.simulator
+            for value in (sim.pysf_sim.peds.state, sim.robot_pos, sim.last_robot_ped_forces):
+                digest.update(np.asarray(value, dtype="<f8").tobytes())
+    finally:
+        env.close()
+    return digest.hexdigest()
+
+
+def test_legacy_release_trajectory_is_byte_identical():
+    assert (
+        _legacy_release_digest()
+        == "47d391a1c77032077f8d232c0acd157e71927094f2ee089d8dafcb23bafc5ea7"
+    )

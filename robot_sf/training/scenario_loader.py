@@ -3024,6 +3024,7 @@ _SIMULATION_OVERRIDE_ATTRS = (
     "robot_goal_sampling_policy",
     "pedestrian_model",
     "obstacle_force_law",
+    "pedestrian_robot_force_law",
     "social_force_kernel_version",
     "ttc_predictive_force",
     "zanlungo_collision_prediction",

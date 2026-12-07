@@ -55,7 +55,7 @@
           "minimum": 0
         },
         "pedestrian_robot_force_activation_range_m": {
-          "type": "number",
+          "type": ["number", "null"],
           "minimum": 0
         },
         "pedestrian_speed_mean_m_s": {
@@ -322,6 +322,13 @@
                 "type": "number",
                 "minimum": 0
               }
+            },
+            "ttc_register": {
+              "type": "object",
+              "required": [
+                "energy_scale", "energy_exponent", "decay_time_s", "horizon_s",
+                "max_acceleration_m_s2", "paper", "supplement", "horizon_source", "cap_source"
+              ]
             },
             "response_multipliers": {
               "type": [

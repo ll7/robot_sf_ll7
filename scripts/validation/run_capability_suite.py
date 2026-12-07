@@ -20,6 +20,7 @@ from loguru import logger
 from shapely.geometry import LineString
 
 from robot_sf.benchmark.classic_interactions_loader import iter_episode_seeds, load_classic_matrix
+from robot_sf.benchmark.fallback_policy import algorithm_metadata_runtime_marker
 from robot_sf.benchmark.map_runner.map_runner import run_map_batch
 from robot_sf.nav.svg_map_parser import convert_map
 
@@ -105,10 +106,9 @@ def _collision_reason(record: dict[str, Any]) -> str:
     return "collision with " + (", ".join(partners) or "unresolved partner")
 
 
-def _episode_failure(
-    record: dict[str, Any], scenario: dict[str, Any], *, expected_algo: str
+def _episode_execution_error(
+    record: dict[str, Any], metadata: dict[str, Any], *, expected_algo: str
 ) -> str | None:
-    metadata = record.get("algorithm_metadata", {})
     integrity = record.get("integrity", {}).get("effective_view", {})
     if (
         record.get("row_status", "completed") != "completed"
@@ -119,6 +119,19 @@ def _episode_failure(
         or record.get("spawn_validity", {}).get("invalid_run") is not False
     ):
         return "error: invalid, unavailable or degraded planner episode"
+    runtime_marker = algorithm_metadata_runtime_marker(metadata, expected_algorithm=expected_algo)
+    if runtime_marker is not None:
+        path, value = runtime_marker
+        return f"error: planner runtime fallback or degradation ({path}={value})"
+    return None
+
+
+def _episode_failure(
+    record: dict[str, Any], scenario: dict[str, Any], *, expected_algo: str
+) -> str | None:
+    metadata = record.get("algorithm_metadata", {})
+    if reason := _episode_execution_error(record, metadata, expected_algo=expected_algo):
+        return reason
     outcome = record["outcome"]
     if outcome["collision_event"]:
         return _collision_reason(record)

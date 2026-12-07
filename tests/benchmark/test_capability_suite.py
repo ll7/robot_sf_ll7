@@ -1,6 +1,9 @@
 """Check the real capability suite with the release spawn and footprint gate."""
 
+import json
 import math
+from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -18,6 +21,82 @@ from scripts.validation import run_capability_suite
 from scripts.validation.run_capability_suite import SUITE
 
 SEEDS = (1001, 1002, 1003, 1004, 1005)
+
+
+@pytest.mark.new_feature_no_base(reason="Base has no capability suite runner.")
+@pytest.mark.parametrize(
+    ("algo", "checkpoint_fallback", "expected_exit", "expected_cell"),
+    [
+        ("goal", False, 0, "PASS"),
+        ("sacadrl", True, 2, "FAIL"),
+        ("guarded_ppo", False, 0, "PASS"),
+        ("guarded_ppo", True, 2, "FAIL"),
+    ],
+)
+def test_capability_matrix_distinguishes_safe_hold_from_runtime_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    algo: str,
+    checkpoint_fallback: bool,
+    expected_exit: int,
+    expected_cell: str,
+) -> None:
+    """Reject fallback-produced holds while preserving native and shielded holds."""
+    scenario = {
+        "name": "impassable_gap",
+        "seeds": list(SEEDS),
+        "metadata": {"capability": "safe_hold"},
+    }
+    planner = {"key": algo, "algo": algo, "benchmark_profile": "baseline-safe"}
+    frame = {"robot": {"position": [5.0, 5.0], "velocity": [0.0, 0.0]}}
+    metadata: dict[str, Any] = {
+        "status": "ok",
+        "simulation_step_trace": {"dt": 0.1, "steps": [frame] * 20},
+    }
+    if algo != "goal":
+        metadata["planner_runtime"] = {
+            "checkpoint_provenance": {
+                "load_succeeded": True,
+                "fallback_triggered": checkpoint_fallback,
+            }
+        }
+    if algo == "guarded_ppo":
+        decision = {
+            "decision_label": "fallback_safe",
+            "fallback_controller_state": {"policy": "RiskDWAPlannerAdapter"},
+        }
+        metadata["planner_runtime"]["last_decision"] = decision
+        metadata.update(
+            algorithm="ppo",
+            canonical_algorithm="guarded_ppo",
+            planner_contract={"planner_id": "guarded_ppo"},
+            guard_stats={"fallback_safe": 1},
+            shield_stats={"decision_counts": {"fallback_safe": 1}, "last_decision": decision},
+        )
+
+    def write_batch(_scenarios: object, output: Path, *_args: object, **_kwargs: object) -> None:
+        with output.open("w", encoding="utf-8") as rows:
+            for seed in SEEDS:
+                record = {
+                    "scenario_id": scenario["name"],
+                    "seed": seed,
+                    "algo": algo,
+                    "algorithm_metadata": metadata,
+                    "integrity": {"effective_view": {"degraded": False}},
+                    "spawn_validity": {"invalid_run": False},
+                    "outcome": {"collision_event": False, "timeout_event": True},
+                }
+                rows.write(json.dumps(record) + "\n")
+
+    monkeypatch.setattr(run_capability_suite, "run_map_batch", write_batch)
+    key, batch = run_capability_suite._batch_result((planner, scenario), dt=0.1)
+
+    assert run_capability_suite._print_matrix({key: batch}, [scenario]) == expected_exit
+    output = capsys.readouterr().out
+    assert f"| {algo} | {expected_cell} |" in output
+    if checkpoint_fallback:
+        assert "planner_runtime.checkpoint_provenance.fallback_triggered=true" in output
+        assert "(1001, 1002, 1003, 1004, 1005)" in output
 
 
 @pytest.mark.new_feature_no_base(reason="Base has no capability suite runner.")

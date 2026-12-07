@@ -711,6 +711,20 @@ def _missing_v2_receipt(body: str, base_ref: str) -> list[str]:
     ]
 
 
+def _reviewed_scenario_inputs(provenance: dict) -> set[str]:
+    """Return repository paths for all manifests read by the trusted release matrix."""
+    from robot_sf.training.scenario_loader import load_scenarios_for_validation
+
+    matrix = _reviewed_source(provenance, "matrix")
+    report = load_scenarios_for_validation(matrix, base_dir=matrix.parent)
+    _require(
+        bool(report.manifest_sources)
+        and not (report.load_error or report.load_issues or report.entry_issues),
+        "cannot resolve reviewed matrix scenario inputs",
+    )
+    return {source.path.relative_to(POLICY_ROOT).as_posix() for source in report.manifest_sources}
+
+
 def check_receipt(
     body: str,
     changed_files: list[str],
@@ -734,10 +748,6 @@ def check_receipt(
         )
     )
     defer_ordinary_main = RECEIPT_PHASE == "postmerge" and base_branch == "main" and not protected
-    if defer_ordinary_main and not any(
-        path.startswith(("configs/", "maps/")) for path in changed_files
-    ):
-        return []
     import jsonschema
 
     try:
@@ -758,7 +768,9 @@ def check_receipt(
             map_files = scope["map_files"]
             _require(isinstance(map_files, dict) and bool(map_files), "missing scope map inventory")
             pinned_inputs = {main_suite["campaign"], main_suite["matrix"], *map_files.values()}
-            if pinned_inputs.isdisjoint(changed_files):
+            if pinned_inputs.isdisjoint(changed_files) and _reviewed_scenario_inputs(
+                main_suite
+            ).isdisjoint(changed_files):
                 return []
         # External v3 reports never replace or veto the existing v2 merge
         # receipt during shadow rollout. The report is evaluated separately.

@@ -714,6 +714,16 @@ def test_composite_arm_cannot_be_omitted(monkeypatch):
             True,
         ),
         ("main", "maps/svg_maps/francis2023/francis2023_narrow_doorway.svg", True),
+        (
+            "main",
+            "configs/scenarios/classic_interactions_francis2023_goal_zone_entry_route_width_v4.yaml",
+            True,
+        ),
+        (
+            "main",
+            "configs/scenarios/classic_interactions_francis2023_goal_zone_entry_v3.yaml",
+            True,
+        ),
         ("release/0.0.8", "docs/example.md", True),
     ],
 )

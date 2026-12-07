@@ -51,6 +51,10 @@ _SOCNAV_CONFIG_INIT_KEYS = frozenset(
         "sampling_repulsion_weight",
         "predictive_occupancy_version",
         "predictive_heading_lattice_version",
+        "orca_velocity_conversion",
+        "orca_stationary_share",
+        "orca_stationary_braking",
+        "orca_pedestrian_radius_m",
     }
 )
 
@@ -498,6 +502,10 @@ class SocNavPlannerConfig:
     predictive_occupancy_version: InitVar[str] = field(default="pedestrians_v1", kw_only=True)
     # A4: distinct horizon headings without changing historical config identity.
     predictive_heading_lattice_version: InitVar[str] = field(default="per_step_v1", kw_only=True)
+    orca_velocity_conversion: InitVar[str | None] = field(default=None, kw_only=True)
+    orca_stationary_share: InitVar[float | None] = field(default=None, kw_only=True)
+    orca_stationary_braking: InitVar[bool] = field(default=False, kw_only=True)
+    orca_pedestrian_radius_m: InitVar[float | None] = field(default=None, kw_only=True)
     # Pedestrians whose surface distance (centre distance minus robot and
     # pedestrian radius) is at most this value keep the full, uncapped legacy
     # repulsion.  1.6 m equals a 3.0 m centre distance at the release radii
@@ -596,6 +604,13 @@ class SocNavPlannerConfig:
             self.predictive_occupancy_version = init_vars[3]
         if len(init_vars) > 4:
             self.predictive_heading_lattice_version = init_vars[4]
+        if len(init_vars) > 5:
+            (
+                self.orca_velocity_conversion,
+                self.orca_stationary_share,
+                self.orca_stationary_braking,
+                self.orca_pedestrian_radius_m,
+            ) = init_vars[5:]
 
     def __getattribute__(self, name: str) -> Any:
         """Expose the resolved kernel selector without serializing its default.

@@ -4,6 +4,7 @@ from hashlib import sha256
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from robot_sf.benchmark.map_runner.map_runner_env import build_env_config
 from robot_sf.gym_env.environment_factory import make_robot_env
@@ -74,6 +75,34 @@ def test_stationary_robot_still_has_ttc_for_a_walker():
         _head_on_force(legacy, distance, 0.0), [-10.0 / distance**3, 0], atol=1e-12
     )
     assert abs(expected - 10.0 / distance**3) > 1e-3
+
+
+@pytest.mark.new_feature_no_base(reason="the published TTC kernel is absent on the base")
+@pytest.mark.parametrize("compiled", [False, True], ids=["python", "numba"])
+def test_ttc_force_is_bounded_at_contact_and_zero_for_a_miss(compiled):
+    """Check the same force limits in Python and in the simulation's compiled kernel."""
+    from robot_sf.ped_npc.ped_robot_force import ttc_robot_force
+
+    relative_states = np.array(
+        [
+            [-5, 0, 1, 0],  # Direct approach with two seconds to contact.
+            [3, 0, 0, 0],  # The bodies touch.
+            [0, 0, 0, 0],  # Coincident centres have no outward direction.
+            [7, 0, -1, 0],  # The collision lies outside the horizon.
+            [4, 3, -1, 0],  # An exact graze of a disc of radius three.
+            [5, 0, 1, 0],  # The bodies move apart.
+            [3.01, 0, -1, 0],  # Imminent contact saturates the acceleration.
+            [5, 4, -1, 0],  # The paths miss.
+        ]
+    )
+    evaluate = ttc_robot_force if compiled else getattr(ttc_robot_force, "py_func", None)
+    assert callable(evaluate)
+    forces = np.zeros((len(relative_states), 2))
+    evaluate(forces, relative_states[:, :2], relative_states[:, 2:], (0, 0), (0, 0), 3.0)
+
+    approach = 1.5 * np.exp(-2.0 / 3.0) * (1.0 + 1.0 / 3.0) / 4.0
+    np.testing.assert_allclose(forces[:, 0], [-approach, 5, 0, 0, 0, 0, 5, 0], atol=1e-12)
+    np.testing.assert_array_equal(forces[:, 1], 0)
 
 
 def test_robot_avoidance_preserves_wall_and_pedestrian_body_clearance():

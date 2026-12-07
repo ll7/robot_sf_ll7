@@ -104,6 +104,21 @@ def test_posthoc_configs_opt_in_to_recomputation_with_estimate_provenance():
     assert data.robot_ped_forces is None
 
 
+def test_velocity_aware_force_requires_recorded_samples():
+    """Keep the position-only estimator from supplying velocity-aware force values."""
+    data = _data([[[2.0, 0.0]]])
+    data.robot_force_config = {**CFG, "prf_law": "karamouzas_2014_ttc_v1"}
+    data.social_force_config = asdict(SocialForceConfig())
+
+    with pytest.raises(ValueError, match="velocity-aware robot force metrics require recorded"):
+        robot_force_metrics(data)
+
+    data.robot_ped_forces = np.array([[[0.4, 0.0]]])
+    result = robot_force_metrics(data)
+    assert result["robot_force_impulse_total"] == pytest.approx(0.04)
+    assert result["robot_force_metadata"]["prf_law"] == "karamouzas_2014_ttc_v1"
+
+
 @pytest.mark.parametrize("missing", ["robot", "social"])
 def test_posthoc_requires_both_explicit_configs(missing):
     data = _data([[[2.0, 0.0]]])

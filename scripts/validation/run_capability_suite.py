@@ -13,7 +13,7 @@ from itertools import repeat
 from multiprocessing import get_context
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
 from loguru import logger
@@ -22,6 +22,9 @@ from shapely.geometry import LineString
 from robot_sf.benchmark.classic_interactions_loader import iter_episode_seeds, load_classic_matrix
 from robot_sf.benchmark.map_runner.map_runner import run_map_batch
 from robot_sf.nav.svg_map_parser import convert_map
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 ROOT = Path(__file__).resolve().parents[2]
 SUITE = ROOT / "configs/scenarios/capability_suite_v1.yaml"
@@ -36,6 +39,8 @@ HOLD_MAX_SPEED_M_S = 0.05
 GAP_APPROACH_LIMIT_X_M = 7.5
 GROUP_MIN_SURFACE_CLEARANCE_M = 0.50
 GROUP_MAX_DISPLACEMENT_M = 0.20
+
+EpisodeReasons = dict[tuple[str, int], str | None]
 
 
 def _safe_hold(trace: dict[str, Any], outcome: dict[str, bool]) -> str | None:
@@ -140,8 +145,8 @@ def _episode_failure(
 
 def _run_planner(
     planner: dict[str, Any], scenarios: list[dict[str, Any]], dt: float
-) -> dict[tuple[str, int], str | None]:
-    results: dict[tuple[str, int], str | None] = {}
+) -> EpisodeReasons:
+    results: EpisodeReasons = {}
     cases = {
         (scenario["name"], seed): scenario
         for scenario in scenarios
@@ -179,51 +184,77 @@ def _run_planner(
     return results
 
 
-def _planner_result(
-    planner: dict[str, Any], scenarios: list[dict[str, Any]], dt: float
-) -> tuple[dict[tuple[str, int], str | None], str]:
+def _scenario_batches(
+    planners: list[dict[str, Any]], scenarios: list[dict[str, Any]]
+) -> Iterator[tuple[dict[str, Any], dict[str, Any]]]:
+    # Start the measured CPU bottleneck early and schedule its seeds independently.
+    for planner in sorted(planners, key=lambda row: row["algo"] != "predictive_mppi"):
+        for scenario in scenarios:
+            if planner["algo"] == "predictive_mppi":
+                for seed in iter_episode_seeds(scenario):
+                    yield planner, {**scenario, "seeds": [seed]}
+            else:
+                yield planner, scenario
+
+
+def _batch_result(
+    job: tuple[dict[str, Any], dict[str, Any]], dt: float
+) -> tuple[str, EpisodeReasons]:
+    planner, scenario = job
+    missing = "error: no episode reported"
     try:
-        return _run_planner(planner, scenarios, dt), "error: no episode reported"
-    except Exception as exc:  # noqa: BLE001 - report this error and finish the other rows.
-        logger.exception("Capability suite could not complete planner {}", planner["key"])
-        return {}, f"error: planner run failed ({type(exc).__name__})"
+        results = _run_planner(planner, [scenario], dt)
+    except Exception as exc:  # noqa: BLE001 - report this error and finish the other cases.
+        logger.exception(
+            "Capability suite could not complete {}/{}", planner["key"], scenario["name"]
+        )
+        results = {}
+        missing = f"error: planner run failed ({type(exc).__name__})"
+    name = scenario["name"]
+    return planner["key"], {
+        (name, seed): results.get((name, seed), missing) for seed in iter_episode_seeds(scenario)
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
     """Print a Markdown matrix and seed-level reasons. Return 2 for execution errors."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--planner", action="append", help="Run a release planner key, repeatable.")
-    parser.add_argument("--workers", type=int, default=1, help="Parallel planner processes (1–4).")
+    parser.add_argument(
+        "--workers", type=int, default=1, help="Parallel CPU worker processes (1–8)."
+    )
     args = parser.parse_args(argv)
-    if not 1 <= args.workers <= 4:
-        parser.error("--workers must be between 1 and 4")
+    if not 1 <= args.workers <= 8:
+        parser.error("--workers must be between 1 and 8")
     release = yaml.safe_load(RELEASE.read_text(encoding="utf-8"))
     planners = {planner["key"]: planner for planner in release["planners"]}
     if args.planner and (unknown := set(args.planner) - planners.keys()):
         parser.error(f"unknown release planner keys: {', '.join(sorted(unknown))}")
     scenarios = load_classic_matrix(str(SUITE))
     keys = list(dict.fromkeys(args.planner or planners))
-    selected = [planners[key] for key in keys]
-    with ProcessPoolExecutor(
-        max_workers=min(args.workers, len(selected)), mp_context=get_context("spawn")
-    ) as pool:
-        results = pool.map(_planner_result, selected, repeat(scenarios), repeat(release["dt"]))
-        return _print_matrix(keys, scenarios, results)
+    jobs = _scenario_batches([planners[key] for key in keys], scenarios)
+    outcomes: dict[str, EpisodeReasons] = {key: {} for key in keys}
+    with ProcessPoolExecutor(max_workers=args.workers, mp_context=get_context("spawn")) as pool:
+        for key, batch in pool.map(_batch_result, jobs, repeat(release["dt"])):
+            if outcomes[key].keys() & batch.keys():
+                raise ValueError(f"Duplicate episode batch for {key}")
+            outcomes[key].update(batch)
+    return _print_matrix(outcomes, scenarios)
 
 
-def _print_matrix(keys: list[str], scenarios: list[dict[str, Any]], results: Any) -> int:
+def _print_matrix(outcomes: dict[str, EpisodeReasons], scenarios: list[dict[str, Any]]) -> int:
     names = [scenario["name"] for scenario in scenarios]
     print("| Planner | " + " | ".join(names) + " |", flush=True)
     print("| " + " | ".join(["---"] * (len(names) + 1)) + " |", flush=True)
     failures = []
     execution_error = False
-    for key, (outcomes, missing) in zip(keys, results, strict=True):
+    for key, episodes in outcomes.items():
         cells = []
         for scenario in scenarios:
             name = scenario["name"]
             by_reason: dict[str, list[str]] = defaultdict(list)
             for seed in iter_episode_seeds(scenario):
-                reason = outcomes.get((name, seed), missing)
+                reason = episodes.get((name, seed), "error: no episode reported")
                 if reason:
                     execution_error |= reason.startswith("error:")
                     by_reason[reason].append(str(seed))

@@ -63,7 +63,9 @@ CUDA_VISIBLE_DEVICES="" OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS
 ```
 
 Append `--planner orca` to investigate one row or `--workers 4` to run
-up to four planners at a time. The runner reads the 14 arm
+up to four CPU workers. Each worker handles a scenario and its seeds.
+Predictive MPPI episodes run as separate jobs to keep the slowest planner from
+holding the last worker after the other planners have finished. The runner reads the 14 arm
 bindings from the authored 0.0.8 release campaign pending the
 [foundation roster decision][roster]. It uses the suite's own
 geometry, speeds, time limits and seeds. The nightly workflow publishes the

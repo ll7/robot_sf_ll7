@@ -191,3 +191,32 @@ def test_reverse_disabled_planner_never_commands_negative_speed(planner: str) ->
 @pytest.mark.parametrize("planner", sorted(PLANNERS))
 def test_reverse_aware_adapter_suppresses_the_unsupported_warning(planner: str) -> None:
     assert getattr(PLANNERS[planner](), "reverse_aware", False) is True
+
+
+def test_sampling_offers_no_reverse_sample_toward_a_heading_ahead() -> None:
+    """Backing toward a target ahead is a brake-and-turn the speed term misprices."""
+    from robot_sf.planner.socnav_sampling_v2 import _heading_motions
+
+    ahead = _heading_motions(0.2, 0.0, 1.0, CAP, (1.0, 0.5, 0.0))
+    behind = _heading_motions(np.pi, 0.0, 1.0, CAP, (1.0, 0.5, 0.0))
+    assert [m[3] for m in ahead] == [1.0, 1.0, 1.0]
+    assert [m[3] for m in behind] == [1.0, 1.0, 1.0, -1.0, -1.0]
+    assert all(m[2] > 0.0 for m in behind if m[3] < 0.0)
+
+
+def test_sampling_reverse_latch_ignores_single_step_dither() -> None:
+    """Reverse must win three consecutive steps to start and lose three to stop."""
+    from robot_sf.planner.socnav_sampling_v2 import _latched_best
+
+    adapter = SamplingPlannerAdapter()
+    forward, reverse = {"cost": 0.5, "direction": 1.0}, {"cost": 0.1, "direction": -1.0}
+    worse = {"cost": 0.9, "direction": -1.0}
+    picks = [_latched_best(adapter, forward, r)["direction"] for r in [reverse, worse] * 4]
+    assert picks == [1.0] * 8
+    picks = [_latched_best(adapter, forward, reverse)["direction"] for _ in range(4)]
+    assert picks == [1.0, 1.0, -1.0, -1.0]
+    picks = [_latched_best(adapter, forward, worse)["direction"] for _ in range(3)]
+    assert picks == [-1.0, -1.0, 1.0]
+    adapter.reset()
+    assert _latched_best(adapter, forward, reverse)["direction"] == 1.0
+    assert _latched_best(adapter, forward, None) is forward

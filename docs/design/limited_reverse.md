@@ -63,8 +63,9 @@ window below zero and mirrors its speed samples. Predictive MPPI samples speed
 in [-reverse cap, speed cap]. The prediction planner mirrors its lattice speeds,
 and the occupancy path of a reverse candidate now runs behind the robot. Social
 force v2 drives the signed along-heading component of its force. SocNav sampling
-`bounded_v2` adds one rear-facing reverse motion per heading sample; forward
-samples win ties. PPO lifts its non-negative speed clamp only for checkpoints
+`bounded_v2` adds rear-facing reverse samples for headings behind the robot;
+forward samples win ties, and a three-step latch (as in ORCA) stops the
+direction from flipping every step. PPO lifts its non-negative speed clamp only for checkpoints
 whose training plant allowed reverse: the guarded-PPO checkpoint does, the plain
 release PPO checkpoint does not. Learned planners are evaluated as trained.
 

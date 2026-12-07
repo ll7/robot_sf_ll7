@@ -883,6 +883,12 @@ class SamplingPlannerAdapter(OccupancyAwarePlannerMixin):
             return self._plan_upstream(observation)
         return self._heuristic_plan(observation)
 
+    def reset(self, *, seed: int | None = None) -> None:
+        """Clear the per-episode ``bounded_v2`` reverse latch."""
+        del seed
+        self._sampling_reverse_mode = False
+        self._sampling_direction_streak = 0
+
     @property
     def reverse_aware(self) -> bool:
         """Whether this adapter samples the bound plant's reverse range (#10675).

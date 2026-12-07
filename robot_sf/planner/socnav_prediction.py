@@ -1359,7 +1359,7 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
         direction = np.array([np.cos(candidate_heading), np.sin(candidate_heading)], dtype=float)
         # The historical pedestrian occupancy cost follows the independent
         # swept static-footprint veto above; it cannot waive a wall contact.
-        _, occ_penalty = self._path_penalty(
+        _, occ_penalty = self._batched_path_penalty(
             robot_pos=robot_pos,
             direction=direction,
             observation=observation,
@@ -1499,7 +1499,7 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
         if np.linalg.norm(direction) <= self._EPS:
             direction = np.array([np.cos(robot_heading), np.sin(robot_heading)], dtype=float)
         # Keep the same pedestrian-only cost as action scoring (weight 1.0).
-        _, occ_penalty = self._path_penalty(
+        _, occ_penalty = self._batched_path_penalty(
             robot_pos=robot_pos,
             direction=direction,
             observation=observation,

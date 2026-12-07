@@ -80,11 +80,9 @@ def test_config_roundtrip_and_scenario_binding_keep_contact_explicit():
     from robot_sf.training.scenario_loader import _apply_simulation_overrides
     from tests.sim.test_pedestrian_desired_speed import _build_simulator
 
-    options = {"contact_rule": "projection_v2", "passes": 3}
+    law = "moussaid_2009_nearest_v1"
     settings = SimulationSettings(
-        pedestrian_physics=options,
-        pedestrian_radius_m=0.28,
-        obstacle_force_profile="body_edge_v3",
+        obstacle_force_law=law,
         pedestrian_seed=1001,
         groups=0.5,
         difficulty=0,
@@ -98,11 +96,17 @@ def test_config_roundtrip_and_scenario_binding_keep_contact_explicit():
         assert copy.group_allocation_mode == "exact_small_crowd_v1"
     sim = _build_simulator(settings)
     assert sim.pysf_sim.peds.velocity_projector.passes == 3
-    assert sim.pysf_sim.config.obstacle_force_config.law_version == "body_edge_exponential_v3"
-    assert "pedestrian_physics" not in SimulationSettings().to_dict()
+    assert sim.pysf_sim.config.obstacle_force_config.law_version == law
+    assert sim.pysf_sim.peds.agent_radius == sim.config.ped_radius == 0.28
+    assert sim.pysf_sim.contact_projection_fallback_count == 0
+    sim.pysf_sim.contact_projection_fallback_count = 2
+    sim.reset_state()
+    assert sim.pysf_sim.contact_projection_fallback_count == 0
+    assert not hasattr(_build_simulator(SimulationSettings()).pysf_sim.peds, "velocity_projector")
     candidate = RobotSimulationConfig()
-    _apply_simulation_overrides(candidate, {"pedestrian_physics": options})
-    assert candidate.sim_config.pedestrian_physics == options
+    _apply_simulation_overrides(candidate, {"obstacle_force_law": law})
+    assert candidate.sim_config.obstacle_force_law == law
+    assert candidate.sim_config.desired_speed_mean == 1.3
 
 
 def test_captured_step_diagnostics_match_executed_contact_motion():

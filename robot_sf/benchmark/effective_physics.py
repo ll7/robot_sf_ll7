@@ -159,6 +159,9 @@ def capture_effective_physics(env: Any) -> dict[str, Any]:
             contact_fallback_steps=fallback,
             contact_fallback=bool(fallback),
             contact_unresolved=sim.pysf_sim.contact_projection_unresolved_count,
+            contact_respawn_deferrals=sum(
+                getattr(behavior, "contact_respawn_deferrals", 0) for behavior in sim.peds_behaviors
+            ),
         )
     # Force a detached, finite JSON representation before buffers can be reset.
     snapshot = json.loads(json.dumps(snapshot, allow_nan=False))

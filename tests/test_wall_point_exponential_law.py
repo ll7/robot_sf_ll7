@@ -26,7 +26,7 @@ def _sim(register, walls, points, *, contact=True):
     return Simulator(np.array(state), obstacles=walls, config=cfg)
 
 
-@pytest.mark.parametrize(("register", "amplitude"), zip(REGISTERS, [3, 10], strict=True))
+@pytest.mark.parametrize(("register", "amplitude"), tuple(zip(REGISTERS, [3, 10], strict=True)))
 def test_scalar_batch_and_runtime_use_one_amplitude(register, amplitude):
     points = np.array([[0, 0.1], [1, 0.28], [0, -0.1], [0, 0], [1, 1]])
     sim = _sim(register, WALL, points)

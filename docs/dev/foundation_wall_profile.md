@@ -24,9 +24,12 @@ ordinary walkers. A scripted actor with a `speed_m_s` of 1.3 and the legacy
 The candidate uses radius 0.28 m for spawning, pedestrian forces and contact.
 D-008 `projection_v2` corrects each capped velocity before integration, with
 three passes and an emergency solve. It excludes the robot and preserves
-held pedestrians. The episode's effective-physics record reports the number
-of emergency steps, a flag for any such step, and the unresolved-constraint
-counter. Infeasible contact raises an error at the affected step.
+held pedestrians. Generated starts clear other pedestrians and static geometry.
+A route group waits for a new spawn attempt when its start zone is occupied.
+Authored start poses must already admit the body footprints. The episode's
+effective-physics record includes emergency steps and their flag, unresolved
+constraints and deferred respawns. Infeasible contact raises an error at the
+affected step.
 
 Place a door fixture's terminal goal in line of sight along a free route
 more than one body radius plus the arrival tolerance past the far face.

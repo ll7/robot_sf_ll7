@@ -88,6 +88,7 @@ from robot_sf.nav.occupancy import circle_collides_any_lines
 from robot_sf.nav.spawn_clearance import (
     SPAWN_CLEARANCE_MARGIN_M,
     PedestrianRelocationOptions,
+    relocate_generated_contact_spawns,
     relocate_overlapping_pedestrians,
 )
 from robot_sf.ped_npc.adversial_ped_force import (
@@ -472,7 +473,7 @@ def _configure_foundation_wall(pysf_config, config, *, add_ego_state: bool) -> b
     return True
 
 
-def _build_pysf_simulation(  # noqa: PLR0913
+def _build_pysf_simulation(  # noqa: C901, PLR0913
     *,
     config: SimulationSettings,
     map_def: MapDefinition,
@@ -626,18 +627,27 @@ def _build_pysf_simulation(  # noqa: PLR0913
             spawn_config.initial_speed * config.peds_speed_mult
         ),
     )
+    if foundation_wall:
+        positions = [tuple(point) for point in pysf_state.ped_positions.tolist()]
+        generated = len(positions) - len(map_def.single_pedestrians or ())
+        pysf_state.ped_positions[:] = np.asarray(
+            relocate_generated_contact_spawns(positions, generated, config.ped_radius, map_def)
+        ).reshape(-1, 2)
     max_robot_radius = max((float(robot.config.radius) for robot in robots), default=0.0)
     for behavior in peds_behaviors:
         if isinstance(behavior, SinglePedestrianBehavior):
             behavior.set_robot_pose_provider(robot_pose_provider)
-        elif isinstance(behavior, FollowRouteBehavior) and robots:
-            # Route-end respawns must not teleport a group onto the robot (issue #9725).
-            behavior.set_robot_exclusion(
-                robot_pose_provider,
-                max_robot_radius
-                + float(config.ped_radius)
-                + _spawn_reaction_buffer(spawn_config.initial_speed * config.peds_speed_mult),
-            )
+        elif isinstance(behavior, FollowRouteBehavior):
+            if foundation_wall:
+                behavior.bind_contact_spawn_clearance(pysf_state, config.ped_radius)
+            if robots:
+                # Route-end respawns must not teleport a group onto the robot (issue #9725).
+                behavior.set_robot_exclusion(
+                    robot_pose_provider,
+                    max_robot_radius
+                    + float(config.ped_radius)
+                    + _spawn_reaction_buffer(spawn_config.initial_speed * config.peds_speed_mult),
+                )
 
     if include_response_law_multipliers:
         num_peds = pysf_state.pysf_states().shape[0]

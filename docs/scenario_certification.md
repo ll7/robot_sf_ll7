@@ -90,31 +90,29 @@ Geometry checks:
 
 - finite start and goal coordinates within map bounds,
 - start/goal not inside static obstacles,
-- inflated global path existence using the classic A* planner with no inflation fallback,
-- a planner exception retains the historical v1 classification label, but the certificate does
-  not distinguish a completed no-path search from an error. The adversarial admissibility layer
-  therefore keeps an empty-path exclusion unknown unless independent route evidence establishes
-  impossibility,
-- **continuous swept-envelope validation of the planned A* path** (issue #6139): after A*
-  returns a collision-free grid path, the certifier re-validates the planned polyline
-  against the same parsed obstacle geometry and robot envelope the simulator uses. A
-  grid-inflated A* path can still cut a diagonal corner that the continuous robot disc
-  cannot pass, so the certifier measures the full-polyline clearance
-  (``LineString(path).distance(obstacles) - robot_radius``) and fails closed as
-  ``geometrically_infeasible`` when the selected swept envelope clips an obstacle corner
-  (negative clearance), when a planned vertex is clipped, or when the geometry is
-  invalid, empty, or otherwise unverifiable. This is evidence about the selected A* route;
-  it does not establish that every continuous route between the spawn and goal is blocked.
-  The adversarial adapter therefore retains these geometry results as
-  ``admissible_feasibility_unknown`` until a path-space proof is available. The
-  occupancy-grid/A* verdict (``inflated_collision_free_path``) and the continuous swept-disc verdict
-  (``swept_envelope``), and an executable runtime collision verdict
-  (``simulator_obstacle_collision``) are recorded together for the discriminating
-  check. The runtime verdict replays conservative path samples through
-  ``ContinuousOccupancy.is_obstacle_collision`` using the parsed simulator obstacle
-  segments; it is distinct from the exact swept-envelope calculation. Every accepted
-  path keeps finite non-negative full-polyline clearance for the declared radius.
-- shortest inflated path length,
+- the circular footprint uses the radius from the loaded robot configuration. The classic A*
+  grid search proposes a path at `planner_cells_per_meter`. The certifier checks the polyline
+  and its connections to the exact start and goal for positive clearance from static obstacles
+  and map edges. Full-polyline clearance is the distance from the robot center's path to the
+  obstacle minus the robot radius. The existing swept-envelope and sampled runtime collision
+  checks record separate evidence in `swept_envelope` and `simulator_obstacle_collision`
+  (issue #6139).
+- If the grid misses a path or proposes one that clips an obstacle, the certifier searches
+  polygonal free space from the same radius. It shrinks the map bounds and expands the obstacles
+  to describe where the center can travel. Circular arcs in an obstacle buffer are approximated
+  by straight chords. The ordinary buffer leaves an optimistic free space that can prove
+  disconnection. A slightly enlarged buffer encloses each arc and leaves a conservative free
+  space that can provide a witness. The search joins mutually visible polygon vertices to find
+  a path, then applies the same continuous and runtime checks. The enlargement corrects the
+  chord error and adds one micrometer for numerical roundoff. No additional physical margin
+  is applied.
+- `checks.geometric_feasibility` records the effective `robot_radius_m` and a `status` of
+  `passable` when every applicable route has a verified path, `impassable` when at least
+  one route is disconnected even in the optimistic free space, or `unknown` when the available
+  evidence cannot decide. The legacy classification still excludes unresolved planner or
+  geometry errors. Geometric feasibility covers static reachability between the route
+  endpoints. Kinodynamic, infrastructure, and dynamic checks can still exclude a scenario.
+- candidate path length and waypoint count,
 - path length ratio against direct start-goal distance,
 - authored route static clearance against obstacles.
 

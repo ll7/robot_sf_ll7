@@ -19,7 +19,11 @@ from robot_sf.nav.map_config import (
 from robot_sf.nav.obstacle import Obstacle
 from robot_sf.robot.bicycle_drive import BicycleDriveSettings
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
-from robot_sf.scenario_certification import certificate_to_dict, certify_map_definition
+from robot_sf.scenario_certification import (
+    certificate_to_dict,
+    certify_map_definition,
+    certify_scenario,
+)
 from robot_sf.scenario_certification import v1 as scenario_certification_v1
 from robot_sf.scenario_certification.v1 import (
     DYNAMICALLY_OVERCONSTRAINED,
@@ -31,6 +35,7 @@ from robot_sf.scenario_certification.v1 import (
     VALID,
     CertificationSettings,
 )
+from robot_sf.training.scenario_loader import load_scenarios
 
 
 def _zone(
@@ -160,6 +165,44 @@ def test_geometrically_infeasible_when_inflated_path_is_blocked() -> None:
         obstacles=[_obstacle(5.0, 0.0, 7.0, 8.0)],
     )
     assert _classify(blocked) == GEOMETRICALLY_INFEASIBLE
+
+
+@pytest.mark.parametrize("cells_per_meter", [2.0, 4.0])
+def test_freestanding_pillar_has_a_collision_free_detour(cells_per_meter: float) -> None:
+    """A two-meter robot fits around a pillar with three meters on either side."""
+
+    corridor = _map(
+        [(2.0, 4.0), (10.0, 4.0)],
+        obstacles=[_obstacle(5.0, 3.0, 7.0, 5.0)],
+    )
+    certificate = certify_map_definition(
+        corridor,
+        robot_config=DifferentialDriveSettings(radius=1.0),
+        settings=CertificationSettings(planner_cells_per_meter=cells_per_meter),
+    )
+
+    assert certificate.route_certificates[0].checks["inflated_collision_free_path"], (
+        certificate.reasons
+    )
+
+
+@pytest.mark.parametrize(("radius", "verdict"), [(1.0, "impassable"), (0.45, "passable")])
+def test_release_doorway_verdict_tracks_configured_footprint(radius: float, verdict: str) -> None:
+    """Keep the original probe blocked at 1 m and verify its opening at 0.45 m."""
+
+    manifest = Path("configs/scenarios/classic_interactions_francis2023_release_0_0_8_v1.yaml")
+    doorway = next(
+        row for row in load_scenarios(manifest) if row["name"] == "francis2023_narrow_doorway"
+    )
+    certificate = certify_scenario(
+        {**doorway, "robot_config": {**doorway.get("robot_config", {}), "radius": radius}},
+        scenario_path=manifest,
+    )
+
+    assert certificate.checks["geometric_feasibility"] == {
+        "robot_radius_m": radius,
+        "status": verdict,
+    }
 
 
 def test_planner_exception_preserves_legacy_geometric_classification(

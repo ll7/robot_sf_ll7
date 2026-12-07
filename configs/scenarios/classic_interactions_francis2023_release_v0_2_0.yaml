@@ -79,10 +79,11 @@ scenario_overrides_by_name:
   # F-20 / decision item 18: one counter-flow pedestrian in a versioned map.
   classic_bottleneck_low:
     map_file: ../../maps/successor_svg_maps/issue_10673_classic_bottleneck_low_counterflow1_v1.svg
-  # From the 0.1.0 authoring successor (commit 90c4052b6): lanes clear both openings.
-  # Re-authored for #10673: lane spacing 0.80 m (0.56 m body + 0.24 m), wall and post
-  # clearance >= 0.50 m, and the l-lane starts >= 3.5 m from the robot spawn zone so the
-  # reset spawn guard has no reason to move them.
+  # Lanes from the 0.1.0 authoring successor (commit 90c4052b6), re-authored for #10673:
+  # lanes 0.76 m apart (0.56 m body + 0.20 m), 0.70 m inside the post corners, waypoints
+  # at both mouths of each opening so a walker pushed off its lane re-aims through the
+  # opening instead of pinning on a post face, and l-lane starts >= 3.5 m from the robot
+  # spawn zone so the reset spawn guard has no reason to move them.
   classic_realworld_double_bottleneck_high:
     simulation_config:
       ped_density: 0.08
@@ -90,14 +91,46 @@ scenario_overrides_by_name:
       spawn_mode: routes_and_markers
       density_advisory: high_route_density
     single_pedestrians:
-    - {id: l1, speed_m_s: 0.7, start: [13.0, 13.5], goal: [50.0, 13.5]}
-    - {id: l2, speed_m_s: 0.7, start: [11.75, 13.5], goal: [50.0, 13.5]}
-    - {id: l3, speed_m_s: 0.7, start: [10.5, 13.5], goal: [50.0, 13.5]}
-    - {id: l4, speed_m_s: 0.7, start: [13.0, 14.3], goal: [50.0, 14.3]}
-    - {id: r1, speed_m_s: 0.7, start: [50.0, 16.5], goal: [10.0, 16.5]}
-    - {id: r2, speed_m_s: 0.7, start: [51.5, 16.5], goal: [10.0, 16.5]}
-    - {id: r3, speed_m_s: 0.7, start: [53.0, 16.5], goal: [10.0, 16.5]}
-    - {id: r4, speed_m_s: 0.7, start: [50.0, 15.7], goal: [10.0, 15.7]}
+    - id: l1
+      speed_m_s: 0.7
+      start: [13.0, 13.7]
+      goal: null
+      trajectory: [[16.5, 13.7], [23.5, 13.7], [36.5, 13.7], [43.5, 13.7], [50.0, 13.7]]
+    - id: l2
+      speed_m_s: 0.7
+      start: [11.75, 13.7]
+      goal: null
+      trajectory: [[16.5, 13.7], [23.5, 13.7], [36.5, 13.7], [43.5, 13.7], [50.0, 13.7]]
+    - id: l3
+      speed_m_s: 0.7
+      start: [10.5, 13.7]
+      goal: null
+      trajectory: [[16.5, 13.7], [23.5, 13.7], [36.5, 13.7], [43.5, 13.7], [50.0, 13.7]]
+    - id: l4
+      speed_m_s: 0.7
+      start: [13.0, 14.46]
+      goal: null
+      trajectory: [[16.5, 14.46], [23.5, 14.46], [36.5, 14.46], [43.5, 14.46], [50.0, 14.46]]
+    - id: r1
+      speed_m_s: 0.7
+      start: [50.0, 16.3]
+      goal: null
+      trajectory: [[43.5, 16.3], [36.5, 16.3], [23.5, 16.3], [16.5, 16.3], [10.0, 16.3]]
+    - id: r2
+      speed_m_s: 0.7
+      start: [51.5, 16.3]
+      goal: null
+      trajectory: [[43.5, 16.3], [36.5, 16.3], [23.5, 16.3], [16.5, 16.3], [10.0, 16.3]]
+    - id: r3
+      speed_m_s: 0.7
+      start: [53.0, 16.3]
+      goal: null
+      trajectory: [[43.5, 16.3], [36.5, 16.3], [23.5, 16.3], [16.5, 16.3], [10.0, 16.3]]
+    - id: r4
+      speed_m_s: 0.7
+      start: [50.0, 15.54]
+      goal: null
+      trajectory: [[43.5, 15.54], [36.5, 15.54], [23.5, 15.54], [16.5, 15.54], [10.0, 15.54]]
   # From the 0.1.0 authoring successor (commit 90c4052b6), unchanged: p3 waits 1.5 m
   # below the stair block instead of inside it.
   classic_station_platform_medium:

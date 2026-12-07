@@ -102,7 +102,7 @@ author's choice.
 
 | Cell | Change | Source |
 | --- | --- | --- |
-| `classic_realworld_double_bottleneck_high` | Pedestrian lanes from the 0.1.0 authoring file (y = 13.5 to 16.5 instead of 9.0 to 10.5, which walked into the posts), route crowd at density 0.08. Re-authored here: lanes 0.80 m apart (0.56 m body plus 0.24 m), at least 0.50 m from walls and posts, l-lane starts moved 3.0-3.5 m forward so they are at least 3.5 m from the robot spawn zone. | GOALLOS, SPAWNAUDIT, #10673 |
+| `classic_realworld_double_bottleneck_high` | Pedestrian lanes moved into the openings, as in the 0.1.0 authoring file (0.0.8 walked them along y = 9.0 to 10.5 into the posts), with its route crowd at density 0.08. Re-authored here: lanes at y = 13.70 / 14.46 and 15.54 / 16.30, 0.76 m apart (0.56 m body plus 0.20 m) and 0.70 m inside the post corners; waypoints at both mouths of each opening, because walkers pushed off the 0.1.0 lanes pinned on a post face in a pedestrian-only run; l-lane starts moved 3.0-3.5 m forward, at least 3.5 m from the robot spawn zone. | GOALLOS, SPAWNAUDIT, #10673 |
 | `classic_station_platform_medium` | p3 waits at (60, 5.5) instead of inside the stair block at (60, 8.0); horizon 650 -> 850 steps. | 0.1.0 authoring (`90c4052b6`); horizon rule |
 | `classic_bottleneck_low` | One counter-flow pedestrian in a versioned map. | F-20 (#10643), decision item 18 |
 | `classic_merging_low`, `classic_merging_medium` | Horizon 600 -> 650 steps. | horizon rule |
@@ -155,3 +155,27 @@ leaves less than 0.28 m to a wall or cannot be reached by a 0.28 m body in a str
 or by any route. The error names scenario, actor, rule and distance; nothing is moved. On
 the 0.0.8 matrix, run report-only, the check finds exactly the known defects of the double
 bottleneck and the station platform.
+
+## Smoke over all cells (seeds 1001-1005, goal and orca)
+
+Run on the 0.2.0 rehearsal simulator described above, 500 episodes. Encounters count only
+scripted pedestrians, so crowd-only cells show 0 by design.
+
+- **Stuck scripted pedestrians: none** in any of the 49 cells run with the robot (98 cell
+  and planner groups, 490 episodes). **Moved authored poses: none.**
+- `classic_realworld_double_bottleneck_high` cannot record the step trace the runner needs:
+  the trace refuses route pedestrians without an archetype label
+  ([#10678](https://github.com/ll7/robot_sf_ll7/issues/10678); the 0.1.0 authoring file fails
+  the same way, and the campaign does not record this trace). Its check therefore ran in two
+  parts. Robot episodes without the trace: goal and orca 5/5 success. Pedestrian-only runs on
+  tuning seeds 1031-1035: all 8 walkers reach their goals in 5/5 seeds; one walker paused
+  once for 5 s, 0.6 m before its goal. With the first re-authored lanes (0.5 m inside the
+  post corners, no mouth waypoints) 2-4 walkers per seed pinned on a post face for the rest
+  of the episode; the waypoints above fix that.
+- Terminations worth a look, not defects of the matrix: goal times out in both merging
+  cells (5/5) and on the station platform (5/5); goal collides in `francis2023_join_group`
+  (5/5), `francis2023_leave_group` (5/5) and `francis2023_pedestrian_obstruction` (5/5).
+
+On today's main simulator the double bottleneck behaves differently: the 1.0 m robot starts
+inside the route crowd's spawn zone (density 0.08 from the 0.1.0 authoring file), and goal
+collides within 1-10 s in 5/5 seeds; orca reaches the goal once and times out three times.

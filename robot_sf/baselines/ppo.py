@@ -50,6 +50,7 @@ from robot_sf.planner.predictive_foresight import (
     PredictiveForesightEncoder,
     predictive_foresight_config_from_source,
 )
+from robot_sf.robot.reverse_drive import bound_drive_settings, plant_reverse_speed
 
 # Configure the known Torch 2.13/Python 3.12+ native-crash workaround before
 # Stable-Baselines3 imports the optimizer code that first touches torch._dynamo.
@@ -122,6 +123,17 @@ class PPOPlanner:
             "ppo_expert_br06_v3_15m_all_maps_randomized_20260304T075200",
         }
     )
+    # Checkpoints whose training plant accepted negative linear speed. Only these
+    # may command reverse, and only when the bound benchmark plant accepts it too
+    # (#10675). Learned policies are evaluated as trained; weights are unchanged.
+    # Enforced against each registry training config by
+    # tests/baselines/test_ppo_reverse_actions.py.
+    REVERSE_TRAINED_CHECKPOINT_IDS = frozenset(
+        {
+            "ppo_expert_br06_v3_15m_all_maps_randomized_20260304T075200",
+        }
+    )
+    _reverse_cap: float = 0.0
 
     def __init__(
         self,
@@ -340,8 +352,12 @@ class PPOPlanner:
             self._seed = seed
 
     def bind_env(self, env: Any) -> None:
-        """Bind runtime observation space for dict-to-Box checkpoint adapters."""
+        """Bind runtime observation space and, for reverse-trained checkpoints, the reverse cap."""
 
+        self._reverse_cap = 0.0
+        if self.config.model_id in self.REVERSE_TRAINED_CHECKPOINT_IDS:
+            plant = plant_reverse_speed(bound_drive_settings(env))
+            self._reverse_cap = max(0.0, min(plant, float(self.config.v_max)))
         obs_space = getattr(env, "observation_space", None)
         if isinstance(obs_space, gym_spaces.Space):
             self._runtime_observation_space = obs_space
@@ -954,7 +970,8 @@ class PPOPlanner:
             # Expect target [v, omega]
             v = float(act[0]) if act.size >= 1 else 0.0
             w = float(act[1]) if act.size >= 2 else 0.0
-            v = max(0.0, min(v, self.config.v_max))
+            lower = -self._reverse_cap if self._reverse_cap > 0.0 else 0.0
+            v = max(lower, min(v, self.config.v_max))
             w = max(-self.config.omega_max, min(w, self.config.omega_max))
             return {"v": v, "omega": w}
         # Default velocity space: expect [vx, vy]

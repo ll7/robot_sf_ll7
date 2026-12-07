@@ -30,6 +30,7 @@ from robot_sf.planner.goal_target import (
     validate_goal_target_version,
 )
 from robot_sf.planner.socnav import OccupancyAwarePlannerMixin
+from robot_sf.robot.reverse_drive import bound_drive_settings, plant_reverse_speed
 
 _DEFAULT_GOAL_PROGRESS_WEIGHT = 4.0
 _DEFAULT_MAX_ANGULAR_SPEED = 1.2
@@ -136,6 +137,9 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
 
     # Observational only: the target chosen by the last ``plan`` call (world x, y).
     _last_target_xy: tuple[float, float] | None = None
+    # The dynamic window extends below zero when the bound plant accepts reverse.
+    reverse_aware = True
+    _plant_reverse_speed: float = 0.0
 
     def __init__(self, config: RiskDWAPlannerConfig | None = None) -> None:
         """Initialize adapter with an optional config override."""
@@ -146,21 +150,49 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
         self._recovery_command = False
 
     def bind_env(self, env: Any) -> None:
-        """Bind the episode's original static grid geometry."""
+        """Bind the episode's original static grid geometry and the plant's reverse range."""
         self._bind_static_obstacles(env)
+        self._plant_reverse_speed = plant_reverse_speed(bound_drive_settings(env))
+
+    def _reverse_cap(self, speed_cap: float) -> float:
+        """Return the reverse speed the window may offer; never above the forward cap.
+
+        Returns:
+            float: ``0.0`` for a forward-only plant, otherwise the plant's reverse
+            cap limited by the current (density-scaled) forward cap.
+        """
+        return max(0.0, min(float(self._plant_reverse_speed), float(speed_cap)))
+
+    def _linear_candidates(self, speed_cap: float) -> tuple[float, ...]:
+        """Return configured speed samples, mirrored below zero for a reverse plant.
+
+        Returns:
+            tuple[float, ...]: Linear speed samples; the window clip keeps them reachable.
+        """
+        candidates = self.config.linear_candidates
+        if self._reverse_cap(speed_cap) <= 0.0:
+            return candidates
+        return (*candidates, *(-float(v) for v in candidates if float(v) > 0.0))
 
     def _dynamic_window(
         self, observation: dict[str, Any], current_speed: float, speed_cap: float
     ) -> tuple[float, float, float, float]:
         """Return reachable velocity bounds over one drive control step."""
+        reverse_cap = self._reverse_cap(speed_cap)
+        linear_floor = -reverse_cap if reverse_cap > 0.0 else 0.0
         if self.config.dynamic_window_version == "fixed_v1":
-            return 0.0, speed_cap, -self.config.max_angular_speed, self.config.max_angular_speed
+            return (
+                linear_floor,
+                speed_cap,
+                -self.config.max_angular_speed,
+                self.config.max_angular_speed,
+            )
         robot_state = self._socnav_fields(observation)[0]
         angular_speed = float(
             self._as_1d_float(robot_state.get("angular_velocity", [0.0]), pad=1)[0]
         )
         dt = float(self.config.dynamic_window_dt)
-        linear_min = max(0.0, current_speed - self.config.max_linear_decel * dt)
+        linear_min = max(linear_floor, current_speed - self.config.max_linear_decel * dt)
         linear_max = min(
             self.config.max_linear_speed, current_speed + self.config.max_linear_accel * dt
         )
@@ -585,7 +617,7 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
         best_score = float("-inf")
         best_cmd = braking_cmd
 
-        linear_candidates = self.config.linear_candidates
+        linear_candidates = self._linear_candidates(speed_cap)
         angular_candidates = self.config.angular_candidates
         if self.config.dynamic_window_version == "drive_limited_v2":
             linear_candidates = (*linear_candidates, linear_min, linear_max)

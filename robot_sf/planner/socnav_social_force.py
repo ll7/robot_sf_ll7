@@ -26,6 +26,7 @@ from robot_sf.planner.socnav_base import (
     resolve_social_force_ped_version,
     resolve_social_force_planner_version,
 )
+from robot_sf.robot.reverse_drive import plant_reverse_speed
 from robot_sf.sim.pedestrian_model_variants import _pairwise_social_force_kernel
 
 SamplingPlannerAdapter = _socnav.SamplingPlannerAdapter
@@ -367,13 +368,18 @@ class SocialForcePlannerAdapter(SamplingPlannerAdapter):
         * Drive only the component of the desired velocity along the current
           heading (``speed * max(0, cos(error))``), capped at the speed limit.
           A sideways or backward desired velocity therefore turns the robot in
-          place at the limited turn rate instead of orbiting at speed.
+          place at the limited turn rate instead of orbiting at speed.  When
+          the bound plant accepts reverse (#10675), the signed component
+          ``speed * cos(error)`` is driven instead, down to the plant's reverse
+          cap (never above the forward speed limit): a backward desired
+          velocity then backs the robot up while it turns.
         * Blocked ahead: when the target points backwards (``|error| > 90
           deg``) while the current goal lies in front of the robot, an
           obstacle or pedestrian in front pushes harder than the goal pulls.
-          A unicycle cannot back up, so the robot turns toward the side of the
-          lateral component of the target (sign of ``cross(heading, v*)``)
-          and then drives around the obstacle once the target is in front.
+          The robot turns toward the side of the lateral component of the
+          target (sign of ``cross(heading, v*)``) and then drives around the
+          obstacle once the target is in front; a forward-only robot does so
+          in place, a reverse-capable one backs away while turning.
           Both the state and the side have hysteresis: the state is entered
           at 90 deg and released when the target is within 60 deg of the
           heading (or the goal falls behind); the side is kept, also while
@@ -408,8 +414,14 @@ class SocialForcePlannerAdapter(SamplingPlannerAdapter):
             self._blocked_latched = True
         elif not goal_ahead or abs(heading_error) < self._BLOCKED_RELEASE_RAD:
             self._blocked_latched = False
-        along_heading = max(0.0, float(np.cos(heading_error)))
-        linear = float(np.clip(speed * along_heading, 0.0, self._speed_limit()))
+        reverse_cap = self._reverse_speed_limit()
+        if reverse_cap > 0.0:
+            linear = float(
+                np.clip(speed * float(np.cos(heading_error)), -reverse_cap, self._speed_limit())
+            )
+        else:
+            along_heading = max(0.0, float(np.cos(heading_error)))
+            linear = float(np.clip(speed * along_heading, 0.0, self._speed_limit()))
         balanced = self._target_speed < self._BALANCE_FRACTION * max(
             float(self.config.social_force_desired_speed), self._EPS
         )
@@ -472,6 +484,27 @@ class SocialForcePlannerAdapter(SamplingPlannerAdapter):
         if self._planner_version() == SOCIAL_FORCE_PLANNER_LEGACY_V1:
             return max_speed
         return max(0.0, min(max_speed, float(self.config.social_force_desired_speed)))
+
+    @property
+    def reverse_aware(self) -> bool:
+        """Whether the planner version maps backward forces to reverse commands.
+
+        Returns:
+            bool: ``True`` for ``resolution_independent_v2``; legacy v1 stays forward-only.
+        """
+        return self._planner_version() != SOCIAL_FORCE_PLANNER_LEGACY_V1
+
+    def _reverse_speed_limit(self) -> float:
+        """Return the reverse speed the v2 mapping may command.
+
+        Returns:
+            float: ``0.0`` for a forward-only plant or legacy v1, otherwise the bound
+            plant's reverse cap limited by the forward speed limit.
+        """
+        if not self.reverse_aware:
+            return 0.0
+        plant = plant_reverse_speed(getattr(self, "_sampling_drive_settings", None))
+        return max(0.0, min(plant, self._speed_limit()))
 
     def _resolve_dt(self, observation: dict) -> float:
         """Return the observed simulation timestep; relaxation tau is not a clock."""

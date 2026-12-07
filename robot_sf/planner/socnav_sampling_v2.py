@@ -52,6 +52,7 @@ from scipy.sparse.csgraph import dijkstra
 
 from robot_sf.common.math_utils import wrap_angle_pi_closed
 from robot_sf.robot.differential_drive import DifferentialDriveRobot, DifferentialDriveSettings
+from robot_sf.robot.reverse_drive import plant_reverse_speed
 
 _DEFAULT_DECEL = 1.0
 _STOPPED_SPEED = 0.1
@@ -527,6 +528,27 @@ def _pedestrian_world_velocities(
     return np.column_stack((c * vel[:, 0] - s * vel[:, 1], s * vel[:, 0] + c * vel[:, 1]))
 
 
+def _heading_motions(
+    target: float, heading: float, v_nominal: float, reverse_cap: float
+) -> list[tuple[float, float, float, float]]:
+    """Return the motions sampled toward one heading: forward, then reverse if allowed.
+
+    Each entry is ``(steer_heading, steer_error, heading_speed, direction)``. The
+    reverse motion points the robot's rear at ``target`` and drives at negative
+    speed, at most ``reverse_cap``.
+
+    Returns:
+        list[tuple[float, float, float, float]]: One or two sampled motions.
+    """
+    err = wrap_angle_pi_closed(target - heading)
+    motions = [(target, err, v_nominal * max(0.0, 1.0 - abs(err) / pi), 1.0)]
+    if reverse_cap > 0.0:
+        rear_err = wrap_angle_pi_closed(target + pi - heading)
+        rear_speed = min(v_nominal, reverse_cap) * max(0.0, 1.0 - abs(rear_err) / pi)
+        motions.append((target + pi, rear_err, rear_speed, -1.0))
+    return motions
+
+
 def plan_bounded_v2(adapter: Any, observation: dict) -> tuple[float, float]:  # noqa: PLR0915
     """Compute the ``bounded_v2`` (v, w) command for ``SamplingPlannerAdapter``.
 
@@ -589,44 +611,51 @@ def plan_bounded_v2(adapter: Any, observation: dict) -> tuple[float, float]:  # 
         decel,
     )
 
+    # A reverse-capable plant (#10675) adds a backing candidate per heading sample:
+    # the robot's rear faces the sampled direction and it drives there at negative
+    # speed. Forward samples come first and win ties, so the reverse range only
+    # changes the choice when backing is strictly cheaper.
+    reverse_cap = min(plant_reverse_speed(settings), v_cap)
     best: dict[str, float] | None = None
     for offset in offsets:
         target = base_angle + float(offset)
-        err = wrap_angle_pi_closed(target - heading)
-        heading_speed = v_nominal * max(0.0, 1.0 - abs(err) / pi)
-        for fraction in config.sampling_speed_fractions:
-            speed = heading_speed * float(fraction)
-            points, travelled = _rollout(
-                robot_pos,
-                heading,
-                speed0,
-                target,
-                speed,
-                horizon_s,
-                dt,
-                drive,
-                angular_speed0=angular_speed0,
-                settings=settings,
-            )
-            first = _first_blocked(
-                robot_pos, points, clearance, peds, ped_radius, threshold, ped_vel, dt
-            )
-            penalty = 1.0 - first / points.shape[0]
-            free = inf if first >= points.shape[0] else (travelled[first - 1] if first else 0.0)
-            cost = (
-                float(config.occupancy_weight) * penalty
-                + float(config.occupancy_angle_weight) * abs(float(offset)) / half_sweep
-                + float(config.sampling_speed_weight) * (1.0 - float(fraction))
-            )
-            if best is None or cost < best["cost"]:
-                best = {
-                    "cost": cost,
-                    "target": target,
-                    "err": err,
-                    "speed": speed,
-                    "free": float(free),
-                    "penalty": penalty,
-                }
+        for steer, steer_err, heading_speed, direction in _heading_motions(
+            target, heading, v_nominal, reverse_cap
+        ):
+            for fraction in config.sampling_speed_fractions:
+                speed = heading_speed * float(fraction)
+                points, travelled = _rollout(
+                    robot_pos,
+                    heading,
+                    speed0,
+                    steer,
+                    direction * speed,
+                    horizon_s,
+                    dt,
+                    drive,
+                    angular_speed0=angular_speed0,
+                    settings=settings,
+                )
+                first = _first_blocked(
+                    robot_pos, points, clearance, peds, ped_radius, threshold, ped_vel, dt
+                )
+                penalty = 1.0 - first / points.shape[0]
+                free = inf if first >= points.shape[0] else (travelled[first - 1] if first else 0.0)
+                cost = (
+                    float(config.occupancy_weight) * penalty
+                    + float(config.occupancy_angle_weight) * abs(float(offset)) / half_sweep
+                    + float(config.sampling_speed_weight) * (1.0 - float(fraction))
+                )
+                if best is None or cost < best["cost"]:
+                    best = {
+                        "cost": cost,
+                        "target": target,
+                        "err": steer_err,
+                        "speed": speed,
+                        "direction": direction,
+                        "free": float(free),
+                        "penalty": penalty,
+                    }
 
     if best is None:  # empty sampling_speed_fractions: nothing was sampled
         adapter._last_sampling_v2 = {"reason": "no_samples"}
@@ -649,7 +678,9 @@ def plan_bounded_v2(adapter: Any, observation: dict) -> tuple[float, float]:  # 
     if braking:
         brake_limit = braking_speed_limit(best["free"], decel, dt, brake_margin)
         linear = min(linear, brake_limit)
-    linear = float(np.clip(linear, 0.0, v_cap))
+    # Forward samples are capped by v_cap, reverse samples by the plant's reverse cap.
+    direction_cap = {1.0: v_cap, -1.0: reverse_cap}[best["direction"]]
+    linear = best["direction"] * float(np.clip(linear, 0.0, direction_cap))
     angular = float(
         np.clip(
             float(config.angular_gain) * best["err"],

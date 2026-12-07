@@ -27,8 +27,11 @@ amv_profile:
 
 seed_policy:
   mode: seed-set
+  # Inherited release seed set; the 0.2.0 seed band is owned by #10647.
+  # seed-holdout: release-evaluation begin
   seed_set: release_eval_0_0_8
   seed_sets_path: configs/benchmarks/seed_sets_0_0_8.yaml
+  # seed-holdout: release-evaluation end
 
 # Legacy SNQI is excluded: calibrate and pin schema-matched SNQI-v2 anchors first.
 snqi_v2_spec:
@@ -52,7 +55,7 @@ snqi_contract:
   outcome_separation_fail_threshold: 0.0
   max_component_dominance_warn_threshold: 0.24
   max_component_dominance_fail_threshold: 0.27
-  calibration_seed: 123
+  calibration_seed: 123  # seed-holdout: release-evaluation (inherited SNQI calibration RNG)
   calibration_trials: 6000
 
 workers: 32
@@ -69,7 +72,7 @@ resume: true
 stop_on_failure: true
 bootstrap_samples: 300
 bootstrap_confidence: 0.95
-bootstrap_seed: 123
+bootstrap_seed: 123  # seed-holdout: release-evaluation (inherited bootstrap RNG)
 
 kinematics_matrix:
   - differential_drive

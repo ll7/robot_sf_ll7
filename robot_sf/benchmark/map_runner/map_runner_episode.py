@@ -215,6 +215,7 @@ from robot_sf.benchmark.utils import (
     attach_track_metadata,
     normalize_track_field,
 )
+from robot_sf.gym_env.abstract_envs import SingleAgentEnv  # noqa: TC001 - runtime type hints
 from robot_sf.gym_env.environment_factory import make_robot_env
 from robot_sf.gym_env.reset_metadata import resolve_map_id
 from robot_sf.gym_env.unified_config import RobotSimulationConfig  # noqa: TC001
@@ -2251,7 +2252,7 @@ class _StepLoopSetupArgs:
     expected_population_size: int | None
     hybrid_source_field: str | None
     pair_reset_hook: _PairResetHook | None = None
-    reset_environment: tuple[Any, Any] | None = None
+    reset_environment: tuple[SingleAgentEnv, object] | None = None
 
 
 @dataclass(slots=True)
@@ -3844,10 +3845,11 @@ def _setup_and_run_step_loop(args: _StepLoopSetupArgs) -> _EpisodeStepLoopResult
     check_simulation_seed(args.seed, boundary="map factory")
     check_seed_config(args.config, boundary="map factory")
     policy_fn = args.planner_runtime.policy_fn
+    reset_environment = getattr(args, "reset_environment", None)
     env = (
         make_robot_env(config=args.config, seed=int(args.seed), debug=False)
-        if args.reset_environment is None
-        else args.reset_environment[0]
+        if reset_environment is None
+        else reset_environment[0]
     )
     state: _StepLoopState | None = None
     try:
@@ -3857,7 +3859,7 @@ def _setup_and_run_step_loop(args: _StepLoopSetupArgs) -> _EpisodeStepLoopResult
         active_harness = LatencyMeasurementHarness.get_current()
         if active_harness is not None:
             policy_fn = active_harness.wrap_policy(policy_fn)
-        if args.reset_environment is None:
+        if reset_environment is None:
             obs = _prepare_episode_env(
                 env,
                 seed=args.seed,
@@ -3868,7 +3870,7 @@ def _setup_and_run_step_loop(args: _StepLoopSetupArgs) -> _EpisodeStepLoopResult
                 pedestrian_control_trace_label_builder=args.pedestrian_control_trace_label_builder,
             )
         else:
-            _, obs = args.reset_environment
+            _, obs = reset_environment
             _reset_episode_planner(
                 env,
                 args.seed,
@@ -3968,7 +3970,7 @@ def _run_episode_step_loop(  # noqa: PLR0913
     pedestrian_control_trace_label_builder: PedestrianControlTraceLabelBuilder | None = None,
     expected_population_size: int | None = None,
     pair_reset_hook: _PairResetHook | None = None,
-    reset_environment: tuple[Any, Any] | None = None,
+    reset_environment: tuple[SingleAgentEnv, object] | None = None,
 ) -> _EpisodeStepLoopResult:
     """Run the env reset, the per-step episode loop, and planner/env teardown.
 

@@ -62,11 +62,13 @@ def batch_native_drive_rollout(
 
     Raises:
         MemoryError: If dense braking padding exceeds the batch workspace budget.
+        ValueError: If the timestep is invalid or braking deceleration is unset.
     """
     if not math.isfinite(dt) or dt <= 0.0:
         raise ValueError("rollout timestep must be finite and positive")
     # DifferentialDriveSettings resolves the optional constructor default.
-    assert settings.max_linear_decel is not None
+    if settings.max_linear_decel is None:
+        raise ValueError("native batch rollout requires max_linear_decel")
     decel = float(settings.max_linear_decel)
     min_speed, max_speed = settings.min_linear_speed, settings.max_linear_speed
     forward_step = dt * settings.max_linear_accel

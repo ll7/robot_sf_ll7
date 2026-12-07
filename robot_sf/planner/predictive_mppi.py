@@ -504,7 +504,8 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
         angular = float(self._as_1d_float(robot_state.get("angular_velocity", [0.0]), pad=1)[0])
         dt = float(self.config.rollout_dt)
         settings = self._drive_settings
-        assert settings is not None
+        if settings is None:
+            raise RuntimeError("native batch rollouts require differential-drive settings")
         try:
             states, lengths = batch_native_drive_rollout(batch, settings, speed, angular, dt)
         except MemoryError:
@@ -547,7 +548,8 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
         # Batched matvec preserves the scalar rotation's floating-point order.
         world = robot_pos + (rotation @ endpoints[..., None])[..., 0]
         geometry = self._static_clearance
-        assert geometry is not None
+        if geometry is None:
+            raise RuntimeError("batch coast clearance requires bound static geometry")
         distances = geometry.clearance_batch(
             world[:, 1],
             world[:, 0],

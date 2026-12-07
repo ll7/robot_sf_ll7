@@ -14,7 +14,6 @@ from robot_sf.training.scenario_loader import _apply_simulation_overrides, load_
 from tests.sim.test_pedestrian_desired_speed import _build_simulator
 
 POSITION_ONLY = "inverse_cubic_center_distance_v1"
-TTC = "karamouzas_2014_ttc_v1"
 WALL = "moussaid_2009_nearest_v1"
 
 

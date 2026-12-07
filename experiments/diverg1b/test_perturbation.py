@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from experiments.diverg1b.acquire import execution_marker
 from experiments.diverg1b.perturbation import InvalidStart, shifted_position
 
 
@@ -44,3 +45,27 @@ def test_candidate_rejects_new_pedestrian_overlap():
     with pytest.raises(InvalidStart, match="creates a new pedestrian overlap"):
         shifted_position(sim, 0.1)
     np.testing.assert_array_equal(sim.ped_pos, [[2.0, 2.0], [2.85, 2.0]])
+
+
+def test_optional_reset_provenance_does_not_hide_checkpoint_fallback():
+    """Uncollected reset logs are independent of whether PPO ran its checkpoint."""
+    record = {
+        "algorithm_metadata": {
+            "simulation_step_trace": {
+                "reset": {
+                    "spawn": {
+                        "status": "unavailable",
+                        "reason": "spawn_sampler_decision_not_retained",
+                    },
+                },
+            },
+            "paired_effect_metric_producer": {"fields": {"rate": {"status": "unavailable"}}},
+            "planner_runtime": {"checkpoint_provenance": {"fallback_triggered": False}},
+        },
+    }
+    assert execution_marker(record, "ppo") is None
+    record["algorithm_metadata"]["planner_runtime"]["checkpoint_provenance"][
+        "fallback_triggered"
+    ] = True
+    marker = execution_marker(record, "ppo")
+    assert marker and marker[0].endswith(".fallback_triggered")

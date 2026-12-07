@@ -167,6 +167,25 @@ def pair_reset_verified(control: dict, treated: dict, shift: float) -> None:
             raise ValueError("step zero differs from prescribed perturbation")
 
 
+def execution_marker(record: dict, planner: str) -> tuple[str, str] | None:
+    """Check execution markers separately from two optional reset provenance blocks."""
+    metadata = dict(record["algorithm_metadata"])
+    # This block describes paired-effect metric availability, not planner execution.
+    metadata.pop("paired_effect_metric_producer", None)
+    trace = dict(metadata.get("simulation_step_trace", {}))
+    reset = dict(trace.get("reset", {}))
+    for key, reason in (
+        ("spawn", "spawn_sampler_decision_not_retained"),
+        ("routes", "route_objects_not_retained_per_episode"),
+    ):
+        optional = reset.get(key, {})
+        if optional.get("status") == "unavailable" and optional.get("reason") == reason:
+            reset.pop(key)
+    trace["reset"] = reset
+    metadata["simulation_step_trace"] = trace
+    return algorithm_metadata_runtime_marker(metadata, expected_algorithm=planner)
+
+
 def episode(contract: dict, scenario: dict, planner: str, seed: int, arm: str) -> dict:
     """Run one fresh planner and simulator, preserving any failure in its row."""
     identity = {"seed": seed, "scenario": scenario["name"], "planner": planner, "arm": arm}
@@ -196,8 +215,7 @@ def episode(contract: dict, scenario: dict, planner: str, seed: int, arm: str) -
             pair_reset_hook=partial(apply_shift, shift_m=shift),
         )
         row["record"] = record
-        metadata = record["algorithm_metadata"]
-        marker = algorithm_metadata_runtime_marker(metadata, expected_algorithm=planner)
+        marker = execution_marker(record, planner)
         if marker:
             row["mode"] = "fallback" if "fallback" in " ".join(marker).lower() else "degraded"
             row["mode_detail"] = list(marker)
@@ -241,6 +259,9 @@ def smoke_gate(rows: list[dict], contract: dict, out: Path) -> bool:
         if any(row["mode"] != "native" for row in rows):
             raise ValueError("smoke requires three complete native runs")
         control, replay, shift = rows
+        for row in rows:
+            if trace_digest(row["record"]) != row["trace_sha256"]:
+                raise ValueError("stored smoke trace digest differs")
         receipt["control_equal"] = control["trace_sha256"] == replay["trace_sha256"]
         if not receipt["control_equal"]:
             raise ValueError("unchanged replay differs; full acquisition stopped")

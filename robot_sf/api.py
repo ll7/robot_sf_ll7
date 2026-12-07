@@ -157,7 +157,9 @@ def _find_scenario_in_manifests(
     matches: list[tuple[Path, Mapping[str, Any], list[Mapping[str, Any]]]] = []
     for manifest_path in manifest_paths:
         try:
-            loaded = load_scenarios(manifest_path)
+            # A lookup scan lists scenarios without running them, so it skips the
+            # runtime authored-pose check (#10673) and stays import-light.
+            loaded = load_scenarios(manifest_path, check_authored_poses=False)
         except (OSError, ValueError):
             # The directory also contains auxiliary YAML files and manifests
             # whose includes may be unavailable in a partial checkout. They

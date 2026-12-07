@@ -238,3 +238,14 @@ def test_stuck_detector_flags_a_still_walker_and_ignores_start_delay() -> None:
         track, [1.0] * len(track), target=(10.0, 0.0), wait_points=[], dt=0.1
     )
     assert blocked == []
+
+
+def test_discovery_lists_an_opted_in_matrix_without_running_the_check(tmp_path: Path) -> None:
+    """Listing manifests stays import-light; runtime loads still refuse the bad pose."""
+    from robot_sf.training.scenario_loader import load_scenarios_for_discovery
+
+    matrix = _write_matrix(tmp_path, [{"id": "b", "start": [8.3, 5.2]}])
+    (scenario,) = load_scenarios_for_discovery(matrix)
+    assert scenario["name"] == "fixture_cell"
+    with pytest.raises(AuthoredPoseError):
+        load_scenarios(matrix)

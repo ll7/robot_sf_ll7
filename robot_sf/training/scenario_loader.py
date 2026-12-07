@@ -247,10 +247,17 @@ def load_scenarios_for_discovery(
             return None
     elif not isinstance(data, list):
         raise ValueError(f"Scenario discovery candidate must contain a manifest: {resolved}")
-    return load_scenarios(resolved, base_dir=base_dir)
+    # Listing manifests stays import-light: the authored pose check builds runtime
+    # configurations and runs on every runtime load instead.
+    return load_scenarios(resolved, base_dir=base_dir, check_authored_poses=False)
 
 
-def load_scenarios(path: str | Path, *, base_dir: Path | None = None) -> list[Mapping[str, Any]]:
+def load_scenarios(
+    path: str | Path,
+    *,
+    base_dir: Path | None = None,
+    check_authored_poses: bool = True,
+) -> list[Mapping[str, Any]]:
     """Load scenario definitions from a YAML file.
 
     Supports a list of scenarios, a mapping with ``scenarios``, and optional
@@ -260,7 +267,9 @@ def load_scenarios(path: str | Path, *, base_dir: Path | None = None) -> list[Ma
     deterministic subset of the expanded scenarios by name, ``scenario_overrides``
     to apply the same nested override block to every expanded scenario, and
     ``scenario_overrides_by_name`` to apply nested overrides to specific named
-    scenarios after expansion.
+    scenarios after expansion. A top-level ``authored_pose_check: fail_closed_v1`` makes
+    the load refuse invalid authored pedestrian poses (#10673); ``check_authored_poses``
+    is turned off only by manifest discovery, which lists scenarios without running them.
 
     Returns:
         list[Mapping[str, Any]]: Parsed scenario entries from the file(s).
@@ -289,7 +298,8 @@ def load_scenarios(path: str | Path, *, base_dir: Path | None = None) -> list[Ma
         manifest_sources=manifest_sources,
     )
     bound = _bind_scenario_manifest_sources(scenarios, manifest_sources, fallback_source=resolved)
-    _enforce_manifest_authored_pose_check(bound, manifest_sources, source=resolved)
+    if check_authored_poses:
+        _enforce_manifest_authored_pose_check(bound, manifest_sources, source=resolved)
     return bound
 
 

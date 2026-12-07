@@ -1,0 +1,144 @@
+# Read campaign_v0_2_0_analysis.md before preparing the run.
+# Matrix path supplied by the pending #10673 change.
+name: paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main
+scenario_matrix: configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml
+protocol_version: 0.2.0
+scenario_horizons: configs/benchmarks/horizon_schedules/release_v0_2_0_authored_v1.yaml
+scenario_horizons_sha256: 8d7efd3c8fb442499edb88dc18119849983ec523433f4a7d7914bd6b9d42d3b1
+seed_policy:
+  mode: seed-set
+  seed_set: release_eval_0_2_0
+  seed_sets_path: output/release/seed_sets_v0_2_0.yaml
+  expected_seed_set_size: 30
+workers: 40
+arm_isolation: subprocess
+dt: 0.1
+record_forces: true
+resume: true
+stop_on_failure: true
+checkpoint_provenance_enforcement: error
+kinematics_matrix: [differential_drive]
+export_publication_bundle: false
+bootstrap_samples: 300
+bootstrap_confidence: 0.95
+bootstrap_seed: 1001
+episode_inventory:
+  register_path: output/release/foundation_register_v0_2_0.yaml
+  expected_count: 21000
+scenario_defaults:
+  robot_config:
+    max_linear_speed: 1.67
+scenario_overrides:
+  simulation_config:
+    obstacle_force_law: moussaid_2009_nearest_v1
+    ped_radius: 0.28
+    desired_speed_mean: 1.30
+    desired_speed_std: 0.0
+  robot_config:
+    legacy_release_0_0_8: false
+    radius: 0.45
+    # The drive derives the reverse cap from the effective forward cap.
+    allow_backwards: true
+    limited_reverse: false
+    max_linear_accel: 1.0
+    max_linear_decel: 2.5
+    max_angular_speed: 1.0
+    max_angular_accel: 3.2
+  observation_visibility:
+    enabled: true
+    fov_degrees: 360.0
+    max_range_m: 10.0
+    static_occlusion: true
+    dynamic_occlusion: true
+    tracking_noise_std_m: 0.0
+planners:
+  - key: prediction_planner
+    algo: prediction_planner
+    planner_group: experimental
+    algo_config: configs/algos/prediction_planner_release_v0_0_8.yaml
+    benchmark_profile: experimental
+
+  - key: goal
+    algo: goal
+    planner_group: core
+    benchmark_profile: baseline-safe
+
+  - key: social_force
+    algo: social_force
+    planner_group: core
+    algo_config: configs/algos/social_force_release_v0_0_8.yaml
+    benchmark_profile: baseline-safe
+
+  - key: orca
+    algo: orca
+    planner_group: core
+    benchmark_profile: baseline-safe
+    algo_config: configs/algos/orca_release_v0_0_8.yaml
+    socnav_missing_prereq_policy: fail-fast
+
+  - key: ppo
+    algo: ppo
+    planner_group: experimental
+    algo_config: configs/baselines/ppo_release_robot_0_0_8_cpu.yaml
+    benchmark_profile: experimental
+    adapter_impact_eval: true
+
+  - key: socnav_sampling
+    algo: socnav_sampling
+    planner_group: experimental
+    algo_config: configs/algos/socnav_sampling_release_v0_0_8.yaml
+    benchmark_profile: experimental
+    socnav_missing_prereq_policy: fail-fast
+
+  - key: sacadrl
+    algo: sacadrl
+    planner_group: experimental
+    algo_config: configs/algos/socnav_release_v0_0_8.yaml
+    benchmark_profile: experimental
+    socnav_missing_prereq_policy: fail-fast
+
+  - key: scenario_adaptive_hybrid_orca_v2_bottleneck_yield_v4
+    algo: hybrid_rule_local_planner
+    planner_group: experimental
+    algo_config: >-
+      configs/policy_search/candidates/scenario_adaptive_hybrid_orca_v2_bottleneck_yield_v4_s30_h600_release_0_0_8_frozen.yaml
+    benchmark_profile: experimental
+
+  - key: scenario_adaptive_hybrid_orca_v2_collision_guard_v4
+    algo: hybrid_rule_local_planner
+    planner_group: experimental
+    algo_config: >-
+      configs/policy_search/candidates/scenario_adaptive_hybrid_orca_v2_collision_guard_v4_s30_h600_release_0_0_8_frozen.yaml
+    benchmark_profile: experimental
+
+  - key: hybrid_rule_v4_fast_progress_static_escape
+    algo: hybrid_rule_local_planner
+    planner_group: experimental
+    algo_config: >-
+      configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_s30_h600_release_0_0_8_frozen.yaml
+    benchmark_profile: experimental
+
+  - key: hybrid_rule_v4_fast_progress_static_escape_continuous
+    algo: hybrid_rule_local_planner
+    planner_group: experimental
+    algo_config: >-
+      configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_continuous_s30_h600_release_0_0_8_frozen.yaml
+    benchmark_profile: experimental
+
+  - key: guarded_ppo
+    algo: guarded_ppo
+    planner_group: experimental
+    algo_config: configs/algos/guarded_ppo_release_v0_0_8.yaml
+    benchmark_profile: experimental
+
+  - key: predictive_mppi
+    algo: predictive_mppi
+    planner_group: experimental
+    algo_config: configs/algos/predictive_mppi_release_v0_0_8.yaml
+    benchmark_profile: experimental
+
+  - key: risk_dwa
+    algo: risk_dwa
+    planner_group: experimental
+    algo_config: configs/algos/risk_dwa_release_v0_0_8.yaml
+    benchmark_profile: experimental

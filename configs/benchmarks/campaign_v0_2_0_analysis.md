@@ -1,0 +1,99 @@
+# Robot SF 0.2.0 campaign analysis
+
+This plan fixes the comparisons before the first episode. Robot SF tests navigation
+planners in simulated pedestrian traffic. Here an episode is one planner attempt on one
+scenario and seed. The seed fixes the random inputs for pairing.
+
+## Inputs and episode inventory
+
+| Configuration suffix | Planners | Scenarios | Seeds | Episodes |
+| --- | ---: | ---: | ---: | ---: |
+| `_main` | 14 | 50 | 30 | 21,000 |
+| `_speed_spread` | 14 | 50 | 10 | 7,000 |
+| `_legacy_plant` | 14 | 48 | 30 | 20,160 |
+| `_extension` | 2 | 50 | 30 | 3,000 |
+| `_legacy_planner_caps`, `_orca_conversion` | — | — | — | 0 registered |
+
+The counts for the new scenario set follow the pending matrix and authored time budgets.
+The main roster and planner configurations come from 0.0.8. Both adaptive hybrids stay
+because they differ on two of the 48 development smoke scenarios. PPO and guarded PPO
+get a separate result table. Learned planners run their existing weights without retraining.
+The velocity-aware sampler and DRA-MPPI with the crossing handoff use the extension.
+[#10673](https://github.com/ll7/robot_sf_ll7/issues/10673) ·
+[#10506](https://github.com/ll7/robot_sf_ll7/pull/10506) ·
+[#10513](https://github.com/ll7/robot_sf_ll7/pull/10513)
+
+The main condition gives ordinary walkers a desired speed of 1.30 m/s. The spread arm uses
+a normal draw with mean 1.30 m/s and standard deviation 0.20 m/s, clipped to [0.8, 1.8] m/s,
+on the first ten seeds in the sealed order. Scripted actors keep their authored speeds.
+The main wall law uses the nearest point on a wall and the 2009 measured repulsion.
+The spread arm holds that wall law fixed. It requires the speed loader to support the
+clipping and the wall profile to accept a change to the speed distribution independently.
+[#10526](https://github.com/ll7/robot_sf_ll7/issues/10526) ·
+[Moussaïd et al. 2009, §4(a), eq. 4.2](https://pmc.ncbi.nlm.nih.gov/articles/PMC2839952/) ·
+[Moussaïd et al. 2010, Model and Simulation Design](https://pmc.ncbi.nlm.nih.gov/articles/PMC2850937/) ·
+[#10661](https://github.com/ll7/robot_sf_ll7/pull/10661)
+
+The robot radius is 0.45 m. The default forward and reverse limits are 1.67 m/s.
+The authored 0.7 m/s cap in pedestrian overtaking applies in both directions. The drive
+uses 1.0 m/s² for acceleration as an operating assumption and 2.5 m/s² for braking.
+It turns at up to 1.0 rad/s and 3.2 rad/s². The view uses a 10 m ideal tracker with both
+wall and pedestrian occlusion. Two opposing scanners with 270° sweeps motivate the
+360° simulation assumption. The 10 m cutoff follows the white-target specification.
+[#10659](https://github.com/ll7/robot_sf_ll7/issues/10659) ·
+[#10675](https://github.com/ll7/robot_sf_ll7/issues/10675) ·
+[#10676](https://github.com/ll7/robot_sf_ll7/pull/10676) ·
+[Clearpath Husky A200, planner settings, lines 7–17](https://github.com/husky/husky/blob/41e15d283a8d955938204e79554a875264417bb9/husky_navigation/config/planner.yaml#L7-L17) ·
+[#10662](https://github.com/ll7/robot_sf_ll7/issues/10662) ·
+[Hokuyo UST-10LX specification C-42-04077, p. 3](https://hokuyo-usa.com/application/files/9916/8011/8552/UST-10LX_Specifications_REV.pdf#page=3)
+
+Stage the named seed set and frozen register at the config's ignored paths in private custody.
+Generate `episode_inventory.json` in the private campaign output directory before running.
+For example, set `CAMPAIGN_CONFIG` to the selected YAML and `CAMPAIGN_OUTPUT` to the
+campaign directory. Keep the inventory with the raw results.
+
+```sh
+python -m robot_sf.benchmark.camera_ready.episode_inventory \
+  --config "$CAMPAIGN_CONFIG" --output "$CAMPAIGN_OUTPUT/episode_inventory.json"
+```
+
+The inventory fixes all planner, drive type, scenario and seed keys. If the run finds an
+existing inventory, it must contain the same keys and input hashes. Each row retains the key, matrix
+file hash, register hash, staged weight hash for learned arms and policy observation digest
+when emitted by the observation recorder. Before aggregation check the raw keys. After
+aggregation check the retained keys again and compare the reported input count. A missing, extra or duplicate key stops analysis.
+A complete inventory still requires valid outcomes, verified staged checkpoints and the
+expected effective plant and observation settings. Use the existing JSON and JSONL files
+for these checks. A separate results database would add no value for this fixed grid.
+
+## Comparisons and reading
+
+Report equal-weighted scenario rates for completion, collision and timeout, with separate
+pedestrian and wall collision rates. Use all registered episodes for terminal outcome rates.
+Report median travel time only on joint successes in paired comparisons and give the
+denominator. Exclude the deliberately impassable safety probe from completion rankings.
+Read a zero-contact stop on the probe as the intended safe outcome.
+
+Use within-scenario seed pairs for both the spread and 0.0.8 plant comparisons. Treat the
+scenario set as fixed. For intervals, resample seed pairs jointly across planners and
+scenarios and report paired 95% percentile bootstrap intervals. Use 300 draws with the
+configured analysis seed. Flag completion or timeout shifts of at least two percentage
+points and collision shifts of at least one point when the interval excludes zero. Report
+any observed increase in collision rate and its interval, including increases below that
+threshold. A result below a threshold or with an interval spanning zero is inconclusive
+about a meaningful change. These thresholds guide interpretation only.
+
+| Result row | Comparison and default reading |
+| --- | --- |
+| Main | A planner's outcomes describe performance on the frozen 0.2.0 tasks. Read collision rate alongside completion before describing any rank. |
+| Speed spread | Compare each planner against its main rows for the same ten seeds. Call a ranking reversal only when an adjacent planner pair switches order with a completion gap of at least two points in both conditions and both paired gap intervals exclude zero. Otherwise report the estimated shifts and uncertainty. |
+| 0.0.8 plant, unchanged tasks | Use shared scenario IDs with unchanged geometry, intent, starts, goals and time budget. Check pairing against the run inputs. Interpret differences as the joint effect of the plant, observation and any foundation adapter changes. |
+| 0.0.8 plant, common tasks | Include the unchanged tasks and shared tasks whose only scenario change is the time budget. Show the unchanged-only result alongside it. Attribute the expanded comparison to the full protocol change. |
+| 0.0.8 plant, changed tasks | Report the bottlenecks, station platform and any changed probe separately, and show new scenarios as 0.2.0-only. The changes mix task and plant effects. A shared ID or seed alone is insufficient to identify a plant effect. |
+| Extension | Describe the two candidates separately. An exploratory comparison may use the matching main episodes. |
+| Planner caps and ORCA conversion | The placeholders contribute no rows. The ORCA comparison will use the capability suite and paired scenarios where reversing matters, with development seeds first. |
+
+Freeze the three task groups against the final matrix changelog before any outcomes are
+opened. Record any matched key whose actual start or goal differs and report it in the
+changed-task group. A missing row, invalid run or model fallback remains visible as an
+evidence failure with its own count.

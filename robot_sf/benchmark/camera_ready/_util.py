@@ -130,6 +130,18 @@ def _config_hash_payload(cfg: Any) -> dict[str, Any]:
     if getattr(cfg, "tuning_run_provenance", None) is None:
         # Preserve hashes for legacy configs that predate the optional prospective block.
         payload.pop("tuning_run_provenance", None)
+    for key in (
+        "episode_inventory",
+        "scenario_defaults",
+        "scenario_overrides",
+        "execution_blocker",
+    ):
+        if not payload.get(key):
+            payload.pop(key, None)
+    if isinstance(seed_policy := payload.get("seed_policy"), dict):
+        for key in ("expected_seed_set_size", "take"):
+            if seed_policy.get(key) is None:
+                seed_policy.pop(key, None)
     return _jsonable_repo_relative(payload)
 
 

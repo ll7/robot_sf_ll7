@@ -1,0 +1,118 @@
+"""Estimate the prespecified paired contrasts after full integrity verification."""
+
+import gzip
+import json
+from pathlib import Path
+
+import numpy as np
+from campaign import HYBRIDS, require
+
+
+def read_endpoints(path):
+    """Read the paired endpoint vector for each observed arm, cell, and seed."""
+    endpoints = {}
+    with gzip.open(path, "rt") as archive:
+        for line in archive:
+            row = json.loads(line)
+            outcome, metrics = row["outcome"], row["metrics"]
+            key = row["planner_key"], row["scenario_id"], row["seed"]
+            endpoints[key] = (
+                outcome["route_complete"] and not outcome["collision_event"],
+                metrics["ped_collision_count"],
+                metrics["obstacle_collision_count"],
+                outcome["timeout_event"],
+            )
+    return endpoints
+
+
+def estimate(contrast, resamples, endpoint_names):
+    """Calculate means and percentile intervals using the same paired seed draws."""
+    lower, upper = np.quantile(contrast[resamples].mean(axis=1), (0.025, 0.975), axis=0)
+    return {
+        label: {"on_minus_off": float(value), "ci95": [float(lo), float(hi)]}
+        for label, value, lo, hi in zip(
+            endpoint_names, contrast.mean(axis=0), lower, upper, strict=True
+        )
+    }
+
+
+def analyze(path: Path, manifest, seeds):
+    """Return registered contrasts without exposing seed numbers."""
+    endpoints = read_endpoints(path)
+    require(len(endpoints) == manifest["expected_episodes"], "Wrong analysis grid")
+    resamples = np.random.default_rng(seeds[0]).integers(
+        0, len(seeds), (10_000, len(seeds))
+    )
+    labels = (
+        "collision_free_completion",
+        "pedestrian_contacts",
+        "obstacle_contacts",
+        "timeout",
+    )
+
+    def blocks(arm, cells):
+        return np.array(
+            [[endpoints[arm, cell, seed] for cell in cells] for seed in seeds],
+            dtype=float,
+        ).mean(axis=1)
+
+    groups = manifest["primary_groups"]
+    hybrid = {}
+    for planner in HYBRIDS:
+        hybrid[planner] = {}
+        for group, cells in {
+            **groups,
+            "additional_main_cells_descriptive": manifest[
+                "hybrid_descriptive_only_scenario_ids"
+            ],
+            "all_main_cells_descriptive": manifest["scenario_ids"],
+        }.items():
+            both = blocks(f"{planner}__g1e1", cells)
+            guard_only = blocks(f"{planner}__g1e0", cells)
+            escape_only = blocks(f"{planner}__g0e1", cells)
+            neither = blocks(f"{planner}__g0e0", cells)
+            guard_given_escape = both - escape_only
+            guard_without_escape = guard_only - neither
+            escape_given_guard = both - guard_only
+            escape_without_guard = escape_only - neither
+            hybrid[planner][group] = {
+                name: estimate(values, resamples, labels)
+                for name, values in {
+                    "guard": (guard_given_escape + guard_without_escape) / 2,
+                    "escape": (escape_given_guard + escape_without_guard) / 2,
+                    "guard_given_escape": guard_given_escape,
+                    "guard_without_escape": guard_without_escape,
+                    "escape_given_guard": escape_given_guard,
+                    "escape_without_guard": escape_without_guard,
+                    "interaction": guard_given_escape - guard_without_escape,
+                }.items()
+            }
+        decisions = {}
+        for factor in ("guard", "escape"):
+            qualifying = {}
+            control = hybrid[planner]["crowding_control"][factor][labels[0]][
+                "on_minus_off"
+            ]
+            for group in ("static_constriction", "portal"):
+                result = hybrid[planner][group][factor][labels[0]]
+                lo, hi = result["ci95"]
+                if abs(result["on_minus_off"]) + 1e-12 >= 0.05 and (lo > 0 or hi < 0):
+                    qualifying[group] = result["on_minus_off"]
+            signs = {np.sign(value) for value in qualifying.values()}
+            supported = len(signs) == 1 and all(
+                abs(control) < abs(value) for value in qualifying.values()
+            )
+            decisions[factor] = {
+                "qualifying_groups": list(qualifying),
+                "confinement_specific_effect_supported": supported,
+            }
+        hybrid[planner]["registered_decisions"] = decisions
+
+    cells = manifest["scenario_ids"]
+    ppo = blocks("guarded_ppo__g1", cells) - blocks("guarded_ppo__g0", cells)
+    return {
+        "hybrid": hybrid,
+        "guarded_ppo_all_main_cells": estimate(ppo, resamples, labels),
+        "bootstrap_resamples": len(resamples),
+        "threshold_proportion": 0.05,
+    }

@@ -19,13 +19,15 @@ import zipfile
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 
-ROOT = Path(__file__).resolve().parents[2]
+POLICY_ROOT = Path(__file__).resolve().parents[2]
+ROOT = POLICY_ROOT
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 if __name__ == "__main__":
     sys.modules["scripts.ci.behaviour_receipt"] = sys.modules[__name__]
 SCOPE_FILE = "configs/benchmarks/releases/behaviour_gate_0_1_0.json"
-SCOPE_PATH = ROOT / SCOPE_FILE
+SCOPE_PATH = POLICY_ROOT / SCOPE_FILE
+COMPOSITION_VERSION = "guarded-ppo-composition.v1"
 SOFTWARE_VERSION_RE = re.compile(r"(?<![\w.])v?(\d+\.\d+\.\d+(?:\.post\d+)?)(?![\w.])")
 TRIGGERS = (
     "robot_sf/planner/",
@@ -210,6 +212,127 @@ def require_receipt_only_ancestor(source: str, head: str, label: str) -> None:
     )
 
 
+def _reviewed_source(provenance: dict, key: str) -> Path:
+    path = POLICY_ROOT / provenance[key]
+    _require(
+        hashlib.sha256(path.read_bytes()).hexdigest() == provenance[f"{key}_sha256"],
+        f"reviewed {key} digest differs from scope inventory",
+    )
+    return path
+
+
+def _reviewed_campaign_arms(scope: dict, suite: str | None) -> dict[str, dict]:
+    import yaml
+
+    if "sources" not in scope:
+        return {}
+    campaign = _reviewed_source(scope["sources"][suite], "campaign")
+    arms = yaml.safe_load(campaign.read_text(encoding="utf-8"))["planners"]
+    _require(
+        len(arms) == len(scope["arms"])
+        and {arm["key"]: arm["algo"] for arm in arms} == scope["arm_algorithms"],
+        "reviewed campaign arms differ from scope inventory",
+    )
+    return {arm["key"]: arm for arm in arms}
+
+
+def _declared_composition(scope: dict, arm: str) -> dict | None:
+    declarations = scope.get("composite_planners", {})
+    _require(
+        isinstance(declarations, dict) and declarations.keys() <= set(scope["arms"]),
+        "composite declaration must name a reviewed arm",
+    )
+    declaration = declarations.get(arm)
+    if arm not in declarations:
+        return None
+    _require(
+        arm == "guarded_ppo"
+        and isinstance(declaration, dict)
+        and declaration.get("schema_version") == COMPOSITION_VERSION
+        and declaration.get("shield") == "GuardedPPOAdapter"
+        and declaration.get("fallback_controller") == "RiskDWAPlannerAdapter"
+        and bool(declaration.get("model_id"))
+        and _digest(declaration.get("checkpoint_sha256")),
+        "invalid Guarded PPO composite declaration",
+    )
+    return declaration
+
+
+def _reviewed_arm_commands(
+    algorithm: str, arm_config: dict, scenarios: dict[str, str], *, composition: dict | None = None
+) -> dict[str, tuple[str, str]]:
+    from robot_sf.benchmark.algorithm_metadata import (
+        canonical_algorithm_name,
+        enrich_algorithm_metadata,
+    )
+    from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import (
+        _parse_algo_config,
+        _resolve_policy_search_candidate_runtime,
+    )
+
+    config_path = arm_config.get("algo_config")
+    config_path = str(POLICY_ROOT / config_path) if config_path else None
+    config = _parse_algo_config(config_path)
+    commands = {}
+    for scenario_id, name in scenarios.items():
+        effective, effective_config = _resolve_policy_search_candidate_runtime(
+            default_algo=algorithm,
+            algo_config_path=config_path,
+            algo_config=config,
+            scenario={"name": name},
+            config_root=POLICY_ROOT,
+        )
+        effective = canonical_algorithm_name(effective)
+        profile = enrich_algorithm_metadata(algo=effective)["planner_kinematics"]
+        mode = profile["execution_mode"]
+        if composition is not None:
+            _require(effective == "guarded_ppo", "composite algorithm differs from reviewed arm")
+            commands[scenario_id] = (effective, "composite")
+            continue
+        # The reviewed plain PPO config explicitly asks the policy for (v, omega).
+        if effective == "ppo" and effective_config.get("action_space") == "unicycle":
+            mode = "native"
+        _require(
+            mode in {"native", "adapter"} and profile[f"supports_{mode}_commands"],
+            "reviewed arm has no supported command mode",
+        )
+        commands[scenario_id] = (effective, mode)
+    return commands
+
+
+def _reviewed_receipt_commands(scope: dict) -> dict[tuple[str, str], tuple[str, str]]:
+    from robot_sf.training.scenario_loader import load_scenarios
+
+    scenarios = {}
+    if "sources" in scope:
+        for suite, provenance in scope["sources"].items():
+            matrix = _reviewed_source(provenance, "matrix")
+            scenarios[suite] = [
+                row["name"] for row in load_scenarios(matrix, base_dir=matrix.parent)
+            ]
+    else:
+        scenarios[None] = scope["maps"]
+
+    names = [name for suite_names in scenarios.values() for name in suite_names]
+    _require(
+        len(names) == len(scope["maps"]) and set(names) == set(scope["maps"]),
+        "reviewed scenarios differ from scope inventory",
+    )
+    commands = {}
+    for suite, suite_names in scenarios.items():
+        arms = _reviewed_campaign_arms(scope, suite)
+        for arm in scope["arms"]:
+            algorithm = scope.get("arm_algorithms", {}).get(arm, arm)
+            for name, contract in _reviewed_arm_commands(
+                algorithm,
+                arms.get(arm, {}),
+                {name: name for name in suite_names},
+                composition=_declared_composition(scope, arm),
+            ).items():
+                commands[(arm, name)] = contract
+    return commands
+
+
 def validate_receipt(
     receipt: dict, scope: dict, head: str, release: str, baseline_source: str
 ) -> None:
@@ -264,24 +387,27 @@ def validate_receipt(
         len(keys) == len(set(keys)) and set(keys) == expected,
         "omitted or duplicate arm/map/development-seed coverage",
     )
-    from robot_sf.benchmark.algorithm_metadata import (
-        canonical_algorithm_name,
-        enrich_algorithm_metadata,
-    )
-
+    commands = _reviewed_receipt_commands(scope)
     new = {}
     for row in rows:
-        expected_algo = canonical_algorithm_name(
-            scope.get("arm_algorithms", {}).get(row["arm"], row["arm"])
-        )
+        expected_algo, required_mode = commands[(row["arm"], row["map"])]
         _require(row["algorithm"] == expected_algo, "row algorithm differs from reviewed arm")
-        profile = enrich_algorithm_metadata(algo=expected_algo)["planner_kinematics"]
-        required_mode = "native" if profile["supports_native_commands"] else "adapter"
         _require(
-            row["execution_mode"] == required_mode
-            and (profile["supports_native_commands"] or profile["supports_adapter_commands"]),
+            row["execution_mode"] == required_mode,
             "command execution mode does not satisfy the algorithm registry",
         )
+        composition = _declared_composition(scope, row["arm"])
+        for field in ("composition", "baseline_composition"):
+            proof = row.get(field)
+            if composition is None:
+                _require(proof is None, "undeclared composite evidence")
+            else:
+                _require(
+                    isinstance(proof, dict)
+                    and proof["checkpoint_sha256"] == composition["checkpoint_sha256"]
+                    and sum(proof["decisions"].values()) > 0,
+                    "missing or contradictory paired composite evidence",
+                )
         _require(row["controller_executed"], "intended solver/controller did not execute")
         _require(
             not row["fallback"] and not row["degraded"],
@@ -469,7 +595,9 @@ def load_receipt(header: dict, head: str) -> dict:
         "receipt payload digest mismatch",
     )
     payload = json.loads(raw)
-    jsonschema.Draft202012Validator(schema["$defs"]["rows_artifact"]).validate(payload)
+    jsonschema.Draft202012Validator(
+        {"$defs": schema["$defs"], "$ref": "#/$defs/rows_artifact"}
+    ).validate(payload)
     classifications = payload["classifications"]
     _require(
         header["classifications"]
@@ -494,6 +622,39 @@ class TrainEvidenceError(ValueError):
     """A bounded, public-safe refusal from frozen candidate validation."""
 
 
+def _reduced_policy_installed() -> bool:
+    return Path(__file__).with_name("reduced_behaviour_receipt.py").is_file()
+
+
+def _missing_v2_receipt(body: str, base_ref: str) -> list[str]:
+    if "behaviour-default-path-equivalence:v1" in body:
+        from scripts.ci import default_path_equivalence as equivalence
+
+        if equivalence.ENFORCING and equivalence.MARKER_RE.search(body):
+            head = current_head()
+            base = subprocess.check_output(
+                ["git", "merge-base", base_ref, head], cwd=ROOT, text=True
+            ).strip()
+            report = equivalence.evaluate(body, ROOT, base, head, is_trigger_path)
+            if report["state"] == "eligible":
+                return []
+            return [
+                "BLOCKER: default-path equivalence receipt rejected; a full v2 receipt is required: "
+                + report.get("reason", "unknown")
+            ]
+    if "behaviour-reduced-paired:v1" in body and _reduced_policy_installed():
+        from scripts.ci import reduced_behaviour_receipt as reduced
+
+        if reduced.ENFORCING:
+            report = reduced.evaluate(body, ROOT, base_ref, current_head())
+            if report["state"] == "eligible":
+                return []
+            return ["BLOCKER: reduced paired receipt rejected; a full v2 receipt is required"]
+    return [
+        "BLOCKER: behaviour receipt missing or duplicated for a behaviour-changing PR; WAITING_FOR_TRAIN: awaiting exact-head evidence"
+    ]
+
+
 def check_receipt(
     body: str, changed_files: list[str], repo: str, base_ref: str = "origin/main"
 ) -> list[str]:
@@ -516,23 +677,7 @@ def check_receipt(
                 "BLOCKER: blocked: behaviour receipt missing or duplicated for a behaviour-changing PR"
             ]
         if not matches:
-            from scripts.ci import default_path_equivalence as equivalence
-
-            if equivalence.ENFORCING and equivalence.MARKER_RE.search(body):
-                head = current_head()
-                base = subprocess.check_output(
-                    ["git", "merge-base", base_ref, head], cwd=ROOT, text=True
-                ).strip()
-                report = equivalence.evaluate(body, ROOT, base, head, is_trigger_path)
-                if report["state"] == "eligible":
-                    return []
-                return [
-                    "BLOCKER: default-path equivalence receipt rejected; a full v2 receipt is required: "
-                    + report.get("reason", "unknown")
-                ]
-            return [
-                "BLOCKER: behaviour receipt missing or duplicated for a behaviour-changing PR; WAITING_FOR_TRAIN: awaiting exact-head evidence"
-            ]
+            return _missing_v2_receipt(body, base_ref)
         _require(len(body) <= 65536, "PR body exceeds GitHub's 65,536 character limit")
         header = json.loads(matches[0])
         head = current_head()
@@ -544,6 +689,7 @@ def check_receipt(
         return [f"BLOCKER: blocked: external behaviour receipt rejected: {exc}"]
     except (
         OSError,
+        ImportError,
         ValueError,
         KeyError,
         TypeError,
@@ -604,6 +750,23 @@ def report_equivalence(body: str, base_ref: str, head: str) -> dict:
             "state": "refused",
             "merge_authorized": False,
             "reason": str(exc)[:500],
+        }
+
+
+def report_reduced(body: str, base_ref: str, head: str) -> dict | None:
+    """Evaluate the advisory tier without affecting the v2 result."""
+    if not _reduced_policy_installed():
+        return None
+    try:
+        from scripts.ci import reduced_behaviour_receipt as reduced
+
+        return reduced.evaluate(body, ROOT, base_ref, head)
+    except ImportError:
+        return {
+            "mode": "report-only",
+            "state": "refused",
+            "merge_authorized": False,
+            "reason": "reduced policy unavailable",
         }
 
 
@@ -680,6 +843,12 @@ def main(argv: list[str] | None = None) -> int:
                 sort_keys=True,
             )
         )
+    if "behaviour-reduced-paired:v1" in (pr.get("body") or "") or any(
+        is_trigger_path(p) for p in changed_files
+    ):
+        report = report_reduced(pr.get("body") or "", args.base_ref, head)
+        if report and report["state"] != "not_applicable":
+            print(json.dumps({"reduced_paired_receipt": report}, sort_keys=True))
     if "behaviour-change-receipt:v3" in (pr.get("body") or ""):
         print(
             json.dumps(

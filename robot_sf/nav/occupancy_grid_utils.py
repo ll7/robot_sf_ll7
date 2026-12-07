@@ -17,6 +17,8 @@ from typing import TYPE_CHECKING, overload
 import numpy as np
 
 if TYPE_CHECKING:
+    from numpy.typing import NDArray
+
     from robot_sf.common.types import RobotPose
     from robot_sf.nav.occupancy_grid import GridConfig
 
@@ -181,22 +183,22 @@ def world_to_ego(
 
 @overload
 def world_to_ego(
-    world_x: np.ndarray,
-    world_y: np.ndarray,
+    world_x: NDArray[np.float64],
+    world_y: NDArray[np.float64],
     robot_pose: RobotPose,
-) -> tuple[np.ndarray, np.ndarray]: ...
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]: ...
 
 
 def world_to_ego(
-    world_x: float | np.ndarray,
-    world_y: float | np.ndarray,
+    world_x: float | NDArray[np.float64],
+    world_y: float | NDArray[np.float64],
     robot_pose: RobotPose,
-) -> tuple[float | np.ndarray, float | np.ndarray]:
-    """Transform scalar or batched world coordinates to robot's ego frame.
+) -> tuple[float | NDArray[np.float64], float | NDArray[np.float64]]:
+    """Transform world coordinates to robot's ego frame.
 
     Args:
-        world_x: X coordinate in world frame
-        world_y: Y coordinate in world frame
+        world_x: X coordinate or float64 array of X coordinates in world frame
+        world_y: Y coordinate or matching float64 array of Y coordinates in world frame
         robot_pose: Robot's pose (x, y, theta)
 
     Returns:

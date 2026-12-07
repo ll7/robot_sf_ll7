@@ -70,10 +70,11 @@ def test_issue_8163_policy_batch_has_exact_scope_and_fail_closed_surfaces() -> N
             encoding="utf-8"
         )
     )
+    standalone_releases = {("llvmlite", "0.49.0"), ("pillow", "13.0.0")}
     rows = {
         row["package"]: row
         for row in policy["package_dispositions"]
-        if row["package"] != "llvmlite"
+        if (row["package"], row["version"]) not in standalone_releases
     }
 
     assert rows.keys() == ISSUE_8163_BATCH.keys()

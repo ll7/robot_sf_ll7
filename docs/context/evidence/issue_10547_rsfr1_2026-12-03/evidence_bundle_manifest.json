@@ -1,0 +1,56 @@
+{
+  "bundle_name": "issue_10547_rsfr1_2026-12-03",
+  "claim_boundary": "diagnostic_only_preregistered_crowd_speed_sensitivity_on_frozen_0_0_8_plant_pending_author_decisions",
+  "command": "cd docs/context/evidence/issue_10547_rsfr1_2026-12-03 && sha256sum --strict -c checksums.sha256",
+  "commit": "373dbfde4f39667cf9e8732dabe7df5118bdeab1",
+  "created_at_utc": "2026-12-05T09:59:33.811400Z",
+  "files": [
+    {
+      "kind": "misc",
+      "location": "docs/context/evidence/issue_10547_rsfr1_2026-12-03/payload/PREREGISTRATION.md",
+      "path": "PREREGISTRATION.md",
+      "sha256": "57d113dd1593e5949e49949e3a90d320cb5801d42c381e7ee8fc150c23fe7a23",
+      "size_bytes": 3186
+    },
+    {
+      "kind": "misc",
+      "location": "docs/context/evidence/issue_10547_rsfr1_2026-12-03/payload/campaign.json",
+      "path": "campaign.json",
+      "sha256": "199de34eb3d256ad830f93488dc1043296fdf317a2c538aa8fd8d113f2406de3",
+      "size_bytes": 12416
+    },
+    {
+      "kind": "misc",
+      "location": "docs/context/evidence/issue_10547_rsfr1_2026-12-03/payload/effects.json",
+      "path": "effects.json",
+      "sha256": "687a661163615d97936d229a30944a42e3d9bd6d884c31855e79fb605ffca946",
+      "size_bytes": 10278
+    },
+    {
+      "kind": "misc",
+      "location": "docs/context/evidence/issue_10547_rsfr1_2026-12-03/payload/handoff.md",
+      "path": "handoff.md",
+      "sha256": "444f848a87ef940193a1cb5f3fb76038d666437431fe527e2dc9180f249ee9c1",
+      "size_bytes": 4605
+    },
+    {
+      "kind": "misc",
+      "location": "docs/context/evidence/issue_10547_rsfr1_2026-12-03/payload/verification.json",
+      "path": "verification.json",
+      "sha256": "165e8b2404e9b64f07d951ee51cffdfa175a6b6cf11533ae2165433365a0b5cc",
+      "size_bytes": 910
+    }
+  ],
+  "policy": {
+    "large_raw_artifacts": "excluded",
+    "output_tree_mirroring": "forbidden",
+    "paper_or_benchmark_claim": "not_established_by_bundle_alone"
+  },
+  "review_marker": "AI-GENERATED NEEDS-REVIEW",
+  "schema_version": "evidence_bundle.v1",
+  "source_root": "docs/context/evidence/issue_10547_rsfr1_2026-12-03/payload",
+  "totals": {
+    "file_count": 5,
+    "total_bytes": 31395
+  }
+}

@@ -72,6 +72,19 @@ def _build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--common-speed-cap",
+        type=float,
+        default=None,
+        metavar="M_PER_S",
+        help="Opt in to a common planner and differential-drive speed ceiling.",
+    )
+    parser.add_argument(
+        "--common-cap-config-dir",
+        type=Path,
+        default=None,
+        help="Persistent directory for the derived common-cap campaign inputs.",
+    )
+    parser.add_argument(
         "--label",
         type=str,
         default=None,
@@ -163,7 +176,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     logger.remove()
     logger.add(sys.stderr, level=args.log_level)
 
-    cfg = load_campaign_config(args.config)
+    config_path = args.config
+    if args.common_speed_cap is not None:
+        if args.common_cap_config_dir is None:
+            parser.error("--common-speed-cap requires --common-cap-config-dir for resumable inputs")
+        from robot_sf.benchmark.common_speed_cap import materialize_common_speed_cap
+
+        config_path = materialize_common_speed_cap(
+            config_path, args.common_cap_config_dir, args.common_speed_cap
+        )
+    elif args.common_cap_config_dir is not None:
+        parser.error("--common-cap-config-dir requires --common-speed-cap")
+    cfg = load_campaign_config(config_path)
     invoked_command = shlex.join([sys.executable, str(Path(__file__)), *raw_argv])
     try:
         if args.mode == "preflight":

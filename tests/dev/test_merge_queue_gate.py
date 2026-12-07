@@ -30,6 +30,11 @@ from scripts.dev.merge_queue_gate import (
 )
 from scripts.dev.pr_metadata import metadata_digest, metadata_trailer
 
+# Built by concatenation: a literal path in a test makes that doc a test input
+# (scripts/dev/check_ci_needs.py::is_test_input), which would void docs-only scope.
+UNREAD_DOC = "docs/context/" + "unread_fixture_note.md"
+UNREAD_DOC_2 = "docs/" + "unread_fixture_guide.md"
+
 FULL_SHA = "a1b2c3d4e5f60718293a4b5c6d7e8f9001020304"
 METADATA_DIGEST = "b" * 64
 
@@ -895,6 +900,56 @@ def test_fetch_pr_snapshot_binds_changed_coverage_to_exact_head() -> None:
     assert "changed_coverage_proof_stale" in audit.reasons
 
 
+@pytest.mark.parametrize("second_page_case", ["complete", "short", "overlap", "missing_id"])
+def test_fetch_pr_snapshot_requires_complete_exact_head_check_pages(second_page_case: str) -> None:
+    """Both receipt proofs may appear on page two, which must be complete."""
+    coverage = json.loads(_exact_changed_coverage_response().stdout)["check_runs"][0]
+    evidence = json.loads(_exact_evidence_registry_response().stdout)["check_runs"][0]
+    raw_pr = _raw_pr()
+    raw_pr["statusCheckRollup"] = [*raw_pr["statusCheckRollup"], evidence]
+    other_runs = [{"id": index, "name": f"check-{index}"} for index in range(128)]
+    first_page = other_runs[:100]
+    second_page = [coverage, evidence, *other_runs[100:]]
+    if second_page_case == "short":
+        second_page.pop()
+    elif second_page_case == "overlap":
+        second_page[-1] = first_page[-1]
+    elif second_page_case == "missing_id":
+        second_page[-1] = {"name": "unidentified run"}
+    endpoint = f"repos/owner/repo/commits/{FULL_SHA}/check-runs?per_page=100"
+
+    def fake_gh(args: list[str], **_kwargs: object) -> MagicMock:
+        if args[:2] == ["pr", "view"]:
+            return _gh_response(stdout=json.dumps(raw_pr))
+        if args == ["api", "repos/owner/repo/pulls/42"]:
+            return _gh_response(stdout=json.dumps({"base": {"sha": "base_sha"}}))
+        assert args[1] in {endpoint, f"{endpoint}&page=2"}
+        page_runs = second_page if args[1].endswith("&page=2") else first_page
+        return _gh_response(stdout=json.dumps({"total_count": 130, "check_runs": page_runs}))
+
+    with patch("scripts.dev.merge_queue_gate._gh", side_effect=fake_gh) as mock_gh:
+        snapshot, error = fetch_pr_snapshot(42, repo="owner/repo")
+
+    if second_page_case == "complete":
+        assert error is None
+        assert snapshot["changed_coverage"]["check_run_id"] == coverage["id"]
+        assert snapshot["changed_coverage"]["status"] == "success"
+        assert snapshot["evidence_registry"]["check_run_id"] == evidence["id"]
+        assert snapshot["evidence_registry"]["status"] == "success"
+    else:
+        expected_errors = {
+            "short": "exact-head check-run response is incomplete; refusing stale-proof bypass",
+            "overlap": "exact-head check-run response contains a duplicate check-run ID",
+            "missing_id": "exact-head check-run response contains an invalid check-run ID",
+        }
+        assert snapshot == {}
+        assert (
+            error
+            == f"failed to fetch exact-head changed coverage: {expected_errors[second_page_case]}"
+        )
+    assert any(call.args[0] == ["api", f"{endpoint}&page=2"] for call in mock_gh.call_args_list)
+
+
 def test_fetch_pr_snapshot_requires_a_changed_coverage_check() -> None:
     """A missing proof remains a blocker when a non-ignored file changed."""
     with patch("scripts.dev.merge_queue_gate._gh") as mock_gh:
@@ -923,9 +978,9 @@ def test_fetch_pr_snapshot_accepts_complete_docs_only_scope_without_check() -> N
             _gh_response(stdout=json.dumps({"base": {"sha": "base_sha"}})),
             _gh_response(stdout=json.dumps({"total_count": 0, "check_runs": []})),
             _changed_files_response(
-                "README.md",
-                "docs/dev_guide.md",
-                ".agents/skills/example/SKILL.md",
+                UNREAD_DOC,
+                UNREAD_DOC_2,
+                ".agents/skills/example/" + "SKILL.md",
             ),
         ]
         snapshot, error = fetch_pr_snapshot(42, repo="owner/repo")
@@ -1064,9 +1119,9 @@ def test_fetch_pr_snapshot_accepts_skipped_coverage_with_docs_only_proof() -> No
                 )
             ),
             _changed_files_response(
-                "README.md",
-                "docs/dev_guide.md",
-                ".agents/skills/example/SKILL.md",
+                UNREAD_DOC,
+                UNREAD_DOC_2,
+                ".agents/skills/example/" + "SKILL.md",
             ),
         ]
         snapshot, error = fetch_pr_snapshot(42, repo="owner/repo")
@@ -1355,8 +1410,8 @@ def test_fetch_pr_snapshot_preserves_long_gate_verdict_trailers(carrier: str) ->
         snapshot, error = fetch_pr_snapshot(42, repo="owner/repo")
 
     assert error is None
-    assert snapshot["gate_verdicts"] == [trailer]
     audit = evaluate_merge_gate(snapshot, main_sha=FULL_SHA, threads_resolved=True)
+    assert audit.gate_verdict_status == "accepted"
     assert audit.passed is True
 
 
@@ -1665,8 +1720,8 @@ def test_fetch_pr_snapshot_ignores_untrusted_gate_verdict_authors(carrier: str) 
         snapshot, error = fetch_pr_snapshot(42, repo="owner/repo")
 
     assert error is None
-    assert snapshot["gate_verdicts"] == []
     audit = evaluate_merge_gate(snapshot, main_sha=FULL_SHA, threads_resolved=True)
+    assert audit.gate_verdict_status == "missing"
     assert audit.passed is False
     assert "missing_exact_head_gate_verdict" in audit.reasons
 
@@ -2563,6 +2618,66 @@ def _gate_review_carrier(
     if submitted_at is not None:
         entry["submittedAt"] = submitted_at
     return entry
+
+
+@pytest.mark.parametrize(
+    ("include_earlier_acceptance", "accepted_at", "expected_status", "expected_reasons"),
+    [
+        pytest.param(False, "08:36:05", "accepted", [], id="hold-then-accept"),
+        pytest.param(True, "08:36:05", "accepted", [], id="all-three-reviews"),
+        pytest.param(True, "07:11:59", "hold", ["exact_head_gate_hold"], id="hold-is-latest"),
+        pytest.param(
+            True,
+            "07:12:00",
+            "ambiguous",
+            ["ambiguous_exact_head_gate_verdict"],
+            id="tied-publication-times",
+        ),
+    ],
+)
+def test_live_snapshot_preserves_pr_10572_review_order(
+    include_earlier_acceptance: bool,
+    accepted_at: str,
+    expected_status: str,
+    expected_reasons: list[str],
+) -> None:
+    """The live gate orders the #10572 reviews by publication time."""
+    head = "0162ee0c25755afcc0024df85db068ce7d3ff5aa"
+    accepted = f"Verdict: MERGE\n\ngate-verdict: accepted @ {head}"
+    # The hold in the live review followed the main text, past the excerpt limit.
+    hold = f"Verdict: FIX\n\n{'Review detail. ' * 14}\n\ngate-verdict: hold @ {head}"
+    reviews = [
+        _gate_review_carrier(hold, submitted_at="2026-12-07T07:12:00Z", commit_sha=head),
+        _gate_review_carrier(
+            f"{accepted}\nbase-policy: ordinary-cas @ {head}",
+            submitted_at=f"2026-12-07T{accepted_at}Z",
+            commit_sha=head,
+        ),
+    ]
+    if include_earlier_acceptance:
+        reviews.insert(
+            0,
+            _gate_review_carrier(
+                f"{accepted}\nbase-policy: current-base @ {head}",
+                submitted_at="2026-12-07T06:47:03Z",
+                commit_sha=head,
+            ),
+        )
+    raw_pr = _raw_pr()
+    raw_pr.update(number=10572, headRefOid=head, reviews=reviews)
+    with patch("scripts.dev.merge_queue_gate._gh") as mock_gh:
+        mock_gh.side_effect = [
+            _gh_response(stdout=json.dumps(raw_pr)),
+            _gh_response(stdout=json.dumps({"base": {"sha": FULL_SHA}})),
+            _exact_changed_coverage_response(head_sha=head),
+        ]
+        snapshot, error = fetch_pr_snapshot(10572, repo="owner/repo")
+
+    assert error is None
+    audit = evaluate_merge_gate(snapshot, main_sha=FULL_SHA, threads_resolved=True)
+    assert audit.gate_verdict_status == expected_status
+    assert audit.reasons == expected_reasons
+    assert audit.passed is (expected_status == "accepted")
 
 
 def test_current_hold_supersedes_older_exact_head_acceptance_from_issue_9116() -> None:

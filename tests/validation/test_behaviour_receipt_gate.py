@@ -601,17 +601,37 @@ def _inventory_receipt(scope):
     receipt["exceptions"] = scope["exceptions"]
     prototype = receipt["rows"][0]
     receipt["rows"] = []
+    orca_leave_group_arms = {
+        "scenario_adaptive_hybrid_orca_v2_bottleneck_yield_v4",
+        "scenario_adaptive_hybrid_orca_v2_collision_guard_v4",
+    }
     for arm in scope["arms"]:
         algo = canonical_algorithm_name(scope["arm_algorithms"][arm])
         profile = enrich_algorithm_metadata(algo=algo)["planner_kinematics"]
         mode = "native" if profile["supports_native_commands"] else "adapter"
+        if algo == "hybrid_rule_local_planner":
+            mode = "adapter"
+        proofs = {}
+        if arm == "guarded_ppo":
+            mode = "composite"
+            proof = {
+                "schema_version": "guarded-ppo-composition.v1",
+                "checkpoint_sha256": scope["composite_planners"][arm]["checkpoint_sha256"],
+                "trace_sha256": "a" * 64,
+                "decisions": {"ppo_clear": 0, "ppo_safe": 1, "fallback_safe": 1, "stop": 1},
+            }
+            proofs = {"composition": proof, "baseline_composition": proof}
         for map_id in scope["maps"]:
+            effective_algo = algo
+            if arm in orca_leave_group_arms and map_id == "francis2023_leave_group":
+                effective_algo = "orca"
             for seed in range(1001, 1031):
                 receipt["rows"].append(
                     {
                         **prototype,
+                        **proofs,
                         "arm": arm,
-                        "algorithm": algo,
+                        "algorithm": effective_algo,
                         "execution_mode": mode,
                         "map": map_id,
                         "seed": seed,
@@ -619,3 +639,38 @@ def _inventory_receipt(scope):
                 )
     receipt["totals"]["episodes"] = 21420
     return receipt
+
+
+@pytest.mark.parametrize("algorithm", ["guarded_ppo", "ppo"])
+def test_undeclared_mixed_arm_has_no_reviewed_mode(algorithm):
+    from scripts.ci import behaviour_receipt as gate
+
+    with pytest.raises(ValueError, match="reviewed arm has no supported command mode"):
+        gate._reviewed_arm_commands(algorithm, {}, {"open": "open"})
+
+
+def test_composite_arm_cannot_be_omitted(monkeypatch):
+    from scripts.ci import behaviour_receipt as gate
+
+    monkeypatch.setattr(gate, "require_receipt_only_ancestor", lambda *_: None)
+    scope = {
+        "arms": ["goal", "orca", "guarded_ppo"],
+        "maps": ["open", "door"],
+        "vehicle_id": "t60",
+        "exceptions": [],
+        "composite_planners": {
+            "guarded_ppo": {
+                "schema_version": "guarded-ppo-composition.v1",
+                "shield": "GuardedPPOAdapter",
+                "fallback_controller": "RiskDWAPlannerAdapter",
+                "model_id": "ppo",
+                "checkpoint_sha256": "e" * 64,
+            }
+        },
+    }
+    receipt = _receipt()
+    receipt["scope_sha256"] = hashlib.sha256(
+        json.dumps(scope, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    with pytest.raises(ValueError, match="omitted or duplicate arm/map/development-seed coverage"):
+        gate.validate_receipt(receipt, scope, HEAD, "0.0.7", "c" * 40)

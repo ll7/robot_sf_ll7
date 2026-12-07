@@ -8,15 +8,16 @@ import hashlib
 import json
 import math
 import re
-import shlex
 import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
+
+    from robot_sf.robot.differential_drive import DifferentialDriveMotion
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
@@ -28,6 +29,7 @@ DEV_SEED_MIN = 1001
 DEV_SEED_MAX = 1200
 GATE_SEED_MAX = 1030
 DEFAULT_SEEDS = tuple(range(DEV_SEED_MIN, GATE_SEED_MAX + 1))
+BEST_EFFORT_LABELS = ("fallback_best_effort", "stop_best_effort")
 PLACEHOLDER_REVIEW_URI = "https://example.org/replace-with-independent-exact-head-refute-review"
 PLACEHOLDER_EVIDENCE_URI = "https://example.org/replace-with-durable-behaviour-evidence"
 
@@ -46,6 +48,7 @@ EXECUTION_EVIDENCE_LOCATIONS: dict[str, Any] = {
     },
     "guarded_ppo_calibration_locations": {
         "algorithm_metadata.planner_runtime.last_decision.prediction.calibration.status": "robot_sf/planner/guarded_ppo.py:_shield_decision emits not_calibrated when calibration metadata is absent; safety_shield.py:ShieldDecision.to_metadata transports provenance, not controller execution or calibration evidence.",
+        "algorithm_metadata.shield_stats.last_decision.prediction.calibration.status": "robot_sf/planner/safety_shield.py:update_shield_stats stores the same serialized decision in the episode accumulator.",
     },
     "non_runtime_locations": {
         "algorithm_metadata.config.fallback_to_goal": "robot_sf/baselines/ppo.py:95 config permission, not activation.",
@@ -115,6 +118,13 @@ EXECUTION_EVIDENCE_LOCATIONS: dict[str, Any] = {
         "spawn_validity.reset_clearance_status": "robot_sf/benchmark/spawn_validity.py:111 reset-clearance measurement availability.",
     },
     "runtime_objects": {
+        (
+            "algorithm_metadata",
+            "planner_decision_trace",
+            "steps",
+            "*",
+            "safety_guard",
+        ): "Per-step Guarded PPO runtime decision when recording is enabled.",
         (
             "pedestrian_model",
         ): "ped_model_sensitivity.py:97/286-305 exports robot algorithm/planner faults; map_runner_episode.py:5088 transports the report.",
@@ -771,7 +781,8 @@ def _canonical_digest(payload: Any) -> str:
 
 
 def _sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def _git(repo_root: Path, *args: str) -> str:
@@ -893,61 +904,21 @@ def _run_local_sweep(  # noqa: PLR0913
 
 
 def _submit_sbatch_sweep(
-    repo_root: Path,
+    checkout: Path,
     work_dir: Path,
     label: str,
     source_sha: str,
-    seeds: list[int],
-    *,
-    arms: list[str] | None,
-    scenarios: list[str] | None,
-    workers: int,
 ) -> SweepRun:
-    checkout = _ensure_worktree(repo_root, work_dir, label, source_sha)
-    output_dir = work_dir / "sweeps" / label
-    output_dir.mkdir(parents=True, exist_ok=True)
-    cmd = _sweep_command(
-        source_sha,
-        output_dir,
-        seeds,
-        arms=arms,
-        scenarios=scenarios,
-        workers=workers,
-        check_only=False,
-    )
-    script = work_dir / f"behaviour_receipt_{label}.sbatch"
-    script.write_text(
-        "\n".join(
-            [
-                "#!/usr/bin/env bash",
-                f"#SBATCH --job-name=behaviour-{label}",
-                f"#SBATCH --output={output_dir / 'slurm-%j.out'}",
-                "#SBATCH --time=24:00:00",
-                "set -euo pipefail",
-                f"cd {checkout}",
-                shlex.join(cmd),
-                "",
-            ]
-        ),
-        encoding="utf-8",
-    )
-    job_id = subprocess.check_output(["sbatch", "--parsable", str(script)], text=True).strip()
-    submission = {
-        "schema_version": "behaviour-sweep-submission.v1",
-        "label": label,
-        "source_sha": source_sha,
-        "job_id": job_id,
-        "command": cmd,
-        "script": str(script),
-    }
-    manifest = output_dir / "submission.json"
-    manifest.write_bytes(_json_bytes(submission))
+    from scripts.ci.behaviour_receipt_array import submit
+
+    output_dir = work_dir / "arrays" / label
+    submission = submit(checkout, source_sha, output_dir)
     return SweepRun(
         source_sha=source_sha,
         output_dir=output_dir,
         artifact_uri=f"{PLACEHOLDER_EVIDENCE_URI}/{label}",
-        artifact_sha256=_sha256(manifest),
-        job_id=job_id,
+        artifact_sha256=_sha256(output_dir / "submission.json"),
+        job_id=submission["array_job_id"],
     )
 
 
@@ -962,6 +933,11 @@ def _existing_sweep(
     if not output_dir.is_dir():
         raise FileNotFoundError(output_dir)
     _verify_sweep_metadata(output_dir, source_sha)
+    array_manifest = output_dir / "array.json"
+    if array_manifest.is_file():
+        submission = json.loads(array_manifest.read_text())["submission"]
+        if submission["array_job_id"] != job_id:
+            raise ValueError("claimed job ID differs from the merged array")
     digest = _canonical_digest(
         {
             path.relative_to(output_dir).as_posix(): _sha256(path)
@@ -1021,28 +997,48 @@ def _verify_sweep_metadata(output_dir: Path, source_sha: str) -> None:
 
 
 def _index_raw_episodes(
-    path: Path, cache: dict[Path, dict[tuple[Any, Any], list[dict[str, Any]]]]
+    path: Path,
+    cache: dict[Path, dict[tuple[Any, Any], list[dict[str, Any]]]],
+    project: Callable[..., dict[str, Any]] | None,
+    *,
+    composition: dict | None = None,
+    source_sha: str | None = None,
 ) -> dict[tuple[Any, Any], list[dict[str, Any]]]:
     """Decode a raw file once, retaining duplicate identities for the existing check."""
     if path in cache:
         return cache[path]
     index: dict[tuple[Any, Any], list[dict[str, Any]]] = {}
-    for line in path.read_text().splitlines():
-        if not line.strip():
-            continue
-        raw = json.loads(line)
-        identity = (raw.get("scenario_id"), raw.get("seed"))
-        try:
-            index.setdefault(identity, []).append(raw)
-        except TypeError:
-            # JSON arrays/objects cannot match a summary's (str, int) identity.
-            # The former linear scan ignored these nonmatching identities too.
-            continue
+    manifest = None
+    if composition is not None:
+        manifest = json.loads((path.parents[2] / "campaign_manifest.json").read_text())
+    with path.open(encoding="utf-8") as stream:
+        for line in stream:
+            if not line.strip():
+                continue
+            raw = json.loads(line)
+            identity = (raw.get("scenario_id"), raw.get("seed"))
+            try:
+                matches = index.setdefault(identity, [])
+            except TypeError:
+                # JSON arrays/objects cannot match a summary's (str, int) identity.
+                continue
+            if project and composition is not None:
+                if source_sha is not None and raw.get("git_hash") != source_sha:
+                    raise ValueError("composite raw episode differs from acquisition source")
+                matches.append(project(raw, composition=composition, manifest=manifest))
+            else:
+                matches.append(project(raw) if project else raw)
     cache[path] = index
     return index
 
 
-def _load_sweep_rows(sweep_dir: Path) -> dict[tuple[str, str, int], dict[str, Any]]:
+def _load_sweep_rows(
+    sweep_dir: Path,
+    *,
+    project: Callable[..., dict[str, Any]] | None = None,
+    scope: dict | None = None,
+    source_sha: str | None = None,
+) -> dict[tuple[str, str, int], dict[str, Any]]:
     """Join summaries to raw traces with an invocation-local index of each file.
 
     There is no persistent cache: subsequent calls reread the current bytes.
@@ -1063,7 +1059,10 @@ def _load_sweep_rows(sweep_dir: Path) -> dict[tuple[str, str, int], dict[str, An
             source_path = (campaign / source).resolve()
             if not source_path.is_relative_to(campaign.resolve()):
                 raise ValueError("raw controller trace path escapes the campaign")
-            matches = _index_raw_episodes(source_path, raw_indexes).get(key[1:], [])
+            declaration = behaviour_receipt._declared_composition(scope, key[0]) if scope else None
+            matches = _index_raw_episodes(
+                source_path, raw_indexes, project, composition=declaration, source_sha=source_sha
+            ).get(key[1:], [])
             if len(matches) != 1 or source_path.parent.name.split("__")[0] != key[0]:
                 raise ValueError(f"raw episode identity differs for {key}")
             raw = matches[0]
@@ -1351,26 +1350,40 @@ def _transport_path(path: tuple[str, ...]) -> tuple[str | None, ...]:
     return tuple(None if part == "*" else part for part in path)
 
 
-def _guarded_ppo_calibration_paths(row: dict[str, Any]) -> Iterator[tuple[str, ...]]:
-    """Bind the emitter's default calibration provenance without exempting its subtree."""
-    # Only the default emitted by guarded PPO's typed shield decision is
-    # provenance. Other values, transports and sibling fields remain unaudited.
+def _guarded_ppo_shield_provenance_paths(row: dict[str, Any]) -> Iterator[tuple[str, ...]]:
+    """Classify exact declarative fields while leaving runtime signals auditable."""
+    from robot_sf.benchmark.fallback_policy import is_verified_guarded_ppo
+
     metadata = row.get("algorithm_metadata") or {}
-    if (
-        isinstance(metadata, dict)
-        and (row.get("algo") or row.get("algorithm")) == "guarded_ppo"
-        and metadata.get("canonical_algorithm") == "guarded_ppo"
+    if not is_verified_guarded_ppo(
+        metadata, expected_algorithm=row.get("algo") or row.get("algorithm")
     ):
-        for location in EXECUTION_EVIDENCE_LOCATIONS["guarded_ppo_calibration_locations"]:
-            path = tuple(location.split("."))
-            for _, decision in _runtime_objects(row, path[:-3]):
-                if (
-                    isinstance(decision, dict)
-                    and decision.get("schema_version") == "shield-decision.v1"
-                    and list(_runtime_objects(decision, path[-3:]))
-                    == [("prediction.calibration.status", "not_calibrated")]
-                ):
-                    yield path
+        return
+
+    # The writer records the configured controller class and the default
+    # calibration status before executing any shield decisions.
+    contract = metadata.get("safety_shield_contract")
+    if (
+        isinstance(contract, dict)
+        and contract.get("schema_version") == "safety-shield-contract.v1"
+        and contract.get("shield_name") == "GuardedPPOAdapter"
+    ):
+        path = ("algorithm_metadata", "safety_shield_contract")
+        if contract.get("calibration_status") == "not_calibrated":
+            yield (*path, "calibration_status")
+        if contract.get("fallback_policy") in ("RiskDWAPlannerAdapter", "ORCAPlannerAdapter"):
+            yield (*path, "fallback_policy")
+
+    for location in EXECUTION_EVIDENCE_LOCATIONS["guarded_ppo_calibration_locations"]:
+        path = tuple(location.split("."))
+        for _, decision in _runtime_objects(row, path[:-3]):
+            if (
+                isinstance(decision, dict)
+                and decision.get("schema_version") == "shield-decision.v1"
+                and list(_runtime_objects(decision, path[-3:]))
+                == [("prediction.calibration.status", "not_calibrated")]
+            ):
+                yield path
 
 
 def _unclassified_runtime_marker(row: dict[str, Any]) -> tuple[str, str] | None:
@@ -1394,7 +1407,7 @@ def _unclassified_runtime_marker(row: dict[str, Any]) -> tuple[str, str] | None:
         _transport_path(tuple(location.split(".")))
         for location in EXECUTION_EVIDENCE_LOCATIONS["non_runtime_locations"]
     }
-    optional.update(_guarded_ppo_calibration_paths(row))
+    optional.update(_guarded_ppo_shield_provenance_paths(row))
     runtime_objects = {
         _transport_path(path) for path in EXECUTION_EVIDENCE_LOCATIONS["runtime_objects"]
     }
@@ -1432,10 +1445,433 @@ def _unclassified_runtime_marker(row: dict[str, Any]) -> tuple[str, str] | None:
     return walk(row)
 
 
-def _execution_evidence(row: dict[str, Any]) -> dict[str, Any]:
+def _composite_checkpoint(row: dict, manifest: dict, declaration: dict) -> str:
+    """Bind the frozen writer's row load state to the campaign's computed file hash."""
+    check = behaviour_receipt._require
+    metadata = row["algorithm_metadata"]
+    model_id = declaration["model_id"]
+    digest = declaration["checkpoint_sha256"]
+    raw = metadata.get("planner_runtime", {}).get("checkpoint_provenance") or {}
+    check(
+        raw.get("model_id") == model_id
+        and raw.get("load_succeeded") is True
+        and raw.get("fallback_triggered") is False
+        and raw.get("load_status") == "loaded"
+        and raw.get("load_error") is None,
+        "composite checkpoint did not load cleanly",
+    )
+    arms = [item for item in manifest.get("planners", []) if item.get("key") == "guarded_ppo"]
+    check(
+        len(arms) == 1
+        and arms[0].get("algo") == "guarded_ppo"
+        and manifest.get("git", {}).get("commit") == row.get("git_hash"),
+        "composite campaign identity differs from raw source",
+    )
+    observed = arms[0].get("checkpoint_provenance") or {}
+    check(
+        observed.get("model_id") == model_id
+        and observed.get("status") == "loaded"
+        and observed.get("load_succeeded") is True
+        and observed.get("fallback_triggered") is False,
+        "composite campaign checkpoint did not load cleanly",
+    )
+    checksums = observed.get("references")
+    check(
+        raw.get("checkpoint_sha256") in (None, digest)
+        and observed.get("checkpoint_sha256") == digest
+        and isinstance(checksums, list)
+        and len(checksums) == 1
+        and isinstance(checksums[0], dict)
+        and checksums[0].get("model_id") == model_id
+        and checksums[0].get("checkpoint_sha256") == digest
+        and checksums[0].get("hash_source") == "computed_file",
+        "composite checkpoint hash is missing or contradictory",
+    )
+    return digest
+
+
+def _command_pair(value: Any) -> tuple[float, float]:
+    """Read the selected, proposed or simulator command in linear/angular order."""
+    if isinstance(value, dict):
+        value = [value.get("linear_velocity"), value.get("angular_velocity")]
+    behaviour_receipt._require(
+        isinstance(value, list)
+        and len(value) == 2
+        and all(type(item) in (float, int) and math.isfinite(item) for item in value),
+        "missing or invalid composite command",
+    )
+    return value[0], value[1]
+
+
+def _composite_step(
+    decision: dict,
+    sim: dict,
+    declaration: dict,
+    model: Any,
+    dt: float,
+    *,
+    expected_speed: tuple[float, float],
+    index: int,
+) -> tuple:
+    """Reconcile the frozen guard choice and commands before and after conversion."""
+    check = behaviour_receipt._require
+    label = decision.get("selected_source")
+    guard = decision.get("safety_guard") or {}
+    controller = guard.get("fallback_controller_state") or {}
+    check(
+        label in ("ppo_clear", "ppo_safe", "fallback_safe", "stop_safe", *BEST_EFFORT_LABELS)
+        and guard.get("schema_version") == "shield-decision.v1"
+        and guard.get("decision_label") == label
+        and decision.get("planner_mode") == "guarded_ppo",
+        "invalid composite component decision",
+    )
+    evaluation = guard.get("selected_evaluation")
+    best_effort = label in BEST_EFFORT_LABELS
+    check(
+        isinstance(evaluation, dict)
+        and (
+            evaluation.get("safe") is False
+            if best_effort
+            else evaluation.get("safe") is True and guard.get("hard_constraint_violation") is False
+        ),
+        "invalid composite component decision",
+    )
+    is_stop = label in ("stop_safe", "stop_best_effort")
+    check(
+        controller.get("policy") == ("stop" if is_stop else declaration["fallback_controller"])
+        and controller.get("prior_available") is False
+        and guard.get("prediction", {}).get("calibration", {}).get("status") == "not_calibrated",
+        "contradictory composite component identity",
+    )
+    proposed = _command_pair(guard.get("proposed_action"))
+    filtered = _command_pair(guard.get("filtered_action"))
+    check(
+        proposed == _command_pair(decision.get("proposed_command"))
+        and filtered == _command_pair(decision.get("selected_command"))
+        and (label not in {"ppo_clear", "ppo_safe"} or proposed == filtered)
+        and (not is_stop or filtered == (0.0, 0.0)),
+        "contradictory composite component command",
+    )
+    # ShieldDecision.override_applied uses a tighter tolerance than the adapter below.
+    override_applied = any(
+        not math.isclose(policy, chosen, rel_tol=1e-9, abs_tol=1e-9)
+        for policy, chosen in zip(proposed, filtered, strict=True)
+    )
+    check(
+        guard.get("override_applied") is override_applied,
+        "contradictory composite override assertion",
+    )
+    # The frozen writer uses numpy.isclose with the filtered command as the
+    # reference. A near-equal substitute leaves the direct adaptation intact.
+    matches_policy = all(
+        abs(policy - chosen) <= 1e-8 + 1e-5 * abs(chosen)
+        for policy, chosen in zip(proposed, filtered, strict=True)
+    )
+    expected_mode = "direct_policy_command" if matches_policy else "guard_selected_command"
+    expected_adapted = proposed if matches_policy else filtered
+    adaptation = controller.get("action_adaptation")
+    check(
+        isinstance(adaptation, dict)
+        and adaptation.get("hard_guard_authoritative") is True
+        and adaptation.get("mode") == expected_mode
+        and _command_pair(adaptation.get("raw_policy_action")) == proposed
+        and _command_pair(adaptation.get("adapted_action")) == expected_adapted,
+        "contradictory composite action adaptation",
+    )
+    selected = _command_pair(sim.get("selected_action"))
+    applied = _command_pair(sim.get("applied_environment_action"))
+    conversion = sim.get("action_conversion") or {}
+    check(
+        selected == model.project(filtered)
+        and conversion.get("schema_version") == "policy-action-conversion.v1"
+        and conversion.get("kind") == "unicycle_velocity_to_acceleration"
+        and conversion.get("dt_s") == dt,
+        "composite selected command or conversion differs from shield choice",
+    )
+    previous = _command_pair(conversion.get("pre_step_speed"))
+    if index == 0:
+        check(
+            math.isclose(previous[0], expected_speed[0], rel_tol=0.0, abs_tol=1e-9),
+            "composite reset linear speed disagrees with first conversion",
+        )
+        check(
+            previous[1] == expected_speed[1],
+            "composite reset yaw rate disagrees with first conversion",
+        )
+    else:
+        check(
+            all(
+                math.isclose(recorded, expected, rel_tol=0.0, abs_tol=1e-9)
+                for recorded, expected in zip(previous, expected_speed, strict=True)
+            ),
+            f"invalid composite pre-step speed at step {index}",
+        )
+    check(
+        applied == ((selected[0] - previous[0]) / dt, (selected[1] - previous[1]) / dt),
+        "composite applied command disagrees with conversion",
+    )
+    return "stop" if label == "stop_safe" else label, proposed, filtered, selected, applied
+
+
+def _composite_drive(
+    row: dict, reset_robot: dict
+) -> tuple[DifferentialDriveMotion, tuple[float, float]]:
+    """Resolve the plant and its initial speed for replaying the composite commands."""
+    from robot_sf.robot.differential_drive import DifferentialDriveMotion
+    from robot_sf.training.scenario_loader import _differential_robot_settings
+
+    reset_yaw_rate = reset_robot.get("angular_velocity")
+    if not (
+        (type(reset_yaw_rate) is int or type(reset_yaw_rate) is float)
+        and math.isfinite(reset_yaw_rate)
+    ):
+        raise ValueError("missing or invalid composite reset yaw rate")
+    reset_velocity = _command_pair(reset_robot.get("velocity"))
+    # The reviewed differential-drive runs start at rest and have no reverse motion.
+    scenario = row.get("scenario_params") or {}
+    drive = DifferentialDriveMotion(
+        _differential_robot_settings(scenario.get("robot_config") or {})
+    )
+    return drive, (math.hypot(*reset_velocity), reset_yaw_rate)
+
+
+def _check_composite_completion(row: dict, steps: list[dict]) -> None:
+    """Reconcile the outcome with the simulator's terminal sample or runner cap."""
+    check = behaviour_receipt._require
+    error = "contradictory composite episode completion"
+    for step in steps[:-1]:
+        rl = step.get("rl") or {}
+        check(rl.get("terminated") is False and rl.get("truncated") is False, error)
+    last = steps[-1]
+    rl = last.get("rl") or {}
+    terminated, truncated = rl.get("terminated"), rl.get("truncated")
+    outcome = row.get("outcome") or {}
+    reached = outcome.get("route_complete")
+    collided = outcome.get("collision_event")
+    timeout = outcome.get("timeout_event")
+    if (
+        type(terminated) is not bool
+        or type(truncated) is not bool
+        or type(reached) is not bool
+        or type(collided) is not bool
+        or type(timeout) is not bool
+    ):
+        raise ValueError(error)
+    check(sum((reached, collided, timeout)) <= 1, error)
+    collision = last.get("collision") or {}
+    check(
+        collided
+        is any(collision.get(kind) is True for kind in ("obstacle", "pedestrian", "robot")),
+        error,
+    )
+    reason = row.get("termination_reason")
+    if reason == "max_steps":
+        # The runner can exhaust its cap without a simulator termination signal.
+        budget = row.get("effective_budget_steps")
+        check(timeout and type(budget) is int and len(steps) == budget and not truncated, error)
+    elif reason == "truncated":
+        check(timeout and truncated and not terminated, error)
+    else:
+        expected_reason = "success" if reached else "collision" if collided else "terminated"
+        check(terminated and not truncated and reason in (None, expected_reason), error)
+
+
+def _composite_proof(
+    row: dict, manifest: dict, declaration: dict, *, counter_start: tuple[int, int]
+) -> dict:
+    from robot_sf.benchmark.fallback_policy import is_verified_guarded_ppo
+    from robot_sf.planner.kinematics_model import resolve_benchmark_kinematics_model
+    from scripts.validation.run_empty_world_sweep import _trace_complete
+
+    check = behaviour_receipt._require
+    meta = row.get("algorithm_metadata") or {}
+    algorithm = row.get("algo") or row.get("algorithm")
+    check(
+        is_verified_guarded_ppo(meta, expected_algorithm=algorithm), "composite algorithm differs"
+    )
+    checkpoint = _composite_checkpoint(row, manifest, declaration)
+    contract = meta.get("safety_shield_contract") or {}
+    profile = meta.get("planner_kinematics") or {}
+    runtime = meta.get("planner_runtime") or {}
+    check(
+        contract.get("schema_version") == "safety-shield-contract.v1"
+        and contract.get("shield_name") == declaration["shield"]
+        and contract.get("fallback_policy") == declaration["fallback_controller"]
+        and contract.get("calibration_status") == "not_calibrated"
+        and contract.get("prediction_source") == "short_horizon_rollout"
+        and runtime.get("planner_type") == declaration["shield"]
+        and (runtime.get("fallback_diagnostics") or {}).get("planner_type")
+        == declaration["fallback_controller"]
+        and profile.get("adapter_name") == "guarded_ppo_action_to_unicycle"
+        and profile.get("robot_kinematics") == "differential_drive"
+        and profile.get("planner_command_space") == "unicycle_vw"
+        and profile.get("supports_native_commands") is True
+        and profile.get("supports_adapter_commands") is True,
+        "missing or contradictory composite shield identity",
+    )
+    impact = meta.get("adapter_impact") or {}
+    check(
+        impact.get("requested") is True and impact.get("status") == "complete",
+        "composite recording was not enabled",
+    )
+    count = row.get("steps")
+    trace = meta.get("planner_decision_trace") or {}
+    sim = meta.get("simulation_step_trace") or {}
+    decisions, steps = trace.get("steps"), sim.get("steps")
+    if not isinstance(decisions, list) or not isinstance(steps, list):
+        raise ValueError("incomplete composite trace")
+    check(
+        trace.get("schema_version") == "planner-decision-trace.v1"
+        and type(count) is int
+        and len(decisions) == len(steps) == count
+        and _trace_complete(row)
+        and trace.get("dt") == sim.get("dt"),
+        "incomplete composite trace",
+    )
+    config = meta.get("config") or {}
+    check(config.get("action_space") == "unicycle", "composite policy command space differs")
+    model = resolve_benchmark_kinematics_model(
+        robot_kinematics="differential_drive", command_limits=config
+    )
+    dt = sim["dt"]
+    time_tolerance = dt * 1e-9
+    reset_robot = sim["reset"]["robot"]
+    drive, expected_speed = _composite_drive(row, reset_robot)
+    previous_position = reset_robot["position"]
+    components = dict.fromkeys(("ppo_clear", "ppo_safe", "fallback_safe", "stop"), 0)
+    commands = []
+    for index, (raw_decision, raw_step) in enumerate(zip(decisions, steps, strict=True)):
+        if not isinstance(raw_decision, dict) or not isinstance(raw_step, dict):
+            raise ValueError("incomplete composite trace step identities")
+        decision = cast("dict[str, Any]", raw_decision)
+        step = cast("dict[str, Any]", raw_step)
+        check(
+            type(decision.get("step")) is int
+            and type(step.get("step")) is int
+            and decision["step"] == step["step"] == index,
+            "incomplete composite trace step identities",
+        )
+        # The frozen writer timestamps each step after the simulator advances.
+        expected_time = (index + 1) * dt
+        time_s = step.get("time_s")
+        check(
+            type(time_s) in (float, int)
+            and math.isfinite(expected_time)
+            and expected_time - time_tolerance <= time_s <= expected_time + time_tolerance,
+            f"invalid composite trace time at step {index}",
+        )
+        robot = step["robot"]
+        position = robot["position"]
+        velocity = robot.get("velocity")
+        # The frozen writer records the finite difference over one simulator step.
+        expected_velocity = [
+            (current - previous) / dt
+            for current, previous in zip(position, previous_position, strict=True)
+        ]
+        check(
+            isinstance(velocity, list)
+            and all(type(value) in (float, int) and math.isfinite(value) for value in velocity)
+            and velocity == expected_velocity,
+            f"invalid composite trace velocity at step {index}",
+        )
+        previous_position = position
+        command = _composite_step(
+            decision,
+            step.get("planner") or {},
+            declaration,
+            model,
+            dt,
+            expected_speed=expected_speed,
+            index=index,
+        )
+        component, _, _, _, applied = command
+        # Replay the plant's clipped acceleration and speed update from the frozen writer.
+        expected_speed = drive._robot_velocity(expected_speed, applied, dt)
+        components[component] = components.get(component, 0) + 1
+        commands.append(command)
+    _check_composite_completion(row, steps)
+    last = decisions[-1]["safety_guard"]
+    for snapshot in (runtime, meta.get("shield_stats") or {}):
+        recorded = snapshot.get("last_decision") or {}
+        check(
+            recorded.get("override_applied") is last["override_applied"]
+            and all(
+                recorded.get(field) == last[field]
+                for field in (
+                    "schema_version",
+                    "decision_label",
+                    "proposed_action",
+                    "filtered_action",
+                    "fallback_controller_state",
+                    "hard_constraint_violation",
+                    "prediction",
+                )
+            ),
+            "contradictory final composite decision",
+        )
+    native, adapted = impact.get("native_steps"), impact.get("adapted_steps")
+    native_steps = components["ppo_clear"] + components["ppo_safe"]
+    check(
+        type(native) is int
+        and type(adapted) is int
+        and native - counter_start[0] == native_steps
+        and adapted - counter_start[1] == len(commands) - native_steps,
+        "contradictory composite recording counters",
+    )
+    return {
+        "schema_version": declaration["schema_version"],
+        "checkpoint_sha256": checkpoint,
+        "trace_sha256": _canonical_digest(commands),
+        "decisions": components,
+    }
+
+
+def _composite_runtime_row(row: dict) -> dict:
+    """Project validated declarative fields away from the unchanged fault scanner."""
+    metadata = dict(row["algorithm_metadata"])
+    contract = dict(metadata["safety_shield_contract"])
+    del contract["calibration_status"], contract["fallback_policy"]
+    metadata["safety_shield_contract"] = contract
+
+    def without_calibration(decision: dict) -> dict:
+        prediction = dict(decision["prediction"])
+        calibration = dict(prediction["calibration"])
+        if calibration.get("status") == "not_calibrated":
+            del calibration["status"]
+        return {**decision, "prediction": {**prediction, "calibration": calibration}}
+
+    for key in ("shield_stats", "planner_runtime"):
+        item = metadata.get(key) or {}
+        if isinstance(item.get("last_decision"), dict):
+            metadata[key] = {**item, "last_decision": without_calibration(item["last_decision"])}
+    trace = metadata["planner_decision_trace"]
+    metadata["planner_decision_trace"] = {
+        **trace,
+        "steps": [
+            {**step, "safety_guard": without_calibration(step["safety_guard"])}
+            for step in trace["steps"]
+        ],
+    }
+    return {**row, "algorithm_metadata": metadata}
+
+
+def _execution_evidence(
+    row: dict[str, Any],
+    *,
+    composition: dict | None = None,
+    manifest: dict | None = None,
+    counter_start: tuple[int, int] = (0, 0),
+) -> dict[str, Any]:
     from robot_sf.benchmark.fallback_policy import resolve_execution_mode
     from scripts.validation.run_empty_world_sweep import _trace_complete
 
+    proof = (
+        _composite_proof(row, manifest or {}, composition, counter_start=counter_start)
+        if composition is not None
+        else None
+    )
+    if proof is not None:
+        row = _composite_runtime_row(row)
     metadata = row.get("algorithm_metadata")
     metadata = metadata if isinstance(metadata, dict) else {}
     algorithm = row.get("algo") or row.get("algorithm")
@@ -1458,6 +1894,15 @@ def _execution_evidence(row: dict[str, Any]) -> dict[str, Any]:
         if isinstance(algorithm, str)
         else ("algorithm", "invalid")
     )
+    if proof is not None:
+        behaviour_receipt._require(marker is None, f"composite runtime fault: {marker}")
+        recorded_mode = resolve_execution_mode(metadata)
+        behaviour_receipt._require(
+            recorded_mode in {"native", "adapter", "mixed"}
+            and all(value == recorded_mode for value in modes),
+            "contradictory composite command mode",
+        )
+        mode = "composite"
     required = all(
         list(_runtime_objects(row, path)) == [(".".join(path), expected)]
         for path, (expected, _) in EXECUTION_EVIDENCE_LOCATIONS["required_values"].items()
@@ -1487,10 +1932,24 @@ def _execution_evidence(row: dict[str, Any]) -> dict[str, Any]:
     return {
         "algorithm": algorithm or "unknown",
         "execution_mode": mode,
+        **({"composition": proof} if proof is not None else {}),
         "controller_executed": bool(executed),
         "fallback": row.get("fallback") is True
         or (marker is not None and "fallback" in str(marker)),
         "degraded": row.get("degraded") is True or marker is not None,
+    }
+
+
+def _receipt_input(
+    raw: dict[str, Any], *, composition: dict | None = None, manifest: dict | None = None
+) -> dict[str, Any]:
+    """Keep the outcomes and audit evidence needed for receipt assembly."""
+    return {
+        "success": _row_success(raw),
+        "collisions": _row_collisions(raw),
+        "evidence": _execution_evidence(
+            {**raw, "execution_status": "written"}, composition=composition, manifest=manifest
+        ),
     }
 
 
@@ -1501,6 +1960,7 @@ def build_rows_and_classifications(
     *,
     classification_class: str,
     evidence_base_uri: str,
+    projected: bool = False,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, int]]:
     """Join head/baseline sweep rows into gate payload rows and classifications."""
     rows: list[dict[str, Any]] = []
@@ -1519,6 +1979,18 @@ def build_rows_and_classifications(
                 collisions = _row_collisions(head)
                 baseline_success = _row_success(baseline)
                 baseline_collisions = _row_collisions(baseline)
+                head_evidence = head["evidence"] if projected else _execution_evidence(head)
+                paired_composition = {}
+                if behaviour_receipt._declared_composition(scope, arm) is not None:
+                    baseline_evidence = (
+                        baseline["evidence"] if projected else _execution_evidence(baseline)
+                    )
+                    if any(
+                        _audit_status([evidence]) != "pass" or "composition" not in evidence
+                        for evidence in (head_evidence, baseline_evidence)
+                    ):
+                        raise ValueError(f"missing eligible paired composite evidence for {key}")
+                    paired_composition["baseline_composition"] = baseline_evidence["composition"]
                 rows.append(
                     {
                         "arm": arm,
@@ -1528,7 +2000,8 @@ def build_rows_and_classifications(
                         "collisions": collisions,
                         "baseline_success": baseline_success,
                         "baseline_collisions": baseline_collisions,
-                        **_execution_evidence(head),
+                        **head_evidence,
+                        **paired_composition,
                     }
                 )
                 evidence = f"{evidence_base_uri.rstrip('/')}/{arm}/{map_id}/{seed}"
@@ -1569,9 +2042,10 @@ def build_rows_and_classifications(
 def _audit_status(rows: list[dict[str, Any]]) -> str:
     if not rows or any(
         row.get("controller_executed") is not True
-        or row.get("execution_mode") not in {"native", "adapter"}
+        or row.get("execution_mode") not in {"native", "adapter", "composite"}
         or not row.get("algorithm")
         or row.get("algorithm") == "unknown"
+        or (row.get("execution_mode") == "composite" and not row.get("composition"))
         or type(row.get("fallback")) is not bool
         or type(row.get("degraded")) is not bool
         for row in rows
@@ -1691,6 +2165,27 @@ def _load_scope(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _print_best_effort_summary(rows: list[dict[str, Any]]) -> None:
+    """Print per-run episode and decision counts beside the receipt header."""
+    composite_rows = [row for row in rows if "composition" in row]
+    if not composite_rows:
+        return
+    print("\nGuarded PPO best-effort decisions\n")
+    fallback_label, stop_label = BEST_EFFORT_LABELS
+    print(f"| Run | Episodes with a best-effort decision | `{fallback_label}` | `{stop_label}` |")
+    print("| --- | ---: | ---: | ---: |")
+    for run, field in (("Baseline", "baseline_composition"), ("Candidate", "composition")):
+        episodes = fallback_decisions = stop_decisions = 0
+        for row in composite_rows:
+            counts = row[field]["decisions"]
+            fallback_count = counts.get(fallback_label, 0)
+            stop_count = counts.get(stop_label, 0)
+            episodes += int(fallback_count + stop_count > 0)
+            fallback_decisions += fallback_count
+            stop_decisions += stop_count
+        print(f"| {run} | {episodes} | {fallback_decisions} | {stop_decisions} |")
+
+
 def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--head-sha", required=True)
@@ -1704,11 +2199,15 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--submit-only", action="store_true")
     parser.add_argument("--head-sweep-dir", type=Path)
     parser.add_argument("--baseline-sweep-dir", type=Path)
+    parser.add_argument("--head-checkout", type=Path, help="Prebuilt exact-source Slurm checkout")
+    parser.add_argument(
+        "--baseline-checkout", type=Path, help="Prebuilt exact-release Slurm checkout"
+    )
     parser.add_argument("--work-dir", type=Path, default=Path("output/behaviour_receipt"))
     parser.add_argument("--output-dir", type=Path, default=Path("receipts/behaviour"))
     parser.add_argument("--scope-path", type=Path, default=behaviour_receipt.SCOPE_PATH)
     parser.add_argument("--seeds", type=int, nargs="+", default=list(DEFAULT_SEEDS))
-    parser.add_argument("--workers", type=int, default=8)
+    parser.add_argument("--workers", type=int, default=8, help="Worker count for local mode")
     parser.add_argument("--arms", nargs="*")
     parser.add_argument("--scenarios", nargs="*")
     parser.add_argument("--check-only", action="store_true")
@@ -1792,33 +2291,41 @@ def _prepare_sweeps(
                 check_only=args.check_only,
             ),
         )
+    return _submit_full_sweeps(args, work_dir, baseline_source)
+
+
+def _submit_full_sweeps(
+    args: argparse.Namespace, work_dir: Path, baseline_source: str
+) -> tuple[SweepRun, SweepRun]:
+    if not args.submit_only or args.head_checkout is None or args.baseline_checkout is None:
+        raise ValueError(
+            "--mode sbatch requires --submit-only, --head-checkout and --baseline-checkout"
+        )
+    if (
+        tuple(args.seeds) != DEFAULT_SEEDS
+        or args.arms
+        or args.scenarios
+        or args.check_only
+        or args.scope_path.resolve() != behaviour_receipt.SCOPE_PATH
+    ):
+        raise ValueError("--mode sbatch requires the full v2 gate matrix")
     return (
         _submit_sbatch_sweep(
-            repo_root,
-            work_dir,
-            "head",
-            args.head_sha,
-            seeds,
-            arms=args.arms,
-            scenarios=args.scenarios,
-            workers=args.workers,
+            args.head_checkout, work_dir, "head", args.head_source_sha or args.head_sha
         ),
-        _submit_sbatch_sweep(
-            repo_root,
-            work_dir,
-            "baseline",
-            baseline_source,
-            seeds,
-            arms=args.arms,
-            scenarios=args.scenarios,
-            workers=args.workers,
-        ),
+        _submit_sbatch_sweep(args.baseline_checkout, work_dir, "baseline", baseline_source),
     )
 
 
 def main(argv: list[str] | None = None) -> int:
     """Run the behaviour receipt producer CLI."""
     args = _parse_args(argv)
+    scope = _load_scope(args.scope_path) if args.mode == "local" else None
+    if scope is not None and scope.get("composite_planners"):
+        raise ValueError(
+            "--mode local is diagnostic-only and cannot acquire declared composite arms. "
+            "Use behaviour_receipt_array.py for acquisition and --mode existing for assembly."
+        )
     repo_root = ROOT
     head_sha = _full_sha(repo_root, args.head_sha)
     args.head_sha = head_sha
@@ -1833,22 +2340,28 @@ def main(argv: list[str] | None = None) -> int:
     if args.submit_only:
         print(json.dumps({"head_job_id": scheduler.job_id, "baseline_job_id": baseline.job_id}))
         return 0
-    scope = _load_scope(args.scope_path)
-    head_rows = _load_sweep_rows(scheduler.output_dir)
-    baseline_rows = _load_sweep_rows(baseline.output_dir)
+    if scope is None:
+        scope = _load_scope(args.scope_path)
+    head_rows = _load_sweep_rows(
+        scheduler.output_dir, project=_receipt_input, scope=scope, source_sha=scheduler.source_sha
+    )
+    baseline_rows = _load_sweep_rows(
+        baseline.output_dir, project=_receipt_input, scope=scope, source_sha=baseline.source_sha
+    )
     rows, classifications, totals = build_rows_and_classifications(
         head_rows,
         baseline_rows,
         scope,
         classification_class=args.classification_class,
         evidence_base_uri=args.classification_evidence_base_uri,
+        projected=True,
     )
     audit_path = (repo_root / args.work_dir / "real_row_audit.json").resolve()
     audit_source_sha = args.audit_source_sha or scheduler.source_sha
     audit_sha = write_real_row_audit(
         audit_path,
         source_sha=audit_source_sha,
-        rows=[*rows, *[_execution_evidence(row) for row in baseline_rows.values()]],
+        rows=[*rows, *(row["evidence"] for row in baseline_rows.values())],
         classifications=classifications,
     )
     if json.loads(audit_path.read_text())["status"] != "pass":
@@ -1887,6 +2400,7 @@ def main(argv: list[str] | None = None) -> int:
     print("<!-- behaviour-change-receipt:v2")
     print(json.dumps(header, indent=2, sort_keys=True))
     print("-->")
+    _print_best_effort_summary(rows)
     return 0
 
 

@@ -1,0 +1,56 @@
+schema_version: evidence_registry_finding.v1
+id: pedestrian-counterflow-lanes
+statement: >-
+  The force between pedestrians increases separation by travel direction in tests
+  of the pinned Robot SF release when streams walk in opposite directions. The
+  correlation score can miss separated lanes when one stream uses both sides.
+created: '2026-12-05'
+code:
+  commit: 373dbfde4f39667cf9e8732dabe7df5118bdeab1
+  paths:
+    - fast-pysf/pysocialforce/config.py
+    - fast-pysf/pysocialforce/forces.py
+    - fast-pysf/pysocialforce/simulator.py
+    - robot_sf/research/emergent_phenomena.py
+sources:
+  - https://github.com/ll7/robot_sf_ll7/issues/10533
+  - https://github.com/ll7/robot_sf_ll7/pull/10550
+experiment: 'PEDDIAG matched opposing streams with pair force on and off, plus a three-lane detector control'
+evidence_tier: development
+what_would_change_our_mind: >-
+  Matched passages show no separation made by the pair force, or the correlation
+  scores the three-lane control above the study's threshold.
+preregistration:
+  state: historical
+---
+event: result
+date: '2026-12-05'
+started: '2026-12-05T18:36:55+00:00'
+summary: >-
+  With pair force on, all four corridors had higher absolute correlation between travel
+  direction and sideways position and higher band purity, which measures how strongly each
+  band is dominated by one direction. Across corridors the correlation ranged from 0.218 to
+  0.421 with the force on and 0.191 to 0.203 with it off. A constructed three-lane case had
+  perfect band purity but near-zero correlation because the outer lanes travelled in the same
+  direction. It therefore fell below the study's 0.50 correlation threshold.
+data:
+  # Seeds: First twelve seeds of the development manifest, within the 1001–1200 range. The three-lane case is fixed.
+  # From the pinned plant root: bash ../evidence/run.sh lanes
+  # SHA256SUMS digest: 6eee639fc1ac7f517952692d8dadb35d7ac9eddc4e93d2824c74f711a2bb8257
+  # Primary trace: lanes/lanes_trace_on.npz
+  # lanes/lanes_trace_off.npz: 146e9b746e7d2df1e710e5c1e8ee1ee0e84faee9bd791d9460bb909671eafb4d
+  # lanes/lanes_trace_wrapped.npz: 744575250c9ac3a0bae6f3286d764c8b713de9c7dddb5f804df28f4d4e83b87e
+  # lanes/three-lane.npz: bd8abc331d4f8eef84e2708a8def8c3f0fbda0b8c5f821ebbd016a8bf04f0c68
+  # lanes/result.json: b0286a13ba59074672d84bd1a936f169e7d83d2b00e3a110012092c9d5424c97
+  pointer: https://forge.coreweave.com/wandb/ll7/robot_sf/artifacts/dataset/pedestrian-diagnostic-replay-6eee639fc1ac/v0
+  sha256: e592865ae2b34054176b236cf837b8830bc3ab057347ebdbebd64caa5cef7f1c
+analysis:
+  script: tests/rsf10533_study/rsf10533_lanes.py
+  pr: https://github.com/ll7/robot_sf_ll7/pull/10550
+n: 48
+interval: 'Twelve matched pairs per corridor, measured while both streams moved through the same region.'
+uncertainty: >-
+  The representative force-on, force-off and wrapped angle traces match the original files.
+  Each run captures a single passage. The matched runs test whether the force increases
+  separation. The three-lane case tests whether the score shows separation when one direction
+  occupies both sides.

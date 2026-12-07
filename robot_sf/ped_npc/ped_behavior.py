@@ -182,15 +182,17 @@ class FollowRouteBehavior:
         self._contact_spawn_radius = radius
 
     def _sample_contact_respawn(
-        self, gid: int, zone: Zone, robot_exclusions: list["PreparedGeometry"]
+        self,
+        gid: int,
+        zone: Zone,
+        robot_exclusions: list["PreparedGeometry"],
+        states: PedestrianStates,
     ) -> list[Vec2D] | None:
         """Sample a route group while keeping already placed bodies clear.
 
         Returns:
             A complete group placement, or None to defer the group by one step.
         """
-        states = self._contact_spawn_state
-        assert states is not None
         rows = {self.global_ped_offset + pid for pid in self.groups.groups[gid]}
         # Circumscribe the polygon so it excludes the entire physical disc.
         separation = (2 * self._contact_spawn_radius + 1e-8) / cos(pi / 64.0)
@@ -333,7 +335,9 @@ class FollowRouteBehavior:
         spawn_zone = self.route_assignments[gid].spawn_zone
         if self._contact_spawn_state is not None:
             robot_exclusions = self._robot_exclusions() if guard_robot else []
-            spawn_positions = self._sample_contact_respawn(gid, spawn_zone, robot_exclusions)
+            spawn_positions = self._sample_contact_respawn(
+                gid, spawn_zone, robot_exclusions, self._contact_spawn_state
+            )
             if spawn_positions is None:
                 return
         else:

@@ -1,5 +1,7 @@
 """The centre-distance law, paired register and released integration path."""
 
+import subprocess
+import sys
 from hashlib import sha256
 from pathlib import Path
 
@@ -96,8 +98,8 @@ def test_foundation_matrix_keeps_release_ids_and_binds_register():
         assert config.desired_speed_std == FOUNDATION_WALL_PAIRS[register][1]
 
 
-def test_frozen_legacy_wall_state_digest():
-    """Compare every state byte in the pinned release-law fixture."""
+def _legacy_wall_state_digest() -> str:
+    """Return the digest for all steps of the frozen release-law fixture."""
     cfg = SimulatorConfig()
     cfg.obstacle_force_config.law_version = "legacy_v1"
     cfg.social_force_config.kernel_version = "wrapped_v2"
@@ -107,9 +109,17 @@ def test_frozen_legacy_wall_state_digest():
     for _ in range(60):
         sim.step()
         rows.append(sim.peds.state.copy())
-    assert sha256(np.asarray(rows, dtype="<f8").tobytes()).hexdigest() == (
-        "3567ab1c9e5036e8da0884cf021cfad831490b1f42b1e89755e7d456909a0e07"
+    return sha256(np.asarray(rows, dtype="<f8").tobytes()).hexdigest()
+
+
+def test_frozen_legacy_wall_state_digest():
+    """Compare frozen bytes in a fresh interpreter, independent of other test imports."""
+    command = (
+        "from tests.test_wall_point_exponential_law import _legacy_wall_state_digest; "
+        "print(_legacy_wall_state_digest())"
     )
+    digest = subprocess.check_output([sys.executable, "-c", command], text=True).strip()
+    assert digest == "3567ab1c9e5036e8da0884cf021cfad831490b1f42b1e89755e7d456909a0e07"
 
 
 @pytest.mark.parametrize("register", REGISTERS)

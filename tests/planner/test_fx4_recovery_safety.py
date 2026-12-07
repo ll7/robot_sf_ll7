@@ -146,7 +146,9 @@ def test_guard_unbound_grid_preserves_legacy_stop_for_penetrating_fallback():
     )
     obs["occupancy_grid"] = grid.to_observation()
     obs["occupancy_grid_meta"] = grid.metadata_observation()
-    drive = DifferentialDriveRobot(DifferentialDriveSettings(radius=1.0))
+    drive = DifferentialDriveRobot(
+        DifferentialDriveSettings(radius=1.0, max_linear_decel=1.0, max_angular_accel=1.0)
+    )
     # Reach the observed speed through native acceleration, keeping wheel
     # speeds consistent with velocity before executing the corner chord.
     for _ in range(12):
@@ -173,7 +175,7 @@ def test_guard_unbound_grid_preserves_legacy_stop_for_penetrating_fallback():
     assert bound.decision_label == "stop_best_effort"
 
     # Use the public lifecycle to remove exact geometry from guard and fallback.
-    guard.bind_env(SimpleNamespace())
+    guard.bind_env(SimpleNamespace(config=config))
     assert not guard._static_recovery_available()
     c0 = guard._min_obstacle_clearance(start, observation=obs)
     c1 = guard._min_obstacle_clearance(end, observation=obs)
@@ -202,7 +204,9 @@ def test_mppi_moving_recovery_rejects_native_braking_into_wall(clearance):
     adapter = release("predictive_mppi")
     obs = observation(adapter, CORRIDOR_MAP, [10.0, 11.0 - clearance], np.pi / 2, goal=[14, 10])
     obs["robot"]["speed"] = [0.3]
-    drive = DifferentialDriveRobot(DifferentialDriveSettings(radius=1.0))
+    drive = DifferentialDriveRobot(
+        DifferentialDriveSettings(radius=1.0, max_linear_decel=1.0, max_angular_accel=1.0)
+    )
     drive.reset_state((tuple(obs["robot"]["position"]), np.pi / 2))
     drive.state.velocity = (0.3, 0.0)
     drive.state.wheel_speeds = drive.movement._resulting_wheel_speeds(drive.current_speed)
@@ -226,7 +230,9 @@ def test_mppi_moving_recovery_rejects_native_braking_into_wall(clearance):
     assert mppi_costs(adapter, obs, [command])[0] >= adapter.config.invalid_sequence_cost
 
     def physical_minimum(target):
-        body = DifferentialDriveRobot(DifferentialDriveSettings(radius=1.0))
+        body = DifferentialDriveRobot(
+            DifferentialDriveSettings(radius=1.0, max_linear_decel=1.0, max_angular_accel=1.0)
+        )
         body.reset_state((tuple(obs["robot"]["position"]), np.pi / 2))
         body.state.velocity = (0.3, 0.0)
         body.state.wheel_speeds = body.movement._resulting_wheel_speeds(body.current_speed)

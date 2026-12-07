@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
@@ -132,6 +134,7 @@ def _bind_continuous_static_env(
     )
     env = _Env()
     env.simulator = simulator
+    env.config = SimpleNamespace(robot_config=SimpleNamespace(radius=0.3))
     planner.bind_env(env)
 
 

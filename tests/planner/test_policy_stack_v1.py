@@ -42,7 +42,8 @@ def _load_atomic_topology_smoke_scenario(name: str) -> dict[str, object]:
         selected = dict(scenario)
         # Explicit reset seeding makes this smoke use the seed literally; keep a
         # deterministic success seed so the test continues to exercise policy-stack execution.
-        selected["seeds"] = [4]
+        selected["seeds"] = [1001]
+        selected.setdefault("robot_config", {})["legacy_release_0_0_8"] = True
         map_file = selected.get("map_file")
         if isinstance(map_file, str) and map_file.strip():
             map_path = Path(map_file)

@@ -16,7 +16,7 @@ def test_native_prediction_rejects_swept_static_contact(search, hazard, heading)
     """A clear centre/endpoint or zero command cannot waive physical footprint contact."""
     settings = DifferentialDriveSettings(radius=0.2, max_linear_accel=10.0)
     if hazard == "braking":
-        settings = DifferentialDriveSettings(radius=0.2, max_linear_accel=1.0)
+        settings = DifferentialDriveSettings(radius=0.2, max_linear_accel=1.0, max_linear_decel=1.0)
     lines = {
         "wall": [((0.6, -1.0), (0.6, 1.0))],
         "graze": [((0.0, 0.15), (2.0, 0.15))],

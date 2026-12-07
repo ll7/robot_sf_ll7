@@ -1,15 +1,15 @@
 """Deterministic closed-loop harness for hybrid-rule planner identity tests (issue #9726).
 
 The harness runs a planner against synthetic pedestrian encounters with the
-benchmark's geometry (1.0 m robot radius, 0.4 m pedestrian radius, 0.1 s step)
-and a drive that clips speed changes to 1.0 m/s^2, like the default
-``DifferentialDriveSettings``. It needs no simulator, so golden command
+frozen geometry (1.0 m robot radius, 0.4 m pedestrian radius, 0.1 s step)
+and a drive that clips speed changes to 1.0 m/s^2. It needs no simulator, so golden command
 sequences recorded on one commit can be compared bit-for-bit on another.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -20,6 +20,7 @@ from robot_sf.planner.hybrid_rule_local_planner import (
     HybridRuleLocalPlannerAdapter,
     build_hybrid_rule_local_planner_config,
 )
+from robot_sf.robot.differential_drive import DifferentialDriveSettings
 
 ROBOT_RADIUS = 1.0
 PED_RADIUS = 0.4
@@ -130,6 +131,15 @@ def run_closed_loop(
     """
     spec = ENCOUNTERS[encounter]
     planner = HybridRuleLocalPlannerAdapter(build_hybrid_rule_local_planner_config(config))
+    # The hand-integrated closed loop uses the historical drive below.
+    drive = DifferentialDriveSettings(
+        radius=ROBOT_RADIUS,
+        max_linear_accel=DRIVE_ACCEL,
+        max_linear_decel=DRIVE_DECEL,
+        max_angular_accel=1.0,
+    )
+    if planner.config.planner_variant == "hybrid_rule_v4_clearance_braking":
+        planner.bind_env(SimpleNamespace(config=SimpleNamespace(robot_config=drive)))
     planner.reset(seed=0)
     robot = np.asarray(spec["robot"], dtype=float)
     heading = float(spec["heading"])

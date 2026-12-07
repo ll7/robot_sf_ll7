@@ -206,15 +206,15 @@ def test_default_v4_levels_are_derived_from_stopping_distance() -> None:
     drive = DifferentialDriveSettings()
     decel = float(drive.max_linear_decel)
     margin = cfg.v4_braking_margin
-    # Values quoted in the config comments.
+    # Foundation stopping distances include one 0.1 s reaction step and 0.1 m margin.
     assert stopping_distance(cfg.very_slow_speed, decel, BENCHMARK_DT) + margin == pytest.approx(
-        0.12625
+        0.1195
     )
     assert stopping_distance(cfg.moderate_speed, decel, BENCHMARK_DT) + margin == pytest.approx(
-        0.34
+        0.232
     )
     assert stopping_distance(drive.max_linear_speed, decel, BENCHMARK_DT) + margin == (
-        pytest.approx(2.3)
+        pytest.approx(1.1)
     )
     assert (
         stopping_distance(cfg.very_slow_speed, decel, BENCHMARK_DT) + margin
@@ -317,7 +317,7 @@ def test_v4_rollout_follows_drive_braking_limit() -> None:
     _bind(planner, DifferentialDriveSettings())
     commands = [(0.0, 0.0)] * 8
     realized = planner._v4_realized_rollout_commands(commands, current_speed=2.0, dt=0.2)
-    assert [round(v, 6) for v, _ in realized] == [1.8, 1.6, 1.4, 1.2, 1.0, 0.8, 0.6, 0.4]
+    assert [round(v, 6) for v, _ in realized] == [1.5, 1.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0]
     speeding = planner._v4_realized_rollout_commands([(3.0, 0.0)] * 3, current_speed=0.0, dt=0.2)
     assert [round(v, 6) for v, _ in speeding] == [0.2, 0.4, 0.6]
 
@@ -330,7 +330,7 @@ def test_v4_braking_check_rejects_unstoppable_candidate() -> None:
     be rejected while braking is still feasible.
     """
     planner = _v4_planner()
-    _bind(planner, DifferentialDriveSettings())
+    _bind(planner, DifferentialDriveSettings(max_linear_decel=1.0))
     state = _state(clearance=2.05, speed=1.45, ped_velocity=(-0.63, 0.0))
     radius = ROBOT_RADIUS + PED_RADIUS + planner.config.hard_safety_margin
     keep_speed = planner._v4_braking_rejection(
@@ -388,10 +388,10 @@ def test_v4_decision_and_episode_metadata_record_speed_safety() -> None:
     )
     decision = planner.last_decision()
     assert decision["planner_variant"] == HYBRID_RULE_V4_CLEARANCE_BRAKING_VARIANT
-    assert decision["speed_safety"]["min_surface_clearance"] == pytest.approx(1.6)
+    assert decision["speed_safety"]["min_surface_clearance"] == pytest.approx(2.15)
     diagnostics = planner.diagnostics()
     assert diagnostics["speed_safety"]["clearance_reference"] == "surface"
-    assert diagnostics["speed_safety"]["drive_limits"]["max_linear_decel"] == pytest.approx(1.0)
+    assert diagnostics["speed_safety"]["drive_limits"]["max_linear_decel"] == pytest.approx(2.5)
 
     v3 = HybridRuleLocalPlannerAdapter(
         build_hybrid_rule_local_planner_config(
@@ -444,7 +444,7 @@ def _flat_obs(
 def test_v4_rotates_flat_observation_velocities_to_world_frame() -> None:
     """At heading pi an approaching pedestrian must not look like it walks away."""
     planner = _v4_planner()
-    _bind(planner, DifferentialDriveSettings())
+    _bind(planner, DifferentialDriveSettings(radius=1.0, max_linear_decel=1.0))
     obs = _flat_obs(heading=np.pi, speed=1.5, ped_world_velocity=(1.0, 0.0))
     state = planner._extract_state(obs)
     np.testing.assert_allclose(state["ped_vel"], [[1.0, 0.0]], atol=1e-5)
@@ -478,7 +478,7 @@ def test_v4_reads_flat_timestep_and_records_sources() -> None:
     assert state["dt"] == pytest.approx(BENCHMARK_DT)
     assert planner._v4_state_sources == {
         "dt": "observation.sim_timestep",
-        "robot_radius": "observation.robot_radius",
+        "robot_radius": "env.robot_config",
         "ped_radius": "observation.pedestrians_radius",
     }
     state = planner._extract_state(
@@ -496,12 +496,11 @@ def test_v4_binds_angular_limits_to_the_drive() -> None:
     planner = _v4_planner()
     _bind(planner, DifferentialDriveSettings())
     assert planner._max_angular_speed() == pytest.approx(1.0)
-    assert planner._max_angular_accel() == pytest.approx(1.0)
+    assert planner._max_angular_accel() == pytest.approx(3.2)
     _v_min, _v_max, w_min, w_max = planner._dynamic_window(0.0, 1.0)
-    period = planner.config.control_period
-    assert (w_min, w_max) == pytest.approx((-1.0 * period, 1.0 * period))
+    assert (w_min, w_max) == pytest.approx((-1.0, 1.0))
     realized = planner._v4_realized_rollout_commands([(0.0, 1.2)] * 8, current_speed=0.0, dt=0.2)
-    assert [round(w, 6) for _v, w in realized] == [0.2, 0.4, 0.6, 0.8, 1.0, 1.0, 1.0, 1.0]
+    assert [round(w, 6) for _v, w in realized] == [0.64, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
     v3 = HybridRuleLocalPlannerAdapter(
         build_hybrid_rule_local_planner_config(
             load_planner_config("configs/algos/hybrid_rule_v3_teb_like_rollout.yaml", "x")
@@ -514,7 +513,7 @@ def test_v4_binds_angular_limits_to_the_drive() -> None:
 def test_v4_dynamic_window_uses_realized_angular_estimate() -> None:
     """V4 bounds the next turn command from the rate used by rollout prediction."""
     planner = _v4_planner()
-    _bind(planner, DifferentialDriveSettings())
+    _bind(planner, DifferentialDriveSettings(max_angular_accel=1.0))
     planner._last_command = (0.0, -0.4)
     planner._v4_angular_estimate = 0.2
 
@@ -546,7 +545,7 @@ def test_v3_dynamic_window_remains_anchored_at_the_last_command() -> None:
 def test_v4_braking_check_turns_at_the_drive_angular_limit() -> None:
     """A hard swerve cannot escape a head-on pedestrian within one step at 1 rad/s^2."""
     planner = _v4_planner()
-    _bind(planner, DifferentialDriveSettings())
+    _bind(planner, DifferentialDriveSettings(max_angular_accel=1.0, max_linear_decel=1.0))
     state = _state(clearance=1.6, speed=1.5, ped_velocity=(-0.8, 0.0))
     radius = ROBOT_RADIUS + PED_RADIUS + planner.config.hard_safety_margin
     swerve = planner._v4_braking_rejection(
@@ -560,7 +559,7 @@ def test_v4_braking_check_turns_at_the_drive_angular_limit() -> None:
 def test_v4_pedestrian_gates_use_surface_clearance() -> None:
     """Corridor-subgoal and static-recovery gates compare surface clearance in v4."""
     planner = _v4_planner(recovery_enabled=True)
-    _bind(planner, DifferentialDriveSettings())
+    _bind(planner, DifferentialDriveSettings(radius=1.0))
     counts = Counter({"static_clearance": 3})
     # 1.5 m surface clearance is beyond the 1.0 m gate; 0.5 m is inside it.
     assert planner._static_recovery_allowed(counts, 1.5) is True

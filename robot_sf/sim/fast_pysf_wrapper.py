@@ -24,6 +24,7 @@ from pysocialforce.config import (
     BODY_EDGE_EXPONENTIAL_V3_MULTI_SEGMENT,
     BODY_EDGE_EXPONENTIAL_V3_PHYSICAL_MARGIN,
     OBSTACLE_FORCE_DISTANCE_FLOOR,
+    WALL_POINT_EXPONENTIAL_LAW_VERSIONS,
     resolve_obstacle_force_law,
 )
 
@@ -137,18 +138,26 @@ class FastPysfWrapper:
                         ),
                     }
                 )
+        if law_version in WALL_POINT_EXPONENTIAL_LAW_VERSIONS:
+            parameters = pf_forces.wall_point_exponential_parameters(
+                law_version, factor, agent_radius
+            )
         return pf_forces.obstacle_force_law_metadata(
             law_version,
             site="fast_pysf_wrapper",
             geometry_convention=(
-                "all_nearby_distinct_surface_points"
+                pf_forces.WALL_POINT_EXPONENTIAL_GEOMETRY_CONVENTION
+                if law_version in WALL_POINT_EXPONENTIAL_LAW_VERSIONS
+                else "all_nearby_distinct_surface_points"
                 if law_version == BODY_EDGE_EXPONENTIAL_V3_MULTI_SEGMENT
                 else "nearest_finite_segment_surface"
                 if law_version in BODY_EDGE_EXPONENTIAL_LAW_VERSIONS
                 else "map_line_endpoints_orthogonal_vector"
             ),
             radius_convention=(
-                "physical_body_edge_clearance"
+                pf_forces.wall_point_exponential_radius_convention(law_version)
+                if law_version in WALL_POINT_EXPONENTIAL_LAW_VERSIONS
+                else "physical_body_edge_clearance"
                 if law_version in BODY_EDGE_EXPONENTIAL_LAW_VERSIONS
                 else "agent_radius_direct"
             ),
@@ -385,10 +394,16 @@ class FastPysfWrapper:
             return total
 
         ped_radius = float(self.sim.peds.agent_radius)
-        if law_version in BODY_EDGE_EXPONENTIAL_LAW_VERSIONS:
+        if (
+            law_version in BODY_EDGE_EXPONENTIAL_LAW_VERSIONS
+            or law_version in WALL_POINT_EXPONENTIAL_LAW_VERSIONS
+        ):
             try:
                 raw_obs = np.asarray(raw_obs, dtype=float)
-                if law_version == BODY_EDGE_EXPONENTIAL_V3_MULTI_SEGMENT:
+                if (
+                    law_version == BODY_EDGE_EXPONENTIAL_V3_MULTI_SEGMENT
+                    or law_version in WALL_POINT_EXPONENTIAL_LAW_VERSIONS
+                ):
                     forces = np.zeros((1, 2))
                     pf_forces.all_obstacle_forces_for_law(
                         forces,

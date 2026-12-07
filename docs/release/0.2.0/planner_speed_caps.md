@@ -1,23 +1,28 @@
 # Foundation planner speed caps
 
-The foundation campaign selects `planner_speed_profile: plant_bound` on each
-scenario passed to the map runner. The planner reads the live robot's forward
-speed cap after environment reset. The same scenarios can select
-`planner_speed_profile: legacy_planner_caps` for the extra comparison arm.
-That profile uses the original release planner bindings, including scenario
-overrides and the guarded PPO fallback. Both profiles require a valid live plant
-cap and record the selected profile and plant cap with the episode.
-Historical scenarios without a profile keep their existing behavior.
+Set `scenario_overrides.planner_speed_profile: plant_bound` in the
+foundation campaign. The planner reads the live robot's forward speed cap
+after environment reset. The extra comparison arm selects
+`scenario_overrides.planner_speed_profile: legacy_planner_caps` on the same
+scenario grid. That profile uses the original release planner bindings,
+including scenario overrides and the guarded PPO fallback. Both profiles
+require a valid live plant cap and record the selected profile and plant cap
+with the episode. Historical scenarios without a profile keep their existing
+behavior.
 
 ## Paired development comparison
 
-Use matched pairs over the 48 scenarios and authored horizons of
-`configs/benchmarks/releases/benchmark_data_release_s30_h600.template.yaml`.
-Use the release planner bindings from its canonical campaign. Run every
-binding with both profiles and the same scenario and seed (1001–1030).
-Keep the differential-drive plant identical across arms with a 1.67 m/s
-forward cap. Keep the two learned policies and their checkpoints fixed.
-Use the normal map runner and the same execution environment for both arms.
+Use matched pairs over the 50 scenarios and authored horizons of the
+0.2.0 main campaign (#10680), including the two new scenarios from #10673.
+Use that campaign's release planner bindings. Run every binding with both
+profiles and the same scenario and seed (1001–1030). Keep the plant,
+observations, checkpoints and execution environment identical across arms.
+Read the forward cap from each scenario's plant. The campaign defaults to
+1.67 m/s and keeps any authored scenario-specific plant cap.
+
+The published 48-scenario 0.0.8 matrix can exercise the runner before the
+foundation inputs are frozen. Those episodes are outside the comparison
+and do not inform the speed-setting decisions.
 
 Per planner, report the number of complete pairs and both arms' success,
 collision and timeout rates over all pairs. Report mean time to goal across

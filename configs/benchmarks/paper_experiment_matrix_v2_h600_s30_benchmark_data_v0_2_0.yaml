@@ -1,7 +1,8 @@
 # 0.2.0 release campaign (issue #10673): the 0.0.8 release campaign with the 0.2.0
 # scenario matrix, its re-certified horizons and the hash of the resolved matrix.
-# Roster (#10646), seed band (#10647) and plant values are owned by their own items and
-# are inherited here unchanged from the 0.0.8 campaign until those items land.
+# Roster (#10646) and plant values are owned by their own items and are inherited here
+# unchanged from the 0.0.8 campaign until those items land; the seed band (#10647) is a
+# development placeholder (see seed_policy).
 # Check both matrix hashes with
 # scripts/validation/certify_issue_10673_horizons.py --campaign <this file>.
 name: paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0
@@ -10,8 +11,8 @@ paper_profile_version: paper-matrix-v1
 scenario_matrix: configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml
 # Resolved-matrix identity for the register (issue #10673): the 12-hex value is the one the
 # release acceptance check compares; the SHA-256 covers the same normalised payload.
-expected_scenario_matrix_hash: e810f0431ecc
-scenario_matrix_resolved_sha256: 600fcaea5ef03d7e64a255e19fe2b56a4402e7b9ae13bc4ce4c76a50c8960630
+expected_scenario_matrix_hash: 2f094d183f61
+scenario_matrix_resolved_sha256: a07b67e1169fdc932e6bd26af5ae319efd45dfcfe5c817ba6d0dc18e767f3c6e
 comparability_mapping: configs/benchmarks/alyassi_comparability_map_v2.yaml
 route_clearance_certifications: configs/benchmarks/route_clearance_certifications_v1.yaml
 
@@ -25,13 +26,13 @@ amv_profile:
     speed_regime: [walking_speed, scooter_speed]
     maneuver_type: [overtake, crossing, bottleneck]
 
+# Placeholder: development seeds until #10647 (F-25) sets the sealed 0.2.0 evaluation
+# band. Changing the seeds changes the resolved-matrix hashes above; refresh them.
 seed_policy:
-  mode: seed-set
-  # Inherited release seed set; the 0.2.0 seed band is owned by #10647.
-  # seed-holdout: release-evaluation begin
-  seed_set: release_eval_0_0_8
-  seed_sets_path: configs/benchmarks/seed_sets_0_0_8.yaml
-  # seed-holdout: release-evaluation end
+  mode: fixed-list
+  seeds: [1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010,
+          1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020,
+          1021, 1022, 1023, 1024, 1025, 1026, 1027, 1028, 1029, 1030]
 
 # Legacy SNQI is excluded: calibrate and pin schema-matched SNQI-v2 anchors first.
 snqi_v2_spec:

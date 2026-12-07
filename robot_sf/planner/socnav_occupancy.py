@@ -13,6 +13,7 @@ from robot_sf.planner.clearance_geometry import StaticObstacleClearance
 class OccupancyAwarePlannerMixin:
     """Shared helpers for planners that can leverage occupancy grid observations."""
 
+    config: Any
     _CHANNEL_KEYS = tuple(channel.value for channel in OBSERVATION_CHANNEL_ORDER)
 
     def _simulation_timestep(self, observation: dict) -> float:

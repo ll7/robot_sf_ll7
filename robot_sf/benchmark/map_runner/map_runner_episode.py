@@ -217,6 +217,7 @@ from robot_sf.gym_env.reset_metadata import resolve_map_id
 from robot_sf.gym_env.unified_config import RobotSimulationConfig  # noqa: TC001
 from robot_sf.planner.safety_shield import shield_metrics_from_stats
 from robot_sf.robot.bicycle_drive import BicycleDriveSettings
+from robot_sf.robot.differential_drive import DifferentialDriveSettings
 from robot_sf.robot.reverse_drive import bound_drive_settings, warn_unsupported_reverse
 from robot_sf.robot.safety_wrapper import DeadlockRecoveryMonitor  # noqa: TC001
 from robot_sf.sim.spawn_validation import reset_spawn_clearance
@@ -4421,6 +4422,17 @@ def _finalize_trace_metadata(  # noqa: PLR0913
                 sampler_capture=sampler_capture,
             ),
         }
+        if isinstance(robot_config, DifferentialDriveSettings) and not (
+            (scenario or {}).get("robot_config") or {}
+        ).get("legacy_release_0_0_8"):
+            algo_meta["simulation_step_trace"]["drive_limits"] = {
+                "radius": robot_config.radius,
+                "max_angular_speed": robot_config.max_angular_speed,
+                "max_angular_accel": robot_config.max_angular_accel,
+                "max_linear_speed": robot_config.max_linear_speed,
+                "max_linear_accel": robot_config.max_linear_accel,
+                "max_linear_decel": robot_config.max_linear_decel,
+            }
         attach_pedestrian_control_trace(
             cast("dict[str, Any]", algo_meta),
             scenario=scenario,
@@ -4428,7 +4440,7 @@ def _finalize_trace_metadata(  # noqa: PLR0913
             ped_forces=ped_forces_arr if record_forces else None,
             dt=float(config.sim_config.time_per_step_in_secs),
             robot_positions=robot_pos_arr,
-            robot_radius=require_robot_radius(getattr(robot_config, "radius", None)),
+            robot_radius=reset_robot_radius_m,
             ped_radius=float(getattr(config.sim_config, "ped_radius", 0.4)),
         )
         telemetry = telemetry_from_scenario(scenario)

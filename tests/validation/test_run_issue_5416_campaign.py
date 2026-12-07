@@ -114,11 +114,7 @@ def test_dry_run_lists_100_rows_without_executing(
     assert len(summary["rows"]) == 100
     assert summary["executed_rows"] == 0
     assert summary["geometry_gate_status"] == "blocked"
-    assert summary["geometry_blocked_rows"] == [
-        "classic_doorway_low",
-        "classic_station_platform_medium",
-        "classic_merging_low",
-    ]
+    assert summary["geometry_blocked_rows"] == ["classic_station_platform_medium"]
     # Nothing is written during a dry run.
     assert not any(tmp_path.rglob("episodes.jsonl"))
 

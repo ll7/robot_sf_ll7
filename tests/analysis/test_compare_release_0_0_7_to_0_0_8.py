@@ -1648,9 +1648,15 @@ def test_pinned_runtime_rebinds_real_scenario_for_arm_horizon(
     scoped_hash = next(
         item["hash"] for item in resolved["scoped_hashes"] if item["planner"] == "goal"
     )
-    assert scoped_hash == _config_hash(runner_scenarios)
     # Static recorded-row reconstruction only; the worker does not step a planner.
     from robot_sf.benchmark.map_runner import map_runner_identity
+
+    assert scoped_hash == _config_hash(
+        [
+            map_runner_identity.authored_plant_identity(row) if budget is None else row
+            for row in runner_scenarios
+        ]
+    )
 
     # Match the canonical producer envelope; the row slot binds dev seed 1001.
     params = _scenario_identity_payload(

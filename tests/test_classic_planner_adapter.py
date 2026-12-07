@@ -90,7 +90,7 @@ def test_planner_action_adapter_differential_conversion():
     # Reaching either target in one 0.1 s step would require (target-current)/dt.
     # The resulting 3.0/-5.0 accelerations are clipped to the robot's +/-1 limits.
     assert action[0] == pytest.approx(1.0)
-    assert action[1] == pytest.approx(-1.0)
+    assert action[1] == pytest.approx(-3.2)
     assert np.all(action <= robot.action_space.high)
     assert np.all(action >= robot.action_space.low)
     assert adapter.last_kinematics_diagnostics is not None

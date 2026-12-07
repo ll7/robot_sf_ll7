@@ -112,12 +112,31 @@ def _has_authored_horizon_schedule(scenario: dict[str, Any]) -> bool:
     return bool(binding.get("sha256")) and "authored_max_episode_steps" in binding
 
 
+def authored_plant_identity(scenario: dict[str, Any]) -> dict[str, Any]:
+    """Keep the implicit legacy plant selector out of the published scenario identity.
+
+    Returns:
+        Scenario data as authored for source and episode hashes.
+    """
+    robot_config = scenario.get("robot_config")
+    if not isinstance(robot_config, dict) or robot_config.get("legacy_release_0_0_8") is not True:
+        return scenario
+    authored = dict(scenario)
+    remaining = {key: value for key, value in robot_config.items() if key != "legacy_release_0_0_8"}
+    if remaining:
+        authored["robot_config"] = remaining
+    else:
+        authored.pop("robot_config")
+    return authored
+
+
 def _historical_authored_identity(payload: dict[str, Any]) -> dict[str, Any]:
     """Keep legacy accounting annotations out of the published input identity.
 
     Returns:
         Authored scenario payload used by the historical episode identity contract.
     """
+    payload = authored_plant_identity(payload)
     horizon_metadata = payload.get("metadata", {}).get("scenario_horizon", {})
     if horizon_metadata.get("policy") == "legacy_runner_cap":
         # Historical IDs describe the authored input plus run_horizon. Keep the

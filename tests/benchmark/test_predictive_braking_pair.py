@@ -75,7 +75,7 @@ def test_pair_roster_preserves_default_bytes_and_changes_only_opt_in():
         (DEFAULT, "d4fbb7a9186b8950249cc2b4a24aec49dc49f0bb0829cce89b8ebab8508045e3"),
         (
             ROOT / "configs/algos/hybrid_rule_v4_clearance_braking.yaml",
-            "5dbc4f17a1ca8b44c2f78dc4e5c83e94a60615ebd7e97892109124323bc9c4ab",
+            "53848e810990e8982add4584917ad67856cd8b7adc7c5942bbaa6f255cc8c1b5",
         ),
         (
             ROOT

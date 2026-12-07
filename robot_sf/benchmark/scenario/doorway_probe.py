@@ -4,7 +4,6 @@ from pathlib import Path
 from typing import Any
 
 from robot_sf.benchmark.identity.hash_utils import sha256_file
-from robot_sf.common.artifact_paths import get_repository_root
 from robot_sf.training.scenario_loader import scenario_robot_radius
 
 _LEGACY_PROBE = {
@@ -21,10 +20,11 @@ _LEGACY_PROBE = {
         "unresolved_rows": "fail_admission",
     },
 }
+FOUNDATION_DOOR_WIDTH_M = 0.80
 FOUNDATION_PROBE = {
     **_LEGACY_PROBE,
     "map_sha256": "ec98c9dd6bea4c394a7e22139877bab2f59a27ec6cceef9fe815ed47decde108",
-    "opening_width_m": 0.80,
+    "opening_width_m": FOUNDATION_DOOR_WIDTH_M,
     "robot_diameter_m": 0.90,
     "required_width_with_margin_m": 1.10,
 }
@@ -32,7 +32,9 @@ _LEGACY_MAP = Path("maps/svg_maps/francis2023/francis2023_narrow_doorway.svg")
 _FOUNDATION_MAP = Path("maps/successor_svg_maps/francis2023_narrow_doorway_foundation_v1.svg")
 
 
-def verified_main_grid_probe(scenario: dict[str, Any], map_path: Path) -> bool:
+def verified_main_grid_probe(
+    scenario: dict[str, Any], map_path: Path, *, repository_root: Path
+) -> bool:
     """Check that the declaration, effective radius, map path and bytes match a known probe.
 
     Returns:
@@ -47,7 +49,7 @@ def verified_main_grid_probe(scenario: dict[str, Any], map_path: Path) -> bool:
         return False
 
     resolved = map_path.resolve()
-    repo = get_repository_root().resolve()
+    repo = repository_root.resolve()
     for relative_map, expected in (
         (_FOUNDATION_MAP, FOUNDATION_PROBE),
         (_LEGACY_MAP, _LEGACY_PROBE),

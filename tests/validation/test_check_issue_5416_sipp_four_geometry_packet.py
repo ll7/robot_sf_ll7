@@ -20,11 +20,7 @@ def test_packet_blocks_tracked_excluded_geometry_and_preserves_roster() -> None:
     assert result["status"] == "blocked"
     assert result["planner_count"] == 5
     assert result["scenario_count"] == 4
-    assert result["blocked_rows"] == [
-        "classic_doorway_low",
-        "classic_station_platform_medium",
-        "classic_merging_low",
-    ]
+    assert result["blocked_rows"] == ["classic_station_platform_medium"]
     assert [row["scenario_id"] for row in result["certification"]] == [
         "classic_head_on_corridor_low",
         "classic_doorway_low",
@@ -33,16 +29,22 @@ def test_packet_blocks_tracked_excluded_geometry_and_preserves_roster() -> None:
     ]
 
 
-def test_packet_preserves_excluded_geometry_as_visible_caveat() -> None:
-    """Doorway remains visible as excluded/geometrically_infeasible."""
+def test_packet_retains_current_geometry_classifications() -> None:
+    """The smaller plant clears the classic doorway while the station remains excluded."""
     result = checker.validate_packet(checker.load_packet(PACKET))
     doorway = next(
         row for row in result["certification"] if row["scenario_id"] == "classic_doorway_low"
     )
 
-    assert doorway["classification"] == "geometrically_infeasible"
-    assert doorway["benchmark_eligibility"] == "excluded"
-    assert doorway["gate"] == "blocked"
+    assert doorway["classification"] == "hard_but_solvable"
+    assert doorway["benchmark_eligibility"] == "eligible"
+    assert doorway["gate"] == "pass"
+    station = next(
+        row for row in result["certification"] if row["scenario_id"] == "classic_station_platform_medium"
+    )
+    assert station["classification"] == "geometrically_infeasible"
+    assert station["benchmark_eligibility"] == "excluded"
+    assert station["gate"] == "blocked"
 
 
 def test_packet_rejects_transient_routing_state() -> None:

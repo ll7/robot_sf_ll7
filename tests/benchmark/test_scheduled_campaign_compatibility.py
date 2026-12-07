@@ -76,6 +76,9 @@ def test_historical_scheduled_episode_matches_main_row_contract(protocol, name):
     cfg, scenarios = _historical_scenarios(protocol)
     scenario = next(s for s in scenarios if s["name"] == name)
     assert scenario["seeds"] == [1001]
+    scenario = dict(
+        scenario, robot_config={**scenario.get("robot_config", {}), "legacy_release_0_0_8": True}
+    )
 
     def stationary(algo, config, **kwargs):
         return lambda obs: np.zeros(2), {"algorithm": algo, "config": config}

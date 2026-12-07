@@ -207,14 +207,35 @@ def _load_scenario_manifest(
     return scenarios, includes, local_map_search_paths
 
 
-_FROZEN_0_0_8_MATRICES = frozenset(
-    Path(__file__).resolve().parents[2] / "configs/scenarios" / name
-    for name in (
-        "classic_interactions_francis2023_release_0_0_8_v1.yaml",
-        "francis2023_narrow_doorway_three_width_release_0_0_8_v1.yaml",
-        "single/francis2023_blind_corner_release_0_0_8_v1.yaml",
-    )
-)
+_FROZEN_0_0_8_MATRICES = {
+    "classic_interactions_francis2023_release_0_0_8_v1.yaml": (
+        "af4e9a7a22f9d5f373eb4a3323984e0de6d79edd4263f1c023e9efddff2fd25f"
+    ),
+    "francis2023_narrow_doorway_three_width_release_0_0_8_v1.yaml": (
+        "9de1d058c6a9145f76c84be63787d5c704be1db288b47fd9c1d31f3f56367778"
+    ),
+    "francis2023_blind_corner_release_0_0_8_v1.yaml": (
+        "a08ca72f273ebd7532d9a22f1650112133c20606d5a7bc9f31535563b8ce7785"
+    ),
+}
+
+
+def _bind_frozen_scenario_plant(
+    data: Mapping[str, Any], frozen_digest: str | None, content_sha256: str | None
+) -> Mapping[str, Any]:
+    """Bind the legacy plant to the published bytes, including in a detached source tree.
+
+    Returns:
+        The manifest with the historical plant override when its digest matches.
+    """
+    if frozen_digest is not None and content_sha256 == frozen_digest:
+        return _deep_merge_mapping(
+            {"scenario_overrides": {"robot_config": {"legacy_release_0_0_8": True}}},
+            data,
+        )
+    return data
+
+
 _SCENARIO_MANIFEST_KEYS = frozenset(
     {
         "scenarios",
@@ -457,9 +478,10 @@ def _load_scenarios_recursive(
         raise ValueError(f"Scenario include cycle detected at '{resolved}'.")
     visited.add(resolved)
     try:
+        frozen_digest = _FROZEN_0_0_8_MATRICES.get(resolved.name)
         data, content_sha256 = _load_yaml_for_scenario_expansion(
             resolved,
-            capture_digest=source_sink is not None,
+            capture_digest=source_sink is not None or frozen_digest is not None,
         )
         if source_sink is not None:
             source_sink.append(
@@ -509,6 +531,7 @@ def _load_scenarios_recursive(
             )
         )
         if isinstance(data, Mapping):
+            data = _bind_frozen_scenario_plant(data, frozen_digest, content_sha256)
             combined = _apply_scenario_selection(
                 combined,
                 data=data,
@@ -661,9 +684,6 @@ def _resolve_scenario_overrides(
     raw = data.get("scenario_overrides")
     if raw is not None and not isinstance(raw, Mapping):
         raise ValueError(f"scenario_overrides must be a mapping in '{source}'.")
-    if source in _FROZEN_0_0_8_MATRICES:
-        # Keep the published roster bytes fixed for source-hash validation.
-        return _deep_merge_mapping({"robot_config": {"legacy_release_0_0_8": True}}, raw or {})
     return raw or {}
 
 

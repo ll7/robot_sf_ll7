@@ -16,7 +16,7 @@ def get_default_robot_radius() -> float:
     return DEFAULT_ROBOT_RADIUS
 
 
-def require_robot_radius(value: object) -> float:
+def require_robot_radius(value: Any) -> float:
     """Return a configured finite, positive robot radius or raise ValueError."""
     message = "Robot radius is missing or invalid. Configure a finite positive radius."
     if isinstance(value, bool):

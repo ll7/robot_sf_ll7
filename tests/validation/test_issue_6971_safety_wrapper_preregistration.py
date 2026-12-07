@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import copy
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
 import yaml
 
+from robot_sf.benchmark import issue_6971_safety_wrapper_preregistration as preregistration
 from robot_sf.benchmark.issue_6971_safety_wrapper_preregistration import (
     EXPECTED_EPISODES,
     SafetyWrapperPreregistrationError,
@@ -26,7 +28,33 @@ def _packet() -> dict[str, object]:
     return load_preregistration_config(PACKET)
 
 
-def test_preregistration_validates_as_proposal_only() -> None:
+@pytest.fixture
+def frozen_runtime_validator(tmp_path, monkeypatch) -> None:
+    """Supply the exact registered validator bytes for historical proposal checks."""
+    source_path = preregistration.EXPECTED_SOURCE_PATHS["runtime_validator"]
+    source_commit = "f1c4d30d63a0534af10ebacd6aa9979e7ba421db"
+    archived = tmp_path / "safety_wrapper_runtime.py"
+    archived.write_bytes(
+        subprocess.check_output(["git", "show", f"{source_commit}:{source_path}"], cwd=REPO_ROOT)
+    )
+    resolve = preregistration._resolve_file
+
+    def resolve_frozen_runtime(root, value, field):
+        if field == "source_contracts.runtime_validator":
+            assert value == source_path
+            return archived
+        return resolve(root, value, field)
+
+    monkeypatch.setattr(preregistration, "_resolve_file", resolve_frozen_runtime)
+
+
+def test_live_runtime_refuses_the_historical_proposal() -> None:
+    """The proposal's old runtime checksum blocks admission with the current runtime."""
+    with pytest.raises(SafetyWrapperPreregistrationError, match="source_sha256.runtime_validator"):
+        validate_preregistration_config(_packet())
+
+
+def test_preregistration_validates_as_proposal_only(frozen_runtime_validator) -> None:
     """The frozen packet identifies the full design but authorizes no execution."""
     report = build_validation_report(PACKET)
 
@@ -41,7 +69,7 @@ def test_preregistration_validates_as_proposal_only() -> None:
     assert report["cost"]["reserved_worker_hours"] == 12.0
 
 
-def test_cli_json_reports_success(capsys: pytest.CaptureFixture[str]) -> None:
+def test_cli_json_reports_success(capsys: pytest.CaptureFixture[str], frozen_runtime_validator) -> None:
     """The reusable validation entry point emits machine-readable proposal status."""
     assert main(["--config", str(PACKET), "--json"]) == 0
 
@@ -51,7 +79,7 @@ def test_cli_json_reports_success(capsys: pytest.CaptureFixture[str]) -> None:
     assert report["benchmark_evidence"] is False
 
 
-def test_seed_schedule_is_frozen() -> None:
+def test_seed_schedule_is_frozen(frozen_runtime_validator) -> None:
     """Changing S20 would invalidate the declared precision and episode budget."""
     packet = copy.deepcopy(_packet())
     packet["design"]["seed_schedule"]["values"][-1] = 131  # type: ignore[index]
@@ -60,7 +88,7 @@ def test_seed_schedule_is_frozen() -> None:
         validate_preregistration_config(packet)
 
 
-def test_retained_field_path_is_exact() -> None:
+def test_retained_field_path_is_exact(frozen_runtime_validator) -> None:
     """A legacy alias must not silently replace the #6970 retained metric path."""
     packet = copy.deepcopy(_packet())
     packet["retained_field_manifest"]["fields"][0]["path"] = (  # type: ignore[index]
@@ -89,7 +117,7 @@ def test_source_digest_is_pinned() -> None:
         validate_preregistration_config(packet)
 
 
-def test_both_wrapper_arms_are_required() -> None:
+def test_both_wrapper_arms_are_required(frozen_runtime_validator) -> None:
     """The paired estimand is unidentified if either wrapper arm is removed."""
     packet = copy.deepcopy(_packet())
     packet["design"]["wrapper_arms"].pop()  # type: ignore[index]

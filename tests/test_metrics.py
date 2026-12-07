@@ -247,8 +247,8 @@ def test_metrics_keys_all_collisions():
     # Min distance is center-to-center; clearances are tracked separately.
     assert values["min_distance"] == pytest.approx(0.0)
     assert values["mean_distance"] == pytest.approx(0.0)
-    assert values["min_clearance"] == pytest.approx(-1.4)
-    assert values["mean_clearance"] == pytest.approx(-1.4)
+    assert values["min_clearance"] == pytest.approx(-0.85)
+    assert values["mean_clearance"] == pytest.approx(-0.85)
 
 
 def test_metrics_partial_success_flag_present():
@@ -264,17 +264,17 @@ def test_near_miss_region_only():
     T, K = 4, 2
     ep = _make_episode(T=T, K=K)
     # Robot stays at origin
-    # With robot_radius=1.0 and ped_radius=0.4, center distance must be >1.4 to avoid collision.
-    # Values in (1.4, 1.9) map to near misses (clearance in [0.0, 0.5)).
-    ep.peds_pos[:, 0, 0] = 1.5
-    ep.peds_pos[:, 1, 0] = 1.8
+    # The 0.45 m robot and 0.4 m pedestrian overlap below 0.85 m.
+    # Center distances from 0.85 m to 1.35 m give near misses.
+    ep.peds_pos[:, 0, 0] = 0.95
+    ep.peds_pos[:, 1, 0] = 1.25
     values = compute_all_metrics(ep, horizon=10)
     # No collisions
     assert values["collisions"] == 0
     # Near miss each timestep because min clearance 0.1 inside [0.0, 0.5).
     assert values["near_misses"] == T
-    assert np.isclose(values["min_distance"], 1.5)
-    assert np.isclose(values["mean_distance"], 1.5)
+    assert np.isclose(values["min_distance"], 0.95)
+    assert np.isclose(values["mean_distance"], 0.95)
     assert np.isclose(values["min_clearance"], 0.1)
     assert np.isclose(values["mean_clearance"], 0.1)
 
@@ -285,7 +285,7 @@ def test_ttc_near_miss_counts_fast_approach_beyond_distance_threshold():
     ep.dt = 1.0
     ep.robot_pos[:, 0] = [0.0, 1.0, 2.0]
     ep.robot_vel[:, 0] = 1.0
-    ep.peds_pos[:, 0, 0] = [6.0, 5.0, 4.0]
+    ep.peds_pos[:, 0, 0] = [5.45, 4.45, 3.45]
 
     values = compute_all_metrics(ep, horizon=3, experimental_near_miss_ttc=True)
 
@@ -303,7 +303,7 @@ def test_ttc_near_miss_ignores_slow_drift_at_equal_clearance():
     ep.dt = 1.0
     ep.robot_pos[:, 0] = [0.0, 0.1, 0.2]
     ep.robot_vel[:, 0] = 0.1
-    ep.peds_pos[:, 0, 0] = 2.2
+    ep.peds_pos[:, 0, 0] = 1.65
 
     baseline = compute_all_metrics(ep, horizon=3)
     values = compute_all_metrics(ep, horizon=3, experimental_near_miss_ttc=True)
@@ -322,16 +322,16 @@ def test_mixed_collision_and_near_miss():
     """Verify distance and clearance metrics on mixed collision and near-miss timesteps."""
     T = 4
     ep = _make_episode(T=T, K=1)
-    dists = [0.1, 0.2, 1.5, 1.6]
+    dists = [0.1, 0.2, 0.95, 1.05]
     for t, d in enumerate(dists):
         ep.peds_pos[t, 0, 0] = d
     values = compute_all_metrics(ep, horizon=10)
     assert values["collisions"] == 2
     assert values["near_misses"] == 2
     assert np.isclose(values["min_distance"], 0.1)
-    assert np.isclose(values["mean_distance"], 0.85)
-    assert np.isclose(values["min_clearance"], -1.3)
-    assert np.isclose(values["mean_clearance"], -0.55)
+    assert np.isclose(values["mean_distance"], 0.575)
+    assert np.isclose(values["min_clearance"], -0.75)
+    assert np.isclose(values["mean_clearance"], -0.275)
 
 
 def test_metrics_include_agent_collisions_in_total_collision_count():

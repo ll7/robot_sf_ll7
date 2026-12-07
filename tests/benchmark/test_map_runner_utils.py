@@ -877,6 +877,7 @@ def test_build_policy_hybrid_rule_attaches_env_bind_for_static_geometry() -> Non
         """Environment stub for map-runner episode tests."""
 
         simulator = _DummySim()
+        config = SimpleNamespace(robot_config=DifferentialDriveSettings())
 
     assert hasattr(policy, "_planner_bind_env")
     policy._planner_bind_env(_DummyEnv())
@@ -2920,7 +2921,10 @@ def test_run_map_episode_smoke(monkeypatch: pytest.MonkeyPatch) -> None:
     dummy_config = type(
         "Cfg",
         (),
-        {"sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})()},
+        {
+            "sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})(),
+            "robot_config": SimpleNamespace(radius=0.45),
+        },
     )
     episode_hook_names = (
         "_build_env_config",
@@ -3081,7 +3085,10 @@ def test_run_map_episode_excludes_live_foresight_fallback_from_evidence(
     dummy_config = type(
         "Cfg",
         (),
-        {"sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})()},
+        {
+            "sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})(),
+            "robot_config": SimpleNamespace(radius=0.45),
+        },
     )
     monkeypatch.setattr(
         "robot_sf.benchmark.map_runner.map_runner._build_env_config",
@@ -3296,7 +3303,10 @@ def test_run_map_episode_closes_env_when_reset_fails(monkeypatch: pytest.MonkeyP
     dummy_config = type(
         "Cfg",
         (),
-        {"sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})()},
+        {
+            "sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})(),
+            "robot_config": SimpleNamespace(radius=0.45),
+        },
     )
 
     monkeypatch.setattr(
@@ -3511,7 +3521,10 @@ def test_run_map_episode_calls_planner_reset_hook(monkeypatch: pytest.MonkeyPatc
     dummy_config = type(
         "Cfg",
         (),
-        {"sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})()},
+        {
+            "sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})(),
+            "robot_config": SimpleNamespace(radius=0.45),
+        },
     )
     reset_calls: list[int] = []
 
@@ -3615,7 +3628,10 @@ def test_run_map_episode_merges_planner_runtime_stats(monkeypatch: pytest.Monkey
     dummy_config = type(
         "Cfg",
         (),
-        {"sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})()},
+        {
+            "sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})(),
+            "robot_config": SimpleNamespace(radius=0.45),
+        },
     )
 
     def _build_policy_stub(*args, **kwargs):
@@ -3758,7 +3774,10 @@ def test_run_map_episode_snapshots_planner_runtime_before_close(
     dummy_config = type(
         "Cfg",
         (),
-        {"sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})()},
+        {
+            "sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})(),
+            "robot_config": SimpleNamespace(radius=0.45),
+        },
     )
 
     def _build_policy_stub(*args, **kwargs):
@@ -3872,7 +3891,10 @@ def test_run_map_episode_does_not_stop_on_waypoint_only_success(
     dummy_config = type(
         "Cfg",
         (),
-        {"sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})()},
+        {
+            "sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})(),
+            "robot_config": SimpleNamespace(radius=0.45),
+        },
     )
     dummy_env = _DummyEnv(map_def)
 
@@ -3984,7 +4006,10 @@ def test_run_map_episode_stops_immediately_on_route_complete(
     dummy_config = type(
         "Cfg",
         (),
-        {"sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})()},
+        {
+            "sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})(),
+            "robot_config": SimpleNamespace(radius=0.45),
+        },
     )
     dummy_env = _DummyEnv(map_def)
 
@@ -4084,7 +4109,10 @@ def test_run_map_episode_collision_wins_over_route_complete(
     dummy_config = type(
         "Cfg",
         (),
-        {"sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})()},
+        {
+            "sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})(),
+            "robot_config": SimpleNamespace(radius=0.45),
+        },
     )
     dummy_env = _DummyEnv(map_def)
 
@@ -4178,7 +4206,10 @@ def test_run_map_episode_floors_exact_obstacle_collision_metrics(
     dummy_config = type(
         "Cfg",
         (),
-        {"sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})()},
+        {
+            "sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})(),
+            "robot_config": SimpleNamespace(radius=0.45),
+        },
     )
     dummy_env = _DummyEnv(map_def)
 

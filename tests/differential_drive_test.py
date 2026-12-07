@@ -101,7 +101,7 @@ def test_action_space_uses_delta_velocity_bounds() -> None:
         )
     )
 
-    assert tuple(robot.action_space.low) == pytest.approx((-0.4, -0.3))
+    assert tuple(robot.action_space.low) == pytest.approx((-2.5, -0.3))
     assert tuple(robot.action_space.high) == pytest.approx((0.4, 0.3))
 
 

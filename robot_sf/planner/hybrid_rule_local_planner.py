@@ -576,7 +576,8 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         Hybrid v4 additionally reads the robot drive's acceleration, braking and
         speed limits here, so rollouts and braking checks use the real drive.
         """
-        self._bound_robot_radius = bind_robot_radius(env, self.config.robot_radius_default)
+        # Older standalone configs use robot_radius_default only without an environment.
+        self._bound_robot_radius = bind_robot_radius(env)
         if self.config.v4_predictive_braking_enabled and not isinstance(
             _bound_robot_config(env), DifferentialDriveSettings
         ):

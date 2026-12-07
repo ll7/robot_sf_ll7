@@ -68,7 +68,16 @@ def observed_radii(monkeypatch):
         snqi_baseline=None,
         scenario_path=SCENARIO,
         policy_builder=_build_policy,
+        record_simulation_step_trace=True,
     )
+    assert row["algorithm_metadata"]["simulation_step_trace"]["drive_limits"] == {
+        "radius": 0.45,
+        "max_angular_speed": 1.0,
+        "max_angular_accel": 3.2,
+        "max_linear_speed": 2.0,
+        "max_linear_accel": 1.0,
+        "max_linear_decel": 2.5,
+    }
     spawn_row = _check_release_scenario(
         (
             scenario,

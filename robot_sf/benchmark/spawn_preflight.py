@@ -461,7 +461,9 @@ def _continuous_margin_route(
     }
 
 
-def _verified_main_grid_probe(scenario: dict[str, Any], matrix_path: Path) -> bool:
+def _verified_main_grid_probe(
+    scenario: dict[str, Any], matrix_path: Path, repository_root: Path | None = None
+) -> bool:
     """Resolve the map in the same context as the scenario matrix and verify the probe.
 
     Returns:
@@ -469,7 +471,9 @@ def _verified_main_grid_probe(scenario: dict[str, Any], matrix_path: Path) -> bo
     """
     map_file = scenario.get("map_file")
     return isinstance(map_file, str) and verified_main_grid_probe(
-        scenario, matrix_path.parent / map_file
+        scenario,
+        matrix_path.parent / map_file,
+        repository_root=repository_root or get_repository_root(),
     )
 
 
@@ -1088,7 +1092,7 @@ def _release_manifest_inputs(  # noqa: C901, PLR0912, PLR0915
         raise ValueError("release scenario matrix has missing or duplicate scenario identities")
     for scenario in scenarios:
         if "infeasibility_probe" in scenario and not _verified_main_grid_probe(
-            scenario, matrix_path
+            scenario, matrix_path, repository_root
         ):
             raise ValueError("main-grid infeasibility probe declaration or map pin is invalid")
 
@@ -1338,6 +1342,7 @@ def run_manifest_preflight(  # noqa: C901
         return report
 
     probe_manifest = identity.get("release_kind") == INFEASIBILITY_PROBE_RELEASE_KIND
+    root = getattr(manifest, "repository_root", None) or get_repository_root()
     jobs = [
         (
             scenario,
@@ -1347,7 +1352,7 @@ def run_manifest_preflight(  # noqa: C901
             respawn_window_steps,
             grid_resolution_m,
             probe_manifest
-            or _verified_main_grid_probe(scenario, Path(manifest.scenario_matrix_path)),
+            or _verified_main_grid_probe(scenario, Path(manifest.scenario_matrix_path), root),
         )
         for scenario in scenarios
     ]

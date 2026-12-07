@@ -10,8 +10,13 @@ import yaml
 from loguru import logger
 from shapely.geometry import LineString, Polygon
 
-from robot_sf.benchmark.scenario.doorway_probe import FOUNDATION_PROBE, verified_main_grid_probe
+from robot_sf.benchmark.scenario.doorway_probe import (
+    FOUNDATION_DOOR_WIDTH_M,
+    FOUNDATION_PROBE,
+    verified_main_grid_probe,
+)
 from robot_sf.common.artifact_paths import get_repository_root
+from robot_sf.common.robot_defaults import require_robot_radius
 from robot_sf.errors import RobotSfError
 from robot_sf.nav.svg_map_parser import convert_map
 from robot_sf.training.scenario_loader import scenario_robot_radius
@@ -67,13 +72,16 @@ def _resolve_map_path_for_scenario(scenario: dict[str, Any]) -> Path | None:
     return None
 
 
-def _scenario_robot_radius_m(scenario: dict[str, Any]) -> float:
+def _scenario_robot_radius_m(scenario: dict[str, Any], *, default: float | None = None) -> float:
     """Resolve the scenario plant radius.
 
     Returns:
         The configured robot collision radius in metres.
     """
-    return scenario_robot_radius(scenario.get("robot_config") or {})
+    overrides = scenario.get("robot_config") or {}
+    if default is not None and "radius" not in overrides and not overrides.get("legacy_release_0_0_8"):
+        return require_robot_radius(default)
+    return scenario_robot_radius(overrides)
 
 
 def _valid_obstacle_polygons(map_def: Any) -> list[Polygon]:
@@ -277,12 +285,12 @@ def _build_route_clearance_warnings(
             "warning_threshold_m": float(margin_warn_threshold_m),
             "warning_scope": warning_scope,
         }
-        expected_margin = FOUNDATION_PROBE["opening_width_m"] / 2.0 - robot_radius_m
+        expected_margin = FOUNDATION_DOOR_WIDTH_M / 2.0 - robot_radius_m
         if (
             min_margin_m < 0.0
             and math.isclose(min_margin_m, expected_margin, abs_tol=1e-6)
             and scenario.get("infeasibility_probe") == FOUNDATION_PROBE
-            and verified_main_grid_probe(scenario, map_path)
+            and verified_main_grid_probe(scenario, map_path, repository_root=get_repository_root())
         ):
             warning["declared_infeasibility_probe"] = True
         certification = certifications.get(scenario_name)

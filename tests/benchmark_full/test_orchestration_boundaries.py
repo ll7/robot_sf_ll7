@@ -74,6 +74,7 @@ def test_real_phase_freezes_reset_reference_before_recorded_rollout(
         completion_policy="goal_zone_entry_v1",
     )
     sim = SimpleNamespace(
+        config=SimpleNamespace(robot_radius=0.45),
         robot_pos=np.array([[-20.0, -20.0]]),
         goal_pos=np.array([[6.0, 2.0]]),
         robot_navs=[nav] if with_navigation else [],

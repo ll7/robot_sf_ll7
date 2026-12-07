@@ -238,7 +238,7 @@ def test_socnav_default_ordering_preserves_legacy_exact_tie_behavior() -> None:
     """
     env_config = RobotSimulationConfig()
     simulator = SimpleNamespace(
-        ped_pos=np.array([[1.0, 0.0], [0.0, 1.0], [2.0, 0.0]], dtype=np.float32),
+        ped_pos=np.array([[1.0, 0.0], [0.0, 1.0], [2.0, 2.0]], dtype=np.float32),
         ped_vel=np.zeros((3, 2), dtype=np.float32),
         robots=[
             SimpleNamespace(
@@ -320,6 +320,7 @@ def test_socnav_track_id_channel_is_declared_and_padded() -> None:
     """Opt-in track IDs have a fixed int64 channel and ``-1`` padding."""
     env_config = RobotSimulationConfig()
     env_config.observation_visibility = ObservationVisibilitySettings(
+        dynamic_occlusion=False,
         ordering_tie_break="stable",
         include_track_ids=True,
         tracking_config={"confirmation_steps": 1},
@@ -344,6 +345,7 @@ def test_socnav_track_ids_follow_physical_rows_after_nearest_rank_swap() -> None
     """Stable sorting and tracker association should preserve IDs across a rank swap."""
     env_config = RobotSimulationConfig()
     env_config.observation_visibility = ObservationVisibilitySettings(
+        dynamic_occlusion=False,
         ordering_tie_break="stable",
         include_track_ids=True,
         tracking_config={"confirmation_steps": 1},
@@ -368,6 +370,7 @@ def test_socnav_track_ids_survive_short_visibility_occlusion() -> None:
     env_config.observation_visibility = ObservationVisibilitySettings(
         enabled=True,
         max_range_m=2.5,
+        dynamic_occlusion=False,
         ordering_tie_break="stable",
         include_track_ids=True,
         tracking_config={"confirmation_steps": 1},
@@ -546,6 +549,46 @@ def test_socnav_lost_pedestrian_memory_predicts_then_drops_after_horizon() -> No
     assert dropped["pedestrians"]["count"][0] == pytest.approx(0.0)
 
 
+def test_default_observation_hides_pedestrian_behind_wall() -> None:
+    """The release default hides a pedestrian whose center is behind a wall."""
+    simulator = _build_socnav_simulator([[3.0, 0.0], [0.0, 3.0]], [[0.5, 0.0], [0.0, 0.5]])
+    simulator.map_def.obstacles = [Obstacle([(1.0, -0.5), (2.0, -0.5), (2.0, 0.5), (1.0, 0.5)])]
+    obs = SocNavObservationFusion(
+        simulator=simulator,
+        env_config=RobotSimulationConfig(),
+        max_pedestrians=4,
+    ).next_obs()
+
+    assert obs["pedestrians"]["count"][0] == 1
+    np.testing.assert_array_equal(obs["pedestrians"]["positions"][0], [0.0, 3.0])
+    np.testing.assert_array_equal(obs["pedestrians"]["velocities"][0], [0.0, 0.5])
+    np.testing.assert_array_equal(simulator.ped_pos, [[3.0, 0.0], [0.0, 3.0]])
+
+
+def test_tracking_noise_changes_only_detected_positions_and_replays() -> None:
+    """The per-axis noise knob jitters detections in a repeatable, isolated stream."""
+    simulator = _build_socnav_simulator([[3.0, 2.0], [12.0, 0.0]], [[0.5, 0.0], [0.0, 0.5]])
+    simulator.config.pedestrian_seed = 1001
+    config = RobotSimulationConfig()
+    fusion = SocNavObservationFusion(simulator=simulator, env_config=config, max_pedestrians=4)
+
+    noiseless = fusion.next_obs()["pedestrians"]
+    config.observation_visibility.tracking_noise_std_m = 0.05
+    noisy = fusion.next_obs()["pedestrians"]
+    assert noiseless["count"][0] == noisy["count"][0] == 1
+    assert not np.array_equal(noisy["positions"][0], noiseless["positions"][0])
+    np.testing.assert_array_equal(noisy["positions"][1:], noiseless["positions"][1:])
+    np.testing.assert_array_equal(noisy["velocities"], noiseless["velocities"])
+    np.testing.assert_array_equal(simulator.ped_pos, [[3.0, 2.0], [12.0, 0.0]])
+
+    fusion.reset_cache()
+    np.testing.assert_array_equal(fusion.next_obs()["pedestrians"]["positions"], noisy["positions"])
+    config.observation_visibility.enabled = False
+    control = fusion.next_obs()["pedestrians"]
+    assert control["count"][0] == 2
+    np.testing.assert_array_equal(control["positions"][:2], simulator.ped_pos)
+
+
 def test_socnav_observation_visibility_filters_static_occluded_pedestrian() -> None:
     """Static obstacle geometry should hide pedestrians behind an occluding polygon."""
     env_config = RobotSimulationConfig()
@@ -623,7 +666,7 @@ def test_socnav_observation_no_stale_pedestrian_data_on_shrink() -> None:
     buffer rows when simulated pedestrian count shrinks."""
     env_config = RobotSimulationConfig()
     simulator = SimpleNamespace(
-        ped_pos=np.array([[1.0, 1.0], [2.0, 2.0], [3.0, 3.0]], dtype=np.float32),
+        ped_pos=np.array([[1.0, 1.0], [2.0, 0.5], [1.0, 4.0]], dtype=np.float32),
         ped_vel=np.array([[1.0, 0.0], [0.0, 1.0], [-1.0, 0.0]], dtype=np.float32),
         robots=[
             SimpleNamespace(

@@ -145,6 +145,7 @@ class AlgoMeta(TypedDict, total=False):
     latency_stress: dict[str, Any]
     public_requirement: dict[str, Any]
     observation_visibility: dict[str, Any]
+    observation_digest: dict[str, Any]
     safety_shield_contract: dict[str, Any]
     shield_stats: dict[str, Any]
     native_command: dict[str, Any]

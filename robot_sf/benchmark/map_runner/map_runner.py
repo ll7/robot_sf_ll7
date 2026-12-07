@@ -322,7 +322,7 @@ from robot_sf.planner.socnav import (  # noqa: F401 - registry re-export.
 from robot_sf.planner.socnav_base import _SOCNAV_CONFIG_INIT_KEYS
 from robot_sf.planner.stream_gap import StreamGapPlannerAdapter  # noqa: F401
 from robot_sf.robot.reverse_drive import bound_drive_settings
-from robot_sf.training.scenario_loader import load_scenarios
+from robot_sf.training.scenario_loader import load_scenarios, resolve_observation_visibility
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -3347,6 +3347,13 @@ def _compute_resume_identity_payload(
         record_forces=ctx.record_forces,
         observation_mode=identity_observation_mode,
         observation_level=identity_observation_level,
+        observation_visibility_effective=(
+            resolve_observation_visibility(
+                identity_scenario.get("observation_visibility")
+            ).effective_metadata()
+            if identity_observation_mode != "sensor_fusion_state"
+            else None
+        ),
         benchmark_track=ctx.benchmark_track,
         track_schema_version=ctx.track_schema_version,
         observation_noise=ctx.noise_spec,

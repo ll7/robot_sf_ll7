@@ -386,13 +386,11 @@ helper is route evidence only and does not perform GitHub-visible writes.
    probes must run as descendants of `review_worktree_guard.py run`; raw Git commands outside that
    Linux Landlock process boundary are not adversarially isolated.
 5. Validate per required tier, including the PR title/body contract after reconciliation.
-   For any PR whose declared base is older than current `main`, run
-   `uv run python scripts/dev/check_base_sensitive_gates.py --pr <number> --json` against the exact
-   head. If the selector is `base_sensitive`, refresh onto current `main`, rerun the focused subset,
-   and keep the normal stale-base hold until that proof is current. If the selector is `ordinary`,
-   include `base-policy: ordinary-cas @ <head-sha>` in the trusted exact-head review evidence; the
-   guarded merger will perform the immediate current-main CAS before merging. Missing or unknown
-   selector evidence remains blocked.
+   When the declared base is older than current `main`, run
+   `uv run python scripts/dev/check_base_sensitive_gates.py --pr <number> --json` for the reviewed
+   head. If the selector is `base_sensitive`, refresh onto current `main`, rerun the focused
+   subset, and keep the stale-base hold until that proof is current. Missing or unknown selector
+   evidence remains blocked on the stale-base path.
 6. Re-query unresolved review threads after push, metadata reconciliation, and verification before resolving anything, especially
    when moving draft PRs to ready or when bot reviewers were previously pending or skipped.
 
@@ -412,8 +410,14 @@ stops after advancing the child until fresh CI and exact-head evidence are curre
    state and head, then post an exact-head review-evidence comment by submitting a GitHub
    COMMENTED review naming the reviewed SHA, the validation, findings disposition, any
    single-account waiver, and
-   `pr-metadata: reconciled @ <digest>` alongside `gate-verdict: accepted @ <head_sha>`. Then update
-   `merge-ready` if CI is green, or `merge-if-ci-green` if CI is pending, through
+   `pr-metadata: reconciled @ <digest>` alongside `gate-verdict: accepted @ <head_sha>`.
+   The publisher measures the changed-file classification for that head and writes
+   `base-policy: ordinary-cas @ <head-sha>` for ordinary PRs, even when the base equals
+   `main`, or `base-policy: current-base @ <head-sha>` for base-sensitive PRs. The merger still
+   measures whether it needs the immediate compare-and-swap check against current `main`.
+   The publisher reports `base_policy: unavailable` when it cannot supply a measured trailer.
+   For a manually submitted compatibility carrier, use the same measured classification and full
+   head SHA. Then update `merge-ready` if CI is green or `merge-if-ci-green` if CI is pending through
    `gh_pr_label_rest.py` with `--target pr` and the same expected head/base SHA pair. Both writes
    return `review_skipped_stale_state` without mutating a PR if it is no longer open or its
    head moved. The review event refreshes the source-head queue gate after the

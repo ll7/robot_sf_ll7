@@ -11,11 +11,13 @@ from unittest.mock import patch
 
 import pytest
 
+from scripts.dev import merge_queue_gate
 from scripts.dev.gh_pr_review_rest import main, post_review
 from scripts.dev.pr_metadata import metadata_digest, metadata_trailer
 
 HEAD_SHA = "a1b2c3d4e5f60718293a4b5c6d7e8f9001020304"
 BASE_SHA = "f0e1d2c3b4a5968778695a4b3c2d1e0f00112233"
+ADVANCED_MAIN_SHA = "c003fa133b2d808eed20dedf7b19c208a9072ce2"
 
 
 def _proc(
@@ -90,6 +92,95 @@ def test_post_review_binds_rest_payload_to_expected_head(tmp_path: Path) -> None
             "commit_id": HEAD_SHA,
         },
     )
+
+
+@pytest.mark.parametrize(
+    ("current_main_sha", "sensitive_files", "expected_policy"),
+    [
+        pytest.param(ADVANCED_MAIN_SHA, [], "ordinary-cas", id="ordinary-base-behind"),
+        pytest.param(BASE_SHA, [], "ordinary-cas", id="ordinary-base-current"),
+        pytest.param(ADVANCED_MAIN_SHA, ["tests/test_example.py"], "current-base", id="sensitive"),
+        pytest.param(ADVANCED_MAIN_SHA, None, "current-base", id="inventory-unavailable"),
+    ],
+)
+def test_accepted_review_posts_measured_base_policy(
+    tmp_path: Path,
+    current_main_sha: str,
+    sensitive_files: list[str] | None,
+    expected_policy: str,
+) -> None:
+    """Replace the #10572-shaped draft trailer only with a measured exact-head policy."""
+    narrative = (
+        f"## Exact-head implementation review\n\n"
+        f"Reviewed-Head: {HEAD_SHA}\n"
+        f"gate-verdict: accepted @ {HEAD_SHA}\n"
+    )
+    body_file = _write_body(tmp_path, f"{narrative}base-policy: current-base @ {HEAD_SHA}\n")
+    inventory = (
+        None
+        if sensitive_files is None
+        else {
+            "changed_files": ["tests/test_example.py"],
+            "changed_sensitive_files": sensitive_files,
+        }
+    )
+    inventory_error = "inventory unavailable" if inventory is None else None
+    with (
+        patch.object(merge_queue_gate, "fetch_main_sha", return_value=current_main_sha),
+        patch.object(
+            merge_queue_gate,
+            "fetch_pr_changed_file_marker_inventory",
+            return_value=(inventory, inventory_error),
+        ) as read_inventory,
+        patch(
+            "scripts.dev.gh_pr_review_rest.guard_pr_write",
+            return_value={"status": "ok", "observed_base_sha": BASE_SHA},
+        ),
+        patch(
+            "scripts.dev.gh_pr_review_rest._gh_api_post",
+            return_value=_proc(stdout=json.dumps({"id": 7, "commit_id": HEAD_SHA})),
+        ) as mock_post,
+    ):
+        result = post_review(10572, body_file, expected_head_sha=HEAD_SHA)
+
+    assert result["status"] == "ok"
+    posted = mock_post.call_args.args[1]
+    assert posted["body"] == f"{narrative}base-policy: {expected_policy} @ {HEAD_SHA}\n"
+    assert posted["commit_id"] == HEAD_SHA
+    assert result["base_policy"] == ("unavailable" if inventory is None else expected_policy)
+    read_inventory.assert_called_once_with(
+        10572,
+        repo="ll7/robot_sf_ll7",
+        base_sha=BASE_SHA,
+        head_sha=HEAD_SHA,
+        current_main_sha=current_main_sha,
+    )
+
+
+def test_accepted_review_skips_post_if_head_moves_during_classification(tmp_path: Path) -> None:
+    """A later PR read must still match the reviewed head after measuring the inventory."""
+    body_file = _write_body(tmp_path, f"gate-verdict: accepted @ {HEAD_SHA}\n")
+    moved = {"status": "review_skipped_stale_state", "reason": "head_sha_changed"}
+    with (
+        patch.object(merge_queue_gate, "fetch_main_sha", return_value=ADVANCED_MAIN_SHA),
+        patch.object(
+            merge_queue_gate,
+            "fetch_pr_changed_file_marker_inventory",
+            return_value=(
+                {"changed_files": ["robot_sf/example.py"], "changed_sensitive_files": []},
+                None,
+            ),
+        ),
+        patch(
+            "scripts.dev.gh_pr_review_rest.guard_pr_write",
+            side_effect=[{"status": "ok", "observed_base_sha": BASE_SHA}, moved],
+        ),
+        patch("scripts.dev.gh_pr_review_rest._gh_api_post") as mock_post,
+    ):
+        result = post_review(10572, body_file, expected_head_sha=HEAD_SHA)
+
+    assert result == moved
+    mock_post.assert_not_called()
 
 
 @pytest.mark.parametrize("suffix", ["", "\n", "\n\n"])

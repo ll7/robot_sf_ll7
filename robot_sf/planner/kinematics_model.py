@@ -275,7 +275,8 @@ def bind_projection_to_plant(model: KinematicsModel, plant_cap: float | None) ->
             name=model.name,
             **reverse,
         )
-    assert isinstance(model, BicycleDriveKinematicsModel)
+    if not isinstance(model, BicycleDriveKinematicsModel):
+        raise TypeError(f"cannot bind reverse range of {type(model).__name__}")
     return BicycleDriveKinematicsModel(
         max_velocity=model.max_velocity,
         max_angular_speed=model.max_angular_speed,

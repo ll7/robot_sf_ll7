@@ -82,11 +82,21 @@ See [the migration and probe evidence](../../../context/issue_10007_fxm_metrics.
     $ds_i=\|p_{i+1}-p_i\|$ and $\phi_i=\operatorname{atan2}(p_{i+1}-p_i)$.
     Retain **only steps with $ds_i\ge 10^{-3}$ m**, then turn between consecutive
     retained directions: discarded steps add neither turning nor length. Rotating in
-    place followed by departure counts the path turn once; reversal counts $\pi$.
+    place followed by departure counts the path turn once. When the episode records
+    the signed plant speed, a step driven backwards uses $\phi_i+\pi$ (the direction
+    the body faces), so changing between forward and reverse along one line adds no
+    turn (issue #10675); without that record a reversal counts $\pi$.
     The denominator floor is **1.0 m**, and fewer than two retained steps return
     **0.0**. Nonfinite displacements are ignored; the result is finite and nonnegative.
     Named implementation constants: `CURVATURE_MIN_DISPLACEMENT_M` and
     `CURVATURE_LENGTH_FLOOR_M`. Timestep does not enter this geometric definition.
+
+    Reverse driving (issue #10675), from the signed plant forward speed $v_t$
+    recorded per post-step sample; a step counts as backwards when
+    $v_t < -10^{-6}$ m/s (`REVERSE_SPEED_EPS_M_S`): `reverse_time_s` is $dt$ times
+    the number of backward steps, `reverse_distance_m` the summed displacement of
+    backward steps, and `direction_changes` the number of sign changes of $v_t$ with
+    standstill samples skipped. All three are NaN when no signed speed is recorded.
 
     Historical metric v1 retains the original time mean $|v\times a|/|v|^3$
     from position differences. Speeds **<=1e-9 m/s contribute zero samples** to

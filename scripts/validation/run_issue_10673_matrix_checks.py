@@ -8,7 +8,7 @@ Usage::
 
     uv run python scripts/validation/run_issue_10673_matrix_checks.py \
         --matrix configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml \
-        --seeds 1001-1030 --cells corridor_8m_pillar_center__oncoming_3 --out rows.jsonl
+        --seeds 1001-1030 --cells corridor_8m_pillar_offset_1p2m__oncoming_3 --out rows.jsonl
 
 ``--cells all`` runs every cell. ``--summarize rows.jsonl`` prints the per-cell table.
 """

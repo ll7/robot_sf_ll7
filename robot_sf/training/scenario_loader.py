@@ -682,9 +682,11 @@ def _resolve_scenario_overrides(
             scenario.
     """
     raw = data.get("scenario_overrides")
-    if raw is not None and not isinstance(raw, Mapping):
+    if raw is None:
+        return {}
+    if not isinstance(raw, Mapping):
         raise ValueError(f"scenario_overrides must be a mapping in '{source}'.")
-    return raw or {}
+    return raw
 
 
 def _deep_merge_mapping(base: Mapping[str, Any], overrides: Mapping[str, Any]) -> dict[str, Any]:

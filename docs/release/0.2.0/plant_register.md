@@ -14,6 +14,6 @@ own 1.0 m radius now read the footprint from the environment.
 | Maximum braking deceleration | 2.5 m/s² | Equal to linear acceleration | Husky A200 navigation setting `TrajectoryPlannerROS.acc_lim_x`. The ROS planner uses the same bound on both sides of the velocity window. [Husky configuration, line 10](https://github.com/husky/husky/blob/41e15d283a8d955938204e79554a875264417bb9/husky_navigation/config/planner.yaml#L10), [ROS velocity window, lines 550–557](https://github.com/ros-planning/navigation/blob/f44bb1fc2810399165115cc98b530fe4b9397c18/base_local_planner/src/trajectory_planner.cpp#L550-L557). |
 
 The Husky settings come from its navigation software. The frozen 0.0.8 roster
-selects its historical settings explicitly. The 0.2.0 campaign uses
-`configs/scenarios/classic_interactions_francis2023_foundation_v1.yaml` for the
-current plant and the 0.80 m doorway probe.
+selects its historical settings explicitly. For the 0.2.0 campaign, select
+`configs/scenarios/classic_interactions_francis2023_foundation_v1.yaml` to use
+the current plant and the 0.80 m doorway probe.

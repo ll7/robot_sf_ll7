@@ -154,10 +154,12 @@ from robot_sf.sim.pedestrian_model_variants import (
 from robot_sf.sim.pedestrian_speed_model import (
     FOUNDATION_SPEED_MODEL,
     FOUNDATION_WALKER_DESIRED_SPEED_M_S,
+    UNIFORM_SPEED_ARM,
     AuthoredSpawnClearanceError,
     PedestrianSpeedAssignment,
     apply_initial_velocities,
     assign_foundation_speeds,
+    authored_speed_cap,
     nominal_speed_cap,
 )
 from robot_sf.sim.pedestrian_speed_tiers import sample_desired_pedestrian_speeds
@@ -190,6 +192,9 @@ def _spawn_reaction_buffer(speed_m_s: float) -> float:
     current speed, whichever is larger. Desired-speed settings and archetypes can
     make that larger than the construction allowance. These distinct inputs keep
     the broad spawn-zone reservation separate from the stronger live-pose guard.
+    That describes the frozen 0.0.8 path. The foundation speed model (#10526) uses
+    the nominal walker cap (1.3 x the population desired speed) for every generated
+    spawn in both speed arms and never moves authored starts (#10644).
     """
     return SPAWN_CLEARANCE_MARGIN_M + SPAWN_REACTION_TIME_S * speed_m_s
 
@@ -406,6 +411,31 @@ def _foundation_population_speed(config: SimulationSettings) -> float:
     if config.desired_speed_mean is None:
         return FOUNDATION_WALKER_DESIRED_SPEED_M_S
     return float(config.desired_speed_mean)
+
+
+def _resolve_speed_model_scope(
+    config: SimulationSettings, *, foundation_wall: bool, add_ego_state: bool
+) -> bool:
+    """Return whether the foundation speed model applies; refuse undefined combinations.
+
+    Returns:
+        True for the foundation speed model, False for the frozen 0.0.8 coupling.
+
+    Raises:
+        ValueError: For the wall profile without the model, the spread arm without the
+            model, or settings whose speeds would bypass the three-value model.
+    """
+    foundation_speeds = config.pedestrian_speed_model == FOUNDATION_SPEED_MODEL
+    if foundation_wall and not foundation_speeds:
+        raise ValueError("the foundation wall profile requires the foundation speed model")
+    if not foundation_speeds:
+        if config.pedestrian_speed_arm != UNIFORM_SPEED_ARM:
+            raise ValueError(
+                "pedestrian_speed_arm requires pedestrian_speed_model foundation_v0_cap_v1"
+            )
+        return False
+    _check_foundation_speed_scope(config, add_ego_state=add_ego_state)
+    return True
 
 
 def _check_foundation_speed_scope(config: SimulationSettings, *, add_ego_state: bool) -> None:
@@ -654,11 +684,9 @@ def _build_pysf_simulation(  # noqa: C901, PLR0913
         config, "social_force_kernel_version", None
     )
     foundation_wall = _configure_foundation_wall(pysf_config, config, add_ego_state=add_ego_state)
-    foundation_speeds = config.pedestrian_speed_model == FOUNDATION_SPEED_MODEL
-    if foundation_wall and not foundation_speeds:
-        raise ValueError("the foundation wall profile requires the foundation speed model")
-    if foundation_speeds:
-        _check_foundation_speed_scope(config, add_ego_state=add_ego_state)
+    foundation_speeds = _resolve_speed_model_scope(
+        config, foundation_wall=foundation_wall, add_ego_state=add_ego_state
+    )
     _apply_ped_desired_speed_config(pysf_config, config)
     # Speed behind the clearance reserve of generated spawns. The foundation model uses
     # the nominal walker cap in both arms, so spread draws never move a generated start.
@@ -1377,9 +1405,14 @@ class Simulator:
             None,
         )
         desired_config = getattr(desired_force, "config", None)
-        max_speeds = getattr(self.pysf_sim.peds, "max_speeds", None)
+        # The goal-force speed: the cap array itself in 0.0.8, v0 with a separate cap.
+        preferred_speeds = getattr(self.pysf_sim.peds, "desired_speeds", None)
+        if preferred_speeds is None:
+            preferred_speeds = getattr(self.pysf_sim.peds, "max_speeds", None)
         preferred_speed = (
-            None if max_speeds is None else float(np.asarray(max_speeds, dtype=float)[row])
+            None
+            if preferred_speeds is None
+            else float(np.asarray(preferred_speeds, dtype=float)[row])
         )
         dynamics = DynamicsParameters(
             preferred_speed_mps=preferred_speed,
@@ -2093,7 +2126,7 @@ class Simulator:
                 ped_xy,
                 ped_radius,
                 authored_rows,
-                speed_record["per_agent_speed_caps_m_s"],
+                speed_record["population_desired_speed_m_s"],
             )
         self._set_route_reaction_clearance(
             max(radius for _, radius in robots) + ped_radius + reaction_buffer
@@ -2160,12 +2193,14 @@ class Simulator:
         ped_xy: list[tuple[float, float]],
         ped_radius: float,
         authored_rows: frozenset[int],
-        caps: list[float],
+        population_desired_speed: float,
     ) -> None:
         """Raise instead of moving an authored start that is too close to the robot (#10644).
 
-        The scenario loader certifies every authored start against the whole robot
-        spawn region, so this only fires for robot starts outside that region.
+        It uses the same cap as the load certificate (``authored_speed_cap``), which does
+        not depend on the seed or the speed arm. The scenario loader certifies every
+        authored start against the whole robot start region, so this only fires when a
+        simulator is built without that loader or the robot starts outside the region.
 
         Raises:
             AuthoredSpawnClearanceError: Naming the actor, its distance and the requirement.
@@ -2175,9 +2210,11 @@ class Simulator:
         singles = list(self.map_def.single_pedestrians or ())
         first = min(authored_rows)
         for row in sorted(authored_rows):
-            actor = singles[row - first].id if row - first < len(singles) else str(row)
+            ped = singles[row - first]
+            actor = ped.id
+            cap, _source = authored_speed_cap(ped, population_desired_speed)
             for robot_xy, robot_radius in robots:
-                required = robot_radius + ped_radius + _spawn_reaction_buffer(float(caps[row]))
+                required = robot_radius + ped_radius + _spawn_reaction_buffer(cap)
                 distance = float(
                     np.hypot(ped_xy[row][0] - robot_xy[0], ped_xy[row][1] - robot_xy[1])
                 )

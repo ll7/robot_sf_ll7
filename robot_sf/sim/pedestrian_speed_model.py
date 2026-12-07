@@ -319,7 +319,14 @@ def _robot_start_region(map_def: MapDefinition, robot_radius: float):
     from robot_sf.nav.navigation import get_prepared_obstacles  # noqa: PLC0415
     from robot_sf.nav.spawn_clearance import robot_start_exclusions  # noqa: PLC0415
 
-    zones = [route.spawn_zone for route in map_def.robot_routes] or list(map_def.robot_spawn_zones)
+    if getattr(map_def, "_sample_positions_globally", False):
+        # Global sampling draws the robot start anywhere in the map's free space.
+        x_min, x_max, y_min, y_max = map_def.get_map_bounds()
+        zones = [((x_min, y_max), (x_min, y_min), (x_max, y_min))]
+    else:
+        zones = [route.spawn_zone for route in map_def.robot_routes] or list(
+            map_def.robot_spawn_zones
+        )
     polygons = []
     for zone in zones:
         a, b, c = (np.asarray(point, dtype=float) for point in zone)

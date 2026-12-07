@@ -501,6 +501,11 @@ class SimulationSettings:
                 object.__setattr__(self, "desired_speed_mean", FOUNDATION_DESIRED_SPEED_M_S)
                 object.__setattr__(self, "desired_speed_std", FOUNDATION_WALL_PAIRS[resolved][1])
                 object.__setattr__(self, "_pedestrian_speed_model", FOUNDATION_SPEED_MODEL)
+                object.__setattr__(self, "_speed_model_from_wall_profile", True)
+            elif getattr(self, "_speed_model_from_wall_profile", False):
+                # Leaving the wall profile also leaves the speed model it implied.
+                object.__delattr__(self, "_pedestrian_speed_model")
+                object.__setattr__(self, "_speed_model_from_wall_profile", False)
             return
         if name == "pedestrian_speed_model":
             if value is None:
@@ -509,6 +514,7 @@ class SimulationSettings:
                 supported = ", ".join(sorted(PEDESTRIAN_SPEED_MODELS))
                 raise ValueError(f"pedestrian_speed_model must be one of: {supported}")
             object.__setattr__(self, "_pedestrian_speed_model", value)
+            object.__setattr__(self, "_speed_model_from_wall_profile", False)
             return
         if name == "pedestrian_speed_arm":
             if value is None:

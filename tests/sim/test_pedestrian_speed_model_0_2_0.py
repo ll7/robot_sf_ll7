@@ -442,3 +442,42 @@ def test_reset_raises_when_robot_starts_next_to_an_authored_actor():
             simulator._enforce_reset_spawn_clearance()
     finally:
         env.close()
+
+
+# --- review repairs ---------------------------------------------------------------------
+
+
+def test_spread_arm_without_foundation_model_is_refused():
+    scenario = _scenarios(RELEASE)["classic_cross_trap_high"]
+    scenario.setdefault("simulation_config", {})["pedestrian_speed_arm"] = SPREAD_SPEED_ARM
+    config = build_env_config(scenario, scenario_path=RELEASE)
+    with pytest.raises(ValueError, match="pedestrian_speed_arm requires"):
+        make_robot_env(config=config, seed=1001, debug=False)
+
+
+def test_leaving_the_wall_profile_leaves_its_speed_model():
+    settings = SimulationSettings(obstacle_force_law="moussaid_2009_nearest_v1")
+    settings.obstacle_force_law = None
+    assert settings.pedestrian_speed_model == LEGACY_SPEED_MODEL
+    explicit = SimulationSettings(
+        obstacle_force_law="moussaid_2009_nearest_v1",
+        pedestrian_speed_model=FOUNDATION_SPEED_MODEL,
+    )
+    explicit.obstacle_force_law = None
+    assert explicit.pedestrian_speed_model == FOUNDATION_SPEED_MODEL
+
+
+@pytest.mark.parametrize("seed", (1001, 1002, 1003, 1004, 1005))
+def test_reset_check_uses_the_load_certificate_cap_in_the_spread_arm(seed):
+    """A certified actor without speed_m_s never fails at reset because of its draw."""
+    scenario = _with_robot_radius(
+        _scenarios(FOUNDATION)["francis2023_following_human"], FOUNDATION_ROBOT_RADIUS_M
+    )
+    scenario.setdefault("simulation_config", {})["pedestrian_speed_arm"] = SPREAD_SPEED_ARM
+    env = _env(scenario, seed)
+    try:
+        record = env.simulator.pysf_sim.peds.speed_model_record
+        assert record["per_agent_speed_sources"][-1] == "spread_draw"
+        env.simulator._enforce_reset_spawn_clearance()
+    finally:
+        env.close()

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from itertools import product
 from pathlib import Path
 from types import SimpleNamespace
@@ -16,12 +17,19 @@ from robot_sf.benchmark.camera_ready._config import (
     load_campaign_config,
 )
 from robot_sf.benchmark.camera_ready._preflight import prepare_campaign_preflight
-from robot_sf.benchmark.camera_ready.campaign import _collect_subprocess_episodes
+from robot_sf.benchmark.camera_ready._resume_plan import build_resume_plan
+from robot_sf.benchmark.camera_ready._runtime_identity import expected_runtime_identity
+from robot_sf.benchmark.camera_ready.campaign import (
+    _collect_subprocess_episodes,
+    _resolve_campaign_runtime_dependencies,
+    _run_campaign_planner_matrix,
+)
 from robot_sf.benchmark.camera_ready.episode_inventory import (
     build_inventory,
     staged_weight_hashes,
     write_inventory,
 )
+from robot_sf.benchmark.utils import _config_hash
 
 pytestmark = pytest.mark.new_feature_no_base(
     reason="The parent has no 0.2.0 campaign declarations or episode inventory."
@@ -230,3 +238,76 @@ def test_checkpoint_identity_requires_hash_measured_from_staged_bytes():
     ref["hash_source"] = "registry_declared"
     with pytest.raises(ValueError, match="locally measured"):
         staged_weight_hashes([planner])
+
+
+@pytest.mark.parametrize("failure", ["exception", "incorrect_count", None])
+def test_completed_arm_resume_checks_preregistered_aggregation(tmp_path, failure):
+    """A complete arm still has to aggregate every registered input row."""
+    cfg = _test_campaign(tmp_path, "_main")
+    goal = next(planner for planner in cfg.planners if planner.key == "goal")
+    assert cfg.episode_inventory is not None
+    cfg = replace(
+        cfg, planners=(goal,), episode_inventory=replace(cfg.episode_inventory, expected_count=1)
+    )
+    scenario = {**_load_campaign_scenarios(cfg)[0], "seeds": [1001]}
+    planner = {"key": "goal", "algo": "goal"}
+    algo, algo_hash = expected_runtime_identity(planner, scenario, 1001)
+    params = {"algo": algo, "algo_config_hash": algo_hash}
+    runs_dir = tmp_path / "runs"
+    arm = runs_dir / "goal__differential_drive"
+    arm.mkdir(parents=True)
+    row = {
+        "scenario_id": "case",
+        "seed": 1001,
+        "scenario_params": params,
+        "config_hash": _config_hash(params),
+    }
+    (arm / "episodes.jsonl").write_text(json.dumps(row) + "\n")
+    (arm / "summary.json").write_text(json.dumps({"status": "ok", "written": 1}))
+    verdicts = build_resume_plan(
+        runs_dir, planners=[planner], kinematics_matrix=["differential_drive"], scenarios=[scenario]
+    )
+    assert verdicts[0].verdict == "skip-complete"
+
+    def aggregate(records, **_kwargs):
+        assert records[0]["campaign_episode_identity"]["episode_key"] == [
+            "goal",
+            "differential_drive",
+            "case",
+            1001,
+        ]
+        if failure == "exception":
+            raise RuntimeError("controlled aggregation failure")
+        return {"_meta": {"evidence_eligibility": {"input_record_count": int(failure is None)}}}
+
+    def run_batch(*_args, **_kwargs):
+        pytest.fail("a completed arm must reuse its rows")
+
+    dependencies = _resolve_campaign_runtime_dependencies(
+        compute_aggregates_with_ci=aggregate, run_batch=run_batch
+    )
+
+    def resume():
+        return _run_campaign_planner_matrix(
+            cfg=cfg,
+            scenarios=[scenario],
+            snqi_weights=None,
+            snqi_baseline=None,
+            runs_dir=runs_dir,
+            dependencies=dependencies,
+            resume_verdicts=verdicts,
+            inventory=build_inventory(cfg, [scenario]),
+            weight_hashes={"goal": None},
+        )
+
+    if failure == "exception":
+        with pytest.raises(RuntimeError, match="controlled aggregation failure"):
+            resume()
+    elif failure == "incorrect_count":
+        with pytest.raises(ValueError, match="Aggregate input count differs"):
+            resume()
+    else:
+        result = resume()
+        assert result.run_entries[0]["aggregates"]["_meta"]["evidence_eligibility"] == {
+            "input_record_count": 1
+        }

@@ -918,7 +918,7 @@ def _resolve_campaign_planner_batch_result(
     return _execute_campaign_planner_batch(context, planner, run)
 
 
-def _run_campaign_planner_variant(  # noqa: PLR0915
+def _run_campaign_planner_variant(
     context: _CampaignPlannerMatrixContext,
     *,
     planner: PlannerSpec,
@@ -936,7 +936,6 @@ def _run_campaign_planner_variant(  # noqa: PLR0915
     run_entries: list[dict[str, Any]] = []
     planner_rows: list[dict[str, Any]] = []
     warnings: list[str] = []
-    seed_variability_records: list[dict[str, Any]] = []
     stop_requested = False
     run = _prepare_campaign_planner_variant_run(
         context,
@@ -957,8 +956,6 @@ def _run_campaign_planner_variant(  # noqa: PLR0915
     status = batch_result.status
     summary = batch_result.summary
     warnings.extend(batch_result.warnings)
-    aggregates: dict[str, Any] | None = None
-
     if resume_verdict is None:
         planner_finished_at_utc = _utc_now()
         runtime_sec = float(max(1e-9, time.perf_counter() - planner_start))
@@ -981,26 +978,21 @@ def _run_campaign_planner_variant(  # noqa: PLR0915
     if run.episodes_path.exists() and run.episodes_path.stat().st_size > 0:
         records = read_jsonl(str(run.episodes_path))
         summary["episodes_total"] = len(records)
-        if status == "ok":
-            for record in records:
-                annotated = dict(record)
-                annotated["planner_key"] = planner.key
-                annotated["planner_group"] = planner.planner_group
-                annotated["benchmark_profile"] = planner.benchmark_profile
-                annotated["kinematics"] = kinematics
-                seed_variability_records.append(annotated)
-        try:
-            aggregates = context.dependencies.compute_aggregates_with_ci(
-                records,
-                group_by="scenario_params.algo",
-                bootstrap_samples=cfg.bootstrap_samples,
-                bootstrap_confidence=cfg.bootstrap_confidence,
-                bootstrap_seed=cfg.bootstrap_seed,
-            )
-        except (RuntimeError, ValueError, OSError, KeyError, TypeError) as exc:
-            warnings.append(
-                f"Aggregation failed for planner '{planner.key}' ({kinematics}): {exc}",
-            )
+    if context.inventory is not None:
+        aggregates = _aggregate_arm_records(
+            context, run, planner, records, warnings, aggregate=status == "ok"
+        )
+        seed_variability_records = _arm_seed_variability_records(
+            records, planner, kinematics, status
+        )
+    else:
+        # Unregistered arms report aggregates for partial records and keep aggregation warnings.
+        seed_variability_records = _arm_seed_variability_records(
+            records, planner, kinematics, status
+        )
+        aggregates = _aggregate_arm_records(
+            context, run, planner, records, warnings, aggregate=True
+        )
 
     row = _planner_report_row(
         planner,
@@ -1258,17 +1250,29 @@ def _collect_subprocess_episodes(
     aggregates = _aggregate_arm_records(
         context, run, planner, records, warnings, aggregate=status == "ok"
     )
-    seed_variability_records: list[dict[str, Any]] = []
-    if status == "ok":
-        for record in records:
-            annotated = dict(record)
-            annotated["planner_key"] = planner.key
-            annotated["planner_group"] = planner.planner_group
-            annotated["benchmark_profile"] = planner.benchmark_profile
-            annotated["kinematics"] = kinematics
-            seed_variability_records.append(annotated)
+    return records, _arm_seed_variability_records(records, planner, kinematics, status), aggregates
 
-    return records, seed_variability_records, aggregates
+
+def _arm_seed_variability_records(
+    records: list[dict[str, Any]], planner: PlannerSpec, kinematics: str, status: str
+) -> list[dict[str, Any]]:
+    """Prepare successful rows for campaign-wide integrity and reporting.
+
+    Returns:
+        Copies with arm metadata, or no rows for an unsuccessful arm.
+    """
+    if status != "ok":
+        return []
+    return [
+        {
+            **record,
+            "planner_key": planner.key,
+            "planner_group": planner.planner_group,
+            "benchmark_profile": planner.benchmark_profile,
+            "kinematics": kinematics,
+        }
+        for record in records
+    ]
 
 
 def _build_subprocess_run_entry(
@@ -1481,25 +1485,6 @@ def _run_campaign_planner_variant_subprocess(
     )
 
 
-def _preregistered_resume_arm(
-    context: _CampaignPlannerMatrixContext,
-    planner: PlannerSpec,
-    kinematics: str,
-    verdict: ArmResumeVerdict,
-) -> None:
-    """Check retained rows before the existing complete-arm resume path reads them."""
-    if context.inventory is not None:
-        if verdict.episodes_path is None:
-            raise ValueError(f"Completed arm {planner.key} has no retained episode rows")
-        _preregistered_arm_rows(
-            context,
-            planner,
-            kinematics,
-            verdict.episodes_path,
-            read_jsonl(str(verdict.episodes_path)),
-        )
-
-
 def _run_campaign_planner_matrix(  # noqa: PLR0913 - explicit runtime inputs
     *,
     cfg: CampaignConfig,
@@ -1564,7 +1549,6 @@ def _run_campaign_planner_matrix(  # noqa: PLR0913 - explicit runtime inputs
             use_subprocess = effective_arm_isolation == "subprocess"
 
             if resume_verdict is not None and resume_verdict.verdict == "skip-complete":
-                _preregistered_resume_arm(context, planner, kinematics, resume_verdict)
                 variant_result = _run_campaign_planner_variant(
                     context,
                     planner=planner,

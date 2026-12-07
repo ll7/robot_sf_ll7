@@ -66,6 +66,8 @@ benchmark or paper-facing evidence.** Match the claim to the proof.
   unfinished planner families.
 - [Continuous hybrid-v4 aid ablation](./benchmark_hybrid_aid_ablation.md) — development-only
   switch-off comparisons, paired outcomes, and early-termination exposure.
+- [Opt-in sampler and DRA-MPPI](./planner_search_2026-11.md) — configuration, paired development
+  results, and replay.
 - [Benchmark Planner Quality Audit](./benchmark_planner_quality_audit.md) — planner decision table and
   headline suitability classification.
 - [Prediction Planner Baseline](./baselines/prediction_planner.md) — model description and provenance.

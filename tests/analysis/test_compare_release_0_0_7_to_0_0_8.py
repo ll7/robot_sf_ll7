@@ -1571,11 +1571,10 @@ def test_pinned_runtime_rebinds_real_scenario_for_arm_horizon(
         payload["planners"][0]["horizon"] = budget
         # A fixed-budget arm may shorten a declared scenario, but may not silently extend it.
         # Keep real bottleneck geometry; this explicit fixture authors a 700-step limit.
-        from robot_sf.training.scenario_loader import load_scenarios
-
-        authored = [dict(s) for s in load_scenarios(source / payload["scenario_matrix"])]
-        for item in authored:
-            item["simulation_config"]["max_episode_steps"] = 700
+        authored = {
+            "include": Path(payload["scenario_matrix"]).name,
+            "scenario_overrides": {"simulation_config": {"max_episode_steps": 700}},
+        }
         fixture_matrix = source / "configs/scenarios/arm_budgets.yaml"
         write_text(fixture_matrix, "# AI-GENERATED / NEEDS-REVIEW\n" + yaml.safe_dump(authored))
         payload["scenario_matrix"] = "configs/scenarios/arm_budgets.yaml"

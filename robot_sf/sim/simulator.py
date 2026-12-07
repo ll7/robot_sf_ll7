@@ -2084,7 +2084,7 @@ class Simulator:
             response = (
                 force.get_ped_response_multipliers() if force.get_ped_response_multipliers else None
             )
-            uses_ttc = force.law == TTC_ROBOT_FORCE
+            uses_ttc = getattr(force, "law", None) == TTC_ROBOT_FORCE
             components.append(
                 {
                     "robot_pos": list(force.get_robot_pos()),
@@ -2093,7 +2093,7 @@ class Simulator:
                     "prf_activation_m": float(force.config.activation_threshold),
                     "prf_robot_radius_m": float(force.config.robot_radius),
                     "prf_ped_radius_m": float(force.peds.agent_radius),
-                    **({"prf_law": force.law} if uses_ttc else {}),
+                    **({"prf_law": TTC_ROBOT_FORCE} if uses_ttc else {}),
                     **(
                         {"response_multipliers": np.asarray(response).tolist()}
                         if response is not None and len(response) == len(positions)

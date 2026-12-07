@@ -18,6 +18,10 @@ For the 0.0.8 doorway release, premerge scope also covers the unversioned
 inputs named by the release manifests, campaigns, and scenario matrix. These
 include both campaign configurations and all three doorway maps.
 
+The event-base receipt inventory also keeps the main release suite's pinned
+campaign, scenario matrix, and listed map files in premerge scope. This applies
+even when a PR changes only one of those files and its path has no release version.
+
 Premerge scope also covers the receipt validator's dependencies that resolve
 planner configuration, derive command modes, load scenario rows, and classify
 dependency changes.

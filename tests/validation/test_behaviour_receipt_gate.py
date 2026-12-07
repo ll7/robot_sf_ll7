@@ -680,6 +680,7 @@ def test_composite_arm_cannot_be_omitted(monkeypatch):
     ("base_branch", "path", "premerge"),
     [
         ("main", "robot_sf/planner/guarded_ppo.py", False),
+        ("main", "maps/svg_maps/planner_sanity_open.svg", False),
         ("main", "scripts/ci/behaviour_receipt.py", True),
         ("main", "scripts/dev/merge_queue_gate.py", True),
         ("main", ".github/workflows/merge-queue-gate.yml", True),
@@ -702,6 +703,17 @@ def test_composite_arm_cannot_be_omitted(monkeypatch):
             "maps/successor_svg_maps/issue_9348_francis2023_narrow_doorway_2p20_v1.svg",
             True,
         ),
+        (
+            "main",
+            "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_template.yaml",
+            True,
+        ),
+        (
+            "main",
+            "maps/successor_svg_maps/issue_10063_classic_station_platform_safe_spawn_v1.svg",
+            True,
+        ),
+        ("main", "maps/svg_maps/francis2023/francis2023_narrow_doorway.svg", True),
         ("release/0.0.8", "docs/example.md", True),
     ],
 )

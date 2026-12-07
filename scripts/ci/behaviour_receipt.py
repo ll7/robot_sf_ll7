@@ -733,18 +733,33 @@ def check_receipt(
             for path in changed_files
         )
     )
-    if RECEIPT_PHASE == "postmerge" and base_branch == "main" and not protected:
+    defer_ordinary_main = RECEIPT_PHASE == "postmerge" and base_branch == "main" and not protected
+    if defer_ordinary_main and not any(
+        path.startswith(("configs/", "maps/")) for path in changed_files
+    ):
         return []
     import jsonschema
 
     try:
-        path_trigger = protected or any(is_trigger_path(path) for path in changed_files)
+        path_trigger = (
+            defer_ordinary_main or protected or any(is_trigger_path(path) for path in changed_files)
+        )
         if not path_trigger and not dependency_change_requires_receipt(changed_files, base_ref):
             return []
         if not SCOPE_PATH.is_file():
             return [
                 "BLOCKER: reviewed scope inventory is not installed; merge the release integration owner's inventory before enabling this gate"
             ]
+        scope = None
+        if defer_ordinary_main:
+            # SCOPE_PATH belongs to the event base even when ROOT is the PR checkout.
+            scope = json.loads(SCOPE_PATH.read_text())
+            main_suite = scope["sources"]["main"]
+            map_files = scope["map_files"]
+            _require(isinstance(map_files, dict) and bool(map_files), "missing scope map inventory")
+            pinned_inputs = {main_suite["campaign"], main_suite["matrix"], *map_files.values()}
+            if pinned_inputs.isdisjoint(changed_files):
+                return []
         # External v3 reports never replace or veto the existing v2 merge
         # receipt during shadow rollout. The report is evaluated separately.
         matches = re.findall(r"<!--\s*behaviour-change-receipt:v2\s*\n(.*?)-->", body, re.DOTALL)
@@ -758,7 +773,7 @@ def check_receipt(
         header = json.loads(matches[0])
         head = current_head()
         receipt = load_receipt(header, head)
-        scope = json.loads(SCOPE_PATH.read_text())
+        scope = scope or json.loads(SCOPE_PATH.read_text())
         release = latest_release(repo)
         validate_receipt(receipt, scope, head, release, release_source(release))
     except TrainEvidenceError as exc:

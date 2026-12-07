@@ -24,7 +24,7 @@ scenarios:
   single_pedestrians:
   - id: h1
     goal: null
-    trajectory: [[20.0, 6.6], [10.0, 6.6], [2.0, 5.0]]
+    trajectory: [[10.0, 6.6], [2.0, 5.0]]
   - {id: h2, start_delay_s: 1.0}
   - {id: h3, start_delay_s: 2.0}
   metadata:
@@ -35,7 +35,8 @@ scenarios:
     issue: 10673
   seeds: [1001, 1002, 1003]
 # New cell 2 (SCENSEARCH rank 2): pillar 1.2 m off centre; the route keeps the 4.8 m side,
-# h1 walks the middle of the 2.4 m side.
+# h1 walks the middle of the 2.4 m side, guided by waypoints so it does not drift onto the
+# pillar face; h2 and h3 keep to the edges of the wide side, leaving 2.9 m for the robot.
 - name: corridor_8m_pillar_offset_1p2m__oncoming_3
   map_file: ../../maps/successor_svg_maps/issue_10673_corridor8m_pillar_offset1p2_v1.svg
   simulation_config:
@@ -46,6 +47,9 @@ scenarios:
     robot_goal_sampling_policy: footprint_clearance_v1
   robot_config: {}
   single_pedestrians:
+  - id: h1
+    goal: null
+    trajectory: [[16.5, 7.8], [13.5, 7.8], [2.0, 7.8]]
   - {id: h2, start_delay_s: 1.0}
   - {id: h3, start_delay_s: 2.0}
   metadata:
@@ -56,7 +60,7 @@ scenarios:
     issue: 10673
   seeds: [1001, 1002, 1003]
 # New cell 3 (SCENSEARCH rank 4): four pedestrians cross the robot line from the front at
-# 135 degrees to the robot heading; starts staggered by 1.5 s.
+# 135 degrees to the robot heading; starts staggered by 2 s.
 - name: plaza_28m__crossing_stream_4__angle_135
   map_file: ../../maps/successor_svg_maps/issue_10673_plaza28m_cross135_v1.svg
   simulation_config:
@@ -67,9 +71,9 @@ scenarios:
     robot_goal_sampling_policy: footprint_clearance_v1
   robot_config: {}
   single_pedestrians:
-  - {id: h2, start_delay_s: 1.5}
-  - {id: h3, start_delay_s: 3.0}
-  - {id: h4, start_delay_s: 4.5}
+  - {id: h2, start_delay_s: 2.0}
+  - {id: h3, start_delay_s: 4.0}
+  - {id: h4, start_delay_s: 6.0}
   metadata:
     archetype: oblique_crossing
     flow: crossing_135

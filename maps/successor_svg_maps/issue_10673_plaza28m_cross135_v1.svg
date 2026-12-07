@@ -19,13 +19,13 @@
     <path d="M 5 15 L 26 15" stroke="#0300d5" stroke-width="0.3" fill="none" inkscape:label="robot_route_0_0" />
   </g>
   <g inkscape:label="single_pedestrians">
-    <circle cx="16.77" cy="8.99" r="0.4" fill="#7fa7ff" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h1_start" />
+    <circle cx="13.59" cy="12.17" r="0.4" fill="#7fa7ff" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h1_start" />
     <circle cx="4.4" cy="21.36" r="0.4" fill="none" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h1_goal" />
-    <circle cx="19.6" cy="8.99" r="0.4" fill="#7fa7ff" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h2_start" />
+    <circle cx="16.42" cy="12.17" r="0.4" fill="#7fa7ff" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h2_start" />
     <circle cx="7.23" cy="21.36" r="0.4" fill="none" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h2_goal" />
-    <circle cx="22.42" cy="8.99" r="0.4" fill="#7fa7ff" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h3_start" />
+    <circle cx="19.24" cy="12.17" r="0.4" fill="#7fa7ff" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h3_start" />
     <circle cx="10.05" cy="21.36" r="0.4" fill="none" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h3_goal" />
-    <circle cx="25.25" cy="8.99" r="0.4" fill="#7fa7ff" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h4_start" />
+    <circle cx="22.07" cy="12.17" r="0.4" fill="#7fa7ff" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h4_start" />
     <circle cx="12.88" cy="21.36" r="0.4" fill="none" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h4_goal" />
   </g>
 </svg>

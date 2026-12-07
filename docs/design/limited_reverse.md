@@ -54,14 +54,27 @@ to backward trajectories too. Forward safety caps also bound reverse candidates.
 
 Changed adapters: ORCA, inherited HRVO, hybrid v4, shared map-runner feasibility
 binding, and `PlannerActionAdapter`. Legacy hybrid variants remain forward-only.
-The unchanged goal/grid, social-force, risk-DWA, predictive-MPPI,
-SocNav sampling/prediction, SACADRL, guarded-PPO guard, and learned/external planner
-adapters do not add reverse candidates or read the new selector. A learned/native
-negative command can only reverse if every upstream projection permits it;
-retraining or lattice changes for those planners are separate work. Canonical
-map-runner binding warns once, naming any adapter that is not reverse-aware,
-when its live plant enables limited reverse. Hybrid v3 also gets this warning;
-hybrid v4 and ORCA/HRVO do not.
+
+Adapters that only dropped reverse in our conversion now offer the bound plant's
+reverse range (#10675). Each reads the plant's lower speed bound through
+`plant_reverse_speed` and caps reverse by that bound and by its own forward cap;
+a forward-only plant keeps every historical command. RiskDWA lowers the dynamic
+window below zero and mirrors its speed samples. Predictive MPPI samples speed
+in [-reverse cap, speed cap]. The prediction planner mirrors its lattice speeds,
+and the occupancy path of a reverse candidate now runs behind the robot. Social
+force v2 drives the signed along-heading component of its force. SocNav sampling
+`bounded_v2` adds one rear-facing reverse motion per heading sample; forward
+samples win ties. PPO lifts its non-negative speed clamp only for checkpoints
+whose training plant allowed reverse: the guarded-PPO checkpoint does, the plain
+release PPO checkpoint does not. Learned planners are evaluated as trained.
+
+Still forward-only: the goal baseline and SACADRL (the published methods cannot
+reverse), social force v1, SocNav sampling `legacy_v1`, and the forward-trained
+PPO checkpoints. A learned/native negative command can only reverse if every
+upstream projection permits it. Canonical map-runner binding warns once, naming
+any adapter that is not reverse-aware, when its live plant enables limited
+reverse. Hybrid v3 also gets this warning; hybrid v4, ORCA/HRVO and the adapters
+above do not.
 Plain policies without a bound planner adapter do not emit an adapter warning.
 
 The default LiDAR angle portion is 1.0 (a full 360-degree scan). Reverse guards

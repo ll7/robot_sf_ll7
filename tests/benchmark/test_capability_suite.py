@@ -9,6 +9,7 @@ import pytest
 import yaml
 
 from robot_sf.benchmark.classic_interactions_loader import iter_episode_seeds, load_classic_matrix
+from robot_sf.benchmark.map_runner import map_runner
 from robot_sf.benchmark.map_runner.map_runner_env import build_env_config
 from robot_sf.benchmark.spawn_preflight import (
     DEFAULT_CLEARANCE_MARGIN_M,
@@ -21,6 +22,26 @@ from scripts.validation import run_capability_suite
 from scripts.validation.run_capability_suite import SUITE
 
 SEEDS = (1001, 1002, 1003, 1004, 1005)
+
+
+@pytest.mark.new_feature_no_base(reason="Base has no capability suite runner.")
+def test_capability_matrix_accepts_real_safe_hold(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Score a real Goal hold when optional metric and trace telemetry is unavailable."""
+    monkeypatch.setattr(map_runner, "_goal_policy", lambda *_args, **_kwargs: (0.0, 0.0))
+    scenario = next(
+        case for case in load_classic_matrix(str(SUITE)) if case["name"] == "impassable_gap"
+    )
+    scenario = {**scenario, "seeds": [SEEDS[0]]}
+    release = yaml.safe_load(run_capability_suite.RELEASE.read_text(encoding="utf-8"))
+    planner = next(binding for binding in release["planners"] if binding["key"] == "goal")
+    key, batch = run_capability_suite._batch_result((planner, scenario), dt=release["dt"])
+
+    exit_code = run_capability_suite._print_matrix({key: batch}, [scenario])
+    output = capsys.readouterr().out
+    assert exit_code == 0, output
+    assert "| goal | PASS |" in output
 
 
 @pytest.mark.new_feature_no_base(reason="Base has no capability suite runner.")

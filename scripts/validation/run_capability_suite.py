@@ -119,7 +119,16 @@ def _episode_execution_error(
         or record.get("spawn_validity", {}).get("invalid_run") is not False
     ):
         return "error: invalid, unavailable or degraded planner episode"
-    runtime_marker = algorithm_metadata_runtime_marker(metadata, expected_algorithm=expected_algo)
+    # Optional metric availability and simulation trace provenance are independent of
+    # planner execution. Keep the trace in the original metadata for scenario scoring.
+    execution_metadata = {
+        key: value
+        for key, value in metadata.items()
+        if key not in {"paired_effect_metric_producer", "simulation_step_trace"}
+    }
+    runtime_marker = algorithm_metadata_runtime_marker(
+        execution_metadata, expected_algorithm=expected_algo
+    )
     if runtime_marker is not None:
         path, value = runtime_marker
         return f"error: planner runtime fallback or degradation ({path}={value})"

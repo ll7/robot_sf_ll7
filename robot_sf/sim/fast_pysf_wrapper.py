@@ -87,7 +87,9 @@ class FastPysfWrapper:
         )
 
     def _obstacle_force_enabled(self) -> bool:
-        """Return whether the configured obstacle-force factor can contribute."""
+        """Return whether the effective obstacle law can contribute."""
+        if self._resolve_obstacle_force_law() in FOUNDATION_WALL_PAIRS:
+            return True
         try:
             return float(self.sim.config.obstacle_force_config.factor) != 0.0
         except (TypeError, ValueError):

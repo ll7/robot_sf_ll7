@@ -460,7 +460,10 @@ class ObstacleForce:
             if not isinstance(getattr(self._peds, "velocity_projector", None), VelocityProjection):
                 raise ValueError("the Moussaid wall law requires projection_v2")
             amplitude, _ = FOUNDATION_WALL_PAIRS[law_version]
-            if all_moussaid_wall_forces(forces, ped_positions, self.get_obstacles(), amplitude):
+            segments = self.get_obstacles()
+            if len(segments) and all_moussaid_wall_forces(
+                forces, ped_positions, segments, amplitude
+            ):
                 self._obstacle_force_applied = True
             return forces
         obstacles = self.get_obstacles()
@@ -1099,9 +1102,10 @@ def all_obstacle_forces_for_law(
     """Dispatch batched obstacle forces by explicit law identifier."""
     resolved = resolve_obstacle_force_law(law_version)
     if resolved in FOUNDATION_WALL_PAIRS:
-        all_moussaid_wall_forces(
-            out_forces, ped_positions, obstacles, FOUNDATION_WALL_PAIRS[resolved][0]
-        )
+        if len(obstacles):
+            all_moussaid_wall_forces(
+                out_forces, ped_positions, obstacles, FOUNDATION_WALL_PAIRS[resolved][0]
+            )
     elif resolved == LEGACY_SHIFTED_GRADIENT_V1:
         all_obstacle_forces(out_forces, ped_positions, obstacles, ped_radius)
     elif resolved in BODY_EDGE_EXPONENTIAL_LAW_VERSIONS:

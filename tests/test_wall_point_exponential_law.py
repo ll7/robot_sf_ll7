@@ -110,3 +110,15 @@ def test_frozen_legacy_wall_state_digest():
     assert sha256(np.asarray(rows, dtype="<f8").tobytes()).hexdigest() == (
         "3567ab1c9e5036e8da0884cf021cfad831490b1f42b1e89755e7d456909a0e07"
     )
+
+
+@pytest.mark.parametrize("register", REGISTERS)
+def test_empty_geometry_keeps_free_walking_and_contact_active(register):
+    """The native empty-scene representation produces zero wall acceleration."""
+    sim = _sim(register, [], [[0, 0]])
+    sim.peds.assign_desired_speeds(np.array([1.3]))
+    wall = next(force for force in sim.forces if isinstance(force, ObstacleForce))
+    np.testing.assert_array_equal(wall(), [[0, 0]])
+    sim.step(100)
+    assert sim.peds.vel()[0, 0] == pytest.approx(1.3)
+    assert sim.contact_projection_fallback_count == 0

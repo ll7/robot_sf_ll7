@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+* **0.2.0 robot footprint and drive limits (#10659, #10667).** The robot
+  collision radius is 0.45 m. The differential drive uses separate limits of
+  1.0 m/s² for acceleration and 2.5 m/s² for braking, with a 1.0 rad/s turn
+  rate and 3.2 rad/s² angular acceleration. See the [plant
+  register](docs/release/0.2.0/plant_register.md) for sources.
+* **Scenario change for 0.2.0.** The deliberately impassable
+  `francis2023_narrow_doorway` probe uses a 0.80 m clear opening. The 0.90 m
+  robot disc overlaps each edge by 0.05 m on the centerline. The 0.56 m
+  pedestrian disc has 0.12 m of clearance on each side. The selected width
+  is the straight-on minimum effective clear width for new buildings in
+  England's Approved Document M, Volume 2, Table 2, paragraph 2.13(b).
+  [Approved Document M, page 24](https://assets.publishing.service.gov.uk/media/66f6c5eec71e42688b65ee11/ADM__V2_with_2024_amendments.pdf#page=27).
+  The 0.0.8 map retains its 2.0 m opening.
+
 * **0.1.0 prediction-planner default (#10181).** Binding a differential-drive environment
   selects native-motion prediction; binding static geometry also makes the
   `native_motion_static_footprint_v2` swept-footprint veto always on, with no opt-in flag.

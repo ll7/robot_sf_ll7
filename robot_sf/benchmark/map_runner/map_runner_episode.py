@@ -211,6 +211,7 @@ from robot_sf.benchmark.utils import (
     attach_track_metadata,
     normalize_track_field,
 )
+from robot_sf.common.robot_defaults import require_robot_radius
 from robot_sf.gym_env.environment_factory import make_robot_env
 from robot_sf.gym_env.reset_metadata import resolve_map_id
 from robot_sf.gym_env.unified_config import RobotSimulationConfig  # noqa: TC001
@@ -1729,7 +1730,7 @@ def _compute_post_loop_metrics(  # noqa: PLR0913
             initial_robot_pos=initial_robot_pos,
             route_waypoints=route_waypoints,
             collision_event=collision_seen,
-            robot_radius=float(getattr(robot_config, "radius", 1.0)),
+            robot_radius=require_robot_radius(getattr(robot_config, "radius", None)),
             ped_radius=float(getattr(config.sim_config, "ped_radius", 0.4)),
             episode_metadata=_episode_metadata_for_benchmark_metrics(scenario, map_def),
         )
@@ -2614,11 +2615,8 @@ def _make_collision_event_context(
     Returns:
         _CollisionEventContext: Immutable context for per-step collision typing.
     """
-    # Normalize optional radii before float(): getattr returns the default
-    # only when the attribute is absent, so an explicit None in config would
-    # otherwise raise TypeError in float(None).
-    robot_radius_val = getattr(getattr(config, "robot_config", None), "radius", 1.0)
-    robot_radius = float(robot_radius_val if robot_radius_val is not None else 1.0)
+    robot_config = getattr(config, "robot_config", None)
+    robot_radius = require_robot_radius(getattr(robot_config, "radius", None))
     ped_radius_val = getattr(config.sim_config, "ped_radius", 0.4)
     ped_radius = float(ped_radius_val if ped_radius_val is not None else 0.4)
     attribution_version = (scenario or {}).get("collision_attribution_version")
@@ -3001,16 +2999,11 @@ def _step_snapshot_and_record(
 def _trace_surface_radii_m(config: RobotSimulationConfig) -> tuple[float, float]:
     """Return the canonical (robot_radius, ped_radius) pair for trace clearance math."""
     robot_config = getattr(config, "robot_config", None)
-    try:
-        robot_radius = float(getattr(robot_config, "radius", 1.0))
-    except (TypeError, ValueError):
-        robot_radius = 1.0
+    robot_radius = require_robot_radius(getattr(robot_config, "radius", None))
     try:
         ped_radius = float(getattr(config.sim_config, "ped_radius", 0.4))
     except (TypeError, ValueError, AttributeError):
         ped_radius = 0.4
-    if not math.isfinite(robot_radius) or robot_radius < 0.0:
-        robot_radius = 1.0
     if not math.isfinite(ped_radius) or ped_radius < 0.0:
         ped_radius = 0.4
     return robot_radius, ped_radius
@@ -4435,7 +4428,7 @@ def _finalize_trace_metadata(  # noqa: PLR0913
             ped_forces=ped_forces_arr if record_forces else None,
             dt=float(config.sim_config.time_per_step_in_secs),
             robot_positions=robot_pos_arr,
-            robot_radius=float(getattr(robot_config, "radius", 1.0)),
+            robot_radius=require_robot_radius(getattr(robot_config, "radius", None)),
             ped_radius=float(getattr(config.sim_config, "ped_radius", 0.4)),
         )
         telemetry = telemetry_from_scenario(scenario)

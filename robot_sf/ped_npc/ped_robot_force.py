@@ -14,6 +14,7 @@ import numpy as np
 from pysocialforce.scene import PedState
 
 from robot_sf.common.geometry import euclid_dist
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
 from robot_sf.common.types import Vec2D
 
 
@@ -22,7 +23,7 @@ class PedRobotForceConfig:
     """Configuration for robot-to-pedestrian force computation."""
 
     is_active: bool = True
-    robot_radius: float = 1.0
+    robot_radius: float = DEFAULT_ROBOT_RADIUS
     activation_threshold: float = 2.0
     force_multiplier: float = 10.0
 

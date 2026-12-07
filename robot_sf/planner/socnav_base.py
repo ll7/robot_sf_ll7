@@ -163,7 +163,7 @@ def resolve_social_force_ped_version(value: Any = None) -> str:
 def _resolve_predictive_clearance_selector(
     value: str,
     *,
-    robot_radius: float,
+    robot_radius: float | None,
     pedestrian_radius: float,
 ) -> str:
     """Validate a predictive geometry selector against its configured radii.
@@ -387,7 +387,7 @@ class SocNavPlannerConfig:
     predictive_ttc_distance: float = 0.8
     predictive_safe_distance: float = 0.6
     predictive_near_distance: float = 1.0
-    predictive_robot_radius: float = 0.3
+    predictive_robot_radius: float | None = None
     predictive_pedestrian_radius: float = 0.3
     predictive_speed_clearance_gain: float = 0.0
     predictive_progress_risk_weight: float = 1.0

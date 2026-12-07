@@ -17,6 +17,7 @@ import yaml
 from shapely.geometry import GeometryCollection, LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
+from robot_sf.common.robot_defaults import require_robot_radius
 from robot_sf.gym_env.unified_config import RobotSimulationConfig
 from robot_sf.nav.map_config import MapDefinitionPool
 from robot_sf.nav.occupancy import ContinuousOccupancy
@@ -561,7 +562,7 @@ def _route_certification_state(
         _RouteCertificationState: Envelope, geometry, and check accumulators.
     """
     route_id = route.source_label or f"robot_route_{route.spawn_id}_{route.goal_id}"
-    robot_radius = float(getattr(config.robot_config, "radius", 1.0))
+    robot_radius = require_robot_radius(getattr(config.robot_config, "radius", None))
     ped_radius = float(getattr(config.sim_config, "ped_radius", 0.4))
     start, goal = _route_start_goal(route)
     route_line = _line_from_points(route.waypoints)

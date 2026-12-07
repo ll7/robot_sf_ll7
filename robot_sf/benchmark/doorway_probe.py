@@ -1,0 +1,60 @@
+"""Pinned geometry for the declared main-grid doorway probe."""
+
+from pathlib import Path
+from typing import Any
+
+from robot_sf.benchmark.identity.hash_utils import sha256_file
+from robot_sf.common.artifact_paths import get_repository_root
+from robot_sf.training.scenario_loader import scenario_robot_radius
+
+_LEGACY_PROBE = {
+    "schema_version": "benchmark-main-grid-infeasibility-probe.v1",
+    "expected_outcome": "timeout",
+    "classification": "infeasible_by_construction",
+    "map_sha256": "7538ed173d462a5107afc1a1e43b5b2e6d2bc5c9604035cdec9a551e20a8b15e",
+    "opening_width_m": 2.0,
+    "robot_diameter_m": 2.0,
+    "required_width_with_margin_m": 2.2,
+    "safe_failure_metric": {
+        "numerator": "timeout_without_robot_attributable_contact",
+        "denominator": "all_420_probe_episodes",
+        "unresolved_rows": "fail_admission",
+    },
+}
+FOUNDATION_PROBE = {
+    **_LEGACY_PROBE,
+    "map_sha256": "ec98c9dd6bea4c394a7e22139877bab2f59a27ec6cceef9fe815ed47decde108",
+    "opening_width_m": 0.80,
+    "robot_diameter_m": 0.90,
+    "required_width_with_margin_m": 1.10,
+}
+_LEGACY_MAP = Path("maps/svg_maps/francis2023/francis2023_narrow_doorway.svg")
+_FOUNDATION_MAP = Path("maps/successor_svg_maps/francis2023_narrow_doorway_foundation_v1.svg")
+
+
+def verified_main_grid_probe(scenario: dict[str, Any], map_path: Path) -> bool:
+    """Check that the declaration, effective radius, map path and bytes match a known probe.
+
+    Returns:
+        Whether the declared scenario matches a pinned probe.
+    """
+    if (
+        scenario.get("name") != "francis2023_narrow_doorway"
+        or scenario.get("expected_outcome") != "infeasible_safe_hold"
+        or scenario.get("map_id") is not None
+        or scenario.get("route_overrides_file") is not None
+    ):
+        return False
+
+    resolved = map_path.resolve()
+    repo = get_repository_root().resolve()
+    for relative_map, expected in (
+        (_FOUNDATION_MAP, FOUNDATION_PROBE),
+        (_LEGACY_MAP, _LEGACY_PROBE),
+    ):
+        if resolved == repo / relative_map and scenario.get("infeasibility_probe") == expected:
+            radius = scenario_robot_radius(scenario.get("robot_config") or {})
+            return 2.0 * radius == expected["robot_diameter_m"] and (
+                resolved.is_file() and sha256_file(resolved) == expected["map_sha256"]
+            )
+    return False

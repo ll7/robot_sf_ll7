@@ -1,0 +1,19 @@
+# Robot plant values for 0.2.0
+
+The robot plant is the simulated body and drive that all planners command.
+Each scenario gets the default collision radius and differential-drive limits
+from `robot_sf/common/robot_defaults.py`. A planner that requires the footprint
+reads it from the environment. If its configuration also declares a radius,
+the declared and effective values must agree.
+
+| Setting | 0.2.0 | Frozen 0.0.8 | Source |
+| --- | ---: | ---: | --- |
+| Robot collision radius | 0.45 m | 1.0 m | [Maintainer decision, 2026-12-07](https://github.com/ll7/robot_sf_ll7/issues/10659). |
+| Maximum turn rate | 1.0 rad/s | 1.0 rad/s | Clearpath Husky A200 navigation setting `TrajectoryPlannerROS.max_vel_theta`. SocNavBench limits the turn rate to ±1.1 rad/s. [Husky configuration, line 16](https://github.com/husky/husky/blob/41e15d283a8d955938204e79554a875264417bb9/husky_navigation/config/planner.yaml#L16), [SocNavBench configuration, line 207](https://github.com/CMU-TBD/SocNavBench/blob/2724ea85ff22ca61a88ee95285dfc3fa056656c6/params/user_params.ini#L207). |
+| Maximum angular acceleration | 3.2 rad/s² | 1.0 rad/s² | Husky A200 navigation setting `TrajectoryPlannerROS.acc_lim_theta`. [Husky configuration, line 11](https://github.com/husky/husky/blob/41e15d283a8d955938204e79554a875264417bb9/husky_navigation/config/planner.yaml#L11). |
+| Maximum linear acceleration | 1.0 m/s² | 1.0 m/s² | Declared comfort assumption for starting near pedestrians. The source review found no applicable measured limit. |
+| Maximum braking deceleration | 2.5 m/s² | Equal to linear acceleration | Husky A200 navigation setting `TrajectoryPlannerROS.acc_lim_x`. The ROS planner uses the same bound on both sides of the velocity window. [Husky configuration, line 10](https://github.com/husky/husky/blob/41e15d283a8d955938204e79554a875264417bb9/husky_navigation/config/planner.yaml#L10), [ROS velocity window, lines 550–557](https://github.com/ros-planning/navigation/blob/f44bb1fc2810399165115cc98b530fe4b9397c18/base_local_planner/src/trajectory_planner.cpp#L550-L557). |
+
+The Husky settings come from its navigation software. The frozen 0.0.8 roster
+selects its historical settings explicitly. The foundation roster uses the
+current defaults.

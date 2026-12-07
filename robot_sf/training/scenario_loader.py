@@ -16,6 +16,12 @@ from typing import TYPE_CHECKING, Any
 import yaml
 from loguru import logger
 
+from robot_sf.common.robot_defaults import (
+    DEFAULT_ROBOT_RADIUS,
+    LEGACY_0_0_8_ROBOT_RADIUS,
+    require_robot_radius,
+)
+
 if TYPE_CHECKING:
     from robot_sf.gym_env.unified_config import RobotSimulationConfig
     from robot_sf.nav.global_route import GlobalRoute
@@ -201,6 +207,14 @@ def _load_scenario_manifest(
     return scenarios, includes, local_map_search_paths
 
 
+_FROZEN_0_0_8_MATRICES = frozenset(
+    Path(__file__).resolve().parents[2] / "configs/scenarios" / name
+    for name in (
+        "classic_interactions_francis2023_release_0_0_8_v1.yaml",
+        "francis2023_narrow_doorway_three_width_release_0_0_8_v1.yaml",
+        "single/francis2023_blind_corner_release_0_0_8_v1.yaml",
+    )
+)
 _SCENARIO_MANIFEST_KEYS = frozenset(
     {
         "scenarios",
@@ -645,11 +659,12 @@ def _resolve_scenario_overrides(
             scenario.
     """
     raw = data.get("scenario_overrides")
-    if raw is None:
-        return {}
-    if not isinstance(raw, Mapping):
+    if raw is not None and not isinstance(raw, Mapping):
         raise ValueError(f"scenario_overrides must be a mapping in '{source}'.")
-    return raw
+    if source in _FROZEN_0_0_8_MATRICES:
+        # Keep the published roster bytes fixed for source-hash validation.
+        return _deep_merge_mapping({"robot_config": {"legacy_release_0_0_8": True}}, raw or {})
+    return raw or {}
 
 
 def _deep_merge_mapping(base: Mapping[str, Any], overrides: Mapping[str, Any]) -> dict[str, Any]:
@@ -1732,7 +1747,11 @@ def build_robot_config_from_scenario(
     config.sim_config.obstacle_force_law = {}
     consumed_inputs: list[dict[str, str]] | None = [] if runtime_input_records is not None else None
     _apply_simulation_overrides(config, scenario.get("simulation_config", {}))
-    _apply_robot_overrides(config, scenario.get("robot_config", {}))
+    robot_overrides = scenario.get("robot_config") or {}
+    _apply_robot_overrides(config, robot_overrides)
+    if robot_overrides.get("legacy_release_0_0_8") is True:
+        config.sim_config.prf_config.robot_radius = LEGACY_0_0_8_ROBOT_RADIUS
+        config.sim_config.apf_config.robot_radius = LEGACY_0_0_8_ROBOT_RADIUS
     _apply_observation_visibility_overrides(
         config,
         scenario.get("observation_visibility"),
@@ -2021,6 +2040,19 @@ def _reverse_robot_settings(overrides: Mapping[str, Any]) -> dict[str, Any]:
     return kwargs
 
 
+def scenario_robot_radius(overrides: Mapping[str, Any]) -> float:
+    """Resolve the radius while constructing a scenario's robot configuration.
+
+    Returns:
+        The scenario robot radius in metres.
+    """
+    if "radius" in overrides:
+        return require_robot_radius(overrides["radius"])
+    if overrides.get("legacy_release_0_0_8") is True:
+        return LEGACY_0_0_8_ROBOT_RADIUS
+    return DEFAULT_ROBOT_RADIUS
+
+
 def _differential_robot_settings(overrides: Mapping[str, Any]) -> DifferentialDriveSettings:
     """Build differential-drive settings from scenario overrides.
 
@@ -2029,9 +2061,10 @@ def _differential_robot_settings(overrides: Mapping[str, Any]) -> DifferentialDr
     """
     from robot_sf.robot.differential_drive import DifferentialDriveSettings  # noqa: PLC0415
 
-    kwargs: dict[str, Any] = {}
-    if "radius" in overrides:
-        kwargs["radius"] = _coerce_non_negative_float(overrides["radius"], field_name="radius")
+    kwargs: dict[str, Any] = {"radius": scenario_robot_radius(overrides)}
+    if overrides.get("legacy_release_0_0_8") is True:
+        kwargs.update(max_angular_speed=1.0, max_angular_accel=1.0, max_linear_accel=1.0)
+        kwargs["max_linear_decel"] = None
     if "max_linear_speed" in overrides:
         kwargs["max_linear_speed"] = _coerce_finite_float(
             overrides["max_linear_speed"], field_name="max_linear_speed"
@@ -2078,8 +2111,8 @@ def _bicycle_robot_settings(overrides: Mapping[str, Any]) -> BicycleDriveSetting
     from robot_sf.robot.bicycle_drive import BicycleDriveSettings  # noqa: PLC0415
 
     kwargs: dict[str, Any] = {}
-    if "radius" in overrides:
-        kwargs["radius"] = _coerce_non_negative_float(overrides["radius"], field_name="radius")
+    if "radius" in overrides or overrides.get("legacy_release_0_0_8") is True:
+        kwargs["radius"] = scenario_robot_radius(overrides)
     if "wheelbase" in overrides:
         kwargs["wheelbase"] = _coerce_finite_float(overrides["wheelbase"], field_name="wheelbase")
     if "max_steer" in overrides:
@@ -2114,8 +2147,8 @@ def _holonomic_robot_settings(overrides: Mapping[str, Any]) -> HolonomicDriveSet
     from robot_sf.robot.holonomic_drive import HolonomicDriveSettings  # noqa: PLC0415
 
     kwargs: dict[str, Any] = {}
-    if "radius" in overrides:
-        kwargs["radius"] = _coerce_non_negative_float(overrides["radius"], field_name="radius")
+    if "radius" in overrides or overrides.get("legacy_release_0_0_8") is True:
+        kwargs["radius"] = scenario_robot_radius(overrides)
     if "max_speed" in overrides:
         kwargs["max_speed"] = _coerce_finite_float(overrides["max_speed"], field_name="max_speed")
     if "max_angular_speed" in overrides:

@@ -48,7 +48,7 @@ import numpy as np
 from robot_sf.benchmark.fallback_policy import runtime_fallback_or_degraded_marker
 from robot_sf.benchmark.map_runner.map_runner_env import build_env_config
 from robot_sf.benchmark.utils import _git_hash_fallback
-from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS, require_robot_radius
 from robot_sf.gym_env.environment_factory import make_robot_env
 from robot_sf.robot.differential_drive import DifferentialDriveRobot
 from robot_sf.robot.holonomic_drive import HolonomicDriveRobot
@@ -90,9 +90,9 @@ DEFAULT_ISSUE_5574_SCENARIO_IDS: tuple[str, ...] = (
     "francis2023_blind_corner",
 )
 
-# Conservative 1.0 m robot envelope is the repo default (DEFAULT_ROBOT_RADIUS).
+# Keep the sensitivity probe at half the nominal footprint radius.
 # The reduced-envelope probe is the issue's suggested 0.5 m.
-DEFAULT_ENVELOPE_RADII_M: tuple[float, ...] = (DEFAULT_ROBOT_RADIUS, 0.5)
+DEFAULT_ENVELOPE_RADII_M: tuple[float, ...] = (DEFAULT_ROBOT_RADIUS, DEFAULT_ROBOT_RADIUS / 2.0)
 DEFAULT_ROLLOUT_SEED = 101
 
 # Cell annotation categories for zero-completion campaign cells.
@@ -1888,7 +1888,7 @@ def _get_certified_route_waypoints(
         planned_info = (route_cert.checks or {}).get("planner")
         if planned_info and route_cert.checks.get("inflated_collision_free_path"):
             map_name = route_cert.checks.get("map_name")
-            robot_radius = float(getattr(config.robot_config, "radius", DEFAULT_ROBOT_RADIUS))
+            robot_radius = require_robot_radius(getattr(config.robot_config, "radius", None))
             for candidate_map_name, map_def in config.map_pool.map_defs.items():
                 if map_name is not None and candidate_map_name != map_name:
                     continue

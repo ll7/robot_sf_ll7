@@ -40,7 +40,6 @@ lookahead_distances: [0.5, 1.0, 1.5, 2.0]
 # Radii come from the observation (benchmark: robot 1.0 m, pedestrian 0.4 m);
 # these defaults apply only when the observation lacks them, and each decision
 # records which source was used (state_sources).
-robot_radius_default: 1.0
 pedestrian_radius_default: 0.4
 hard_safety_margin: 0.05
 # v4 checks rollout poses against the exact obstacle segments of the bound map

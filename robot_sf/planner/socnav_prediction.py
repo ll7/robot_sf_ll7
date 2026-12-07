@@ -1,6 +1,7 @@
 """Prediction planner-family implementation extracted from the SocNav facade."""
 
 from collections.abc import Callable
+from copy import copy
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +11,7 @@ from shapely.geometry import LineString, MultiLineString
 
 from robot_sf.common.forecast_variants import FORECAST_VARIANT_CHOICES
 from robot_sf.common.math_utils import wrap_angle_pi
+from robot_sf.common.robot_defaults import bind_robot_radius, require_robot_radius
 from robot_sf.models import get_registry_entry
 from robot_sf.planner import socnav as _socnav
 from robot_sf.planner.clearance_geometry import (
@@ -287,6 +289,11 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
 
     def bind_env(self, env: Any) -> None:
         """Bind static map obstacle geometry from a live Robot SF environment."""
+        declared = getattr(self, "_declared_robot_radius", self.config.predictive_robot_radius)
+        self._declared_robot_radius = declared
+        radius = bind_robot_radius(env, declared)
+        self.config = copy(self.config)
+        self.config.predictive_robot_radius = radius
         simulator = getattr(env, "simulator", None)
         robots = getattr(simulator, "robots", None)
         settings = getattr(robots[0], "config", None) if robots else None
@@ -1078,7 +1085,7 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
             1, int(steps if steps is not None else self.config.predictive_horizon_steps)
         )
         radius_margin = (
-            float(self.config.predictive_robot_radius)
+            require_robot_radius(self.config.predictive_robot_radius)
             + float(self.config.predictive_pedestrian_radius)
             if self.config.predictive_clearance_model == CENTER_CLEARANCE_V1
             else 0.0
@@ -1199,7 +1206,7 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
             float: Penalty that increases for earlier/closer predicted encounters.
         """
         radius_margin = (
-            float(self.config.predictive_robot_radius)
+            require_robot_radius(self.config.predictive_robot_radius)
             + float(self.config.predictive_pedestrian_radius)
             if self.config.predictive_clearance_model == CENTER_CLEARANCE_V1
             else 0.0
@@ -1446,7 +1453,7 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
             return float("inf")
 
         radius_margin = (
-            float(self.config.predictive_robot_radius)
+            require_robot_radius(self.config.predictive_robot_radius)
             + float(self.config.predictive_pedestrian_radius)
             if self.config.predictive_clearance_model == CENTER_CLEARANCE_V1
             else 0.0

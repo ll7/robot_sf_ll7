@@ -537,8 +537,7 @@ def test_installed_owner_inventory_matches_sweep_inputs():
 
     import yaml
 
-    from robot_sf.robot.differential_drive import DifferentialDriveSettings
-    from robot_sf.training.scenario_loader import load_scenarios
+    from robot_sf.training.scenario_loader import build_robot_config_from_scenario, load_scenarios
     from scripts.validation.run_empty_world_sweep import SUITES
 
     root = Path(__file__).resolve().parents[2]
@@ -549,7 +548,10 @@ def test_installed_owner_inventory_matches_sweep_inputs():
     scope = json.loads(policy.read_text())
     assert scope["owner"] == "release-integration"
     assert scope["vehicle_id"] == "differential_drive_r1m"
-    assert DifferentialDriveSettings().radius == 1.0
+    legacy_matrix = root / scope["sources"]["main"]["matrix"]
+    legacy_scenario = load_scenarios(legacy_matrix)[0]
+    legacy_config = build_robot_config_from_scenario(legacy_scenario, scenario_path=legacy_matrix)
+    assert legacy_config.robot_config.radius == 1.0
     arms = {}
     maps = {}
     probes = []

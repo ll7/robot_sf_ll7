@@ -18,6 +18,7 @@ from robot_sf.nav.svg_map_parser import convert_map
 from robot_sf.planner.guarded_ppo import GuardedPPOAdapter, build_guarded_ppo_config
 from robot_sf.planner.predictive_mppi import PredictiveMPPIAdapter, build_predictive_mppi_config
 from robot_sf.planner.risk_dwa import RiskDWAPlannerAdapter, build_risk_dwa_config
+from robot_sf.robot.differential_drive import DifferentialDriveSettings
 
 ROOT = Path(__file__).resolve().parents[2]
 ARMS = ["risk_dwa", "guarded_ppo", "predictive_mppi"]
@@ -54,7 +55,13 @@ def observation(adapter, map_path, position, heading=0.0, phase=0.0, goal=None):
     lines, polygons = RobotEnv._normalize_obstacles_for_grid(map_def.obstacles, map_def.bounds)
     # Match the benchmark's normal environment-binding interface. Old adapters
     # lack this binding and therefore retain the diagnosed cell-square behavior.
-    env = SimpleNamespace(_get_static_grid_obstacles=lambda: (lines, polygons))
+    # These surveyed poses and widths belong to the frozen 1 m robot.
+    drive = DifferentialDriveSettings(radius=1.0, max_angular_accel=1.0, max_linear_decel=1.0)
+    env = SimpleNamespace(
+        config=SimpleNamespace(robot_config=drive),
+        simulator=SimpleNamespace(robots=[SimpleNamespace(config=drive)], map_def=map_def),
+        _get_static_grid_obstacles=lambda: (lines, polygons),
+    )
     bind = getattr(adapter, "bind_env", None)
     if callable(bind):
         bind(env)

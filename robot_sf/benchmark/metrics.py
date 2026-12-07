@@ -51,7 +51,6 @@ import numpy as np
 from loguru import logger
 from shapely.errors import ShapelyError
 
-# Centralized constants imported from benchmark.constants to avoid drift.
 from robot_sf.benchmark.constants import (
     COLLISION_DIST as D_COLL,
 )
@@ -90,6 +89,9 @@ from robot_sf.benchmark.robot_force_kernel import (
 from robot_sf.benchmark.signal_metrics import calculate_signal_metrics
 from robot_sf.benchmark.social_compliance import build_social_compliance_episode_block
 from robot_sf.common.math_utils import wrap_angle_pi_array
+
+# Centralized constants imported from benchmark.constants to avoid drift.
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS, require_robot_radius
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -172,7 +174,7 @@ class EpisodeData:
     # Optional fields for paper metrics (2306.16740v4)
     obstacles: np.ndarray | None = None
     other_agents_pos: np.ndarray | None = None
-    robot_radius: float = 1.0
+    robot_radius: float = DEFAULT_ROBOT_RADIUS
     ped_radius: float = 0.4
     episode_metadata: dict[str, Any] | None = None
     cooperative_goal_steps: dict[int, int] | None = None
@@ -189,6 +191,10 @@ class EpisodeData:
     route_waypoints: np.ndarray | None = None
     # Sample cardinality declares presence independently of force validity.
     robot_force_presence: np.ndarray | None = None
+
+    def __post_init__(self) -> None:
+        """Validate the radius before computing episode metrics."""
+        self.robot_radius = require_robot_radius(self.robot_radius)
 
 
 def recompute_robot_ped_forces(data: EpisodeData, cfg: dict[str, Any]) -> np.ndarray:

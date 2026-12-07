@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from robot_sf import api
 from robot_sf.training.authored_pose_check import (
     AuthoredPoseError,
     check_scenario_authored_poses,
@@ -251,3 +252,16 @@ def test_discovery_lists_an_opted_in_matrix_without_running_the_check(tmp_path: 
     assert [scenario["name"] for scenario in listed] == ["fixture_cell"]
     with pytest.raises(AuthoredPoseError):
         load_scenarios(matrix)
+
+
+def test_load_scenario_by_id_refuses_overlapping_authored_poses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An ID found inside a manifest runs the same pose check as a file load."""
+    scenarios_dir = tmp_path / "configs" / "scenarios"
+    scenarios_dir.mkdir(parents=True)
+    _write_matrix(scenarios_dir, [{"id": "b", "start": [8.3, 5.2]}])
+    monkeypatch.setattr(api, "_find_repo_root", lambda: tmp_path)
+
+    with pytest.raises(AuthoredPoseError, match="fixture_cell.*start_overlaps_body"):
+        api.load_scenario("fixture_cell")

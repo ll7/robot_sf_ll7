@@ -143,18 +143,17 @@ def _scenario_lookup_key(scenario: Mapping[str, Any], manifest_path: Path) -> st
 def _find_scenario_in_manifests(
     scenario_id: str | Path,
     scenarios_root: Path,
-) -> tuple[Path, Mapping[str, Any], list[Mapping[str, Any]]] | None:
+) -> Path | None:
     """Find a named scenario entry when no manifest filename matches the query.
 
     Returns:
-        A tuple containing the manifest path, matching entry, and all entries
-        loaded from that manifest; ``None`` when no manifest contains a match.
+        The selected manifest path, or ``None`` when no manifest contains a match.
     """
     from robot_sf.training.scenario_loader import load_scenarios  # noqa: PLC0415
 
     query_values = _scenario_query_values(scenario_id)
     manifest_paths = sorted({*scenarios_root.glob("**/*.yaml"), *scenarios_root.glob("**/*.yml")})
-    matches: list[tuple[Path, Mapping[str, Any], list[Mapping[str, Any]]]] = []
+    matches: list[tuple[Path, Mapping[str, Any]]] = []
     for manifest_path in manifest_paths:
         try:
             # A lookup scan lists scenarios without running them, so it skips the
@@ -167,25 +166,26 @@ def _find_scenario_in_manifests(
             continue
         for scenario in loaded:
             if _scenario_matches(scenario, query_values):
-                matches.append((manifest_path.resolve(), scenario, loaded))
+                matches.append((manifest_path.resolve(), scenario))
 
     if not matches:
         return None
 
     best_precedence = min(
-        _scenario_manifest_precedence(path, scenarios_root) for path, _entry, _loaded in matches
+        _scenario_manifest_precedence(path, scenarios_root) for path, _entry in matches
     )
     canonical_matches = [
         match
         for match in matches
         if _scenario_manifest_precedence(match[0], scenarios_root) == best_precedence
     ]
-    unique_matches: dict[str, tuple[Path, Mapping[str, Any], list[Mapping[str, Any]]]] = {}
+    unique_matches: dict[str, Path] = {}
     for match in sorted(canonical_matches, key=lambda item: item[0].as_posix()):
-        unique_matches.setdefault(_scenario_lookup_key(match[1], match[0]), match)
+        path, entry = match
+        unique_matches.setdefault(_scenario_lookup_key(entry, path), path)
 
     if len(unique_matches) > 1:
-        locations = ", ".join(str(path) for path, _entry, _loaded in unique_matches.values())
+        locations = ", ".join(str(path) for path in unique_matches.values())
         raise ValueError(f"Scenario {scenario_id!r} is ambiguous; found matches in {locations}")
     return next(iter(unique_matches.values()))
 
@@ -207,28 +207,22 @@ def load_scenario(scenario_id: str | Path) -> dict[str, Any]:
     from robot_sf.training.scenario_loader import load_scenarios  # noqa: PLC0415
 
     scenarios_root = _find_repo_root() / "configs" / "scenarios"
-    selected: dict[str, Any] | None = None
     try:
         resolved_path = _resolve_scenario_path(scenario_id)
     except FileNotFoundError:
-        manifest_match = _find_scenario_in_manifests(scenario_id, scenarios_root)
-        if manifest_match is None:
+        manifest_path = _find_scenario_in_manifests(scenario_id, scenarios_root)
+        if manifest_path is None:
             raise
-        resolved_path, matching_scenario, loaded = manifest_match
-        selected = dict(matching_scenario)
-    else:
-        loaded = load_scenarios(resolved_path)
+        resolved_path = manifest_path
+
+    # Discovery skips the authored-pose check. The runtime load enforces it for
+    # the selected manifest, whether the caller supplied a path or an identifier.
+    loaded = load_scenarios(resolved_path)
     if not loaded:
         raise ValueError(f"No scenarios found in {resolved_path}")
 
-    if selected is None:
-        query_values = _scenario_query_values(scenario_id)
-        for scenario in loaded:
-            if _scenario_matches(scenario, query_values):
-                selected = dict(scenario)
-                break
-    if selected is None:
-        selected = dict(loaded[0])
+    query_values = _scenario_query_values(scenario_id)
+    selected = dict(next((s for s in loaded if _scenario_matches(s, query_values)), loaded[0]))
 
     selected["__scenario_path__"] = str(resolved_path)
     return selected

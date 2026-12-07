@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -296,12 +297,21 @@ def _measure_base_policy(
     head_sha: str,
 ) -> str | None:
     """Choose the review trailer from the merger's exact-content inventory."""
-    current_main_sha = merge_queue_gate.fetch_main_sha(repo=repo)
-    if not (_FULL_SHA.fullmatch(base_sha) and _FULL_SHA.fullmatch(current_main_sha)):
+    if not _FULL_SHA.fullmatch(base_sha):
         return None
-    inventory, error = merge_queue_gate.fetch_pr_changed_file_marker_inventory(
-        number, repo=repo, base_sha=base_sha, head_sha=head_sha, current_main_sha=current_main_sha
-    )
+    try:
+        current_main_sha = merge_queue_gate.fetch_main_sha(repo=repo)
+        if not _FULL_SHA.fullmatch(current_main_sha):
+            return None
+        inventory, error = merge_queue_gate.fetch_pr_changed_file_marker_inventory(
+            number,
+            repo=repo,
+            base_sha=base_sha,
+            head_sha=head_sha,
+            current_main_sha=current_main_sha,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
     if error or inventory is None:
         return None
     selection = classify_changed_files(
@@ -314,7 +324,8 @@ def _with_base_policy(body: str, *, policy: str, head_sha: str) -> str:
     """Replace draft policy lines for this head and preserve other review text."""
     lines = []
     for line in body.splitlines(keepends=True):
-        marker = BASE_POLICY_RE.fullmatch(line.strip().strip("`").strip())
+        marker_text = line.strip().lstrip(">*+- `\t").rstrip("` \t")
+        marker = BASE_POLICY_RE.fullmatch(marker_text)
         if marker is None or marker.group(2).lower() != head_sha.lower():
             lines.append(line)
     narrative = "".join(lines).rstrip("\n")

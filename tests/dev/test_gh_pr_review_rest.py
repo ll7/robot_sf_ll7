@@ -95,12 +95,15 @@ def test_post_review_binds_rest_payload_to_expected_head(tmp_path: Path) -> None
 
 
 @pytest.mark.parametrize(
-    ("current_main_sha", "sensitive_files", "expected_policy"),
+    ("current_main_sha", "sensitive_files", "expected_policy", "inventory_times_out"),
     [
-        pytest.param(ADVANCED_MAIN_SHA, [], "ordinary-cas", id="ordinary-base-behind"),
-        pytest.param(BASE_SHA, [], "ordinary-cas", id="ordinary-base-current"),
-        pytest.param(ADVANCED_MAIN_SHA, ["tests/test_example.py"], "current-base", id="sensitive"),
-        pytest.param(ADVANCED_MAIN_SHA, None, "current-base", id="inventory-unavailable"),
+        pytest.param(ADVANCED_MAIN_SHA, [], "ordinary-cas", False, id="ordinary-base-behind"),
+        pytest.param(BASE_SHA, [], "ordinary-cas", False, id="ordinary-base-current"),
+        pytest.param(
+            ADVANCED_MAIN_SHA, ["tests/test_example.py"], "current-base", False, id="sensitive"
+        ),
+        pytest.param(ADVANCED_MAIN_SHA, None, "current-base", False, id="inventory-unavailable"),
+        pytest.param(ADVANCED_MAIN_SHA, None, "current-base", True, id="inventory-timeout"),
     ],
 )
 def test_accepted_review_posts_measured_base_policy(
@@ -108,6 +111,7 @@ def test_accepted_review_posts_measured_base_policy(
     current_main_sha: str,
     sensitive_files: list[str] | None,
     expected_policy: str,
+    inventory_times_out: bool,
 ) -> None:
     """Replace the #10572-shaped draft trailer only with a measured exact-head policy."""
     narrative = (
@@ -115,7 +119,9 @@ def test_accepted_review_posts_measured_base_policy(
         f"Reviewed-Head: {HEAD_SHA}\n"
         f"gate-verdict: accepted @ {HEAD_SHA}\n"
     )
-    body_file = _write_body(tmp_path, f"{narrative}base-policy: current-base @ {HEAD_SHA}\n")
+    supplied_policy = f"base-policy: current-base @ {HEAD_SHA}"
+    supplied_body = f"{narrative}{supplied_policy}\n- `{supplied_policy}`\n"
+    body_file = _write_body(tmp_path, supplied_body)
     inventory = (
         None
         if sensitive_files is None
@@ -131,6 +137,7 @@ def test_accepted_review_posts_measured_base_policy(
             merge_queue_gate,
             "fetch_pr_changed_file_marker_inventory",
             return_value=(inventory, inventory_error),
+            side_effect=subprocess.TimeoutExpired("gh", 30) if inventory_times_out else None,
         ) as read_inventory,
         patch(
             "scripts.dev.gh_pr_review_rest.guard_pr_write",
@@ -145,7 +152,12 @@ def test_accepted_review_posts_measured_base_policy(
 
     assert result["status"] == "ok"
     posted = mock_post.call_args.args[1]
-    assert posted["body"] == f"{narrative}base-policy: {expected_policy} @ {HEAD_SHA}\n"
+    expected_body = (
+        supplied_body
+        if inventory is None
+        else f"{narrative}base-policy: {expected_policy} @ {HEAD_SHA}\n"
+    )
+    assert posted["body"] == expected_body
     assert posted["commit_id"] == HEAD_SHA
     assert result["base_policy"] == ("unavailable" if inventory is None else expected_policy)
     read_inventory.assert_called_once_with(

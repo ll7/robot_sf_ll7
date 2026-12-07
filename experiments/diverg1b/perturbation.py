@@ -13,6 +13,7 @@ from robot_sf.benchmark.three_width_doorway_application import (
     _receipt_digest,
     capture_portable_reset,
 )
+from robot_sf.gym_env.robot_env import _flatten_occupancy_grid_metadata
 from robot_sf.nav.spawn_clearance import robot_obstacle_clearance
 from robot_sf.sim.spawn_validation import reset_spawn_clearance
 
@@ -77,6 +78,37 @@ def state_digest(env: Any, obs: Any, snapshot: Any) -> str:
     return _receipt_digest(state)
 
 
+def refresh_observation(env: Any, obs: dict) -> None:
+    """Rebuild the sensors, optional grid and derived state from the edited start."""
+    sim = env.simulator
+    env.state.sensors.reset_cache()
+    refreshed = env.state.sensors.next_obs()
+    env._prime_snqi_proxy_state()
+    if getattr(env, "_wrap_obs_as_dict", False) and not isinstance(refreshed, dict):
+        refreshed = {"agent_obs": refreshed}
+    grid = env.occupancy_grid
+    if grid is not None:
+        env._clear_grid_obstacle_cache()
+        obstacles, polygons = env._get_static_grid_obstacles()
+        radii = getattr(sim, "ped_radii", None)
+        if radii is None:
+            radii = np.full(len(sim.ped_pos), 0.35)
+        grid.generate(
+            obstacles=obstacles,
+            pedestrians=(np.asarray(sim.ped_pos, dtype=float), np.asarray(radii, dtype=float)),
+            robot_pose=sim.robot_poses[0],
+            ego_frame=False,
+            obstacle_polygons=polygons,
+        )
+        if env.include_grid_in_observation:
+            refreshed["occupancy_grid"] = grid.to_observation()
+            refreshed.update(_flatten_occupancy_grid_metadata(grid.metadata_observation()))
+    refreshed = env._attach_asymmetric_critic_state(refreshed)
+    if not isinstance(refreshed, dict) or set(refreshed) != set(obs):
+        raise InvalidStart("recomputed observation differs in schema from reset")
+    obs.update(refreshed)
+
+
 def apply_shift(env: Any, obs: dict, shift_m: float) -> dict[str, str]:
     """Apply one x-coordinate shift and rebuild the usual reset sensor observation."""
     sim = env.simulator
@@ -87,18 +119,11 @@ def apply_shift(env: Any, obs: dict, shift_m: float) -> dict[str, str]:
     original_state = state_digest(env, obs, before)
     original_rng = rng_digest(env, before)
     original_obs = _receipt_digest(obs)
-    if env.occupancy_grid is not None or env._asymmetric_critic_enabled:
-        raise InvalidStart("observation refresh supports only the frozen non-grid profiles")
 
     if shift_m:
         sim.pysf_state.pysf_states()[0, 0] = candidate[0]
-    # Every arm, including both unshifted controls, rebuilds the same sensor caches.
-    env.state.sensors.reset_cache()
-    refreshed = env.state.sensors.next_obs()
-    if not isinstance(refreshed, dict) or set(refreshed) != set(obs):
-        raise InvalidStart("recomputed observation differs in schema from reset")
-    obs.update(refreshed)
-    env._prime_snqi_proxy_state()
+    # Rebuild the release's reset observation on every arm.
+    refresh_observation(env, obs)
 
     after = adapter.snapshot()
     final_state = state_digest(env, obs, after)

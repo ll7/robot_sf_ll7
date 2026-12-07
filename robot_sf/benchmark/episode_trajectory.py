@@ -69,7 +69,6 @@ def _predicate_columns(record: dict[str, Any], trace: dict[str, Any]) -> dict[st
     for step in trace["steps"]:
         planner = dict(step.get("planner", {}))
         if "reported_event" in planner:
-            planner["event"] = planner["reported_event"]
             has_deadlock_channel = True
         if step is trace["steps"][-1] and record["outcome"]["timeout_event"]:
             planner["event"] = "timeout"
@@ -160,8 +159,6 @@ def prepare_episode_trajectory(
             initial_pedestrian_headings[slot] if initial_pedestrian_headings is not None else None
         )
     trace = to_jsonable_payload(trace)
-    trace["artifact_sha256"] = trace_artifact_sha256(trace)
-    record["provenance"]["artifact_sha256"] = trace["artifact_sha256"]
     record.update(_predicate_columns(record, trace))
     record["_episode_trajectory_payload"] = trace
 
@@ -171,6 +168,11 @@ def write_episode_trajectory(record: dict[str, Any], output: Path) -> None:
     trace = record.get("_episode_trajectory_payload")
     if trace is None:
         return
+    force_samples = record["algorithm_metadata"].pop("robot_force_samples", None)
+    if force_samples is not None:
+        trace["robot_force_samples"] = to_jsonable_payload(force_samples)
+    trace["artifact_sha256"] = trace_artifact_sha256(trace)
+    record["provenance"]["artifact_sha256"] = trace["artifact_sha256"]
     compressed = gzip.compress(canonical_json(trace).encode("utf-8"), compresslevel=3, mtime=0)
     digest = sha256(compressed).hexdigest()
     directory = output.with_name(f"{output.stem}.trajectories")

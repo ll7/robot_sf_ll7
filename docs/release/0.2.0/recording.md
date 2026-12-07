@@ -20,6 +20,7 @@ contains the reset frame and each post-step frame. Positions, headings and
 velocities use metres, radians and metres per second. Group membership uses
 simulator actor identifiers. The contact solver's cumulative fallback and
 unresolved-step counts are included on frames when the solver exposes them.
+When the run records robot force samples, they are stored in the gzip file.
 
 Each `trace_failure_*` column uses the existing trace predicate in
 `robot_sf/analysis_workbench/trace_failure_predicates.py`. `valid` means the

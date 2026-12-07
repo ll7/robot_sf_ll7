@@ -44,6 +44,8 @@ def test_map_batch_writes_a_compressed_trajectory_and_predicate_columns(
     assert reference["bytes"] == len(data)
     trace = json.loads(gzip.decompress(data))
     assert trace["episode_id"] == row["episode_id"]
+    assert len(trace["robot_force_samples"]) == row["steps"]
+    assert "robot_force_samples" not in row["algorithm_metadata"]
     assert [step["step"] for step in trace["steps"]] == [0, 1, 2, 3]
     for step in trace["steps"]:
         assert len(step["robot"]["position"]) == len(step["robot"]["velocity"]) == 2

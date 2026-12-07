@@ -435,7 +435,7 @@ def _step_collision_events(
             "collision_time": collision_time,
             "relative_speed_at_contact": relative_speed,
             "robot_mass_kg": FOUNDATION_ROBOT_MASS_KG,
-            "relative_speed_at_first_contact_m_s": contact_speeds.get(partner_id),
+            "relative_speed_at_first_contact_m_s": contact_speeds.get(partner_id or ""),
             "_pedestrian_contact_speeds": contact_speeds,
             "clearance_series_source": "runtime.step.pedestrian_positions",
             "exact_event_source": "runtime.step.meta.is_pedestrian_collision",

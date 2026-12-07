@@ -1,0 +1,11 @@
+# The release configuration selected in docs/experiments/10675-orca/results.md.
+# The action projection accepts the foundation plant's signed range. The
+# forward-only selector keeps this arm's commands non-negative.
+max_linear_speed: 1.67
+max_angular_speed: 1.0
+allow_backwards: true
+orca_obstacle_margin: 0.12
+orca_stationary_share: 0.5
+orca_stationary_braking: false
+orca_pedestrian_radius_m: 0.28
+orca_velocity_conversion: forward_only

@@ -217,7 +217,10 @@ def episode(contract: dict, scenario: dict, planner: str, seed: int, arm: str) -
 def write_json(path: Path, row: dict) -> None:
     """Persist each episode independently and atomically."""
     temporary = path.with_suffix(".tmp")
-    with temporary.open("wb") as stream, gzip.GzipFile(fileobj=stream, mtime=0) as compressed:
+    with (
+        temporary.open("wb") as stream,
+        gzip.GzipFile(fileobj=stream, mode="wb", mtime=0) as compressed,
+    ):
         compressed.write(json.dumps(row, sort_keys=True, default=json_value).encode())
     temporary.replace(path)
 

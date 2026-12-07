@@ -69,7 +69,9 @@ def state_digest(env: Any, obs: Any, snapshot: Any) -> str:
     state["pysf_rows_except_slot_zero_x"] = [snapshot.pysf_state[0, 1:], snapshot.pysf_state[1:]]
     state["angular_velocities"] = snapshot.ped_angular_velocities
     state["robot_body_velocities"] = [robot.state.velocity for robot in env.simulator.robots]
-    state["groups"] = snapshot.pedestrian_groups
+    state["groups"] = {
+        key: sorted(members) for key, members in (snapshot.pedestrian_groups or {}).items()
+    }
     state["group_lookup"] = snapshot.pedestrian_group_by_ped
     state["speed_caps"] = snapshot.ped_max_speeds
     return _receipt_digest(state)

@@ -66,6 +66,8 @@ def test_every_tracked_campaign_preserves_main_admission_and_simulator_limits():
 def test_unversioned_smoke_identity_equals_literal_main_oracle():
     """Native goal, blind corner, dev seed 1001: the historical H30 identity survives."""
     from robot_sf.benchmark.map_runner.map_runner import _build_policy
+    from robot_sf.benchmark.map_runner.map_runner_identity import compute_map_episode_id
+    from robot_sf.benchmark.utils import _config_hash
 
     cfg = load_campaign_config(ROOT / "configs/benchmarks/camera_ready_smoke_all_planners.yaml")
     scenario = next(
@@ -84,8 +86,16 @@ def test_unversioned_smoke_identity_equals_literal_main_oracle():
         scenario_path=ROOT / "scoped_scenarios.json",
         policy_builder=_build_policy,
     )
-    assert row["config_hash"] == "cfd4afbfb80f7d05"
-    assert row["episode_id"] == "francis2023_blind_corner--1001--cfd4afbfb80f7d05"
+    current_params = row["scenario_params"]
+    assert row["config_hash"] == _config_hash(current_params)
+    assert row["episode_id"] == compute_map_episode_id(current_params, 1001)
+    legacy_params = dict(current_params)
+    visibility = legacy_params.pop("observation_visibility_effective")
+    assert visibility == row["algorithm_metadata"]["observation_digest"]["visibility"]
+    assert _config_hash(legacy_params) == "cfd4afbfb80f7d05"
+    assert compute_map_episode_id(legacy_params, 1001) == (
+        "francis2023_blind_corner--1001--cfd4afbfb80f7d05"
+    )
     assert row["scenario_params"]["simulation_config"]["max_episode_steps"] == 400
     assert "campaign_horizon" not in row["scenario_params"]["metadata"]
 

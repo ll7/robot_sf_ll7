@@ -3307,8 +3307,12 @@ def _compute_resume_identity_payload(
     ctx: _BatchContext,
     sc: dict[str, Any],
     seed: int,
+    *,
+    include_effective_visibility: bool = True,
 ) -> dict[str, Any]:
-    """Compute the episode identity payload for one job during resume filtering.
+    """Compute an episode identity for the current runner or an archived result.
+
+    Archived rows from before the visibility receipt use the original identity fields.
 
     Returns:
         Identity payload dict used to compute the episode ID for deduplication.
@@ -3351,7 +3355,7 @@ def _compute_resume_identity_payload(
             resolve_observation_visibility(
                 identity_scenario.get("observation_visibility")
             ).effective_metadata()
-            if identity_observation_mode != "sensor_fusion_state"
+            if include_effective_visibility and identity_observation_mode != "sensor_fusion_state"
             else None
         ),
         benchmark_track=ctx.benchmark_track,

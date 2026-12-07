@@ -5,10 +5,12 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Mapping
-from functools import wraps
+from functools import update_wrapper
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
+
+MAP_POLICY_OBSERVATION_SCHEMA = "map_policy_observation.v1"
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -35,7 +37,7 @@ def _update_digest(digest: _Digest, value: Any) -> None:
         header = json.dumps([contiguous.dtype.str, contiguous.shape], separators=(",", ":"))
         digest.update(b"a" + header.encode("ascii") + b"\n")
         if contiguous.size:
-            digest.update(memoryview(contiguous).cast("B"))
+            digest.update(contiguous.data.cast("B"))
     elif isinstance(value, (list, tuple)):
         digest.update(b"(" if isinstance(value, tuple) else b"[")
         for item in value:
@@ -44,6 +46,30 @@ def _update_digest(digest: _Digest, value: Any) -> None:
     else:
         scalar = value.item() if isinstance(value, np.generic) else value
         digest.update(b"s" + json.dumps(scalar).encode("ascii") + b"\n")
+
+
+class _RecordingPolicy:
+    """Hash delivered observations while forwarding the policy's live attributes."""
+
+    def __init__(self, policy: Callable[..., Any], visibility: dict[str, Any] | None) -> None:
+        self._policy = policy
+        self._digest = hashlib.sha256()
+        self.receipt: dict[str, Any] = {
+            "schema_version": MAP_POLICY_OBSERVATION_SCHEMA,
+            "sha256": self._digest.hexdigest(),
+            "steps": 0,
+            "visibility": visibility,
+        }
+        update_wrapper(self, policy, updated=())
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._policy, name)
+
+    def __call__(self, observation: Any) -> Any:
+        _update_digest(self._digest, observation)
+        self.receipt["sha256"] = self._digest.hexdigest()
+        self.receipt["steps"] += 1
+        return self._policy(observation)
 
 
 def record_policy_observations(
@@ -56,19 +82,5 @@ def record_policy_observations(
     Hash the input before the policy can modify it. Static maps bound separately
     to the policy and intermediate model tensors are outside this input boundary.
     """
-    digest = hashlib.sha256()
-    receipt = {
-        "schema_version": "map_policy_observation.v1",
-        "sha256": digest.hexdigest(),
-        "steps": 0,
-        "visibility": visibility,
-    }
-
-    @wraps(policy)
-    def recorded_policy(observation: Any) -> Any:
-        _update_digest(digest, observation)
-        receipt["sha256"] = digest.hexdigest()
-        receipt["steps"] += 1
-        return policy(observation)
-
-    return recorded_policy, receipt
+    recorder = _RecordingPolicy(policy, visibility)
+    return recorder, recorder.receipt

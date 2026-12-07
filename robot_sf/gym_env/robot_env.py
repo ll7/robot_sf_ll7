@@ -1272,7 +1272,7 @@ class RobotEnv(BaseEnv):
 
             if self.occupancy_grid is not None:
                 self._clear_grid_obstacle_cache()
-                self._update_occupancy_grid(obs, self.simulator.ped_pos)
+                self._update_occupancy_grid(obs, self.simulator.ped_pos, initial=True)
             obs = self._attach_asymmetric_critic_state(obs)
             self._latest_observation = obs
 
@@ -1423,7 +1423,9 @@ class RobotEnv(BaseEnv):
 
         return line_segments, polygons
 
-    def _update_occupancy_grid(self, obs: Any, ped_positions: np.ndarray) -> None:
+    def _update_occupancy_grid(
+        self, obs: Any, ped_positions: np.ndarray, *, initial: bool = False
+    ) -> None:
         """Rasterize the published SocNav pedestrian rows and preserve static map geometry."""
         if self.occupancy_grid is None:
             return
@@ -1437,7 +1439,7 @@ class RobotEnv(BaseEnv):
         if (
             self.include_grid_in_observation
             and isinstance(sensors, _FlatteningObservationWrapper)
-            and self.env_config.observation_visibility.enabled
+            and sensors.wrapped_adapter.env_config.observation_visibility.enabled
         ):
             # The flat SocNav payload is padded. Indices align its live rows with radii.
             indices = np.asarray(sensors.wrapped_adapter.current_source_indices, dtype=np.intp)
@@ -1455,6 +1457,12 @@ class RobotEnv(BaseEnv):
         if self.include_grid_in_observation:
             obs["occupancy_grid"] = self.occupancy_grid.to_observation()
             obs.update(_flatten_occupancy_grid_metadata(self.occupancy_grid.metadata_observation()))
+            if initial:
+                logger.debug(
+                    "Initial occupancy grid generated: obstacles={}, pedestrians={}",
+                    len(obstacles),
+                    len(ped_positions),
+                )
 
     def _clear_grid_obstacle_cache(self) -> None:
         """Invalidate cached static grid geometry before a new episode begins."""

@@ -69,7 +69,9 @@ def test_preregistration_validates_as_proposal_only(frozen_runtime_validator) ->
     assert report["cost"]["reserved_worker_hours"] == 12.0
 
 
-def test_cli_json_reports_success(capsys: pytest.CaptureFixture[str], frozen_runtime_validator) -> None:
+def test_cli_json_reports_success(
+    capsys: pytest.CaptureFixture[str], frozen_runtime_validator
+) -> None:
     """The reusable validation entry point emits machine-readable proposal status."""
     assert main(["--config", str(PACKET), "--json"]) == 0
 

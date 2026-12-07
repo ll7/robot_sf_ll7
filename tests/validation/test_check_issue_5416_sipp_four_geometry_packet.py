@@ -40,7 +40,9 @@ def test_packet_retains_current_geometry_classifications() -> None:
     assert doorway["benchmark_eligibility"] == "eligible"
     assert doorway["gate"] == "pass"
     station = next(
-        row for row in result["certification"] if row["scenario_id"] == "classic_station_platform_medium"
+        row
+        for row in result["certification"]
+        if row["scenario_id"] == "classic_station_platform_medium"
     )
     assert station["classification"] == "geometrically_infeasible"
     assert station["benchmark_eligibility"] == "excluded"

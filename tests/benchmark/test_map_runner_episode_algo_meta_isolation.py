@@ -68,7 +68,7 @@ def _config() -> SimpleNamespace:
             max_sim_steps=600,
             time_per_step_in_secs=0.1,
             ped_radius=0.1,
-        )
+        ),
     )
 
 

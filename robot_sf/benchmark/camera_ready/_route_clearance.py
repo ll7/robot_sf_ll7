@@ -79,7 +79,11 @@ def _scenario_robot_radius_m(scenario: dict[str, Any], *, default: float | None 
         The configured robot collision radius in metres.
     """
     overrides = scenario.get("robot_config") or {}
-    if default is not None and "radius" not in overrides and not overrides.get("legacy_release_0_0_8"):
+    if (
+        default is not None
+        and "radius" not in overrides
+        and not overrides.get("legacy_release_0_0_8")
+    ):
         return require_robot_radius(default)
     return scenario_robot_radius(overrides)
 

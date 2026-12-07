@@ -97,9 +97,10 @@ def test_inventory_boundaries_match_geometry():
     assert clearance["collision_center_distance_boundary_m"] == inventory.radius_sum
     assert center["collision_center_distance_boundary_m"] == COLLISION_DIST
     assert clearance["collision_center_distance_boundary_m"] == pytest.approx(0.85)
-    assert clearance["collision_center_distance_boundary_m"] > center[
-        "collision_center_distance_boundary_m"
-    ]
+    assert (
+        clearance["collision_center_distance_boundary_m"]
+        > center["collision_center_distance_boundary_m"]
+    )
 
 
 def test_clearance_regime_matches_benchmark_metric():

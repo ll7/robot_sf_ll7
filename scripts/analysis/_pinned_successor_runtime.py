@@ -299,11 +299,13 @@ def main() -> None:  # noqa: C901, PLR0912, PLR0915 - pinned resolution stays to
                 track_schema_version=None,
                 telemetry=cfg.telemetry,
             )
-            scoped_hashes.append({
-                "planner": key,
-                "kinematics": kinematics,
-                "hash": _config_hash([_authored_scenario(row) for row in runner_scenarios]),
-            })
+            scoped_hashes.append(
+                {
+                    "planner": key,
+                    "kinematics": kinematics,
+                    "hash": _config_hash([_authored_scenario(row) for row in runner_scenarios]),
+                }
+            )
             for scenario in runner_scenarios:
                 identity = scenario.get("name") or scenario.get("scenario_id") or scenario.get("id")
                 seeds = _select_seeds(scenario, suite_seeds=suite_seeds, suite_key=suite_key)

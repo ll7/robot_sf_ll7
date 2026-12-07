@@ -272,6 +272,7 @@ def test_v4_slots_bind_reviewed_frozen_configs_for_real_v4_twins() -> None:
         return yaml.safe_load(
             subprocess.check_output(["git", "show", f"{frozen_source}:{raw_path}"], cwd=REPO_ROOT)
         )
+
     selected = {
         "hybrid_rule_v4_fast_progress_static_escape": "goal_progress_weight_4p5",
         "hybrid_rule_v4_fast_progress_static_escape_continuous": "baseline",

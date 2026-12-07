@@ -463,6 +463,9 @@ def _assign_foundation_speeds(
     Returns:
         The assignment, the distribution receipt and the first scripted row.
     """
+    desired_speed_seed = config.desired_speed_seed
+    if desired_speed_seed is None:
+        raise ValueError("the foundation speed model requires a resolved desired-speed seed")
     states = pysf_state.pysf_states()
     singles = list(map_def.single_pedestrians or ())
     single_offset = states.shape[0] - len(singles)
@@ -483,8 +486,8 @@ def _assign_foundation_speeds(
         single_pedestrians=singles,
         population_desired_speed=_foundation_population_speed(config),
         population_desired_speeds=population_speeds,
-        arm=config.pedestrian_speed_arm,
-        desired_speed_seed=int(config.desired_speed_seed),
+        arm=str(config.pedestrian_speed_arm),
+        desired_speed_seed=desired_speed_seed,
     )
     apply_initial_velocities(
         states, assignment, single_offset=single_offset, single_pedestrians=singles

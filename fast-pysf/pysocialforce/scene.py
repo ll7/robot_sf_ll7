@@ -176,6 +176,11 @@ class PedState:
         # ``desired_speeds`` drives the goal force and ``max_speeds`` only caps
         # the velocity. When ``None`` one array does both jobs, as in 0.0.8.
         self._explicit_speed_caps: np.ndarray | None = None
+        # Set by robot_sf: the per-pedestrian speed record of the 0.2.0 model (None in
+        # 0.0.8), the rows of authored actors and the desired-speed sampler receipt.
+        self.speed_model_record: dict | None = None
+        self.authored_rows: tuple[int, ...] = ()
+        self.effective_desired_speed_parameters: dict = {}
         self.last_step_diagnostics: PedestrianStepDiagnostics | None = None
         self.update(state, groups)
         # After the initial state is cached, optionally sample a decoupled

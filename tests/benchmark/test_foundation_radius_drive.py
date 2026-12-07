@@ -1,5 +1,6 @@
 """Candidate regression tests for robot footprint and drive limits."""
 
+import json
 from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
@@ -178,6 +179,8 @@ def test_frozen_doorway_replays_the_historical_state_digest():
     scenario = next(
         row for row in load_scenarios(matrix) if row["name"] == "francis2023_narrow_doorway"
     )
+    # Campaign workers receive the scoped scenario as serialized JSON.
+    scenario = json.loads(json.dumps(scenario))
     row = map_runner_episode.run_map_episode(
         scenario,
         SEED,
@@ -192,6 +195,8 @@ def test_frozen_doorway_replays_the_historical_state_digest():
         record_simulation_step_trace=True,
     )
     assert row["steps"] == 107
+    assert row["episode_id"] == "francis2023_narrow_doorway--1001--1642e8b09692e40e"
+    assert row["config_hash"] == "1642e8b09692e40e"
     assert row["effective_physics"]["clearance_definition"]["robot_radius_m"] == 1.0
     trace = row["algorithm_metadata"]["simulation_step_trace"]
     assert canonical_step_trace_digest(trace) == (

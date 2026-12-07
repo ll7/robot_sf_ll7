@@ -25,6 +25,11 @@ from robot_sf.benchmark.tracking_precision_contract import (
     tracking_precision_hash,
 )
 from robot_sf.benchmark.utils import _config_hash
+from robot_sf.training.scenario_loader import (
+    FROZEN_ROBOT_PLANT_SOURCE,
+    has_verified_frozen_robot_plant,
+    scenario_robot_settings,
+)
 
 _MAP_RUNNER_SCENARIO_IDENTITY_FIELDS = frozenset(
     {
@@ -47,6 +52,7 @@ _MAP_RUNNER_SCENARIO_IDENTITY_FIELDS = frozenset(
         "record_simulation_step_trace",
         "run_horizon",
         "run_dt",
+        "effective_robot_plant",
     }
 )
 
@@ -113,28 +119,35 @@ def _has_authored_horizon_schedule(scenario: dict[str, Any]) -> bool:
 
 
 def authored_plant_identity(scenario: dict[str, Any]) -> dict[str, Any]:
-    """Keep the implicit legacy plant selector out of the published scenario identity.
+    """Keep the loader's verified frozen plant binding out of the authored identity.
 
     Returns:
         Scenario data as authored for source and episode hashes.
     """
-    robot_config = scenario.get("robot_config")
-    if not isinstance(robot_config, dict) or robot_config.get("legacy_release_0_0_8") is not True:
+    if FROZEN_ROBOT_PLANT_SOURCE not in scenario:
         return scenario
     authored = dict(scenario)
-    authored["robot_config"] = {
-        key: value for key, value in robot_config.items() if key != "legacy_release_0_0_8"
-    }
+    authored.pop(FROZEN_ROBOT_PLANT_SOURCE)
+    if has_verified_frozen_robot_plant(scenario):
+        authored["robot_config"] = dict(scenario["robot_config"])
+        authored["robot_config"].pop("legacy_release_0_0_8")
     return authored
 
 
-def _historical_authored_identity(payload: dict[str, Any]) -> dict[str, Any]:
-    """Keep legacy accounting annotations out of the published input identity.
+def _normalize_scenario_identity(payload: dict[str, Any]) -> dict[str, Any]:
+    """Bind the effective plant and preserve published frozen scenario identities.
 
     Returns:
-        Authored scenario payload used by the historical episode identity contract.
+        Scenario payload with plant identity and historical horizon accounting normalized.
     """
+    frozen_plant = has_verified_frozen_robot_plant(payload)
     payload = authored_plant_identity(payload)
+    if not frozen_plant:
+        settings = scenario_robot_settings(payload.get("robot_config") or {})
+        payload["effective_robot_plant"] = {
+            "model": type(settings).__name__,
+            **asdict(settings),
+        }
     horizon_metadata = payload.get("metadata", {}).get("scenario_horizon", {})
     if horizon_metadata.get("policy") == "legacy_runner_cap":
         # Historical IDs describe the authored input plus run_horizon. Keep the
@@ -183,7 +196,7 @@ def _scenario_identity_payload(  # noqa: C901,PLR0913
         dict[str, Any]: Identity payload consumed by ``compute_map_episode_id``.
     """
     payload = {key: value for key, value in scenario.items() if key not in {"seed", "seeds"}}
-    payload = _historical_authored_identity(payload)
+    payload = _normalize_scenario_identity(payload)
     scenario_id = (
         scenario.get("name") or scenario.get("scenario_id") or scenario.get("id") or "unknown"
     )
@@ -287,7 +300,9 @@ def planner_independent_scenario_case_payload(
     bind an episode row to the selected candidate instead of trusting the episode's
     self-consistent config hash alone.
     """
-    identity_scenario = _scenario_with_episode_seed_defaults(dict(scenario), seed=seed)
+    identity_scenario = authored_plant_identity(
+        _scenario_with_episode_seed_defaults(dict(scenario), seed=seed)
+    )
     payload = {
         key: value for key, value in identity_scenario.items() if key not in {"seed", "seeds"}
     }

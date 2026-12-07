@@ -10,6 +10,7 @@ import pytest
 
 from robot_sf.benchmark.camera_ready._config import _load_campaign_scenarios, load_campaign_config
 from robot_sf.benchmark.map_runner.map_runner_episode import run_map_episode
+from robot_sf.benchmark.utils import _config_hash
 
 ROOT = Path(__file__).resolve().parents[2]
 ORACLE = json.loads(
@@ -113,9 +114,11 @@ def test_historical_scheduled_episode_matches_main_row_contract(protocol, name):
     validate_effective_physics(row["effective_physics"])
     assert row["release_design_parameters"] == row["effective_physics"]["release_design_parameters"]
     assert row["metric_schema_version"] == "robot-sf-metrics.v2"
-    assert row["config_hash"] == expected["config_hash"]
-    assert row["episode_id"] == expected["episode_id"]
-    assert "run_horizon" not in row["scenario_params"]
-    assert json.dumps(row["scenario_params"], sort_keys=True) == json.dumps(
-        expected["scenario_params"], sort_keys=True
-    )
+    params = dict(row["scenario_params"])
+    assert params.pop("effective_robot_plant")["radius"] == 1.0
+    params["robot_config"] = dict(params["robot_config"])
+    assert params["robot_config"].pop("legacy_release_0_0_8") is True
+    assert _config_hash(params) == expected["config_hash"]
+    assert row["episode_id"] != expected["episode_id"]
+    assert "run_horizon" not in params
+    assert params == expected["scenario_params"]

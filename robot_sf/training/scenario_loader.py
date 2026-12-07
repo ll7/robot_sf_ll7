@@ -204,9 +204,11 @@ def _load_scenario_manifest(
         scenarios = data
     else:  # pragma: no cover - malformed input handled by caller
         raise ValueError(f"Scenario config must contain a 'scenarios' list: {source}")
+    _reject_authored_frozen_plant_source(data, scenarios, source=source)
     return scenarios, includes, local_map_search_paths
 
 
+FROZEN_ROBOT_PLANT_SOURCE = "_frozen_robot_plant_source_sha256"
 _FROZEN_0_0_8_MATRICES = {
     "classic_interactions_francis2023_release_0_0_8_v1.yaml": (
         "af4e9a7a22f9d5f373eb4a3323984e0de6d79edd4263f1c023e9efddff2fd25f"
@@ -220,6 +222,28 @@ _FROZEN_0_0_8_MATRICES = {
 }
 
 
+def _reject_authored_frozen_plant_source(data: Any, scenarios: list[Any], *, source: Path) -> None:
+    """Reserve the verified plant provenance field for the scenario loader."""
+    entries = list(scenarios)
+    if isinstance(data, Mapping):
+        entries.append(data.get("scenario_overrides"))
+        by_name = data.get("scenario_overrides_by_name")
+        if isinstance(by_name, Mapping):
+            entries.extend(by_name.values())
+    if any(isinstance(entry, Mapping) and FROZEN_ROBOT_PLANT_SOURCE in entry for entry in entries):
+        raise ValueError(f"{FROZEN_ROBOT_PLANT_SOURCE} is reserved for verified inputs: {source}")
+
+
+def has_verified_frozen_robot_plant(scenario: Mapping[str, Any]) -> bool:
+    """Return whether the loader bound the legacy selector from pinned manifest bytes."""
+    overrides = scenario.get("robot_config")
+    return (
+        isinstance(overrides, Mapping)
+        and overrides.get("legacy_release_0_0_8") is True
+        and scenario.get(FROZEN_ROBOT_PLANT_SOURCE) in _FROZEN_0_0_8_MATRICES.values()
+    )
+
+
 def _bind_frozen_scenario_plant(
     data: Mapping[str, Any], frozen_digest: str | None, content_sha256: str | None
 ) -> Mapping[str, Any]:
@@ -230,7 +254,12 @@ def _bind_frozen_scenario_plant(
     """
     if frozen_digest is not None and content_sha256 == frozen_digest:
         return _deep_merge_mapping(
-            {"scenario_overrides": {"robot_config": {"legacy_release_0_0_8": True}}},
+            {
+                "scenario_overrides": {
+                    FROZEN_ROBOT_PLANT_SOURCE: content_sha256,
+                    "robot_config": {"legacy_release_0_0_8": True},
+                }
+            },
             data,
         )
     return data
@@ -2197,17 +2226,25 @@ def _apply_robot_overrides(
         )
         config.sim_config.action_latency_ms = latency_s * 1000.0
         config.sim_config._validate_action_latency_config()
+    config.robot_config = scenario_robot_settings(overrides)
+
+
+def scenario_robot_settings(
+    overrides: Mapping[str, Any],
+) -> DifferentialDriveSettings | BicycleDriveSettings | HolonomicDriveSettings:
+    """Resolve effective robot settings for runtime construction and identity.
+
+    Returns:
+        Configured settings for the selected kinematic model.
+    """
     raw_type = str(overrides.get("type", overrides.get("model", "differential_drive"))).strip()
     robot_type = _robot_type_alias(raw_type)
     if robot_type == "differential_drive":
-        config.robot_config = _differential_robot_settings(overrides)
-        return
+        return _differential_robot_settings(overrides)
     if robot_type == "bicycle_drive":
-        config.robot_config = _bicycle_robot_settings(overrides)
-        return
+        return _bicycle_robot_settings(overrides)
     if robot_type == "holonomic":
-        config.robot_config = _holonomic_robot_settings(overrides)
-        return
+        return _holonomic_robot_settings(overrides)
     raise ValueError(
         "robot_config.type must be one of 'differential_drive', 'bicycle_drive', or 'holonomic'."
     )

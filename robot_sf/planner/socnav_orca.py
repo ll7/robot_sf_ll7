@@ -17,6 +17,13 @@ SocNavPlannerPolicy = _socnav.SocNavPlannerPolicy
 
 _ORCA_ADAPTER_TRACE_SCHEMA_VERSION = "orca_adapter_trace.v1"
 
+# RVO2 accepts polygonal obstacles. This counterclockwise octagon encloses a unit disc.
+_STATIONARY_PEDESTRIAN_ANGLES = np.arange(8) * (pi / 4)
+_STATIONARY_PEDESTRIAN_RADIUS_SCALE = 1.0 / cos(pi / 8)
+_STATIONARY_PEDESTRIAN_VERTICES = _STATIONARY_PEDESTRIAN_RADIUS_SCALE * np.column_stack(
+    (np.cos(_STATIONARY_PEDESTRIAN_ANGLES), np.sin(_STATIONARY_PEDESTRIAN_ANGLES))
+)
+
 
 class ORCAPlannerAdapter(SamplingPlannerAdapter):
     """ORCA planner adapter using rvo2 when available.
@@ -430,6 +437,7 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         time_step: float,
         time_horizon: float | None = None,
         neighbor_dist: float | None = None,
+        nonreciprocal_stationary: bool = False,
     ) -> list[_OrcaLine]:
         """Build ORCA half-plane constraints for nearby pedestrians/obstacles.
 
@@ -468,6 +476,11 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
             rel_vel = robot_velocity - ped_vel
             dist_sq = float(np.dot(rel_pos, rel_pos))
             ped_radius_value = float(ped_radius[index]) if use_radius_array else float(ped_radius)
+            stationary_pedestrian = nonreciprocal_stationary and not np.any(ped_vel)
+            if stationary_pedestrian:
+                # The fallback uses discs. Enclose the same octagon used by native RVO2.
+                obstacle_radius = max(0.0, ped_radius_value + self.config.orca_obstacle_margin)
+                ped_radius_value = obstacle_radius * _STATIONARY_PEDESTRIAN_RADIUS_SCALE
             combined_radius = robot_radius + ped_radius_value
             combined_radius_sq = combined_radius**2
 
@@ -504,7 +517,10 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
                 direction = np.array([unit_w[1], -unit_w[0]])
                 u = (combined_radius * inv_time_step - w_length) * unit_w
 
-            lines.append(self._OrcaLine(point=robot_velocity + 0.5 * u, direction=direction))
+            responsibility = 1.0 if stationary_pedestrian else 0.5
+            lines.append(
+                self._OrcaLine(point=robot_velocity + responsibility * u, direction=direction)
+            )
         return lines
 
     @staticmethod
@@ -1483,8 +1499,20 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
             )
             for center, radius in zip(obstacle_positions, obstacle_radii, strict=True)
         )
+        stationary = np.all(ped_vel_world.reshape(-1, 2) == 0.0, axis=1)
+        stationary_radius = ped_radius + self.config.orca_obstacle_margin
+        if stationary_radius > 0.0 and np.any(stationary):
+            # Stationary pedestrians do not share the avoidance correction.
+            # Apply the same clearance as for other obstacles when the drive turns.
+            offsets = stationary_radius * _STATIONARY_PEDESTRIAN_VERTICES
+            obstacle_vertices += tuple(
+                tuple((float(x), float(y)) for x, y in center + offsets)
+                for center in ped_positions[stationary]
+            )
+            ped_positions = ped_positions[~stationary]
+            ped_vel_world = ped_vel_world[~stationary]
         ped_max_speeds = tuple(
-            max(float(np.linalg.norm(ped_vel_world[idx])), max_speed) for idx in range(ped_count)
+            max(float(np.linalg.norm(velocity)), max_speed) for velocity in ped_vel_world
         )
         scene = self._Rvo2Scene(
             time_step=time_step,
@@ -1560,6 +1588,7 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
             robot_radius=robot_radius,
             ped_radius=ped_radius,
             time_step=time_step,
+            nonreciprocal_stationary=True,
         )
         obstacle_positions, obstacle_radii = self._extract_obstacles_from_grid(
             observation, robot_pos, robot_heading

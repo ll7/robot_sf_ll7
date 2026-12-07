@@ -674,3 +674,42 @@ def test_composite_arm_cannot_be_omitted(monkeypatch):
     ).hexdigest()
     with pytest.raises(ValueError, match="omitted or duplicate arm/map/development-seed coverage"):
         gate.validate_receipt(receipt, scope, HEAD, "0.0.7", "c" * 40)
+
+
+@pytest.mark.parametrize(
+    ("base_branch", "path", "premerge"),
+    [
+        ("main", "robot_sf/planner/guarded_ppo.py", False),
+        ("main", "scripts/ci/behaviour_receipt.py", True),
+        ("main", "scripts/dev/merge_queue_gate.py", True),
+        ("main", "configs/algos/orca_release_v0_0_8.yaml", True),
+        ("release/0.0.8", "docs/example.md", True),
+    ],
+)
+def test_foundation_phase_applies_to_event_base(monkeypatch, tmp_path, base_branch, path, premerge):
+    from scripts.ci import behaviour_receipt as adapter
+
+    event = tmp_path / "event.json"
+    event.write_text(
+        json.dumps(
+            {
+                "pull_request": {"base": {"ref": base_branch}, "head": {"sha": HEAD}, "body": ""},
+                "repository": {"full_name": "ll7/robot_sf_ll7"},
+            }
+        )
+    )
+    monkeypatch.setenv("BEHAVIOUR_PR_HEAD_SHA", HEAD)
+    monkeypatch.setattr(adapter, "ROOT", tmp_path)
+    monkeypatch.setattr(adapter.subprocess, "check_output", lambda *a, **k: path.encode() + b"\0")
+    monkeypatch.setattr(adapter, "report_reduced", lambda *a: None)
+    args = ["--github-event-path", str(event), "--repo-root", str(tmp_path), "--base-ref", "b" * 40]
+    assert adapter.main(args) == int(premerge)
+
+
+def test_premerge_phase_restores_receipt_requirement(monkeypatch):
+    from scripts.ci import behaviour_receipt as adapter
+
+    monkeypatch.setattr(adapter, "RECEIPT_PHASE", "premerge")
+    assert adapter.check_receipt(
+        "", ["robot_sf/planner/guarded_ppo.py"], "ll7/robot_sf_ll7", base_branch="main"
+    )

@@ -27,6 +27,24 @@ if __name__ == "__main__":
     sys.modules["scripts.ci.behaviour_receipt"] = sys.modules[__name__]
 SCOPE_FILE = "configs/benchmarks/releases/behaviour_gate_0_1_0.json"
 SCOPE_PATH = POLICY_ROOT / SCOPE_FILE
+RECEIPT_PHASE = "postmerge"
+GATE_PATHS = (
+    SCOPE_FILE,
+    ".github/workflows/pr-contract-check.yml",
+    "scripts/ci/behaviour_receipt",
+    "scripts/ci/make_behaviour_receipt.py",
+    "scripts/ci/default_path_equivalence.py",
+    "scripts/ci/frozen_candidate.py",
+    "scripts/ci/pr_contract_check.py",
+    "scripts/ci/reduced_behaviour_receipt.py",
+    "scripts/ci/run_reduced_behaviour_receipt.py",
+    "scripts/dev/check_base_sensitive_gates.py",
+    "scripts/dev/check_merge_queue_protection.py",
+    "scripts/dev/gh_pr_merge.sh",
+    "scripts/dev/merge_queue_gate.py",
+    "scripts/dev/promote_merge_if_ci_green.py",
+)
+FROZEN_VERSION = re.compile(r"(?<!\d)0[._]0[._]\d+(?!\d)")
 COMPOSITION_VERSION = "guarded-ppo-composition.v1"
 SOFTWARE_VERSION_RE = re.compile(r"(?<![\w.])v?(\d+\.\d+\.\d+(?:\.post\d+)?)(?![\w.])")
 TRIGGERS = (
@@ -656,13 +674,32 @@ def _missing_v2_receipt(body: str, base_ref: str) -> list[str]:
 
 
 def check_receipt(
-    body: str, changed_files: list[str], repo: str, base_ref: str = "origin/main"
+    body: str,
+    changed_files: list[str],
+    repo: str,
+    base_ref: str = "origin/main",
+    *,
+    base_branch: str | None = None,
 ) -> list[str]:
     """Fail closed for production changes, loading a compact header and source file."""
+    protected = base_branch is not None and (
+        base_branch.startswith(("release/", "releases/", "frozen/", "artifact/"))
+        or bool(FROZEN_VERSION.search(base_branch))
+        or any(
+            path.startswith(GATE_PATHS)
+            or (
+                path.startswith(("configs/", "maps/", "model/", "receipts/"))
+                and (FROZEN_VERSION.search(path) or "benchmark_data_release_s30_h600" in path)
+            )
+            for path in changed_files
+        )
+    )
+    if RECEIPT_PHASE == "postmerge" and base_branch == "main" and not protected:
+        return []
     import jsonschema
 
     try:
-        path_trigger = any(is_trigger_path(path) for path in changed_files)
+        path_trigger = protected or any(is_trigger_path(path) for path in changed_files)
         if not path_trigger and not dependency_change_requires_receipt(changed_files, base_ref):
             return []
         if not SCOPE_PATH.is_file():
@@ -814,6 +851,7 @@ def main(argv: list[str] | None = None) -> int:
         [p for p in changed_files if p],
         event["repository"]["full_name"],
         args.base_ref,
+        base_branch=pr.get("base", {}).get("ref"),
     )
     waiting = blockers and all("WAITING_FOR_TRAIN:" in item for item in blockers)
     state = args.train_state

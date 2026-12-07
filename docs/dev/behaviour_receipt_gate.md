@@ -1,5 +1,19 @@
 # Behaviour receipt gate integration
 
+## Foundation phase before 0.1.0
+
+The event-base validator uses `RECEIPT_PHASE = "postmerge"` for ordinary PRs
+into `main`. Those PRs still need the exact-head independent MERGE verdict,
+acceptance trailers, and focused checks. The daily full development run on
+`main` reports changes after merge. Each PR body states `Expected behaviour effect: none` or describes the expected change, naming its planners, scenario
+families, and metrics when known.
+
+Changes to receipt or gate tooling, changes to frozen 0.0.x inputs, and PRs to
+release branches still use the premerge receipt check. Set `RECEIPT_PHASE` to
+`"premerge"` to restore receipt admission for ordinary PRs in scope. Release
+promotion, freezing, and campaign admission still require their existing
+evidence on the release commit.
+
 ## Default-path equivalence for additive opt-in PRs
 
 The base-owned `ENFORCING` switch in `scripts/ci/default_path_equivalence.py`

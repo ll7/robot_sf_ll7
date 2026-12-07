@@ -1,0 +1,193 @@
+"""Per-episode trajectory sidecars and columns derived from trace predicates."""
+
+from __future__ import annotations
+
+import gzip
+from hashlib import sha256
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+from typing import Any
+
+from robot_sf.benchmark.analysis_trace import canonical_json, trace_artifact_sha256
+from robot_sf.benchmark.planner_inclusion import to_jsonable_payload
+
+TRAJECTORY_SCHEMA_VERSION = "episode-trajectory.v1"
+_COUNTERS = ("contact_projection_fallback_count", "contact_projection_unresolved_count")
+
+
+def trajectory_diagnostics(simulator: Any, actor_ids: list[str] | None) -> dict[str, Any]:
+    """Snapshot group membership and cumulative contact diagnostics when exposed.
+
+    Returns:
+        Per-frame diagnostics. An empty group map means no groups were present.
+    """
+    groups = getattr(getattr(simulator, "groups", None), "groups", None)
+    membership = None
+    if groups is not None:
+        membership = {
+            str(group_id): [
+                actor_ids[slot] if actor_ids is not None and slot < len(actor_ids) else str(slot)
+                for slot in sorted(members)
+            ]
+            for group_id, members in groups.items()
+            if members
+        }
+    diagnostics: dict[str, Any] = {"pedestrian_groups": membership}
+    contact_solver = getattr(simulator, "pysf_sim", None)
+    counters = {
+        key: int(value)
+        for key in _COUNTERS
+        if (value := getattr(contact_solver, key, None)) is not None
+    }
+    if counters:
+        diagnostics["contact_fallback_counters"] = counters
+    return diagnostics
+
+
+def _predicate_columns(record: dict[str, Any], trace: dict[str, Any]) -> dict[str, str]:
+    """Evaluate the workbench predicates on the same frames that are exported.
+
+    Returns:
+        One status per predicate, including unavailable input and evaluated absence.
+    """
+    from robot_sf.analysis_workbench.simulation_trace_export import (  # noqa: PLC0415
+        SIMULATION_TRACE_EXPORT_SCHEMA_VERSION,
+        SimulationTraceExport,
+        SimulationTraceFrame,
+        SimulationTraceSource,
+    )
+    from robot_sf.analysis_workbench.trace_failure_predicates import (  # noqa: PLC0415
+        TRACE_FAILURE_PREDICATE_IDS,
+        VALIDITY_STATUS_NO_PREDICATE_OBSERVED,
+        VALIDITY_STATUS_UNAVAILABLE_DATA,
+        VALIDITY_STATUS_VALID,
+        extract_trace_failure_predicates,
+    )
+
+    frames = []
+    has_deadlock_channel = False
+    for step in trace["steps"]:
+        planner = dict(step.get("planner", {}))
+        if "reported_event" in planner:
+            planner["event"] = planner["reported_event"]
+            has_deadlock_channel = True
+        if step is trace["steps"][-1] and record["outcome"]["timeout_event"]:
+            planner["event"] = "timeout"
+        # The predicate concerns the nearest pedestrian on the frame; a blocked
+        # view of some other pedestrian does not determine that event.
+        if step["pedestrians"] and all(value is not None for value in step["robot"]["position"]):
+            x, y = step["robot"]["position"]
+            candidates = (actor for actor in step["pedestrians"] if None not in actor["position"])
+            nearest = min(
+                candidates,
+                key=lambda actor: (actor["position"][0] - x) ** 2 + (actor["position"][1] - y) ** 2,
+                default={},
+            )
+            visibility = nearest.get("visibility_state")
+            if visibility in {"visible", "occluded"}:
+                planner["occluded"] = visibility == "occluded"
+        frames.append(
+            SimulationTraceFrame(
+                step=step["step"],
+                time_s=step["time_s"],
+                robot={**step["robot"], "radius": step["robot"]["radius_m"]},
+                pedestrians=[
+                    {**actor, "radius": actor["radius_m"]} for actor in step["pedestrians"]
+                ],
+                planner=planner,
+            )
+        )
+    typed = SimulationTraceExport(
+        schema_version=SIMULATION_TRACE_EXPORT_SCHEMA_VERSION,
+        trace_id=record["episode_id"],
+        source=SimulationTraceSource(
+            scenario_id=record["scenario_id"],
+            seed=record["seed"],
+            planner_id=record["algo"],
+            episode_id=record["episode_id"],
+            generated_by="benchmark_map_runner",
+        ),
+        evidence_boundary="analysis_workbench_only",
+        coordinate_frame=trace["coordinate_frame"],
+        units=trace["units"],
+        frames=frames,
+    )
+    matrix = {
+        "matrix": {
+            "required_trace_fields_by_predicate": {
+                "late_evasive_reaction": [
+                    "planner.selected_action.linear_velocity",
+                    "planner.selected_action.angular_velocity",
+                ],
+                "oscillatory_local_control": ["planner.selected_action.angular_velocity"],
+            },
+        },
+    }
+    statuses = dict.fromkeys(TRACE_FAILURE_PREDICATE_IDS, VALIDITY_STATUS_NO_PREDICATE_OBSERVED)
+    if not has_deadlock_channel:
+        statuses["bottleneck_deadlock"] = VALIDITY_STATUS_UNAVAILABLE_DATA
+    for event in extract_trace_failure_predicates(typed, matrix=matrix)["predicates"]:
+        predicate = event["predicate_id"]
+        if statuses[predicate] != VALIDITY_STATUS_VALID:
+            statuses[predicate] = event["validity_status"]
+    return {f"trace_failure_{name}": status for name, status in statuses.items()}
+
+
+def prepare_episode_trajectory(
+    record: dict[str, Any],
+    *,
+    diagnostics: list[dict[str, Any]],
+    initial_pedestrian_headings: list[float] | None,
+) -> None:
+    """Stage a trajectory for the batch writer and add its predicate columns."""
+    metadata = record["algorithm_metadata"]
+    trace = metadata.pop("analysis_trace", None)
+    if trace is None:
+        raise ValueError("episode trajectory unavailable: analysis trace could not be built")
+    metadata.pop("simulation_step_trace", None)
+    trace["schema_version"] = TRAJECTORY_SCHEMA_VERSION
+    trace["episode_id"] = record["episode_id"]
+    trace["seed"] = record["seed"]
+    for frame, snapshot in zip(trace["steps"], diagnostics, strict=True):
+        if "robot_velocity" in snapshot:
+            frame["robot"]["velocity"] = snapshot.pop("robot_velocity")
+        velocities = snapshot.pop("pedestrian_velocities", {})
+        for actor in frame["pedestrians"]:
+            actor["velocity"] = velocities.get(str(actor["id"]), actor["velocity"])
+        frame.update(snapshot)
+    for slot, actor in enumerate(trace["steps"][0]["pedestrians"]):
+        actor["heading"] = (
+            initial_pedestrian_headings[slot] if initial_pedestrian_headings is not None else None
+        )
+    trace = to_jsonable_payload(trace)
+    trace["artifact_sha256"] = trace_artifact_sha256(trace)
+    record["provenance"]["artifact_sha256"] = trace["artifact_sha256"]
+    record.update(_predicate_columns(record, trace))
+    record["_episode_trajectory_payload"] = trace
+
+
+def write_episode_trajectory(record: dict[str, Any], output: Path) -> None:
+    """Write the sidecar atomically before a JSONL row can reference it."""
+    trace = record.get("_episode_trajectory_payload")
+    if trace is None:
+        return
+    compressed = gzip.compress(canonical_json(trace).encode("utf-8"), compresslevel=3, mtime=0)
+    digest = sha256(compressed).hexdigest()
+    directory = output.with_name(f"{output.stem}.trajectories")
+    directory.mkdir(parents=True, exist_ok=True)
+    destination = directory / f"{digest}.json.gz"
+    handle = NamedTemporaryFile(dir=directory, delete=False)
+    temporary = Path(handle.name)
+    try:
+        with handle:
+            handle.write(compressed)
+        temporary.replace(destination)
+    finally:
+        temporary.unlink(missing_ok=True)
+    record["episode_trajectory"] = {
+        "schema_version": TRAJECTORY_SCHEMA_VERSION,
+        "path": destination.relative_to(output.parent).as_posix(),
+        "sha256": digest,
+        "bytes": len(compressed),
+    }
+    del record["_episode_trajectory_payload"]

@@ -1,0 +1,39 @@
+# Foundation episode recording
+
+| Register setting | Nominal | Sensitivity | Basis |
+| --- | --- | --- | --- |
+| `simulation_config.action_latency_steps` | 0 steps | 1 step (0.1 s at a 0.1 s time step) | Declared modelling assumption. The nominal simulator continues to apply a command within the current step. The sensitivity profile applies the previous step's command and starts with a zero command. |
+| Robot mass | 18 kg | | Declared operating assumption for a 0.45 m sidewalk delivery robot. Page 1 of [Kiwi Campus's operating plan](https://cav.mdot.maryland.gov/wp-content/uploads/2023/02/Kiwibot-July-2022-Emergency-Response-Plan-MSU-Baltimore.pdf#page=1) lists a 403 mm dimension and 18.2 kg including the battery. The register uses the rounded figure as a nominal mass. The simulator does not use this value for dynamics. |
+
+Use the explicit `simulation_config` and `telemetry` settings from
+[`foundation_recording_dev_v1.yaml`](../../../configs/scenarios/sets/foundation_recording_dev_v1.yaml)
+in the foundation campaign scenario manifest. For the one-step sensitivity run,
+use the override in
+[`foundation_recording_latency_one_step_v1.yaml`](../../../configs/scenarios/sets/foundation_recording_latency_one_step_v1.yaml).
+The campaign records existing learned planners as trained.
+
+With `telemetry.analysis_trace: gzip`, the runner writes one compressed JSON
+trajectory per result row and records the path relative to the result file,
+the SHA-256 of the compressed bytes and the compressed file size. Preserve the
+adjacent `*.trajectories` directory alongside the results. Each trajectory
+contains the reset frame and each post-step frame. Positions, headings and
+velocities use metres, radians and metres per second. Group membership uses
+simulator actor identifiers. The contact solver's cumulative fallback and
+unresolved-step counts are included on frames when the solver exposes them.
+
+Each `trace_failure_*` column uses the existing trace predicate in
+`robot_sf/analysis_workbench/trace_failure_predicates.py`. `valid` means the
+predicate emitted an event. `no_predicate_observed` means the predicate ran
+without emitting an event. `not_available` marks missing evidence. Read these
+columns separately from the benchmark's exact event ledger. The two surfaces
+have different observation and geometry requirements.
+
+`planner_decision_timing` reports the number of completed planner calls and
+mean, median, 95th percentile and maximum elapsed milliseconds within those
+calls, excluding simulator execution. `action_latency.effective_steps` records
+the resolved command delay. For each typed collision, the event ledger records
+`robot_mass_kg` and `relative_speed_at_first_contact_m_s`. First contact is the
+first recorded step in an uninterrupted contact with the same partner. Speed
+comes from the relative displacement over that step, and is unavailable if
+that displacement cannot be measured. The existing per-step speed stays
+available as `relative_speed_at_contact`.

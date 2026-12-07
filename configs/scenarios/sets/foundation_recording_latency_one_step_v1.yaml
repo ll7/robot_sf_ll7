@@ -1,0 +1,5 @@
+includes:
+  - foundation_recording_dev_v1.yaml
+scenario_overrides:
+  simulation_config:
+    action_latency_steps: 1

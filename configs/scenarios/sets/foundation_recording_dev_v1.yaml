@@ -1,0 +1,13 @@
+includes:
+  - ../classic_interactions_francis2023.yaml
+select_scenarios:
+  - classic_bottleneck_low
+  - classic_group_crossing_low
+  - classic_head_on_corridor_low
+scenario_overrides:
+  simulation_config:
+    time_per_step_in_secs: 0.1
+    action_latency_steps: 0
+  telemetry:
+    analysis_trace: gzip
+    planner_decision_timing: all

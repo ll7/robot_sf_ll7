@@ -231,6 +231,7 @@ class PlannerDecisionTiming(TypedDict):
     """Wall-time summary of completed planner calls in one episode."""
 
     count: int
+    mean_ms: float | None
     median_ms: float | None
     p95_ms: float | None
     max_ms: float | None

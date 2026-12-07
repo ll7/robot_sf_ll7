@@ -543,7 +543,7 @@ class TestRunMapEpisodeCharacterization:
             advance_decision_clock=advance_decision_clock,
         )
         assert record["planner_decision_timing"] == pytest.approx(
-            {"count": 3, "median_ms": 3.0, "p95_ms": 4.8, "max_ms": 5.0}
+            {"count": 3, "mean_ms": 3.0, "median_ms": 3.0, "p95_ms": 4.8, "max_ms": 5.0}
         )
 
     def test_default_episode_jsonl_matches_pre_timing_bytes(

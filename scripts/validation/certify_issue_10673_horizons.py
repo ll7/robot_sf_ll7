@@ -99,13 +99,15 @@ def resolved_matrix_hashes(campaign: Path) -> dict[str, str]:
     """
     import hashlib
 
-    from robot_sf.benchmark.camera_ready._config import _load_campaign_scenarios
+    from robot_sf.benchmark.camera_ready._config import (
+        _load_campaign_scenarios,
+        load_campaign_config,
+    )
     from robot_sf.benchmark.camera_ready._preflight import (
         _scenario_hash_payload,
         _scenario_matrix_hash,
     )
     from robot_sf.benchmark.camera_ready._util import _stable_json_bytes
-    from robot_sf.benchmark.camera_ready_campaign import load_campaign_config
 
     scenarios = _load_campaign_scenarios(load_campaign_config(campaign))
     payload = _stable_json_bytes(_scenario_hash_payload(scenarios))

@@ -175,8 +175,9 @@ def _load_script(name: str):
 
     path = REPO / "scripts/validation" / f"{name}.py"
     spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
+    assert spec is not None
     assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
@@ -245,7 +246,8 @@ def test_discovery_lists_an_opted_in_matrix_without_running_the_check(tmp_path: 
     from robot_sf.training.scenario_loader import load_scenarios_for_discovery
 
     matrix = _write_matrix(tmp_path, [{"id": "b", "start": [8.3, 5.2]}])
-    (scenario,) = load_scenarios_for_discovery(matrix)
-    assert scenario["name"] == "fixture_cell"
+    listed = load_scenarios_for_discovery(matrix)
+    assert listed is not None
+    assert [scenario["name"] for scenario in listed] == ["fixture_cell"]
     with pytest.raises(AuthoredPoseError):
         load_scenarios(matrix)

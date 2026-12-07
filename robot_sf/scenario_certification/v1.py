@@ -1661,6 +1661,9 @@ def _plan_inflated_shortest_path(
         return None, {"algorithm": "a_star", "inflation_fallback": False}, str(exc)
     if not path:
         return None, {"grid_candidate_unavailable": True}, "empty_path"
+    if len(path) == 1:
+        # Endpoints in one grid cell still need continuous verification.
+        return None, {"grid_candidate_unavailable": True}, "single_waypoint_path"
     planner_info = {
         "algorithm": "a_star",
         "cells_per_meter": settings.planner_cells_per_meter,

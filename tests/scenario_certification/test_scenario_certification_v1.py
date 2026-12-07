@@ -203,6 +203,20 @@ def test_shallow_obstacle_corner_has_a_collision_free_detour() -> None:
     assert certificate.checks["geometric_feasibility"]["status"] == "passable", certificate.reasons
 
 
+def test_distinct_endpoints_in_one_grid_cell_are_passable() -> None:
+    """Verify a clear segment between distinct endpoints in a single default grid cell."""
+
+    map_def = _map(
+        [(3.05, 3.05), (3.15, 3.15)],
+        obstacles=[_obstacle(8.0, 5.0, 9.0, 6.0)],
+    )
+    certificate = certify_map_definition(
+        map_def, robot_config=DifferentialDriveSettings(radius=1.0)
+    )
+
+    assert certificate.checks["geometric_feasibility"]["status"] == "passable", certificate.reasons
+
+
 @pytest.mark.parametrize(("radius", "verdict"), [(1.0, "impassable"), (0.45, "passable")])
 def test_release_doorway_verdict_tracks_configured_footprint(radius: float, verdict: str) -> None:
     """Keep the original probe blocked at 1 m and verify its opening at 0.45 m."""

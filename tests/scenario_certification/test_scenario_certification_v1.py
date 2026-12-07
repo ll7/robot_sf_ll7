@@ -186,6 +186,23 @@ def test_freestanding_pillar_has_a_collision_free_detour(cells_per_meter: float)
     )
 
 
+def test_shallow_obstacle_corner_has_a_collision_free_detour() -> None:
+    """Certify a detour around a shallow corner with ample room below the obstacle."""
+
+    angled = Obstacle([(5.0, 10.0), (55.0, 10.0), (105.0, 13.5), (105.0, 20.0), (5.0, 20.0)])
+    corridor = _map(
+        [(2.0, 10.5), (108.0, 14.0)],
+        width=110.0,
+        height=26.0,
+        obstacles=[angled],
+    )
+    certificate = certify_map_definition(
+        corridor, robot_config=DifferentialDriveSettings(radius=1.0)
+    )
+
+    assert certificate.checks["geometric_feasibility"]["status"] == "passable", certificate.reasons
+
+
 @pytest.mark.parametrize(("radius", "verdict"), [(1.0, "impassable"), (0.45, "passable")])
 def test_release_doorway_verdict_tracks_configured_footprint(radius: float, verdict: str) -> None:
     """Keep the original probe blocked at 1 m and verify its opening at 0.45 m."""

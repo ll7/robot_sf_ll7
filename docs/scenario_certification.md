@@ -99,10 +99,11 @@ Geometry checks:
   (issue #6139).
 - If the grid misses a path or proposes one that clips an obstacle, the certifier searches
   polygonal free space from the same radius. It shrinks the map bounds and expands the obstacles
-  to describe where the center can travel. Circular arcs in an obstacle buffer are approximated
-  by straight chords. The ordinary buffer leaves an optimistic free space that can prove
-  disconnection. A slightly enlarged buffer encloses each arc and leaves a conservative free
-  space that can provide a witness. The search joins mutually visible polygon vertices to find
+  to describe where the center can travel. The expanded obstacles are the union of the original
+  polygons and round buffers around their individual edges. Each edge buffer has semicircular
+  ends with a fixed number of straight chords. The ordinary buffer leaves an optimistic free
+  space that can prove disconnection. A slightly enlarged buffer encloses each arc and leaves a
+  conservative free space that can provide a witness. The search joins mutually visible polygon vertices to find
   a path, then applies the same continuous and runtime checks. The enlargement corrects the
   chord error and adds one micrometer for numerical roundoff. No additional physical margin
   is applied. When a raster candidate fails the clearance checks, its collision measurements

@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import math
+from itertools import pairwise
 from typing import TYPE_CHECKING
 
 import networkx as nx
 import numpy as np
-from shapely import covers, get_parts, linestrings, prepare
+from shapely import buffer, covers, get_parts, linestrings, prepare, union_all
 from shapely.geometry import LineString, Point, Polygon, box
 
 if TYPE_CHECKING:
@@ -37,17 +38,32 @@ def find_footprint_path(
         return None, "continuous_free_space_disconnected"
     center_bounds = box(min_x + radius, min_y + radius, max_x - radius, max_y - radius)
     start_point, goal_point = Point(start), Point(goal)
-    # Match the continuous spawn oracle's buffer approximation. The micron
-    # protects the chord correction from roundoff and is not a clearance target.
+    if not center_bounds.contains(start_point) or not center_bounds.contains(goal_point):
+        return None, "continuous_free_space_disconnected"
+    if (
+        not obstacles.is_empty
+        and min(obstacles.distance(start_point), obstacles.distance(goal_point)) <= radius
+    ):
+        return None, "continuous_free_space_disconnected"
+    # Each straight edge has semicircular caps with exactly 2 * quad_segs chords.
+    # A polygon buffer could round the number of segments at a shallow corner.
+    edges = (
+        [edge for ring in get_parts(obstacles.boundary) for edge in pairwise(ring.coords)]
+        if not obstacles.is_empty
+        else []
+    )
     quad_segs = 32
-    optimistic = center_bounds.difference(obstacles.buffer(radius, quad_segs=quad_segs))
+    optimistic = center_bounds.difference(_offset_obstacles(obstacles, edges, radius, quad_segs))
     if _shared_component(optimistic, start_point, goal_point) is None:
         return None, "continuous_free_space_disconnected"
     # Only refine when the polygonal approximation leaves connectivity unresolved.
     for quad_segs in (32, 64):
+        # The micron protects the correction for cap chords from roundoff.
         guarded_radius = radius / math.cos(math.pi / (4 * quad_segs)) + 1.0e-6
         safe_bounds = bounds.buffer(-guarded_radius)
-        safe_space = safe_bounds.difference(obstacles.buffer(guarded_radius, quad_segs=quad_segs))
+        safe_space = safe_bounds.difference(
+            _offset_obstacles(obstacles, edges, guarded_radius, quad_segs)
+        )
         component = _shared_component(safe_space, start_point, goal_point)
         if component is not None:
             try:
@@ -55,6 +71,16 @@ def find_footprint_path(
             except nx.NetworkXNoPath:
                 return None, "continuous_clearance_unresolved"
     return None, "continuous_clearance_unresolved"
+
+
+def _offset_obstacles(
+    obstacles: BaseGeometry, edges: list[tuple[Vec2D, Vec2D]], radius: float, quad_segs: int
+) -> BaseGeometry:
+    """Return the union of the obstacles and round buffers around their edges."""
+    if not edges:
+        return obstacles
+    strips = buffer(linestrings(edges), radius, quad_segs=quad_segs)
+    return union_all([obstacles, *strips])
 
 
 def _shared_component(space: BaseGeometry, start: Point, goal: Point) -> Polygon | None:

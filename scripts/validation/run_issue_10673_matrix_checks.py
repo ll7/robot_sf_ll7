@@ -234,6 +234,7 @@ def run_episode(task: dict[str, Any]) -> dict[str, Any]:
         "cell": task["cell"],
         "planner": task["planner"],
         "seed": task["seed"],
+        "interaction_role": (scenario.get("metadata") or {}).get("interaction_role"),
         "termination": record["termination_reason"],
         "steps": len(trace["steps"]),
         "dt": dt,
@@ -250,6 +251,9 @@ def run_episode(task: dict[str, Any]) -> dict[str, Any]:
 def summarize(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Aggregate rows per cell and planner.
 
+    Sum the interaction counts for pooled rates. Empty-control episodes remain
+    in the per-cell totals but contribute zero to those counts.
+
     Returns:
         One summary per (cell, planner).
     """
@@ -260,6 +264,7 @@ def summarize(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         groups.setdefault((row["cell"], row["planner"]), []).append(row)
     out = []
     for (cell, planner), items in sorted(groups.items()):
+        interaction_items = [row for row in items if row.get("interaction_role") != "empty_control"]
         terminations: dict[str, int] = {}
         for row in items:
             terminations[row["termination"]] = terminations.get(row["termination"], 0) + 1
@@ -278,6 +283,11 @@ def summarize(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "episodes": len(items),
                 "encounters": sum(row["encounter"] for row in items),
                 "stuck_episodes": sum(any(p["stuck"] for p in row["pedestrians"]) for row in items),
+                "interaction_episodes": len(interaction_items),
+                "interaction_encounters": sum(row["encounter"] for row in interaction_items),
+                "interaction_stuck_episodes": sum(
+                    any(p["stuck"] for p in row["pedestrians"]) for row in interaction_items
+                ),
                 "stuck_where": stuck[:6],
                 "moved_episodes": sum(any(p["moved"] for p in row["pedestrians"]) for row in items),
                 "terminations": terminations,

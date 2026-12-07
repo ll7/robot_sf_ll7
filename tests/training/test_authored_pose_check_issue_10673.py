@@ -13,7 +13,7 @@ from robot_sf.training.authored_pose_check import (
     AuthoredPoseError,
     check_scenario_authored_poses,
 )
-from robot_sf.training.scenario_loader import load_scenarios
+from robot_sf.training.scenario_loader import build_robot_config_from_scenario, load_scenarios
 
 REPO = Path(__file__).resolve().parents[2]
 MATRIX_V0_2_0 = REPO / "configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml"
@@ -225,6 +225,50 @@ def test_name_table_keeps_every_0_0_8_id_as_join_key() -> None:
     old_ids = {scenario["name"] for scenario in load_scenarios(MATRIX_0_0_8)}
     assert {row["legacy_0_0_8_id"] for row in legacy} == old_ids
     assert len({row["name"] for row in cells}) == len(cells)
+
+
+def test_release_bottleneck_cells_have_zero_one_and_three_pedestrians() -> None:
+    """The low release cell controls for geometry and the denser cells retain actors."""
+    scenarios = {scenario["name"]: scenario for scenario in load_scenarios(MATRIX_V0_2_0)}
+    for band, expected_count in (("low", 0), ("medium", 1), ("high", 3)):
+        scenario = scenarios[f"classic_bottleneck_{band}"]
+        config = build_robot_config_from_scenario(scenario, scenario_path=MATRIX_V0_2_0)
+        (map_def,) = config.map_pool.map_defs.values()
+        assert len(map_def.single_pedestrians) == expected_count, band
+        assert config.sim_config.ped_density_by_difficulty[config.sim_config.difficulty] == 0.0
+
+    cells = yaml.safe_load(NAMES_V0_2_0.read_text())["cells"]
+    (low_row,) = (row for row in cells if row["scenario_id"] == "classic_bottleneck_low")
+    assert low_row["role"] == "empty control"
+    assert scenarios["classic_bottleneck_low"]["metadata"]["interaction_role"] == "empty_control"
+
+
+def test_bottleneck_summary_keeps_control_visible_without_pooling_its_rows() -> None:
+    """Report all three cells while zeroing the control's contribution to pooled rates."""
+    checks = _load_script("run_issue_10673_matrix_checks")
+    base = {
+        "planner": "goal",
+        "termination": "success",
+        "robot_max_x": 0.0,
+        "robot_pillar_crossing_y": None,
+    }
+    rows = [
+        {
+            **base,
+            "cell": f"classic_bottleneck_{band}",
+            "encounter": band == "medium",
+            "pedestrians": [],
+        }
+        for band in ("low", "medium", "high")
+    ]
+    rows[0]["interaction_role"] = "empty_control"
+
+    summary = {item["cell"]: item for item in checks.summarize(rows)}
+
+    assert summary.keys() == {row["cell"] for row in rows}
+    assert summary["classic_bottleneck_low"]["episodes"] == 1
+    assert sum(item.get("interaction_episodes", item["episodes"]) for item in summary.values()) == 2
+    assert sum(item["interaction_encounters"] for item in summary.values()) == 1
 
 
 def test_stuck_detector_flags_a_still_walker_and_ignores_start_delay() -> None:

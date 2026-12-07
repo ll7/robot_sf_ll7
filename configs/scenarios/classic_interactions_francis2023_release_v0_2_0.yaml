@@ -76,9 +76,14 @@ scenario_overrides_by_name:
     simulation_config: {max_episode_steps: 450}
   francis2023_pedestrian_overtaking:
     simulation_config: {max_episode_steps: 750}
-  # F-20 / decision item 18: one counter-flow pedestrian in a versioned map.
+  # F-20: use the inherited map without pedestrian markers as the empty control.
   classic_bottleneck_low:
-    map_file: ../../maps/successor_svg_maps/issue_10673_classic_bottleneck_low_counterflow1_v1.svg
+    metadata:
+      flow: none
+      spawn_mode: none
+      interaction_role: empty_control
+      plausibility:
+        notes: Geometry-only control with zero route density and no pedestrian markers.
   # Lanes from the 0.1.0 authoring successor (commit 90c4052b6), re-authored for #10673:
   # lanes 0.76 m apart (0.56 m body + 0.20 m), 0.70 m inside the post corners, waypoints
   # at both mouths of each opening so a walker pushed off its lane re-aims through the

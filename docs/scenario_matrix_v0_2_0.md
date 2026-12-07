@@ -35,7 +35,7 @@ seeds:
 | --- | --- | --- |
 | R0 | every role-checked cell | no moved and no stuck scripted pedestrian in 30/30 seeds |
 | R1 | pillar centred, pillar offset, 135° crossing | encounter in at least 27/30 seeds |
-| R1b | `classic_bottleneck_low` | encounter in 30/30 seeds (acceptance of #10643) |
+| R1b | historical `classic_bottleneck_low` counter-flow draft | encounter in 30/30 seeds (original acceptance of #10643) |
 | R2a | pillar centred | the robot reaches the decision point in front of the pillar (centre at x >= 12.6 m: pillar face 14.6 m minus the 1.0 m robot radius minus 1.0 m) in 30/30 seeds; the side is reported, not scored |
 | R2b | pillar offset | whenever h1 passes the pillar (x = 15 m), it passes on the narrow side (y > 6.6 m); whenever the robot passes it, the robot is on the wide side (y < 5.8 m) |
 
@@ -66,6 +66,8 @@ Decision simulator: scratch integration of this branch with #10661 (head `68cc51
 counted per planner out of 30 episodes; R0 counts episodes with a stuck or moved
 pedestrian.
 
+The low bottleneck entries in these role-check tables describe the historical counter-flow draft.
+
 | Cell | Planner | Encounters | Stuck / moved (R0) | Cell rule | Decision |
 | --- | --- | --- | --- | --- | --- |
 | `classic_bottleneck_low` | goal | 30/30 | 0 / 0 | R1b met | keep |
@@ -89,14 +91,27 @@ The same rules on today's main simulator (reported, not deciding):
 | `plaza_28m__crossing_stream_4__angle_135` | 30/30 | 30/30 | 0 |
 | `corridor_8m_pillar_center__oncoming_3` | 0/30 | 30/30 | 0 |
 
-If #10661 does not land, the offset-pillar cell and the low bottleneck fail R0 and R1b on
-the simulator the campaign would then use; re-run this check before the campaign.
+If #10661 does not land, the offset-pillar cell fails R0 on the simulator the campaign would
+then use. Re-run that check before the campaign.
 
-**Same scene as the medium bottleneck.** `classic_bottleneck_medium` already has exactly one
-counter-flow pedestrian on the same map geometry. Adding one to the low cell, as decision
-item 18 asks, makes the two cells the same scene under two names. The matrix implements the
-item as decided; merging the two cells or keeping the low one as an empty control is the
-author's choice.
+## Bottleneck empty control
+
+The [maintainer decision](https://github.com/ll7/robot_sf_ll7/pull/10689#issuecomment-7492775941)
+restores the marker-free low bottleneck map with zero pedestrian density. This keeps the geometry
+available as an empty control alongside the one- and three-pedestrian interaction cells.
+
+Diagnostic smoke on this PR head's simulator, seed 1001. Each planner ran one episode per cell.
+
+| Cell | Role | Pedestrians | Goal termination / encounter | ORCA termination / encounter |
+| --- | --- | ---: | --- | --- |
+| `classic_bottleneck_low` | empty control | 0 | success / n/a | success / n/a |
+| `classic_bottleneck_medium` | interaction | 1 | collision / yes | success / yes |
+| `classic_bottleneck_high` | interaction | 3 | collision / yes | collision / yes |
+
+For each planner the two interaction cells contributed two encounters in two episodes and no stuck
+pedestrians. For pooled rates, sum `interaction_encounters` or `interaction_stuck_episodes`
+and divide by the sum of `interaction_episodes` from the runner's `--summarize` output. Empty
+controls contribute zero to those counts and remain visible in the per-cell termination totals.
 
 ## Changes against 0.0.8
 
@@ -104,7 +119,7 @@ author's choice.
 | --- | --- | --- |
 | `classic_realworld_double_bottleneck_high` | Pedestrian lanes moved into the openings, as in the 0.1.0 authoring file (0.0.8 walked them along y = 9.0 to 10.5 into the posts), with its route crowd at density 0.08. Re-authored here: lanes at y = 13.70 / 14.46 and 15.54 / 16.30, 0.76 m apart (0.56 m body plus 0.20 m) and 0.70 m inside the post corners; waypoints at both mouths of each opening, because walkers pushed off the 0.1.0 lanes pinned on a post face in a pedestrian-only run; l-lane starts moved 3.0-3.5 m forward, at least 3.5 m from the robot spawn zone. | GOALLOS, SPAWNAUDIT, #10673 |
 | `classic_station_platform_medium` | p3 waits at (60, 5.5) instead of inside the stair block at (60, 8.0); horizon 650 -> 850 steps. | 0.1.0 authoring (`90c4052b6`); horizon rule |
-| `classic_bottleneck_low` | One counter-flow pedestrian in a versioned map. | F-20 (#10643), decision item 18 |
+| `classic_bottleneck_low` | Marked as an empty control using the inherited 0.0.8 map and no pedestrians. | F-20 (#10643), maintainer decision on #10689 |
 | `classic_merging_low`, `classic_merging_medium` | Horizon 600 -> 650 steps. | horizon rule |
 | `francis2023_blind_corner` | Horizon 400 -> 450 steps. | horizon rule |
 | `francis2023_pedestrian_overtaking` | Horizon 600 -> 750 steps (its own 0.7 m/s robot cap). | horizon rule |
@@ -156,10 +171,14 @@ or by any route. The error names scenario, actor, rule and distance; nothing is 
 the 0.0.8 matrix, run report-only, the check finds exactly the known defects of the double
 bottleneck and the station platform.
 
+Manifest discovery skips this check. `load_scenario` validates the selected runtime manifest
+whether requested by path or by scenario ID, including loads through `make_env`.
+
 ## Smoke over all cells (seeds 1001-1005, goal and orca)
 
-Run on the 0.2.0 rehearsal simulator described above, 500 episodes. Encounters count only
-scripted pedestrians, so crowd-only cells show 0 by design.
+Historical run on the 0.2.0 rehearsal simulator described above, 500 episodes, before the low
+bottleneck was designated the empty control. Encounters count only scripted pedestrians, so
+crowd-only cells show 0 by design.
 
 - **Stuck scripted pedestrians: none** in any of the 49 cells run with the robot (98 cell
   and planner groups, 490 episodes). **Moved authored poses: none.**

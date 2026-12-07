@@ -8,12 +8,13 @@ schema_version: 1
 cells:
 - scenario_id: classic_bottleneck_low
   legacy_0_0_8_id: classic_bottleneck_low
-  name: bottleneck_4p3m__oncoming_1
-  change_in_0_2_0: "F-20: one counter-flow pedestrian, versioned map (now the same scene as classic_bottleneck_medium)"
+  name: bottleneck_4p3m__empty
+  role: empty control
+  change_in_0_2_0: "F-20: geometry-only control, excluded from pooled interaction rates"
 - scenario_id: classic_bottleneck_medium
   legacy_0_0_8_id: classic_bottleneck_medium
-  name: bottleneck_4p3m__oncoming_1_b
-  change_in_0_2_0: "none (name collides with the changed low cell; suffix _b)"
+  name: bottleneck_4p3m__oncoming_1
+  change_in_0_2_0: "none"
 - scenario_id: classic_bottleneck_high
   legacy_0_0_8_id: classic_bottleneck_high
   name: bottleneck_4p3m__oncoming_3

@@ -143,4 +143,3 @@ is the intended outcome at the impassable doorway.
 | 4001–4010 | standing_person | 10→10 | 0→0 | 0→0 | 0.1743→0.1743 | 0 | 0 |
 | 4001–4010 | francis2023_narrow_hallway | 10→10 | 0→0 | 0→0 | 0.3803→0.3803 | 0 | 0 |
 | 4001–4010 | francis2023_narrow_doorway | 0→0 | 0→0 | 10→10 | 0.3250→0.0013 | 10 | 959 |
-

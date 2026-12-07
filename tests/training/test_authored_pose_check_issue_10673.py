@@ -132,13 +132,13 @@ def test_unknown_policy_value_is_rejected(tmp_path: Path) -> None:
 
 
 def test_release_v0_2_0_matrix_loads_with_zero_refusals() -> None:
-    """The 0.2.0 matrix opts in, loads with 0 refusals and has 51 uniquely named cells."""
+    """The 0.2.0 matrix opts in, loads with 0 refusals and has 50 uniquely named cells."""
     data = yaml.safe_load(MATRIX_V0_2_0.read_text())
     assert data["authored_pose_check"] == "fail_closed_v1"
     scenarios = load_scenarios(MATRIX_V0_2_0)
     names = [scenario["name"] for scenario in scenarios]
-    assert len(names) == 51
-    assert len(set(names)) == 51
+    assert len(names) == 50
+    assert len(set(names)) == 50
 
 
 def test_release_0_0_8_matrix_is_unchanged_and_still_loads() -> None:
@@ -163,3 +163,79 @@ def test_check_finds_the_known_0_0_8_defects_only_in_two_scenarios() -> None:
     assert "p3:target_in_wall" in refused["classic_station_platform_medium"]
     assert "l1:start_in_wall" in refused["classic_realworld_double_bottleneck_high"]
     assert "l1+l2:start_overlaps_body" in refused["classic_realworld_double_bottleneck_high"]
+
+
+CAMPAIGN_V0_2_0 = (
+    REPO / "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0.yaml"
+)
+NAMES_V0_2_0 = REPO / "configs/scenarios/classic_interactions_francis2023_release_v0_2_0_names.yaml"
+
+
+def _load_script(name: str):
+    import importlib.util
+
+    path = REPO / "scripts/validation" / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_campaign_records_the_resolved_matrix_hashes() -> None:
+    """The 0.2.0 campaign points at the 0.2.0 matrix and records its resolved identity."""
+    certify = _load_script("certify_issue_10673_horizons")
+    campaign = yaml.safe_load(CAMPAIGN_V0_2_0.read_text())
+    assert campaign["scenario_matrix"] == (
+        "configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml"
+    )
+    resolved = certify.resolved_matrix_hashes(CAMPAIGN_V0_2_0)
+    assert campaign["expected_scenario_matrix_hash"] == resolved["expected_scenario_matrix_hash"]
+    assert (
+        campaign["scenario_matrix_resolved_sha256"] == resolved["scenario_matrix_resolved_sha256"]
+    )
+    schedule = REPO / campaign["scenario_horizons"]
+    assert hashlib.sha256(schedule.read_bytes()).hexdigest() == campaign["scenario_horizons_sha256"]
+
+
+def test_every_horizon_is_at_least_one_and_a_half_free_driving_times() -> None:
+    """Re-certified horizons: >= 1.5 x route length / 1.67 m/s (or the cell's lower cap)."""
+    certify = _load_script("certify_issue_10673_horizons")
+    rows = certify.certify(MATRIX_V0_2_0)
+    assert len(rows) == 50
+    short = [row["cell"] for row in rows if not row["pass"]]
+    assert short == []
+    schedule = yaml.safe_load(
+        (REPO / "configs/benchmarks/horizon_schedules/release_v0_2_0_authored_v1.yaml").read_text()
+    )["scenarios"]
+    assert {row["cell"]: row["horizon_steps"] for row in rows} == {
+        cell: entry["recommended_horizon_steps"] for cell, entry in schedule.items()
+    }
+
+
+def test_name_table_keeps_every_0_0_8_id_as_join_key() -> None:
+    """Every 0.2.0 cell has one row; the 48 0.0.8 ids are unchanged so rows join."""
+    cells = yaml.safe_load(NAMES_V0_2_0.read_text())["cells"]
+    matrix_ids = {scenario["name"] for scenario in load_scenarios(MATRIX_V0_2_0)}
+    assert {row["scenario_id"] for row in cells} == matrix_ids
+    legacy = [row for row in cells if row["legacy_0_0_8_id"] is not None]
+    assert len(legacy) == 48
+    assert all(row["legacy_0_0_8_id"] == row["scenario_id"] for row in legacy)
+    old_ids = {scenario["name"] for scenario in load_scenarios(MATRIX_0_0_8)}
+    assert {row["legacy_0_0_8_id"] for row in legacy} == old_ids
+    assert len({row["name"] for row in cells}) == len(cells)
+
+
+def test_stuck_detector_flags_a_still_walker_and_ignores_start_delay() -> None:
+    """A walker that waits at its start and then stops short of its goal is stuck once."""
+    checks = _load_script("run_issue_10673_matrix_checks")
+    track = [(0.0, 0.0)] * 30 + [(0.1 * i, 0.0) for i in range(1, 21)] + [(2.0, 0.0)] * 80
+    stuck = checks.stuck_intervals(
+        track, [5.0] * len(track), target=(10.0, 0.0), wait_points=[], dt=0.1
+    )
+    assert len(stuck) == 1
+    assert stuck[0]["x"] == pytest.approx(2.0, abs=0.15)
+    blocked = checks.stuck_intervals(
+        track, [1.0] * len(track), target=(10.0, 0.0), wait_points=[], dt=0.1
+    )
+    assert blocked == []

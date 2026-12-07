@@ -42,7 +42,18 @@ seeds:
 Amendment, made before the first run on seeds 1001-1030: tuning runs on the separate
 seeds 1031-1035 showed that the first R2a threshold (x >= 13.6 m) meant "touching the
 pillar", not "at the pillar". It now reads x >= 12.6 m. The cell timing was tuned on those
-seeds only; the role check uses 1001-1030.
+seeds only; the role check uses 1001-1030. One earlier probe ran seed 1001 on the first
+draft of the centred-pillar cell, before any tuning.
+
+**Which simulator decides.** The tuning showed that the cells behave very differently on
+today's main simulator (pedestrians walk about 0.7 m/s with a 0.4 m radius, robot radius
+1.0 m, legacy wall force) and on the 0.2.0 simulator the campaign will run (pedestrian
+radius 0.28 m at 1.3 m/s and the Moussaïd 2009 wall force from #10661, robot radius
+0.45 m from #10676). On main, a walker stalls before the 2.4 m gap of the offset-pillar
+cell, which is the wall-force weakness #10661 removes. The keep-or-drop decision therefore
+uses a scratch integration of this branch with #10661 and #10676 and the wall selector
+`obstacle_force_law: moussaid_2009_nearest_v1`. The same rules on main are reported
+beside it.
 
 A cell that fails is dropped from the matrix and listed below with the failing rule. The
 smoke over all cells reports, per cell and planner, stuck and moved pedestrians and the

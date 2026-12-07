@@ -22,9 +22,9 @@
   <g inkscape:label="single_pedestrians">
     <circle cx="19.5" cy="7.8" r="0.4" fill="#7fa7ff" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h1_start" />
     <circle cx="2" cy="7.8" r="0.4" fill="none" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h1_goal" />
-    <circle cx="19.5" cy="1.6" r="0.4" fill="#7fa7ff" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h2_start" />
-    <circle cx="2" cy="1.6" r="0.4" fill="none" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h2_goal" />
-    <circle cx="19.5" cy="5.1" r="0.4" fill="#7fa7ff" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h3_start" />
-    <circle cx="2" cy="5.1" r="0.4" fill="none" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h3_goal" />
+    <circle cx="19.5" cy="2.0" r="0.4" fill="#7fa7ff" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h2_start" />
+    <circle cx="2" cy="2.0" r="0.4" fill="none" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h2_goal" />
+    <circle cx="19.5" cy="4.8" r="0.4" fill="#7fa7ff" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h3_start" />
+    <circle cx="2" cy="4.8" r="0.4" fill="none" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h3_goal" />
   </g>
 </svg>

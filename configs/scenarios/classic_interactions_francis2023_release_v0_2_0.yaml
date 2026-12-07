@@ -1,5 +1,7 @@
 # 0.2.0 release scenario matrix (issue #10673). The 0.0.8 inputs stay byte-identical;
-# this file only adds corrections, three new cells and the pose check on top of them.
+# this file only adds corrections, two new cells and the pose check on top of them. The
+# centred-pillar cell failed its role check and lives in
+# sets/issue_10673_pillar_center_dropped_v1.yaml.
 # Changelog and the role checks: docs/scenario_matrix_v0_2_0.md.
 includes:
 - classic_interactions_francis2023_release_0_0_8_v1.yaml
@@ -9,34 +11,10 @@ map_search_paths:
 # the robot spawn, or when an authored target cannot be reached by a 0.28 m body.
 authored_pose_check: fail_closed_v1
 scenarios:
-# New cell 1 (SCENSEARCH rank 1, author approval 2026-12-07): the straight robot route
-# runs through a centred 0.8 m pillar, so the planner picks the side itself. h1 passes the
-# pillar on a side lane because a walker aimed straight at a pillar stalls in front of it.
-- name: corridor_8m_pillar_center__oncoming_3
-  map_file: ../../maps/successor_svg_maps/issue_10673_corridor8m_pillar_center_v1.svg
-  simulation_config:
-    max_episode_steps: 400
-    ped_density: 0.0
-    goal_completion_policy: goal_zone_entry_v1
-    social_force_kernel_version: wrapped_v2
-    robot_goal_sampling_policy: footprint_clearance_v1
-  robot_config: {}
-  single_pedestrians:
-  - id: h1
-    goal: null
-    trajectory: [[10.0, 6.6], [2.0, 5.0]]
-  - {id: h2, start_delay_s: 1.0}
-  - {id: h3, start_delay_s: 2.0}
-  metadata:
-    archetype: pillar_corridor
-    flow: bi
-    spawn_mode: markers
-    source: SCENSEARCH rank 1; Jia et al. 2019 (obstacle in a corridor)
-    issue: 10673
-  seeds: [1001, 1002, 1003]
-# New cell 2 (SCENSEARCH rank 2): pillar 1.2 m off centre; the route keeps the 4.8 m side,
+# New cell (SCENSEARCH rank 2): pillar 1.2 m off centre; the route keeps the 4.8 m side,
 # h1 walks the middle of the 2.4 m side, guided by waypoints so it does not drift onto the
-# pillar face; h2 and h3 keep to the edges of the wide side, leaving 2.9 m for the robot.
+# pillar face; h2 and h3 walk the wide side 1.4 m either side of the route, leaving 2.24 m
+# between their bodies for the robot.
 - name: corridor_8m_pillar_offset_1p2m__oncoming_3
   map_file: ../../maps/successor_svg_maps/issue_10673_corridor8m_pillar_offset1p2_v1.svg
   simulation_config:
@@ -59,8 +37,9 @@ scenarios:
     source: SCENSEARCH rank 2; Jia et al. 2019 (obstacle in a corridor)
     issue: 10673
   seeds: [1001, 1002, 1003]
-# New cell 3 (SCENSEARCH rank 4): four pedestrians cross the robot line from the front at
-# 135 degrees to the robot heading; starts staggered by 2 s.
+# New cell (SCENSEARCH rank 4): four pedestrians cross the robot line from the front at
+# 135 degrees to the robot heading. h1 and h2 meet a fast robot (about 1.7 m/s), h3 and
+# h4 a slow one (about 1 m/s); hence the start delays 0, 2, 9 and 12 s.
 - name: plaza_28m__crossing_stream_4__angle_135
   map_file: ../../maps/successor_svg_maps/issue_10673_plaza28m_cross135_v1.svg
   simulation_config:
@@ -72,8 +51,8 @@ scenarios:
   robot_config: {}
   single_pedestrians:
   - {id: h2, start_delay_s: 2.0}
-  - {id: h3, start_delay_s: 4.0}
-  - {id: h4, start_delay_s: 6.0}
+  - {id: h3, start_delay_s: 9.0}
+  - {id: h4, start_delay_s: 12.0}
   metadata:
     archetype: oblique_crossing
     flow: crossing_135
@@ -87,6 +66,16 @@ scenario_overrides:
     # legacy robot); the key is ignored by loaders that predate it.
     legacy_release_0_0_8: false
 scenario_overrides_by_name:
+  # Horizons raised to >= 1.5 x the free driving time at 1.67 m/s (or the cell's own lower
+  # cap); scripts/validation/certify_issue_10673_horizons.py.
+  classic_merging_low:
+    simulation_config: {max_episode_steps: 650}
+  classic_merging_medium:
+    simulation_config: {max_episode_steps: 650}
+  francis2023_blind_corner:
+    simulation_config: {max_episode_steps: 450}
+  francis2023_pedestrian_overtaking:
+    simulation_config: {max_episode_steps: 750}
   # F-20 / decision item 18: one counter-flow pedestrian in a versioned map.
   classic_bottleneck_low:
     map_file: ../../maps/successor_svg_maps/issue_10673_classic_bottleneck_low_counterflow1_v1.svg
@@ -112,6 +101,7 @@ scenario_overrides_by_name:
   # From the 0.1.0 authoring successor (commit 90c4052b6), unchanged: p3 waits 1.5 m
   # below the stair block instead of inside it.
   classic_station_platform_medium:
+    simulation_config: {max_episode_steps: 850}
     single_pedestrians:
     - id: p1
       goal: null

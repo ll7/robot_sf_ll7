@@ -1,12 +1,40 @@
 # Behaviour receipt gate integration
 
+## Foundation phase before 0.1.0
+
+The event-base validator uses `RECEIPT_PHASE = "postmerge"` for ordinary PRs
+into `main`. Those PRs still need the exact-head independent MERGE verdict,
+acceptance trailers, and focused checks. The daily full development run on
+`main` reports changes after merge. Each PR body states `Expected behaviour effect: none` or describes the expected change, naming its planners, scenario
+families, and metrics when known.
+
+Changes to receipt or gate tooling, changes to frozen 0.0.x inputs, and PRs to
+release branches still use the premerge receipt check. Set `RECEIPT_PHASE` to
+`"premerge"` to restore receipt admission for ordinary PRs in scope. Release
+promotion, freezing, and campaign admission still require their existing
+evidence on the release commit.
+
+For the 0.0.8 doorway release, premerge scope also covers the unversioned
+inputs named by the release manifests, campaigns, and scenario matrix. These
+include both campaign configurations and all three doorway maps.
+
+The event-base receipt inventory also keeps the main release suite's pinned
+campaign, scenario matrix, and listed map files in premerge scope. The gate uses
+the scenario loader to resolve all direct and transitive includes of that matrix
+from the event base. Changes to any of those manifests require a premerge receipt
+even when the top-level matrix digest stays the same.
+
+Premerge scope also covers the receipt validator's dependencies that resolve
+planner configuration, derive command modes, load scenario rows, and classify
+dependency changes.
+
 ## Default-path equivalence for additive opt-in PRs
 
 The base-owned `ENFORCING` switch in `scripts/ci/default_path_equivalence.py`
 enables this alternative to the full v2 receipt once the switch is on the PR's
 base. Adoption (#10530) follows the report-only trial in #10532 and requires an
 independent review of the adoption PR's exact head under the #10451 policy.
-For a PR in receipt scope without a v2 receipt, the gate accepts a valid
+When premerge receipt admission applies, the gate accepts a valid
 equivalence receipt. A refused or missing receipt leaves the gate blocked.
 CI runs the validator from the PR base.
 

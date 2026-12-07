@@ -104,6 +104,17 @@ def scene(monkeypatch, tmp_path):
         state.detections += 1
         return detect(fusion, *args, **kwargs)
 
+    compute_metrics = map_runner.compute_all_metrics
+
+    def check_metric_input(trajectory, **kwargs):
+        # Even the hidden actors still contribute to ground-truth metrics.
+        assert trajectory.peds_pos.shape[1] == len(state.positions)
+        np.testing.assert_array_equal(
+            trajectory.peds_pos, np.broadcast_to(state.positions, trajectory.peds_pos.shape)
+        )
+        return compute_metrics(trajectory, **kwargs)
+
+    monkeypatch.setattr(map_runner, "compute_all_metrics", check_metric_input)
     monkeypatch.setattr(map_runner_env, "build_robot_config_from_scenario", build_config)
     monkeypatch.setattr(Simulator, "reset_state", reset_world)
     monkeypatch.setattr(Simulator, "step_once", lambda *_: None)

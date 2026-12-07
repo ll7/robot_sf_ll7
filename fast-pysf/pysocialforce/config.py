@@ -130,6 +130,10 @@ def social_force_kernel_metadata(value: Any = None, *, site: str) -> dict[str, A
 
 
 LEGACY_SHIFTED_GRADIENT_V1 = "legacy_shifted_gradient_v1"
+MERGED_COLLINEAR_SEGMENTS_V1 = "merged_collinear_segments_v1"
+NEAREST_WALL_POINT_V1 = "nearest_wall_point_v1"
+CAPPED_SEGMENT_SUM_V1 = "capped_segment_sum_v1"
+HELBING_MOLNAR_1995_BORDER_V1 = "helbing_molnar_1995_border_v1"
 SURFACE_DISTANCE_UNIT_NORMAL_V2 = "surface_distance_unit_normal_v2"
 BODY_EDGE_EXPONENTIAL_V3 = "body_edge_exponential_v3"
 BODY_EDGE_EXPONENTIAL_V3_RANGE_ONLY = "body_edge_exponential_v3_range_only"
@@ -146,10 +150,19 @@ BODY_EDGE_EXPONENTIAL_LAW_VERSIONS = frozenset(
         BODY_EDGE_EXPONENTIAL_V3_MULTI_SEGMENT,
     }
 )
+MAP_WALL_LAW_VERSIONS = frozenset(
+    {
+        MERGED_COLLINEAR_SEGMENTS_V1,
+        NEAREST_WALL_POINT_V1,
+        CAPPED_SEGMENT_SUM_V1,
+        HELBING_MOLNAR_1995_BORDER_V1,
+    }
+)
 OBSTACLE_FORCE_LAW_VERSIONS = frozenset(
     {
         LEGACY_SHIFTED_GRADIENT_V1,
         SURFACE_DISTANCE_UNIT_NORMAL_V2,
+        *MAP_WALL_LAW_VERSIONS,
         *BODY_EDGE_EXPONENTIAL_LAW_VERSIONS,
     }
 )
@@ -577,7 +590,8 @@ class ObstacleForceConfig:
     """Parameters for repulsion from static obstacles and map boundaries.
 
     Attributes:
-        factor: Scaling factor for obstacle force magnitude.
+        factor: Scaling factor for obstacle force magnitude. For the 1995 border
+            law this is the potential scale in square metres per square second.
         sigma: Additional radius inflation term for obstacle interaction.
         threshold: Additive distance offset (m), subtracted like a radius from
             the pedestrian-obstacle distance. Negative values inflate the

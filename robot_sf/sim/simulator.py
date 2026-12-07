@@ -35,7 +35,7 @@ from pysocialforce.config import (
     SimulatorConfig as PySFSimConfig,
 )
 from pysocialforce.config import (
-    obstacle_force_law_metadata,
+    segment_wall_law_metadata,
     social_force_kernel_metadata,
 )
 from pysocialforce.force_trace import (
@@ -890,7 +890,7 @@ class Simulator:
             # Older backends expose no evaluation latch, so configuration and
             # successful application must not be conflated in the record.
             applied = False
-            return obstacle_force_law_metadata(
+            return segment_wall_law_metadata(
                 getattr(self.config, "obstacle_force_law", None),
                 site="fast_pysf",
                 geometry_convention="map_line_endpoints_orthogonal_vector",

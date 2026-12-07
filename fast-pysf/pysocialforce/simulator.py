@@ -16,7 +16,7 @@ from pysocialforce import forces
 from pysocialforce.config import (
     OBSTACLE_FORCE_DISTANCE_FLOOR,
     SimulatorConfig,
-    obstacle_force_law_metadata,
+    segment_wall_law_metadata,
 )
 from pysocialforce.force_trace import ForceComputationResult, compute_force_components
 from pysocialforce.map_config import MapDefinition
@@ -195,7 +195,7 @@ class Simulator_v2:
         )
         if obstacle_force is not None:
             return obstacle_force.law_metadata()
-        return obstacle_force_law_metadata(
+        return segment_wall_law_metadata(
             getattr(self.config.obstacle_force_config, "law_version", None),
             site="fast_pysf",
             geometry_convention="map_line_endpoints_orthogonal_vector",
@@ -333,7 +333,7 @@ class Simulator:
         )
         if obstacle_force is not None:
             return obstacle_force.law_metadata()
-        return obstacle_force_law_metadata(
+        return segment_wall_law_metadata(
             getattr(self.config.obstacle_force_config, "law_version", None),
             site="fast_pysf",
             geometry_convention="map_line_endpoints_orthogonal_vector",

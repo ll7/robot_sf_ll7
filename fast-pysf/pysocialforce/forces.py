@@ -30,6 +30,9 @@ from pysocialforce.config import (
     BODY_EDGE_EXPONENTIAL_V3_PHYSICAL_MARGIN,
     BODY_EDGE_EXPONENTIAL_V3_RANGE_ONLY,
     LEGACY_SHIFTED_GRADIENT_V1,
+    MOUSSAID_2009_NEAREST_WALL,
+    MOUSSAID_WALL_AMPLITUDE_UNSCALED,
+    MOUSSAID_WALL_DECAY_M,
     OBSTACLE_FORCE_DISTANCE_FLOOR,
     SOCIAL_FORCE_KERNEL_WRAPPED_V2,
     DesiredForceConfig,
@@ -38,9 +41,9 @@ from pysocialforce.config import (
     GroupReplusiveForceConfig,
     ObstacleForceConfig,
     SocialForceConfig,
-    obstacle_force_law_metadata,
     resolve_obstacle_force_law,
     resolve_social_force_kernel_version,
+    segment_wall_law_metadata,
 )
 from pysocialforce.logging import logger
 from pysocialforce.scene import Line2D, PedState, Point2D
@@ -461,6 +464,11 @@ class ObstacleForce:
         threshold = self.config.threshold
         agent_radius = self.get_agent_radius()
 
+        if law_version == MOUSSAID_2009_NEAREST_WALL:
+            evaluated = all_moussaid_wall_forces(forces, ped_positions, obstacles)
+            if evaluated and factor != 0.0:
+                self._obstacle_force_applied = True
+            return forces * factor
         if law_version == LEGACY_SHIFTED_GRADIENT_V1:
             threshold = threshold + agent_radius * sigma
             all_obstacle_forces(forces, ped_positions, obstacles, threshold)
@@ -530,7 +538,7 @@ class ObstacleForce:
                 "effective_offset": threshold + agent_radius * sigma,
                 "distance_floor": OBSTACLE_FORCE_DISTANCE_FLOOR,
             }
-        return obstacle_force_law_metadata(
+        return segment_wall_law_metadata(
             getattr(self.config, "law_version", None),
             site="fast_pysf",
             geometry_convention=geometry_convention,
@@ -611,6 +619,67 @@ def closest_point_on_segment(obstacle: Line2D, ped_pos: Point2D) -> tuple[float,
     elif t > 1.0:
         t = 1.0
     return x1 + t * dx, y1 + t * dy
+
+
+@njit(nogil=True)
+def moussaid_wall_force(dx: float, dy: float) -> tuple[float, float]:
+    """Evaluate the published centre-distance exponential before the global factor.
+
+    Returns:
+        Horizontal and vertical unscaled acceleration away from the boundary.
+    """
+    distance = np.hypot(dx, dy)
+    if distance == 0.0 or not np.isfinite(distance):
+        return 0.0, 0.0  # There is no outward direction at exact coincidence.
+    amplitude = MOUSSAID_WALL_AMPLITUDE_UNSCALED * exp(-distance / MOUSSAID_WALL_DECAY_M)
+    return amplitude * (dx / distance), amplitude * (dy / distance)
+
+
+@njit(nogil=True)
+def all_moussaid_wall_forces(
+    out_forces: np.ndarray, positions: np.ndarray, obstacles: np.ndarray
+) -> bool:
+    """Apply the nearest boundary, averaging distinct tied points at a doorway.
+
+    Returns:
+        Whether any finite pedestrian and boundary pair was evaluated.
+    """
+    evaluated = False
+    projections = np.empty((len(obstacles), 2))
+    tied_points = np.empty_like(projections)
+    for i, position in enumerate(positions):
+        nearest = np.inf
+        for j, edge in enumerate(obstacles):
+            x, y = closest_point_on_segment(edge[:4], position)
+            dx, dy = position[0] - x, position[1] - y
+            projections[j] = (dx, dy)
+            distance = np.hypot(dx, dy)
+            nearest = min(nearest, distance)
+
+        if not np.isfinite(nearest):
+            continue
+        count = 0
+        sum_x, sum_y = 0.0, 0.0
+        for dx, dy in projections:
+            # One picometre absorbs rounding at a split collinear segment.
+            if not abs(np.hypot(dx, dy) - nearest) <= 1e-12:
+                continue
+            duplicate = False
+            for k in range(count):
+                if np.hypot(dx - tied_points[k, 0], dy - tied_points[k, 1]) <= 1e-12:
+                    duplicate = True
+                    break
+            if not duplicate:
+                tied_points[count] = (dx, dy)
+                count += 1
+                fx, fy = moussaid_wall_force(dx, dy)
+                sum_x += fx
+                sum_y += fy
+        if count:
+            out_forces[i, 0] += sum_x / count
+            out_forces[i, 1] += sum_y / count
+            evaluated = True
+    return evaluated
 
 
 @njit(nogil=True)
@@ -1000,6 +1069,9 @@ def obstacle_force_for_law(
         tuple[float, float]: Force components from the selected law.
     """
     resolved = resolve_obstacle_force_law(law_version)
+    if resolved == MOUSSAID_2009_NEAREST_WALL:
+        x, y = closest_point_on_segment(obstacle, ped_pos)
+        return moussaid_wall_force(ped_pos[0] - x, ped_pos[1] - y)
     if resolved == LEGACY_SHIFTED_GRADIENT_V1:
         return obstacle_force(obstacle, ortho_vec, ped_pos, ped_radius)
     if resolved in BODY_EDGE_EXPONENTIAL_LAW_VERSIONS:
@@ -1018,7 +1090,9 @@ def all_obstacle_forces_for_law(
 ) -> None:
     """Dispatch batched obstacle forces by explicit law identifier."""
     resolved = resolve_obstacle_force_law(law_version)
-    if resolved == LEGACY_SHIFTED_GRADIENT_V1:
+    if resolved == MOUSSAID_2009_NEAREST_WALL:
+        all_moussaid_wall_forces(out_forces, ped_positions, obstacles)
+    elif resolved == LEGACY_SHIFTED_GRADIENT_V1:
         all_obstacle_forces(out_forces, ped_positions, obstacles, ped_radius)
     elif resolved in BODY_EDGE_EXPONENTIAL_LAW_VERSIONS:
         all_obstacle_forces_body_edge_exponential(

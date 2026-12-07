@@ -160,15 +160,10 @@ class DifferentialDriveMotion:
         Computes the new polar velocity vector from the current velocity and the
         commanded acceleration integrated over the timestep.
 
-        The action is interpreted as a commanded acceleration ``(a_linear,
-        a_angular)``. It is first clipped to the configured acceleration limits,
-        then integrated over ``d_t`` to obtain the velocity delta
-        (``max_delta = max_accel * d_t``). Scaling by ``d_t`` keeps the velocity
-        update timestep-invariant: the same acceleration command applied over the
-        same elapsed time produces the same velocity change regardless of how the
-        interval is subdivided. Without this scaling, smaller timesteps inflated
-        the effective acceleration and produced unstable velocity spikes at high
-        update frequencies (see issue #3711).
+        A linear command that increases speed magnitude uses the acceleration limit.
+        A command that opposes motion uses the braking limit until the robot stops.
+        During any time left in the step, the acceleration limit applies in the
+        new direction. Angular acceleration has the same limit in either direction.
 
         Args:
             velocity: The current velocity of the robot (linear speed, angular speed).
@@ -178,15 +173,24 @@ class DifferentialDriveMotion:
         Returns:
             PolarVec2D: The new velocity clipped by configured accel and speed limits.
         """
-        linear_accel = clip_scalar(
-            action[0], -self.config.max_linear_decel, self.config.max_linear_accel
-        )
+        speed = velocity[0]
+        requested_accel = action[0]
+        accel_limit = self.config.max_linear_accel
+        brake_limit = self.config.max_linear_decel
+        braking = speed > 0.0 > requested_accel or speed < 0.0 < requested_accel
+        linear_limit = brake_limit if braking else accel_limit
+        linear_accel = clip_scalar(requested_accel, -linear_limit, linear_limit)
+        dot_x = speed + linear_accel * d_t
+        # Equal limits need no split. Keep the legacy arithmetic in that case.
+        if braking and brake_limit != accel_limit:
+            time_to_stop = abs(speed / linear_accel)
+            if time_to_stop <= d_t:
+                restart_accel = clip_scalar(requested_accel, -accel_limit, accel_limit)
+                dot_x = restart_accel * (d_t - time_to_stop)
+
         angular_accel = clip_scalar(
             action[1], -self.config.max_angular_accel, self.config.max_angular_accel
         )
-        # Integrate the commanded acceleration over the timestep so the per-step
-        # velocity delta scales with d_t (max_delta = max_accel * d_t).
-        dot_x = velocity[0] + linear_accel * d_t
         dot_orient = velocity[1] + angular_accel * d_t
         dot_x = clip_scalar(dot_x, self.config.min_linear_speed, self.config.max_linear_speed)
         angular_max = self.config.max_angular_speed

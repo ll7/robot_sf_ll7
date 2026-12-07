@@ -1040,8 +1040,10 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         Returns:
             Whether the opt-in adapter should attempt a rear-checked escape.
         """
+        drive = self._reverse_drive
+        assert drive is not None
         robot, _, _ = self._socnav_fields(observation)
-        radius = float(self._as_1d_float(robot.get("radius", [self._reverse_drive.radius]))[0])
+        radius = float(self._as_1d_float(robot.get("radius", [drive.radius]))[0])
         forward = np.array([cos(robot_heading), sin(robot_heading)])
         obstacle, pedestrian = self._path_penalty(
             robot_pos + radius * forward,
@@ -1104,6 +1106,7 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
             Whether the rear translation is clear through the braking horizon.
         """
         drive = self._reverse_drive
+        assert drive is not None
         dt = self._simulation_timestep(observation)
         accel = float(getattr(drive, "max_linear_accel", getattr(drive, "max_accel", 1.0)))
         decel = float(getattr(drive, "max_linear_decel", getattr(drive, "max_decel", 1.0)))
@@ -1154,6 +1157,7 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
                 if geometry.clearance(point, radius + margin, previous) <= 0.0:
                     return False
             else:
+                assert payload is not None
                 grid, meta = payload
                 channel = self._grid_channel_index(meta, "obstacles")
                 if channel < 0:
@@ -1657,7 +1661,12 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
                 ped_id for ped_id, stood in zip(ped_ids, stationary, strict=True) if stood
             }
             return self._solve_stationary_share(
-                sim, robot_id, stationary_ids, robot_velocity_world, preferred_velocity_world
+                sim,
+                robot_id,
+                stationary_ids,
+                robot_velocity_world,
+                preferred_velocity_world,
+                stationary_share,
             )
         return np.asarray(sim.getAgentVelocity(robot_id), dtype=float)
 
@@ -1668,6 +1677,7 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         stationary_ids: set[int],
         velocity: np.ndarray,
         preferred: np.ndarray,
+        share: float,
     ) -> np.ndarray:
         """Change only the stationary agent's RVO2 half-plane offset.
 
@@ -1689,7 +1699,6 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         if not standing_lines:
             return np.asarray(sim.getAgentVelocity(robot_id), dtype=float)
 
-        share = self.config.orca_stationary_share
         lines = []
         for index in range(line_count):
             x, y, dx, dy = sim.getAgentORCALine(robot_id, index)

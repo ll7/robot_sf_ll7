@@ -55,7 +55,7 @@ def prepare(inputs):
     suite = inputs / "configs/scenarios/capability_suite_v1.yaml"
     doorway = inputs / "maps/successor_svg_maps/francis2023_narrow_doorway_foundation_v1.svg"
     available = {
-        row["name"]: (row, path)
+        row["name"]: (dict(row), path)
         for path in (RELEASE, suite)
         for row in load_scenarios(path)
         if row["name"] in B_CASES

@@ -211,6 +211,7 @@ _SCENARIO_MANIFEST_KEYS = frozenset(
         "select_scenarios",
         "scenario_overrides",
         "scenario_overrides_by_name",
+        "authored_pose_check",
     }
 )
 
@@ -287,7 +288,31 @@ def load_scenarios(path: str | Path, *, base_dir: Path | None = None) -> list[Ma
         root=root,
         manifest_sources=manifest_sources,
     )
-    return _bind_scenario_manifest_sources(scenarios, manifest_sources, fallback_source=resolved)
+    bound = _bind_scenario_manifest_sources(scenarios, manifest_sources, fallback_source=resolved)
+    _enforce_manifest_authored_pose_check(bound, manifest_sources, source=resolved)
+    return bound
+
+
+def _enforce_manifest_authored_pose_check(
+    scenarios: list[Mapping[str, Any]],
+    manifest_sources: list[ScenarioManifestSource],
+    *,
+    source: Path,
+) -> None:
+    """Run the fail-closed authored pose check when the top-level manifest opts in (#10673).
+
+    Raises:
+        AuthoredPoseError: If an authored pose is refused; poses are never moved.
+    """
+    from robot_sf.training.authored_pose_check import (  # noqa: PLC0415
+        enforce_authored_poses,
+        resolve_authored_pose_policy,
+    )
+
+    top = next((entry for entry in manifest_sources if entry.path == source), None)
+    if top is None or resolve_authored_pose_policy(top.data, source=source) is None:
+        return
+    enforce_authored_poses(scenarios, scenario_path=source)
 
 
 def load_scenarios_for_validation(

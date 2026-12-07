@@ -1,0 +1,165 @@
+"""Load-time refusal of invalid authored pedestrian poses and the 0.2.0 matrix (#10673)."""
+
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+
+import pytest
+import yaml
+
+from robot_sf.training.authored_pose_check import (
+    AuthoredPoseError,
+    check_scenario_authored_poses,
+)
+from robot_sf.training.scenario_loader import load_scenarios
+
+REPO = Path(__file__).resolve().parents[2]
+MATRIX_V0_2_0 = REPO / "configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml"
+MATRIX_0_0_8 = REPO / "configs/scenarios/classic_interactions_francis2023_release_0_0_8_v1.yaml"
+# Published 0.0.8 matrix bytes (benchmark_data_release_s30_h600.template.yaml, scenario section).
+MATRIX_0_0_8_SHA256 = "af4e9a7a22f9d5f373eb4a3323984e0de6d79edd4263f1c023e9efddff2fd25f"
+RENAMES_V0_2_0 = REPO / "configs/scenarios/classic_interactions_francis2023_release_v0_2_0_renames.yaml"
+
+# 20 x 10 corridor (walls 1 m) with a sealed 4 x 4 room whose inside (15..17, 4..6) is
+# unreachable from the corridor, and a robot spawn zone at the left end.
+_FIXTURE_SVG = """<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg width="20" height="10" viewBox="0 0 20 10" version="1.1"
+  xmlns="http://www.w3.org/2000/svg"
+  xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape">
+  <g inkscape:label="obstacles">
+    <rect x="0" y="0" width="20" height="1" inkscape:label="obstacle" />
+    <rect x="0" y="9" width="20" height="1" inkscape:label="obstacle" />
+    <rect x="0" y="0" width="1" height="10" inkscape:label="obstacle" />
+    <rect x="19" y="0" width="1" height="10" inkscape:label="obstacle" />
+    <rect x="14" y="3" width="4" height="1" inkscape:label="obstacle" />
+    <rect x="14" y="6" width="4" height="1" inkscape:label="obstacle" />
+    <rect x="14" y="3" width="1" height="4" inkscape:label="obstacle" />
+    <rect x="17" y="3" width="1" height="4" inkscape:label="obstacle" />
+  </g>
+  <g inkscape:label="robot">
+    <rect x="1.5" y="1.5" width="2" height="2" inkscape:label="robot_spawn_zone" />
+    <rect x="16" y="7.5" width="2" height="1" inkscape:label="robot_goal_zone" />
+    <path d="M 2.5 2.5 L 10 8 L 17 8" inkscape:label="robot_route_0_0" />
+  </g>
+  <g inkscape:label="single_pedestrians">
+    <circle cx="8" cy="5" r="0.3" inkscape:label="single_ped_a_start" />
+    <circle cx="12" cy="5" r="0.3" inkscape:label="single_ped_a_goal" />
+    <circle cx="8" cy="7" r="0.3" inkscape:label="single_ped_b_start" />
+    <circle cx="4" cy="7" r="0.3" inkscape:label="single_ped_b_goal" />
+  </g>
+</svg>
+"""
+
+
+def _write_matrix(tmp_path: Path, single_pedestrians: list[dict] | None) -> Path:
+    (tmp_path / "fixture.svg").write_text(_FIXTURE_SVG)
+    scenario: dict = {
+        "name": "fixture_cell",
+        "map_file": "fixture.svg",
+        "simulation_config": {"max_episode_steps": 100, "ped_density": 0.0},
+    }
+    if single_pedestrians is not None:
+        scenario["single_pedestrians"] = single_pedestrians
+    matrix = tmp_path / "matrix.yaml"
+    matrix.write_text(
+        yaml.safe_dump({"authored_pose_check": "fail_closed_v1", "scenarios": [scenario]})
+    )
+    return matrix
+
+
+def _refusals(matrix: Path) -> list:
+    with pytest.raises(AuthoredPoseError) as excinfo:
+        load_scenarios(matrix)
+    return list(excinfo.value.refusals)
+
+
+def test_valid_fixture_loads_and_poses_stay_as_authored(tmp_path: Path) -> None:
+    """A valid fixture passes and the loader keeps the authored values untouched."""
+    authored = [{"id": "a", "start": [8.0, 5.0], "goal": [12.0, 5.0]}]
+    (scenario,) = load_scenarios(_write_matrix(tmp_path, authored))
+    assert scenario["single_pedestrians"] == authored
+    report = check_scenario_authored_poses(scenario, scenario_path=tmp_path / "matrix.yaml")
+    assert report.refusals == ()
+    assert report.checked_actors == 2
+
+
+def test_overlapping_starts_are_refused_with_scenario_and_actor(tmp_path: Path) -> None:
+    """Two authored bodies closer than 0.56 m refuse the matrix; nothing is moved."""
+    refusals = _refusals(_write_matrix(tmp_path, [{"id": "b", "start": [8.3, 5.2]}]))
+    assert [(r.scenario, r.actor, r.rule) for r in refusals] == [
+        ("fixture_cell", "a+b", "start_overlaps_body")
+    ]
+    assert refusals[0].distance_m == pytest.approx(0.3606, abs=1e-3)
+    assert refusals[0].required_m == pytest.approx(0.56)
+
+
+def test_goal_behind_a_wall_is_refused(tmp_path: Path) -> None:
+    """A goal inside a sealed room has no line of sight and no route for the body."""
+    refusals = _refusals(_write_matrix(tmp_path, [{"id": "a", "goal": [16.0, 5.0]}]))
+    assert [(r.actor, r.rule) for r in refusals] == [("a", "target_unreachable")]
+    assert "fixture_cell" in str(refusals[0].describe())
+
+
+def test_goal_and_start_inside_walls_are_refused(tmp_path: Path) -> None:
+    """Targets and starts need a body radius of room to the nearest wall."""
+    refusals = _refusals(
+        _write_matrix(
+            tmp_path,
+            [{"id": "a", "goal": [14.5, 5.0]}, {"id": "b", "start": [8.0, 1.1]}],
+        )
+    )
+    assert {(r.actor, r.rule) for r in refusals} == {
+        ("a", "target_in_wall"),
+        ("b", "start_in_wall"),
+    }
+
+
+def test_start_overlapping_robot_spawn_is_refused(tmp_path: Path) -> None:
+    """An authored start within one robot radius plus body radius of the spawn zone fails."""
+    refusals = _refusals(_write_matrix(tmp_path, [{"id": "b", "start": [4.0, 4.0]}]))
+    assert [(r.actor, r.rule) for r in refusals] == [("b", "start_overlaps_robot_spawn")]
+
+
+def test_unknown_policy_value_is_rejected(tmp_path: Path) -> None:
+    """Only the declared policy name opts in."""
+    matrix = _write_matrix(tmp_path, None)
+    data = yaml.safe_load(matrix.read_text())
+    data["authored_pose_check"] = "lenient"
+    matrix.write_text(yaml.safe_dump(data))
+    with pytest.raises(ValueError, match="authored_pose_check must be 'fail_closed_v1'"):
+        load_scenarios(matrix)
+
+
+def test_release_v0_2_0_matrix_loads_with_zero_refusals() -> None:
+    """The 0.2.0 matrix opts in, loads with 0 refusals and has 51 uniquely named cells."""
+    data = yaml.safe_load(MATRIX_V0_2_0.read_text())
+    assert data["authored_pose_check"] == "fail_closed_v1"
+    scenarios = load_scenarios(MATRIX_V0_2_0)
+    names = [scenario["name"] for scenario in scenarios]
+    assert len(names) == 51
+    assert len(set(names)) == 51
+
+
+def test_release_0_0_8_matrix_is_unchanged_and_still_loads() -> None:
+    """The published 0.0.8 matrix keeps its bytes, its 48 cells and does not opt in."""
+    assert hashlib.sha256(MATRIX_0_0_8.read_bytes()).hexdigest() == MATRIX_0_0_8_SHA256
+    scenarios = load_scenarios(MATRIX_0_0_8)
+    assert len(scenarios) == 48
+    assert "authored_pose_check" not in yaml.safe_load(MATRIX_0_0_8.read_text())
+
+
+def test_check_finds_the_known_0_0_8_defects_only_in_two_scenarios() -> None:
+    """Run report-only on 0.0.8: the wall and overlap defects of GOALLOS are found."""
+    refused: dict[str, set[str]] = {}
+    for scenario in load_scenarios(MATRIX_0_0_8):
+        report = check_scenario_authored_poses(scenario, scenario_path=MATRIX_0_0_8)
+        for finding in report.refusals:
+            refused.setdefault(finding.scenario, set()).add(f"{finding.actor}:{finding.rule}")
+    assert set(refused) == {
+        "classic_realworld_double_bottleneck_high",
+        "classic_station_platform_medium",
+    }
+    assert "p3:target_in_wall" in refused["classic_station_platform_medium"]
+    assert "l1:start_in_wall" in refused["classic_realworld_double_bottleneck_high"]
+    assert "l1+l2:start_overlaps_body" in refused["classic_realworld_double_bottleneck_high"]

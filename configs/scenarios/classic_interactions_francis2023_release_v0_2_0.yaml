@@ -1,0 +1,127 @@
+# 0.2.0 release scenario matrix (issue #10673). The 0.0.8 inputs stay byte-identical;
+# this file only adds corrections, three new cells and the pose check on top of them.
+# Changelog and the role checks: docs/scenario_matrix_v0_2_0.md.
+includes:
+- classic_interactions_francis2023_release_0_0_8_v1.yaml
+map_search_paths:
+- ../../maps/successor_svg_maps
+# Refuse the matrix at load time when an authored pose overlaps a wall, another body or
+# the robot spawn, or when an authored target cannot be reached by a 0.28 m body.
+authored_pose_check: fail_closed_v1
+scenarios:
+# New cell 1 (SCENSEARCH rank 1, author approval 2026-12-07): the straight robot route
+# runs through a centred 0.8 m pillar, so the planner picks the side itself. h1 passes the
+# pillar on a side lane because a walker aimed straight at a pillar stalls in front of it.
+- name: corridor_8m_pillar_center__oncoming_3
+  map_file: ../../maps/successor_svg_maps/issue_10673_corridor8m_pillar_center_v1.svg
+  simulation_config:
+    max_episode_steps: 400
+    ped_density: 0.0
+    goal_completion_policy: goal_zone_entry_v1
+    social_force_kernel_version: wrapped_v2
+    robot_goal_sampling_policy: footprint_clearance_v1
+  robot_config: {}
+  single_pedestrians:
+  - id: h1
+    goal: null
+    trajectory: [[20.0, 6.6], [10.0, 6.6], [2.0, 5.0]]
+  - {id: h2, start_delay_s: 1.0}
+  - {id: h3, start_delay_s: 2.0}
+  metadata:
+    archetype: pillar_corridor
+    flow: bi
+    spawn_mode: markers
+    source: SCENSEARCH rank 1; Jia et al. 2019 (obstacle in a corridor)
+    issue: 10673
+  seeds: [1001, 1002, 1003]
+# New cell 2 (SCENSEARCH rank 2): pillar 1.2 m off centre; the route keeps the 4.8 m side,
+# h1 walks the middle of the 2.4 m side.
+- name: corridor_8m_pillar_offset_1p2m__oncoming_3
+  map_file: ../../maps/successor_svg_maps/issue_10673_corridor8m_pillar_offset1p2_v1.svg
+  simulation_config:
+    max_episode_steps: 400
+    ped_density: 0.0
+    goal_completion_policy: goal_zone_entry_v1
+    social_force_kernel_version: wrapped_v2
+    robot_goal_sampling_policy: footprint_clearance_v1
+  robot_config: {}
+  single_pedestrians:
+  - {id: h2, start_delay_s: 1.0}
+  - {id: h3, start_delay_s: 2.0}
+  metadata:
+    archetype: pillar_corridor
+    flow: bi
+    spawn_mode: markers
+    source: SCENSEARCH rank 2; Jia et al. 2019 (obstacle in a corridor)
+    issue: 10673
+  seeds: [1001, 1002, 1003]
+# New cell 3 (SCENSEARCH rank 4): four pedestrians cross the robot line from the front at
+# 135 degrees to the robot heading; starts staggered by 1.5 s.
+- name: plaza_28m__crossing_stream_4__angle_135
+  map_file: ../../maps/successor_svg_maps/issue_10673_plaza28m_cross135_v1.svg
+  simulation_config:
+    max_episode_steps: 400
+    ped_density: 0.0
+    goal_completion_policy: goal_zone_entry_v1
+    social_force_kernel_version: wrapped_v2
+    robot_goal_sampling_policy: footprint_clearance_v1
+  robot_config: {}
+  single_pedestrians:
+  - {id: h2, start_delay_s: 1.5}
+  - {id: h3, start_delay_s: 3.0}
+  - {id: h4, start_delay_s: 4.5}
+  metadata:
+    archetype: oblique_crossing
+    flow: crossing_135
+    spawn_mode: markers
+    source: SCENSEARCH rank 4; Wong et al. 2010 (crossing angles 45/90/135/180 deg)
+    issue: 10673
+  seeds: [1001, 1002, 1003]
+scenario_overrides:
+  robot_config:
+    # Select the foundation robot once #10676 lands (that PR pins 0.0.8 includes to the
+    # legacy robot); the key is ignored by loaders that predate it.
+    legacy_release_0_0_8: false
+scenario_overrides_by_name:
+  # F-20 / decision item 18: one counter-flow pedestrian in a versioned map.
+  classic_bottleneck_low:
+    map_file: ../../maps/successor_svg_maps/issue_10673_classic_bottleneck_low_counterflow1_v1.svg
+  # From the 0.1.0 authoring successor (commit 90c4052b6): lanes clear both openings.
+  # Re-authored for #10673: lane spacing 0.80 m (0.56 m body + 0.24 m), wall and post
+  # clearance >= 0.50 m, and the l-lane starts >= 3.5 m from the robot spawn zone so the
+  # reset spawn guard has no reason to move them.
+  classic_realworld_double_bottleneck_high:
+    simulation_config:
+      ped_density: 0.08
+    metadata:
+      spawn_mode: routes_and_markers
+      density_advisory: high_route_density
+    single_pedestrians:
+    - {id: l1, speed_m_s: 0.7, start: [13.0, 13.5], goal: [50.0, 13.5]}
+    - {id: l2, speed_m_s: 0.7, start: [11.75, 13.5], goal: [50.0, 13.5]}
+    - {id: l3, speed_m_s: 0.7, start: [10.5, 13.5], goal: [50.0, 13.5]}
+    - {id: l4, speed_m_s: 0.7, start: [13.0, 14.3], goal: [50.0, 14.3]}
+    - {id: r1, speed_m_s: 0.7, start: [50.0, 16.5], goal: [10.0, 16.5]}
+    - {id: r2, speed_m_s: 0.7, start: [51.5, 16.5], goal: [10.0, 16.5]}
+    - {id: r3, speed_m_s: 0.7, start: [53.0, 16.5], goal: [10.0, 16.5]}
+    - {id: r4, speed_m_s: 0.7, start: [50.0, 15.7], goal: [10.0, 15.7]}
+  # From the 0.1.0 authoring successor (commit 90c4052b6), unchanged: p3 waits 1.5 m
+  # below the stair block instead of inside it.
+  classic_station_platform_medium:
+    single_pedestrians:
+    - id: p1
+      goal: null
+      trajectory: [[24.0, 22.0], [24.0, 18.5], [38.0, 22.0], [76.0, 22.0]]
+      wait_at:
+      - waypoint_index: 1
+        wait_s: 6.0
+        note: wait near the left stair landing before continuing
+      note: left-to-right pause near stair access
+    - id: p3
+      goal: null
+      trajectory: [[60.0, 4.2], [60.0, 5.5], [44.0, 4.2], [9.0, 4.2]]
+      wait_at:
+      - waypoint_index: 1
+        wait_s: 5.0
+        note: short dwell outside the right stair block
+      note: right-to-left pause near stair access

@@ -457,20 +457,6 @@ class SinglePedestrianBehavior:
         """Set or update the robot pose provider callback."""
         self.robot_pose_provider = provider
 
-    def apply_authored_speed_caps(self, peds: "PedState", multiplier: float) -> None:
-        """Keep authored actor speeds when a crowd distribution supplies ordinary walkers."""
-        max_speeds = peds.max_speeds
-        initial_speeds = peds.initial_speeds
-        if max_speeds is None or initial_speeds is None:
-            raise ValueError("PySocialForce pedestrian state must expose initialized speeds")
-        speeds = max_speeds.copy()
-        for runtime in self._runtimes:
-            speed = runtime.definition.speed_m_s
-            if speed is not None:
-                speeds[runtime.ped_id] = float(speed) * multiplier
-                initial_speeds[runtime.ped_id] = float(speed)
-        peds.assign_desired_speeds(speeds)
-
     def bind_pysf_peds(self, peds: "PedState") -> None:
         """Bind PySocialForce state for per-pedestrian start-delay speed caps.
 

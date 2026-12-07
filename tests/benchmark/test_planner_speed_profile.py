@@ -45,6 +45,7 @@ def test_release_profile_after_reset(monkeypatch, arm, fields, profile):
     make_env = map_runner.make_robot_env
     reset_caps = []
     built = []
+    cached_metadata = {}
 
     def make_with_reset_cap(*args, **kwargs):
         env = make_env(*args, **kwargs)
@@ -62,10 +63,12 @@ def test_release_profile_after_reset(monkeypatch, arm, fields, profile):
     def builder(algo, config, **kwargs):
         assert reset_caps == [1.53]
         built.append(config)
-        return map_runner.build_map_policy("goal", {}, **kwargs)
+        policy, metadata = map_runner.build_map_policy("goal", {}, **kwargs)
+        cached_metadata.update(metadata)
+        return policy, cached_metadata
 
     monkeypatch.setattr(map_runner, "make_robot_env", make_with_reset_cap)
-    map_runner._run_map_episode(
+    row = map_runner._run_map_episode(
         scenario,
         seed=1001,
         horizon=1,
@@ -79,6 +82,11 @@ def test_release_profile_after_reset(monkeypatch, arm, fields, profile):
         policy_builder=builder,
     )
     assert len(built) == 1
+    assert "planner_speed_profile" not in cached_metadata
+    assert row["algorithm_metadata"]["planner_speed_profile"] == {
+        "name": profile,
+        "plant_cap_m_s": 1.53,
+    }
     actual = built[0]
     if profile == "legacy_planner_caps":
         if arm == "goal":

@@ -5788,8 +5788,10 @@ def run_map_episode(  # noqa: PLR0913
                 effective_algo, effective_config, env=env, profile=speed_profile
             )
             policy, metadata = policy_builder(effective_algo, bound_config, **kwargs)
-            metadata["planner_speed_profile"] = {"name": speed_profile, "plant_cap_m_s": cap}
-            return policy, metadata
+            return policy, {
+                **metadata,
+                "planner_speed_profile": {"name": speed_profile, "plant_cap_m_s": cap},
+            }
 
         policy_contract = _prepare_policy_and_observation_contract(
             scenario=scenario,

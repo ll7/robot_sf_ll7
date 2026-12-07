@@ -617,6 +617,21 @@ def _calibration_identity_context(config: Any, planner: Any, scenarios: Mapping[
     return context
 
 
+def _apply_parent_visibility_defaults(
+    expected: Any, recorded: Any, scenario: Mapping[str, Any]
+) -> None:
+    """Reconstruct receipts written before the 360° and velocity noise defaults."""
+    if not isinstance(expected, dict) or not isinstance(recorded, Mapping):
+        return
+    if "tracking_noise_std_mps" in recorded:
+        return
+    expected.pop("tracking_noise_std_mps")
+    authored_visibility = scenario.get("observation_visibility") or {}
+    if expected["enabled"]:
+        expected["fov_degrees"] = float(authored_visibility.get("fov_degrees", 270.0))
+    expected.update(memory_for_lost_pedestrians=False, lost_pedestrian_memory_horizon_s=0.0)
+
+
 def _validate_calibration_row_custody(
     record: Mapping[str, Any],
     custody: Mapping[str, Any],
@@ -680,12 +695,17 @@ def _validate_calibration_row_custody(
         seed,
         include_effective_visibility=observation_digest is not None,
     )
+    recorded_visibility = (
+        observation_digest.get("visibility") if isinstance(observation_digest, Mapping) else None
+    )
+    _apply_parent_visibility_defaults(
+        expected_params.get("observation_visibility_effective"), recorded_visibility, scenario
+    )
     if observation_digest is not None and (
         not isinstance(observation_digest, Mapping)
         or observation_digest.get("schema_version") != MAP_POLICY_OBSERVATION_SCHEMA
         or "visibility" not in observation_digest
-        or observation_digest["visibility"]
-        != expected_params.get("observation_visibility_effective")
+        or recorded_visibility != expected_params.get("observation_visibility_effective")
     ):
         raise ValueError(
             "SNQI-v2 calibration observation visibility differs from producer identity"

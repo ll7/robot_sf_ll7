@@ -371,6 +371,7 @@ def test_socnav_track_ids_survive_short_visibility_occlusion() -> None:
         enabled=True,
         max_range_m=2.5,
         dynamic_occlusion=False,
+        lost_pedestrian_memory_horizon_s=0.0,
         ordering_tie_break="stable",
         include_track_ids=True,
         tracking_config={"confirmation_steps": 1},

@@ -23,8 +23,10 @@ from pysocialforce.config import (
     BODY_EDGE_EXPONENTIAL_V3_CONTACT_STIFF,
     BODY_EDGE_EXPONENTIAL_V3_MULTI_SEGMENT,
     BODY_EDGE_EXPONENTIAL_V3_PHYSICAL_MARGIN,
+    MOUSSAID_2009_NEAREST_WALL,
     OBSTACLE_FORCE_DISTANCE_FLOOR,
     resolve_obstacle_force_law,
+    segment_wall_law_metadata,
 )
 
 if TYPE_CHECKING:
@@ -137,7 +139,7 @@ class FastPysfWrapper:
                         ),
                     }
                 )
-        return pf_forces.obstacle_force_law_metadata(
+        return segment_wall_law_metadata(
             law_version,
             site="fast_pysf_wrapper",
             geometry_convention=(
@@ -385,21 +387,11 @@ class FastPysfWrapper:
             return total
 
         ped_radius = float(self.sim.peds.agent_radius)
+        if law_version in (BODY_EDGE_EXPONENTIAL_V3_MULTI_SEGMENT, MOUSSAID_2009_NEAREST_WALL):
+            return self._combined_surface_forces(p.reshape(1, 2), raw_obs, law_version)[0]
         if law_version in BODY_EDGE_EXPONENTIAL_LAW_VERSIONS:
             try:
                 raw_obs = np.asarray(raw_obs, dtype=float)
-                if law_version == BODY_EDGE_EXPONENTIAL_V3_MULTI_SEGMENT:
-                    forces = np.zeros((1, 2))
-                    pf_forces.all_obstacle_forces_for_law(
-                        forces,
-                        np.asarray(p, dtype=float).reshape(1, 2),
-                        raw_obs,
-                        ped_radius,
-                        law_version,
-                    )
-                    if self._obstacle_force_enabled():
-                        self._obstacle_force_applied = True
-                    return forces[0] * float(self.sim.config.obstacle_force_config.factor)
                 closest = np.asarray(
                     [pf_forces.closest_point_on_segment(tuple(row[:4]), p) for row in raw_obs]
                 )
@@ -431,6 +423,31 @@ class FastPysfWrapper:
             self._obstacle_force_applied = True
         return total
 
+    def _combined_surface_forces(
+        self, points: np.ndarray, raw_obs: np.ndarray, law_version: str
+    ) -> np.ndarray:
+        """Evaluate the same finite-boundary kernel for scalar and batch queries.
+
+        Returns:
+            Wall accelerations in metres per second squared.
+        """
+        result = np.zeros((len(points), 2))
+        try:
+            segments = np.asarray(raw_obs, dtype=float)
+            if law_version == MOUSSAID_2009_NEAREST_WALL:
+                evaluated = pf_forces.all_moussaid_wall_forces(result, points, segments)
+            else:
+                pf_forces.all_obstacle_forces_for_law(
+                    result, points, segments, float(self.sim.peds.agent_radius), law_version
+                )
+                evaluated = True
+        except (ValueError, TypeError, FloatingPointError, np.linalg.LinAlgError) as exc:
+            self._record_fallback("obstacle_force_dropped", exc)
+            return result
+        if evaluated and self._obstacle_force_enabled():
+            self._obstacle_force_applied = True
+        return result * float(self.sim.config.obstacle_force_config.factor)
+
     def _compute_obstacle_forces_at_points(self, points: np.ndarray) -> np.ndarray:
         """Compute obstacle forces for a batch of 2D query points.
 
@@ -444,6 +461,8 @@ class FastPysfWrapper:
             return forces
         if points.size == 0:
             return forces
+        if law_version == MOUSSAID_2009_NEAREST_WALL:
+            return self._combined_surface_forces(points, raw_obs, law_version)
 
         try:
             pf_forces.all_obstacle_forces_for_law(

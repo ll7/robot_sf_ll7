@@ -4,7 +4,7 @@ from math import exp
 
 import numpy as np
 import pytest
-from pysocialforce import Simulator
+from pysocialforce import ObstacleForce, Simulator
 
 from robot_sf.sim.fast_pysf_wrapper import FastPysfWrapper
 
@@ -82,9 +82,10 @@ def test_scalar_wall_query_uses_only_nearest_finite_surface(law, near_x, clearan
     assert diagnostics["obstacle_force_law"]["applied"] is True
 
 
-def test_scalar_wall_query_with_no_finite_surface_stays_unapplied(monkeypatch):
+@pytest.mark.parametrize("law", ["body_edge_exponential_v3", "moussaid_2009_nearest_wall"])
+def test_scalar_wall_query_with_no_finite_surface_stays_unapplied(monkeypatch, law):
     """Nonfinite geometry must yield zero without claiming a wall force was applied."""
-    wrapper = _wall_wrapper("body_edge_exponential_v3")
+    wrapper = _wall_wrapper(law)
     monkeypatch.setattr(
         wrapper.sim,
         "get_raw_obstacles",
@@ -98,10 +99,19 @@ def test_scalar_wall_query_with_no_finite_surface_stays_unapplied(monkeypatch):
     assert diagnostics["obstacle_force_law"]["applied"] is False
 
 
+def test_moussaid_batch_with_no_finite_wall_is_unapplied(monkeypatch):
+    """Unusable wall geometry must leave the batch application latch unset."""
+    wrapper = _wall_wrapper("moussaid_2009_nearest_wall")
+    monkeypatch.setattr(wrapper.sim, "get_raw_obstacles", lambda: np.full((1, 6), np.nan))
+    np.testing.assert_array_equal(wrapper.get_forces_at_points([[0, 0]]), [[0.0, 0.0]])
+    assert not wrapper.obstacle_force_law_metadata()["applied"]
+
+
 @pytest.mark.parametrize("bad_coordinate", ["not-a-coordinate", object()])
-def test_scalar_wall_query_records_malformed_geometry_fallback(monkeypatch, bad_coordinate):
+@pytest.mark.parametrize("law", ["body_edge_exponential_v3", "moussaid_2009_nearest_wall"])
+def test_scalar_wall_query_records_malformed_geometry_fallback(monkeypatch, bad_coordinate, law):
     """Numeric conversion failure must be visible, not an unmarked zero contribution."""
-    wrapper = _wall_wrapper("body_edge_exponential_v3")
+    wrapper = _wall_wrapper(law)
     monkeypatch.setattr(
         wrapper.sim,
         "get_raw_obstacles",
@@ -115,3 +125,33 @@ def test_scalar_wall_query_records_malformed_geometry_fallback(monkeypatch, bad_
     assert diagnostics["fallback_reason"] == "obstacle_force_dropped"
     assert diagnostics["fallback_reasons"] == {"obstacle_force_dropped": 1}
     assert diagnostics["obstacle_force_law"]["applied"] is False
+
+
+def test_moussaid_wall_acceleration_at_one_decay_length():
+    """At 0.1 m from a flat wall the published acceleration is 3/e."""
+    wrapper = _wall_wrapper("moussaid_2009_nearest_wall", obstacles=[(0.0, 0.0, -2.0, 2.0)])
+    wrapper.sim.config.obstacle_force_config.factor = 10.0
+    np.testing.assert_allclose(wrapper.get_forces_at([0.1, 0.0]), [3.0 / exp(1), 0.0])
+
+
+def test_moussaid_door_jamb_ties_across_force_sites():
+    """Splitting or duplicating a jamb must preserve symmetry and axial acceleration."""
+    # The observer is 0.3 m upstream of tips at y=±0.4 m, hence d=0.5 m.
+    # No lateral kick is possible on the symmetry plane.
+    obstacles = [(0.0, 0.0, -2.0, -0.4), (0.0, 0.0, 0.4, 2.0)]
+    expected = [[-0.6 * 3.0 * exp(-5.0), 0.0]]
+    split = [(0.0, 0.0, -2.0, -1.0), (0.0, 0.0, -1.0, -0.4)]
+    for walls in (obstacles, [obstacles[1], *split, split[1]]):
+        state = np.array([[-0.3, 0, 0, 0, 2, 0, 0.5]])
+        sim = Simulator(state=state, obstacles=walls)
+        sim.config.obstacle_force_config.law_version = "moussaid_2009_nearest_wall"
+        wall = next(force for force in sim.forces if isinstance(force, ObstacleForce))
+        np.testing.assert_allclose(wall(), expected, atol=1e-14)
+        wrapper = _wall_wrapper("moussaid_2009_nearest_wall", obstacles=walls)
+        wrapper.sim.config.obstacle_force_config.factor = 10.0
+        np.testing.assert_allclose(wrapper.get_forces_at_points(state[:, :2]), expected, atol=1e-14)
+        np.testing.assert_allclose(wrapper.get_forces_at(state[0, :2]), expected[0], atol=1e-14)
+        for meta in (sim.obstacle_force_law_metadata(), wrapper.obstacle_force_law_metadata()):
+            assert meta["radius_convention"] == "center_to_wall"
+            assert meta["parameters"] == {"factor": 10.0, "amplitude_m_s2": 3.0, "decay_m": 0.1}
+            assert meta["applied"]

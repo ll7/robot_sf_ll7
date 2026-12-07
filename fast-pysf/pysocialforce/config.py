@@ -136,6 +136,10 @@ BODY_EDGE_EXPONENTIAL_V3_RANGE_ONLY = "body_edge_exponential_v3_range_only"
 BODY_EDGE_EXPONENTIAL_V3_PHYSICAL_MARGIN = "body_edge_exponential_v3_physical_margin"
 BODY_EDGE_EXPONENTIAL_V3_CONTACT_STIFF = "body_edge_exponential_v3_contact_stiff"
 BODY_EDGE_EXPONENTIAL_V3_MULTI_SEGMENT = "body_edge_exponential_v3_multi_segment"
+MOUSSAID_2009_NEAREST_WALL = "moussaid_2009_nearest_wall"
+# Moussaïd et al. (2009), section 4b. The nominal obstacle factor here is 10.
+MOUSSAID_WALL_AMPLITUDE_UNSCALED = 3.0 / 10.0
+MOUSSAID_WALL_DECAY_M = 0.1
 DEFAULT_OBSTACLE_FORCE_LAW = LEGACY_SHIFTED_GRADIENT_V1
 BODY_EDGE_EXPONENTIAL_LAW_VERSIONS = frozenset(
     {
@@ -150,6 +154,7 @@ OBSTACLE_FORCE_LAW_VERSIONS = frozenset(
     {
         LEGACY_SHIFTED_GRADIENT_V1,
         SURFACE_DISTANCE_UNIT_NORMAL_V2,
+        MOUSSAID_2009_NEAREST_WALL,
         *BODY_EDGE_EXPONENTIAL_LAW_VERSIONS,
     }
 )
@@ -371,6 +376,25 @@ def obstacle_force_law_metadata(  # noqa: PLR0913
             raise TypeError(f"obstacle-force metadata {key} must be a non-empty string")
         metadata[key] = value.strip()
     return metadata
+
+
+def segment_wall_law_metadata(law_version: Any, **site: Any) -> dict[str, Any]:
+    """Describe the configured map-segment kernel and the parameters it actually uses.
+
+    Returns:
+        Site metadata including a hash of the active numerical parameters.
+    """
+    if resolve_obstacle_force_law(law_version) == MOUSSAID_2009_NEAREST_WALL:
+        site["geometry_convention"] = "mean_of_distinct_equally_nearest_surface_points"
+        site["radius_convention"] = "center_to_wall"
+        if site.get("parameters") is not None:
+            factor = float(site["parameters"]["factor"])
+            site["parameters"] = {
+                "factor": factor,
+                "amplitude_m_s2": factor * MOUSSAID_WALL_AMPLITUDE_UNSCALED,
+                "decay_m": MOUSSAID_WALL_DECAY_M,
+            }
+    return obstacle_force_law_metadata(law_version, **site)
 
 
 @dataclass

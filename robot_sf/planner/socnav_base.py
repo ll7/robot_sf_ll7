@@ -18,6 +18,7 @@ from typing import Any
 import numpy as np
 from loguru import logger
 from pysocialforce.config import (
+    MOUSSAID_2009_NEAREST_WALL,
     resolve_obstacle_force_law_with_mode,
     resolve_social_force_kernel_version_with_mode,
 )
@@ -60,6 +61,18 @@ _PREDICTIVE_SCORING_VERSIONS = {
 }
 
 _SOCNAV_PRIVATE_SELECTORS = frozenset(_PREDICTIVE_SCORING_VERSIONS) | {"sampling_repulsion_weight"}
+
+
+def _resolve_planner_obstacle_law(value: Any) -> tuple[str, str]:
+    """Resolve the robot planner's occupancy-grid obstacle law.
+
+    Returns:
+        The law identifier and selection provenance.
+    """
+    resolved, mode = resolve_obstacle_force_law_with_mode({} if value is None else value)
+    if resolved == MOUSSAID_2009_NEAREST_WALL:
+        raise ValueError("the Moussaid wall law requires pedestrian map segments")
+    return resolved, mode
 
 
 def _resolve_private_selector(name: str, value: Any) -> Any:
@@ -572,8 +585,7 @@ class SocNavPlannerConfig:
             object.__setattr__(self, "_" + name, _resolve_private_selector(name, value))
             return
         if name == "social_force_obstacle_law":
-            # The pedestrian default must not change the robot planner's wall response.
-            resolved, mode = resolve_obstacle_force_law_with_mode({} if value is None else value)
+            resolved, mode = _resolve_planner_obstacle_law(value)
             object.__setattr__(self, name, resolved)
             object.__setattr__(self, "_obstacle_force_law_resolution_mode", mode)
             return

@@ -618,6 +618,8 @@ def _validate_and_setup_campaign(
     """
     # Issue #9751: refuse unfrozen release placeholders before any other check or directory.
     _assert_release_parameters_frozen_preflight(cfg)
+    if getattr(cfg, "execution_blocker", None):
+        raise ValueError(f"Campaign is not runnable: {cfg.execution_blocker}")
     ckpt_report = _run_preflight_checks(
         cfg,
         checkpoint_preflight_mode=checkpoint_preflight_mode,
@@ -1433,8 +1435,6 @@ def prepare_campaign_preflight(  # noqa: PLR0913
     if build_route_clearance_warnings is None:
         build_route_clearance_warnings = _build_route_clearance_warnings
     validate_campaign_config(cfg)
-    if getattr(cfg, "execution_blocker", None):
-        raise ValueError(f"Campaign is not runnable: {cfg.execution_blocker}")
     _assert_radius_sweep_preflight_ready(cfg.radius_sweep)
     ckpt_report, campaign_id, campaign_root, reports_dir, preflight_dir = (
         _validate_and_setup_campaign(

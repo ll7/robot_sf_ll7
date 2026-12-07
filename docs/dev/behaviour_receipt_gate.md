@@ -18,6 +18,10 @@ For the 0.0.8 doorway release, premerge scope also covers the unversioned
 inputs named by the release manifests, campaigns, and scenario matrix. These
 include both campaign configurations and all three doorway maps.
 
+Premerge scope also covers the receipt validator's dependencies that resolve
+planner configuration, derive command modes, load scenario rows, and classify
+dependency changes.
+
 ## Default-path equivalence for additive opt-in PRs
 
 The base-owned `ENFORCING` switch in `scripts/ci/default_path_equivalence.py`

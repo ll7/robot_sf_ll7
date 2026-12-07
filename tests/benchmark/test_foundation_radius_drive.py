@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from numba import njit
 
 from robot_sf.benchmark.camera_ready._route_clearance import (
     RouteClearanceError,
@@ -174,7 +175,14 @@ def test_doorway_route_exception_requires_the_pinned_declaration():
 
 
 def test_frozen_doorway_replays_the_historical_state_digest():
-    """Seed 1001 reproduces the exact 107-step Goal state trace from the base."""
+    """Seed 1001 reproduces the exact Goal trace after strict-math compilation."""
+
+    # Other simulators can compile a strict square before the legacy wall force runs.
+    @njit
+    def strict_square(value: float) -> float:
+        return pow(value, 2)
+
+    strict_square(2.0)
     matrix = Path("configs/scenarios/classic_interactions_francis2023_release_0_0_8_v1.yaml")
     scenario = next(
         row for row in load_scenarios(matrix) if row["name"] == "francis2023_narrow_doorway"

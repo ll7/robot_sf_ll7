@@ -1106,7 +1106,11 @@ def euclid_dist(x1: float, y1: float, x2: float, y2: float) -> float:
     Returns:
         float: Euclidean distance between `(x1, y1)` and `(x2, y2)`.
     """
-    return pow(pow(x2 - x1, 2) + pow(y2 - y1, 2), 0.5)
+    # Keep the squares in this kernel so Numba can fuse the multiply-add even
+    # if another kernel already compiled integer powers with strict math.
+    dx = x2 - x1
+    dy = y2 - y1
+    return pow(dx * dx + dy * dy, 0.5)
 
 
 @njit(fastmath=True)

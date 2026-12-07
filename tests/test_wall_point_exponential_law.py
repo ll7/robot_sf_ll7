@@ -116,6 +116,7 @@ def test_frozen_legacy_wall_state_digest():
 def test_empty_geometry_keeps_free_walking_and_contact_active(register):
     """The native empty-scene representation produces zero wall acceleration."""
     sim = _sim(register, [], [[0, 0]])
+    sim.peds.state[0, 4:6] = [30, 0]
     sim.peds.assign_desired_speeds(np.array([1.3]))
     wall = next(force for force in sim.forces if isinstance(force, ObstacleForce))
     np.testing.assert_array_equal(wall(), [[0, 0]])

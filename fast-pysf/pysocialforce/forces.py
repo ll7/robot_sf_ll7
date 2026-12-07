@@ -1012,7 +1012,12 @@ def all_obstacle_forces_wall_point_exponential(
             continue
         near_count = 0
         for j in range(num_obstacles):
-            if not np.all(np.isfinite(obstacles[j, :4])):
+            if not (
+                np.isfinite(obstacles[j, 0])
+                and np.isfinite(obstacles[j, 1])
+                and np.isfinite(obstacles[j, 2])
+                and np.isfinite(obstacles[j, 3])
+            ):
                 continue
             closest_x, closest_y, inside = _nearest_point_on_wall_segment(obstacles[j], ped_pos)
             if euclid_dist(ped_pos[0], ped_pos[1], closest_x, closest_y) >= reach:

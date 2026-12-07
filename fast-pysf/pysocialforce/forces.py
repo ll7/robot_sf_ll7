@@ -32,7 +32,8 @@ from pysocialforce.config import (
     LEGACY_SHIFTED_GRADIENT_V1,
     OBSTACLE_FORCE_DISTANCE_FLOOR,
     SOCIAL_FORCE_KERNEL_WRAPPED_V2,
-    WALL_POINT_EXPONENTIAL_V4,
+    WALL_POINT_EXPONENTIAL_LAW_VERSIONS,
+    WALL_POINT_EXPONENTIAL_V4_BODY_EDGE,
     DesiredForceConfig,
     GroupCoherenceForceConfig,
     GroupGazeForceConfig,
@@ -55,14 +56,21 @@ BODY_EDGE_EXPONENTIAL_RANGE_M = 0.2
 BODY_EDGE_EXPONENTIAL_PHYSICAL_MARGIN_M = 0.05
 BODY_EDGE_EXPONENTIAL_CONTACT_BIAS_UNSCALED = 0.6
 BODY_EDGE_EXPONENTIAL_CONTACT_STIFFNESS_UNSCALED_PER_M = 4.0
-# ``wall_point_exponential_v4``: wall term a * exp(-d_w / b) of Moussaid et al. 2009
-# (Proc. R. Soc. B 276:2755-2762, doi:10.1098/rspb.2009.0405) with a = 3 m/s^2 and
-# b = 0.1 m. The amplitude is stored unscaled so that the default obstacle factor
-# of 10 yields the published 3 m/s^2. Beyond the range the force is below
-# 1.4e-4 m/s^2 and is cut.
-WALL_POINT_EXPONENTIAL_AMPLITUDE_UNSCALED = 0.3
+# Wall-point exponential laws: a * exp(-d_w / b) at the nearest point of each visible
+# wall piece. Amplitudes are stored unscaled; the default obstacle factor of 10
+# yields the published values.
+# ``wall_point_exponential_v4`` is the wall term of Moussaid et al. 2010 (PLoS ONE
+# 5(4):e10047, doi:10.1371/journal.pone.0010047) as printed: a = 10, b = 0.1 m, d_w
+# from the pedestrian centre. It is cut 0.8 m from the centre (0.003 m/s^2).
+# ``wall_point_exponential_v4_body_edge`` uses a = 3 from Moussaid et al. 2009 (Proc.
+# R. Soc. B 276:2755-2762, doi:10.1098/rspb.2009.0405) and measures d_w from the body
+# edge, as Helbing, Farkas and Vicsek 2000 (Nature 407:487-490,
+# doi:10.1038/35035023) do. It is cut 0.5 m from the body edge (0.02 m/s^2).
 WALL_POINT_EXPONENTIAL_DECAY_M = 0.1
-WALL_POINT_EXPONENTIAL_RANGE_M = 1.0
+WALL_POINT_EXPONENTIAL_CENTRE_AMPLITUDE_UNSCALED = 1.0
+WALL_POINT_EXPONENTIAL_CENTRE_RANGE_M = 0.8
+WALL_POINT_EXPONENTIAL_BODY_EDGE_AMPLITUDE_UNSCALED = 0.3
+WALL_POINT_EXPONENTIAL_BODY_EDGE_RANGE_M = 0.5
 WALL_POINT_EXPONENTIAL_POINT_TOLERANCE_M = 1e-9
 
 _release_gil_for_social_force: ContextVar[bool] = ContextVar(
@@ -478,9 +486,12 @@ class ObstacleForce:
             all_obstacle_forces_body_edge_exponential(
                 forces, ped_positions, obstacles, agent_radius, law_version
             )
-        elif law_version == WALL_POINT_EXPONENTIAL_V4:
+        elif law_version in WALL_POINT_EXPONENTIAL_LAW_VERSIONS:
             all_obstacle_forces_wall_point_exponential(
-                forces, ped_positions, obstacles, agent_radius
+                forces,
+                ped_positions,
+                obstacles,
+                *wall_point_exponential_kernel_arguments(law_version, agent_radius),
             )
         else:
             threshold = threshold + agent_radius * sigma
@@ -533,10 +544,10 @@ class ObstacleForce:
                         ),
                     }
                 )
-        elif law_version == WALL_POINT_EXPONENTIAL_V4:
+        elif law_version in WALL_POINT_EXPONENTIAL_LAW_VERSIONS:
             geometry_convention = WALL_POINT_EXPONENTIAL_GEOMETRY_CONVENTION
-            radius_convention = "physical_body_edge_clearance"
-            parameters = wall_point_exponential_parameters(factor, agent_radius)
+            radius_convention = wall_point_exponential_radius_convention(law_version)
+            parameters = wall_point_exponential_parameters(law_version, factor, agent_radius)
         else:
             geometry_convention = "map_line_endpoints_orthogonal_vector"
             radius_convention = "threshold_plus_agent_radius_sigma"
@@ -831,19 +842,55 @@ def all_obstacle_forces_distinct_surface_points(
 WALL_POINT_EXPONENTIAL_GEOMETRY_CONVENTION = "nearest_point_per_visible_wall_piece"
 
 
-def wall_point_exponential_parameters(factor: float, agent_radius: float) -> dict[str, float]:
-    """Return the numerical parameters that define ``wall_point_exponential_v4``.
+def wall_point_exponential_kernel_arguments(
+    law_version: Any, agent_radius: float
+) -> tuple[float, float, float]:
+    """Return ``(amplitude_unscaled, distance_offset, reach)`` for one wall-point law.
+
+    ``distance_offset`` is subtracted from the centre distance before the
+    exponential; ``reach`` is the centre distance beyond which the force is cut.
+    """
+    if law_version == WALL_POINT_EXPONENTIAL_V4_BODY_EDGE:
+        return (
+            WALL_POINT_EXPONENTIAL_BODY_EDGE_AMPLITUDE_UNSCALED,
+            agent_radius,
+            agent_radius + WALL_POINT_EXPONENTIAL_BODY_EDGE_RANGE_M,
+        )
+    return (
+        WALL_POINT_EXPONENTIAL_CENTRE_AMPLITUDE_UNSCALED,
+        0.0,
+        WALL_POINT_EXPONENTIAL_CENTRE_RANGE_M,
+    )
+
+
+def wall_point_exponential_radius_convention(law_version: Any) -> str:
+    """Return where a wall-point law measures its distance from."""
+    if law_version == WALL_POINT_EXPONENTIAL_V4_BODY_EDGE:
+        return "physical_body_edge_clearance"
+    return "pedestrian_centre_distance"
+
+
+def wall_point_exponential_parameters(
+    law_version: Any, factor: float, agent_radius: float
+) -> dict[str, float]:
+    """Return the numerical parameters that define one wall-point law.
 
     Returns:
         JSON-safe parameter mapping for obstacle-law metadata.
     """
+    amplitude, _, _ = wall_point_exponential_kernel_arguments(law_version, agent_radius)
+    body_edge = law_version == WALL_POINT_EXPONENTIAL_V4_BODY_EDGE
     return {
         "factor": factor,
         "agent_radius": agent_radius,
-        "amplitude_unscaled": WALL_POINT_EXPONENTIAL_AMPLITUDE_UNSCALED,
-        "amplitude_m_s2": factor * WALL_POINT_EXPONENTIAL_AMPLITUDE_UNSCALED,
+        "amplitude_unscaled": amplitude,
+        "amplitude_m_s2": factor * amplitude,
         "decay_m": WALL_POINT_EXPONENTIAL_DECAY_M,
-        "range_m": WALL_POINT_EXPONENTIAL_RANGE_M,
+        "range_m": (
+            WALL_POINT_EXPONENTIAL_BODY_EDGE_RANGE_M
+            if body_edge
+            else WALL_POINT_EXPONENTIAL_CENTRE_RANGE_M
+        ),
         "distance_floor": OBSTACLE_FORCE_DISTANCE_FLOOR,
     }
 
@@ -934,13 +981,16 @@ def all_obstacle_forces_wall_point_exponential(
     out_forces: np.ndarray,
     ped_positions: np.ndarray,
     obstacles: np.ndarray,
-    ped_radius: float,
+    amplitude: float,
+    distance_offset: float,
+    reach: float,
 ):
-    """Add the Moussaid et al. (2009) wall force, once per visible wall piece.
+    """Add the exponential wall force of Moussaid et al., once per visible wall piece.
 
-    The magnitude is ``amplitude * exp(-(distance - ped_radius) / decay)`` along the
-    unit vector from the wall point to the pedestrian centre, before the config
-    factor is applied. The wall points that act on a pedestrian are the local
+    The magnitude is ``amplitude * exp(-(distance - distance_offset) / decay)`` along
+    the unit vector from the wall point to the pedestrian centre, before the config
+    factor is applied; ``distance`` is measured from the centre and points farther
+    than ``reach`` are ignored. The wall points that act on a pedestrian are the local
     minima of the distance to the wall outline: the foot of the perpendicular on a
     segment, or a segment end that is the nearest point of every segment meeting
     there (a convex corner or a free wall end). A point hidden behind another
@@ -949,7 +999,6 @@ def all_obstacle_forces_wall_point_exponential(
     count twice, as a sum over walls (Helbing, Farkas and Vicsek 2000).
     """
     num_obstacles = obstacles.shape[0]
-    reach = ped_radius + WALL_POINT_EXPONENTIAL_RANGE_M
     tolerance = WALL_POINT_EXPONENTIAL_POINT_TOLERANCE_M
     point_x = np.empty(num_obstacles)
     point_y = np.empty(num_obstacles)
@@ -999,8 +1048,8 @@ def all_obstacle_forces_wall_point_exponential(
             distance = euclid_dist(ped_pos[0], ped_pos[1], point_x[j], point_y[j])
             if distance <= OBSTACLE_FORCE_DISTANCE_FLOOR:
                 continue
-            strength = WALL_POINT_EXPONENTIAL_AMPLITUDE_UNSCALED * exp(
-                -(distance - ped_radius) / WALL_POINT_EXPONENTIAL_DECAY_M
+            strength = amplitude * exp(
+                -(distance - distance_offset) / WALL_POINT_EXPONENTIAL_DECAY_M
             )
             out_forces[i, 0] += strength * (ped_pos[0] - point_x[j]) / distance
             out_forces[i, 1] += strength * (ped_pos[1] - point_y[j]) / distance
@@ -1202,11 +1251,14 @@ def obstacle_force_for_law(
         return obstacle_force_body_edge_exponential(
             obstacle, ortho_vec, ped_pos, ped_radius, resolved
         )
-    if resolved == WALL_POINT_EXPONENTIAL_V4:
+    if resolved in WALL_POINT_EXPONENTIAL_LAW_VERSIONS:
         out = np.zeros((1, 2))
         row = np.array([[*obstacle, *ortho_vec]], dtype=float)
         all_obstacle_forces_wall_point_exponential(
-            out, np.array([ped_pos], dtype=float), row, ped_radius
+            out,
+            np.array([ped_pos], dtype=float),
+            row,
+            *wall_point_exponential_kernel_arguments(resolved, ped_radius),
         )
         return float(out[0, 0]), float(out[0, 1])
     return obstacle_force_surface_distance_unit_normal(obstacle, ortho_vec, ped_pos, ped_radius)
@@ -1227,8 +1279,13 @@ def all_obstacle_forces_for_law(
         all_obstacle_forces_body_edge_exponential(
             out_forces, ped_positions, obstacles, ped_radius, resolved
         )
-    elif resolved == WALL_POINT_EXPONENTIAL_V4:
-        all_obstacle_forces_wall_point_exponential(out_forces, ped_positions, obstacles, ped_radius)
+    elif resolved in WALL_POINT_EXPONENTIAL_LAW_VERSIONS:
+        all_obstacle_forces_wall_point_exponential(
+            out_forces,
+            ped_positions,
+            obstacles,
+            *wall_point_exponential_kernel_arguments(resolved, ped_radius),
+        )
     else:
         all_obstacle_forces_surface_distance_unit_normal(
             out_forces, ped_positions, obstacles, ped_radius

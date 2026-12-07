@@ -136,9 +136,16 @@ BODY_EDGE_EXPONENTIAL_V3_RANGE_ONLY = "body_edge_exponential_v3_range_only"
 BODY_EDGE_EXPONENTIAL_V3_PHYSICAL_MARGIN = "body_edge_exponential_v3_physical_margin"
 BODY_EDGE_EXPONENTIAL_V3_CONTACT_STIFF = "body_edge_exponential_v3_contact_stiff"
 BODY_EDGE_EXPONENTIAL_V3_MULTI_SEGMENT = "body_edge_exponential_v3_multi_segment"
-# Wall term of Moussaid et al. 2009 (doi:10.1098/rspb.2009.0405): one nearest point
-# per visible straight or convex wall piece, distance measured from the body edge.
+# Exponential wall term of Moussaid et al., one nearest point per visible straight or
+# convex wall piece. ``v4`` is the 2010 statement as printed (a = 10, b = 0.1 m,
+# distance from the pedestrian centre; doi:10.1371/journal.pone.0010047). The
+# ``body_edge`` variant uses the 2009 amplitude (a = 3; doi:10.1098/rspb.2009.0405)
+# with the distance measured from the body edge.
 WALL_POINT_EXPONENTIAL_V4 = "wall_point_exponential_v4"
+WALL_POINT_EXPONENTIAL_V4_BODY_EDGE = "wall_point_exponential_v4_body_edge"
+WALL_POINT_EXPONENTIAL_LAW_VERSIONS = frozenset(
+    {WALL_POINT_EXPONENTIAL_V4, WALL_POINT_EXPONENTIAL_V4_BODY_EDGE}
+)
 DEFAULT_OBSTACLE_FORCE_LAW = LEGACY_SHIFTED_GRADIENT_V1
 BODY_EDGE_EXPONENTIAL_LAW_VERSIONS = frozenset(
     {
@@ -153,7 +160,7 @@ OBSTACLE_FORCE_LAW_VERSIONS = frozenset(
     {
         LEGACY_SHIFTED_GRADIENT_V1,
         SURFACE_DISTANCE_UNIT_NORMAL_V2,
-        WALL_POINT_EXPONENTIAL_V4,
+        *WALL_POINT_EXPONENTIAL_LAW_VERSIONS,
         *BODY_EDGE_EXPONENTIAL_LAW_VERSIONS,
     }
 )

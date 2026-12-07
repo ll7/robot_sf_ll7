@@ -177,6 +177,8 @@ class DifferentialDriveMotion:
         requested_accel = action[0]
         accel_limit = self.config.max_linear_accel
         brake_limit = self.config.max_linear_decel
+        if brake_limit is None:
+            brake_limit = accel_limit
         braking = speed > 0.0 > requested_accel or speed < 0.0 < requested_accel
         linear_limit = brake_limit if braking else accel_limit
         linear_accel = clip_scalar(requested_accel, -linear_limit, linear_limit)

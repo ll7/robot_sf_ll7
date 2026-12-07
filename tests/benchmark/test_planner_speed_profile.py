@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 import yaml
@@ -53,11 +54,12 @@ def test_release_profile_after_reset(monkeypatch, arm, fields, profile):
 
         def reset_with_cap(*args, **kwargs):
             result = reset(*args, **kwargs)
+            assert env.simulator is not None
             env.simulator.robots[0].config.max_linear_speed = 1.53
             reset_caps.append(1.53)
             return result
 
-        env.reset = reset_with_cap
+        monkeypatch.setattr(env, "reset", reset_with_cap)
         return env
 
     def builder(algo, config, **kwargs):
@@ -94,7 +96,7 @@ def test_release_profile_after_reset(monkeypatch, arm, fields, profile):
         if arm == "social_force":
             actual = {"social_force_desired_speed": 1.0, **actual}
     for field, legacy_value in fields.items():
-        value = actual
+        value: Any = actual
         for part in field.split("."):
             value = value[part]
         assert value == (1.53 if profile == "plant_bound" else legacy_value)
@@ -113,10 +115,11 @@ def test_missing_or_invalid_live_cap_refuses_before_planner_construction(monkeyp
 
         def reset_without_cap(*args, **kwargs):
             result = reset(*args, **kwargs)
+            assert env.simulator is not None
             env.simulator.robots[0].config = SimpleNamespace(max_linear_speed=bad_cap)
             return result
 
-        env.reset = reset_without_cap
+        monkeypatch.setattr(env, "reset", reset_without_cap)
         return env
 
     def builder(*args, **kwargs):

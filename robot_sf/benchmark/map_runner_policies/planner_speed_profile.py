@@ -33,7 +33,7 @@ _RELEASE_ALGORITHMS = frozenset(
 
 
 def resolve_planner_speed_profile(
-    algo: str, config: dict[str, Any], *, env: Any, profile: str
+    algo: str, config: dict[str, Any], *, env: Any, profile: object
 ) -> tuple[dict[str, Any], float]:
     """Bind the effective planner configuration to the robot created at reset.
 

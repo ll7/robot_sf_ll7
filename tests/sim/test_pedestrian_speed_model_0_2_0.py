@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import os
+import platform
 import subprocess
 import sys
 from pathlib import Path
@@ -68,6 +69,11 @@ def _speeds(env) -> tuple[np.ndarray, np.ndarray, dict]:
 # --- 0.0.8 stays byte for byte -------------------------------------------------------
 
 
+@pytest.mark.skipif(
+    sys.platform != "linux" or platform.machine() != "x86_64",
+    reason="byte digest is pinned on Linux x86_64, the release platform; "
+    "other platforms round floating point differently",
+)
 def test_frozen_0_0_8_release_state_digest():
     """The 0.0.8 matrix replays the same pedestrian states, caps and robot poses."""
     command = (

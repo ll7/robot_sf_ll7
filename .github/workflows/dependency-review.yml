@@ -25,9 +25,12 @@ on:
       - "scripts/validation/dependency_license_policy.v1.json"
       - "scripts/validation/dependency_license_policy.v1.schema.json"
       - "scripts/tools/check_dependency_license_inventory.py"
+      - "scripts/tools/check_hosted_dependency_review.py"
       - "tests/tools/test_check_dependency_license_inventory.py"
+      - "tests/ci/test_exact_dependency_review.py"
       - "docs/context/dependency_license_inventory.md"
       - "docs/context/evidence/llvmlite_0.49.0_surface_disposition_2026-08-20.md"
+      - "docs/context/evidence/pillow_13.0.0_surface_disposition_2026-12-04.md"
       - ".github/dependabot.yml"
       - ".github/workflows/dependency-review.yml"
       - "scripts/validation/release_legal_inputs.v1.json"
@@ -52,12 +55,26 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
 
-      - name: Review dependency changes
-        uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+      - name: Review dependency vulnerabilities
+        id: vulnerabilities
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: critical
+          license-check: false
+          show-openssf-scorecard: false
+          comment-summary-in-pr: false
+
+      - name: Classify dependency licenses
+        id: licenses
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          vulnerability-check: false
+          # The enforcement step below blocks forbidden licenses after checking
+          # the exact disposition. The action still fails on unresolved licenses.
+          warn-only: true
           # Keep dependency changes within the repository's GPLv3-compatible
           # redistribution policy. This is a change-review guard; the complete
           # locked-environment inventory remains a release-time evidence gate.
@@ -77,6 +94,24 @@ jobs:
             GPL-3.0-only,
             GPL-3.0-or-later
           comment-summary-in-pr: false
+
+      - name: Fetch the standalone lock at the reviewed base
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/contents/fast-pysf/uv.lock?ref=$BASE_SHA" \
+            --header "Accept: application/vnd.github.raw+json" > "$RUNNER_TEMP/base-fast-pysf.lock"
+
+      - name: Enforce exact dependency license dispositions
+        env:
+          DEPENDENCY_CHANGES: ${{ steps.licenses.outputs.dependency-changes }}
+          INVALID_LICENSE_CHANGES: ${{ steps.licenses.outputs.invalid-license-changes }}
+          VULNERABILITY_DEPENDENCY_CHANGES: ${{ steps.vulnerabilities.outputs.dependency-changes }}
+        run: python -m scripts.tools.check_hosted_dependency_review --base-lock "$RUNNER_TEMP/base-fast-pysf.lock"
+
+      - name: Verify the exact disposition and reject a different Pillow version
+        run: python -m unittest discover -v -s tests/ci -p test_exact_dependency_review.py
 
       - name: Generate dependency license inventory evidence
         # Preserve diagnostic inventory evidence when the policy gate above rejects

@@ -1,0 +1,119 @@
+What the passing-bay trials measure
+
+Robot SF simulates how a robot moves around people. This follow-up uses an empty corridor to find
+out which planners can drive through the track before testing how they respond to oncoming
+pedestrians. The trials use development seeds and support a diagnosis for these layouts and
+settings.
+
+Why the first corridor runs stopped
+
+The 2.00 m robot has 0.20 m of space on either side along the center of the 2.40 m track. Every
+point in its start and goal rectangles leaves at least 0.05 m to the walls after allowing for the
+robot's radius. The authored robot route follows the center of the track. Goal, the controller
+that drives directly toward its destination, completed both empty pilot runs. The other three
+planners stopped before the first bay, even with no pedestrians.
+
+The empty width probe widened the upper and lower edges of the track by equal amounts. It widened
+the bottom edge of each bay by the same amount as the lower edge of the track. For development
+seed 1001, SocNav sampling and continuous Hybrid v4 first reached the waypoint tolerance at a
+tested track width of 2.80 m. ORCA first reached it at 3.20 m. These widths describe the probe.
+Two circular bodies 2.00 m and 0.80 m wide touch each other and the walls at 2.80 m when arranged
+side by side, so the corridor keeps its 2.40 m single track. The follow-up table
+(corridor_followup_episodes.csv) records the pilot and each tested width.
+
+ORCA adds a 0.12 m margin to its obstacle approximations before solving for the robot's motion.
+SocNav sampling estimates free space conservatively from grid cells and checks its planned motion
+using the robot's full 1.00 m radius. In a short 12 m corridor probe with seed 1001, the start
+center lay 1.109 m from the nearest SVG wall and both planners used a 0.20 m grid. ORCA’s closest
+enlarged obstacle was 0.715 m from the start center. The sampler’s estimated clearance bound at
+the first pose of a blocked rollout was 0.762 m. Both values are below the 1.00 m robot radius.
+Hybrid v4 adds a 0.20 m static margin for this scenario. That uses the whole centerline allowance.
+Its 2.40 m decision trace records `static_collision` for all 58 moving candidates at the first
+step, with zero translation selected. See the ORCA obstacle calculation
+(../../../robot_sf/planner/socnav_orca.py), sampling clearance check
+(../../../robot_sf/planner/socnav_sampling_v2.py) and Hybrid v4 rollout
+(../../../robot_sf/planner/hybrid_rule_local_planner.py).
+
+The original termination table (corridor_original_outcomes.csv) matches the original manifest
+(manifest.json) and episode table (episodes.csv). Of the 480 corridor runs, 125 stopped on a
+collision. The other 355 ran to the 60 s limit and had the runner's no-progress flag. The raw
+reason for all 355 was `terminated` and their timeout flag was set. In every timed-out run, each
+recorded step in the final 5 s had a pedestrian ahead of the robot in the track's lateral band.
+Pedestrians walked toward their own destinations, then stayed on the track. They had no rule to
+seek a bay. The empty controls distinguish this obstruction from the planner stalls that began
+before the pedestrians arrived. A robot that already stopped can count as waiting near a
+pedestrian when someone comes within 5 m. The 242 original near-pedestrian waits therefore cannot
+establish that the robot chose to yield.
+
+What the corridor now asks of each actor
+
+Pedestrians start at the far end and head toward the robot. They follow the track to the bay
+closest to the robot's start, then turn into its widened part. Their destinations are clear of the
+track. This prescribed turn can clear the path for a waiting robot. A robot must still find its
+own way to the marked goal rectangle, and a pedestrian entering the bay does not count as a robot
+yielding event. The track, bay dimensions and spacing, robot route, pedestrian counts and planner
+settings retain their original values. The scenario set
+(../../scenarios/sets/newgeom_micromobility_dev_v1.yaml) defines the pedestrian turns and robot
+goal rule.
+
+The original goal rule accepted positions within 2.00 m of the sampled waypoint. The corridor now
+uses entry into the marked rectangle. The robot's center must reach it. The simulator still
+samples the goal waypoint inside the rectangle with enough clearance for the robot to fit. The two
+island scenarios continue to use their original goal rule. Their published totals come from the
+original acquisition (episodes.csv).
+
+Repaired corridor results
+
+Goal entered the target rectangle in 40 of 40 empty episodes. ORCA, SocNav sampling and Hybrid v4
+each timed out in all 40 empty episodes before the first bay. In the 120 episodes with pedestrians,
+Goal collided in all 30 of its episodes. The other planners timed out in all 90 of theirs, and in
+every case the pedestrians had cleared into the bay for the final 5 s. No robot waited in a bay,
+retreated into one or entered one while driving backward. These results separate the original
+pedestrian endpoint defect from the limitations the controllers encounter on the empty track.
+
+Reproduce the follow-up
+
+Use the smoke config (../newgeom_micromobility_smoke_v1.yaml) and the pinned map-batch command
+(https://github.com/ll7/robot_sf_ll7/blob/adf67c905168d6fccc7a9674845935772d102b52/docs/experiments/newgeom_micromobility/README.md#reproduce-the-development-run).
+The same four planners use the same 600 steps of 0.1 s. The repaired populated run uses seeds
+1001–1005 for all six corridor layouts. The repaired empty run uses seeds 1001–1020, one
+low-density source map per bay spacing. Within each spacing the three maps have the same walls,
+robot zones and robot route. The empty control removes the actors and leaves the map geometry in
+place.
+
+Replace the original scenario-count assertion and seed check after `_load_campaign_scenarios(cfg)`
+with the selection below. Keep the original runner options except for `record_forces=False`. Set
+`control` to `empty` or `populated` and use a separate output directory for each. Run all four
+planners on the resulting scenario list. If you run each scenario separately, use the `_empty`
+names for the empty control.
+
+    from robot_sf.scenario_certification.feasibility_diagnostics import make_actor_free_scenario
+
+    scenarios = [row for row in scenarios if "_passing_bays_" in row["name"]]
+    assert all(list(row["seeds"]) == list(range(1001, 1021)) for row in scenarios)
+    if control == "empty":
+        sources = [row for row in scenarios if row["name"].endswith("_low")]
+        scenarios = [make_actor_free_scenario(row) for row in sources]
+        for row in scenarios:
+            name = row["name"].removesuffix("_low") + "_empty"
+            row.update(id=name, name=name, seeds=list(range(1001, 1021)))
+    else:
+        assert control == "populated"
+        for row in scenarios:
+            row["seeds"] = list(range(1001, 1006))
+
+To repeat the historical width probe, use the 12 m low map at the original source named in the
+follow-up manifest (corridor_followup_manifest.json) and remove its actors with the same helper.
+Use seed 1001. For a test width `w`, set `d = (w - 2.40) / 2`, set the bottom wall's inner-edge y
+coordinate to `7.2 + d`, and reduce the height of the four upper track wall rectangles from `2.0`
+to `2.0 - d`. Keep both end walls fixed. The original empty pilot removed the single-pedestrian
+SVG markers and their scenario overrides. The current helper applies the same actor removal after
+loading the map.
+
+Use the runner's outcome flags for success, collision and timeout. Treat stalled progress as a
+separate observation. Confirm the empty traces contain no pedestrians and that successful repaired
+runs first enter the goal rectangle on the last recorded step. In the repaired populated timeouts,
+the per-run `all_pedestrians_off_track_last_5s` field requires all pedestrians to stay inside the
+bay, with `10.4 < x < 13.6` and `y < 4.4`, throughout the final 5 s. The bay wait and retreat
+rules are the same as in the pinned acquisition note. The public CSVs keep the measurements and
+the manifest keeps the input and raw trace hashes.

@@ -479,7 +479,10 @@ def rasterize_circle_fast(
         return
 
     y_idx, x_idx = np.ogrid[row_min : row_max + 1, col_min : col_max + 1]
-    dist_sq = (y_idx - row_c) ** 2 + (x_idx - col_c) ** 2
+    if config.cell_centered_circles:
+        dist_sq = (y_idx + 0.5 - row_c) ** 2 + (x_idx + 0.5 - col_c) ** 2
+    else:
+        dist_sq = (y_idx - row_c) ** 2 + (x_idx - col_c) ** 2
     mask = dist_sq <= (radius / res) ** 2
     if not np.any(mask):
         return

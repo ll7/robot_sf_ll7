@@ -16,6 +16,7 @@ concurrency:
 jobs:
   recover:
     if: >-
+      vars.ROBOT_SF_CI_RUNNER_WATCHDOG_ENABLED == 'true' &&
       github.repository == 'll7/robot_sf_ll7' &&
       github.event.workflow_run.run_attempt == 1 &&
       github.event.workflow_run.actor.login == 'll7' &&

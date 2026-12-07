@@ -48,6 +48,7 @@
     "clearance_semantics.py",
     "cli.py",
     "collision",
+    "common_speed_cap.py",
     "constants.py",
     "constraint",
     "constraints_first_scoring.py",

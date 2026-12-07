@@ -33,35 +33,59 @@ DIGEST_SEEDS = (1001, 1002)
 DIGEST_STEPS = 40
 
 
-def legacy_release_state_digest() -> str:
-    """Return the digest of the frozen 0.0.8 release path.
+def legacy_release_trajectories(steps: int = DIGEST_STEPS) -> dict[str, np.ndarray]:
+    """Return per-case arrays of pedestrian states, speed caps and robot poses per step.
 
     Returns:
-        Hex SHA-256 over all recorded steps of all digest cases.
+        One ``(steps + 1, columns)`` float64 array per ``scenario--seed`` case.
     """
     scenarios = {row["name"]: row for row in load_scenarios(RELEASE_0_0_8)}
-    hasher = sha256()
+    cases: dict[str, np.ndarray] = {}
     for name in DIGEST_SCENARIOS:
         for seed in DIGEST_SEEDS:
             scenario = _scenario_with_episode_seed_defaults(dict(scenarios[name]), seed=seed)
             config = build_env_config(scenario, scenario_path=RELEASE_0_0_8)
             env = make_robot_env(config=config, seed=seed, debug=False)
+            rows = []
             try:
                 env.reset(seed=seed)
                 action = np.zeros(env.action_space.shape, dtype=env.action_space.dtype)
-                for _ in range(DIGEST_STEPS + 1):
+                for _ in range(steps + 1):
                     peds = env.simulator.pysf_sim.peds
-                    hasher.update(np.asarray(peds.state, dtype="<f8").tobytes())
-                    hasher.update(np.asarray(peds.max_speeds, dtype="<f8").tobytes())
                     pose = env.simulator.robots[0].pose
-                    hasher.update(
-                        np.asarray([pose[0][0], pose[0][1], pose[1]], dtype="<f8").tobytes()
+                    rows.append(
+                        np.concatenate(
+                            (
+                                np.asarray(peds.state, dtype="<f8").ravel(),
+                                np.asarray(peds.max_speeds, dtype="<f8"),
+                                np.asarray([pose[0][0], pose[0][1], pose[1]], dtype="<f8"),
+                            )
+                        )
                     )
                     env.step(action)
             finally:
                 env.close()
+            cases[f"{name}--{seed}"] = np.asarray(rows, dtype="<f8")
+    return cases
+
+
+def legacy_release_state_digest() -> str:
+    """Return the byte digest of the frozen 0.0.8 release path on this machine.
+
+    Returns:
+        Hex SHA-256 over all recorded steps of all digest cases.
+    """
+    hasher = sha256()
+    for array in legacy_release_trajectories().values():
+        for row in array:
+            hasher.update(row.tobytes())
     return hasher.hexdigest()
 
 
 if __name__ == "__main__":
-    print(legacy_release_state_digest())
+    import sys
+
+    if len(sys.argv) > 1:
+        np.savez_compressed(sys.argv[1], **legacy_release_trajectories())
+    else:
+        print(legacy_release_state_digest())

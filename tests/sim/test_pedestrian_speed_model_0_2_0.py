@@ -3,10 +3,6 @@
 from __future__ import annotations
 
 import copy
-import os
-import platform
-import subprocess
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -31,10 +27,10 @@ from robot_sf.sim.pedestrian_speed_model import (
 )
 from robot_sf.sim.sim_config import SimulationSettings
 from robot_sf.training.scenario_loader import load_scenarios
+from tests.sim.legacy_speed_replay_digest import legacy_release_trajectories
 
 FOUNDATION = Path("configs/scenarios/classic_interactions_francis2023_foundation_wall_v1.yaml")
 RELEASE = Path("configs/scenarios/classic_interactions_francis2023_release_0_0_8_v1.yaml")
-LEGACY_DIGEST = "d5e1c280a4d977c2a45f0bae3fbcc5fc7ee5075dd05089554e5bd7a8242f8c2b"
 #: Robot radius of the 0.2.0 plant (#10659); set explicitly so the pins do not move
 #: when the default radius changes.
 FOUNDATION_ROBOT_RADIUS_M = 0.45
@@ -69,25 +65,22 @@ def _speeds(env) -> tuple[np.ndarray, np.ndarray, dict]:
 # --- 0.0.8 stays byte for byte -------------------------------------------------------
 
 
-@pytest.mark.skipif(
-    sys.platform != "linux" or platform.machine() != "x86_64",
-    reason="byte digest is pinned on Linux x86_64, the release platform; "
-    "other platforms round floating point differently",
-)
-def test_frozen_0_0_8_release_state_digest():
-    """The 0.0.8 matrix replays the same pedestrian states, caps and robot poses."""
-    command = (
-        "from tests.sim.legacy_speed_replay_digest import legacy_release_state_digest; "
-        "print(legacy_release_state_digest())"
-    )
-    result = subprocess.run(
-        [sys.executable, "-c", command],
-        check=True,
-        capture_output=True,
-        text=True,
-        env={**os.environ},
-    )
-    assert result.stdout.strip().splitlines()[-1] == LEGACY_DIGEST
+#: Trajectories of the frozen 0.0.8 path recorded from the code before this change
+#: (commit 68cc51b17) with ``python -m tests.sim.legacy_speed_replay_digest <path>``.
+LEGACY_TRAJECTORIES = Path(__file__).with_name("fixtures") / "legacy_0_0_8_speed_replay.npz"
+
+
+def test_frozen_0_0_8_release_replays_recorded_trajectories():
+    """The 0.0.8 matrix replays the recorded pedestrian states, caps and robot poses.
+
+    The tolerance only absorbs last-bit rounding between CPUs; any change of the speed
+    model moves values by far more (a 0.5 m/s spawn speed at 0.1 s steps).
+    """
+    recorded = np.load(LEGACY_TRAJECTORIES)
+    current = legacy_release_trajectories()
+    assert sorted(current) == sorted(recorded.files)
+    for case, array in current.items():
+        np.testing.assert_allclose(array, recorded[case], rtol=0.0, atol=1e-9, err_msg=case)
 
 
 def test_release_matrix_keeps_legacy_speed_model():

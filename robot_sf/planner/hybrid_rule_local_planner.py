@@ -1305,7 +1305,7 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
     def _v4_update_travel_sign(self, linear: float) -> None:
         """Advance the committed travel sign with the selected linear command."""
         sign = 1 if linear > _EPS else -1 if linear < -_EPS else 0
-        if sign != 0 and sign != self._v4_travel_sign:
+        if sign not in (0, self._v4_travel_sign):
             self._v4_travel_sign = sign
             self._v4_travel_sign_age_s = 0.0
         else:

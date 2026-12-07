@@ -16,7 +16,9 @@ from robot_sf.robot.reverse_drive import plant_reverse_binding, plant_reverse_ca
 from robot_sf.training.scenario_loader import _differential_robot_settings, load_scenarios
 
 REPO = Path(__file__).resolve().parents[2]
-FOUNDATION_REVERSE = REPO / "configs/scenarios/classic_interactions_francis2023_foundation_reverse_v1.yaml"
+FOUNDATION_REVERSE = (
+    REPO / "configs/scenarios/classic_interactions_francis2023_foundation_reverse_v1.yaml"
+)
 LEGACY_RELEASE = REPO / "configs/scenarios/classic_interactions_francis2023_release_0_0_8_v1.yaml"
 HYBRID_V4 = (
     REPO / "configs/policy_search/candidates/"
@@ -189,7 +191,7 @@ def test_legacy_0_0_8_profile_replays_byte_for_byte(tmp_path, monkeypatch):
 
 def test_policy_bind_reads_the_plant_not_the_limited_reverse_flag():
     """The bind-time path agrees with the episode binding for an allow_backwards plant."""
-    from tests.planner.test_limited_reverse import _env  # noqa: PLC0415
+    from tests.planner.test_limited_reverse import _env
 
     adapter = SimpleNamespace(plan=lambda obs: (-3.0, 0.0), bind_env=lambda env: None)
     policy, _ = build_adapter_policy(
@@ -201,5 +203,7 @@ def test_policy_bind_reads_the_plant_not_the_limited_reverse_flag():
         robot_kinematics="differential_drive",
         normalized_robot_command_mode=None,
     )
-    policy._planner_bind_env(_env(DifferentialDriveSettings(max_linear_speed=1.5, allow_backwards=True)))
+    policy._planner_bind_env(
+        _env(DifferentialDriveSettings(max_linear_speed=1.5, allow_backwards=True))
+    )
     assert policy._kinematics_model.project((-3.0, 0.0)) == pytest.approx((-1.5, 0.0))

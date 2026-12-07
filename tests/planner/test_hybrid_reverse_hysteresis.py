@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 from types import SimpleNamespace
 
 import pytest
@@ -97,7 +98,7 @@ def test_rocking_sequence_collapses_to_one_reversal():
         executed.append(chosen)
         planner._v4_update_travel_sign(chosen)
     signs = [1 if v > 0 else -1 for v in executed if v != 0.0]
-    changes = sum(1 for a, b in zip(signs, signs[1:], strict=False) if a != b)
+    changes = sum(1 for a, b in itertools.pairwise(signs) if a != b)
     raw_changes = 9
     assert changes < raw_changes
     assert changes <= 2

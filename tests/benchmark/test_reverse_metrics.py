@@ -71,16 +71,16 @@ def test_forward_only_episode_keeps_curvature_and_heading_metrics():
     """Forward driving: the signed record changes no existing metric column."""
     t = np.linspace(0.0, math.pi, 40)
     pos = np.column_stack([np.cos(t) * 3.0, np.sin(t) * 3.0])
-    base = dict(
-        robot_pos=pos,
-        robot_vel=np.zeros((40, 2)),
-        robot_acc=np.zeros((40, 2)),
-        peds_pos=np.zeros((40, 0, 2)),
-        ped_forces=np.zeros((40, 0, 2)),
-        goal=np.array([-3.0, 0.0]),
-        dt=DT,
-        initial_robot_pos=np.array([3.0, 0.0]),
-    )
+    base = {
+        "robot_pos": pos,
+        "robot_vel": np.zeros((40, 2)),
+        "robot_acc": np.zeros((40, 2)),
+        "peds_pos": np.zeros((40, 0, 2)),
+        "ped_forces": np.zeros((40, 0, 2)),
+        "goal": np.array([-3.0, 0.0]),
+        "dt": DT,
+        "initial_robot_pos": np.array([3.0, 0.0]),
+    }
     old = EpisodeData(**base)
     new = EpisodeData(**base, robot_forward_speed=np.full(40, 0.8))
     assert curvature_mean(new) == curvature_mean(old)

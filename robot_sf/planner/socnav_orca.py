@@ -1041,7 +1041,8 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
             Whether the opt-in adapter should attempt a rear-checked escape.
         """
         drive = self._reverse_drive
-        assert drive is not None
+        if drive is None:
+            return False
         robot, _, _ = self._socnav_fields(observation)
         radius = float(self._as_1d_float(robot.get("radius", [drive.radius]))[0])
         forward = np.array([cos(robot_heading), sin(robot_heading)])
@@ -1106,7 +1107,8 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
             Whether the rear translation is clear through the braking horizon.
         """
         drive = self._reverse_drive
-        assert drive is not None
+        if drive is None:
+            return False
         dt = self._simulation_timestep(observation)
         accel = float(getattr(drive, "max_linear_accel", getattr(drive, "max_accel", 1.0)))
         decel = float(getattr(drive, "max_linear_decel", getattr(drive, "max_decel", 1.0)))
@@ -1129,8 +1131,6 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         ped_radius = float(self._as_1d_float(pedestrians.get("radius", [0.4]))[0])
         geometry = getattr(self, "_static_clearance", None)
         payload = self._extract_grid_payload(observation)
-        if geometry is None and payload is None:
-            return False
         previous = np.asarray(robot_pos, dtype=float)
         # <= 0.025 m centre increments, plus a half-step spatial safety margin.
         steps = max(1, int(np.ceil(horizon * max(peak, 0.1) / 0.025)))
@@ -1156,8 +1156,7 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
             if geometry is not None:
                 if geometry.clearance(point, radius + margin, previous) <= 0.0:
                     return False
-            else:
-                assert payload is not None
+            elif payload is not None:
                 grid, meta = payload
                 channel = self._grid_channel_index(meta, "obstacles")
                 if channel < 0:
@@ -1166,6 +1165,8 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
                     point, radius + margin, grid, meta, channel
                 ):
                     return False
+            else:
+                return False
             previous = point
         return True
 

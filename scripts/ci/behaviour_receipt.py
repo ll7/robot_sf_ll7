@@ -49,6 +49,30 @@ GATE_PATHS = (
     "scripts/dev/promote_merge_if_ci_green.py",
 )
 FROZEN_VERSION = re.compile(r"(?<!\d)0[._]0[._]\d+(?!\d)")
+# Unversioned inputs named by the 0.0.8 doorway manifests, campaigns, and scenario matrix.
+FROZEN_DOORWAY_INPUTS = {
+    "configs/algos/guarded_ppo_camera_ready_cpu.yaml",
+    "configs/algos/prediction_planner_camera_ready.yaml",
+    "configs/algos/predictive_mppi_camera_ready.yaml",
+    "configs/algos/risk_dwa_camera_ready.yaml",
+    "configs/algos/social_force_resolution_independent_v2_kernel_wrapped_v2.yaml",
+    "configs/algos/socnav_sampling_bounded_v2.yaml",
+    "configs/benchmarks/alyassi_comparability_map_v2.yaml",
+    "configs/benchmarks/issue_9348_three_width_doorway_v1.yaml",
+    "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_three_width_doorway_v1.yaml",
+    "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_three_width_doorway_v2.yaml",
+    "configs/benchmarks/releases/paper_experiment_matrix_v1_release_v0_1_suite_policy.yaml",
+    "configs/benchmarks/route_clearance_certifications_v1.yaml",
+    "configs/benchmarks/snqi_baseline_camera_ready_v3.json",
+    "configs/benchmarks/snqi_weights_camera_ready_v3.json",
+    "configs/benchmarks/snqi_v2/anchors.v2.0.json",
+    "configs/benchmarks/snqi_v2/calibration.dev1001_1002_scheduled_acquisition.yaml",
+    "configs/benchmarks/snqi_v2/family.v2.0.yaml",
+    "configs/benchmarks/snqi_v2/weights.v2.0.json",
+    "maps/successor_svg_maps/issue_9348_francis2023_narrow_doorway_2p20_v1.svg",
+    "maps/successor_svg_maps/issue_9348_francis2023_narrow_doorway_2p80_v1.svg",
+    "maps/successor_svg_maps/issue_9728_francis2023_narrow_doorway_feasible_3p60_v1.svg",
+}
 COMPOSITION_VERSION = "guarded-ppo-composition.v1"
 SOFTWARE_VERSION_RE = re.compile(r"(?<![\w.])v?(\d+\.\d+\.\d+(?:\.post\d+)?)(?![\w.])")
 TRIGGERS = (
@@ -691,6 +715,7 @@ def check_receipt(
         or bool(FROZEN_VERSION.search(base_branch))
         or any(
             path.startswith(GATE_PATHS)
+            or path in FROZEN_DOORWAY_INPUTS
             or (
                 path.startswith(("configs/", "maps/", "model/", "receipts/"))
                 and (FROZEN_VERSION.search(path) or "benchmark_data_release_s30_h600" in path)

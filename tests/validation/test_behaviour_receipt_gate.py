@@ -685,10 +685,22 @@ def test_composite_arm_cannot_be_omitted(monkeypatch):
         ("main", ".github/workflows/merge-queue-gate.yml", True),
         ("main", "robot_sf/benchmark/artifact_publication.py", True),
         ("main", "configs/algos/orca_release_v0_0_8.yaml", True),
+        (
+            "main",
+            "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_three_width_doorway_v2.yaml",
+            True,
+        ),
+        (
+            "main",
+            "maps/successor_svg_maps/issue_9348_francis2023_narrow_doorway_2p20_v1.svg",
+            True,
+        ),
         ("release/0.0.8", "docs/example.md", True),
     ],
 )
-def test_foundation_phase_applies_to_event_base(monkeypatch, tmp_path, base_branch, path, premerge):
+def test_foundation_phase_applies_to_event_base(
+    monkeypatch, tmp_path, capsys, base_branch, path, premerge
+):
     from scripts.ci import behaviour_receipt as adapter
 
     event = tmp_path / "event.json"
@@ -706,6 +718,9 @@ def test_foundation_phase_applies_to_event_base(monkeypatch, tmp_path, base_bran
     monkeypatch.setattr(adapter, "report_reduced", lambda *a: None)
     args = ["--github-event-path", str(event), "--repo-root", str(tmp_path), "--base-ref", "b" * 40]
     assert adapter.main(args) == int(premerge)
+    assert ("BLOCKER: behaviour receipt missing or duplicated" in capsys.readouterr().out) is (
+        premerge
+    )
 
 
 def test_premerge_phase_restores_receipt_requirement(monkeypatch):

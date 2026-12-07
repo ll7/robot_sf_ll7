@@ -14,6 +14,10 @@ release branches still use the premerge receipt check. Set `RECEIPT_PHASE` to
 promotion, freezing, and campaign admission still require their existing
 evidence on the release commit.
 
+For the 0.0.8 doorway release, premerge scope also covers the unversioned
+inputs named by the release manifests, campaigns, and scenario matrix. These
+include both campaign configurations and all three doorway maps.
+
 ## Default-path equivalence for additive opt-in PRs
 
 The base-owned `ENFORCING` switch in `scripts/ci/default_path_equivalence.py`

@@ -4123,6 +4123,7 @@ def _execute_planner_matrix_phase(
         scenarios=paths.scenarios,
     )
     kinematics_matrix = _kinematics_matrix_or_default(cfg.kinematics_matrix)
+    inventory = None
     inventory_options = {}
     if getattr(cfg, "episode_inventory", None) is not None:
         if (arm_isolation or cfg.arm_isolation) != "subprocess":
@@ -4144,9 +4145,9 @@ def _execute_planner_matrix_phase(
         resume_verdicts=resume_verdicts,
         **inventory_options,
     )
-    if inventory_options:
+    if inventory is not None:
         check_keys(
-            (tuple(key) for key in inventory_options["inventory"]["episode_keys"]),
+            ((key[0], key[1], key[2], key[3]) for key in inventory["episode_keys"]),
             (
                 (row["planner_key"], row["kinematics"], row["scenario_id"], row["seed"])
                 for row in planner_run_results.seed_variability_records

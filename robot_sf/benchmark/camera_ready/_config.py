@@ -1295,12 +1295,13 @@ def _build_seed_policy(
         _resolve_path,
     )
 
-    seed_policy_raw = (
-        payload.get("seed_policy") if isinstance(payload.get("seed_policy"), dict) else {}
-    )
+    seed_policy_raw = payload.get("seed_policy")
+    if not isinstance(seed_policy_raw, dict):
+        seed_policy_raw = {}
     mode = str(seed_policy_raw.get("mode", "scenario-default"))
     seed_set = seed_policy_raw.get("seed_set")
-    seeds = seed_policy_raw.get("seeds") if isinstance(seed_policy_raw.get("seeds"), list) else []
+    seed_values = seed_policy_raw.get("seeds")
+    seeds = seed_values if isinstance(seed_values, list) else []
     seed_sets_path_raw = seed_policy_raw.get("seed_sets_path")
     seed_sets_path = (
         _resolve_path(

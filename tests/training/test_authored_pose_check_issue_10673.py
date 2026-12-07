@@ -19,7 +19,6 @@ MATRIX_V0_2_0 = REPO / "configs/scenarios/classic_interactions_francis2023_relea
 MATRIX_0_0_8 = REPO / "configs/scenarios/classic_interactions_francis2023_release_0_0_8_v1.yaml"
 # Published 0.0.8 matrix bytes (benchmark_data_release_s30_h600.template.yaml, scenario section).
 MATRIX_0_0_8_SHA256 = "af4e9a7a22f9d5f373eb4a3323984e0de6d79edd4263f1c023e9efddff2fd25f"
-RENAMES_V0_2_0 = REPO / "configs/scenarios/classic_interactions_francis2023_release_v0_2_0_renames.yaml"
 
 # 20 x 10 corridor (walls 1 m) with a sealed 4 x 4 room whose inside (15..17, 4..6) is
 # unreachable from the corridor, and a robot spawn zone at the left end.

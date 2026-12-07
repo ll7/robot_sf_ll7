@@ -22,6 +22,7 @@ normalisation over ``_load_campaign_scenarios``) and compares them with
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import math
 import sys
@@ -50,7 +51,7 @@ def route_length(route) -> float:
     """
     points = [_centre(route.spawn_zone), *[tuple(p) for p in route.waypoints]]
     points.append(_centre(route.goal_zone))
-    return sum(math.dist(a, b) for a, b in zip(points, points[1:], strict=False))
+    return sum(math.dist(a, b) for a, b in itertools.pairwise(points))
 
 
 def certify(matrix: Path) -> list[dict]:

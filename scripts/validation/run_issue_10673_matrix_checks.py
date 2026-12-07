@@ -16,6 +16,7 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import math
 import sys
@@ -125,7 +126,7 @@ def stuck_intervals(
     Returns:
         One entry per stuck stretch with its start time and position.
     """
-    window = int(round(STUCK_WINDOW_S / dt))
+    window = round(STUCK_WINDOW_S / dt)
     first_move = next(
         (i for i, xy in enumerate(track) if math.dist(xy, track[0]) > STUCK_MOVE_M), None
     )
@@ -152,7 +153,7 @@ def _crossing_y(track: list[tuple[float, float]], x_line: float) -> float | None
     Returns:
         Interpolated y, or ``None`` without a crossing.
     """
-    for (x0, y0), (x1, y1) in zip(track, track[1:], strict=False):
+    for (x0, y0), (x1, y1) in itertools.pairwise(track):
         if (x0 - x_line) * (x1 - x_line) <= 0 and x0 != x1:
             t = (x_line - x0) / (x1 - x0)
             return round(y0 + t * (y1 - y0), 3)
@@ -276,13 +277,9 @@ def summarize(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "planner": planner,
                 "episodes": len(items),
                 "encounters": sum(row["encounter"] for row in items),
-                "stuck_episodes": sum(
-                    any(p["stuck"] for p in row["pedestrians"]) for row in items
-                ),
+                "stuck_episodes": sum(any(p["stuck"] for p in row["pedestrians"]) for row in items),
                 "stuck_where": stuck[:6],
-                "moved_episodes": sum(
-                    any(p["moved"] for p in row["pedestrians"]) for row in items
-                ),
+                "moved_episodes": sum(any(p["moved"] for p in row["pedestrians"]) for row in items),
                 "terminations": terminations,
                 "robot_reached_pillar": sum(row["robot_max_x"] >= 12.6 for row in items),
                 "robot_side_low": sum(

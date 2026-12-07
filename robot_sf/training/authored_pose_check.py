@@ -78,7 +78,9 @@ class AuthoredPoseFinding:
         measure = ""
         if self.distance_m is not None and self.required_m is not None:
             measure = f" ({self.distance_m:.3f} m < required {self.required_m:.3f} m)"
-        return f"scenario '{self.scenario}', actor '{self.actor}': {self.rule}: {self.detail}{measure}"
+        return (
+            f"scenario '{self.scenario}', actor '{self.actor}': {self.rule}: {self.detail}{measure}"
+        )
 
 
 @dataclass(frozen=True)
@@ -208,7 +210,7 @@ def _clearance(walls: BaseGeometry, point: Point) -> float:
     return float(walls.distance(point))
 
 
-def check_map_authored_poses(  # noqa: C901, PLR0912, PLR0913
+def check_map_authored_poses(  # noqa: C901
     map_def: MapDefinition,
     *,
     scenario: str,

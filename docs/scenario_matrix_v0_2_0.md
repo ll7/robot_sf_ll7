@@ -58,3 +58,100 @@ beside it.
 A cell that fails is dropped from the matrix and listed below with the failing rule. The
 smoke over all cells reports, per cell and planner, stuck and moved pedestrians and the
 encounter count; it decides nothing by itself.
+
+## Role-check results (seeds 1001-1030)
+
+Decision simulator: scratch integration of this branch with #10661 (head `68cc51b17`) and
+#10676 (head `5f8e0ccca`), wall selector `moussaid_2009_nearest_v1`. Encounters are
+counted per planner out of 30 episodes; R0 counts episodes with a stuck or moved
+pedestrian.
+
+| Cell | Planner | Encounters | Stuck / moved (R0) | Cell rule | Decision |
+| --- | --- | --- | --- | --- | --- |
+| `classic_bottleneck_low` | goal | 30/30 | 0 / 0 | R1b met | keep |
+| | orca | 30/30 | 0 / 0 | R1b met | |
+| `corridor_8m_pillar_offset_1p2m__oncoming_3` | goal | 30/30 | 0 / 0 | R2b met (h1 on the narrow side in 30/30, robot on the wide side) | keep |
+| | orca | 30/30 | 0 / 0 | R2b met (30/30) | |
+| `plaza_28m__crossing_stream_4__angle_135` | goal | 30/30 | 0 / 0 | R1 met | keep |
+| | orca | 30/30 | 0 / 0 | R1 met | |
+| `corridor_8m_pillar_center__oncoming_3` | goal | 30/30 | 0 / 0 | R2a met | **drop** |
+| | orca | **24/30** | 0 / 0 | R2a met; sides 22 lower / 8 upper | R1 fails (needs 27/30) |
+
+The centred-pillar cell is kept, unchanged, in
+`configs/scenarios/sets/issue_10673_pillar_center_dropped_v1.yaml` for the extension suite.
+
+The same rules on today's main simulator (reported, not deciding):
+
+| Cell | goal encounters | orca encounters | Stuck episodes |
+| --- | --- | --- | --- |
+| `classic_bottleneck_low` | 25/30 | 30/30 | 0 |
+| `corridor_8m_pillar_offset_1p2m__oncoming_3` | 30/30 | 30/30 | orca 23/30 (h1 stalls at x = 17.5 m before the 2.4 m gap) |
+| `plaza_28m__crossing_stream_4__angle_135` | 30/30 | 30/30 | 0 |
+| `corridor_8m_pillar_center__oncoming_3` | 0/30 | 30/30 | 0 |
+
+If #10661 does not land, the offset-pillar cell and the low bottleneck fail R0 and R1b on
+the simulator the campaign would then use; re-run this check before the campaign.
+
+**Same scene as the medium bottleneck.** `classic_bottleneck_medium` already has exactly one
+counter-flow pedestrian on the same map geometry. Adding one to the low cell, as decision
+item 18 asks, makes the two cells the same scene under two names. The matrix implements the
+item as decided; merging the two cells or keeping the low one as an empty control is the
+author's choice.
+
+## Changes against 0.0.8
+
+| Cell | Change | Source |
+| --- | --- | --- |
+| `classic_realworld_double_bottleneck_high` | Pedestrian lanes from the 0.1.0 authoring file (y = 13.5 to 16.5 instead of 9.0 to 10.5, which walked into the posts), route crowd at density 0.08. Re-authored here: lanes 0.80 m apart (0.56 m body plus 0.24 m), at least 0.50 m from walls and posts, l-lane starts moved 3.0-3.5 m forward so they are at least 3.5 m from the robot spawn zone. | GOALLOS, SPAWNAUDIT, #10673 |
+| `classic_station_platform_medium` | p3 waits at (60, 5.5) instead of inside the stair block at (60, 8.0); horizon 650 -> 850 steps. | 0.1.0 authoring (`90c4052b6`); horizon rule |
+| `classic_bottleneck_low` | One counter-flow pedestrian in a versioned map. | F-20 (#10643), decision item 18 |
+| `classic_merging_low`, `classic_merging_medium` | Horizon 600 -> 650 steps. | horizon rule |
+| `francis2023_blind_corner` | Horizon 400 -> 450 steps. | horizon rule |
+| `francis2023_pedestrian_overtaking` | Horizon 600 -> 750 steps (its own 0.7 m/s robot cap). | horizon rule |
+| `corridor_8m_pillar_offset_1p2m__oncoming_3` | New cell. | SCENSEARCH rank 2; author approval 2026-12-07 |
+| `plaza_28m__crossing_stream_4__angle_135` | New cell. | SCENSEARCH rank 4; author approval 2026-12-07 |
+
+All other cells resolve exactly as in 0.0.8 apart from one matrix-wide key,
+`robot_config.legacy_release_0_0_8: false`, which today's loader ignores and which selects
+the foundation robot once #10676 lands.
+
+## Horizons
+
+Rule: horizon >= 1.5 x free driving time, the longest robot route of the cell (spawn-zone
+centre, waypoints, goal-zone centre) at 1.67 m/s or the cell's own lower speed cap
+(`scripts/validation/certify_issue_10673_horizons.py`). Five cells fell short and were
+raised to the next multiple of 50 steps:
+
+| Cell | Route (m) | Free time (s) | Before | Ratio before | After | Ratio after |
+| --- | --- | --- | --- | --- | --- | --- |
+| `classic_station_platform_medium` | 90.43 | 54.15 | 650 | 1.20 | 850 | 1.57 |
+| `francis2023_pedestrian_overtaking` (0.7 m/s cap) | 33.09 | 47.27 | 600 | 1.27 | 750 | 1.59 |
+| `classic_merging_low` | 70.36 | 42.13 | 600 | 1.42 | 650 | 1.54 |
+| `classic_merging_medium` | 70.36 | 42.13 | 600 | 1.42 | 650 | 1.54 |
+| `francis2023_blind_corner` | 44.70 | 26.77 | 400 | 1.49 | 450 | 1.68 |
+
+The schedule `configs/benchmarks/horizon_schedules/release_v0_2_0_authored_v1.yaml` repeats
+the authored values, as the release check requires.
+
+## Names
+
+The 48 0.0.8 cell ids stay the scenario ids of 0.2.0. Planner configs select per-cell
+settings by id (`robot_sf/benchmark/policy_search_manifest.py`: the family from the
+`francis2023_` or `classic_` prefix, and `scenario_overrides` and `scenario_algo_overrides`
+by exact id). The 0.2.0 roster's hybrid arms carry such entries for
+`francis2023_blind_corner`, `francis2023_perpendicular_traffic`, `classic_bottleneck_high`,
+`classic_merging_low` and `francis2023_leave_group`; a rename would silently drop them.
+The readable names from the scenario search are in
+`configs/scenarios/classic_interactions_francis2023_release_v0_2_0_names.yaml`, one row
+per cell with the 0.0.8 id as join key.
+
+## Load-time pose check
+
+`authored_pose_check: fail_closed_v1` in the matrix makes the loader refuse the whole matrix
+when an authored pedestrian start overlaps a wall (centre clearance below 0.28 m), another
+authored body (centre distance below 0.56 m) or a robot body anywhere in a robot spawn zone
+(distance to the zone below robot radius plus 0.28 m), or when an authored goal or waypoint
+leaves less than 0.28 m to a wall or cannot be reached by a 0.28 m body in a straight line
+or by any route. The error names scenario, actor, rule and distance; nothing is moved. On
+the 0.0.8 matrix, run report-only, the check finds exactly the known defects of the double
+bottleneck and the station platform.

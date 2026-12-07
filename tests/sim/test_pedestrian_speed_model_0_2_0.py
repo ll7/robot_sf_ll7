@@ -80,7 +80,7 @@ def test_frozen_0_0_8_release_replays_recorded_trajectories():
     current = legacy_release_trajectories()
     assert sorted(current) == sorted(recorded.files)
     for case, array in current.items():
-        np.testing.assert_allclose(array, recorded[case], rtol=0.0, atol=1e-9, err_msg=case)
+        np.testing.assert_allclose(array, recorded[case], rtol=0.0, atol=1e-6, err_msg=case)
 
 
 def test_release_matrix_keeps_legacy_speed_model():

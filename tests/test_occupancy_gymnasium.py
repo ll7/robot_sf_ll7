@@ -618,11 +618,6 @@ class TestStableBaselines3Compatibility:
         env.close()
 
 
-# Execution guard for direct pytest run
-if __name__ == "__main__":
-    pytest.main([__file__, "-v", "--tb=short"])
-
-
 def test_socnav_grid_uses_published_detections_on_reset_and_step(monkeypatch) -> None:
     """A filtered detection never appears in the pedestrian or combined grid."""
     config = RobotSimulationConfig(
@@ -668,3 +663,8 @@ def test_socnav_grid_uses_published_detections_on_reset_and_step(monkeypatch) ->
         np.testing.assert_array_equal(control["occupancy_grid"][0], initial["occupancy_grid"][0])
     finally:
         env.close()
+
+
+# Execution guard for direct pytest run
+if __name__ == "__main__":
+    pytest.main([__file__, "-v", "--tb=short"])

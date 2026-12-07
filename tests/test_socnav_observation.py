@@ -569,7 +569,9 @@ def test_tracking_noise_changes_only_detected_positions_and_replays() -> None:
     """The per-axis noise knob jitters detections in a repeatable, isolated stream."""
     simulator = _build_socnav_simulator([[3.0, 2.0], [12.0, 0.0]], [[0.5, 0.0], [0.0, 0.5]])
     simulator.config.pedestrian_seed = 1001
-    config = RobotSimulationConfig()
+    config = RobotSimulationConfig(
+        observation_visibility=ObservationVisibilitySettings(enabled=True, max_range_m=10.0)
+    )
     fusion = SocNavObservationFusion(simulator=simulator, env_config=config, max_pedestrians=4)
 
     noiseless = fusion.next_obs()["pedestrians"]

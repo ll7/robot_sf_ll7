@@ -84,11 +84,17 @@ SocNav identity experiments may add `ordering_tie_break: stable` or `include_tra
 with `tracking_config`. These track IDs come from observation associations and are for diagnostic
 experiments.
 
-## CLEAR tracking diagnostics
+## CLEAR Tracking Diagnostics
 
-The optional CLEAR Multi-Object Tracking Accuracy (MOTA) and tracking precision (MOTP) diagnostics
-compare an oracle `ScenarioBelief` with a visibility-limited or otherwise degraded belief. The
-comparison uses pedestrian entity IDs to match tracks and exposes `clear_mota`, `clear_motp_m`,
-missed and false detections, and ID switches when episode metadata carries
-`clear_tracking_uncertainty.enabled: true`. These are simulation diagnostics.
-[#3505](https://github.com/ll7/robot_sf_ll7/issues/3505)
+Issue [#3505](https://github.com/ll7/robot_sf_ll7/issues/3505) adds a diagnostic
+bridge for CLEAR Multi-Object Tracking Accuracy (MOTA) and Multi-Object Tracking
+Precision (MOTP). The helper compares an oracle `ScenarioBelief` with a
+visibility-limited or otherwise degraded `ScenarioBelief` using pedestrian
+entity IDs as the correspondence contract.
+
+The metrics remain opt-in and diagnostic. They expose `clear_mota`,
+`clear_motp_m`, missed-detection counts, false-positive counts, and ID-switch
+counts only when episode metadata carries `clear_tracking_uncertainty.enabled:
+true`. Zero-noise oracle-vs-oracle comparison reports perfect MOTA and zero MOTP
+offset. These columns do not claim calibrated camera/LiDAR performance or
+real-sensor validity.

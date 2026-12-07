@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from math import exp, hypot, sqrt
+from typing import cast
 
 import numba
 import numpy as np
@@ -94,13 +95,14 @@ class PedRobotForce:
         robot_pos = self.get_robot_pos()
         forces = np.zeros((self.peds.size(), 2))
         if self.law == TTC_ROBOT_FORCE:
-            assert self.get_robot_velocity is not None
+            # Construction requires this callback for the TTC profile.
+            get_robot_velocity = cast("Callable[[], Vec2D]", self.get_robot_velocity)
             ttc_robot_force(
                 forces,
                 ped_positions,
                 self.peds.vel(),
                 robot_pos,
-                self.get_robot_velocity(),
+                get_robot_velocity(),
                 self.peds.agent_radius + self.config.robot_radius,
             )
         else:

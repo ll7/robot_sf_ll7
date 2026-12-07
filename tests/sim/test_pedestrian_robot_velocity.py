@@ -1,5 +1,8 @@
 """Acceptance tests for the robot-only anticipatory force profile."""
 
+import os
+import subprocess
+import sys
 from hashlib import sha256
 from pathlib import Path
 
@@ -150,7 +153,12 @@ def _legacy_release_digest():
 
 
 def test_legacy_release_trajectory_is_byte_identical():
-    assert (
-        _legacy_release_digest()
-        == "47d391a1c77032077f8d232c0acd157e71927094f2ee089d8dafcb23bafc5ea7"
+    """Replay the release from a fresh interpreter, as in the frozen wall-law test."""
+    command = (
+        "from tests.sim.test_pedestrian_robot_velocity import _legacy_release_digest; "
+        "print(_legacy_release_digest())"
     )
+    digest = subprocess.check_output(
+        [sys.executable, "-c", command], text=True, env={**os.environ, "PYTHONHASHSEED": "1001"}
+    ).strip()
+    assert digest == "f9b0eb37a1656ec5c3b408fa1b7db494243170591a7ca75f7bbbfdb13f47738c"

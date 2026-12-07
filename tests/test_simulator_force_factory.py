@@ -8,33 +8,33 @@ import numpy as np
 import pytest
 
 from robot_sf.ped_npc.adversial_ped_force import AdversarialPedForceConfig
-from robot_sf.ped_npc.ped_robot_force import PedRobotForceConfig
+from robot_sf.ped_npc.ped_robot_force import TTC_ROBOT_FORCE, PedRobotForceConfig
 from robot_sf.sim import simulator as simulator_module
 
 
 class _ForceStub:
     """Simple force stub storing config and bound callback for inspection."""
 
-    def __init__(self, kind: str, config, peds, getter) -> None:
+    def __init__(self, kind: str, config, peds, getter, velocity_getter=None) -> None:
         self.kind = kind
         self.config = config
         self.peds = peds
         self.getter = getter
+        self.velocity_getter = velocity_getter
 
 
 def test_make_ped_forces_binds_robot_specific_callbacks(monkeypatch) -> None:
     """Each generated force must reference the robot it was created for."""
+
+    def robot_force_stub(
+        config, peds, get_robot_pos, get_ped_response_multipliers=None, *, law, get_robot_velocity
+    ):
+        assert law == TTC_ROBOT_FORCE
+        return _ForceStub("prf", config, peds, get_robot_pos, get_robot_velocity)
+
     base_force = object()
     monkeypatch.setattr(simulator_module, "pysf_make_forces", lambda sim, config: [base_force])
-    monkeypatch.setattr(
-        simulator_module,
-        "PedRobotForce",
-        # Accept the backward-compatible ``get_ped_response_multipliers`` kwarg (issue #4618
-        # CI-A) so the stub matches the real PedRobotForce signature used by _make_ped_forces.
-        lambda config, peds, get_robot_pos, get_ped_response_multipliers=None: _ForceStub(
-            "prf", config, peds, get_robot_pos
-        ),
-    )
+    monkeypatch.setattr(simulator_module, "PedRobotForce", robot_force_stub)
     monkeypatch.setattr(
         simulator_module,
         "AdversarialPedForce",
@@ -44,12 +44,14 @@ def test_make_ped_forces_binds_robot_specific_callbacks(monkeypatch) -> None:
     robots = [
         SimpleNamespace(
             pos=(1.0, 2.0),
-            pose=((1.0, 2.0), 0.1),
+            pose=((1.0, 2.0), 0.0),
+            current_speed=(0.5, 0.0),
             config=SimpleNamespace(radius=0.5),
         ),
         SimpleNamespace(
             pos=(3.0, 4.0),
-            pose=((3.0, 4.0), 0.2),
+            pose=((3.0, 4.0), np.pi / 2.0),
+            current_speed=(0.8, 0.0),
             config=SimpleNamespace(radius=0.8),
         ),
     ]
@@ -64,6 +66,7 @@ def test_make_ped_forces_binds_robot_specific_callbacks(monkeypatch) -> None:
         peds_have_obstacle_forces=True,
         prf_config=prf_config,
         apf_config=apf_config,
+        robot_force_law=TTC_ROBOT_FORCE,
     )
 
     assert forces[0] is base_force
@@ -72,6 +75,9 @@ def test_make_ped_forces_binds_robot_specific_callbacks(monkeypatch) -> None:
     apf_forces = forces[3:5]
 
     assert [force.getter() for force in prf_forces] == [robot.pos for robot in robots]
+    np.testing.assert_allclose(
+        [force.velocity_getter() for force in prf_forces], [(0.5, 0.0), (0.0, 0.8)], atol=1e-12
+    )
     assert [force.getter() for force in apf_forces] == [robot.pose for robot in robots]
     assert [force.kind for force in prf_forces] == ["prf", "prf"]
     assert [force.kind for force in apf_forces] == ["apf", "apf"]

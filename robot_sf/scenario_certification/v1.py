@@ -681,11 +681,18 @@ def _check_geometric_feasibility(state: _RouteCertificationState) -> str | None:
         return GEOMETRICALLY_INFEASIBLE
     if planned_path is not None:
         grid_state = replace(state, checks=state.checks.copy(), reasons=state.reasons.copy())
-        grid_status = _record_geometric_path(grid_state, planned_path, start, goal, planner_info)
+        grid_status = _record_geometric_path(
+            grid_state, planned_path, start, goal, {"planner": planner_info}
+        )
         if grid_status != GEOMETRICALLY_INFEASIBLE:
             state.checks, state.reasons = grid_state.checks, grid_state.reasons
             state.planned_line = grid_state.planned_line
             return grid_status
+        state.evidence["rejected_grid_candidate"] = {
+            "reasons": grid_state.reasons,
+            "swept_envelope": grid_state.checks["swept_envelope"],
+            "simulator_obstacle_collision": grid_state.checks["simulator_obstacle_collision"],
+        }
 
     try:
         path, outcome = find_footprint_path(
@@ -705,7 +712,8 @@ def _check_geometric_feasibility(state: _RouteCertificationState) -> str | None:
             path,
             start,
             goal,
-            {"algorithm": "continuous_visibility_graph", "inflation_radius_m": state.robot_radius},
+            # Legacy consumers of "planner" re-run A* to recover its waypoints.
+            {"footprint_path_planner": "continuous_visibility_graph"},
         )
     state.checks["inflated_collision_free_path"] = False
     if outcome == "continuous_free_space_disconnected":
@@ -719,7 +727,7 @@ def _record_geometric_path(
     planned_path: list[Vec2D],
     start: Vec2D,
     goal: Vec2D,
-    planner_info: dict[str, Any],
+    planner_checks: dict[str, Any],
 ) -> str | None:
     """Record the candidate after swept-disc and runtime collision checks.
 
@@ -730,14 +738,17 @@ def _record_geometric_path(
         planned_path,
         state.checks["direct_start_goal_distance_m"],
     )
-    collision_status = _check_planned_path_collisions(
-        state,
-        planned_path=planned_path,
-        goal=goal,
-        planner_info=planner_info,
-        shortest_length=shortest_length,
-        path_length_ratio=path_length_ratio,
-    )
+    collision_status = _check_planned_path_collisions(state, planned_path=planned_path, goal=goal)
+    if collision_status != INVALID:
+        state.checks.update(
+            {
+                "shortest_path_length_m": shortest_length,
+                "path_length_ratio": path_length_ratio,
+                "planned_waypoint_count": len(planned_path),
+                "planned_turn_count": _turn_count(planned_path),
+                **planner_checks,
+            }
+        )
     if collision_status is not None:
         return collision_status
 
@@ -755,17 +766,8 @@ def _record_geometric_path(
         state.reasons.append("planned_path_lacks_positive_footprint_clearance")
         state.checks["inflated_collision_free_path"] = False
         return GEOMETRICALLY_INFEASIBLE
-    state.checks.update(
-        {
-            "inflated_collision_free_path": True,
-            "footprint_path_status": "passable",
-            "shortest_path_length_m": shortest_length,
-            "path_length_ratio": path_length_ratio,
-            "planner": planner_info,
-            "planned_waypoint_count": len(planned_path),
-            "planned_turn_count": _turn_count(planned_path),
-        }
-    )
+    state.checks["inflated_collision_free_path"] = True
+    state.checks["footprint_path_status"] = "passable"
     state.planned_line = planned_line
     return None
 
@@ -775,9 +777,6 @@ def _check_planned_path_collisions(
     *,
     planned_path: list[Vec2D],
     goal: Vec2D,
-    planner_info: dict[str, Any],
-    shortest_length: float,
-    path_length_ratio: float | None,
 ) -> str | None:
     """Re-validate the planned path continuously against obstacle geometry.
 
@@ -810,49 +809,16 @@ def _check_planned_path_collisions(
             "planned_path_swept_envelope_clips_obstacle: "
             f"full_polyline_clearance_m={swept_envelope['clearance_m']:.6g}"
         )
-        _mark_planned_path_collision_failure(
-            state,
-            planned_path=planned_path,
-            planner_info=planner_info,
-            shortest_length=shortest_length,
-            path_length_ratio=path_length_ratio,
-        )
+        state.checks["inflated_collision_free_path"] = False
         return GEOMETRICALLY_INFEASIBLE
     if simulator_collision["collides_obstacle"]:
         state.reasons.append(
             "planned_path_simulator_collision: "
             f"first_collision_sample_index={simulator_collision['first_collision_sample_index']}"
         )
-        _mark_planned_path_collision_failure(
-            state,
-            planned_path=planned_path,
-            planner_info=planner_info,
-            shortest_length=shortest_length,
-            path_length_ratio=path_length_ratio,
-        )
+        state.checks["inflated_collision_free_path"] = False
         return GEOMETRICALLY_INFEASIBLE
     return None
-
-
-def _mark_planned_path_collision_failure(
-    state: _RouteCertificationState,
-    *,
-    planned_path: list[Vec2D],
-    planner_info: dict[str, Any],
-    shortest_length: float,
-    path_length_ratio: float | None,
-) -> None:
-    """Record planned-path evidence after a continuous collision failure."""
-    state.checks["inflated_collision_free_path"] = False
-    state.checks.update(
-        {
-            "shortest_path_length_m": shortest_length,
-            "path_length_ratio": path_length_ratio,
-            "planner": planner_info,
-            "planned_waypoint_count": len(planned_path),
-            "planned_turn_count": _turn_count(planned_path),
-        }
-    )
 
 
 def _check_kinodynamics(state: _RouteCertificationState) -> str | None:

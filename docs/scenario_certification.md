@@ -105,7 +105,9 @@ Geometry checks:
   space that can provide a witness. The search joins mutually visible polygon vertices to find
   a path, then applies the same continuous and runtime checks. The enlargement corrects the
   chord error and adds one micrometer for numerical roundoff. No additional physical margin
-  is applied.
+  is applied. When a raster candidate fails the clearance checks, its collision measurements
+  remain in the route's `evidence.rejected_grid_candidate`. The final `checks` describe the
+  verified alternative when the search finds one.
 - `checks.geometric_feasibility` records the effective `robot_radius_m` and a `status` of
   `passable` when every applicable route has a verified path, `impassable` when at least
   one route is disconnected even in the optimistic free space, or `unknown` when the available

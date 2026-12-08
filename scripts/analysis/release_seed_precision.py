@@ -276,7 +276,11 @@ def write_summary(results: list[Result]) -> None:
     print("| --- | ---: | ---: | ---: | ---: | ---: |")
     for i, metric in enumerate(METRICS):
         if metric.rate:
-            events = [round(row.estimates[i].mean * PILOT_SHAPE[2]) for row in cells]
+            events = []
+            for row in cells:
+                mean = row.estimates[i].mean
+                assert mean is not None, "Rate metrics are defined for every pilot episode"
+                events.append(round(mean * PILOT_SHAPE[2]))
             interior = sum(1 < k < PILOT_SHAPE[2] - 1 for k in events)
             print(
                 f"| {metric.label} | {events.count(0)} | {events.count(1)} | {interior} | "

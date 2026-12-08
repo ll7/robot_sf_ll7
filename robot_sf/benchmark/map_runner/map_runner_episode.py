@@ -5972,7 +5972,6 @@ def run_map_episode(  # noqa: PLR0913
     noise_spec = ctx.noise_spec
     noise_rng = ctx.noise_rng
     noise_state = ctx.noise_state
-    noise_stats = ctx.noise_stats
     tracking_precision_spec = ctx.tracking_precision_spec
     tracking_precision_rng = ctx.tracking_precision_rng
     safety_wrapper_runtime = ctx.safety_wrapper_runtime
@@ -6071,7 +6070,7 @@ def run_map_episode(  # noqa: PLR0913
             spec=noise_spec,
             rng=noise_rng,
             state=noise_state,
-            stats=noise_stats,
+            stats=ctx.noise_stats,
         ),
         tracking_precision_spec=tracking_precision_spec,
         tracking_precision_rng=tracking_precision_rng,

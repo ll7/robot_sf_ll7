@@ -169,7 +169,7 @@ def _normalize_scenario_identity(payload: dict[str, Any]) -> dict[str, Any]:
     return payload
 
 
-def _scenario_identity_payload(  # noqa: C901, PLR0912, PLR0913
+def _scenario_identity_payload(  # noqa: C901, PLR0913
     scenario: dict[str, Any],
     *,
     algo: str,

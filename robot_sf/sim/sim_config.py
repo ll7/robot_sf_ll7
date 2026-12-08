@@ -769,12 +769,9 @@ class SimulationSettings:
         if self.peds_speed_mult <= 0:
             raise ValueError("Pedestrian speed mustn't be negative or zero!")
         self.pedestrian_model = normalize_pedestrian_model(self.pedestrian_model)
-        self.ttc_predictive_force = _normalize_ttc_predictive_force_config(
-            self.ttc_predictive_force
-        )
         self.ttc_predictive_force = _pedestrian_model_ttc_config(
             self.pedestrian_model,
-            self.ttc_predictive_force,
+            _normalize_ttc_predictive_force_config(self.ttc_predictive_force),
         )
         self.zanlungo_collision_prediction = _normalize_zanlungo_collision_prediction_config(
             self.zanlungo_collision_prediction

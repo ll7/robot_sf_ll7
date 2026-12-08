@@ -54,3 +54,5 @@ The branch uses the newer head in the original merge order.
 - `497c18f22` restores the shared Hybrid v4 base used by the frozen 0.0.8 slots.
   Their freeze test now hashes the live base after checking its bytes against the recorded
   revision. In the 0.2.0 campaign, the bound simulator supplies the radius.
+- `dcd1a5377` keeps the predictive-braking pair's exact checksum for the shared frozen
+  base. The comparison test passes with the same digest recorded at intake.

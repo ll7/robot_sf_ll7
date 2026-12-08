@@ -458,9 +458,6 @@ class SimulationSettings:
     obstacle_force_law: Any = None
     """Versioned pedestrian obstacle-force law; 0.1.0 retains the legacy default."""
 
-    frozen_wall_distance: bool = field(default=False, kw_only=True, repr=False)
-    """Use the contracted legacy wall distance for verified 0.0.8 replay inputs."""
-
     social_force_kernel_version: InitVar[Any] = None
     """Versioned pedestrian pair-kernel selector; missing preserves 0.0.7."""
 
@@ -473,6 +470,9 @@ class SimulationSettings:
 
     group_allocation_mode: InitVar[str] = field(default="legacy", kw_only=True)
     """Group law: legacy (default) or opt-in exact_small_crowd_v1."""
+
+    frozen_wall_distance: InitVar[bool] = field(default=False, kw_only=True)
+    """Runtime rounding selected from verified 0.0.8 replay inputs."""
 
     def __setattr__(self, name: str, value: Any) -> None:
         """Resolve law assignments immediately and retain selector provenance."""
@@ -560,9 +560,11 @@ class SimulationSettings:
         """
         if not isinstance(other, SimulationSettings) or type(other) is not type(self):
             return False
-        return all(
-            getattr(self, item.name) == getattr(other, item.name) for item in fields(self)
-        ) and (self._config_hash_overrides() == other._config_hash_overrides())
+        return (
+            self.frozen_wall_distance == other.frozen_wall_distance
+            and all(getattr(self, item.name) == getattr(other, item.name) for item in fields(self))
+            and self._config_hash_overrides() == other._config_hash_overrides()
+        )
 
     @property
     def social_force_kernel_resolution_mode(self) -> str:
@@ -648,6 +650,8 @@ class SimulationSettings:
             self.episode_step_limit = init_vars[1]
         if len(init_vars) > 2:
             self.group_allocation_mode = init_vars[2]
+        if len(init_vars) > 3:
+            self.frozen_wall_distance = init_vars[3]
         # Check that the simulation time is positive
         if self.sim_time_in_secs <= 0:
             raise ValueError("Simulation length for episodes mustn't be negative or zero!")

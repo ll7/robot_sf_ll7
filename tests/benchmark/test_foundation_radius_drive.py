@@ -210,3 +210,15 @@ def test_frozen_doorway_replays_the_historical_state_digest():
     assert canonical_step_trace_digest(trace) == (
         "afd67b1136ded26dc37fdbcdc83c9105b0bc18d47decfef514e706b4988edad1"
     )
+
+
+def test_frozen_wall_rounding_stays_out_of_serialized_settings():
+    """The verified replay selects its rounding without changing the saved configuration."""
+    matrix = Path("configs/scenarios/classic_interactions_francis2023_release_0_0_8_v1.yaml")
+    scenario = next(
+        row for row in load_scenarios(matrix) if row["name"] == "francis2023_narrow_doorway"
+    )
+    settings = build_env_config(dict(scenario), scenario_path=matrix).sim_config
+
+    assert settings.frozen_wall_distance is True
+    assert "frozen_wall_distance" not in settings.to_dict()

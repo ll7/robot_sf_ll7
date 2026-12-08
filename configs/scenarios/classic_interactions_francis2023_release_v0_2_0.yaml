@@ -65,7 +65,8 @@ scenario_overrides:
   simulation_config:
     obstacle_force_law: moussaid_2009_nearest_v1
   robot_config:
-    # F-09 (#10659): the load-time checks need the foundation radius before campaign overrides.
+    # F-09 (#10659): the environment uses a 0.45 m collision radius for every planner in
+    # all 50 cells. Expect fewer collisions and more successes for Goal and ORCA (#10676).
     radius: 0.45
     # Select the foundation robot once #10676 lands (that PR pins 0.0.8 includes to the
     # legacy robot); the key is ignored by loaders that predate it.

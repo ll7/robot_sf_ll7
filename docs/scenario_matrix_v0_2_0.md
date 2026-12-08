@@ -127,8 +127,12 @@ controls contribute zero to those counts and remain visible in the per-cell term
 | `plaza_28m__crossing_stream_4__angle_135` | New cell. | SCENSEARCH rank 4; author approval 2026-12-07 |
 
 The matrix selects `simulation_config.obstacle_force_law: moussaid_2009_nearest_v1` for all
-50 cells. It pins the 0.45 m foundation robot radius so the load-time checks use it before
-campaign overrides apply. `robot_config.legacy_release_0_0_8: false` selects the foundation
+50 cells. It sets the environment's runtime collision radius to 0.45 m for every planner in
+all 50 cells, down from 1.0 m in 0.0.8. The load-time checks use that same radius. The #10676
+development comparison with the previous drive limits showed lower collision rates and
+higher success rates for Goal and ORCA across the Classic and Francis roster. Planners that
+still declare a 1.0 m radius use a different footprint for planning until #10676 binds planner
+geometry to the environment. `robot_config.legacy_release_0_0_8: false` selects the foundation
 robot once #10676 lands.
 
 ## Horizons

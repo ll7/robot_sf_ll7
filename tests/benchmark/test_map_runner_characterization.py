@@ -543,8 +543,9 @@ class TestRunMapEpisodeCharacterization:
             advance_decision_clock=advance_decision_clock,
         )
         assert record["planner_decision_timing"] == pytest.approx(
-            {"count": 3, "median_ms": 3.0, "p95_ms": 4.8, "max_ms": 5.0}
+            {"count": 3, "mean_ms": 3.0, "median_ms": 3.0, "p95_ms": 4.8, "max_ms": 5.0}
         )
+        assert record["planner_decision_step_durations_ns"] == [1_000_000, 3_000_000, 5_000_000]
 
     def test_default_episode_jsonl_matches_pre_timing_bytes(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -561,6 +562,7 @@ class TestRunMapEpisodeCharacterization:
         monkeypatch.setattr(map_runner_episode, "_git_hash_fallback", lambda: "0" * 40)
         record = self._run_stubbed_episode(monkeypatch)
         assert "planner_decision_timing" not in record
+        assert "planner_decision_step_durations_ns" not in record
         output_path = tmp_path / "episodes.jsonl"
         validate_and_write(record, "robot_sf/benchmark/schemas/episode.schema.v1.json", output_path)
         assert (

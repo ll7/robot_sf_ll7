@@ -3006,6 +3006,12 @@ def _apply_batch_telemetry(ctx: _BatchContext) -> None:
         metadata = dict(metadata) if isinstance(metadata, dict) else {}
         metadata["telemetry"] = mapping.copy()
         merged = scenario_telemetry_for_timing(scenario, mapping)
+        if mapping["analysis_trace"] == "gzip":
+            merged = {
+                **(merged or mapping),
+                "analysis_trace": "gzip",
+                "planner_decision_timing": "all",
+            }
         if merged is not None:
             if scenario.get("telemetry") is None:
                 metadata["telemetry"] = merged

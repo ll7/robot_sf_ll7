@@ -30,6 +30,7 @@ from robot_sf.benchmark.analysis_trace import (
 )
 from robot_sf.benchmark.constants import NEAR_MISS_DIST
 from robot_sf.benchmark.effective_physics import capture_effective_physics
+from robot_sf.benchmark.episode_trajectory import prepare_episode_trajectory, trajectory_diagnostics
 from robot_sf.benchmark.event_ledger import build_event_ledger
 from robot_sf.benchmark.failure_mechanism_taxonomy import unknown_failure_mechanism_record
 from robot_sf.benchmark.group_space_metrics import group_specs_from_map
@@ -252,6 +253,7 @@ class _CollisionEventContext:
     robot_radius: float
     ped_radius: float
     capture_robot_speed: bool = False
+    robot_mass_kg: float | None = None
 
 
 def _point_to_segment_distance(point: np.ndarray, segment: Any) -> float:
@@ -331,6 +333,31 @@ def _measured_robot_speed(
     return speed if math.isfinite(speed) else None
 
 
+def _pedestrian_contact_speeds(
+    actors: list[str],
+    positions: np.ndarray,
+    previous_positions: np.ndarray | None,
+    reset_positions: np.ndarray | None,
+    robot_velocity: np.ndarray,
+    measured_robot_speed: float | None,
+    dt: float,
+) -> dict[str, float]:
+    """Measure relative speed for every sampled pedestrian contact.
+
+    Returns:
+        Speeds keyed by actor slot, omitting contacts with missing displacement.
+    """
+    reference = previous_positions if previous_positions is not None else reset_positions
+    if measured_robot_speed is None or reference is None or reference.shape != positions.shape:
+        return {}
+    velocities = (positions - reference) / dt
+    return {
+        actor: float(np.linalg.norm(robot_velocity - velocities[int(actor)]))
+        for actor in actors
+        if np.isfinite(velocities[int(actor)]).all()
+    }
+
+
 def _step_collision_events(
     *,
     step_idx: int,
@@ -340,6 +367,7 @@ def _step_collision_events(
     previous_ped_positions: np.ndarray | None,
     meta: Mapping[str, Any],
     context: _CollisionEventContext,
+    reset_ped_positions: np.ndarray | None = None,
 ) -> list[dict[str, Any]]:
     """Return typed collision-event records for one simulator step."""
     events: list[dict[str, Any]] = []
@@ -354,6 +382,7 @@ def _step_collision_events(
         ped_array = np.asarray(ped_positions, dtype=float).reshape(-1, 2)
         partner_id: str | None = None
         contact_partner_ids: list[str] = []
+        contact_speeds: dict[str, float] = {}
         relative_speed = float(np.linalg.norm(robot_velocity))
         # Filter non-finite pedestrian slots (padded/absent pedestrians) before
         # selecting the contact partner: np.argmin over a NaN-containing array
@@ -391,12 +420,24 @@ def _step_collision_events(
                     ped_array[ped_index] - previous_ped_positions[ped_index]
                 ) / context.dt_seconds
             relative_speed = float(np.linalg.norm(robot_velocity - ped_velocity))
+            contact_speeds = _pedestrian_contact_speeds(
+                contact_partner_ids,
+                ped_array,
+                previous_ped_positions,
+                reset_ped_positions,
+                robot_velocity,
+                measured_robot_speed,
+                context.dt_seconds,
+            )
         event = {
             "collision_partner_type": "pedestrian",
             "collision_partner_id": partner_id,
             "contact_partner_ids": contact_partner_ids,
             "collision_time": collision_time,
             "relative_speed_at_contact": relative_speed,
+            "robot_mass_kg": context.robot_mass_kg,
+            "relative_speed_at_first_contact_m_s": contact_speeds.get(partner_id or ""),
+            "_pedestrian_contact_speeds": contact_speeds,
             "clearance_series_source": "runtime.step.pedestrian_positions",
             "exact_event_source": "runtime.step.meta.is_pedestrian_collision",
         }
@@ -431,6 +472,8 @@ def _step_collision_events(
             "collision_partner_id": partner_id,
             "collision_time": collision_time,
             "relative_speed_at_contact": float(np.linalg.norm(robot_velocity)),
+            "robot_mass_kg": context.robot_mass_kg,
+            "relative_speed_at_first_contact_m_s": measured_robot_speed,
             "clearance_series_source": (
                 "runtime.step.map.obstacles"
                 if partner_type in {"static_geometry", "goal_artifact"}
@@ -2001,6 +2044,7 @@ class _EpisodeStepLoopResult:
     route_waypoints: np.ndarray | None = None
     goal_zone: np.ndarray | None = None
     completion_policy: str = "waypoint_radius_v1"
+    trajectory_diagnostics: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -2031,6 +2075,7 @@ class _StepLoopState:
     ped_forces: list[np.ndarray] = field(default_factory=list)
     robot_force_samples: list[dict[str, Any]] = field(default_factory=list)
     collision_events: list[dict[str, Any]] = field(default_factory=list)
+    contact_onset_speeds: dict[tuple[str, str | None], float | None] = field(default_factory=dict)
     visibility_trace: list[np.ndarray | None] = field(default_factory=list)
     track_confidence_trace: list[np.ndarray | None] = field(default_factory=list)
     visibility_evidence_statuses: list[str] = field(default_factory=list)
@@ -2069,6 +2114,7 @@ class _StepLoopState:
     route_waypoints: np.ndarray | None = None
     goal_zone: np.ndarray | None = None
     completion_policy: str = "waypoint_radius_v1"
+    trajectory_diagnostics: list[dict[str, Any]] = field(default_factory=list)
 
 
 def _read_reset_spawn_clearance(simulator: Any) -> tuple[dict[str, Any] | None, str | None]:
@@ -2097,6 +2143,21 @@ def _read_respawn_overlap_events(simulator: Any) -> list[dict[str, Any]]:
     for behavior in getattr(simulator, "peds_behaviors", None) or []:
         events.extend(dict(event) for event in getattr(behavior, "respawn_overlap_events", []))
     return events
+
+
+def _read_pedestrian_respawn_epochs(simulator: Any) -> dict[str, int]:
+    """Snapshot route respawn counts keyed by the global collision partner ID.
+
+    Returns:
+        The epochs reported by route behaviors, with absent slots at epoch zero.
+    """
+    epochs: dict[str, int] = {}
+    for behavior in getattr(simulator, "peds_behaviors", None) or ():
+        counts = getattr(behavior, "respawn_epochs", None)
+        if counts:
+            offset = int(behavior.global_ped_offset)
+            epochs.update({str(offset + slot): count for slot, count in counts.items()})
+    return epochs
 
 
 def _read_obstacle_force_law_metadata(env: Any) -> dict[str, Any] | None:
@@ -2416,6 +2477,7 @@ def _init_step_loop_state(
     state.initial_ped_velocities = initial_ped_velocities
     state.initial_ped_headings = initial_ped_headings
     state.trace_actor_ids = trace_actor_ids
+    state.trajectory_diagnostics.append(trajectory_diagnostics(env.simulator, trace_actor_ids))
     state.initial_goal_distance = initial_goal_distance
     state.sampler_capture = _read_sampler_capture(env)
     (
@@ -2598,7 +2660,7 @@ def _initial_pedestrian_actor_ids(simulator: Any, count: int) -> list[str] | Non
 
 
 def _finite_positive_float(value: Any) -> float | None:
-    """Return a finite positive geometry value without substituting a default."""
+    """Return a finite positive number without substituting a default."""
 
     try:
         result = float(value)
@@ -2624,15 +2686,21 @@ def _make_collision_event_context(
     robot_radius = float(robot_radius_val if robot_radius_val is not None else 1.0)
     ped_radius_val = getattr(config.sim_config, "ped_radius", 0.4)
     ped_radius = float(ped_radius_val if ped_radius_val is not None else 0.4)
-    attribution_version = (scenario or {}).get("collision_attribution_version")
+    scenario = scenario or {}
+    attribution_version = scenario.get("collision_attribution_version")
     if attribution_version not in (None, "v1"):
         raise ValueError(f"unsupported collision_attribution_version: {attribution_version!r}")
+    raw_mass_kg = scenario.get("robot_mass_kg")
+    robot_mass_kg = _finite_positive_float(raw_mass_kg)
+    if raw_mass_kg is not None and (isinstance(raw_mass_kg, bool) or robot_mass_kg is None):
+        raise ValueError("robot_mass_kg must be finite and positive when declared")
     return _CollisionEventContext(
         dt_seconds=float(config.sim_config.time_per_step_in_secs),
         map_def=map_def,
         robot_radius=robot_radius,
         ped_radius=ped_radius,
         capture_robot_speed=attribution_version == "v1",
+        robot_mass_kg=robot_mass_kg,
     )
 
 
@@ -2994,6 +3062,20 @@ def _step_snapshot_and_record(
     state.visibility_evidence_statuses.append(step_visibility_status)
     state.visibility_evidence_reasons.append(step_visibility_reason)
     ped_headings = _read_simulator_ped_headings(env.simulator, peds.shape[0], initial=False)
+    if slc.record_simulation_step_trace:
+        snapshot = trajectory_diagnostics(env.simulator, state.trace_actor_ids)
+        robot_velocity = _initial_robot_velocity(env.simulator)
+        if robot_velocity is not None:
+            snapshot["robot_velocity"] = robot_velocity.tolist()
+        velocities = _initial_ped_velocities(env.simulator, peds.shape[0])
+        if velocities is not None:
+            snapshot["pedestrian_velocities"] = {
+                actor: velocity.tolist()
+                for actor, velocity in zip(
+                    state.trace_actor_ids or map(str, range(len(peds))), velocities, strict=False
+                )
+            }
+        state.trajectory_diagnostics.append(snapshot)
     return (
         robot_pos,
         peds,
@@ -3059,16 +3141,20 @@ def _simulation_trace_decision_fields(decision: Any) -> dict[str, Any]:
     """
     if not isinstance(decision, dict):
         return {}
-    return {
+    fields = {
         key: decision[key]
         for key in (
             "no_admissible_command",
             "no_admissible_command_count",
             "recovery_command",
             "recovery_command_count",
+            "recovery_kind",
         )
         if key in decision
     }
+    if isinstance(decision.get("event"), str):
+        fields["reported_event"] = decision["event"]
+    return fields
 
 
 def _step_build_simulation_trace(
@@ -3096,9 +3182,6 @@ def _step_build_simulation_trace(
     planner_payload.update(
         _simulation_trace_decision_fields(getattr(sim, "planner_step_decision", None))
     )
-    decision = getattr(sim, "planner_step_decision", None)
-    if isinstance(decision, dict) and "recovery_kind" in decision:
-        planner_payload["recovery_kind"] = decision["recovery_kind"]
     if sim.action_conversion_payload:
         planner_payload["action_conversion"] = sim.action_conversion_payload
     if sim.actuation_step is not None:
@@ -3518,12 +3601,37 @@ def _annotate_safety_wrapper_post_step_outcome(  # noqa: C901
     }
 
 
+def _retain_collision_onsets(
+    state: _StepLoopState, records: list[dict[str, Any]], respawned_pedestrians: set[str]
+) -> None:
+    """Keep the initial speed for each partner across consecutive contact steps."""
+    current = {}
+    for event in records:
+        partner_type = event["collision_partner_type"]
+        partner = event["collision_partner_id"]
+        onset = event["relative_speed_at_first_contact_m_s"]
+        measured = event.pop("_pedestrian_contact_speeds", {})
+        actors = event.get("contact_partner_ids") or [partner]
+        for actor in actors:
+            key = (partner_type, actor)
+            if partner_type == "pedestrian" and actor in respawned_pedestrians:
+                # This slot now refers to a new actor, and its displacement includes a teleport.
+                current[key] = None
+                continue
+            speed = measured.get(actor) if partner_type == "pedestrian" else onset
+            current[key] = state.contact_onset_speeds.get(key, speed)
+        event["relative_speed_at_first_contact_m_s"] = current[(partner_type, partner)]
+    state.contact_onset_speeds = current
+    state.collision_events.extend(records)
+
+
 def _step_collision_and_termination(
     state: _StepLoopState,
     slc: _StepLoopConfig,
     *,
     step_idx: int,
     sim: _StepSimResult,
+    respawned_pedestrians: set[str],
     reached_max_steps: bool = False,
 ) -> bool:
     """Update collision/termination state and return whether the loop should break.
@@ -3554,17 +3662,18 @@ def _step_collision_and_termination(
         meta.get("is_robot_collision", False)
     )
     state.timeout_seen = state.timeout_seen or step_timeout
-    state.collision_events.extend(
-        _step_collision_events(
-            step_idx=step_idx,
-            robot_pos=sim.robot_pos,
-            previous_robot_pos=state.previous_collision_robot_pos,
-            ped_positions=sim.peds,
-            previous_ped_positions=state.previous_collision_ped_pos,
-            meta=meta,
-            context=slc.collision_event_context,
-        )
+    collision_records = _step_collision_events(
+        step_idx=step_idx,
+        robot_pos=sim.robot_pos,
+        previous_robot_pos=state.previous_collision_robot_pos,
+        ped_positions=sim.peds,
+        previous_ped_positions=state.previous_collision_ped_pos,
+        reset_ped_positions=state.initial_ped_positions if step_idx == 0 else None,
+        meta=meta,
+        context=slc.collision_event_context,
     )
+    if collision_records or state.contact_onset_speeds:
+        _retain_collision_onsets(state, collision_records, respawned_pedestrians)
     state.previous_collision_robot_pos = np.array(sim.robot_pos, dtype=float, copy=True)
     state.previous_collision_ped_pos = np.array(sim.peds, dtype=float, copy=True)
     if state.reached_goal_step is None and step_success:
@@ -3671,6 +3780,7 @@ def _build_step_loop_result(state: _StepLoopState) -> _EpisodeStepLoopResult:
         hybrid_command_sources=state.hybrid_command_sources,
         planner_decision_trace=state.planner_decision_trace,
         simulation_step_trace=state.simulation_step_trace,
+        trajectory_diagnostics=state.trajectory_diagnostics,
         view_integrity=state.view_integrity,
         planner_runtime_snapshot=state.planner_runtime_snapshot,
         obstacle_force_law_metadata=_build_obstacle_force_runtime_record(
@@ -3749,6 +3859,7 @@ def _execute_step_loop(
     normalize_budget_timeout: bool = True,
 ) -> None:
     """Run the per-step episode loop, mutating ``state`` in place."""
+    previous_respawn_epochs = _read_pedestrian_respawn_epochs(env.simulator)
     for step_idx in range(horizon_val):
         if slc.active_harness is not None:
             slc.active_harness.start_cycle()
@@ -3824,11 +3935,19 @@ def _execute_step_loop(
         _step_build_simulation_trace(state, slc, step_idx=step_idx, sim=sim)
         _step_build_actuation_trace(state, step_idx=step_idx, sim=sim)
         _step_build_planner_decision_entry(state, slc, step_idx=step_idx, sim=sim)
+        respawn_epochs = _read_pedestrian_respawn_epochs(env.simulator)
+        respawned_pedestrians = {
+            actor
+            for actor, epoch in respawn_epochs.items()
+            if epoch != previous_respawn_epochs.get(actor, 0)
+        }
+        previous_respawn_epochs = respawn_epochs
         if _step_collision_and_termination(
             state,
             slc,
             step_idx=step_idx,
             sim=sim,
+            respawned_pedestrians=respawned_pedestrians,
             reached_max_steps=normalize_budget_timeout and step_idx + 1 >= horizon_val,
         ):
             break
@@ -4440,6 +4559,8 @@ def _finalize_trace_metadata(  # noqa: PLR0913
                 sampler_capture=sampler_capture,
             ),
         }
+    telemetry = telemetry_from_scenario(scenario)
+    if record_simulation_step_trace or telemetry.analysis_enabled:
         attach_pedestrian_control_trace(
             cast("dict[str, Any]", algo_meta),
             scenario=scenario,
@@ -4450,58 +4571,49 @@ def _finalize_trace_metadata(  # noqa: PLR0913
             robot_radius=float(getattr(robot_config, "radius", 1.0)),
             ped_radius=float(getattr(config.sim_config, "ped_radius", 0.4)),
         )
-        telemetry = telemetry_from_scenario(scenario)
-        if telemetry.analysis_enabled:
-            robot_radius = _finite_positive_float(getattr(robot_config, "radius", None))
-            pedestrian_radius = _finite_positive_float(
-                getattr(config.sim_config, "ped_radius", None)
-            )
-            if robot_radius is None or pedestrian_radius is None:
-                algo_meta["analysis_trace_unavailable"] = {
-                    "status": "unavailable",
-                    "reason": "actor_radius_unavailable",
-                }
-                algo_meta["telemetry"] = telemetry.to_mapping()
-                return
-            upstream_reference = algo_meta.get("upstream_reference")
-            planner_commit = (
-                upstream_reference.get("commit")
-                if isinstance(upstream_reference, Mapping)
-                else None
-            )
-            if not planner_commit:
-                planner_commit = algo_meta.get("planner_commit")
-            analysis_trace = build_analysis_trace(
-                steps=simulation_step_trace,
-                initial_robot_position=initial_robot_pos,
-                initial_robot_heading=initial_robot_heading,
-                initial_pedestrians=initial_ped_positions,
-                initial_robot_velocity=initial_robot_velocity,
-                initial_pedestrian_velocities=initial_ped_velocities,
-                initial_pedestrian_ids=trace_actor_ids,
-                initial_pedestrian_id_source=(
-                    "simulator_slot" if trace_actor_ids is not None else None
-                ),
-                dt=float(config.sim_config.time_per_step_in_secs),
-                horizon=int(horizon_val),
-                robot_radius_m=robot_radius,
-                pedestrian_radius_m=pedestrian_radius,
-                scenario=scenario,
-                planner=str(algo_meta.get("algorithm") or algo_meta.get("algo") or "unknown"),
-                planner_commit=str(planner_commit) if planner_commit else None,
-                config_hash=_config_hash(
-                    {
-                        key: value
-                        for key, value in scenario.items()
-                        if key not in {"seed", "repeats"}
-                    }
-                ),
-                git_hash=_git_hash_fallback(),
-                termination_reason=termination_reason,
-                safety_events=safety_events,
-            )
-            algo_meta["analysis_trace"] = analysis_trace
+    if telemetry.analysis_enabled:
+        robot_radius = _finite_positive_float(getattr(robot_config, "radius", None))
+        pedestrian_radius = _finite_positive_float(getattr(config.sim_config, "ped_radius", None))
+        if robot_radius is None or pedestrian_radius is None:
+            algo_meta["analysis_trace_unavailable"] = {
+                "status": "unavailable",
+                "reason": "actor_radius_unavailable",
+            }
             algo_meta["telemetry"] = telemetry.to_mapping()
+            return
+        upstream_reference = algo_meta.get("upstream_reference")
+        planner_commit = (
+            upstream_reference.get("commit") if isinstance(upstream_reference, Mapping) else None
+        )
+        if not planner_commit:
+            planner_commit = algo_meta.get("planner_commit")
+        analysis_trace = build_analysis_trace(
+            steps=simulation_step_trace,
+            initial_robot_position=initial_robot_pos,
+            initial_robot_heading=initial_robot_heading,
+            initial_pedestrians=initial_ped_positions,
+            initial_robot_velocity=initial_robot_velocity,
+            initial_pedestrian_velocities=initial_ped_velocities,
+            initial_pedestrian_ids=trace_actor_ids,
+            initial_pedestrian_id_source=(
+                "simulator_slot" if trace_actor_ids is not None else None
+            ),
+            dt=float(config.sim_config.time_per_step_in_secs),
+            horizon=int(horizon_val),
+            robot_radius_m=robot_radius,
+            pedestrian_radius_m=pedestrian_radius,
+            scenario=scenario,
+            planner=str(algo_meta.get("algorithm") or algo_meta.get("algo") or "unknown"),
+            planner_commit=str(planner_commit) if planner_commit else None,
+            config_hash=_config_hash(
+                {key: value for key, value in scenario.items() if key not in {"seed", "repeats"}}
+            ),
+            git_hash=_git_hash_fallback(),
+            termination_reason=termination_reason,
+            safety_events=safety_events,
+        )
+        algo_meta["analysis_trace"] = analysis_trace
+        algo_meta["telemetry"] = telemetry.to_mapping()
 
 
 def _finalize_safety_summaries(  # noqa: PLR0913
@@ -4920,7 +5032,10 @@ def _attach_paired_effect_native_trace_metadata(
 ) -> None:
     """Record the native trace identity needed by the #8567 producer evaluator."""
 
-    if not loop_result.safety_wrapper_trace and not loop_result.simulation_step_trace:
+    has_native_steps = "simulation_step_trace" in algo_meta and bool(
+        loop_result.simulation_step_trace
+    )
+    if not loop_result.safety_wrapper_trace and not has_native_steps:
         return
     outcome, _ = _episode_outcome(loop_result)
     # Route navigation can advance ``goal_vec`` to a later waypoint during the
@@ -5398,6 +5513,14 @@ def _assemble_episode_record(  # noqa: PLR0913
         active_observation_mode=active_observation_mode,
         active_observation_level=active_observation_level,
     )
+    if telemetry_from_scenario(ctx.scenario).analysis_trace == "gzip":
+        record["action_latency"] = ctx.config.sim_config.action_latency_metadata()
+        headings = loop_result.initial_ped_headings
+        prepare_episode_trajectory(
+            record,
+            diagnostics=loop_result.trajectory_diagnostics,
+            initial_pedestrian_headings=headings.tolist() if headings is not None else None,
+        )
     return record
 
 
@@ -5706,11 +5829,11 @@ def run_map_episode(  # noqa: PLR0913
     planner_decision_samples_ns: list[int] | None = (
         [] if telemetry_profile.planner_decision_timing == "all" else None
     )
-    # The profile is a recording choice only.  It enables the legacy step trace
-    # capture path but never changes policy inputs, actions, or simulator state.
-    record_simulation_step_trace = bool(
-        record_simulation_step_trace or telemetry_profile.analysis_enabled
+    # Gzip can use the live snapshots without opting into native trace metrics.
+    record_simulation_step_trace = (
+        record_simulation_step_trace or telemetry_profile.analysis_trace == "all"
     )
+    capture_step_trace = record_simulation_step_trace or telemetry_profile.analysis_enabled
     ped_impact_radius_m = ctx.ped_impact_radius_m
     ped_impact_window_steps = ctx.ped_impact_window_steps
     benchmark_track = ctx.benchmark_track
@@ -5791,7 +5914,7 @@ def run_map_episode(  # noqa: PLR0913
         algo_meta=policy_contract.algo_meta,
         record_forces=record_forces,
         record_planner_decision_trace=record_planner_decision_trace,
-        record_simulation_step_trace=record_simulation_step_trace,
+        record_simulation_step_trace=capture_step_trace,
         single_pedestrian_intent_metadata=policy_contract.single_pedestrian_intent_metadata,
         single_pedestrian_vru_metadata=policy_contract.single_pedestrian_vru_metadata,
         pedestrian_control_trace_label_builder=pedestrian_control_trace_label_builder,
@@ -5856,7 +5979,8 @@ def run_map_episode(  # noqa: PLR0913
         episode_record["planner_decision_timing"] = summarize_planner_decision_timing(
             planner_decision_samples_ns
         )
-    if record_simulation_step_trace and loop_result.robot_force_samples:
+        episode_record["planner_decision_step_durations_ns"] = planner_decision_samples_ns
+    if capture_step_trace and loop_result.robot_force_samples:
         episode_record["algorithm_metadata"]["robot_force_samples"] = (
             loop_result.robot_force_samples
         )

@@ -231,6 +231,7 @@ class PlannerDecisionTiming(TypedDict):
     """Wall-time summary of completed planner calls in one episode."""
 
     count: int
+    mean_ms: float | None
     median_ms: float | None
     p95_ms: float | None
     max_ms: float | None
@@ -272,6 +273,7 @@ class EpisodeRecordDict(TypedDict, total=False):
     wall_time_sec: float
     timing: dict[str, float]
     planner_decision_timing: PlannerDecisionTiming
+    planner_decision_step_durations_ns: list[int]
     termination_reason: str
     outcome: OutcomePayload
     integrity: dict[str, Any]

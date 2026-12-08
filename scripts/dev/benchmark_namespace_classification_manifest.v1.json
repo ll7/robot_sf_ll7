@@ -65,6 +65,7 @@
     "effective_algorithm_branches.py",
     "effective_physics.py",
     "episode_replay_figure.py",
+    "episode_trajectory.py",
     "errors.py",
     "event_ledger.py",
     "event_ledger_reconciliation.py",

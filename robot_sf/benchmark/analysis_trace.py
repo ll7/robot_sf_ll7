@@ -40,10 +40,12 @@ class TelemetryProfile:
     def __post_init__(self) -> None:
         """Validate the telemetry profile selectors."""
 
-        if self.analysis_trace not in {"off", "all"}:
-            raise ValueError("telemetry.analysis_trace must be 'off' or 'all'")
+        if self.analysis_trace not in {"off", "all", "gzip"}:
+            raise ValueError("telemetry.analysis_trace must be 'off', 'all' or 'gzip'")
         if self.planner_debug_trace not in {"none", "all"}:
             raise ValueError("telemetry.planner_debug_trace must be 'none' or 'all'")
+        if self.analysis_trace == "gzip" and self.planner_decision_timing != "all":
+            raise ValueError("gzip episode recording requires planner_decision_timing='all'")
         if self.planner_decision_timing not in {"off", "all"}:
             raise ValueError("telemetry.planner_decision_timing must be 'off' or 'all'")
 
@@ -51,7 +53,7 @@ class TelemetryProfile:
     def analysis_enabled(self) -> bool:
         """Whether every episode should carry the analysis-ready trace."""
 
-        return self.analysis_trace == "all"
+        return self.analysis_trace in {"all", "gzip"}
 
     def to_mapping(self) -> dict[str, str]:
         """Return the stable configuration mapping."""
@@ -81,10 +83,12 @@ def normalize_telemetry_profile(value: Any) -> TelemetryProfile:
         return value
     if not isinstance(value, dict):
         raise TypeError("telemetry profile must be a mapping")
+    analysis_trace = str(value.get("analysis_trace", "off"))
+    default_timing = "all" if analysis_trace == "gzip" else "off"
     return TelemetryProfile(
-        analysis_trace=str(value.get("analysis_trace", "off")),
+        analysis_trace=analysis_trace,
         planner_debug_trace=str(value.get("planner_debug_trace", "none")),
-        planner_decision_timing=str(value.get("planner_decision_timing", "off")),
+        planner_decision_timing=str(value.get("planner_decision_timing", default_timing)),
     )
 
 
@@ -135,14 +139,15 @@ def summarize_planner_decision_timing(samples_ns: list[int]) -> PlannerDecisionT
     """Summarize one episode's completed decision calls in milliseconds.
 
     Returns:
-        Count, linearly interpolated median and p95, and maximum. With no
+        Count, arithmetic mean, linearly interpolated median and p95, and maximum. With no
         completed calls the count is zero and all duration fields are null.
     """
     if not samples_ns:
-        return {"count": 0, "median_ms": None, "p95_ms": None, "max_ms": None}
+        return {"count": 0, "mean_ms": None, "median_ms": None, "p95_ms": None, "max_ms": None}
     median, p95 = np.percentile(samples_ns, [50, 95])
     return {
         "count": len(samples_ns),
+        "mean_ms": sum(samples_ns) / len(samples_ns) / 1e6,
         "median_ms": float(median) / 1e6,
         "p95_ms": float(p95) / 1e6,
         "max_ms": max(samples_ns) / 1e6,

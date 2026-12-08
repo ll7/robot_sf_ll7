@@ -1443,6 +1443,14 @@
             },
             "additionalProperties": false
         },
+        "planner_decision_step_durations_ns": {
+            "type": "array",
+            "description": "Completed planner call durations in nanoseconds. Array index 0 is the call for simulation step 1.",
+            "items": {
+                "type": "integer",
+                "minimum": 0
+            }
+        },
         "notes": {
             "type": "string"
         },

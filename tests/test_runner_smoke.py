@@ -75,7 +75,7 @@ def test_runner_single_episode_tmp(tmp_path: Path, record_timing: bool):
 
     Args:
         tmp_path: Temporary directory for writing the smoke output JSONL.
-        record_timing: Whether to record the planner decision summary.
+        record_timing: Whether to record the planner decision summary and step durations.
     """
     scenario = {
         "id": "smoke-uni-low-open",
@@ -111,8 +111,13 @@ def test_runner_single_episode_tmp(tmp_path: Path, record_timing: bool):
         timing = reloaded["planner_decision_timing"]
         assert timing["count"] == record["steps"] == 15
         assert 0.0 <= timing["median_ms"] <= timing["p95_ms"] <= timing["max_ms"]
+        durations = reloaded["planner_decision_step_durations_ns"]
+        assert len(durations) == timing["count"]
+        assert all(type(duration) is int and duration >= 0 for duration in durations)
+        assert max(durations) / 1e6 == pytest.approx(timing["max_ms"])
     else:
         assert "planner_decision_timing" not in reloaded
+        assert "planner_decision_step_durations_ns" not in reloaded
 
 
 def test_runner_surfaces_child_planner_fallback_diagnostics(monkeypatch):

@@ -28,7 +28,18 @@ def test_planner_decision_timing_reports_null_durations_without_completed_calls(
     """Report an empty sample as zero calls with unavailable durations."""
     assert summarize_planner_decision_timing([]) == {
         "count": 0,
+        "mean_ms": None,
         "median_ms": None,
         "p95_ms": None,
         "max_ms": None,
     }
+
+
+def test_planner_decision_timing_reports_the_arithmetic_mean() -> None:
+    """An outlier must affect mean decision time without changing the median."""
+    summary = summarize_planner_decision_timing([1_000_000, 1_000_000, 7_000_000])
+
+    assert summary["mean_ms"] == pytest.approx(3.0)
+    assert summary["median_ms"] == pytest.approx(1.0)
+    assert summary["p95_ms"] == pytest.approx(6.4)
+    assert summary["max_ms"] == pytest.approx(7.0)

@@ -12,6 +12,7 @@ if TYPE_CHECKING:
 
 import yaml
 
+from robot_sf.benchmark.analysis_trace import telemetry_from_scenario
 from robot_sf.benchmark.observation_noise import (
     normalize_observation_noise_spec,
     observation_noise_hash,
@@ -51,6 +52,7 @@ _MAP_RUNNER_SCENARIO_IDENTITY_FIELDS = frozenset(
         "cbf_safety_filter",
         "record_planner_decision_trace",
         "record_simulation_step_trace",
+        "record_inline_simulation_step_trace",
         "run_horizon",
         "run_dt",
         "effective_robot_plant",
@@ -167,7 +169,7 @@ def _normalize_scenario_identity(payload: dict[str, Any]) -> dict[str, Any]:
     return payload
 
 
-def _scenario_identity_payload(  # noqa: C901,PLR0913
+def _scenario_identity_payload(  # noqa: C901, PLR0912, PLR0913
     scenario: dict[str, Any],
     *,
     algo: str,
@@ -237,7 +239,13 @@ def _scenario_identity_payload(  # noqa: C901,PLR0913
         if resolved_cbf_filter.enabled:
             payload["cbf_safety_filter"] = asdict(resolved_cbf_filter)
     payload["record_planner_decision_trace"] = bool(record_planner_decision_trace)
-    payload["record_simulation_step_trace"] = bool(record_simulation_step_trace)
+    telemetry = telemetry_from_scenario(scenario)
+    payload["record_simulation_step_trace"] = (
+        bool(record_simulation_step_trace) or telemetry.analysis_enabled
+    )
+    if telemetry.analysis_trace == "gzip" and record_simulation_step_trace:
+        # Preserve default gzip resume IDs and distinguish rows with native trace evidence.
+        payload["record_inline_simulation_step_trace"] = True
     if horizon is not None and int(horizon) > 0:
         payload["run_horizon"] = int(horizon)
     elif _has_authored_horizon_schedule(scenario):

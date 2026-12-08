@@ -2605,6 +2605,7 @@ def run_episode(  # noqa: PLR0913, PLR0915 - admission precedes existing episode
         record["planner_decision_timing"] = summarize_planner_decision_timing(
             planner_decision_samples_ns
         )
+        record["planner_decision_step_durations_ns"] = planner_decision_samples_ns
     return record
 
 

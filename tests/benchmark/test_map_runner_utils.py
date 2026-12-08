@@ -4158,10 +4158,11 @@ def test_run_map_episode_collision_wins_over_route_complete(
     assert record["outcome"]["route_complete"] is False
 
 
+@pytest.mark.parametrize("robot_mass_kg", [None, 24.5])
 def test_run_map_episode_floors_exact_obstacle_collision_metrics(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, robot_mass_kg: float | None
 ) -> None:
-    """Exact env obstacle collisions must not be dropped by sampled wall metrics."""
+    """Keep exact wall collisions and record mass only when the scenario declares it."""
 
     class _DummySim:
         """Simulator stub for map-runner episode tests."""
@@ -4191,8 +4192,9 @@ def test_run_map_episode_floors_exact_obstacle_collision_metrics(
         def step(self, action):
             """Return a collision event whose metric sampler misses the wall contact."""
             del action
+            self.simulator.robot_pos[0] = np.array([0.2, 0.0])
             obs = {
-                "robot": {"position": [0.0, 0.0], "heading": [0.0]},
+                "robot": {"position": [0.2, 0.0], "heading": [0.0]},
                 "goal": {"current": [1.0, 1.0]},
             }
             info = {"meta": {"is_obstacle_collision": True}}
@@ -4246,9 +4248,11 @@ def test_run_map_episode_floors_exact_obstacle_collision_metrics(
     )
 
     scenario = {"name": "s1", "simulation_config": {"max_episode_steps": 999}}
+    if robot_mass_kg is not None:
+        scenario["robot_mass_kg"] = robot_mass_kg
     record = _run_map_episode(
         scenario,
-        seed=1,
+        seed=1001,
         horizon=50,
         dt=0.1,
         record_forces=True,
@@ -4271,7 +4275,9 @@ def test_run_map_episode_floors_exact_obstacle_collision_metrics(
             "collision_partner_type": "static_geometry",
             "collision_partner_id": None,
             "collision_time": pytest.approx(0.1),
-            "relative_speed_at_contact": pytest.approx(0.0),
+            "relative_speed_at_contact": pytest.approx(2.0),
+            "relative_speed_at_first_contact_m_s": pytest.approx(2.0),
+            **({"robot_mass_kg": robot_mass_kg} if robot_mass_kg is not None else {}),
             "clearance_series_source": "runtime.step.map.obstacles",
             "exact_event_source": "runtime.step.meta.is_obstacle_collision",
         }
@@ -6451,6 +6457,7 @@ def test_step_collision_events_ignores_nonfinite_pedestrians() -> None:
     # The finite pedestrian (index 1) is selected, not the NaN-padded slot.
     assert event["collision_partner_id"] == "1"
     assert math.isfinite(event["relative_speed_at_contact"])
+    assert event["relative_speed_at_first_contact_m_s"] == pytest.approx(5.0)
 
 
 def test_step_collision_events_all_nonfinite_pedestrians_stays_finite() -> None:

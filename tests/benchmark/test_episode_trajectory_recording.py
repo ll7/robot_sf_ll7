@@ -114,6 +114,7 @@ def test_map_batch_writes_a_compressed_trajectory_and_predicate_columns(
         "name": "recorded-crossing",
         "map_file": "maps/svg_maps/classic_crossing.svg",
         "simulation_config": {"max_episode_steps": 3, "action_latency_steps": latency_steps},
+        "robot_config": {"radius": 0.62},
         "seeds": [1001],
     }
     rows = tmp_path / "episodes.jsonl"
@@ -134,11 +135,13 @@ def test_map_batch_writes_a_compressed_trajectory_and_predicate_columns(
     assert reference["bytes"] == len(data)
     trace = json.loads(gzip.decompress(data))
     assert trace["episode_id"] == row["episode_id"]
+    assert trace["actor_geometry"]["robot_radius_m"] == 0.62
     assert len(trace["robot_force_samples"]) == row["steps"]
     assert "robot_force_samples" not in row["algorithm_metadata"]
     assert [step["step"] for step in trace["steps"]] == [0, 1, 2, 3]
     for step in trace["steps"]:
         assert len(step["robot"]["position"]) == len(step["robot"]["velocity"]) == 2
+        assert step["robot"]["radius_m"] == 0.62
         assert isinstance(step["robot"]["heading"], float)
         assert "pedestrian_groups" in step
         for pedestrian in step["pedestrians"]:

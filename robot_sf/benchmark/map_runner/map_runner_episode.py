@@ -4644,41 +4644,41 @@ def _finalize_trace_metadata(  # noqa: PLR0913
         topology_episode = _topology_guided_episode_diagnostics(planner_decision_trace)
         if topology_episode is not None:
             algo_meta["topology_guided_episode"] = topology_episode
-    if record_simulation_step_trace:
-        reset_robot_radius_m, reset_ped_radius_m = _trace_surface_radii_m(config)
-        algo_meta["simulation_step_trace"] = {
-            "schema_version": "simulation-step-trace.v2",
-            "dt": float(config.sim_config.time_per_step_in_secs),
-            "initial_goal_distance_m": initial_goal_distance,
-            "steps": simulation_step_trace,
-            "reset": _build_reset_provenance(
-                initial_robot_pos=initial_robot_pos,
-                initial_robot_heading=initial_robot_heading,
-                initial_robot_velocity=initial_robot_velocity,
-                initial_robot_angular_velocity=initial_robot_angular_velocity,
-                initial_ped_positions=initial_ped_positions,
-                initial_ped_velocities=initial_ped_velocities,
-                initial_ped_headings=initial_ped_headings,
-                trace_actor_ids=trace_actor_ids,
-                robot_radius=reset_robot_radius_m,
-                ped_radius=reset_ped_radius_m,
-                scenario=scenario,
-                sampler_capture=sampler_capture,
-            ),
-        }
-        if isinstance(robot_config, DifferentialDriveSettings) and not (
-            (scenario or {}).get("robot_config") or {}
-        ).get("legacy_release_0_0_8"):
-            algo_meta["simulation_step_trace"]["drive_limits"] = {
-                "radius": robot_config.radius,
-                "max_angular_speed": robot_config.max_angular_speed,
-                "max_angular_accel": robot_config.max_angular_accel,
-                "max_linear_speed": robot_config.max_linear_speed,
-                "max_linear_accel": robot_config.max_linear_accel,
-                "max_linear_decel": robot_config.max_linear_decel,
-            }
     telemetry = telemetry_from_scenario(scenario)
     if record_simulation_step_trace or telemetry.analysis_enabled:
+        reset_robot_radius_m, reset_ped_radius_m = _trace_surface_radii_m(config)
+        if record_simulation_step_trace:
+            algo_meta["simulation_step_trace"] = {
+                "schema_version": "simulation-step-trace.v2",
+                "dt": float(config.sim_config.time_per_step_in_secs),
+                "initial_goal_distance_m": initial_goal_distance,
+                "steps": simulation_step_trace,
+                "reset": _build_reset_provenance(
+                    initial_robot_pos=initial_robot_pos,
+                    initial_robot_heading=initial_robot_heading,
+                    initial_robot_velocity=initial_robot_velocity,
+                    initial_robot_angular_velocity=initial_robot_angular_velocity,
+                    initial_ped_positions=initial_ped_positions,
+                    initial_ped_velocities=initial_ped_velocities,
+                    initial_ped_headings=initial_ped_headings,
+                    trace_actor_ids=trace_actor_ids,
+                    robot_radius=reset_robot_radius_m,
+                    ped_radius=reset_ped_radius_m,
+                    scenario=scenario,
+                    sampler_capture=sampler_capture,
+                ),
+            }
+            if isinstance(robot_config, DifferentialDriveSettings) and not (
+                (scenario or {}).get("robot_config") or {}
+            ).get("legacy_release_0_0_8"):
+                algo_meta["simulation_step_trace"]["drive_limits"] = {
+                    "radius": robot_config.radius,
+                    "max_angular_speed": robot_config.max_angular_speed,
+                    "max_angular_accel": robot_config.max_angular_accel,
+                    "max_linear_speed": robot_config.max_linear_speed,
+                    "max_linear_accel": robot_config.max_linear_accel,
+                    "max_linear_decel": robot_config.max_linear_decel,
+                }
         attach_pedestrian_control_trace(
             cast("dict[str, Any]", algo_meta),
             scenario=scenario,

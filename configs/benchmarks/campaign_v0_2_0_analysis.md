@@ -14,7 +14,9 @@ scenario and seed. The seed fixes the random inputs for pairing.
 | `_legacy_planner_caps` | 14 affected entries | 50 | 30 | 21,000 |
 
 The counts for the new scenario set follow the pending matrix and authored time budgets.
-The main roster and planner configurations come from 0.0.8. Both adaptive hybrids stay
+The main roster comes from 0.0.8. Prediction Planner, Predictive MPPI, Risk DWA and Guarded
+PPO use 0.2.0 copies of their configurations that bind the robot radius from the world.
+The other planner configurations carry forward. Both adaptive hybrids stay
 because they differ on two of the 48 development smoke scenarios. PPO and guarded PPO
 get a separate result table. Learned planners run their existing weights without retraining.
 [#10673](https://github.com/ll7/robot_sf_ll7/issues/10673)

@@ -3,16 +3,15 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Any
+from pathlib import Path
+from typing import Any
 
 from robot_sf.benchmark.map_runner.map_runner_batch_runner import (
     BatchExecutionResult,
     _initial_feasibility_totals,
     execute_map_jobs,
 )
-
-if TYPE_CHECKING:
-    from pathlib import Path
+from robot_sf.benchmark.map_runner.map_runner_jsonl import EpisodeRows
 
 
 def _noop_run_map_job(args: tuple) -> dict[str, Any]:
@@ -90,7 +89,7 @@ class TestBatchExecutionResult:
         """All NamedTuple fields must be accessible."""
         result = BatchExecutionResult(
             wrote=5,
-            episode_records=[],
+            episode_records=EpisodeRows(Path("unused.jsonl")),
             failures=[],
             adapter_native_steps=10,
             adapter_adapted_steps=2,
@@ -175,7 +174,7 @@ class TestExecuteMapJobsSerial:
             as_completed_fn=None,
         )
         assert result.wrote == 0
-        assert result.episode_records == []
+        assert not result.episode_records
 
     def test_feasibility_totals_initialized(self, tmp_path: Path) -> None:
         """Feasibility totals must be initialized in the result."""

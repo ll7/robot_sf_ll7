@@ -1451,6 +1451,14 @@
                 "minimum": 0
             }
         },
+        "planner_decision_cpu_step_durations_ns": {
+            "type": "array",
+            "description": "Calling-thread CPU time for completed planner calls, in nanoseconds and in the same order as the wall-clock samples.",
+            "items": {
+                "type": "integer",
+                "minimum": 0
+            }
+        },
         "notes": {
             "type": "string"
         },

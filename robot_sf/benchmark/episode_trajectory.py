@@ -138,7 +138,7 @@ def prepare_episode_trajectory(
     diagnostics: list[dict[str, Any]],
     initial_pedestrian_headings: list[float] | None,
 ) -> None:
-    """Stage a trajectory for the batch writer and add its predicate columns."""
+    """Stage a trajectory for the episode writer and add its predicate columns."""
     metadata = record["algorithm_metadata"]
     trace = metadata.pop("analysis_trace", None)
     if trace is None:

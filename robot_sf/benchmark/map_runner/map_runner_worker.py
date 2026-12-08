@@ -7,6 +7,7 @@ from collections.abc import Callable  # noqa: TC003
 from pathlib import Path
 from typing import Any
 
+from robot_sf.benchmark.episode_trajectory import write_episode_trajectory
 from robot_sf.benchmark.types import EpisodeRecordDict  # noqa: TC001
 
 
@@ -47,7 +48,7 @@ def execute_map_job(
     record_forces = bool(_param_or_default(params, "record_forces", True))
     ped_impact_radius_m = float(_param_or_default(params, "ped_impact_radius_m", 2.0))
     ped_impact_window_steps = int(_param_or_default(params, "ped_impact_window_steps", 5))
-    return run_map_episode(
+    record = run_map_episode(
         scenario,
         seed,
         horizon=params.get("horizon"),
@@ -77,3 +78,7 @@ def execute_map_job(
         record_planner_decision_trace=bool(params.get("record_planner_decision_trace", False)),
         record_simulation_step_trace=bool(params.get("record_simulation_step_trace", False)),
     )
+    output = params.get("episode_output")
+    if output is not None and "_episode_trajectory_payload" in record:
+        write_episode_trajectory(record, Path(output))
+    return record

@@ -4442,7 +4442,7 @@ def test_run_map_batch_summary_populates_collision_metric(
     )
     monkeypatch.setattr(
         "robot_sf.benchmark.map_runner.map_runner._write_validated_to_handle",
-        lambda *args, **kwargs: None,
+        lambda handle, _schema, record: handle.write(json.dumps(record) + "\n"),
     )
 
     result = run_map_batch(
@@ -4673,10 +4673,11 @@ def test_run_map_batch_fail_closed_when_latency_action_delay_is_not_diff_drive(
 def test_run_map_batch_parallel_writes_results_in_job_order(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Parallel map batch execution should preserve job order in output files."""
+    """Publish the fast result during the run, then restore job order."""
     scenario_one = {"name": "slow", "metadata": {"supported": True}}
     scenario_two = {"name": "fast", "metadata": {"supported": True}}
     out_path = tmp_path / "episodes.jsonl"
+    seen_while_slow_was_running = []
 
     monkeypatch.setattr(
         "robot_sf.benchmark.map_runner.map_runner.validate_scenario_list", lambda scenarios: []
@@ -4687,7 +4688,14 @@ def test_run_map_batch_parallel_writes_results_in_job_order(
         """Capture batch execution order for the parallel test."""
         scenario, seed, _ = job
         if scenario["name"] == "slow":
-            time.sleep(0.05)
+            deadline = time.monotonic() + 2
+            while time.monotonic() < deadline:
+                if out_path.exists() and (text := out_path.read_text()).endswith("\n"):
+                    seen_while_slow_was_running.extend(
+                        json.loads(line) for line in text.splitlines()
+                    )
+                    break
+                time.sleep(0.01)
         return {"episode_id": f"{scenario['name']}-{seed}"}
 
     def fake_write(handle, schema, record):
@@ -4718,6 +4726,7 @@ def test_run_map_batch_parallel_writes_results_in_job_order(
     assert result["batch_runtime_sec"] >= 0.0
     lines = out_path.read_text(encoding="utf-8").splitlines()
     records = [json.loads(line) for line in lines]
+    assert seen_while_slow_was_running == [records[1]]
     assert records[0]["episode_id"].startswith("slow-")
     assert records[1]["episode_id"].startswith("fast-")
 

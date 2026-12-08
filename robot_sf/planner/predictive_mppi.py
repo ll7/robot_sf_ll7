@@ -1065,7 +1065,25 @@ def build_predictive_mppi_config(cfg: dict[str, object] | None) -> PredictiveMPP
         field.name for field in fields(SocNavPlannerConfig)
     } | _SOCNAV_CONFIG_INIT_KEYS
     socnav_kwargs = {key: value for key, value in cfg.items() if key in socnav_allowed}
-    socnav = SocNavPlannerConfig(**socnav_kwargs)
+    orca_conversion = socnav_kwargs.pop("orca_velocity_conversion", None)
+    if orca_conversion is not None and not isinstance(orca_conversion, str):
+        raise TypeError("orca_velocity_conversion must be a string")
+    orca_share = socnav_kwargs.pop("orca_stationary_share", None)
+    if orca_share is not None and not isinstance(orca_share, int | float):
+        raise TypeError("orca_stationary_share must be numeric")
+    orca_braking = socnav_kwargs.pop("orca_stationary_braking", None)
+    if orca_braking is not None and not isinstance(orca_braking, bool):
+        raise TypeError("orca_stationary_braking must be a boolean")
+    orca_radius = socnav_kwargs.pop("orca_pedestrian_radius_m", None)
+    if orca_radius is not None and not isinstance(orca_radius, int | float):
+        raise TypeError("orca_pedestrian_radius_m must be numeric")
+    socnav = SocNavPlannerConfig(
+        orca_velocity_conversion=orca_conversion,
+        orca_stationary_share=orca_share,
+        orca_stationary_braking=orca_braking,
+        orca_pedestrian_radius_m=orca_radius,
+        **socnav_kwargs,
+    )
     return PredictiveMPPIConfig(
         socnav=socnav,
         random_seed=int(cfg.get("random_seed", 42)),

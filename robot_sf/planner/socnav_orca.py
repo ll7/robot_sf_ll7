@@ -1,7 +1,7 @@
 """ORCA + HRVO planner-family implementation extracted from the SocNav facade."""
 
 from dataclasses import dataclass
-from math import acos, atan2, cos, pi, sin
+from math import acos, atan2, cos, isfinite, pi, sin, sqrt
 from typing import Any
 
 import numpy as np
@@ -16,6 +16,9 @@ SocNavPlannerConfig = _socnav.SocNavPlannerConfig
 SocNavPlannerPolicy = _socnav.SocNavPlannerPolicy
 
 _ORCA_ADAPTER_TRACE_SCHEMA_VERSION = "orca_adapter_trace.v1"
+_REVERSE_CAPABLE = "reverse_capable"
+_FORWARD_ONLY = "forward_only"
+_FOUNDATION_SPEED_CAP_MPS = 1.67
 
 # RVO2 accepts polygonal obstacles. This counterclockwise octagon encloses a unit disc.
 _STATIONARY_PEDESTRIAN_ANGLES = np.arange(8) * (pi / 4)
@@ -62,6 +65,18 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
     def __init__(self, config: SocNavPlannerConfig | None = None, *, allow_fallback: bool = False):
         """Initialize the ORCA adapter with optional rvo2 fallback."""
         self.config = config or SocNavPlannerConfig()
+        if self.config.orca_velocity_conversion not in (None, _FORWARD_ONLY, _REVERSE_CAPABLE):
+            raise ValueError("orca_velocity_conversion must be forward_only or reverse_capable")
+        if self.config.orca_stationary_share not in (None, 0.5, 1.0):
+            raise ValueError("orca_stationary_share must be 0.5 or 1.0")
+        radius = self.config.orca_pedestrian_radius_m
+        if radius is not None and (not isfinite(radius) or radius <= 0.0):
+            raise ValueError("orca_pedestrian_radius_m must be finite and positive")
+        braking = self.config.orca_stationary_braking
+        if braking is not None and not isinstance(braking, bool):
+            raise ValueError("orca_stationary_braking must be a boolean")
+        self._reverse_drive: Any | None = None
+        self._braking_drive: Any | None = None
         self._allow_fallback = allow_fallback
         self._fallback_warned = False
         self._adapter_trace: list[dict[str, Any]] = []
@@ -437,7 +452,7 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         time_step: float,
         time_horizon: float | None = None,
         neighbor_dist: float | None = None,
-        nonreciprocal_stationary: bool = False,
+        handle_stationary_pedestrians: bool = False,
     ) -> list[_OrcaLine]:
         """Build ORCA half-plane constraints for nearby pedestrians/obstacles.
 
@@ -476,11 +491,16 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
             rel_vel = robot_velocity - ped_vel
             dist_sq = float(np.dot(rel_pos, rel_pos))
             ped_radius_value = float(ped_radius[index]) if use_radius_array else float(ped_radius)
-            stationary_pedestrian = nonreciprocal_stationary and not np.any(ped_vel)
+            stationary_pedestrian = handle_stationary_pedestrians and not np.any(ped_vel)
+            responsibility = 0.5
             if stationary_pedestrian:
-                # The fallback uses discs. Enclose the same octagon used by native RVO2.
-                obstacle_radius = max(0.0, ped_radius_value + self.config.orca_obstacle_margin)
-                ped_radius_value = obstacle_radius * _STATIONARY_PEDESTRIAN_RADIUS_SCALE
+                ped_radius_value = max(0.0, ped_radius_value + self.config.orca_obstacle_margin)
+                share = self.config.orca_stationary_share
+                if share is None:
+                    # Enclose the octagon used by the default native path.
+                    ped_radius_value *= _STATIONARY_PEDESTRIAN_RADIUS_SCALE
+                    share = 1.0
+                responsibility = share
             combined_radius = robot_radius + ped_radius_value
             combined_radius_sq = combined_radius**2
 
@@ -517,7 +537,6 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
                 direction = np.array([unit_w[1], -unit_w[0]])
                 u = (combined_radius * inv_time_step - w_length) * unit_w
 
-            responsibility = 1.0 if stationary_pedestrian else 0.5
             lines.append(
                 self._OrcaLine(point=robot_velocity + responsibility * u, direction=direction)
             )
@@ -963,7 +982,11 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         return preferred_velocity_world
 
     def _solve_orca_velocity(
-        self, lines: list[_OrcaLine], preferred_velocity: np.ndarray
+        self,
+        lines: list[_OrcaLine],
+        preferred_velocity: np.ndarray,
+        *,
+        num_obstacle_lines: int = 0,
     ) -> np.ndarray:
         """Solve ORCA constraints for the new velocity.
 
@@ -981,7 +1004,7 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         if line_fail < len(lines):
             new_velocity = self._linear_program3(
                 lines,
-                num_obst_lines=0,
+                num_obst_lines=num_obstacle_lines,
                 begin_line=line_fail,
                 radius=self.config.max_linear_speed,
                 result=new_velocity,
@@ -992,7 +1015,12 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         """Bind reverse limits and rear geometry from the opt-in live plant."""
         super().bind_env(env)
         drive = bound_drive_settings(env)
-        self._reverse_drive = drive if getattr(drive, "limited_reverse", False) else None
+        self._braking_drive = drive
+        signed_drive = getattr(drive, "limited_reverse", False) or (
+            self.config.orca_velocity_conversion == _REVERSE_CAPABLE
+            and getattr(drive, "allow_backwards", False)
+        )
+        self._reverse_drive = drive if signed_drive else None
         self._reverse_mode = False
         self._reverse_blocked_steps = 0
         self._reverse_clear_steps = 0
@@ -1013,8 +1041,11 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         Returns:
             Whether the opt-in adapter should attempt a rear-checked escape.
         """
+        drive = self._reverse_drive
+        if drive is None:
+            return False
         robot, _, _ = self._socnav_fields(observation)
-        radius = float(self._as_1d_float(robot.get("radius", [self._reverse_drive.radius]))[0])
+        radius = float(self._as_1d_float(robot.get("radius", [drive.radius]))[0])
         forward = np.array([cos(robot_heading), sin(robot_heading)])
         obstacle, pedestrian = self._path_penalty(
             robot_pos + radius * forward,
@@ -1077,6 +1108,8 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
             Whether the rear translation is clear through the braking horizon.
         """
         drive = self._reverse_drive
+        if drive is None:
+            return False
         dt = self._simulation_timestep(observation)
         accel = float(getattr(drive, "max_linear_accel", getattr(drive, "max_accel", 1.0)))
         decel = float(getattr(drive, "max_linear_decel", getattr(drive, "max_decel", 1.0)))
@@ -1099,8 +1132,6 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         ped_radius = float(self._as_1d_float(pedestrians.get("radius", [0.4]))[0])
         geometry = getattr(self, "_static_clearance", None)
         payload = self._extract_grid_payload(observation)
-        if geometry is None and payload is None:
-            return False
         previous = np.asarray(robot_pos, dtype=float)
         # <= 0.025 m centre increments, plus a half-step spatial safety margin.
         steps = max(1, int(np.ceil(horizon * max(peak, 0.1) / 0.025)))
@@ -1108,7 +1139,13 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         for elapsed in np.linspace(0.0, horizon, steps + 1):
             heading = robot_heading + angular * elapsed
             forward = np.array([cos(heading), sin(heading)])
-            point = robot_pos - peak * elapsed * forward
+            if self.config.orca_velocity_conversion == _REVERSE_CAPABLE:
+                # The centre follows a circular arc under a constant turn rate.
+                half_turn = angular * elapsed / 2.0
+                tangent = np.array([cos(robot_heading + half_turn), sin(robot_heading + half_turn)])
+                point = robot_pos - peak * elapsed * np.sinc(half_turn / pi) * tangent
+            else:
+                point = robot_pos - peak * elapsed * forward
             if positions.size and np.any(
                 ((positions + velocities * elapsed - point) @ forward <= self._EPS)
                 & (
@@ -1120,7 +1157,7 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
             if geometry is not None:
                 if geometry.clearance(point, radius + margin, previous) <= 0.0:
                     return False
-            else:
+            elif payload is not None:
                 grid, meta = payload
                 channel = self._grid_channel_index(meta, "obstacles")
                 if channel < 0:
@@ -1129,6 +1166,8 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
                     point, radius + margin, grid, meta, channel
                 ):
                     return False
+            else:
+                return False
             previous = point
         return True
 
@@ -1146,6 +1185,73 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
                     return False
         return True
 
+    def _reverse_projection(
+        self,
+        speed: float,
+        speed_cap: float,
+        angular_limit: float,
+        heading_error: float,
+        occupancy_penalty: float,
+        robot_pos: np.ndarray,
+        robot_heading: float,
+        observation: dict,
+    ) -> tuple[float, float] | None:
+        """Return a rear-checked command for the selected reverse strategy."""
+        drive = self._reverse_drive
+        conversion = self.config.orca_velocity_conversion
+        if drive is None or conversion == _FORWARD_ONLY:
+            return None
+        if conversion == _REVERSE_CAPABLE:
+            if abs(heading_error) <= pi / 2:
+                return None
+            reverse_cap = (
+                min(speed_cap, drive.max_reverse_speed) if drive.limited_reverse else speed_cap
+            )
+        else:
+            if not self._use_reverse_escape(heading_error, robot_pos, robot_heading, observation):
+                return None
+            reverse_cap = drive.max_reverse_speed
+
+        reverse_angular = float(
+            np.clip(
+                1.5 * self.config.angular_gain * self._wrap_angle(heading_error + pi),
+                -angular_limit,
+                angular_limit,
+            )
+        )
+        reverse_linear = -min(speed * max(0.0, -cos(heading_error)), reverse_cap) * max(
+            0.0, 1.0 - occupancy_penalty
+        )
+        if self._reverse_command_clear(
+            reverse_linear, reverse_angular, robot_pos, robot_heading, observation
+        ):
+            return reverse_linear, reverse_angular
+        self._reverse_mode = False
+        self._reverse_blocked_steps = 0
+        return None
+
+    def _stationary_forward_speed_limit(
+        self, robot_pos: np.ndarray, robot_heading: float, observation: dict
+    ) -> float:
+        """Return the stopping-distance speed bound ahead of standing pedestrians."""
+        if self._braking_drive is None:
+            return 0.0
+        robot, _, pedestrians = self._socnav_fields(observation)
+        positions, velocities, _, ped_radius = self._extract_pedestrians(pedestrians)
+        stationary = positions.reshape(-1, 2)[np.all(velocities.reshape(-1, 2) == 0.0, axis=1)]
+        stationary = stationary - robot_pos
+        radius = float(self._as_1d_float(robot.get("radius", [self._braking_drive.radius]))[0])
+        forward = stationary @ np.array([cos(robot_heading), sin(robot_heading)])
+        lateral = stationary @ np.array([-sin(robot_heading), cos(robot_heading)])
+        hits = (forward > 0.0) & (np.abs(lateral) <= radius + ped_radius)
+        if not np.any(hits):
+            return float("inf")
+        entry = forward[hits] - np.sqrt((radius + ped_radius) ** 2 - lateral[hits] ** 2)
+        distance = max(0.0, float(entry.min()))
+        decel = self._braking_drive.max_linear_decel
+        reaction = decel * self._simulation_timestep(observation)
+        return sqrt(reaction**2 + 2.0 * decel * distance) - reaction
+
     def _velocity_world_to_command(
         self,
         *,
@@ -1156,15 +1262,24 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
     ) -> tuple[float, float]:
         """Convert world velocity to a versioned differential-drive command.
 
-        Project speed onto the current forward axis: sideways/backward targets
-        command zero translation while turning. Occupancy and the optional
-        stronger heading slowdown can reduce this further. Acceleration limits
-        still govern braking in the environment; this is not ORCA feasibility
-        preservation for a nonholonomic robot.
+        The forward variant projects onto the forward axis. The signed variant
+        tracks an aft target with reverse translation and uses the smaller
+        rear-aligned turn before checking clearance through braking. This uses
+        the bounded tracking idea of Alonso-Mora et al. (DARS 2010, §§2–3,
+        doi:10.1007/978-3-642-32723-0_15). It does not impose their bounded
+        tracking-error set in the velocity solve.
 
         Returns:
             tuple[float, float]: Linear and angular velocity command.
         """
+        conversion = self.config.orca_velocity_conversion
+        speed_cap = self.config.max_linear_speed
+        angular_limit = self.config.max_angular_speed
+        if conversion == _REVERSE_CAPABLE:
+            speed_cap = min(speed_cap, _FOUNDATION_SPEED_CAP_MPS)
+            if self._braking_drive is not None:
+                speed_cap = min(speed_cap, self._braking_drive.max_linear_speed)
+                angular_limit = min(angular_limit, self._braking_drive.max_angular_speed)
         speed = float(np.linalg.norm(velocity_world))
         if speed < self._EPS:
             self._record_adapter_trace(
@@ -1181,39 +1296,32 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         angular = float(
             np.clip(
                 1.5 * self.config.angular_gain * heading_error,
-                -self.config.max_angular_speed,
-                self.config.max_angular_speed,
+                -angular_limit,
+                angular_limit,
             )
         )
         heading_scale = 1.0 - min(1.0, abs(heading_error) / (pi / 2)) * float(
             self.config.orca_heading_slowdown
         )
         heading_scale = min(max(0.0, cos(heading_error)), max(0.0, heading_scale))
-        linear = float(
-            min(speed, self.config.max_linear_speed) * max(0.0, 1.0 - occ_penalty) * heading_scale
-        )
-        if getattr(self, "_reverse_drive", None) is not None and self._use_reverse_escape(
-            heading_error, robot_pos, robot_heading, observation
-        ):
-            reverse_angular = float(
-                np.clip(
-                    1.5 * self.config.angular_gain * self._wrap_angle(heading_error + pi),
-                    -self.config.max_angular_speed,
-                    self.config.max_angular_speed,
-                )
+        linear = float(min(speed, speed_cap) * max(0.0, 1.0 - occ_penalty) * heading_scale)
+        if self.config.orca_stationary_braking and linear > 0.0:
+            linear = min(
+                linear, self._stationary_forward_speed_limit(robot_pos, robot_heading, observation)
             )
-            reverse_linear = -min(
-                speed * max(0.0, -cos(heading_error)), self._reverse_drive.max_reverse_speed
-            ) * max(0.0, 1.0 - occ_penalty)
-            if self._reverse_command_clear(
-                reverse_linear, reverse_angular, robot_pos, robot_heading, observation
-            ):
-                linear, angular = reverse_linear, reverse_angular
-            else:
-                # Keep the complete forward command, including the turn toward
-                # the goal, when rear sensing or clearance refuses the escape.
-                self._reverse_mode = False
-                self._reverse_blocked_steps = 0
+
+        reverse = self._reverse_projection(
+            speed,
+            speed_cap,
+            angular_limit,
+            heading_error,
+            occ_penalty,
+            robot_pos,
+            robot_heading,
+            observation,
+        )
+        if reverse is not None:
+            linear, angular = reverse
         self._record_adapter_trace(
             velocity_world=velocity_world,
             robot_heading=robot_heading,
@@ -1463,6 +1571,7 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         )
 
         ped_positions, ped_velocities, ped_count, ped_radius = self._extract_pedestrians(ped_state)
+        ped_radius = self.config.orca_pedestrian_radius_m or ped_radius
         preferred_velocity_world = self._apply_commit_bias(
             preferred_velocity_world=preferred_velocity_world,
             robot_pos=robot_pos,
@@ -1501,7 +1610,8 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         )
         stationary = np.all(ped_vel_world.reshape(-1, 2) == 0.0, axis=1)
         stationary_radius = ped_radius + self.config.orca_obstacle_margin
-        if stationary_radius > 0.0 and np.any(stationary):
+        stationary_share = self.config.orca_stationary_share
+        if stationary_share is None and stationary_radius > 0.0 and np.any(stationary):
             # Stationary pedestrians do not share the avoidance correction.
             # Apply the same clearance as for other obstacles when the drive turns.
             offsets = stationary_radius * _STATIONARY_PEDESTRIAN_VERTICES
@@ -1511,6 +1621,7 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
             )
             ped_positions = ped_positions[~stationary]
             ped_vel_world = ped_vel_world[~stationary]
+            stationary = stationary[~stationary]
         ped_max_speeds = tuple(
             max(float(np.linalg.norm(velocity)), max_speed) for velocity in ped_vel_world
         )
@@ -1536,14 +1647,68 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         sim.setAgentPosition(robot_id, tuple(robot_pos))
         sim.setAgentVelocity(robot_id, tuple(robot_velocity_world))
         sim.setAgentPrefVelocity(robot_id, tuple(preferred_velocity_world))
-        for ped_id, position, velocity in zip(ped_ids, ped_positions, ped_vel_world, strict=True):
+        for ped_id, position, velocity, standing in zip(
+            ped_ids, ped_positions, ped_vel_world, stationary, strict=True
+        ):
+            if stationary_share is not None:
+                # Refresh radii on cached simulators when the actor starts or stops.
+                sim.setAgentRadius(ped_id, stationary_radius if standing else ped_radius)
             sim.setAgentPosition(ped_id, tuple(position))
             sim.setAgentVelocity(ped_id, tuple(velocity))
             sim.setAgentPrefVelocity(ped_id, tuple(velocity))
 
         sim.doStep()
-        new_velocity_world = np.asarray(sim.getAgentVelocity(robot_id), dtype=float)
-        return new_velocity_world
+        if stationary_share is not None and np.any(stationary):
+            stationary_ids = {
+                ped_id for ped_id, stood in zip(ped_ids, stationary, strict=True) if stood
+            }
+            return self._solve_stationary_share(
+                sim,
+                robot_id,
+                stationary_ids,
+                robot_velocity_world,
+                preferred_velocity_world,
+                stationary_share,
+            )
+        return np.asarray(sim.getAgentVelocity(robot_id), dtype=float)
+
+    def _solve_stationary_share(
+        self,
+        sim: Any,
+        robot_id: int,
+        stationary_ids: set[int],
+        velocity: np.ndarray,
+        preferred: np.ndarray,
+        share: float,
+    ) -> np.ndarray:
+        """Change only the stationary agent's RVO2 half-plane offset.
+
+        RVO2 emits obstacle lines first, followed by one line per agent neighbor.
+        Each agent line's point is the current velocity plus half the correction
+        vector. Scale that offset for standing people and preserve wall priority.
+
+        Returns:
+            The closest feasible velocity to the preferred velocity.
+        """
+        line_count = sim.getAgentNumORCALines(robot_id)
+        neighbor_count = sim.getAgentNumAgentNeighbors(robot_id)
+        obstacle_count = line_count - neighbor_count
+        standing_lines = {
+            obstacle_count + index
+            for index in range(neighbor_count)
+            if sim.getAgentAgentNeighbor(robot_id, index) in stationary_ids
+        }
+        if not standing_lines:
+            return np.asarray(sim.getAgentVelocity(robot_id), dtype=float)
+
+        lines = []
+        for index in range(line_count):
+            x, y, dx, dy = sim.getAgentORCALine(robot_id, index)
+            point = np.array([x, y])
+            if index in standing_lines:
+                point = velocity + (2.0 * share) * (point - velocity)
+            lines.append(self._OrcaLine(point=point, direction=np.array([dx, dy])))
+        return self._solve_orca_velocity(lines, preferred, num_obstacle_lines=obstacle_count)
 
     def _heuristic_velocity_world(self, observation: dict) -> np.ndarray:
         """Compute a world-frame velocity using the legacy ORCA-inspired heuristic.
@@ -1563,6 +1728,7 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
             return 0.0, 0.0
 
         ped_positions, ped_velocities, _ped_count, ped_radius = self._extract_pedestrians(ped_state)
+        ped_radius = self.config.orca_pedestrian_radius_m or ped_radius
         robot_speed = float(np.asarray(robot_state.get("speed", [0.0]), dtype=float)[0])
         robot_velocity = np.array([robot_speed, 0.0], dtype=float)
         preferred_velocity_world = self._apply_commit_bias(
@@ -1588,7 +1754,7 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
             robot_radius=robot_radius,
             ped_radius=ped_radius,
             time_step=time_step,
-            nonreciprocal_stationary=True,
+            handle_stationary_pedestrians=True,
         )
         obstacle_positions, obstacle_radii = self._extract_obstacles_from_grid(
             observation, robot_pos, robot_heading

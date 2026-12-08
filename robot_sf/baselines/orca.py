@@ -219,6 +219,7 @@ class OrcaPlanner:
             Metadata dict with algorithm, config hash, and status.
         """
         cfg = asdict(self._config)
+        cfg.update(self._config._orca_config_overrides())
         cfg_hash = hashlib.sha256(json.dumps(cfg, sort_keys=True).encode()).hexdigest()[:16]
         return {
             "algorithm": "orca",

@@ -18,13 +18,9 @@ Rules (all distances in metres, body radius ``AUTHORED_BODY_RADIUS_M``):
     Every authored goal, trajectory waypoint and pedestrian-route waypoint must leave
     room for the body: centre clearance >= body radius.
 ``target_unreachable``
-    Each authored leg (start to first target, then target to target) must be walkable by
-    the body, either in a straight line that keeps the body clear of every wall, or by
-    some route through the free space shrunk by the body radius.
-
-Legs that are walkable only by a detour are reported as ``route_only`` notes, not refusals:
-the scripted walkers steer straight at their target, so a detour-only leg is a hint to check
-the run, not a defect in the geometry.
+    Each authored leg (start to first target, then target to target) must have a straight
+    line that keeps the body clear of every wall. Scripted walkers steer toward the next
+    authored target, so a detour requires explicit waypoints.
 
 The checks read the same map and override path the runtime uses
 (:func:`robot_sf.training.scenario_loader.build_robot_config_from_scenario`).
@@ -35,7 +31,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from shapely.geometry import LineString, Point, Polygon, box
+from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 
 if TYPE_CHECKING:
@@ -160,32 +156,6 @@ def _zone_polygon(zone: Sequence[Sequence[float]]) -> Polygon:
     return Polygon([a, b, c, d]).buffer(0)
 
 
-def _free_space(map_def: MapDefinition, walls: BaseGeometry, radius: float) -> BaseGeometry:
-    """Free space for a body centre: the map minus walls grown by the body radius.
-
-    Returns:
-        Polygon or multipolygon of admissible centre positions.
-    """
-    extent = box(0.0, 0.0, float(map_def.width), float(map_def.height))
-    if walls.is_empty:
-        return extent.buffer(-radius)
-    return extent.difference(walls.buffer(radius)).buffer(0)
-
-
-def _same_component(free: BaseGeometry, start: Point, end: Point) -> bool:
-    """Return whether both centres lie in one connected part of the free space.
-
-    Returns:
-        ``True`` when a route exists for the body.
-    """
-    parts = getattr(free, "geoms", [free])
-    for part in parts:
-        grown = part.buffer(_TOLERANCE_M)
-        if grown.covers(start) and grown.covers(end):
-            return True
-    return False
-
-
 def _ped_targets(ped: Any) -> list[tuple[str, tuple[float, float]]]:
     """List the authored targets of one single pedestrian in walking order.
 
@@ -231,9 +201,7 @@ def check_map_authored_poses(  # noqa: C901
         Refusals and notes for this scenario.
     """
     refusals: list[AuthoredPoseFinding] = []
-    notes: list[AuthoredPoseFinding] = []
     walls = _obstacle_geometry(map_def)
-    free = _free_space(map_def, walls, body_radius)
     spawn_zones = [_zone_polygon(zone) for zone in map_def.robot_spawn_zones]
     required_wall = body_radius - _TOLERANCE_M
     peds = list(map_def.single_pedestrians)
@@ -255,30 +223,18 @@ def check_map_authored_poses(  # noqa: C901
         return True
 
     def check_leg(actor: str, label: str, a: tuple[float, float], b: tuple[float, float]) -> None:
-        if a == b:
+        if a == b or walls.is_empty:
             return
-        line = LineString([a, b])
-        if walls.is_empty or walls.distance(line) >= required_wall:
-            return
-        if _same_component(free, Point(a), Point(b)):
-            notes.append(
-                AuthoredPoseFinding(
-                    scenario,
-                    actor,
-                    "route_only",
-                    f"{label}: straight line blocked, reachable only by a detour",
-                    float(walls.distance(line)),
-                    body_radius,
-                )
-            )
+        clearance = float(walls.distance(LineString([a, b])))
+        if clearance >= required_wall:
             return
         refusals.append(
             AuthoredPoseFinding(
                 scenario,
                 actor,
                 "target_unreachable",
-                f"{label}: no line of sight and no route for a {body_radius:.2f} m body",
-                float(walls.distance(line)),
+                f"{label}: straight line leaves too little room to the nearest wall",
+                clearance,
                 body_radius,
             )
         )
@@ -339,7 +295,7 @@ def check_map_authored_poses(  # noqa: C901
     return AuthoredPoseReport(
         scenario=scenario,
         refusals=tuple(refusals),
-        notes=tuple(notes),
+        notes=(),
         checked_actors=len(peds),
     )
 

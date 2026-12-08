@@ -102,6 +102,30 @@ def test_goal_behind_a_wall_is_refused(tmp_path: Path) -> None:
     assert "fixture_cell" in str(refusals[0].describe())
 
 
+@pytest.mark.parametrize(
+    ("pedestrian", "label", "clearance"),
+    [
+        ({"goal": [18.5, 5.0]}, "goal", 0.0),
+        ({"goal": None, "trajectory": [[12.0, 5.0], [18.5, 5.0]]}, "waypoint 1", 0.0),
+        ({"start": [8.0, 2.8], "goal": [18.5, 2.8]}, "goal", 0.2),
+    ],
+    ids=["detour-to-goal", "detour-between-waypoints", "body-clips-wall"],
+)
+def test_blocked_scripted_leg_is_refused_even_when_endpoints_are_reachable(
+    tmp_path: Path, pedestrian: dict, label: str, clearance: float
+) -> None:
+    """The room can be bypassed, but the scripted leg must clear it at body radius."""
+    (refusal,) = _refusals(_write_matrix(tmp_path, [{"id": "a", **pedestrian}]))
+    assert (refusal.scenario, refusal.actor, refusal.rule) == (
+        "fixture_cell",
+        "a",
+        "target_unreachable",
+    )
+    assert f"leg to {label}" in refusal.detail
+    assert refusal.distance_m == pytest.approx(clearance)
+    assert refusal.required_m == pytest.approx(0.28)
+
+
 def test_goal_and_start_inside_walls_are_refused(tmp_path: Path) -> None:
     """Targets and starts need a body radius of room to the nearest wall."""
     refusals = _refusals(

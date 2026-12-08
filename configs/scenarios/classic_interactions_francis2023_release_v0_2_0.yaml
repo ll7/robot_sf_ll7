@@ -8,7 +8,7 @@ includes:
 map_search_paths:
 - ../../maps/successor_svg_maps
 # Refuse the matrix at load time when an authored pose overlaps a wall, another body or
-# the robot spawn, or when an authored target cannot be reached by a 0.28 m body.
+# the robot spawn, or when an authored leg lacks straight-line clearance for a 0.28 m body.
 authored_pose_check: fail_closed_v1
 scenarios:
 # New cell (SCENSEARCH rank 2): pillar 1.2 m off centre; the route keeps the 4.8 m side,

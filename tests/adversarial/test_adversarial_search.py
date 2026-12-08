@@ -2444,14 +2444,14 @@ def test_required_certification_uses_real_scenario_certification_api(tmp_path: P
         yaml.safe_dump(
             {
                 "variables": {
-                    "start_x": {"min": 1.0, "max": 2.0},
-                    "start_y": {"min": 2.0, "max": 2.0},
+                    "start_x": {"min": 1.0, "max": 3.0},
+                    "start_y": {"min": 2.0, "max": 3.0},
                     "goal_x": {"min": 4.0, "max": 5.0},
-                    "goal_y": {"min": 2.0, "max": 2.0},
+                    "goal_y": {"min": 2.0, "max": 3.0},
                     "spawn_time_s": {"min": 0.0, "max": 0.0},
                     "pedestrian_speed_mps": {"min": 1.0, "max": 1.0},
                     "pedestrian_delay_s": {"min": 0.0, "max": 0.0},
-                    "scenario_seed": {"min": 7, "max": 7},
+                    "scenario_seed": {"min": 1001, "max": 1001},
                 },
                 "constraints": {"min_start_goal_distance_m": 0.5},
             },
@@ -2466,17 +2466,18 @@ def test_required_certification_uses_real_scenario_certification_api(tmp_path: P
         objective="worst_case_snqi",
         output_dir=tmp_path / "out",
         budget=2,
-        seed=123,
+        seed=1001,
         require_certification=True,
     )
-    invalid_candidate = _candidate(7)
+    invalid_candidate = _candidate(1001)
+    # At y=2 the 1 m footprint touches the wall. Use a candidate with clearance.
     valid_candidate = CandidateSpec(
-        start=Pose2D(2.0, 2.0),
-        goal=Pose2D(4.0, 2.0),
+        start=Pose2D(3.0, 3.0),
+        goal=Pose2D(5.0, 3.0),
         spawn_time_s=0.0,
         pedestrian_speed_mps=1.0,
         pedestrian_delay_s=0.0,
-        scenario_seed=7,
+        scenario_seed=1001,
     )
     evaluated: list[CandidateSpec] = []
 

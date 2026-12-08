@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any
 from robot_sf.common.artifact_paths import get_repository_root
 
 if TYPE_CHECKING:
+    from robot_sf.benchmark.camera_ready._config_types import SeedPolicy
     from robot_sf.benchmark.latency.latency_stress import LatencyStressProfile
     from robot_sf.benchmark.synthetic_actuation import SyntheticActuationProfile
 
@@ -66,6 +67,19 @@ def _hash_payload(payload: Any) -> str:
 def _sha256_payload(payload: Any) -> str:
     """Return a stable SHA-256 digest for a JSON-serializable payload."""
     return hashlib.sha256(_stable_json_bytes(payload)).hexdigest()
+
+
+def _seed_policy_metadata(policy: SeedPolicy, resolved_seeds: list[int]) -> dict[str, Any]:
+    """Return run metadata with a digest of the ordered list for strict named seed sets."""
+    identity = {"mode": policy.mode, "seed_set": policy.seed_set}
+    if policy.expected_seed_set_size is not None:
+        return {**identity, "resolved_seeds_sha256": _sha256_payload(resolved_seeds)}
+    return {
+        **identity,
+        "seeds": list(policy.seeds),
+        "resolved_seeds": resolved_seeds,
+        "seed_sets_path": _repo_relative(policy.seed_sets_path),
+    }
 
 
 def _sha256_file(path: Path) -> str:

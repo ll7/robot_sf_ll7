@@ -83,6 +83,7 @@ from robot_sf.benchmark.camera_ready._util import (
     _kinematics_matrix_or_default,
     _latency_stress_metadata,
     _repo_relative,
+    _seed_policy_metadata,
     _sha256_file,
     _sha256_payload,
     _synthetic_actuation_metadata,
@@ -3237,13 +3238,7 @@ def _build_run_meta(
             cfg.latency_stress_profile,
             dt=cfg.dt,
         ),
-        "seed_policy": {
-            "mode": cfg.seed_policy.mode,
-            "seed_set": cfg.seed_policy.seed_set,
-            "seeds": list(cfg.seed_policy.seeds),
-            "resolved_seeds": paths.resolved_seeds,
-            "seed_sets_path": _repo_relative(cfg.seed_policy.seed_sets_path),
-        },
+        "seed_policy": _seed_policy_metadata(cfg.seed_policy, paths.resolved_seeds),
         "preflight_artifacts": _build_run_meta_preflight_artifacts(paths, table_paths),
         "synthetic_actuation_artifacts": {
             "json": (

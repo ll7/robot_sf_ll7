@@ -1646,38 +1646,30 @@ def test_preflight_records_oracle_before_not_run_planner_lane(tmp_path: Path) ->
 
 
 def test_preflight_preserves_real_loader_identity(tmp_path: Path) -> None:
-    """The default oracle sees loader-bound rows and keeps no-route diagnostic-only."""
+    """All three gaps have static paths and keep rollout fallback as a diagnostic."""
     report = run_three_width_preflight(_MANIFEST, output_dir=tmp_path / "variants")
 
     assert report["checks"]["all_widths_positive_clearance"] is True
     assert report["checks"]["oracle_available_for_every_variant"] is True
     by_width = {item["geometry"]["gap_width_m"]: item["oracle"] for item in report["variants"]}
-    for width in (2.2, 2.8):
+    for width in (2.2, 2.8, 3.6):
         oracle = by_width[width]
         assert oracle["required_checks_known"] is True
-        assert oracle["nominal_verdict"]["status"] == "infeasible_by_construction"
-        assert oracle["nominal_verdict"]["geometric"]["route_geometrically_feasible"] is False
+        assert oracle["readiness_status"] == "ready_with_expected_fallback"
+        assert oracle["readiness_diagnostic"] == "expected_distributional_metric_unavailable"
+        assert oracle["nominal_verdict"]["status"] == "blocked"
+        assert oracle["nominal_verdict"]["geometric"]["route_geometrically_feasible"] is True
         assert oracle["nominal_verdict"]["geometric"]["runtime_input_identity_stable"] is True
-    assert all(
-        oracle["nominal_verdict"]["geometric"]["runtime_input_identity_stable"] is True
-        for oracle in by_width.values()
-    )
-    assert all(
-        oracle.get("readiness_blocker") != "oracle_route_classification_unknown"
-        for oracle in by_width.values()
-    )
-    fallback_oracle = by_width[3.6]
-    assert fallback_oracle["required_checks_known"] is True
-    assert fallback_oracle["readiness_status"] == "ready_with_expected_fallback"
-    assert fallback_oracle["readiness_diagnostic"] == ("expected_distributional_metric_unavailable")
+        assert oracle.get("readiness_blocker") is None
     assert report["checks"]["oracle_expected_fallbacks"] == [
         {
-            "variant_id": "gap_3p60__depth_1p00",
+            "variant_id": variant_id,
             "reason": "expected_distributional_metric_unavailable",
             "marker": (
                 "metrics.distributional_disruption.missing_data.slow_speed_tier.status=unavailable"
             ),
         }
+        for variant_id in ("gap_2p20__depth_1p00", "gap_2p80__depth_1p00", "gap_3p60__depth_1p00")
     ]
     assert report["checks"]["h1_execution_binding_ready"] is True
     assert report["checks"]["confirmation_oracle_fallbacks_clear"] is False

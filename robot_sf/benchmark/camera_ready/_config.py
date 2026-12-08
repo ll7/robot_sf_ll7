@@ -439,10 +439,18 @@ def _resolve_seed_override(policy: SeedPolicy) -> list[int] | None:
                 f"Unknown seed set '{policy.seed_set}'. Available: {known}",
             )
         selected = seed_sets[policy.seed_set]
-        if policy.expected_seed_set_size is not None and (
-            len(selected) != policy.expected_seed_set_size or len(set(selected)) != len(selected)
-        ):
-            raise ValueError(f"Seed set '{policy.seed_set}' has the wrong size or duplicate seeds")
+        if policy.expected_seed_set_size is not None:
+            if len(selected) != policy.expected_seed_set_size or len(set(selected)) != len(
+                selected
+            ):
+                raise ValueError(
+                    f"Seed set '{policy.seed_set}' has the wrong size or duplicate seeds"
+                )
+            if any(
+                1001 <= seed <= 1200 or 4001 <= seed <= 4600 or 100_000 <= seed <= 199_999
+                for seed in selected
+            ):
+                raise ValueError("Evaluation seed set overlaps development or training seed bands")
         return selected[: policy.take]
     raise ValueError(f"Unsupported seed policy mode: {policy.mode}")
 
@@ -929,15 +937,16 @@ def _load_campaign_scenarios(
             horizon_policy=cfg.horizon_policy,
             protocol_version=cfg.protocol_version,
         )
-    scenario_dicts = _apply_campaign_scenario_options(scenario_dicts, cfg=cfg)
+    scenario_dicts = _apply_campaign_scenario_options(
+        scenario_dicts, cfg=cfg, seeds=_resolve_seed_override(cfg.seed_policy)
+    )
     return _apply_radius_sweep_binding(scenario_dicts, cfg.radius_sweep)
 
 
 def _apply_campaign_scenario_options(
-    scenarios: list[dict[str, Any]], *, cfg: CampaignConfig
+    scenarios: list[dict[str, Any]], *, cfg: CampaignConfig, seeds: list[int] | None
 ) -> list[dict[str, Any]]:
-    """Return the scenarios with campaign-wide seed and treatment selections."""
-    seeds = _resolve_seed_override(cfg.seed_policy)
+    """Return the scenarios with campaign treatments and any supplied seed selection."""
     if seeds is None and not cfg.scenario_overrides and not cfg.scenario_defaults:
         return scenarios
     patched_scenarios = []

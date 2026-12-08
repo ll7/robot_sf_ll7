@@ -1318,6 +1318,29 @@ def guard_manifest_execution(
         raise ValueError(problem)
 
 
+def _apply_release_campaign_options(
+    manifest: Any, scenarios: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Apply the campaign treatments while the release manifest supplies the seeds.
+
+    Returns:
+        Scenario rows to pass to the clearance checks.
+    """
+    config_path = getattr(manifest, "canonical_campaign_config_path", None)
+    if config_path is None:
+        return scenarios
+
+    from robot_sf.benchmark.camera_ready._config import (  # noqa: PLC0415
+        _apply_campaign_scenario_options,
+        load_campaign_config,
+    )
+
+    cfg = load_campaign_config(
+        config_path, repository_root=getattr(manifest, "repository_root", None)
+    )
+    return _apply_campaign_scenario_options(scenarios, cfg=cfg, seeds=None)
+
+
 def run_manifest_preflight(  # noqa: C901
     manifest: Any,
     *,
@@ -1345,6 +1368,7 @@ def run_manifest_preflight(  # noqa: C901
     try:
         guard_manifest_execution(manifest, source_commit=source_commit)
         identity, scenarios, seeds = _release_manifest_inputs(manifest)
+        scenarios = _apply_release_campaign_options(manifest, scenarios)
     except (OSError, TypeError, ValueError, yaml.YAMLError) as exc:
         report = {
             "schema_version": "spawn_matrix_preflight.v1",

@@ -11,17 +11,13 @@ scenario and seed. The seed fixes the random inputs for pairing.
 | `_main` | 14 | 50 | 30 | 21,000 |
 | `_speed_spread` | 14 | 50 | 10 | 7,000 |
 | `_legacy_plant` | 14 | 48 | 30 | 20,160 |
-| `_extension` | 2 | 50 | 30 | 3,000 |
 | `_legacy_planner_caps` | 14 affected entries | 50 | 30 | 21,000 |
 
 The counts for the new scenario set follow the pending matrix and authored time budgets.
 The main roster and planner configurations come from 0.0.8. Both adaptive hybrids stay
 because they differ on two of the 48 development smoke scenarios. PPO and guarded PPO
 get a separate result table. Learned planners run their existing weights without retraining.
-The velocity-aware sampler and DRA-MPPI with the crossing handoff use the extension.
-[#10673](https://github.com/ll7/robot_sf_ll7/issues/10673) ·
-[#10506](https://github.com/ll7/robot_sf_ll7/pull/10506) ·
-[#10513](https://github.com/ll7/robot_sf_ll7/pull/10513)
+[#10673](https://github.com/ll7/robot_sf_ll7/issues/10673)
 
 The main condition gives ordinary walkers a desired speed of 1.30 m/s. For each of the
 first ten seeds in the sealed order, the spread arm draws once per pedestrian from a
@@ -33,8 +29,12 @@ planners, including plant-bound caps. They share the main wall profile with coef
 the spread arm requires a loader and wall profile that support this independent sampling.
 [#10526](https://github.com/ll7/robot_sf_ll7/issues/10526) ·
 [Moussaïd et al. 2009, §4(a), eq. 4.2](https://pmc.ncbi.nlm.nih.gov/articles/PMC2839952/) ·
-[Moussaïd et al. 2010, Model and Simulation Design](https://pmc.ncbi.nlm.nih.gov/articles/PMC2850937/) ·
 [#10661](https://github.com/ll7/robot_sf_ll7/pull/10661)
+
+The 0.2.0 wall and contact profile uses a time step of 0.1 s. The pre-freeze comparison
+with 0.05 s (and 0.025 s for pedestrians) found differences of at most 1.7% in pedestrian
+flow and speed, 1.25 percentage points in robot outcome rates, and 0.035 m in median
+minimum distance.
 
 The planner-cap comparison registers the entries in the #10686 original-settings table,
 which accounts for all 14 current release entries. It uses the same scenarios, horizons,
@@ -56,6 +56,8 @@ wall and pedestrian occlusion. Two opposing scanners with 270° sweeps motivate 
 [Hokuyo UST-10LX specification C-42-04077, p. 3](https://hokuyo-usa.com/application/files/9916/8011/8552/UST-10LX_Specifications_REV.pdf#page=3)
 
 Stage the named seed set and frozen register at the config's ignored paths in private custody.
+At startup the campaign records the SHA-256 of the active seed list in its configured order,
+including only the first ten seeds for the speed-spread arm.
 Generate `episode_inventory.json` in the private campaign output directory before running.
 For example, set `CAMPAIGN_CONFIG` to the selected YAML and `CAMPAIGN_OUTPUT` to the
 campaign directory. Keep the inventory with the raw results.
@@ -98,7 +100,6 @@ about a meaningful change. These thresholds guide interpretation only.
 | 0.0.8 plant, unchanged tasks | Use shared scenario IDs with unchanged geometry, intent, starts, goals and time budget. Check pairing against the run inputs. Interpret differences as the joint effect of the plant, observation and any foundation adapter changes. |
 | 0.0.8 plant, common tasks | Include the unchanged tasks and shared tasks whose only scenario change is the time budget. Show the unchanged-only result alongside it. Attribute the expanded comparison to the full protocol change. |
 | 0.0.8 plant, changed tasks | Report the bottlenecks, station platform and any changed probe separately, and show new scenarios as 0.2.0-only. The changes mix task and plant effects. A shared ID or seed alone is insufficient to identify a plant effect. |
-| Extension | Describe the two candidates separately. An exploratory comparison may use the matching main episodes. |
 | Legacy planner caps | Report each affected planner beside its paired main results. Keep cap-comparison rows out of pooled main rates. |
 
 Freeze the three task groups against the final matrix changelog before any outcomes are

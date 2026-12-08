@@ -14,6 +14,8 @@ workers: 40
 arm_isolation: subprocess
 dt: 0.1
 record_forces: true
+telemetry:
+  analysis_trace: gzip
 resume: true
 stop_on_failure: true
 checkpoint_provenance_enforcement: error
@@ -40,7 +42,6 @@ scenario_overrides:
     radius: 0.45
     # The drive derives the reverse cap from the effective forward cap.
     allow_backwards: true
-    limited_reverse: false
     max_linear_accel: 1.0
     max_linear_decel: 2.5
     max_angular_speed: 1.0
@@ -52,6 +53,9 @@ scenario_overrides:
     static_occlusion: true
     dynamic_occlusion: true
     tracking_noise_std_m: 0.0
+    # Keep tracking a lost pedestrian for up to 0.5 s, as measured in #10679.
+    memory_for_lost_pedestrians: true
+    lost_pedestrian_memory_horizon_s: 0.5
 planners:
   - key: prediction_planner
     algo: prediction_planner

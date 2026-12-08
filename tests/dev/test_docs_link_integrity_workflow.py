@@ -22,6 +22,16 @@ def test_docs_link_workflow_runs_when_its_implementation_changes() -> None:
     } <= paths
 
 
+def test_docs_integrity_checkout_downloads_lfs_payloads() -> None:
+    """The JSON checker must see receipt payloads instead of Git LFS pointers."""
+    workflow = yaml.load(WORKFLOW_PATH.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+
+    steps = workflow["jobs"]["docs-evidence-integrity"]["steps"]
+    checkout = next(step for step in steps if step.get("uses", "").startswith("actions/checkout@"))
+
+    assert checkout.get("with", {}).get("lfs") == "true"
+
+
 def test_docs_link_workflow_invokes_full_scan() -> None:
     """The workflow must exercise the checker's deterministic full-link mode."""
     workflow = yaml.load(WORKFLOW_PATH.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)

@@ -83,6 +83,7 @@ from scripts.ci.pr_contract_check import (  # noqa: E402
     check_closes_discipline,
     get_pr_commit_messages,
 )
+from scripts.dev._gh_pagination import INCOMPLETE_CHECK_RUNS, read_check_run_pages  # noqa: E402
 from scripts.dev.check_ci_needs import (  # noqa: E402
     CI_PATHS_IGNORE_PATTERNS,
     docs_only_changed_files,
@@ -116,7 +117,6 @@ from scripts.dev.single_account_merge_receipt import (  # noqa: E402
 )
 from scripts.dev.snapshot_pr_queue import (  # noqa: E402
     _extract_base_policies,
-    _extract_gate_verdicts,
     _extract_metadata_verdicts,
 )
 
@@ -577,7 +577,7 @@ def evaluate_merge_gate(  # noqa: C901, PLR0913, PLR0915 - explicit fail-closed 
         ``changed_coverage`` (which must bind a success result to ``head_sha``), plus any
         gate-verdict carrier fields understood by
         ``current_gate_verdict_status`` (``gate_verdict`` /
-        ``gate_verdicts`` / ``comments`` / ``reviews`` body excerpts;
+        ``gate_verdicts``, ``comments`` and ``reviews`` records, or compact body excerpts;
         verdicts are always recomputed from carrier evidence and projection
         fields never manufacture admission),
         ``metadata_digest`` and trusted ``metadata_verdicts``, and
@@ -916,26 +916,31 @@ def _classify_changed_coverage_checks(
     }
 
 
+def _fetch_exact_head_check_runs(
+    head_sha: str, *, repo: str
+) -> tuple[list[dict[str, Any]], str | None]:
+    """Read the complete check-run inventory used by the receipt proofs."""
+
+    def fetch_page(path: str) -> tuple[Any, str | None]:
+        result = _gh(["api", path])
+        if result.returncode != 0:
+            return None, result.stderr.strip() or "exact-head check-run query failed"
+        return _parse_json(result.stdout)
+
+    return read_check_run_pages(f"repos/{repo}/commits/{head_sha}/check-runs", fetch_page)
+
+
 def _fetch_exact_head_changed_coverage(
     head_sha: str, *, repo: str
 ) -> tuple[dict[str, Any], str | None]:
     """Fetch changed-coverage evidence from the exact PR-head check-run list."""
     if not re.fullmatch(r"[0-9a-fA-F]{40}", head_sha):
         return {}, "PR head SHA is missing or malformed"
-    result = _gh(["api", f"repos/{repo}/commits/{head_sha}/check-runs?per_page=100"])
-    if result.returncode != 0:
-        return {}, result.stderr.strip() or "exact-head check-run query failed"
-    payload, err = _parse_json(result.stdout)
-    if err or not isinstance(payload, dict):
-        return {}, err or "exact-head check-run response is not a JSON object"
-    check_runs = payload.get("check_runs")
-    if not isinstance(check_runs, list) or any(not isinstance(item, dict) for item in check_runs):
-        return {}, "exact-head check-run response is missing a valid check_runs list"
-    total_count = payload.get("total_count")
-    if type(total_count) is not int or total_count < len(check_runs):
-        return {}, "exact-head check-run response has an invalid or incomplete total_count"
-    if total_count > len(check_runs):
-        return {}, "exact-head check-run response is incomplete; refusing stale-proof bypass"
+    check_runs, err = _fetch_exact_head_check_runs(head_sha, repo=repo)
+    if err == INCOMPLETE_CHECK_RUNS:
+        return {}, f"{err}; refusing stale-proof bypass"
+    if err:
+        return {}, err
     return _classify_changed_coverage_checks(check_runs, head_sha=head_sha), None
 
 
@@ -1019,20 +1024,9 @@ def _fetch_exact_head_evidence_registry(
     """Fetch only the canonical evidence check status for one exact commit."""
     if not re.fullmatch(r"[0-9a-fA-F]{40}", head_sha):
         return {}, "evidence proof head SHA is missing or malformed"
-    result = _gh(["api", f"repos/{repo}/commits/{head_sha}/check-runs?per_page=100"])
-    if result.returncode != 0:
-        return {}, result.stderr.strip() or "exact-head evidence check query failed"
-    payload, err = _parse_json(result.stdout)
-    if err or not isinstance(payload, dict):
-        return {}, err or "exact-head evidence check response is not a JSON object"
-    check_runs = payload.get("check_runs")
-    if not isinstance(check_runs, list) or any(not isinstance(item, dict) for item in check_runs):
-        return {}, "exact-head evidence check response has no valid check_runs list"
-    total_count = payload.get("total_count")
-    if type(total_count) is not int or total_count < len(check_runs):
-        return {}, "exact-head evidence check response has an invalid total_count"
-    if total_count > len(check_runs):
-        return {}, "exact-head evidence check response is incomplete"
+    check_runs, err = _fetch_exact_head_check_runs(head_sha, repo=repo)
+    if err:
+        return {}, err
     return _classify_evidence_registry_checks(check_runs, head_sha=head_sha), None
 
 
@@ -1131,10 +1125,8 @@ def _normalize_labels(raw: Any) -> list[str]:
 def _to_body_snapshot(items: Any, *, limit: int = 180) -> dict[str, Any]:
     """Convert raw ``gh`` comment/review objects into the compact snapshot shape.
 
-    The compact excerpts are audit context only. ``fetch_pr_snapshot`` extracts
-    accepted/HOLD gate-verdict trailers from the full raw bodies before
-    truncation, and projects their validated current status.
-    so a valid trailer after the excerpt limit cannot be discarded.
+    The live verdict evaluator uses the full carrier records. These excerpts
+    are available for inspection.
     """
     if not isinstance(items, list):
         return {"latest": []}
@@ -2027,10 +2019,8 @@ def fetch_pr_snapshot(  # noqa: C901, PLR0912 - validates several independent li
 ) -> tuple[dict[str, Any], str | None]:
     """Fetch a compact PR snapshot via ``gh pr view`` for gate evaluation.
 
-    Returns ``(snapshot, error)``. The snapshot carries the fields consumed by
-    ``evaluate_merge_gate`` plus the compact comment/review body excerpts that
-    carry gate-verdict trailers (in the shape
-    ``has_current_accepted_gate_verdict`` reads).
+    Returns ``(snapshot, error)``. The snapshot retains review and comment
+    publication times, review commits, and full bodies for verdict evaluation.
     """
     retry = run_with_retry(
         _gh,
@@ -2177,8 +2167,9 @@ def fetch_pr_snapshot(  # noqa: C901, PLR0912 - validates several independent li
         "labels": _normalize_labels(payload.get("labels")),
         "checks": {"overall": _rollup_overall(payload.get("statusCheckRollup") or [])},
         "changed_coverage": changed_coverage,
-        # Canonical extraction rejects trailers from untrusted author associations.
-        "gate_verdicts": _extract_gate_verdicts(payload),
+        # The evaluator needs the original records to order trusted verdicts.
+        "reviews": payload.get("reviews"),
+        "comments": payload.get("comments"),
         "gate_verdict_status": gate_verdict_status,
         "gate_verdict_status_head_sha": head_sha,
         "gate_verdict_status_source": GATE_VERDICT_PROJECTION_SOURCE,

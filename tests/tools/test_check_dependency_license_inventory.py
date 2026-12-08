@@ -803,7 +803,9 @@ def test_policy_pending_package_count_counts_rows_not_failure_messages() -> None
     # Regenerated with build_inventory(..., distributions=[], selected_profile_ids=["all"]);
     # these rows remain policy-pending rather than gaining a license approval.
     # Setuptools 84.2.1 adds one review-required row because the disposition is version-specific.
-    assert expected == 132
+    # W&B 0.31.2 removes two review-required rows: googleapis-common-protos and
+    # opentelemetry-exporter-otlp-proto-http.
+    assert expected == 130
     assert inventory["summary"]["policy_pending_package_count"] == expected
     assert inventory["summary"]["policy_pending_package_count"] != 155
 
@@ -831,7 +833,7 @@ def test_policy_pending_count_excludes_pending_external_policy_rows() -> None:
         )
         == 36
     )
-    assert selected_policy_pending_package_count(selected_rows) == 132
+    assert selected_policy_pending_package_count(selected_rows) == 130
     # The setuptools 83.0.0 external disposition remains on file for that version.
 
 
@@ -965,7 +967,12 @@ def test_duplicate_package_identity_cannot_be_masked_by_another_row(tmp_path: Pa
     policy = json.loads(
         (root / "scripts/validation/dependency_license_policy.v1.json").read_text(encoding="utf-8")
     )
-    duplicate = copy.deepcopy(policy["package_dispositions"][0])
+    llvmlite_disposition = next(
+        row
+        for row in policy["package_dispositions"]
+        if row["id"] == "llvmlite-0-49-0-external-install"
+    )
+    duplicate = copy.deepcopy(llvmlite_disposition)
     duplicate["id"] = "shadow-duplicate-package-identity"
     duplicate["status"] = "pending_review"
     duplicate["reviewer"] = None
@@ -2021,7 +2028,12 @@ def test_exact_llvmlite_policy_rejects_another_with_expression(tmp_path: Path) -
     policy = json.loads(
         (root / "scripts/validation/dependency_license_policy.v1.json").read_text(encoding="utf-8")
     )
-    policy["package_dispositions"][0]["license_expression"] = "BSD-2-Clause WITH Apache-2.0"
+    llvmlite_disposition = next(
+        row
+        for row in policy["package_dispositions"]
+        if row["id"] == "llvmlite-0-49-0-external-install"
+    )
+    llvmlite_disposition["license_expression"] = "BSD-2-Clause WITH Apache-2.0"
     policy_path = tmp_path / "policy.json"
     policy_path.write_text(json.dumps(policy, indent=2) + "\n", encoding="utf-8")
 

@@ -1,0 +1,301 @@
+{
+  "checkpoint_staging": {
+    "checkpoint_registry_sha256": "102488b26405493e472939d1b64fde6ca6692db9d023359ffd9ae644e6496e22",
+    "checkpoints": [
+      {
+        "checkpoint_sha256": "a28aed6d6ad7e1ebf597277ade1cf908efa6da038d0a9fcfdf80c7c31d8d1be1",
+        "planner_key": "prediction_planner",
+        "status": "staged"
+      },
+      {
+        "checkpoint_sha256": "764a7d88f5b608237641d973634899e05a67b25e65f8b1607cfca025459824bc",
+        "planner_key": "ppo",
+        "status": "staged"
+      },
+      {
+        "checkpoint_sha256": "f21ecfa374c5161ab6d7a9e0f1acb2b20d0409818072a51db8237e835efdd18c",
+        "planner_key": "sacadrl",
+        "status": "staged"
+      },
+      {
+        "checkpoint_sha256": "8367af109a27e8879ced0c8913f6eff26df7ec59c31ea88f9a297bb2c141eb09",
+        "planner_key": "guarded_ppo",
+        "status": "staged"
+      },
+      {
+        "checkpoint_sha256": "0e7e775fd09509543761d8326237c4f85b0cc540fb24f98b3c5f8f7c0009fccc",
+        "planner_key": "predictive_mppi",
+        "status": "staged"
+      }
+    ],
+    "mode": "enforced_staged",
+    "resolved": 5,
+    "status": "ok"
+  },
+  "classification": "diagnostic-only",
+  "config_bindings": {
+    "config": {
+      "base_campaign_config_sha256": "de627db9f2999b17ed56378b9d793ee13a4b1bc15d1eb442513360d45f6d76d5",
+      "simulation_config": {
+        "crowd_desired_speed_mps": 1.3
+      }
+    },
+    "config_sha256": "83c46ba19d8762b6242434c57d6b0f5ba4a9a608315cb366ebed1fdf355ce65e",
+    "resolved_scenarios_sha256": "a41fd93b72a332c169c911694376b8b312e589c1c02cacddc40efaa04119f5a4",
+    "treated_scenarios_sha256": "b7e6aabe50cfa9d5b4c2fdc5f3d2e00e3d45d2c6169024cfbe6359aff39ed577"
+  },
+  "frozen_source": {
+    "commit": "373dbfde4f39667cf9e8732dabe7df5118bdeab1",
+    "dt_seconds": 0.1,
+    "environment": {
+      "extras": "all",
+      "locked": true,
+      "python_version": "3.13.14"
+    },
+    "files": {
+      "dependency_lock": {
+        "frozen_blob_sha256": "def82098b23281e7c49f1f05e052e412c2de54ae2da53f1708bc0ddc2a30d023",
+        "git_path": "uv.lock"
+      },
+      "frozen_config": {
+        "frozen_blob_sha256": "de627db9f2999b17ed56378b9d793ee13a4b1bc15d1eb442513360d45f6d76d5",
+        "git_path": "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_0_8_candidate_authored.yaml"
+      },
+      "horizon_schedule": {
+        "frozen_blob_sha256": "032bbf8ad354ea9394492659aa50188e2bc40078930975ef30cd3ba77208675e",
+        "git_path": "configs/benchmarks/horizon_schedules/release_0_0_8_authored_v1.yaml"
+      },
+      "scenario_matrix": {
+        "frozen_blob_sha256": "af4e9a7a22f9d5f373eb4a3323984e0de6d79edd4263f1c023e9efddff2fd25f",
+        "git_path": "configs/scenarios/classic_interactions_francis2023_release_0_0_8_v1.yaml"
+      }
+    },
+    "kinematics": [
+      "differential_drive"
+    ],
+    "release": "0.0.8",
+    "speed_patch_sha256": "65bf2704b49156239b41ad67ce75fd893409fbba8339fa1d846123c70e02442b"
+  },
+  "issue": "https://github.com/ll7/robot_sf_ll7/issues/10547",
+  "launch_authorization": {
+    "admission_decision": "author-approved-d049-exception",
+    "exception": "https://github.com/ll7/robot_sf_ll7/issues/10547#issuecomment-7351256826",
+    "package_checksums_sha256": "b6762dda98fe64be9b45f080b7f9d5fa0f0ff97460e262d9c8721cbd429604ed",
+    "prelaunch_review_verdict": "GO"
+  },
+  "paired_grid": {
+    "arms": [
+      {
+        "crowd_speed_mps": 0.65,
+        "key": "baseline-0p65",
+        "simulation_config": {}
+      },
+      {
+        "crowd_speed_mps": 1.3,
+        "key": "crowd-1p3",
+        "simulation_config": {
+          "crowd_desired_speed_mps": 1.3
+        }
+      }
+    ],
+    "episodes_per_arm": 20160,
+    "episodes_per_planner_per_arm": 1440,
+    "episodes_total": 40320,
+    "evaluation_identities_per_cell": 30,
+    "paired_comparisons": 20160,
+    "planners": 14,
+    "scenario_cells": 48,
+    "single_node_shards": 15
+  },
+  "planners": [
+    {
+      "algo_config": "configs/algos/prediction_planner_release_v0_0_8.yaml",
+      "algo_config_sha256": "aad5e0bdb3c41273eff8000465399da31949514077e4c98fc22289015888545c",
+      "algorithm": "prediction_planner",
+      "group": "experimental",
+      "key": "prediction_planner",
+      "profile": "experimental"
+    },
+    {
+      "algo_config": null,
+      "algo_config_sha256": null,
+      "algorithm": "goal",
+      "group": "core",
+      "key": "goal",
+      "profile": "baseline-safe"
+    },
+    {
+      "algo_config": "configs/algos/social_force_release_v0_0_8.yaml",
+      "algo_config_sha256": "9a7015a5f66b5d9ddb5d96c706d33ac8fe027bc0aee256e9ab87d2e89804f773",
+      "algorithm": "social_force",
+      "group": "core",
+      "key": "social_force",
+      "profile": "baseline-safe"
+    },
+    {
+      "algo_config": "configs/algos/orca_release_v0_0_8.yaml",
+      "algo_config_sha256": "5840b9e47088a3da14d684091ad0880a6480340fd274fbf88d3ab5b9a1bda5e4",
+      "algorithm": "orca",
+      "group": "core",
+      "key": "orca",
+      "profile": "baseline-safe"
+    },
+    {
+      "algo_config": "configs/baselines/ppo_release_robot_0_0_8_cpu.yaml",
+      "algo_config_sha256": "a5a25bcbba51215acfc808e6cd707c146df5333073d477908e32dff5289b194a",
+      "algorithm": "ppo",
+      "group": "experimental",
+      "key": "ppo",
+      "profile": "experimental"
+    },
+    {
+      "algo_config": "configs/algos/socnav_sampling_release_v0_0_8.yaml",
+      "algo_config_sha256": "375df080cae0a1317d43bd2239cf078ecc9c5bc69b10d9973bbe153cb4d1d1a6",
+      "algorithm": "socnav_sampling",
+      "group": "experimental",
+      "key": "socnav_sampling",
+      "profile": "experimental"
+    },
+    {
+      "algo_config": "configs/algos/socnav_release_v0_0_8.yaml",
+      "algo_config_sha256": "277c57a45caf213fdc4fb2abdb996062669f9ba05fb4e8adf3e47f90f0429b50",
+      "algorithm": "sacadrl",
+      "group": "experimental",
+      "key": "sacadrl",
+      "profile": "experimental"
+    },
+    {
+      "algo_config": "configs/policy_search/candidates/scenario_adaptive_hybrid_orca_v2_bottleneck_yield_v4_s30_h600_release_0_0_8_frozen.yaml",
+      "algo_config_sha256": "28aafe6352543e4c4d24a146bd3ba7260105362052505af9308f6d45d9d94458",
+      "algorithm": "hybrid_rule_local_planner",
+      "group": "experimental",
+      "key": "scenario_adaptive_hybrid_orca_v2_bottleneck_yield_v4",
+      "profile": "experimental"
+    },
+    {
+      "algo_config": "configs/policy_search/candidates/scenario_adaptive_hybrid_orca_v2_collision_guard_v4_s30_h600_release_0_0_8_frozen.yaml",
+      "algo_config_sha256": "54435e7fd39e592d4684fe40f804ab1c080f39925dceb0781dd68c1ce172ef94",
+      "algorithm": "hybrid_rule_local_planner",
+      "group": "experimental",
+      "key": "scenario_adaptive_hybrid_orca_v2_collision_guard_v4",
+      "profile": "experimental"
+    },
+    {
+      "algo_config": "configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_s30_h600_release_0_0_8_frozen.yaml",
+      "algo_config_sha256": "1329d3934decb0bf50a803071af69b99e3f12e534083fc3d82e20d4706c76811",
+      "algorithm": "hybrid_rule_local_planner",
+      "group": "experimental",
+      "key": "hybrid_rule_v4_fast_progress_static_escape",
+      "profile": "experimental"
+    },
+    {
+      "algo_config": "configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_continuous_s30_h600_release_0_0_8_frozen.yaml",
+      "algo_config_sha256": "044931a38f31a7b7c01ba8a750a1d34a79a58200309806e538761a94eff94888",
+      "algorithm": "hybrid_rule_local_planner",
+      "group": "experimental",
+      "key": "hybrid_rule_v4_fast_progress_static_escape_continuous",
+      "profile": "experimental"
+    },
+    {
+      "algo_config": "configs/algos/guarded_ppo_release_v0_0_8.yaml",
+      "algo_config_sha256": "330982edb9a5dd4cbaf192232418f7d35171a410e582c4c3d76ca2fb4362464c",
+      "algorithm": "guarded_ppo",
+      "group": "experimental",
+      "key": "guarded_ppo",
+      "profile": "experimental"
+    },
+    {
+      "algo_config": "configs/algos/predictive_mppi_release_v0_0_8.yaml",
+      "algo_config_sha256": "79f13475d9d66f0754c11038f6d52a15b3420965b6f639de7f000c5190ba820b",
+      "algorithm": "predictive_mppi",
+      "group": "experimental",
+      "key": "predictive_mppi",
+      "profile": "experimental"
+    },
+    {
+      "algo_config": "configs/algos/risk_dwa_release_v0_0_8.yaml",
+      "algo_config_sha256": "27d0b269e5a65572bdf2f5af069a5e0037eb0728d501ea12438597404e7e1527",
+      "algorithm": "risk_dwa",
+      "group": "experimental",
+      "key": "risk_dwa",
+      "profile": "experimental"
+    }
+  ],
+  "preservation": {
+    "artifact_digest": "470c47148c5fb15b20cdc62152ac698d",
+    "artifact_version": "paper-matrix-v2-008-crowd-speed-1p3:v0",
+    "independent_readback": {
+      "date_utc": "2026-12-05",
+      "episode_stream": "digest recorded from the checked inventory; stream remains private",
+      "matched_version_metadata_inventory_and_non_episode_members": true,
+      "verified_non_episode_members": 9
+    },
+    "member_sha256": {
+      "PREREGISTRATION.md": "57d113dd1593e5949e49949e3a90d320cb5801d42c381e7ee8fc150c23fe7a23",
+      "admission.json": "c8c2e72f7179b95c07be607ab2c2060bdb1b2ba33f6d9e8fa9eb516da980703b",
+      "analysis.py": "a3b8eb8b392d416835d6121c26ff249b5ed96135bf803dfe3538a5c16eda9bca",
+      "archive-timing.json": "32f3e7cf4bff1e5d82f8a87a17f3291b76f70eefa6d7ddeab1672b23805b6105",
+      "checkpoint-staging.json": "d4587fc1d96e37cd66d768efee3a117ddb3a328b6a70636203d53b6f8202c459",
+      "effects.json": "687a661163615d97936d229a30944a42e3d9bd6d884c31855e79fb605ffca946",
+      "episodes.jsonl": "27a7f3a95a25c3cf294fedc8c5fa82212e8b65b245f0637e9c9ffa597e3677c2",
+      "manifest.json": "216a2c91563c79fc61b5e2db993f414fa13d89805111bcf067855a7ce7c6b50f",
+      "speed.patch": "65bf2704b49156239b41ad67ce75fd893409fbba8339fa1d846123c70e02442b",
+      "verification.json": "165e8b2404e9b64f07d951ee51cffdfa175a6b6cf11533ae2165433365a0b5cc"
+    },
+    "sha256sums_sha256": "117d0a94bc12122f689bbccb8d232da2cfa6b536aaf724acb697a0f77931ad78",
+    "store": "private W&B"
+  },
+  "primary_dispositions": {
+    "material_decrease": [
+      "goal",
+      "hybrid_rule_v4_fast_progress_static_escape",
+      "hybrid_rule_v4_fast_progress_static_escape_continuous",
+      "orca",
+      "scenario_adaptive_hybrid_orca_v2_bottleneck_yield_v4",
+      "scenario_adaptive_hybrid_orca_v2_collision_guard_v4",
+      "social_force",
+      "socnav_sampling"
+    ],
+    "material_increase": [],
+    "refer_to_author": [
+      "guarded_ppo",
+      "ppo",
+      "prediction_planner",
+      "predictive_mppi",
+      "risk_dwa",
+      "sacadrl"
+    ]
+  },
+  "producer_package": {
+    "manifest_schema": "rsfr1-crowd-speed-campaign.v2",
+    "manifest_sha256": "216a2c91563c79fc61b5e2db993f414fa13d89805111bcf067855a7ce7c6b50f",
+    "package_input_sha256": {
+      "PREREGISTRATION.md": "57d113dd1593e5949e49949e3a90d320cb5801d42c381e7ee8fc150c23fe7a23",
+      "README.md": "f7b1af671ab6c5df8be67d321cc464967ea3c28d79e699308a46e4cba3b2e108",
+      "activation-proof.json": "0735dd95f1f50e5ce19b710c0d028e1799a2e1cc9c9f1003f0a12a4979f4c2a9",
+      "analysis.py": "a3b8eb8b392d416835d6121c26ff249b5ed96135bf803dfe3538a5c16eda9bca",
+      "archive-timing.json": "32f3e7cf4bff1e5d82f8a87a17f3291b76f70eefa6d7ddeab1672b23805b6105",
+      "campaign.sbatch": "8040b0010eb1a6cbbe8265ba8c2554135c7fa15a2c26e6be70c675f07288bf07",
+      "config-proof.json": "2944a788a5df86a829018118926b656351a32281b7806e867783a4b1b0f0fd2b",
+      "merge-and-verify.sh": "20f505157b10da7d7e634a6135aef03e9829c3c846f859328bae63cd8d603377",
+      "rsfr1.py": "cd8c5d2702697c518b86be70662b2c7c0814c155000b950f205bec03b5b21662",
+      "speed.patch": "65bf2704b49156239b41ad67ce75fd893409fbba8339fa1d846123c70e02442b",
+      "submit.sh": "8e2ed72d1ce460fd01ee81c45ae5eb2003e79d0fb5bcbebed10c9c5bac965386",
+      "upload-wandb.py": "2f3784a6d807a4883df6e092c53e61839f7feeee89d45487615c01273e0fa5e1"
+    }
+  },
+  "review_marker": "AI-GENERATED NEEDS-REVIEW",
+  "verifier": {
+    "clean": true,
+    "complete": true,
+    "cpus_per_slurm_task": 40,
+    "episodes": 40320,
+    "hardware_pairing": "paired frozen default and crowd-speed override in each single-node shard",
+    "observed_cpu_models_by_shard_count": {
+      "AMD EPYC 9354P 32-Core Processor": 13,
+      "Intel(R) Xeon(R) Silver 4310 CPU @ 2.10GHz": 2
+    },
+    "quality_flag_count": 0,
+    "summary": "verification.json"
+  }
+}

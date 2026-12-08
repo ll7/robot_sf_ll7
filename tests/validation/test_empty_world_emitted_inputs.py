@@ -115,7 +115,7 @@ def test_cli_reports_failed_missing_and_incomplete_trace_slots(tmp_path, monkeyp
         return result
 
     monkeypatch.setattr(campaign, "run_campaign", simulated_campaign)
-    monkeypatch.setattr(sweep, "verify_head", lambda head: "owned-test-head")
+    monkeypatch.setattr(sweep, "verify_head", lambda *_args, **_kwargs: "owned-test-head")
     code = sweep.main(
         [
             "--head-sha",

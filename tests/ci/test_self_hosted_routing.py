@@ -446,7 +446,7 @@ def test_job_started_hook_path_has_runner_accepted_extension() -> None:
         assert f"job_started_hook.sh {hook_path}" in script
 
 
-APP_TOKEN_ACTION = "actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510"
+APP_TOKEN_ACTION = "actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc"
 APP_TOKEN_INPUT = "${{ steps.router-token.outputs.token }}"
 
 

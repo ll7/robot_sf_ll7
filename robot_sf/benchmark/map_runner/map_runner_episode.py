@@ -1810,12 +1810,19 @@ def _compute_post_loop_metrics(  # noqa: PLR0913
             if components:
                 ep.robot_force_config = {k: v for k, v in components[0].items() if k != "robot_pos"}
             else:
+                prf_config = config.sim_config.prf_config
                 ep.robot_force_config = {
                     "prf_active": False,
-                    "prf_multiplier": float(config.sim_config.prf_config.force_multiplier),
-                    "prf_activation_m": float(config.sim_config.prf_config.activation_threshold),
                     "prf_robot_radius_m": ep.robot_radius,
                     "prf_ped_radius_m": float(first["ped_radius_m"]),
+                    **(
+                        {"prf_law": first["prf_law"]}
+                        if "prf_law" in first
+                        else {
+                            "prf_multiplier": float(prf_config.force_multiplier),
+                            "prf_activation_m": float(prf_config.activation_threshold),
+                        }
+                    ),
                 }
             ep.robot_force_config["robot_components"] = [
                 {k: v for k, v in component.items() if k != "robot_pos"} for component in components

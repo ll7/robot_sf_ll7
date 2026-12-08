@@ -3109,10 +3109,9 @@ def _apply_prf_config_override(
 ) -> None:
     """Apply scenario-level pedestrian-robot force calibration overrides (issue #4974).
 
-    Exposes the ped-robot force's coefficient (``force_multiplier``), effective
-    radius (``robot_radius``), activation distance (``activation_threshold``), and
-    active flag (``is_active``) as a per-scenario calibration surface. Defaults are
-    preserved when a field is omitted, so existing scenarios are unchanged.
+    The TTC law accepts ``is_active``. Its radii come from the simulated bodies,
+    and its force scale and horizon belong to the versioned law. Preserve the
+    historical calibration surface for the inverse-cubic law.
     """
     if overrides is None:
         return
@@ -3123,6 +3122,20 @@ def _apply_prf_config_override(
         raise ValueError(
             f"simulation_config.prf_config contains unknown keys: {', '.join(unknown)}."
         )
+    from robot_sf.ped_npc.ped_robot_force import (  # noqa: PLC0415
+        POSITION_ONLY_ROBOT_FORCE,
+        TTC_ROBOT_FORCE,
+        PedRobotForceConfig,
+    )
+
+    if config.sim_config.resolved_pedestrian_robot_force_law == TTC_ROBOT_FORCE:
+        unsupported = sorted(set(overrides) - {"is_active"})
+        if unsupported:
+            raise ValueError(
+                f"simulation_config.prf_config overrides unsupported by {TTC_ROBOT_FORCE}: "
+                f"{', '.join(unsupported)}. Use robot_config.radius for the robot footprint "
+                f"or select {POSITION_ONLY_ROBOT_FORCE} for inverse-cubic calibration."
+            )
     base = config.sim_config.prf_config
     kwargs: dict[str, Any] = {
         "is_active": base.is_active,
@@ -3146,8 +3159,6 @@ def _apply_prf_config_override(
         kwargs["force_multiplier"] = _coerce_finite_float(
             overrides["force_multiplier"], field_name="prf_config.force_multiplier"
         )
-    from robot_sf.ped_npc.ped_robot_force import PedRobotForceConfig  # noqa: PLC0415
-
     config.sim_config.prf_config = PedRobotForceConfig(**kwargs)
 
 
@@ -3222,6 +3233,7 @@ _SIMULATION_OVERRIDE_ATTRS = (
     "robot_goal_sampling_policy",
     "pedestrian_model",
     "obstacle_force_law",
+    "pedestrian_robot_force_law",
     "social_force_kernel_version",
     "ttc_predictive_force",
     "zanlungo_collision_prediction",

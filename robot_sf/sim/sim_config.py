@@ -19,7 +19,11 @@ from robot_sf.nav.map_config import (
     normalize_robot_goal_sampling_policy,
 )
 from robot_sf.ped_npc.adversial_ped_force import AdversarialPedForceConfig
-from robot_sf.ped_npc.ped_robot_force import PedRobotForceConfig
+from robot_sf.ped_npc.ped_robot_force import (
+    POSITION_ONLY_ROBOT_FORCE,
+    TTC_ROBOT_FORCE,
+    PedRobotForceConfig,
+)
 from robot_sf.ped_npc.residual_adversary import (
     ResidualAdversaryConfig,
     _normalize_residual_adversary_config,
@@ -503,6 +507,14 @@ class SimulationSettings:
 
     def __setattr__(self, name: str, value: Any) -> None:  # noqa: C901
         """Resolve law assignments immediately and retain selector provenance."""
+        if name == "pedestrian_robot_force_law":
+            if value is not None and (
+                not isinstance(value, str)
+                or value not in (POSITION_ONLY_ROBOT_FORCE, TTC_ROBOT_FORCE)
+            ):
+                raise ValueError(f"unknown pedestrian_robot_force_law: {value!r}")
+            object.__setattr__(self, "_pedestrian_robot_force_law", value)
+            return
         if name == "obstacle_force_law":
             resolved, mode = resolve_obstacle_force_law_with_mode(value)
             object.__setattr__(self, name, resolved)
@@ -578,7 +590,21 @@ class SimulationSettings:
                 return object.__getattribute__(self, "_pedestrian_speed_arm")
             except AttributeError:
                 return UNIFORM_SPEED_ARM
+        if name == "pedestrian_robot_force_law":
+            return getattr(self, "_pedestrian_robot_force_law", None)
         return object.__getattribute__(self, name)
+
+    pedestrian_robot_force_law: InitVar[str | None] = field(default=None, kw_only=True)
+    """Robot response override. The foundation wall profile selects TTC by default."""
+
+    @property
+    def resolved_pedestrian_robot_force_law(self) -> str:
+        """Return the chosen law, with historical defaults for non-foundation runs."""
+        if self.pedestrian_robot_force_law is not None:
+            return self.pedestrian_robot_force_law
+        if self.obstacle_force_law in FOUNDATION_WALL_PAIRS:
+            return TTC_ROBOT_FORCE
+        return POSITION_ONLY_ROBOT_FORCE
 
     def _config_hash_overrides(self) -> dict[str, Any]:
         """Include explicit selectors and step budgets while omitting legacy defaults.
@@ -587,6 +613,8 @@ class SimulationSettings:
             Explicit runtime overrides, or an empty mapping for legacy defaults.
         """
         overrides: dict[str, Any] = {}
+        if self.pedestrian_robot_force_law is not None:
+            overrides["pedestrian_robot_force_law"] = self.pedestrian_robot_force_law
         if self.social_force_kernel_resolution_mode != "defaulted_missing":
             overrides["social_force_kernel_version"] = str(self.social_force_kernel_version)
         if self.group_allocation_mode != "legacy":
@@ -795,6 +823,8 @@ class SimulationSettings:
         if not 0 <= self.difficulty < len(self.ped_density_by_difficulty):
             raise ValueError("No pedestrian density registered for selected difficulty level!")
         # Restore nested force configuration objects serialized by ``to_dict``.
+        if len(init_vars) > 6:
+            self.pedestrian_robot_force_law = init_vars[6]
         self.prf_config = _restore_nested_config(self.prf_config, PedRobotForceConfig)
         self.apf_config = _restore_nested_config(self.apf_config, AdversarialPedForceConfig)
         # Check that the pedestrian-robot force configuration is specified

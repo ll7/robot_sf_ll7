@@ -730,6 +730,37 @@ def test_compact_family_report_preserves_force_producer_contract():
     assert provenance["reference_rule"] == "social_force_head_on_contact_relative_speed_1m_s_v1"
 
 
+@pytest.mark.parametrize("includes_legacy_parameters", [True, False])
+def test_compact_report_preserves_ttc_force_law(includes_legacy_parameters):
+    """Keep the TTC identity across compaction for both TTC record shapes."""
+    row = records()[0]
+    metadata = row["metrics"]["robot_force_metadata"]
+    metadata["prf_law"] = "karamouzas_2014_ttc_v1"
+    if not includes_legacy_parameters:
+        del metadata["prf_multiplier"]
+        del metadata["prf_activation_m"]
+
+    spec = fixture_spec()
+    compact = compact_report_episode(row, spec)
+    retained = compact["metrics"]["robot_force_metadata"]
+    assert retained["prf_law"] == "karamouzas_2014_ttc_v1"
+    assert "prf_multiplier" not in retained
+    assert "prf_activation_m" not in retained
+    assert (
+        score_episode(compact, spec)["metrics"]["snqi_v2"]
+        == score_episode(row, spec)["metrics"]["snqi_v2"]
+    )
+
+
+@pytest.mark.parametrize("law", [None, "unknown_law"])
+def test_snqi_v2_rejects_invalid_recorded_force_law(law):
+    """Reject explicit invalid law identifiers while retaining old law-less rows."""
+    row = records()[0]
+    row["metrics"]["robot_force_metadata"]["prf_law"] = law
+    with pytest.raises(ValueError, match="prf_law"):
+        compact_report_episode(row, fixture_spec())
+
+
 def records():
     return [
         {

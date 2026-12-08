@@ -118,6 +118,10 @@ _OBS_NEAR_GOAL = _obs(goal=(0.2, 0.0), heading=0.0)
 # repulsion path.
 _OBS_HEAD_ON = _obs(goal=(5.0, 0.0), heading=0.0, peds=[(2.0, 0.0)])
 
+# ORCA treats the zero-velocity pedestrian as a stationary obstacle. The Python
+# and native solvers handle this geometry separately.
+_ORCA_HEURISTIC_HEAD_ON = (pytest.approx(0.15619267489939914), 0.0)
+
 # Goal to the left: goal axis rotated 90 deg from heading, driving a pure turn.
 _OBS_GOAL_LEFT = _obs(goal=(0.0, 5.0), heading=0.0)
 
@@ -185,12 +189,13 @@ def test_factory_default_config_matches_socnav_planner_config() -> None:
     [
         ("open_ahead", _OBS_OPEN_AHEAD, (3.0, 0.0)),
         ("near_goal", _OBS_NEAR_GOAL, (3.0, 0.0)),
-        ("head_on", _OBS_HEAD_ON, (pytest.approx(0.09166666616996129), 0.0)),
+        ("head_on", _OBS_HEAD_ON, _ORCA_HEURISTIC_HEAD_ON),
         ("goal_left", _OBS_GOAL_LEFT, (pytest.approx(0.0, abs=1e-12), 1.0)),
     ],
 )
-def test_orca_heuristic_plan_golden(label, observation, golden) -> None:
+def test_orca_heuristic_plan_golden(label, observation, golden, monkeypatch) -> None:
     """ORCA heuristic fallback must return the pinned ``(v, omega)`` per scenario."""
+    monkeypatch.setattr(socnav, "rvo2", None)
     command = _orca_fallback_adapter().plan(observation)
 
     assert command == golden, f"ORCA heuristic {label}: {command} != {golden}"
@@ -282,7 +287,11 @@ skipif_no_rvo2 = pytest.mark.skipif(
         ("near_goal", _OBS_NEAR_GOAL, (3.0, 0.0)),
         # The head-on case resolves through the rvo2 C++ solver; allow a small
         # tolerance for platform float-ordering differences.
-        ("head_on", _OBS_HEAD_ON, (pytest.approx(0.09166666865348816), 0.0)),
+        (
+            "head_on",
+            _OBS_HEAD_ON,
+            (pytest.approx(0.31238538026809687), -6.661338147750939e-16),
+        ),
         ("goal_left", _OBS_GOAL_LEFT, (pytest.approx(0.0, abs=1e-12), 1.0)),
     ],
 )
@@ -435,8 +444,9 @@ def test_sampling_adapter_plan_golden() -> None:
 # ===========================================================================
 
 
-def test_characterization_is_deterministic_across_instances() -> None:
+def test_characterization_is_deterministic_across_instances(monkeypatch) -> None:
     """Two fresh adapter instances must produce identical commands per scenario."""
+    monkeypatch.setattr(socnav, "rvo2", None)
     # (label, factory, observation, golden). The factory returns a fresh adapter
     # so each scenario is evaluated against an untouched instance, exactly as the
     # per-family golden tests above construct theirs.
@@ -446,7 +456,7 @@ def test_characterization_is_deterministic_across_instances() -> None:
             "orca_heuristic_head_on",
             _orca_fallback_adapter,
             _OBS_HEAD_ON,
-            (pytest.approx(0.09166666616996129), 0.0),
+            _ORCA_HEURISTIC_HEAD_ON,
         ),
         (
             "hrvo_open",

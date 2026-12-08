@@ -39,6 +39,7 @@ from robot_sf.planner.socnav import (
 )
 from robot_sf.planner.socnav_base import _SOCNAV_CONFIG_INIT_KEYS
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
+from robot_sf.robot.reverse_drive import plant_reverse_speed
 
 _DEFAULT_ITERATIONS = 4
 _DEFAULT_GOAL_PROGRESS_WEIGHT = 6.0
@@ -119,6 +120,8 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
 
     # Observational only: the target chosen by the last ``plan`` call (world x, y).
     _last_target_xy: tuple[float, float] | None = None
+    # Samples extend below zero when the bound plant accepts reverse.
+    reverse_aware = True
 
     def __init__(self, config: PredictiveMPPIConfig, *, allow_fallback: bool = False) -> None:
         """Initialize predictive optimizer and deterministic RNG state."""
@@ -928,6 +931,8 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
 
         future, mask, steps = self._predict_future(observation)
         speed_cap = self._speed_cap(future, mask)
+        # Sample the plant's reverse range (never above the forward cap); 0 when forward-only.
+        reverse_cap = min(plant_reverse_speed(self._drive_settings), speed_cap)
         anchor_action = self._predictor.plan(observation)
 
         horizon = max(1, int(steps))
@@ -964,7 +969,7 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
         for _ in range(iterations):
             noise = self._rng.normal(0.0, 1.0, size=(samples, horizon, 2))
             batch = mean[None, :, :] + noise * std[None, :, :]
-            batch[:, :, 0] = np.clip(batch[:, :, 0], 0.0, speed_cap)
+            batch[:, :, 0] = np.clip(batch[:, :, 0], -reverse_cap, speed_cap)
             batch[:, :, 1] = np.clip(
                 batch[:, :, 1],
                 -float(self.config.max_angular_speed),

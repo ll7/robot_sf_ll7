@@ -10,16 +10,21 @@ from loguru import logger
 def warn_unsupported_reverse(adapter: Any, drive: Any) -> None:
     """Warn once per adapter when the live plant enables unsupported reverse.
 
-    ORCA subclasses and hybrid v4 implement guarded reverse commands. Other
-    adapters retain their existing samples; the signed plant can still accept
-    negative commands from external or learned policies.
+    ORCA subclasses and hybrid v4 implement guarded reverse commands; adapters
+    that declare ``reverse_aware`` offer the plant's reverse range themselves
+    (#10675). Other adapters retain their existing samples; the signed plant can
+    still accept negative commands from external or learned policies.
     """
     if not getattr(drive, "limited_reverse", False):
         return
     families = {cls.__name__ for cls in type(adapter).__mro__}
-    aware = "ORCAPlannerAdapter" in families or (
-        "HybridRuleLocalPlannerAdapter" in families
-        and getattr(adapter, "_v4_clearance_braking", False)
+    aware = (
+        "ORCAPlannerAdapter" in families
+        or (
+            "HybridRuleLocalPlannerAdapter" in families
+            and getattr(adapter, "_v4_clearance_braking", False)
+        )
+        or bool(getattr(adapter, "reverse_aware", False))
     )
     if aware or getattr(adapter, "_limited_reverse_warning_emitted", False):
         return
@@ -29,6 +34,26 @@ def warn_unsupported_reverse(adapter: Any, drive: Any) -> None:
         type(adapter).__name__,
     )
     adapter._limited_reverse_warning_emitted = True
+
+
+def plant_reverse_speed(drive: Any) -> float:
+    """Return the reverse speed magnitude the bound plant accepts.
+
+    Reads the plant's own lower speed bound (``min_linear_speed``), so the
+    legacy ``allow_backwards`` and the versioned ``limited_reverse`` plants are
+    both honoured. A missing, forward-only or non-finite plant yields ``0.0``,
+    which keeps every adapter's historical forward-only command set.
+
+    Returns:
+        float: Non-negative reverse speed cap in m/s.
+    """
+    try:
+        lower = float(getattr(drive, "min_linear_speed", 0.0))
+    except (TypeError, ValueError):
+        return 0.0
+    if not isfinite(lower):
+        return 0.0
+    return max(0.0, -lower)
 
 
 def validate_reverse_settings(limited_reverse: bool, max_reverse_speed: float) -> None:

@@ -1457,6 +1457,10 @@ def test_bounded_sampler_preserves_measured_speed_and_braking_horizon(monkeypatc
 
     def check_rollout(*args, **kwargs):
         points, travelled = real_rollout(*args, **kwargs)
+        if np.signbit(args[4]):
+            # Reverse samples (#10675, sign -1 even at zero speed) steer their rear to the target; the
+            # straight-line replay below covers the forward samples.
+            return points, travelled
         drive = DifferentialDriveRobot(settings)
         drive.state.velocity = (observed_speed, 0.0)
         drive.state.wheel_speeds = drive.movement._resulting_wheel_speeds(drive.current_speed)
@@ -1481,7 +1485,8 @@ def test_bounded_sampler_preserves_measured_speed_and_braking_horizon(monkeypatc
     monkeypatch.setattr(sampling, "_rollout", check_rollout)
     command = adapter.plan(_adapter_residual_observation(speed=observed_speed))
     assert calls
-    assert 0.0 <= command[0] <= 1.0
+    # The bound plant accepts reverse, so the reverse range is offered (#10675).
+    assert -1.0 <= command[0] <= 1.0
 
 
 def test_bounded_sampler_binding_preserves_native_limited_reverse():

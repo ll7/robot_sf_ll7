@@ -194,6 +194,9 @@ class GuardedPPOAdapter(OccupancyAwarePlannerMixin):
 
     # Observational only: fallback target of the current step, ``None`` if not consulted.
     last_fallback_target_xy: tuple[float, float] | None = None
+    # Guard rollouts use the signed native drive; PPO and the RiskDWA fallback
+    # offer reverse only when the bound plant (and, for PPO, training) allows it.
+    reverse_aware = True
 
     def __init__(
         self,

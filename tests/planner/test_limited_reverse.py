@@ -172,8 +172,11 @@ def test_orca_reverse_hysteresis_does_not_chatter_at_ninety_degrees():
     assert _project_heading(adapter, clear) == pytest.approx((0.0, 1.0))
 
 
-@pytest.mark.parametrize("kind", ["risk_dwa", "predictive_mppi", "hybrid_v3", "sampling"])
-def test_non_reverse_aware_adapter_warns_once_with_its_name(kind):
+@pytest.mark.parametrize(
+    ("kind", "aware"),
+    [("risk_dwa", True), ("predictive_mppi", True), ("hybrid_v3", False), ("sampling", False)],
+)
+def test_non_reverse_aware_adapter_warns_once_with_its_name(kind, aware):
     from loguru import logger
 
     from robot_sf.benchmark.map_runner_policies.map_runner_policy_common import build_adapter_policy
@@ -211,6 +214,10 @@ def test_non_reverse_aware_adapter_warns_once_with_its_name(kind):
     finally:
         logger.remove(sink)
     warnings = [message for message in messages if "not reverse-aware" in message]
+    if aware:
+        # RiskDWA and predictive MPPI sample the plant's reverse range (#10675).
+        assert not warnings
+        return
     assert len(warnings) == 1
     assert type(adapter).__name__ in warnings[0]
 

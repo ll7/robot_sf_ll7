@@ -1,5 +1,6 @@
 """Social-force planner-family implementation extracted from the SocNav facade."""
 
+from itertools import pairwise
 from math import atan2, pi
 from typing import Any
 
@@ -16,7 +17,9 @@ from pysocialforce.config import (
 from scipy import ndimage
 
 from robot_sf.common.robot_defaults import require_robot_radius
+from robot_sf.nav.occupancy_grid_utils import world_to_ego
 from robot_sf.planner import socnav as _socnav
+from robot_sf.planner.drive_rollout import native_drive_rollout
 from robot_sf.planner.socnav_base import (
     SOCIAL_FORCE_GOAL_APPROACH_LEGACY_V1,
     SOCIAL_FORCE_GOAL_APPROACH_TERMINAL_V1,
@@ -27,6 +30,7 @@ from robot_sf.planner.socnav_base import (
     resolve_social_force_ped_version,
     resolve_social_force_planner_version,
 )
+from robot_sf.robot.reverse_drive import plant_reverse_speed
 from robot_sf.sim.pedestrian_model_variants import _pairwise_social_force_kernel
 
 SamplingPlannerAdapter = _socnav.SamplingPlannerAdapter
@@ -339,7 +343,10 @@ class SocialForcePlannerAdapter(SamplingPlannerAdapter):
             goal_ahead = (
                 float(to_goal @ np.array([np.cos(robot_heading), np.sin(robot_heading)])) > 0.0
             )
-            return self._unicycle_command_v2(speed, heading_error, goal_ahead=goal_ahead)
+            command = self._unicycle_command_v2(speed, heading_error, goal_ahead=goal_ahead)
+            if command[0] < 0.0 and not self._reverse_path_clear(observation, command, robot_pos):
+                return 0.0, command[1]
+            return command
         angular = float(
             np.clip(
                 self.config.angular_gain * heading_error,
@@ -356,6 +363,54 @@ class SocialForcePlannerAdapter(SamplingPlannerAdapter):
         )
         return linear, angular
 
+    def _reverse_path_clear(
+        self, observation: dict, command: tuple[float, float], robot_pos: np.ndarray
+    ) -> bool:
+        """Check the swept body during one reverse command and native braking.
+
+        Returns:
+            bool: Whether the swept footprint stays within the observed grid
+            and clear of occupied cells.
+        """
+        payload = self._obstacle_grid_payload(observation)
+        if payload is None:
+            return False
+        grid, meta, channel, resolution = payload
+        drive = self._sampling_drive_settings
+        robot, _, _ = self._socnav_fields(observation)
+        speed = float(self._as_1d_float(robot.get("speed", [0.0]))[0])
+        angular = float(self._as_1d_float(robot.get("angular_velocity", [0.0]))[0])
+        heading = float(self._as_1d_float(robot.get("heading", [0.0]))[0])
+        radius = float(self._as_1d_float(robot.get("radius", [drive.radius]))[0])
+        radius = radius if radius > 0.0 else drive.radius
+        positions, _, _ = native_drive_rollout(
+            np.asarray([command]), drive, speed, angular, self._resolve_dt(observation)
+        )
+        path = self._ego_centers_to_world(np.vstack(([0.0, 0.0], positions)), robot_pos, heading)
+        if self._as_1d_float(meta.get("use_ego_frame", [0.0]))[0] > 0.5:
+            grid_pose = self._as_1d_float(meta.get("robot_pose", [*robot_pos, heading]), pad=3)
+            pose = ((float(grid_pose[0]), float(grid_pose[1])), float(grid_pose[2]))
+            path = np.column_stack(world_to_ego(path[:, 0], path[:, 1], pose))
+
+        origin = self._as_1d_float(meta.get("origin", [0.0, 0.0]), pad=2)[:2]
+        occupancy = grid[channel]
+        pedestrian_channel = self._grid_channel_index(meta, "pedestrians")
+        if 0 <= pedestrian_channel < grid.shape[0]:
+            occupancy = np.maximum(occupancy, grid[pedestrian_channel])
+        cells = np.argwhere(occupancy >= float(self.config.social_force_obstacle_threshold))
+        centers = self._grid_cell_centers(cells, origin, resolution)
+        upper = origin + resolution * np.asarray(occupancy.shape[::-1])
+        for start, end in pairwise(path):
+            # A disk at the midpoint, enlarged by half the step, contains the sweep.
+            midpoint = (start + end) / 2.0
+            swept_radius = radius + np.linalg.norm(end - start) / 2.0
+            if np.any(midpoint - swept_radius < origin) or np.any(midpoint + swept_radius > upper):
+                return False
+            gaps = np.maximum(np.abs(centers - midpoint) - resolution / 2.0, 0.0)
+            if np.any(np.hypot(gaps[:, 0], gaps[:, 1]) <= swept_radius):
+                return False
+        return True
+
     def _unicycle_command_v2(
         self, speed: float, heading_error: float, *, goal_ahead: bool
     ) -> tuple[float, float]:
@@ -368,13 +423,19 @@ class SocialForcePlannerAdapter(SamplingPlannerAdapter):
         * Drive only the component of the desired velocity along the current
           heading (``speed * max(0, cos(error))``), capped at the speed limit.
           A sideways or backward desired velocity therefore turns the robot in
-          place at the limited turn rate instead of orbiting at speed.
+          place at the limited turn rate instead of orbiting at speed.  When
+          the bound plant accepts reverse (#10675), the signed component
+          ``speed * cos(error)`` is driven instead, down to the plant's reverse
+          cap (never above the forward speed limit): a backward desired
+          velocity can back the robot up while it turns, subject to the rear
+          footprint check in ``plan``.
         * Blocked ahead: when the target points backwards (``|error| > 90
           deg``) while the current goal lies in front of the robot, an
           obstacle or pedestrian in front pushes harder than the goal pulls.
-          A unicycle cannot back up, so the robot turns toward the side of the
-          lateral component of the target (sign of ``cross(heading, v*)``)
-          and then drives around the obstacle once the target is in front.
+          The robot turns toward the side of the lateral component of the
+          target (sign of ``cross(heading, v*)``) and then drives around the
+          obstacle once the target is in front; a forward-only robot does so
+          in place, a reverse-capable one backs away while turning.
           Both the state and the side have hysteresis: the state is entered
           at 90 deg and released when the target is within 60 deg of the
           heading (or the goal falls behind); the side is kept, also while
@@ -409,8 +470,14 @@ class SocialForcePlannerAdapter(SamplingPlannerAdapter):
             self._blocked_latched = True
         elif not goal_ahead or abs(heading_error) < self._BLOCKED_RELEASE_RAD:
             self._blocked_latched = False
-        along_heading = max(0.0, float(np.cos(heading_error)))
-        linear = float(np.clip(speed * along_heading, 0.0, self._speed_limit()))
+        reverse_cap = self._reverse_speed_limit()
+        if reverse_cap > 0.0:
+            linear = float(
+                np.clip(speed * float(np.cos(heading_error)), -reverse_cap, self._speed_limit())
+            )
+        else:
+            along_heading = max(0.0, float(np.cos(heading_error)))
+            linear = float(np.clip(speed * along_heading, 0.0, self._speed_limit()))
         balanced = self._target_speed < self._BALANCE_FRACTION * max(
             float(self.config.social_force_desired_speed), self._EPS
         )
@@ -473,6 +540,27 @@ class SocialForcePlannerAdapter(SamplingPlannerAdapter):
         if self._planner_version() == SOCIAL_FORCE_PLANNER_LEGACY_V1:
             return max_speed
         return max(0.0, min(max_speed, float(self.config.social_force_desired_speed)))
+
+    @property
+    def reverse_aware(self) -> bool:
+        """Whether the planner version maps backward forces to reverse commands.
+
+        Returns:
+            bool: ``True`` for ``resolution_independent_v2``; legacy v1 stays forward-only.
+        """
+        return self._planner_version() != SOCIAL_FORCE_PLANNER_LEGACY_V1
+
+    def _reverse_speed_limit(self) -> float:
+        """Return the reverse speed the v2 mapping may command.
+
+        Returns:
+            float: ``0.0`` for a forward-only plant or legacy v1, otherwise the bound
+            plant's reverse cap limited by the forward speed limit.
+        """
+        if not self.reverse_aware:
+            return 0.0
+        plant = plant_reverse_speed(getattr(self, "_sampling_drive_settings", None))
+        return max(0.0, min(plant, self._speed_limit()))
 
     def _resolve_dt(self, observation: dict) -> float:
         """Return the observed simulation timestep; relaxation tau is not a clock."""

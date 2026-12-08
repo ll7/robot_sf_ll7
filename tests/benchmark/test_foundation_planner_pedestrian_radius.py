@@ -121,15 +121,7 @@ def test_foundation_planners_use_world_pedestrian_radius(arm, monkeypatch):
     """Use the actual scenarios and roster for each world arm."""
     campaign, scenarios = _load_test_campaign(CAMPAIGNS / f"{STEM}_v0_2_0_{arm}.yaml")
     for scenario in scenarios:
-        try:
-            world = build_robot_config_from_scenario(scenario, scenario_path=SCOPED_SCENARIO_PATH)
-        except ValueError as exc:
-            if arm == "speed_spread" and str(exc) == (
-                "simulation_config contains unknown keys: desired_speed_high, "
-                "desired_speed_low, desired_speed_sampling"
-            ):
-                pytest.xfail("#10707: the speed-spread world must build before campaign admission")
-            raise
+        world = build_robot_config_from_scenario(scenario, scenario_path=SCOPED_SCENARIO_PATH)
         assert world.sim_config.ped_radius == 0.28
         obs = {
             "robot": {"position": [0.0, 0.0], "heading": [0.0], "radius": [0.45]},

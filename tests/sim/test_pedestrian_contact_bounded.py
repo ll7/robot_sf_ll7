@@ -70,6 +70,58 @@ def test_inadmissible_start_is_refused_without_position_repair():
     np.testing.assert_array_equal(sim.peds.state, before)
 
 
+@pytest.mark.parametrize("clearance", [-0.000150027, 0.000999973], ids=["overlap", "clear"])
+def test_generated_route_respawn_checks_physical_corner_before_projection(clearance):
+    """An overlapping spawn defers, while positive clearance permits the next step."""
+    from dataclasses import replace
+
+    from robot_sf.gym_env.unified_config import RobotSimulationConfig
+    from robot_sf.nav.obstacle import Obstacle
+    from robot_sf.ped_npc.ped_behavior import FollowRouteBehavior
+    from robot_sf.sim.sim_config import SimulationSettings
+    from robot_sf.sim.simulator import init_simulators
+    from tests.sim.test_pedestrian_desired_speed import _minimal_map
+
+    wall = Obstacle([(8.0, 8.0), (10.0, 8.0), (10.0, 10.0), (8.0, 10.0)])
+    map_def = replace(_minimal_map(), obstacles=[wall])
+    config = RobotSimulationConfig(
+        sim_config=SimulationSettings(
+            obstacle_force_law="moussaid_2009_nearest_v1",
+            ped_radius=0.28,
+            desired_speed_mean=1.3,
+            desired_speed_std=0.0,
+            population_size=1,
+            pedestrian_seed=1001,
+        ),
+    )
+    sim = init_simulators(config, map_def, random_start_pos=False)[0]
+    behavior = next(b for b in sim.peds_behaviors if isinstance(b, FollowRouteBehavior))
+    (gid,) = behavior.route_assignments
+
+    # Place the zone between vertices of the rounded buffer at the square corner.
+    theta = np.pi / 4 + np.pi / 64
+    x, y = 10.0 + (0.28 + clearance) * np.array([np.cos(theta), np.sin(theta)])
+    width = 1e-8
+    behavior.route_assignments[gid].spawn_zone = ((x, y), (x + width, y), (x + width, y + width))
+    before = sim.pysf_sim.peds.state.copy()
+
+    behavior.respawn_group_at_start(gid)
+
+    (position,) = sim.pysf_sim.peds.pos()
+    assert np.linalg.norm(position - (10.0, 10.0)) >= 0.28
+    if clearance < 0:
+        np.testing.assert_array_equal(sim.pysf_sim.peds.state, before)
+        assert behavior.contact_respawn_deferrals == 1
+        assert behavior.respawn_epochs == {}
+    else:
+        np.testing.assert_allclose(position, (x, y), atol=width, rtol=0)
+        assert behavior.contact_respawn_deferrals == 0
+        assert behavior.respawn_epochs == {0: 1}
+
+    sim.pysf_sim.step()
+    assert sim.pysf_sim.contact_projection_unresolved_count == 0
+
+
 def test_config_roundtrip_and_scenario_binding_keep_contact_explicit():
     """Actual production construction must bind the opt-in solver, not only native tests."""
     from copy import deepcopy

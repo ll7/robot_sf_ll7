@@ -1,0 +1,96 @@
+name: Nightly Planner Capabilities
+
+on:
+  schedule:
+    - cron: "15 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: capability-suite-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  report:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CUDA_VISIBLE_DEVICES: ""
+      SDL_VIDEODRIVER: dummy
+      MPLBACKEND: Agg
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      TF_NUM_INTRAOP_THREADS: "1"
+      TF_NUM_INTEROP_THREADS: "1"
+      PYGAME_HIDE_SUPPORT_PROMPT: "1"
+      LOGURU_LEVEL: ERROR
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up CI Python environment
+        uses: ./.github/actions/setup-ci-python
+        with:
+          migrate-artifacts: "false"
+          sync-args: "--frozen --extra benchmark --extra viz --extra training --extra sacadrl --extra socnav"
+
+      - name: Restore previous completed report
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: output/capability-suite/previous.md
+          key: capability-suite-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: capability-suite-${{ github.ref_name }}-
+
+      - name: Run and publish the diagnostic matrix
+        id: matrix
+        shell: bash
+        run: |
+          mkdir -p output/capability-suite
+          matrix=output/capability-suite/current.md
+          result=0
+          uv run --no-sync python -m scripts.validation.run_capability_suite --workers 4 > "$matrix" || result=$?
+          cat "$matrix" >> "$GITHUB_STEP_SUMMARY"
+          exit "$result"
+
+      - name: Compare with the previous completed report
+        shell: bash
+        run: |
+          previous=output/capability-suite/previous.md
+          matrix=output/capability-suite/current.md
+          if [[ -f "$previous" ]]; then
+            result=0
+            diff -u --label previous --label current "$previous" "$matrix" > output/capability-suite/changes.diff || result=$?
+            if [[ "$result" -gt 1 ]]; then exit "$result"; fi
+            if [[ "$result" -eq 1 ]]; then
+              {
+                echo
+                echo '### Changes since the previous completed run'
+                echo
+                echo '```diff'
+                cat output/capability-suite/changes.diff
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          cp "$matrix" "$previous"
+
+      - name: Save report for the next run
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: output/capability-suite/previous.md
+          key: capability-suite-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Upload diagnostic reports
+        if: always() && steps.matrix.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: planner-capabilities
+          path: |
+            output/capability-suite/current.md
+            output/capability-suite/changes.diff

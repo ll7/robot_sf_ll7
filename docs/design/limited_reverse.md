@@ -59,9 +59,11 @@ do not refuse movement away from a nose obstruction.
 Absent rear geometry/grid data or an obstructed rear sweep restores the complete
 forward command, including its turn. HRVO inherits this adapter.
 This projection is an adapter heuristic; it does not preserve ORCA's holonomic
-feasibility guarantee. Hybrid v4 adds negative dynamic-window/static-escape
-candidates, predicts signed drive-limited rollouts, and checks braking toward
-zero from either sign. Its existing continuous static and pedestrian gates apply
+feasibility guarantee. In the 0.2.0 main profile, Hybrid v4 selects forward-only
+candidates even with a reverse-capable plant. Setting `v4_reverse_candidates_enabled: true`
+in the planner params with a reverse-capable plant enables the experimental negative
+dynamic-window and static-escape candidates. Hybrid v4 predicts signed drive-limited
+rollouts and checks braking toward zero from either sign. Its existing continuous static and pedestrian gates apply
 to backward trajectories too. Forward safety caps also bound reverse candidates.
 Hybrid v4 holds a travel direction for a minimum dwell time before it may command
 the opposite sign; stopping and turning in place stay allowed, and a candidate set

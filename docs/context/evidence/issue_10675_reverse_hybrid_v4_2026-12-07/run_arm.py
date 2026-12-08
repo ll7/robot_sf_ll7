@@ -42,10 +42,13 @@ VARIANTS = {
     + "scenario_adaptive_hybrid_orca_v2_collision_guard_v4_s30_h600_release_0_0_8_frozen.yaml",
 }
 cfg = VARIANTS[variant]
-if arm == "on_nodwell":
+if arm in {"on", "on_nodwell"}:
     d = yaml.safe_load(Path(cfg).read_text())
-    d.setdefault("params", {})["reverse_direction_dwell_s"] = 0.0
-    cfg = str(outdir / f"{variant}_nodwell.yaml")
+    params = d.setdefault("params", {})
+    params["v4_reverse_candidates_enabled"] = True
+    if arm == "on_nodwell":
+        params["reverse_direction_dwell_s"] = 0.0
+    cfg = str(outdir / f"{variant}_{arm}.yaml")
     Path(cfg).write_text(yaml.safe_dump(d))
 M = (
     "configs/scenarios/classic_interactions_francis2023_release_0_0_8_v1.yaml"

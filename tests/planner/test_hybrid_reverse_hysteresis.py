@@ -5,13 +5,14 @@ from __future__ import annotations
 import itertools
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from robot_sf.planner.hybrid_rule_local_planner import (
     HYBRID_RULE_V4_CLEARANCE_BRAKING_VARIANT,
     HybridRuleCandidate,
     HybridRuleLocalPlannerAdapter,
-    HybridRuleLocalPlannerConfig,
+    build_hybrid_rule_local_planner_config,
 )
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
 
@@ -23,14 +24,15 @@ def _env(drive):
     )
 
 
-def _planner(drive, **config):
-    planner = HybridRuleLocalPlannerAdapter(
-        HybridRuleLocalPlannerConfig(
-            planner_variant=HYBRID_RULE_V4_CLEARANCE_BRAKING_VARIANT,
-            max_linear_speed=2.0,
-            **config,
-        )
-    )
+def _planner(drive, *, experimental_reverse=True, **config):
+    params = {
+        "planner_variant": HYBRID_RULE_V4_CLEARANCE_BRAKING_VARIANT,
+        "max_linear_speed": 2.0,
+        **config,
+    }
+    if experimental_reverse:
+        params["v4_reverse_candidates_enabled"] = True
+    planner = HybridRuleLocalPlannerAdapter(build_hybrid_rule_local_planner_config(params))
     planner.bind_env(_env(drive))
     planner._v4_last_dt = 0.1
     return planner
@@ -47,6 +49,36 @@ REVERSING = DifferentialDriveSettings(
     limited_reverse=True,
     max_reverse_speed=1.67,
 )
+
+
+@pytest.mark.parametrize(
+    ("drive", "experimental_reverse", "expect_reverse"),
+    [
+        (REVERSING, False, False),
+        (REVERSING, True, True),
+        (DifferentialDriveSettings(), True, False),
+    ],
+    ids=["main-profile", "experiment", "plant-without-reverse"],
+)
+def test_v4_admits_reverse_candidates_only_for_the_experiment_on_a_reversing_plant(
+    drive, experimental_reverse, expect_reverse
+):
+    planner = _planner(
+        drive, experimental_reverse=experimental_reverse, static_clearance_escape_enabled=True
+    )
+    state = {
+        "current_speed": 0.0,
+        "robot_pos": np.zeros(2),
+        "heading": 0.0,
+        "goal": np.array([4.0, 0.0]),
+        "observation": {},
+    }
+
+    candidates = planner._generate_candidates(state, speed_cap=1.67)
+
+    assert any(candidate.linear > 0.0 for candidate in candidates)
+    assert any(candidate.linear < 0.0 for candidate in candidates) is expect_reverse
+    assert (planner._v4_reverse_dwell_s() > 0.0) is expect_reverse
 
 
 def test_dwell_is_derived_from_the_plant():

@@ -439,6 +439,9 @@ class HybridRuleLocalPlannerConfig:
     static_clearance_escape_enabled: bool = False
     static_clearance_escape_tolerance: float = 0.05
     static_clearance_escape_max_speed: float = 0.6
+    # Hybrid v4 reverse is an experimental planner selection (issue #10675).
+    # The plant still owns reverse capability and speed limits.
+    v4_reverse_candidates_enabled: bool = False
     # Issue #10675: minimum time v4 holds a travel direction before it may command
     # the opposite sign (stop and turn in place stay allowed). None derives it from
     # the bound plant: v/a_decel + v/a_accel at the reverse cap v, i.e. the time a
@@ -1267,14 +1270,12 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         """
         if not self._v4_clearance_braking:
             return 0.0
-        limits = self._v4_drive_limits()
-        reverse_cap = min(
-            -float(limits.get("min_linear_speed", 0.0)), self._v4_effective_max_speed()
-        )
+        reverse_cap = -self._min_linear_speed(self._v4_effective_max_speed())
         if reverse_cap <= 0.0:
             return 0.0
         if self.config.reverse_direction_dwell_s is not None:
             return max(float(self.config.reverse_direction_dwell_s), 0.0)
+        limits = self._v4_drive_limits()
         return reverse_cap / float(limits["max_linear_decel"]) + reverse_cap / float(
             limits["max_linear_accel"]
         )
@@ -1313,7 +1314,7 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
 
     def _min_linear_speed(self, speed_cap: float) -> float:
         """Return the opt-in reverse bound, restricted by the current safety cap."""
-        if not self._v4_clearance_braking:
+        if not (self._v4_clearance_braking and self.config.v4_reverse_candidates_enabled):
             return 0.0
         return max(
             float(self._v4_drive_limits().get("min_linear_speed", 0.0)), -max(speed_cap, 0.0)
@@ -4296,7 +4297,7 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
             self._last_decision["state_sources"] = dict(self._v4_state_sources)
             dwell = self._v4_reverse_dwell_s()
             if dwell > 0.0:
-                # Only on a reversing plant; forward-only v4 payloads are unchanged.
+                # Only when experimental reverse is selected and the plant can reverse.
                 self._v4_update_travel_sign(float(command[0]))
                 self._last_decision["reverse_direction_dwell"] = {
                     "dwell_s": dwell,

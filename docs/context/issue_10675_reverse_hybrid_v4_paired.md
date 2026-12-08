@@ -16,6 +16,8 @@ development evidence, not benchmark evidence: ten development seeds and four han
   - `on`: `classic_interactions_francis2023_foundation_reverse_v1.yaml` (reverse cap 1.67 m/s) with
     the plant-derived direction dwell of 3.34 s.
   - `on_nodwell`: as `on` with `params.reverse_direction_dwell_s: 0`, the behaviour before the dwell.
+- The replay harness explicitly selects `params.v4_reverse_candidates_enabled: true` for both
+  reverse arms. The 0.2.0 main profile keeps the Hybrid v4 candidate set forward-only.
 - Rocking is `direction_changes` per episode. The analysis plan was written before the run:
   [ANALYSIS_PLAN.md](evidence/issue_10675_reverse_hybrid_v4_2026-12-07/ANALYSIS_PLAN.md).
 - Reproduce: `python docs/context/evidence/issue_10675_reverse_hybrid_v4_2026-12-07/run_arm.py <variant> <arm> <outdir>` from the repository root, then

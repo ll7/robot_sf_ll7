@@ -98,16 +98,18 @@ class ObservationVisibilitySettings:
     """Geometric visibility and synthetic measurement settings for SocNav observations."""
 
     enabled: bool = True
-    fov_degrees: float = 270.0
+    fov_degrees: float = 360.0
     max_range_m: float | None = 10.0
     static_occlusion: bool = True
     dynamic_occlusion: bool = True
     tracking_noise_std_m: float = 0.0
-    memory_for_lost_pedestrians: bool = False
-    lost_pedestrian_memory_horizon_s: float = 0.0
+    memory_for_lost_pedestrians: bool = True
+    # Calibrated on the release scenarios. See docs/benchmark_observation_visibility.md.
+    lost_pedestrian_memory_horizon_s: float = 0.5
     ordering_tie_break: str = "legacy"
     include_track_ids: bool = False
     tracking_config: dict[str, Any] | None = None
+    tracking_noise_std_mps: float = 0.0
 
     def __post_init__(self) -> None:
         """Validate geometric limits and observation-derived identity settings."""
@@ -119,6 +121,13 @@ class ObservationVisibilitySettings:
             raise ValueError("max_range_m must be finite and positive")
         if not math.isfinite(self.tracking_noise_std_m) or self.tracking_noise_std_m < 0:
             raise ValueError("tracking_noise_std_m must be finite and non-negative")
+        if not math.isfinite(self.tracking_noise_std_mps) or self.tracking_noise_std_mps < 0:
+            raise ValueError("tracking_noise_std_mps must be finite and non-negative")
+        if (
+            not math.isfinite(self.lost_pedestrian_memory_horizon_s)
+            or self.lost_pedestrian_memory_horizon_s < 0
+        ):
+            raise ValueError("lost_pedestrian_memory_horizon_s must be finite and non-negative")
         ordering = str(self.ordering_tie_break).strip().lower()
         if ordering not in {"legacy", "stable"}:
             raise ValueError("ordering_tie_break must be 'legacy' or 'stable'")
@@ -139,6 +148,7 @@ class ObservationVisibilitySettings:
             "static_occlusion": bool(self.static_occlusion),
             "dynamic_occlusion": bool(self.dynamic_occlusion),
             "tracking_noise_std_m": float(self.tracking_noise_std_m),
+            "tracking_noise_std_mps": float(self.tracking_noise_std_mps),
             "memory_for_lost_pedestrians": bool(self.memory_for_lost_pedestrians),
             "lost_pedestrian_memory_horizon_s": float(self.lost_pedestrian_memory_horizon_s),
             "ordering_tie_break": self.ordering_tie_break,
@@ -158,6 +168,16 @@ class ObservationVisibilitySettings:
                 static_occlusion=False,
                 dynamic_occlusion=False,
                 tracking_noise_std_m=0.0,
+                tracking_noise_std_mps=0.0,
+            )
+        if (
+            not self.enabled
+            or not self.memory_for_lost_pedestrians
+            or self.lost_pedestrian_memory_horizon_s == 0.0
+        ):
+            metadata.update(
+                memory_for_lost_pedestrians=False,
+                lost_pedestrian_memory_horizon_s=0.0,
             )
         return metadata
 

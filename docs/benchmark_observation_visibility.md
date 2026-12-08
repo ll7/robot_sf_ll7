@@ -1,27 +1,71 @@
 # Benchmark Observation Visibility
 
 Robot SF's map benchmark gives the 0.2.0 release planners a common view of pedestrians. A
-pedestrian enters the SocNav observation when their center is within range, within the forward
-field of view, and visible past walls and nearer pedestrians. The planner's occupancy grid,
-a map of occupied cells around the robot, draws pedestrian and combined layers from those same
-detections. The static layers use the known map. Episode outcomes and separation metrics use
-simulator state. [#10662](https://github.com/ll7/robot_sf_ll7/issues/10662)
+pedestrian enters the SocNav observation when their center is within range and visible past
+walls and nearer pedestrians. The planner's occupancy grid, a map of occupied cells around the
+robot, draws pedestrian and combined layers from the same observation rows. The goal, route
+waypoints, robot state and known static map stay available. Episode outcomes and separation
+metrics use simulator state. [#10662](https://github.com/ll7/robot_sf_ll7/issues/10662)
+
+## Parameter register
 
 | Setting | Default | Basis |
 | --- | --- | --- |
-| `enabled` | `true` | Operating assumption. Use a shared line-of-sight view to model local perception on a mobile robot. |
-| `fov_degrees` | `270.0` | Hokuyo UST-10LX specification C-42-04077, p. 3, “Scan angle”. Centering the sweep on the robot's forward axis is an operating assumption. [Datasheet](https://hokuyo-usa.com/application/files/9916/8011/8552/UST-10LX_Specifications_REV.pdf#page=3) |
+| `enabled` | `true` | Use a shared line-of-sight view to model local perception on a mobile robot. |
+| `fov_degrees` | `360.0` | Two scanners facing front and back are a declared operating assumption. Each covers over 180°. Hokuyo UST-10LX specification C-42-04077, p. 3, gives “Scan angle 270°” for one scanner. [Datasheet](https://hokuyo-usa.com/application/files/9916/8011/8552/UST-10LX_Specifications_REV.pdf#page=3) |
 | `max_range_m` | `10.0` | Operating assumption for the simulated detection cutoff, using the white-target limit in the same specification, p. 3, “Detection range”. The sheet reports 4 m at 10% diffuse reflectance. Pedestrian tracking range is unsure. [Datasheet](https://hokuyo-usa.com/application/files/9916/8011/8552/UST-10LX_Specifications_REV.pdf#page=3) |
-| `static_occlusion` | `true` | Operating assumption. A map polygon blocks a detection when the line to the pedestrian's center crosses the polygon interior. |
-| `dynamic_occlusion` | `true` | Operating assumption. A nearer visible pedestrian blocks the line when it crosses a disk using the scenario's configured pedestrian radius. |
-| `tracking_noise_std_m` | `0.0` | The datasheet gives range-measurement accuracy, and the standard deviation of tracked pedestrian centers is unsure. Use 0.05 m per axis in the sensitivity arm as a declared perturbation to test the effect of small position errors. [#10663](https://github.com/ll7/robot_sf_ll7/issues/10663) |
+| `static_occlusion` | `true` | A map polygon blocks a detection when the line to the pedestrian's center crosses the polygon interior. |
+| `dynamic_occlusion` | `true` | A nearer visible pedestrian blocks the line when it crosses a disk using the scenario's configured pedestrian radius. |
+| `tracking_noise_std_m` and `tracking_noise_std_mps` | `0.0` in both channels | The main profile assumes an ideal tracker. The datasheet gives range-measurement accuracy. The noise in tracked pedestrian position and velocity is unspecified. [#10663](https://github.com/ll7/robot_sf_ll7/issues/10663) |
+| `memory_for_lost_pedestrians` and `lost_pedestrian_memory_horizon_s` | `true` and `0.5` s | The development measurement below finds that 92.25% of tracks stay within the 0.28 m tolerance through 0.5 s. At 0.6 s the share falls to 86.44%. |
 
-The sensitivity arm adds independent Gaussian position error per axis to detections after the
-visibility test and leaves their velocity values intact. It uses a separate random stream derived
-from the episode seed. Positions retain the observation's normal coordinate bounds. This geometric
-model leaves probabilistic missed detections, false positives, latency and appearance outside its
-scope. Learned planners run their existing checkpoints during the foundation sprint. They may see
-a changed input distribution and will be retrained after the foundation.
+The model assumes perfect association with stable simulator rows for the short history of
+pedestrians it has detected. While a measurement is missing, the last measured position advances
+at the last measured velocity. The track expires after the registered duration and a fresh
+measurement replaces the prediction. The grid uses the same predicted position. A pedestrian
+hidden from the start contributes neither a detection nor a predicted track.
+
+The sensitivity profiles add independent Gaussian error per axis to position and velocity after
+the visibility test. A 1 s reference interval makes one standard deviation of velocity error
+produce the same position error after one second. This sets the relative scales for the
+experiment. The position and velocity streams are derived from the episode seed and reserved
+observation stream `OBS`. The two streams leave the simulator's draws and each other's draws
+unchanged. Positions retain the observation's normal coordinate bounds. The model omits
+probabilistic missed detections, false positives and latency. Learned planners run their
+existing checkpoints throughout the foundation sprint.
+
+### Derivation of the coasting duration
+
+The development sample uses the [release matrix and its authored budgets](../configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_0_8_candidate_authored.yaml)
+at observation-contract commit `0f7098451188ecbfa21583dc6fa9af7bf49d5f59`. The native goal policy
+runs each of the 48 scenarios on seeds 1001–1030 at 0.1 s per step regardless of the pedestrians it
+sees. The measurement uses 360° visibility, no noise and no coasting. It records simulated
+positions, velocities and detection masks from reset through termination in all 1,440 episodes.
+
+Split the history of each pedestrian row at route respawn. Starting at every visible sample
+with a subsequent sample on the same track, extrapolate its world position using its velocity
+at that start. A track supports a horizon if it has a start with observations through that
+horizon and the largest Euclidean position error over all eligible starts and elapsed times
+through the horizon is at most 0.28 m, the stipulated body radius. This weights tracks equally.
+The empirical 90th percentile must meet the bound, counting tracks with insufficient follow-up
+as unsupported at that horizon. At 0.5 s, 4,461 of 4,836 tracks meet the bound. At the next tick,
+0.6 s, only 4,180 tracks meet it. Once a track exceeds the bound or has no further samples, it
+cannot support a longer horizon under this rule.
+
+Of the 1,358 in-range gaps that ended in redetection, the median duration was 2.2 s and the
+90th percentile was 4.9 s. The selected horizon spans 76 gaps (5.6%) and the doubled horizon
+spans 241 (17.7%). Another 1,154 gaps ended at a range exit, respawn or episode end and were
+excluded from the complete-gap distribution. In the same sample 790 episodes ended in a
+collision, which also limits follow-up. The gap distribution shows how often a short,
+accurate extrapolation can bridge a measured loss.
+
+Published deletion defaults provide a separate cross-check. With history logic, MATLAB
+`trackerGNN` has `DeletionThreshold = [5 5]`, or five missed updates, which is 0.5 s at the
+benchmark's update interval. SORT sets `max_age=1` and removes the track when
+`time_since_update > max_age`, on the second missed update (0.2 s at this interval). These
+are track-deletion rules. The extrapolation error in the benchmark sets the published coasting
+duration. [MATLAB trackerGNN](https://www.mathworks.com/help/fusion/ref/trackergnn-system-object.html)
+and [SORT source](https://github.com/abewley/sort/blob/2236dff5019565958b84df7d871d41cc1db58ac7/sort.py)
 
 ## Release planner inputs
 
@@ -61,15 +105,19 @@ run restores the wider input, and ORCA's own search radius still applies.
 
 ## Control and sensitivity profiles
 
-Use the [development selection](../configs/scenarios/sets/foundation_observation_dev_v1.yaml)
-with the default settings, the
-[full-visibility, zero-noise control](../configs/scenarios/sets/foundation_observation_full_visibility_v1.yaml)
-for the previous observation path, or the
-[0.05 m sensitivity profile](../configs/scenarios/sets/foundation_observation_noise_v1.yaml)
-to change only centroid noise. Each selects the same three scenarios and development seeds.
-To apply the same profiles elsewhere, copy the corresponding `observation_visibility` block
-to the scenario or scenario overrides. Omitted values inherit the shared defaults. The separate
-benchmark-level noise and tracking-precision interventions are off for all three profiles.
+The [development selection](../configs/scenarios/sets/foundation_observation_dev_v1.yaml)
+uses no noise and the 0.5 s coasting duration. The
+[full-visibility control](../configs/scenarios/sets/foundation_observation_full_visibility_v1.yaml)
+supplies all pedestrians with zero noise and no coasting. Three noise profiles use
+[0.05](../configs/scenarios/sets/foundation_observation_noise_05_v1.yaml),
+[0.10](../configs/scenarios/sets/foundation_observation_noise_10_v1.yaml) and
+[0.20](../configs/scenarios/sets/foundation_observation_noise_20_v1.yaml) as the per-axis
+standard deviation in meters and meters per second. The coasting profiles use
+[0 s](../configs/scenarios/sets/foundation_observation_coast_off_v1.yaml), the default 0.5 s,
+and [1.0 s](../configs/scenarios/sets/foundation_observation_coast_double_v1.yaml).
+Each profile selects the same three scenarios and seeds 1001–1005. The benchmark's separate
+noise and tracking-precision interventions stay off. To reproduce a profile in another
+scenario, use its `observation_visibility` block in the scenario overrides.
 
 The episode row's `algorithm_metadata.observation_digest` records SHA-256, the number of policy
 calls, and the effective geometric contract. The hash covers the ordered observations at the entry

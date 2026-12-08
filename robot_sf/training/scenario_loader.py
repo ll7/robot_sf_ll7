@@ -2061,14 +2061,28 @@ def resolve_observation_visibility(
         return defaults
     if not isinstance(overrides, Mapping):
         raise ValueError("observation_visibility must be a mapping.")
-    boolean_fields = {"enabled", "static_occlusion", "dynamic_occlusion", "include_track_ids"}
-    allowed = boolean_fields | {
-        "fov_degrees",
-        "max_range_m",
-        "tracking_noise_std_m",
-        "ordering_tie_break",
-        "tracking_config",
+    boolean_fields = {
+        "enabled",
+        "static_occlusion",
+        "dynamic_occlusion",
+        "include_track_ids",
+        "memory_for_lost_pedestrians",
     }
+    non_negative_fields = {
+        "tracking_noise_std_m",
+        "tracking_noise_std_mps",
+        "lost_pedestrian_memory_horizon_s",
+    }
+    allowed = (
+        boolean_fields
+        | non_negative_fields
+        | {
+            "fov_degrees",
+            "max_range_m",
+            "ordering_tie_break",
+            "tracking_config",
+        }
+    )
     unknown = sorted(set(overrides) - allowed)
     if unknown:
         raise ValueError(f"observation_visibility contains unknown keys: {', '.join(unknown)}.")
@@ -2084,9 +2098,9 @@ def resolve_observation_visibility(
         values["max_range_m"] = _coerce_positive_float(
             values["max_range_m"], field_name="observation_visibility.max_range_m"
         )
-    if "tracking_noise_std_m" in values:
-        values["tracking_noise_std_m"] = _coerce_non_negative_float(
-            values["tracking_noise_std_m"], field_name="observation_visibility.tracking_noise_std_m"
+    for key in non_negative_fields & values.keys():
+        values[key] = _coerce_non_negative_float(
+            values[key], field_name=f"observation_visibility.{key}"
         )
     if "ordering_tie_break" in values and not isinstance(values["ordering_tie_break"], str):
         raise ValueError("observation_visibility.ordering_tie_break must be a string.")

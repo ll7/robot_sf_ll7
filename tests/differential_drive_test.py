@@ -1,6 +1,9 @@
 """Tests for differential-drive kinematics and wheel-speed conventions."""
 
+from hashlib import sha256
 from math import pi
+from random import Random
+from struct import pack
 
 import pytest
 
@@ -287,3 +290,90 @@ def test_in_place_rotation_matches_kinematics() -> None:
     pos_after, orient_after = state.pose
     assert pos_after == (0.0, 0.0)
     assert orient_after == 2.0
+
+
+def test_asymmetric_drive_tracks_forward_and_reverse_speed_commands() -> None:
+    """Speed changes use the same acceleration and braking rates in either direction."""
+    settings = DifferentialDriveSettings(
+        max_linear_accel=1.0,
+        max_linear_decel=2.5,
+        max_linear_speed=1.67,
+        limited_reverse=True,
+        max_reverse_speed=1.67,
+    )
+    dt = 0.1
+    cases = {
+        "reverse start": (0.0, -1.67, 10, -1.0),
+        "forward start": (0.0, 1.67, 10, 1.0),
+        "forward to reverse": (1.0, -1.0, 10, -0.6),
+        "reverse to forward": (-1.0, 1.0, 10, 0.6),
+        "reverse stop": (-1.0, 0.0, 4, 0.0),
+        "forward stop": (1.0, 0.0, 4, 0.0),
+        "reverse within a step": (0.15, -1.0, 1, -0.04),
+        "forward within a step": (-0.15, 1.0, 1, 0.04),
+        "reverse cap": (0.0, -3.0, 20, -1.67),
+        "forward cap": (0.0, 3.0, 20, 1.67),
+    }
+    final_speeds = {}
+    for name, (initial_speed, target_speed, steps, _) in cases.items():
+        robot = DifferentialDriveRobot(
+            settings, DifferentialDriveState(velocity=(initial_speed, 0.0))
+        )
+        for _ in range(steps):
+            requested_accel = (target_speed - robot.current_speed[0]) / dt
+            robot.apply_action((requested_accel, 0.0), dt)
+        final_speeds[name] = robot.current_speed[0]
+
+    assert final_speeds == pytest.approx({name: case[3] for name, case in cases.items()})
+
+
+def test_random_signed_velocity_changes_fit_in_one_step() -> None:
+    """The observed speed change requires at most one step at the permitted rates."""
+    dt = 0.1
+    settings = DifferentialDriveSettings(
+        max_linear_accel=1.0,
+        max_linear_decel=2.5,
+        max_linear_speed=1.67,
+        limited_reverse=True,
+        max_reverse_speed=1.67,
+    )
+    drive = DifferentialDriveMotion(settings)
+    rng = Random(1001)
+    for _ in range(1000):
+        initial = rng.uniform(-1.67, 1.67)
+        command = rng.choice((-1, 1)) * rng.uniform(0.01, 5.0)
+        state = DifferentialDriveState(velocity=(initial, 0.0))
+        drive.move(state, (command, 0.0), dt)
+        final, _ = state.velocity
+
+        acceleration = min(abs(command), 1.0)
+        braking = min(abs(command), 2.5)
+        if initial * final < 0.0:
+            elapsed = abs(initial) / braking + abs(final) / acceleration
+        else:
+            rate = acceleration if abs(final) > abs(initial) else braking
+            elapsed = abs(final - initial) / rate
+
+        assert elapsed <= dt + 1e-12, (initial, command, final)
+        assert (final - initial) * command >= 0.0
+        assert -1.67 <= final <= 1.67
+
+
+def test_legacy_forward_only_drive_state_digest() -> None:
+    """Symmetric limits and reverse disabled preserve the recorded state bytes."""
+    robot = DifferentialDriveRobot(
+        DifferentialDriveSettings(max_linear_accel=1.0, max_linear_decel=1.0),
+    )
+    digest = sha256()
+    for command in [100.0] * 25 + [-100.0] * 25 + [0.0, -0.0, 0.25, -0.1]:
+        robot.apply_action((command, 0.0), 0.1)
+        state = robot.state
+        (x, y), heading = state.pose
+        digest.update(
+            pack(
+                "<9d", x, y, heading, *state.velocity, *state.last_wheel_speeds, *state.wheel_speeds
+            )
+        )
+
+    # Recorded on the pre-fix plant with the frozen symmetric limits.
+    assert digest.hexdigest() == "5007797462ee27da6f03460d4b7d5beaec0e77365d341b9e0a34a7a7e787b475"

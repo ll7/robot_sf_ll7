@@ -676,3 +676,88 @@ def test_composite_arm_cannot_be_omitted(monkeypatch):
     ).hexdigest()
     with pytest.raises(ValueError, match="omitted or duplicate arm/map/development-seed coverage"):
         gate.validate_receipt(receipt, scope, HEAD, "0.0.7", "c" * 40)
+
+
+@pytest.mark.parametrize(
+    ("base_branch", "path", "premerge"),
+    [
+        ("main", "robot_sf/planner/guarded_ppo.py", False),
+        ("main", "maps/svg_maps/planner_sanity_open.svg", False),
+        ("main", "scripts/ci/behaviour_receipt.py", True),
+        ("main", "scripts/dev/merge_queue_gate.py", True),
+        ("main", ".github/workflows/merge-queue-gate.yml", True),
+        ("main", "robot_sf/benchmark/artifact_publication.py", True),
+        ("main", "robot_sf/benchmark/algorithm_metadata.py", True),
+        (
+            "main",
+            "robot_sf/benchmark/map_runner_policies/map_runner_policy_resolution.py",
+            True,
+        ),
+        ("main", "robot_sf/training/scenario_loader.py", True),
+        ("main", "configs/algos/orca_release_v0_0_8.yaml", True),
+        (
+            "main",
+            "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_three_width_doorway_v2.yaml",
+            True,
+        ),
+        (
+            "main",
+            "maps/successor_svg_maps/issue_9348_francis2023_narrow_doorway_2p20_v1.svg",
+            True,
+        ),
+        (
+            "main",
+            "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_template.yaml",
+            True,
+        ),
+        (
+            "main",
+            "maps/successor_svg_maps/issue_10063_classic_station_platform_safe_spawn_v1.svg",
+            True,
+        ),
+        ("main", "maps/svg_maps/francis2023/francis2023_narrow_doorway.svg", True),
+        (
+            "main",
+            "configs/scenarios/classic_interactions_francis2023_goal_zone_entry_route_width_v4.yaml",
+            True,
+        ),
+        (
+            "main",
+            "configs/scenarios/classic_interactions_francis2023_goal_zone_entry_v3.yaml",
+            True,
+        ),
+        ("release/0.0.8", "docs/example.md", True),
+    ],
+)
+def test_foundation_phase_applies_to_event_base(
+    monkeypatch, tmp_path, capsys, base_branch, path, premerge
+):
+    from scripts.ci import behaviour_receipt as adapter
+
+    event = tmp_path / "event.json"
+    event.write_text(
+        json.dumps(
+            {
+                "pull_request": {"base": {"ref": base_branch}, "head": {"sha": HEAD}, "body": ""},
+                "repository": {"full_name": "ll7/robot_sf_ll7"},
+            }
+        )
+    )
+    monkeypatch.setenv("BEHAVIOUR_PR_HEAD_SHA", HEAD)
+    monkeypatch.setattr(adapter, "ROOT", tmp_path)
+    monkeypatch.setattr(adapter.subprocess, "check_output", lambda *a, **k: path.encode() + b"\0")
+    monkeypatch.setattr(adapter, "report_reduced", lambda *a: None)
+    args = ["--github-event-path", str(event), "--repo-root", str(tmp_path), "--base-ref", "b" * 40]
+    assert adapter.main(args) == int(premerge)
+    assert ("BLOCKER: behaviour receipt missing or duplicated" in capsys.readouterr().out) is (
+        premerge
+    )
+
+
+def test_premerge_phase_restores_receipt_requirement(monkeypatch):
+    from scripts.ci import behaviour_receipt as adapter
+
+    monkeypatch.setattr(adapter, "RECEIPT_PHASE", "premerge")
+    assert adapter.check_receipt(
+        "", ["robot_sf/planner/guarded_ppo.py"], "ll7/robot_sf_ll7", base_branch="main"
+    )

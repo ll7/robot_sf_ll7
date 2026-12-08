@@ -27,6 +27,62 @@ if __name__ == "__main__":
     sys.modules["scripts.ci.behaviour_receipt"] = sys.modules[__name__]
 SCOPE_FILE = "configs/benchmarks/releases/behaviour_gate_0_1_0.json"
 SCOPE_PATH = POLICY_ROOT / SCOPE_FILE
+RECEIPT_PHASE = "postmerge"
+GATE_PATHS = (
+    SCOPE_FILE,
+    ".github/workflows/pr-contract-check.yml",
+    ".github/workflows/merge-queue-gate.yml",
+    "robot_sf/benchmark/artifact_publication.py",
+    # These modules derive the planner, command mode, and scenario rows the validator expects.
+    "robot_sf/benchmark/algorithm_contract.py",
+    "robot_sf/benchmark/algorithm_metadata.py",
+    "robot_sf/benchmark/local_model_artifacts.py",
+    "robot_sf/benchmark/map_runner_policies/map_runner_policy_resolution.py",
+    "robot_sf/benchmark/policy_search_manifest.py",
+    "robot_sf/benchmark/release_parameter_freeze.py",
+    "robot_sf/training/scenario_loader.py",
+    "robot_sf/training/task_bundles.py",
+    "scripts/ci/behaviour_receipt",
+    "scripts/ci/make_behaviour_receipt.py",
+    "scripts/ci/default_path_equivalence.py",
+    "scripts/ci/frozen_candidate.py",
+    "scripts/ci/pr_contract_check.py",
+    "scripts/ci/reduced_behaviour_receipt.py",
+    "scripts/ci/run_reduced_behaviour_receipt.py",
+    "scripts/dev/check_base_sensitive_gates.py",
+    "scripts/dev/check_dependabot_update_policy.py",
+    "scripts/dev/check_merge_queue_protection.py",
+    "scripts/dev/gh_pr_merge.sh",
+    "scripts/dev/merge_queue_gate.py",
+    "scripts/dev/pr_carrier_gate.py",
+    "scripts/dev/release_evidence_gate.py",
+    "scripts/dev/promote_merge_if_ci_green.py",
+)
+FROZEN_VERSION = re.compile(r"(?<!\d)0[._]0[._]\d+(?!\d)")
+# Unversioned inputs named by the 0.0.8 doorway manifests, campaigns, and scenario matrix.
+FROZEN_DOORWAY_INPUTS = {
+    "configs/algos/guarded_ppo_camera_ready_cpu.yaml",
+    "configs/algos/prediction_planner_camera_ready.yaml",
+    "configs/algos/predictive_mppi_camera_ready.yaml",
+    "configs/algos/risk_dwa_camera_ready.yaml",
+    "configs/algos/social_force_resolution_independent_v2_kernel_wrapped_v2.yaml",
+    "configs/algos/socnav_sampling_bounded_v2.yaml",
+    "configs/benchmarks/alyassi_comparability_map_v2.yaml",
+    "configs/benchmarks/issue_9348_three_width_doorway_v1.yaml",
+    "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_three_width_doorway_v1.yaml",
+    "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_three_width_doorway_v2.yaml",
+    "configs/benchmarks/releases/paper_experiment_matrix_v1_release_v0_1_suite_policy.yaml",
+    "configs/benchmarks/route_clearance_certifications_v1.yaml",
+    "configs/benchmarks/snqi_baseline_camera_ready_v3.json",
+    "configs/benchmarks/snqi_weights_camera_ready_v3.json",
+    "configs/benchmarks/snqi_v2/anchors.v2.0.json",
+    "configs/benchmarks/snqi_v2/calibration.dev1001_1002_scheduled_acquisition.yaml",
+    "configs/benchmarks/snqi_v2/family.v2.0.yaml",
+    "configs/benchmarks/snqi_v2/weights.v2.0.json",
+    "maps/successor_svg_maps/issue_9348_francis2023_narrow_doorway_2p20_v1.svg",
+    "maps/successor_svg_maps/issue_9348_francis2023_narrow_doorway_2p80_v1.svg",
+    "maps/successor_svg_maps/issue_9728_francis2023_narrow_doorway_feasible_3p60_v1.svg",
+}
 COMPOSITION_VERSION = "guarded-ppo-composition.v1"
 SOFTWARE_VERSION_RE = re.compile(r"(?<![\w.])v?(\d+\.\d+\.\d+(?:\.post\d+)?)(?![\w.])")
 TRIGGERS = (
@@ -655,20 +711,67 @@ def _missing_v2_receipt(body: str, base_ref: str) -> list[str]:
     ]
 
 
+def _reviewed_scenario_inputs(provenance: dict) -> set[str]:
+    """Return repository paths for all manifests read by the trusted release matrix."""
+    from robot_sf.training.scenario_loader import load_scenarios_for_validation
+
+    matrix = _reviewed_source(provenance, "matrix")
+    report = load_scenarios_for_validation(matrix, base_dir=matrix.parent)
+    _require(
+        bool(report.manifest_sources)
+        and not (report.load_error or report.load_issues or report.entry_issues),
+        "cannot resolve reviewed matrix scenario inputs",
+    )
+    return {source.path.relative_to(POLICY_ROOT).as_posix() for source in report.manifest_sources}
+
+
 def check_receipt(
-    body: str, changed_files: list[str], repo: str, base_ref: str = "origin/main"
+    body: str,
+    changed_files: list[str],
+    repo: str,
+    base_ref: str = "origin/main",
+    *,
+    base_branch: str | None = None,
 ) -> list[str]:
     """Fail closed for production changes, loading a compact header and source file."""
+    protected = base_branch is not None and (
+        base_branch.startswith(("release/", "releases/", "frozen/", "artifact/"))
+        or bool(FROZEN_VERSION.search(base_branch))
+        or any(
+            path.startswith(GATE_PATHS)
+            or path in FROZEN_DOORWAY_INPUTS
+            or (
+                path.startswith(("configs/", "maps/", "model/", "receipts/"))
+                and (FROZEN_VERSION.search(path) or "benchmark_data_release_s30_h600" in path)
+            )
+            for path in changed_files
+        )
+    )
+    defer_ordinary_main = RECEIPT_PHASE == "postmerge" and base_branch == "main" and not protected
     import jsonschema
 
     try:
-        path_trigger = any(is_trigger_path(path) for path in changed_files)
+        path_trigger = (
+            defer_ordinary_main or protected or any(is_trigger_path(path) for path in changed_files)
+        )
         if not path_trigger and not dependency_change_requires_receipt(changed_files, base_ref):
             return []
         if not SCOPE_PATH.is_file():
             return [
                 "BLOCKER: reviewed scope inventory is not installed; merge the release integration owner's inventory before enabling this gate"
             ]
+        scope = None
+        if defer_ordinary_main:
+            # SCOPE_PATH belongs to the event base even when ROOT is the PR checkout.
+            scope = json.loads(SCOPE_PATH.read_text())
+            main_suite = scope["sources"]["main"]
+            map_files = scope["map_files"]
+            _require(isinstance(map_files, dict) and bool(map_files), "missing scope map inventory")
+            pinned_inputs = {main_suite["campaign"], main_suite["matrix"], *map_files.values()}
+            if pinned_inputs.isdisjoint(changed_files) and _reviewed_scenario_inputs(
+                main_suite
+            ).isdisjoint(changed_files):
+                return []
         # External v3 reports never replace or veto the existing v2 merge
         # receipt during shadow rollout. The report is evaluated separately.
         matches = re.findall(r"<!--\s*behaviour-change-receipt:v2\s*\n(.*?)-->", body, re.DOTALL)
@@ -682,7 +785,7 @@ def check_receipt(
         header = json.loads(matches[0])
         head = current_head()
         receipt = load_receipt(header, head)
-        scope = json.loads(SCOPE_PATH.read_text())
+        scope = scope or json.loads(SCOPE_PATH.read_text())
         release = latest_release(repo)
         validate_receipt(receipt, scope, head, release, release_source(release))
     except TrainEvidenceError as exc:
@@ -814,6 +917,7 @@ def main(argv: list[str] | None = None) -> int:
         [p for p in changed_files if p],
         event["repository"]["full_name"],
         args.base_ref,
+        base_branch=pr.get("base", {}).get("ref"),
     )
     waiting = blockers and all("WAITING_FOR_TRAIN:" in item for item in blockers)
     state = args.train_state

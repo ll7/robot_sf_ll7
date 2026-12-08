@@ -25,7 +25,7 @@ from robot_sf.planner.clearance_geometry import (
     validate_clearance_model,
     validate_surface_clearance_radii,
 )
-from robot_sf.planner.drive_rollout import native_drive_rollout
+from robot_sf.planner.drive_rollout import batch_native_drive_rollout, native_drive_rollout
 from robot_sf.planner.goal_target import (
     LEGACY_NEXT_GOAL_V1,
     select_goal_target,
@@ -108,6 +108,12 @@ class PredictiveMPPIConfig:
         validate_surface_clearance_radii(self.socnav.predictive_clearance_model, **radii)
 
 
+class _MPPIPredictor(PredictionPlannerAdapter):
+    """Use one occupancy lookup for each MPPI candidate path."""
+
+    _path_penalty = OccupancyAwarePlannerMixin._batched_path_penalty
+
+
 class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
     """Short-horizon sequence optimizer over learned pedestrian forecasts."""
 
@@ -123,7 +129,7 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
         self._no_admissible_command_count = 0
         self._recovery_command = False
         self._recovery_command_count = 0
-        self._predictor = PredictionPlannerAdapter(
+        self._predictor = _MPPIPredictor(
             config=config.socnav,
             allow_fallback=allow_fallback,
         )
@@ -491,7 +497,109 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
         )
         return -reward
 
-    def _batch_sequence_rollout(  # noqa: PLR0913, C901, PLR0915, PLR0912
+    def _batch_native_rollouts(
+        self,
+        batch: np.ndarray,
+        observation: dict[str, object],
+        robot_pos: np.ndarray,
+        heading: float,
+    ) -> list[tuple[np.ndarray, np.ndarray, float]]:
+        """Collect trajectories for the native drive model.
+
+        Returns:
+            The local positions, headings and terminal coast clearance of each sample.
+        """
+        robot_state, _, _ = self._predictor._socnav_fields(observation)
+        _, _, speed, _ = self._extract_state(observation)
+        angular = float(self._as_1d_float(robot_state.get("angular_velocity", [0.0]), pad=1)[0])
+        dt = float(self.config.rollout_dt)
+        settings = self._drive_settings
+        if settings is None:
+            raise RuntimeError("native batch rollouts require differential-drive settings")
+        try:
+            rollouts = batch_native_drive_rollout(batch, settings, speed, angular, dt)
+        except MemoryError:
+            # Scalar integration stores only the coast each candidate actually executes.
+            rollouts = None
+        if rollouts is None:
+            return [
+                self._recovery_drive_rollout(sequence, observation, robot_pos, heading)
+                for sequence in batch
+            ]
+        states, lengths = rollouts
+        horizon = batch.shape[1]
+        coast_clearances = self._batch_coast_clearances(
+            states, lengths, horizon, robot_pos, heading
+        )
+        return [
+            (np.ascontiguousarray(state[:horizon, :2]), state[:horizon, 2], float(coast))
+            for state, coast in zip(states, coast_clearances, strict=True)
+        ]
+
+    def _batch_coast_clearances(
+        self,
+        states: np.ndarray,
+        lengths: np.ndarray,
+        horizon: int,
+        robot_pos: np.ndarray,
+        heading: float,
+    ) -> np.ndarray:
+        """Reduce clearance over the valid terminal braking segments per candidate.
+
+        Returns:
+            The swept minimum after the forecast, or infinity if already stopped.
+        """
+        coast = np.full(len(states), np.inf)
+        terminal_steps = np.arange(horizon, states.shape[1])
+        samples, columns = np.nonzero(terminal_steps < lengths[:, None])
+        if not len(samples):
+            return coast
+        steps = terminal_steps[columns]
+        endpoints = np.stack((states[samples, steps - 1, :2], states[samples, steps, :2]), axis=1)
+        cos_h, sin_h = np.cos(heading), np.sin(heading)
+        rotation = np.array([[cos_h, -sin_h], [sin_h, cos_h]])
+        # Batched matvec preserves the scalar rotation's floating-point order.
+        world = robot_pos + (rotation @ endpoints[..., None])[..., 0]
+        geometry = self._static_clearance
+        if geometry is None:
+            raise RuntimeError("batch coast clearance requires bound static geometry")
+        distances = geometry.clearance_batch(
+            world[:, 1],
+            world[:, 0],
+            float(self.config.socnav.predictive_robot_radius),
+            include_endpoint=False,
+        )
+        np.fmin.at(coast, samples, distances)
+        return coast
+
+    def _batch_obstacle_clearances(
+        self,
+        points: np.ndarray,
+        previous: np.ndarray,
+        observation: dict[str, object],
+        grid_payload: tuple[np.ndarray, dict[str, object]] | None,
+    ) -> np.ndarray:
+        """Evaluate endpoint and swept clearance for the current batch step.
+
+        Returns:
+            The lower of the endpoint and swept clearance for each sample.
+        """
+        geometry = getattr(self, "_static_clearance", None)
+        if geometry is not None and self.config.clearance_model == "surface_v2":
+            return geometry.clearance_batch(
+                points, previous, float(self.config.socnav.predictive_robot_radius)
+            )
+
+        clearance = np.empty(len(points), dtype=float)
+        for sample, point in enumerate(points):
+            obs_clear = self._min_obstacle_clearance(
+                point, observation=observation, grid_payload=grid_payload
+            )
+            swept = self._exact_obstacle_clearance(point, previous=previous[sample])
+            clearance[sample] = min(obs_clear, swept) if swept is not None else obs_clear
+        return clearance
+
+    def _batch_sequence_rollout(  # noqa: PLR0913, C901, PLR0915
         self,
         batch: np.ndarray,
         *,
@@ -541,10 +649,7 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
         )
         drive_rollouts = None
         if self._native_rollout_available():
-            drive_rollouts = [
-                self._recovery_drive_rollout(sequence, observation, robot_pos, heading)
-                for sequence in batch
-            ]
+            drive_rollouts = self._batch_native_rollouts(batch, observation, robot_pos, heading)
             min_obs = np.minimum(min_obs, [rollout[2] for rollout in drive_rollouts])
 
         previous_world = np.tile(robot_pos, (samples, 1))
@@ -582,21 +687,15 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
             world_pos_x = robot_pos[0] + cos_h * local_pos[:, 0] - sin_h * local_pos[:, 1]
             world_pos_y = robot_pos[1] + sin_h * local_pos[:, 0] + cos_h * local_pos[:, 1]
 
-            # Obstacle clearance per sample
-            for s in range(samples):
-                obs_clear = self._min_obstacle_clearance(
-                    np.array([world_pos_x[s], world_pos_y[s]], dtype=float),
-                    observation=observation,
-                    grid_payload=grid_payload,
-                )
-                point = np.array([world_pos_x[s], world_pos_y[s]])
-                swept = self._exact_obstacle_clearance(point, previous=previous_world[s])
-                if swept is not None:
-                    obs_clear = min(obs_clear, swept)
-                previous_world[s] = point
-                min_obs[s] = min(min_obs[s], obs_clear)
-                if step == 0:
-                    first_obs[s] = min(first_obs[s], obs_clear)
+            points = np.column_stack((world_pos_x, world_pos_y))
+            obs_clear = self._batch_obstacle_clearances(
+                points, previous_world, observation, grid_payload
+            )
+            previous_world = points
+            # Match min(previous, candidate), including ties and NaNs.
+            np.copyto(min_obs, obs_clear, where=obs_clear < min_obs)
+            if step == 0:
+                np.copyto(first_obs, obs_clear, where=obs_clear < first_obs)
 
             action_col = batch[:, step, :]  # (samples, 2)
             smooth_pen += np.linalg.norm(action_col - prev_action, axis=1)

@@ -13,14 +13,15 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 PACKET = REPO_ROOT / "configs/benchmarks/issue_5416_sipp_four_geometry_preregistration.yaml"
 
 
-def test_packet_blocks_tracked_excluded_geometry_and_preserves_roster() -> None:
-    """The shipped packet keeps excluded rows visible and blocks execution."""
+def test_packet_accepts_certified_geometry_and_preserves_roster() -> None:
+    """Static certification admits all four rows while execution stays disabled."""
     result = checker.validate_packet(checker.load_packet(PACKET))
 
-    assert result["status"] == "blocked"
+    assert result["status"] == "ready", result["blocked_rows"]
     assert result["planner_count"] == 5
     assert result["scenario_count"] == 4
-    assert result["blocked_rows"] == ["classic_station_platform_medium"]
+    assert result["blocked_rows"] == []
+    assert result["campaign_execution_allowed"] is False
     assert [row["scenario_id"] for row in result["certification"]] == [
         "classic_head_on_corridor_low",
         "classic_doorway_low",
@@ -30,7 +31,7 @@ def test_packet_blocks_tracked_excluded_geometry_and_preserves_roster() -> None:
 
 
 def test_packet_retains_current_geometry_classifications() -> None:
-    """The smaller plant clears the classic doorway while the station remains excluded."""
+    """The foundation footprint and continuous search admit the doorway and station."""
     result = checker.validate_packet(checker.load_packet(PACKET))
     doorway = next(
         row for row in result["certification"] if row["scenario_id"] == "classic_doorway_low"
@@ -44,9 +45,9 @@ def test_packet_retains_current_geometry_classifications() -> None:
         for row in result["certification"]
         if row["scenario_id"] == "classic_station_platform_medium"
     )
-    assert station["classification"] == "geometrically_infeasible"
-    assert station["benchmark_eligibility"] == "excluded"
-    assert station["gate"] == "blocked"
+    assert station["classification"] in {"valid", "hard_but_solvable", "knife_edge"}
+    assert station["benchmark_eligibility"] in {"eligible", "stress_only"}
+    assert station["gate"] == "pass"
 
 
 def test_packet_rejects_transient_routing_state() -> None:

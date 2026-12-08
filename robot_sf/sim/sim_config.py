@@ -5,6 +5,9 @@ from math import ceil, isfinite, pi
 from typing import Any
 
 from pysocialforce.config import (
+    FOUNDATION_DESIRED_SPEED_M_S,
+    FOUNDATION_PED_RADIUS_M,
+    FOUNDATION_WALL_PAIRS,
     resolve_obstacle_force_law_with_mode,
     resolve_social_force_kernel_version_with_mode,
 )
@@ -474,6 +477,10 @@ class SimulationSettings:
             resolved, mode = resolve_obstacle_force_law_with_mode(value)
             object.__setattr__(self, name, resolved)
             object.__setattr__(self, "_obstacle_force_law_resolution_mode", mode)
+            if resolved in FOUNDATION_WALL_PAIRS:
+                object.__setattr__(self, "ped_radius", FOUNDATION_PED_RADIUS_M)
+                object.__setattr__(self, "desired_speed_mean", FOUNDATION_DESIRED_SPEED_M_S)
+                object.__setattr__(self, "desired_speed_std", FOUNDATION_WALL_PAIRS[resolved][1])
             return
         if name == "social_force_kernel_version":
             resolved, mode = resolve_social_force_kernel_version_with_mode(value)

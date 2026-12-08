@@ -108,6 +108,43 @@
               "required": [
                 "law_version",
                 "enabled",
+                "geometry_convention",
+                "radius_convention",
+                "register_sha256",
+                "parameters"
+              ],
+              "properties": {
+                "law_version": {
+                  "enum": ["moussaid_2009_nearest_v1", "moussaid_2010_nearest_v1"]
+                },
+                "enabled": {"type": "boolean"},
+                "geometry_convention": {"const": "global_nearest_distinct_wall_points"},
+                "radius_convention": {"const": "pedestrian_center_to_wall_outline"},
+                "register_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+                "parameters": {
+                  "type": "object",
+                  "required": [
+                    "amplitude_m_s2",
+                    "decay_m",
+                    "body_radius_m",
+                    "desired_speed_mean_m_s",
+                    "desired_speed_sd_m_s"
+                  ],
+                  "properties": {
+                    "amplitude_m_s2": {"type": "number", "exclusiveMinimum": 0},
+                    "decay_m": {"type": "number", "exclusiveMinimum": 0},
+                    "body_radius_m": {"type": "number", "exclusiveMinimum": 0},
+                    "desired_speed_mean_m_s": {"type": "number", "exclusiveMinimum": 0},
+                    "desired_speed_sd_m_s": {"type": "number", "minimum": 0}
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "law_version",
+                "enabled",
                 "parameters",
                 "geometry_convention",
                 "radius_convention"

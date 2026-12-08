@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+     width="16" height="10" viewBox="0 0 16 10">
+  <g inkscape:label="obstacles">
+    <rect x="0" y="0" width="16" height="0.2" inkscape:label="obstacle"/>
+    <rect x="0" y="9.8" width="16" height="0.2" inkscape:label="obstacle"/>
+    <rect x="0" y="0" width="0.2" height="10" inkscape:label="obstacle"/>
+    <rect x="15.8" y="0" width="0.2" height="10" inkscape:label="obstacle"/>
+    <rect x="7.5" y="0" width="1" height="3.8" inkscape:label="obstacle"/>
+    <rect x="7.5" y="6.2" width="1" height="3.8" inkscape:label="obstacle"/>
+  </g>
+  <g inkscape:label="robot">
+    <rect x="2.85" y="4.85" width="0.3" height="0.3" inkscape:label="robot_spawn_zone"/>
+    <rect x="12.85" y="4.85" width="0.3" height="0.3" inkscape:label="robot_goal_zone"/>
+    <path d="M 3.0 5 L 13.0 5" inkscape:label="robot_route_0_0"/>
+  </g>
+</svg>

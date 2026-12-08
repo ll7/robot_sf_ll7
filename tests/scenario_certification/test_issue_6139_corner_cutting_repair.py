@@ -1,13 +1,11 @@
 """Tests for issue #6139: reject A* certification paths whose swept envelope clips corners.
 
-Issue #6139 repairs ``scenario_cert.v1`` so every accepted A* segment is validated
-continuously against the same parsed obstacle geometry and robot envelope the
-simulator uses. A grid-inflated A* path can still cut a diagonal corner that the
-continuous robot disc cannot pass, so the certifier now:
+The certifier validates every candidate against the parsed obstacle geometry
+and robot envelope. A grid-inflated A* path can cut a diagonal corner, so the
+certifier:
 
 * re-validate the planned path's full-polyline (swept-disc) clearance after A*,
-* fail closed (``geometrically_infeasible`` / excluded) when the envelope clips a
-  corner or the geometry cannot be verified,
+* reject paths that clip a corner and require a verified alternative,
 * record the occupancy/A* verdict, continuous swept-envelope verdict, and
   executable runtime collision verdict together for the discriminating check.
 
@@ -32,7 +30,6 @@ from robot_sf.nav.obstacle import Obstacle
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
 from robot_sf.scenario_certification import certificate_to_dict, certify_map_definition
 from robot_sf.scenario_certification.v1 import (
-    GEOMETRICALLY_INFEASIBLE,
     VALID,
     CertificationSettings,
     _validate_planned_path_simulator_collision,
@@ -222,31 +219,24 @@ def test_runtime_collision_verdict_fails_closed_on_invalid_radius() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_diagonal_corner_cutting_path_fails_closed() -> None:
-    """A diagonally adjacent blocked-cell fixture cannot certify by corner cutting.
-
-    A single central obstacle with a diagonal route around its corner produces an
-    A* path (the occupancy grid has a free diagonal cell) whose continuous swept
-    robot envelope clips the corner. The corrected certifier must reject it as
-    ``geometrically_infeasible`` (excluded) rather than accepting it.
-    """
+def test_diagonal_corner_cutting_path_is_replaced_by_a_verified_detour() -> None:
+    """Reject the clipping grid path and certify the clear route around the obstacle."""
     blocked = _map(
         [(2.0, 2.0), (12.0, 8.0)],
         obstacles=[_obstacle(5.0, 3.0, 9.0, 7.0)],
     )
     certificate, route_cert = _route_certificate(blocked, robot_radius=1.0)
 
-    assert certificate.classification == GEOMETRICALLY_INFEASIBLE
-    assert certificate.benchmark_eligibility == "excluded"
-    # The occupancy/A* verdict must be corrected to False when the envelope clips.
-    assert route_cert.checks["inflated_collision_free_path"] is False
-    swept = route_cert.checks["swept_envelope"]
+    assert certificate.checks["geometric_feasibility"]["status"] == "passable"
+    assert route_cert.checks["inflated_collision_free_path"] is True
+    assert route_cert.checks["swept_envelope"]["clearance_m"] > 0.0
+    rejected = route_cert.evidence["rejected_grid_candidate"]
+    swept = rejected["swept_envelope"]
     assert swept["validated"] is True
     assert swept["clips_obstacle"] is True
     assert swept["clearance_m"] is not None and swept["clearance_m"] < 0.0
     assert swept["clipped_vertex_count"] >= 1
-    assert any("swept_envelope_clips_obstacle" in reason for reason in route_cert.reasons)
-    # The emitted certificate must still satisfy the versioned schema.
+    assert any("swept_envelope_clips_obstacle" in reason for reason in rejected["reasons"])
     jsonschema.validate(certificate_to_dict(certificate), _load_schema())
 
 
@@ -259,19 +249,19 @@ def test_discriminating_collision_verdicts_recorded_together() -> None:
     _certificate, route_cert = _route_certificate(blocked, robot_radius=1.0)
 
     checks = route_cert.checks
-    # Occupancy-grid/A*, continuous swept-disc geometry, and the executable runtime
-    # simulator collision verdict coexist on the same planned path.
-    assert "inflated_collision_free_path" in checks
-    assert "swept_envelope" in checks
-    assert "simulator_obstacle_collision" in checks
-    swept = checks["swept_envelope"]
+    assert checks["inflated_collision_free_path"] is True
+    assert checks["footprint_path_planner"] == "continuous_visibility_graph"
+    assert "planner" not in checks  # The A* route-follow diagnostic only reads this key.
+    assert checks["simulator_obstacle_collision"]["collides_obstacle"] is False
+    rejected = route_cert.evidence["rejected_grid_candidate"]
+    swept = rejected["swept_envelope"]
     for key in ("validated", "clips_obstacle", "clearance_m", "clipped_vertex_count"):
         assert key in swept
     # The swept-disc clearance is finite (fail-closed on non-finite geometry).
     assert swept["validated"] is True
     assert isinstance(swept["clearance_m"], float)
     assert math.isfinite(swept["clearance_m"])
-    simulator = checks["simulator_obstacle_collision"]
+    simulator = rejected["simulator_obstacle_collision"]
     assert simulator["validated"] is True
     assert simulator["collides_obstacle"] is True
     assert simulator["runtime_component"] == "ContinuousOccupancy.is_obstacle_collision"
@@ -299,22 +289,16 @@ def test_valid_path_has_finite_nonnegative_full_polyline_clearance() -> None:
 
 
 def test_clearance_is_computed_on_planned_path_not_authored_line() -> None:
-    """The swept-envelope clearance is measured on the planned A* path, not the route line.
-
-    The authored straight route line through the obstacle has negative authored-route
-    clearance, but the planner routes around it. The swept-envelope verdict must
-    follow the *planned* path so a corner-cutting planned path is still caught.
-    """
+    """The authored straight route crosses the obstacle and the certified detour clears it."""
     blocked = _map(
         [(2.0, 2.0), (12.0, 8.0)],
         obstacles=[_obstacle(5.0, 3.0, 9.0, 7.0)],
     )
-    certificate, route_cert = _route_certificate(blocked, robot_radius=1.0)
+    _certificate, route_cert = _route_certificate(blocked, robot_radius=1.0)
     # The authored route line goes straight through the block: authored clearance < 0.
     assert route_cert.checks["minimum_static_clearance_m"] is not None
     assert route_cert.checks["minimum_static_clearance_m"] < 0.0
-    # The planned path is rejected because it clips the corner.
-    assert certificate.classification == GEOMETRICALLY_INFEASIBLE
+    assert route_cert.checks["swept_envelope"]["clearance_m"] > 0.0
 
 
 # ---------------------------------------------------------------------------
@@ -322,14 +306,8 @@ def test_clearance_is_computed_on_planned_path_not_authored_line() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_frozen_blind_corner_route_cannot_report_collision_free_when_clearance_negative() -> None:
-    """The frozen blind-corner A* path clips the corner and must not certify collision-free.
-
-    Loads the committed ``francis2023_blind_corner`` cell, re-plans the inflated A*
-    path, and asserts the swept envelope clips the inner corner. Under the corrected
-    certifier this route is ``geometrically_infeasible`` and never reports
-    ``inflated_collision_free_path=True`` while the full-polyline clearance is negative.
-    """
+def test_frozen_blind_corner_uses_a_clear_detour_around_the_inner_corner() -> None:
+    """The frozen route has a clear detour around the corner clipped by A*."""
     pytest.importorskip("robot_sf.benchmark.map_runner.map_runner")
     from robot_sf.scenario_certification.feasibility_oracle import (
         ISSUE_5596_BLIND_CORNER_SCENARIO_ID,
@@ -372,14 +350,13 @@ def test_frozen_blind_corner_route_cannot_report_collision_free_when_clearance_n
         settings=CertificationSettings(planner_cells_per_meter=2.0),
         scenario={"name": ISSUE_5596_BLIND_CORNER_SCENARIO_ID},
     )
-    assert certificate.classification == GEOMETRICALLY_INFEASIBLE
-    assert certificate.benchmark_eligibility == "excluded"
+    assert certificate.checks["geometric_feasibility"]["status"] == "passable"
     for route_cert in certificate.route_certificates:
-        assert route_cert.checks["inflated_collision_free_path"] is False
-        assert route_cert.checks["swept_envelope"]["clips_obstacle"] is True
-        simulator = route_cert.checks["simulator_obstacle_collision"]
-        assert simulator["validated"] is True
-        assert simulator["collides_obstacle"] is True
+        assert route_cert.checks["inflated_collision_free_path"] is True
+        assert route_cert.checks["swept_envelope"]["clearance_m"] > 0.0
+        rejected = route_cert.evidence["rejected_grid_candidate"]
+        assert rejected["swept_envelope"]["clips_obstacle"] is True
+        assert rejected["simulator_obstacle_collision"]["collides_obstacle"] is True
 
 
 # ---------------------------------------------------------------------------

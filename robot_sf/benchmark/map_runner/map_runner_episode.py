@@ -115,6 +115,7 @@ from robot_sf.benchmark.map_runner_policies.map_runner_policy_metadata import (
 )
 from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import (
     _parse_algo_config,
+    planner_pedestrian_radius_override_metadata,
     resolve_episode_policy_runtime,
 )
 from robot_sf.benchmark.map_runner_policies.map_runner_profile_metadata import (
@@ -1977,6 +1978,9 @@ def _prepare_policy_and_observation_contract(  # noqa: PLR0913
     # cached policies remain provenance-bound when a new harness is activated per episode.
     policy_fn._meta = algo_meta
     algo_meta["learned_checkpoint_observation_contract"] = learned_observation_contract
+    radius_overrides = planner_pedestrian_radius_override_metadata(algo, policy_cfg)
+    if radius_overrides:
+        algo_meta["planner_pedestrian_radius_overrides"] = radius_overrides
     active_observation_level = str(algo_meta["observation_level"]["key"])
     attach_track_metadata(
         cast("dict[str, Any]", algo_meta),

@@ -400,6 +400,10 @@ def test_build_predictive_mppi_config_preserves_root_and_predictive_fields() -> 
             "goal_progress_weight": 7.7,
             "predictive_goal_weight": 9.1,
             "predictive_model_id": "predictive_proxy_selected_v2",
+            "orca_velocity_conversion": "forward_only",
+            "orca_stationary_share": 0.5,
+            "orca_stationary_braking": False,
+            "orca_pedestrian_radius_m": 0.28,
         }
     )
     assert cfg.random_seed == 13
@@ -408,6 +412,27 @@ def test_build_predictive_mppi_config_preserves_root_and_predictive_fields() -> 
     assert abs(cfg.socnav.predictive_goal_weight - 9.1) < 1e-9
     assert cfg.socnav.predictive_model_id == "predictive_proxy_selected_v2"
     assert abs(cfg.hard_ped_clearance - 0.62) < 1e-9
+    assert cfg.socnav.orca_velocity_conversion == "forward_only"
+    assert cfg.socnav.orca_stationary_share == 0.5
+    assert cfg.socnav.orca_stationary_braking is False
+    assert cfg.socnav.orca_pedestrian_radius_m == 0.28
+
+
+@pytest.mark.parametrize(
+    ("selector", "value"),
+    [
+        ("orca_velocity_conversion", 1),
+        ("orca_stationary_share", "0.5"),
+        ("orca_stationary_braking", "false"),
+        ("orca_pedestrian_radius_m", "0.28"),
+    ],
+)
+def test_build_predictive_mppi_config_rejects_mistyped_orca_selectors(
+    selector: str, value: object
+) -> None:
+    """The input mapping respects the shared config constructor's selector types."""
+    with pytest.raises(TypeError, match=selector):
+        build_predictive_mppi_config({selector: value})
 
 
 def test_predictive_mppi_batch_cost_parity_against_scalar() -> None:

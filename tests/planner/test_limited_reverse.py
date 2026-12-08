@@ -486,3 +486,34 @@ def test_non_adapter_policy_has_no_misnamed_reverse_warning(monkeypatch, kind):
     finally:
         logger.remove(sink)
     assert not [message for message in messages if "not reverse-aware" in message], messages
+
+
+@pytest.mark.parametrize(
+    ("conversion", "target", "rear_blocked", "expected_speed"),
+    [
+        ("reverse_capable", (-5.0, 0.0), False, -1.67),
+        ("reverse_capable", (-0.5, 0.0), True, 0.0),
+        ("reverse_capable", (5.0, 0.0), False, 1.67),
+        ("forward_only", (-5.0, 0.0), False, 0.0),
+    ],
+)
+def test_orca_selectable_conversion_with_symmetric_drive(
+    conversion, target, rear_blocked, expected_speed, monkeypatch
+):
+    """Check the first command and the guard with a drive that can reverse."""
+    config = SocNavPlannerConfig(occupancy_heading_sweep=0.0, occupancy_lookahead=0.0)
+    # Set the selector directly so the test reaches the command on pre-change code.
+    config.orca_velocity_conversion = conversion
+    adapter = ORCAPlannerAdapter(config)
+    drive = _drive(cap=1.67)
+    drive.max_linear_speed = 1.67
+    drive.max_linear_decel = 2.5
+    adapter.bind_env(_env(drive))
+    obs = _escape_observation(pedestrians=[[-0.95, 0.0]] if rear_blocked else None)
+    if target[0] > 0.0:
+        obs = _escape_observation(front_blocked=False)
+    monkeypatch.setattr(adapter, "plan_velocity_world", lambda _obs: np.asarray(target))
+
+    linear, angular = adapter.plan(obs)
+    assert linear == pytest.approx(expected_speed)
+    assert abs(angular) <= 1.0

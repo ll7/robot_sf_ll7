@@ -2,8 +2,10 @@
 
 from dataclasses import replace
 from types import SimpleNamespace
+from typing import Any
 
 import numpy as np
+import pytest
 
 from robot_sf.planner import socnav
 from robot_sf.planner import socnav_base as base
@@ -58,6 +60,30 @@ def test_config_default_construction() -> None:
     assert config.forecast_variant == "none"
     # The facade alias is the same class, so instances are interchangeable.
     assert isinstance(socnav.SocNavPlannerConfig(), base.SocNavPlannerConfig)
+
+
+@pytest.mark.parametrize(
+    ("selector", "value"),
+    [
+        ("orca_velocity_conversion", "forward_only"),
+        ("orca_stationary_share", 0.5),
+        ("orca_stationary_share", 1.0),
+        ("orca_stationary_braking", False),
+        ("orca_stationary_braking", True),
+        ("orca_pedestrian_radius_m", 0.28),
+    ],
+)
+def test_config_round_trips_explicit_orca_selectors(selector: str, value: Any) -> None:
+    """Explicit choices survive serialization and distinguish config identity."""
+    legacy = base.SocNavPlannerConfig()
+    config = base.SocNavPlannerConfig(**{selector: value})
+
+    assert selector not in legacy.to_dict()
+    assert replace(legacy) == legacy
+    assert config != legacy
+    payload = config.to_dict()
+    assert payload[selector] == value
+    assert base.SocNavPlannerConfig(**payload) == config
 
 
 def test_obstacle_force_law_copy_preserves_selector_provenance() -> None:

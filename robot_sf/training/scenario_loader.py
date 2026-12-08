@@ -3284,8 +3284,6 @@ def _apply_simulation_overrides(  # noqa: C901
         "difficulty",
         "ped_density",
         "max_peds_per_group",
-        # This setting is consumed by the map runner's policy resolver.
-        "planner_pedestrian_radius_from_world",
         "groups",
         "group_allocation_mode",
         "prf_config",

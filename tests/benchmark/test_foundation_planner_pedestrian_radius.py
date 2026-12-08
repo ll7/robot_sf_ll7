@@ -1,11 +1,14 @@
 """Check the pedestrian body size used by the foundation campaign planners."""
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
-import yaml
 
+from robot_sf.benchmark.camera_ready._config import _load_campaign_scenarios, load_campaign_config
+from robot_sf.benchmark.camera_ready._config_types import SeedPolicy
+from robot_sf.benchmark.map_runner.map_runner import _run_map_episode
 from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import (
     _build_socnav_config,
     _resolve_policy_search_candidate_runtime,
@@ -24,33 +27,33 @@ from robot_sf.planner.socnav import (
     SACADRLPlannerAdapter,
     SamplingPlannerAdapter,
 )
-from robot_sf.training.scenario_loader import build_robot_config_from_scenario, load_scenarios
+from robot_sf.training.scenario_loader import (
+    FROZEN_ROBOT_PLANT_SOURCE,
+    build_robot_config_from_scenario,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
+SCOPED_SCENARIO_PATH = ROOT / "scoped_scenarios.json"
 CAMPAIGNS = ROOT / "configs/benchmarks"
 STEM = "paper_experiment_matrix_v2_h600_s30_benchmark_data"
 LEGACY = CAMPAIGNS / f"{STEM}_v0_0_8_candidate_authored.yaml"
-FOUNDATION = CAMPAIGNS / f"{STEM}_v0_2_0_main.yaml"
-RADIUS_SWITCH = "planner_pedestrian_radius_from_world"
+FOUNDATION_ARMS = ("main", "legacy_planner_caps", "speed_spread")
+LEGACY_PLANT = CAMPAIGNS / f"{STEM}_v0_2_0_legacy_plant.yaml"
 
 
-def _read(path: Path) -> dict:
-    """Return the YAML mapping under test."""
-    return yaml.safe_load(path.read_text(encoding="utf-8"))
+def _load_test_campaign(path: Path):
+    """Apply the real campaign scenario settings with a public development seed."""
+    campaign = replace(
+        load_campaign_config(path), seed_policy=SeedPolicy(mode="fixed-list", seeds=(1001,))
+    )
+    return campaign, _load_campaign_scenarios(campaign)
 
 
-def _scenario(path: Path, **overrides) -> dict:
-    """Use a real crossing scenario and override only its simulation settings."""
-    scenario = load_scenarios(path)[0]
-    return {**scenario, "simulation_config": {**scenario["simulation_config"], **overrides}}
-
-
-def _resolve(planner: dict, scenario: dict) -> tuple[str, dict]:
+def _resolve(planner, scenario: dict) -> tuple[str, dict]:
     """Resolve the same per-scenario contract used for an episode and for resume."""
-    path = planner.get("algo_config")
     return resolve_episode_policy_runtime(
-        default_algo=planner["algo"],
-        algo_config_path=str(ROOT / path) if path else None,
+        default_algo=planner.algo,
+        algo_config_path=str(planner.algo_config_path) if planner.algo_config_path else None,
         scenario=scenario,
         seed=1001,
         config_root=ROOT,
@@ -73,6 +76,15 @@ def _sampling_radii(config: dict, observation: dict, monkeypatch) -> tuple[float
     return tuple(used_radii)
 
 
+def _native_orca_radii(config: dict, observation: dict) -> tuple[float, ...]:
+    """Read the actual pedestrian radii from the native simulator after one ORCA step."""
+    adapter = ORCAPlannerAdapter(_build_socnav_config(config), allow_fallback=False)
+    adapter.plan(observation)
+    simulator = adapter._rvo2_sim
+    assert simulator is not None
+    return tuple(simulator.getAgentRadius(ped_id) for ped_id in adapter._rvo2_ped_ids)
+
+
 def _planning_radii(algo: str, config: dict, observation: dict) -> tuple[float, ...]:
     """Read radius inputs used by the selected planners and fallback paths."""
     if algo == "prediction_planner":
@@ -92,8 +104,7 @@ def _planning_radii(algo: str, config: dict, observation: dict) -> tuple[float, 
         hybrid = HybridRuleLocalPlannerAdapter(build_hybrid_rule_local_planner_config(config))
         return (hybrid._extract_state(observation)["ped_radius"],)
     if algo == "orca":
-        observed_radius = ORCAPlannerAdapter._extract_pedestrians(observation["pedestrians"])[3]
-        return (config.get("orca_pedestrian_radius_m", observed_radius),)
+        return _native_orca_radii(config, observation)
     if algo == "sacadrl":
         return (SACADRLPlannerAdapter()._normalize_pedestrians(observation["pedestrians"])[2],)
     if algo in {"goal", "ppo"}:
@@ -102,87 +113,161 @@ def _planning_radii(algo: str, config: dict, observation: dict) -> tuple[float, 
     pytest.fail(f"Classify the pedestrian geometry for new foundation planner {algo!r}")
 
 
-@pytest.mark.parametrize("campaign_path", [FOUNDATION if FOUNDATION.is_file() else LEGACY])
-@pytest.mark.parametrize("radius_override", [None, 0.25], ids=["nominal", "sensitivity"])
-def test_foundation_planners_use_world_pedestrian_radius(
-    campaign_path, radius_override, monkeypatch
-):
-    """Bind physical radii for the 14 campaign arms, including scenario-switched ORCA."""
-    campaign = _read(campaign_path)
-    legacy = _read(LEGACY)
-    if campaign_path == LEGACY:
-        # Until the successor campaign lands, it uses the authored 0.0.8 roster.
-        overrides = {RADIUS_SWITCH: True, "ped_radius": 0.28}
-    else:
-        overrides = campaign["scenario_overrides"]["simulation_config"]
-        assert overrides[RADIUS_SWITCH] is True
-    if radius_override is not None:
-        overrides = {**overrides, "ped_radius": radius_override}
-    scenario_path = ROOT / legacy["scenario_matrix"]
-    scenario = _scenario(scenario_path, **overrides)
-    # Exercise the actual world-loader path independently of policy resolution.
-    world = build_robot_config_from_scenario(
-        _scenario(scenario_path, ped_radius=overrides["ped_radius"]), scenario_path=scenario_path
-    )
-    assert world.sim_config.ped_radius == (0.28 if radius_override is None else radius_override)
-    obs = {
-        "robot": {"position": [0.0, 0.0], "heading": [0.0], "radius": [0.45]},
-        "goal": {"current": [5.0, 0.0]},
-        "pedestrians": {
-            "count": [1],
-            "positions": [[2.0, 1.3]],
-            "velocities": [[0.0, 0.0]],
-            "radius": [world.sim_config.ped_radius],
-        },
-        "sim": {"timestep": [world.sim_config.time_per_step_in_secs]},
-    }
-    for planner in campaign["planners"]:
-        scenarios = [scenario]
-        if path := planner.get("algo_config"):
-            switches = _read(ROOT / path).get("scenario_algo_overrides", {})
-            scenarios.extend({**scenario, "name": name} for name in switches)
-        for case in scenarios:
-            algo, config = _resolve(planner, case)
+@pytest.mark.parametrize("arm", FOUNDATION_ARMS)
+def test_foundation_planners_use_world_pedestrian_radius(arm, monkeypatch):
+    """Use the actual scenarios and roster for each world arm."""
+    campaign, scenarios = _load_test_campaign(CAMPAIGNS / f"{STEM}_v0_2_0_{arm}.yaml")
+    for scenario in scenarios:
+        try:
+            world = build_robot_config_from_scenario(scenario, scenario_path=SCOPED_SCENARIO_PATH)
+        except ValueError as exc:
+            if arm == "speed_spread" and str(exc) == (
+                "simulation_config contains unknown keys: desired_speed_high, "
+                "desired_speed_low, desired_speed_sampling"
+            ):
+                pytest.xfail("DEVFIX1 owns the speed-spread world configuration")
+            raise
+        assert world.sim_config.ped_radius == 0.28
+        obs = {
+            "robot": {"position": [0.0, 0.0], "heading": [0.0], "radius": [0.45]},
+            "goal": {"current": [5.0, 0.0]},
+            "pedestrians": {
+                "count": [1],
+                "positions": [[2.0, 1.3]],
+                "velocities": [[0.2, 0.0]],
+                "radius": [world.sim_config.ped_radius],
+            },
+            "sim": {"timestep": [world.sim_config.time_per_step_in_secs]},
+        }
+        for planner in campaign.planners:
+            if not planner.enabled:
+                continue
+            algo, config = _resolve(planner, scenario)
             radii = (
                 _sampling_radii(config, obs, monkeypatch)
                 if algo == "socnav_sampling"
                 else _planning_radii(algo, config, obs)
             )
             for radius in radii:
-                assert radius == pytest.approx(world.sim_config.ped_radius), (planner["key"], algo)
-    configured_world = build_robot_config_from_scenario(scenario, scenario_path=scenario_path)
-    assert configured_world.sim_config.ped_radius == world.sim_config.ped_radius
+                assert radius == pytest.approx(0.28), (scenario["name"], planner.key, algo)
 
 
-def test_foundation_world_radius_replaces_explicit_orca_radius():
-    """The versioned ORCA selector follows an authored sensitivity radius."""
-    source = {"orca_pedestrian_radius_m": 0.28, "orca_obstacle_margin": 0.12}
-    _, config = resolve_episode_policy_runtime(
-        default_algo="orca",
-        algo_config_path=None,
-        algo_config=source,
-        scenario={"simulation_config": {RADIUS_SWITCH: True, "ped_radius": 0.25}},
-        seed=1001,
+def _run_radius_override_episode(algo, scenario, config, *, horizon=None, **kwargs):
+    """Run one benchmark episode through policy construction and row serialization."""
+    return _run_map_episode(
+        scenario,
+        1001,
+        horizon=horizon,
+        dt=None,
+        record_forces=False,
+        snqi_weights=None,
+        snqi_baseline=None,
+        algo=algo,
+        scenario_path=SCOPED_SCENARIO_PATH,
+        algo_config=config,
+        **kwargs,
     )
-    assert config == {"orca_pedestrian_radius_m": 0.25, "orca_obstacle_margin": 0.12}
-    assert source["orca_pedestrian_radius_m"] == 0.28
+
+
+def test_diagnostic_planner_radius_override_records_supplied_and_effective_values():
+    """An allowed explicit override reaches the planner and appears in the row."""
+    _, scenarios = _load_test_campaign(LEGACY_PLANT)
+    scenario = dict(scenarios[0])
+    # Use the same authored map in an ad hoc episode without the frozen matrix binding.
+    scenario.pop(FROZEN_ROBOT_PLANT_SOURCE)
+    scenario["metadata"] = {
+        key: value for key, value in scenario["metadata"].items() if key != "scenario_horizon"
+    }
+    config = {"pedestrian_radius_m": 0.4, "planner_pedestrian_radius_override_m": 0.33}
+    episode = _run_radius_override_episode("risk_dwa", scenario, config, horizon=1)
+
+    metadata = episode["algorithm_metadata"]
+    assert build_risk_dwa_config(metadata["config"]).pedestrian_radius_m == 0.33
+    assert metadata["planner_pedestrian_radius_overrides"] == {
+        "pedestrian_radius_m": {
+            "supplied_m": 0.33,
+            "effective_m": 0.33,
+            "source": "planner_pedestrian_radius_override_m",
+        }
+    }
+
+
+@pytest.mark.parametrize(
+    ("algo", "config"),
+    [
+        ("risk_dwa", {"planner_pedestrian_radius_override_m": 0.33}),
+        (
+            "guarded_ppo",
+            {"fallback_risk_dwa": {"planner_pedestrian_radius_override_m": 0.33}},
+        ),
+    ],
+)
+@pytest.mark.parametrize("arm", ["main", "legacy_plant"])
+def test_foundation_release_rejects_radius_override_before_planner_construction(arm, algo, config):
+    """Reject explicit inputs on the release world, including a nested fallback."""
+    _, scenarios = _load_test_campaign(CAMPAIGNS / f"{STEM}_v0_2_0_{arm}.yaml")
+
+    def unexpected_builder(*_args, **_kwargs):
+        pytest.fail("Release radius override reached planner construction")
+
+    with pytest.raises(ValueError, match="planner pedestrian radius override.*release"):
+        _run_radius_override_episode(algo, scenarios[0], config, policy_builder=unexpected_builder)
+
+
+@pytest.mark.parametrize("arm", FOUNDATION_ARMS)
+@pytest.mark.parametrize(
+    "planner_key", ["orca", "scenario_adaptive_hybrid_orca_v2_bottleneck_yield_v4"]
+)
+@pytest.mark.parametrize("world_radius", [0.28, 0.25], ids=["nominal", "sensitivity"])
+def test_foundation_orca_uses_native_body_radius_and_stationary_margin(
+    arm, planner_key, world_radius
+):
+    """Check both ORCA entry points against moving and stationary native agents."""
+    campaign, scenarios = _load_test_campaign(CAMPAIGNS / f"{STEM}_v0_2_0_{arm}.yaml")
+    scenario = next(row for row in scenarios if row["name"] == "francis2023_leave_group")
+    if world_radius != 0.28:
+        scenario["simulation_config"]["ped_radius"] = world_radius
+    planner = next(spec for spec in campaign.planners if spec.key == planner_key)
+    algo, config = _resolve(planner, scenario)
+    assert algo == "orca"
+    observation = {
+        "robot": {"position": [0.0, 0.0], "heading": [0.0], "radius": [0.45]},
+        "goal": {"current": [5.0, 0.0]},
+        "pedestrians": {
+            "count": [2],
+            "positions": [[2.0, 1.3], [3.0, -0.5]],
+            "velocities": [[0.2, 0.0], [0.0, 0.0]],
+            # Distinct from the world so an ignored configured radius fails.
+            "radius": [0.41],
+        },
+        "sim": {"timestep": [0.1]},
+    }
+    assert _native_orca_radii(config, observation) == pytest.approx(
+        (world_radius, world_radius + 0.12)
+    )
+    adapter_config = _build_socnav_config(config)
+    assert adapter_config.orca_stationary_share == 0.5
+    assert adapter_config.orca_stationary_braking is False
+    assert adapter_config.orca_velocity_conversion == "forward_only"
+    if arm == "legacy_planner_caps":
+        assert adapter_config.max_linear_speed == (2.0 if planner_key == "orca" else 1.15)
 
 
 def test_legacy_replay_config_bytes():
     """Keep the frozen roster's effective configuration serialization byte-identical."""
-    campaign = _read(LEGACY)
-    scenario_path = ROOT / campaign["scenario_matrix"]
 
     def dump(value):
         return json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
 
-    for scenario in load_scenarios(scenario_path):
-        for planner in campaign["planners"]:
-            path = planner.get("algo_config")
-            original = _resolve_policy_search_candidate_runtime(
-                default_algo=planner["algo"],
-                algo_config_path=str(ROOT / path) if path else None,
-                scenario=scenario,
-                config_root=ROOT,
-            )
-            assert dump(_resolve(planner, scenario)) == dump(original)
+    for path in (LEGACY, LEGACY_PLANT):
+        campaign, scenarios = _load_test_campaign(path)
+        for scenario in scenarios:
+            for planner in campaign.planners:
+                planner_path = planner.algo_config_path
+                original = _resolve_policy_search_candidate_runtime(
+                    default_algo=planner.algo,
+                    algo_config_path=str(planner_path) if planner_path else None,
+                    scenario=scenario,
+                    config_root=ROOT,
+                )
+                assert dump(_resolve(planner, scenario)) == dump(original)

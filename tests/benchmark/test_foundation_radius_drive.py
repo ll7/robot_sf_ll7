@@ -175,7 +175,7 @@ def test_doorway_route_exception_requires_the_pinned_declaration():
 
 
 def test_frozen_doorway_replays_the_historical_state_digest():
-    """Seed 1001 reproduces the exact Goal trace after strict-math compilation."""
+    """Seed 1001 reproduces the Goal trace with observation evidence enabled."""
 
     # Other simulators can compile a strict square before the legacy wall force runs.
     @njit
@@ -203,12 +203,12 @@ def test_frozen_doorway_replays_the_historical_state_digest():
         record_simulation_step_trace=True,
     )
     assert row["steps"] == 107
-    assert row["episode_id"] == "francis2023_narrow_doorway--1001--1642e8b09692e40e"
-    assert row["config_hash"] == "1642e8b09692e40e"
+    assert row["episode_id"] == "francis2023_narrow_doorway--1001--915f9e781540d671"
+    assert row["config_hash"] == "915f9e781540d671"
     assert row["effective_physics"]["clearance_definition"]["robot_radius_m"] == 1.0
     trace = row["algorithm_metadata"]["simulation_step_trace"]
     assert canonical_step_trace_digest(trace) == (
-        "afd67b1136ded26dc37fdbcdc83c9105b0bc18d47decfef514e706b4988edad1"
+        "60a901b608e2d008a2a4a027fe42e2f7193492ef4cfe59ec90b142564d93afc7"
     )
 
 

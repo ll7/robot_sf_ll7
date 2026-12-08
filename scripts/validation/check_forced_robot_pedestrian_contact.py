@@ -18,6 +18,7 @@ import csv
 import json
 from math import dist
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
 from jsonschema import ValidationError
@@ -31,6 +32,9 @@ from robot_sf.benchmark.camera_ready.campaign import _CAMPAIGN_TABLE_HEADERS
 from robot_sf.benchmark.map_runner.map_runner import _run_map_episode, _write_validated
 from robot_sf.benchmark.schema_validator import load_schema
 from robot_sf.benchmark.seed_bands import DEV_SEEDS
+
+if TYPE_CHECKING:
+    from robot_sf.benchmark.types import EpisodeRecordDict
 
 SCENARIO = "forced_robot_pedestrian_contact"
 ALGO = "native_command"
@@ -70,7 +74,7 @@ def _stationary_policy(*_args, **_kwargs):
     return lambda _observation: (0.0, 0.0), {"algorithm": ALGO, "fixture": "standing_robot"}
 
 
-def _run_contact_episode(map_path: Path, projection_trace: list[dict]) -> dict:
+def _run_contact_episode(map_path: Path, projection_trace: list[dict]) -> EpisodeRecordDict:
     """Run the standard episode with an observer around the real contact correction.
 
     Returns:
@@ -169,7 +173,7 @@ def _measure_steps(episode_steps: list[dict], projection_trace: list[dict]) -> l
 
 def _contact_checks(
     record: dict, projection_trace: list[dict], table_row: dict
-) -> tuple[dict, list[dict], dict | None]:
+) -> tuple[dict[str, bool], list[dict], dict | None]:
     """Apply the predeclared geometric, per-step, episode and table checks.
 
     Returns:
@@ -205,7 +209,8 @@ def _contact_checks(
             <= 1e-9
         ),
         "same_step_pedestrian_collision": (
-            contact_flags.get("pedestrian") is True
+            contact is not None
+            and contact_flags.get("pedestrian") is True
             and contact_flags.get("obstacle") is False
             and contact_flags.get("robot") is False
             and contact["step"] == trace["steps"][-1]["step"]
@@ -241,9 +246,10 @@ def main() -> int:
     map_path = args.out_dir / "map.json"
     _write_map(map_path)
     projection_trace: list[dict] = []
+    checks: dict[str, bool] = {}
     report = {"seed": SEED, "projection_trace": projection_trace, "verdict": "FAIL"}
     try:
-        record = _run_contact_episode(map_path, projection_trace)
+        record: dict[str, Any] = dict(_run_contact_episode(map_path, projection_trace))
         report["git_hash"] = record["git_hash"]
         report["radii"] = record["effective_physics"]["clearance_definition"]
         report["termination_reason"] = record["termination_reason"]
@@ -270,9 +276,8 @@ def main() -> int:
         path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
     print(f"G5 {report['verdict']} ({path})")
-    if "checks" in report:
-        for name, passed in report["checks"].items():
-            print(f"{'PASS' if passed else 'FAIL'} {name}")
+    for name, passed in checks.items():
+        print(f"{'PASS' if passed else 'FAIL'} {name}")
     if "error" in report:
         print(report["error"])
     return 0 if report["verdict"] == "PASS" else 1

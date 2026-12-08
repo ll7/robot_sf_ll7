@@ -233,6 +233,107 @@ def test_main_keeps_same_named_runs_from_different_workflows(
     assert payload["checks"]["superseded"] == 0
 
 
+@pytest.mark.parametrize("source", ["graphql", "rest"])
+@pytest.mark.parametrize(
+    ("mutation", "expected", "superseded_count"),
+    [
+        ("green", "success", 2),
+        ("failure", "failure", 1),
+        ("no-expansion", "failure", 0),
+        ("in-progress", "pending", 0),
+        ("other-workflow", "failure", 0),
+        ("other-head", "failure", 0),
+        ("skipped-and-neutral", "success", 2),
+    ],
+)
+def test_fetch_ci_status_supersedes_cancelled_matrix_placeholders(
+    monkeypatch: pytest.MonkeyPatch,
+    isolated_workflow_id_cache: None,
+    source: str,
+    mutation: str,
+    expected: str,
+    superseded_count: int,
+) -> None:
+    """Use the retained CI job names from two runs on the head of PR #10661."""
+    head = "c32ac9bbf018d63b0c919a3a7eb8ad49e2f178c1"
+    older, newer = 47942931839, 47942945360
+    jobs = [
+        (older, "fast-feedback", "cancelled"),
+        (older, "compat-matrix", "cancelled"),
+        (newer, "fast-feedback (1)", "success"),
+        (newer, "fast-feedback (2)", "success"),
+        (newer, "compat-matrix (ubuntu-latest, 3.11)", "success"),
+        (newer, "ci", "success"),
+    ]
+    if mutation == "failure":
+        jobs[3] = (newer, "fast-feedback (2)", "failure")
+    elif mutation == "no-expansion":
+        jobs = [job for job in jobs if " (" not in job[1]]
+    elif mutation == "in-progress":
+        jobs.pop()  # The aggregate job has not appeared in the rollup yet.
+        monkeypatch.setattr(
+            ci_status, "_fetch_pr_changed_files", lambda *args, **kwargs: ([UNREAD_DOC], None)
+        )
+    elif mutation == "skipped-and-neutral":
+        jobs[3] = (newer, "fast-feedback (2)", "skipped")
+        jobs[4] = (newer, "compat-matrix (ubuntu-latest, 3.11)", "neutral")
+    rollup = [
+        {
+            "__typename": "CheckRun",
+            "name": name,
+            "workflowName": "CI",
+            "status": "completed",
+            "conclusion": conclusion,
+            "startedAt": "2026-12-07T23:17:49Z" if run_id == older else "2026-12-08T00:23:22Z",
+            "detailsUrl": f"/actions/runs/{run_id}/job/{job_id}",
+        }
+        for job_id, (run_id, name, conclusion) in enumerate(jobs, start=1)
+    ]
+    rest_payloads = {
+        f"actions/runs/{older}": {
+            "id": older,
+            "head_sha": head,
+            "status": "completed",
+            "workflow_id": 85849363,
+        },
+        f"actions/runs/{newer}": {
+            "id": newer,
+            "head_sha": FULL_SHA if mutation == "other-head" else head,
+            "status": "in_progress" if mutation == "in-progress" else "completed",
+            "workflow_id": 123 if mutation == "other-workflow" else 85849363,
+        },
+        "pulls/10661": {"number": 10661, "head": {"sha": head}},
+        f"commits/{head}/check-runs?per_page=100": {
+            "total_count": len(rollup),
+            "check_runs": [
+                {**job, "id": check_id, "details_url": job["detailsUrl"]}
+                for check_id, job in enumerate(rollup, start=1)
+            ],
+        },
+    }
+    monkeypatch.setattr(ci_status, "_rest_api_get", rest_payloads.get)
+    payload = {"number": 10661, "headRefOid": head, "statusCheckRollup": rollup}
+    monkeypatch.setattr(
+        ci_status,
+        "_gh",
+        MagicMock(return_value=MagicMock(returncode=0, stdout=json.dumps(payload))),
+    )
+
+    fetch = _fetch_ci_status if source == "graphql" else ci_status._fetch_ci_status_rest
+    result = fetch("10661")
+    assert result["status"] == "ok", result
+    checks = result["checks"]
+
+    assert checks["overall"] == expected
+    assert checks["superseded"] == superseded_count
+    assert checks["by_conclusion"].get("cancelled", 0) == 2 - superseded_count
+    assert "docs_only" not in checks
+    for superseded in checks.get("superseded_runs", []):
+        assert superseded["run_id"] == older
+        assert superseded["replacement"]["run_id"] == newer
+        assert superseded["reason"] == "newer_same_workflow_matrix_jobs"
+
+
 def test_queue_starvation_is_explicit_but_remains_pending() -> None:
     """A long current queue is an external blocker, never a green or failed CI result."""
     now = datetime(2026, 8, 17, 10, 0, tzinfo=UTC)

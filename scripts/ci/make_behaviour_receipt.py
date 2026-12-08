@@ -478,6 +478,11 @@ EXECUTION_EVIDENCE_LOCATIONS: dict[str, Any] = {
     },
     "non_runtime_emissions": {
         (
+            "robot_sf/benchmark/map_runner_policies/planner_speed_profile.py",
+            "resolve_planner_speed_profile",
+            "fallback_risk_dwa",
+        ): "Configuration for the guarded PPO fallback planner, before any controller runs.",
+        (
             "robot_sf/benchmark/forecast/forecast_heavy_model_adapter.py",
             "<module>",
             "degraded_status",

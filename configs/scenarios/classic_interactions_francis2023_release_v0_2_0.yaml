@@ -4,7 +4,7 @@
 # sets/issue_10673_pillar_center_dropped_v1.yaml.
 # Changelog and the role checks: docs/scenario_matrix_v0_2_0.md.
 includes:
-- classic_interactions_francis2023_release_0_0_8_v1.yaml
+- classic_interactions_francis2023_foundation_v1.yaml
 map_search_paths:
 - ../../maps/successor_svg_maps
 # Refuse the matrix at load time when an authored pose overlaps a wall, another body or

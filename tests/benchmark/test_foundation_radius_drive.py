@@ -154,9 +154,16 @@ def test_release_planner_radius_follows_environment_on_each_bind():
         conflicting.bind_env(env)
 
 
-def test_doorway_route_exception_requires_the_pinned_declaration():
+@pytest.mark.parametrize(
+    "matrix_name",
+    [
+        "classic_interactions_francis2023_foundation_v1.yaml",
+        "classic_interactions_francis2023_release_v0_2_0.yaml",
+    ],
+)
+def test_doorway_route_exception_requires_the_pinned_declaration(matrix_name):
     """The same impassable opening is rejected without its exact probe declaration."""
-    matrix = Path("configs/scenarios/classic_interactions_francis2023_foundation_v1.yaml")
+    matrix = Path("configs/scenarios") / matrix_name
     probe = next(
         row for row in load_scenarios(matrix) if row["name"] == "francis2023_narrow_doorway"
     )

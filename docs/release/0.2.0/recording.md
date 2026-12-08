@@ -31,8 +31,13 @@ have different observation and geometry requirements.
 
 `planner_decision_timing` reports the number of completed planner calls and
 mean, median, 95th percentile and maximum elapsed milliseconds within those
-calls, excluding simulator execution. `action_latency.effective_steps` records
-the resolved command delay. For each typed collision, the event ledger records
+calls, excluding simulator execution. With timing enabled, each new JSONL row
+also includes `planner_decision_step_durations_ns`, the same completed calls in
+simulation order as integer nanoseconds. Array index 0 times the planner call
+for simulation step 1. Older rows may only have the summary.
+`action_latency.effective_steps` records the resolved command delay.
+
+For each typed collision, the event ledger records
 `robot_mass_kg` and `relative_speed_at_first_contact_m_s`. First contact is the
 first recorded step in an uninterrupted contact with the same partner. Speed
 comes from the relative displacement over that step, and is unavailable if

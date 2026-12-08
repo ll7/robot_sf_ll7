@@ -58,6 +58,12 @@ def test_map_batch_writes_a_compressed_trajectory_and_predicate_columns(
     assert row["trace_failure_bottleneck_deadlock"] == "not_available"
     assert row["planner_decision_timing"]["count"] == 3
     assert row["planner_decision_timing"]["mean_ms"] > 0
+    durations = row["planner_decision_step_durations_ns"]
+    assert len(durations) == row["steps"] == 3
+    assert all(type(duration) is int and duration >= 0 for duration in durations)
+    assert sum(durations) / len(durations) / 1e6 == pytest.approx(
+        row["planner_decision_timing"]["mean_ms"]
+    )
     assert row["action_latency"]["effective_steps"] == latency_steps
     assert row["action_latency"]["effective_ms"] == pytest.approx(100 * latency_steps)
     assert "analysis_trace" not in row["algorithm_metadata"]

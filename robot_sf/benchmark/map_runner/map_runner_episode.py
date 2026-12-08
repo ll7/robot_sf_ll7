@@ -5945,6 +5945,7 @@ def run_map_episode(  # noqa: PLR0913
         episode_record["planner_decision_timing"] = summarize_planner_decision_timing(
             planner_decision_samples_ns
         )
+        episode_record["planner_decision_step_durations_ns"] = planner_decision_samples_ns
     if record_simulation_step_trace and loop_result.robot_force_samples:
         episode_record["algorithm_metadata"]["robot_force_samples"] = (
             loop_result.robot_force_samples

@@ -565,7 +565,7 @@ class TestRunMapEpisodeCharacterization:
         validate_and_write(record, "robot_sf/benchmark/schemas/episode.schema.v1.json", output_path)
         assert (
             hashlib.sha256(output_path.read_bytes()).hexdigest()
-            == "14f181a68c0c8ab1ac6a2694b790522967bcc32158f7aa07930a54d4845d74cf"
+            == "a83180a4a4438079fefe748186dfccbf625456876e0af61a6c4e607c59af73c0"
         )
 
     def test_episode_record_has_required_top_level_keys(

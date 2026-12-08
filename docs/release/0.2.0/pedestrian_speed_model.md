@@ -42,8 +42,8 @@ goal or first trajectory waypoint.
 Every pedestrian row draws once from the named stream
 `pedestrian_desired_speed_spread_v1`, which is derived from the episode's
 desired-speed seed and consumes no other random stream. Authored speeds still
-override the draw. Starts, goals and the robot start are identical to the
-uniform arm for the same seed. Generated starts keep their clearance from the
+override the draw. For scenarios certified in both arms, starts, goals and the
+robot start are identical for the same seed. Generated starts keep their clearance from the
 robot with the nominal cap 1.3 x 1.3 = 1.69 m/s in both arms, so a fast draw
 cannot move a generated start. Each episode's `effective_physics.pedestrian_speed_model.foundation_speed_record`
 stores every row's desired speed, cap, initial speed, source and spread draw.
@@ -51,7 +51,11 @@ stores every row's desired speed, cap, initial speed, source and spread draw.
 **Authored starts are never moved
 ([#10644](https://github.com/ll7/robot_sf_ll7/issues/10644)).** Under this model a
 scenario fails at load when an authored start is closer to any possible robot
-start than robot radius + pedestrian radius + 0.1 m + 1 s x the actor's cap.
+start than robot radius + pedestrian radius + 0.1 m + 1 s at the upper bound on
+the actor's cap. Load and reset use the same seed-independent bound. It is the
+actor's exact cap for authored or uniform speeds, 2.34 m/s for an unpinned
+spread-arm actor, or 3.90 m/s when the configured population sampler clips
+desired speeds at 3.0 m/s.
 The error names the scenario and the actor. The 0.0.8 reset guard kept that
 reserve by moving the actor, which silently changed the scenario. Generated
 starts keep the 0.0.8 behaviour: the reset guard still moves them.

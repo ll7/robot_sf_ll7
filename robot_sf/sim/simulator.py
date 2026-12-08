@@ -2121,7 +2121,7 @@ class Simulator:
             )
         else:
             # Generated rows use the nominal walker cap in both arms (#10526); authored
-            # rows are checked against their own cap and never moved (#10644).
+            # rows are checked against a bound on their cap and never moved (#10644).
             nominal_cap = nominal_speed_cap(speed_record["population_desired_speed_m_s"])
             reaction_buffer = _spawn_reaction_buffer(nominal_cap)
             self._fail_on_authored_start_violation(
@@ -2201,7 +2201,7 @@ class Simulator:
         """Raise instead of moving an authored start that is too close to the robot (#10644).
 
         It uses the same cap as the load certificate (``authored_speed_cap``), which does
-        not depend on the seed or the speed arm. The scenario loader certifies every
+        not depend on the seed. The scenario loader certifies every
         authored start against the whole robot start region, so this only fires when a
         simulator is built without that loader or the robot starts outside the region.
 
@@ -2215,7 +2215,12 @@ class Simulator:
         for row in sorted(authored_rows):
             ped = singles[row - first]
             actor = ped.id
-            cap, _source = authored_speed_cap(ped, population_desired_speed)
+            cap, _source = authored_speed_cap(
+                ped,
+                population_desired_speed,
+                arm=self.config.pedestrian_speed_arm,
+                population_desired_speed_std=self.config.desired_speed_std,
+            )
             for robot_xy, robot_radius in robots:
                 required = robot_radius + ped_radius + _spawn_reaction_buffer(cap)
                 distance = float(

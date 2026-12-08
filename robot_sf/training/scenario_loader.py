@@ -1790,6 +1790,8 @@ def _certify_authored_pedestrian_starts(config: RobotSimulationConfig, *, scenar
             robot_radius=float(config.robot_config.radius),
             ped_radius=float(sim_config.ped_radius),
             population_desired_speed=float(population_speed),
+            arm=sim_config.pedestrian_speed_arm,
+            population_desired_speed_std=sim_config.desired_speed_std,
         )
 
 

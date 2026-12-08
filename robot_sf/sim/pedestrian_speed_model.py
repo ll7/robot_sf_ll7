@@ -21,6 +21,8 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from robot_sf.sim.pedestrian_speed_tiers import PED_SPEED_TIER_HIGH
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -262,19 +264,26 @@ def apply_initial_velocities(
 
 
 def authored_speed_cap(
-    ped: SinglePedestrianDefinition, population_desired_speed: float
+    ped: SinglePedestrianDefinition,
+    population_desired_speed: float,
+    *,
+    arm: str = UNIFORM_SPEED_ARM,
+    population_desired_speed_std: float | None = None,
 ) -> tuple[float, str]:
     """Return the cap used for a scripted actor's start clearance and its source.
 
-    An authored speed gives the actor's own cap. Other actors use the nominal cap
-    of the population speed in both arms, so the certificate does not depend on
-    a seed or an arm.
+    An authored speed gives the actor's own cap. Actors with a sampled speed
+    use the sampler's upper bound so clearance is independent of the seed.
 
     Returns:
         The cap in m/s and a short source label.
     """
     if ped.speed_m_s is not None:
         return SPEED_CAP_FACTOR * float(ped.speed_m_s), "authored_speed_m_s"
+    if arm == SPREAD_SPEED_ARM:
+        return SPEED_CAP_FACTOR * SPREAD_HIGH_M_S, "spread_upper_bound"
+    if population_desired_speed_std:
+        return SPEED_CAP_FACTOR * PED_SPEED_TIER_HIGH, "population_upper_bound"
     return nominal_speed_cap(population_desired_speed), "population_nominal"
 
 
@@ -348,13 +357,15 @@ def authored_spawn_clearance_violations(
     robot_radius: float,
     ped_radius: float,
     population_desired_speed: float,
+    arm: str = UNIFORM_SPEED_ARM,
+    population_desired_speed_std: float | None = None,
 ) -> list[AuthoredClearanceViolation]:
     """Check every authored start against every possible robot start.
 
     The robot starts anywhere in its route spawn zones, minus walls and the wall
     clearance of its footprint. An authored start passes when its distance to that
-    whole region is at least robot radius + pedestrian radius + 0.1 m + 1 s at the
-    actor's cap, the reserve that the 0.0.8 reset guard enforced by moving actors.
+    whole region is at least robot radius + pedestrian radius + 0.1 m + 1 s at
+    the upper bound on the actor's cap.
 
     Returns:
         One entry per violating actor; empty when all authored starts pass.
@@ -369,7 +380,12 @@ def authored_spawn_clearance_violations(
         return []
     violations = []
     for ped in actors:
-        cap, _source = authored_speed_cap(ped, population_desired_speed)
+        cap, _source = authored_speed_cap(
+            ped,
+            population_desired_speed,
+            arm=arm,
+            population_desired_speed_std=population_desired_speed_std,
+        )
         required = (
             float(robot_radius)
             + float(ped_radius)
@@ -398,6 +414,8 @@ def certify_authored_spawn_clearance(
     robot_radius: float,
     ped_radius: float,
     population_desired_speed: float,
+    arm: str = UNIFORM_SPEED_ARM,
+    population_desired_speed_std: float | None = None,
 ) -> None:
     """Fail closed when an authored start violates the robot start clearance.
 
@@ -409,6 +427,8 @@ def certify_authored_spawn_clearance(
         robot_radius=robot_radius,
         ped_radius=ped_radius,
         population_desired_speed=population_desired_speed,
+        arm=arm,
+        population_desired_speed_std=population_desired_speed_std,
     )
     if violations:
         details = "; ".join(violation.describe() for violation in violations)

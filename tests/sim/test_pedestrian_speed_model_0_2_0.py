@@ -443,6 +443,34 @@ def test_reset_raises_when_robot_starts_next_to_an_authored_actor():
         env.close()
 
 
+def test_spread_spawn_clearance_uses_upper_bound_at_load():
+    scenario = _with_robot_radius(_scenarios(FOUNDATION)["francis2023_following_human"], 0.73)
+    build_env_config(scenario, scenario_path=FOUNDATION)
+    scenario.setdefault("simulation_config", {})["pedestrian_speed_arm"] = SPREAD_SPEED_ARM
+    # The nearest robot start is 2.83 m away. The spread arm can require
+    # 0.73 + 0.28 + 0.10 + 1.3 * 1.8 = 3.45 m, even without an episode seed.
+    with pytest.raises(AuthoredSpawnClearanceError, match=r"'h1'.*2\.83 m.*needs 3\.45 m"):
+        build_env_config(scenario, scenario_path=FOUNDATION)
+
+
+def test_spread_spawn_clearance_uses_upper_bound_at_reset():
+    scenario = _with_robot_radius(_scenarios(FOUNDATION)["francis2023_following_human"], 0.10)
+    scenario.setdefault("simulation_config", {})["pedestrian_speed_arm"] = SPREAD_SPEED_ARM
+    env = _env(scenario, 1003)
+    try:
+        simulator = env.simulator
+        x, y = simulator.map_def.single_pedestrians[0].start
+        robot = simulator.robots[0]
+        # The spread bound is 0.10 + 0.28 + 0.10 + 1.3 * 1.8 = 2.82 m.
+        robot.reset_state(((x + 2.83, y), 0.0))
+        simulator._enforce_reset_spawn_clearance()
+        robot.reset_state(((x + 2.81, y), 0.0))
+        with pytest.raises(AuthoredSpawnClearanceError, match=r"'h1'.*needs 2\.82 m"):
+            simulator._enforce_reset_spawn_clearance()
+    finally:
+        env.close()
+
+
 # --- review repairs ---------------------------------------------------------------------
 
 
@@ -469,9 +497,7 @@ def test_leaving_the_wall_profile_leaves_its_speed_model():
 @pytest.mark.parametrize("seed", (1001, 1002, 1003, 1004, 1005))
 def test_reset_check_uses_the_load_certificate_cap_in_the_spread_arm(seed):
     """A certified actor without speed_m_s never fails at reset because of its draw."""
-    scenario = _with_robot_radius(
-        _scenarios(FOUNDATION)["francis2023_following_human"], FOUNDATION_ROBOT_RADIUS_M
-    )
+    scenario = _with_robot_radius(_scenarios(FOUNDATION)["francis2023_following_human"], 0.10)
     scenario.setdefault("simulation_config", {})["pedestrian_speed_arm"] = SPREAD_SPEED_ARM
     env = _env(scenario, seed)
     try:

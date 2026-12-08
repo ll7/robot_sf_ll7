@@ -6410,6 +6410,13 @@ def test_map_episode_visibility_trace_feeds_occlusion_near_miss_predicate(monkey
         record_simulation_step_trace=True,
     )
 
+    digest = record["algorithm_metadata"]["observation_digest"]
+    assert digest["schema_version"] == "map_policy_observation.v1"
+    assert len(digest["sha256"]) == 64
+    assert digest["steps"] == record["steps"]
+    assert digest["visibility"]["static_occlusion"] is True
+    assert digest["visibility"] == record["scenario_params"]["observation_visibility_effective"]
+
     trace = record["algorithm_metadata"]["simulation_step_trace"]
     labels = [step["pedestrians"][0]["visibility_state"] for step in trace["steps"]]
     confidences = [step["pedestrians"][0]["track_confidence"] for step in trace["steps"]]

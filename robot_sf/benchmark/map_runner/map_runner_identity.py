@@ -38,6 +38,7 @@ _MAP_RUNNER_SCENARIO_IDENTITY_FIELDS = frozenset(
         "record_forces",
         "observation_mode",
         "observation_level",
+        "observation_visibility_effective",
         "benchmark_track",
         "track_schema_version",
         "observation_noise_profile",
@@ -176,6 +177,7 @@ def _scenario_identity_payload(  # noqa: C901,PLR0913
     record_forces: bool,
     observation_mode: str | None = None,
     observation_level: str | None = None,
+    observation_visibility_effective: dict[str, Any] | None = None,
     benchmark_track: str | None = None,
     track_schema_version: str | None = None,
     observation_noise: dict[str, Any] | None = None,
@@ -204,10 +206,12 @@ def _scenario_identity_payload(  # noqa: C901,PLR0913
     payload["algo"] = str(algo)
     payload["algo_config_hash"] = _config_hash(algo_config)
     payload["record_forces"] = bool(record_forces)
-    if observation_mode is not None:
-        payload["observation_mode"] = str(observation_mode)
-    if observation_level is not None:
-        payload["observation_level"] = str(observation_level)
+    observation_fields = {
+        "observation_mode": None if observation_mode is None else str(observation_mode),
+        "observation_level": None if observation_level is None else str(observation_level),
+        "observation_visibility_effective": observation_visibility_effective,
+    }
+    payload.update({key: value for key, value in observation_fields.items() if value is not None})
     if benchmark_track is not None:
         payload["benchmark_track"] = str(benchmark_track)
     if track_schema_version is not None:

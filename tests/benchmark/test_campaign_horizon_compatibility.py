@@ -67,6 +67,7 @@ def test_every_tracked_campaign_preserves_main_admission_and_simulator_limits():
 def test_unversioned_smoke_preserves_main_horizon_and_binds_current_plant():
     """The H30 payload keeps main's accounting and adds the current plant identity."""
     from robot_sf.benchmark.map_runner.map_runner import _build_policy
+    from robot_sf.benchmark.map_runner.map_runner_identity import compute_map_episode_id
 
     cfg = load_campaign_config(ROOT / "configs/benchmarks/camera_ready_smoke_all_planners.yaml")
     scenario = next(
@@ -85,13 +86,20 @@ def test_unversioned_smoke_preserves_main_horizon_and_binds_current_plant():
         scenario_path=ROOT / "scoped_scenarios.json",
         policy_builder=_build_policy,
     )
-    params = dict(row["scenario_params"])
-    assert params.pop("effective_robot_plant")["radius"] == 0.45
-    assert _config_hash(params) == "cfd4afbfb80f7d05"
+    current_params = row["scenario_params"]
+    assert row["config_hash"] == _config_hash(current_params)
     assert row["config_hash"] != "cfd4afbfb80f7d05"
-    assert row["episode_id"] == f"francis2023_blind_corner--1001--{row['config_hash']}"
-    assert params["simulation_config"]["max_episode_steps"] == 400
-    assert "campaign_horizon" not in params["metadata"]
+    assert row["episode_id"] == compute_map_episode_id(current_params, 1001)
+    legacy_params = dict(current_params)
+    assert legacy_params.pop("effective_robot_plant")["radius"] == 0.45
+    visibility = legacy_params.pop("observation_visibility_effective")
+    assert visibility == row["algorithm_metadata"]["observation_digest"]["visibility"]
+    assert _config_hash(legacy_params) == "cfd4afbfb80f7d05"
+    assert compute_map_episode_id(legacy_params, 1001) == (
+        "francis2023_blind_corner--1001--cfd4afbfb80f7d05"
+    )
+    assert legacy_params["simulation_config"]["max_episode_steps"] == 400
+    assert "campaign_horizon" not in legacy_params["metadata"]
 
 
 def test_unversioned_authored_timeout_keeps_main_label():

@@ -10,6 +10,7 @@ import pytest
 
 from robot_sf.benchmark.camera_ready._config import _load_campaign_scenarios, load_campaign_config
 from robot_sf.benchmark.map_runner.map_runner_episode import run_map_episode
+from robot_sf.benchmark.map_runner.map_runner_identity import compute_map_episode_id
 from robot_sf.benchmark.utils import _config_hash
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -71,7 +72,7 @@ def test_historical_schedule_preserves_all_main_scenario_bytes(protocol):
 @pytest.mark.parametrize("protocol", [None, "0.0.7"])
 @pytest.mark.parametrize("name", ["francis2023_blind_corner", "classic_cross_trap_low"])
 def test_historical_scheduled_episode_matches_main_row_contract(protocol, name):
-    """Native goal identity and a real stationary timeout retain main's row fields."""
+    """Retain the historical schedule and distinguish newly produced observation identities."""
     from robot_sf.benchmark.map_runner.map_runner import _build_policy
 
     cfg, scenarios = _historical_scenarios(protocol)
@@ -114,11 +115,20 @@ def test_historical_scheduled_episode_matches_main_row_contract(protocol, name):
     validate_effective_physics(row["effective_physics"])
     assert row["release_design_parameters"] == row["effective_physics"]["release_design_parameters"]
     assert row["metric_schema_version"] == "robot-sf-metrics.v2"
-    params = dict(row["scenario_params"])
-    assert params.pop("effective_robot_plant")["radius"] == 1.0
-    params["robot_config"] = dict(params["robot_config"])
-    assert params["robot_config"].pop("legacy_release_0_0_8") is True
-    assert _config_hash(params) == expected["config_hash"]
+    current_params = row["scenario_params"]
+    assert row["config_hash"] == _config_hash(current_params)
+    assert row["episode_id"] == compute_map_episode_id(current_params, 1001)
     assert row["episode_id"] != expected["episode_id"]
-    assert "run_horizon" not in params
-    assert params == expected["scenario_params"]
+    legacy_params = dict(current_params)
+    assert legacy_params.pop("effective_robot_plant")["radius"] == 1.0
+    legacy_params["robot_config"] = dict(legacy_params["robot_config"])
+    assert legacy_params["robot_config"].pop("legacy_release_0_0_8") is True
+    visibility = legacy_params.pop("observation_visibility_effective")
+    assert visibility == row["algorithm_metadata"]["observation_digest"]["visibility"]
+    assert visibility["enabled"] is True
+    assert "run_horizon" not in legacy_params
+    assert json.dumps(legacy_params, sort_keys=True) == json.dumps(
+        expected["scenario_params"], sort_keys=True
+    )
+    assert _config_hash(legacy_params) == expected["config_hash"]
+    assert compute_map_episode_id(legacy_params, 1001) == expected["episode_id"]

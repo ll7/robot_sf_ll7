@@ -91,6 +91,7 @@ from robot_sf.benchmark.map_runner.map_runner_view_integrity import (
     DegeneratePlannerViewError,
     evaluate_effective_view_integrity,
 )
+from robot_sf.benchmark.map_runner.observation_digest import record_policy_observations
 from robot_sf.benchmark.map_runner_policies.map_runner_actions import (
     DEFAULT_KINEMATICS as _DEFAULT_KINEMATICS,
 )
@@ -553,7 +554,17 @@ def _visibility_evidence_for_step(
     if settings is None or not bool(getattr(settings, "enabled", False)):
         return None, None, "not_applicable", "observation_visibility_disabled"
 
-    observed = _observed_pedestrian_positions(obs)
+    if isinstance(obs, Mapping) and "pedestrians_positions" in obs:
+        count = int(np.asarray(obs["pedestrians_count"]).reshape(-1)[0])
+        observed = _normalize_xy_rows(obs["pedestrians_positions"])[:count]
+    elif isinstance(obs, Mapping) and isinstance(obs.get("pedestrians"), Mapping):
+        pedestrians = obs["pedestrians"]
+        observed = _observed_pedestrian_positions(obs)
+        if observed is not None and "count" in pedestrians:
+            count = int(np.asarray(pedestrians["count"]).reshape(-1)[0])
+            observed = observed[:count]
+    else:
+        observed = _observed_pedestrian_positions(obs)
     if observed is None:
         return None, None, "unavailable", "planner_observation_missing_pedestrian_positions"
 
@@ -1932,6 +1943,15 @@ def _prepare_policy_and_observation_contract(  # noqa: PLR0913
     single_pedestrian_intent_metadata = _single_pedestrian_intent_metadata(scenario)
     single_pedestrian_vru_metadata = _single_pedestrian_vru_metadata(scenario)
 
+    visibility_settings = getattr(config, "observation_visibility", None)
+    visibility = (
+        visibility_settings.effective_metadata()
+        if visibility_settings is not None and active_observation_mode != "sensor_fusion_state"
+        else None
+    )
+    policy_fn, algo_meta["observation_digest"] = record_policy_observations(
+        policy_fn, visibility=visibility
+    )
     return _PolicyContract(
         policy_fn=policy_fn,
         algo_meta=algo_meta,
@@ -5053,6 +5073,12 @@ def _build_scenario_params(  # noqa: PLR0913
         record_forces=record_forces,
         observation_mode=active_observation_mode,
         observation_level=active_observation_level,
+        observation_visibility_effective=(
+            config.observation_visibility.effective_metadata()
+            if hasattr(config, "observation_visibility")
+            and active_observation_mode != "sensor_fusion_state"
+            else None
+        ),
         benchmark_track=ctx.benchmark_track,
         track_schema_version=ctx.track_schema_version,
         observation_noise=cast("dict[str, Any]", ctx.noise_spec),

@@ -635,6 +635,9 @@ def _validate_calibration_row_custody(
     from robot_sf.benchmark.map_runner.map_runner_identity import (  # noqa: PLC0415
         compute_map_episode_id,
     )
+    from robot_sf.benchmark.map_runner.observation_digest import (  # noqa: PLC0415
+        MAP_POLICY_OBSERVATION_SCHEMA,
+    )
     from robot_sf.benchmark.release_acceptance import (  # noqa: PLC0415
         _full_release_effective_algorithm,
         _full_release_row_contract_blockers,
@@ -665,7 +668,28 @@ def _validate_calibration_row_custody(
     seed = record.get("seed")
     if type(seed) is not int or seed not in expected_seeds:
         raise ValueError("SNQI-v2 calibration row seed is outside canonical development split")
-    expected_params = _compute_resume_identity_payload(identity_context, dict(scenario), seed)
+    algorithm_metadata = record.get("algorithm_metadata")
+    observation_digest = (
+        algorithm_metadata.get("observation_digest")
+        if isinstance(algorithm_metadata, Mapping)
+        else None
+    )
+    expected_params = _compute_resume_identity_payload(
+        identity_context,
+        dict(scenario),
+        seed,
+        include_effective_visibility=observation_digest is not None,
+    )
+    if observation_digest is not None and (
+        not isinstance(observation_digest, Mapping)
+        or observation_digest.get("schema_version") != MAP_POLICY_OBSERVATION_SCHEMA
+        or "visibility" not in observation_digest
+        or observation_digest["visibility"]
+        != expected_params.get("observation_visibility_effective")
+    ):
+        raise ValueError(
+            "SNQI-v2 calibration observation visibility differs from producer identity"
+        )
     # Exact JSON identity rejects extra run-shaping keys and bool/numeric substitutions.
     if json.dumps(params, sort_keys=True) != json.dumps(expected_params, sort_keys=True):
         raise ValueError(

@@ -1169,34 +1169,7 @@ class RobotEnv(BaseEnv):
 
         step_ped_positions = getattr(self.simulator, "ped_pos", np.zeros((0, 2)))
 
-        # T044: Update occupancy grid if enabled
-        if self.occupancy_grid is not None:
-            obstacles, obstacle_polygons = self._get_static_grid_obstacles()
-            # Extract updated pedestrian positions and radii
-            ped_positions = step_ped_positions
-            ped_radii = getattr(self.simulator, "ped_radii", None)
-            if ped_radii is None:
-                ped_radii = np.full(len(ped_positions), 0.35)
-            else:
-                ped_radii = np.asarray(ped_radii, dtype=float)
-            self._last_grid_ped_radii = ped_radii.copy()
-            # Get updated robot pose (already in RobotPose format: ((x, y), theta))
-            robot_pose = self.simulator.robot_poses[0]
-            # Regenerate grid (allow grid config to opt into ego frame)
-            self.occupancy_grid.generate(
-                obstacles=obstacles,
-                pedestrians=(np.asarray(ped_positions, dtype=float), ped_radii),
-                robot_pose=robot_pose,
-                ego_frame=False,
-                obstacle_polygons=obstacle_polygons,
-            )
-            # Update observation with new grid
-            if self.include_grid_in_observation:
-                obs["occupancy_grid"] = self.occupancy_grid.to_observation()
-                # Flatten metadata into individual fields for SB3 compatibility
-                obs.update(
-                    _flatten_occupancy_grid_metadata(self.occupancy_grid.metadata_observation())
-                )
+        self._update_occupancy_grid(obs, step_ped_positions)
 
         obs = self._attach_asymmetric_critic_state(obs)
 
@@ -1297,40 +1270,9 @@ class RobotEnv(BaseEnv):
             if getattr(self, "_wrap_obs_as_dict", False) and not isinstance(obs, dict):
                 obs = {"agent_obs": obs}
 
-            # T043: Generate initial occupancy grid if enabled
             if self.occupancy_grid is not None:
                 self._clear_grid_obstacle_cache()
-                obstacles, obstacle_polygons = self._get_static_grid_obstacles()
-                # Extract pedestrian positions and radii from simulator
-                ped_positions = self.simulator.ped_pos
-                ped_radii = getattr(self.simulator, "ped_radii", None)
-                if ped_radii is None:
-                    ped_radii = np.full(len(ped_positions), 0.35)
-                else:
-                    ped_radii = np.asarray(ped_radii, dtype=float)
-                self._last_grid_ped_radii = ped_radii.copy()
-                # Get robot pose (already in RobotPose format: ((x, y), theta))
-                robot_pose = self.simulator.robot_poses[0]
-                # Generate grid (allow grid config to opt into ego frame)
-                self.occupancy_grid.generate(
-                    obstacles=obstacles,
-                    pedestrians=(np.asarray(ped_positions, dtype=float), ped_radii),
-                    robot_pose=robot_pose,
-                    ego_frame=False,
-                    obstacle_polygons=obstacle_polygons,
-                )
-                # Add grid to observation
-                if self.include_grid_in_observation:
-                    obs["occupancy_grid"] = self.occupancy_grid.to_observation()
-                    # Flatten metadata into individual fields for SB3 compatibility
-                    obs.update(
-                        _flatten_occupancy_grid_metadata(self.occupancy_grid.metadata_observation())
-                    )
-                    logger.debug(
-                        "Initial occupancy grid generated: obstacles={}, pedestrians={}",
-                        len(obstacles),
-                        len(ped_positions),
-                    )
+                self._update_occupancy_grid(obs, self.simulator.ped_pos, initial=True)
             obs = self._attach_asymmetric_critic_state(obs)
             self._latest_observation = obs
 
@@ -1480,6 +1422,47 @@ class RobotEnv(BaseEnv):
             _add_line(bound)
 
         return line_segments, polygons
+
+    def _update_occupancy_grid(
+        self, obs: Any, ped_positions: np.ndarray, *, initial: bool = False
+    ) -> None:
+        """Rasterize the published SocNav pedestrian rows and preserve static map geometry."""
+        if self.occupancy_grid is None:
+            return
+
+        radii = getattr(self.simulator, "ped_radii", None)
+        ped_radii = (
+            np.full(len(ped_positions), 0.35) if radii is None else np.asarray(radii, dtype=float)
+        )
+        self._last_grid_ped_radii = ped_radii.copy()
+        sensors = self.state.sensors
+        if (
+            self.include_grid_in_observation
+            and isinstance(sensors, _FlatteningObservationWrapper)
+            and sensors.wrapped_adapter.env_config.observation_visibility.enabled
+        ):
+            # The flat SocNav payload is padded. Indices align its live rows with radii.
+            indices = np.asarray(sensors.wrapped_adapter.current_source_indices, dtype=np.intp)
+            ped_positions = obs["pedestrians_positions"][: indices.size]
+            ped_radii = ped_radii[indices]
+
+        obstacles, obstacle_polygons = self._get_static_grid_obstacles()
+        self.occupancy_grid.generate(
+            obstacles=obstacles,
+            pedestrians=(np.asarray(ped_positions, dtype=float), ped_radii),
+            robot_pose=self.simulator.robot_poses[0],
+            ego_frame=False,
+            obstacle_polygons=obstacle_polygons,
+        )
+        if self.include_grid_in_observation:
+            obs["occupancy_grid"] = self.occupancy_grid.to_observation()
+            obs.update(_flatten_occupancy_grid_metadata(self.occupancy_grid.metadata_observation()))
+            if initial:
+                logger.debug(
+                    "Initial occupancy grid generated: obstacles={}, pedestrians={}",
+                    len(obstacles),
+                    len(ped_positions),
+                )
 
     def _clear_grid_obstacle_cache(self) -> None:
         """Invalidate cached static grid geometry before a new episode begins."""

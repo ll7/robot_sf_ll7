@@ -28,6 +28,8 @@ def _drive(cls=DifferentialDriveSettings, cap=0.5):
     # Set public attributes so the base run reaches the behavioral assertion,
     # rather than failing solely because its constructor lacks new keywords.
     drive = cls()
+    if isinstance(drive, DifferentialDriveSettings):
+        drive.max_linear_decel = 1.0
     drive.limited_reverse = True
     drive.max_reverse_speed = cap
     return drive
@@ -240,7 +242,8 @@ def test_hybrid_reverse_rollout_and_rear_braking_contact():
 
 @pytest.mark.parametrize("cls", [DifferentialDriveSettings, BicycleDriveSettings])
 def test_reverse_plant_provenance_is_opt_in(cls):
-    legacy = cls()
+    legacy = _drive(cls)
+    legacy.limited_reverse = False
     drive = _drive(cls)
     assert asdict(drive) == asdict(legacy)
     old = actuation_envelope_from_drive_config(legacy)

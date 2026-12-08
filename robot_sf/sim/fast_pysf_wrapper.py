@@ -418,17 +418,24 @@ class FastPysfWrapper:
                 self._record_fallback("obstacle_force_dropped", exc)
                 return total
 
+        obstacle_config = self.sim.config.obstacle_force_config
+        rounding = (
+            {"contract_legacy_distance": True} if obstacle_config.contract_legacy_distance else {}
+        )
         applied = False
         for row in raw_obs:
             line = tuple(map(float, row[:4]))
             ortho = tuple(map(float, row[4:6]))
             try:
                 fx, fy = pf_forces.obstacle_force_for_law(
-                    line, ortho, p.astype(float), ped_radius, law_version
+                    line,
+                    ortho,
+                    p.astype(float),
+                    ped_radius,
+                    law_version,
+                    **rounding,
                 )
-                total += np.array([fx, fy], dtype=float) * float(
-                    self.sim.config.obstacle_force_config.factor,
-                )
+                total += np.array([fx, fy], dtype=float) * float(obstacle_config.factor)
                 applied = True
             except (ValueError, TypeError, FloatingPointError, np.linalg.LinAlgError) as exc:
                 self._record_fallback("obstacle_force_dropped", exc)
@@ -459,6 +466,10 @@ class FastPysfWrapper:
             ):
                 self._obstacle_force_applied = True
             return forces
+        obstacle_config = self.sim.config.obstacle_force_config
+        rounding = (
+            {"contract_legacy_distance": True} if obstacle_config.contract_legacy_distance else {}
+        )
         try:
             pf_forces.all_obstacle_forces_for_law(
                 forces,
@@ -466,10 +477,11 @@ class FastPysfWrapper:
                 np.asarray(raw_obs, dtype=float),
                 float(self.sim.peds.agent_radius),
                 law_version,
+                **rounding,
             )
             if self._obstacle_force_enabled():
                 self._obstacle_force_applied = True
-            return forces * float(self.sim.config.obstacle_force_config.factor)
+            return forces * float(obstacle_config.factor)
         except (ValueError, TypeError, FloatingPointError, np.linalg.LinAlgError) as exc:
             self._record_fallback("obstacle_force_batch_pointwise", exc)
             return np.asarray(

@@ -7,12 +7,14 @@ command. The executed control is the first action of the best sampled sequence.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, fields
+from copy import copy
+from dataclasses import dataclass, fields, replace
 from typing import Any
 
 import numpy as np
 
 from robot_sf.common.math_utils import wrap_angle_pi_array
+from robot_sf.common.robot_defaults import bind_robot_radius, require_robot_radius
 from robot_sf.planner.clearance_geometry import (
     CENTER_CLEARANCE_V1,
     least_bad_clearance_rank,
@@ -134,6 +136,14 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
 
     def bind_env(self, env: Any) -> None:
         """Bind the episode's original static grid geometry."""
+        declared = getattr(
+            self, "_declared_robot_radius", self.config.socnav.predictive_robot_radius
+        )
+        self._declared_robot_radius = declared
+        socnav = copy(self.config.socnav)
+        socnav.predictive_robot_radius = bind_robot_radius(env, declared)
+        self.config = replace(self.config, socnav=socnav)
+        self._predictor.config = socnav
         self._bind_static_obstacles(env)
         self._drive_settings = DifferentialDriveSettings()
         robots = getattr(getattr(env, "simulator", None), "robots", None)
@@ -292,7 +302,7 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
         rc = self._world_to_grid(point, meta, grid_shape=(grid.shape[1], grid.shape[2]))
         if rc is None:
             return (
-                -float(self.config.socnav.predictive_robot_radius)
+                -require_robot_radius(self.config.socnav.predictive_robot_radius)
                 if self.config.clearance_model == "surface_v2"
                 else 0.0
             )
@@ -305,7 +315,7 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
         resolution = max(float(self._as_1d_float(meta.get("resolution", [0.2]), pad=1)[0]), 1e-6)
         radius = (
             surface_search_radius_cells(
-                self.config.socnav.predictive_robot_radius,
+                require_robot_radius(self.config.socnav.predictive_robot_radius),
                 max(
                     self.config.hard_obstacle_clearance,
                     self.config.first_step_obstacle_clearance,

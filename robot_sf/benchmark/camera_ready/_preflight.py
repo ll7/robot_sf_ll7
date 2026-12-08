@@ -75,6 +75,7 @@ from robot_sf.common.artifact_paths import (
     ensure_canonical_tree,
     get_repository_root,
 )
+from robot_sf.training.scenario_loader import FROZEN_ROBOT_PLANT_SOURCE
 
 CAMPAIGN_SCHEMA_VERSION = "benchmark-camera-ready-campaign.v2"
 
@@ -338,6 +339,7 @@ def _scenario_hash_payload(scenarios: list[dict[str, Any]]) -> list[dict[str, An
     payload: list[dict[str, Any]] = []
     for scenario in scenarios:
         normalized = dict(_jsonable_repo_relative(scenario))
+        normalized.pop(FROZEN_ROBOT_PLANT_SOURCE, None)
         for field_name in _SCENARIO_FILE_REFERENCE_FIELDS:
             value = scenario.get(field_name)
             if isinstance(value, (str, Path)):

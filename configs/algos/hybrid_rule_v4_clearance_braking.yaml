@@ -15,11 +15,9 @@
 allow_testing_algorithms: true
 planner_variant: hybrid_rule_v4_clearance_braking
 
-# v4 ignores max_linear_accel/max_linear_decel and max_angular_accel: rollouts,
-# the dynamic window and the braking check read the drive's limits from the
-# bound environment (benchmark DifferentialDriveSettings: 1.0 m/s^2 linear both
-# ways, 1.0 rad/s^2 angular, 2.0 m/s, 1.0 rad/s). The speed and turn-rate
-# ceilings are min(config value, drive limit), so 1.2 rad/s resolves to 1.0.
+# Rollouts, the dynamic window and the braking check read the drive limits
+# from the bound environment. The speed and turn-rate ceilings use the lower
+# of the planner setting and the drive limit.
 # The step time comes from the observation (nested sim.timestep or flat
 # sim_timestep), else the bound simulator config; its source is recorded.
 max_linear_speed: 2.0
@@ -37,10 +35,8 @@ linear_samples: 7
 angular_samples: 9
 lookahead_distances: [0.5, 1.0, 1.5, 2.0]
 
-# Radii come from the observation (benchmark: robot 1.0 m, pedestrian 0.4 m);
-# these defaults apply only when the observation lacks them, and each decision
-# records which source was used (state_sources).
-robot_radius_default: 1.0
+# The bound environment provides the robot radius. The pedestrian default
+# applies when the observation omits its radius. Decisions record both sources.
 pedestrian_radius_default: 0.4
 hard_safety_margin: 0.05
 # v4 checks rollout poses against the exact obstacle segments of the bound map
@@ -56,16 +52,16 @@ obstacle_threshold: 0.5
 obstacle_search_cells: 12
 
 # Pedestrian speed levels in SURFACE clearance (centre distance minus robot
-# radius minus pedestrian radius), derived from the stopping distance
+# radius minus pedestrian radius), calibrated for the frozen 0.0.8 plant using
+# the stopping distance
 # d(v) = v * t_r + v^2 / (2 * a_brake) + margin with a_brake = 1.0 m/s^2,
 # t_r = 0.1 s (one control step) and margin = 0.1 m:
 #   d(very_slow_speed = 0.15) = 0.126 m -> stop level (linear cap 0) at 0.15 m
 #   d(moderate_speed = 0.6)   = 0.34 m  -> slow level (very_slow_speed) at 0.35 m
 #   moderate level (moderate_speed) at 0.6 m = v3's effective 2.0 m centre
-#   distance for the benchmark's 1.0 m robot and 0.4 m pedestrian radii.
+#   distance for the 1.0 m robot and 0.4 m pedestrian used in that calibration.
 # On every level the cap is also min'ed with v_brake(clearance - margin), the
-# largest speed that can still be braked to zero, so e.g. 1.25 m/s at 1.0 m and
-# the 2.0 m/s drive maximum only from 2.3 m surface clearance.
+# largest speed that can still be braked to zero using the bound drive limits.
 # The v3 centre-distance fields (stop/slow/moderate_distance_human) are unused
 # for speed limits. In v4, corridor_subgoal_min_nearest_ped_distance,
 # route_trace_recovery_min_nearest_ped_distance and both static-recenter and

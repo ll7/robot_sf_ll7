@@ -8,7 +8,7 @@ import numpy as np
 from gymnasium import spaces
 
 from robot_sf.common.math_utils import clip_scalar, normalize_angle_atan2
-from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS, require_robot_radius
 from robot_sf.common.types import BicycleAction, PolarVec2D, RobotPose, Vec2D
 from robot_sf.robot.reverse_drive import reverse_identity, validate_reverse_settings
 
@@ -55,6 +55,7 @@ class BicycleDriveSettings:
         acceleration so existing symmetric-clip behavior is preserved. Only an
         explicit ``max_decel`` decouples braking from forward acceleration.
         """
+        self.radius = require_robot_radius(self.radius)
         validate_reverse_settings(limited_reverse, max_reverse_speed)
         self.creep_speed = creep_speed
         self.limited_reverse = limited_reverse

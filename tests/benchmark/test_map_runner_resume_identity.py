@@ -2,15 +2,45 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import yaml
 
 from robot_sf.benchmark.map_runner import map_runner
+from robot_sf.training.scenario_loader import load_scenarios
 
 SCHEMA_PATH = str(
     Path(__file__).resolve().parents[2] / "robot_sf/benchmark/schemas/episode.schema.v1.json"
 )
+
+
+def test_native_batch_resume_distinguishes_robot_plants(tmp_path: Path) -> None:
+    """Resume writes one row per effective plant and skips repeats of the same plant."""
+    scenario_path = Path("configs/scenarios/single/francis2023_blind_corner.yaml")
+    scenario = dict(load_scenarios(scenario_path)[0], seeds=[1001])
+    legacy = dict(
+        scenario, robot_config={**scenario.get("robot_config", {}), "legacy_release_0_0_8": True}
+    )
+    out_path = tmp_path / "episodes.jsonl"
+
+    def run(plant_scenario):
+        return map_runner.run_map_batch(
+            [plant_scenario], out_path, SCHEMA_PATH, scenario_path=scenario_path, horizon=2, dt=0.1
+        )
+
+    assert run(scenario)["written"] == 1
+    assert run(legacy)["written"] == 1
+    assert run(scenario)["written"] == 0
+    assert run(legacy)["written"] == 0
+
+    rows = [json.loads(line) for line in out_path.read_text(encoding="utf-8").splitlines()]
+    assert [row["effective_physics"]["clearance_definition"]["robot_radius_m"] for row in rows] == [
+        0.45,
+        1.0,
+    ]
+    assert len({row["episode_id"] for row in rows}) == 2
+    assert len({row["config_hash"] for row in rows}) == 2
 
 
 def _minimal_map_scenario() -> dict[str, object]:

@@ -130,7 +130,9 @@ def test_release_grid_clearance_uses_true_robot_position_inside_cell(arm):
 def test_grid_upper_edge_is_clamped_and_outside_is_occupied_characterization(arm):
     """Pin the existing discontinuity; this characterization claims no boundary repair."""
     if arm == "risk_dwa":
-        planner = RiskDWAPlannerAdapter(build_risk_dwa_config({"clearance_model": "surface_v2"}))
+        planner = RiskDWAPlannerAdapter(
+            build_risk_dwa_config({"clearance_model": "surface_v2", "robot_radius_m": 1.0})
+        )
     elif arm == "predictive_mppi":
         planner = PredictiveMPPIAdapter(
             build_predictive_mppi_config(

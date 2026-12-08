@@ -1614,7 +1614,7 @@ def _composite_step(
 
 
 def _composite_drive(
-    row: dict, reset_robot: dict
+    row: dict, reset_robot: dict, drive_limits: dict | None
 ) -> tuple[DifferentialDriveMotion, tuple[float, float]]:
     """Resolve the plant and its initial speed for replaying the composite commands."""
     from robot_sf.robot.differential_drive import DifferentialDriveMotion
@@ -1629,9 +1629,13 @@ def _composite_drive(
     reset_velocity = _command_pair(reset_robot.get("velocity"))
     # The reviewed differential-drive runs start at rest and have no reverse motion.
     scenario = row.get("scenario_params") or {}
-    drive = DifferentialDriveMotion(
-        _differential_robot_settings(scenario.get("robot_config") or {})
-    )
+    overrides = dict(scenario.get("robot_config") or {})
+    if drive_limits is None:
+        # Archived traces from before drive limits were recorded use the old integrator limits.
+        overrides["legacy_release_0_0_8"] = True
+    else:
+        overrides.update(drive_limits)
+    drive = DifferentialDriveMotion(_differential_robot_settings(overrides))
     return drive, (math.hypot(*reset_velocity), reset_yaw_rate)
 
 
@@ -1736,7 +1740,7 @@ def _composite_proof(
     dt = sim["dt"]
     time_tolerance = dt * 1e-9
     reset_robot = sim["reset"]["robot"]
-    drive, expected_speed = _composite_drive(row, reset_robot)
+    drive, expected_speed = _composite_drive(row, reset_robot, sim.get("drive_limits"))
     previous_position = reset_robot["position"]
     components = dict.fromkeys(("ppo_clear", "ppo_safe", "fallback_safe", "stop"), 0)
     commands = []

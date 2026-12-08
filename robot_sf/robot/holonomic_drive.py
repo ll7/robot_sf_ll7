@@ -10,7 +10,7 @@ import numpy as np
 from gymnasium import spaces
 
 from robot_sf.common.math_utils import clip_scalar, wrap_angle_pi
-from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS, require_robot_radius
 
 if TYPE_CHECKING:
     from robot_sf.common.types import PolarVec2D, RobotPose
@@ -31,8 +31,7 @@ class HolonomicDriveSettings:
 
     def __post_init__(self) -> None:
         """Validate kinematic limits and command mode."""
-        if self.radius <= 0:
-            raise ValueError("Holonomic robot radius must be positive.")
+        self.radius = require_robot_radius(self.radius)
         if self.max_speed <= 0:
             raise ValueError("Holonomic robot max_speed must be positive.")
         if self.max_angular_speed <= 0:

@@ -9,6 +9,7 @@ from robot_sf.planner.hybrid_rule_local_planner import (
     HybridRuleLocalPlannerAdapter,
     build_hybrid_rule_local_planner_config,
 )
+from robot_sf.robot.differential_drive import DifferentialDriveSettings
 from tests.planner.test_hybrid_rule_local_planner import _obs
 
 
@@ -26,10 +27,15 @@ def _planner(**extra):
     planner = HybridRuleLocalPlannerAdapter(cfg)
     planner.bind_env(
         SimpleNamespace(
+            config=SimpleNamespace(
+                robot_config=DifferentialDriveSettings(
+                    radius=0.25, max_angular_accel=1.0, max_linear_decel=1.0
+                )
+            ),
             simulator=SimpleNamespace(
                 map_def=SimpleNamespace(width=30, height=30),
                 get_obstacle_lines=lambda: np.array([[0, 10, 30, 10]]),
-            )
+            ),
         )
     )
     return planner
@@ -84,10 +90,18 @@ def test_opt_in_physical_exclusion_passes_clear_doorway_and_rejects_contact():
         planner = _planner(physical_static_exclusion_enabled=enabled)
         planner.bind_env(
             SimpleNamespace(
+                config=SimpleNamespace(
+                    robot_config=DifferentialDriveSettings(
+                        radius=1.0,
+                        max_linear_accel=1.0,
+                        max_angular_accel=1.0,
+                        max_linear_decel=1.0,
+                    )
+                ),
                 simulator=SimpleNamespace(
                     map_def=SimpleNamespace(width=30, height=30),
                     get_obstacle_lines=lambda: np.array([[0, 10, 30, 10], [0, 12.2, 30, 12.2]]),
-                )
+                ),
             )
         )
         obs = _obs(robot=(4, 11.1), goal=(20, 11.1))
@@ -127,10 +141,15 @@ def test_opt_in_clearance_preference_uses_surface_gap():
     planner = _planner(physical_static_exclusion_enabled=True, desired_static_clearance=0.7)
     planner.bind_env(
         SimpleNamespace(
+            config=SimpleNamespace(
+                robot_config=DifferentialDriveSettings(
+                    radius=1.0, max_linear_accel=1.0, max_angular_accel=1.0, max_linear_decel=1.0
+                )
+            ),
             simulator=SimpleNamespace(
                 map_def=SimpleNamespace(width=6.2, height=6.2),
                 get_obstacle_lines=lambda: np.array([[0, 0.6, 6.2, 0.6]]),
-            )
+            ),
         )
     )
     obs = _obs(robot=(2, 2), goal=(5, 2))
@@ -205,10 +224,15 @@ def test_physical_exclusion_checks_committed_plant_step_and_whole_sweep(wall_x):
     planner = _planner(physical_static_exclusion_enabled=True)
     planner.bind_env(
         SimpleNamespace(
+            config=SimpleNamespace(
+                robot_config=DifferentialDriveSettings(
+                    radius=0.01, max_linear_accel=1.0, max_angular_accel=1.0, max_linear_decel=1.0
+                )
+            ),
             simulator=SimpleNamespace(
                 map_def=SimpleNamespace(width=30, height=30),
                 get_obstacle_lines=lambda: np.array([[wall_x, 9.99, wall_x, 10.01]]),
-            )
+            ),
         )
     )
     obs = _obs(robot=(4, 10), goal=(20, 10), speed=1)
@@ -330,12 +354,17 @@ def test_physical_sweep_conservatively_covers_grazing_turn_arc():
     wall_y = middle[1] - 0.0099  # 0.10mm inside the 0.01m swept disc.
     planner.bind_env(
         SimpleNamespace(
+            config=SimpleNamespace(
+                robot_config=DifferentialDriveSettings(
+                    radius=0.01, max_linear_accel=1.0, max_angular_accel=1.0, max_linear_decel=1.0
+                )
+            ),
             simulator=SimpleNamespace(
                 map_def=SimpleNamespace(width=30, height=30),
                 get_obstacle_lines=lambda: np.array(
                     [[middle[0] - 0.00001, wall_y, middle[0] + 0.00001, wall_y]]
                 ),
-            )
+            ),
         )
     )
     obs = _obs(robot=(4, 15), goal=(20, 15), speed=1)
@@ -475,10 +504,15 @@ def test_plan_debug_wall_and_map_bounds_have_totally_ordered_constraints(monkeyp
     planner = _planner(physical_static_exclusion_enabled=True)
     planner.bind_env(
         SimpleNamespace(
+            config=SimpleNamespace(
+                robot_config=DifferentialDriveSettings(
+                    radius=0.25, max_linear_accel=1.0, max_angular_accel=1.0, max_linear_decel=1.0
+                )
+            ),
             simulator=SimpleNamespace(
                 map_def=SimpleNamespace(width=30, height=30),
                 get_obstacle_lines=lambda: np.array([[0.05, 0.0, 0.05, 0.42]]),
-            )
+            ),
         )
     )
     if omit_padding:
@@ -524,10 +558,15 @@ def test_physical_exclusion_checks_wall_stop_beyond_rollout_horizon():
     )
     planner.bind_env(
         SimpleNamespace(
+            config=SimpleNamespace(
+                robot_config=DifferentialDriveSettings(
+                    radius=0.25, max_linear_accel=1.0, max_angular_accel=1.0, max_linear_decel=1.0
+                )
+            ),
             simulator=SimpleNamespace(
                 map_def=SimpleNamespace(width=30, height=30),
                 get_obstacle_lines=lambda: np.array([[6, 14, 6, 16]]),
-            )
+            ),
         )
     )
     obs = _obs(robot=(4, 15), goal=(20, 15), speed=2)

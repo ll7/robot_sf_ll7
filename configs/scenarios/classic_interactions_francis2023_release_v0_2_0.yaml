@@ -3,6 +3,7 @@
 # centred-pillar cell failed its role check and lives in
 # sets/issue_10673_pillar_center_dropped_v1.yaml.
 # Changelog and the role checks: docs/scenario_matrix_v0_2_0.md.
+# 0.50 m/s reverse cap: https://github.com/ll7/robot_sf_ll7/pull/10709#issuecomment-7525553560
 includes:
 - classic_interactions_francis2023_foundation_v1.yaml
 map_search_paths:

@@ -33,6 +33,9 @@ reverse cap other than the forward cap. A drive settings object built in code wi
 both selectors on and unequal caps fails when an episode binds it. The 0.2.0
 profile `configs/scenarios/classic_interactions_francis2023_foundation_reverse_v1.yaml`
 sets the reverse cap to 0.50 m/s. The profile lists the sources behind this operating choice.
+Learned planners keep a symmetric action space. The plant enforces the 0.50 m/s reverse cap
+on the robot's motion. [Maintainer ruling](https://github.com/ll7/robot_sf_ll7/pull/10709#issuecomment-7525553560)
+
 Environment identity and actuation provenance add
 a versioned reverse block only for the opt-in plant. A cap without the flag does
 not activate reverse. Both differential and bicycle drive settings support it;

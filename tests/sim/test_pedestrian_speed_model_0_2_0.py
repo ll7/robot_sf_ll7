@@ -384,6 +384,30 @@ def test_spread_draws_are_seeded_and_clipped():
     assert first.std() == pytest.approx(0.20, abs=0.02)
 
 
+def test_truncated_spread_redraws_from_the_named_stream():
+    """Use the in-range proposals of a deterministic stream in order."""
+
+    def assign(seed):
+        return speed_model.assign_foundation_speeds(
+            num_peds=2000,
+            single_offset=2000,
+            single_pedestrians=(),
+            population_desired_speed=1.30,
+            population_desired_speeds=None,
+            arm="spread_truncnormal_v1",
+            desired_speed_seed=seed,
+        ).desired_speeds
+
+    proposals = speed_model.spread_stream(1001).normal(1.30, 0.26, size=4000)
+    eligible = (0.65 <= proposals) & (proposals <= 1.95)
+    assert not eligible[:2000].all()
+    actual = assign(1001)
+    np.testing.assert_array_equal(actual, proposals[eligible][:2000])
+    assert np.all((0.65 <= actual) & (actual <= 1.95))
+    np.testing.assert_array_equal(actual, assign(1001))
+    assert not np.array_equal(actual, assign(1002))
+
+
 # --- spawn guard fails closed (#10644) ---------------------------------------------------
 
 
@@ -473,13 +497,19 @@ def test_reset_raises_when_robot_starts_next_to_an_authored_actor():
         env.close()
 
 
-def test_spread_spawn_clearance_uses_upper_bound_at_load():
+@pytest.mark.parametrize(
+    ("arm", "required_m"), [(SPREAD_SPEED_ARM, "3.45"), ("spread_truncnormal_v1", "3.65")]
+)
+def test_spread_spawn_clearance_uses_upper_bound_at_load(arm, required_m):
     scenario = _with_robot_radius(_scenarios(FOUNDATION)["francis2023_down_path"], 0.73)
     build_env_config(scenario, scenario_path=FOUNDATION)
-    scenario.setdefault("simulation_config", {})["pedestrian_speed_arm"] = SPREAD_SPEED_ARM
+    scenario.setdefault("simulation_config", {})["pedestrian_speed_arm"] = arm
     # The nearest robot start is 2.83 m away. The spread arm can require
-    # 0.73 + 0.28 + 0.10 + 1.3 * 1.8 = 3.45 m, even without an episode seed.
-    with pytest.raises(AuthoredSpawnClearanceError, match=r"'h1'.*2\.83 m.*needs 3\.45 m"):
+    # 0.73 + 0.28 + 0.10 + 1.3 times the upper bound, without an episode seed.
+    required_pattern = required_m.replace(".", r"\.")
+    with pytest.raises(
+        AuthoredSpawnClearanceError, match=rf"'h1'.*2\.83 m.*needs {required_pattern} m"
+    ):
         build_env_config(scenario, scenario_path=FOUNDATION)
 
 

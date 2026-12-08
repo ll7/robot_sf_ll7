@@ -25,7 +25,7 @@ the recorded trajectories (`tests/sim/test_pedestrian_speed_model_0_2_0.py::test
 | Desired speed of a scripted actor with `speed_m_s` | the authored `speed_m_s` | 1.3 x `speed_m_s` | [Author decision, 2026-12-07](https://github.com/ll7/robot_sf_ll7/issues/10640). |
 | Speed cap | 1.3 x the pedestrian's own desired speed | equal to the desired speed | "Speeds were limited to v_α^max = 1.3 v_α^0" (Helbing and Molnár 1995, Sec. IV; checked in arXiv cond-mat/9805244v1, p. 7). The cap acts through Eqs. (11)–(12) of that paper. |
 | Initial speed | the desired speed, toward the first target; 0 for waiting actors | 0.5 m/s toward the goal (crowd); `speed_m_s` or 0.5 m/s (scripted) | [Author decision, 2026-12-07](https://github.com/ll7/robot_sf_ll7/issues/10526#issuecomment-7486258337). |
-| Spread arm (selected, not default) | background pedestrians use draws from N(1.30, 0.20) m/s, clipped to [0.8, 1.8] m/s | none | [Author decision, 2026-12-07](https://github.com/ll7/robot_sf_ll7/issues/10526#issuecomment-7486258337). The clipping bounds have no literature source; they are the author's choice. |
+| Campaign spread arm | Background pedestrians draw from N(1.30, 0.26) m/s and redraw outside [0.65, 1.95] m/s | none | [Weidmann (1993), §3.3](https://doi.org/10.3929/ethz-b-000242008) gives the SD. The [maintainer ruling](https://github.com/ll7/robot_sf_ll7/pull/10709#issuecomment-7525553560) sets the mean and bounds. |
 
 A separate cap lets a pedestrian who was slowed down catch up a little faster
 than its desired speed, and lets other forces push it up to the cap. In 0.0.8 a
@@ -40,14 +40,17 @@ skip coincident starting waypoints when those waypoints have no wait or hold,
 and start at rest if there is no distinct target or the starting waypoint has a
 wait or hold. The episode records the magnitude of the initialized velocity.
 
-**Spread arm.** Select it with `simulation_config.pedestrian_speed_arm: spread_normal_v1`.
-Every pedestrian row draws once from the named stream
+**Spread arm.** The 0.2.0 campaign selects
+`simulation_config.pedestrian_speed_arm: spread_truncnormal_v1`. Every pedestrian row receives
+one accepted draw from the named stream
 `pedestrian_desired_speed_spread_v1`, which is derived from the episode's
 desired-speed seed and consumes no other random stream. Generated pedestrians
 and background walkers with authored routes use their draw. Actors with `speed_m_s`,
 a runtime `role`, or per-actor `metadata.preserve_authored_speed: true` keep the
-speed they use in the uniform arm. For a given seed, both certified arms share the
-same robot start, pedestrian starts and goals. Generated starts use the nominal
+speed they use in the uniform arm and leave their draw slot unused. The `spread_normal_v1`
+option still draws from N(1.30, 0.20) m/s and clips to [0.8, 1.8] m/s.
+For a given seed, both campaign arms share the same robot start, pedestrian starts
+and goals. Generated starts use the nominal
 cap 1.3 x 1.3 = 1.69 m/s for their clearance from the robot in both arms, so a fast draw
 cannot move a generated start. Each episode's `effective_physics.pedestrian_speed_model.foundation_speed_record`
 stores every row's desired speed, cap, initial speed, source and draw slot.
@@ -59,8 +62,9 @@ scenario fails at load when an authored start is closer to any possible robot
 start than robot radius + pedestrian radius + 0.1 m + 1 s at the upper bound on
 the actor's cap. Load and reset use the same seed-independent bound. It is the
 actor's exact cap for authored or uniform speeds. An authored background start
-uses the 2.34 m/s spread cap when that pedestrian uses a spread draw. The
-configured population sampler uses 3.90 m/s when it clips desired speeds at 3.0 m/s.
+uses the spread arm's upper speed bound times the cap factor. This is 2.535 m/s in the
+0.2.0 campaign (1.95 × 1.3). The configured population sampler uses 3.90 m/s when it
+clips desired speeds at 3.0 m/s.
 The error names the scenario and the actor. The 0.0.8 reset guard kept that
 reserve by moving the actor, which silently changed the scenario. Generated
 starts keep the 0.0.8 behaviour: the reset guard still moves them.

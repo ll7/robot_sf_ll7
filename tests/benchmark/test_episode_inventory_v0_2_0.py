@@ -163,7 +163,7 @@ def test_native_loader_applies_main_plant_and_shared_spread_prefix(tmp_path):
         "seeds": SYNTHETIC_EVAL_SEEDS[:10],
         "simulation_config": {
             **main_case["simulation_config"],
-            "pedestrian_speed_arm": "spread_normal_v1",
+            "pedestrian_speed_arm": "spread_truncnormal_v1",
         },
     }
     assert main_case["observation_visibility"]["memory_for_lost_pedestrians"] is True
@@ -490,7 +490,9 @@ def _development_world(scenario, seed):
 
 
 def test_speed_spread_campaign_builds_world(development_spread_campaign):
-    """Build and reset every registered world using a development seed."""
+    """Build all registered worlds with the recorded treatment and validate its provenance."""
+    from robot_sf.benchmark.effective_physics import capture_effective_physics
+
     cfg, scenarios = development_spread_campaign
     assert len(scenarios) == 50
     assert len(scenarios) * 10 * len(cfg.planners) == cfg.episode_inventory.expected_count
@@ -499,8 +501,13 @@ def test_speed_spread_campaign_builds_world(development_spread_campaign):
         env = _development_world(scenario, seed=1001)
         try:
             env.reset(seed=1001)
-            record = env.simulator.pysf_sim.peds.speed_model_record
-            assert record["arm"] == "spread_normal_v1", scenario["name"]
+            speed_model = capture_effective_physics(env)["pedestrian_speed_model"]
+            record = speed_model["foundation_speed_record"]
+            assert record["arm"] == "spread_truncnormal_v1", scenario["name"]
+            assert record["spread_stream"] == "pedestrian_desired_speed_spread_v1"
+            assert speed_model["mean_m_s"] == 1.30
+            assert speed_model["sd_m_s"] == 0.26
+            assert all(0.65 <= draw <= 1.95 for draw in record["per_agent_spread_draws_m_s"])
         finally:
             env.close()
 

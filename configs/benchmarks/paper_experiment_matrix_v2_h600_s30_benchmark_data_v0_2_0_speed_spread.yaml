@@ -1,5 +1,5 @@
 # Read campaign_v0_2_0_analysis.md before preparing the run.
-# Matrix path supplied by the pending #10673 change.
+# Treatment and reverse cap: https://github.com/ll7/robot_sf_ll7/pull/10709#issuecomment-7525553560
 name: paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_speed_spread
 scenario_matrix: configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml
 protocol_version: 0.2.0
@@ -37,8 +37,9 @@ scenario_overrides:
     # Mean from Moussaïd et al. (2009).
     desired_speed_mean: 1.30
     desired_speed_std: 0.0
-    # The named speed arm draws with SD 0.20 m/s and clips to [0.8, 1.8] m/s.
-    pedestrian_speed_arm: spread_normal_v1
+    # Background walkers draw N(1.30, 0.26) m/s, redrawing outside [0.65, 1.95] m/s.
+    # SD from Weidmann (1993), §3.3: https://doi.org/10.3929/ethz-b-000242008
+    pedestrian_speed_arm: spread_truncnormal_v1
   robot_config:
     legacy_release_0_0_8: false
     radius: 0.45

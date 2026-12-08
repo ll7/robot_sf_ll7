@@ -28,6 +28,16 @@ Premerge scope also covers the receipt validator's dependencies that resolve
 planner configuration, derive command modes, load scenario rows, and classify
 dependency changes.
 
+## 0.2.0 freeze waiver
+
+Before `2026-12-11T00:00:00Z`, PRs #10676, #10685, #10686, #10687, and #10689
+can use `<!-- behaviour-freeze-waiver:v1` to defer their premerge receipt on
+`main`. Inside the comment, put a non-empty `Reason:` line and a `Tracker:`
+line with the full tracker URL, then close the comment with `-->`. The main
+suite's pinned campaign, matrix, maps, and scenario manifests still require a
+premerge receipt. The waived receipts stay queued and run after the freeze.
+[#10629 tracks the backfill](https://github.com/ll7/robot_sf_ll7/issues/10629).
+
 ## Default-path equivalence for additive opt-in PRs
 
 The base-owned `ENFORCING` switch in `scripts/ci/default_path_equivalence.py`

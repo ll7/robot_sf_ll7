@@ -16,6 +16,7 @@ import re
 import subprocess
 import sys
 import zipfile
+from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 
@@ -28,6 +29,9 @@ if __name__ == "__main__":
 SCOPE_FILE = "configs/benchmarks/releases/behaviour_gate_0_1_0.json"
 SCOPE_PATH = POLICY_ROOT / SCOPE_FILE
 RECEIPT_PHASE = "postmerge"
+FREEZE_WAIVER_PRS = frozenset({10676, 10685, 10686, 10687, 10689})
+FREEZE_WAIVER_EXPIRY = datetime(2026, 12, 11, tzinfo=UTC)
+FREEZE_WAIVER_TRACKER = "https://github.com/ll7/robot_sf_ll7/issues/10629"
 GATE_PATHS = (
     SCOPE_FILE,
     ".github/workflows/pr-contract-check.yml",
@@ -725,6 +729,35 @@ def _reviewed_scenario_inputs(provenance: dict) -> set[str]:
     return {source.path.relative_to(POLICY_ROOT).as_posix() for source in report.manifest_sources}
 
 
+def _changes_pinned_main_inputs(scope: dict, changed_files: list[str]) -> bool:
+    main_suite = scope["sources"]["main"]
+    map_files = scope["map_files"]
+    _require(isinstance(map_files, dict) and bool(map_files), "missing scope map inventory")
+    pinned_inputs = {main_suite["campaign"], main_suite["matrix"], *map_files.values()}
+    return not pinned_inputs.isdisjoint(changed_files) or not _reviewed_scenario_inputs(
+        main_suite
+    ).isdisjoint(changed_files)
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _has_freeze_waiver(body: str, pr_number: int | None) -> bool:
+    if pr_number not in FREEZE_WAIVER_PRS:
+        return False
+    if _utc_now() >= FREEZE_WAIVER_EXPIRY:
+        return False
+    marker = re.search(r"<!--\s*behaviour-freeze-waiver:v1[ \t]*\r?\n(.*?)-->", body, re.DOTALL)
+    if marker is None:
+        return False
+    lines = [line.strip() for line in marker[1].splitlines()]
+    has_reason = any(
+        line.startswith("Reason:") and line.removeprefix("Reason:").strip() for line in lines
+    )
+    return has_reason and f"Tracker: {FREEZE_WAIVER_TRACKER}" in lines
+
+
 def check_receipt(
     body: str,
     changed_files: list[str],
@@ -732,6 +765,7 @@ def check_receipt(
     base_ref: str = "origin/main",
     *,
     base_branch: str | None = None,
+    pr_number: int | None = None,
 ) -> list[str]:
     """Fail closed for production changes, loading a compact header and source file."""
     protected = base_branch is not None and (
@@ -764,13 +798,7 @@ def check_receipt(
         if defer_ordinary_main:
             # SCOPE_PATH belongs to the event base even when ROOT is the PR checkout.
             scope = json.loads(SCOPE_PATH.read_text())
-            main_suite = scope["sources"]["main"]
-            map_files = scope["map_files"]
-            _require(isinstance(map_files, dict) and bool(map_files), "missing scope map inventory")
-            pinned_inputs = {main_suite["campaign"], main_suite["matrix"], *map_files.values()}
-            if pinned_inputs.isdisjoint(changed_files) and _reviewed_scenario_inputs(
-                main_suite
-            ).isdisjoint(changed_files):
+            if not _changes_pinned_main_inputs(scope, changed_files):
                 return []
         # External v3 reports never replace or veto the existing v2 merge
         # receipt during shadow rollout. The report is evaluated separately.
@@ -780,6 +808,16 @@ def check_receipt(
                 "BLOCKER: blocked: behaviour receipt missing or duplicated for a behaviour-changing PR"
             ]
         if not matches:
+            if (
+                base_branch == "main"
+                and protected
+                and _has_freeze_waiver(body, pr_number)
+                and not _changes_pinned_main_inputs(
+                    json.loads(SCOPE_PATH.read_text()), changed_files
+                )
+            ):
+                print("behaviour receipt waived (0.2.0 freeze waiver, backfill tracked in #10629)")
+                return []
             return _missing_v2_receipt(body, base_ref)
         _require(len(body) <= 65536, "PR body exceeds GitHub's 65,536 character limit")
         header = json.loads(matches[0])
@@ -918,6 +956,7 @@ def main(argv: list[str] | None = None) -> int:
         event["repository"]["full_name"],
         args.base_ref,
         base_branch=pr.get("base", {}).get("ref"),
+        pr_number=pr.get("number"),
     )
     waiting = blockers and all("WAITING_FOR_TRAIN:" in item for item in blockers)
     state = args.train_state

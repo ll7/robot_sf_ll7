@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from datetime import UTC, datetime
 
 import pytest
 
@@ -759,3 +760,120 @@ def test_premerge_phase_restores_receipt_requirement(monkeypatch):
     assert adapter.check_receipt(
         "", ["robot_sf/planner/guarded_ppo.py"], "ll7/robot_sf_ll7", base_branch="main"
     )
+
+
+FREEZE_REASON = "Reason: The 0.2.0 freeze changes several protected inputs.\n"
+FREEZE_TRACKER = "Tracker: https://github.com/ll7/robot_sf_ll7/issues/10629\n"
+FREEZE_WAIVER_BODY = f"<!-- behaviour-freeze-waiver:v1\n{FREEZE_REASON}{FREEZE_TRACKER}-->"
+BEFORE_FREEZE_EXPIRY = datetime(2026, 12, 10, 23, 59, 59, tzinfo=UTC)
+
+
+@pytest.fixture
+def run_freeze_waiver(monkeypatch, tmp_path):
+    """Run the gate with GitHub event metadata and a fixed check time."""
+    from scripts.ci import behaviour_receipt as adapter
+
+    def run(pr_number, body, now=BEFORE_FREEZE_EXPIRY, *, extra_path=None, base_branch="main"):
+        event = tmp_path / "event.json"
+        event.write_text(
+            json.dumps(
+                {
+                    "pull_request": {
+                        "number": pr_number,
+                        "base": {"ref": base_branch},
+                        "head": {"sha": HEAD},
+                        "body": body,
+                    },
+                    "repository": {"full_name": "ll7/robot_sf_ll7"},
+                }
+            )
+        )
+        paths = b"scripts/ci/make_behaviour_receipt.py\0"
+        if extra_path:
+            paths += extra_path.encode() + b"\0"
+        monkeypatch.setenv("BEHAVIOUR_PR_HEAD_SHA", HEAD)
+        monkeypatch.setattr(adapter, "ROOT", tmp_path)
+        monkeypatch.setattr(adapter, "_utc_now", lambda: now, raising=False)
+        monkeypatch.setattr(adapter.subprocess, "check_output", lambda *a, **k: paths)
+        return adapter.main(
+            [
+                "--github-event-path",
+                str(event),
+                "--repo-root",
+                str(tmp_path),
+                "--base-ref",
+                "b" * 40,
+            ]
+        )
+
+    return run
+
+
+@pytest.mark.parametrize("pr_number", [10676, 10685, 10686, 10687, 10689])
+def test_freeze_waiver_accepts_listed_pr_before_expiry(run_freeze_waiver, capsys, pr_number):
+    assert run_freeze_waiver(pr_number, FREEZE_WAIVER_BODY) == 0
+    assert (
+        "behaviour receipt waived (0.2.0 freeze waiver, backfill tracked in #10629)"
+        in capsys.readouterr().out
+    )
+
+
+@pytest.mark.parametrize(
+    ("pr_number", "body", "now"),
+    [
+        pytest.param(1, FREEZE_WAIVER_BODY, BEFORE_FREEZE_EXPIRY, id="unlisted"),
+        pytest.param(10676, FREEZE_WAIVER_BODY, datetime(2026, 12, 11, tzinfo=UTC), id="at-expiry"),
+        pytest.param(
+            10676, FREEZE_WAIVER_BODY, datetime(2026, 12, 12, tzinfo=UTC), id="after-expiry"
+        ),
+        pytest.param(
+            10676,
+            FREEZE_WAIVER_BODY.replace(FREEZE_REASON, ""),
+            BEFORE_FREEZE_EXPIRY,
+            id="missing-reason",
+        ),
+        pytest.param(
+            10676,
+            FREEZE_WAIVER_BODY.replace(FREEZE_REASON, "Reason: \t\n"),
+            BEFORE_FREEZE_EXPIRY,
+            id="blank-reason",
+        ),
+        pytest.param(
+            10676,
+            FREEZE_WAIVER_BODY.replace(FREEZE_TRACKER, ""),
+            BEFORE_FREEZE_EXPIRY,
+            id="missing-tracker-link",
+        ),
+        pytest.param(
+            10676,
+            FREEZE_WAIVER_BODY.replace("/issues/10629", "/issues/1"),
+            BEFORE_FREEZE_EXPIRY,
+            id="wrong-tracker-link",
+        ),
+        pytest.param(10676, "", BEFORE_FREEZE_EXPIRY, id="no-marker"),
+    ],
+)
+def test_freeze_waiver_keeps_receipt_requirement(run_freeze_waiver, capsys, pr_number, body, now):
+    assert run_freeze_waiver(pr_number, body, now) == 1
+    output = capsys.readouterr().out
+    assert "BLOCKER: behaviour receipt missing or duplicated" in output
+    assert "behaviour receipt waived" not in output
+
+
+@pytest.mark.parametrize(
+    "pinned_path",
+    [
+        "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_template.yaml",
+        "configs/scenarios/classic_interactions_francis2023_release_0_0_8_v1.yaml",
+        "maps/svg_maps/francis2023/francis2023_narrow_doorway.svg",
+        "configs/scenarios/classic_interactions_francis2023_goal_zone_entry_v3.yaml",
+    ],
+)
+def test_freeze_waiver_preserves_pinned_main_inputs(run_freeze_waiver, capsys, pinned_path):
+    assert run_freeze_waiver(10676, FREEZE_WAIVER_BODY, extra_path=pinned_path) == 1
+    assert "BLOCKER: behaviour receipt missing or duplicated" in capsys.readouterr().out
+
+
+def test_freeze_waiver_preserves_release_branch_gate(run_freeze_waiver, capsys):
+    assert run_freeze_waiver(10676, FREEZE_WAIVER_BODY, base_branch="release/0.0.8") == 1
+    assert "BLOCKER: behaviour receipt missing or duplicated" in capsys.readouterr().out

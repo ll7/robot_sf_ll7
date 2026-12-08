@@ -124,16 +124,17 @@ class StaticObstacleClearance:
     def clearance_batch(
         self,
         points: np.ndarray,
-        previous: np.ndarray,
+        previous: np.ndarray | None,
         radius: float,
         *,
         include_endpoint: bool = True,
     ) -> np.ndarray:
-        """Evaluate signed GEOS clearance for a batch of movement segments.
+        """Evaluate signed GEOS clearance for points or movement segments.
 
         Returns:
-            One clearance per segment, using the endpoint's signed penetration
-            inside solids and optionally including the stationary endpoint query.
+            One clearance per point. With previous positions, evaluate the swept
+            segments and optionally take the minimum with the endpoint distance.
+            Endpoints inside solids always use signed penetration depth.
         """
         if self.geometry.is_empty:
             return np.full(len(points), np.inf)
@@ -144,6 +145,9 @@ class StaticObstacleClearance:
             result[inside] = -shapely.distance(endpoints[inside], self.solid.boundary) - radius
         outside = ~inside
         queries = endpoints[outside]
+        if previous is None:
+            result[outside] = shapely.distance(queries, self.geometry) - radius
+            return result
         if include_endpoint:
             endpoint_clearance = shapely.distance(queries, self.geometry) - radius
         moving = np.any(previous[outside] != points[outside], axis=1)

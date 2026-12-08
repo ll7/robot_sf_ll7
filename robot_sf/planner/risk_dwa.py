@@ -399,12 +399,7 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
         current_clearance = self._min_obstacle_clearance(
             robot_pos, observation=observation, grid_payload=grid_payload
         )
-        previous = robot_pos
-        for point in trajectory:
-            swept = self._exact_obstacle_clearance(point, previous=previous)
-            if swept is not None:
-                min_obs_clear = min(min_obs_clear, swept)
-            previous = point
+        min_obs_clear = self._swept_obstacle_min_clearance(trajectory, robot_pos, min_obs_clear)
         if self.config.clearance_model == "surface_v2" and (
             min_ped_clear < float(self.config.safe_distance)
             or not obstacle_rollout_admissible(
@@ -507,6 +502,10 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
             assert isinstance(ped_dist, np.ndarray)
             min_ped_clear = float(np.min(ped_dist))
 
+        exact = self._exact_rollout_clearances(positions[:steps])
+        if exact is not None:
+            return min_ped_clear, min(float("inf"), *exact.tolist())
+
         min_obs_clear = float("inf")
         for step_idx in range(steps):
             min_obs_clear = min(
@@ -518,6 +517,39 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
                 ),
             )
         return min_ped_clear, min_obs_clear
+
+    def _exact_rollout_clearances(
+        self, positions: np.ndarray, *, start: np.ndarray | None = None
+    ) -> np.ndarray | None:
+        """Evaluate the rollout's exact obstacle distances.
+
+        Returns:
+            Point clearances, or swept clearances if a start is supplied.
+            Returns None when exact surface geometry is unavailable.
+        """
+        geometry = getattr(self, "_static_clearance", None)
+        if geometry is None or self.config.clearance_model != "surface_v2":
+            return None
+        radius = self.config.robot_radius_m
+        if radius is None:
+            radius = self.config.socnav.predictive_robot_radius
+        previous = None if start is None else np.vstack((start, positions[:-1]))
+        return geometry.clearance_batch(positions, previous, float(radius), include_endpoint=False)
+
+    def _swept_obstacle_min_clearance(
+        self, positions: np.ndarray, start: np.ndarray, minimum: float
+    ) -> float:
+        """Fold the swept segment distances into the endpoint minimum.
+
+        Returns:
+            The minimum clearance, keeping the endpoint minimum when exact
+            surface geometry is unavailable.
+        """
+        swept = self._exact_rollout_clearances(positions, start=start)
+        if swept is None:
+            return minimum
+        # Python min keeps the earlier value on ties and ignores later NaNs.
+        return min(minimum, *swept.tolist())
 
     def _infeasible_command_rank(
         self, command, *, robot_pos, heading, goal, ped_pos, ped_vel, observation, grid_payload
@@ -539,12 +571,7 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
             observation=observation,
             grid_payload=grid_payload,
         )
-        previous = robot_pos
-        for point in trajectory:
-            swept = self._exact_obstacle_clearance(point, previous=previous)
-            if swept is not None:
-                obs_clear = min(obs_clear, swept)
-            previous = point
+        obs_clear = self._swept_obstacle_min_clearance(trajectory, robot_pos, obs_clear)
         return least_bad_clearance_rank(
             ped_clear,
             obs_clear,

@@ -72,7 +72,8 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         radius = self.config.orca_pedestrian_radius_m
         if radius is not None and (not isfinite(radius) or radius <= 0.0):
             raise ValueError("orca_pedestrian_radius_m must be finite and positive")
-        if not isinstance(self.config.orca_stationary_braking, bool):
+        braking = self.config.orca_stationary_braking
+        if braking is not None and not isinstance(braking, bool):
             raise ValueError("orca_stationary_braking must be a boolean")
         self._reverse_drive: Any | None = None
         self._braking_drive: Any | None = None

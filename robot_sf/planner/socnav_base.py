@@ -44,6 +44,14 @@ _SOCNAV_ASSET_SETUP_CMD = "uv run python scripts/tools/prepare_socnav_assets.py"
 _SACADRL_MODEL_ID = "ga3c_cadrl_iros18"
 _PREDICTIVE_MODEL_ID = "predictive_proxy_selected_v1"
 _SOCNAV_IMPORT_LOCK = threading.Lock()
+_ORCA_CONFIG_INIT_KEYS = frozenset(
+    {
+        "orca_velocity_conversion",
+        "orca_stationary_share",
+        "orca_stationary_braking",
+        "orca_pedestrian_radius_m",
+    }
+)
 _SOCNAV_CONFIG_INIT_KEYS = frozenset(
     {
         "social_force_kernel_version",
@@ -51,10 +59,7 @@ _SOCNAV_CONFIG_INIT_KEYS = frozenset(
         "sampling_repulsion_weight",
         "predictive_occupancy_version",
         "predictive_heading_lattice_version",
-        "orca_velocity_conversion",
-        "orca_stationary_share",
-        "orca_stationary_braking",
-        "orca_pedestrian_radius_m",
+        *_ORCA_CONFIG_INIT_KEYS,
     }
 )
 
@@ -504,7 +509,8 @@ class SocNavPlannerConfig:
     predictive_heading_lattice_version: InitVar[str] = field(default="per_step_v1", kw_only=True)
     orca_velocity_conversion: InitVar[str | None] = field(default=None, kw_only=True)
     orca_stationary_share: InitVar[float | None] = field(default=None, kw_only=True)
-    orca_stationary_braking: InitVar[bool] = field(default=False, kw_only=True)
+    # Omission disables braking and keeps the historical serialized identity.
+    orca_stationary_braking: InitVar[bool | None] = field(default=None, kw_only=True)
     orca_pedestrian_radius_m: InitVar[float | None] = field(default=None, kw_only=True)
     # Pedestrians whose surface distance (centre distance minus robot and
     # pedestrian radius) is at most this value keep the full, uncapped legacy
@@ -659,7 +665,20 @@ class SocNavPlannerConfig:
             overrides["predictive_heading_lattice_version"] = (
                 self.predictive_heading_lattice_version
             )
+        overrides.update(self._orca_config_overrides())
         return overrides
+
+    def _orca_config_overrides(self) -> dict[str, Any]:
+        """Return explicitly configured ORCA selectors, including disabled braking.
+
+        Returns:
+            ORCA selectors with a value, including explicit false values.
+        """
+        return {
+            key: value
+            for key in _ORCA_CONFIG_INIT_KEYS
+            if (value := getattr(self, key)) is not None
+        }
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize planner settings while keeping the historical default shape.

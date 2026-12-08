@@ -1306,6 +1306,8 @@ parser-smoke validation for `maps/svg_maps/socnavbench/socnavbench_eth.svg`.
 
 ## Benchmark Run Notes
 
+* [Planner capability suite](../../configs/scenarios/capability_suite_v1.md) records the cases,
+  pass rules and nightly command for the foundation diagnostics.
 * [Issue #9656 historical benchmark hard-case mining](issue_9656_hard_case_mining.md)
   records the checksum-verified Release 0.0.2 source slice, one-row scenario/config inputs, and
   bounded replay comparisons. It is diagnostic-only; source collision-event/count contradictions,

@@ -17,7 +17,7 @@ The foundation wall profile selects this model
 `docs/dev/foundation_wall_profile.md`). The model can also be selected on its own
 with `simulation_config.pedestrian_speed_model: foundation_v0_cap_v1`. The
 frozen 0.0.8 matrix keeps `legacy_spawn_coupled_v1`, the default, and replays
-byte for byte (`tests/sim/test_pedestrian_speed_model_0_2_0.py::test_frozen_0_0_8_release_state_digest`).
+the recorded trajectories (`tests/sim/test_pedestrian_speed_model_0_2_0.py::test_frozen_0_0_8_release_replays_recorded_trajectories`).
 
 | Value | 0.2.0 | Frozen 0.0.8 | Source |
 | --- | --- | --- | --- |

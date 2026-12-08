@@ -13,12 +13,15 @@ from shapely.prepared import prep
 from robot_sf.common.types import RobotPose, Vec2D, Zone
 from robot_sf.nav.map_config import GlobalRoute, SinglePedestrianDefinition
 from robot_sf.nav.navigation import RouteNavigator
+from robot_sf.nav.spawn_clearance import robot_obstacle_clearance
 from robot_sf.ped_npc.ped_grouping import PedestrianGroupings, PedestrianStates
 from robot_sf.ped_npc.ped_zone import sample_zone
 
 if TYPE_CHECKING:
     from pysocialforce.scene import PedState
     from shapely.prepared import PreparedGeometry
+
+    from robot_sf.nav.map_config import MapDefinition
 
 #: Fail-open release time (seconds) for a proximity hold when no ``hold_timeout_s`` is configured.
 #: The pedestrian releases after this dwell even if no robot ever approaches, so a stalled or
@@ -175,11 +178,16 @@ class FollowRouteBehavior:
     contact_respawn_deferrals: int = field(init=False, default=0)
     _contact_spawn_state: PedestrianStates | None = field(init=False, default=None, repr=False)
     _contact_spawn_radius: float = field(init=False, default=0.0, repr=False)
+    _contact_spawn_map: "MapDefinition | None" = field(init=False, default=None, repr=False)
 
     def bind_contact_spawn_clearance(self, states: PedestrianStates, radius: float) -> None:
         """Bind the full population so route respawns clear bodies in every channel."""
         self._contact_spawn_state = states
         self._contact_spawn_radius = radius
+
+    def bind_contact_spawn_walls(self, map_def: "MapDefinition") -> None:
+        """Use the physical map to check disc clearance before a route respawn."""
+        self._contact_spawn_map = map_def
 
     def _sample_contact_respawn(
         self,
@@ -215,6 +223,14 @@ class FollowRouteBehavior:
                 candidates.append(point)
                 exclusions.append(prep(ShapelyPoint(point).buffer(separation, quad_segs=16)))
         except RuntimeError:
+            self.contact_respawn_deferrals += 1
+            return None
+        # A polygonal spawn buffer can miss a small disc overlap at a convex corner.
+        map_def = self._contact_spawn_map
+        if map_def is not None and any(
+            robot_obstacle_clearance(map_def, point, self._contact_spawn_radius) < 0.0
+            for point in candidates
+        ):
             self.contact_respawn_deferrals += 1
             return None
         return candidates

@@ -1025,6 +1025,7 @@ class Simulator:
             self.peds_behaviors,
             self.pedestrian_response_multipliers,
         ) = _build_pysf_simulation(**build_kwargs)
+        self._bind_route_contact_walls()
         self._cached_social_force = next(
             (f for f in self.pysf_sim.forces if isinstance(f, SocialForce)), None
         )
@@ -1959,6 +1960,15 @@ class Simulator:
             kernel_version=social_config.kernel_version,
         )
 
+    def _bind_route_contact_walls(self) -> None:
+        """Give opt-in route respawns the same physical walls as native projection."""
+        law = getattr(getattr(self, "config", None), "obstacle_force_law", None)
+        if law not in FOUNDATION_WALL_PAIRS:
+            return
+        for behavior in self.peds_behaviors:
+            if isinstance(behavior, FollowRouteBehavior):
+                behavior.bind_contact_spawn_walls(self.map_def)
+
     def _reset_social_force_state(self) -> None:
         """Restore pedestrian physics state for a fresh deterministic episode reset."""
         pysf_sim = getattr(self, "pysf_sim", None)
@@ -1994,6 +2004,7 @@ class Simulator:
         self._oracle_pre_groups = None
         self._last_residual_delta = None
         self._last_model_variant_stage = None
+        self._bind_route_contact_walls()
         for behavior in getattr(self, "peds_behaviors", ()):
             behavior.reset()
 

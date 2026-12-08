@@ -990,7 +990,7 @@ def test_geometric_certificate_label_needs_matching_producer_evidence(mutation: 
     assert verdict.search_disposition == "retain"
 
 
-def test_route_collision_evidence_stays_unknown_when_alternative_path_exists(
+def test_static_detour_does_not_prove_dynamic_feasibility(
     tmp_path: Path,
 ) -> None:
     scenario_id = "case-corner"
@@ -1017,7 +1017,7 @@ def test_route_collision_evidence_stays_unknown_when_alternative_path_exists(
                         "map_file": map_path.name,
                         "simulation_config": {"max_episode_steps": 100, "ped_density": 0.0},
                         "robot_config": {"type": "differential_drive", "radius": 1.0},
-                        "seeds": [13],
+                        "seeds": [1001],
                     }
                 ]
             },
@@ -1029,9 +1029,11 @@ def test_route_collision_evidence_stays_unknown_when_alternative_path_exists(
     certificate = certificate_to_dict(
         certify_scenario_file(scenario_path, scenario_id=scenario_id)[0]
     )
-    assert certificate["classification"] == "geometrically_infeasible"
-    route_checks = certificate["route_certificates"][0]["checks"]
-    assert route_checks["swept_envelope"]["clearance_m"] < 0.0
+    assert certificate["checks"]["geometric_feasibility"]["status"] == "passable"
+    route = certificate["route_certificates"][0]
+    assert route["checks"]["swept_envelope"]["clearance_m"] > 0.0
+    rejected = route["evidence"]["rejected_grid_candidate"]
+    assert rejected["swept_envelope"]["clearance_m"] < 0.0
 
     scenario = load_scenarios(scenario_path)[0]
     config = build_robot_config_from_scenario(scenario, scenario_path=scenario_path)
@@ -1050,7 +1052,7 @@ def test_route_collision_evidence_stays_unknown_when_alternative_path_exists(
 
     assert verdict.verdict == ADMISSIBLE_FEASIBILITY_UNKNOWN
     assert verdict.search_disposition == "retain"
-    assert "scenario_certificate_alternative_paths_unresolved" in verdict.reason_codes
+    assert "scenario_certificate_does_not_prove_dynamic_feasibility" in verdict.reason_codes
     assert (
         verdict.assumptions["scenario_certificate"]["route_inventory"][
             "all_continuous_path_alternatives_covered"

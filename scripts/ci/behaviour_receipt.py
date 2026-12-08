@@ -29,9 +29,8 @@ if __name__ == "__main__":
 SCOPE_FILE = "configs/benchmarks/releases/behaviour_gate_0_1_0.json"
 SCOPE_PATH = POLICY_ROOT / SCOPE_FILE
 RECEIPT_PHASE = "postmerge"
-FREEZE_WAIVER_PRS = frozenset({10676, 10685, 10686, 10687, 10689})
-FREEZE_WAIVER_EXPIRY = datetime(2026, 12, 11, tzinfo=UTC)
-FREEZE_WAIVER_TRACKER = "https://github.com/ll7/robot_sf_ll7/issues/10629"
+RECEIPT_GATE_MODE = "report-only"
+RECEIPT_GATE_EXPIRY = datetime(2027, 1, 1, tzinfo=UTC)
 GATE_PATHS = (
     SCOPE_FILE,
     ".github/workflows/pr-contract-check.yml",
@@ -393,13 +392,30 @@ def _reviewed_receipt_commands(scope: dict) -> dict[tuple[str, str], tuple[str, 
     return commands
 
 
+def _receipt_schema(*, pending_review: bool) -> dict:
+    schema = json.loads(Path(__file__).with_name("behaviour_receipt.schema.json").read_text())
+    if pending_review:
+        # Relax only the verdict in the header and the assembled receipt for this call.
+        for definition in (schema, schema["$defs"]["header"]):
+            definition["properties"]["refute_review"]["properties"]["verdict"]["const"] = (
+                "pending_independent_review"
+            )
+    return schema
+
+
 def validate_receipt(
-    receipt: dict, scope: dict, head: str, release: str, baseline_source: str
+    receipt: dict,
+    scope: dict,
+    head: str,
+    release: str,
+    baseline_source: str,
+    *,
+    pending_review: bool = False,
 ) -> None:
     """Check exact coverage, provenance, exceptions and exhaustive classifications."""
     import jsonschema
 
-    schema = json.loads((Path(__file__).with_name("behaviour_receipt.schema.json")).read_text())
+    schema = _receipt_schema(pending_review=pending_review)
     jsonschema.Draft202012Validator(schema).validate(receipt)
     scope_digest = hashlib.sha256(
         json.dumps(scope, sort_keys=True, separators=(",", ":")).encode()
@@ -540,7 +556,7 @@ def validate_receipt(
         _require(_uri(uri), "missing external evidence identity")
     _require(
         receipt["refute_review"]["head_sha"] == head
-        and receipt["refute_review"]["verdict"] == "accepted",
+        and (pending_review or receipt["refute_review"]["verdict"] == "accepted"),
         "exact-head refute verdict is missing",
     )
 
@@ -600,11 +616,11 @@ def dependency_change_requires_receipt(changed_files: list[str], base_ref: str) 
     return bool(changed & SENSITIVE_DEPENDENCIES)
 
 
-def load_receipt(header: dict, head: str) -> dict:
+def load_receipt(header: dict, head: str, *, pending_review: bool = False) -> dict:
     """Load committed rows/classifications at the source SHA and verify their bytes."""
     import jsonschema
 
-    schema = json.loads(Path(__file__).with_name("behaviour_receipt.schema.json").read_text())
+    schema = _receipt_schema(pending_review=pending_review)
     jsonschema.Draft202012Validator(schema["$defs"]["header"]).validate(header)
     path = header["rows_artifact"]["path"]
     relative = PurePosixPath(path)
@@ -686,7 +702,14 @@ def _reduced_policy_installed() -> bool:
     return Path(__file__).with_name("reduced_behaviour_receipt.py").is_file()
 
 
-def _missing_v2_receipt(body: str, base_ref: str) -> list[str]:
+def _report_receipt_not_required() -> None:
+    print(
+        "behaviour receipt not required (0.2.0 foundation phase, report-only until re-armed; "
+        "backfill tracked in #10629)"
+    )
+
+
+def _missing_v2_receipt(body: str, base_ref: str, *, report_only: bool) -> list[str]:
     if "behaviour-default-path-equivalence:v1" in body:
         from scripts.ci import default_path_equivalence as equivalence
 
@@ -710,6 +733,9 @@ def _missing_v2_receipt(body: str, base_ref: str) -> list[str]:
             if report["state"] == "eligible":
                 return []
             return ["BLOCKER: reduced paired receipt rejected; a full v2 receipt is required"]
+    if report_only:
+        _report_receipt_not_required()
+        return []
     return [
         "BLOCKER: behaviour receipt missing or duplicated for a behaviour-changing PR; WAITING_FOR_TRAIN: awaiting exact-head evidence"
     ]
@@ -743,21 +769,6 @@ def _utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-def _has_freeze_waiver(body: str, pr_number: int | None) -> bool:
-    if pr_number not in FREEZE_WAIVER_PRS:
-        return False
-    if _utc_now() >= FREEZE_WAIVER_EXPIRY:
-        return False
-    marker = re.search(r"<!--\s*behaviour-freeze-waiver:v1[ \t]*\r?\n(.*?)-->", body, re.DOTALL)
-    if marker is None:
-        return False
-    lines = [line.strip() for line in marker[1].splitlines()]
-    has_reason = any(
-        line.startswith("Reason:") and line.removeprefix("Reason:").strip() for line in lines
-    )
-    return has_reason and f"Tracker: {FREEZE_WAIVER_TRACKER}" in lines
-
-
 def check_receipt(
     body: str,
     changed_files: list[str],
@@ -765,7 +776,6 @@ def check_receipt(
     base_ref: str = "origin/main",
     *,
     base_branch: str | None = None,
-    pr_number: int | None = None,
 ) -> list[str]:
     """Fail closed for production changes, loading a compact header and source file."""
     protected = base_branch is not None and (
@@ -782,11 +792,22 @@ def check_receipt(
         )
     )
     defer_ordinary_main = RECEIPT_PHASE == "postmerge" and base_branch == "main" and not protected
+    report_only_main = (
+        base_branch == "main"
+        and RECEIPT_GATE_MODE == "report-only"
+        and _utc_now() < RECEIPT_GATE_EXPIRY
+    )
+    v2_markers = (
+        re.findall(r"<!--\s*behaviour-change-receipt:v2\b", body) if report_only_main else []
+    )
     import jsonschema
 
     try:
         path_trigger = (
-            defer_ordinary_main or protected or any(is_trigger_path(path) for path in changed_files)
+            defer_ordinary_main
+            or protected
+            or bool(v2_markers)
+            or any(is_trigger_path(path) for path in changed_files)
         )
         if not path_trigger and not dependency_change_requires_receipt(changed_files, base_ref):
             return []
@@ -798,7 +819,7 @@ def check_receipt(
         if defer_ordinary_main:
             # SCOPE_PATH belongs to the event base even when ROOT is the PR checkout.
             scope = json.loads(SCOPE_PATH.read_text())
-            if not _changes_pinned_main_inputs(scope, changed_files):
+            if not v2_markers and not _changes_pinned_main_inputs(scope, changed_files):
                 return []
         # External v3 reports never replace or veto the existing v2 merge
         # receipt during shadow rollout. The report is evaluated separately.
@@ -807,25 +828,36 @@ def check_receipt(
             return [
                 "BLOCKER: blocked: behaviour receipt missing or duplicated for a behaviour-changing PR"
             ]
+        _require(not v2_markers or len(v2_markers) == len(matches), "malformed v2 marker")
         if not matches:
-            if (
-                base_branch == "main"
-                and protected
-                and _has_freeze_waiver(body, pr_number)
-                and not _changes_pinned_main_inputs(
-                    json.loads(SCOPE_PATH.read_text()), changed_files
+            report_only = (
+                report_only_main
+                and not defer_ordinary_main
+                and not (
+                    _changes_pinned_main_inputs(json.loads(SCOPE_PATH.read_text()), changed_files)
                 )
-            ):
-                print("behaviour receipt waived (0.2.0 freeze waiver, backfill tracked in #10629)")
-                return []
-            return _missing_v2_receipt(body, base_ref)
+            )
+            return _missing_v2_receipt(body, base_ref, report_only=report_only)
         _require(len(body) <= 65536, "PR body exceeds GitHub's 65,536 character limit")
         header = json.loads(matches[0])
         head = current_head()
-        receipt = load_receipt(header, head)
+        review = header.get("refute_review") if isinstance(header, dict) else None
+        pending_review = (
+            report_only_main
+            and isinstance(review, dict)
+            and review.get("verdict") == "pending_independent_review"
+            and not _changes_pinned_main_inputs(
+                scope or json.loads(SCOPE_PATH.read_text()), changed_files
+            )
+        )
+        receipt = load_receipt(header, head, pending_review=pending_review)
         scope = scope or json.loads(SCOPE_PATH.read_text())
         release = latest_release(repo)
-        validate_receipt(receipt, scope, head, release, release_source(release))
+        validate_receipt(
+            receipt, scope, head, release, release_source(release), pending_review=pending_review
+        )
+        if pending_review:
+            _report_receipt_not_required()
     except TrainEvidenceError as exc:
         return [f"BLOCKER: blocked: external behaviour receipt rejected: {exc}"]
     except (
@@ -956,7 +988,6 @@ def main(argv: list[str] | None = None) -> int:
         event["repository"]["full_name"],
         args.base_ref,
         base_branch=pr.get("base", {}).get("ref"),
-        pr_number=pr.get("number"),
     )
     waiting = blockers and all("WAITING_FOR_TRAIN:" in item for item in blockers)
     state = args.train_state

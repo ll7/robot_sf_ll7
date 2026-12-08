@@ -181,16 +181,22 @@ def test_ttc_force_is_bounded_at_contact_and_zero_for_a_miss(compiled):
             [5, 0, 1, 0],  # The bodies move apart.
             [3.01, 0, -1, 0],  # Imminent contact saturates the acceleration.
             [5, 4, -1, 0],  # The paths miss.
+            [3, 0, 0, 0],  # Contact with no finite goal.
+            [3.01, 0, -0.1, 0],  # Imminent contact with no finite goal.
         ]
     )
     evaluate = ttc_robot_force if compiled else getattr(ttc_robot_force, "py_func", None)
     assert callable(evaluate)
     forces = np.zeros((len(relative_states), 2))
     positions = relative_states[:, :2]
-    evaluate(forces, positions, relative_states[:, 2:], positions, (0, 0), (0, 0), 3.0)
+    goals = positions.copy()
+    goals[-2:] = [[np.nan, np.nan], [0, np.inf]]
+    evaluate(forces, positions, relative_states[:, 2:], goals, (0, 0), (0, 0), 3.0)
 
     approach = 1.5 * np.exp(-2.0 / 3.0) * (1.0 + 1.0 / 3.0) / 4.0
-    np.testing.assert_allclose(forces[:, 0], [-approach, 2.5, 0, 0, 0, 0, 0, 2.5, 0], atol=1e-12)
+    np.testing.assert_allclose(
+        forces[:, 0], [-approach, 2.5, 0, 0, 0, 0, 0, 2.5, 0, 2.5, 2.5], atol=1e-12
+    )
     np.testing.assert_array_equal(forces[:, 1], 0)
 
 

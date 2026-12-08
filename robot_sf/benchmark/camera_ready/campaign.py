@@ -62,6 +62,7 @@ from robot_sf.benchmark.camera_ready._reporting import (
 )
 from robot_sf.benchmark.camera_ready._resume_plan import (
     ArmResumeVerdict,
+    _expected_job_identities,
     _validate_resume_runtime_identities,
     build_resume_plan,
     emit_resume_plan_log,
@@ -862,6 +863,49 @@ def _dependency_gated_planner_summary(
     }
 
 
+def _completed_resume_summary(
+    context: _CampaignPlannerMatrixContext,
+    run: _CampaignPlannerVariantRun,
+    verdict: ArmResumeVerdict,
+) -> dict[str, Any]:
+    """Reuse a finalized summary or close the complete journal without dispatching jobs.
+
+    Returns:
+        The reusable or reconstructed arm summary.
+    """
+    prior = verdict.prior_summary
+    if (
+        isinstance(prior, dict)
+        and prior.get("status", "ok") == "ok"
+        and prior.get("episodes_total", prior.get("written")) == verdict.episodes_found
+    ):
+        return dict(prior)
+
+    from robot_sf.benchmark.map_runner.map_runner_jsonl import EpisodeJournal  # noqa: PLC0415
+    from robot_sf.benchmark.map_runner.map_runner_metrics import (  # noqa: PLC0415
+        summarize_collision_metrics,
+    )
+
+    identities = _expected_job_identities(
+        run.scoped_scenarios, scenario_path=context.cfg.scenario_matrix_path
+    )
+    order = {identity: index for index, identity in enumerate(identities)}
+    records = read_jsonl(run.episodes_path)
+    journal = EpisodeJournal(
+        run.episodes_path,
+        resume_order={
+            row["episode_id"]: order[(row["scenario_id"], row["seed"])] for row in records
+        },
+    )
+    journal.finish(run.episodes_path.stat().st_size)
+    return {
+        "status": "ok",
+        "written": 0,
+        "episodes_total": len(records),
+        "metrics": summarize_collision_metrics(records),
+    }
+
+
 def _resolve_campaign_planner_batch_result(
     context: _CampaignPlannerMatrixContext,
     *,
@@ -897,12 +941,7 @@ def _resolve_campaign_planner_batch_result(
             resume_verdict.episodes_found,
             resume_verdict.expected_total,
         )
-        if not isinstance(resume_verdict.prior_summary, dict):
-            raise ValueError(
-                "completed resume arm requires a JSON-object summary.json: "
-                f"{run.planner_dir / 'summary.json'}"
-            )
-        summary = dict(resume_verdict.prior_summary)
+        summary = _completed_resume_summary(context, run, resume_verdict)
         summary.setdefault("total_jobs", resume_verdict.expected_total)
         summary.setdefault("written", resume_verdict.episodes_found)
         summary.setdefault("failed_jobs", 0)

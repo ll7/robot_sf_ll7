@@ -29,6 +29,7 @@ from robot_sf.benchmark.camera_ready._runtime_identity import (
     row_runtime_identity_errors,
 )
 from robot_sf.benchmark.camera_ready._util import _utc_now
+from robot_sf.benchmark.map_runner.map_runner_jsonl import repair_jsonl_tail
 from robot_sf.benchmark.utils import load_optional_json
 
 
@@ -72,8 +73,8 @@ def _count_jsonl_episodes(episodes_path: Path) -> int:
 
 def _expected_job_identities(
     scenarios: list[dict[str, Any]], *, scenario_path: Path | None = None
-) -> set[tuple[str, int]]:
-    """Return the logical jobs produced by the campaign's actual batch expansion.
+) -> list[tuple[str, int]]:
+    """Return the logical jobs in the campaign's batch order.
 
     Map jobs use effective per-scenario seeds (already patched by the campaign
     seed policy), with the runner's suite fallback. Synthetic repeats use seed
@@ -117,7 +118,7 @@ def _expected_job_identities(
     ]
     if len(set(identities)) != len(identities):
         raise ValueError("campaign plan contains duplicate job identities")
-    return set(identities)
+    return identities
 
 
 def _expected_jobs(scenarios: list[dict[str, Any]]) -> int:
@@ -140,9 +141,11 @@ def _resume_job_identity_seed(value: Any) -> int:
     return value
 
 
-def _validate_resume_job_identities(episodes_path: Path, expected: set[tuple[str, int]]) -> None:
-    """Refuse duplicate, unknown, or malformed logical rows before reusing an arm."""
-    seen: set[tuple[str, int]] = set()
+def _validate_resume_job_identities(
+    episodes_path: Path, expected: set[tuple[str, int]]
+) -> list[tuple[str, int]]:
+    """Return saved identities in file order, refusing duplicate or invalid rows."""
+    seen: dict[tuple[str, int], None] = {}
     with episodes_path.open(encoding="utf-8") as handle:
         for line_number, line in enumerate(handle, start=1):
             if not line.strip():
@@ -162,7 +165,8 @@ def _validate_resume_job_identities(episodes_path: Path, expected: set[tuple[str
                 raise ResumeMismatchError(
                     f"unexpected resume job identity {identity} in {episodes_path}"
                 )
-            seen.add(identity)
+            seen[identity] = None
+    return list(seen)
 
 
 def _prior_config_hash(campaign_root: Path) -> str | None:
@@ -300,7 +304,8 @@ def build_resume_plan(
     Returns:
         List of ``ArmResumeVerdict`` objects describing the plan for each arm.
     """
-    identities = _expected_job_identities(scenarios, scenario_path=scenario_path)
+    job_order = _expected_job_identities(scenarios, scenario_path=scenario_path)
+    identities = set(job_order)
     if expected_jobs is None:
         expected_jobs = len(identities)
     elif isinstance(expected_jobs, bool) or not isinstance(expected_jobs, int) or expected_jobs < 0:
@@ -323,16 +328,18 @@ def build_resume_plan(
 
             episodes_found = 0
             prior_summary = None
-            if episodes_path is not None and episodes_path.exists():
-                episodes_found = _count_jsonl_episodes(episodes_path)
-
-            summary_path = arm_dir / "summary.json" if arm_dir.exists() else None
-            if summary_path is not None and summary_path.exists():
-                prior_summary = load_optional_json(str(summary_path))
-
             if episodes_path is not None and episodes_path.is_file():
-                _validate_resume_job_identities(episodes_path, identities)
+                repair_jsonl_tail(episodes_path)
+                episodes_found = _count_jsonl_episodes(episodes_path)
+                saved_order = _validate_resume_job_identities(episodes_path, identities)
                 _validate_resume_runtime_identities(episodes_path, planner, scenarios)
+                summary_path = arm_dir / "summary.json"
+                if saved_order == job_order and summary_path.is_file():
+                    try:
+                        prior_summary = load_optional_json(str(summary_path))
+                    except (json.JSONDecodeError, UnicodeDecodeError):
+                        # A crash can also interrupt publication of the derived summary.
+                        prior_summary = None
 
             episodes_remaining = max(0, expected_jobs - episodes_found)
             verdict = _build_verdict_str(episodes_found, expected_jobs)

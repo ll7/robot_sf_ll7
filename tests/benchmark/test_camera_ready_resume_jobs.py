@@ -27,7 +27,17 @@ ARM = "social_force__differential_drive"
 @pytest.fixture(scope="module")
 def real_campaign(tmp_path_factory):
     """Produce six real rows once, without injecting campaign or runner collaborators."""
-    root = tmp_path_factory.mktemp("resume-jobs")
+    return _run_fixture_campaign(tmp_path_factory.mktemp("resume-jobs"), [1001, 1002, 1003])
+
+
+@pytest.fixture(scope="module")
+def four_row_campaign(tmp_path_factory):
+    """Produce the two-cell, two-seed arm used by the crash regressions."""
+    return _run_fixture_campaign(tmp_path_factory.mktemp("resume-four"), [1001, 1002])
+
+
+def _run_fixture_campaign(root: Path, seeds: list[int]):
+    """Run a development-seed campaign with the real map runner."""
     repo = get_repository_root()
     matrix = root / "scenarios.yaml"
     matrix.write_text(
@@ -48,7 +58,7 @@ def real_campaign(tmp_path_factory):
         "name": "resume-jobs",
         "paper_facing": False,
         "scenario_matrix": str(matrix),
-        "seed_policy": {"mode": "fixed-list", "seeds": [1001, 1002, 1003]},
+        "seed_policy": {"mode": "fixed-list", "seeds": seeds},
         "snqi_weights": "configs/benchmarks/snqi_weights_camera_ready_v3.json",
         "snqi_baseline": "tests/data/snqi/resume_metric_v2_baseline.json",
         "snqi_contract": {"enabled": False},
@@ -135,6 +145,69 @@ def test_partial_arm_runs_only_missing_rows_and_becomes_valid(real_campaign, tmp
         json.loads((campaign / "reports" / "campaign_integrity.json").read_text())["status"]
         == "valid"
     )
+
+
+def test_subprocess_resume_declares_all_four_rows(four_row_campaign, tmp_path):
+    """A two-row prefix plus two new writes must pass campaign integrity."""
+    cfg, original, _ = four_row_campaign
+    campaign = tmp_path / "fixture"
+    shutil.copytree(original, campaign)
+    arm = campaign / "runs" / ARM
+    episodes = arm / "episodes.jsonl"
+    banked = episodes.read_bytes().splitlines(keepends=True)[:2]
+    episodes.write_bytes(b"".join(banked))
+    (arm / "summary.json").unlink()
+
+    run_campaign(
+        cfg,
+        output_root=tmp_path,
+        campaign_id="fixture",
+        skip_publication_bundle=True,
+        arm_isolation="subprocess",
+    )
+
+    integrity = json.loads((campaign / "reports" / "campaign_integrity.json").read_text())
+    assert integrity["status"] == "valid", integrity["blockers"]
+    summary = json.loads((arm / "summary.json").read_text())
+    assert (summary["episodes_total"], summary["written"]) == (4, 2)
+    rows = episodes.read_bytes().splitlines(keepends=True)
+    assert len(rows) == 4
+    assert rows[:2] == banked
+
+
+@pytest.mark.parametrize(
+    "prior_summary",
+    [None, "{", '{"status":"ok","written":2}', '{"status":"ok","written":4}'],
+    ids=["missing", "torn", "stale-count", "stale-order"],
+)
+def test_complete_journal_finalizes_in_job_order(four_row_campaign, tmp_path, prior_summary):
+    """Four complete rows must be finalized from the journal without new writes."""
+    cfg, original, _ = four_row_campaign
+    campaign = tmp_path / "fixture"
+    shutil.copytree(original, campaign)
+    arm = campaign / "runs" / ARM
+    episodes = arm / "episodes.jsonl"
+    ordered = episodes.read_bytes().splitlines(keepends=True)
+    assert len(ordered) == 4
+    episodes.write_bytes(b"".join(reversed(ordered)))
+    summary_path = arm / "summary.json"
+    if prior_summary is None:
+        summary_path.unlink()
+    else:
+        summary_path.write_text(prior_summary, encoding="utf-8")
+
+    result = run_campaign(
+        cfg,
+        output_root=tmp_path,
+        campaign_id="fixture",
+        skip_publication_bundle=True,
+        arm_isolation="subprocess",
+    )
+
+    assert result["benchmark_success"]
+    assert episodes.read_bytes() == b"".join(ordered)
+    summary = json.loads(summary_path.read_text())
+    assert (summary["total_jobs"], summary["episodes_total"], summary["written"]) == (4, 4, 0)
 
 
 def test_complete_arm_skips_all_six_identities(real_campaign, tmp_path):

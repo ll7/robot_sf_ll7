@@ -268,6 +268,24 @@ class TestBuildResumePlan:
         assert v.episodes_found == 2
         assert v.episodes_remaining == 3
 
+    def test_repairs_torn_tail_before_planning_resume(self, tmp_path: Path) -> None:
+        runs_dir = tmp_path / "runs"
+        episodes = runs_dir / "goal__differential_drive" / "episodes.jsonl"
+        _write_episodes_jsonl(episodes, 2)
+        banked = episodes.read_bytes()
+        episodes.write_bytes(banked + b'{"scenario_id":"s1","seed":')
+
+        [verdict] = build_resume_plan(
+            runs_dir,
+            planners=[{"key": "goal", "algo": "test"}],
+            kinematics_matrix=["differential_drive"],
+            scenarios=[{"name": "s1", "id": "s1", "repeats": 4}],
+        )
+
+        assert verdict.verdict == "continue-from-2"
+        assert verdict.episodes_found == verdict.episodes_remaining == 2
+        assert episodes.read_bytes() == banked
+
     def test_skips_disabled_planners(self, tmp_path: Path) -> None:
         runs_dir = tmp_path / "runs"
         runs_dir.mkdir()

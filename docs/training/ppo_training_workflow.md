@@ -67,12 +67,20 @@ The journal owns all training layout seeds in this mode. Omit `seeds`,
 Use the default `auto` worker mode, or choose `dummy` or
 `subproc` explicitly. Keep the journal on persistent storage that supports
 [SQLite locking and durable writes](https://sqlite.org/useovernet.html).
+Journal connections use SQLite's default five-second lock timeout. If many workers
+contend on slow storage, writes can fail with `database is locked`. For recurring
+lock errors, use faster persistent storage with the same locking guarantees or
+reduce the worker count.
 
 To resume, pass `--resume-from` with the checkpoint and reuse the original
 `--run-id`, master, and journal. Preserve the journal through the last write of
 the previous attempt. The trainer continues after the last committed draw even
 when that draw happened after the checkpoint. A missing journal or mismatched
 run ID or master stops the launch.
+
+If the run crashes before its first checkpoint, start a new run with a fresh
+`--run-id` and journal path. Keep the previous journal as the record of that
+attempt.
 
 The journal's `draws` table records the pass, draw number, worker, attempt,
 scenario and seed before the simulator uses it. Rows with `reset_ok = 1` confirm a

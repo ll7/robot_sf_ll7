@@ -61,6 +61,8 @@ scenarios:
     issue: 10673
   seeds: [1001, 1002, 1003]
 scenario_overrides:
+  simulation_config:
+    obstacle_force_law: moussaid_2009_nearest_v1
   robot_config:
     # Select the foundation robot once #10676 lands (that PR pins 0.0.8 includes to the
     # legacy robot); the key is ignored by loaders that predate it.

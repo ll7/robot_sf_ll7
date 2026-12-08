@@ -253,6 +253,19 @@ def test_campaign_records_the_resolved_matrix_hashes() -> None:
     assert hashlib.sha256(schedule.read_bytes()).hexdigest() == campaign["scenario_horizons_sha256"]
 
 
+def test_release_matrix_resolves_the_foundation_wall_law_for_every_cell() -> None:
+    """The release-wide override reaches the runtime, including inherited cells."""
+    scenarios = load_scenarios(MATRIX_V0_2_0)
+    assert len(scenarios) == 50
+    wall_laws = {
+        build_robot_config_from_scenario(
+            scenario, scenario_path=MATRIX_V0_2_0
+        ).sim_config.obstacle_force_law_version
+        for scenario in scenarios
+    }
+    assert wall_laws == {"moussaid_2009_nearest_v1"}
+
+
 def test_every_horizon_is_at_least_one_and_a_half_free_driving_times() -> None:
     """Re-certified horizons: >= 1.5 x route length / 1.67 m/s (or the cell's lower cap)."""
     certify = _load_script("certify_issue_10673_horizons")

@@ -46,14 +46,14 @@ seeds only; the role check uses 1001-1030. One earlier probe ran seed 1001 on th
 draft of the centred-pillar cell, before any tuning.
 
 **Which simulator decides.** The tuning showed that the cells behave very differently on
-today's main simulator (pedestrians walk about 0.7 m/s with a 0.4 m radius, robot radius
-1.0 m, legacy wall force) and on the 0.2.0 simulator the campaign will run (pedestrian
+the pre-#10661 baseline (pedestrians walk about 0.7 m/s with a 0.4 m radius, robot radius
+1.0 m, legacy wall force) and on the 0.2.0 rehearsal simulator (pedestrian
 radius 0.28 m at 1.3 m/s and the Moussaïd 2009 wall force from #10661, robot radius
-0.45 m from #10676). On main, a walker stalls before the 2.4 m gap of the offset-pillar
+0.45 m from #10676). On the baseline, a walker stalls before the 2.4 m gap of the offset-pillar
 cell, which is the wall-force weakness #10661 removes. The keep-or-drop decision therefore
 uses a scratch integration of this branch with #10661 and #10676 and the wall selector
-`obstacle_force_law: moussaid_2009_nearest_v1`. The same rules on main are reported
-beside it.
+`obstacle_force_law: moussaid_2009_nearest_v1`. The release matrix selects that wall law
+following the landing of #10661.
 
 A cell that fails is dropped from the matrix and listed below with the failing rule. The
 smoke over all cells reports, per cell and planner, stuck and moved pedestrians and the
@@ -82,7 +82,7 @@ The low bottleneck entries in these role-check tables describe the historical co
 The centred-pillar cell is kept, unchanged, in
 `configs/scenarios/sets/issue_10673_pillar_center_dropped_v1.yaml` for the extension suite.
 
-The same rules on today's main simulator (reported, not deciding):
+The same rules on the pre-#10661 baseline simulator (diagnostic):
 
 | Cell | goal encounters | orca encounters | Stuck episodes |
 | --- | --- | --- | --- |
@@ -91,8 +91,7 @@ The same rules on today's main simulator (reported, not deciding):
 | `plaza_28m__crossing_stream_4__angle_135` | 30/30 | 30/30 | 0 |
 | `corridor_8m_pillar_center__oncoming_3` | 0/30 | 30/30 | 0 |
 
-If #10661 does not land, the offset-pillar cell fails R0 on the simulator the campaign would
-then use. Re-run that check before the campaign.
+Re-run the offset-pillar role check on the final campaign configuration before the campaign.
 
 ## Bottleneck empty control
 
@@ -126,9 +125,9 @@ controls contribute zero to those counts and remain visible in the per-cell term
 | `corridor_8m_pillar_offset_1p2m__oncoming_3` | New cell. | SCENSEARCH rank 2; author approval 2026-12-07 |
 | `plaza_28m__crossing_stream_4__angle_135` | New cell. | SCENSEARCH rank 4; author approval 2026-12-07 |
 
-All other cells resolve exactly as in 0.0.8 apart from one matrix-wide key,
-`robot_config.legacy_release_0_0_8: false`, which today's loader ignores and which selects
-the foundation robot once #10676 lands.
+The matrix selects `simulation_config.obstacle_force_law: moussaid_2009_nearest_v1` for all
+50 cells. Its other matrix-wide override is `robot_config.legacy_release_0_0_8: false`, which
+selects the foundation robot once #10676 lands.
 
 ## Horizons
 
@@ -196,6 +195,6 @@ crowd-only cells show 0 by design.
   cells (5/5) and on the station platform (5/5); goal collides in `francis2023_join_group`
   (5/5), `francis2023_leave_group` (5/5) and `francis2023_pedestrian_obstruction` (5/5).
 
-On today's main simulator the double bottleneck behaves differently: the 1.0 m robot starts
+On the pre-#10661 baseline the double bottleneck behaves differently: the 1.0 m robot starts
 inside the route crowd's spawn zone (density 0.08 from the 0.1.0 authoring file), and goal
 collides within 1-10 s in 5/5 seeds; orca reaches the goal once and times out three times.

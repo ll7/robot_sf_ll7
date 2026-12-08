@@ -21,7 +21,7 @@ import json
 import subprocess
 import sys
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -84,10 +84,21 @@ from robot_sf.benchmark.camera_ready._util import (
     _kinematics_matrix_or_default,
     _latency_stress_metadata,
     _repo_relative,
+    _seed_policy_metadata,
     _sha256_file,
     _sha256_payload,
     _synthetic_actuation_metadata,
     _utc_now,
+)
+from robot_sf.benchmark.camera_ready.episode_inventory import (
+    INVENTORY_FILENAME,
+    EpisodeKey,
+    build_inventory,
+    check_aggregated_arm,
+    check_keys,
+    retain_arm_identity,
+    staged_weight_hashes,
+    write_inventory,
 )
 from robot_sf.benchmark.effective_physics import campaign_physics, validate_campaign_physics
 from robot_sf.benchmark.fairness_contract import build_fairness_report, emit_fairness_annotations
@@ -486,6 +497,8 @@ class _CampaignPlannerMatrixContext:
     snqi_baseline: dict[str, Any] | None
     runs_dir: Path
     dependencies: _CampaignRuntimeDependencies
+    inventory: dict[str, Any] | None = None
+    weight_hashes: dict[str, str | None] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -909,7 +922,7 @@ def _resolve_campaign_planner_batch_result(
     return _execute_campaign_planner_batch(context, planner, run)
 
 
-def _run_campaign_planner_variant(  # noqa: PLR0915
+def _run_campaign_planner_variant(
     context: _CampaignPlannerMatrixContext,
     *,
     planner: PlannerSpec,
@@ -927,7 +940,6 @@ def _run_campaign_planner_variant(  # noqa: PLR0915
     run_entries: list[dict[str, Any]] = []
     planner_rows: list[dict[str, Any]] = []
     warnings: list[str] = []
-    seed_variability_records: list[dict[str, Any]] = []
     stop_requested = False
     run = _prepare_campaign_planner_variant_run(
         context,
@@ -948,8 +960,6 @@ def _run_campaign_planner_variant(  # noqa: PLR0915
     status = batch_result.status
     summary = batch_result.summary
     warnings.extend(batch_result.warnings)
-    aggregates: dict[str, Any] | None = None
-
     if resume_verdict is None:
         planner_finished_at_utc = _utc_now()
         runtime_sec = float(max(1e-9, time.perf_counter() - planner_start))
@@ -972,26 +982,21 @@ def _run_campaign_planner_variant(  # noqa: PLR0915
     if run.episodes_path.exists() and run.episodes_path.stat().st_size > 0:
         records = read_jsonl(str(run.episodes_path))
         summary["episodes_total"] = len(records)
-        if status == "ok":
-            for record in records:
-                annotated = dict(record)
-                annotated["planner_key"] = planner.key
-                annotated["planner_group"] = planner.planner_group
-                annotated["benchmark_profile"] = planner.benchmark_profile
-                annotated["kinematics"] = kinematics
-                seed_variability_records.append(annotated)
-        try:
-            aggregates = context.dependencies.compute_aggregates_with_ci(
-                records,
-                group_by="scenario_params.algo",
-                bootstrap_samples=cfg.bootstrap_samples,
-                bootstrap_confidence=cfg.bootstrap_confidence,
-                bootstrap_seed=cfg.bootstrap_seed,
-            )
-        except (RuntimeError, ValueError, OSError, KeyError, TypeError) as exc:
-            warnings.append(
-                f"Aggregation failed for planner '{planner.key}' ({kinematics}): {exc}",
-            )
+    if context.inventory is not None:
+        aggregates = _aggregate_arm_records(
+            context, run, planner, records, warnings, aggregate=status == "ok"
+        )
+        seed_variability_records = _arm_seed_variability_records(
+            records, planner, kinematics, status
+        )
+    else:
+        # Unregistered arms report aggregates for partial records and keep aggregation warnings.
+        seed_variability_records = _arm_seed_variability_records(
+            records, planner, kinematics, status
+        )
+        aggregates = _aggregate_arm_records(
+            context, run, planner, records, warnings, aggregate=True
+        )
 
     row = _planner_report_row(
         planner,
@@ -1169,6 +1174,68 @@ def _parse_subprocess_output(
     return summary, cleanup_metrics, warnings
 
 
+def _preregistered_arm_rows(
+    context: _CampaignPlannerMatrixContext,
+    planner: PlannerSpec,
+    kinematics: str,
+    episodes_path: Path,
+    records: list[dict[str, Any]],
+) -> list[EpisodeKey] | None:
+    """Check and annotate an opted-in arm before it reaches the aggregator.
+
+    Returns:
+        The arm's keys for the post-aggregation check, if preregistered.
+    """
+    if context.inventory is None:
+        return None
+    return retain_arm_identity(
+        inventory=context.inventory,
+        planner=planner.key,
+        kinematics=kinematics,
+        weight_sha256=context.weight_hashes[planner.key],
+        rows=records,
+        episodes_path=episodes_path,
+    )
+
+
+def _aggregate_arm_records(
+    context: _CampaignPlannerMatrixContext,
+    run: _CampaignPlannerVariantRun,
+    planner: PlannerSpec,
+    records: list[dict[str, Any]],
+    warnings: list[str],
+    *,
+    aggregate: bool,
+) -> dict[str, Any] | None:
+    """Return arm aggregates after checking the keys on both sides of aggregation."""
+    expected = _preregistered_arm_rows(context, planner, run.kinematics, run.episodes_path, records)
+    result = None
+    if aggregate and records:
+        try:
+            result = context.dependencies.compute_aggregates_with_ci(
+                records,
+                group_by="scenario_params.algo",
+                bootstrap_samples=context.cfg.bootstrap_samples,
+                bootstrap_confidence=context.cfg.bootstrap_confidence,
+                bootstrap_seed=context.cfg.bootstrap_seed,
+            )
+        except (RuntimeError, ValueError, OSError, KeyError, TypeError) as exc:
+            if expected is not None:
+                raise
+            warnings.append(
+                f"Aggregation failed for planner '{planner.key}' ({run.kinematics}): {exc}",
+            )
+    if expected is not None:
+        check_aggregated_arm(records, expected, planner.key, run.kinematics)
+        if result is not None:
+            eligibility = result.get("_meta", {}).get("evidence_eligibility", {})
+            if eligibility.get("input_record_count") != len(expected):
+                raise ValueError(
+                    f"Aggregate input count differs from episode inventory for {planner.key}"
+                )
+    return result
+
+
 def _collect_subprocess_episodes(
     run: _CampaignPlannerVariantRun,
     *,
@@ -1183,35 +1250,33 @@ def _collect_subprocess_episodes(
     Returns:
         Tuple of (records, seed_variability_records, aggregates).
     """
-    cfg = context.cfg
-    records: list[dict[str, Any]] = []
-    seed_variability_records: list[dict[str, Any]] = []
-    if run.episodes_path.exists() and run.episodes_path.stat().st_size > 0:
-        records = read_jsonl(str(run.episodes_path))
-        if status == "ok":
-            for record in records:
-                annotated = dict(record)
-                annotated["planner_key"] = planner.key
-                annotated["planner_group"] = planner.planner_group
-                annotated["benchmark_profile"] = planner.benchmark_profile
-                annotated["kinematics"] = kinematics
-                seed_variability_records.append(annotated)
+    records = read_jsonl(str(run.episodes_path)) if run.episodes_path.is_file() else []
+    aggregates = _aggregate_arm_records(
+        context, run, planner, records, warnings, aggregate=status == "ok"
+    )
+    return records, _arm_seed_variability_records(records, planner, kinematics, status), aggregates
 
-    aggregates: dict[str, Any] | None = None
-    if records and status == "ok":
-        try:
-            aggregates = context.dependencies.compute_aggregates_with_ci(
-                records,
-                group_by="scenario_params.algo",
-                bootstrap_samples=cfg.bootstrap_samples,
-                bootstrap_confidence=cfg.bootstrap_confidence,
-                bootstrap_seed=cfg.bootstrap_seed,
-            )
-        except (RuntimeError, ValueError, OSError, KeyError, TypeError) as exc:
-            warnings.append(
-                f"Aggregation failed for planner '{planner.key}' ({kinematics}): {exc}",
-            )
-    return records, seed_variability_records, aggregates
+
+def _arm_seed_variability_records(
+    records: list[dict[str, Any]], planner: PlannerSpec, kinematics: str, status: str
+) -> list[dict[str, Any]]:
+    """Prepare successful rows for campaign-wide integrity and reporting.
+
+    Returns:
+        Copies with arm metadata, or no rows for an unsuccessful arm.
+    """
+    if status != "ok":
+        return []
+    return [
+        {
+            **record,
+            "planner_key": planner.key,
+            "planner_group": planner.planner_group,
+            "benchmark_profile": planner.benchmark_profile,
+            "kinematics": kinematics,
+        }
+        for record in records
+    ]
 
 
 def _build_subprocess_run_entry(
@@ -1424,7 +1489,7 @@ def _run_campaign_planner_variant_subprocess(
     )
 
 
-def _run_campaign_planner_matrix(
+def _run_campaign_planner_matrix(  # noqa: PLR0913 - explicit runtime inputs
     *,
     cfg: CampaignConfig,
     scenarios: list[Any],
@@ -1434,6 +1499,8 @@ def _run_campaign_planner_matrix(
     dependencies: _CampaignRuntimeDependencies,
     arm_isolation: str | None = None,
     resume_verdicts: list[ArmResumeVerdict] | None = None,
+    inventory: dict[str, Any] | None = None,
+    weight_hashes: dict[str, str | None] | None = None,
 ) -> _CampaignPlannerRunResults:
     """Run the planner matrix with optional arm isolation override.
 
@@ -1447,6 +1514,8 @@ def _run_campaign_planner_matrix(
         arm_isolation: Optional override for arm isolation mode ("in_process" or "subprocess").
             If None, uses cfg.arm_isolation (issue #4826).
         resume_verdicts: Per-arm resume plan used to bypass completed arms.
+        inventory: Preregistered episode manifest for opted-in campaigns.
+        weight_hashes: Local checkpoint digests keyed by planner arm.
 
     Returns:
         Campaign planner run results with run_entries, planner_rows, warnings, and
@@ -1466,6 +1535,8 @@ def _run_campaign_planner_matrix(
         snqi_baseline=snqi_baseline,
         runs_dir=runs_dir,
         dependencies=dependencies,
+        inventory=inventory,
+        weight_hashes=weight_hashes or {},
     )
     resume_by_arm = {
         (verdict.planner_key, verdict.kinematics): verdict for verdict in (resume_verdicts or [])
@@ -3170,13 +3241,7 @@ def _build_run_meta(
             cfg.latency_stress_profile,
             dt=cfg.dt,
         ),
-        "seed_policy": {
-            "mode": cfg.seed_policy.mode,
-            "seed_set": cfg.seed_policy.seed_set,
-            "seeds": list(cfg.seed_policy.seeds),
-            "resolved_seeds": paths.resolved_seeds,
-            "seed_sets_path": _repo_relative(cfg.seed_policy.seed_sets_path),
-        },
+        "seed_policy": _seed_policy_metadata(cfg.seed_policy, paths.resolved_seeds),
         "preflight_artifacts": _build_run_meta_preflight_artifacts(paths, table_paths),
         "synthetic_actuation_artifacts": {
             "json": (
@@ -4040,6 +4105,17 @@ def _execute_planner_matrix_phase(
         scenarios=paths.scenarios,
     )
     kinematics_matrix = _kinematics_matrix_or_default(cfg.kinematics_matrix)
+    inventory = None
+    inventory_options = {}
+    if getattr(cfg, "episode_inventory", None) is not None:
+        if (arm_isolation or cfg.arm_isolation) != "subprocess":
+            raise ValueError("Preregistered campaigns require subprocess arm isolation")
+        inventory = build_inventory(cfg, paths.scenarios)
+        write_inventory(paths.campaign_root / INVENTORY_FILENAME, inventory)
+        inventory_options = {
+            "inventory": inventory,
+            "weight_hashes": staged_weight_hashes(paths.manifest_payload["planners"]),
+        }
     planner_run_results = _run_campaign_planner_matrix(
         cfg=cfg,
         scenarios=paths.scenarios,
@@ -4049,7 +4125,16 @@ def _execute_planner_matrix_phase(
         dependencies=dependencies,
         arm_isolation=arm_isolation,
         resume_verdicts=resume_verdicts,
+        **inventory_options,
     )
+    if inventory is not None:
+        check_keys(
+            ((key[0], key[1], key[2], key[3]) for key in inventory["episode_keys"]),
+            (
+                (row["planner_key"], row["kinematics"], row["scenario_id"], row["seed"])
+                for row in planner_run_results.seed_variability_records
+            ),
+        )
     return (
         planner_run_results.run_entries,
         planner_run_results.planner_rows,

@@ -13,6 +13,6 @@ def test_single_node_release_requires_checkpoint_receipt() -> None:
     assert 'RESUME_RECEIPT="${6:-}"' in script
     assert 'runner_args+=(--resume-receipt "$RESUME_RECEIPT")' in script
     assert "#SBATCH --requeue" not in script
-    assert "#SBATCH --cpus-per-task=36" in script
-    assert "#SBATCH --mem=256G" in script
+    assert "#SBATCH --cpus-per-task=44" in script
+    assert "#SBATCH --mem=160G" in script
     assert "#SBATCH --time=36:00:00" in script

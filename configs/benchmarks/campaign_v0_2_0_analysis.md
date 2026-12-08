@@ -19,22 +19,30 @@ because they differ on two of the 48 development smoke scenarios. PPO and guarde
 get a separate result table. Learned planners run their existing weights without retraining.
 [#10673](https://github.com/ll7/robot_sf_ll7/issues/10673)
 
-The main condition gives ordinary walkers a desired speed of 1.30 m/s. For each of the
-first ten seeds in the sealed order, the spread arm draws once per pedestrian from a
-normal distribution with mean 1.30 m/s and standard deviation 0.20 m/s, retrying draws
-outside [0.8, 1.8] m/s. The sampler uses a separate stream derived from the episode seed.
-Scripted actors keep their authored speeds. Both arms use the same plant, observation and
-planners, including plant-bound caps. They share the main wall profile with coefficient
-`a = 3`, the nearest point on the physical wall and the same contact rule. Execution of
-the spread arm requires a loader and wall profile that support this independent sampling.
-[#10526](https://github.com/ll7/robot_sf_ll7/issues/10526) ·
+The main condition gives ordinary walkers a uniform desired speed of 1.30 m/s, based on
+Moussaïd et al. (2009, §4(a)). For each of the first ten seeds in the sealed order, the
+spread arm draws from a normal distribution with the same mean and a standard deviation of
+0.26 m/s from Weidmann (1993), as used by Helbing & Molnár (1995). Truncation at ±2.5 SD
+is a technical choice. The arm keeps one draw per pedestrian, redrawing outside
+[0.65, 1.95] m/s on a separate stream derived from the episode seed. Scripted actors keep
+their authored speeds.
+[Moussaïd et al. 2009](https://pmc.ncbi.nlm.nih.gov/articles/PMC2839952/) ·
+[Weidmann 1993](https://doi.org/10.3929/ethz-b-000242008) ·
+[Helbing & Molnár 1995](https://doi.org/10.1103/PhysRevE.51.4282) ·
+[#10526](https://github.com/ll7/robot_sf_ll7/issues/10526)
+
+Both arms use the same plant, observation and planners, including plant-bound caps. They
+share the main wall profile with coefficient `a = 3`, the nearest point on the physical wall
+and the same contact rule. Execution of the spread arm requires a loader and wall profile
+that support this independent sampling.
 [Moussaïd et al. 2009, §4(a), eq. 4.2](https://pmc.ncbi.nlm.nih.gov/articles/PMC2839952/) ·
 [#10661](https://github.com/ll7/robot_sf_ll7/pull/10661)
 
-The 0.2.0 wall and contact profile uses a time step of 0.1 s. The pre-freeze comparison
-with 0.05 s (and 0.025 s for pedestrians) found differences of at most 1.7% in pedestrian
-flow and speed, 1.25 percentage points in robot outcome rates, and 0.035 m in median
-minimum distance.
+The 0.2.0 wall and contact profile uses a time step of 0.1 s. The author's pre-freeze
+comparison of 0.1 s against 0.05 s (and 0.025 s for pedestrians) reported differences of
+at most 1.7% in pedestrian flow and speed, 1.25 percentage points in robot outcome rates,
+and 0.035 m in median minimum distance. That comparison is the basis for retaining 0.1 s.
+[Pre-freeze record](https://github.com/ll7/robot_sf_ll7/blob/65a329b9ecd043a62d1eaab43b8dbb00481a3f3a/configs/benchmarks/campaign_v0_2_0_analysis.md#L34-L37)
 
 The planner-cap comparison registers the entries in the #10686 original-settings table,
 which accounts for all 14 current release entries. It uses the same scenarios, horizons,

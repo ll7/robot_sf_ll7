@@ -159,16 +159,11 @@ def test_native_loader_applies_main_plant_and_shared_spread_prefix(tmp_path):
     assert spread_case == {
         **main_case,
         "seeds": SYNTHETIC_EVAL_SEEDS[:10],
-        "observation_visibility": {
-            key: value
-            for key, value in main_case["observation_visibility"].items()
-            if key not in {"memory_for_lost_pedestrians", "lost_pedestrian_memory_horizon_s"}
-        },
         "simulation_config": {
             **main_case["simulation_config"],
-            "desired_speed_std": 0.2,
-            "desired_speed_low": 0.8,
-            "desired_speed_high": 1.8,
+            "desired_speed_std": 0.26,
+            "desired_speed_low": 0.65,
+            "desired_speed_high": 1.95,
             "desired_speed_sampling": "truncated_normal_rejection",
         },
     }
@@ -193,7 +188,7 @@ def test_trajectory_recording_is_declared_for_main_only():
 
 
 def test_legacy_caps_use_main_inputs_and_legacy_profile(tmp_path):
-    """The cap comparison holds the main plant, matrix, schedule and seeds fixed."""
+    """The cap comparison holds the main plant, observations, matrix, schedule and seeds fixed."""
     main = _test_campaign(tmp_path, "_main")
     caps = _test_campaign(tmp_path, "_legacy_planner_caps")
     main_case = _load_campaign_scenarios(main)[0]
@@ -201,11 +196,6 @@ def test_legacy_caps_use_main_inputs_and_legacy_profile(tmp_path):
     assert _load_campaign_scenarios(caps)[0] == {
         **main_case,
         "planner_speed_profile": "legacy_planner_caps",
-        "observation_visibility": {
-            key: value
-            for key, value in main_case["observation_visibility"].items()
-            if key not in {"memory_for_lost_pedestrians", "lost_pedestrian_memory_horizon_s"}
-        },
     }
     main_config = yaml.safe_load((BENCHMARKS / f"{STEM}_main.yaml").read_text())
     caps_config = yaml.safe_load((BENCHMARKS / f"{STEM}_legacy_planner_caps.yaml").read_text())

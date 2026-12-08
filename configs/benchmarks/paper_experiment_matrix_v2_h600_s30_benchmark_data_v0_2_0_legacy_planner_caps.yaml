@@ -52,6 +52,9 @@ scenario_overrides:
     static_occlusion: true
     dynamic_occlusion: true
     tracking_noise_std_m: 0.0
+    # Match the main arm's 0.5 s track memory (#10679).
+    memory_for_lost_pedestrians: true
+    lost_pedestrian_memory_horizon_s: 0.5
 # Only the entries in the original-settings table in #10686.
 planners:
   - key: prediction_planner

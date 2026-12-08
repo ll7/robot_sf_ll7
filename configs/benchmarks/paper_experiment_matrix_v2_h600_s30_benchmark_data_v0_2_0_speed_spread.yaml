@@ -37,11 +37,14 @@ scenario_overrides:
   simulation_config:
     obstacle_force_law: moussaid_2009_nearest_v1
     ped_radius: 0.28
+    # Mean from Moussaïd et al. (2009).
+    # SD from Weidmann (1993), as used by Helbing & Molnár (1995).
     desired_speed_mean: 1.30
-    desired_speed_std: 0.20
-    desired_speed_low: 0.8
-    desired_speed_high: 1.8
-    # Draw once per pedestrian, redrawing values outside the declared interval.
+    desired_speed_std: 0.26
+    # Technical choice: truncate at ±2.5 SD.
+    # Keep one draw per pedestrian, redrawing outside the bounds.
+    desired_speed_low: 0.65
+    desired_speed_high: 1.95
     desired_speed_sampling: truncated_normal_rejection
   robot_config:
     legacy_release_0_0_8: false
@@ -59,6 +62,9 @@ scenario_overrides:
     static_occlusion: true
     dynamic_occlusion: true
     tracking_noise_std_m: 0.0
+    # Match the main arm's 0.5 s track memory (#10679).
+    memory_for_lost_pedestrians: true
+    lost_pedestrian_memory_horizon_s: 0.5
 planners:
   - key: prediction_planner
     algo: prediction_planner

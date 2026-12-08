@@ -109,7 +109,8 @@ def test_partial_arm_runs_only_missing_rows_and_becomes_valid(real_campaign, tmp
     episodes = campaign / "runs" / ARM / "episodes.jsonl"
     full = episodes.read_bytes().splitlines(keepends=True)
     # Keep a non-prefix subset to prove filtering uses identities, not a row offset.
-    banked = [full[index] for index in (0, 2, 3, 5)]
+    banked_indices = (0, 2, 3, 5)
+    banked = [full[index] for index in banked_indices]
     episodes.write_bytes(b"".join(banked))
     verdict = _plan(cfg, campaign, scenarios)
     assert verdict.expected_total == 6
@@ -118,9 +119,11 @@ def test_partial_arm_runs_only_missing_rows_and_becomes_valid(real_campaign, tmp
 
     run_campaign(cfg, output_root=tmp_path, campaign_id="fixture", skip_publication_bundle=True)
     after = episodes.read_bytes().splitlines(keepends=True)
-    assert after[:4] == banked
     assert len(after) == 6
+    assert [after[index] for index in banked_indices] == banked
     rows = [json.loads(line) for line in after]
+    # The streaming journal restores the original job order on completion.
+    assert [row["episode_id"] for row in rows] == [json.loads(line)["episode_id"] for line in full]
     assert {(row["scenario_id"], row["seed"]) for row in rows} == {
         (scenario, seed)
         for scenario in ("francis2023_leave_group", "francis2023_blind_corner")

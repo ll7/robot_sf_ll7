@@ -175,6 +175,34 @@ def test_walkers_and_waiting_roles_get_separate_v0_cap_and_initial_speed():
 # --- authored speeds survive (#10640) -----------------------------------------------------
 
 
+@pytest.mark.parametrize("start_mode", ("walk", "wait", "stationary"))
+def test_trajectory_start_waypoint_sets_live_and_recorded_speed(start_mode):
+    scenario = _with_robot_radius(
+        _scenarios(FOUNDATION)["francis2023_pedestrian_obstruction"], FOUNDATION_ROBOT_RADIUS_M
+    )
+    config = build_env_config(scenario, scenario_path=FOUNDATION)
+    actor = next(iter(config.map_pool.map_defs.values())).single_pedestrians[0]
+    x, y = actor.start
+    target = (x, y + 1.0)
+    override = {"id": "h1", "goal": None, "speed_m_s": 0.3, "trajectory": [(x, y)]}
+    if start_mode != "stationary":
+        override["trajectory"].extend([(x, y), target])
+    if start_mode == "wait":
+        override["wait_at"] = [{"waypoint_index": 1, "wait_s": 1.0}]
+    scenario["single_pedestrians"] = [override]
+
+    env = _env(scenario, 1001)
+    try:
+        state = env.simulator.pysf_state.pysf_states()[-1]
+        initial_speed = _speeds(env)[2]["per_agent_initial_speeds_m_s"][-1]
+        expected_speed = 0.3 if start_mode == "walk" else 0.0
+        assert state[2:4] == pytest.approx((0.0, expected_speed))
+        assert initial_speed == pytest.approx(np.linalg.norm(state[2:4]))
+        assert state[4:6] == pytest.approx(target if start_mode == "walk" else (x, y))
+    finally:
+        env.close()
+
+
 def test_authored_speed_survives_population_default():
     """An authored 0.7 m/s actor keeps v0 0.7 m/s while generated walkers get 1.3 m/s."""
     scenario = _scenarios(FOUNDATION)["classic_station_platform_medium"]

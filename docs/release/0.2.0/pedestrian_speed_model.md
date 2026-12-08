@@ -33,10 +33,12 @@ pedestrian could never exceed its desired speed.
 
 **Waiting actors.** An actor with role `wait`, with a start delay, or without a
 goal and trajectory (including the robot-relative roles `follow`, `lead`,
-`accompany`, `join` and `leave` when they have neither) starts at rest. All other
-pedestrians start at their desired speed. Generated walkers keep their spawn
-heading toward their first route or crowd goal; scripted walkers head to their
-goal or first trajectory waypoint.
+`accompany`, `join` and `leave` when they have neither) starts at rest. Generated
+walkers start at their desired speed along their spawn heading. Scripted walkers
+start at their desired speed toward their goal or first active waypoint. They
+skip coincident starting waypoints when those waypoints have no wait or hold,
+and start at rest if there is no distinct target or the starting waypoint has a
+wait or hold. The episode records the magnitude of the initialized velocity.
 
 **Spread arm.** Select it with `simulation_config.pedestrian_speed_arm: spread_normal_v1`.
 Every pedestrian row draws once from the named stream

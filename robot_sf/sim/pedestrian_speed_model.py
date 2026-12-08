@@ -111,15 +111,6 @@ def is_waiting_actor(ped: SinglePedestrianDefinition) -> bool:
     return ped.goal is None and not ped.trajectory
 
 
-def _first_target(ped: SinglePedestrianDefinition) -> tuple[float, float] | None:
-    """Return the first point a scripted actor walks to, if any."""
-    if ped.goal is not None:
-        return (float(ped.goal[0]), float(ped.goal[1]))
-    if ped.trajectory:
-        return (float(ped.trajectory[0][0]), float(ped.trajectory[0][1]))
-    return None
-
-
 @dataclass(frozen=True)
 class PedestrianSpeedAssignment:
     """Per-pedestrian desired speed, cap and initial speed for one population."""
@@ -234,13 +225,15 @@ def apply_initial_velocities(
     assignment: PedestrianSpeedAssignment,
     *,
     single_offset: int,
-    single_pedestrians: Sequence[SinglePedestrianDefinition],
-) -> None:
-    """Set each row's initial velocity in place from the assignment.
+) -> np.ndarray:
+    """Set each row's initial velocity in place and measure the resulting speeds.
 
     Generated walkers keep their spawn heading (toward their first route or
     crowd goal) at their desired speed. Scripted walkers head to their first
-    target; waiting actors start at rest.
+    active target resolved by the behavior controller. Waiting actors start at rest.
+
+    Returns:
+        The speed of each initialized velocity vector.
     """
     velocities = states[:, 2:4]
     speeds = np.linalg.norm(velocities, axis=1)
@@ -249,18 +242,14 @@ def apply_initial_velocities(
             velocities[row] = velocities[row] / speeds[row] * assignment.initial_speeds[row]
         else:
             velocities[row] = 0.0
-    for index, ped in enumerate(single_pedestrians):
-        row = single_offset + index
-        target = _first_target(ped)
+    for row in range(single_offset, len(states)):
         speed = float(assignment.initial_speeds[row])
-        if target is None or speed == 0.0:
-            velocities[row] = 0.0
-            continue
-        dx, dy = target[0] - float(ped.start[0]), target[1] - float(ped.start[1])
+        dx, dy = states[row, 4:6] - states[row, :2]
         length = hypot(dx, dy)
         velocities[row] = (
             (0.0, 0.0) if length <= 1e-12 else (dx / length * speed, dy / length * speed)
         )
+    return np.linalg.norm(velocities, axis=1)
 
 
 def authored_speed_cap(

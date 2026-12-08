@@ -489,10 +489,8 @@ def _assign_foundation_speeds(
         arm=str(config.pedestrian_speed_arm),
         desired_speed_seed=desired_speed_seed,
     )
-    apply_initial_velocities(
-        states, assignment, single_offset=single_offset, single_pedestrians=singles
-    )
-    return assignment, sampling_metadata, single_offset
+    initial_speeds = apply_initial_velocities(states, assignment, single_offset=single_offset)
+    return replace(assignment, initial_speeds=initial_speeds), sampling_metadata, single_offset
 
 
 def _pedestrian_stream_seed(config: SimulationSettings) -> int | None:
@@ -748,6 +746,8 @@ def _build_pysf_simulation(  # noqa: C901, PLR0913
     for behavior in peds_behaviors:
         if isinstance(behavior, SinglePedestrianBehavior):
             behavior.set_robot_pose_provider(robot_pose_provider)
+            if foundation_speeds:
+                behavior.initialize_trajectory_targets()
         elif isinstance(behavior, FollowRouteBehavior):
             if foundation_wall:
                 behavior.bind_contact_spawn_clearance(pysf_state, config.ped_radius)

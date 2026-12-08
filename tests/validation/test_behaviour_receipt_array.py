@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import sys
+from inspect import signature
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +22,41 @@ from tests.validation.test_make_behaviour_receipt import _git_repo, _raw_row, _s
 
 def _write_json(path, value):
     path.write_text(json.dumps(value) + "\n")
+
+
+def test_composite_capture_requires_staged_checkpoint(tmp_path, monkeypatch):
+    from robot_sf.benchmark.camera_ready import campaign
+    from robot_sf.benchmark.camera_ready._preflight import prepare_campaign_preflight
+
+    class PreflightSelected(Exception):
+        pass
+
+    def run_campaign(_config, *, prepare_campaign_preflight=prepare_campaign_preflight, **_kwargs):
+        mode = signature(prepare_campaign_preflight).parameters["checkpoint_preflight_mode"]
+        assert mode.default == "enforced_staged"
+        raise PreflightSelected
+
+    checkout = sweep.REPO_ROOT
+    source_sha = "a" * 40
+    monkeypatch.chdir(checkout)
+    monkeypatch.setattr(sys, "path", sys.path.copy())
+    monkeypatch.setattr(
+        producer,
+        "_git",
+        lambda _checkout, command, *_args: source_sha if command == "rev-parse" else "",
+    )
+    monkeypatch.setattr(campaign, "run_campaign", run_campaign)
+
+    with pytest.raises(PreflightSelected):
+        array._capture_composite(
+            checkout,
+            source_sha,
+            tmp_path,
+            "width",
+            [1001],
+            1,
+            ["francis2023_narrow_doorway_width_2p20"],
+        )
 
 
 def test_array_derives_width_without_historical_anchors_from_frozen_source(tmp_path):

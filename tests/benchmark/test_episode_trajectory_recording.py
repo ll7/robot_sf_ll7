@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from robot_sf.benchmark.analysis_trace import canonical_json
+from robot_sf.benchmark.map_runner import map_runner
 from robot_sf.benchmark.map_runner.map_runner import run_map_batch
 from robot_sf.benchmark.map_runner.map_runner_batch_plan import build_seed_jobs
 from robot_sf.benchmark.map_runner.map_runner_episode import _make_collision_event_context
@@ -107,7 +108,7 @@ def test_gzip_recording_preserves_timeout_projection_and_metric_replay(
 
 @pytest.mark.parametrize("latency_steps", [0, 1])
 def test_map_batch_writes_a_compressed_trajectory_and_predicate_columns(
-    tmp_path: Path, latency_steps: int
+    tmp_path: Path, latency_steps: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The row binds a readable sidecar and distinguishes missing input from absence."""
     scenario = {
@@ -118,11 +119,20 @@ def test_map_batch_writes_a_compressed_trajectory_and_predicate_columns(
         "seeds": [1001],
     }
     rows = tmp_path / "episodes.jsonl"
+    original_writer = map_runner._write_validated_to_handle
+
+    def verify_worker_sidecar(handle, schema, record):
+        assert "_episode_trajectory_payload" not in record
+        assert (tmp_path / record["episode_trajectory"]["path"]).is_file()
+        original_writer(handle, schema, record)
+
+    monkeypatch.setattr(map_runner, "_write_validated_to_handle", verify_worker_sidecar)
     result = run_map_batch(
         [scenario],
         rows,
         "robot_sf/benchmark/schemas/episode.schema.v1.json",
         horizon=3,
+        workers=2,
         resume=False,
         telemetry={"analysis_trace": "gzip"},
     )
@@ -162,6 +172,8 @@ def test_map_batch_writes_a_compressed_trajectory_and_predicate_columns(
     assert "analysis_trace" not in row["algorithm_metadata"]
     assert "simulation_step_trace" not in row["algorithm_metadata"]
 
+    with rows.open("ab") as handle:
+        handle.write(b'{"episode_id": "interrupted')
     resumed = run_map_batch(
         [scenario],
         rows,
@@ -170,5 +182,5 @@ def test_map_batch_writes_a_compressed_trajectory_and_predicate_columns(
         telemetry={"analysis_trace": "gzip"},
     )
     assert resumed["written"] == 0
-    assert len(rows.read_text().splitlines()) == 1
+    assert json.loads(rows.read_text()) == row
     assert len(list(tmp_path.glob("*.trajectories/*.json.gz"))) == 1

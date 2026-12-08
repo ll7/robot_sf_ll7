@@ -276,6 +276,7 @@ class EpisodeRecordDict(TypedDict, total=False):
     timing: dict[str, float]
     planner_decision_timing: PlannerDecisionTiming
     planner_decision_step_durations_ns: list[int]
+    planner_decision_cpu_step_durations_ns: list[int]
     termination_reason: str
     outcome: OutcomePayload
     integrity: dict[str, Any]

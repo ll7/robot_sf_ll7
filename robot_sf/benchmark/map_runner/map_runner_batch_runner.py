@@ -6,6 +6,9 @@ import gc
 import os
 import sys
 import time
+from concurrent.futures import Future
+from concurrent.futures.process import BrokenProcessPool
+from itertools import islice
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -15,6 +18,11 @@ from robot_sf.benchmark.circuit_breaker import (
     build_abort_metadata,
     error_signature,
     normalize_circuit_breaker_threshold,
+)
+from robot_sf.benchmark.map_runner.map_runner_jsonl import (
+    EpisodeJournal,
+    EpisodeRows,
+    repair_jsonl_tail,
 )
 
 # Set PyTorch allocator configuration early before torch is loaded.
@@ -27,7 +35,7 @@ class BatchExecutionResult(NamedTuple):
     """Counters and metadata accumulated while executing map-runner jobs."""
 
     wrote: int
-    episode_records: list[dict[str, Any]]
+    episode_records: EpisodeRows
     failures: list[dict[str, Any]]
     adapter_native_steps: int
     adapter_adapted_steps: int
@@ -97,9 +105,10 @@ def _serial_execute_map_jobs(  # noqa: PLR0913
     scenario_id,
     feasibility_totals: FeasibilityTotals,
     circuit_breaker_threshold: int | None = None,
+    resume_order: dict[str, int] | None = None,
 ) -> tuple[
     int,
-    list[dict[str, Any]],
+    EpisodeRows,
     list[dict[str, Any]],
     bool,
     int,
@@ -114,7 +123,7 @@ def _serial_execute_map_jobs(  # noqa: PLR0913
     """
     circuit_breaker_threshold = normalize_circuit_breaker_threshold(circuit_breaker_threshold)
     wrote = 0
-    episode_records: list[dict[str, Any]] = []
+    journal = EpisodeJournal(out_path, resume_order)
     failures: list[dict[str, Any]] = []
     adapter_native_steps = 0
     adapter_adapted_steps = 0
@@ -126,7 +135,9 @@ def _serial_execute_map_jobs(  # noqa: PLR0913
     first_fail_index: int | None = None
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with out_path.open("a", encoding="utf-8") as handle:
+        initial_size = handle.tell()
         for idx, (scenario, seed) in enumerate(jobs, start=1):
+            writing = False
             try:
                 rec = run_map_job((scenario, seed, fixed_params))
                 (
@@ -143,13 +154,15 @@ def _serial_execute_map_jobs(  # noqa: PLR0913
                     adapter_native_steps=adapter_native_steps,
                     adapter_adapted_steps=adapter_adapted_steps,
                 )
-                write_validated_to_handle(handle, schema, rec)
+                writing = True
+                journal.append(handle, schema, rec, idx, write_validated_to_handle)
                 wrote += 1
-                episode_records.append(rec)
                 last_signature = None
                 consecutive_failures = 0
                 first_fail_index = None
-            except Exception as exc:  # pragma: no cover  # noqa: BLE001 - batch job isolation
+            except Exception as exc:  # pragma: no cover
+                if writing and isinstance(exc, OSError):
+                    raise
                 logger.exception(
                     "Map batch worker failed in serial execution: scenario={} seed={}",
                     scenario_id(scenario),
@@ -194,9 +207,11 @@ def _serial_execute_map_jobs(  # noqa: PLR0913
 
                     if torch.cuda.is_available():
                         torch.cuda.empty_cache()
+        handle.flush()
+        os.fsync(handle.fileno())
     return (
         wrote,
-        episode_records,
+        journal.finish(initial_size),
         failures,
         adapter_samples_seen,
         adapter_native_steps,
@@ -221,32 +236,45 @@ def _parallel_execute_map_jobs(  # noqa: PLR0913
     executor_cls,
     as_completed_fn,
     multiprocessing_context: Any | None = None,
-) -> tuple[int, list[dict[str, Any]], list[dict[str, Any]], bool, int, int, dict[str, Any] | None]:
-    """Execute map-runner jobs in parallel and append records in job order.
+    resume_order: dict[str, int] | None = None,
+) -> tuple[int, EpisodeRows, list[dict[str, Any]], bool, int, int, dict[str, Any] | None]:
+    """Append completed jobs immediately, then restore their original job order.
 
     Returns:
-        Write count, failures, adapter counters, and runtime algorithm contract.
+        Write count, disk-backed rows, failures, adapter counters, and runtime contract.
     """
     wrote = 0
-    episode_records: list[dict[str, Any]] = []
+    journal = EpisodeJournal(out_path, resume_order)
     failures: list[dict[str, Any]] = []
     adapter_native_steps = 0
     adapter_adapted_steps = 0
     adapter_samples_seen = False
     runtime_algorithm_contract: dict[str, Any] | None = None
-    results_by_idx: dict[int, dict[str, Any]] = {}
     executor_kwargs: dict[str, Any] = {"max_workers": int(workers)}
     if multiprocessing_context is not None:
         executor_kwargs["mp_context"] = multiprocessing_context
-    with executor_cls(**executor_kwargs) as ex:
-        future_to_job: dict[Any, tuple[int, dict[str, Any], int]] = {}
-        for idx, (scenario, seed) in enumerate(jobs, start=1):
-            fut = ex.submit(run_map_job, (scenario, seed, fixed_params))
-            future_to_job[fut] = (idx, scenario, seed)
-        for fut in as_completed_fn(future_to_job):
-            idx, scenario, seed = future_to_job[fut]
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    job_iter = enumerate(jobs, start=1)
+    with executor_cls(**executor_kwargs) as ex, out_path.open("a", encoding="utf-8") as handle:
+        initial_size = handle.tell()
+        pending: dict[Any, tuple[int, dict[str, Any], int]] = {}
+        while True:
+            # At most one result per worker can sit in the executor awaiting writeback.
+            for idx, (scenario, seed) in islice(job_iter, workers - len(pending)):
+                try:
+                    future = ex.submit(run_map_job, (scenario, seed, fixed_params))
+                except BrokenProcessPool as exc:
+                    future = Future()
+                    future.set_exception(exc)
+                pending[future] = (idx, scenario, seed)
+            if not pending:
+                break
+            future = next(as_completed_fn(pending))
+            idx, scenario, seed = pending.pop(future)
+            rec = None
+            writing = False
             try:
-                rec = fut.result()
+                rec = future.result()
                 (
                     adapter_samples_seen,
                     adapter_native_steps,
@@ -261,48 +289,45 @@ def _parallel_execute_map_jobs(  # noqa: PLR0913
                     adapter_native_steps=adapter_native_steps,
                     adapter_adapted_steps=adapter_adapted_steps,
                 )
-                results_by_idx[idx] = rec
-            except Exception as exc:  # pragma: no cover  # noqa: BLE001 - batch job isolation
-                logger.exception(
-                    "Map batch worker failed in parallel execution: scenario={} seed={}",
-                    scenario_id(scenario),
-                    seed,
-                )
+                writing = True
+                journal.append(handle, schema, rec, idx, write_validated_to_handle)
+                wrote += 1
+            except Exception as exc:
+                if writing and isinstance(exc, OSError):
+                    raise  # A torn append must be the last row, for resume to repair.
+                if writing and rec is not None:
+                    failed_id = rec.get("scenario_id") or rec.get("scenario", {}).get(
+                        "name", "unknown"
+                    )
+                    seed = rec.get("seed", -1)
+                    logger.exception(
+                        "Map batch write/validation failed for scenario={} seed={}; "
+                        "preserving fail-closed batch status.",
+                        failed_id,
+                        seed,
+                    )
+                else:
+                    failed_id = scenario.get("name", "unknown")
+                    logger.exception(
+                        "Map batch worker failed in parallel execution: scenario={} seed={}",
+                        scenario_id(scenario),
+                        seed,
+                    )
                 failures.append(
                     {
-                        "scenario_id": scenario.get("name", "unknown"),
+                        "scenario_id": failed_id,
                         "seed": seed,
                         "error": repr(exc),
                     }
                 )
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    with out_path.open("a", encoding="utf-8") as handle:
-        for idx in sorted(results_by_idx):
-            try:
-                write_validated_to_handle(handle, schema, results_by_idx[idx])
-                wrote += 1
-                episode_records.append(results_by_idx[idx])
-            except Exception as exc:  # pragma: no cover  # noqa: BLE001 - fail-closed write path
-                rec = results_by_idx[idx]
-                logger.exception(
-                    (
-                        "Map batch write/validation failed for scenario={} seed={}; "
-                        "preserving fail-closed batch status."
-                    ),
-                    rec.get("scenario_id", "unknown"),
-                    rec.get("seed", -1),
-                )
-                failures.append(
-                    {
-                        "scenario_id": rec.get("scenario_id")
-                        or rec.get("scenario", {}).get("name", "unknown"),
-                        "seed": rec.get("seed", -1),
-                        "error": repr(exc),
-                    }
-                )
+            finally:
+                # The Future owns the result too. Drop both references after writeback.
+                del rec, future
+        handle.flush()
+        os.fsync(handle.fileno())
     return (
         wrote,
-        episode_records,
+        journal.finish(initial_size),
         failures,
         adapter_samples_seen,
         adapter_native_steps,
@@ -326,6 +351,7 @@ def execute_map_jobs(  # noqa: PLR0913
     as_completed_fn,
     multiprocessing_context: Any | None = None,
     circuit_breaker_threshold: int | None = None,
+    resume_order: dict[str, int] | None = None,
 ) -> BatchExecutionResult:
     """Execute map-runner jobs and append validated JSONL records.
 
@@ -334,6 +360,8 @@ def execute_map_jobs(  # noqa: PLR0913
     """
     circuit_breaker_threshold = normalize_circuit_breaker_threshold(circuit_breaker_threshold)
     out_path = Path(out_path)
+    repair_jsonl_tail(out_path)
+    fixed_params = {**fixed_params, "episode_output": str(out_path)}
     feasibility_totals = _initial_feasibility_totals()
     batch_started = time.perf_counter()
     if workers <= 1:
@@ -357,6 +385,7 @@ def execute_map_jobs(  # noqa: PLR0913
             scenario_id=scenario_id,
             feasibility_totals=feasibility_totals,
             circuit_breaker_threshold=circuit_breaker_threshold,
+            resume_order=resume_order,
         )
     else:
         abort_metadata = None
@@ -382,6 +411,7 @@ def execute_map_jobs(  # noqa: PLR0913
             executor_cls=executor_cls,
             as_completed_fn=as_completed_fn,
             multiprocessing_context=multiprocessing_context,
+            resume_order=resume_order,
         )
     return BatchExecutionResult(
         wrote=wrote,

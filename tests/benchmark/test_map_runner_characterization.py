@@ -512,17 +512,21 @@ class TestRunMapEpisodeCharacterization:
     ) -> None:
         """Only completed policy calls should affect the timing summary."""
         now = 0
+        cpu_now = 0
         decision_durations = iter((1_000_000, 3_000_000, 5_000_000))
         steps = 0
 
         def advance_decision_clock() -> None:
-            nonlocal now
-            now += next(decision_durations)
+            nonlocal now, cpu_now
+            duration = next(decision_durations)
+            now += duration
+            cpu_now += duration // 2
 
         class SlowSimulator(_DummyEnv):
             def step(self, action):
-                nonlocal now, steps
+                nonlocal now, cpu_now, steps
                 now += 1_000_000_000
+                cpu_now += 500_000_000
                 steps += 1
                 obs, reward, _, truncated, info = super().step(action)
                 return obs, reward, steps == 3, truncated, info if steps == 3 else {}
@@ -532,6 +536,7 @@ class TestRunMapEpisodeCharacterization:
             "time",
             SimpleNamespace(
                 perf_counter_ns=lambda: now,
+                thread_time_ns=lambda: cpu_now,
                 time=lambda: now / 1e9,
             ),
         )
@@ -546,6 +551,7 @@ class TestRunMapEpisodeCharacterization:
             {"count": 3, "mean_ms": 3.0, "median_ms": 3.0, "p95_ms": 4.8, "max_ms": 5.0}
         )
         assert record["planner_decision_step_durations_ns"] == [1_000_000, 3_000_000, 5_000_000]
+        assert record["planner_decision_cpu_step_durations_ns"] == [500_000, 1_500_000, 2_500_000]
 
     def test_default_episode_jsonl_matches_pre_timing_bytes(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path

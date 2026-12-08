@@ -89,6 +89,7 @@ from robot_sf.benchmark.map_runner.map_runner_identity import (
     _select_seeds,  # noqa: F401 - compatibility re-export for tests.
     _suite_key,
 )
+from robot_sf.benchmark.map_runner.map_runner_jsonl import EpisodeRows, repair_jsonl_tail
 from robot_sf.benchmark.map_runner.map_runner_jsonl import (
     write_validated_to_handle as _write_jsonl_record,
 )
@@ -2605,6 +2606,7 @@ def _run_map_jobs_with_policy_cache(
     schema: dict[str, Any],
     workers: int,
     circuit_breaker_threshold: int | None = None,
+    resume_order: dict[str, int] | None = None,
 ) -> Any:
     """Run one arm with policies cached until the batch completes.
 
@@ -2694,6 +2696,7 @@ def _run_map_jobs_with_policy_cache(
             as_completed_fn=as_completed,
             multiprocessing_context=None,
             circuit_breaker_threshold=circuit_breaker_threshold,
+            resume_order=resume_order,
         )
     finally:
         for policy, _metadata in policy_cache.values():
@@ -2705,7 +2708,7 @@ def _run_map_jobs_with_policy_cache(
 def _emit_provenance_manifest(  # noqa: PLR0913
     *,
     out_path: Path,
-    episode_records: list[dict[str, Any]],
+    episode_records: EpisodeRows,
     schema_path: str | Path,
     scenario_path: Path,
     scenarios: list[dict[str, Any]],
@@ -2731,6 +2734,7 @@ def _emit_provenance_manifest(  # noqa: PLR0913
     manifest = _build_result_provenance_manifest(
         out_path=out_path,
         episode_records=episode_records,
+        jsonl_line_numbers=(index for index, _ in episode_records.positions),
         schema_path=schema_path,
         scenario_path=scenario_path,
         scenarios=scenarios,
@@ -2757,7 +2761,7 @@ def _record_result_provenance_manifest(  # noqa: PLR0913
     *,
     summary: dict[str, Any],
     out_path: Path,
-    episode_records: list[dict[str, Any]],
+    episode_records: EpisodeRows,
     schema_path: str | Path,
     scenario_path: Path,
     scenarios: list[dict[str, Any]],
@@ -2879,6 +2883,7 @@ class _BatchContext:
     active_observation_mode: str = ""
     active_observation_level: str = ""
     jobs: list[tuple[dict[str, Any], int]] = field(default_factory=list)
+    resume_order: dict[str, int] | None = None
 
     # Resolved during _run_preflight_pipeline.
     out_path: Path = field(default_factory=lambda: Path("."))
@@ -3305,7 +3310,7 @@ def _build_skipped_summary(ctx: _BatchContext) -> dict[str, Any]:
     _record_result_provenance_manifest(
         summary=summary,
         out_path=ctx.out_path,
-        episode_records=[],
+        episode_records=EpisodeRows(ctx.out_path),
         schema_path=ctx.schema_path,
         scenario_path=ctx.provenance_scenario_path,
         scenarios=ctx.filtered,
@@ -3404,13 +3409,17 @@ def _compute_resume_identity_payload(
 
 def _filter_resumed_jobs(ctx: _BatchContext) -> None:
     """Filter already-completed jobs when resuming a batch."""
+    repair_jsonl_tail(ctx.out_path)
     existing = index_existing(ctx.out_path)
     if not existing:
         return
     filtered_jobs: list[tuple[dict[str, Any], int]] = []
-    for sc, seed in ctx.jobs:
+    ctx.resume_order = {}
+    for index, (sc, seed) in enumerate(ctx.jobs, start=1):
         identity_payload = _compute_resume_identity_payload(ctx, sc, seed)
-        if _compute_map_episode_id(identity_payload, seed) not in existing:
+        episode_id = _compute_map_episode_id(identity_payload, seed)
+        ctx.resume_order.setdefault(episode_id, index)
+        if episode_id not in existing:
             filtered_jobs.append((sc, seed))
     ctx.jobs = filtered_jobs
 
@@ -3473,6 +3482,7 @@ def _dispatch_batch_execution(ctx: _BatchContext) -> Any:
             schema=ctx.schema,
             workers=ctx.workers,
             circuit_breaker_threshold=ctx.circuit_breaker_threshold,
+            resume_order=ctx.resume_order,
         )
     return _execute_map_jobs(
         jobs=ctx.jobs,
@@ -3488,6 +3498,7 @@ def _dispatch_batch_execution(ctx: _BatchContext) -> Any:
         as_completed_fn=as_completed,
         multiprocessing_context=ctx.multiprocessing_context,
         circuit_breaker_threshold=ctx.circuit_breaker_threshold,
+        resume_order=ctx.resume_order,
     )
 
 

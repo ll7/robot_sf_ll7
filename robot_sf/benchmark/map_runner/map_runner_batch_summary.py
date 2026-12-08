@@ -16,7 +16,7 @@ from robot_sf.benchmark.map_runner.map_runner_provenance import map_result_prove
 from robot_sf.benchmark.utils import attach_track_metadata
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterable, Mapping
     from pathlib import Path
 
 
@@ -483,7 +483,7 @@ def build_completed_batch_summary(  # noqa: PLR0913
     batch_runtime_sec: float,
     wrote: int,
     failures: list[dict[str, Any]],
-    episode_records: list[dict[str, Any]],
+    episode_records: Iterable[dict[str, Any]],
     preflight_skipped_jobs: int,
     out_path: Path,
     readiness: Any,

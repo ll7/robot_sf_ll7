@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+* **0.2.0 scenario matrix (#10673).** `classic_interactions_francis2023_release_v0_2_0.yaml`
+  includes the unchanged 0.0.8 matrix and adds: the double-bottleneck lanes of the 0.1.0
+  authoring file, re-authored 0.80 m apart and at least 3.5 m from the robot spawn; the
+  station-platform waiting point outside the stair block; one counter-flow pedestrian in
+  `classic_bottleneck_low`; two new cells (offset pillar, 135° crossing; the centred pillar
+  failed its role check); and five horizons raised to at least 1.5 times the free driving
+  time at 1.67 m/s. A matrix that sets `authored_pose_check: fail_closed_v1` is refused at
+  load when an authored pose overlaps a wall, another body or the robot spawn, or when a
+  target is unreachable for a 0.28 m body; poses are never moved. The 0.2.0 campaign config
+  records the resolved-matrix hash. Cell ids are unchanged; readable names are in a
+  separate table. Details: `docs/scenario_matrix_v0_2_0.md`.
+
 * **0.2.0 pedestrian speed model (#10526, #10640, #10644).** Each pedestrian now has a
   desired speed, a speed cap and an initial speed as three separate values. The foundation
   wall profile selects the model (`pedestrian_speed_model: foundation_v0_cap_v1`): ordinary

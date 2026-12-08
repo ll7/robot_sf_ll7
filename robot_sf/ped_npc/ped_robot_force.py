@@ -165,6 +165,9 @@ def _ttc_heading_weight(
     speed = hypot(heading_x, heading_y)
     if speed <= TTC_HEADING_SPEED_THRESHOLD_M_S:
         heading_x, heading_y = goal[0] - position[0], goal[1] - position[1]
+        # Reject invalid coordinates before the compiled norm call.
+        if not (isfinite(heading_x) and isfinite(heading_y)):
+            return 1.0
         speed = hypot(heading_x, heading_y)
         if speed == 0.0 or not isfinite(speed):
             return 1.0

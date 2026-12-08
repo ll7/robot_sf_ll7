@@ -117,6 +117,7 @@ def test_inverse_cubic_selector_still_honors_scenario_multiplier():
 
 
 @pytest.mark.new_feature_no_base(reason="the published TTC force law is absent on main")
+@pytest.mark.parametrize("contact", [False, True], ids=["approach", "contact"])
 @pytest.mark.parametrize(
     ("ped_velocity", "goal_offset", "weight"),
     [
@@ -128,6 +129,8 @@ def test_inverse_cubic_selector_still_honors_scenario_multiplier():
         ((-0.1, 0), (1, 0), 0.0),  # Exactly at the speed threshold, use the goal.
         ((0, 0), (0, 0), 1.0),  # No heading at the current goal position.
         ((0, 0), (np.nan, np.nan), 1.0),  # No finite goal direction.
+        ((0, 0), (np.nan, 1), 1.0),  # A single invalid coordinate also prevents a heading.
+        ((0, 0), (0, np.inf), 1.0),
     ],
     ids=[
         "front",
@@ -138,17 +141,19 @@ def test_inverse_cubic_selector_still_honors_scenario_multiplier():
         "at-threshold",
         "at-goal",
         "missing-goal",
+        "partly-missing-goal",
+        "infinite-goal",
     ],
 )
 def test_ttc_weights_capped_acceleration_using_pedestrian_heading(
-    ped_velocity, goal_offset, weight
+    ped_velocity, goal_offset, weight, contact
 ):
     """Keep the incoming relative trajectory the same while varying pedestrian heading."""
     sim = _simulator()
     robot = sim.robots[0]
     peds = sim.pysf_sim.peds
     ped_position = np.array([5.0, 5.0])
-    distance = peds.agent_radius + robot.config.radius + 0.01
+    distance = peds.agent_radius + robot.config.radius + (-0.01 if contact else 0.01)
     # A close collinear approach saturates the cap before angular weighting.
     # Convert the desired world velocity to the differential-drive forward axis.
     vx, vy = ped_velocity[0] + 1.0, ped_velocity[1]

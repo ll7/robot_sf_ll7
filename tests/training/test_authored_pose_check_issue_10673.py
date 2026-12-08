@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -181,6 +182,35 @@ def _load_script(name: str):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def test_matrix_runner_propagates_unexpected_episode_errors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An unexpected worker error must reach the caller with its traceback."""
+    checks = _load_script("run_issue_10673_matrix_checks")
+    matrix = _write_matrix(tmp_path, None)
+
+    def broken_episode(_task: dict) -> dict:
+        raise AttributeError("unexpected episode implementation error")
+
+    monkeypatch.setattr(checks, "ProcessPoolExecutor", ThreadPoolExecutor)
+    monkeypatch.setattr(checks, "run_episode", broken_episode)
+    with pytest.raises(AttributeError, match="unexpected episode implementation error"):
+        checks.main(
+            [
+                "--matrix",
+                str(matrix),
+                "--seeds",
+                "1001",
+                "--planners",
+                "goal",
+                "--workers",
+                "1",
+                "--out",
+                str(tmp_path / "rows.jsonl"),
+            ]
+        )
 
 
 def test_campaign_records_the_resolved_matrix_hashes() -> None:

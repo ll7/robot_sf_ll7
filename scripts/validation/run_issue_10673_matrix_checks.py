@@ -351,7 +351,7 @@ def main(argv: list[str] | None = None) -> int:
             task = futures[future]
             try:
                 row = future.result()
-            except Exception as exc:  # noqa: BLE001 - keep the batch, record the failure
+            except (OSError, ValueError) as exc:
                 failures += 1
                 row = {**task, "error": f"{type(exc).__name__}: {exc}"}
             stream.write(json.dumps(row) + "\n")

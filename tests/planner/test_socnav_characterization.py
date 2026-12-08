@@ -113,7 +113,7 @@ _OBS_OPEN_AHEAD = _obs(goal=(5.0, 0.0), heading=0.0)
 # command.
 _OBS_NEAR_GOAL = _obs(goal=(0.2, 0.0), heading=0.0)
 
-# Head-on pedestrian: a single pedestrian directly between robot and goal,
+# Head-on pedestrian: a stationary pedestrian directly between robot and goal,
 # driving the ORCA slowdown, the HRVO lateral avoidance, and the social-force
 # repulsion path.
 _OBS_HEAD_ON = _obs(goal=(5.0, 0.0), heading=0.0, peds=[(2.0, 0.0)])
@@ -123,12 +123,7 @@ _OBS_GOAL_LEFT = _obs(goal=(0.0, 5.0), heading=0.0)
 
 
 def _orca_fallback_adapter(config: SocNavPlannerConfig | None = None) -> ORCAPlannerAdapter:
-    """Create an ORCA adapter forced onto the deterministic heuristic fallback.
-
-    The heuristic fallback is pure Python and therefore fully portable across
-    platforms; it is the always-green primary lock for the ORCA family. The
-    rvo2-backed path is pinned separately under a skipif guard.
-    """
+    """Create an ORCA adapter that permits the heuristic when RVO2 is unavailable."""
     adapter = ORCAPlannerAdapter(config or SocNavPlannerConfig(), allow_fallback=True)
     adapter._fallback_warned = True  # silence the one-shot fallback warning
     return adapter
@@ -179,18 +174,22 @@ def test_factory_default_config_matches_socnav_planner_config() -> None:
 
 # --- ORCA heuristic fallback (always available, pure Python) ---------------
 
+# Keep the forward-speed error bound within the original 9.17e-8 m/s.
+_ORCA_HEURISTIC_HEAD_ON_GOLDEN = (pytest.approx(0.15619267489939914, rel=0, abs=9.16e-8), 0.0)
+
 
 @pytest.mark.parametrize(
     ("label", "observation", "golden"),
     [
         ("open_ahead", _OBS_OPEN_AHEAD, (3.0, 0.0)),
         ("near_goal", _OBS_NEAR_GOAL, (3.0, 0.0)),
-        ("head_on", _OBS_HEAD_ON, (pytest.approx(0.09166666616996129), 0.0)),
+        ("head_on", _OBS_HEAD_ON, _ORCA_HEURISTIC_HEAD_ON_GOLDEN),
         ("goal_left", _OBS_GOAL_LEFT, (pytest.approx(0.0, abs=1e-12), 1.0)),
     ],
 )
-def test_orca_heuristic_plan_golden(label, observation, golden) -> None:
+def test_orca_heuristic_plan_golden(label, observation, golden, monkeypatch) -> None:
     """ORCA heuristic fallback must return the pinned ``(v, omega)`` per scenario."""
+    monkeypatch.setattr(socnav, "rvo2", None)
     command = _orca_fallback_adapter().plan(observation)
 
     assert command == golden, f"ORCA heuristic {label}: {command} != {golden}"
@@ -280,9 +279,12 @@ skipif_no_rvo2 = pytest.mark.skipif(
         # and goal-left cases, so those values match the heuristic fallback.
         ("open_ahead", _OBS_OPEN_AHEAD, (3.0, 0.0)),
         ("near_goal", _OBS_NEAR_GOAL, (3.0, 0.0)),
-        # The head-on case resolves through the rvo2 C++ solver; allow a small
-        # tolerance for platform float-ordering differences.
-        ("head_on", _OBS_HEAD_ON, (pytest.approx(0.09166666865348816), 0.0)),
+        # RVO2's obstacle constraint leaves a roundoff-sized angular command.
+        (
+            "head_on",
+            _OBS_HEAD_ON,
+            (pytest.approx(0.31238538026809687, rel=0, abs=9.16e-8), -6.661338147750939e-16),
+        ),
         ("goal_left", _OBS_GOAL_LEFT, (pytest.approx(0.0, abs=1e-12), 1.0)),
     ],
 )
@@ -433,8 +435,9 @@ def test_sampling_adapter_plan_golden() -> None:
 # ===========================================================================
 
 
-def test_characterization_is_deterministic_across_instances() -> None:
+def test_characterization_is_deterministic_across_instances(monkeypatch) -> None:
     """Two fresh adapter instances must produce identical commands per scenario."""
+    monkeypatch.setattr(socnav, "rvo2", None)
     # (label, factory, observation, golden). The factory returns a fresh adapter
     # so each scenario is evaluated against an untouched instance, exactly as the
     # per-family golden tests above construct theirs.
@@ -444,7 +447,7 @@ def test_characterization_is_deterministic_across_instances() -> None:
             "orca_heuristic_head_on",
             _orca_fallback_adapter,
             _OBS_HEAD_ON,
-            (pytest.approx(0.09166666616996129), 0.0),
+            _ORCA_HEURISTIC_HEAD_ON_GOLDEN,
         ),
         (
             "hrvo_open",

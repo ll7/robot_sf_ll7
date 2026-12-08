@@ -2083,6 +2083,16 @@ class Simulator:
                 f"{action_word}, got {actual}."
             )
 
+    def _robot_reset_heading(self, nav: RouteNavigator, spawn: Vec2D) -> float:
+        """Return reset yaw, skipping targets at spawn when they give no direction."""
+        if not self.config.reset_heading_toward_target or not nav.waypoints:
+            return nav.initial_orientation
+        for target_x, target_y in nav.waypoints[nav.waypoint_id :]:
+            dx, dy = target_x - spawn[0], target_y - spawn[1]
+            if dx != 0.0 or dy != 0.0:
+                return atan2(dy, dx)
+        return 0.0
+
     def reset_state(self) -> None:
         """Reset robot navigation and spawn positions.
 
@@ -2113,7 +2123,8 @@ class Simulator:
                     spawn_id=getattr(waypoints, "spawn_id", None),
                     goal_id=getattr(waypoints, "goal_id", None),
                 )
-                robot.reset_state((waypoints[0], nav.initial_orientation))
+                spawn = waypoints[0]
+                robot.reset_state((spawn, self._robot_reset_heading(nav, spawn)))
         self._enforce_reset_spawn_clearance()
 
     def _enforce_reset_spawn_clearance(self) -> None:  # noqa: C901
@@ -2726,7 +2737,8 @@ class PedSimulator(Simulator):
                     spawn_id=getattr(waypoints, "spawn_id", None),
                     goal_id=getattr(waypoints, "goal_id", None),
                 )
-                robot.reset_state((waypoints[0], nav.initial_orientation))
+                spawn = waypoints[0]
+                robot.reset_state((spawn, self._robot_reset_heading(nav, spawn)))
         self._enforce_reset_spawn_clearance()
         # Ego_pedestrian reset
         if self.spawn_near_robot:

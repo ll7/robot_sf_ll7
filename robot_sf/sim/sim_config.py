@@ -508,6 +508,9 @@ class SimulationSettings:
     N(1.30, 0.26) proposals outside [0.65, 1.95] m/s.
     """
 
+    reset_heading_toward_target: InitVar[bool] = field(default=False, kw_only=True)
+    """Opt in to facing the active waypoint at reset. False keeps the 0.0.8 heading."""
+
     def __setattr__(self, name: str, value: Any) -> None:  # noqa: C901
         """Resolve law assignments immediately and retain selector provenance."""
         if name == "pedestrian_robot_force_law":
@@ -628,6 +631,8 @@ class SimulationSettings:
             overrides["pedestrian_speed_model"] = str(self.pedestrian_speed_model)
         if self.pedestrian_speed_arm != UNIFORM_SPEED_ARM:
             overrides["pedestrian_speed_arm"] = self.pedestrian_speed_arm
+        if self.reset_heading_toward_target:
+            overrides["reset_heading_toward_target"] = True
         return overrides
 
     def to_dict(self) -> dict[str, Any]:
@@ -734,13 +739,8 @@ class SimulationSettings:
                 self.robot_goal_sampling_policy
             )
 
-    def __post_init__(self, *init_vars: Any) -> None:  # noqa: C901,PLR0912
-        """
-        Validate the simulation settings.
-
-        This method is called after the object is initialized. It checks that all the
-        settings are valid and raises a ValueError if any of them are not.
-        """
+    def _apply_initial_selectors(self, init_vars: tuple[Any, ...]) -> None:
+        """Apply the reset and pedestrian selectors in dataclass declaration order."""
         if init_vars:
             self.social_force_kernel_version = init_vars[0]
         if len(init_vars) > 1:
@@ -753,6 +753,19 @@ class SimulationSettings:
             self.pedestrian_speed_model = init_vars[4]
         if len(init_vars) > 5:
             self.pedestrian_speed_arm = init_vars[5]
+        if len(init_vars) > 6:
+            self.reset_heading_toward_target = init_vars[6]
+        if type(self.reset_heading_toward_target) is not bool:
+            raise TypeError("reset_heading_toward_target must be bool")
+
+    def __post_init__(self, *init_vars: Any) -> None:  # noqa: C901
+        """
+        Validate the simulation settings.
+
+        This method is called after the object is initialized. It checks that all the
+        settings are valid and raises a ValueError if any of them are not.
+        """
+        self._apply_initial_selectors(init_vars)
         # Check that the simulation time is positive
         if self.sim_time_in_secs <= 0:
             raise ValueError("Simulation length for episodes mustn't be negative or zero!")
@@ -823,8 +836,8 @@ class SimulationSettings:
         if not 0 <= self.difficulty < len(self.ped_density_by_difficulty):
             raise ValueError("No pedestrian density registered for selected difficulty level!")
         # Restore nested force configuration objects serialized by ``to_dict``.
-        if len(init_vars) > 6:
-            self.pedestrian_robot_force_law = init_vars[6]
+        if len(init_vars) > 7:
+            self.pedestrian_robot_force_law = init_vars[7]
         self.prf_config = _restore_nested_config(self.prf_config, PedRobotForceConfig)
         self.apf_config = _restore_nested_config(self.apf_config, AdversarialPedForceConfig)
         # Check that the pedestrian-robot force configuration is specified

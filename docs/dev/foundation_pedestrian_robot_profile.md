@@ -7,6 +7,14 @@ plant, set `simulation_config.pedestrian_robot_force_law` to
 still selects the historical law by default. The selector can also be
 set explicitly on other Social Force configurations.
 
+With TTC selected, `simulation_config.prf_config.is_active` enables or
+disables the term. The scenario loader rejects `force_multiplier`,
+`activation_threshold` and `robot_radius` in that block. The versioned
+register defines the TTC energy scale and horizon, while `robot_config.radius`
+sets the simulated robot footprint. Select the inverse-cubic law to tune its
+coefficient or distance margin. Episode provenance records the selected TTC
+law and body radii. The effective-physics witness also carries the TTC register.
+
 Let `r` be the vector from the robot centre to the pedestrian centre,
 `v` the pedestrian velocity minus the robot velocity, and `R` the sum
 of their effective radii. Time to collision `tau` is the first positive

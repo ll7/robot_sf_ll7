@@ -66,7 +66,12 @@ def capture_effective_physics(env: Any) -> dict[str, Any]:
         "max_speed_multiplier": float(peds.max_speed_multiplier),
         "per_agent_caps_m_s": peds.max_speeds.tolist(),
     }
-    robot_force_parameters = [asdict(force.config) for force in robot_forces]
+    robot_force_parameters = [
+        {"is_active": force.config.is_active, "robot_radius": force.config.robot_radius}
+        if uses_robot_ttc
+        else asdict(force.config)
+        for force in robot_forces
+    ]
     activation_ranges = [
         float(
             force.config.activation_threshold + force.peds.agent_radius + force.config.robot_radius

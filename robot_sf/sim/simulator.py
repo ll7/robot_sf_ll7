@@ -2089,11 +2089,16 @@ class Simulator:
                 {
                     "robot_pos": list(force.get_robot_pos()),
                     "prf_active": True,
-                    "prf_multiplier": float(force.config.force_multiplier),
-                    "prf_activation_m": float(force.config.activation_threshold),
                     "prf_robot_radius_m": float(force.config.robot_radius),
                     "prf_ped_radius_m": float(force.peds.agent_radius),
-                    **({"prf_law": TTC_ROBOT_FORCE} if uses_ttc else {}),
+                    **(
+                        {"prf_law": TTC_ROBOT_FORCE}
+                        if uses_ttc
+                        else {
+                            "prf_multiplier": float(force.config.force_multiplier),
+                            "prf_activation_m": float(force.config.activation_threshold),
+                        }
+                    ),
                     **(
                         {"response_multipliers": np.asarray(response).tolist()}
                         if response is not None and len(response) == len(positions)
@@ -2120,6 +2125,8 @@ class Simulator:
             "ped_radius_m": float(self.pysf_sim.peds.agent_radius),
             "social_force_config": social_force_config,
         }
+        if not components and self.config.resolved_pedestrian_robot_force_law == TTC_ROBOT_FORCE:
+            self.last_robot_force_inputs["prf_law"] = TTC_ROBOT_FORCE
         if getattr(social_cfg, "social_force_kernel_resolution_mode", "defaulted_missing") != (
             "defaulted_missing"
         ):

@@ -79,8 +79,12 @@ class PedRobotForce:
             law: Selected robot interaction law.
             get_robot_velocity: World-frame velocity callback required by the TTC law.
         """
-        if law == TTC_ROBOT_FORCE and get_robot_velocity is None:
-            raise ValueError("the TTC robot force requires a robot velocity callback")
+        if law == TTC_ROBOT_FORCE:
+            if get_robot_velocity is None:
+                raise ValueError("the TTC robot force requires a robot velocity callback")
+            for name in ("activation_threshold", "force_multiplier"):
+                if getattr(config, name) != getattr(PedRobotForceConfig, name):
+                    raise ValueError(f"{TTC_ROBOT_FORCE} does not support prf_config.{name}")
         self.config = config
         self.peds = peds
         self.get_robot_pos = get_robot_pos

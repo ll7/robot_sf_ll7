@@ -19,6 +19,7 @@ from tests.sim.test_pedestrian_desired_speed import _build_simulator
 
 POSITION_ONLY = "inverse_cubic_center_distance_v1"
 WALL = "moussaid_2009_nearest_v1"
+TTC = "karamouzas_2014_ttc_v1"
 
 
 def _simulator(law=None, *, population=1):
@@ -78,6 +79,41 @@ def test_stationary_robot_still_has_ttc_for_a_walker():
         _head_on_force(legacy, distance, 0.0), [-10.0 / distance**3, 0], atol=1e-12
     )
     assert abs(expected - 10.0 / distance**3) > 1e-3
+
+
+@pytest.mark.parametrize(
+    "selection", [{"obstacle_force_law": WALL}, {"pedestrian_robot_force_law": TTC}]
+)
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("force_multiplier", 0.0), ("activation_threshold", 2.0), ("robot_radius", 1.0)],
+)
+def test_ttc_scenario_rejects_inapplicable_overrides(selection, field, value):
+    """Reject explicit unused overrides for both implicit and explicit TTC selection."""
+    config = RobotSimulationConfig()
+    with pytest.raises(ValueError, match=rf"prf_config.*{field}"):
+        _apply_simulation_overrides(config, {**selection, "prf_config": {field: value}})
+
+
+@pytest.mark.parametrize(
+    ("field", "value"), [("force_multiplier", 0.0), ("activation_threshold", 1.0)]
+)
+def test_ttc_simulator_rejects_programmatic_inverse_cubic_calibration(field, value):
+    """Keep direct settings construction from bypassing TTC calibration validation."""
+    settings = SimulationSettings(obstacle_force_law=WALL, population_size=1, pedestrian_seed=1001)
+    setattr(settings.prf_config, field, value)
+    with pytest.raises(ValueError, match=field):
+        _build_simulator(settings)
+
+
+def test_inverse_cubic_selector_still_honors_scenario_multiplier():
+    """Allow the legacy calibration when a foundation scenario selects inverse cubic."""
+    settings = SimulationSettings(obstacle_force_law=WALL, population_size=1, pedestrian_seed=1001)
+    _apply_simulation_overrides(
+        RobotSimulationConfig(sim_config=settings),
+        {"pedestrian_robot_force_law": POSITION_ONLY, "prf_config": {"force_multiplier": 0.0}},
+    )
+    np.testing.assert_array_equal(_head_on_force(_build_simulator(settings), 3.0, 0.0), [0, 0])
 
 
 @pytest.mark.new_feature_no_base(reason="the published TTC kernel is absent on the base")

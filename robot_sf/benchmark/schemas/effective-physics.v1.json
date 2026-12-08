@@ -293,8 +293,6 @@
                 "type": "object",
                 "required": [
                   "is_active",
-                  "activation_threshold",
-                  "force_multiplier",
                   "robot_radius"
                 ],
                 "properties": {
@@ -337,6 +335,16 @@
               ],
               "items": {
                 "type": "number"
+              }
+            }
+          },
+          "if": {
+            "properties": {"identity": {"const": "karamouzas_2014_ttc_v1"}}
+          },
+          "else": {
+            "properties": {
+              "parameters": {
+                "items": {"required": ["activation_threshold", "force_multiplier"]}
               }
             }
           },

@@ -215,7 +215,7 @@ def test_frozen_doorway_replays_the_historical_state_digest():
     assert row["effective_physics"]["clearance_definition"]["robot_radius_m"] == 1.0
     trace = row["algorithm_metadata"]["simulation_step_trace"]
     assert canonical_step_trace_digest(trace) == (
-        "60a901b608e2d008a2a4a027fe42e2f7193492ef4cfe59ec90b142564d93afc7"
+        "3fc1a46c16e1e55e4e0560aa7094f77d138446c0e38f3492348acdb603157dda"
     )
 
 

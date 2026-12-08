@@ -46,6 +46,7 @@ class ArmResumeVerdict:
     verdict: str  # "skip-complete" | "continue-from-N" | "fresh"
     episodes_path: Path | None = None
     prior_summary: dict[str, Any] | None = None
+    journal_in_job_order: bool = True
 
 
 class ResumeMismatchError(ValueError):
@@ -328,13 +329,15 @@ def build_resume_plan(
 
             episodes_found = 0
             prior_summary = None
+            journal_in_job_order = True
             if episodes_path is not None and episodes_path.is_file():
                 repair_jsonl_tail(episodes_path)
                 episodes_found = _count_jsonl_episodes(episodes_path)
                 saved_order = _validate_resume_job_identities(episodes_path, identities)
+                journal_in_job_order = saved_order == job_order
                 _validate_resume_runtime_identities(episodes_path, planner, scenarios)
                 summary_path = arm_dir / "summary.json"
-                if saved_order == job_order and summary_path.is_file():
+                if episodes_found == expected_jobs and summary_path.is_file():
                     try:
                         prior_summary = load_optional_json(str(summary_path))
                     except (json.JSONDecodeError, UnicodeDecodeError):
@@ -355,6 +358,7 @@ def build_resume_plan(
                     verdict=verdict,
                     episodes_path=episodes_path,
                     prior_summary=prior_summary,
+                    journal_in_job_order=journal_in_job_order,
                 )
             )
     return verdicts

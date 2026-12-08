@@ -214,12 +214,11 @@ def test_subprocess_resume_declares_all_four_rows(four_row_campaign, tmp_path):
 
 
 @pytest.mark.parametrize(
-    "prior_summary",
-    [None, "{", '{"status":"ok","written":2}', '{"status":"ok","written":4}'],
-    ids=["missing", "torn", "stale-count", "stale-order"],
+    "summary_state",
+    ["missing", "torn", "stale-count", "stale-order"],
 )
-def test_complete_journal_finalizes_in_job_order(four_row_campaign, tmp_path, prior_summary):
-    """Four complete rows must be finalized from the journal without new writes."""
+def test_complete_journal_finalizes_in_job_order(four_row_campaign, tmp_path, summary_state):
+    """Finalizing a complete journal preserves its bytes and recoverable planner results."""
     cfg, original, _ = four_row_campaign
     campaign = tmp_path / "fixture"
     shutil.copytree(original, campaign)
@@ -227,12 +226,20 @@ def test_complete_journal_finalizes_in_job_order(four_row_campaign, tmp_path, pr
     episodes = arm / "episodes.jsonl"
     ordered = episodes.read_bytes().splitlines(keepends=True)
     assert len(ordered) == 4
-    episodes.write_bytes(b"".join(reversed(ordered)))
+    if summary_state != "stale-count":
+        episodes.write_bytes(b"".join(reversed(ordered)))
     summary_path = arm / "summary.json"
-    if prior_summary is None:
+    uninterrupted_summary = json.loads(summary_path.read_text())
+    if summary_state == "missing":
         summary_path.unlink()
+    elif summary_state == "torn":
+        summary_path.write_text("{", encoding="utf-8")
     else:
-        summary_path.write_text(prior_summary, encoding="utf-8")
+        stale = {**uninterrupted_summary, "metrics": {}}
+        if summary_state == "stale-count":
+            stale.pop("episodes_total", None)
+            stale.update(total_jobs=2, written=2, successful_jobs=2)
+        summary_path.write_text(json.dumps(stale), encoding="utf-8")
 
     result = run_campaign(
         cfg,
@@ -246,6 +253,23 @@ def test_complete_journal_finalizes_in_job_order(four_row_campaign, tmp_path, pr
     assert episodes.read_bytes() == b"".join(ordered)
     summary = json.loads(summary_path.read_text())
     assert (summary["total_jobs"], summary["episodes_total"], summary["written"]) == (4, 4, 0)
+    report_path = "reports/campaign_summary.json"
+    expected = json.loads((original / report_path).read_text())["planner_rows"][0]
+    if summary_state in {"missing", "torn"}:
+        expected["preflight_status"] = "unrecovered"
+    result_report = json.loads((campaign / report_path).read_text())
+    actual = result_report["planner_rows"][0]
+    fields = (
+        *ARM_REPORT_FIELDS,
+        "planner_command_space",
+        "projection_policy",
+        "commands_evaluated",
+    )
+    assert {key: actual[key] for key in fields} == {key: expected[key] for key in fields}
+    assert actual["most_likely_failure_reason"] == ""
+    assert summary["metrics"] == uninterrupted_summary["metrics"]
+    assert result_report["arm_rollup"][0]["episodes_total"] == 4
+    assert result_report["arm_rollup"][0]["episodes_written"] == 0
 
 
 def test_complete_arm_skips_all_six_identities(real_campaign, tmp_path):

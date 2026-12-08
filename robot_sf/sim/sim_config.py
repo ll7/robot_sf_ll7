@@ -1,6 +1,7 @@
 """Configuration dataclasses for simulator timing and pedestrian behavior."""
 
 from dataclasses import InitVar, asdict, dataclass, field, fields, replace
+from enum import StrEnum
 from math import ceil, isfinite, pi
 from typing import Any
 
@@ -41,6 +42,13 @@ from robot_sf.sim.pedestrian_speed_tiers import (
     desired_speed_params_for_tier,
     normalize_ped_speed_tier,
 )
+
+
+class _InferredPedestrianSpeedModel(StrEnum):
+    """Keep the origin when dataclasses.replace passes a resolved InitVar back in."""
+
+    LEGACY_DEFAULT = LEGACY_SPEED_MODEL
+    FOUNDATION_WALL = FOUNDATION_SPEED_MODEL
 
 
 def _restore_nested_config(value: Any, config_type: type[Any]) -> Any:
@@ -500,21 +508,14 @@ class SimulationSettings:
                 object.__setattr__(self, "ped_radius", FOUNDATION_PED_RADIUS_M)
                 object.__setattr__(self, "desired_speed_mean", FOUNDATION_DESIRED_SPEED_M_S)
                 object.__setattr__(self, "desired_speed_std", FOUNDATION_WALL_PAIRS[resolved][1])
-                object.__setattr__(self, "_pedestrian_speed_model", FOUNDATION_SPEED_MODEL)
-                object.__setattr__(self, "_speed_model_from_wall_profile", True)
-            elif getattr(self, "_speed_model_from_wall_profile", False):
-                # Leaving the wall profile also leaves the speed model it implied.
-                object.__delattr__(self, "_pedestrian_speed_model")
-                object.__setattr__(self, "_speed_model_from_wall_profile", False)
             return
         if name == "pedestrian_speed_model":
-            if value is None:
+            if value is None or isinstance(value, _InferredPedestrianSpeedModel):
                 return
             if value not in PEDESTRIAN_SPEED_MODELS:
                 supported = ", ".join(sorted(PEDESTRIAN_SPEED_MODELS))
                 raise ValueError(f"pedestrian_speed_model must be one of: {supported}")
             object.__setattr__(self, "_pedestrian_speed_model", value)
-            object.__setattr__(self, "_speed_model_from_wall_profile", False)
             return
         if name == "pedestrian_speed_arm":
             if value is None:
@@ -563,10 +564,12 @@ class SimulationSettings:
             except AttributeError:
                 return None
         if name == "pedestrian_speed_model":
-            try:
-                return object.__getattribute__(self, "_pedestrian_speed_model")
-            except AttributeError:
-                return LEGACY_SPEED_MODEL
+            explicit_model = getattr(self, "_pedestrian_speed_model", None)
+            if explicit_model is not None:
+                return explicit_model
+            if getattr(self, "obstacle_force_law", None) in FOUNDATION_WALL_PAIRS:
+                return _InferredPedestrianSpeedModel.FOUNDATION_WALL
+            return _InferredPedestrianSpeedModel.LEGACY_DEFAULT
         if name == "pedestrian_speed_arm":
             try:
                 return object.__getattribute__(self, "_pedestrian_speed_arm")
@@ -588,7 +591,7 @@ class SimulationSettings:
         if self.episode_step_limit is not None:
             overrides["episode_step_limit"] = self.episode_step_limit
         if self.pedestrian_speed_model != LEGACY_SPEED_MODEL:
-            overrides["pedestrian_speed_model"] = self.pedestrian_speed_model
+            overrides["pedestrian_speed_model"] = str(self.pedestrian_speed_model)
         if self.pedestrian_speed_arm != UNIFORM_SPEED_ARM:
             overrides["pedestrian_speed_arm"] = self.pedestrian_speed_arm
         return overrides
@@ -601,6 +604,13 @@ class SimulationSettings:
         """
         payload = asdict(self)
         payload.update(self._config_hash_overrides())
+        # The wall law alone serializes an inferred choice. The hash still uses
+        # the effective model so the identity of existing configurations is stable.
+        explicit_model = getattr(self, "_pedestrian_speed_model", None)
+        if explicit_model is None:
+            payload.pop("pedestrian_speed_model", None)
+        else:
+            payload["pedestrian_speed_model"] = explicit_model
         return payload
 
     __hash__ = None

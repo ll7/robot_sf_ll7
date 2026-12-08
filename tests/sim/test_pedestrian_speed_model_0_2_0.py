@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -128,7 +129,8 @@ def test_cap_below_desired_speed_is_refused():
 def test_wall_profile_selects_foundation_speed_model():
     settings = SimulationSettings(obstacle_force_law="moussaid_2009_nearest_v1")
     assert settings.pedestrian_speed_model == FOUNDATION_SPEED_MODEL
-    assert settings.to_dict()["pedestrian_speed_model"] == FOUNDATION_SPEED_MODEL
+    assert "pedestrian_speed_model" not in settings.to_dict()
+    assert SimulationSettings(**settings.to_dict()).pedestrian_speed_model == FOUNDATION_SPEED_MODEL
 
 
 def test_walkers_and_waiting_roles_get_separate_v0_cap_and_initial_speed():
@@ -520,6 +522,32 @@ def test_leaving_the_wall_profile_leaves_its_speed_model():
     )
     explicit.obstacle_force_law = None
     assert explicit.pedestrian_speed_model == FOUNDATION_SPEED_MODEL
+
+
+@pytest.mark.parametrize("reconstruct", ("to_dict", "replace"))
+@pytest.mark.parametrize("explicit", (False, True), ids=("implied", "explicit"))
+def test_settings_round_trip_preserves_speed_model_origin(reconstruct, explicit):
+    settings = SimulationSettings(
+        obstacle_force_law="moussaid_2009_nearest_v1",
+        pedestrian_speed_model=FOUNDATION_SPEED_MODEL if explicit else None,
+    )
+    restored = (
+        SimulationSettings(**settings.to_dict()) if reconstruct == "to_dict" else replace(settings)
+    )
+    assert restored.pedestrian_speed_model == FOUNDATION_SPEED_MODEL
+    restored.obstacle_force_law = None
+    expected = FOUNDATION_SPEED_MODEL if explicit else LEGACY_SPEED_MODEL
+    assert restored.pedestrian_speed_model == expected
+
+
+def test_replace_recomputes_speed_model_when_wall_selector_changes():
+    settings = replace(SimulationSettings(), obstacle_force_law="moussaid_2009_nearest_v1")
+    assert settings.pedestrian_speed_model == FOUNDATION_SPEED_MODEL
+    assert replace(settings, obstacle_force_law=None).pedestrian_speed_model == LEGACY_SPEED_MODEL
+    explicit = replace(settings, pedestrian_speed_model=FOUNDATION_SPEED_MODEL)
+    assert (
+        replace(explicit, obstacle_force_law=None).pedestrian_speed_model == FOUNDATION_SPEED_MODEL
+    )
 
 
 @pytest.mark.parametrize("seed", (1001, 1002, 1003, 1004, 1005))

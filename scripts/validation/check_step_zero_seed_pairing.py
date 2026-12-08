@@ -18,7 +18,7 @@ import argparse
 import math
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NoReturn, cast
 
 import numpy as np
 import yaml
@@ -188,8 +188,8 @@ def _capture(arm: CampaignArm, cell: str, seed: int, planner: PlannerSpec) -> di
     """Capture after the actual planner binds and resets, before the runner steps."""
     state = {}
 
-    def stop_after_reset(env: RobotEnv, _observation: Any) -> None:
-        state.update(_snapshot(env))
+    def stop_after_reset(env: object, _observation: object) -> NoReturn:
+        state.update(_snapshot(cast("RobotEnv", env)))
         raise ResetCaptured
 
     try:

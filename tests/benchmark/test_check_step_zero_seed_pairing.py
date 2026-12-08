@@ -115,3 +115,29 @@ def test_spread_exclusion_applies_only_between_arms(
     assert {field for mismatch in result["mismatches"] for field in mismatch["fields"]} == set(
         expected
     )
+
+
+def test_legacy_plant_can_agree_internally_and_still_be_unpaired_from_main(
+    campaign_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Report cross-arm position differences for both matched and fallback planner keys."""
+    arm = pairing._load_arm(campaign_file)
+    cell = next(iter(arm.scenarios))
+    main = {"robot_pose": [0, 0, 0], "pedestrian_positions_xy_m": [[2, 3]]}
+    legacy = {**main, "pedestrian_positions_xy_m": [[2, 4]]}
+
+    def capture(_arm: Any, _cell: str, _seed: int, _planner: Any) -> dict:
+        return legacy
+
+    monkeypatch.setattr(pairing, "_capture", capture)
+    result = pairing._check_arm(
+        "legacy_plant", arm, [cell], [1001], {(cell, 1001): {"goal": main}}, ()
+    )
+
+    assert result["status"] == "unpaired"
+    assert len(result["mismatches"]) == 2
+    assert {mismatch["planner"] for mismatch in result["mismatches"]} == {"goal", "social_force"}
+    for mismatch in result["mismatches"]:
+        assert mismatch["reference_arm"] == "main"
+        assert mismatch["reference_planner"] == "goal"
+        assert mismatch["fields"] == ["pedestrian_positions_xy_m"]

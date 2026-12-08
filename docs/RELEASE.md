@@ -99,9 +99,6 @@ Use the resolved identity as `--manifest` for future runner and doctor checks. S
 for the template slots and fail-closed rules. These commands do not reserve a
 DOI, create a tag, publish a release, or submit a campaign.
 
-For the seed-1001 rehearsal of the 0.2.0 foundation, see the
-[foundation identity and register instructions](release/0.2.0/foundation_identity.md).
-
 ## Preflight
 
 Run:

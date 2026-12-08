@@ -160,13 +160,21 @@ def _verify_table(payload: Path) -> tuple[int, int]:
         The verified table and episode row counts.
     """
     reports = payload / "reports"
+    try:
+        summary = json.loads((reports / "campaign_summary.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise ValueError(
+            "Missing reports/campaign_summary.json. "
+            "After the campaign finishes, run benchmark_publication_bundle.py export "
+            "--run-dir RUN_DIR and re-read that archive."
+        ) from None
+
     manifest = json.loads((payload / "campaign_manifest.json").read_text(encoding="utf-8"))
     columns = _score_table_headers(_CAMPAIGN_TABLE_HEADERS, bool(manifest.get("snqi_weights_path")))
     archived_columns, archived_rows = _read_csv(reports / "campaign_table.csv")
     _require_same_keys(set(columns), set(archived_columns), "Campaign table columns")
     archived = _by_arm(archived_rows, "campaign_table.csv")
 
-    summary = json.loads((reports / "campaign_summary.json").read_text(encoding="utf-8"))
     runs = _by_arm(
         (
             {

@@ -233,15 +233,19 @@ uv run python scripts/tools/benchmark_publication_bundle.py export \
 This is the canonical command path required for publication exports. Replace the release tag and DOI
 placeholders before citing the bundle as paper-facing evidence.
 
-3. Re-read an exported camera-ready campaign archive:
+3. Re-read the archive created by step 2 (`export --run-dir`) after the campaign finishes:
 
 ```bash
 uv run python scripts/tools/benchmark_publication_bundle.py reread campaign_publication_bundle.tar.gz
 ```
 
+The archive written during the campaign run lacks `reports/campaign_summary.json`, which
+`reread` requires. Export the finished campaign before re-reading it.
+
 The command extracts the archive into a temporary directory, reads the episode files, and
 rebuilds the counts and metrics in `reports/campaign_table.csv` using the campaign's
-reporting code. It takes the other columns from the archived campaign summary.
+reporting code. For all other columns, it checks that the table agrees with the archived
+campaign summary.
 Rows are matched by planner and kinematics, the robot's drive model. For successful
 runs it also checks episode identities against `reports/seed_episode_rows.csv`.
 Missing, duplicate, or unexpected rows and differing cells cause a nonzero exit.

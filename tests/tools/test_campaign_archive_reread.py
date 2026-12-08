@@ -87,6 +87,18 @@ def _reread(payload: Path) -> int:
     return main(["reread", str(archive)])
 
 
+def test_campaign_archive_reread_requires_post_run_export(payload, capsys):
+    """An archive without a final summary should point to the post-run exporter."""
+    (payload / "reports" / "campaign_summary.json").unlink()
+
+    assert _reread(payload) == 2
+    assert capsys.readouterr().err == (
+        "Campaign archive re-read failed: Missing reports/campaign_summary.json. "
+        "After the campaign finishes, run benchmark_publication_bundle.py export "
+        "--run-dir RUN_DIR and re-read that archive.\n"
+    )
+
+
 @pytest.mark.parametrize(
     ("archived_value", "status"),
     [("1.0000", 0), ("1.000000001", 0), ("1.0001", 2)],

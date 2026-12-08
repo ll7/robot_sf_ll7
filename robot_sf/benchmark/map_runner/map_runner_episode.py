@@ -215,9 +215,9 @@ from robot_sf.benchmark.utils import (
     attach_track_metadata,
     normalize_track_field,
 )
-from robot_sf.gym_env.abstract_envs import SingleAgentEnv  # noqa: TC001 - runtime type hints
 from robot_sf.gym_env.environment_factory import make_robot_env
 from robot_sf.gym_env.reset_metadata import resolve_map_id
+from robot_sf.gym_env.robot_env import RobotEnv  # noqa: TC001 - runtime type hints
 from robot_sf.gym_env.unified_config import RobotSimulationConfig  # noqa: TC001
 from robot_sf.planner.safety_shield import shield_metrics_from_stats
 from robot_sf.robot.bicycle_drive import BicycleDriveSettings
@@ -2252,7 +2252,7 @@ class _StepLoopSetupArgs:
     expected_population_size: int | None
     hybrid_source_field: str | None
     pair_reset_hook: _PairResetHook | None = None
-    reset_environment: tuple[SingleAgentEnv, object] | None = None
+    reset_environment: tuple[RobotEnv, object] | None = None
 
 
 @dataclass(slots=True)
@@ -3970,7 +3970,7 @@ def _run_episode_step_loop(  # noqa: PLR0913
     pedestrian_control_trace_label_builder: PedestrianControlTraceLabelBuilder | None = None,
     expected_population_size: int | None = None,
     pair_reset_hook: _PairResetHook | None = None,
-    reset_environment: tuple[SingleAgentEnv, object] | None = None,
+    reset_environment: tuple[RobotEnv, object] | None = None,
 ) -> _EpisodeStepLoopResult:
     """Run the env reset, the per-step episode loop, and planner/env teardown.
 
@@ -5785,7 +5785,7 @@ def run_map_episode(  # noqa: PLR0913
                 expected_population_size=expected_population_size,
                 pedestrian_control_trace_label_builder=pedestrian_control_trace_label_builder,
             )
-            reset_environment = (env, obs)
+            reset_environment = (cast("RobotEnv", env), obs)
             bound_config, cap = resolve_planner_speed_profile(
                 effective_algo, effective_config, env=env, profile=speed_profile
             )

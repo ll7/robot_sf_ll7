@@ -1,0 +1,117 @@
+"""Exercise the development pairing check at its CLI and comparison boundaries."""
+
+from __future__ import annotations
+
+import json
+import sys
+from typing import TYPE_CHECKING, Any
+
+import pytest
+import yaml
+
+from robot_sf.gym_env.robot_env import RobotEnv
+from scripts.validation import check_step_zero_seed_pairing as pairing
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+
+@pytest.fixture
+def campaign_file(tmp_path: Path) -> Path:
+    """Point a two-planner campaign at a real single-cell matrix."""
+    config = tmp_path / "campaign.yaml"
+    config.write_text(
+        yaml.safe_dump(
+            {
+                "scenario_matrix": (
+                    "configs/scenarios/single/francis2023_blind_corner_release_0_0_8_v1.yaml"
+                ),
+                "planners": [{"algo": "goal"}, {"algo": "social_force"}],
+                "scenario_overrides": {"observation_visibility": {"tracking_noise_std_m": 0.0}},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    return config
+
+
+@pytest.mark.parametrize("shift_seed", [False, True])
+def test_main_cli_captures_real_reset_and_reports_mismatch(
+    campaign_file: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, shift_seed: bool
+) -> None:
+    """Stop before stepping and fail the main arm when one reset uses a different seed."""
+    out = tmp_path / "report.json"
+
+    def no_step(_env: RobotEnv, _action: Any) -> None:
+        pytest.fail("The pairing check advanced the simulator")
+
+    monkeypatch.setattr(RobotEnv, "step", no_step)
+    if shift_seed:
+        run_map_episode = pairing._run_map_episode
+
+        def shifted_reset(scenario: dict, seed: int, **kwargs: Any) -> None:
+            if kwargs["algo"] == "social_force":
+                seed += 1
+            run_map_episode(scenario, seed, **kwargs)
+
+        monkeypatch.setattr(pairing, "_run_map_episode", shifted_reset)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["pairing", "--config", str(campaign_file), "--seeds", "1001", "--out", str(out)],
+    )
+    assert pairing.main() == int(shift_seed)
+    result = json.loads(out.read_text(encoding="utf-8"))
+    arm = result["arms"]["main"]
+    assert result["step"] == 0
+    assert arm["resets_captured"] == 2
+    assert arm["reset_errors"] == 0
+    assert all(row["state"]["pedestrian_positions_xy_m"] for row in arm["rows"])
+    assert len({row["state_sha256"] for row in arm["rows"]}) == 1 + shift_seed
+    assert len({row["geometry_sha256"] for row in arm["rows"]}) == 1 + shift_seed
+    if shift_seed:
+        assert "robot_pose" in arm["mismatches"][0]["fields"]
+
+
+@pytest.mark.parametrize(
+    ("change", "expected"),
+    [
+        (None, []),
+        ("robot_pose", ["robot_pose"]),
+        (pairing.DESIRED_SPEEDS, [pairing.DESIRED_SPEEDS]),
+    ],
+)
+def test_spread_exclusion_applies_only_between_arms(
+    campaign_file: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    change: str | None,
+    expected: list[str],
+) -> None:
+    """Keep geometry and within-arm desired speeds in the comparison."""
+    arm = pairing._load_arm(campaign_file)
+    cell = next(iter(arm.scenarios))
+    main = {"robot_pose": [0, 0, 0], pairing.DESIRED_SPEEDS: [1.3]}
+    spread = {**main, pairing.DESIRED_SPEEDS: [1.1]}
+    second = {**spread, "robot_pose": [1, 0, 0]} if change == "robot_pose" else spread
+    if change == pairing.DESIRED_SPEEDS:
+        second = main
+
+    def capture(_arm: Any, _cell: str, _seed: int, planner: Any) -> dict:
+        state = spread if planner.key == "goal" else second
+        return {**state, "pedestrian_positions_xy_m": [[2, 3]]}
+
+    main["pedestrian_positions_xy_m"] = [[2, 3]]
+    monkeypatch.setattr(pairing, "_capture", capture)
+    result = pairing._check_arm(
+        "speed_spread",
+        arm,
+        [cell],
+        [1001],
+        {(cell, 1001): {"goal": main}},
+        (pairing.DESIRED_SPEEDS,),
+    )
+    assert result["status"] == ("unpaired" if expected else "paired")
+    assert {field for mismatch in result["mismatches"] for field in mismatch["fields"]} == set(
+        expected
+    )

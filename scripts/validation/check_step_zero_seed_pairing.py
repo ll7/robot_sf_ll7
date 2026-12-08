@@ -1,0 +1,385 @@
+"""Check real benchmark resets for seed pairing before the first planner action.
+
+Pass the main campaign YAML with --config and each comparison campaign YAML with
+--arm NAME=YAML. By default, use every main matrix cell and seeds 1001, 1002, and
+1003. Campaign seed policies are outside this development check.
+
+The JSON report saves every captured state with its full SHA-256 and a SHA-256 of
+just the robot pose and pedestrian positions. Compare all fields exactly within
+each arm. Across arms, compare each planner with its main counterpart when present,
+or the first main planner otherwise. Only --spread-exclude can omit a field across
+arms, and it applies to desired speeds in the speed_spread arm. An unavailable
+reset or missing cell leaves its arm unpaired. Main-arm failures exit 1.
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
+import yaml
+
+from robot_sf.benchmark.analysis_trace import sha256_json
+from robot_sf.benchmark.camera_ready._config import (
+    _campaign_scenario_id,
+    _filter_scenario_candidates,
+    _normalize_kinematics_matrix,
+    _parse_planner_specs,
+    _parse_scenario_candidates,
+    _resolve_scenario_matrix_path,
+    _scenario_with_kinematics,
+)
+from robot_sf.benchmark.classic_interactions_loader import load_classic_matrix
+from robot_sf.benchmark.map_runner.map_runner import _run_map_episode
+from robot_sf.benchmark.seed_bands import DEV_SEEDS
+from robot_sf.common.atomic_io import atomic_write_json
+from robot_sf.gym_env.unified_config import ObservationVisibilitySettings
+
+if TYPE_CHECKING:
+    from robot_sf.benchmark.camera_ready._config_types import PlannerSpec
+    from robot_sf.gym_env.robot_env import RobotEnv
+
+DESIRED_SPEEDS = "pedestrian_desired_speeds_m_s"
+GEOMETRY_FIELDS = ("robot_pose", "pedestrian_positions_xy_m")
+RESET_ERRORS = (AssertionError, ImportError, OSError, RuntimeError, TypeError, ValueError)
+INPUT_ERRORS = (OSError, TypeError, ValueError, yaml.YAMLError)
+
+
+@dataclass(frozen=True)
+class CampaignArm:
+    """Campaign settings that affect construction of the benchmark reset."""
+
+    matrix: Path
+    scenarios: dict[str, dict[str, Any]]
+    planners: list[PlannerSpec]
+    dt: float | None
+    observation_mode: str | None
+
+
+class ResetCaptured(Exception):
+    """Return the snapshot through the benchmark runner's existing teardown path."""
+
+
+def _load_arm(path: Path) -> CampaignArm:
+    """Read campaign inputs used by the reset, without loading campaign seeds."""
+    payload = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict):
+        raise ValueError(f"Expected a campaign mapping in {path.name}")
+    matrix = _resolve_scenario_matrix_path(payload, config_path=path.resolve())
+    planners = [
+        planner
+        for planner in _parse_planner_specs(payload.get("planners"), base_dir=path.resolve().parent)
+        if planner.enabled
+    ]
+    if not planners or len({planner.key for planner in planners}) != len(planners):
+        raise ValueError(f"Expected distinct enabled planner keys in {path.name}")
+    dt = payload.get("dt")
+    if dt is not None and (not math.isfinite(dt) or dt <= 0):
+        raise ValueError(f"Invalid campaign dt in {path.name}")
+    by_cell = _campaign_scenarios(payload, matrix)
+    return CampaignArm(matrix, by_cell, planners, dt, payload.get("observation_mode"))
+
+
+def _campaign_scenarios(payload: dict[str, Any], matrix: Path) -> dict[str, dict[str, Any]]:
+    """Apply campaign defaults, cell settings, then campaign overrides in that order."""
+    scenarios = _filter_scenario_candidates(
+        load_classic_matrix(str(matrix)),
+        names=_parse_scenario_candidates(payload),
+        matrix_path=matrix,
+    )
+    kinematics = _normalize_kinematics_matrix(
+        payload.get("kinematics_matrix", ["differential_drive"])
+    )
+    if len(kinematics) != 1:
+        raise ValueError(f"Expected one kinematics mode per arm in {matrix.name}")
+
+    defaults = _scenario_sections(payload, "scenario_defaults")
+    overrides = _scenario_sections(payload, "scenario_overrides")
+    by_cell = {}
+    for scenario in scenarios:
+        cell = _campaign_scenario_id(scenario)
+        if cell in by_cell:
+            raise ValueError(f"Duplicate matrix cell {cell!r} in {matrix.name}")
+        patched = dict(scenario)
+        for section, values in defaults.items():
+            patched[section] = {**values, **(scenario.get(section) or {})}
+        for section, values in overrides.items():
+            patched[section] = (
+                values
+                if section == "planner_speed_profile"
+                else {**(patched.get(section) or {}), **values}
+            )
+        _omit_default_tracking_noise(patched)
+        by_cell[cell] = _scenario_with_kinematics(
+            patched,
+            kinematics=kinematics[0],
+            holonomic_command_mode=payload.get("holonomic_command_mode", "vx_vy"),
+        )
+    return by_cell
+
+
+def _scenario_sections(payload: dict[str, Any], key: str) -> dict[str, Any]:
+    """Validate reset overrides so a misspelled section cannot disappear silently."""
+    sections = payload.get(key, {})
+    if not isinstance(sections, dict):
+        raise ValueError(f"{key} must be a mapping")
+    allowed = {"robot_config", "simulation_config", "observation_visibility"}
+    for section, values in sections.items():
+        if key == "scenario_overrides" and section == "planner_speed_profile":
+            if values in ("plant_bound", "legacy_planner_caps"):
+                continue
+        if section not in allowed or not isinstance(values, dict):
+            raise ValueError(f"Invalid {key} section {section!r}")
+    return sections
+
+
+def _omit_default_tracking_noise(scenario: dict[str, Any]) -> None:
+    """Accept explicit zero noise on loaders that only support the zero default."""
+    visibility = scenario.get("observation_visibility")
+    if not isinstance(visibility, dict):
+        return
+    noise = visibility.get("tracking_noise_std_m")
+    if (
+        type(noise) in (float, int)
+        and noise == ObservationVisibilitySettings().tracking_noise_std_m == 0.0
+    ):
+        scenario["observation_visibility"] = {
+            key: value for key, value in visibility.items() if key != "tracking_noise_std_m"
+        }
+
+
+def _snapshot(env: RobotEnv) -> dict[str, Any]:
+    """Read live state in simulator pedestrian order and sort group memberships."""
+    sim = env.simulator
+    (x, y), heading = sim.robot_poses[0]
+    positions = np.asarray(sim.ped_pos, dtype=float)
+    speeds = np.linalg.norm(sim.ped_vel, axis=1)
+    desired = np.asarray(sim.pysf_sim.peds.max_speeds, dtype=float)
+    current_goal = np.asarray(sim.goal_pos[0], dtype=float)
+    final_goal = np.asarray(sim.robot_navs[0].waypoints[-1], dtype=float)
+    pose = [float(x), float(y), float(heading)]
+    if positions.shape != (len(speeds), 2) or desired.shape != speeds.shape:
+        raise ValueError("Pedestrian positions and speeds disagree on population size")
+    if not all(
+        np.isfinite(value).all()
+        for value in (pose, positions, speeds, desired, current_goal, final_goal)
+    ):
+        raise ValueError("Non-finite value in step-0 state")
+    return {
+        "robot_pose": pose,
+        "goal": {"current_xy_m": current_goal.tolist(), "final_xy_m": final_goal.tolist()},
+        "pedestrian_positions_xy_m": positions.tolist(),
+        DESIRED_SPEEDS: desired.tolist(),
+        "pedestrian_initial_speeds_m_s": speeds.tolist(),
+        "groups": {
+            "simulated": sorted(
+                sorted(map(int, members)) for members in sim.groups.groups_as_lists
+            ),
+            "authored": {group.group_id: sorted(group.members) for group in sim.social_groups},
+        },
+    }
+
+
+def _capture(arm: CampaignArm, cell: str, seed: int, planner: PlannerSpec) -> dict[str, Any]:
+    """Capture after the actual planner binds and resets, before the runner steps."""
+    state = {}
+
+    def stop_after_reset(env: RobotEnv, _observation: Any) -> None:
+        state.update(_snapshot(env))
+        raise ResetCaptured
+
+    try:
+        if planner.algo_config_path is not None and not planner.algo_config_path.is_file():
+            raise FileNotFoundError(f"Missing planner config {planner.algo_config_path.name}")
+        _run_map_episode(
+            arm.scenarios[cell],
+            seed,
+            horizon=None,
+            dt=planner.dt_override if planner.dt_override is not None else arm.dt,
+            record_forces=False,
+            snqi_weights=None,
+            snqi_baseline=None,
+            algo=planner.algo,
+            scenario_path=arm.matrix,
+            algo_config_path=str(planner.algo_config_path) if planner.algo_config_path else None,
+            adapter_impact_eval=planner.adapter_impact_eval,
+            observation_mode=planner.observation_mode or arm.observation_mode,
+            safety_wrapper=planner.safety_wrapper,
+            pair_reset_hook=stop_after_reset,
+        )
+    except ResetCaptured:
+        return state
+    raise RuntimeError("Benchmark runner returned without capturing the reset")
+
+
+def _differing_fields(
+    state: dict[str, Any], reference: dict[str, Any], excluded: tuple[str, ...] = ()
+) -> list[str]:
+    """Compare exact state hashes after projecting out the declared fields."""
+    left = {key: value for key, value in state.items() if key not in excluded}
+    right = {key: value for key, value in reference.items() if key not in excluded}
+    if sha256_json(left) == sha256_json(right):
+        return []
+    return [
+        key
+        for key in sorted(left.keys() | right.keys())
+        if sha256_json(left.get(key)) != sha256_json(right.get(key))
+    ]
+
+
+def _compare_states(
+    states: dict[str, dict[str, Any]],
+    references: dict[str, dict[str, Any]],
+    reference_arm: str,
+    exclusions: tuple[str, ...] = (),
+) -> list[dict[str, Any]]:
+    """Return mismatches against each planner's reference, with a shared default."""
+    default_key = next(iter(references))
+    mismatches = []
+    for key, state in states.items():
+        reference_key = key if key in references else default_key
+        fields = _differing_fields(state, references[reference_key], exclusions)
+        if fields:
+            mismatches.append(
+                {
+                    "planner": key,
+                    "reference_arm": reference_arm,
+                    "reference_planner": reference_key,
+                    "fields": fields,
+                }
+            )
+    return mismatches
+
+
+def _check_arm(
+    name: str,
+    arm: CampaignArm,
+    cells: list[str],
+    seeds: list[int],
+    main_states: dict[tuple[str, int], dict[str, dict[str, Any]]],
+    exclusions: tuple[str, ...],
+) -> dict[str, Any]:
+    """Save all observed resets and report mismatches against their references."""
+    rows = []
+    mismatches = []
+    reset_errors = 0
+    missing_cells = [cell for cell in cells if cell not in arm.scenarios]
+    for cell in (cell for cell in cells if cell in arm.scenarios):
+        for seed in seeds:
+            states = {}
+            for planner in arm.planners:
+                row = {"cell": cell, "seed": seed, "arm": name, "planner": planner.key}
+                try:
+                    state = _capture(arm, cell, seed, planner)
+                except RESET_ERRORS as exc:
+                    row["error"] = f"{type(exc).__name__}: {exc}"
+                    reset_errors += 1
+                else:
+                    states[planner.key] = state
+                    row.update(
+                        state=state,
+                        state_sha256=sha256_json(state),
+                        geometry_sha256=sha256_json({key: state[key] for key in GEOMETRY_FIELDS}),
+                    )
+                rows.append(row)
+
+            case_mismatches = []
+            if states:
+                first_key = next(iter(states))
+                case_mismatches = _compare_states(states, {first_key: states[first_key]}, name)
+            if name == "main":
+                if len(states) == len(arm.planners) and not case_mismatches:
+                    main_states[cell, seed] = states
+            elif main_case := main_states.get((cell, seed)):
+                case_mismatches.extend(_compare_states(states, main_case, "main", exclusions))
+            else:
+                case_mismatches.append({"error": "No paired main reference"})
+            mismatches.extend({"cell": cell, "seed": seed, **row} for row in case_mismatches)
+
+    return {
+        "status": "unpaired" if missing_cells or reset_errors or mismatches else "paired",
+        "excluded_across_arms": exclusions,
+        "resets_captured": len(rows) - reset_errors,
+        "reset_errors": reset_errors,
+        "missing_cells": missing_cells,
+        "mismatches": mismatches,
+        "rows": rows,
+    }
+
+
+def main() -> int:
+    """Run the pairing check and save a report, including on mismatch."""
+    parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
+    parser.add_argument("--config", required=True, type=Path, help="Main campaign YAML")
+    parser.add_argument(
+        "--arm",
+        action="append",
+        default=[],
+        metavar="NAME=YAML",
+        help="Comparison campaign YAML (repeat per arm)",
+    )
+    parser.add_argument("--scenario-ids", nargs="+", help="Matrix cells to check (default: all)")
+    parser.add_argument(
+        "--seeds",
+        type=int,
+        nargs="+",
+        default=list(DEV_SEEDS[:3]),
+        help="Development seeds (default: 1001 1002 1003)",
+    )
+    parser.add_argument(
+        "--spread-exclude",
+        nargs="+",
+        choices=(DESIRED_SPEEDS,),
+        default=[],
+        help="Fields to exclude when comparing speed_spread against main",
+    )
+    parser.add_argument("--out", required=True, type=Path, help="JSON report path")
+    args = parser.parse_args()
+    if set(args.seeds) - set(DEV_SEEDS) or len(set(args.seeds)) != len(args.seeds):
+        parser.error("--seeds requires distinct development seeds from 1001 through 1030")
+
+    config_paths = {"main": args.config}
+    for spec in args.arm:
+        name, _, path = spec.partition("=")
+        if not name or not path or name in config_paths:
+            parser.error("--arm requires a distinct NAME=YAML")
+        config_paths[name] = Path(path)
+    if args.spread_exclude and "speed_spread" not in config_paths:
+        parser.error("--spread-exclude requires a speed_spread arm")
+
+    try:
+        main_arm = _load_arm(args.config)
+    except INPUT_ERRORS as exc:
+        parser.error(str(exc))
+    cells = args.scenario_ids or list(main_arm.scenarios)
+    if set(cells) - main_arm.scenarios.keys() or len(set(cells)) != len(cells):
+        parser.error("--scenario-ids requires distinct cells present in the main matrix")
+
+    arms = {}
+    main_states = {}
+    for name, path in config_paths.items():
+        try:
+            arm = main_arm if name == "main" else _load_arm(path)
+        except INPUT_ERRORS as exc:
+            arms[name] = {"status": "unpaired", "error": f"{type(exc).__name__}: {exc}"}
+            print(f"{name}: unpaired (campaign inputs could not be loaded)")
+            continue
+        excluded = tuple(dict.fromkeys(args.spread_exclude)) if name == "speed_spread" else ()
+        result = _check_arm(name, arm, cells, args.seeds, main_states, excluded)
+        arms[name] = result
+        print(
+            f"{name}: {result['status']} ({result['resets_captured']} resets, "
+            f"{result['reset_errors']} reset errors, {len(result['mismatches'])} mismatches, "
+            f"{len(result['missing_cells'])} missing cells)",
+            flush=True,
+        )
+    atomic_write_json(args.out, {"step": 0, "cells": cells, "seeds": args.seeds, "arms": arms})
+    return int(arms["main"]["status"] != "paired")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

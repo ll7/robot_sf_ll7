@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from jsonschema import Draft202012Validator
+from pysocialforce.contact import RULE as CONTACT_RULE
 from pysocialforce.forces import ObstacleForce, SocialForce
 
 from robot_sf.benchmark.metrics import CLEARANCE_DEFINITION, TTC_DEFINITION
@@ -146,6 +147,22 @@ def capture_effective_physics(env: Any) -> dict[str, Any]:
             "pedestrian_radius_m": metric_radius,
         },
     }
+    if hasattr(sim.pysf_sim, "contact_projection_fallback_count"):
+        fallback = sim.pysf_sim.contact_projection_fallback_count
+        snapshot["pedestrian_contact_law"].update(
+            identity=CONTACT_RULE,
+            enabled=True,
+            hard_nonpenetration=True,
+        )
+        snapshot["pedestrian_contact_law"]["parameters"].update(
+            passes=sim.pysf_sim.contact_projection_passes,
+            contact_fallback_steps=fallback,
+            contact_fallback=bool(fallback),
+            contact_unresolved=sim.pysf_sim.contact_projection_unresolved_count,
+            contact_respawn_deferrals=sum(
+                getattr(behavior, "contact_respawn_deferrals", 0) for behavior in sim.peds_behaviors
+            ),
+        )
     # Force a detached, finite JSON representation before buffers can be reset.
     snapshot = json.loads(json.dumps(snapshot, allow_nan=False))
     validate_effective_physics(snapshot)

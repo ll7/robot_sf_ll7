@@ -13,12 +13,15 @@ from shapely.prepared import prep
 from robot_sf.common.types import RobotPose, Vec2D, Zone
 from robot_sf.nav.map_config import GlobalRoute, SinglePedestrianDefinition
 from robot_sf.nav.navigation import RouteNavigator
+from robot_sf.nav.spawn_clearance import robot_obstacle_clearance
 from robot_sf.ped_npc.ped_grouping import PedestrianGroupings, PedestrianStates
 from robot_sf.ped_npc.ped_zone import sample_zone
 
 if TYPE_CHECKING:
     from pysocialforce.scene import PedState
     from shapely.prepared import PreparedGeometry
+
+    from robot_sf.nav.map_config import MapDefinition
 
 #: Fail-open release time (seconds) for a proximity hold when no ``hold_timeout_s`` is configured.
 #: The pedestrian releases after this dwell even if no robot ever approaches, so a stalled or
@@ -172,6 +175,66 @@ class FollowRouteBehavior:
     respawn_epochs: dict[int, int] = field(default_factory=dict)
     """Per local pedestrian id: route respawns this episode (identity-change signal, #10262)."""
 
+    contact_respawn_deferrals: int = field(init=False, default=0)
+    _contact_spawn_state: PedestrianStates | None = field(init=False, default=None, repr=False)
+    _contact_spawn_radius: float = field(init=False, default=0.0, repr=False)
+    _contact_spawn_map: "MapDefinition | None" = field(init=False, default=None, repr=False)
+
+    def bind_contact_spawn_clearance(self, states: PedestrianStates, radius: float) -> None:
+        """Bind the full population so route respawns clear bodies in every channel."""
+        self._contact_spawn_state = states
+        self._contact_spawn_radius = radius
+
+    def bind_contact_spawn_walls(self, map_def: "MapDefinition") -> None:
+        """Use the physical map to check disc clearance before a route respawn."""
+        self._contact_spawn_map = map_def
+
+    def _sample_contact_respawn(
+        self,
+        gid: int,
+        zone: Zone,
+        robot_exclusions: list["PreparedGeometry"],
+        states: PedestrianStates,
+    ) -> list[Vec2D] | None:
+        """Sample a route group while keeping already placed bodies clear.
+
+        Returns:
+            A complete group placement, or None to defer the group by one step.
+        """
+        rows = {self.global_ped_offset + pid for pid in self.groups.groups[gid]}
+        # Circumscribe the polygon so it excludes the entire physical disc.
+        separation = (2 * self._contact_spawn_radius + 1e-8) / cos(pi / 64.0)
+        exclusions = [*robot_exclusions]
+        exclusions.extend(
+            prep(ShapelyPoint(point).buffer(separation, quad_segs=16))
+            for row, point in enumerate(states.ped_positions)
+            if row not in rows
+        )
+        candidates = []
+        try:
+            for _ in rows:
+                point = sample_zone(
+                    zone,
+                    1,
+                    obstacle_polygons=self.obstacle_polygons,
+                    exclusions=exclusions,
+                    rng=self.rng,
+                )[0]
+                candidates.append(point)
+                exclusions.append(prep(ShapelyPoint(point).buffer(separation, quad_segs=16)))
+        except RuntimeError:
+            self.contact_respawn_deferrals += 1
+            return None
+        # A polygonal spawn buffer can miss a small disc overlap at a convex corner.
+        map_def = self._contact_spawn_map
+        if map_def is not None and any(
+            robot_obstacle_clearance(map_def, point, self._contact_spawn_radius) < 0.0
+            for point in candidates
+        ):
+            self.contact_respawn_deferrals += 1
+            return None
+        return candidates
+
     def __post_init__(self):
         """
         Initialize the navigators for each group.
@@ -255,6 +318,7 @@ class FollowRouteBehavior:
         """
         self.respawn_overlap_events = []
         self.respawn_epochs = {}
+        self.contact_respawn_deferrals = 0
         self.step_count = 0
         if self.reset_at_start:
             for gid in self.navigators.keys():
@@ -285,39 +349,47 @@ class FollowRouteBehavior:
         nav = self.navigators[gid]
         num_peds = self.groups.group_size(gid)
         spawn_zone = self.route_assignments[gid].spawn_zone
-        spawn_positions = sample_zone(
-            spawn_zone,
-            num_peds,
-            obstacle_polygons=self.obstacle_polygons,
-            rng=self.rng,
-        )
-        robot_exclusions = self._robot_exclusions() if guard_robot else []
-        if robot_exclusions and _any_inside(spawn_positions, robot_exclusions):
-            try:
-                spawn_positions = sample_zone(
-                    spawn_zone,
-                    num_peds,
-                    obstacle_polygons=self.obstacle_polygons,
-                    exclusions=robot_exclusions,
-                    rng=self.guard_rng,
-                )
-            except RuntimeError:
-                logger.warning(
-                    "Route group {gid} respawn could not avoid the robot footprint; "
-                    "keeping the unguarded spawn sample (issue #9725).",
-                    gid=gid,
-                )
-                self.respawn_overlap_events.append(
-                    {
-                        "group_id": int(gid),
-                        "ped_rows": sorted(
-                            int(pid) + int(self.global_ped_offset)
-                            for pid in self.groups.groups[gid]
-                        ),
-                        "step": int(self.step_count),
-                        "positions": [list(map(float, p)) for p in spawn_positions],
-                    }
-                )
+        if self._contact_spawn_state is not None:
+            robot_exclusions = self._robot_exclusions() if guard_robot else []
+            spawn_positions = self._sample_contact_respawn(
+                gid, spawn_zone, robot_exclusions, self._contact_spawn_state
+            )
+            if spawn_positions is None:
+                return
+        else:
+            spawn_positions = sample_zone(
+                spawn_zone,
+                num_peds,
+                obstacle_polygons=self.obstacle_polygons,
+                rng=self.rng,
+            )
+            robot_exclusions = self._robot_exclusions() if guard_robot else []
+            if robot_exclusions and _any_inside(spawn_positions, robot_exclusions):
+                try:
+                    spawn_positions = sample_zone(
+                        spawn_zone,
+                        num_peds,
+                        obstacle_polygons=self.obstacle_polygons,
+                        exclusions=robot_exclusions,
+                        rng=self.guard_rng,
+                    )
+                except RuntimeError:
+                    logger.warning(
+                        "Route group {gid} respawn could not avoid the robot footprint; "
+                        "keeping the unguarded spawn sample (issue #9725).",
+                        gid=gid,
+                    )
+                    self.respawn_overlap_events.append(
+                        {
+                            "group_id": int(gid),
+                            "ped_rows": sorted(
+                                int(pid) + int(self.global_ped_offset)
+                                for pid in self.groups.groups[gid]
+                            ),
+                            "step": int(self.step_count),
+                            "positions": [list(map(float, p)) for p in spawn_positions],
+                        }
+                    )
         self.groups.reposition_group(gid, spawn_positions)
         self.groups.redirect_group(gid, nav.waypoints[0])
         nav.waypoint_id = 0
@@ -401,6 +473,20 @@ class SinglePedestrianBehavior:
         """Set or update the robot pose provider callback."""
         self.robot_pose_provider = provider
 
+    def apply_authored_speed_caps(self, peds: "PedState", multiplier: float) -> None:
+        """Keep authored actor speeds when a crowd distribution supplies ordinary walkers."""
+        max_speeds = peds.max_speeds
+        initial_speeds = peds.initial_speeds
+        if max_speeds is None or initial_speeds is None:
+            raise ValueError("PySocialForce pedestrian state must expose initialized speeds")
+        speeds = max_speeds.copy()
+        for runtime in self._runtimes:
+            speed = runtime.definition.speed_m_s
+            if speed is not None:
+                speeds[runtime.ped_id] = float(speed) * multiplier
+                initial_speeds[runtime.ped_id] = float(speed)
+        peds.assign_desired_speeds(speeds)
+
     def bind_pysf_peds(self, peds: "PedState") -> None:
         """Bind PySocialForce state for per-pedestrian start-delay speed caps.
 
@@ -418,10 +504,13 @@ class SinglePedestrianBehavior:
             if runtime.ped_id not in self._start_delay_max_speeds:
                 self._start_delay_max_speeds[runtime.ped_id] = float(max_speeds[runtime.ped_id])
             max_speeds[runtime.ped_id] = 0.0
+            peds.contact_held_indices.add(runtime.ped_id)
 
     def step(self) -> None:
         """Advance single-pedestrian behaviors for one timestep."""
         for runtime in self._runtimes:
+            if self._pysf_peds is not None:
+                self._pysf_peds.contact_held_indices.discard(runtime.ped_id)
             if self._tick_start_delay(runtime):
                 continue
             role = runtime.definition.role
@@ -445,6 +534,8 @@ class SinglePedestrianBehavior:
         if self._pysf_peds is not None:
             self._pysf_peds.groups = self.groups.groups_as_lists
         for runtime in self._runtimes:
+            if self._pysf_peds is not None:
+                self._pysf_peds.contact_held_indices.discard(runtime.ped_id)
             runtime.waypoint_index = 0
             runtime.pending_waits = {
                 rule.waypoint_index: rule.wait_s for rule in runtime.definition.wait_at or []
@@ -510,6 +601,8 @@ class SinglePedestrianBehavior:
 
     def _release_start_delay(self, runtime: SinglePedestrianRuntime) -> None:
         """Restore the pedestrian's configured goal after a start-delay dwell."""
+        if self._pysf_peds is not None:
+            self._pysf_peds.contact_held_indices.discard(runtime.ped_id)
         self._set_start_delay_speed_cap(
             runtime,
             self._start_delay_max_speeds.get(runtime.ped_id, 0.0),
@@ -548,6 +641,8 @@ class SinglePedestrianBehavior:
         if runtime.wait_remaining_s <= 0 and runtime.waiting_for_advance:
             runtime.waiting_for_advance = False
             self._advance_waypoint(runtime)
+            if self._pysf_peds is not None:
+                self._pysf_peds.contact_held_indices.discard(runtime.ped_id)
         return runtime.wait_remaining_s > 0
 
     @staticmethod
@@ -670,6 +765,8 @@ class SinglePedestrianBehavior:
 
     def _hold_position(self, runtime: SinglePedestrianRuntime) -> None:
         """Hold the pedestrian in place by zeroing velocity and goal."""
+        if self._pysf_peds is not None:
+            self._pysf_peds.contact_held_indices.add(runtime.ped_id)
         pos = self.states.pos_of(runtime.ped_id)
         self.states.redirect(runtime.ped_id, pos)
         self.states.set_velocity(runtime.ped_id, (0.0, 0.0))

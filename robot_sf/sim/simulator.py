@@ -32,12 +32,17 @@ import numpy as np
 from loguru import logger
 from pysocialforce import Simulator as PySFSimulator
 from pysocialforce.config import (
-    SimulatorConfig as PySFSimConfig,
-)
-from pysocialforce.config import (
+    FOUNDATION_DESIRED_SPEED_M_S,
+    FOUNDATION_PED_RADIUS_M,
+    FOUNDATION_WALL_PAIRS,
     obstacle_force_law_metadata,
     social_force_kernel_metadata,
 )
+from pysocialforce.config import (
+    SimulatorConfig as PySFSimConfig,
+)
+from pysocialforce.contact import RULE as CONTACT_RULE
+from pysocialforce.contact import reset_projection
 from pysocialforce.force_trace import (
     ForceComputationResult,
     annotate_force_component,
@@ -83,6 +88,7 @@ from robot_sf.nav.occupancy import circle_collides_any_lines
 from robot_sf.nav.spawn_clearance import (
     SPAWN_CLEARANCE_MARGIN_M,
     PedestrianRelocationOptions,
+    relocate_generated_contact_spawns,
     relocate_overlapping_pedestrians,
 )
 from robot_sf.ped_npc.adversial_ped_force import (
@@ -136,6 +142,7 @@ from robot_sf.sim.pedestrian_model_variants import (
     HSFM_ZANLUNGO_COLLISION_PREDICTION_V1,
     PYSF_POSITION_SLICE,
     PYSF_VELOCITY_SLICE,
+    SOCIAL_FORCE_DEFAULT,
     fov_attenuated_total_force,
     normalize_pedestrian_model,
     pairwise_social_force_contributions,
@@ -442,7 +449,31 @@ def _group_member_probabilities(config: SimulationSettings) -> list[float]:
     return [1.0 - multi_probability, *(multi_probability * conditional).tolist()]
 
 
-def _build_pysf_simulation(  # noqa: PLR0913
+def _configure_foundation_wall(pysf_config, config, *, add_ego_state: bool) -> bool:
+    """Bind the selected force profile to its required radius, speed and integrator.
+
+    Returns:
+        Whether the foundation register is active.
+    """
+    wall_profile = FOUNDATION_WALL_PAIRS.get(config.obstacle_force_law)
+    if wall_profile is None:
+        return False
+    if config.pedestrian_model != SOCIAL_FORCE_DEFAULT:
+        raise ValueError("the Moussaid wall profile requires the social-force integrator")
+    if add_ego_state:
+        raise ValueError("the Moussaid wall profile requires a robot-controlled environment")
+    if (
+        config.ped_radius != FOUNDATION_PED_RADIUS_M
+        or config.desired_speed_mean != FOUNDATION_DESIRED_SPEED_M_S
+        or config.desired_speed_std != wall_profile[1]
+    ):
+        raise ValueError("radius and desired speed must match the selected Moussaid profile")
+    pysf_config.scene_config.agent_radius = config.ped_radius
+    pysf_config.pedestrian_contact_rule = CONTACT_RULE
+    return True
+
+
+def _build_pysf_simulation(  # noqa: C901, PLR0913
     *,
     config: SimulationSettings,
     map_def: MapDefinition,
@@ -552,6 +583,7 @@ def _build_pysf_simulation(  # noqa: PLR0913
     pysf_config.social_force_config.kernel_version = getattr(
         config, "social_force_kernel_version", None
     )
+    foundation_wall = _configure_foundation_wall(pysf_config, config, add_ego_state=add_ego_state)
     _apply_ped_desired_speed_config(pysf_config, config)
     spawn_config = PedSpawnConfig(
         config.peds_per_area_m2,
@@ -595,18 +627,27 @@ def _build_pysf_simulation(  # noqa: PLR0913
             spawn_config.initial_speed * config.peds_speed_mult
         ),
     )
+    if foundation_wall:
+        positions = [tuple(point) for point in pysf_state.ped_positions.tolist()]
+        generated = len(positions) - len(map_def.single_pedestrians or ())
+        pysf_state.ped_positions[:] = np.asarray(
+            relocate_generated_contact_spawns(positions, generated, config.ped_radius, map_def)
+        ).reshape(-1, 2)
     max_robot_radius = max((float(robot.config.radius) for robot in robots), default=0.0)
     for behavior in peds_behaviors:
         if isinstance(behavior, SinglePedestrianBehavior):
             behavior.set_robot_pose_provider(robot_pose_provider)
-        elif isinstance(behavior, FollowRouteBehavior) and robots:
-            # Route-end respawns must not teleport a group onto the robot (issue #9725).
-            behavior.set_robot_exclusion(
-                robot_pose_provider,
-                max_robot_radius
-                + float(config.ped_radius)
-                + _spawn_reaction_buffer(spawn_config.initial_speed * config.peds_speed_mult),
-            )
+        elif isinstance(behavior, FollowRouteBehavior):
+            if foundation_wall:
+                behavior.bind_contact_spawn_clearance(pysf_state, config.ped_radius)
+            if robots:
+                # Route-end respawns must not teleport a group onto the robot (issue #9725).
+                behavior.set_robot_exclusion(
+                    robot_pose_provider,
+                    max_robot_radius
+                    + float(config.ped_radius)
+                    + _spawn_reaction_buffer(spawn_config.initial_speed * config.peds_speed_mult),
+                )
 
     if include_response_law_multipliers:
         num_peds = pysf_state.pysf_states().shape[0]
@@ -634,6 +675,8 @@ def _build_pysf_simulation(  # noqa: PLR0913
     _enforce_ped_desired_speeds(pysf_sim.peds, config)
     for behavior in peds_behaviors:
         if isinstance(behavior, SinglePedestrianBehavior):
+            if foundation_wall:
+                behavior.apply_authored_speed_caps(pysf_sim.peds, config.peds_speed_mult)
             behavior.bind_pysf_peds(pysf_sim.peds)
 
     return pysf_sim, pysf_state, groups, peds_behaviors, pedestrian_response_multipliers
@@ -856,6 +899,7 @@ class Simulator:
             self.peds_behaviors,
             self.pedestrian_response_multipliers,
         ) = _build_pysf_simulation(**build_kwargs)
+        self._bind_route_contact_walls()
         self._cached_social_force = next(
             (f for f in self.pysf_sim.forces if isinstance(f, SocialForce)), None
         )
@@ -1252,7 +1296,7 @@ class Simulator:
         )
         return force_components, speed_cap, dynamics
 
-    def _record_oracle_transition(  # noqa: C901
+    def _record_oracle_transition(  # noqa: C901, PLR0912
         self, post_behavior_state: np.ndarray
     ) -> None:
         """Finalize one opt-in canonical oracle trace after pedestrian integration."""
@@ -1310,6 +1354,13 @@ class Simulator:
                 reasons.add(ExactInverseReason.SPEED_CAP_UNKNOWN)
             elif bool(diagnostics.cap_active[row]):
                 reasons.add(ExactInverseReason.SPEED_CAP_ACTIVE)
+            if diagnostics is not None and getattr(self.pysf_sim.peds, "velocity_projector", None):
+                proposal = self.pysf_sim.peds.capped_velocity(
+                    diagnostics.uncapped_velocity[row : row + 1],
+                    diagnostics.max_speed_mps[row : row + 1],
+                )[0]
+                if not np.array_equal(proposal, diagnostics.applied_velocity[row]):
+                    reasons.add(ExactInverseReason.FORCE_STAGE_UNINSTRUMENTED)
             if diagnostics is not None and (
                 np.linalg.norm(diagnostics.previous_velocity[row]) <= 1e-12
                 and np.linalg.norm(diagnostics.uncapped_velocity[row]) <= 1e-12
@@ -1639,9 +1690,10 @@ class Simulator:
                 None,
                 ped_forces,
             )
+        elif self.pedestrian_model == HSFM_TOTAL_FORCE_V1:
+            ped_forces = self._apply_hsfm_lateral_damping(current_state, ped_forces)
         else:
-            # ``HSFM_TOTAL_FORCE_V1`` and the alignment-torque variant preserve the
-            # force values but use a dedicated integration/orientation stage.
+            # The alignment-torque variant changes orientation only.
             self._set_model_variant_stage(
                 ForceOperationKind.TRANSFORMED,
                 "dedicated_integrator",
@@ -1687,6 +1739,26 @@ class Simulator:
         if diagnostics is not None:
             self.last_step_diagnostics = diagnostics
             self.pysf_sim.peds.record_step_diagnostics(diagnostics)
+
+    def _apply_hsfm_lateral_damping(self, state: np.ndarray, total_force: np.ndarray) -> np.ndarray:
+        """Return and record total force with damping across the current body heading.
+
+        For damping alone, the backward-Euler increment relaxes lateral velocity
+        toward zero with the pedestrian's existing relaxation time.
+        """
+        lateral_axis = np.column_stack((-np.sin(self.ped_headings), np.cos(self.ped_headings)))
+        lateral_speed = np.sum(state[:, PYSF_VELOCITY_SLICE] * lateral_axis, axis=1)
+        relaxation_step = state[:, PYSF_TAU_INDEX] + self.config.time_per_step_in_secs
+        damping_delta = -(lateral_speed / relaxation_step)[:, None] * lateral_axis
+        applied_force = total_force + damping_delta
+        self.last_ped_forces = applied_force
+        self._set_model_variant_stage(
+            ForceOperationKind.ADDITIVE,
+            "additive_delta",
+            damping_delta,
+            applied_force,
+        )
+        return applied_force
 
     def _set_model_variant_stage(
         self,
@@ -1757,9 +1829,20 @@ class Simulator:
             kernel_version=social_config.kernel_version,
         )
 
+    def _bind_route_contact_walls(self) -> None:
+        """Give opt-in route respawns the same physical walls as native projection."""
+        law = getattr(getattr(self, "config", None), "obstacle_force_law", None)
+        if law not in FOUNDATION_WALL_PAIRS:
+            return
+        for behavior in self.peds_behaviors:
+            if isinstance(behavior, FollowRouteBehavior):
+                behavior.bind_contact_spawn_walls(self.map_def)
+
     def _reset_social_force_state(self) -> None:
         """Restore pedestrian physics state for a fresh deterministic episode reset."""
-        for force in getattr(getattr(self, "pysf_sim", None), "forces", ()):
+        pysf_sim = getattr(self, "pysf_sim", None)
+        reset_projection(pysf_sim)
+        for force in getattr(pysf_sim, "forces", ()):
             if isinstance(force, ObstacleForce):
                 force._obstacle_force_applied = False
         residual_adversary = getattr(self, "_residual_adversary", None)
@@ -1790,6 +1873,7 @@ class Simulator:
         self._oracle_pre_groups = None
         self._last_residual_delta = None
         self._last_model_variant_stage = None
+        self._bind_route_contact_walls()
         for behavior in getattr(self, "peds_behaviors", ()):
             behavior.reset()
 

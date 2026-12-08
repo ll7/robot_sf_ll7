@@ -1,0 +1,7 @@
+# F-07/F-08 profile for the 0.2.0 foundation candidate, on the 48 release IDs.
+# To run the alternative register pair, switch the selector to moussaid_2010_nearest_v1.
+includes:
+- classic_interactions_francis2023_release_0_0_8_v1.yaml
+scenario_overrides:
+  simulation_config:
+    obstacle_force_law: moussaid_2009_nearest_v1

@@ -233,6 +233,107 @@ def test_main_keeps_same_named_runs_from_different_workflows(
     assert payload["checks"]["superseded"] == 0
 
 
+@pytest.mark.parametrize("source", ["graphql", "rest"])
+@pytest.mark.parametrize(
+    ("mutation", "expected", "superseded_count"),
+    [
+        ("green", "success", 2),
+        ("failure", "failure", 1),
+        ("no-expansion", "failure", 0),
+        ("in-progress", "pending", 0),
+        ("other-workflow", "failure", 0),
+        ("other-head", "failure", 0),
+        ("skipped-and-neutral", "success", 2),
+    ],
+)
+def test_fetch_ci_status_supersedes_cancelled_matrix_placeholders(
+    monkeypatch: pytest.MonkeyPatch,
+    isolated_workflow_id_cache: None,
+    source: str,
+    mutation: str,
+    expected: str,
+    superseded_count: int,
+) -> None:
+    """Use the retained CI job names from two runs on the head of PR #10661."""
+    head = "c32ac9bbf018d63b0c919a3a7eb8ad49e2f178c1"
+    older, newer = 47942931839, 47942945360
+    jobs = [
+        (older, "fast-feedback", "cancelled"),
+        (older, "compat-matrix", "cancelled"),
+        (newer, "fast-feedback (1)", "success"),
+        (newer, "fast-feedback (2)", "success"),
+        (newer, "compat-matrix (ubuntu-latest, 3.11)", "success"),
+        (newer, "ci", "success"),
+    ]
+    if mutation == "failure":
+        jobs[3] = (newer, "fast-feedback (2)", "failure")
+    elif mutation == "no-expansion":
+        jobs = [job for job in jobs if " (" not in job[1]]
+    elif mutation == "in-progress":
+        jobs.pop()  # The aggregate job has not appeared in the rollup yet.
+        monkeypatch.setattr(
+            ci_status, "_fetch_pr_changed_files", lambda *args, **kwargs: ([UNREAD_DOC], None)
+        )
+    elif mutation == "skipped-and-neutral":
+        jobs[3] = (newer, "fast-feedback (2)", "skipped")
+        jobs[4] = (newer, "compat-matrix (ubuntu-latest, 3.11)", "neutral")
+    rollup = [
+        {
+            "__typename": "CheckRun",
+            "name": name,
+            "workflowName": "CI",
+            "status": "completed",
+            "conclusion": conclusion,
+            "startedAt": "2026-12-07T23:17:49Z" if run_id == older else "2026-12-08T00:23:22Z",
+            "detailsUrl": f"/actions/runs/{run_id}/job/{job_id}",
+        }
+        for job_id, (run_id, name, conclusion) in enumerate(jobs, start=1)
+    ]
+    rest_payloads = {
+        f"actions/runs/{older}": {
+            "id": older,
+            "head_sha": head,
+            "status": "completed",
+            "workflow_id": 85849363,
+        },
+        f"actions/runs/{newer}": {
+            "id": newer,
+            "head_sha": FULL_SHA if mutation == "other-head" else head,
+            "status": "in_progress" if mutation == "in-progress" else "completed",
+            "workflow_id": 123 if mutation == "other-workflow" else 85849363,
+        },
+        "pulls/10661": {"number": 10661, "head": {"sha": head}},
+        f"commits/{head}/check-runs?per_page=100": {
+            "total_count": len(rollup),
+            "check_runs": [
+                {**job, "id": check_id, "details_url": job["detailsUrl"]}
+                for check_id, job in enumerate(rollup, start=1)
+            ],
+        },
+    }
+    monkeypatch.setattr(ci_status, "_rest_api_get", rest_payloads.get)
+    payload = {"number": 10661, "headRefOid": head, "statusCheckRollup": rollup}
+    monkeypatch.setattr(
+        ci_status,
+        "_gh",
+        MagicMock(return_value=MagicMock(returncode=0, stdout=json.dumps(payload))),
+    )
+
+    fetch = _fetch_ci_status if source == "graphql" else ci_status._fetch_ci_status_rest
+    result = fetch("10661")
+    assert result["status"] == "ok", result
+    checks = result["checks"]
+
+    assert checks["overall"] == expected
+    assert checks["superseded"] == superseded_count
+    assert checks["by_conclusion"].get("cancelled", 0) == 2 - superseded_count
+    assert "docs_only" not in checks
+    for superseded in checks.get("superseded_runs", []):
+        assert superseded["run_id"] == older
+        assert superseded["replacement"]["run_id"] == newer
+        assert superseded["reason"] == "newer_same_workflow_matrix_jobs"
+
+
 def test_queue_starvation_is_explicit_but_remains_pending() -> None:
     """A long current queue is an external blocker, never a green or failed CI result."""
     now = datetime(2026, 8, 17, 10, 0, tzinfo=UTC)
@@ -2045,11 +2146,13 @@ def test_rest_api_get_prefers_explicit_repository(monkeypatch: pytest.MonkeyPatc
     gh.assert_called_once_with(["api", "repos/target/repository/pulls/42"], timeout=45)
 
 
-def test_fetch_ci_status_rest_fallback_honors_explicit_repository(
+@pytest.mark.parametrize("second_page_count", [30, 29])
+def test_fetch_ci_status_rest_fallback_requires_all_pages_from_explicit_repository(
     monkeypatch: pytest.MonkeyPatch,
     isolated_workflow_id_cache: None,
+    second_page_count: int,
 ) -> None:
-    """Every normal REST fallback read uses the explicit repository target."""
+    """The REST fallback summarizes only a complete inventory from the selected repository."""
     pull = {
         "number": 42,
         "title": "explicit fallback repository",
@@ -2057,15 +2160,16 @@ def test_fetch_ci_status_rest_fallback_honors_explicit_repository(
         "head": {"ref": "fix", "sha": "abc"},
         "mergeable_state": "clean",
     }
-    check_runs = {
-        "check_runs": [
-            {
-                "name": "ci",
-                "status": "in_progress",
-                "conclusion": None,
-                "details_url": "https://github.com/target/repository/actions/runs/123/job/456",
-            }
-        ]
+    passing_runs = [
+        {"id": index, "name": f"check-{index}", "status": "completed", "conclusion": "success"}
+        for index in range(129)
+    ]
+    last_run = {
+        "id": 129,
+        "name": "ci",
+        "status": "in_progress",
+        "conclusion": None,
+        "details_url": "https://github.com/target/repository/actions/runs/123/job/456",
     }
     rest_calls: list[tuple[str, str | None]] = []
 
@@ -2073,8 +2177,13 @@ def test_fetch_ci_status_rest_fallback_honors_explicit_repository(
         rest_calls.append((path, repo or None))
         if path == "pulls/42":
             return pull
-        if path == "commits/abc/check-runs":
-            return check_runs
+        if path in {"commits/abc/check-runs", "commits/abc/check-runs?per_page=100"}:
+            return {"total_count": 130, "check_runs": passing_runs[:100]}
+        if path == "commits/abc/check-runs?per_page=100&page=2":
+            return {
+                "total_count": 130,
+                "check_runs": [last_run, *passing_runs[100:]][:second_page_count],
+            }
         if path == "actions/runs/123":
             return {
                 "id": 123,
@@ -2097,9 +2206,14 @@ def test_fetch_ci_status_rest_fallback_honors_explicit_repository(
 
     data = ci_status._fetch_ci_status("42", repo="target/repository")
 
-    assert data["status"] == "ok"
-    assert data["data_source"] == "rest_fallback_graphql_quota"
-    assert rest_calls
+    if second_page_count == 30:
+        assert data["status"] == "ok"
+        assert data["data_source"] == "rest_fallback_graphql_quota"
+        assert data["checks"]["total"] == 130
+        assert data["checks"]["overall"] == "pending"
+    else:
+        assert data["status"] == "error"
+        assert "exact-head check-run response is incomplete" in data["error"]
     assert all(repo == "target/repository" for _, repo in rest_calls)
 
 
@@ -2118,14 +2232,16 @@ def test_fetch_ci_status_falls_back_to_rest_on_graphql_quota(
         "mergeable_state": "clean",
     }
     check_runs = {
+        "total_count": 1,
         "check_runs": [
             {
+                "id": 1,
                 "name": "ci",
                 "status": "in_progress",
                 "conclusion": None,
                 "details_url": "https://github.com/example/repo/actions/runs/123/job/456",
             },
-        ]
+        ],
     }
     reviews = [{"state": "APPROVED"}]
     monkeypatch.setattr(
@@ -2192,13 +2308,15 @@ def test_fetch_ci_status_retries_transient_graphql_then_uses_rest(
                     returncode=0,
                     stdout=json.dumps(
                         {
+                            "total_count": 1,
                             "check_runs": [
                                 {
+                                    "id": 1,
                                     "name": "ci",
                                     "status": "completed",
                                     "conclusion": "success",
                                 }
-                            ]
+                            ],
                         }
                     ),
                     stderr="",

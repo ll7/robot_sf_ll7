@@ -29,13 +29,15 @@ import sys
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import cache
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+from scripts.dev._gh_pagination import read_check_run_pages  # noqa: E402
 from scripts.dev.check_ci_needs import (  # noqa: E402
     AGGREGATE_JOB,
     CI_PATHS_IGNORE_PATTERNS,
@@ -45,6 +47,9 @@ from scripts.dev.check_ci_needs import (  # noqa: E402
 from scripts.dev.github_graphql_retry import GraphQLRetryOutcome, run_with_retry  # noqa: E402
 from scripts.dev.github_quota import parse_rate_limit_payload  # noqa: E402
 from scripts.dev.pr_metadata import metadata_digest, validate_pr_title  # noqa: E402
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 FAILURE_CONCLUSIONS = {
     "failure",
@@ -62,6 +67,7 @@ NO_REQUIRED_CHECKS_CONFIGURED = "no_required_checks_configured"
 DOCS_ONLY_SUCCESS_REASON = "ci_not_required_docs_only"
 DOCS_ONLY_SOURCE = "check_ci_needs.CI_PATHS_IGNORE_PATTERNS"
 _GREEN_REQUIRED_CONCLUSIONS = {"success", "neutral"}
+_GREEN_MATRIX_JOBS = {"success", "skipped", "neutral"}
 DEFAULT_QUEUE_STARVATION_SECONDS = 300.0
 _ACTIONS_JOB_URL_RE = re.compile(
     r"/actions/runs/(?P<run_id>[0-9]+)/job/(?P<job_id>[0-9]+)(?:$|[/?#])"
@@ -241,6 +247,26 @@ def _rollup_status(check: dict[str, Any]) -> str:
 def _rollup_name(check: dict[str, Any]) -> str:
     """Return a display name for check-run and legacy-status rollup entries."""
     return str(check.get("name") or check.get("context") or "unknown")
+
+
+def _rollup_is_pending(check: dict[str, Any]) -> bool:
+    """Include a retained cancellation whose newer matrix run is still active."""
+    return _rollup_status(check) in PENDING_STATUSES or bool(
+        check.get("__matrix_replacement_pending")
+    )
+
+
+def _overall_check_status(rollup: list[dict[str, Any]]) -> str:
+    """Keep a cancellation visible while a matching newer matrix run is pending."""
+    if any(
+        _rollup_conclusion(check) in FAILURE_CONCLUSIONS
+        and not check.get("__matrix_replacement_pending")
+        for check in rollup
+    ):
+        return "failure"
+    if not rollup or any(_rollup_is_pending(check) for check in rollup):
+        return "pending"
+    return "success"
 
 
 def _required_identity_matches(check_name: str, identity: str) -> bool:
@@ -550,14 +576,96 @@ def _run_identity_evidence(check: dict[str, Any]) -> dict[str, Any]:
     return evidence
 
 
+def _newer_matrix_jobs(
+    rollup: list[dict[str, Any]], workflow: str, bare_name: str, old_run_id: int
+) -> dict[int, list[dict[str, Any]]]:
+    """Group the observed matrix jobs by newer workflow run, before job deduplication."""
+    groups: dict[int, list[dict[str, Any]]] = {}
+    prefix = f"{bare_name} ("
+    for job in rollup:
+        name = _rollup_name(job)
+        if not (name.startswith(prefix) and name.endswith(")") and len(name) > len(prefix) + 1):
+            continue
+        identity = _check_run_identity(job)
+        run_id = _actions_run_id(_check_details_url(job))
+        if identity is not None and identity[0] == workflow and run_id and run_id > old_run_id:
+            groups.setdefault(run_id, []).append(job)
+    return groups
+
+
+def _matrix_placeholder_replacement(
+    check: dict[str, Any],
+    identity: tuple[str, str],
+    rollup: list[dict[str, Any]],
+    read_run: Callable[[int], dict[str, Any]],
+) -> tuple[dict[str, Any] | None, bool]:
+    """Find replacement evidence and say whether it is still pending."""
+    workflow, name = identity
+    if (
+        not check.get("name")
+        or " (" in name
+        or _rollup_status(check) != "completed"
+        or _rollup_conclusion(check) != "cancelled"
+    ):
+        return None, False
+    old_run_id = _actions_run_id(_check_details_url(check))
+    if old_run_id is None:
+        return None, False
+    groups = _newer_matrix_jobs(rollup, workflow, name, old_run_id)
+    if not groups or not (workflow_id := read_run(old_run_id).get("workflow_id")):
+        return None, False
+
+    for run_id in sorted(groups, reverse=True):
+        run = read_run(run_id)
+        if not run:
+            return None, False
+        if run.get("workflow_id") != workflow_id:
+            continue
+        jobs = groups[run_id]
+        statuses = {_rollup_status(job) for job in jobs}
+        if any(
+            _rollup_status(job) == "completed" and _rollup_conclusion(job) not in _GREEN_MATRIX_JOBS
+            for job in jobs
+        ):
+            return None, False
+        run_status = str(run.get("status") or "").lower()
+        if run_status in PENDING_STATUSES:
+            return jobs[0], True
+        if run_status == "completed" and statuses == {"completed"}:
+            return jobs[0], False
+        return None, False
+    return None, False
+
+
+def _matrix_workflow_run_on_head(run_id: int, head_sha: str, repo: str) -> dict[str, Any]:
+    """Read authoritative workflow identity and lifecycle for an exact-head run."""
+    try:
+        run = _rest_api_get_for_repo(f"actions/runs/{run_id}", repo)
+    except _WallClockBudgetExpired:
+        raise
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    if isinstance(run, dict) and run.get("id") == run_id and run.get("head_sha") == head_sha:
+        return run
+    return {}
+
+
 def _latest_check_runs_with_evidence(
     rollup: list[dict[str, Any]],
+    *,
+    head_sha: str = "",
+    repo: str = "",
 ) -> tuple[list[dict[str, Any]], int, list[dict[str, Any]]]:
     """Keep current runs and describe every discarded exact-head replacement.
 
     Synthetic replacement representatives use their validated workflow-run ID as the ordering
     authority because workflow and job timestamps can describe different API layers.
     """
+
+    @cache
+    def read_run(run_id: int) -> dict[str, Any]:
+        return _matrix_workflow_run_on_head(run_id, head_sha, repo)
+
     latest_by_identity: dict[tuple[str, str], dict[str, Any]] = {}
     for check in rollup:
         identity = _check_run_identity(check)
@@ -568,24 +676,34 @@ def _latest_check_runs_with_evidence(
             latest_by_identity[identity] = check
 
     effective_rollup: list[dict[str, Any]] = []
-    superseded_count = 0
     superseded_runs: list[dict[str, Any]] = []
     for check in rollup:
         identity = _check_run_identity(check)
-        if identity is not None and latest_by_identity[identity] is not check:
-            superseded_count += 1
-            superseded = _run_identity_evidence(check)
-            replacement = _run_identity_evidence(latest_by_identity[identity])
-            superseded["replacement"] = replacement
-            superseded["reason"] = (
-                "newer_same_workflow_run_materialization"
-                if replacement.get("materialization") is not None
-                else "newer_same_workflow_job"
-            )
-            superseded_runs.append(superseded)
+        replacement = latest_by_identity.get(identity) if identity is not None else None
+        reason = "newer_same_workflow_job"
+        if replacement is check:
+            replacement = None
+            if head_sha and identity is not None:
+                replacement, pending = _matrix_placeholder_replacement(
+                    check, identity, rollup, read_run
+                )
+                if pending:
+                    effective_rollup.append({**check, "__matrix_replacement_pending": True})
+                    continue
+                reason = "newer_same_workflow_matrix_jobs"
+        if replacement is None:
+            effective_rollup.append(check)
             continue
-        effective_rollup.append(check)
-    return effective_rollup, superseded_count, superseded_runs
+        superseded = _run_identity_evidence(check)
+        superseded["replacement"] = _run_identity_evidence(replacement)
+        superseded["reason"] = (
+            "newer_same_workflow_run_materialization"
+            if reason == "newer_same_workflow_job"
+            and "__replacement_materialization" in replacement
+            else reason
+        )
+        superseded_runs.append(superseded)
+    return effective_rollup, len(superseded_runs), superseded_runs
 
 
 def _is_graphql_quota_error(message: str) -> bool:
@@ -795,7 +913,7 @@ def _apply_docs_only_exception(
         or not required_checks.get("missing")
         or not head_sha
         or required_checks.get("not_green") != []
-        or any(_rollup_status(check) in PENDING_STATUSES for check in rollup)
+        or any(_rollup_is_pending(check) for check in rollup)
     ):
         return checks
 
@@ -1467,6 +1585,27 @@ def _summarize_check_runs(
     """Build the ``checks`` summary (and superseded count) from raw REST check-run dicts."""
     rollup = _rest_check_runs_to_rollup(check_runs)
     effective, superseded_count, superseded_runs = _latest_check_runs_with_evidence(rollup)
+    checks = _summarize_effective_check_runs(
+        effective,
+        superseded_runs,
+        now=now,
+        actions_payloads=actions_payloads,
+        starvation_seconds=starvation_seconds,
+        repo=repo,
+    )
+    return checks, superseded_count
+
+
+def _summarize_effective_check_runs(
+    effective: list[dict[str, Any]],
+    superseded_runs: list[dict[str, Any]],
+    *,
+    now: datetime | None = None,
+    actions_payloads: dict[str, tuple[dict[str, Any] | None, dict[str, Any] | None]] | None = None,
+    starvation_seconds: float = DEFAULT_QUEUE_STARVATION_SECONDS,
+    repo: str = "",
+) -> dict[str, Any]:
+    """Summarize already-selected check runs without repeating replacement lookups."""
     conclusions: dict[str, int] = {}
     states: dict[str, int] = {}
     name_counts: dict[str, int] = {}
@@ -1477,11 +1616,6 @@ def _summarize_check_runs(
         states[status] = states.get(status, 0) + 1
         name = _rollup_name(check)
         name_counts[name] = name_counts.get(name, 0) + 1
-    failure_count = sum(conclusions.get(c, 0) for c in FAILURE_CONCLUSIONS)
-    pending_count = sum(states.get(s, 0) for s in PENDING_STATUSES)
-    overall = (
-        "failure" if failure_count else ("pending" if pending_count or not effective else "success")
-    )
     details = [
         {
             "name": _rollup_name(check),
@@ -1493,8 +1627,8 @@ def _summarize_check_runs(
     ]
     checks = {
         "total": len(effective),
-        "superseded": superseded_count,
-        "overall": overall,
+        "superseded": len(superseded_runs),
+        "overall": _overall_check_status(effective),
         "by_conclusion": conclusions,
         "by_status": states,
         "names": sorted(name_counts),
@@ -1515,7 +1649,7 @@ def _summarize_check_runs(
         repo=repo,
     )
     _apply_required_check_gate(checks, effective)
-    return checks, superseded_count
+    return checks
 
 
 def _fetch_ci_status_rest(
@@ -1551,15 +1685,27 @@ def _fetch_ci_status_rest(
         }
     head = pull.get("head") or {}
     head_sha = str(head.get("sha", "") or "")
-    checks_payload = _rest_api_get_for_repo(f"commits/{head_sha}/check-runs", repo)
-    check_runs = checks_payload.get("check_runs", []) if isinstance(checks_payload, dict) else []
-    raw_check_runs = check_runs if isinstance(check_runs, list) else []
-    enriched_check_runs = _enrich_rest_check_runs(raw_check_runs, repo=repo)
+    check_runs, check_error = read_check_run_pages(
+        f"commits/{head_sha}/check-runs", lambda path: (_rest_api_get_for_repo(path, repo), None)
+    )
+    if check_error:
+        return {
+            "status": "error",
+            "error_kind": "rest_check_runs_unavailable",
+            "error": check_error,
+            "data_source": source,
+            "graphql_fallback_diagnostic": fallback_diagnostic,
+            "route_evidence_only": True,
+        }
+    enriched_check_runs = _enrich_rest_check_runs(check_runs, repo=repo)
     rest_rollup = _rest_check_runs_to_rollup(enriched_check_runs)
-    effective_rest_rollup, _, _ = _latest_check_runs_with_evidence(rest_rollup)
+    effective_rest_rollup, _, superseded_runs = _latest_check_runs_with_evidence(
+        rest_rollup, head_sha=head_sha, repo=repo
+    )
     actions_payloads = _actions_lifecycle_payloads(effective_rest_rollup, repo=repo)
-    checks, _ = _summarize_check_runs(
-        enriched_check_runs,
+    checks = _summarize_effective_check_runs(
+        effective_rest_rollup,
+        superseded_runs,
         actions_payloads=actions_payloads,
         starvation_seconds=starvation_seconds,
         repo=repo,
@@ -1735,7 +1881,9 @@ def _fetch_ci_status(  # noqa: C901 - explicit route/error/lifecycle branches.
             "error": parse_error or "gh output is not a JSON object",
         }
     raw_rollup = data.get("statusCheckRollup", []) or []
-    rollup, superseded_count, superseded_runs = _latest_check_runs_with_evidence(raw_rollup)
+    rollup, superseded_count, superseded_runs = _latest_check_runs_with_evidence(
+        raw_rollup, head_sha=str(data.get("headRefOid", "") or ""), repo=repo
+    )
 
     # Classify overall CI state.
     conclusions: dict[str, int] = {}
@@ -1747,15 +1895,6 @@ def _fetch_ci_status(  # noqa: C901 - explicit route/error/lifecycle branches.
     for check in rollup:
         s = _rollup_status(check)
         states[s] = states.get(s, 0) + 1
-
-    failure_count = sum(conclusions.get(conclusion, 0) for conclusion in FAILURE_CONCLUSIONS)
-    pending_count = sum(states.get(status, 0) for status in PENDING_STATUSES)
-    if failure_count:
-        overall = "failure"
-    elif pending_count or not rollup:
-        overall = "pending"
-    else:
-        overall = "success"
 
     # Aggregate reviews
     reviews = data.get("reviews", []) or []
@@ -1780,7 +1919,7 @@ def _fetch_ci_status(  # noqa: C901 - explicit route/error/lifecycle branches.
     checks = {
         "total": len(rollup),
         "superseded": superseded_count,
-        "overall": overall,
+        "overall": _overall_check_status(rollup),
         "by_conclusion": conclusions,
         "by_status": states,
         "names": sorted(name_counts),

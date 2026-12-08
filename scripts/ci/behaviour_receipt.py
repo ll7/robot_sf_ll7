@@ -16,6 +16,7 @@ import re
 import subprocess
 import sys
 import zipfile
+from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 
@@ -27,6 +28,65 @@ if __name__ == "__main__":
     sys.modules["scripts.ci.behaviour_receipt"] = sys.modules[__name__]
 SCOPE_FILE = "configs/benchmarks/releases/behaviour_gate_0_1_0.json"
 SCOPE_PATH = POLICY_ROOT / SCOPE_FILE
+RECEIPT_PHASE = "postmerge"
+RECEIPT_GATE_MODE = "report-only"
+RECEIPT_GATE_EXPIRY = datetime(2027, 1, 1, tzinfo=UTC)
+GATE_PATHS = (
+    SCOPE_FILE,
+    ".github/workflows/pr-contract-check.yml",
+    ".github/workflows/merge-queue-gate.yml",
+    "robot_sf/benchmark/artifact_publication.py",
+    # These modules derive the planner, command mode, and scenario rows the validator expects.
+    "robot_sf/benchmark/algorithm_contract.py",
+    "robot_sf/benchmark/algorithm_metadata.py",
+    "robot_sf/benchmark/local_model_artifacts.py",
+    "robot_sf/benchmark/map_runner_policies/map_runner_policy_resolution.py",
+    "robot_sf/benchmark/policy_search_manifest.py",
+    "robot_sf/benchmark/release_parameter_freeze.py",
+    "robot_sf/training/scenario_loader.py",
+    "robot_sf/training/task_bundles.py",
+    "scripts/ci/behaviour_receipt",
+    "scripts/ci/make_behaviour_receipt.py",
+    "scripts/ci/default_path_equivalence.py",
+    "scripts/ci/frozen_candidate.py",
+    "scripts/ci/pr_contract_check.py",
+    "scripts/ci/reduced_behaviour_receipt.py",
+    "scripts/ci/run_reduced_behaviour_receipt.py",
+    "scripts/dev/check_base_sensitive_gates.py",
+    "scripts/dev/check_dependabot_update_policy.py",
+    "scripts/dev/check_merge_queue_protection.py",
+    "scripts/dev/gh_pr_merge.sh",
+    "scripts/dev/merge_queue_gate.py",
+    "scripts/dev/pr_carrier_gate.py",
+    "scripts/dev/release_evidence_gate.py",
+    "scripts/dev/promote_merge_if_ci_green.py",
+)
+FROZEN_VERSION = re.compile(r"(?<!\d)0[._]0[._]\d+(?!\d)")
+# Unversioned inputs named by the 0.0.8 doorway manifests, campaigns, and scenario matrix.
+FROZEN_DOORWAY_INPUTS = {
+    "configs/algos/guarded_ppo_camera_ready_cpu.yaml",
+    "configs/algos/prediction_planner_camera_ready.yaml",
+    "configs/algos/predictive_mppi_camera_ready.yaml",
+    "configs/algos/risk_dwa_camera_ready.yaml",
+    "configs/algos/social_force_resolution_independent_v2_kernel_wrapped_v2.yaml",
+    "configs/algos/socnav_sampling_bounded_v2.yaml",
+    "configs/benchmarks/alyassi_comparability_map_v2.yaml",
+    "configs/benchmarks/issue_9348_three_width_doorway_v1.yaml",
+    "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_three_width_doorway_v1.yaml",
+    "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_three_width_doorway_v2.yaml",
+    "configs/benchmarks/releases/paper_experiment_matrix_v1_release_v0_1_suite_policy.yaml",
+    "configs/benchmarks/route_clearance_certifications_v1.yaml",
+    "configs/benchmarks/snqi_baseline_camera_ready_v3.json",
+    "configs/benchmarks/snqi_weights_camera_ready_v3.json",
+    "configs/benchmarks/snqi_v2/anchors.v2.0.json",
+    "configs/benchmarks/snqi_v2/calibration.dev1001_1002_scheduled_acquisition.yaml",
+    "configs/benchmarks/snqi_v2/family.v2.0.yaml",
+    "configs/benchmarks/snqi_v2/weights.v2.0.json",
+    "maps/successor_svg_maps/issue_9348_francis2023_narrow_doorway_2p20_v1.svg",
+    "maps/successor_svg_maps/issue_9348_francis2023_narrow_doorway_2p80_v1.svg",
+    "maps/successor_svg_maps/issue_9728_francis2023_narrow_doorway_feasible_3p60_v1.svg",
+}
+COMPOSITION_VERSION = "guarded-ppo-composition.v1"
 SOFTWARE_VERSION_RE = re.compile(r"(?<![\w.])v?(\d+\.\d+\.\d+(?:\.post\d+)?)(?![\w.])")
 TRIGGERS = (
     "robot_sf/planner/",
@@ -235,8 +295,30 @@ def _reviewed_campaign_arms(scope: dict, suite: str | None) -> dict[str, dict]:
     return {arm["key"]: arm for arm in arms}
 
 
+def _declared_composition(scope: dict, arm: str) -> dict | None:
+    declarations = scope.get("composite_planners", {})
+    _require(
+        isinstance(declarations, dict) and declarations.keys() <= set(scope["arms"]),
+        "composite declaration must name a reviewed arm",
+    )
+    declaration = declarations.get(arm)
+    if arm not in declarations:
+        return None
+    _require(
+        arm == "guarded_ppo"
+        and isinstance(declaration, dict)
+        and declaration.get("schema_version") == COMPOSITION_VERSION
+        and declaration.get("shield") == "GuardedPPOAdapter"
+        and declaration.get("fallback_controller") == "RiskDWAPlannerAdapter"
+        and bool(declaration.get("model_id"))
+        and _digest(declaration.get("checkpoint_sha256")),
+        "invalid Guarded PPO composite declaration",
+    )
+    return declaration
+
+
 def _reviewed_arm_commands(
-    algorithm: str, arm_config: dict, scenarios: dict[str, str]
+    algorithm: str, arm_config: dict, scenarios: dict[str, str], *, composition: dict | None = None
 ) -> dict[str, tuple[str, str]]:
     from robot_sf.benchmark.algorithm_metadata import (
         canonical_algorithm_name,
@@ -252,7 +334,7 @@ def _reviewed_arm_commands(
     config = _parse_algo_config(config_path)
     commands = {}
     for scenario_id, name in scenarios.items():
-        effective, _ = _resolve_policy_search_candidate_runtime(
+        effective, effective_config = _resolve_policy_search_candidate_runtime(
             default_algo=algorithm,
             algo_config_path=config_path,
             algo_config=config,
@@ -262,8 +344,12 @@ def _reviewed_arm_commands(
         effective = canonical_algorithm_name(effective)
         profile = enrich_algorithm_metadata(algo=effective)["planner_kinematics"]
         mode = profile["execution_mode"]
-        # The fixed differential-drive receipt uses native commands for mixed PPO arms.
-        if mode == "mixed":
+        if composition is not None:
+            _require(effective == "guarded_ppo", "composite algorithm differs from reviewed arm")
+            commands[scenario_id] = (effective, "composite")
+            continue
+        # The reviewed plain PPO config explicitly asks the policy for (v, omega).
+        if effective == "ppo" and effective_config.get("action_space") == "unicycle":
             mode = "native"
         _require(
             mode in {"native", "adapter"} and profile[f"supports_{mode}_commands"],
@@ -297,19 +383,39 @@ def _reviewed_receipt_commands(scope: dict) -> dict[tuple[str, str], tuple[str, 
         for arm in scope["arms"]:
             algorithm = scope.get("arm_algorithms", {}).get(arm, arm)
             for name, contract in _reviewed_arm_commands(
-                algorithm, arms.get(arm, {}), {name: name for name in suite_names}
+                algorithm,
+                arms.get(arm, {}),
+                {name: name for name in suite_names},
+                composition=_declared_composition(scope, arm),
             ).items():
                 commands[(arm, name)] = contract
     return commands
 
 
+def _receipt_schema(*, pending_review: bool) -> dict:
+    schema = json.loads(Path(__file__).with_name("behaviour_receipt.schema.json").read_text())
+    if pending_review:
+        # Relax only the verdict in the header and the assembled receipt for this call.
+        for definition in (schema, schema["$defs"]["header"]):
+            definition["properties"]["refute_review"]["properties"]["verdict"]["const"] = (
+                "pending_independent_review"
+            )
+    return schema
+
+
 def validate_receipt(
-    receipt: dict, scope: dict, head: str, release: str, baseline_source: str
+    receipt: dict,
+    scope: dict,
+    head: str,
+    release: str,
+    baseline_source: str,
+    *,
+    pending_review: bool = False,
 ) -> None:
     """Check exact coverage, provenance, exceptions and exhaustive classifications."""
     import jsonschema
 
-    schema = json.loads((Path(__file__).with_name("behaviour_receipt.schema.json")).read_text())
+    schema = _receipt_schema(pending_review=pending_review)
     jsonschema.Draft202012Validator(schema).validate(receipt)
     scope_digest = hashlib.sha256(
         json.dumps(scope, sort_keys=True, separators=(",", ":")).encode()
@@ -366,6 +472,18 @@ def validate_receipt(
             row["execution_mode"] == required_mode,
             "command execution mode does not satisfy the algorithm registry",
         )
+        composition = _declared_composition(scope, row["arm"])
+        for field in ("composition", "baseline_composition"):
+            proof = row.get(field)
+            if composition is None:
+                _require(proof is None, "undeclared composite evidence")
+            else:
+                _require(
+                    isinstance(proof, dict)
+                    and proof["checkpoint_sha256"] == composition["checkpoint_sha256"]
+                    and sum(proof["decisions"].values()) > 0,
+                    "missing or contradictory paired composite evidence",
+                )
         _require(row["controller_executed"], "intended solver/controller did not execute")
         _require(
             not row["fallback"] and not row["degraded"],
@@ -438,7 +556,7 @@ def validate_receipt(
         _require(_uri(uri), "missing external evidence identity")
     _require(
         receipt["refute_review"]["head_sha"] == head
-        and receipt["refute_review"]["verdict"] == "accepted",
+        and (pending_review or receipt["refute_review"]["verdict"] == "accepted"),
         "exact-head refute verdict is missing",
     )
 
@@ -498,11 +616,11 @@ def dependency_change_requires_receipt(changed_files: list[str], base_ref: str) 
     return bool(changed & SENSITIVE_DEPENDENCIES)
 
 
-def load_receipt(header: dict, head: str) -> dict:
+def load_receipt(header: dict, head: str, *, pending_review: bool = False) -> dict:
     """Load committed rows/classifications at the source SHA and verify their bytes."""
     import jsonschema
 
-    schema = json.loads(Path(__file__).with_name("behaviour_receipt.schema.json").read_text())
+    schema = _receipt_schema(pending_review=pending_review)
     jsonschema.Draft202012Validator(schema["$defs"]["header"]).validate(header)
     path = header["rows_artifact"]["path"]
     relative = PurePosixPath(path)
@@ -553,7 +671,9 @@ def load_receipt(header: dict, head: str) -> dict:
         "receipt payload digest mismatch",
     )
     payload = json.loads(raw)
-    jsonschema.Draft202012Validator(schema["$defs"]["rows_artifact"]).validate(payload)
+    jsonschema.Draft202012Validator(
+        {"$defs": schema["$defs"], "$ref": "#/$defs/rows_artifact"}
+    ).validate(payload)
     classifications = payload["classifications"]
     _require(
         header["classifications"]
@@ -582,7 +702,14 @@ def _reduced_policy_installed() -> bool:
     return Path(__file__).with_name("reduced_behaviour_receipt.py").is_file()
 
 
-def _missing_v2_receipt(body: str, base_ref: str) -> list[str]:
+def _report_receipt_not_required() -> None:
+    print(
+        "behaviour receipt not required (0.2.0 foundation phase, report-only until re-armed; "
+        "backfill tracked in #10629)"
+    )
+
+
+def _missing_v2_receipt(body: str, base_ref: str, *, report_only: bool) -> list[str]:
     if "behaviour-default-path-equivalence:v1" in body:
         from scripts.ci import default_path_equivalence as equivalence
 
@@ -606,25 +733,94 @@ def _missing_v2_receipt(body: str, base_ref: str) -> list[str]:
             if report["state"] == "eligible":
                 return []
             return ["BLOCKER: reduced paired receipt rejected; a full v2 receipt is required"]
+    if report_only:
+        _report_receipt_not_required()
+        return []
     return [
         "BLOCKER: behaviour receipt missing or duplicated for a behaviour-changing PR; WAITING_FOR_TRAIN: awaiting exact-head evidence"
     ]
 
 
+def _reviewed_scenario_inputs(provenance: dict) -> set[str]:
+    """Return repository paths for all manifests read by the trusted release matrix."""
+    from robot_sf.training.scenario_loader import load_scenarios_for_validation
+
+    matrix = _reviewed_source(provenance, "matrix")
+    report = load_scenarios_for_validation(matrix, base_dir=matrix.parent)
+    _require(
+        bool(report.manifest_sources)
+        and not (report.load_error or report.load_issues or report.entry_issues),
+        "cannot resolve reviewed matrix scenario inputs",
+    )
+    return {source.path.relative_to(POLICY_ROOT).as_posix() for source in report.manifest_sources}
+
+
+def _changes_pinned_main_inputs(scope: dict, changed_files: list[str]) -> bool:
+    main_suite = scope["sources"]["main"]
+    map_files = scope["map_files"]
+    _require(isinstance(map_files, dict) and bool(map_files), "missing scope map inventory")
+    pinned_inputs = {main_suite["campaign"], main_suite["matrix"], *map_files.values()}
+    return not pinned_inputs.isdisjoint(changed_files) or not _reviewed_scenario_inputs(
+        main_suite
+    ).isdisjoint(changed_files)
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
 def check_receipt(
-    body: str, changed_files: list[str], repo: str, base_ref: str = "origin/main"
+    body: str,
+    changed_files: list[str],
+    repo: str,
+    base_ref: str = "origin/main",
+    *,
+    base_branch: str | None = None,
 ) -> list[str]:
     """Fail closed for production changes, loading a compact header and source file."""
+    protected = base_branch is not None and (
+        base_branch.startswith(("release/", "releases/", "frozen/", "artifact/"))
+        or bool(FROZEN_VERSION.search(base_branch))
+        or any(
+            path.startswith(GATE_PATHS)
+            or path in FROZEN_DOORWAY_INPUTS
+            or (
+                path.startswith(("configs/", "maps/", "model/", "receipts/"))
+                and (FROZEN_VERSION.search(path) or "benchmark_data_release_s30_h600" in path)
+            )
+            for path in changed_files
+        )
+    )
+    defer_ordinary_main = RECEIPT_PHASE == "postmerge" and base_branch == "main" and not protected
+    report_only_main = (
+        base_branch == "main"
+        and RECEIPT_GATE_MODE == "report-only"
+        and _utc_now() < RECEIPT_GATE_EXPIRY
+    )
+    v2_markers = (
+        re.findall(r"<!--\s*behaviour-change-receipt:v2\b", body) if report_only_main else []
+    )
     import jsonschema
 
     try:
-        path_trigger = any(is_trigger_path(path) for path in changed_files)
+        path_trigger = (
+            defer_ordinary_main
+            or protected
+            or bool(v2_markers)
+            or any(is_trigger_path(path) for path in changed_files)
+        )
         if not path_trigger and not dependency_change_requires_receipt(changed_files, base_ref):
             return []
         if not SCOPE_PATH.is_file():
             return [
                 "BLOCKER: reviewed scope inventory is not installed; merge the release integration owner's inventory before enabling this gate"
             ]
+        scope = None
+        if defer_ordinary_main:
+            # SCOPE_PATH belongs to the event base even when ROOT is the PR checkout.
+            scope = json.loads(SCOPE_PATH.read_text())
+            if not v2_markers and not _changes_pinned_main_inputs(scope, changed_files):
+                return []
         # External v3 reports never replace or veto the existing v2 merge
         # receipt during shadow rollout. The report is evaluated separately.
         matches = re.findall(r"<!--\s*behaviour-change-receipt:v2\s*\n(.*?)-->", body, re.DOTALL)
@@ -632,15 +828,36 @@ def check_receipt(
             return [
                 "BLOCKER: blocked: behaviour receipt missing or duplicated for a behaviour-changing PR"
             ]
+        _require(not v2_markers or len(v2_markers) == len(matches), "malformed v2 marker")
         if not matches:
-            return _missing_v2_receipt(body, base_ref)
+            report_only = (
+                report_only_main
+                and not defer_ordinary_main
+                and not (
+                    _changes_pinned_main_inputs(json.loads(SCOPE_PATH.read_text()), changed_files)
+                )
+            )
+            return _missing_v2_receipt(body, base_ref, report_only=report_only)
         _require(len(body) <= 65536, "PR body exceeds GitHub's 65,536 character limit")
         header = json.loads(matches[0])
         head = current_head()
-        receipt = load_receipt(header, head)
-        scope = json.loads(SCOPE_PATH.read_text())
+        review = header.get("refute_review") if isinstance(header, dict) else None
+        pending_review = (
+            report_only_main
+            and isinstance(review, dict)
+            and review.get("verdict") == "pending_independent_review"
+            and not _changes_pinned_main_inputs(
+                scope or json.loads(SCOPE_PATH.read_text()), changed_files
+            )
+        )
+        receipt = load_receipt(header, head, pending_review=pending_review)
+        scope = scope or json.loads(SCOPE_PATH.read_text())
         release = latest_release(repo)
-        validate_receipt(receipt, scope, head, release, release_source(release))
+        validate_receipt(
+            receipt, scope, head, release, release_source(release), pending_review=pending_review
+        )
+        if pending_review:
+            _report_receipt_not_required()
     except TrainEvidenceError as exc:
         return [f"BLOCKER: blocked: external behaviour receipt rejected: {exc}"]
     except (
@@ -770,6 +987,7 @@ def main(argv: list[str] | None = None) -> int:
         [p for p in changed_files if p],
         event["repository"]["full_name"],
         args.base_ref,
+        base_branch=pr.get("base", {}).get("ref"),
     )
     waiting = blockers and all("WAITING_FOR_TRAIN:" in item for item in blockers)
     state = args.train_state

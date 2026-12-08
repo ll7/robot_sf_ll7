@@ -55,6 +55,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+from scripts.dev._gh_pagination import record_check_run_ids  # noqa: E402
 from scripts.dev.merge_queue_gate import fetch_threads_resolved  # noqa: E402
 from scripts.dev.pr_loop_policy import (  # noqa: E402
     current_explicit_merge_hold_reasons,
@@ -160,6 +161,29 @@ def _get_object(path: str, *, api: GhApi = _run_gh_api) -> tuple[dict[str, Any] 
     return _object(value, operation=path)
 
 
+def _parse_check_run_page(
+    value: object,
+    *,
+    path: str,
+    response_key: str,
+    previous_total: int | None,
+    seen_run_ids: set[int],
+) -> tuple[list[dict[str, Any]] | None, int | None, str | None]:
+    """Validate the wrapped count and each run's identity before returning a page."""
+    count_error = f"{path} returned an invalid or inconsistent total_count"
+    if not isinstance(value, dict):
+        return None, None, count_error
+    page_total = value.get("total_count")
+    if type(page_total) is not int or page_total < 0 or previous_total not in {None, page_total}:
+        return None, None, count_error
+    page_rows, error = _list(value.get(response_key), operation=path)
+    if page_rows is None:
+        return None, None, error
+    if identity_error := record_check_run_ids(page_rows, seen_run_ids):
+        return None, None, f"{path} check-run response {identity_error}"
+    return page_rows, page_total, None
+
+
 def _get_paginated_list(
     path: str,
     *,
@@ -172,29 +196,39 @@ def _get_paginated_list(
     GitHub's review/comment endpoints return a JSON list, while the commit
     check-runs endpoint wraps that list in an object.  The first request keeps
     the historical path for deterministic fixtures and compatibility; later
-    pages add ``page=N``.  A short page is the only successful end-of-results
-    signal.  Reaching the page budget with a full page is reported as a
-    possible truncation instead of being treated as complete.
+    pages add ``page=N``. Distinct check runs must match the reported total,
+    and bare lists end on a short page. Exhausting the page budget refuses partial rows.
     """
     if page_budget < 1:
         return None, None, "REST pagination page budget must be positive"
     rows: list[dict[str, Any]] = []
+    seen_run_ids: set[int] = set()
     pages_read = 0
+    total_count: int | None = None
     for page in range(1, page_budget + 1):
         page_path = path if page == 1 else f"{path}&page={page}"
         value, error = api("GET", page_path, None)
         if error:
             return None, None, error
-        if response_key is not None and isinstance(value, dict):
-            page_value = value.get(response_key)
+        if response_key is not None:
+            page_rows, total_count, error = _parse_check_run_page(
+                value,
+                path=page_path,
+                response_key=response_key,
+                previous_total=total_count,
+                seen_run_ids=seen_run_ids,
+            )
         else:
-            page_value = value
-        page_rows, error = _list(page_value, operation=page_path)
+            page_rows, error = _list(value, operation=page_path)
         if error or page_rows is None:
             return None, None, error or f"{page_path} returned no collection"
         rows.extend(page_rows)
         pages_read = page
-        if len(page_rows) < REST_PAGE_SIZE:
+        if total_count is not None and len(rows) > total_count:
+            return None, None, f"{page_path} returned more rows than total_count"
+        if len(page_rows) < REST_PAGE_SIZE or len(rows) == total_count:
+            if total_count is not None and len(rows) < total_count:
+                return None, None, f"{page_path} check-run response is incomplete"
             return (
                 rows,
                 {

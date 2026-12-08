@@ -2,12 +2,19 @@
 
 import hashlib
 import json
+from datetime import UTC, datetime
 
 import pytest
 
 from scripts.ci import pr_contract_check as checker
 
 HEAD = "a" * 40
+BEFORE_REPORT_ONLY_EXPIRY = datetime(2026, 12, 31, 23, 59, 59, tzinfo=UTC)
+REPORT_ONLY_EXPIRY = datetime(2027, 1, 1, tzinfo=UTC)
+REPORT_ONLY_MESSAGE = (
+    "behaviour receipt not required (0.2.0 foundation phase, report-only until re-armed; "
+    "backfill tracked in #10629)"
+)
 
 
 def _checks(monkeypatch, body, paths):
@@ -611,6 +618,16 @@ def _inventory_receipt(scope):
         mode = "native" if profile["supports_native_commands"] else "adapter"
         if algo == "hybrid_rule_local_planner":
             mode = "adapter"
+        proofs = {}
+        if arm == "guarded_ppo":
+            mode = "composite"
+            proof = {
+                "schema_version": "guarded-ppo-composition.v1",
+                "checkpoint_sha256": scope["composite_planners"][arm]["checkpoint_sha256"],
+                "trace_sha256": "a" * 64,
+                "decisions": {"ppo_clear": 0, "ppo_safe": 1, "fallback_safe": 1, "stop": 1},
+            }
+            proofs = {"composition": proof, "baseline_composition": proof}
         for map_id in scope["maps"]:
             effective_algo = algo
             if arm in orca_leave_group_arms and map_id == "francis2023_leave_group":
@@ -619,6 +636,7 @@ def _inventory_receipt(scope):
                 receipt["rows"].append(
                     {
                         **prototype,
+                        **proofs,
                         "arm": arm,
                         "algorithm": effective_algo,
                         "execution_mode": mode,
@@ -628,3 +646,289 @@ def _inventory_receipt(scope):
                 )
     receipt["totals"]["episodes"] = 21420
     return receipt
+
+
+@pytest.mark.parametrize("algorithm", ["guarded_ppo", "ppo"])
+def test_undeclared_mixed_arm_has_no_reviewed_mode(algorithm):
+    from scripts.ci import behaviour_receipt as gate
+
+    with pytest.raises(ValueError, match="reviewed arm has no supported command mode"):
+        gate._reviewed_arm_commands(algorithm, {}, {"open": "open"})
+
+
+def test_composite_arm_cannot_be_omitted(monkeypatch):
+    from scripts.ci import behaviour_receipt as gate
+
+    monkeypatch.setattr(gate, "require_receipt_only_ancestor", lambda *_: None)
+    scope = {
+        "arms": ["goal", "orca", "guarded_ppo"],
+        "maps": ["open", "door"],
+        "vehicle_id": "t60",
+        "exceptions": [],
+        "composite_planners": {
+            "guarded_ppo": {
+                "schema_version": "guarded-ppo-composition.v1",
+                "shield": "GuardedPPOAdapter",
+                "fallback_controller": "RiskDWAPlannerAdapter",
+                "model_id": "ppo",
+                "checkpoint_sha256": "e" * 64,
+            }
+        },
+    }
+    receipt = _receipt()
+    receipt["scope_sha256"] = hashlib.sha256(
+        json.dumps(scope, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    with pytest.raises(ValueError, match="omitted or duplicate arm/map/development-seed coverage"):
+        gate.validate_receipt(receipt, scope, HEAD, "0.0.7", "c" * 40)
+
+
+@pytest.mark.parametrize(
+    ("base_branch", "path", "premerge"),
+    [
+        ("main", "robot_sf/planner/guarded_ppo.py", False),
+        ("main", "maps/svg_maps/planner_sanity_open.svg", False),
+        ("main", "scripts/ci/behaviour_receipt.py", True),
+        ("main", "scripts/dev/merge_queue_gate.py", True),
+        ("main", ".github/workflows/merge-queue-gate.yml", True),
+        ("main", "robot_sf/benchmark/artifact_publication.py", True),
+        ("main", "robot_sf/benchmark/algorithm_metadata.py", True),
+        (
+            "main",
+            "robot_sf/benchmark/map_runner_policies/map_runner_policy_resolution.py",
+            True,
+        ),
+        ("main", "robot_sf/training/scenario_loader.py", True),
+        ("main", "configs/algos/orca_release_v0_0_8.yaml", True),
+        (
+            "main",
+            "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_three_width_doorway_v2.yaml",
+            True,
+        ),
+        (
+            "main",
+            "maps/successor_svg_maps/issue_9348_francis2023_narrow_doorway_2p20_v1.svg",
+            True,
+        ),
+        (
+            "main",
+            "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_template.yaml",
+            True,
+        ),
+        (
+            "main",
+            "maps/successor_svg_maps/issue_10063_classic_station_platform_safe_spawn_v1.svg",
+            True,
+        ),
+        ("main", "maps/svg_maps/francis2023/francis2023_narrow_doorway.svg", True),
+        (
+            "main",
+            "configs/scenarios/classic_interactions_francis2023_goal_zone_entry_route_width_v4.yaml",
+            True,
+        ),
+        (
+            "main",
+            "configs/scenarios/classic_interactions_francis2023_goal_zone_entry_v3.yaml",
+            True,
+        ),
+        ("release/0.0.8", "docs/example.md", True),
+    ],
+)
+def test_foundation_phase_applies_to_event_base(
+    monkeypatch, tmp_path, capsys, base_branch, path, premerge
+):
+    from scripts.ci import behaviour_receipt as adapter
+
+    event = tmp_path / "event.json"
+    event.write_text(
+        json.dumps(
+            {
+                "pull_request": {"base": {"ref": base_branch}, "head": {"sha": HEAD}, "body": ""},
+                "repository": {"full_name": "ll7/robot_sf_ll7"},
+            }
+        )
+    )
+    monkeypatch.setenv("BEHAVIOUR_PR_HEAD_SHA", HEAD)
+    monkeypatch.setattr(adapter, "ROOT", tmp_path)
+    monkeypatch.setattr(adapter.subprocess, "check_output", lambda *a, **k: path.encode() + b"\0")
+    monkeypatch.setattr(adapter, "report_reduced", lambda *a: None)
+    monkeypatch.setattr(adapter, "_utc_now", lambda: REPORT_ONLY_EXPIRY)
+    args = ["--github-event-path", str(event), "--repo-root", str(tmp_path), "--base-ref", "b" * 40]
+    assert adapter.main(args) == int(premerge)
+    assert ("BLOCKER: behaviour receipt missing or duplicated" in capsys.readouterr().out) is (
+        premerge
+    )
+
+
+def test_premerge_phase_restores_receipt_requirement(monkeypatch):
+    from scripts.ci import behaviour_receipt as adapter
+
+    monkeypatch.setattr(adapter, "RECEIPT_PHASE", "premerge")
+    monkeypatch.setattr(adapter, "_utc_now", lambda: REPORT_ONLY_EXPIRY)
+    assert adapter.check_receipt(
+        "", ["robot_sf/planner/guarded_ppo.py"], "ll7/robot_sf_ll7", base_branch="main"
+    )
+
+
+@pytest.fixture
+def run_receipt_gate(monkeypatch, tmp_path):
+    """Run the gate with GitHub event metadata and a fixed check time."""
+    from scripts.ci import behaviour_receipt as adapter
+
+    def run(
+        body="",
+        now=BEFORE_REPORT_ONLY_EXPIRY,
+        *,
+        paths=("scripts/ci/make_behaviour_receipt.py",),
+        base_branch="main",
+    ):
+        event = tmp_path / "event.json"
+        event.write_text(
+            json.dumps(
+                {
+                    "pull_request": {
+                        "number": 12345,
+                        "base": {"ref": base_branch},
+                        "head": {"sha": HEAD},
+                        "body": body,
+                    },
+                    "repository": {"full_name": "ll7/robot_sf_ll7"},
+                }
+            )
+        )
+        changed_files = "\0".join((*paths, "")).encode()
+        monkeypatch.setenv("BEHAVIOUR_PR_HEAD_SHA", HEAD)
+        monkeypatch.setattr(adapter, "ROOT", tmp_path)
+        monkeypatch.setattr(adapter, "_utc_now", lambda: now)
+        monkeypatch.setattr(adapter.subprocess, "check_output", lambda *a, **k: changed_files)
+        return adapter.main(
+            [
+                "--github-event-path",
+                str(event),
+                "--repo-root",
+                str(tmp_path),
+                "--base-ref",
+                "b" * 40,
+                "--train-state",
+                "WAITING_FOR_TRAIN",
+            ]
+        )
+
+    return run
+
+
+def test_report_only_admits_arbitrary_main_pr_without_receipt(run_receipt_gate, capsys):
+    assert run_receipt_gate() == 0
+    output = capsys.readouterr().out
+    assert REPORT_ONLY_MESSAGE in output
+    assert '"train_state": "admitted"' in output
+
+
+@pytest.mark.parametrize(
+    "now",
+    [
+        pytest.param(REPORT_ONLY_EXPIRY, id="at-expiry"),
+        pytest.param(datetime(2027, 1, 2, tzinfo=UTC), id="after-expiry"),
+    ],
+)
+def test_report_only_expires(run_receipt_gate, capsys, now):
+    assert run_receipt_gate(now=now) == 1
+    output = capsys.readouterr().out
+    assert "WAITING_FOR_TRAIN: awaiting exact-head evidence" in output
+    assert REPORT_ONLY_MESSAGE not in output
+
+
+def test_report_only_can_be_rearmed_before_expiry(monkeypatch, run_receipt_gate, capsys):
+    from scripts.ci import behaviour_receipt as adapter
+
+    monkeypatch.setattr(adapter, "RECEIPT_GATE_MODE", "enforcing", raising=False)
+    assert run_receipt_gate() == 1
+    assert "WAITING_FOR_TRAIN: awaiting exact-head evidence" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "pinned_path",
+    [
+        "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_template.yaml",
+        "configs/scenarios/classic_interactions_francis2023_release_0_0_8_v1.yaml",
+        "maps/svg_maps/francis2023/francis2023_narrow_doorway.svg",
+        "configs/scenarios/classic_interactions_francis2023_goal_zone_entry_v3.yaml",
+    ],
+)
+def test_report_only_preserves_pinned_main_inputs(run_receipt_gate, capsys, pinned_path):
+    assert run_receipt_gate(paths=("scripts/ci/make_behaviour_receipt.py", pinned_path)) == 1
+    assert "WAITING_FOR_TRAIN: awaiting exact-head evidence" in capsys.readouterr().out
+
+
+def test_report_only_preserves_release_branch_gate(run_receipt_gate, capsys):
+    assert run_receipt_gate(base_branch="release/0.0.8") == 1
+    assert "WAITING_FOR_TRAIN: awaiting exact-head evidence" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param("<!-- behaviour-change-receipt:v2\n{invalid}\n-->", id="invalid-json"),
+        pytest.param("<!-- behaviour-change-receipt:v2\n{}", id="unclosed-marker"),
+    ],
+)
+def test_report_only_rejects_invalid_receipt(run_receipt_gate, capsys, body):
+    assert run_receipt_gate(body) == 1
+    output = capsys.readouterr().out
+    assert "BLOCKER: behaviour receipt rejected" in output
+    assert REPORT_ONLY_MESSAGE not in output
+
+
+def test_report_only_checks_submitted_receipt_on_ordinary_main_pr(run_receipt_gate, capsys):
+    body = "<!-- behaviour-change-receipt:v2\n{invalid}\n-->"
+    assert run_receipt_gate(body, paths=("docs/example.md",)) == 1
+    assert "BLOCKER: behaviour receipt rejected" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("now", "head_matches", "expected_blocker"),
+    [
+        pytest.param(BEFORE_REPORT_ONLY_EXPIRY, True, None, id="pending-review"),
+        pytest.param(BEFORE_REPORT_ONLY_EXPIRY, False, "ValueError", id="stale-head"),
+        pytest.param(REPORT_ONLY_EXPIRY, True, "ValidationError", id="expired"),
+    ],
+)
+def test_report_only_validates_present_pending_receipt(
+    monkeypatch, tmp_path, capsys, now, head_matches, expected_blocker
+):
+    """Use a committed payload to distinguish pending review from contradictory evidence."""
+    from scripts.ci import behaviour_receipt as adapter
+
+    scope = {
+        "arms": ["goal", "orca"],
+        "maps": ["open", "door"],
+        "vehicle_id": "t60",
+        "exceptions": [],
+    }
+    policy = tmp_path / "scope.json"
+    policy.write_text(json.dumps(scope))
+    monkeypatch.setattr(adapter, "SCOPE_PATH", policy)
+    monkeypatch.setattr(adapter, "_changes_pinned_main_inputs", lambda *args: False)
+    monkeypatch.setattr(adapter, "_utc_now", lambda: now)
+    monkeypatch.setattr(adapter, "latest_release", lambda repo: "0.0.7")
+    monkeypatch.setattr(adapter, "release_source", lambda release: "c" * 40)
+    receipt = _receipt()
+    receipt["scope_sha256"] = hashlib.sha256(
+        json.dumps(scope, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    receipt["refute_review"]["verdict"] = "pending_independent_review"
+    if not head_matches:
+        receipt["head_sha"] = "9" * 40
+    body = _commit_receipt(monkeypatch, tmp_path, receipt)
+
+    blockers = adapter.check_receipt(
+        body, ["scripts/ci/make_behaviour_receipt.py"], "ll7/robot_sf_ll7", base_branch="main"
+    )
+    output = capsys.readouterr().out
+    if expected_blocker is None:
+        assert blockers == []
+        assert REPORT_ONLY_MESSAGE in output
+    else:
+        assert len(blockers) == 1
+        assert f"behaviour receipt rejected ({expected_blocker})" in blockers[0]
+        assert REPORT_ONLY_MESSAGE not in output

@@ -8,11 +8,23 @@ diagnostic evidence only, not a calibrated realism claim.
 ## Selector Keys
 
 - `social_force_default`: existing PySocialForce stepping path.
-- `hsfm_total_force_v1`: Phase 1 opt-in total-force HSFM stepping path.
+- `hsfm_total_force_v1`: opt-in total-force stepping with body-heading-dependent lateral damping.
 - `hsfm_ttc_predictive_v1`: Phase 2 opt-in total-force path plus pedestrian-pedestrian
   time-to-collision predictive repulsion.
 
 The default pedestrian model is unchanged.
+
+The original total-force path advanced positions and velocities with the same force and
+integration rule as Social Force. It computed a different heading for telemetry, which left
+translational comparisons degenerate ([#10517](https://github.com/ll7/robot_sf_ll7/issues/10517)).
+The total-force selector now adds a lateral damping acceleration opposite the velocity component
+perpendicular to the current body heading. With lateral velocity vector `v_lateral`, pedestrian
+relaxation time `tau`, and step duration `dt`, it adds `-v_lateral / (tau + dt)` before speed
+capping and integration. The heading still follows the resulting total force. This uses the
+lateral damping idea from [Farina et al.](https://doi.org/10.1371/journal.pone.0169734) with the
+simulator's existing relaxation time. The resulting variant is diagnostic and uncalibrated.
+The damping applies only to `hsfm_total_force_v1`. The source revision identifies whether an
+archived run predates this change.
 
 ## TTC Force Contract
 

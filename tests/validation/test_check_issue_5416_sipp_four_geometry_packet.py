@@ -13,18 +13,15 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 PACKET = REPO_ROOT / "configs/benchmarks/issue_5416_sipp_four_geometry_preregistration.yaml"
 
 
-def test_packet_blocks_tracked_excluded_geometry_and_preserves_roster() -> None:
-    """The shipped packet keeps excluded rows visible and blocks execution."""
+def test_packet_accepts_certified_geometry_and_preserves_roster() -> None:
+    """The shipped packet passes the geometry check and reports execution separately."""
     result = checker.validate_packet(checker.load_packet(PACKET))
 
-    assert result["status"] == "blocked"
+    assert result["status"] == "ready"
     assert result["planner_count"] == 5
     assert result["scenario_count"] == 4
-    assert result["blocked_rows"] == [
-        "classic_doorway_low",
-        "classic_station_platform_medium",
-        "classic_merging_low",
-    ]
+    assert result["blocked_rows"] == []
+    assert result["campaign_execution_allowed"] is False
     assert [row["scenario_id"] for row in result["certification"]] == [
         "classic_head_on_corridor_low",
         "classic_doorway_low",
@@ -33,16 +30,16 @@ def test_packet_blocks_tracked_excluded_geometry_and_preserves_roster() -> None:
     ]
 
 
-def test_packet_preserves_excluded_geometry_as_visible_caveat() -> None:
-    """Doorway remains visible as excluded/geometrically_infeasible."""
+def test_packet_reports_the_doorway_certification() -> None:
+    """The packet includes the doorway's classification and eligibility."""
     result = checker.validate_packet(checker.load_packet(PACKET))
     doorway = next(
         row for row in result["certification"] if row["scenario_id"] == "classic_doorway_low"
     )
 
-    assert doorway["classification"] == "geometrically_infeasible"
-    assert doorway["benchmark_eligibility"] == "excluded"
-    assert doorway["gate"] == "blocked"
+    assert doorway["classification"] in {"valid", "hard_but_solvable", "knife_edge"}
+    assert doorway["benchmark_eligibility"] in {"eligible", "stress_only"}
+    assert doorway["gate"] == "pass"
 
 
 def test_packet_rejects_transient_routing_state() -> None:

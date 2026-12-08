@@ -23,6 +23,7 @@ from pysocialforce.config import (
     BODY_EDGE_EXPONENTIAL_V3_CONTACT_STIFF,
     BODY_EDGE_EXPONENTIAL_V3_MULTI_SEGMENT,
     BODY_EDGE_EXPONENTIAL_V3_PHYSICAL_MARGIN,
+    FOUNDATION_WALL_PAIRS,
     OBSTACLE_FORCE_DISTANCE_FLOOR,
     resolve_obstacle_force_law,
 )
@@ -86,7 +87,9 @@ class FastPysfWrapper:
         )
 
     def _obstacle_force_enabled(self) -> bool:
-        """Return whether the configured obstacle-force factor can contribute."""
+        """Return whether the effective obstacle law can contribute."""
+        if self._resolve_obstacle_force_law() in FOUNDATION_WALL_PAIRS:
+            return True
         try:
             return float(self.sim.config.obstacle_force_config.factor) != 0.0
         except (TypeError, ValueError):
@@ -368,7 +371,7 @@ class FastPysfWrapper:
                 forces[i] = self._compute_social_force_at_point(point)
         return forces
 
-    def _compute_obstacle_force_at_point(self, p: np.ndarray) -> np.ndarray:
+    def _compute_obstacle_force_at_point(self, p: np.ndarray) -> np.ndarray:  # noqa: C901
         """Compute the repulsive obstacle force at a given point.
 
         Args:
@@ -384,6 +387,8 @@ class FastPysfWrapper:
         if raw_obs is None or len(raw_obs) == 0:
             return total
 
+        if law_version in FOUNDATION_WALL_PAIRS:
+            return self._compute_obstacle_forces_at_points(p.reshape(1, 2))[0]
         ped_radius = float(self.sim.peds.agent_radius)
         if law_version in BODY_EDGE_EXPONENTIAL_LAW_VERSIONS:
             try:
@@ -445,6 +450,15 @@ class FastPysfWrapper:
         if points.size == 0:
             return forces
 
+        if law_version in FOUNDATION_WALL_PAIRS:
+            if pf_forces.all_moussaid_wall_forces(
+                forces,
+                points.astype(float),
+                np.asarray(raw_obs, dtype=float),
+                FOUNDATION_WALL_PAIRS[law_version][0],
+            ):
+                self._obstacle_force_applied = True
+            return forces
         try:
             pf_forces.all_obstacle_forces_for_law(
                 forces,

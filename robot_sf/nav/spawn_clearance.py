@@ -273,6 +273,59 @@ def relocate_overlapping_pedestrians(
     return report
 
 
+def relocate_generated_contact_spawns(
+    ped_xy: Sequence[Vec2D],
+    generated_count: int,
+    ped_radius: float,
+    map_def: MapDefinition,
+) -> list[Vec2D]:
+    """Clear generated starts while retaining authored actors at their given poses.
+
+    Returns:
+        Admitted spawn positions in the original row order.
+
+    Raises:
+        ValueError: A generated walker cannot fit within 1 m of its sampled start.
+    """
+    positions = list(ped_xy)
+    # Tiny reserve for polygonal approximations of circular wall buffers.
+    blocked = _pedestrian_blocked_geometry(map_def, ped_radius + 0.001)
+    walls = _wall_geometry(map_def)
+    for row in range(generated_count):
+        origin = positions[row]
+        occupied = positions[:row] + positions[generated_count:]
+        clearance = 2 * ped_radius + 1e-8
+        if not blocked.intersects(Point(origin)) and all(
+            dist(origin, neighbor) >= clearance for neighbor in occupied
+        ):
+            continue
+        candidates = (
+            (origin[0] + distance * cos(angle), origin[1] + distance * sin(angle))
+            for distance in (0.05, 0.10, 0.20, 0.35, 0.50, 0.75, 1.0)
+            for angle in (k * _RELOCATION_ANGLE_STEP_RAD for k in range(24))
+        )
+        candidate = next(
+            (
+                point
+                for point in candidates
+                if _is_clear(
+                    point,
+                    row,
+                    [*positions[:row], origin, *positions[generated_count:]],
+                    (),
+                    ped_radius,
+                    1e-8,
+                    (blocked, walls),
+                )
+            ),
+            None,
+        )
+        if candidate is None:
+            raise ValueError(f"contact spawn clearance failed for generated pedestrian row {row}")
+        positions[row] = candidate
+    return positions
+
+
 def _overlapping_robot(
     point: Vec2D,
     robots: Sequence[tuple[Vec2D, float]],
@@ -422,6 +475,7 @@ __all__ = [
     "SPAWN_CLEARANCE_MARGIN_M",
     "SPAWN_OVERLAP_INVALID_REASON",
     "PedestrianRelocationReport",
+    "relocate_generated_contact_spawns",
     "relocate_overlapping_pedestrians",
     "robot_obstacle_clearance",
     "robot_start_exclusions",

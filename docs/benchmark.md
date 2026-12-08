@@ -374,6 +374,12 @@ Every native-command episode record includes additive fields:
 - `algorithm_metadata.native_command`: Subprocess launch configuration, invocation provenance, and the resolved binary path/content hash when readable. The map-runner compatibility arm records both the canonical names (`argv`, `timeout_s`, `persistent`) and its legacy aliases.
 
 
+## Common planner speed ceiling
+
+For diagnostic campaigns that compare the release planner configurations at one
+global speed ceiling, see the [speed-limit audit and opt-in campaign option](benchmark_common_speed_cap.md).
+The audit also explains the conditional limits that remain planner-specific.
+
 ## Runtime physics in campaign manifests
 
 Main's campaign writer emits `benchmark-camera-ready-campaign.v2` when runtime

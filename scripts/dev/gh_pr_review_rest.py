@@ -7,6 +7,10 @@ before the review POST. A mismatched ``pr-metadata`` carrier is an error
 (CLI exit 1), while a mismatch against the live PR title/body metadata is a
 safe stale-state skip (CLI exit 2).
 
+An accepted exact-head verdict gets its base-policy trailer from the same
+changed-file selector the guarded merger uses. If the inventory is unavailable,
+the publisher reports that fact and preserves the supplied body.
+
 A rejected review POST returns structured evidence instead of an opaque error:
 the endpoint, HTTP status, bounded stderr/response excerpts, and an explicit
 ``fallback`` handoff describing the idempotent top-level comment route. That
@@ -22,6 +26,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -31,11 +36,14 @@ if __package__ in {None, ""}:
     # ahead of any competing checkout or editable installation on sys.path.
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from scripts.dev import merge_queue_gate
 from scripts.dev._gh_rest import gh_api_comments_get as _gh_api_comments_get
 from scripts.dev._gh_rest import gh_api_get as _gh_api_get
 from scripts.dev._gh_rest import gh_api_review_post as _gh_api_post
 from scripts.dev._gh_rest import parse_json as _parse_json
+from scripts.dev.base_sensitive_selector import BASE_SENSITIVE, ORDINARY, classify_changed_files
 from scripts.dev.github_transport_policy import get_transport_contract
+from scripts.dev.lane_markers import BASE_POLICY_RE, format_base_policy, gate_verdict_matches
 from scripts.dev.pr_carrier_gate import _declared_base_sha, extract_full_shas
 from scripts.dev.pr_metadata import extract_metadata_digests, metadata_digest
 from scripts.dev.pr_write_guard import DEFAULT_REPO, guard_pr_write, pr_write_lock
@@ -51,6 +59,7 @@ REVIEW_AUTHORIZATION_STATUSES = frozenset({401, 403})
 _EXCERPT_LIMIT = 400
 _COMMENTS_PAGE_SIZE = 100
 _HTTP_STATUS_PATTERN = re.compile(r"\(HTTP (\d{3})\)|\bHTTP (\d{3})\b")
+_FULL_SHA = re.compile(r"[0-9a-fA-F]{40}")
 TRANSPORT_CONTRACT = get_transport_contract("gh_pr_review_rest.py")
 
 
@@ -277,6 +286,87 @@ def _metadata_digest_preflight(
         "reason": "metadata_digest_changed",
         "expected_metadata_digest": expected_digest.lower(),
         "observed_metadata_digest": observed_digest,
+    }
+
+
+def _measure_base_policy(
+    number: int,
+    *,
+    repo: str,
+    base_sha: str,
+    head_sha: str,
+) -> str | None:
+    """Choose the review trailer from the merger's exact-content inventory."""
+    if not _FULL_SHA.fullmatch(base_sha):
+        return None
+    try:
+        current_main_sha = merge_queue_gate.fetch_main_sha(repo=repo)
+        if not _FULL_SHA.fullmatch(current_main_sha):
+            return None
+        inventory, error = merge_queue_gate.fetch_pr_changed_file_marker_inventory(
+            number,
+            repo=repo,
+            base_sha=base_sha,
+            head_sha=head_sha,
+            current_main_sha=current_main_sha,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if error or inventory is None:
+        return None
+    selection = classify_changed_files(
+        inventory["changed_files"], sensitive_files=inventory["changed_sensitive_files"]
+    )
+    return {ORDINARY: "ordinary-cas", BASE_SENSITIVE: "current-base"}.get(selection["status"])
+
+
+def _with_base_policy(body: str, *, policy: str, head_sha: str) -> str:
+    """Replace draft policy lines for this head and preserve other review text."""
+    lines = []
+    for line in body.splitlines(keepends=True):
+        marker_text = line.strip().lstrip(">*+- `\t").rstrip("` \t")
+        marker = BASE_POLICY_RE.fullmatch(marker_text)
+        if marker is None or marker.group(2).lower() != head_sha.lower():
+            lines.append(line)
+    narrative = "".join(lines).rstrip("\n")
+    return f"{narrative}\n{format_base_policy(policy, head_sha)}\n"
+
+
+def _review_with_base_policy(
+    number: int,
+    body: str,
+    *,
+    repo: str,
+    expected_head_sha: str,
+    event: str,
+) -> tuple[str, dict[str, Any]]:
+    """Measure an accepted review's policy between two exact-head reads."""
+    preflight = _review_preflight(
+        number, body, repo=repo, expected_head_sha=expected_head_sha, event=event
+    )
+    verdicts = gate_verdict_matches(body)
+    if (
+        preflight["status"] != "ok"
+        or event == "REQUEST_CHANGES"
+        or not verdicts
+        or verdicts[-1].group("verdict").lower() != "accepted"
+        or verdicts[-1].group("sha").lower() != expected_head_sha.lower()
+    ):
+        return body, preflight
+
+    base_sha = preflight.get("observed_base_sha") or ""
+    policy = _measure_base_policy(number, repo=repo, base_sha=base_sha, head_sha=expected_head_sha)
+    # The inventory comes from the live PR endpoint, so recheck its refs before using it.
+    current = _review_preflight(
+        number, body, repo=repo, expected_head_sha=expected_head_sha, event=event
+    )
+    if current["status"] != "ok":
+        return body, current
+    if policy is None or current.get("observed_base_sha") != base_sha:
+        return body, {**current, "base_policy": "unavailable"}
+    return _with_base_policy(body, policy=policy, head_sha=expected_head_sha), {
+        **current,
+        "base_policy": policy,
     }
 
 
@@ -520,7 +610,7 @@ def post_review(
 
     try:
         with pr_write_lock(repo, number):
-            preflight = _review_preflight(
+            body, preflight = _review_with_base_policy(
                 number,
                 body,
                 repo=repo,
@@ -547,6 +637,8 @@ def post_review(
                 expected_head_sha=expected_head_sha,
                 event=event,
             )
+            if "base_policy" in preflight:
+                published["base_policy"] = preflight["base_policy"]
             if (
                 fallback_comment
                 and published.get("status") == "error"

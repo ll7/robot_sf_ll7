@@ -326,7 +326,19 @@
               "required": [
                 "energy_scale", "energy_exponent", "decay_time_s", "horizon_s",
                 "max_acceleration_m_s2", "paper", "supplement", "horizon_source", "cap_source"
-              ]
+              ],
+              "properties": {
+                "heading_weight": {
+                  "type": "object",
+                  "required": ["lambda", "speed_threshold_m_s", "rule", "source"],
+                  "properties": {
+                    "lambda": {"type": "number", "minimum": 0, "maximum": 1},
+                    "speed_threshold_m_s": {"type": "number", "minimum": 0},
+                    "rule": {"type": "string", "minLength": 1},
+                    "source": {"type": "string", "minLength": 1}
+                  }
+                }
+              }
             },
             "response_multipliers": {
               "type": [

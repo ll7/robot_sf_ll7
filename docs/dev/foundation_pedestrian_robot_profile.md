@@ -40,15 +40,36 @@ pedestrians continue to use the foundation's Social Force term.
 [Supplement, p. 5](https://arxiv.org/pdf/1412.1082#page=10)
 
 The cutoff at `tau = 3 s` and the use of an acceleration cap follow the
-authors' GDC 2015 implementation notes, slide 21. The cap value is
-5 m/s², inherited from the local HSFM TTC prototype and without a
-literature value. It applies before the existing per-pedestrian response
-multiplier. Outside the horizon, with no future collision, or at an exact
-graze, the anticipatory term is zero. At contact or overlap the model
-uses the cap in the outward direction. Exact coincident centres give
-zero because they have no outward direction. The effective-physics
-witness records the selected law and register.
+authors' GDC 2015 implementation notes, slide 21. The 2.5 m/s² cap uses
+the magnitude of the mean deceleration measured during abrupt pedestrian
+avoidance stops (−2.5 m/s², Parisi, Negri & Bruno 2016, Table II). It is
+also close to the nominal free-drive acceleration from rest, 2.6 m/s²
+at a desired speed of 1.30 m/s and a relaxation time of 0.5 s. The active
+`DesiredForce` reads that time from the bundled `DesiredForceConfig`.
 [Implementation notes](https://media.gdcvault.com/gdc2015/presentations/Karamouzas_Ioannis_ForceBasedAnticipatory.pdf#page=21)
+[Stopping experiment](https://doi.org/10.1103/PhysRevE.94.022318)
+[Relaxation time](../../fast-pysf/pysocialforce/config.py#L486)
+
+After the cap, the simulator multiplies the acceleration by
+`w = (1 + cos(phi)) / 2`. The angle `phi` is measured between the
+pedestrian's heading and the direction from the pedestrian to the robot.
+The weight is 1 straight ahead, 0.5 at the side and 0 directly behind.
+This follows Helbing & Johansson's angular weighting (2009, Eqs. 10–11),
+with the author choosing `lambda = 0` to model zero response directly
+behind. Example fitted values in pedestrian studies span 0.06–0.29 for the
+elliptical and collision-prediction models cited below.
+[Angular weighting and elliptical fit](https://arxiv.org/pdf/1309.1609#page=7)
+[Collision-prediction fit, Table 3](https://zanlungo.github.io/docs/papers/2011_epl.pdf#page=7)
+
+The heading follows the pedestrian's velocity above 0.1 m/s and points
+toward the current goal or waypoint at lower speeds and at the threshold.
+If there is no distinct, finite goal direction, the model uses full weight.
+The existing per-pedestrian response multiplier then applies. Outside the
+horizon, with no future collision, or at an exact graze, the anticipatory
+term is zero. For touching or overlapping bodies, the TTC term uses the
+weighted cap in the outward direction. Exact coincident centres give zero.
+The effective-physics witness includes the cap, angular weight, and their
+sources.
 
 A standing robot still gives a finite time to collision when the pedestrian is
 walking toward it. Its avoidance can therefore differ from the

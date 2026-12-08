@@ -425,4 +425,12 @@ def test_ttc_episode_records_only_applicable_force_parameters(enabled):
     assert law["parameters"] == (
         [{"is_active": True, "robot_radius": metadata["prf_robot_radius_m"]}] if enabled else []
     )
-    assert law["ttc_register"]["horizon_s"] == 3.0
+    register = law["ttc_register"]
+    assert register["horizon_s"] == 3.0
+    assert register["max_acceleration_m_s2"] == 2.5
+    assert "10.1103/PhysRevE.94.022318" in register["cap_source"]
+    assert "DesiredForceConfig.relaxation_time" in register["cap_source"]
+    heading = register["heading_weight"]
+    assert heading["lambda"] == 0.0
+    assert heading["speed_threshold_m_s"] == 0.1
+    assert "1309.1609" in heading["source"]

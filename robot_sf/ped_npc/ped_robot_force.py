@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from math import exp, hypot, sqrt
+from math import exp, hypot, isfinite, sqrt
 from typing import cast
 
 import numba
@@ -17,7 +17,9 @@ TTC_ROBOT_FORCE = "karamouzas_2014_ttc_v1"
 TTC_ENERGY_SCALE = 1.5
 TTC_DECAY_TIME_S = 3.0
 TTC_HORIZON_S = 3.0
-TTC_MAX_ACCELERATION_M_S2 = 5.0
+TTC_MAX_ACCELERATION_M_S2 = 2.5
+TTC_HEADING_SPEED_THRESHOLD_M_S = 0.1
+TTC_REAR_WEIGHT = 0.0
 TTC_PAPER = "https://doi.org/10.1103/PhysRevLett.113.238701"
 TTC_SUPPLEMENT = "https://arxiv.org/pdf/1412.1082#page=10"
 TTC_IMPLEMENTATION_TALK = (
@@ -37,7 +39,23 @@ def ttc_robot_force_register() -> dict:
         "paper": TTC_PAPER,
         "supplement": TTC_SUPPLEMENT,
         "horizon_source": TTC_IMPLEMENTATION_TALK,
-        "cap_source": "Inherited from TtcPredictiveForceConfig.max_force, without a literature value",
+        "cap_source": (
+            "Author-selected using Parisi, Negri & Bruno (2016), Table II, "
+            "https://doi.org/10.1103/PhysRevE.94.022318, and the nominal free-drive "
+            "acceleration from rest (1.30 m/s / 0.5 s, DesiredForceConfig.relaxation_time)"
+        ),
+        "heading_weight": {
+            "lambda": TTC_REAR_WEIGHT,
+            "speed_threshold_m_s": TTC_HEADING_SPEED_THRESHOLD_M_S,
+            "rule": (
+                "After the cap, use velocity above the speed threshold, otherwise the "
+                "current goal direction or full weight if no goal direction is defined"
+            ),
+            "source": (
+                "Helbing & Johansson (2009), Eqs. 10–11, https://arxiv.org/abs/1309.1609; "
+                "lambda=0 is the author's assumption of zero response directly behind"
+            ),
+        },
     }
 
 
@@ -105,6 +123,7 @@ class PedRobotForce:
                 forces,
                 ped_positions,
                 self.peds.vel(),
+                self.peds.goal(),
                 robot_pos,
                 get_robot_velocity(),
                 self.peds.agent_radius + self.config.robot_radius,
@@ -129,11 +148,37 @@ class PedRobotForce:
         return forces
 
 
+@numba.extending.register_jitable
+def _ttc_heading_weight(
+    velocity: np.ndarray,
+    goal: np.ndarray,
+    position: np.ndarray,
+    toward_robot_x: float,
+    toward_robot_y: float,
+) -> float:
+    """Weight the TTC response by the pedestrian's forward direction.
+
+    Returns:
+        The angular weight, or full weight if the heading is undefined.
+    """
+    heading_x, heading_y = velocity[0], velocity[1]
+    speed = hypot(heading_x, heading_y)
+    if speed <= TTC_HEADING_SPEED_THRESHOLD_M_S:
+        heading_x, heading_y = goal[0] - position[0], goal[1] - position[1]
+        speed = hypot(heading_x, heading_y)
+        if speed == 0.0 or not isfinite(speed):
+            return 1.0
+    cosine = (heading_x / speed) * toward_robot_x + (heading_y / speed) * toward_robot_y
+    cosine = min(1.0, max(-1.0, cosine))
+    return TTC_REAR_WEIGHT + (1.0 - TTC_REAR_WEIGHT) * (1.0 + cosine) / 2.0
+
+
 @numba.njit(cache=True)
 def ttc_robot_force(
     out_forces: np.ndarray,
     ped_positions: np.ndarray,
     ped_velocities: np.ndarray,
+    ped_goals: np.ndarray,
     robot_pos: Vec2D,
     robot_velocity: Vec2D,
     radius_sum: float,
@@ -145,8 +190,12 @@ def ttc_robot_force(
         if distance <= radius_sum:
             # The positive entrance time is undefined once the bodies touch.
             if distance > 0.0:
-                out_forces[i, 0] = TTC_MAX_ACCELERATION_M_S2 * x / distance
-                out_forces[i, 1] = TTC_MAX_ACCELERATION_M_S2 * y / distance
+                weight = _ttc_heading_weight(
+                    ped_velocities[i], ped_goals[i], position, -x / distance, -y / distance
+                )
+                magnitude = TTC_MAX_ACCELERATION_M_S2 * weight
+                out_forces[i, 0] = magnitude * x / distance
+                out_forces[i, 1] = magnitude * y / distance
             continue
 
         vx = ped_velocities[i, 0] - robot_velocity[0]
@@ -171,6 +220,9 @@ def ttc_robot_force(
         magnitude = TTC_MAX_ACCELERATION_M_S2
         if numerator < magnitude * denominator:
             magnitude = numerator / denominator
+        magnitude *= _ttc_heading_weight(
+            ped_velocities[i], ped_goals[i], position, -x / distance, -y / distance
+        )
         out_forces[i, 0] = magnitude * (x + tau * vx) / radius_sum
         out_forces[i, 1] = magnitude * (y + tau * vy) / radius_sum
 

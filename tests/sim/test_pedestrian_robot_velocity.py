@@ -116,6 +116,49 @@ def test_inverse_cubic_selector_still_honors_scenario_multiplier():
     np.testing.assert_array_equal(_head_on_force(_build_simulator(settings), 3.0, 0.0), [0, 0])
 
 
+@pytest.mark.new_feature_no_base(reason="the published TTC force law is absent on main")
+@pytest.mark.parametrize(
+    ("ped_velocity", "goal_offset", "weight"),
+    [
+        ((-0.8, 0), (1, 0), 1.0),  # Robot ahead, even though the goal is behind.
+        ((0, 0.8), (-1, 0), 0.5),  # Robot at the side.
+        ((0.8, 0), (-1, 0), 0.0),  # Robot directly behind.
+        ((0, 0), (-1, 0), 1.0),  # Stopped, goal toward the robot.
+        ((0, 0), (0, 1), 0.5),  # Stopped, waypoint to the side.
+        ((-0.1, 0), (1, 0), 0.0),  # Exactly at the speed threshold, use the goal.
+        ((0, 0), (0, 0), 1.0),  # No heading at the current goal position.
+        ((0, 0), (np.nan, np.nan), 1.0),  # No finite goal direction.
+    ],
+    ids=[
+        "front",
+        "side",
+        "behind",
+        "stopped-front",
+        "stopped-side",
+        "at-threshold",
+        "at-goal",
+        "missing-goal",
+    ],
+)
+def test_ttc_weights_capped_acceleration_using_pedestrian_heading(
+    ped_velocity, goal_offset, weight
+):
+    """Keep the incoming relative trajectory the same while varying pedestrian heading."""
+    sim = _simulator()
+    robot = sim.robots[0]
+    peds = sim.pysf_sim.peds
+    ped_position = np.array([5.0, 5.0])
+    distance = peds.agent_radius + robot.config.radius + 0.01
+    # A close collinear approach saturates the cap before angular weighting.
+    # Convert the desired world velocity to the differential-drive forward axis.
+    vx, vy = ped_velocity[0] + 1.0, ped_velocity[1]
+    robot.state.pose = ((ped_position[0] - distance, ped_position[1]), float(np.arctan2(vy, vx)))
+    robot.state.velocity = (float(np.hypot(vx, vy)), 0.0)
+    peds.state[0, :6] = (*ped_position, *ped_velocity, *(ped_position + goal_offset))
+    component = next(force for force in sim.pysf_sim.forces if isinstance(force, PedRobotForce))
+    np.testing.assert_allclose(component()[0], [2.5 * weight, 0.0], atol=1e-12)
+
+
 @pytest.mark.new_feature_no_base(reason="the published TTC kernel is absent on the base")
 @pytest.mark.parametrize("compiled", [False, True], ids=["python", "numba"])
 def test_ttc_force_is_bounded_at_contact_and_zero_for_a_miss(compiled):
@@ -126,6 +169,7 @@ def test_ttc_force_is_bounded_at_contact_and_zero_for_a_miss(compiled):
         [
             [-5, 0, 1, 0],  # Direct approach with two seconds to contact.
             [3, 0, 0, 0],  # The bodies touch.
+            [3, 0, 1, 0],  # Touching with the robot directly behind.
             [0, 0, 0, 0],  # Coincident centres have no outward direction.
             [7, 0, -1, 0],  # The collision lies outside the horizon.
             [4, 3, -1, 0],  # An exact graze of a disc of radius three.
@@ -137,20 +181,22 @@ def test_ttc_force_is_bounded_at_contact_and_zero_for_a_miss(compiled):
     evaluate = ttc_robot_force if compiled else getattr(ttc_robot_force, "py_func", None)
     assert callable(evaluate)
     forces = np.zeros((len(relative_states), 2))
-    evaluate(forces, relative_states[:, :2], relative_states[:, 2:], (0, 0), (0, 0), 3.0)
+    positions = relative_states[:, :2]
+    evaluate(forces, positions, relative_states[:, 2:], positions, (0, 0), (0, 0), 3.0)
 
     approach = 1.5 * np.exp(-2.0 / 3.0) * (1.0 + 1.0 / 3.0) / 4.0
-    np.testing.assert_allclose(forces[:, 0], [-approach, 5, 0, 0, 0, 0, 5, 0], atol=1e-12)
+    np.testing.assert_allclose(forces[:, 0], [-approach, 2.5, 0, 0, 0, 0, 0, 2.5, 0], atol=1e-12)
     np.testing.assert_array_equal(forces[:, 1], 0)
 
 
 def test_robot_avoidance_preserves_wall_and_pedestrian_body_clearance():
     sim = _simulator(population=2)
     robot = sim.robots[0]
-    robot.state.pose = ((5.0, 1.8), -np.pi / 2.0)
+    robot.state.pose = ((5.0, 1.65), -np.pi / 2.0)
     robot.state.velocity = (1.8, 0.0)
     peds = sim.pysf_sim.peds
-    peds.state[:, :6] = [[5, 0.35, 0, -0.8, 5, 0], [5.65, 0.35, -1, 0, 3, 0.35]]
+    # Face the approaching robot to produce a TTC impulse toward the nearby wall.
+    peds.state[:, :6] = [[5, 0.30, 0, 0.11, 5, 0], [5.65, 0.30, -1, 0, 3, 0.30]]
     old = peds.pos().copy()
     force = sim.pysf_sim.compute_forces()
     component = next(force for force in sim.pysf_sim.forces if isinstance(force, PedRobotForce))
@@ -170,9 +216,15 @@ def test_robot_avoidance_preserves_wall_and_pedestrian_body_clearance():
         )
 
 
-def _legacy_release_digest():
+def _legacy_release_digest(*, foundation_rollback=False):
     path = Path("configs/scenarios/classic_interactions_francis2023_release_0_0_8_v1.yaml")
     row = next(row for row in load_scenarios(path) if row["name"] == "classic_group_crossing_high")
+    if foundation_rollback:
+        row["simulation_config"] = {
+            **row["simulation_config"],
+            "obstacle_force_law": WALL,
+            "pedestrian_robot_force_law": POSITION_ONLY,
+        }
     env = make_robot_env(build_env_config(row, scenario_path=path), seed=1001)
     digest = sha256()
     try:
@@ -188,13 +240,21 @@ def _legacy_release_digest():
     return digest.hexdigest()
 
 
-def test_legacy_release_trajectory_is_byte_identical():
-    """Replay the release from a fresh interpreter, as in the frozen wall-law test."""
+@pytest.mark.parametrize(
+    ("foundation_rollback", "expected_digest"),
+    [
+        (False, "f9b0eb37a1656ec5c3b408fa1b7db494243170591a7ca75f7bbbfdb13f47738c"),
+        (True, "a33a978476cd041e6d54d8af5cdd321affdec243bd1b890d10cea1dd6d715ad1"),
+    ],
+    ids=["0.0.8-release", "foundation-rollback"],
+)
+def test_legacy_release_trajectory_is_byte_identical(foundation_rollback, expected_digest):
+    """Replay the legacy force under both selectors in a fresh interpreter."""
     command = (
         "from tests.sim.test_pedestrian_robot_velocity import _legacy_release_digest; "
-        "print(_legacy_release_digest())"
+        f"print(_legacy_release_digest(foundation_rollback={foundation_rollback!r}))"
     )
     digest = subprocess.check_output(
         [sys.executable, "-c", command], text=True, env={**os.environ, "PYTHONHASHSEED": "1001"}
     ).strip()
-    assert digest == "f9b0eb37a1656ec5c3b408fa1b7db494243170591a7ca75f7bbbfdb13f47738c"
+    assert digest == expected_digest

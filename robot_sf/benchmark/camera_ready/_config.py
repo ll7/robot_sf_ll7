@@ -949,7 +949,7 @@ def _apply_campaign_scenario_options(
             if section == "planner_speed_profile":
                 patched[section] = values
             else:
-                patched[section] = {**(scenario.get(section) or {}), **values}
+                patched[section] = {**(patched.get(section) or {}), **values}
         if seeds is not None:
             patched["seeds"] = list(seeds)
         patched_scenarios.append(patched)

@@ -63,7 +63,7 @@ LEGACY_CAP_ROSTER = {
 DEV_SEEDS = list(range(1001, 1031))
 
 
-def _test_campaign(tmp_path: Path, suffix: str):
+def _test_campaign(tmp_path: Path, suffix: str, *, include_ordinary: bool = False):
     """Load the tracked config using small local stand-ins for pending inputs."""
     source = BENCHMARKS / f"{STEM}{suffix}.yaml"
     raw = yaml.safe_load(source.read_text())
@@ -74,23 +74,15 @@ def _test_campaign(tmp_path: Path, suffix: str):
     path.write_text(yaml.safe_dump(raw))
     fixture_path = tmp_path / raw["scenario_matrix"]
     fixture_path.parent.mkdir(parents=True, exist_ok=True)
-    fixture_path.write_text(
-        yaml.safe_dump(
-            {
-                "scenarios": [
-                    {
-                        "name": "case",
-                        "map_file": str(
-                            ROOT / "maps/svg_maps/francis2023/francis2023_narrow_doorway.svg"
-                        ),
-                        "robot_config": {"max_linear_speed": 0.7},
-                        "simulation_config": {"max_episode_steps": 600},
-                        "seeds": [1001],
-                    }
-                ]
-            }
-        )
-    )
+    scenario = {
+        "map_file": str(ROOT / "maps/svg_maps/francis2023/francis2023_narrow_doorway.svg"),
+        "simulation_config": {"max_episode_steps": 600},
+        "seeds": [1001],
+    }
+    scenarios = [{**scenario, "name": "case", "robot_config": {"max_linear_speed": 0.7}}]
+    if include_ordinary:
+        scenarios.append({**scenario, "name": "ordinary"})
+    fixture_path.write_text(yaml.safe_dump({"scenarios": scenarios}))
     seed_path = tmp_path / raw["seed_policy"]["seed_sets_path"]
     seed_path.parent.mkdir(parents=True, exist_ok=True)
     seed_path.write_text(yaml.safe_dump({"release_eval_0_2_0": DEV_SEEDS}))
@@ -134,6 +126,16 @@ def test_config_generates_full_deterministic_inventory(
     assert first.read_bytes() == second.read_bytes()
     with pytest.raises(ValueError, match="existing registration"):
         write_inventory(first, {**inventory, "register_sha256": "changed"})
+
+
+@pytest.mark.parametrize("suffix", ["_main", "_speed_spread", "_legacy_planner_caps"])
+def test_native_loader_preserves_default_and_authored_robot_speed(tmp_path, suffix):
+    """Keep the campaign default and the authored overtaking cap under robot overrides."""
+    scenarios = _load_campaign_scenarios(_test_campaign(tmp_path, suffix, include_ordinary=True))
+    speeds = {
+        scenario["name"]: scenario["robot_config"].get("max_linear_speed") for scenario in scenarios
+    }
+    assert speeds == {"ordinary": 1.67, "case": 0.7}
 
 
 def test_native_loader_applies_main_plant_and_shared_spread_prefix(tmp_path):

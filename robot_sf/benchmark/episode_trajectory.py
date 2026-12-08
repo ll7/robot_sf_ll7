@@ -143,7 +143,6 @@ def prepare_episode_trajectory(
     trace = metadata.pop("analysis_trace", None)
     if trace is None:
         raise ValueError("episode trajectory unavailable: analysis trace could not be built")
-    metadata.pop("simulation_step_trace", None)
     trace["schema_version"] = TRAJECTORY_SCHEMA_VERSION
     trace["episode_id"] = record["episode_id"]
     trace["seed"] = record["seed"]

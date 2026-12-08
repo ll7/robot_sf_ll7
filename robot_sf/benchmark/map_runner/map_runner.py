@@ -34,7 +34,6 @@ from robot_sf.benchmark.algorithm_readiness import (
 from robot_sf.benchmark.analysis_trace import (
     normalize_telemetry_profile,
     scenario_telemetry_for_timing,
-    telemetry_from_scenario,
 )
 from robot_sf.benchmark.circuit_breaker import normalize_circuit_breaker_threshold
 from robot_sf.benchmark.fallback_policy import availability_payload
@@ -3398,9 +3397,6 @@ def _filter_resumed_jobs(ctx: _BatchContext) -> None:
     filtered_jobs: list[tuple[dict[str, Any], int]] = []
     for sc, seed in ctx.jobs:
         identity_payload = _compute_resume_identity_payload(ctx, sc, seed)
-        if telemetry_from_scenario(sc).analysis_trace == "gzip":
-            # The episode runner enables step snapshots for this recording profile.
-            identity_payload["record_simulation_step_trace"] = True
         if _compute_map_episode_id(identity_payload, seed) not in existing:
             filtered_jobs.append((sc, seed))
     ctx.jobs = filtered_jobs

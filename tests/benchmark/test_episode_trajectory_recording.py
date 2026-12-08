@@ -9,8 +9,10 @@ from pathlib import Path
 
 import pytest
 
+from robot_sf.benchmark.analysis_trace import canonical_json
 from robot_sf.benchmark.map_runner.map_runner import run_map_batch
 from robot_sf.benchmark.map_runner.map_runner_episode import _make_collision_event_context
+from robot_sf.benchmark.paired_effect_metric_contract import evaluate_paired_effect_metric_fields
 from robot_sf.training.scenario_loader import build_robot_config_from_scenario, load_scenarios
 
 
@@ -35,6 +37,51 @@ def test_foundation_profiles_bind_contact_mass_independently_of_envelope(
         assert context.robot_mass_kg == 18.0
         assert context.robot_radius == 1.0
         assert config.sim_config.action_latency_steps == latency_steps
+
+
+@pytest.mark.parametrize("record_simulation_step_trace", [False, True])
+def test_gzip_recording_preserves_timeout_projection_and_metric_replay(
+    tmp_path: Path, record_simulation_step_trace: bool
+) -> None:
+    """Gzip preserves the timeout projection in both native trace modes."""
+    manifest = Path("configs/scenarios/sets/foundation_recording_dev_v1.yaml")
+    scenarios = load_scenarios(manifest)
+    by_mode = {}
+    for mode in ("off", "gzip"):
+        path = tmp_path / f"{mode}.jsonl"
+        result = run_map_batch(
+            [
+                {**scenario, "seeds": [1001], "telemetry": {"analysis_trace": mode}}
+                for scenario in scenarios
+            ],
+            path,
+            "robot_sf/benchmark/schemas/episode.schema.v1.json",
+            scenario_path=manifest,
+            horizon=3,
+            record_simulation_step_trace=record_simulation_step_trace,
+            resume=False,
+        )
+        assert result["written"] == len(scenarios), result
+        by_mode[mode] = [json.loads(line) for line in path.read_text().splitlines()]
+
+    fields = ("outcome", "termination_reason", "metrics", "event_ledger")
+    for baseline, recorded in zip(by_mode["off"], by_mode["gzip"], strict=True):
+        assert baseline["scenario_id"] == recorded["scenario_id"]
+        assert baseline["outcome"]["timeout_event"] is True
+        assert "episode_trajectory" in recorded
+        assert canonical_json({key: baseline[key] for key in fields}) == canonical_json(
+            {key: recorded[key] for key in fields}
+        )
+        metric_values = recorded["metrics"]["metric_values"]
+        if record_simulation_step_trace:
+            replay = evaluate_paired_effect_metric_fields(recorded)
+            assert replay["fields"]["progress_at_timeout"]["status"] == "available", replay
+            assert (
+                replay["metric_values"]["progress_at_timeout"]
+                == metric_values["progress_at_timeout"]
+            )
+        else:
+            assert "progress_at_timeout" not in metric_values
 
 
 @pytest.mark.parametrize("latency_steps", [0, 1])

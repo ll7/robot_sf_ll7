@@ -4528,6 +4528,8 @@ def _finalize_trace_metadata(  # noqa: PLR0913
                 sampler_capture=sampler_capture,
             ),
         }
+    telemetry = telemetry_from_scenario(scenario)
+    if record_simulation_step_trace or telemetry.analysis_enabled:
         attach_pedestrian_control_trace(
             cast("dict[str, Any]", algo_meta),
             scenario=scenario,
@@ -4538,58 +4540,49 @@ def _finalize_trace_metadata(  # noqa: PLR0913
             robot_radius=float(getattr(robot_config, "radius", 1.0)),
             ped_radius=float(getattr(config.sim_config, "ped_radius", 0.4)),
         )
-        telemetry = telemetry_from_scenario(scenario)
-        if telemetry.analysis_enabled:
-            robot_radius = _finite_positive_float(getattr(robot_config, "radius", None))
-            pedestrian_radius = _finite_positive_float(
-                getattr(config.sim_config, "ped_radius", None)
-            )
-            if robot_radius is None or pedestrian_radius is None:
-                algo_meta["analysis_trace_unavailable"] = {
-                    "status": "unavailable",
-                    "reason": "actor_radius_unavailable",
-                }
-                algo_meta["telemetry"] = telemetry.to_mapping()
-                return
-            upstream_reference = algo_meta.get("upstream_reference")
-            planner_commit = (
-                upstream_reference.get("commit")
-                if isinstance(upstream_reference, Mapping)
-                else None
-            )
-            if not planner_commit:
-                planner_commit = algo_meta.get("planner_commit")
-            analysis_trace = build_analysis_trace(
-                steps=simulation_step_trace,
-                initial_robot_position=initial_robot_pos,
-                initial_robot_heading=initial_robot_heading,
-                initial_pedestrians=initial_ped_positions,
-                initial_robot_velocity=initial_robot_velocity,
-                initial_pedestrian_velocities=initial_ped_velocities,
-                initial_pedestrian_ids=trace_actor_ids,
-                initial_pedestrian_id_source=(
-                    "simulator_slot" if trace_actor_ids is not None else None
-                ),
-                dt=float(config.sim_config.time_per_step_in_secs),
-                horizon=int(horizon_val),
-                robot_radius_m=robot_radius,
-                pedestrian_radius_m=pedestrian_radius,
-                scenario=scenario,
-                planner=str(algo_meta.get("algorithm") or algo_meta.get("algo") or "unknown"),
-                planner_commit=str(planner_commit) if planner_commit else None,
-                config_hash=_config_hash(
-                    {
-                        key: value
-                        for key, value in scenario.items()
-                        if key not in {"seed", "repeats"}
-                    }
-                ),
-                git_hash=_git_hash_fallback(),
-                termination_reason=termination_reason,
-                safety_events=safety_events,
-            )
-            algo_meta["analysis_trace"] = analysis_trace
+    if telemetry.analysis_enabled:
+        robot_radius = _finite_positive_float(getattr(robot_config, "radius", None))
+        pedestrian_radius = _finite_positive_float(getattr(config.sim_config, "ped_radius", None))
+        if robot_radius is None or pedestrian_radius is None:
+            algo_meta["analysis_trace_unavailable"] = {
+                "status": "unavailable",
+                "reason": "actor_radius_unavailable",
+            }
             algo_meta["telemetry"] = telemetry.to_mapping()
+            return
+        upstream_reference = algo_meta.get("upstream_reference")
+        planner_commit = (
+            upstream_reference.get("commit") if isinstance(upstream_reference, Mapping) else None
+        )
+        if not planner_commit:
+            planner_commit = algo_meta.get("planner_commit")
+        analysis_trace = build_analysis_trace(
+            steps=simulation_step_trace,
+            initial_robot_position=initial_robot_pos,
+            initial_robot_heading=initial_robot_heading,
+            initial_pedestrians=initial_ped_positions,
+            initial_robot_velocity=initial_robot_velocity,
+            initial_pedestrian_velocities=initial_ped_velocities,
+            initial_pedestrian_ids=trace_actor_ids,
+            initial_pedestrian_id_source=(
+                "simulator_slot" if trace_actor_ids is not None else None
+            ),
+            dt=float(config.sim_config.time_per_step_in_secs),
+            horizon=int(horizon_val),
+            robot_radius_m=robot_radius,
+            pedestrian_radius_m=pedestrian_radius,
+            scenario=scenario,
+            planner=str(algo_meta.get("algorithm") or algo_meta.get("algo") or "unknown"),
+            planner_commit=str(planner_commit) if planner_commit else None,
+            config_hash=_config_hash(
+                {key: value for key, value in scenario.items() if key not in {"seed", "repeats"}}
+            ),
+            git_hash=_git_hash_fallback(),
+            termination_reason=termination_reason,
+            safety_events=safety_events,
+        )
+        algo_meta["analysis_trace"] = analysis_trace
+        algo_meta["telemetry"] = telemetry.to_mapping()
 
 
 def _finalize_safety_summaries(  # noqa: PLR0913
@@ -5008,7 +5001,10 @@ def _attach_paired_effect_native_trace_metadata(
 ) -> None:
     """Record the native trace identity needed by the #8567 producer evaluator."""
 
-    if not loop_result.safety_wrapper_trace and not loop_result.simulation_step_trace:
+    has_native_steps = "simulation_step_trace" in algo_meta and bool(
+        loop_result.simulation_step_trace
+    )
+    if not loop_result.safety_wrapper_trace and not has_native_steps:
         return
     outcome, _ = _episode_outcome(loop_result)
     # Route navigation can advance ``goal_vec`` to a later waypoint during the
@@ -5802,11 +5798,11 @@ def run_map_episode(  # noqa: PLR0913
     planner_decision_samples_ns: list[int] | None = (
         [] if telemetry_profile.planner_decision_timing == "all" else None
     )
-    # The profile is a recording choice only.  It enables the legacy step trace
-    # capture path but never changes policy inputs, actions, or simulator state.
-    record_simulation_step_trace = bool(
-        record_simulation_step_trace or telemetry_profile.analysis_enabled
+    # Gzip can use the live snapshots without opting into native trace metrics.
+    record_simulation_step_trace = (
+        record_simulation_step_trace or telemetry_profile.analysis_trace == "all"
     )
+    capture_step_trace = record_simulation_step_trace or telemetry_profile.analysis_enabled
     ped_impact_radius_m = ctx.ped_impact_radius_m
     ped_impact_window_steps = ctx.ped_impact_window_steps
     benchmark_track = ctx.benchmark_track
@@ -5887,7 +5883,7 @@ def run_map_episode(  # noqa: PLR0913
         algo_meta=policy_contract.algo_meta,
         record_forces=record_forces,
         record_planner_decision_trace=record_planner_decision_trace,
-        record_simulation_step_trace=record_simulation_step_trace,
+        record_simulation_step_trace=capture_step_trace,
         single_pedestrian_intent_metadata=policy_contract.single_pedestrian_intent_metadata,
         single_pedestrian_vru_metadata=policy_contract.single_pedestrian_vru_metadata,
         pedestrian_control_trace_label_builder=pedestrian_control_trace_label_builder,
@@ -5953,7 +5949,7 @@ def run_map_episode(  # noqa: PLR0913
             planner_decision_samples_ns
         )
         episode_record["planner_decision_step_durations_ns"] = planner_decision_samples_ns
-    if record_simulation_step_trace and loop_result.robot_force_samples:
+    if capture_step_trace and loop_result.robot_force_samples:
         episode_record["algorithm_metadata"]["robot_force_samples"] = (
             loop_result.robot_force_samples
         )

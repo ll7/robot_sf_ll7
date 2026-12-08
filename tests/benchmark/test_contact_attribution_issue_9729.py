@@ -379,7 +379,10 @@ def test_historical_default_event_and_ledger_do_not_gain_attribution() -> None:
 @pytest.mark.parametrize("invalid_mass", [0.0, -2.0, True, float("inf")])
 def test_collision_context_rejects_invalid_declared_mass(invalid_mass: float) -> None:
     """Malformed physical assumptions must fail before producing collision records."""
-    config = SimpleNamespace(sim_config=SimpleNamespace(time_per_step_in_secs=0.1))
+    config = SimpleNamespace(
+        sim_config=SimpleNamespace(time_per_step_in_secs=0.1),
+        robot_config=SimpleNamespace(radius=0.45),
+    )
     with pytest.raises(ValueError, match=r"robot_mass_kg must be finite and positive"):
         map_runner_episode._make_collision_event_context(
             config, None, {"robot_mass_kg": invalid_mass}

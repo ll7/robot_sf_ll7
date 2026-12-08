@@ -56,7 +56,7 @@ def test_foundation_profiles_bind_contact_mass_independently_of_envelope(
         config = build_robot_config_from_scenario(scenario, scenario_path=manifest)
         context = _make_collision_event_context(config, None, scenario)
         assert context.robot_mass_kg == 18.0
-        assert context.robot_radius == 1.0
+        assert context.robot_radius == 0.45
         assert config.sim_config.action_latency_steps == latency_steps
 
 

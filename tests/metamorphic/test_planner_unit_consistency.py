@@ -328,6 +328,11 @@ HYBRID_V4_RELEASE_TWINS = tuple(
     )
 )
 HYBRID_V4_SOURCES = frozenset((HYBRID_V4_BASE, *HYBRID_V4_RELEASE_TWINS))
+# The frozen slots and their tuning twins load the same historical base geometry.
+FROZEN_RADIUS_CONFIGS.update(HYBRID_V4_SOURCES)
+FROZEN_RADIUS_CONFIGS.update(
+    path.removesuffix(".yaml") + "_0_0_8_frozen.yaml" for path in HYBRID_V4_RELEASE_TWINS
+)
 _PREDICTION_PLANNER = "configs/algos/prediction_planner_camera_ready.yaml"
 
 # (rule, source, key) -> offending value. Values are pinned exactly: a fix

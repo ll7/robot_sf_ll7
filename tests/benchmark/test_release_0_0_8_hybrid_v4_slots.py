@@ -266,12 +266,15 @@ def test_v4_slots_bind_reviewed_frozen_configs_for_real_v4_twins() -> None:
     log_hash = hashlib.sha256(log_path.read_bytes()).hexdigest()
 
     def load_frozen_base(raw_path: object) -> dict[str, Any]:
-        """Resolve the base YAML as it existed before the foundation migration."""
+        """Require and resolve the same base bytes that the freeze recorded."""
         assert isinstance(raw_path, str)
         frozen_source = "f1c4d30d63a0534af10ebacd6aa9979e7ba421db"
-        return yaml.safe_load(
-            subprocess.check_output(["git", "show", f"{frozen_source}:{raw_path}"], cwd=REPO_ROOT)
+        recorded = subprocess.check_output(
+            ["git", "show", f"{frozen_source}:{raw_path}"], cwd=REPO_ROOT
         )
+        current = (REPO_ROOT / raw_path).read_bytes()
+        assert current == recorded, raw_path
+        return yaml.safe_load(current)
 
     selected = {
         "hybrid_rule_v4_fast_progress_static_escape": "goal_progress_weight_4p5",

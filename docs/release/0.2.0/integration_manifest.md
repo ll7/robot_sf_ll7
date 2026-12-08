@@ -77,3 +77,9 @@ approval for integration into dev.
 `208b80aa1` requires the speed-spread case to pass the same world-radius assertions as the
 other campaign arms. #10709 fixed the world load error that #10705 had marked as an
 expected failure.
+
+`10483cc17` pins the stationary-pedestrian command introduced through #10705 for each
+ORCA backend. The heuristic tests explicitly select the Python solver.
+
+`1d9a3926c` verifies #10710's resumed job order and compares the four banked rows byte
+for byte at their original positions. Only the two missing episodes are dispatched.

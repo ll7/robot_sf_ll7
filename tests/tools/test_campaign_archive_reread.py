@@ -99,6 +99,24 @@ def test_campaign_archive_reread_requires_post_run_export(payload, capsys):
     )
 
 
+@pytest.mark.parametrize("seed_planner", ["=goal", "'=goal"], ids=["raw", "escaped"])
+def test_campaign_archive_reread_matches_formula_like_arm_keys(payload, capsys, seed_planner):
+    """Match the seed rows to the same arm with or without CSV escaping."""
+    reports = payload / "reports"
+    for filename, before, after in (
+        ("campaign_summary.json", '"goal"', '"=goal"'),
+        ("campaign_table.csv", "\ngoal,", "\n'=goal,"),
+        ("seed_episode_rows.csv", "\ngoal,", f"\n{seed_planner},"),
+    ):
+        path = reports / filename
+        path.write_text(path.read_text(encoding="utf-8").replace(before, after), encoding="utf-8")
+
+    status = _reread(payload)
+    result = capsys.readouterr()
+    assert status == 0, result.err
+    assert "Table rows verified = 1, episode records read = 2." in result.out
+
+
 @pytest.mark.parametrize(
     ("archived_value", "status"),
     [("1.0000", 0), ("1.000000001", 0), ("1.0001", 2)],

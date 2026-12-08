@@ -208,7 +208,8 @@ def _verify_table(payload: Path) -> tuple[int, int]:
     _, seed_rows = _read_csv(reports / "seed_episode_rows.csv")
     seed_rows_by_arm: dict[ArmKey, list[dict[str, str]]] = defaultdict(list)
     for row in seed_rows:
-        seed_rows_by_arm[row["planner_key"], row["kinematics"]].append(row)
+        key = (_csv_text(row["planner_key"]), _csv_text(row["kinematics"]))
+        seed_rows_by_arm[key].append(row)
     successful = {key for key, run in runs.items() if run["status"] == "ok"}
     _require_same_keys(successful, set(seed_rows_by_arm), "Seed episode arms")
 

@@ -187,6 +187,36 @@ def test_predictive_mppi_plans_with_tiny_forward_acceleration(allow_backwards: b
     assert abs(command[1]) <= settings.max_angular_speed
 
 
+def test_predictive_mppi_reverse_command_matches_scalar_drive(monkeypatch) -> None:
+    """Unequal drive limits preserve the scalar command when backing near a wall."""
+    config = build_predictive_mppi_config(
+        {"clearance_model": "surface_v2", "rollout_dt": 0.1, "sample_count": 16, "iterations": 2}
+    )
+    settings = DifferentialDriveSettings(
+        allow_backwards=True, max_linear_accel=0.5, max_linear_decel=0.8
+    )
+    env = SimpleNamespace(
+        simulator=SimpleNamespace(robots=[SimpleNamespace(config=settings)]),
+        _get_static_grid_obstacles=lambda: ([[(-0.65, -2.0), (-0.65, 2.0)]], []),
+    )
+    candidate = PredictiveMPPIAdapter(config)
+    reference = PredictiveMPPIAdapter(config)
+    for planner in (candidate, reference):
+        planner._predictor = _StubPredictor(np.zeros((0, 8, 2), dtype=np.float32))
+        planner.bind_env(env)
+
+    def scalar_rollouts(batch, observation, robot_pos, heading):
+        return [
+            reference._recovery_drive_rollout(sequence, observation, robot_pos, heading)
+            for sequence in batch
+        ]
+
+    monkeypatch.setattr(reference, "_batch_native_rollouts", scalar_rollouts)
+    observation = _obs(speed=-0.2)
+
+    assert candidate.plan(observation) == reference.plan(observation)
+
+
 def test_predictive_mppi_caches_absent_grid_payload_and_accepts_full_elite_fraction(
     monkeypatch,
 ) -> None:

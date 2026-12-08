@@ -507,13 +507,16 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
         if settings is None:
             raise RuntimeError("native batch rollouts require differential-drive settings")
         try:
-            states, lengths = batch_native_drive_rollout(batch, settings, speed, angular, dt)
+            rollouts = batch_native_drive_rollout(batch, settings, speed, angular, dt)
         except MemoryError:
             # Scalar integration stores only the coast each candidate actually executes.
+            rollouts = None
+        if rollouts is None:
             return [
                 self._recovery_drive_rollout(sequence, observation, robot_pos, heading)
                 for sequence in batch
             ]
+        states, lengths = rollouts
         horizon = batch.shape[1]
         coast_clearances = self._batch_coast_clearances(
             states, lengths, horizon, robot_pos, heading

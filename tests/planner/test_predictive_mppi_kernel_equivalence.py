@@ -35,7 +35,7 @@ def test_exact_clearance_matches_scalar_sweeps(empty, include_endpoint):
     ("settings", "speed", "angular", "dt"),
     [
         (DifferentialDriveSettings(), 0.0, -0.5, 0.1),
-        (DifferentialDriveSettings(max_linear_decel=0.35), 1.25, 0.7, 0.2),
+        (DifferentialDriveSettings(max_linear_accel=0.35), 1.25, 0.7, 0.2),
         (DifferentialDriveSettings(allow_backwards=True), -1.0, 0.4, 0.13),
         (DifferentialDriveSettings(limited_reverse=True), -0.3, -0.2, 0.1),
     ],
@@ -51,9 +51,9 @@ def test_batched_drive_preserves_native_odometry_and_stop(
     commands[0] = 0
     commands[1, :, 0] = 1.25
     commands[2, :, 0] = -1.25
-    states, lengths = drive_rollout.batch_native_drive_rollout(
-        commands, settings, speed, angular, dt
-    )
+    rollouts = drive_rollout.batch_native_drive_rollout(commands, settings, speed, angular, dt)
+    assert rollouts is not None
+    states, lengths = rollouts
     for i, sequence in enumerate(commands):
         positions, headings, velocity = native_drive_rollout(sequence, settings, speed, angular, dt)
         length = len(headings)
@@ -63,11 +63,26 @@ def test_batched_drive_preserves_native_odometry_and_stop(
         assert states[i, :length, 3:].tobytes() == velocity.tobytes()
 
 
-def test_mppi_batch_preserves_world_coast_clearance():
+@pytest.mark.parametrize(
+    ("speed", "settings"),
+    [
+        (0.85, DifferentialDriveSettings()),
+        (0.85, DifferentialDriveSettings(max_linear_decel=0.35)),
+        (
+            -0.2,
+            DifferentialDriveSettings(
+                allow_backwards=True, max_linear_accel=0.5, max_linear_decel=0.8
+            ),
+        ),
+    ],
+    ids=["symmetric", "forward-asymmetric", "reverse-asymmetric"],
+)
+def test_mppi_batch_preserves_world_coast_clearance(speed, settings):
     from robot_sf.planner.predictive_mppi import PredictiveMPPIAdapter, build_predictive_mppi_config
 
     config = build_predictive_mppi_config({"clearance_model": "surface_v2"})
     planner = PredictiveMPPIAdapter(config)
+    planner._drive_settings = settings
     planner._static_clearance = StaticObstacleClearance(
         [[(1.0, -4.0), (1.0, 4.0)]],
         [Polygon([(2, 1), (3, 1), (3, 2), (2, 2)])],
@@ -77,7 +92,7 @@ def test_mppi_batch_preserves_world_coast_clearance():
         "robot": {
             "position": robot_pos,
             "heading": [-0.173],
-            "speed": [0.85],
+            "speed": [speed],
             "angular_velocity": [0.2],
         },
         "goal": {"current": [3.0, 2.0]},

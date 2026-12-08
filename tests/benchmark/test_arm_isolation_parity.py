@@ -38,14 +38,26 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
+from contextlib import redirect_stdout
+from dataclasses import replace
 from hashlib import sha256
+from io import StringIO
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
+from unittest.mock import Mock, patch
 
 import pytest
+from loguru import logger
+from threadpoolctl import threadpool_info, threadpool_limits
 
+from robot_sf.benchmark import runner
+from robot_sf.benchmark.camera_ready import campaign
 from robot_sf.benchmark.camera_ready._config import load_campaign_config
 from robot_sf.benchmark.camera_ready.campaign import run_campaign
+from robot_sf.benchmark.camera_ready.resource_lifecycle import _main_subprocess_worker
+from robot_sf.benchmark.map_runner import map_runner_batch_runner
 from robot_sf.common.artifact_paths import get_repository_root
 
 # A tiny stub planner needs no checkpoint and no GPU; the ``goal`` baseline is
@@ -212,6 +224,57 @@ def _run_campaign_for_arm_isolation(cfg, output_root: Path, arm_isolation: str) 
     campaign_root = Path(result["campaign_root"])
     assert campaign_root.exists(), f"campaign_root missing: {campaign_root}"
     return result
+
+
+def _run_arm_worker_inline(cmd, *, input, **_kwargs):  # noqa: A002
+    """Use the real JSON worker entry point under the parent coverage process."""
+    stdout = StringIO()
+    with (
+        patch("sys.stdin", StringIO(input)),
+        redirect_stdout(stdout),
+        patch.object(logger, "remove"),
+        patch.object(logger, "add"),
+    ):
+        returncode = _main_subprocess_worker()
+    return subprocess.CompletedProcess(cmd, returncode, stdout=stdout.getvalue(), stderr="")
+
+
+@pytest.mark.parametrize("arm_isolation", ["in_process", "subprocess"])
+@pytest.mark.timeout(60)
+def test_serial_arm_in_multi_worker_campaign_caps_threads(tmp_path, monkeypatch, arm_isolation):
+    """A serial arm receives the cap before the batch starts in either isolation mode."""
+    import numba
+
+    cfg = load_campaign_config(_write_parity_campaign_config(tmp_path))
+    cfg = replace(cfg, workers=2, planners=(replace(cfg.planners[0], workers_override=1),))
+    observed = []
+    run_batch = runner.run_batch
+
+    def observe_batch(*args, **kwargs):
+        blas_threads = {
+            pool["num_threads"] for pool in threadpool_info() if pool["user_api"] == "blas"
+        }
+        observed.append((kwargs["workers"], os.environ.get("OPENBLAS_NUM_THREADS"), blas_threads))
+        return run_batch(*args, **kwargs)
+
+    monkeypatch.setattr(runner, "run_batch", observe_batch)
+    monkeypatch.setattr(campaign, "subprocess", SimpleNamespace(run=_run_arm_worker_inline))
+    # Model an already-configured runtime without changing pytest's one-time Torch setting.
+    torch = Mock()
+    torch.get_num_interop_threads.return_value = 2
+    torch.set_num_interop_threads.side_effect = RuntimeError("cannot set number of interop threads")
+    monkeypatch.setattr(map_runner_batch_runner, "try_import", lambda _name: torch, raising=False)
+    numba_threads = numba.get_num_threads()
+    try:
+        with patch.dict(os.environ), threadpool_limits(limits=2):
+            os.environ.pop("ROBOT_SF_PIN_WORKER_THREADS", None)
+            os.environ["OPENBLAS_NUM_THREADS"] = "2"
+            result = _run_campaign_for_arm_isolation(cfg, tmp_path / "campaign", arm_isolation)
+    finally:
+        numba.set_num_threads(numba_threads)
+
+    assert result["total_episodes"] == 1
+    assert observed == [(1, "1", {1})]
 
 
 @pytest.mark.timeout(240)

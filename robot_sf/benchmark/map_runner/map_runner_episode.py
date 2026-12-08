@@ -3044,6 +3044,8 @@ def _plant_forward_speed(simulator: Any) -> float:
     if not any(hasattr(config, name) for name in ("min_linear_speed", "min_velocity")):
         return float("nan")  # holonomic robots have no signed forward axis
     speed = getattr(robots[0], "current_speed", None)
+    if speed is None:
+        return float("nan")
     try:
         return float(speed[0])
     except (TypeError, IndexError, ValueError):

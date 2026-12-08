@@ -17,7 +17,9 @@ Command2D = tuple[float, float]
 class KinematicsModel(Protocol):
     """Runtime contract for command feasibility and projection."""
 
-    name: str
+    @property
+    def name(self) -> str:
+        """Return the model name used in projection diagnostics."""
 
     def is_feasible(self, command: Command2D) -> bool:
         """Return whether a command is natively feasible for this model."""

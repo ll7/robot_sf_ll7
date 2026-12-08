@@ -65,7 +65,7 @@ base = {s["name"]: s for s in load_scenarios(M)}
 rows = []
 for name in NAMES:
     for seed in range(1001, 1011):
-        sc = copy.deepcopy(base[name])
+        sc = copy.deepcopy(dict(base[name]))
         sc["seeds"] = [seed]
         if arm == "off":
             rc = dict(sc.get("robot_config") or {})

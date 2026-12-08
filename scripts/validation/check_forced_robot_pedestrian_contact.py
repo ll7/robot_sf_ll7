@@ -2,7 +2,7 @@
 
 Run from the repository root with a fresh output directory:
 
-    uv run python scripts/validation/check_forced_robot_pedestrian_contact.py --out-dir g5-contact
+    uv run python scripts/validation/check_forced_robot_pedestrian_contact.py --out-dir output/g5-contact
 
 The fixture uses the foundation wall profile. A stationary robot receives zero
 commands while an authored pedestrian walks across its footprint. The fixture

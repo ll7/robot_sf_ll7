@@ -54,8 +54,8 @@ campaign_config:
     configs/benchmarks/snqi_weights_camera_ready_v3.json: 71a67c3c02faff166f8c96bef8bcf898533981ca2b2c4493829988520fb1aeb2
     configs/benchmarks/snqi_baseline_camera_ready_v3.json: 329ca5766491e1587979d0a435c7ba676e148ccdff97040a36546bbb9414035a
 
-# Seed set. dev_eval_s20 already exists (111-130); dev_eval_s30 (111-140) was added by
-# this issue and preserves the frozen S3 eval seeds (111-113) and S10/S20 ordering.
+# Development evaluation uses the 1101..1130 pool. The S20 tier uses 1101..1120,
+# and S30 extends it through 1130 in order.
 seed_policy:
   mode: seed-set
   seed_sets_path: configs/benchmarks/dev_seed_sets.yaml
@@ -66,7 +66,7 @@ seed_policy:
     rank_flip_observed for a primary metric, or a primary delta is below the issue #1545
     effect-size threshold, escalate to dev_eval_s30.
   checksums:
-    configs/benchmarks/dev_seed_sets.yaml: 3aaab9171517b8d33bafc679d4a2c740864db0f96650e24d75c4c7e927d239e6
+    configs/benchmarks/dev_seed_sets.yaml: 943bfa82d5d23f5fb3e12cca8fa6230440c495fb531a3909ed22548ae131079d
 
 planner_rows:
   - goal

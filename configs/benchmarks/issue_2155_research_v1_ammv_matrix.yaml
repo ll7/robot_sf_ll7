@@ -22,7 +22,7 @@
 #   predictive_v2 - predictive planner v2 variants
 #
 # Seed policy:
-#   dev_eval_s5: 5 seeds (111..115) from dev_seed_sets.yaml for compact
+#   dev_eval_s5: 5 seeds (1101..1105) from dev_seed_sets.yaml for compact
 #   seed-sensitivity coverage while staying small enough for local runs.
 #
 # Artifact policy:

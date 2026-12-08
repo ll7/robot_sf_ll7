@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path  # noqa: TC003
+from pathlib import Path
 
+import pytest
 import yaml
 
 from robot_sf.benchmark.identity.hash_utils import sha256_file as _sha256
@@ -66,6 +67,32 @@ def test_preflight_launch_packet_accepts_checked_paths(tmp_path: Path) -> None:
     assert report["queue_hint"]["submit_ready"] is False
     assert report["reasons"] == []
     assert any(item["sha256_matches"] is True for item in report["configs"])
+
+
+@pytest.mark.parametrize(
+    ("packet_name", "checksum_field"),
+    [
+        ("headline_ci_rank_stability_issue_3216_launch_packet.yaml", "runnable_config.seed_sets"),
+        (
+            "s20_s30_seed_budget_issue_1554_launch_packet.yaml",
+            "seed_policy.checksums.configs/benchmarks/dev_seed_sets.yaml",
+        ),
+    ],
+    ids=["issue-3216", "issue-1554"],
+)
+def test_development_launch_packet_binds_seed_inventory(
+    packet_name: str, checksum_field: str
+) -> None:
+    """The active packets must pin the bytes of their development seed inventory."""
+    repo = Path(__file__).resolve().parents[2]
+    report = preflight_launch_packet(repo / "configs" / "benchmarks" / packet_name, repo_root=repo)
+
+    checks = [
+        (item["path"], item["sha256_matches"])
+        for item in report["configs"]
+        if item["field"] == checksum_field
+    ]
+    assert checks == [("configs/benchmarks/dev_seed_sets.yaml", True)], report["reasons"]
 
 
 def test_preflight_launch_packet_fails_closed_on_placeholder_and_sha_drift(

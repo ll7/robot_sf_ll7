@@ -49,7 +49,7 @@ runnable_config:
   horizon_schedule: configs/policy_search/scenario_horizons_h500.yaml
   horizon_schedule_sha256: 4da9f6eb78c98d1afdf9ac43fde1cbfcac9447edb8491520e8c51d85d3b14fce
   seed_sets: configs/benchmarks/dev_seed_sets.yaml
-  seed_sets_sha256: 3aaab9171517b8d33bafc679d4a2c740864db0f96650e24d75c4c7e927d239e6
+  seed_sets_sha256: 943bfa82d5d23f5fb3e12cca8fa6230440c495fb531a3909ed22548ae131079d
   # 7-planner headline grid reference (planner rows for the 7x7 comparison).
   planner_matrix: configs/benchmarks/paper_experiment_matrix_7planners_v1.yaml
   planner_matrix_sha256: 43eec70a34366239d18e2b5e3cb92f8deb5031990acb8ae1f7981b3aa3fed2f7
@@ -58,11 +58,11 @@ runnable_config:
 seed_budget:
   primary:
     tier: S20
-    seed_set: dev_eval_s20  # seeds 111..130, tracked in dev_seed_sets.yaml
+    seed_set: dev_eval_s20  # seeds 1101..1120
     status: available
   optional:
     tier: S30
-    seed_set: dev_eval_s30
+    seed_set: dev_eval_s30  # seeds 1101..1130
     status: available_for_launch
     note: >-
       Issue #1554 added the predeclared dev_eval_s30 seed schedule. No S30

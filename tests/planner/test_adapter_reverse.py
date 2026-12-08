@@ -23,12 +23,13 @@ import pytest
 import yaml
 
 from robot_sf.benchmark.map_runner.map_runner import _build_socnav_config
+from robot_sf.planner.classic_planner_adapter import PlannerActionAdapter
 from robot_sf.planner.predictive_mppi import PredictiveMPPIAdapter, build_predictive_mppi_config
 from robot_sf.planner.risk_dwa import RiskDWAPlannerAdapter, build_risk_dwa_config
 from robot_sf.planner.socnav_base import SamplingPlannerAdapter
 from robot_sf.planner.socnav_prediction import PredictionPlannerAdapter
 from robot_sf.planner.socnav_social_force import SocialForcePlannerAdapter
-from robot_sf.robot.differential_drive import DifferentialDriveSettings
+from robot_sf.robot.differential_drive import DifferentialDriveRobot, DifferentialDriveSettings
 from robot_sf.robot.reverse_drive import plant_reverse_speed
 
 REPO = Path(__file__).resolve().parents[2]
@@ -180,6 +181,51 @@ def test_reverse_enabled_planner_can_back_away_within_cap(planner: str) -> None:
     commands = _drive_speeds(PLANNERS[planner](), reverse=True)
     assert min(commands) < 0.0, commands
     assert min(commands) >= -CAP - 1e-9
+
+
+@pytest.mark.parametrize("rear_wall", [True, False], ids=["rear-wall", "clear-rear"])
+def test_social_force_reverse_respects_rear_clearance(rear_wall: bool) -> None:
+    """A pedestrian ahead can induce backing only while the rear path has room."""
+    dt = 0.1
+    wall_x = -WALL_X
+    drive = _drive(reverse=True)
+    robot = DifferentialDriveRobot(drive)
+    action_adapter = PlannerActionAdapter(robot, robot.action_space, dt)
+    adapter = _social_force()
+    adapter.bind_env(SimpleNamespace(env_config=SimpleNamespace(robot_config=drive)))
+
+    observation = _observation()
+    observation["pedestrians"].update(
+        positions=np.array([[1.42, 0.0]]), velocities=np.zeros((1, 2)), count=np.array([1.0])
+    )
+    observation["occupancy_grid_meta_use_ego_frame"] = np.array([0.0])
+    grid = observation["occupancy_grid"]
+    grid.fill(0.0)
+    if rear_wall:
+        # World-frame wall occupies cells up to x = -1.1 throughout the rollout.
+        column = round((wall_x + 4.0) / 0.1)
+        grid[[0, 3], :, column - 3 : column] = 1.0
+
+    clearances = []
+    speeds = []
+    for _ in range(STEPS):
+        position, heading = robot.pose
+        linear, angular = robot.current_speed
+        observation["robot"].update(
+            position=np.array(position),
+            heading=np.array([heading]),
+            speed=np.array([linear]),
+            angular_velocity=np.array([angular]),
+        )
+        command = adapter.plan(observation)
+        robot.apply_action(action_adapter.from_velocity_command(command), dt)
+        clearances.append(robot.pos[0] - drive.radius - wall_x)
+        speeds.append(robot.current_speed[0])
+
+    if rear_wall:
+        assert min(clearances) > 0.0, clearances
+    else:
+        assert min(speeds) < 0.0, speeds
 
 
 @pytest.mark.parametrize("planner", sorted(PLANNERS))

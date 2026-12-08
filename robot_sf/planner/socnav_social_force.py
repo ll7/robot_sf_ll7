@@ -1,5 +1,6 @@
 """Social-force planner-family implementation extracted from the SocNav facade."""
 
+from itertools import pairwise
 from math import atan2, pi
 from typing import Any
 
@@ -15,7 +16,9 @@ from pysocialforce.config import (
 )
 from scipy import ndimage
 
+from robot_sf.nav.occupancy_grid_utils import world_to_ego
 from robot_sf.planner import socnav as _socnav
+from robot_sf.planner.drive_rollout import native_drive_rollout
 from robot_sf.planner.socnav_base import (
     SOCIAL_FORCE_GOAL_APPROACH_LEGACY_V1,
     SOCIAL_FORCE_GOAL_APPROACH_TERMINAL_V1,
@@ -339,7 +342,10 @@ class SocialForcePlannerAdapter(SamplingPlannerAdapter):
             goal_ahead = (
                 float(to_goal @ np.array([np.cos(robot_heading), np.sin(robot_heading)])) > 0.0
             )
-            return self._unicycle_command_v2(speed, heading_error, goal_ahead=goal_ahead)
+            command = self._unicycle_command_v2(speed, heading_error, goal_ahead=goal_ahead)
+            if command[0] < 0.0 and not self._reverse_path_clear(observation, command, robot_pos):
+                return 0.0, command[1]
+            return command
         angular = float(
             np.clip(
                 self.config.angular_gain * heading_error,
@@ -355,6 +361,54 @@ class SocialForcePlannerAdapter(SamplingPlannerAdapter):
             ),
         )
         return linear, angular
+
+    def _reverse_path_clear(
+        self, observation: dict, command: tuple[float, float], robot_pos: np.ndarray
+    ) -> bool:
+        """Check the swept body during one reverse command and native braking.
+
+        Returns:
+            bool: Whether the swept footprint stays within the observed grid
+            and clear of occupied cells.
+        """
+        payload = self._obstacle_grid_payload(observation)
+        if payload is None:
+            return False
+        grid, meta, channel, resolution = payload
+        drive = self._sampling_drive_settings
+        robot, _, _ = self._socnav_fields(observation)
+        speed = float(self._as_1d_float(robot.get("speed", [0.0]))[0])
+        angular = float(self._as_1d_float(robot.get("angular_velocity", [0.0]))[0])
+        heading = float(self._as_1d_float(robot.get("heading", [0.0]))[0])
+        radius = float(self._as_1d_float(robot.get("radius", [drive.radius]))[0])
+        radius = radius if radius > 0.0 else drive.radius
+        positions, _, _ = native_drive_rollout(
+            np.asarray([command]), drive, speed, angular, self._resolve_dt(observation)
+        )
+        path = self._ego_centers_to_world(np.vstack(([0.0, 0.0], positions)), robot_pos, heading)
+        if self._as_1d_float(meta.get("use_ego_frame", [0.0]))[0] > 0.5:
+            grid_pose = self._as_1d_float(meta.get("robot_pose", [*robot_pos, heading]), pad=3)
+            pose = ((float(grid_pose[0]), float(grid_pose[1])), float(grid_pose[2]))
+            path = np.column_stack(world_to_ego(path[:, 0], path[:, 1], pose))
+
+        origin = self._as_1d_float(meta.get("origin", [0.0, 0.0]), pad=2)[:2]
+        occupancy = grid[channel]
+        pedestrian_channel = self._grid_channel_index(meta, "pedestrians")
+        if 0 <= pedestrian_channel < grid.shape[0]:
+            occupancy = np.maximum(occupancy, grid[pedestrian_channel])
+        cells = np.argwhere(occupancy >= float(self.config.social_force_obstacle_threshold))
+        centers = self._grid_cell_centers(cells, origin, resolution)
+        upper = origin + resolution * np.asarray(occupancy.shape[::-1])
+        for start, end in pairwise(path):
+            # A disk at the midpoint, enlarged by half the step, contains the sweep.
+            midpoint = (start + end) / 2.0
+            swept_radius = radius + np.linalg.norm(end - start) / 2.0
+            if np.any(midpoint - swept_radius < origin) or np.any(midpoint + swept_radius > upper):
+                return False
+            gaps = np.maximum(np.abs(centers - midpoint) - resolution / 2.0, 0.0)
+            if np.any(np.hypot(gaps[:, 0], gaps[:, 1]) <= swept_radius):
+                return False
+        return True
 
     def _unicycle_command_v2(
         self, speed: float, heading_error: float, *, goal_ahead: bool
@@ -372,7 +426,8 @@ class SocialForcePlannerAdapter(SamplingPlannerAdapter):
           the bound plant accepts reverse (#10675), the signed component
           ``speed * cos(error)`` is driven instead, down to the plant's reverse
           cap (never above the forward speed limit): a backward desired
-          velocity then backs the robot up while it turns.
+          velocity can back the robot up while it turns, subject to the rear
+          footprint check in ``plan``.
         * Blocked ahead: when the target points backwards (``|error| > 90
           deg``) while the current goal lies in front of the robot, an
           obstacle or pedestrian in front pushes harder than the goal pulls.

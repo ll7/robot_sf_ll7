@@ -77,6 +77,8 @@ class ExpertTrainingConfig:
     resume_from: Path | None = None
     resume_model_id: str | None = None
     resume_source_step: int | None = None
+    training_master_seed: int | None = None
+    training_seed_journal: Path | None = None
 
     @classmethod
     def from_raw(  # noqa: PLR0913
@@ -112,6 +114,8 @@ class ExpertTrainingConfig:
         resume_from: Path | None = None,
         resume_model_id: str | None = None,
         resume_source_step: int | None = None,
+        training_master_seed: int | None = None,
+        training_seed_journal: Path | None = None,
     ) -> ExpertTrainingConfig:
         """Create a config while coercing seeds to a canonical tuple.
 
@@ -159,6 +163,8 @@ class ExpertTrainingConfig:
             resume_source_step=(
                 int(resume_source_step) if resume_source_step is not None else None
             ),
+            training_master_seed=training_master_seed,
+            training_seed_journal=training_seed_journal,
         )
 
 

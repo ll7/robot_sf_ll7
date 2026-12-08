@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 from copy import deepcopy
 from dataclasses import fields
+from math import isfinite
 from pathlib import Path
 from typing import Any
 
@@ -70,6 +71,63 @@ _UNCERTAINTY_ENVELOPE_FIELDS = (
     "pedestrian_uncertainty_envelope_enabled",
     "pedestrian_uncertainty_alpha_mps",
 )
+
+_PLANNER_PEDESTRIAN_RADIUS_FIELDS = {
+    "prediction_planner": "predictive_pedestrian_radius",
+    "predictive_mppi": "predictive_pedestrian_radius",
+    "risk_dwa": "pedestrian_radius_m",
+    "guarded_ppo": "guard_pedestrian_radius_m",
+    "social_force": "social_force_ped_v3_default_ped_radius",
+    "sf": "social_force_ped_v3_default_ped_radius",
+}
+
+
+def _apply_world_pedestrian_radius(
+    algo: str, algo_config: dict[str, Any], scenario: dict[str, Any]
+) -> dict[str, Any]:
+    """Use the authored world radius for a planner's config-based body geometry.
+
+    Returns:
+        Effective planner settings for this episode, preserving the input mapping.
+    """
+    simulation = scenario.get("simulation_config")
+    if not isinstance(simulation, dict):
+        return algo_config
+    enabled = simulation.get("planner_pedestrian_radius_from_world", False)
+    if not isinstance(enabled, bool):
+        raise ValueError("simulation_config.planner_pedestrian_radius_from_world must be a boolean")
+    if not enabled:
+        return algo_config
+
+    radius = simulation.get("ped_radius")
+    if (
+        isinstance(radius, bool)
+        or not isinstance(radius, int | float)
+        or not isfinite(radius)
+        or radius <= 0.0
+    ):
+        raise ValueError(
+            "World radius binding requires a positive, finite simulation_config.ped_radius"
+        )
+
+    algo = algo.strip().lower()
+    field = _PLANNER_PEDESTRIAN_RADIUS_FIELDS.get(algo)
+    # ORCA normally reads the observation. The 0.2.0 ORCA config can supply an
+    # explicit override, which must also track the authored radius in a matched run.
+    if algo == "orca" and "orca_pedestrian_radius_m" in algo_config:
+        field = "orca_pedestrian_radius_m"
+    if field is None:
+        return algo_config
+
+    resolved = {**algo_config, field: float(radius)}
+    if algo == "guarded_ppo" and str(
+        algo_config.get("fallback_policy", "risk_dwa")
+    ).strip().lower() in {"", "risk_dwa", "dwa"}:
+        nested = algo_config.get("fallback_risk_dwa")
+        fallback_config = dict(nested) if isinstance(nested, dict) else {}
+        fallback_config["pedestrian_radius_m"] = float(radius)
+        resolved["fallback_risk_dwa"] = fallback_config
+    return resolved
 
 
 def _apply_scenario_uncertainty_envelope_config(
@@ -245,7 +303,7 @@ def resolve_episode_policy_runtime(
     """Resolve the complete episode planner contract for execution and validation.
 
     Returns:
-        Effective algorithm and config, including selector and uncertainty context.
+        Effective algorithm and config, including selector, geometry and uncertainty context.
     """
     root_kwargs = {"config_root": config_root} if config_root is not None else {}
     algo, config = _resolve_policy_search_candidate_runtime(
@@ -263,6 +321,7 @@ def resolve_episode_policy_runtime(
     if os.environ.get(CONTEXT_ENV) is not None:
         require_calibrated_algorithm(algo)
     config = _apply_planner_selector_v2_context(algo, config, scenario=scenario, seed=seed)
+    config = _apply_world_pedestrian_radius(algo, config, scenario)
     return algo, _apply_scenario_uncertainty_envelope_config(algo, config, scenario)
 
 

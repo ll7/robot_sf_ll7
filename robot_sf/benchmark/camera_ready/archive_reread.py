@@ -65,7 +65,7 @@ def _read_csv(path: Path) -> tuple[list[str], list[dict[str, str]]]:
     """
     with path.open(encoding="utf-8", newline="") as stream:
         reader = csv.DictReader(stream, strict=True)
-        columns = reader.fieldnames or []
+        columns = list(reader.fieldnames or ())
         if len(set(columns)) != len(columns) or "" in columns:
             raise ValueError(f"Invalid columns in {path.name}")
         rows = list(reader)

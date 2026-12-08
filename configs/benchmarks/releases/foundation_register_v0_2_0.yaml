@@ -1,0 +1,207 @@
+schema: foundation-register.v1
+release: "0.2.0"
+status: candidate
+# Each value maps a dotted raw episode field to its expected value.
+# Pending fields block the episode check. Scope notes describe work outside the episode comparison.
+# The checksum covers sorted-key JSON of [id, kind, value] for metric, outcome-rule, and plant-rule.
+entries:
+  - id: F-01
+    kind: process
+    name: Foundation version and register
+    value: null
+    scope: D-024 assigns each minor version to one simulator plant. The 0.1 line retains the 0.0.8 plant, the foundation is 0.2.0, and the reference-vehicle and fitted pedestrian models move to 0.3.0 (#10630).
+  - id: F-02
+    kind: process
+    name: Behaviour checks during foundation development
+    value: null
+    scope: PRs state their expected effect. The main branch runs a nightly comparison, and the release still needs a behaviour receipt (#10631).
+  - id: F-03
+    kind: plant-rule
+    name: Pass plant values from the environment to each planner
+    value: null
+    pending: "pending #10632"
+    note: The episode must record the plant values each planner consumes at reset. Simulator values alone cannot establish planner agreement.
+  - id: F-04
+    kind: plant-value
+    name: Pedestrian desired walking speed
+    source: fast-pysf/pysocialforce/config.py, FOUNDATION_WALL_PAIRS
+    value:
+      effective_physics.pedestrian_speed_model.identity: clipped_normal_v1
+      effective_physics.pedestrian_speed_model.mean_m_s: 1.3
+      effective_physics.pedestrian_speed_model.sd_m_s: 0.0
+      effective_physics.pedestrian_speed_model.cap_m_s: 3.0
+    note: The 2009 wall profile uses a uniform 1.30 m/s desired speed. The 3.0 m/s inherited sampling ceiling leaves that value unchanged.
+  - id: F-05
+    kind: plant-value
+    name: Pedestrian radius across simulator roles
+    source: "fast-pysf/pysocialforce/config.py, FOUNDATION_PED_RADIUS_M; docs/release/0.1.0/decisions.md, D-004"
+    value:
+      effective_physics.radius_roles.physical_contact_m: 0.28
+      effective_physics.radius_roles.force_kernel_m: 0.28
+      effective_physics.radius_roles.metric_m: 0.28
+      effective_physics.radius_roles.placement_m: 0.28
+      effective_physics.release_design_parameters.pedestrian_radius_convention: unified_radius_v1
+    note: The nominal radius follows the ANSUR II derivation in D-004. F-03 covers the planner copies.
+  - id: F-06
+    kind: plant-rule
+    name: Pedestrian force and wall geometry fixes
+    source: "configs/scenarios/classic_interactions_francis2023_release_0_0_8_v1.yaml; robot_sf/sim/simulator.py, social_force_kernel_metadata"
+    value:
+      effective_physics.pedestrian_contact_law.social_kernel.kernel_version: wrapped_v2
+      effective_physics.pedestrian_contact_law.social_kernel.angle_wrap: true
+    pending: "pending #10634"
+    note: The release matrix inherits the wrapped angle kernel. Wall-segment and gaze-force checks remain with the pedestrian model issue.
+  - id: F-07
+    kind: plant-rule
+    name: Pedestrian wall force
+    source: "Moussaïd et al. (2009), p. 2757 after Eq. 4.2, doi:10.1098/rspb.2009.0405; #10661"
+    value:
+      effective_physics.release_design_parameters.wall_force_law.law_version: moussaid_2009_nearest_v1
+      effective_physics.release_design_parameters.wall_force_law.enabled: true
+      effective_physics.release_design_parameters.wall_force_law.parameters.amplitude_m_s2: 3.0
+      effective_physics.release_design_parameters.wall_force_law.parameters.decay_m: 0.1
+      effective_physics.release_design_parameters.wall_force_law.radius_convention: pedestrian_center_to_wall_outline
+    note: The passage test varies wall geometry and measures pedestrian passage with and without a stationary robot.
+  - id: F-08
+    kind: plant-rule
+    name: Pedestrian contact and wall penetration
+    source: "robot_sf/sim/simulator.py, _configure_foundation_wall; #10661"
+    value:
+      effective_physics.pedestrian_contact_law.identity: projection_v2
+      effective_physics.pedestrian_contact_law.hard_nonpenetration: true
+      effective_physics.integration.integrator: semi_implicit_euler
+    note: The simulator projects capped pedestrian velocities to prevent penetration. The paired checks in #10661 led to enabling projection in this profile.
+  - id: F-09
+    kind: plant-value
+    name: Forward robot speed limit
+    value: null
+    pending: "pending #10676 and #10686"
+    note: "#10680 declares 1.67 m/s as the campaign-wide default. The episode witness still needs the effective forward limit and each planner's applied cap."
+  - id: F-10
+    kind: roster
+    name: Planner speed limits below the plant ceiling
+    value: null
+    scope: The separate legacy-cap comparison records planner limits without retuning. Its binding is tracked in #10686.
+  - id: F-11
+    kind: plant-value
+    name: Robot footprint and drive limits
+    value: null
+    pending: "pending #10676"
+    note: Radius, maximum turn rate, angular and linear acceleration, and braking deceleration await the footprint and drive change.
+  - id: F-12
+    kind: plant-value
+    name: Reverse driving
+    value: null
+    pending: "pending #10676 and #10675"
+    note: The 0.2.0 campaign specifies symmetric forward and reverse limits. The earlier limited-reverse proposal is outside this release.
+  - id: F-13
+    kind: plant-value
+    name: Simulation time step
+    source: "robot_sf/sim/sim_config.py, SimulationSettings.time_per_step_in_secs"
+    value:
+      effective_physics.integration.dt_s: 0.1
+    note: Inherited time step. The draft cites the time-step study in #10516.
+  - id: F-14
+    kind: plant-rule
+    name: Pedestrian response to the robot and collision attribution
+    source: "robot_sf/benchmark/effective_physics.py; docs/release/0.1.0/decisions.md, D-012"
+    value:
+      effective_physics.release_design_parameters.pedestrian_robot_force_law.identity: inverse_cubic_center_distance_v1
+      effective_physics.release_design_parameters.pedestrian_robot_force_law.activation_rule: distance<=activation_threshold+ped_force_radius+robot_radius
+      effective_physics.release_design_parameters.pedestrian_robot_steering_enabled: false
+    pending: "pending #10676 and #10668"
+    note: The inherited activation rule uses both radii. Its effective range and any change to velocity response await those inputs. The collision record should distinguish a moving robot from a stopped one.
+  - id: F-15
+    kind: plant-rule
+    name: Spawn heading and observation geometry
+    value: null
+    pending: "pending #10638 and #10662"
+    note: The draft tracks the initial heading towards the first waypoint, the waypoint mask, and a cell-centred occupancy grid. The observation contract covers each planner.
+  - id: F-16
+    kind: scenario-rule
+    name: Pedestrian overtaking
+    value: null
+    scope: The draft proposed a jogger. The #10680 campaign retains the authored 0.7 m/s robot cap, and #10639 owns the remaining scenario decision.
+  - id: F-17
+    kind: scenario-rule
+    name: Other scripted pedestrian speeds
+    value: null
+    scope: Interpret the authored speed as desired speed and verify it per scripted pedestrian. The slow-pedestrian and double-bottleneck cases have separate authored speeds (#10640).
+  - id: F-18
+    kind: outcome-rule
+    name: Impassable doorway outcome
+    value: null
+    pending: "pending #10641 and #10676"
+    note: The proposed rule counts collision-free survival, including timeout, as success for the impassable probe. The footprint change determines the probe geometry.
+  - id: F-19
+    kind: scenario-rule
+    name: Passable doorway in the main matrix
+    value: null
+    scope: Include a passable doorway if the pedestrian encounter occurs on the development seeds (#10642).
+  - id: F-20
+    kind: scenario-rule
+    name: Low bottleneck and counterflow
+    value: null
+    scope: The draft proposed one counterflow pedestrian. The #10689 matrix keeps the low bottleneck as the empty control.
+  - id: F-21
+    kind: scenario-rule
+    name: Spawn validity, scenario keys and episode budgets
+    value: null
+    scope: Certify the footprint at spawn, reject ineffective scenario keys and pin the authored horizon schedule (#10644, #10689).
+  - id: F-22
+    kind: metric
+    name: Clearance and time-to-collision definitions
+    source: "robot_sf/benchmark/metrics.py, CLEARANCE_DEFINITION and TTC_DEFINITION"
+    value:
+      effective_physics.clearance_definition.identity: surface_clearance_v1
+      effective_physics.clearance_definition.formula: center_distance-robot_radius-pedestrian_radius
+      effective_physics.release_design_parameters.ttc_definition.identity: time_to_collision_min.center_distance_v1
+      effective_physics.release_design_parameters.ttc_definition.geometry: center_based
+      effective_physics.release_design_parameters.ttc_definition.relative_speed_floor_m_s: 1.0e-9
+    pending: "pending #10645"
+    note: These are the definitions currently witnessed. The inherited centre-based time-to-collision metric differs from the proposed disc-contact metric. The exposure and threshold rules await #10645.
+  - id: F-23
+    kind: roster
+    name: Scenario and planner roster
+    value: null
+    scope: The #10680 main campaign retains both adaptive hybrids and all 14 release planners. The #10689 matrix owns the scenario list. The extension has its own roster.
+  - id: F-24
+    kind: roster
+    name: Learned planners
+    value: null
+    scope: Evaluate the existing weights as trained. Assign new arm IDs to any later retraining (#9628, #10071).
+  - id: F-25
+    kind: protocol
+    name: Seeds, traces and model weight hashes
+    value: null
+    scope: Development uses the public development band. The release inventory binds each episode to its weight digest and records the evaluation conditions (#10647).
+  - id: F-26
+    kind: process
+    name: Main campaign and paired 0.0.8 comparison
+    value: null
+    scope: Run the paired comparison on the same evaluation inventory and read back the retained release evidence (#10648, #10680).
+  - id: F-27
+    kind: diagnostic
+    name: Crowd patterns
+    value: null
+    scope: Measure crowd patterns on the foundation code and distinguish sourced thresholds from descriptive ones (#10649).
+  - id: F-28
+    kind: diagnostic
+    name: Replay and reproducibility
+    value: null
+    scope: Repeat a fixed sample under the same conditions and compare the retained bytes (#10650).
+  - id: F-29
+    kind: diagnostic
+    name: Standing still under the PPO step penalty
+    value: null
+    scope: Measure the incentive to stand still when the policy is retrained. This is outside the foundation run (#10629).
+  - id: F-30
+    kind: thesis-tooling
+    name: Direction and threshold claims
+    value: null
+    scope: Compare the stated rankings, directions and threshold claims with the paired evidence before updating the thesis.
+  - id: F-31
+    kind: thesis-tooling
+    name: Thesis evidence pins
+    value: null
+    scope: Link foundation results to the 0.2.0 register checksum. Keep diagnostic results linked to the plant that produced them.

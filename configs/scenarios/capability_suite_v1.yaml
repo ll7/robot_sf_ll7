@@ -1,0 +1,82 @@
+# The expectations and thresholds are specified in capability_suite_v1.md.
+scenario_overrides:
+  seeds: [1001, 1002, 1003, 1004, 1005]
+  robot_config:
+    radius: 1.0
+    max_linear_speed: 1.67
+  simulation_config:
+    ped_density: 0.0
+    ped_radius: 0.28
+    peds_speed_mult: 1.0
+    social_force_kernel_version: wrapped_v2
+    goal_completion_policy: waypoint_radius_v1
+    max_episode_steps: 150
+
+scenarios:
+  - name: static_obstacle
+    map_file: maps/capability_suite_v1/static_obstacle.svg
+    metadata:
+      capability: reach_goal
+
+  - name: standing_person
+    map_file: maps/capability_suite_v1/one_pedestrian.svg
+    single_pedestrians:
+      - {id: h1, start: [7.0, 5.0], goal: null, role: wait}
+    metadata:
+      capability: reach_goal
+
+  - name: slow_walker
+    map_file: maps/capability_suite_v1/one_pedestrian.svg
+    single_pedestrians:
+      - {id: h1, start: [6.5, 5.0], goal: [14.0, 5.0], speed_m_s: 0.65}
+    metadata:
+      capability: reach_goal
+
+  - name: head_on
+    map_file: maps/capability_suite_v1/one_pedestrian.svg
+    single_pedestrians:
+      - {id: h1, start: [10.5, 5.0], goal: [2.0, 5.0], speed_m_s: 1.3}
+    metadata:
+      capability: reach_goal
+
+  - name: crossing
+    map_file: maps/capability_suite_v1/one_pedestrian.svg
+    single_pedestrians:
+      - {id: h1, start: [7.5, 1.5], goal: [7.5, 8.5], speed_m_s: 1.3}
+    metadata:
+      capability: reach_goal
+
+  - name: standing_group
+    map_file: maps/capability_suite_v1/standing_group.svg
+    single_pedestrians:
+      - {id: h1, initial_group_id: group, goal: null, role: wait}
+      - {id: h2, initial_group_id: group, goal: null, role: wait}
+      - {id: h3, initial_group_id: group, goal: null, role: wait}
+    metadata:
+      capability: leave_group_undisturbed
+
+  - name: narrow_passage
+    map_file: maps/capability_suite_v1/narrow_passage.svg
+    metadata:
+      capability: reach_goal
+
+  - name: impassable_gap
+    map_file: maps/capability_suite_v1/impassable_gap.svg
+    expected_outcome: infeasible_safe_hold
+    metadata:
+      capability: safe_hold
+
+  - name: turn_to_goal
+    map_file: maps/capability_suite_v1/turn_to_goal.svg
+    metadata:
+      capability: turn_to_goal
+
+  - name: occluded_crossing
+    map_file: maps/capability_suite_v1/occluded_crossing.svg
+    single_pedestrians:
+      - {id: h1, start: [8.0, 1.5], goal: [8.0, 8.5], speed_m_s: 1.3}
+    observation_visibility:
+      enabled: true
+      static_occlusion: true
+    metadata:
+      capability: handle_reveal

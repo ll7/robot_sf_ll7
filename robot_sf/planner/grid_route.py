@@ -8,7 +8,6 @@ reactive local controllers on static obstacle scenarios.
 
 from __future__ import annotations
 
-from collections import deque
 from dataclasses import dataclass
 from heapq import heappop, heappush
 from itertools import pairwise
@@ -16,6 +15,7 @@ from math import sqrt
 from typing import Any
 
 import numpy as np
+from scipy.ndimage import distance_transform_cdt, maximum_filter
 
 from robot_sf.nav.occupancy_grid_utils import ego_to_world
 from robot_sf.planner.risk_dwa import _wrap_angle
@@ -169,15 +169,9 @@ class GridRoutePlannerAdapter(OccupancyAwarePlannerMixin):
         if radius <= 0 or blocked.size == 0:
             return blocked
 
-        inflated = blocked.copy()
-        occupied = np.argwhere(blocked)
-        for row, col in occupied:
-            r0 = max(0, int(row) - radius)
-            r1 = min(blocked.shape[0], int(row) + radius + 1)
-            c0 = max(0, int(col) - radius)
-            c1 = min(blocked.shape[1], int(col) + radius + 1)
-            inflated[r0:r1, c0:c1] = True
-        return inflated
+        # Larger radii cover the whole axis and need no larger filter window.
+        size = tuple(2 * min(radius, length - 1) + 1 for length in blocked.shape)
+        return maximum_filter(blocked, size=size, mode="constant", cval=0)
 
     def _blocked_grid(
         self, grid: np.ndarray, meta: dict[str, Any], radius: float
@@ -230,39 +224,17 @@ class GridRoutePlannerAdapter(OccupancyAwarePlannerMixin):
 
     @staticmethod
     def _compute_clearance_map(blocked: np.ndarray) -> np.ndarray:
-        """BFS clearance map: distance (in cells) from each cell to the nearest obstacle.
+        """Return the four-connected distance in cells to the nearest obstacle.
 
-        Obstacle cells are seeded at 0 and free cells receive the 4-connected
-        BFS distance.  The map is used by :meth:`_astar` to add a small
-        ``clearance_penalty_weight / (clearance + 1)`` cost per step so that
-        A* naturally picks routes that run through the centre of corridors.
+        A* uses this clearance to prefer routes through corridor centres.
+        Empty and obstacle-free grids have infinite clearance.
 
         Returns:
-            np.ndarray: Per-cell clearance. Obstacle cells are 0; free cells are >= 1
-            when at least one obstacle exists, and remain 0 when the grid has no
-            blocked cells.
+            np.ndarray: Float64 per-cell clearance, with zero at obstacles.
         """
-        rows, cols = blocked.shape
-        clearance = np.full(blocked.shape, np.inf, dtype=float)
-        clearance[blocked] = 0.0
-        visited = blocked.copy()  # obstacle cells are already "visited"
-
-        queue: deque[tuple[int, int]] = deque()
-        occ_rows, occ_cols = np.where(blocked)
-        for r, c in zip(occ_rows.tolist(), occ_cols.tolist(), strict=True):
-            queue.append((int(r), int(c)))
-
-        while queue:
-            r, c = queue.popleft()
-            dist_next = clearance[r, c] + 1.0
-            for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
-                nr, nc = r + dr, c + dc
-                if 0 <= nr < rows and 0 <= nc < cols and not visited[nr, nc]:
-                    visited[nr, nc] = True
-                    clearance[nr, nc] = dist_next
-                    queue.append((nr, nc))
-
-        return clearance
+        if not blocked.any():
+            return np.full(blocked.shape, np.inf, dtype=float)
+        return distance_transform_cdt(~blocked, metric="taxicab").astype(float)
 
     @staticmethod
     def _heuristic(a: tuple[int, int], b: tuple[int, int]) -> float:

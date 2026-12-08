@@ -1798,6 +1798,7 @@ def build_robot_config_from_scenario(
     config.sim_config.obstacle_force_law = {}
     consumed_inputs: list[dict[str, str]] | None = [] if runtime_input_records is not None else None
     _apply_simulation_overrides(config, scenario.get("simulation_config", {}))
+    config.sim_config.frozen_wall_distance = has_verified_frozen_robot_plant(scenario)
     robot_overrides = scenario.get("robot_config") or {}
     _apply_robot_overrides(config, robot_overrides)
     if robot_overrides.get("legacy_release_0_0_8") is True:

@@ -458,6 +458,9 @@ class SimulationSettings:
     obstacle_force_law: Any = None
     """Versioned pedestrian obstacle-force law; 0.1.0 retains the legacy default."""
 
+    frozen_wall_distance: bool = field(default=False, kw_only=True, repr=False)
+    """Use the contracted legacy wall distance for verified 0.0.8 replay inputs."""
+
     social_force_kernel_version: InitVar[Any] = None
     """Versioned pedestrian pair-kernel selector; missing preserves 0.0.7."""
 

@@ -25,7 +25,7 @@ the recorded trajectories (`tests/sim/test_pedestrian_speed_model_0_2_0.py::test
 | Desired speed of a scripted actor with `speed_m_s` | the authored `speed_m_s` | 1.3 x `speed_m_s` | [Author decision, 2026-12-07](https://github.com/ll7/robot_sf_ll7/issues/10640). |
 | Speed cap | 1.3 x the pedestrian's own desired speed | equal to the desired speed | "Speeds were limited to v_α^max = 1.3 v_α^0" (Helbing and Molnár 1995, Sec. IV; checked in arXiv cond-mat/9805244v1, p. 7). The cap acts through Eqs. (11)–(12) of that paper. |
 | Initial speed | the desired speed, toward the first target; 0 for waiting actors | 0.5 m/s toward the goal (crowd); `speed_m_s` or 0.5 m/s (scripted) | [Author decision, 2026-12-07](https://github.com/ll7/robot_sf_ll7/issues/10526#issuecomment-7486258337). |
-| Spread arm (selected, not default) | one draw per pedestrian from N(1.30, 0.20) m/s, clipped to [0.8, 1.8] m/s | none | [Author decision, 2026-12-07](https://github.com/ll7/robot_sf_ll7/issues/10526#issuecomment-7486258337). The clipping bounds have no literature source; they are the author's choice. |
+| Spread arm (selected, not default) | background pedestrians use draws from N(1.30, 0.20) m/s, clipped to [0.8, 1.8] m/s | none | [Author decision, 2026-12-07](https://github.com/ll7/robot_sf_ll7/issues/10526#issuecomment-7486258337). The clipping bounds have no literature source; they are the author's choice. |
 
 A separate cap lets a pedestrian who was slowed down catch up a little faster
 than its desired speed, and lets other forces push it up to the cap. In 0.0.8 a
@@ -43,21 +43,24 @@ wait or hold. The episode records the magnitude of the initialized velocity.
 **Spread arm.** Select it with `simulation_config.pedestrian_speed_arm: spread_normal_v1`.
 Every pedestrian row draws once from the named stream
 `pedestrian_desired_speed_spread_v1`, which is derived from the episode's
-desired-speed seed and consumes no other random stream. Authored speeds still
-override the draw. For scenarios certified in both arms, starts, goals and the
-robot start are identical for the same seed. Generated starts keep their clearance from the
-robot with the nominal cap 1.3 x 1.3 = 1.69 m/s in both arms, so a fast draw
+desired-speed seed and consumes no other random stream. Generated pedestrians
+and background walkers with authored routes use their draw. Actors with `speed_m_s`,
+a runtime `role`, or per-actor `metadata.preserve_authored_speed: true` keep the
+speed they use in the uniform arm. For a given seed, both certified arms share the
+same robot start, pedestrian starts and goals. Generated starts use the nominal
+cap 1.3 x 1.3 = 1.69 m/s for their clearance from the robot in both arms, so a fast draw
 cannot move a generated start. Each episode's `effective_physics.pedestrian_speed_model.foundation_speed_record`
-stores every row's desired speed, cap, initial speed, source and spread draw.
+stores every row's desired speed, cap, initial speed, source and draw slot.
+The source `spread_draw` identifies the draws that set a pedestrian's desired speed.
 
 **Authored starts are never moved
 ([#10644](https://github.com/ll7/robot_sf_ll7/issues/10644)).** Under this model a
 scenario fails at load when an authored start is closer to any possible robot
 start than robot radius + pedestrian radius + 0.1 m + 1 s at the upper bound on
 the actor's cap. Load and reset use the same seed-independent bound. It is the
-actor's exact cap for authored or uniform speeds, 2.34 m/s for an unpinned
-spread-arm actor, or 3.90 m/s when the configured population sampler clips
-desired speeds at 3.0 m/s.
+actor's exact cap for authored or uniform speeds. An authored background start
+uses the 2.34 m/s spread cap when that pedestrian uses a spread draw. The
+configured population sampler uses 3.90 m/s when it clips desired speeds at 3.0 m/s.
 The error names the scenario and the actor. The 0.0.8 reset guard kept that
 reserve by moving the actor, which silently changed the scenario. Generated
 starts keep the 0.0.8 behaviour: the reset guard still moves them.

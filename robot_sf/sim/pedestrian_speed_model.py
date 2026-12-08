@@ -5,7 +5,7 @@ spawn speed was both the desired speed of the goal force and the hard speed cap.
 The foundation model keeps three separate values per pedestrian:
 
 - desired speed ``v0``: the authored ``speed_m_s`` of a scripted actor, otherwise the
-  population value (uniform 1.3 m/s, or one draw per person in the spread arm);
+  population value (uniform 1.3 m/s, or a spread draw for a background walker);
 - speed cap ``v_max = SPEED_CAP_FACTOR * v0``;
 - initial speed: ``v0`` toward the first target for walkers, ``0`` for waiting roles.
 
@@ -36,7 +36,7 @@ PEDESTRIAN_SPEED_MODELS = frozenset({LEGACY_SPEED_MODEL, FOUNDATION_SPEED_MODEL}
 
 #: Main arm: every ordinary walker gets the population desired speed.
 UNIFORM_SPEED_ARM = "uniform_v1"
-#: Side arm: one clipped normal draw per pedestrian from a named stream.
+#: Side arm: background walkers use clipped normal draws from a named stream.
 SPREAD_SPEED_ARM = "spread_normal_v1"
 PEDESTRIAN_SPEED_ARMS = frozenset({UNIFORM_SPEED_ARM, SPREAD_SPEED_ARM})
 
@@ -58,8 +58,6 @@ _SPREAD_STREAM_KEY = zlib.crc32(SPREAD_STREAM_NAME.encode("ascii"))
 SPAWN_CLEARANCE_MARGIN_M = 0.1
 #: Seconds of pedestrian travel reserved between a start and the robot (as in 0.0.8).
 SPAWN_REACTION_TIME_S = 1.0
-
-_MOVING_ROLES = frozenset({"follow", "lead", "accompany", "join", "leave"})
 
 
 def nominal_speed_cap(population_desired_speed: float) -> float:
@@ -109,6 +107,15 @@ def is_waiting_actor(ped: SinglePedestrianDefinition) -> bool:
     if ped.role == "wait" or float(ped.start_delay_s) > 0.0:
         return True
     return ped.goal is None and not ped.trajectory
+
+
+def _uses_speed_spread(ped: SinglePedestrianDefinition) -> bool:
+    """Return whether an individual pedestrian can use the background speed draw."""
+    return (
+        ped.speed_m_s is None
+        and ped.role is None
+        and ped.metadata.get("preserve_authored_speed") is not True
+    )
 
 
 @dataclass(frozen=True)
@@ -192,10 +199,10 @@ def assign_foundation_speeds(  # noqa: C901
     if arm == SPREAD_SPEED_ARM:
         if population_desired_speeds is not None:
             raise ValueError("the spread arm requires desired_speed_std 0 for ordinary walkers")
-        # One draw per row, always, so the draw of row i never depends on authoring.
+        # Keep one draw slot per row so the stream and receipt retain their row indexing.
         spread_draws = draw_spread_speeds(num_peds, desired_speed_seed)
-        desired = spread_draws.copy()
-        sources = ["spread_draw"] * num_peds
+        desired[:single_offset] = spread_draws[:single_offset]
+        sources[:single_offset] = ["spread_draw"] * single_offset
     for index, ped in enumerate(single_pedestrians):
         row = single_offset + index
         if ped.speed_m_s is not None:
@@ -204,6 +211,9 @@ def assign_foundation_speeds(  # noqa: C901
                 raise ValueError(f"scripted actor {ped.id!r} has a non-positive speed_m_s")
             desired[row] = speed
             sources[row] = "authored_speed_m_s"
+        elif spread_draws is not None and _uses_speed_spread(ped):
+            desired[row] = spread_draws[row]
+            sources[row] = "spread_draw"
     caps = SPEED_CAP_FACTOR * desired
     initial = desired.copy()
     for index, ped in enumerate(single_pedestrians):
@@ -269,7 +279,7 @@ def authored_speed_cap(
     """
     if ped.speed_m_s is not None:
         return SPEED_CAP_FACTOR * float(ped.speed_m_s), "authored_speed_m_s"
-    if arm == SPREAD_SPEED_ARM:
+    if arm == SPREAD_SPEED_ARM and _uses_speed_spread(ped):
         return SPEED_CAP_FACTOR * SPREAD_HIGH_M_S, "spread_upper_bound"
     if population_desired_speed_std:
         return SPEED_CAP_FACTOR * PED_SPEED_TIER_HIGH, "population_upper_bound"

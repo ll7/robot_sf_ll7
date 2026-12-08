@@ -40,8 +40,6 @@ scenario_overrides:
   robot_config:
     legacy_release_0_0_8: false
     radius: 0.45
-    # The drive derives the reverse cap from the effective forward cap.
-    allow_backwards: true
     max_linear_accel: 1.0
     max_linear_decel: 2.5
     max_angular_speed: 1.0

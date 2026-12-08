@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+from copy import deepcopy
 from dataclasses import replace
 from hashlib import sha256
 from itertools import product
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 import yaml
 
@@ -140,7 +142,7 @@ def test_native_loader_preserves_default_and_authored_robot_speed(tmp_path, suff
     }
     assert speeds == {"ordinary": 1.67, "case": 0.7}
     assert all(
-        scenario["robot_config"]["allow_backwards"] is True
+        "allow_backwards" not in scenario["robot_config"]
         and "limited_reverse" not in scenario["robot_config"]
         and "max_reverse_speed" not in scenario["robot_config"]
         for scenario in scenarios
@@ -161,21 +163,16 @@ def test_native_loader_applies_main_plant_and_shared_spread_prefix(tmp_path):
         "seeds": SYNTHETIC_EVAL_SEEDS[:10],
         "simulation_config": {
             **main_case["simulation_config"],
-            "desired_speed_std": 0.26,
-            "desired_speed_low": 0.65,
-            "desired_speed_high": 1.95,
-            "desired_speed_sampling": "truncated_normal_rejection",
+            "pedestrian_speed_arm": "spread_normal_v1",
         },
     }
     assert main_case["observation_visibility"]["memory_for_lost_pedestrians"] is True
     assert main_case["observation_visibility"]["lost_pedestrian_memory_horizon_s"] == 0.5
     assert main_case["robot_config"]["max_linear_speed"] == 0.7
     assert main_case["robot_config"]["radius"] == 0.45
-    assert main_case["robot_config"]["allow_backwards"] is True
     assert main_case["observation_visibility"]["fov_degrees"] == 360.0
     assert main_case["simulation_config"]["obstacle_force_law"] == "moussaid_2009_nearest_v1"
-    with pytest.raises(ValueError, match="not runnable.*separate seed-derived stream"):
-        prepare_campaign_preflight(spread)
+    assert spread.execution_blocker is None
 
 
 def test_trajectory_recording_is_declared_for_main_only():
@@ -454,3 +451,135 @@ def test_completed_arm_resume_checks_preregistered_aggregation(tmp_path, failure
         assert result.run_entries[0]["aggregates"]["_meta"]["evidence_eligibility"] == {
             "input_record_count": 1
         }
+
+
+def test_main_campaign_builds_every_robot_with_half_metre_per_second_reverse_cap():
+    """Resolve the actual main grid with one development seed in place of sealed seeds."""
+    from robot_sf.benchmark.map_runner.map_runner_env import build_env_config
+
+    cfg = load_campaign_config(BENCHMARKS / f"{STEM}_main.yaml")
+    seed_policy = replace(cfg.seed_policy, mode="fixed-list", seeds=(1001,))
+    scenarios = _load_campaign_scenarios(replace(cfg, seed_policy=seed_policy))
+    assert len(scenarios) == 50
+    for scenario in scenarios:
+        world = build_env_config(scenario, scenario_path=ROOT / "scoped_scenarios.json")
+        assert world.robot_config.limited_reverse, scenario["name"]
+        assert world.robot_config.max_reverse_speed == 0.5, scenario["name"]
+
+
+@pytest.fixture(scope="module")
+def development_spread_campaign():
+    """Load the registered matrix using the first ten development seeds."""
+    cfg = load_campaign_config(BENCHMARKS / f"{STEM}_speed_spread.yaml")
+    seed_policy = replace(cfg.seed_policy, mode="fixed-list", seeds=tuple(range(1001, 1011)))
+    cfg = replace(cfg, seed_policy=seed_policy)
+    return cfg, _load_campaign_scenarios(cfg)
+
+
+def _development_world(scenario, seed):
+    """Construct the world with the map runner's episode seed settings."""
+    from robot_sf.benchmark.map_runner.map_runner_env import build_env_config
+    from robot_sf.benchmark.map_runner.map_runner_identity import (
+        _scenario_with_episode_seed_defaults,
+    )
+    from robot_sf.gym_env.environment_factory import make_robot_env
+
+    row = _scenario_with_episode_seed_defaults(scenario, seed=seed)
+    config = build_env_config(row, scenario_path=ROOT / "scoped_scenarios.json")
+    return make_robot_env(config, seed=seed)
+
+
+def test_speed_spread_campaign_builds_world(development_spread_campaign):
+    """Build and reset every registered world using a development seed."""
+    cfg, scenarios = development_spread_campaign
+    assert len(scenarios) == 50
+    assert len(scenarios) * 10 * len(cfg.planners) == cfg.episode_inventory.expected_count
+    for scenario in scenarios:
+        assert scenario["seeds"] == list(range(1001, 1011))
+        env = _development_world(scenario, seed=1001)
+        try:
+            env.reset(seed=1001)
+            record = env.simulator.pysf_sim.peds.speed_model_record
+            assert record["arm"] == "spread_normal_v1", scenario["name"]
+        finally:
+            env.close()
+
+
+@pytest.mark.parametrize(
+    ("name", "actor_speeds"),
+    [
+        ("francis2023_down_path", {"h1": 1.3}),
+        ("francis2023_following_human", {"h1": 1.3}),
+        ("francis2023_leading_human", {"h1": 1.3}),
+        ("francis2023_accompanying_peer", {"h1": 1.3}),
+        ("francis2023_join_group", {"h1": 1.3, "h2": 1.3, "h3": 1.3}),
+        ("francis2023_leave_group", {"h1": 1.3, "h2": 1.3, "h3": 1.3}),
+        ("francis2023_pedestrian_overtaking", {"h1": 0.8}),
+        ("classic_station_platform_medium", {"p1": 1.3, "p3": 1.3}),
+    ],
+)
+def test_spread_campaign_preserves_role_actor_speed(
+    development_spread_campaign, name, actor_speeds
+):
+    """Role actors keep their authored value or the uniform default when it is implicit."""
+    _, scenarios = development_spread_campaign
+    scenario = next(row for row in scenarios if row["name"] == name)
+    env = _development_world(scenario, seed=1001)
+    try:
+        env.reset(seed=1001)
+        sim = env.simulator
+        actors = sim.map_def.single_pedestrians
+        record = sim.pysf_sim.peds.speed_model_record
+        desired = record["per_agent_desired_speeds_m_s"]
+        caps = record["per_agent_speed_caps_m_s"]
+        sources = record["per_agent_speed_sources"]
+        offset = len(desired) - len(actors)
+        assert actor_speeds.keys() <= {actor.id for actor in actors}
+        for index, actor in enumerate(actors, start=offset):
+            if actor.id not in actor_speeds:
+                assert sources[index] == "spread_draw", actor.id
+                assert desired[index] == record["per_agent_spread_draws_m_s"][index]
+                continue
+            assert sources[index] == (
+                "population_uniform" if actor.speed_m_s is None else "authored_speed_m_s"
+            ), actor.id
+            assert desired[index] == actor_speeds[actor.id]
+            assert caps[index] == pytest.approx(1.3 * actor_speeds[actor.id])
+    finally:
+        env.close()
+
+
+def _episode_state_digest(scenario, seed):
+    """Hash the reset and every frame through termination under a fixed forward command."""
+    env = _development_world(scenario, seed)
+    digest = sha256()
+    try:
+        env.reset(seed=seed)
+        action = np.array([0.5, 0.0], dtype=env.action_space.dtype)
+        terminated, truncated = False, False
+        for _ in range(scenario["simulation_config"]["max_episode_steps"] + 1):
+            peds = env.simulator.pysf_sim.peds
+            xy, heading = env.simulator.robots[0].pose
+            for values in (peds.state, peds.desired_speeds, peds.max_speeds, [*xy, heading]):
+                digest.update(np.asarray(values, dtype="<f8").tobytes())
+            if terminated or truncated:
+                digest.update(bytes((terminated, truncated)))
+                return digest.hexdigest()
+            _, _, terminated, truncated, _ = env.step(action)
+    finally:
+        env.close()
+    raise AssertionError("episode did not end within the authored horizon")
+
+
+def test_main_episode_is_byte_identical_with_and_without_speed_spread_marker():
+    """The role marker has no effect on a complete uniform-arm episode at seed 1001."""
+    cfg = load_campaign_config(BENCHMARKS / f"{STEM}_main.yaml")
+    cfg = replace(cfg, seed_policy=replace(cfg.seed_policy, mode="fixed-list", seeds=(1001,)))
+    down_path = next(
+        row for row in _load_campaign_scenarios(cfg) if row["name"] == "francis2023_down_path"
+    )
+    before_marker = deepcopy(down_path)
+    assert before_marker["single_pedestrians"][0].pop("metadata") == {
+        "preserve_authored_speed": True
+    }
+    assert _episode_state_digest(down_path, 1001) == _episode_state_digest(before_marker, 1001)

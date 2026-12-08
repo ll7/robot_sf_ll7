@@ -474,7 +474,7 @@ def test_reset_raises_when_robot_starts_next_to_an_authored_actor():
 
 
 def test_spread_spawn_clearance_uses_upper_bound_at_load():
-    scenario = _with_robot_radius(_scenarios(FOUNDATION)["francis2023_following_human"], 0.73)
+    scenario = _with_robot_radius(_scenarios(FOUNDATION)["francis2023_down_path"], 0.73)
     build_env_config(scenario, scenario_path=FOUNDATION)
     scenario.setdefault("simulation_config", {})["pedestrian_speed_arm"] = SPREAD_SPEED_ARM
     # The nearest robot start is 2.83 m away. The spread arm can require
@@ -484,7 +484,7 @@ def test_spread_spawn_clearance_uses_upper_bound_at_load():
 
 
 def test_spread_spawn_clearance_uses_upper_bound_at_reset():
-    scenario = _with_robot_radius(_scenarios(FOUNDATION)["francis2023_following_human"], 0.10)
+    scenario = _with_robot_radius(_scenarios(FOUNDATION)["francis2023_down_path"], 0.10)
     scenario.setdefault("simulation_config", {})["pedestrian_speed_arm"] = SPREAD_SPEED_ARM
     env = _env(scenario, 1003)
     try:
@@ -553,7 +553,7 @@ def test_replace_recomputes_speed_model_when_wall_selector_changes():
 @pytest.mark.parametrize("seed", (1001, 1002, 1003, 1004, 1005))
 def test_reset_check_uses_the_load_certificate_cap_in_the_spread_arm(seed):
     """A certified actor without speed_m_s never fails at reset because of its draw."""
-    scenario = _with_robot_radius(_scenarios(FOUNDATION)["francis2023_following_human"], 0.10)
+    scenario = _with_robot_radius(_scenarios(FOUNDATION)["francis2023_down_path"], 0.10)
     scenario.setdefault("simulation_config", {})["pedestrian_speed_arm"] = SPREAD_SPEED_ARM
     env = _env(scenario, seed)
     try:

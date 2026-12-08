@@ -97,7 +97,8 @@ def test_nested_translate_circle_exact(tmp_path: Path):
     )
     converter = SvgMapConverter(svg, geometry_contract="corrected")
     starts = [c for c in converter.circle_info if c.label == "single_ped_a_start"]
-    assert [(c.cx, c.cy) for c in starts] == pytest.approx([(14.0, 16.0)])
+    assert len(starts) == 1
+    assert (starts[0].cx, starts[0].cy) == pytest.approx((14.0, 16.0))
 
 
 def test_corrected_parser_exercises_all_structured_debug_counts(tmp_path: Path):

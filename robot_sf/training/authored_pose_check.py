@@ -5,7 +5,7 @@ The loader then refuses the whole matrix when any authored pose is invalid. It n
 a pose to make it valid; the error names the scenario, the actor, the rule and the distance,
 so the author fixes the map or the YAML.
 
-Rules (all distances in metres, body radius ``AUTHORED_BODY_RADIUS_M``):
+Rules (all distances in metres, using the scenario's resolved pedestrian body radius):
 
 ``start_in_wall``
     An authored start must not overlap a wall: centre clearance >= body radius.
@@ -42,8 +42,8 @@ if TYPE_CHECKING:
 
     from robot_sf.nav.map_config import MapDefinition
 
-#: Pedestrian body radius used by the check: 0.28 m, the foundation pedestrian radius
-#: (F-05, issue #10633; 0.56 m shoulder width).
+#: Default for direct map checks: the 0.28 m foundation pedestrian radius
+#: (F-05, issue #10633; 0.56 m shoulder width). Scenario checks pass the resolved radius.
 AUTHORED_BODY_RADIUS_M = 0.28
 #: Manifest key and the only accepted value.
 AUTHORED_POSE_CHECK_KEY = "authored_pose_check"
@@ -324,7 +324,12 @@ def check_scenario_authored_poses(
     notes: list[AuthoredPoseFinding] = []
     actors = 0
     for map_def in pool.map_defs.values():
-        report = check_map_authored_poses(map_def, scenario=name, robot_radius=robot_radius)
+        report = check_map_authored_poses(
+            map_def,
+            scenario=name,
+            robot_radius=robot_radius,
+            body_radius=config.sim_config.ped_radius,
+        )
         refusals.extend(report.refusals)
         notes.extend(report.notes)
         actors += report.checked_actors

@@ -58,7 +58,7 @@ def _write_matrix(tmp_path: Path, single_pedestrians: list[dict] | None) -> Path
     scenario: dict = {
         "name": "fixture_cell",
         "map_file": "fixture.svg",
-        "simulation_config": {"max_episode_steps": 100, "ped_density": 0.0},
+        "simulation_config": {"max_episode_steps": 100, "ped_density": 0.0, "ped_radius": 0.28},
     }
     if single_pedestrians is not None:
         scenario["single_pedestrians"] = single_pedestrians
@@ -376,3 +376,29 @@ def test_load_scenario_by_id_refuses_overlapping_authored_poses(
 
     with pytest.raises(AuthoredPoseError, match="fixture_cell.*start_overlaps_body"):
         api.load_scenario("fixture_cell")
+
+
+@pytest.mark.parametrize("load_by_id", [False, True], ids=["path", "id"])
+def test_runtime_load_refuses_leg_at_configured_pedestrian_radius(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, load_by_id: bool
+) -> None:
+    """A 0.33 m leg clearance is insufficient for a configured 0.40 m radius."""
+    scenarios_dir = tmp_path / "configs" / "scenarios"
+    scenarios_dir.mkdir(parents=True)
+    matrix = _write_matrix(scenarios_dir, [{"id": "a", "start": [8.0, 2.67], "goal": [18.5, 2.67]}])
+    manifest = yaml.safe_load(matrix.read_text())
+    manifest["scenario_overrides"] = {"simulation_config": {"ped_radius": 0.40}}
+    matrix.write_text(yaml.safe_dump(manifest))
+    monkeypatch.setattr(api, "_find_repo_root", lambda: tmp_path)
+
+    with pytest.raises(AuthoredPoseError) as excinfo:
+        api.load_scenario("fixture_cell" if load_by_id else matrix)
+
+    (refusal,) = excinfo.value.refusals
+    assert (refusal.scenario, refusal.actor, refusal.rule) == (
+        "fixture_cell",
+        "a",
+        "target_unreachable",
+    )
+    assert refusal.distance_m == pytest.approx(0.33)
+    assert refusal.required_m == pytest.approx(0.40)

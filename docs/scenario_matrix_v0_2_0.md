@@ -162,14 +162,15 @@ per cell with the 0.0.8 id as join key.
 ## Load-time pose check
 
 `authored_pose_check: fail_closed_v1` in the matrix makes the loader refuse the whole matrix
-when an authored pedestrian start overlaps a wall (centre clearance below 0.28 m), another
-authored body (centre distance below 0.56 m) or a robot body anywhere in a robot spawn zone
-(distance to the zone below robot radius plus 0.28 m), or when an authored goal, waypoint,
-or straight segment between authored positions leaves less than 0.28 m to a wall. A detour
+when an authored pedestrian start overlaps a wall (centre clearance below the resolved
+pedestrian radius), another authored body (centre distance below twice that radius), or
+a robot body anywhere in a robot spawn zone (distance to the zone below the sum of the
+robot and pedestrian radii). An authored goal, waypoint, or straight segment between
+authored positions also needs wall clearance at the resolved pedestrian radius. A detour
 requires authored waypoints with clearance along each segment. The error names the scenario,
-actor, rule and distance. The check leaves every authored pose in place. On
-the 0.0.8 matrix, run report-only, the check finds exactly the known defects of the double
-bottleneck and the station platform.
+actor, rule and distance. The check leaves every authored pose in place. On the 0.0.8
+matrix, run report-only, the check finds exactly the known defects of the double bottleneck
+and the station platform.
 
 Manifest discovery skips this check. `load_scenario` validates the selected runtime manifest
 whether requested by path or by scenario ID, including loads through `make_env`.

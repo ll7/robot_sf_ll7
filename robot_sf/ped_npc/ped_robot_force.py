@@ -7,6 +7,7 @@ from typing import cast
 
 import numba
 import numpy as np
+from numba.extending import register_jitable
 from pysocialforce.scene import PedState
 
 from robot_sf.common.geometry import euclid_dist
@@ -148,7 +149,7 @@ class PedRobotForce:
         return forces
 
 
-@numba.extending.register_jitable
+@register_jitable
 def _ttc_heading_weight(
     velocity: np.ndarray,
     goal: np.ndarray,

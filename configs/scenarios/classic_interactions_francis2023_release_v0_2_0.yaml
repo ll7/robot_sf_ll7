@@ -82,9 +82,26 @@ scenario_overrides_by_name:
   francis2023_pedestrian_overtaking:
     simulation_config: {max_episode_steps: 750}
   francis2023_join_group:
-    # Nearest centimetre-grid start that clears the 2.52 m load-time guard (#10644).
+    # List overrides replace the inherited list, so retain all three roles from 0.0.8.
     single_pedestrians:
-    - {id: h3, start: [5.80, 13.39]}
+    - id: h1
+      initial_group_id: anchors
+      goal: null
+      role: wait
+      note: group anchor (static)
+    - id: h2
+      initial_group_id: anchors
+      goal: null
+      role: wait
+      note: group anchor (static)
+    - id: h3
+      # Nearest centimetre-grid start that clears the 2.52 m load-time guard (#10644).
+      start: [5.80, 13.39]
+      goal: null
+      role: join
+      role_target_id: h1
+      join_radius_m: 0.8
+      note: join group near h1
   # F-20: use the inherited map without pedestrian markers as the empty control.
   classic_bottleneck_low:
     metadata:

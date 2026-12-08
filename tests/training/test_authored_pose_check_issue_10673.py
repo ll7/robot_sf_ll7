@@ -175,6 +175,30 @@ def test_release_v0_2_0_matrix_loads_with_refusing_spawn_guard() -> None:
     assert len(load_scenarios(MATRIX_V0_2_0)) == 50
 
 
+def test_release_join_group_keeps_authored_roles_and_relocated_start() -> None:
+    """The relocated joining pedestrian still approaches the two waiting anchors."""
+    (scenario,) = (
+        scenario
+        for scenario in load_scenarios(MATRIX_V0_2_0)
+        if scenario["name"] == "francis2023_join_group"
+    )
+    config = build_robot_config_from_scenario(scenario, scenario_path=MATRIX_V0_2_0)
+    (map_def,) = config.map_pool.map_defs.values()
+    pedestrians = {ped.id: ped for ped in map_def.single_pedestrians}
+
+    assert {ped_id: ped.role for ped_id, ped in pedestrians.items()} == {
+        "h1": "wait",
+        "h2": "wait",
+        "h3": "join",
+    }
+    assert pedestrians["h1"].initial_group_id == pedestrians["h2"].initial_group_id == "anchors"
+    assert all(ped.goal is None for ped in pedestrians.values())
+    joiner = pedestrians["h3"]
+    assert joiner.role_target_id == "h1"
+    assert joiner.join_radius_m == pytest.approx(0.8)
+    assert joiner.start == pytest.approx((5.80, 13.39))
+
+
 def test_release_0_0_8_matrix_is_unchanged_and_still_loads() -> None:
     """The published 0.0.8 matrix keeps its bytes, its 48 cells and does not opt in."""
     assert hashlib.sha256(MATRIX_0_0_8.read_bytes()).hexdigest() == MATRIX_0_0_8_SHA256

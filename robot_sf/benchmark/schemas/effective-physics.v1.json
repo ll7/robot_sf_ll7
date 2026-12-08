@@ -486,7 +486,7 @@
           ],
           "properties": {
             "model": {"const": "foundation_v0_cap_v1"},
-            "arm": {"enum": ["uniform_v1", "spread_normal_v1"]},
+            "arm": {"enum": ["uniform_v1", "spread_normal_v1", "spread_truncnormal_v1"]},
             "population_desired_speed_m_s": {"type": "number", "exclusiveMinimum": 0},
             "speed_cap_factor": {"type": "number", "minimum": 1},
             "spread_stream": {"type": ["string", "null"]},

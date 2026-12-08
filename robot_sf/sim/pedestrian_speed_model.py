@@ -5,7 +5,7 @@ spawn speed was both the desired speed of the goal force and the hard speed cap.
 The foundation model keeps three separate values per pedestrian:
 
 - desired speed ``v0``: the authored ``speed_m_s`` of a scripted actor, otherwise the
-  population value (uniform 1.3 m/s, or one draw per person in the spread arm);
+  population value (uniform 1.3 m/s, or a spread draw for a background walker);
 - speed cap ``v_max = SPEED_CAP_FACTOR * v0``;
 - initial speed: ``v0`` toward the first target for walkers, ``0`` for waiting roles.
 
@@ -36,20 +36,27 @@ PEDESTRIAN_SPEED_MODELS = frozenset({LEGACY_SPEED_MODEL, FOUNDATION_SPEED_MODEL}
 
 #: Main arm: every ordinary walker gets the population desired speed.
 UNIFORM_SPEED_ARM = "uniform_v1"
-#: Side arm: one clipped normal draw per pedestrian from a named stream.
+#: Existing option: background walkers use clipped normal draws.
 SPREAD_SPEED_ARM = "spread_normal_v1"
-PEDESTRIAN_SPEED_ARMS = frozenset({UNIFORM_SPEED_ARM, SPREAD_SPEED_ARM})
+#: 0.2.0 spread treatment: redraw normal proposals outside the declared bounds.
+TRUNCATED_SPREAD_SPEED_ARM = "spread_truncnormal_v1"
+SPREAD_SPEED_ARMS = frozenset({SPREAD_SPEED_ARM, TRUNCATED_SPREAD_SPEED_ARM})
+PEDESTRIAN_SPEED_ARMS = SPREAD_SPEED_ARMS | {UNIFORM_SPEED_ARM}
 
 #: Desired speed of ordinary walkers (m/s); author decision 2026-12-07 on #10526.
 FOUNDATION_WALKER_DESIRED_SPEED_M_S = 1.3
 #: Cap factor: "Speeds were limited to v_max = 1.3 v0" (Helbing and Molnar 1995,
 #: Sec. IV; arXiv cond-mat/9805244v1, p. 7).
 SPEED_CAP_FACTOR = 1.3
-#: Spread arm: N(1.30, 0.20) m/s clipped to [0.8, 1.8] m/s (author decision 2026-12-07).
+#: The clipped option keeps its original parameters.
 SPREAD_MEAN_M_S = 1.30
 SPREAD_SD_M_S = 0.20
 SPREAD_LOW_M_S = 0.8
 SPREAD_HIGH_M_S = 1.8
+#: Weidmann (1993), §3.3, supplies the SD. The campaign truncates at ±2.5 SD.
+TRUNCATED_SPREAD_SD_M_S = 0.26
+TRUNCATED_SPREAD_LOW_M_S = 0.65
+TRUNCATED_SPREAD_HIGH_M_S = 1.95
 #: Name of the random stream for the spread draws. It is derived from the
 #: pedestrian desired-speed seed and this name, and consumes no other stream.
 SPREAD_STREAM_NAME = "pedestrian_desired_speed_spread_v1"
@@ -58,8 +65,6 @@ _SPREAD_STREAM_KEY = zlib.crc32(SPREAD_STREAM_NAME.encode("ascii"))
 SPAWN_CLEARANCE_MARGIN_M = 0.1
 #: Seconds of pedestrian travel reserved between a start and the robot (as in 0.0.8).
 SPAWN_REACTION_TIME_S = 1.0
-
-_MOVING_ROLES = frozenset({"follow", "lead", "accompany", "join", "leave"})
 
 
 def nominal_speed_cap(population_desired_speed: float) -> float:
@@ -85,7 +90,7 @@ def spread_stream(desired_speed_seed: int) -> np.random.Generator:
 
 
 def draw_spread_speeds(count: int, desired_speed_seed: int) -> np.ndarray:
-    """Draw ``count`` desired speeds for the spread arm.
+    """Draw ``count`` desired speeds for the clipped spread arm.
 
     Returns:
         Desired speeds in m/s, clipped to the register bounds.
@@ -94,6 +99,26 @@ def draw_spread_speeds(count: int, desired_speed_seed: int) -> np.ndarray:
         return np.zeros((0,), dtype=float)
     draws = spread_stream(desired_speed_seed).normal(SPREAD_MEAN_M_S, SPREAD_SD_M_S, size=count)
     return np.clip(draws, SPREAD_LOW_M_S, SPREAD_HIGH_M_S)
+
+
+def _draw_truncated_spread_speeds(count: int, desired_speed_seed: int) -> np.ndarray:
+    """Fill row slots in order with in-range proposals from the named stream.
+
+    Returns:
+        One accepted desired speed in m/s per row.
+    """
+    rng = spread_stream(desired_speed_seed)
+    draws = np.empty(count, dtype=float)
+    filled = 0
+    while filled < count:
+        proposals = rng.normal(SPREAD_MEAN_M_S, TRUNCATED_SPREAD_SD_M_S, size=count - filled)
+        accepted = proposals[
+            (TRUNCATED_SPREAD_LOW_M_S <= proposals) & (proposals <= TRUNCATED_SPREAD_HIGH_M_S)
+        ]
+        end = filled + len(accepted)
+        draws[filled:end] = accepted
+        filled = end
+    return draws
 
 
 def is_waiting_actor(ped: SinglePedestrianDefinition) -> bool:
@@ -109,6 +134,15 @@ def is_waiting_actor(ped: SinglePedestrianDefinition) -> bool:
     if ped.role == "wait" or float(ped.start_delay_s) > 0.0:
         return True
     return ped.goal is None and not ped.trajectory
+
+
+def _uses_speed_spread(ped: SinglePedestrianDefinition) -> bool:
+    """Return whether an individual pedestrian can use the background speed draw."""
+    return (
+        ped.speed_m_s is None
+        and ped.role is None
+        and ped.metadata.get("preserve_authored_speed") is not True
+    )
 
 
 @dataclass(frozen=True)
@@ -134,7 +168,7 @@ class PedestrianSpeedAssignment:
             "arm": self.arm,
             "population_desired_speed_m_s": float(self.population_desired_speed),
             "speed_cap_factor": SPEED_CAP_FACTOR,
-            "spread_stream": SPREAD_STREAM_NAME if self.arm == SPREAD_SPEED_ARM else None,
+            "spread_stream": SPREAD_STREAM_NAME if self.arm in SPREAD_SPEED_ARMS else None,
             "per_agent_desired_speeds_m_s": self.desired_speeds.tolist(),
             "per_agent_speed_caps_m_s": self.speed_caps.tolist(),
             "per_agent_initial_speeds_m_s": self.initial_speeds.tolist(),
@@ -165,7 +199,7 @@ def assign_foundation_speeds(  # noqa: C901
         population_desired_speeds: Optional per-row population speeds from a
             configured distribution (``desired_speed_std > 0``); ``None`` gives
             every ordinary walker ``population_desired_speed``.
-        arm: ``uniform_v1`` or ``spread_normal_v1``.
+        arm: ``uniform_v1``, ``spread_normal_v1`` or ``spread_truncnormal_v1``.
         desired_speed_seed: Seed of the pedestrian desired-speed stream.
 
     Returns:
@@ -189,13 +223,18 @@ def assign_foundation_speeds(  # noqa: C901
         desired = np.full(num_peds, float(population_desired_speed), dtype=float)
         sources = ["population_uniform"] * num_peds
     spread_draws = None
-    if arm == SPREAD_SPEED_ARM:
+    if arm in SPREAD_SPEED_ARMS:
         if population_desired_speeds is not None:
             raise ValueError("the spread arm requires desired_speed_std 0 for ordinary walkers")
-        # One draw per row, always, so the draw of row i never depends on authoring.
-        spread_draws = draw_spread_speeds(num_peds, desired_speed_seed)
-        desired = spread_draws.copy()
-        sources = ["spread_draw"] * num_peds
+        # Keep one draw slot per row, including unused slots for scripted actors.
+        draw_speeds = (
+            _draw_truncated_spread_speeds
+            if arm == TRUNCATED_SPREAD_SPEED_ARM
+            else draw_spread_speeds
+        )
+        spread_draws = draw_speeds(num_peds, desired_speed_seed)
+        desired[:single_offset] = spread_draws[:single_offset]
+        sources[:single_offset] = ["spread_draw"] * single_offset
     for index, ped in enumerate(single_pedestrians):
         row = single_offset + index
         if ped.speed_m_s is not None:
@@ -204,6 +243,9 @@ def assign_foundation_speeds(  # noqa: C901
                 raise ValueError(f"scripted actor {ped.id!r} has a non-positive speed_m_s")
             desired[row] = speed
             sources[row] = "authored_speed_m_s"
+        elif spread_draws is not None and _uses_speed_spread(ped):
+            desired[row] = spread_draws[row]
+            sources[row] = "spread_draw"
     caps = SPEED_CAP_FACTOR * desired
     initial = desired.copy()
     for index, ped in enumerate(single_pedestrians):
@@ -269,8 +311,11 @@ def authored_speed_cap(
     """
     if ped.speed_m_s is not None:
         return SPEED_CAP_FACTOR * float(ped.speed_m_s), "authored_speed_m_s"
-    if arm == SPREAD_SPEED_ARM:
-        return SPEED_CAP_FACTOR * SPREAD_HIGH_M_S, "spread_upper_bound"
+    if arm in SPREAD_SPEED_ARMS and _uses_speed_spread(ped):
+        upper_bound = (
+            TRUNCATED_SPREAD_HIGH_M_S if arm == TRUNCATED_SPREAD_SPEED_ARM else SPREAD_HIGH_M_S
+        )
+        return SPEED_CAP_FACTOR * upper_bound, "spread_upper_bound"
     if population_desired_speed_std:
         return SPEED_CAP_FACTOR * PED_SPEED_TIER_HIGH, "population_upper_bound"
     return nominal_speed_cap(population_desired_speed), "population_nominal"

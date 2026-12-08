@@ -501,9 +501,12 @@ class SimulationSettings:
     speed. The foundation wall profile selects the foundation model."""
 
     pedestrian_speed_arm: InitVar[str | None] = field(default=None, kw_only=True)
-    """Ordinary-walker desired speeds under the foundation model: ``uniform_v1``
-    (default, every walker at ``desired_speed_mean``) or ``spread_normal_v1``
-    (one N(1.30, 0.20) m/s draw per pedestrian, clipped to [0.8, 1.8] m/s)."""
+    """Background-walker desired speeds under the foundation model.
+
+    ``uniform_v1`` uses ``desired_speed_mean``. ``spread_normal_v1`` clips
+    N(1.30, 0.20) draws to [0.8, 1.8] m/s. ``spread_truncnormal_v1`` redraws
+    N(1.30, 0.26) proposals outside [0.65, 1.95] m/s.
+    """
 
     def __setattr__(self, name: str, value: Any) -> None:  # noqa: C901
         """Resolve law assignments immediately and retain selector provenance."""

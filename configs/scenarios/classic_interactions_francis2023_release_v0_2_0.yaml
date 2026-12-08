@@ -3,6 +3,7 @@
 # centred-pillar cell failed its role check and lives in
 # sets/issue_10673_pillar_center_dropped_v1.yaml.
 # Changelog and the role checks: docs/scenario_matrix_v0_2_0.md.
+# 0.50 m/s reverse cap: https://github.com/ll7/robot_sf_ll7/pull/10709#issuecomment-7525553560
 includes:
 - classic_interactions_francis2023_foundation_v1.yaml
 map_search_paths:
@@ -71,6 +72,9 @@ scenario_overrides:
     # Select the foundation robot once #10676 lands (that PR pins 0.0.8 includes to the
     # legacy robot); the key is ignored by loaders that predate it.
     legacy_release_0_0_8: false
+    # The 2026-12-08 operating choice is documented in the Foundation reverse profile.
+    limited_reverse: true
+    max_reverse_speed: 0.5
 scenario_overrides_by_name:
   # Horizons raised to >= 1.5 x the free driving time at 1.67 m/s (or the cell's own lower
   # cap); scripts/validation/certify_issue_10673_horizons.py.
@@ -80,8 +84,54 @@ scenario_overrides_by_name:
     simulation_config: {max_episode_steps: 650}
   francis2023_blind_corner:
     simulation_config: {max_episode_steps: 450}
+    single_pedestrians:
+    - {id: h1, goal_poi: poi_h1_goal, metadata: {preserve_authored_speed: true}}
   francis2023_pedestrian_overtaking:
     simulation_config: {max_episode_steps: 750}
+  # These pedestrians define the interaction but have no runtime role or speed override.
+  francis2023_down_path:
+    single_pedestrians:
+    - {id: h1, goal_poi: poi_h1_goal, metadata: {preserve_authored_speed: true}}
+  francis2023_frontal_approach:
+    single_pedestrians:
+    - {id: h1, goal_poi: poi_h1_goal, metadata: {preserve_authored_speed: true}}
+  francis2023_intersection_no_gesture:
+    single_pedestrians:
+    - {id: h1, goal_poi: poi_h1_goal, metadata: {preserve_authored_speed: true}}
+  francis2023_narrow_hallway:
+    single_pedestrians:
+    - {id: h1, goal_poi: poi_h1_goal, metadata: {preserve_authored_speed: true}}
+  francis2023_narrow_doorway:
+    single_pedestrians:
+    - {id: h1, goal_poi: poi_h1_goal, metadata: {preserve_authored_speed: true}}
+  francis2023_entering_room:
+    single_pedestrians:
+    - {id: h1, goal_poi: poi_h1_goal, metadata: {preserve_authored_speed: true}}
+  francis2023_exiting_room:
+    single_pedestrians:
+    - {id: h1, goal_poi: poi_h1_goal, metadata: {preserve_authored_speed: true}}
+  francis2023_entering_elevator:
+    single_pedestrians:
+    - {id: h1, goal_poi: poi_h1_goal, metadata: {preserve_authored_speed: true}}
+  francis2023_exiting_elevator:
+    single_pedestrians:
+    - {id: h1, goal_poi: poi_h1_goal, metadata: {preserve_authored_speed: true}}
+  francis2023_intersection_wait:
+    single_pedestrians:
+    - id: h1
+      goal: null
+      trajectory: [[14.0, 17.5], [14.0, 15.0], [14.0, 4.0]]
+      wait_at:
+      - {waypoint_index: 1, wait_s: 2.0, note: yield before crossing}
+      note: intersection wait
+      metadata: {preserve_authored_speed: true}
+  francis2023_intersection_proceed:
+    single_pedestrians:
+    - id: h1
+      goal: null
+      trajectory: [[14.0, 17.5], [14.0, 15.0], [14.0, 4.0]]
+      note: intersection proceed
+      metadata: {preserve_authored_speed: true}
   # Decision 16 (#10687): preserve the slow walking target under the authored speed model.
   francis2023_pedestrian_obstruction:
     single_pedestrians:
@@ -190,6 +240,7 @@ scenario_overrides_by_name:
         wait_s: 6.0
         note: wait near the left stair landing before continuing
       note: left-to-right pause near stair access
+      metadata: {preserve_authored_speed: true}
     - id: p3
       goal: null
       trajectory: [[60.0, 4.2], [60.0, 5.5], [44.0, 4.2], [9.0, 4.2]]
@@ -198,3 +249,4 @@ scenario_overrides_by_name:
         wait_s: 5.0
         note: short dwell outside the right stair block
       note: right-to-left pause near stair access
+      metadata: {preserve_authored_speed: true}

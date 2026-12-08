@@ -64,25 +64,24 @@ def _drive_plant(drive: DifferentialDriveSettings, command, steps: int = 30) -> 
 
 
 def test_negative_command_reaches_plant_through_the_single_switch_and_is_capped():
-    """The 0.2.0 profile alone lets a projected reverse command reach the plant at 1.67 m/s."""
+    """The 0.2.0 profile alone lets a projected reverse command reach the plant at 0.5 m/s."""
     drive = _profile_drive(FOUNDATION_REVERSE)
     assert drive.limited_reverse is True
-    assert drive.max_reverse_speed == pytest.approx(1.67)
-    assert drive.max_reverse_speed == pytest.approx(drive.max_linear_speed)
+    assert drive.max_reverse_speed == pytest.approx(0.5)
     policy = _static_policy()  # algo config carries no reverse selector at all
     with plant_reverse_binding(drive) as cap:
-        assert cap == pytest.approx(1.67)
+        assert cap == pytest.approx(0.5)
         command = policy({})
-    assert command == pytest.approx((-1.67, 0.0))
+    assert command == pytest.approx((-0.5, 0.0))
     speeds = _drive_plant(drive, command)
-    assert min(speeds) == pytest.approx(-1.67)
-    assert speeds[-1] == pytest.approx(-1.67)
+    assert min(speeds) == pytest.approx(-0.5)
+    assert speeds[-1] == pytest.approx(-0.5)
 
 
-def test_every_foundation_scenario_has_reverse_cap_equal_to_forward_cap():
+def test_every_foundation_reverse_profile_scenario_has_half_metre_per_second_reverse_cap():
     for scenario in load_scenarios(FOUNDATION_REVERSE):
         drive = _differential_robot_settings(scenario.get("robot_config") or {})
-        assert plant_reverse_cap(drive) == pytest.approx(drive.max_linear_speed), scenario["name"]
+        assert plant_reverse_cap(drive) == pytest.approx(0.5), scenario["name"]
 
 
 def test_legacy_profile_still_clips_reverse_even_if_algo_config_asks_for_it():

@@ -13,30 +13,44 @@ scenario and seed. The seed fixes the random inputs for pairing.
 | `_legacy_plant` | 14 | 48 | 30 | 20,160 |
 | `_legacy_planner_caps` | 14 affected entries | 50 | 30 | 21,000 |
 
-The counts for the new scenario set follow the pending matrix and authored time budgets.
+The inventory uses the release scenario matrix and its authored time budgets.
 The main roster comes from 0.0.8. Prediction Planner, Predictive MPPI, Risk DWA and Guarded
 PPO use 0.2.0 copies of their configurations that bind the robot radius from the world.
 The other planner configurations carry forward. Both adaptive hybrids stay
-because they differ on two of the 48 development smoke scenarios. PPO and guarded PPO
-get a separate result table. Learned planners run their existing weights without retraining.
+because they differ on two of the 48 development smoke scenarios. Learned planners first run
+with their existing weights to measure transfer to the new world.
 [#10673](https://github.com/ll7/robot_sf_ll7/issues/10673)
 
+After the world is frozen, retrain PPO on 0.2.0. Declare the selection metric before training
+and use only development seeds to select the best policy. Rerun only PPO and guarded PPO with
+those weights under `ppo_v0_2_0` and `guarded_ppo_v0_2_0`. These runs replace the old-weight PPO
+and guarded PPO runs in the reported results. Keep the old-weight runs in their own labelled table
+in the release records.
+[Maintainer ruling](https://github.com/ll7/robot_sf_ll7/pull/10709#issuecomment-7525553560) ·
+[#10629 F-24](https://github.com/ll7/robot_sf_ll7/issues/10629)
+
 The main condition gives ordinary walkers a uniform desired speed of 1.30 m/s, based on
-Moussaïd et al. (2009, §4(a)). For each of the first ten seeds in the sealed order, the
-spread arm draws from a normal distribution with the same mean and a standard deviation of
-0.26 m/s from Weidmann (1993), as used by Helbing & Molnár (1995). Truncation at ±2.5 SD
-is a technical choice. The arm keeps one draw per pedestrian, redrawing outside
-[0.65, 1.95] m/s on a separate stream derived from the episode seed. Scripted actors keep
-their authored speeds.
+Moussaïd et al. (2009, §4(a)). The spread arm uses `pedestrian_speed_arm: spread_truncnormal_v1`
+for the first ten seeds in the sealed order. Background pedestrians in crowds and on
+routes draw from a normal distribution with mean 1.30 m/s and standard deviation 0.26 m/s
+(Weidmann, 1993, §3.3). The named stream is derived from the episode seed and redraws outside
+[0.65, 1.95] m/s, the campaign bounds at ±2.5 standard deviations. Actors whose
+motion defines the encounter keep their authored speed in both arms, or the uniform
+1.30 m/s when the scenario gives no explicit speed.
 [Moussaïd et al. 2009](https://pmc.ncbi.nlm.nih.gov/articles/PMC2839952/) ·
-[Weidmann 1993](https://doi.org/10.3929/ethz-b-000242008) ·
-[Helbing & Molnár 1995](https://doi.org/10.1103/PhysRevE.51.4282) ·
-[#10526](https://github.com/ll7/robot_sf_ll7/issues/10526)
+[Weidmann 1993, §3.3](https://doi.org/10.3929/ethz-b-000242008) ·
+[Maintainer ruling](https://github.com/ll7/robot_sf_ll7/pull/10709#issuecomment-7525553560) ·
+[#10687](https://github.com/ll7/robot_sf_ll7/pull/10687)
+
+All 50 scenarios built and reset with the 1.95 m/s upper bound at every development seed
+from 1001 through 1010. The 2,090 applied draws had a mean of 1.262 m/s and a standard deviation
+of 0.234 m/s. The sampler rejected 19 of 2,109 proposals for those draws (0.90%). The other 260
+pedestrian instances kept their authored or uniform speeds. The registered comparison includes
+all 50 scenarios and 7,000 episodes.
 
 Both arms use the same plant, observation and planners, including plant-bound caps. They
 share the main wall profile with coefficient `a = 3`, the nearest point on the physical wall
-and the same contact rule. Execution of the spread arm requires a loader and wall profile
-that support this independent sampling.
+and the same contact rule.
 [Moussaïd et al. 2009, §4(a), eq. 4.2](https://pmc.ncbi.nlm.nih.gov/articles/PMC2839952/) ·
 [#10661](https://github.com/ll7/robot_sf_ll7/pull/10661)
 
@@ -52,14 +66,15 @@ seeds, plant and observation settings as main. The legacy 1.15 m/s adaptive-hybr
 apply only in `francis2023_leave_group`. Execution requires the planner-cap runtime binding.
 [#10686](https://github.com/ll7/robot_sf_ll7/pull/10686)
 
-The robot radius is 0.45 m. The default forward and reverse limits are 1.67 m/s.
-The authored 0.7 m/s cap in pedestrian overtaking applies in both directions. The drive
+The robot radius is 0.45 m. The default forward limit is 1.67 m/s and the reverse limit
+is 0.50 m/s. In pedestrian overtaking the forward limit is 0.70 m/s. The drive
 uses 1.0 m/s² for acceleration as an operating assumption and 2.5 m/s² for braking.
 It turns at up to 1.0 rad/s and 3.2 rad/s². The view uses a 10 m ideal tracker with both
 wall and pedestrian occlusion. Two opposing scanners with 270° sweeps motivate the
 360° simulation assumption. The 10 m cutoff follows the white-target specification.
+[Reverse cap and sources](../scenarios/classic_interactions_francis2023_foundation_reverse_v1.yaml) ·
+[Maintainer ruling](https://github.com/ll7/robot_sf_ll7/pull/10709#issuecomment-7525553560) ·
 [#10659](https://github.com/ll7/robot_sf_ll7/issues/10659) ·
-[#10675](https://github.com/ll7/robot_sf_ll7/issues/10675) ·
 [#10676](https://github.com/ll7/robot_sf_ll7/pull/10676) ·
 [Clearpath Husky A200, planner settings, lines 7–17](https://github.com/husky/husky/blob/41e15d283a8d955938204e79554a875264417bb9/husky_navigation/config/planner.yaml#L7-L17) ·
 [#10662](https://github.com/ll7/robot_sf_ll7/issues/10662) ·

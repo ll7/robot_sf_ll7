@@ -32,7 +32,11 @@ false, `allow_backwards` false with `limited_reverse` true, or both true with a
 reverse cap other than the forward cap. A drive settings object built in code with
 both selectors on and unequal caps fails when an episode binds it. The 0.2.0
 profile `configs/scenarios/classic_interactions_francis2023_foundation_reverse_v1.yaml`
-sets the cap to the forward cap, 1.67 m/s. Environment identity and actuation provenance add
+sets the reverse cap to 0.50 m/s. The profile lists the sources behind this operating choice.
+Learned planners keep a symmetric action space. The plant enforces the 0.50 m/s reverse cap
+on the robot's motion. [Maintainer ruling](https://github.com/ll7/robot_sf_ll7/pull/10709#issuecomment-7525553560)
+
+Environment identity and actuation provenance add
 a versioned reverse block only for the opt-in plant. A cap without the flag does
 not activate reverse. Both differential and bicycle drive settings support it;
 unicycle `(v, omega)` command projection and the velocity-to-acceleration adapter
@@ -69,7 +73,8 @@ Hybrid v4 holds a travel direction for a minimum dwell time before it may comman
 the opposite sign; stopping and turning in place stay allowed, and a candidate set
 that only offers the opposite sign is kept. The dwell is derived from the plant:
 `v/a_decel + v/a_accel` at the reverse cap `v`, the time a full direction change
-takes (3.34 s for 1.67 m/s at 1.0 m/s²). `reverse_direction_dwell_s` overrides it;
+takes (0.70 s at the main campaign's reverse cap, with 1.0 m/s² acceleration and
+2.5 m/s² braking). `reverse_direction_dwell_s` overrides it;
 0 disables it. Without it, a development smoke run rocked back and forth 13 times
 in one narrow-hallway episode and timed out.
 
@@ -88,7 +93,8 @@ force v2 drives the signed along-heading component of its force. SocNav sampling
 forward samples win ties, and a three-step latch (as in ORCA) stops the
 direction from flipping every step. PPO lifts its non-negative speed clamp only for checkpoints
 whose training plant allowed reverse: the guarded-PPO checkpoint does, the plain
-release PPO checkpoint does not. Learned planners are evaluated as trained.
+release PPO checkpoint does not. The 0.2.0 analysis plan sets the procedure for
+selecting and reporting retrained PPO policies.
 
 Still forward-only: the goal baseline and SACADRL (the published methods cannot
 reverse), social force v1, SocNav sampling `legacy_v1`, and the forward-trained

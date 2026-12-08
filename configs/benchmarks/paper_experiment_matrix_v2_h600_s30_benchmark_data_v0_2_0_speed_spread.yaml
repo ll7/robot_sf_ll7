@@ -1,5 +1,5 @@
 # Read campaign_v0_2_0_analysis.md before preparing the run.
-# Matrix path supplied by the pending #10673 change.
+# Treatment and reverse cap: https://github.com/ll7/robot_sf_ll7/pull/10709#issuecomment-7525553560
 name: paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_speed_spread
 scenario_matrix: configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml
 protocol_version: 0.2.0
@@ -26,9 +26,6 @@ bootstrap_seed: 1001
 episode_inventory:
   register_path: output/release/foundation_register_v0_2_0.yaml
   expected_count: 7000
-execution_blocker: >-
-  The pedestrian speed loader and wall profile must support rejection sampling
-  from a separate seed-derived stream with the main wall profile held fixed.
 scenario_defaults:
   robot_config:
     max_linear_speed: 1.67
@@ -38,19 +35,14 @@ scenario_overrides:
     obstacle_force_law: moussaid_2009_nearest_v1
     ped_radius: 0.28
     # Mean from Moussaïd et al. (2009).
-    # SD from Weidmann (1993), as used by Helbing & Molnár (1995).
     desired_speed_mean: 1.30
-    desired_speed_std: 0.26
-    # Technical choice: truncate at ±2.5 SD.
-    # Keep one draw per pedestrian, redrawing outside the bounds.
-    desired_speed_low: 0.65
-    desired_speed_high: 1.95
-    desired_speed_sampling: truncated_normal_rejection
+    desired_speed_std: 0.0
+    # Background walkers draw N(1.30, 0.26) m/s, redrawing outside [0.65, 1.95] m/s.
+    # SD from Weidmann (1993), §3.3: https://doi.org/10.3929/ethz-b-000242008
+    pedestrian_speed_arm: spread_truncnormal_v1
   robot_config:
     legacy_release_0_0_8: false
     radius: 0.45
-    # The drive derives the reverse cap from the effective forward cap.
-    allow_backwards: true
     max_linear_accel: 1.0
     max_linear_decel: 2.5
     max_angular_speed: 1.0

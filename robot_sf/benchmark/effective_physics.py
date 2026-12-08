@@ -23,6 +23,13 @@ from robot_sf.ped_npc.ped_robot_force import (
     PedRobotForce,
     ttc_robot_force_register,
 )
+from robot_sf.sim.pedestrian_speed_model import (
+    SPREAD_MEAN_M_S,
+    SPREAD_SD_M_S,
+    SPREAD_SPEED_ARM,
+    TRUNCATED_SPREAD_SD_M_S,
+    TRUNCATED_SPREAD_SPEED_ARM,
+)
 
 PHYSICS_SCHEMA_VERSION = "effective-physics.v1"
 _SCHEMA_PATH = Path(__file__).with_name("schemas") / "effective-physics.v1.json"
@@ -199,8 +206,10 @@ def _foundation_speed_model(
     Returns:
         The speed-model block with the construction-time per-pedestrian record.
     """
-    if record["arm"] == "spread_normal_v1":
-        mean, sd = 1.30, 0.20
+    if record["arm"] == TRUNCATED_SPREAD_SPEED_ARM:
+        mean, sd = SPREAD_MEAN_M_S, TRUNCATED_SPREAD_SD_M_S
+    elif record["arm"] == SPREAD_SPEED_ARM:
+        mean, sd = SPREAD_MEAN_M_S, SPREAD_SD_M_S
     elif sampling.get("mean_m_s") is not None:
         mean, sd = float(sampling["mean_m_s"]), float(sampling["sd_m_s"])
     else:

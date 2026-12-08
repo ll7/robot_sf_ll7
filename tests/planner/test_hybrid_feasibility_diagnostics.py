@@ -460,7 +460,7 @@ def test_physical_wall_stop_rejects_reverse_toward_wall_behind(current_speed, wa
     from robot_sf.planner.hybrid_rule_local_planner import HybridRuleCandidate
     from robot_sf.robot.differential_drive import DifferentialDriveSettings
 
-    planner = _planner(physical_static_exclusion_enabled=True)
+    planner = _planner(physical_static_exclusion_enabled=True, v4_reverse_candidates_enabled=True)
     drive = DifferentialDriveSettings(limited_reverse=True, max_reverse_speed=0.8)
     planner.bind_env(
         SimpleNamespace(

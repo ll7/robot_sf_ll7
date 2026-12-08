@@ -48,6 +48,7 @@ from robot_sf.planner.clearance_geometry import StaticObstacleClearance
 from robot_sf.planner.grid_route import GridRoutePlannerAdapter, GridRoutePlannerConfig
 from robot_sf.planner.socnav import OccupancyAwarePlannerMixin
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
+from robot_sf.robot.reverse_drive import plant_reverse_cap
 
 # Issue #9726: the clearance- and braking-consistent successor of v3. The name is
 # distinct from the historical, rejected ``hybrid_rule_v4_recovery_aware``
@@ -221,9 +222,14 @@ def _resolve_drive_limits(env: Any) -> dict[str, Any]:
     if accel is None and decel is None:
         limits["source"] += "+default_accel_limits"
     _apply_angular_limits(limits, robot_config)
-    if getattr(robot_config, "limited_reverse", False):
-        limits["min_linear_speed"] = -float(robot_config.max_reverse_speed)
-        limits["reverse_drive_version"] = "limited_reverse.v1"
+    reverse_cap = plant_reverse_cap(robot_config)
+    if reverse_cap > 0.0:
+        limits["min_linear_speed"] = -reverse_cap
+        limits["reverse_drive_version"] = (
+            "limited_reverse.v1"
+            if getattr(robot_config, "limited_reverse", False)
+            else "allow_backwards.v1"
+        )
     return limits
 
 
@@ -434,6 +440,14 @@ class HybridRuleLocalPlannerConfig:
     static_clearance_escape_enabled: bool = False
     static_clearance_escape_tolerance: float = 0.05
     static_clearance_escape_max_speed: float = 0.6
+    # Hybrid v4 reverse is an experimental planner selection (issue #10675).
+    # The plant still owns reverse capability and speed limits.
+    v4_reverse_candidates_enabled: bool = False
+    # Issue #10675: minimum time v4 holds a travel direction before it may command
+    # the opposite sign (stop and turn in place stay allowed). None derives it from
+    # the bound plant: v/a_decel + v/a_accel at the reverse cap v, i.e. the time a
+    # full direction change takes. 0 disables it. Inactive on a forward-only plant.
+    reverse_direction_dwell_s: float | None = None
     static_clearance_escape_min_clearance: float = 0.5
     static_recenter_enabled: bool = False
     static_recenter_weight: float = 0.0
@@ -639,6 +653,10 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         # angular speed it expects the robot to have from its own commands.
         self._v4_angular_estimate = 0.0
         self._v4_last_dt = float(self.config.rollout_dt)
+        # v4 reverse hysteresis (issue #10675): committed travel sign and its age.
+        self._v4_travel_sign = 0
+        self._v4_travel_sign_age_s = 0.0
+        self._v4_dwell_filtered_count = 0
 
     def _robot_radius(self, observation: dict[str, Any], robot_state: dict[str, Any]) -> float:
         """Read the bound radius, or require geometry for standalone planning.
@@ -1249,9 +1267,63 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
                 return None
         return None
 
+    def _v4_reverse_dwell_s(self) -> float:
+        """Return the direction dwell time; 0 when reverse is off or not v4.
+
+        Derived from the plant unless configured: a direction change at the
+        reverse cap v takes v/a_decel to stop and v/a_accel to restart, so a new
+        reversal may not begin before the previous one could reach its cap.
+
+        Returns:
+            Dwell time in seconds.
+        """
+        if not self._v4_clearance_braking:
+            return 0.0
+        reverse_cap = -self._min_linear_speed(self._v4_effective_max_speed())
+        if reverse_cap <= 0.0:
+            return 0.0
+        if self.config.reverse_direction_dwell_s is not None:
+            return max(float(self.config.reverse_direction_dwell_s), 0.0)
+        limits = self._v4_drive_limits()
+        return reverse_cap / float(limits["max_linear_decel"]) + reverse_cap / float(
+            limits["max_linear_accel"]
+        )
+
+    def _v4_apply_direction_dwell(self, accepted: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Drop safe candidates that would reverse the travel sign inside the dwell time.
+
+        Stop and turn-in-place candidates always remain, so the hysteresis can
+        delay a direction change but never removes the option to brake. If only
+        opposite-sign candidates passed the safety filters, they are kept.
+
+        Returns:
+            Accepted candidates allowed by the direction dwell.
+        """
+        dwell = self._v4_reverse_dwell_s()
+        if dwell <= 0.0 or self._v4_travel_sign == 0 or self._v4_travel_sign_age_s >= dwell:
+            return accepted
+        kept = [
+            item
+            for item in accepted
+            if float(item["candidate"].linear) * self._v4_travel_sign >= -_EPS
+        ]
+        if not kept:
+            return accepted
+        self._v4_dwell_filtered_count += len(accepted) - len(kept)
+        return kept
+
+    def _v4_update_travel_sign(self, linear: float) -> None:
+        """Advance the committed travel sign with the selected linear command."""
+        sign = 1 if linear > _EPS else -1 if linear < -_EPS else 0
+        if sign not in (0, self._v4_travel_sign):
+            self._v4_travel_sign = sign
+            self._v4_travel_sign_age_s = 0.0
+        else:
+            self._v4_travel_sign_age_s += float(self._v4_last_dt)
+
     def _min_linear_speed(self, speed_cap: float) -> float:
         """Return the opt-in reverse bound, restricted by the current safety cap."""
-        if not self._v4_clearance_braking:
+        if not (self._v4_clearance_braking and self.config.v4_reverse_candidates_enabled):
             return 0.0
         return max(
             float(self._v4_drive_limits().get("min_linear_speed", 0.0)), -max(speed_cap, 0.0)
@@ -4038,6 +4110,7 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
 
         self._rejection_counts.update(rejection_counts)
         if accepted:
+            accepted = self._v4_apply_direction_dwell(accepted)
             accepted.sort(key=lambda item: float(item["score"]), reverse=True)
             recovery_best = self._select_route_trace_recovery_evaluation(
                 accepted,
@@ -4231,6 +4304,16 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
                 dict(self._last_v4_speed_safety) if self._last_v4_speed_safety else None
             )
             self._last_decision["state_sources"] = dict(self._v4_state_sources)
+            dwell = self._v4_reverse_dwell_s()
+            if dwell > 0.0:
+                # Only when experimental reverse is selected and the plant can reverse.
+                self._v4_update_travel_sign(float(command[0]))
+                self._last_decision["reverse_direction_dwell"] = {
+                    "dwell_s": dwell,
+                    "travel_sign": self._v4_travel_sign,
+                    "travel_sign_age_s": self._v4_travel_sign_age_s,
+                    "filtered_candidates_total": self._v4_dwell_filtered_count,
+                }
 
     def _v4_speed_safety_metadata(self) -> dict[str, Any]:
         """Return episode-level v4 speed-safety metadata (thresholds and drive limits)."""

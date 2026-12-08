@@ -227,6 +227,7 @@ def test_hybrid_reverse_rollout_and_rear_braking_contact():
         HybridRuleLocalPlannerConfig(
             planner_variant=HYBRID_RULE_V4_CLEARANCE_BRAKING_VARIANT,
             static_clearance_escape_enabled=True,
+            v4_reverse_candidates_enabled=True,
         )
     )
     planner.bind_env(_env(_drive(cap=0.3)))

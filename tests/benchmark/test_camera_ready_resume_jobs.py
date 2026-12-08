@@ -22,6 +22,14 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 ARM = "social_force__differential_drive"
+ARM_REPORT_FIELDS = (
+    "availability_status",
+    "benchmark_success",
+    "execution_mode",
+    "preflight_status",
+    "readiness_status",
+    "readiness_tier",
+)
 
 
 @pytest.fixture(scope="module")
@@ -145,6 +153,36 @@ def test_partial_arm_runs_only_missing_rows_and_becomes_valid(real_campaign, tmp
         json.loads((campaign / "reports" / "campaign_integrity.json").read_text())["status"]
         == "valid"
     )
+
+
+def test_in_process_completed_resume_retains_planner_report(four_row_campaign, tmp_path):
+    """A second resume must reuse the report of an arm completed in a prior invocation."""
+    cfg, original, _ = four_row_campaign
+    campaign = tmp_path / "fixture"
+    shutil.copytree(original, campaign)
+    arm = campaign / "runs" / ARM
+    episodes = arm / "episodes.jsonl"
+    summary_path = arm / "summary.json"
+    episodes.write_bytes(b"".join(episodes.read_bytes().splitlines(keepends=True)[:2]))
+    summary_path.unlink()
+
+    run_campaign(cfg, output_root=tmp_path, campaign_id="fixture", skip_publication_bundle=True)
+    completed_summary = json.loads(summary_path.read_text())
+    completed_rows = episodes.read_bytes()
+    run_campaign(cfg, output_root=tmp_path, campaign_id="fixture", skip_publication_bundle=True)
+
+    report_path = "reports/campaign_summary.json"
+    expected = json.loads((original / report_path).read_text())["planner_rows"][0]
+    actual = json.loads((campaign / report_path).read_text())["planner_rows"][0]
+    assert {key: actual[key] for key in ARM_REPORT_FIELDS} == {
+        key: expected[key] for key in ARM_REPORT_FIELDS
+    }
+    assert (completed_summary["episodes_total"], completed_summary["written"]) == (4, 2)
+    assert (
+        json.loads(summary_path.read_text())["algorithm_metadata_contract"]
+        == (completed_summary["algorithm_metadata_contract"])
+    )
+    assert episodes.read_bytes() == completed_rows
 
 
 def test_subprocess_resume_declares_all_four_rows(four_row_campaign, tmp_path):

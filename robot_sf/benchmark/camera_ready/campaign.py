@@ -1015,12 +1015,12 @@ def _run_campaign_planner_variant(
     summary["episodes_per_second"] = (episodes_written / runtime_sec) if runtime_sec > 0 else 0.0
     summary["kinematics"] = kinematics
     summary["benchmark_availability"] = availability_payload(summary)
-    _write_json(run.planner_dir / "summary.json", summary)
 
     records: list[dict[str, Any]] = []
     if run.episodes_path.exists() and run.episodes_path.stat().st_size > 0:
         records = read_jsonl(str(run.episodes_path))
         summary["episodes_total"] = len(records)
+    _write_json(run.planner_dir / "summary.json", summary)
     if context.inventory is not None:
         aggregates = _aggregate_arm_records(
             context, run, planner, records, warnings, aggregate=status == "ok"

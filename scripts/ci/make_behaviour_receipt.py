@@ -488,6 +488,11 @@ EXECUTION_EVIDENCE_LOCATIONS: dict[str, Any] = {
             "fallback",
         ): "Describes ego-speed feature derivation, not a fallback controller.",
         (
+            "robot_sf/benchmark/map_runner_policies/map_runner_policy_resolution.py",
+            "_apply_world_pedestrian_radius",
+            "fallback_risk_dwa",
+        ): "Risk DWA construction settings for the guarded PPO fallback.",
+        (
             "robot_sf/planner/learned_policy_adapter.py",
             "metadata",
             "guard_or_fallback_reason",

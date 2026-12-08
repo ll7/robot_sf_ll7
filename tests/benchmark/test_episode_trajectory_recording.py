@@ -5,14 +5,36 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 import pytest
 
 from robot_sf.benchmark.map_runner.map_runner import run_map_batch
+from robot_sf.benchmark.map_runner.map_runner_episode import _make_collision_event_context
+from robot_sf.training.scenario_loader import build_robot_config_from_scenario, load_scenarios
 
-if TYPE_CHECKING:
-    from pathlib import Path
+
+@pytest.mark.parametrize(
+    ("manifest_name", "latency_steps"),
+    [
+        ("foundation_recording_dev_v1.yaml", 0),
+        ("foundation_recording_latency_one_step_v1.yaml", 1),
+    ],
+)
+def test_foundation_profiles_bind_contact_mass_independently_of_envelope(
+    manifest_name: str, latency_steps: int
+) -> None:
+    """The real Foundation manifests declare mass and resolve the existing collision radius."""
+    manifest = Path("configs/scenarios/sets") / manifest_name
+    scenarios = load_scenarios(manifest)
+    assert len(scenarios) == 3
+    for scenario in scenarios:
+        assert scenario.get("robot_mass_kg") == 18.0
+        config = build_robot_config_from_scenario(scenario, scenario_path=manifest)
+        context = _make_collision_event_context(config, None, scenario)
+        assert context.robot_mass_kg == 18.0
+        assert context.robot_radius == 1.0
+        assert config.sim_config.action_latency_steps == latency_steps
 
 
 @pytest.mark.parametrize("latency_steps", [0, 1])

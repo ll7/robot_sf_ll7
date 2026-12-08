@@ -54,9 +54,6 @@ class SurrogateEvents:
     occlusion_near_miss: bool = False
 
 
-FOUNDATION_ROBOT_MASS_KG = 18.0
-
-
 @dataclass(frozen=True, slots=True)
 class CollisionEventRecord:
     """Typed exact-collision record for one collision event."""
@@ -93,7 +90,8 @@ class EpisodeEventLedger:
         for event in payload["collision_events"]:
             if event["robot_mass_kg"] is None:
                 del event["robot_mass_kg"]
-                del event["relative_speed_at_first_contact_m_s"]
+                if event["relative_speed_at_first_contact_m_s"] is None:
+                    del event["relative_speed_at_first_contact_m_s"]
         return payload
 
 

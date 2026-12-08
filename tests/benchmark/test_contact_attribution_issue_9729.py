@@ -176,8 +176,9 @@ def test_two_partner_event_with_one_setup_match_stays_unresolved(match_kind: str
     assert any("class inconsistent" in issue for issue in reconcile_event_ledger(forged))
 
 
+@pytest.mark.parametrize("robot_mass_kg", [None, 24.5])
 def test_versioned_scenario_marker_saves_measured_contact_row(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, robot_mass_kg: float | None
 ) -> None:
     """The episode marker enables runtime speed capture in a saved contact row."""
 
@@ -239,12 +240,15 @@ def test_versioned_scenario_marker_saves_measured_contact_row(
         lambda metrics, **_kwargs: metrics,
     )
 
+    scenario = {
+        "name": "contact-marker-1001",
+        "collision_attribution_version": "v1",
+        "simulation_config": {"max_episode_steps": 1},
+    }
+    if robot_mass_kg is not None:
+        scenario["robot_mass_kg"] = robot_mass_kg
     record = map_runner_episode.run_map_episode(
-        {
-            "name": "contact-marker-1001",
-            "collision_attribution_version": "v1",
-            "simulation_config": {"max_episode_steps": 1},
-        },
+        scenario,
         seed=1001,
         horizon=1,
         dt=0.1,
@@ -267,6 +271,11 @@ def test_versioned_scenario_marker_saves_measured_contact_row(
     assert ledger["contact_provenance"]["schema_version"] == "contact_provenance.v1"
     source = ledger["collision_events"][0]
     contact = ledger["contact_provenance"]["contacts"][0]
+    assert source["relative_speed_at_first_contact_m_s"] == pytest.approx(19.0)
+    if robot_mass_kg is None:
+        assert "robot_mass_kg" not in source
+    else:
+        assert source["robot_mass_kg"] == robot_mass_kg
     assert source["robot_speed_at_contact_m_s"] == pytest.approx(2.0)
     assert source["contact_step_index"] == 0
     assert contact["robot_speed_at_contact_m_s"] == pytest.approx(2.0)
@@ -297,6 +306,16 @@ def test_historical_default_event_and_ledger_do_not_gain_attribution() -> None:
     with_extra_runtime_key["robot_speed_at_contact_m_s"] = 0.0
     assert build_event_ledger(record, collision_events=[with_extra_runtime_key]) == baseline
     assert "contact_provenance" not in baseline
+
+
+@pytest.mark.parametrize("invalid_mass", [0.0, -2.0, True, float("inf")])
+def test_collision_context_rejects_invalid_declared_mass(invalid_mass: float) -> None:
+    """Malformed physical assumptions must fail before producing collision records."""
+    config = SimpleNamespace(sim_config=SimpleNamespace(time_per_step_in_secs=0.1))
+    with pytest.raises(ValueError, match=r"robot_mass_kg must be finite and positive"):
+        map_runner_episode._make_collision_event_context(
+            config, None, {"robot_mass_kg": invalid_mass}
+        )
 
 
 def test_forged_stationary_class_with_moving_speed_fails_reconciliation() -> None:

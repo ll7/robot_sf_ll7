@@ -31,7 +31,7 @@ from robot_sf.benchmark.analysis_trace import (
 from robot_sf.benchmark.constants import NEAR_MISS_DIST
 from robot_sf.benchmark.effective_physics import capture_effective_physics
 from robot_sf.benchmark.episode_trajectory import prepare_episode_trajectory, trajectory_diagnostics
-from robot_sf.benchmark.event_ledger import FOUNDATION_ROBOT_MASS_KG, build_event_ledger
+from robot_sf.benchmark.event_ledger import build_event_ledger
 from robot_sf.benchmark.failure_mechanism_taxonomy import unknown_failure_mechanism_record
 from robot_sf.benchmark.group_space_metrics import group_specs_from_map
 from robot_sf.benchmark.interaction_exposure import (
@@ -253,6 +253,7 @@ class _CollisionEventContext:
     robot_radius: float
     ped_radius: float
     capture_robot_speed: bool = False
+    robot_mass_kg: float | None = None
 
 
 def _point_to_segment_distance(point: np.ndarray, segment: Any) -> float:
@@ -434,7 +435,7 @@ def _step_collision_events(
             "contact_partner_ids": contact_partner_ids,
             "collision_time": collision_time,
             "relative_speed_at_contact": relative_speed,
-            "robot_mass_kg": FOUNDATION_ROBOT_MASS_KG,
+            "robot_mass_kg": context.robot_mass_kg,
             "relative_speed_at_first_contact_m_s": contact_speeds.get(partner_id or ""),
             "_pedestrian_contact_speeds": contact_speeds,
             "clearance_series_source": "runtime.step.pedestrian_positions",
@@ -471,7 +472,7 @@ def _step_collision_events(
             "collision_partner_id": partner_id,
             "collision_time": collision_time,
             "relative_speed_at_contact": float(np.linalg.norm(robot_velocity)),
-            "robot_mass_kg": FOUNDATION_ROBOT_MASS_KG,
+            "robot_mass_kg": context.robot_mass_kg,
             "relative_speed_at_first_contact_m_s": measured_robot_speed,
             "clearance_series_source": (
                 "runtime.step.map.obstacles"
@@ -2644,7 +2645,7 @@ def _initial_pedestrian_actor_ids(simulator: Any, count: int) -> list[str] | Non
 
 
 def _finite_positive_float(value: Any) -> float | None:
-    """Return a finite positive geometry value without substituting a default."""
+    """Return a finite positive number without substituting a default."""
 
     try:
         result = float(value)
@@ -2670,15 +2671,21 @@ def _make_collision_event_context(
     robot_radius = float(robot_radius_val if robot_radius_val is not None else 1.0)
     ped_radius_val = getattr(config.sim_config, "ped_radius", 0.4)
     ped_radius = float(ped_radius_val if ped_radius_val is not None else 0.4)
-    attribution_version = (scenario or {}).get("collision_attribution_version")
+    scenario = scenario or {}
+    attribution_version = scenario.get("collision_attribution_version")
     if attribution_version not in (None, "v1"):
         raise ValueError(f"unsupported collision_attribution_version: {attribution_version!r}")
+    raw_mass_kg = scenario.get("robot_mass_kg")
+    robot_mass_kg = _finite_positive_float(raw_mass_kg)
+    if raw_mass_kg is not None and (isinstance(raw_mass_kg, bool) or robot_mass_kg is None):
+        raise ValueError("robot_mass_kg must be finite and positive when declared")
     return _CollisionEventContext(
         dt_seconds=float(config.sim_config.time_per_step_in_secs),
         map_def=map_def,
         robot_radius=robot_radius,
         ped_radius=ped_radius,
         capture_robot_speed=attribution_version == "v1",
+        robot_mass_kg=robot_mass_kg,
     )
 
 

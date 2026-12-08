@@ -4130,10 +4130,11 @@ def test_run_map_episode_collision_wins_over_route_complete(
     assert record["outcome"]["route_complete"] is False
 
 
+@pytest.mark.parametrize("robot_mass_kg", [None, 24.5])
 def test_run_map_episode_floors_exact_obstacle_collision_metrics(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, robot_mass_kg: float | None
 ) -> None:
-    """Exact env obstacle collisions must not be dropped by sampled wall metrics."""
+    """Keep exact wall collisions and record mass only when the scenario declares it."""
 
     class _DummySim:
         """Simulator stub for map-runner episode tests."""
@@ -4216,9 +4217,11 @@ def test_run_map_episode_floors_exact_obstacle_collision_metrics(
     )
 
     scenario = {"name": "s1", "simulation_config": {"max_episode_steps": 999}}
+    if robot_mass_kg is not None:
+        scenario["robot_mass_kg"] = robot_mass_kg
     record = _run_map_episode(
         scenario,
-        seed=1,
+        seed=1001,
         horizon=50,
         dt=0.1,
         record_forces=True,
@@ -4243,7 +4246,7 @@ def test_run_map_episode_floors_exact_obstacle_collision_metrics(
             "collision_time": pytest.approx(0.1),
             "relative_speed_at_contact": pytest.approx(2.0),
             "relative_speed_at_first_contact_m_s": pytest.approx(2.0),
-            "robot_mass_kg": 18.0,
+            **({"robot_mass_kg": robot_mass_kg} if robot_mass_kg is not None else {}),
             "clearance_series_source": "runtime.step.map.obstacles",
             "exact_event_source": "runtime.step.meta.is_obstacle_collision",
         }

@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from shapely.geometry import Polygon
 
 from robot_sf.planner.clearance_geometry import (
     CENTER_CLEARANCE_V1,
     SURFACE_CLEARANCE_V2,
+    StaticObstacleClearance,
     occupied_cell_clearance,
     pedestrian_clearance,
     time_to_circle_contact,
@@ -81,3 +83,40 @@ def test_surface_ttc_is_first_contact_not_center_closest_approach() -> None:
         np.asarray([1.0, 0.0]),
         combined_radius=1.4,
     ) == float("inf")
+
+
+@pytest.mark.parametrize("with_obstacles", [True, False])
+@pytest.mark.parametrize("mode", ["point", "swept", "point_and_swept"])
+def test_batched_static_clearance_matches_scalar(mode: str, *, with_obstacles: bool) -> None:
+    """Preserve the scalar distance bits for point and swept obstacle queries."""
+    square = Polygon([(-1, -1), (1, -1), (1, 1), (-1, 1)])
+    wall = [(3, -2), (3, 2)]
+    geometry = StaticObstacleClearance(
+        [wall] if with_obstacles else [], [square] if with_obstacles else []
+    )
+    rng = np.random.default_rng(1001)
+    points = rng.uniform(-5.0, 5.0, size=(256, 2))
+    previous = rng.uniform(-5.0, 5.0, size=points.shape)
+    points[:4] = [(0, 0), (1, 0), (4, 0), (3, 2)]
+    previous[:4] = [(-2, 0), (1, 0), (2, 0), (3, 2)]
+    radius = 0.37
+
+    if mode == "point":
+        expected = [geometry.clearance(point, radius) for point in points]
+        actual = geometry.clearance_batch(points, None, radius)
+    else:
+        expected = [
+            geometry.clearance(point, radius, start)
+            for point, start in zip(points, previous, strict=True)
+        ]
+        if mode == "point_and_swept":
+            expected = [
+                min(geometry.clearance(point, radius), swept)
+                for point, swept in zip(points, expected, strict=True)
+            ]
+        actual = geometry.clearance_batch(
+            points, previous, radius, include_endpoint=mode == "point_and_swept"
+        )
+
+    assert actual.shape == points.shape[:1]
+    assert actual.tobytes() == np.asarray(expected, dtype=float).tobytes()

@@ -1,0 +1,5 @@
+includes:
+  - foundation_observation_dev_v1.yaml
+scenario_overrides:
+  observation_visibility:
+    lost_pedestrian_memory_horizon_s: 1.0

@@ -353,7 +353,9 @@ def test_sacadrl_fallback_plan_golden(label, observation, golden) -> None:
 )
 def test_prediction_fallback_plan_golden(label, observation, golden) -> None:
     """Predictive adapter fallback must return the pinned ``(v, omega)`` per scenario."""
-    adapter = PredictionPlannerAdapter(SocNavPlannerConfig(), allow_fallback=True)
+    adapter = PredictionPlannerAdapter(
+        SocNavPlannerConfig(predictive_robot_radius=0.3), allow_fallback=True
+    )
     _force_fallback(adapter)
 
     command = adapter.plan(observation)

@@ -12,6 +12,7 @@ if TYPE_CHECKING:
 
 import yaml
 
+from robot_sf.benchmark.analysis_trace import telemetry_from_scenario
 from robot_sf.benchmark.observation_noise import (
     normalize_observation_noise_spec,
     observation_noise_hash,
@@ -25,6 +26,11 @@ from robot_sf.benchmark.tracking_precision_contract import (
     tracking_precision_hash,
 )
 from robot_sf.benchmark.utils import _config_hash
+from robot_sf.training.scenario_loader import (
+    FROZEN_ROBOT_PLANT_SOURCE,
+    has_verified_frozen_robot_plant,
+    scenario_robot_settings,
+)
 
 _MAP_RUNNER_SCENARIO_IDENTITY_FIELDS = frozenset(
     {
@@ -33,6 +39,7 @@ _MAP_RUNNER_SCENARIO_IDENTITY_FIELDS = frozenset(
         "record_forces",
         "observation_mode",
         "observation_level",
+        "observation_visibility_effective",
         "benchmark_track",
         "track_schema_version",
         "observation_noise_profile",
@@ -45,8 +52,10 @@ _MAP_RUNNER_SCENARIO_IDENTITY_FIELDS = frozenset(
         "cbf_safety_filter",
         "record_planner_decision_trace",
         "record_simulation_step_trace",
+        "record_inline_simulation_step_trace",
         "run_horizon",
         "run_dt",
+        "effective_robot_plant",
     }
 )
 
@@ -112,12 +121,36 @@ def _has_authored_horizon_schedule(scenario: dict[str, Any]) -> bool:
     return bool(binding.get("sha256")) and "authored_max_episode_steps" in binding
 
 
-def _historical_authored_identity(payload: dict[str, Any]) -> dict[str, Any]:
-    """Keep legacy accounting annotations out of the published input identity.
+def authored_plant_identity(scenario: dict[str, Any]) -> dict[str, Any]:
+    """Keep the loader's verified frozen plant binding out of the authored identity.
 
     Returns:
-        Authored scenario payload used by the historical episode identity contract.
+        Scenario data as authored for source and episode hashes.
     """
+    if FROZEN_ROBOT_PLANT_SOURCE not in scenario:
+        return scenario
+    authored = dict(scenario)
+    authored.pop(FROZEN_ROBOT_PLANT_SOURCE)
+    if has_verified_frozen_robot_plant(scenario):
+        authored["robot_config"] = dict(scenario["robot_config"])
+        authored["robot_config"].pop("legacy_release_0_0_8")
+    return authored
+
+
+def _normalize_scenario_identity(payload: dict[str, Any]) -> dict[str, Any]:
+    """Bind the effective plant and preserve published frozen scenario identities.
+
+    Returns:
+        Scenario payload with plant identity and historical horizon accounting normalized.
+    """
+    frozen_plant = has_verified_frozen_robot_plant(payload)
+    payload = authored_plant_identity(payload)
+    if not frozen_plant:
+        settings = scenario_robot_settings(payload.get("robot_config") or {})
+        payload["effective_robot_plant"] = {
+            "model": type(settings).__name__,
+            **asdict(settings),
+        }
     horizon_metadata = payload.get("metadata", {}).get("scenario_horizon", {})
     if horizon_metadata.get("policy") == "legacy_runner_cap":
         # Historical IDs describe the authored input plus run_horizon. Keep the
@@ -136,7 +169,7 @@ def _historical_authored_identity(payload: dict[str, Any]) -> dict[str, Any]:
     return payload
 
 
-def _scenario_identity_payload(  # noqa: C901,PLR0913
+def _scenario_identity_payload(  # noqa: C901, PLR0913
     scenario: dict[str, Any],
     *,
     algo: str,
@@ -146,6 +179,7 @@ def _scenario_identity_payload(  # noqa: C901,PLR0913
     record_forces: bool,
     observation_mode: str | None = None,
     observation_level: str | None = None,
+    observation_visibility_effective: dict[str, Any] | None = None,
     benchmark_track: str | None = None,
     track_schema_version: str | None = None,
     observation_noise: dict[str, Any] | None = None,
@@ -166,7 +200,7 @@ def _scenario_identity_payload(  # noqa: C901,PLR0913
         dict[str, Any]: Identity payload consumed by ``compute_map_episode_id``.
     """
     payload = {key: value for key, value in scenario.items() if key not in {"seed", "seeds"}}
-    payload = _historical_authored_identity(payload)
+    payload = _normalize_scenario_identity(payload)
     scenario_id = (
         scenario.get("name") or scenario.get("scenario_id") or scenario.get("id") or "unknown"
     )
@@ -174,10 +208,12 @@ def _scenario_identity_payload(  # noqa: C901,PLR0913
     payload["algo"] = str(algo)
     payload["algo_config_hash"] = _config_hash(algo_config)
     payload["record_forces"] = bool(record_forces)
-    if observation_mode is not None:
-        payload["observation_mode"] = str(observation_mode)
-    if observation_level is not None:
-        payload["observation_level"] = str(observation_level)
+    observation_fields = {
+        "observation_mode": None if observation_mode is None else str(observation_mode),
+        "observation_level": None if observation_level is None else str(observation_level),
+        "observation_visibility_effective": observation_visibility_effective,
+    }
+    payload.update({key: value for key, value in observation_fields.items() if value is not None})
     if benchmark_track is not None:
         payload["benchmark_track"] = str(benchmark_track)
     if track_schema_version is not None:
@@ -203,7 +239,13 @@ def _scenario_identity_payload(  # noqa: C901,PLR0913
         if resolved_cbf_filter.enabled:
             payload["cbf_safety_filter"] = asdict(resolved_cbf_filter)
     payload["record_planner_decision_trace"] = bool(record_planner_decision_trace)
-    payload["record_simulation_step_trace"] = bool(record_simulation_step_trace)
+    telemetry = telemetry_from_scenario(scenario)
+    payload["record_simulation_step_trace"] = (
+        bool(record_simulation_step_trace) or telemetry.analysis_enabled
+    )
+    if telemetry.analysis_trace == "gzip" and record_simulation_step_trace:
+        # Preserve default gzip resume IDs and distinguish rows with native trace evidence.
+        payload["record_inline_simulation_step_trace"] = True
     if horizon is not None and int(horizon) > 0:
         payload["run_horizon"] = int(horizon)
     elif _has_authored_horizon_schedule(scenario):
@@ -270,7 +312,9 @@ def planner_independent_scenario_case_payload(
     bind an episode row to the selected candidate instead of trusting the episode's
     self-consistent config hash alone.
     """
-    identity_scenario = _scenario_with_episode_seed_defaults(dict(scenario), seed=seed)
+    identity_scenario = authored_plant_identity(
+        _scenario_with_episode_seed_defaults(dict(scenario), seed=seed)
+    )
     payload = {
         key: value for key, value in identity_scenario.items() if key not in {"seed", "seeds"}
     }

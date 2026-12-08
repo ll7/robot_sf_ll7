@@ -7,12 +7,13 @@ clearance, TTC proxy, and smoothness.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
 
 from robot_sf.common.math_utils import wrap_angle_pi as _wrap_angle
+from robot_sf.common.robot_defaults import bind_robot_radius, require_robot_radius
 from robot_sf.planner.clearance_geometry import (
     CENTER_CLEARANCE_V1,
     least_bad_clearance_rank,
@@ -30,6 +31,7 @@ from robot_sf.planner.goal_target import (
     validate_goal_target_version,
 )
 from robot_sf.planner.socnav import OccupancyAwarePlannerMixin
+from robot_sf.robot.reverse_drive import bound_drive_settings, plant_reverse_speed
 
 _DEFAULT_GOAL_PROGRESS_WEIGHT = 4.0
 _DEFAULT_MAX_ANGULAR_SPEED = 1.2
@@ -96,7 +98,7 @@ class RiskDWAPlannerConfig:
     progress_escape_speed: float = 0.45
     progress_escape_heading_gain: float = 1.4
     clearance_model: str = CENTER_CLEARANCE_V1
-    robot_radius_m: float = 1.0
+    robot_radius_m: float | None = None
     pedestrian_radius_m: float = 0.4
     hard_obstacle_clearance: float = 0.30
     dynamic_window_version: str = "fixed_v1"
@@ -114,7 +116,9 @@ class RiskDWAPlannerConfig:
             robot_radius=self.robot_radius_m,
             pedestrian_radius=self.pedestrian_radius_m,
         )
-        for field_name in ("robot_radius_m", "pedestrian_radius_m", "hard_obstacle_clearance"):
+        if self.robot_radius_m is not None:
+            require_robot_radius(self.robot_radius_m)
+        for field_name in ("pedestrian_radius_m", "hard_obstacle_clearance"):
             value = float(getattr(self, field_name))
             if not np.isfinite(value) or value < 0.0:
                 raise ValueError(f"{field_name} must be finite and non-negative")
@@ -136,6 +140,9 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
 
     # Observational only: the target chosen by the last ``plan`` call (world x, y).
     _last_target_xy: tuple[float, float] | None = None
+    # The dynamic window extends below zero when the bound plant accepts reverse.
+    reverse_aware = True
+    _plant_reverse_speed: float = 0.0
 
     def __init__(self, config: RiskDWAPlannerConfig | None = None) -> None:
         """Initialize adapter with an optional config override."""
@@ -146,21 +153,52 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
         self._recovery_command = False
 
     def bind_env(self, env: Any) -> None:
-        """Bind the episode's original static grid geometry."""
+        """Bind the episode footprint, static geometry and plant reverse range."""
+        declared = getattr(self, "_declared_robot_radius", self.config.robot_radius_m)
+        self._declared_robot_radius = declared
+        self.config = replace(self.config, robot_radius_m=bind_robot_radius(env, declared))
         self._bind_static_obstacles(env)
+        self._plant_reverse_speed = plant_reverse_speed(bound_drive_settings(env))
+
+    def _reverse_cap(self, speed_cap: float) -> float:
+        """Return the reverse speed the window may offer; never above the forward cap.
+
+        Returns:
+            float: ``0.0`` for a forward-only plant, otherwise the plant's reverse
+            cap limited by the current (density-scaled) forward cap.
+        """
+        return max(0.0, min(float(self._plant_reverse_speed), float(speed_cap)))
+
+    def _linear_candidates(self, speed_cap: float) -> tuple[float, ...]:
+        """Return configured speed samples, mirrored below zero for a reverse plant.
+
+        Returns:
+            tuple[float, ...]: Linear speed samples; the window clip keeps them reachable.
+        """
+        candidates = self.config.linear_candidates
+        if self._reverse_cap(speed_cap) <= 0.0:
+            return candidates
+        return (*candidates, *(-float(v) for v in candidates if float(v) > 0.0))
 
     def _dynamic_window(
         self, observation: dict[str, Any], current_speed: float, speed_cap: float
     ) -> tuple[float, float, float, float]:
         """Return reachable velocity bounds over one drive control step."""
+        reverse_cap = self._reverse_cap(speed_cap)
+        linear_floor = -reverse_cap if reverse_cap > 0.0 else 0.0
         if self.config.dynamic_window_version == "fixed_v1":
-            return 0.0, speed_cap, -self.config.max_angular_speed, self.config.max_angular_speed
+            return (
+                linear_floor,
+                speed_cap,
+                -self.config.max_angular_speed,
+                self.config.max_angular_speed,
+            )
         robot_state = self._socnav_fields(observation)[0]
         angular_speed = float(
             self._as_1d_float(robot_state.get("angular_velocity", [0.0]), pad=1)[0]
         )
         dt = float(self.config.dynamic_window_dt)
-        linear_min = max(0.0, current_speed - self.config.max_linear_decel * dt)
+        linear_min = max(linear_floor, current_speed - self.config.max_linear_decel * dt)
         linear_max = min(
             self.config.max_linear_speed, current_speed + self.config.max_linear_accel * dt
         )
@@ -277,7 +315,7 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
         rc = self._world_to_grid(point, meta, grid_shape=(grid.shape[1], grid.shape[2]))
         if rc is None:
             return (
-                -float(self.config.robot_radius_m)
+                -require_robot_radius(self.config.robot_radius_m)
                 if self.config.clearance_model == "surface_v2"
                 else 0.0
             )
@@ -290,7 +328,7 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
         resolution = max(float(self._as_1d_float(meta.get("resolution", [0.2]), pad=1)[0]), 1e-6)
         radius = (
             surface_search_radius_cells(
-                self.config.robot_radius_m,
+                require_robot_radius(self.config.robot_radius_m),
                 max(
                     self.config.hard_obstacle_clearance,
                     self.config.safe_distance,
@@ -350,7 +388,8 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
                     rel_pos,
                     rel_vel,
                     combined_radius=(
-                        float(self.config.robot_radius_m) + float(self.config.pedestrian_radius_m)
+                        require_robot_radius(self.config.robot_radius_m)
+                        + float(self.config.pedestrian_radius_m)
                     ),
                 )
                 for rel_pos, rel_vel in zip(rel_pos[valid], rel_vel[valid], strict=True)
@@ -399,12 +438,7 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
         current_clearance = self._min_obstacle_clearance(
             robot_pos, observation=observation, grid_payload=grid_payload
         )
-        previous = robot_pos
-        for point in trajectory:
-            swept = self._exact_obstacle_clearance(point, previous=previous)
-            if swept is not None:
-                min_obs_clear = min(min_obs_clear, swept)
-            previous = point
+        min_obs_clear = self._swept_obstacle_min_clearance(trajectory, robot_pos, min_obs_clear)
         if self.config.clearance_model == "surface_v2" and (
             min_ped_clear < float(self.config.safe_distance)
             or not obstacle_rollout_admissible(
@@ -507,6 +541,10 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
             assert isinstance(ped_dist, np.ndarray)
             min_ped_clear = float(np.min(ped_dist))
 
+        exact = self._exact_rollout_clearances(positions[:steps])
+        if exact is not None:
+            return min_ped_clear, min(float("inf"), *exact.tolist())
+
         min_obs_clear = float("inf")
         for step_idx in range(steps):
             min_obs_clear = min(
@@ -518,6 +556,39 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
                 ),
             )
         return min_ped_clear, min_obs_clear
+
+    def _exact_rollout_clearances(
+        self, positions: np.ndarray, *, start: np.ndarray | None = None
+    ) -> np.ndarray | None:
+        """Evaluate the rollout's exact obstacle distances.
+
+        Returns:
+            Point clearances, or swept clearances if a start is supplied.
+            Returns None when exact surface geometry is unavailable.
+        """
+        geometry = getattr(self, "_static_clearance", None)
+        if geometry is None or self.config.clearance_model != "surface_v2":
+            return None
+        radius = self.config.robot_radius_m
+        if radius is None:
+            radius = self.config.socnav.predictive_robot_radius
+        previous = None if start is None else np.vstack((start, positions[:-1]))
+        return geometry.clearance_batch(positions, previous, float(radius), include_endpoint=False)
+
+    def _swept_obstacle_min_clearance(
+        self, positions: np.ndarray, start: np.ndarray, minimum: float
+    ) -> float:
+        """Fold the swept segment distances into the endpoint minimum.
+
+        Returns:
+            The minimum clearance, keeping the endpoint minimum when exact
+            surface geometry is unavailable.
+        """
+        swept = self._exact_rollout_clearances(positions, start=start)
+        if swept is None:
+            return minimum
+        # Python min keeps the earlier value on ties and ignores later NaNs.
+        return min(minimum, *swept.tolist())
 
     def _infeasible_command_rank(
         self, command, *, robot_pos, heading, goal, ped_pos, ped_vel, observation, grid_payload
@@ -539,12 +610,7 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
             observation=observation,
             grid_payload=grid_payload,
         )
-        previous = robot_pos
-        for point in trajectory:
-            swept = self._exact_obstacle_clearance(point, previous=previous)
-            if swept is not None:
-                obs_clear = min(obs_clear, swept)
-            previous = point
+        obs_clear = self._swept_obstacle_min_clearance(trajectory, robot_pos, obs_clear)
         return least_bad_clearance_rank(
             ped_clear,
             obs_clear,
@@ -585,7 +651,7 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
         best_score = float("-inf")
         best_cmd = braking_cmd
 
-        linear_candidates = self.config.linear_candidates
+        linear_candidates = self._linear_candidates(speed_cap)
         angular_candidates = self.config.angular_candidates
         if self.config.dynamic_window_version == "drive_limited_v2":
             linear_candidates = (*linear_candidates, linear_min, linear_max)
@@ -742,7 +808,7 @@ def build_risk_dwa_config(cfg: dict[str, Any] | None) -> RiskDWAPlannerConfig:
         progress_escape_speed=float(cfg.get("progress_escape_speed", 0.45)),
         progress_escape_heading_gain=float(cfg.get("progress_escape_heading_gain", 1.4)),
         clearance_model=str(cfg.get("clearance_model", CENTER_CLEARANCE_V1)),
-        robot_radius_m=float(cfg.get("robot_radius_m", 1.0)),
+        robot_radius_m=cfg.get("robot_radius_m"),
         pedestrian_radius_m=float(cfg.get("pedestrian_radius_m", 0.4)),
         hard_obstacle_clearance=float(cfg.get("hard_obstacle_clearance", 0.30)),
         dynamic_window_version=str(cfg.get("dynamic_window_version", "fixed_v1")),

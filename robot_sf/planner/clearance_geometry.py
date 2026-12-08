@@ -9,6 +9,8 @@ import shapely
 from shapely.geometry import LineString, Point
 from shapely.ops import unary_union
 
+from robot_sf.common.robot_defaults import require_robot_radius
+
 ClearanceModel = Literal["center_v1", "surface_v2"]
 CENTER_CLEARANCE_V1: ClearanceModel = "center_v1"
 SURFACE_CLEARANCE_V2: ClearanceModel = "surface_v2"
@@ -24,7 +26,7 @@ def validate_clearance_model(model: str) -> ClearanceModel:
 def validate_surface_clearance_radii(
     model: str,
     *,
-    robot_radius: float,
+    robot_radius: float | None,
     pedestrian_radius: float,
 ) -> None:
     """Require declared positive body radii when surface clearance is selected."""
@@ -34,6 +36,9 @@ def validate_surface_clearance_radii(
         ("robot_radius", robot_radius),
         ("pedestrian_radius", pedestrian_radius),
     ):
+        # Planner config can leave the robot dimension for environment binding.
+        if name == "robot_radius" and value is None:
+            continue
         radius = float(value)
         if not np.isfinite(radius) or radius <= 0.0:
             raise ValueError(f"{name} must be finite and positive for surface_v2")
@@ -43,14 +48,14 @@ def pedestrian_clearance(
     center_distance: float | np.ndarray,
     *,
     model: str,
-    robot_radius: float,
+    robot_radius: float | None,
     pedestrian_radius: float,
 ) -> float | np.ndarray:
     """Return center distance or signed surface separation, in metres."""
     selected = validate_clearance_model(model)
     distance = np.asarray(center_distance, dtype=float)
     if selected == SURFACE_CLEARANCE_V2:
-        distance = distance - float(robot_radius) - float(pedestrian_radius)
+        distance = distance - require_robot_radius(robot_radius) - float(pedestrian_radius)
     if distance.ndim == 0:
         return float(distance)
     return distance
@@ -62,7 +67,7 @@ def occupied_cell_clearance(
     *,
     resolution: float,
     model: str,
-    robot_radius: float,
+    robot_radius: float | None,
     point_offset_xy_m: tuple[float, float] = (0.0, 0.0),
 ) -> float:
     """Return distance to occupied cell centers or signed body-to-cell clearance.
@@ -73,11 +78,14 @@ def occupied_cell_clearance(
     """
     selected = validate_clearance_model(model)
     resolution_m = float(resolution)
-    robot_radius_m = float(robot_radius)
+    if selected == SURFACE_CLEARANCE_V2:
+        robot_radius_m = require_robot_radius(robot_radius)
+    else:
+        robot_radius_m = float(robot_radius) if robot_radius is not None else 0.0
+        if not np.isfinite(robot_radius_m) or robot_radius_m < 0.0:
+            raise ValueError("robot_radius must be finite and non-negative")
     if not np.isfinite(resolution_m) or resolution_m <= 0.0:
         raise ValueError("resolution must be finite and positive")
-    if not np.isfinite(robot_radius_m) or robot_radius_m < 0.0:
-        raise ValueError("robot_radius must be finite and non-negative")
 
     rows = np.asarray(row_offsets, dtype=float)
     columns = np.asarray(column_offsets, dtype=float)
@@ -124,16 +132,17 @@ class StaticObstacleClearance:
     def clearance_batch(
         self,
         points: np.ndarray,
-        previous: np.ndarray,
+        previous: np.ndarray | None,
         radius: float,
         *,
         include_endpoint: bool = True,
     ) -> np.ndarray:
-        """Evaluate signed GEOS clearance for a batch of movement segments.
+        """Evaluate signed GEOS clearance for points or movement segments.
 
         Returns:
-            One clearance per segment, using the endpoint's signed penetration
-            inside solids and optionally including the stationary endpoint query.
+            One clearance per point. With previous positions, evaluate the swept
+            segments and optionally take the minimum with the endpoint distance.
+            Endpoints inside solids always use signed penetration depth.
         """
         if self.geometry.is_empty:
             return np.full(len(points), np.inf)
@@ -144,6 +153,9 @@ class StaticObstacleClearance:
             result[inside] = -shapely.distance(endpoints[inside], self.solid.boundary) - radius
         outside = ~inside
         queries = endpoints[outside]
+        if previous is None:
+            result[outside] = shapely.distance(queries, self.geometry) - radius
+            return result
         if include_endpoint:
             endpoint_clearance = shapely.distance(queries, self.geometry) - radius
         moving = np.any(previous[outside] != points[outside], axis=1)

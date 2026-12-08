@@ -51,7 +51,6 @@ import numpy as np
 from loguru import logger
 from shapely.errors import ShapelyError
 
-# Centralized constants imported from benchmark.constants to avoid drift.
 from robot_sf.benchmark.constants import (
     COLLISION_DIST as D_COLL,
 )
@@ -59,6 +58,7 @@ from robot_sf.benchmark.constants import (
     COMFORT_FORCE_THRESHOLD,
     CURVATURE_LENGTH_FLOOR_M,
     CURVATURE_MIN_DISPLACEMENT_M,
+    REVERSE_SPEED_EPS_M_S,
 )
 from robot_sf.benchmark.constants import (
     NEAR_MISS_DIST as D_NEAR,
@@ -90,6 +90,7 @@ from robot_sf.benchmark.robot_force_kernel import (
 from robot_sf.benchmark.signal_metrics import calculate_signal_metrics
 from robot_sf.benchmark.social_compliance import build_social_compliance_episode_block
 from robot_sf.common.math_utils import wrap_angle_pi_array
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS, require_robot_radius
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -172,7 +173,7 @@ class EpisodeData:
     # Optional fields for paper metrics (2306.16740v4)
     obstacles: np.ndarray | None = None
     other_agents_pos: np.ndarray | None = None
-    robot_radius: float = 1.0
+    robot_radius: float = DEFAULT_ROBOT_RADIUS
     ped_radius: float = 0.4
     episode_metadata: dict[str, Any] | None = None
     cooperative_goal_steps: dict[int, int] | None = None
@@ -189,6 +190,13 @@ class EpisodeData:
     route_waypoints: np.ndarray | None = None
     # Sample cardinality declares presence independently of force validity.
     robot_force_presence: np.ndarray | None = None
+    # Signed plant forward speed (T,), aligned with post-step robot_pos; negative
+    # while reversing (issue #10675). None for producers that do not record it.
+    robot_forward_speed: np.ndarray | None = None
+
+    def __post_init__(self) -> None:
+        """Validate the radius before computing episode metrics."""
+        self.robot_radius = require_robot_radius(self.robot_radius)
 
 
 def recompute_robot_ped_forces(data: EpisodeData, cfg: dict[str, Any]) -> np.ndarray:
@@ -203,6 +211,8 @@ def recompute_robot_ped_forces(data: EpisodeData, cfg: dict[str, Any]) -> np.nda
     Returns:
         Acceleration vectors with shape (T, K, 2).
     """
+    if cfg.get("prf_law", "inverse_cubic_center_distance_v1") != "inverse_cubic_center_distance_v1":
+        raise ValueError("velocity-aware robot force metrics require recorded simulator forces")
     delta = np.asarray(data.peds_pos) - np.asarray(data.robot_pos)[:, None, :]
     out = np.zeros_like(delta, dtype=float)
     finite = np.isfinite(delta).all(axis=-1)
@@ -1373,6 +1383,104 @@ def jerk_mean(data: EpisodeData) -> float:
     return float(norms.sum() / denom)
 
 
+def _signed_forward_speed(data: EpisodeData) -> np.ndarray | None:
+    """Return the recorded signed forward speed aligned with ``robot_pos``, if any.
+
+    Returns:
+        (T,) array of signed speeds in m/s, or None when the producer did not record it.
+
+    Raises:
+        ValueError: If the recorded series does not match the position samples.
+    """
+    if data.robot_forward_speed is None:
+        return None
+    speed = np.asarray(data.robot_forward_speed, dtype=float).reshape(-1)
+    if speed.shape[0] != np.asarray(data.robot_pos).shape[0]:
+        raise ValueError("robot_forward_speed must have one sample per robot_pos sample")
+    return speed
+
+
+def _displacement_travel_signs(data: EpisodeData) -> np.ndarray | None:
+    """Return +1 (forward) or -1 (reverse) for each ``_path_positions`` displacement.
+
+    A displacement into post-step sample t is driven by the plant speed of step t.
+    With a recorded reset pose, displacement i ends at sample i; otherwise at i + 1.
+
+    Returns:
+        Travel sign per displacement, or None without a signed speed record.
+    """
+    speed = _signed_forward_speed(data)
+    if speed is None:
+        return None
+    if data.initial_robot_pos is None:
+        speed = speed[1:]
+    return np.where(speed < -REVERSE_SPEED_EPS_M_S, -1.0, 1.0)
+
+
+def _travel_directions(data: EpisodeData, displacement: np.ndarray) -> np.ndarray:
+    """Return body travel directions: displacement direction, turned by pi when reversing.
+
+    A reversal of travel along one line is then no turn at all (issue #10675).
+
+    Returns:
+        Direction angle per displacement in radians.
+    """
+    directions = np.arctan2(displacement[:, 1], displacement[:, 0])
+    signs = _displacement_travel_signs(data)
+    if signs is None:
+        return directions
+    if signs.shape[0] != directions.shape[0]:
+        raise ValueError("signed speed samples do not align with path displacements")
+    return directions + np.where(signs < 0.0, np.pi, 0.0)
+
+
+def reverse_time_s(data: EpisodeData) -> float:
+    """Time spent driving backwards (issue #10675).
+
+    Returns:
+        dt times the number of steps with signed plant speed below
+        -REVERSE_SPEED_EPS_M_S; NaN without a signed speed record.
+    """
+    speed = _signed_forward_speed(data)
+    if speed is None:
+        return float("nan")
+    return float(np.count_nonzero(speed < -REVERSE_SPEED_EPS_M_S) * float(data.dt))
+
+
+def reverse_distance_m(data: EpisodeData) -> float:
+    """Path length travelled backwards (issue #10675).
+
+    Returns:
+        Sum of position displacements driven by a negative plant speed; NaN
+        without a signed speed record.
+    """
+    signs = _displacement_travel_signs(data)
+    if signs is None:
+        return float("nan")
+    displacement = np.diff(_path_positions(data), axis=0)
+    lengths = np.hypot(displacement[:, 0], displacement[:, 1])
+    valid = np.isfinite(lengths) & (signs < 0.0)
+    return float(lengths[valid].sum())
+
+
+def direction_changes(data: EpisodeData) -> float:
+    """Number of switches between forward and backward travel (issue #10675).
+
+    Standstill samples (|v| <= REVERSE_SPEED_EPS_M_S) do not split a direction:
+    forward, stop, reverse counts one change.
+
+    Returns:
+        Count of sign changes of the signed plant speed; NaN without a record.
+    """
+    speed = _signed_forward_speed(data)
+    if speed is None:
+        return float("nan")
+    moving = speed[np.abs(speed) > REVERSE_SPEED_EPS_M_S]
+    if moving.size < 2:
+        return 0.0
+    return float(np.count_nonzero(np.diff(np.sign(moving)) != 0.0))
+
+
 def curvature_mean(
     data: EpisodeData, *, metric_schema_version: str = METRIC_SCHEMA_VERSION
 ) -> float:
@@ -1384,6 +1492,10 @@ def curvature_mean(
     by a new direction therefore counts one turn. Fewer than two counted steps
     give zero. Reset geometry is included when supplied; invalid displacement
     samples are ignored. Timestep and recorded velocity/acceleration do not enter.
+    With a signed plant speed record, a backward displacement is read in the
+    body's travel direction (turned by pi), so changing between forward and
+    reverse along one line adds no turn (issue #10675); forward-only episodes
+    are unchanged.
 
     Args:
         data: Recorded episode positions, optionally including the reset pose.
@@ -1401,7 +1513,7 @@ def curvature_mean(
     counted = np.isfinite(lengths) & (lengths >= CURVATURE_MIN_DISPLACEMENT_M)
     if np.count_nonzero(counted) < 2:
         return 0.0
-    directions = np.arctan2(displacement[counted, 1], displacement[counted, 0])
+    directions = _travel_directions(data, displacement)[counted]
     turns = np.abs(wrap_angle_pi_array(np.diff(directions)))
     return float(turns.sum() / max(float(lengths[counted].sum()), CURVATURE_LENGTH_FLOOR_M))
 
@@ -2532,7 +2644,8 @@ def _socnavbench_trajectory_with_heading(data: EpisodeData) -> np.ndarray:
         headings = np.zeros((positions.shape[0],), dtype=float)
     else:
         diffs = positions[1:] - positions[:-1]
-        headings = np.arctan2(diffs[:, 1], diffs[:, 0])
+        # Body heading, not travel direction: reversing does not flip it (#10675).
+        headings = _travel_directions(data, diffs)
         headings = np.concatenate([headings, headings[-1:]], axis=0)
     return np.column_stack([positions, headings])
 
@@ -3266,6 +3379,9 @@ METRIC_NAMES: list[str] = [
     "comfort_exposure",
     "jerk_mean",
     "curvature_mean",
+    "reverse_time_s",
+    "reverse_distance_m",
+    "direction_changes",
     "energy",
     "force_gradient_norm_mean",
     "wall_collisions",
@@ -3410,6 +3526,9 @@ def _compute_force_smoothness_block(data: EpisodeData) -> dict[str, Any]:
     values["comfort_exposure"] = comfort_exposure(data)
     values["jerk_mean"] = jerk_mean(data)
     values["curvature_mean"] = curvature_mean(data)
+    values["reverse_time_s"] = reverse_time_s(data)
+    values["reverse_distance_m"] = reverse_distance_m(data)
+    values["direction_changes"] = direction_changes(data)
     values["energy"] = energy(data)
     values["avg_speed"] = avg_speed(data)
     values["force_gradient_norm_mean"] = force_gradient_norm_mean(data)

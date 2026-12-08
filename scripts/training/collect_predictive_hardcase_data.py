@@ -401,6 +401,8 @@ def main() -> int:  # noqa: C901
 
     for episode_index, (scenario, seed) in enumerate(selected):
         config = _build_env_config(scenario, scenario_path=args.scenario_matrix)
+        # Supervised trajectories require fresh measurements.
+        config.observation_visibility.memory_for_lost_pedestrians = False
         env = make_robot_env(config=config, seed=int(seed), debug=False)
         try:
             obstacle_lines = _obstacle_lines_for_env(env)

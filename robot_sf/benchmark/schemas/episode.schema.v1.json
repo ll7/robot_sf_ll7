@@ -138,6 +138,18 @@
             "type": "object",
             "description": "Metadata about the algorithm/policy used (name, config, status).",
             "properties": {
+                "observation_digest": {
+                    "type": "object",
+                    "description": "Ordered policy-call input digest and effective SocNav visibility settings.",
+                    "required": ["schema_version", "sha256", "steps", "visibility"],
+                    "properties": {
+                        "schema_version": {"const": "map_policy_observation.v1"},
+                        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+                        "steps": {"type": "integer", "minimum": 0},
+                        "visibility": {"type": ["object", "null"]}
+                    },
+                    "additionalProperties": false
+                },
                 "robot_force_samples": {
                     "type": "array",
                     "description": "Pre-integration pedestrian positions, robot component configurations and acceleration vectors per step.",
@@ -1430,6 +1442,14 @@
                 }
             },
             "additionalProperties": false
+        },
+        "planner_decision_step_durations_ns": {
+            "type": "array",
+            "description": "Completed planner call durations in nanoseconds. Array index 0 is the call for simulation step 1.",
+            "items": {
+                "type": "integer",
+                "minimum": 0
+            }
         },
         "notes": {
             "type": "string"

@@ -1,0 +1,118 @@
+# Robot SF 0.2.0 campaign analysis
+
+This plan fixes the comparisons before the first episode. Robot SF tests navigation
+planners in simulated pedestrian traffic. Here an episode is one planner attempt on one
+scenario and seed. The seed fixes the random inputs for pairing.
+
+## Inputs and episode inventory
+
+| Configuration suffix | Planners | Scenarios | Seeds | Episodes |
+| --- | ---: | ---: | ---: | ---: |
+| `_main` | 14 | 50 | 30 | 21,000 |
+| `_speed_spread` | 14 | 50 | 10 | 7,000 |
+| `_legacy_plant` | 14 | 48 | 30 | 20,160 |
+| `_legacy_planner_caps` | 14 affected entries | 50 | 30 | 21,000 |
+
+The counts for the new scenario set follow the pending matrix and authored time budgets.
+The main roster comes from 0.0.8. Prediction Planner, Predictive MPPI, Risk DWA and Guarded
+PPO use 0.2.0 copies of their configurations that bind the robot radius from the world.
+The other planner configurations carry forward. Both adaptive hybrids stay
+because they differ on two of the 48 development smoke scenarios. PPO and guarded PPO
+get a separate result table. Learned planners run their existing weights without retraining.
+[#10673](https://github.com/ll7/robot_sf_ll7/issues/10673)
+
+The main condition gives ordinary walkers a uniform desired speed of 1.30 m/s, based on
+Moussaïd et al. (2009, §4(a)). For each of the first ten seeds in the sealed order, the
+spread arm draws from a normal distribution with the same mean and a standard deviation of
+0.26 m/s from Weidmann (1993), as used by Helbing & Molnár (1995). Truncation at ±2.5 SD
+is a technical choice. The arm keeps one draw per pedestrian, redrawing outside
+[0.65, 1.95] m/s on a separate stream derived from the episode seed. Scripted actors keep
+their authored speeds.
+[Moussaïd et al. 2009](https://pmc.ncbi.nlm.nih.gov/articles/PMC2839952/) ·
+[Weidmann 1993](https://doi.org/10.3929/ethz-b-000242008) ·
+[Helbing & Molnár 1995](https://doi.org/10.1103/PhysRevE.51.4282) ·
+[#10526](https://github.com/ll7/robot_sf_ll7/issues/10526)
+
+Both arms use the same plant, observation and planners, including plant-bound caps. They
+share the main wall profile with coefficient `a = 3`, the nearest point on the physical wall
+and the same contact rule. Execution of the spread arm requires a loader and wall profile
+that support this independent sampling.
+[Moussaïd et al. 2009, §4(a), eq. 4.2](https://pmc.ncbi.nlm.nih.gov/articles/PMC2839952/) ·
+[#10661](https://github.com/ll7/robot_sf_ll7/pull/10661)
+
+The 0.2.0 wall and contact profile uses a time step of 0.1 s. The author's pre-freeze
+comparison of 0.1 s against 0.05 s (and 0.025 s for pedestrians) reported differences of
+at most 1.7% in pedestrian flow and speed, 1.25 percentage points in robot outcome rates,
+and 0.035 m in median minimum distance. That comparison is the basis for retaining 0.1 s.
+[Pre-freeze record](https://github.com/ll7/robot_sf_ll7/blob/65a329b9ecd043a62d1eaab43b8dbb00481a3f3a/configs/benchmarks/campaign_v0_2_0_analysis.md#L34-L37)
+
+The planner-cap comparison registers the entries in the #10686 original-settings table,
+which accounts for all 14 current release entries. It uses the same scenarios, horizons,
+seeds, plant and observation settings as main. The legacy 1.15 m/s adaptive-hybrid overrides
+apply only in `francis2023_leave_group`. Execution requires the planner-cap runtime binding.
+[#10686](https://github.com/ll7/robot_sf_ll7/pull/10686)
+
+The robot radius is 0.45 m. The default forward and reverse limits are 1.67 m/s.
+The authored 0.7 m/s cap in pedestrian overtaking applies in both directions. The drive
+uses 1.0 m/s² for acceleration as an operating assumption and 2.5 m/s² for braking.
+It turns at up to 1.0 rad/s and 3.2 rad/s². The view uses a 10 m ideal tracker with both
+wall and pedestrian occlusion. Two opposing scanners with 270° sweeps motivate the
+360° simulation assumption. The 10 m cutoff follows the white-target specification.
+[#10659](https://github.com/ll7/robot_sf_ll7/issues/10659) ·
+[#10675](https://github.com/ll7/robot_sf_ll7/issues/10675) ·
+[#10676](https://github.com/ll7/robot_sf_ll7/pull/10676) ·
+[Clearpath Husky A200, planner settings, lines 7–17](https://github.com/husky/husky/blob/41e15d283a8d955938204e79554a875264417bb9/husky_navigation/config/planner.yaml#L7-L17) ·
+[#10662](https://github.com/ll7/robot_sf_ll7/issues/10662) ·
+[Hokuyo UST-10LX specification C-42-04077, p. 3](https://hokuyo-usa.com/application/files/9916/8011/8552/UST-10LX_Specifications_REV.pdf#page=3)
+
+Stage the named seed set and frozen register at the config's ignored paths in private custody.
+At startup the campaign records the SHA-256 of the active seed list in its configured order,
+including only the first ten seeds for the speed-spread arm.
+Generate `episode_inventory.json` in the private campaign output directory before running.
+For example, set `CAMPAIGN_CONFIG` to the selected YAML and `CAMPAIGN_OUTPUT` to the
+campaign directory. Keep the inventory with the raw results.
+
+```sh
+python -m robot_sf.benchmark.camera_ready.episode_inventory \
+  --config "$CAMPAIGN_CONFIG" --output "$CAMPAIGN_OUTPUT/episode_inventory.json"
+```
+
+The inventory fixes all planner, drive type, scenario and seed keys. If the run finds an
+existing inventory, it must contain the same keys and input hashes. Each row retains the key, matrix
+file hash, register hash, staged weight hash for learned arms and policy observation digest
+when emitted by the observation recorder. Before aggregation check the raw keys. After
+aggregation check the retained keys again and compare the reported input count. A missing, extra or duplicate key stops analysis.
+A complete inventory still requires valid outcomes, verified staged checkpoints and the
+expected effective plant and observation settings. Use the existing JSON and JSONL files
+for these checks. A separate results database would add no value for this fixed grid.
+
+## Comparisons and reading
+
+Report equal-weighted scenario rates for completion, collision and timeout, with separate
+pedestrian and wall collision rates. Use all registered episodes for terminal outcome rates.
+Report median travel time only on joint successes in paired comparisons and give the
+denominator. Exclude the deliberately impassable safety probe from completion rankings.
+Read a zero-contact stop on the probe as the intended safe outcome.
+
+Use within-scenario seed pairs for the spread, planner-cap and 0.0.8 plant comparisons. Treat the
+scenario set as fixed. For intervals, resample seed pairs jointly across planners and
+scenarios and report paired 95% percentile bootstrap intervals. Use 300 draws with the
+configured analysis seed. Flag completion or timeout shifts of at least two percentage
+points and collision shifts of at least one point when the interval excludes zero. Report
+any observed increase in collision rate and its interval, including increases below that
+threshold. A result below a threshold or with an interval spanning zero is inconclusive
+about a meaningful change. These thresholds guide interpretation only.
+
+| Result row | Comparison and default reading |
+| --- | --- |
+| Main | A planner's outcomes describe performance on the frozen 0.2.0 tasks. Read collision rate alongside completion before describing any rank. |
+| Speed spread | Compare each planner against its main rows for the same ten seeds. Call a ranking reversal only when an adjacent planner pair switches order with a completion gap of at least two points in both conditions and both paired gap intervals exclude zero. Otherwise report the estimated shifts and uncertainty. |
+| 0.0.8 plant, unchanged tasks | Use shared scenario IDs with unchanged geometry, intent, starts, goals and time budget. Check pairing against the run inputs. Interpret differences as the joint effect of the plant, observation and any foundation adapter changes. |
+| 0.0.8 plant, common tasks | Include the unchanged tasks and shared tasks whose only scenario change is the time budget. Show the unchanged-only result alongside it. Attribute the expanded comparison to the full protocol change. |
+| 0.0.8 plant, changed tasks | Report the bottlenecks, station platform and any changed probe separately, and show new scenarios as 0.2.0-only. The changes mix task and plant effects. A shared ID or seed alone is insufficient to identify a plant effect. |
+| Legacy planner caps | Report each affected planner beside its paired main results. Keep cap-comparison rows out of pooled main rates. |
+
+Freeze the three task groups against the final matrix changelog before any outcomes are
+opened. Record any matched key whose actual start or goal differs and report it in the
+changed-task group. A missing row, invalid run or model fallback remains visible as an
+evidence failure with its own count.

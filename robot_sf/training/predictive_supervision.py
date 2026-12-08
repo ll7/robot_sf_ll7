@@ -59,7 +59,11 @@ def observation_episode_ids(env: Any, *, episode_id: str) -> tuple[str, ...]:
     sensor = getattr(getattr(env, "state", None), "sensors", None)
     sensor = getattr(sensor, "wrapped_adapter", sensor)
     settings = getattr(getattr(sensor, "env_config", None), "observation_visibility", None)
-    if bool(getattr(settings, "memory_for_lost_pedestrians", False)):
+    if (
+        getattr(settings, "enabled", False)
+        and getattr(settings, "memory_for_lost_pedestrians", False)
+        and getattr(settings, "lost_pedestrian_memory_horizon_s", 0.0) > 0.0
+    ):
         raise ValueError(
             "Predictive identity collection requires observation memory for lost pedestrians "
             "to be disabled: remembered estimates are not observed target positions."

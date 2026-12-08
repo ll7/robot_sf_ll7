@@ -185,7 +185,7 @@ class DesiredForce:
         # For pedestrians further than the goal threshold from their goal,
         # calculate the force based on the desired speed and current velocity
         force[dist > goal_threshold] = (
-            direction * self.peds.max_speeds.reshape((-1, 1)) - vel.reshape((-1, 2))
+            direction * self.peds.desired_speeds.reshape((-1, 1)) - vel.reshape((-1, 2))
         )[dist > goal_threshold, :]
 
         # For pedestrians within the goal threshold, apply a braking force
@@ -477,7 +477,13 @@ class ObstacleForce:
 
         if law_version == LEGACY_SHIFTED_GRADIENT_V1:
             threshold = threshold + agent_radius * sigma
-            all_obstacle_forces(forces, ped_positions, obstacles, threshold)
+            all_obstacle_forces(
+                forces,
+                ped_positions,
+                obstacles,
+                threshold,
+                _legacy_wall_distance_kernel(self.config.contract_legacy_distance),
+            )
         elif law_version in BODY_EDGE_EXPONENTIAL_LAW_VERSIONS:
             all_obstacle_forces_body_edge_exponential(
                 forces, ped_positions, obstacles, agent_radius, law_version
@@ -556,9 +562,36 @@ class ObstacleForce:
         )
 
 
+@njit(fastmath=True)
+def _contracted_wall_distance(x1: float, y1: float, x2: float, y2: float) -> float:
+    dx = x2 - x1
+    dy = y2 - y1
+    return pow(dx * dx + dy * dy, 0.5)
+
+
+@njit(fastmath={"reassoc", "nnan", "ninf", "nsz", "arcp", "afn"})
+def _uncontracted_wall_distance(x1: float, y1: float, x2: float, y2: float) -> float:
+    dx = x2 - x1
+    dy = y2 - y1
+    return pow(dx * dx + dy * dy, 0.5)
+
+
+def _legacy_wall_distance_kernel(contract_distance: bool) -> Callable:
+    """Choose historical rounding before Numba specializes the wall-force loop.
+
+    Returns:
+        The distance kernel for the requested replay mode.
+    """
+    return _contracted_wall_distance if contract_distance else _uncontracted_wall_distance
+
+
 @njit(fastmath=True, nogil=True)
 def all_obstacle_forces(
-    out_forces: np.ndarray, ped_positions: np.ndarray, obstacles: np.ndarray, ped_radius: float
+    out_forces: np.ndarray,
+    ped_positions: np.ndarray,
+    obstacles: np.ndarray,
+    ped_radius: float,
+    wall_distance: Callable = _uncontracted_wall_distance,
 ):
     """Populate `out_forces` with the total obstacle force applied to each pedestrian."""
     # Extract obstacle line segments and their orthogonal vectors
@@ -577,7 +610,7 @@ def all_obstacle_forces(
         for j in range(num_obstacles):
             # Calculate the force exerted by the current obstacle
             force_x, force_y = obstacle_force(
-                obstacle_segments[j], ortho_vecs[j], ped_pos, ped_radius
+                obstacle_segments[j], ortho_vecs[j], ped_pos, ped_radius, wall_distance
             )
 
             # Accumulate forces from all obstacles on the current pedestrian
@@ -890,7 +923,11 @@ def all_obstacle_forces_distinct_surface_points(
 
 @njit(fastmath=True, nogil=True)
 def obstacle_force(
-    obstacle: Line2D, ortho_vec: Point2D, ped_pos: Point2D, ped_radius: float
+    obstacle: Line2D,
+    ortho_vec: Point2D,
+    ped_pos: Point2D,
+    ped_radius: float,
+    wall_distance: Callable = _uncontracted_wall_distance,
 ) -> tuple[float, float]:
     """
     Calculate the repulsive force exerted by an obstacle on a pedestrian.
@@ -909,6 +946,7 @@ def obstacle_force(
                    point determines the closest approach vector to the obstacle.
         ped_pos: The current position (x, y) of the pedestrian.
         ped_radius: The radius of the pedestrian (used for collision avoidance).
+        wall_distance: Distance kernel with the rounding required by the simulation path.
 
     Returns:
         A tuple (force_x, force_y) representing the x and y components of the
@@ -929,7 +967,7 @@ def obstacle_force(
 
     # Case 1: Obstacle is a single point (no length).
     if (x1, y1) == (x2, y2):
-        obst_dist = max(euclid_dist(ped_pos[0], ped_pos[1], x1, y1) - ped_radius, coll_dist)
+        obst_dist = max(wall_distance(ped_pos[0], ped_pos[1], x1, y1) - ped_radius, coll_dist)
         dx_obst_dist, dy_obst_dist = der_euclid_dist(ped_pos, (x1, y1), obst_dist)
         return potential_field_force(obst_dist, dx_obst_dist, dy_obst_dist)
 
@@ -941,8 +979,8 @@ def obstacle_force(
 
     # Case 2: Orthogonal projection does not hit within the obstacle segment.
     if not ortho_hit:
-        d1 = euclid_dist(ped_pos[0], ped_pos[1], x1, y1)
-        d2 = euclid_dist(ped_pos[0], ped_pos[1], x2, y2)
+        d1 = wall_distance(ped_pos[0], ped_pos[1], x1, y1)
+        d2 = wall_distance(ped_pos[0], ped_pos[1], x2, y2)
         obst_dist = max(min(d1, d2) - ped_radius, coll_dist)
         closer_obst_bound = (x1, y1) if d1 < d2 else (x2, y2)
         dx_obst_dist, dy_obst_dist = der_euclid_dist(ped_pos, closer_obst_bound, obst_dist)
@@ -950,7 +988,7 @@ def obstacle_force(
 
     # Case 1: Orthogonal projection hits within the obstacle segment.
     cross_x, cross_y = x1 + t * (x2 - x1), y1 + t * (y2 - y1)
-    obst_dist = max(euclid_dist(ped_pos[0], ped_pos[1], cross_x, cross_y) - ped_radius, coll_dist)
+    obst_dist = max(wall_distance(ped_pos[0], ped_pos[1], cross_x, cross_y) - ped_radius, coll_dist)
     # Compute derivatives of the intersection point with respect to ped_pos.
     dx3_cross_x = (y4 - y3) / den * (x2 - x1)
     dx3_cross_y = (y4 - y3) / den * (y2 - y1)
@@ -1071,6 +1109,8 @@ def obstacle_force_for_law(
     ped_pos: Point2D,
     ped_radius: float,
     law_version: Any = None,
+    *,
+    contract_legacy_distance: bool = False,
 ) -> tuple[float, float]:
     """Dispatch one obstacle force while preserving the unversioned legacy path.
 
@@ -1084,7 +1124,13 @@ def obstacle_force_for_law(
             ped_pos[0] - x, ped_pos[1] - y, FOUNDATION_WALL_PAIRS[resolved][0]
         )
     if resolved == LEGACY_SHIFTED_GRADIENT_V1:
-        return obstacle_force(obstacle, ortho_vec, ped_pos, ped_radius)
+        return obstacle_force(
+            obstacle,
+            ortho_vec,
+            ped_pos,
+            ped_radius,
+            _legacy_wall_distance_kernel(contract_legacy_distance),
+        )
     if resolved in BODY_EDGE_EXPONENTIAL_LAW_VERSIONS:
         return obstacle_force_body_edge_exponential(
             obstacle, ortho_vec, ped_pos, ped_radius, resolved
@@ -1098,6 +1144,8 @@ def all_obstacle_forces_for_law(
     obstacles: np.ndarray,
     ped_radius: float,
     law_version: Any = None,
+    *,
+    contract_legacy_distance: bool = False,
 ) -> None:
     """Dispatch batched obstacle forces by explicit law identifier."""
     resolved = resolve_obstacle_force_law(law_version)
@@ -1107,7 +1155,13 @@ def all_obstacle_forces_for_law(
                 out_forces, ped_positions, obstacles, FOUNDATION_WALL_PAIRS[resolved][0]
             )
     elif resolved == LEGACY_SHIFTED_GRADIENT_V1:
-        all_obstacle_forces(out_forces, ped_positions, obstacles, ped_radius)
+        all_obstacle_forces(
+            out_forces,
+            ped_positions,
+            obstacles,
+            ped_radius,
+            _legacy_wall_distance_kernel(contract_legacy_distance),
+        )
     elif resolved in BODY_EDGE_EXPONENTIAL_LAW_VERSIONS:
         all_obstacle_forces_body_edge_exponential(
             out_forces, ped_positions, obstacles, ped_radius, resolved

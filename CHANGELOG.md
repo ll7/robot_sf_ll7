@@ -7,6 +7,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+* **0.2.0 scenario matrix (#10673).** `classic_interactions_francis2023_release_v0_2_0.yaml`
+  includes the unchanged 0.0.8 matrix and adds: the double-bottleneck lanes of the 0.1.0
+  authoring file, re-authored 0.80 m apart and at least 3.5 m from the robot spawn; the
+  station-platform waiting point outside the stair block; one counter-flow pedestrian in
+  `classic_bottleneck_low`; two new cells (offset pillar, 135° crossing; the centred pillar
+  failed its role check); and five horizons raised to at least 1.5 times the free driving
+  time at 1.67 m/s. A matrix that sets `authored_pose_check: fail_closed_v1` is refused at
+  load when an authored pose overlaps a wall, another body or the robot spawn, or when a
+  target is unreachable for a 0.28 m body; poses are never moved. The 0.2.0 campaign config
+  records the resolved-matrix hash. Cell ids are unchanged; readable names are in a
+  separate table. Details: `docs/scenario_matrix_v0_2_0.md`.
+
+* **0.2.0 pedestrian speed model (#10526, #10640, #10644).** Each pedestrian now has a
+  desired speed, a speed cap and an initial speed as three separate values. The foundation
+  wall profile selects the model (`pedestrian_speed_model: foundation_v0_cap_v1`): ordinary
+  walkers want 1.3 m/s; a scripted actor's authored `speed_m_s` is its desired speed; the
+  cap is 1.3 x the pedestrian's own desired speed (Helbing and Molnár 1995, Sec. IV); walkers
+  start at their desired speed toward their first target and waiting actors start at rest.
+  The hidden `max_speed_multiplier` (1.3) no longer turns a spawn or authored speed into the
+  desired speed and the cap under this model; the frozen 0.0.8 path keeps it and replays byte
+  for byte. The spread side arm (`pedestrian_speed_arm: spread_normal_v1`) draws each desired
+  speed from N(1.30, 0.20) m/s clipped to [0.8, 1.8] m/s from its own named stream, so starts
+  and goals match the uniform arm; each episode stores every draw and cap. Under the model,
+  authored starts are never moved: a start inside the robot start clearance fails the
+  scenario at load and names the scenario and actor. Values and sources:
+  `docs/release/0.2.0/pedestrian_speed_model.md`.
+
+* **0.2.0 robot footprint and drive limits (#10659, #10667).** The robot
+  collision radius is 0.45 m. The differential drive uses separate limits of
+  1.0 m/s² for acceleration and 2.5 m/s² for braking, with a 1.0 rad/s turn
+  rate and 3.2 rad/s² angular acceleration. See the [plant
+  register](docs/release/0.2.0/plant_register.md) for sources.
+* **Scenario change for 0.2.0.** The deliberately impassable
+  `francis2023_narrow_doorway` probe uses a 0.80 m clear opening. The 0.90 m
+  robot disc overlaps each edge by 0.05 m on the centerline. The 0.56 m
+  pedestrian disc has 0.12 m of clearance on each side. The selected width
+  is the straight-on minimum effective clear width for new buildings in
+  England's Approved Document M, Volume 2, Table 2, paragraph 2.13(b).
+  [Approved Document M, page 24](https://assets.publishing.service.gov.uk/media/66f6c5eec71e42688b65ee11/ADM__V2_with_2024_amendments.pdf#page=27).
+  The 0.0.8 map retains its 2.0 m opening.
+
 * **0.1.0 prediction-planner default (#10181).** Binding a differential-drive environment
   selects native-motion prediction; binding static geometry also makes the
   `native_motion_static_footprint_v2` swept-footprint veto always on, with no opt-in flag.

@@ -31,7 +31,10 @@ from robot_sf.benchmark.algorithm_readiness import (
     BenchmarkProfile,
     require_algorithm_allowed,
 )
-from robot_sf.benchmark.analysis_trace import normalize_telemetry_profile
+from robot_sf.benchmark.analysis_trace import (
+    normalize_telemetry_profile,
+    scenario_telemetry_for_timing,
+)
 from robot_sf.benchmark.circuit_breaker import normalize_circuit_breaker_threshold
 from robot_sf.benchmark.fallback_policy import availability_payload
 from robot_sf.benchmark.latency.latency_stress import (
@@ -321,8 +324,12 @@ from robot_sf.planner.socnav import (  # noqa: F401 - registry re-export.
 )
 from robot_sf.planner.socnav_base import _SOCNAV_CONFIG_INIT_KEYS
 from robot_sf.planner.stream_gap import StreamGapPlannerAdapter  # noqa: F401
-from robot_sf.robot.reverse_drive import bound_drive_settings
-from robot_sf.training.scenario_loader import load_scenarios
+from robot_sf.robot.reverse_drive import (
+    bound_drive_settings,
+    plant_reverse_cap,
+    reverse_command_limits,
+)
+from robot_sf.training.scenario_loader import load_scenarios, resolve_observation_visibility
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -2163,11 +2170,9 @@ def _build_common_adapter_policy(  # noqa: C901
             nonlocal adapter_kinematics_model
             original_bind_env(env)
             drive = bound_drive_settings(env, adapter=adapter)
-            limits = dict(algo_config)
-            if getattr(drive, "limited_reverse", False):
-                limits.update(limited_reverse=True, max_reverse_speed=drive.max_reverse_speed)
-                if algo_key in {"hrvo", "socnav_hrvo"}:
-                    adapter.bind_env(env)
+            limits = {**algo_config, **reverse_command_limits(drive)}
+            if plant_reverse_cap(drive) > 0.0 and algo_key in {"hrvo", "socnav_hrvo"}:
+                adapter.bind_env(env)
             adapter_kinematics_model = resolve_benchmark_kinematics_model(
                 robot_kinematics=robot_kinematics, command_limits=limits
             )
@@ -2992,6 +2997,31 @@ def _normalize_batch_specs(ctx: _BatchContext) -> None:
     )
 
 
+def _apply_batch_telemetry(ctx: _BatchContext) -> None:
+    """Apply the batch profile and fill omitted scenario decision timing."""
+    if ctx.telemetry is None:
+        return
+
+    mapping = normalize_telemetry_profile(ctx.telemetry).to_mapping()
+    for index, scenario in enumerate(ctx.scenarios):
+        metadata = scenario.get("metadata")
+        metadata = dict(metadata) if isinstance(metadata, dict) else {}
+        metadata["telemetry"] = mapping.copy()
+        merged = scenario_telemetry_for_timing(scenario, mapping)
+        if mapping["analysis_trace"] == "gzip":
+            merged = {
+                **(merged or mapping),
+                "analysis_trace": "gzip",
+                "planner_decision_timing": "all",
+            }
+        if merged is not None:
+            if scenario.get("telemetry") is None:
+                metadata["telemetry"] = merged
+            else:
+                scenario = {**scenario, "telemetry": merged}
+        ctx.scenarios[index] = {**scenario, "metadata": metadata}
+
+
 def _load_and_filter_scenarios(ctx: _BatchContext) -> None:
     """Load scenarios, validate, and filter unsupported entries."""
     if isinstance(ctx.scenarios_or_path, (str, Path)):
@@ -3008,14 +3038,7 @@ def _load_and_filter_scenarios(ctx: _BatchContext) -> None:
         else ctx.scenario_path
     )
 
-    if ctx.telemetry is not None:
-        profile = normalize_telemetry_profile(ctx.telemetry)
-        for scenario in ctx.scenarios:
-            metadata = scenario.get("metadata")
-            if not isinstance(metadata, dict):
-                metadata = {}
-                scenario["metadata"] = metadata
-            metadata["telemetry"] = profile.to_mapping()
+    _apply_batch_telemetry(ctx)
 
     errors = validate_scenario_list([dict(s) for s in ctx.scenarios])
     if errors:
@@ -3307,8 +3330,12 @@ def _compute_resume_identity_payload(
     ctx: _BatchContext,
     sc: dict[str, Any],
     seed: int,
+    *,
+    include_effective_visibility: bool = True,
 ) -> dict[str, Any]:
-    """Compute the episode identity payload for one job during resume filtering.
+    """Compute an episode identity for the current runner or an archived result.
+
+    Archived rows from before the visibility receipt use the original identity fields.
 
     Returns:
         Identity payload dict used to compute the episode ID for deduplication.
@@ -3347,6 +3374,13 @@ def _compute_resume_identity_payload(
         record_forces=ctx.record_forces,
         observation_mode=identity_observation_mode,
         observation_level=identity_observation_level,
+        observation_visibility_effective=(
+            resolve_observation_visibility(
+                identity_scenario.get("observation_visibility")
+            ).effective_metadata()
+            if include_effective_visibility and identity_observation_mode != "sensor_fusion_state"
+            else None
+        ),
         benchmark_track=ctx.benchmark_track,
         track_schema_version=ctx.track_schema_version,
         observation_noise=ctx.noise_spec,

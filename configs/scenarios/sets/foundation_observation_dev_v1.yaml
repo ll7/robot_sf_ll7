@@ -1,0 +1,8 @@
+includes:
+  - ../classic_interactions_francis2023_release_0_0_8_v1.yaml
+select_scenarios:
+  - classic_doorway_medium
+  - francis2023_blind_corner
+  - francis2023_intersection_no_gesture
+scenario_overrides:
+  seeds: [1001, 1002, 1003, 1004, 1005]

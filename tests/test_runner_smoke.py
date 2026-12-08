@@ -69,11 +69,13 @@ def test_runner_observation_and_episode_data_share_resolved_radii():
     assert ep.ped_radius == 0.24
 
 
-def test_runner_single_episode_tmp(tmp_path: Path):
+@pytest.mark.parametrize("record_timing", [False, True])
+def test_runner_single_episode_tmp(tmp_path: Path, record_timing: bool):
     """Run one benchmark episode and validate schema-compliant JSONL persistence.
 
     Args:
         tmp_path: Temporary directory for writing the smoke output JSONL.
+        record_timing: Whether to record the planner decision summary and step durations.
     """
     scenario = {
         "id": "smoke-uni-low-open",
@@ -86,6 +88,8 @@ def test_runner_single_episode_tmp(tmp_path: Path):
         "robot_context": "embedded",
         "repeats": 1,
     }
+    if record_timing:
+        scenario["telemetry"] = {"planner_decision_timing": "all"}
     record = run_episode(scenario, seed=1013, horizon=15, dt=0.1, record_forces=False)
     # Basic field presence
     assert record["scenario_id"] == scenario["id"]
@@ -103,6 +107,17 @@ def test_runner_single_episode_tmp(tmp_path: Path):
         line = f.readline().strip()
     reloaded = json.loads(line)
     assert reloaded["episode_id"] == record["episode_id"]
+    if record_timing:
+        timing = reloaded["planner_decision_timing"]
+        assert timing["count"] == record["steps"] == 15
+        assert 0.0 <= timing["median_ms"] <= timing["p95_ms"] <= timing["max_ms"]
+        durations = reloaded["planner_decision_step_durations_ns"]
+        assert len(durations) == timing["count"]
+        assert all(type(duration) is int and duration >= 0 for duration in durations)
+        assert max(durations) / 1e6 == pytest.approx(timing["max_ms"])
+    else:
+        assert "planner_decision_timing" not in reloaded
+        assert "planner_decision_step_durations_ns" not in reloaded
 
 
 def test_runner_surfaces_child_planner_fallback_diagnostics(monkeypatch):
@@ -151,8 +166,43 @@ def test_runner_surfaces_child_planner_fallback_diagnostics(monkeypatch):
     assert diagnostics["fallback_reason"] == "social_force_inverse_square"
 
 
-def test_run_batch_analysis_trace_telemetry_is_provenance_bound(tmp_path: Path) -> None:
-    """The opt-in non-map trace carries reset state, telemetry, and its artifact hash."""
+@pytest.mark.parametrize(
+    ("batch_telemetry", "scenario_telemetry", "timing_enabled"),
+    [
+        pytest.param({"analysis_trace": "all"}, None, False, id="batch-trace"),
+        pytest.param(
+            None,
+            {"analysis_trace": "all", "planner_decision_timing": "off"},
+            False,
+            id="scenario-control",
+        ),
+        pytest.param(
+            {"planner_decision_timing": "all"},
+            {"analysis_trace": "all", "planner_decision_timing": "off"},
+            False,
+            id="scenario-timing-off",
+        ),
+        pytest.param(
+            {"planner_decision_timing": "all"},
+            {"analysis_trace": "all"},
+            True,
+            id="inherits-batch-timing",
+        ),
+        pytest.param(
+            {"analysis_trace": "all"},
+            {"planner_decision_timing": "all"},
+            True,
+            id="scenario-opt-in",
+        ),
+    ],
+)
+def test_run_batch_analysis_trace_telemetry_is_provenance_bound(
+    tmp_path: Path,
+    batch_telemetry: dict[str, str] | None,
+    scenario_telemetry: dict[str, str] | None,
+    timing_enabled: bool,
+) -> None:
+    """Keep the synthetic analysis trace and its provenance when selecting timing."""
 
     scenario = {
         "id": "smoke-telemetry",
@@ -165,23 +215,31 @@ def test_run_batch_analysis_trace_telemetry_is_provenance_bound(tmp_path: Path) 
         "robot_context": "embedded",
         "repeats": 1,
     }
+    if scenario_telemetry is not None:
+        scenario["metadata"] = {"telemetry": scenario_telemetry}
     output = tmp_path / "telemetry.jsonl"
     summary = run_batch(
         [scenario],
         out_path=output,
         schema_path=SCHEMA_PATH,
         base_seed=1013,
-        horizon=5,
+        horizon=3,
         dt=0.1,
         record_forces=False,
         append=False,
         workers=1,
         resume=False,
-        telemetry={"analysis_trace": "all", "planner_debug_trace": "none"},
+        telemetry=batch_telemetry,
     )
 
     assert summary["written"] == 1
     record = json.loads(output.read_text(encoding="utf-8").splitlines()[0])
+    assert (
+        "analysis_trace" in record["algorithm_metadata"],
+        "planner_decision_timing" in record,
+    ) == (True, timing_enabled)
+    if timing_enabled:
+        assert record["planner_decision_timing"]["count"] == 3
     trace = record["algorithm_metadata"]["analysis_trace"]
     assert trace["steps"][0]["time_s"] == 0.0
     assert record["algorithm_metadata"]["telemetry"]["analysis_trace"] == "all"

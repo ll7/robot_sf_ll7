@@ -1,5 +1,24 @@
 # Behaviour receipt gate integration
 
+## 0.2.0 foundation phase
+
+`RECEIPT_GATE_MODE = "report-only"` in `scripts/ci/behaviour_receipt.py` applies
+to every PR into `main` during the foundation rebuild. The gate logs when a
+missing v2 receipt or an otherwise valid receipt awaiting independent review
+would have blocked the PR. The nightly run on `main` compares behaviour with
+the previous night's run. [#10629 tracks the receipt backfill](https://github.com/ll7/robot_sf_ll7/issues/10629).
+
+Changes to the main suite's pinned campaign, matrix, maps, or included scenario
+manifests still require premerge evidence, as do PRs into release branches.
+The gate still rejects invalid receipts, including receipts for a different PR
+head. The other PR contract checks still apply.
+
+At the 0.2.0 release, re-arm the gate by changing `RECEIPT_GATE_MODE` to
+`"enforcing"` in a one-line PR. The setting takes effect once it lands on
+`main` because CI uses the target branch's policy. Premerge receipt enforcement
+resumes automatically at `2027-01-01T00:00:00Z` even if the setting remains
+`"report-only"`.
+
 ## Foundation phase before 0.1.0
 
 The event-base validator uses `RECEIPT_PHASE = "postmerge"` for ordinary PRs
@@ -848,9 +867,11 @@ actual bytes. Preserve and publish the same files at the artifact URI.
 
 The producer always emits `refute_review.verdict: pending_independent_review`,
 including when `--refute-review-uri` supplies a candidate link. This deliberate
-placeholder fails the unchanged real gate. The independent reviewer must fill
-in the final-head review URI and set `verdict: accepted` after completing review;
-the producer cannot grant acceptance.
+placeholder leaves the receipt awaiting review. When premerge enforcement
+applies, the independent reviewer must fill in the final-head review URI and set
+`verdict: accepted` after completing review. During report-only mode, the gate
+can report a receipt with pending review only if its remaining fields, including
+the review URI, pass validation.
 
 Because the payload commit changes the PR head, the exact-head sequence is:
 

@@ -239,8 +239,8 @@ def test_build_robot_config_applies_braking_authority_overrides() -> None:
     assert float(diff.robot_config.max_linear_decel) == 1.8
 
 
-def test_build_robot_config_braking_defaults_to_accel_when_unset() -> None:
-    """Unset braking authority keeps the legacy symmetric default (issue #4976)."""
+def test_build_robot_config_uses_independent_braking_default() -> None:
+    """A scenario acceleration override leaves the foundation braking limit in effect."""
     scenario_path = Path("configs/scenarios/classic_interactions.yaml").resolve()
     diff = build_robot_config_from_scenario(
         {
@@ -252,7 +252,7 @@ def test_build_robot_config_braking_defaults_to_accel_when_unset() -> None:
         },
         scenario_path=scenario_path,
     )
-    assert float(diff.robot_config.max_linear_decel) == 0.4
+    assert float(diff.robot_config.max_linear_decel) == 2.5
 
 
 def test_build_robot_config_applies_holonomic_overrides() -> None:

@@ -57,6 +57,7 @@ from robot_sf.gym_env.unified_config import RobotSimulationConfig
 from robot_sf.nav.navigation import RouteNavigator
 from robot_sf.nav.svg_map_parser import convert_map
 from robot_sf.ped_npc.ped_behavior import SinglePedestrianRuntime
+from robot_sf.robot.differential_drive import DifferentialDriveSettings
 from robot_sf.sim.sim_config import SimulationSettings
 from robot_sf.sim.simulator import init_simulators
 
@@ -91,7 +92,9 @@ def _build_simulator(obstacle_force_law: str = LEGACY_SHIFTED_GRADIENT_V1) -> ob
         ped_density_by_difficulty=_FIXTURE_DENSITY,
         pedestrian_seed=_FIXTURE_SEED,
     )
-    cfg = RobotSimulationConfig(sim_config=sim_config)
+    # The replay contact-step oracle was captured with the 0.0.8 plant.
+    drive = DifferentialDriveSettings(radius=1.0, max_angular_accel=1.0, max_linear_decel=1.0)
+    cfg = RobotSimulationConfig(sim_config=sim_config, robot_config=drive)
     return init_simulators(cfg, map_def, num_robots=1, random_start_pos=False)[0]
 
 

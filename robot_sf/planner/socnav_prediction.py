@@ -1,6 +1,7 @@
 """Prediction planner-family implementation extracted from the SocNav facade."""
 
 from collections.abc import Callable
+from copy import copy
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +11,7 @@ from shapely.geometry import LineString, MultiLineString
 
 from robot_sf.common.forecast_variants import FORECAST_VARIANT_CHOICES
 from robot_sf.common.math_utils import wrap_angle_pi
+from robot_sf.common.robot_defaults import bind_robot_radius, require_robot_radius
 from robot_sf.models import get_registry_entry
 from robot_sf.planner import socnav as _socnav
 from robot_sf.planner.clearance_geometry import (
@@ -27,6 +29,7 @@ from robot_sf.planner.obstacle_features import (
     validate_predictive_runtime_feature_schema,
 )
 from robot_sf.robot.differential_drive import DifferentialDriveRobot, DifferentialDriveSettings
+from robot_sf.robot.reverse_drive import plant_reverse_speed
 
 SamplingPlannerAdapter = _socnav.SamplingPlannerAdapter
 SocNavPlannerConfig = _socnav.SocNavPlannerConfig
@@ -53,6 +56,9 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
     """
 
     _EPS = 1e-6
+
+    # The candidate lattice spans the bound plant's reverse range (#10675).
+    reverse_aware = True
 
     def __init__(self, config: SocNavPlannerConfig | None = None, *, allow_fallback: bool = False):
         """Initialize predictive planner adapter and deferred model loading."""
@@ -287,6 +293,11 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
 
     def bind_env(self, env: Any) -> None:
         """Bind static map obstacle geometry from a live Robot SF environment."""
+        declared = getattr(self, "_declared_robot_radius", self.config.predictive_robot_radius)
+        self._declared_robot_radius = declared
+        radius = bind_robot_radius(env, declared)
+        self.config = copy(self.config)
+        self.config.predictive_robot_radius = radius
         simulator = getattr(env, "simulator", None)
         robots = getattr(simulator, "robots", None)
         settings = getattr(robots[0], "config", None) if robots else None
@@ -918,15 +929,23 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
             if reverse_allowed:
                 base_speed_ratios.extend(reverse_ratios)
 
-        speed_ratios = sorted({float(np.clip(v, -1.0, 1.0)) for v in base_speed_ratios})
-        heading_deltas = sorted(set(heading_deltas))
-        dt = max(float(self.config.predictive_rollout_dt), self._EPS)
+        max_v = float(self.config.max_linear_speed) * float(np.clip(cap_ratio, 0.1, 1.0))
         min_v = (
             -float(self.config.max_linear_speed)
             if bool(self.config.predictive_allow_reverse_candidates)
             else 0.0
         )
-        max_v = float(self.config.max_linear_speed) * float(np.clip(cap_ratio, 0.1, 1.0))
+        plant_reverse = min(
+            plant_reverse_speed(getattr(self, "_prediction_drive_settings", None)), max_v
+        )
+        if plant_reverse > 0.0:
+            # The bound plant accepts reverse (#10675): mirror every forward speed
+            # sample so the lattice spans the plant's reverse range.
+            base_speed_ratios.extend(-float(v) for v in list(base_speed_ratios) if float(v) > 0.0)
+            min_v = -plant_reverse
+        speed_ratios = sorted({float(np.clip(v, -1.0, 1.0)) for v in base_speed_ratios})
+        heading_deltas = sorted(set(heading_deltas))
+        dt = max(float(self.config.predictive_rollout_dt), self._EPS)
         candidates: list[tuple[float, float]] = []
         heading_duration = dt
         if self.config.predictive_heading_lattice_version == "horizon_scaled_v2":
@@ -1078,7 +1097,7 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
             1, int(steps if steps is not None else self.config.predictive_horizon_steps)
         )
         radius_margin = (
-            float(self.config.predictive_robot_radius)
+            require_robot_radius(self.config.predictive_robot_radius)
             + float(self.config.predictive_pedestrian_radius)
             if self.config.predictive_clearance_model == CENTER_CLEARANCE_V1
             else 0.0
@@ -1199,7 +1218,7 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
             float: Penalty that increases for earlier/closer predicted encounters.
         """
         radius_margin = (
-            float(self.config.predictive_robot_radius)
+            require_robot_radius(self.config.predictive_robot_radius)
             + float(self.config.predictive_pedestrian_radius)
             if self.config.predictive_clearance_model == CENTER_CLEARANCE_V1
             else 0.0
@@ -1357,6 +1376,9 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
         robot_heading = float(self._as_1d_float(robot_state.get("heading", [0.0]), pad=1)[0])
         candidate_heading = robot_heading + w * dt
         direction = np.array([np.cos(candidate_heading), np.sin(candidate_heading)], dtype=float)
+        if v < 0.0:
+            # A reverse candidate sweeps the path behind the robot, not ahead (#10675).
+            direction = -direction
         # The historical pedestrian occupancy cost follows the independent
         # swept static-footprint veto above; it cannot waive a wall contact.
         _, occ_penalty = self._batched_path_penalty(
@@ -1446,7 +1468,7 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
             return float("inf")
 
         radius_margin = (
-            float(self.config.predictive_robot_radius)
+            require_robot_radius(self.config.predictive_robot_radius)
             + float(self.config.predictive_pedestrian_radius)
             if self.config.predictive_clearance_model == CENTER_CLEARANCE_V1
             else 0.0

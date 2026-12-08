@@ -132,6 +132,7 @@ class AlgoMeta(TypedDict, total=False):
     tracking_precision: dict[str, Any]
     ammv_feasibility: dict[str, Any]
     planner_runtime: dict[str, Any]
+    planner_speed_profile: dict[str, str | float]
     foresight_prediction: dict[str, Any]
     planner_decision_trace: PlannerDecisionTrace
     topology_guided_episode: dict[str, Any]
@@ -145,6 +146,7 @@ class AlgoMeta(TypedDict, total=False):
     latency_stress: dict[str, Any]
     public_requirement: dict[str, Any]
     observation_visibility: dict[str, Any]
+    observation_digest: dict[str, Any]
     safety_shield_contract: dict[str, Any]
     shield_stats: dict[str, Any]
     native_command: dict[str, Any]
@@ -227,6 +229,16 @@ class PlannerDecisionTrace(TypedDict, total=False):
     steps: list[PlannerDecisionTraceEntry]
 
 
+class PlannerDecisionTiming(TypedDict):
+    """Wall-time summary of completed planner calls in one episode."""
+
+    count: int
+    mean_ms: float | None
+    median_ms: float | None
+    p95_ms: float | None
+    max_ms: float | None
+
+
 class EpisodeRecordDict(TypedDict, total=False):
     """Top-level episode record returned by ``run_map_episode``.
 
@@ -262,6 +274,8 @@ class EpisodeRecordDict(TypedDict, total=False):
     horizon: int
     wall_time_sec: float
     timing: dict[str, float]
+    planner_decision_timing: PlannerDecisionTiming
+    planner_decision_step_durations_ns: list[int]
     termination_reason: str
     outcome: OutcomePayload
     integrity: dict[str, Any]

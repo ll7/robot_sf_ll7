@@ -25,6 +25,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from robot_sf.common.robot_defaults import require_robot_radius
 from robot_sf.nav.global_route import GlobalRoute
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
 from robot_sf.scenario_certification import certificate_to_dict, certify_map_definition
@@ -96,7 +97,7 @@ class RecertificationReport:
 def recertify_tracked_archive(
     archive_path: Path,
     *,
-    robot_radius: float = 1.0,
+    robot_radius: float,
     cells_per_meter: float = 2.0,
     map_file_override: Mapping[str, str] | None = None,
 ) -> RecertificationReport:
@@ -124,6 +125,7 @@ def recertify_tracked_archive(
     if not archive_path.exists():
         raise FileNotFoundError(f"tracked archive not found: {archive_path}")
     archive_bytes = archive_path.read_bytes()
+    robot_radius = require_robot_radius(robot_radius)
     archive = json.loads(archive_bytes.decode("utf-8"))
     map_files = {**FAMILY_MAP_FILE, **(dict(map_file_override or {}))}
 

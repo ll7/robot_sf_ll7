@@ -55,7 +55,7 @@
           "minimum": 0
         },
         "pedestrian_robot_force_activation_range_m": {
-          "type": "number",
+          "type": ["number", "null"],
           "minimum": 0
         },
         "pedestrian_speed_mean_m_s": {
@@ -293,8 +293,6 @@
                 "type": "object",
                 "required": [
                   "is_active",
-                  "activation_threshold",
-                  "force_multiplier",
                   "robot_radius"
                 ],
                 "properties": {
@@ -323,6 +321,25 @@
                 "minimum": 0
               }
             },
+            "ttc_register": {
+              "type": "object",
+              "required": [
+                "energy_scale", "energy_exponent", "decay_time_s", "horizon_s",
+                "max_acceleration_m_s2", "paper", "supplement", "horizon_source", "cap_source"
+              ],
+              "properties": {
+                "heading_weight": {
+                  "type": "object",
+                  "required": ["lambda", "speed_threshold_m_s", "rule", "source"],
+                  "properties": {
+                    "lambda": {"type": "number", "minimum": 0, "maximum": 1},
+                    "speed_threshold_m_s": {"type": "number", "minimum": 0},
+                    "rule": {"type": "string", "minLength": 1},
+                    "source": {"type": "string", "minLength": 1}
+                  }
+                }
+              }
+            },
             "response_multipliers": {
               "type": [
                 "array",
@@ -330,6 +347,16 @@
               ],
               "items": {
                 "type": "number"
+              }
+            }
+          },
+          "if": {
+            "properties": {"identity": {"const": "karamouzas_2014_ttc_v1"}}
+          },
+          "else": {
+            "properties": {
+              "parameters": {
+                "items": {"required": ["activation_threshold", "force_multiplier"]}
               }
             }
           },
@@ -442,6 +469,47 @@
             "type": "number",
             "minimum": 0
           }
+        },
+        "foundation_speed_record": {
+          "type": "object",
+          "required": [
+            "model",
+            "arm",
+            "population_desired_speed_m_s",
+            "speed_cap_factor",
+            "spread_stream",
+            "per_agent_desired_speeds_m_s",
+            "per_agent_speed_caps_m_s",
+            "per_agent_initial_speeds_m_s",
+            "per_agent_speed_sources",
+            "per_agent_spread_draws_m_s"
+          ],
+          "properties": {
+            "model": {"const": "foundation_v0_cap_v1"},
+            "arm": {"enum": ["uniform_v1", "spread_normal_v1"]},
+            "population_desired_speed_m_s": {"type": "number", "exclusiveMinimum": 0},
+            "speed_cap_factor": {"type": "number", "minimum": 1},
+            "spread_stream": {"type": ["string", "null"]},
+            "per_agent_desired_speeds_m_s": {"type": "array", "items": {"type": "number", "minimum": 0}},
+            "per_agent_speed_caps_m_s": {"type": "array", "items": {"type": "number", "minimum": 0}},
+            "per_agent_initial_speeds_m_s": {"type": "array", "items": {"type": "number", "minimum": 0}},
+            "per_agent_speed_sources": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "population_uniform",
+                  "population_distribution",
+                  "spread_draw",
+                  "authored_speed_m_s"
+                ]
+              }
+            },
+            "per_agent_spread_draws_m_s": {
+              "type": ["array", "null"],
+              "items": {"type": "number", "minimum": 0}
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false

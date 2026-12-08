@@ -61,9 +61,17 @@ def project_with_feasibility(
 ) -> tuple[float, float]:
     """Project a command while accumulating feasibility diagnostics.
 
+    Inside an episode the model's reverse range follows the bound plant
+    (:func:`robot_sf.robot.reverse_drive.plant_reverse_binding`), so every
+    map-runner projection admits exactly the plant's signed speed range.
+
     Returns:
         tuple[float, float]: Projected command.
     """
+    from robot_sf.planner.kinematics_model import bind_projection_to_plant  # noqa: PLC0415
+    from robot_sf.robot.reverse_drive import bound_plant_reverse_cap  # noqa: PLC0415
+
+    model = bind_projection_to_plant(model, bound_plant_reverse_cap())
     projected = model.project(command)
     feasibility = meta.get("kinematics_feasibility")
     if not isinstance(feasibility, dict):

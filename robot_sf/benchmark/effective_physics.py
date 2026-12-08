@@ -18,7 +18,11 @@ from pysocialforce.contact import RULE as CONTACT_RULE
 from pysocialforce.forces import ObstacleForce, SocialForce
 
 from robot_sf.benchmark.metrics import CLEARANCE_DEFINITION, TTC_DEFINITION
-from robot_sf.ped_npc.ped_robot_force import PedRobotForce
+from robot_sf.ped_npc.ped_robot_force import (
+    TTC_ROBOT_FORCE,
+    PedRobotForce,
+    ttc_robot_force_register,
+)
 
 PHYSICS_SCHEMA_VERSION = "effective-physics.v1"
 _SCHEMA_PATH = Path(__file__).with_name("schemas") / "effective-physics.v1.json"
@@ -43,6 +47,10 @@ def capture_effective_physics(env: Any) -> dict[str, Any]:
     wall = next((force for force in forces if isinstance(force, ObstacleForce)), None)
     social = next((force for force in forces if isinstance(force, SocialForce)), None)
     robot_forces = [force for force in forces if isinstance(force, PedRobotForce)]
+    robot_force_law = (
+        robot_forces[0].law if robot_forces else sim.config.resolved_pedestrian_robot_force_law
+    )
+    uses_robot_ttc = robot_force_law == TTC_ROBOT_FORCE
     # This is the actual sampler path in _enforce_ped_desired_speeds, which
     # overrides backend sampling. A null mean selects spawn-coupled caps.
     sampling = peds.effective_desired_speed_parameters
@@ -58,12 +66,21 @@ def capture_effective_physics(env: Any) -> dict[str, Any]:
         "max_speed_multiplier": float(peds.max_speed_multiplier),
         "per_agent_caps_m_s": peds.max_speeds.tolist(),
     }
-    robot_force_parameters = [asdict(force.config) for force in robot_forces]
+    speed_record = getattr(peds, "speed_model_record", None)
+    if speed_record is not None:
+        speed_model = _foundation_speed_model(speed_record, sampling, peds)
+    robot_force_parameters = [
+        {"is_active": force.config.is_active, "robot_radius": force.config.robot_radius}
+        if uses_robot_ttc
+        else asdict(force.config)
+        for force in robot_forces
+    ]
     activation_ranges = [
         float(
             force.config.activation_threshold + force.peds.agent_radius + force.config.robot_radius
         )
         for force in robot_forces
+        if not uses_robot_ttc
     ]
     # The disabled force still has a resolved configured range, but is not applied.
     inactive_range = float(
@@ -89,15 +106,20 @@ def capture_effective_physics(env: Any) -> dict[str, Any]:
         if wall is not None
         else {"identity": "disabled", "enabled": False},
         "pedestrian_robot_force_enabled": bool(robot_forces),
-        "pedestrian_robot_force_activation_range_m": activation_ranges[0]
-        if activation_ranges
-        else inactive_range,
+        "pedestrian_robot_force_activation_range_m": (
+            None if uses_robot_ttc else (activation_ranges or [inactive_range])[0]
+        ),
         "pedestrian_robot_force_law": {
-            "identity": "inverse_cubic_center_distance_v1",
+            "identity": robot_force_law,
             "enabled": bool(robot_forces),
-            "activation_rule": "distance<=activation_threshold+ped_force_radius+robot_radius",
+            "activation_rule": (
+                "0<time_to_collision<=horizon_s or touching_bodies"
+                if uses_robot_ttc
+                else "distance<=activation_threshold+ped_force_radius+robot_radius"
+            ),
             "parameters": robot_force_parameters,
             "activation_ranges_m": activation_ranges,
+            **({"ttc_register": ttc_robot_force_register()} if uses_robot_ttc else {}),
             "response_multipliers": sim.pedestrian_response_multipliers.tolist()
             if sim.pedestrian_response_multipliers is not None
             else None,
@@ -167,6 +189,34 @@ def capture_effective_physics(env: Any) -> dict[str, Any]:
     snapshot = json.loads(json.dumps(snapshot, allow_nan=False))
     validate_effective_physics(snapshot)
     return snapshot
+
+
+def _foundation_speed_model(
+    record: dict[str, Any], sampling: dict[str, Any], peds: Any
+) -> dict[str, Any]:
+    """Describe the 0.2.0 speed model with each pedestrian's draw and cap (#10526).
+
+    Returns:
+        The speed-model block with the construction-time per-pedestrian record.
+    """
+    if record["arm"] == "spread_normal_v1":
+        mean, sd = 1.30, 0.20
+    elif sampling.get("mean_m_s") is not None:
+        mean, sd = float(sampling["mean_m_s"]), float(sampling["sd_m_s"])
+    else:
+        mean, sd = float(record["population_desired_speed_m_s"]), 0.0
+    return {
+        "identity": record["model"],
+        "mean_m_s": mean,
+        "sd_m_s": sd,
+        "cap_m_s": None,
+        "cap_rule": "goal_force_speed=per_agent_desired_speed; "
+        "velocity_norm<=speed_cap_factor*per_agent_desired_speed",
+        "max_speed_multiplier": float(peds.max_speed_multiplier),
+        # Construction-time caps: start delays and holds lower live caps temporarily.
+        "per_agent_caps_m_s": list(record["per_agent_speed_caps_m_s"]),
+        "foundation_speed_record": dict(record),
+    }
 
 
 @lru_cache(maxsize=1)

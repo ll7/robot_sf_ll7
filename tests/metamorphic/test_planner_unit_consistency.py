@@ -28,6 +28,7 @@ from robot_sf.benchmark.release_parameter_freeze import ARM_SLOTS_0_0_7_TO_0_0_8
 from robot_sf.benchmark.runner import (
     load_scenario_matrix,
 )
+from robot_sf.common.robot_defaults import LEGACY_0_0_8_ROBOT_RADIUS
 from robot_sf.planner.dwa import DWAPlannerConfig
 from robot_sf.planner.hybrid_rule_local_planner import HybridRuleLocalPlannerConfig
 from robot_sf.planner.risk_dwa import RiskDWAPlannerConfig
@@ -47,6 +48,18 @@ from tests.metamorphic.planner_arms import load_yaml as _load_yaml
 
 READINESS_MATRIX = ROOT / "configs/benchmarks/planner_readiness_matrix_v1.yaml"
 HYBRID_V3 = ROOT / "configs/algos/hybrid_rule_v3_static_margin0_waypoint2.yaml"
+FOUNDATION_CAMPAIGN = (
+    "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml"
+)
+VERSIONED_RADIUS_ARMS = {
+    "prediction_planner": "predictive_robot_radius",
+    "predictive_mppi": "predictive_robot_radius",
+    "guarded_ppo": "guard_robot_radius_m",
+    "risk_dwa": "robot_radius_m",
+}
+FROZEN_RADIUS_CONFIGS = {
+    f"configs/algos/{arm}_release_v0_0_8.yaml" for arm in VERSIONED_RADIUS_ARMS
+}
 DRIVE = DifferentialDriveSettings()
 SIM = SimulationSettings()
 # Physical contact: drive body radius plus the simulator's pedestrian radius.
@@ -315,6 +328,11 @@ HYBRID_V4_RELEASE_TWINS = tuple(
     )
 )
 HYBRID_V4_SOURCES = frozenset((HYBRID_V4_BASE, *HYBRID_V4_RELEASE_TWINS))
+# The frozen slots and their tuning twins load the same historical base geometry.
+FROZEN_RADIUS_CONFIGS.update(HYBRID_V4_SOURCES)
+FROZEN_RADIUS_CONFIGS.update(
+    path.removesuffix(".yaml") + "_0_0_8_frozen.yaml" for path in HYBRID_V4_RELEASE_TWINS
+)
 _PREDICTION_PLANNER = "configs/algos/prediction_planner_camera_ready.yaml"
 
 # (rule, source, key) -> offending value. Values are pinned exactly: a fix
@@ -332,10 +350,6 @@ KNOWN_VIOLATIONS: dict[str, dict[tuple[str, str, str], Any]] = {
             for source in HYBRID_RELEASE_CONFIGS
         },
         **{
-            ("linear_decel_exceeds_drive", source, "max_linear_decel"): 2.5
-            for source in HYBRID_RELEASE_CONFIGS
-        },
-        **{
             ("stop_gate_inside_contact", source, "stop_distance_human"): 0.5
             for source in (*HYBRID_RELEASE_CONFIGS, _HYBRID_DEFAULTS, _HYBRID_V3_REPRESENTATIVE)
         },
@@ -349,23 +363,16 @@ KNOWN_VIOLATIONS: dict[str, dict[tuple[str, str, str], Any]] = {
             for key in ("max_linear_accel",)
         },
         ("linear_accel_exceeds_drive", _HYBRID_DEFAULTS, "actuation_max_linear_accel"): 2.0,
-        ("linear_decel_exceeds_drive", _HYBRID_DEFAULTS, "actuation_max_linear_decel"): 2.5,
-        ("linear_decel_exceeds_drive", _HYBRID_DEFAULTS, "max_linear_decel"): 2.5,
-        ("linear_decel_exceeds_drive", _HYBRID_V3_REPRESENTATIVE, "max_linear_decel"): 2.5,
     },
-    # VV-7 geometry audit: planner robot-body radii smaller than the 1.0 m drive body.
+    # VV-7 geometry audit: planner robot-body radii smaller than the 0.45 m drive body.
     "#9750": {
         ("robot_radius_below_drive", "DWAPlannerConfig defaults", "robot_radius"): 0.25,
         ("robot_radius_below_drive", "configs/algos/dwa_classic.yaml", "robot_radius"): 0.25,
-        ("robot_radius_below_drive", _HYBRID_DEFAULTS, "robot_radius_default"): 0.3,
         ("robot_radius_below_drive", _HYBRID_V3_REPRESENTATIVE, "robot_radius_default"): 0.3,
         **{
             ("robot_radius_below_drive", source, "robot_radius_default"): 0.3
             for source in HYBRID_RELEASE_CONFIGS
         },
-        ("robot_radius_below_drive", "SocNavPlannerConfig defaults", "predictive_robot_radius"): (
-            0.3
-        ),
         ("robot_radius_below_drive", _PREDICTION_PLANNER, "predictive_robot_radius"): 0.25,
         # Planner pedestrian bodies smaller than the simulator's 0.4 m pedestrian.
         **{
@@ -473,6 +480,9 @@ def _all_values() -> tuple[tuple[str, dict[str, Any]], ...]:
             continue
         result.append((entrypoint, dict(_number_leaves(_load_yaml(entrypoint)))))
     result.extend(_release_values())
+    for arm in VERSIONED_RADIUS_ARMS:
+        path = f"configs/algos/{arm}_release_v0_2_0.yaml"
+        result.append((path, dict(_number_leaves(_load_yaml(path)))))
     result.append((HYBRID_V4_BASE, dict(_number_leaves(_load_yaml(HYBRID_V4_BASE)))))
     for cls in (
         HybridRuleLocalPlannerConfig,
@@ -515,9 +525,10 @@ def _field_violations(source: str, name: str, numbers: tuple[float, ...]):  # no
         yield "linear_decel_exceeds_drive", largest
     if name in DRIVE_ANGULAR_ACCEL_FIELDS and largest > MAX_ANGULAR_ACCEL:
         yield "angular_accel_unit_bound", largest
-    if name in ROBOT_RADIUS_FIELDS and min(numbers) < DRIVE.radius:
+    body_radius = LEGACY_0_0_8_ROBOT_RADIUS if source in FROZEN_RADIUS_CONFIGS else DRIVE.radius
+    if name in ROBOT_RADIUS_FIELDS and min(numbers) < body_radius:
         yield "robot_radius_below_drive", min(numbers)
-    if name in ROBOT_RADIUS_FIELDS and largest > RADIUS_UNIT_FACTOR * DRIVE.radius:
+    if name in ROBOT_RADIUS_FIELDS and largest > RADIUS_UNIT_FACTOR * body_radius:
         yield "robot_radius_unit_error", largest
     if name in PEDESTRIAN_RADIUS_FIELDS and min(numbers) < SIM.ped_radius:
         yield "pedestrian_radius_below_simulator", min(numbers)
@@ -655,7 +666,7 @@ def _assert_prediction_and_social_force_configs(
     assert prediction["algo_config"] == "configs/algos/prediction_planner_release_v0_0_8.yaml"
     algo, predictor = resolved["prediction_planner"]
     assert algo == "prediction_planner"
-    assert predictor["predictive_robot_radius"] == pytest.approx(DRIVE.radius)
+    assert predictor["predictive_robot_radius"] == LEGACY_0_0_8_ROBOT_RADIUS
     assert predictor["predictive_pedestrian_radius"] == pytest.approx(SIM.ped_radius)
     assert predictor["predictive_clearance_model"] == "surface_v2"
     # Consecutive training frames at cef93136 are 0.1 s apart.
@@ -702,7 +713,8 @@ def _assert_guard_mppi_and_dwa_configs(resolved: dict[str, tuple[str, dict[str, 
     """Check physical geometry, command-based guard cadence, and checkpoint grid."""
     guarded = resolved["guarded_ppo"][1]
     assert guarded["guard_clearance_model"] == "surface_v2"
-    assert guarded["guard_robot_radius_m"] == pytest.approx(DRIVE.radius)
+    assert guarded["guard_robot_radius_m"] == LEGACY_0_0_8_ROBOT_RADIUS
+    assert guarded["fallback_risk_dwa"]["robot_radius_m"] == LEGACY_0_0_8_ROBOT_RADIUS
     assert guarded["guard_pedestrian_radius_m"] == pytest.approx(SIM.ped_radius)
     assert guarded["guard_rollout_dt"] == pytest.approx(SIM.time_per_step_in_secs)
     assert guarded["fallback_risk_dwa"]["goal_target_version"] == "active_waypoint_v2"
@@ -710,7 +722,7 @@ def _assert_guard_mppi_and_dwa_configs(resolved: dict[str, tuple[str, dict[str, 
     mppi = resolved["predictive_mppi"][1]
     assert mppi["clearance_model"] == "surface_v2"
     assert mppi["predictive_clearance_model"] == "surface_v2"
-    assert mppi["predictive_robot_radius"] == pytest.approx(DRIVE.radius)
+    assert mppi["predictive_robot_radius"] == LEGACY_0_0_8_ROBOT_RADIUS
     assert mppi["predictive_pedestrian_radius"] == pytest.approx(SIM.ped_radius)
     assert mppi["max_angular_speed"] == pytest.approx(DRIVE.max_angular_speed)
     assert mppi["rollout_dt"] == pytest.approx(0.1)
@@ -719,7 +731,7 @@ def _assert_guard_mppi_and_dwa_configs(resolved: dict[str, tuple[str, dict[str, 
 
     dwa = resolved["risk_dwa"][1]
     assert dwa["clearance_model"] == "surface_v2"
-    assert dwa["robot_radius_m"] == pytest.approx(DRIVE.radius)
+    assert dwa["robot_radius_m"] == LEGACY_0_0_8_ROBOT_RADIUS
     assert dwa["pedestrian_radius_m"] == pytest.approx(SIM.ped_radius)
     assert dwa["max_angular_speed"] == pytest.approx(DRIVE.max_angular_speed)
     assert dwa["rollout_dt"] == pytest.approx(SIM.time_per_step_in_secs)
@@ -732,6 +744,21 @@ def test_0_0_8_release_resolves_versioned_physical_configs_for_all_arms() -> Non
     _assert_prediction_and_social_force_configs(entries, resolved)
     _assert_reference_and_learned_arm_configs(resolved)
     _assert_guard_mppi_and_dwa_configs(resolved)
+
+
+def test_foundation_campaign_resolves_world_bound_robot_geometry() -> None:
+    """The new presets inherit the frozen planner settings except for robot radius."""
+    roster = {entry["key"]: entry for entry in _load_yaml(FOUNDATION_CAMPAIGN)["planners"]}
+    for arm, radius_field in VERSIONED_RADIUS_ARMS.items():
+        path = f"configs/algos/{arm}_release_v0_2_0.yaml"
+        assert roster[arm]["algo_config"] == path
+        historical = _load_yaml(f"configs/algos/{arm}_release_v0_0_8.yaml")
+        assert historical.pop(radius_field) == LEGACY_0_0_8_ROBOT_RADIUS
+        if arm == "guarded_ppo":
+            assert (
+                historical["fallback_risk_dwa"].pop("robot_radius_m") == LEGACY_0_0_8_ROBOT_RADIUS
+            )
+        assert _load_yaml(path) == historical
 
 
 def test_0_0_8_release_resolves_physical_geometry_for_all_scenarios() -> None:
@@ -747,7 +774,7 @@ def test_0_0_8_release_resolves_physical_geometry_for_all_scenarios() -> None:
     for scenario in scenarios:
         # Check every actual map-runner environment config, without reset or step.
         env_config = build_env_config(scenario, scenario_path=scenario_path)
-        assert env_config.robot_config.radius == pytest.approx(DRIVE.radius)
+        assert env_config.robot_config.radius == pytest.approx(1.0)
         assert env_config.sim_config.ped_radius == pytest.approx(SIM.ped_radius)
 
 
@@ -761,6 +788,9 @@ def test_representative_planner_physical_field_inventory_and_ranges() -> None:
                 continue
             seen.add(name)
             assert name in AUDITED_UNIT_FIELDS, f"unclassified unit-bearing field: {source}.{key}"
+            if value is None and name in ROBOT_RADIUS_FIELDS:
+                # The adapter's environment binding owns this geometry.
+                continue
             numbers = tuple(_numbers(value))
             assert numbers, f"missing numeric physical value: {source}.{key}"
             assert all(math.isfinite(number) for number in numbers), (source, key, numbers)
@@ -931,6 +961,7 @@ def test_observed_and_planner_read_radii_match_drive_and_simulator() -> None:
     from tests.metamorphic.planner_arms import interaction_scene, robot_env_config
 
     config = robot_env_config(interaction_scene(), max_steps=3)
+    config.robot_config = DRIVE
     env = make_robot_env(config=config, seed=1001)
     try:
         observation, _info = env.reset(seed=1001)

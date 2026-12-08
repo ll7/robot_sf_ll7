@@ -35,7 +35,6 @@ fallback_risk_dwa:
   ttc_weight: 0.35
   progress_escape_enabled: false
   clearance_model: surface_v2
-  robot_radius_m: 1.0
   pedestrian_radius_m: 0.4
   hard_obstacle_clearance: 0.30
   dynamic_window_version: drive_limited_v2
@@ -45,5 +44,4 @@ fallback_risk_dwa:
   max_angular_accel: 1.0
 
 guard_clearance_model: surface_v2
-guard_robot_radius_m: 1.0
 guard_pedestrian_radius_m: 0.4

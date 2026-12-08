@@ -617,6 +617,21 @@ def _calibration_identity_context(config: Any, planner: Any, scenarios: Mapping[
     return context
 
 
+def _apply_parent_visibility_defaults(
+    expected: Any, recorded: Any, scenario: Mapping[str, Any]
+) -> None:
+    """Reconstruct receipts written before the 360° and velocity noise defaults."""
+    if not isinstance(expected, dict) or not isinstance(recorded, Mapping):
+        return
+    if "tracking_noise_std_mps" in recorded:
+        return
+    expected.pop("tracking_noise_std_mps")
+    authored_visibility = scenario.get("observation_visibility") or {}
+    if expected["enabled"]:
+        expected["fov_degrees"] = float(authored_visibility.get("fov_degrees", 270.0))
+    expected.update(memory_for_lost_pedestrians=False, lost_pedestrian_memory_horizon_s=0.0)
+
+
 def _validate_calibration_row_custody(
     record: Mapping[str, Any],
     custody: Mapping[str, Any],
@@ -634,6 +649,9 @@ def _validate_calibration_row_custody(
     )
     from robot_sf.benchmark.map_runner.map_runner_identity import (  # noqa: PLC0415
         compute_map_episode_id,
+    )
+    from robot_sf.benchmark.map_runner.observation_digest import (  # noqa: PLC0415
+        MAP_POLICY_OBSERVATION_SCHEMA,
     )
     from robot_sf.benchmark.release_acceptance import (  # noqa: PLC0415
         _full_release_effective_algorithm,
@@ -665,7 +683,33 @@ def _validate_calibration_row_custody(
     seed = record.get("seed")
     if type(seed) is not int or seed not in expected_seeds:
         raise ValueError("SNQI-v2 calibration row seed is outside canonical development split")
-    expected_params = _compute_resume_identity_payload(identity_context, dict(scenario), seed)
+    algorithm_metadata = record.get("algorithm_metadata")
+    observation_digest = (
+        algorithm_metadata.get("observation_digest")
+        if isinstance(algorithm_metadata, Mapping)
+        else None
+    )
+    expected_params = _compute_resume_identity_payload(
+        identity_context,
+        dict(scenario),
+        seed,
+        include_effective_visibility=observation_digest is not None,
+    )
+    recorded_visibility = (
+        observation_digest.get("visibility") if isinstance(observation_digest, Mapping) else None
+    )
+    _apply_parent_visibility_defaults(
+        expected_params.get("observation_visibility_effective"), recorded_visibility, scenario
+    )
+    if observation_digest is not None and (
+        not isinstance(observation_digest, Mapping)
+        or observation_digest.get("schema_version") != MAP_POLICY_OBSERVATION_SCHEMA
+        or "visibility" not in observation_digest
+        or recorded_visibility != expected_params.get("observation_visibility_effective")
+    ):
+        raise ValueError(
+            "SNQI-v2 calibration observation visibility differs from producer identity"
+        )
     # Exact JSON identity rejects extra run-shaping keys and bool/numeric substitutions.
     if json.dumps(params, sort_keys=True) != json.dumps(expected_params, sort_keys=True):
         raise ValueError(

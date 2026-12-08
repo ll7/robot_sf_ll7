@@ -278,10 +278,16 @@ class FastPysfWrapper:
         return desired_forces * float(self.sim.config.desired_force_config.factor)
 
     def _mean_pedestrian_max_speed(self) -> float:
-        """Return the finite positive pedestrian max-speed mean used for desired force."""
+        """Return the finite positive mean desired speed used for the desired force.
+
+        In 0.0.8 the desired speed and the speed cap are one array; with a separate
+        cap (#10526) the goal force uses the desired speed, not the cap.
+        """
         max_speed = 1.0
         try:
-            speeds = np.asarray(self.sim.peds.max_speeds, dtype=float)
+            peds = self.sim.peds
+            desired = getattr(peds, "desired_speeds", None)
+            speeds = np.asarray(peds.max_speeds if desired is None else desired, dtype=float)
             if speeds.size > 0:
                 finite = np.isfinite(speeds) & (speeds > 0)
                 if np.any(finite):
@@ -418,17 +424,24 @@ class FastPysfWrapper:
                 self._record_fallback("obstacle_force_dropped", exc)
                 return total
 
+        obstacle_config = self.sim.config.obstacle_force_config
+        rounding = (
+            {"contract_legacy_distance": True} if obstacle_config.contract_legacy_distance else {}
+        )
         applied = False
         for row in raw_obs:
             line = tuple(map(float, row[:4]))
             ortho = tuple(map(float, row[4:6]))
             try:
                 fx, fy = pf_forces.obstacle_force_for_law(
-                    line, ortho, p.astype(float), ped_radius, law_version
+                    line,
+                    ortho,
+                    p.astype(float),
+                    ped_radius,
+                    law_version,
+                    **rounding,
                 )
-                total += np.array([fx, fy], dtype=float) * float(
-                    self.sim.config.obstacle_force_config.factor,
-                )
+                total += np.array([fx, fy], dtype=float) * float(obstacle_config.factor)
                 applied = True
             except (ValueError, TypeError, FloatingPointError, np.linalg.LinAlgError) as exc:
                 self._record_fallback("obstacle_force_dropped", exc)
@@ -459,6 +472,10 @@ class FastPysfWrapper:
             ):
                 self._obstacle_force_applied = True
             return forces
+        obstacle_config = self.sim.config.obstacle_force_config
+        rounding = (
+            {"contract_legacy_distance": True} if obstacle_config.contract_legacy_distance else {}
+        )
         try:
             pf_forces.all_obstacle_forces_for_law(
                 forces,
@@ -466,10 +483,11 @@ class FastPysfWrapper:
                 np.asarray(raw_obs, dtype=float),
                 float(self.sim.peds.agent_radius),
                 law_version,
+                **rounding,
             )
             if self._obstacle_force_enabled():
                 self._obstacle_force_applied = True
-            return forces * float(self.sim.config.obstacle_force_config.factor)
+            return forces * float(obstacle_config.factor)
         except (ValueError, TypeError, FloatingPointError, np.linalg.LinAlgError) as exc:
             self._record_fallback("obstacle_force_batch_pointwise", exc)
             return np.asarray(

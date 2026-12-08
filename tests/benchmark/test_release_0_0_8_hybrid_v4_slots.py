@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -263,6 +264,18 @@ def test_v4_slots_bind_reviewed_frozen_configs_for_real_v4_twins() -> None:
     log_path = REPO_ROOT / "docs/context/evidence/issue_9748_v4_tuning_log_v1.json"
     log = json.loads(log_path.read_text(encoding="utf-8"))
     log_hash = hashlib.sha256(log_path.read_bytes()).hexdigest()
+
+    def load_frozen_base(raw_path: object) -> dict[str, Any]:
+        """Require and resolve the same base bytes that the freeze recorded."""
+        assert isinstance(raw_path, str)
+        frozen_source = "f1c4d30d63a0534af10ebacd6aa9979e7ba421db"
+        recorded = subprocess.check_output(
+            ["git", "show", f"{frozen_source}:{raw_path}"], cwd=REPO_ROOT
+        )
+        current = (REPO_ROOT / raw_path).read_bytes()
+        assert current == recorded, raw_path
+        return yaml.safe_load(current)
+
     selected = {
         "hybrid_rule_v4_fast_progress_static_escape": "goal_progress_weight_4p5",
         "hybrid_rule_v4_fast_progress_static_escape_continuous": "baseline",
@@ -317,7 +330,7 @@ def test_v4_slots_bind_reviewed_frozen_configs_for_real_v4_twins() -> None:
             default_algo=HYBRID_ALGO,
             manifest=frozen,
             scenario={"name": "__default__"},
-            load_config=_load_base_config,
+            load_config=load_frozen_base,
         )
         assert runtime["planner_variant"] == freeze["implementation_family"]
         assert (
@@ -332,7 +345,7 @@ def test_v4_slots_bind_reviewed_frozen_configs_for_real_v4_twins() -> None:
                     default_algo=HYBRID_ALGO,
                     manifest=frozen,
                     scenario={"name": entry["scenario_id"]},
-                    load_config=_load_base_config,
+                    load_config=load_frozen_base,
                 )
                 assert (
                     hashlib.sha256(

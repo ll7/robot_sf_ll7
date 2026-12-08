@@ -208,21 +208,22 @@ Configuration for multi-robot environments.
 
 ### `ObservationVisibilitySettings`
 
-Opt-in geometric visibility limits for planner-facing observations.
+Geometric visibility and synthetic measurement settings for SocNav observations.
 
 | Field | Type | Default | Required | Stability | Notes |
 | --- | --- | --- | --- | --- | --- |
-| <a id="ObservationVisibilitySettings.enabled"></a>`enabled` | `bool` | `False` | no | public |  |
+| <a id="ObservationVisibilitySettings.enabled"></a>`enabled` | `bool` | `True` | no | public |  |
 | <a id="ObservationVisibilitySettings.fov_degrees"></a>`fov_degrees` | `float` | `360.0` | no | public |  |
-| <a id="ObservationVisibilitySettings.max_range_m"></a>`max_range_m` | `float | None` | `None` | no | public |  |
-| <a id="ObservationVisibilitySettings.static_occlusion"></a>`static_occlusion` | `bool` | `False` | no | public |  |
-| <a id="ObservationVisibilitySettings.dynamic_occlusion"></a>`dynamic_occlusion` | `bool` | `False` | no | public |  |
+| <a id="ObservationVisibilitySettings.max_range_m"></a>`max_range_m` | `float | None` | `10.0` | no | public |  |
+| <a id="ObservationVisibilitySettings.static_occlusion"></a>`static_occlusion` | `bool` | `True` | no | public |  |
+| <a id="ObservationVisibilitySettings.dynamic_occlusion"></a>`dynamic_occlusion` | `bool` | `True` | no | public |  |
 | <a id="ObservationVisibilitySettings.tracking_noise_std_m"></a>`tracking_noise_std_m` | `float` | `0.0` | no | public |  |
-| <a id="ObservationVisibilitySettings.memory_for_lost_pedestrians"></a>`memory_for_lost_pedestrians` | `bool` | `False` | no | public |  |
-| <a id="ObservationVisibilitySettings.lost_pedestrian_memory_horizon_s"></a>`lost_pedestrian_memory_horizon_s` | `float` | `0.0` | no | public |  |
+| <a id="ObservationVisibilitySettings.memory_for_lost_pedestrians"></a>`memory_for_lost_pedestrians` | `bool` | `True` | no | public |  |
+| <a id="ObservationVisibilitySettings.lost_pedestrian_memory_horizon_s"></a>`lost_pedestrian_memory_horizon_s` | `float` | `0.5` | no | public |  |
 | <a id="ObservationVisibilitySettings.ordering_tie_break"></a>`ordering_tie_break` | `str` | `'legacy'` | no | public |  |
 | <a id="ObservationVisibilitySettings.include_track_ids"></a>`include_track_ids` | `bool` | `False` | no | public |  |
 | <a id="ObservationVisibilitySettings.tracking_config"></a>`tracking_config` | `dict[str, Any] | None` | `None` | no | public |  |
+| <a id="ObservationVisibilitySettings.tracking_noise_std_mps"></a>`tracking_noise_std_mps` | `float` | `0.0` | no | public |  |
 
 ### `PedEnvSettings`
 

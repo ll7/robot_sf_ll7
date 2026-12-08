@@ -6,12 +6,13 @@ short-horizon rollout predicts unsafe pedestrian or obstacle clearance.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, fields, replace
 from typing import Any, Protocol
 
 import numpy as np
 
 from robot_sf.benchmark.uncertainty_safety import compute_intrusion_metrics
+from robot_sf.common.robot_defaults import bind_robot_radius, require_robot_radius
 from robot_sf.planner.clearance_geometry import (
     CENTER_CLEARANCE_V1,
     least_bad_clearance_rank,
@@ -89,7 +90,7 @@ class GuardedPPOConfig:
     uncertainty_fallback_mode: str = "stop"
     uncertainty_slow_down_speed_m_s: float = 0.2
     clearance_model: str = CENTER_CLEARANCE_V1
-    robot_radius_m: float = 0.0
+    robot_radius_m: float | None = None
     pedestrian_radius_m: float = 0.0
 
     def __post_init__(self) -> None:
@@ -102,6 +103,8 @@ class GuardedPPOConfig:
             robot_radius=self.robot_radius_m,
             pedestrian_radius=self.pedestrian_radius_m,
         )
+        if self.robot_radius_m is not None:
+            require_robot_radius(self.robot_radius_m)
         self._validate_finiteness()
         self._validate_positive()
         self._validate_non_negative()
@@ -129,7 +132,6 @@ class GuardedPPOConfig:
             "uncertainty_buffer_intrusion_threshold",
             "uncertainty_collision_probability_threshold",
             "uncertainty_slow_down_speed_m_s",
-            "robot_radius_m",
             "pedestrian_radius_m",
         ):
             if not np.isfinite(float(getattr(self, name))):
@@ -164,7 +166,6 @@ class GuardedPPOConfig:
             "prior_residual_max_angular_delta",
             "uncertainty_conformal_radius_m",
             "uncertainty_slow_down_speed_m_s",
-            "robot_radius_m",
             "pedestrian_radius_m",
         ):
             if float(getattr(self, name)) < 0.0:
@@ -193,6 +194,9 @@ class GuardedPPOAdapter(OccupancyAwarePlannerMixin):
 
     # Observational only: fallback target of the current step, ``None`` if not consulted.
     last_fallback_target_xy: tuple[float, float] | None = None
+    # Guard rollouts use the signed native drive; PPO and the RiskDWA fallback
+    # offer reverse only when the bound plant (and, for PPO, training) allows it.
+    reverse_aware = True
 
     def __init__(
         self,
@@ -219,6 +223,9 @@ class GuardedPPOAdapter(OccupancyAwarePlannerMixin):
 
     def bind_env(self, env: Any) -> None:
         """Propagate environment binding to child planners that need map context."""
+        declared = getattr(self, "_declared_robot_radius", self.config.robot_radius_m)
+        self._declared_robot_radius = declared
+        self.config = replace(self.config, robot_radius_m=bind_robot_radius(env, declared))
         self._bind_static_obstacles(env)
         self._drive_settings = DifferentialDriveSettings()
         robots = getattr(getattr(env, "simulator", None), "robots", None)
@@ -439,7 +446,7 @@ class GuardedPPOAdapter(OccupancyAwarePlannerMixin):
         rc = self._world_to_grid(point, meta, grid_shape=(grid.shape[1], grid.shape[2]))
         if rc is None:
             return (
-                -float(self.config.robot_radius_m)
+                -require_robot_radius(self.config.robot_radius_m)
                 if self.config.clearance_model == "surface_v2"
                 else 0.0
             )
@@ -452,7 +459,7 @@ class GuardedPPOAdapter(OccupancyAwarePlannerMixin):
         resolution = max(float(self._as_1d_float(meta.get("resolution", [0.2]), pad=1)[0]), 1e-6)
         radius = (
             surface_search_radius_cells(
-                self.config.robot_radius_m,
+                require_robot_radius(self.config.robot_radius_m),
                 self.config.hard_obstacle_clearance,
                 resolution,
             )
@@ -583,7 +590,7 @@ class GuardedPPOAdapter(OccupancyAwarePlannerMixin):
                     valid = rel_speed_sq > 1e-6
                     if np.any(valid):
                         contact_radius = (
-                            float(self.config.robot_radius_m)
+                            require_robot_radius(self.config.robot_radius_m)
                             + float(self.config.pedestrian_radius_m)
                             if self.config.clearance_model == "surface_v2"
                             else float(self.config.hard_ped_clearance)
@@ -1336,7 +1343,7 @@ def build_guarded_ppo_config(cfg: dict[str, Any] | None) -> GuardedPPOConfig:
         uncertainty_fallback_mode=str(cfg.get("uncertainty_fallback_mode", "stop")),
         uncertainty_slow_down_speed_m_s=float(cfg.get("uncertainty_slow_down_speed_m_s", 0.2)),
         clearance_model=str(cfg.get("guard_clearance_model", CENTER_CLEARANCE_V1)),
-        robot_radius_m=float(cfg.get("guard_robot_radius_m", 0.0)),
+        robot_radius_m=cfg.get("guard_robot_radius_m"),
         pedestrian_radius_m=float(cfg.get("guard_pedestrian_radius_m", 0.0)),
     )
 

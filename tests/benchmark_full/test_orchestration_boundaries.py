@@ -85,7 +85,11 @@ def test_real_phase_freezes_reset_reference_before_recorded_rollout(
         resets.append(seed)
         sim.robot_pos[:] = [2.0, 2.0]
 
-    env = SimpleNamespace(simulator=sim, reset=reset)
+    env = SimpleNamespace(
+        simulator=sim,
+        reset=reset,
+        config=SimpleNamespace(robot_config=SimpleNamespace(radius=0.45)),
+    )
     monkeypatch.setattr(
         orch, "_init_env_for_job", lambda *a, **k: (env, 0.1, None, np.array([3.0, 2.0]))
     )

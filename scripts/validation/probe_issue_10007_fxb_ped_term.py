@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import yaml
@@ -12,15 +13,16 @@ from robot_sf.robot.differential_drive import DifferentialDriveRobot, Differenti
 
 def main():
     """Print a synthetic standing-pedestrian diagnostic using the native drive."""
-    config = yaml.safe_load(Path("configs/algos/social_force_release_v0_0_8.yaml").read_text())
+    config: dict[str, Any] = yaml.safe_load(
+        Path("configs/algos/social_force_release_v0_0_8.yaml").read_text()
+    )
     result = {
         "evidence_status": "diagnostic-only",
         "release_ped_version": config["social_force_ped_version"],
     }
     for version in ("legacy_kernel", "surface_v3"):
-        planner = SocialForcePlannerAdapter(
-            SocNavPlannerConfig(**{**config, "social_force_ped_version": version})
-        )
+        planner_config: dict[str, Any] = {**config, "social_force_ped_version": version}
+        planner = SocialForcePlannerAdapter(SocNavPlannerConfig(**planner_config))
         ped = {
             "positions": np.array([[1.4, 0.0]]),
             "velocities": np.zeros((1, 2)),

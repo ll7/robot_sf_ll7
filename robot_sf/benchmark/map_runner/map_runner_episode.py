@@ -26,6 +26,7 @@ from robot_sf.benchmark.algorithm_metadata import (
 from robot_sf.benchmark.ammv_feasibility import evaluate_artifact_command_feasibility
 from robot_sf.benchmark.analysis_trace import (
     build_analysis_trace,
+    summarize_planner_decision_timing,
     telemetry_from_scenario,
 )
 from robot_sf.benchmark.constants import NEAR_MISS_DIST
@@ -2043,6 +2044,7 @@ class _StepLoopState:
     obs: Any
     current_command: tuple[float, float] = (0.0, 0.0)
     view_integrity: dict[str, Any] | None = None
+    planner_decision_samples_ns: list[int] | None = None
     collision_seen: bool = False
     ped_collision_seen: bool = False
     obstacle_collision_seen: bool = False
@@ -2284,6 +2286,7 @@ class _StepLoopSetupArgs:
     hybrid_source_field: str | None
     pair_reset_hook: _PairResetHook | None = None
     reset_environment: tuple[RobotEnv, object] | None = None
+    planner_decision_samples_ns: list[int] | None = None
 
 
 @dataclass(slots=True)
@@ -2700,7 +2703,13 @@ def _step_policy_inference(
         state.min_separation_corrupted_values.append(
             minimum_separation(corrupted_ped_positions, robot_reference)
         )
-    policy_command = slc.policy_fn(policy_obs)
+    samples_ns = state.planner_decision_samples_ns
+    if samples_ns is None:
+        policy_command = slc.policy_fn(policy_obs)
+    else:
+        started_ns = time.perf_counter_ns()
+        policy_command = slc.policy_fn(policy_obs)
+        samples_ns.append(time.perf_counter_ns() - started_ns)
     if state.view_integrity is None:
         # Runtime fail-closed guard (#3634): probe the planner's effective observation view
         # once. The extractor signature is deterministic across steps, so a single probe
@@ -3958,6 +3967,7 @@ def _setup_and_run_step_loop(args: _StepLoopSetupArgs) -> _EpisodeStepLoopResult
             config=args.config,
             hybrid_source_field=args.hybrid_source_field,
         )
+        state.planner_decision_samples_ns = args.planner_decision_samples_ns
         slc = _make_step_loop_config(
             config=args.config,
             policy_fn=policy_fn,
@@ -4051,6 +4061,7 @@ def _run_episode_step_loop(  # noqa: PLR0913
     expected_population_size: int | None = None,
     pair_reset_hook: _PairResetHook | None = None,
     reset_environment: tuple[RobotEnv, object] | None = None,
+    planner_decision_samples_ns: list[int] | None = None,
 ) -> _EpisodeStepLoopResult:
     """Run the env reset, the per-step episode loop, and planner/env teardown.
 
@@ -4091,6 +4102,7 @@ def _run_episode_step_loop(  # noqa: PLR0913
             hybrid_source_field=hybrid_source_field,
             reset_environment=reset_environment,
             pair_reset_hook=pair_reset_hook,
+            planner_decision_samples_ns=planner_decision_samples_ns,
         )
     )
 
@@ -5815,6 +5827,9 @@ def run_map_episode(  # noqa: PLR0913
     learned_execution_context = admit_episode_context(ctx.algo)
     scenario = ctx.scenario
     telemetry_profile = telemetry_from_scenario(scenario)
+    planner_decision_samples_ns: list[int] | None = (
+        [] if telemetry_profile.planner_decision_timing == "all" else None
+    )
     # The profile is a recording choice only.  It enables the legacy step trace
     # capture path but never changes policy inputs, actions, or simulator state.
     record_simulation_step_trace = bool(
@@ -5944,6 +5959,7 @@ def run_map_episode(  # noqa: PLR0913
         expected_population_size=expected_population_size,
         reset_environment=reset_environment,
         pair_reset_hook=pair_reset_hook,
+        planner_decision_samples_ns=planner_decision_samples_ns,
     )
     post_loop = _compute_post_loop_metrics(
         robot_positions=loop_result.robot_positions,
@@ -5999,6 +6015,10 @@ def run_map_episode(  # noqa: PLR0913
         record_simulation_step_trace=record_simulation_step_trace,
         paired_wrapper_off_record=paired_wrapper_off_record,
     )
+    if planner_decision_samples_ns is not None:
+        episode_record["planner_decision_timing"] = summarize_planner_decision_timing(
+            planner_decision_samples_ns
+        )
     if record_simulation_step_trace and loop_result.robot_force_samples:
         episode_record["algorithm_metadata"]["robot_force_samples"] = (
             loop_result.robot_force_samples

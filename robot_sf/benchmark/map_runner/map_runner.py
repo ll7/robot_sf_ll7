@@ -31,7 +31,10 @@ from robot_sf.benchmark.algorithm_readiness import (
     BenchmarkProfile,
     require_algorithm_allowed,
 )
-from robot_sf.benchmark.analysis_trace import normalize_telemetry_profile
+from robot_sf.benchmark.analysis_trace import (
+    normalize_telemetry_profile,
+    scenario_telemetry_for_timing,
+)
 from robot_sf.benchmark.circuit_breaker import normalize_circuit_breaker_threshold
 from robot_sf.benchmark.fallback_policy import availability_payload
 from robot_sf.benchmark.latency.latency_stress import (
@@ -2994,6 +2997,25 @@ def _normalize_batch_specs(ctx: _BatchContext) -> None:
     )
 
 
+def _apply_batch_telemetry(ctx: _BatchContext) -> None:
+    """Apply the batch profile and fill omitted scenario decision timing."""
+    if ctx.telemetry is None:
+        return
+
+    mapping = normalize_telemetry_profile(ctx.telemetry).to_mapping()
+    for index, scenario in enumerate(ctx.scenarios):
+        metadata = scenario.get("metadata")
+        metadata = dict(metadata) if isinstance(metadata, dict) else {}
+        metadata["telemetry"] = mapping.copy()
+        merged = scenario_telemetry_for_timing(scenario, mapping)
+        if merged is not None:
+            if scenario.get("telemetry") is None:
+                metadata["telemetry"] = merged
+            else:
+                scenario = {**scenario, "telemetry": merged}
+        ctx.scenarios[index] = {**scenario, "metadata": metadata}
+
+
 def _load_and_filter_scenarios(ctx: _BatchContext) -> None:
     """Load scenarios, validate, and filter unsupported entries."""
     if isinstance(ctx.scenarios_or_path, (str, Path)):
@@ -3010,14 +3032,7 @@ def _load_and_filter_scenarios(ctx: _BatchContext) -> None:
         else ctx.scenario_path
     )
 
-    if ctx.telemetry is not None:
-        profile = normalize_telemetry_profile(ctx.telemetry)
-        for scenario in ctx.scenarios:
-            metadata = scenario.get("metadata")
-            if not isinstance(metadata, dict):
-                metadata = {}
-                scenario["metadata"] = metadata
-            metadata["telemetry"] = profile.to_mapping()
+    _apply_batch_telemetry(ctx)
 
     errors = validate_scenario_list([dict(s) for s in ctx.scenarios])
     if errors:

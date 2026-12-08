@@ -24,7 +24,15 @@ entries:
   status: evidence
   freshness: evidence
   area: benchmark_evidence
+- path: docs/context/evidence/issue_10675_reverse_hybrid_v4_2026-12-07/ANALYSIS_PLAN.md.review.json
+  status: evidence
+  freshness: evidence
+  area: benchmark_evidence
 - path: docs/context/evidence/issue_10675_reverse_hybrid_v4_2026-12-07/rows.jsonl
+  status: evidence
+  freshness: evidence
+  area: benchmark_evidence
+- path: docs/context/evidence/issue_10675_reverse_hybrid_v4_2026-12-07/rows.jsonl.review.json
   status: evidence
   freshness: evidence
   area: benchmark_evidence
@@ -32,7 +40,15 @@ entries:
   status: evidence
   freshness: evidence
   area: benchmark_evidence
+- path: docs/context/evidence/issue_10675_reverse_hybrid_v4_2026-12-07/run_arm.py.review.json
+  status: evidence
+  freshness: evidence
+  area: benchmark_evidence
 - path: docs/context/evidence/issue_10675_reverse_hybrid_v4_2026-12-07/summarize.py
+  status: evidence
+  freshness: evidence
+  area: benchmark_evidence
+- path: docs/context/evidence/issue_10675_reverse_hybrid_v4_2026-12-07/summarize.py.review.json
   status: evidence
   freshness: evidence
   area: benchmark_evidence

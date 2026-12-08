@@ -56,3 +56,6 @@ The branch uses the newer head in the original merge order.
   revision. In the 0.2.0 campaign, the bound simulator supplies the radius.
 - `dcd1a5377` keeps the predictive-braking pair's exact checksum for the shared frozen
   base. The comparison test passes with the same digest recorded at intake.
+- `a7cdb05d7` keeps the MPPI byte-equivalence tests on their original explicit symmetric
+  limits and binds the test planner to its robot geometry. The foundation default also
+  exercises the scalar braking rollout.

@@ -1270,8 +1270,9 @@ class _JournalScenarioSwitchingEnv(ScenarioSwitchingEnv):
 
 
 def _make_journaled_robot_env(
-    *,
     journal: WorkerLayoutJournal,
+    /,
+    *,
     config: Any,
     scenario_name: str,
     **factory_kwargs: Any,
@@ -1325,7 +1326,7 @@ class _TrainingEnvFactory:
     def __call__(self) -> Any:
         """Build one training environment instance."""
         env_factory = (
-            partial(_make_journaled_robot_env, journal=self.layout_journal)
+            partial(_make_journaled_robot_env, self.layout_journal)
             if self.layout_journal is not None
             else make_robot_env
         )
@@ -1374,19 +1375,20 @@ class _TrainingEnvFactory:
             strategy=str(self.scenario_sampling.get("strategy", "random")),  # type: ignore[union-attr]
         )
         switcher = _JournalScenarioSwitchingEnv if self.layout_journal else ScenarioSwitchingEnv
-        factory_override = {"env_factory": env_factory} if self.layout_journal else {}
         return switcher(
             scenario_sampler=sampler,
             scenario_path=self.scenario_path,
+            env_factory=env_factory,
             config_builder=self._build_config,
             suite_name=self.suite_name,
             algorithm_name=self.algorithm_name,
             env_factory_kwargs=self.env_factory_kwargs,
             density_curriculum=self.density_curriculum,
             domain_randomization=self.domain_randomization,
-            episode_seed_pool=self.scenario_sampling.get("episode_seed_pool"),
+            episode_seed_pool=cast(
+                "Iterable[int] | None", self.scenario_sampling.get("episode_seed_pool")
+            ),
             seed=self.seed,
-            **factory_override,
         )
 
 

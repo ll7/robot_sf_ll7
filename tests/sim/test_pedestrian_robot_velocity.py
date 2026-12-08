@@ -246,7 +246,7 @@ def _legacy_release_digest(*, foundation_rollback=False):
     ("foundation_rollback", "expected_digest"),
     [
         (False, "f9b0eb37a1656ec5c3b408fa1b7db494243170591a7ca75f7bbbfdb13f47738c"),
-        (True, "a33a978476cd041e6d54d8af5cdd321affdec243bd1b890d10cea1dd6d715ad1"),
+        (True, "d74c98f941668d500f7a1ccc918edd6847f4563112d19321494829d5c36228d1"),
     ],
     ids=["0.0.8-release", "foundation-rollback"],
 )

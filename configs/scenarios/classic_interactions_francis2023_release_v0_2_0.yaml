@@ -82,6 +82,19 @@ scenario_overrides_by_name:
     simulation_config: {max_episode_steps: 450}
   francis2023_pedestrian_overtaking:
     simulation_config: {max_episode_steps: 750}
+  # Decision 16 (#10687): preserve the slow walking target under the authored speed model.
+  francis2023_pedestrian_obstruction:
+    single_pedestrians:
+    - id: h1
+      goal_poi: poi_h1_goal
+      speed_m_s: 0.39
+      note: slow walker (tuning pending)
+  francis2023_robot_overtaking:
+    single_pedestrians:
+    - id: h1
+      goal_poi: poi_h1_goal
+      speed_m_s: 0.39
+      note: slow walker (tuning pending)
   francis2023_join_group:
     # List overrides replace the inherited list, so retain all three roles from 0.0.8.
     single_pedestrians:
@@ -122,44 +135,45 @@ scenario_overrides_by_name:
     metadata:
       spawn_mode: routes_and_markers
       density_advisory: high_route_density
+    # Decision 16 (#10687): use the 1.3 m/s base speed for these walkers.
     single_pedestrians:
     - id: l1
-      speed_m_s: 0.7
+      speed_m_s: null
       start: [13.0, 13.7]
       goal: null
       trajectory: [[16.5, 13.7], [23.5, 13.7], [36.5, 13.7], [43.5, 13.7], [50.0, 13.7]]
     - id: l2
-      speed_m_s: 0.7
+      speed_m_s: null
       start: [11.75, 13.7]
       goal: null
       trajectory: [[16.5, 13.7], [23.5, 13.7], [36.5, 13.7], [43.5, 13.7], [50.0, 13.7]]
     - id: l3
-      speed_m_s: 0.7
+      speed_m_s: null
       start: [10.5, 13.7]
       goal: null
       trajectory: [[16.5, 13.7], [23.5, 13.7], [36.5, 13.7], [43.5, 13.7], [50.0, 13.7]]
     - id: l4
-      speed_m_s: 0.7
+      speed_m_s: null
       start: [13.0, 14.46]
       goal: null
       trajectory: [[16.5, 14.46], [23.5, 14.46], [36.5, 14.46], [43.5, 14.46], [50.0, 14.46]]
     - id: r1
-      speed_m_s: 0.7
+      speed_m_s: null
       start: [50.0, 16.3]
       goal: null
       trajectory: [[43.5, 16.3], [36.5, 16.3], [23.5, 16.3], [16.5, 16.3], [10.0, 16.3]]
     - id: r2
-      speed_m_s: 0.7
+      speed_m_s: null
       start: [51.5, 16.3]
       goal: null
       trajectory: [[43.5, 16.3], [36.5, 16.3], [23.5, 16.3], [16.5, 16.3], [10.0, 16.3]]
     - id: r3
-      speed_m_s: 0.7
+      speed_m_s: null
       start: [53.0, 16.3]
       goal: null
       trajectory: [[43.5, 16.3], [36.5, 16.3], [23.5, 16.3], [16.5, 16.3], [10.0, 16.3]]
     - id: r4
-      speed_m_s: 0.7
+      speed_m_s: null
       start: [50.0, 15.54]
       goal: null
       trajectory: [[43.5, 15.54], [36.5, 15.54], [23.5, 15.54], [16.5, 15.54], [10.0, 15.54]]

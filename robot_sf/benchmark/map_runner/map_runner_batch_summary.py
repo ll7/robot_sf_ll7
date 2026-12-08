@@ -426,6 +426,44 @@ def merge_runtime_algorithm_contract(  # noqa: C901, PLR0915
     return base_contract
 
 
+def build_kinematics_feasibility_summary(
+    feasibility_totals: Mapping[str, float],
+) -> dict[str, float]:
+    """Convert accumulated command counts and errors to arm-level feasibility metrics.
+
+    Returns:
+        The command counts, rates, and projection error statistics.
+    """
+    total_commands = int(feasibility_totals["commands_evaluated"])
+    return {
+        "commands_evaluated": total_commands,
+        "infeasible_native_count": int(feasibility_totals["infeasible_native_count"]),
+        "projected_count": int(feasibility_totals["projected_count"]),
+        "projection_rate": (
+            float(feasibility_totals["projected_count"] / total_commands)
+            if total_commands > 0
+            else 0.0
+        ),
+        "infeasible_rate": (
+            float(feasibility_totals["infeasible_native_count"] / total_commands)
+            if total_commands > 0
+            else 0.0
+        ),
+        "mean_abs_delta_linear": (
+            float(feasibility_totals["sum_abs_delta_linear"] / total_commands)
+            if total_commands > 0
+            else 0.0
+        ),
+        "mean_abs_delta_angular": (
+            float(feasibility_totals["sum_abs_delta_angular"] / total_commands)
+            if total_commands > 0
+            else 0.0
+        ),
+        "max_abs_delta_linear": float(feasibility_totals["max_abs_delta_linear"]),
+        "max_abs_delta_angular": float(feasibility_totals["max_abs_delta_angular"]),
+    }
+
+
 def build_ammv_feasibility_summary(feasibility_totals: Mapping[str, float]) -> dict[str, Any]:
     """Fold per-episode AMMV feasibility totals into the batch-summary artifact block (issue #3466).
 
@@ -559,34 +597,9 @@ def build_completed_batch_summary(  # noqa: PLR0913
         "unknown",
     }:
         planner_contract["planner_command_space"] = planner_command_space_fallback
-    total_commands = int(feasibility_totals["commands_evaluated"])
-    algo_contract["kinematics_feasibility"] = {
-        "commands_evaluated": total_commands,
-        "infeasible_native_count": int(feasibility_totals["infeasible_native_count"]),
-        "projected_count": int(feasibility_totals["projected_count"]),
-        "projection_rate": (
-            float(feasibility_totals["projected_count"] / total_commands)
-            if total_commands > 0
-            else 0.0
-        ),
-        "infeasible_rate": (
-            float(feasibility_totals["infeasible_native_count"] / total_commands)
-            if total_commands > 0
-            else 0.0
-        ),
-        "mean_abs_delta_linear": (
-            float(feasibility_totals["sum_abs_delta_linear"] / total_commands)
-            if total_commands > 0
-            else 0.0
-        ),
-        "mean_abs_delta_angular": (
-            float(feasibility_totals["sum_abs_delta_angular"] / total_commands)
-            if total_commands > 0
-            else 0.0
-        ),
-        "max_abs_delta_linear": float(feasibility_totals["max_abs_delta_linear"]),
-        "max_abs_delta_angular": float(feasibility_totals["max_abs_delta_angular"]),
-    }
+    algo_contract["kinematics_feasibility"] = build_kinematics_feasibility_summary(
+        feasibility_totals
+    )
     algo_contract["ammv_feasibility"] = build_ammv_feasibility_summary(feasibility_totals)
 
     summary = {

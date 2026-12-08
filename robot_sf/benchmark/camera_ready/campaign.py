@@ -62,6 +62,7 @@ from robot_sf.benchmark.camera_ready._reporting import (
 )
 from robot_sf.benchmark.camera_ready._resume_plan import (
     ArmResumeVerdict,
+    _expected_job_identities,
     _validate_resume_runtime_identities,
     build_resume_plan,
     emit_resume_plan_log,
@@ -862,6 +863,116 @@ def _dependency_gated_planner_summary(
     }
 
 
+def _completed_resume_summary(
+    context: _CampaignPlannerMatrixContext,
+    planner: PlannerSpec,
+    run: _CampaignPlannerVariantRun,
+    verdict: ArmResumeVerdict,
+) -> dict[str, Any]:
+    """Reuse a finalized summary or close the complete journal without dispatching jobs.
+
+    Returns:
+        The reusable or reconstructed arm summary.
+    """
+    prior = verdict.prior_summary if isinstance(verdict.prior_summary, dict) else {}
+    if (
+        verdict.journal_in_job_order
+        and prior.get("status", "ok") == "ok"
+        and prior.get("episodes_total", prior.get("written")) == verdict.episodes_found
+        and (prior.get("written") != 0 or prior.get("recovered_from_journal") is True)
+    ):
+        return dict(prior)
+
+    from robot_sf.benchmark.map_runner.map_runner_jsonl import EpisodeJournal  # noqa: PLC0415
+    from robot_sf.benchmark.map_runner.map_runner_metrics import (  # noqa: PLC0415
+        summarize_collision_metrics,
+    )
+
+    records = read_jsonl(run.episodes_path)
+    if not verdict.journal_in_job_order:
+        identities = _expected_job_identities(
+            run.scoped_scenarios, scenario_path=context.cfg.scenario_matrix_path
+        )
+        order = {identity: index for index, identity in enumerate(identities)}
+        resume_order = {
+            row["episode_id"]: order[(row["scenario_id"], row["seed"])] for row in records
+        }
+        EpisodeJournal(run.episodes_path, resume_order=resume_order).finish(
+            run.episodes_path.stat().st_size
+        )
+        records.sort(key=lambda row: resume_order[row["episode_id"]])
+
+    contract = _recover_journal_algorithm_contract(prior, records)
+    prior_preflight = prior.get("preflight")
+    preflight = dict(prior_preflight) if isinstance(prior_preflight, dict) else {}
+    preflight.setdefault("status", "unrecovered")
+    preflight.setdefault("learned_policy_contract", {"status": "unrecovered"})
+    preflight["algorithm_metadata_contract"] = contract
+    readiness = get_algorithm_readiness(planner.algo)
+    prior_readiness = prior.get("algorithm_readiness")
+    latency_profile = _latency_stress_metadata(
+        context.cfg.latency_stress_profile, dt=run.effective_dt
+    )
+    summary = {
+        "status": "ok",
+        "total_jobs": verdict.expected_total,
+        "written": 0,
+        "episodes_total": len(records),
+        "recovered_from_journal": True,
+        "algorithm_readiness": (
+            prior_readiness
+            if isinstance(prior_readiness, dict)
+            else {
+                "name": readiness.canonical_name if readiness is not None else planner.algo,
+                "tier": readiness.tier if readiness is not None else "unknown",
+                "profile": planner.benchmark_profile,
+            }
+        ),
+        "algorithm_metadata_contract": contract,
+        "preflight": preflight,
+        "latency_stress_profile": latency_profile,
+        "latency_stress_metrics": not_available_latency_metrics() if latency_profile else None,
+        "metrics": summarize_collision_metrics(records),
+    }
+    availability = summarize_benchmark_availability(summary)
+    if not availability.benchmark_success:
+        summary["status"] = availability.availability_status
+    return summary
+
+
+def _recover_journal_algorithm_contract(
+    prior: dict[str, Any], records: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """Rebuild worker metadata with the same aggregation used during batch execution.
+
+    Returns:
+        Preserved static metadata and the runtime contract from the complete journal.
+    """
+    from robot_sf.benchmark.map_runner.map_runner_batch_runner import (  # noqa: PLC0415
+        _initial_feasibility_totals,
+    )
+    from robot_sf.benchmark.map_runner.map_runner_batch_summary import (  # noqa: PLC0415
+        apply_worker_metadata_bridge,
+        build_ammv_feasibility_summary,
+        build_kinematics_feasibility_summary,
+    )
+
+    prior_contract = prior.get("algorithm_metadata_contract")
+    contract = dict(prior_contract) if isinstance(prior_contract, dict) else {}
+    runtime_contract: dict[str, Any] = {}
+    feasibility_totals = _initial_feasibility_totals()
+    for row in records:
+        runtime_contract = apply_worker_metadata_bridge(
+            row,
+            feasibility_totals=feasibility_totals,
+            runtime_algorithm_contract=runtime_contract,
+        ).runtime_algorithm_contract
+    contract.update(runtime_contract)
+    contract["kinematics_feasibility"] = build_kinematics_feasibility_summary(feasibility_totals)
+    contract["ammv_feasibility"] = build_ammv_feasibility_summary(feasibility_totals)
+    return contract
+
+
 def _resolve_campaign_planner_batch_result(
     context: _CampaignPlannerMatrixContext,
     *,
@@ -897,12 +1008,7 @@ def _resolve_campaign_planner_batch_result(
             resume_verdict.episodes_found,
             resume_verdict.expected_total,
         )
-        if not isinstance(resume_verdict.prior_summary, dict):
-            raise ValueError(
-                "completed resume arm requires a JSON-object summary.json: "
-                f"{run.planner_dir / 'summary.json'}"
-            )
-        summary = dict(resume_verdict.prior_summary)
+        summary = _completed_resume_summary(context, planner, run, resume_verdict)
         summary.setdefault("total_jobs", resume_verdict.expected_total)
         summary.setdefault("written", resume_verdict.episodes_found)
         summary.setdefault("failed_jobs", 0)
@@ -976,12 +1082,12 @@ def _run_campaign_planner_variant(
     summary["episodes_per_second"] = (episodes_written / runtime_sec) if runtime_sec > 0 else 0.0
     summary["kinematics"] = kinematics
     summary["benchmark_availability"] = availability_payload(summary)
-    _write_json(run.planner_dir / "summary.json", summary)
 
     records: list[dict[str, Any]] = []
     if run.episodes_path.exists() and run.episodes_path.stat().st_size > 0:
         records = read_jsonl(str(run.episodes_path))
         summary["episodes_total"] = len(records)
+    _write_json(run.planner_dir / "summary.json", summary)
     if context.inventory is not None:
         aggregates = _aggregate_arm_records(
             context, run, planner, records, warnings, aggregate=status == "ok"

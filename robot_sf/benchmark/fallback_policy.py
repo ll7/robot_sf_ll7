@@ -917,7 +917,8 @@ def summarize_benchmark_availability(summary: dict[str, Any] | None) -> Benchmar
     status = str(summary.get("status", "unknown")).strip().lower()
     failed_jobs = int(summary.get("failed_jobs", 0) or 0)
     total_jobs = int(summary.get("total_jobs", 0) or 0)
-    written = int(summary.get("written", 0) or 0)
+    recovered = summary.get("recovered_from_journal") is True
+    completed = int(summary.get("episodes_total" if recovered else "written", 0) or 0)
     execution_mode = resolve_execution_mode(summary.get("algorithm_metadata_contract"))
     runtime_contract = summary.get("algorithm_metadata_contract")
     # This name is emitted from require_algorithm_allowed(algo=ctx.algo), not
@@ -938,6 +939,8 @@ def summarize_benchmark_availability(summary: dict[str, Any] | None) -> Benchmar
         readiness_status = "degraded"
     elif execution_mode in {"adapter", "mixed"}:
         readiness_status = "adapter"
+    elif recovered and execution_mode == "unknown":
+        readiness_status = "unrecovered"
 
     reason = _summary_reason(summary, preflight)
     if runtime_marker is not None:
@@ -976,7 +979,7 @@ def summarize_benchmark_availability(summary: dict[str, Any] | None) -> Benchmar
             benchmark_success=False,
             availability_reason=reason,
         )
-    if total_jobs > 0 and written == 0:
+    if total_jobs > 0 and completed == 0:
         return BenchmarkAvailability(
             execution_mode=execution_mode,
             readiness_status=readiness_status,

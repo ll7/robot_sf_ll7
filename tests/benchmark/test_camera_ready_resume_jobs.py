@@ -22,12 +22,30 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 ARM = "social_force__differential_drive"
+ARM_REPORT_FIELDS = (
+    "availability_status",
+    "benchmark_success",
+    "execution_mode",
+    "preflight_status",
+    "readiness_status",
+    "readiness_tier",
+)
 
 
 @pytest.fixture(scope="module")
 def real_campaign(tmp_path_factory):
     """Produce six real rows once, without injecting campaign or runner collaborators."""
-    root = tmp_path_factory.mktemp("resume-jobs")
+    return _run_fixture_campaign(tmp_path_factory.mktemp("resume-jobs"), [1001, 1002, 1003])
+
+
+@pytest.fixture(scope="module")
+def four_row_campaign(tmp_path_factory):
+    """Produce the two-cell, two-seed arm used by the crash regressions."""
+    return _run_fixture_campaign(tmp_path_factory.mktemp("resume-four"), [1001, 1002])
+
+
+def _run_fixture_campaign(root: Path, seeds: list[int]):
+    """Run a development-seed campaign with the real map runner."""
     repo = get_repository_root()
     matrix = root / "scenarios.yaml"
     matrix.write_text(
@@ -48,7 +66,7 @@ def real_campaign(tmp_path_factory):
         "name": "resume-jobs",
         "paper_facing": False,
         "scenario_matrix": str(matrix),
-        "seed_policy": {"mode": "fixed-list", "seeds": [1001, 1002, 1003]},
+        "seed_policy": {"mode": "fixed-list", "seeds": seeds},
         "snqi_weights": "configs/benchmarks/snqi_weights_camera_ready_v3.json",
         "snqi_baseline": "tests/data/snqi/resume_metric_v2_baseline.json",
         "snqi_contract": {"enabled": False},
@@ -135,6 +153,123 @@ def test_partial_arm_runs_only_missing_rows_and_becomes_valid(real_campaign, tmp
         json.loads((campaign / "reports" / "campaign_integrity.json").read_text())["status"]
         == "valid"
     )
+
+
+def test_in_process_completed_resume_retains_planner_report(four_row_campaign, tmp_path):
+    """A second resume must reuse the report of an arm completed in a prior invocation."""
+    cfg, original, _ = four_row_campaign
+    campaign = tmp_path / "fixture"
+    shutil.copytree(original, campaign)
+    arm = campaign / "runs" / ARM
+    episodes = arm / "episodes.jsonl"
+    summary_path = arm / "summary.json"
+    episodes.write_bytes(b"".join(episodes.read_bytes().splitlines(keepends=True)[:2]))
+    summary_path.unlink()
+
+    run_campaign(cfg, output_root=tmp_path, campaign_id="fixture", skip_publication_bundle=True)
+    completed_summary = json.loads(summary_path.read_text())
+    completed_rows = episodes.read_bytes()
+    run_campaign(cfg, output_root=tmp_path, campaign_id="fixture", skip_publication_bundle=True)
+
+    report_path = "reports/campaign_summary.json"
+    expected = json.loads((original / report_path).read_text())["planner_rows"][0]
+    actual = json.loads((campaign / report_path).read_text())["planner_rows"][0]
+    assert {key: actual[key] for key in ARM_REPORT_FIELDS} == {
+        key: expected[key] for key in ARM_REPORT_FIELDS
+    }
+    assert (completed_summary["episodes_total"], completed_summary["written"]) == (4, 2)
+    assert (
+        json.loads(summary_path.read_text())["algorithm_metadata_contract"]
+        == (completed_summary["algorithm_metadata_contract"])
+    )
+    assert episodes.read_bytes() == completed_rows
+
+
+def test_subprocess_resume_declares_all_four_rows(four_row_campaign, tmp_path):
+    """A two-row prefix plus two new writes must pass campaign integrity."""
+    cfg, original, _ = four_row_campaign
+    campaign = tmp_path / "fixture"
+    shutil.copytree(original, campaign)
+    arm = campaign / "runs" / ARM
+    episodes = arm / "episodes.jsonl"
+    banked = episodes.read_bytes().splitlines(keepends=True)[:2]
+    episodes.write_bytes(b"".join(banked))
+    (arm / "summary.json").unlink()
+
+    run_campaign(
+        cfg,
+        output_root=tmp_path,
+        campaign_id="fixture",
+        skip_publication_bundle=True,
+        arm_isolation="subprocess",
+    )
+
+    integrity = json.loads((campaign / "reports" / "campaign_integrity.json").read_text())
+    assert integrity["status"] == "valid", integrity["blockers"]
+    summary = json.loads((arm / "summary.json").read_text())
+    assert (summary["episodes_total"], summary["written"]) == (4, 2)
+    rows = episodes.read_bytes().splitlines(keepends=True)
+    assert len(rows) == 4
+    assert rows[:2] == banked
+
+
+@pytest.mark.parametrize(
+    "summary_state",
+    ["missing", "torn", "stale-count", "stale-order"],
+)
+def test_complete_journal_finalizes_in_job_order(four_row_campaign, tmp_path, summary_state):
+    """Finalizing a complete journal preserves its bytes and recoverable planner results."""
+    cfg, original, _ = four_row_campaign
+    campaign = tmp_path / "fixture"
+    shutil.copytree(original, campaign)
+    arm = campaign / "runs" / ARM
+    episodes = arm / "episodes.jsonl"
+    ordered = episodes.read_bytes().splitlines(keepends=True)
+    assert len(ordered) == 4
+    if summary_state != "stale-count":
+        episodes.write_bytes(b"".join(reversed(ordered)))
+    summary_path = arm / "summary.json"
+    uninterrupted_summary = json.loads(summary_path.read_text())
+    if summary_state == "missing":
+        summary_path.unlink()
+    elif summary_state == "torn":
+        summary_path.write_text("{", encoding="utf-8")
+    else:
+        stale = {**uninterrupted_summary, "metrics": {}}
+        if summary_state == "stale-count":
+            stale.pop("episodes_total", None)
+            stale.update(total_jobs=2, written=2, successful_jobs=2)
+        summary_path.write_text(json.dumps(stale), encoding="utf-8")
+
+    result = run_campaign(
+        cfg,
+        output_root=tmp_path,
+        campaign_id="fixture",
+        skip_publication_bundle=True,
+        arm_isolation="subprocess",
+    )
+
+    assert result["benchmark_success"]
+    assert episodes.read_bytes() == b"".join(ordered)
+    summary = json.loads(summary_path.read_text())
+    assert (summary["total_jobs"], summary["episodes_total"], summary["written"]) == (4, 4, 0)
+    report_path = "reports/campaign_summary.json"
+    expected = json.loads((original / report_path).read_text())["planner_rows"][0]
+    if summary_state in {"missing", "torn"}:
+        expected["preflight_status"] = "unrecovered"
+    result_report = json.loads((campaign / report_path).read_text())
+    actual = result_report["planner_rows"][0]
+    fields = (
+        *ARM_REPORT_FIELDS,
+        "planner_command_space",
+        "projection_policy",
+        "commands_evaluated",
+    )
+    assert {key: actual[key] for key in fields} == {key: expected[key] for key in fields}
+    assert actual["most_likely_failure_reason"] == ""
+    assert summary["metrics"] == uninterrupted_summary["metrics"]
+    assert result_report["arm_rollup"][0]["episodes_total"] == 4
+    assert result_report["arm_rollup"][0]["episodes_written"] == 0
 
 
 def test_complete_arm_skips_all_six_identities(real_campaign, tmp_path):

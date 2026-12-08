@@ -66,7 +66,8 @@ def test_receding_robot_produces_less_avoidance():
 
 def test_stationary_robot_still_has_ttc_for_a_walker():
     sim = _simulator()
-    distance = 3.0
+    # Keep the analytic comparison inside the inverse-cubic activation range.
+    distance = 2.5
     closing_speed = 0.8
     radius_sum = sim.robots[0].config.radius + sim.pysf_sim.peds.agent_radius
     tau = (distance - radius_sum) / closing_speed
@@ -79,6 +80,7 @@ def test_stationary_robot_still_has_ttc_for_a_walker():
         _head_on_force(legacy, distance, 0.0), [-10.0 / distance**3, 0], atol=1e-12
     )
     assert abs(expected - 10.0 / distance**3) > 1e-3
+    np.testing.assert_array_equal(_head_on_force(legacy, 3.0, 0.0), [0.0, 0.0])
 
 
 @pytest.mark.parametrize(

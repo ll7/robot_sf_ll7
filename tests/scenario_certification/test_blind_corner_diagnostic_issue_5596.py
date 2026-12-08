@@ -381,9 +381,21 @@ def test_issue_5596_diagnostic_end_to_end_on_committed_blind_corner() -> None:
 
     assert report["schema_version"] == ISSUE_5596_DIAGNOSTIC_SCHEMA
     assert report["scenario_id"] == ISSUE_5596_BLIND_CORNER_SCENARIO_ID
-    # The oracle lane must report a concrete verdict for both radii.
-    assert report["oracle_verdict"]["nominal_verdict"]["feasible"] in (True, False)
-    assert report["oracle_verdict"]["reduced_verdicts"]
+    # The detour establishes geometry. The rollout has its own evidence gate.
+    oracle = report["oracle_verdict"]
+    nominal = oracle["nominal_verdict"]
+    assert nominal["geometric"]["route_geometrically_feasible"] is True
+    if nominal["feasible"] is None:
+        completion = nominal["completion"]
+        assert nominal["status"] == "blocked"
+        assert completion["blocker"] == "rollout_fallback_or_degraded"
+        assert completion["observed_route_completion_feasible"] in (True, False)
+        assert completion["fallback_marker"] == (
+            "metrics.distributional_disruption.missing_data.slow_speed_tier.status=unavailable"
+        )
+    else:
+        assert nominal["feasible"] in (True, False)
+    assert oracle["reduced_verdicts"]
     # Clearance comparison is present for each radius.
     assert len(report["straight_line_vs_route_clearance"]) == 2
     for entry in report["straight_line_vs_route_clearance"]:

@@ -308,3 +308,34 @@ def test_map_definition_pickles_after_spawn_sampling() -> None:
     assert (
         robot_obstacle_clearance(restored, start, ROBOT_RADIUS) >= SPAWN_CLEARANCE_MARGIN_M - 1e-9
     )
+
+
+def test_contact_spawns_keep_authored_start_and_separate_generated_bodies(corridor_map) -> None:
+    """Only generated bodies move when their sampled positions overlap other actors."""
+    from robot_sf.nav.spawn_clearance import relocate_generated_contact_spawns
+
+    starts = [(10.0, 20.0), (10.3, 20.0), (10.7, 20.0)]
+    placed = relocate_generated_contact_spawns(starts, 2, 0.28, corridor_map)
+    assert placed[0] == starts[0]
+    assert placed[2] == starts[2]
+    assert all(
+        dist(first, second) >= 0.56
+        for first, second in ((placed[0], placed[1]), (placed[1], placed[2]))
+    )
+
+
+def test_contact_respawn_never_inserts_overlapping_group() -> None:
+    """A respawn retains every live body when the whole start zone is occupied."""
+    behavior, _groups, gid, states, _exclusion = _route_behavior((100.0, 100.0))
+    all_states = np.zeros((3, 7))
+    all_states[:2] = states
+    all_states[2, :2] = (2.0, 2.0)
+    behavior.bind_contact_spawn_clearance(PedestrianStates(lambda: all_states), 0.28)
+    behavior.respawn_group_at_start(gid)
+    assert dist(states[0, :2], states[1, :2]) >= 0.56
+    assert min(dist(row, (2.0, 2.0)) for row in states[:, :2]) >= 0.56
+    backup = states.copy()
+    behavior.route_assignments[gid].spawn_zone = ((1.9, 1.9), (2.1, 1.9), (2.1, 2.1))
+    behavior.respawn_group_at_start(gid)
+    np.testing.assert_array_equal(states, backup)
+    assert behavior.contact_respawn_deferrals == 1

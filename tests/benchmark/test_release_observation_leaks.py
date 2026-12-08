@@ -12,6 +12,7 @@ import yaml
 from robot_sf.baselines.ppo import PPOPlanner
 from robot_sf.benchmark.map_runner import map_runner, map_runner_env
 from robot_sf.benchmark.map_runner.observation_digest import record_policy_observations
+from robot_sf.common.robot_defaults import LEGACY_0_0_8_ROBOT_RADIUS
 from robot_sf.gym_env.unified_config import RobotSimulationConfig
 from robot_sf.nav.global_route import GlobalRoute
 from robot_sf.nav.map_config import MapDefinition, MapDefinitionPool
@@ -19,6 +20,7 @@ from robot_sf.nav.obstacle import Obstacle
 from robot_sf.planner.guarded_ppo import GuardedPPOAdapter
 from robot_sf.planner.socnav_prediction import PredictionPlannerAdapter
 from robot_sf.planner.socnav_sacadrl import SACADRLPlannerAdapter
+from robot_sf.robot.differential_drive import DifferentialDriveSettings
 from robot_sf.sensor.socnav_observation import SocNavObservationFusion
 from robot_sf.sim.simulator import Simulator
 from robot_sf.training.scenario_loader import resolve_observation_visibility
@@ -82,6 +84,7 @@ def scene(monkeypatch, tmp_path):
 
     def build_config(scenario, **_kwargs):
         return RobotSimulationConfig(
+            robot_config=DifferentialDriveSettings(radius=LEGACY_0_0_8_ROBOT_RADIUS),
             map_pool=MapDefinitionPool(map_defs={"leak_fixture": map_def}),
             map_id="leak_fixture",
             include_route_waypoints=True,

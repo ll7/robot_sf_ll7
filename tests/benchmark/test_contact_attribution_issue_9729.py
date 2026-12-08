@@ -176,21 +176,33 @@ def test_two_partner_event_with_one_setup_match_stays_unresolved(match_kind: str
     assert any("class inconsistent" in issue for issue in reconcile_event_ledger(forged))
 
 
-@pytest.mark.parametrize("robot_mass_kg", [None, 24.5])
-def test_versioned_scenario_marker_saves_measured_contact_row(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, robot_mass_kg: float | None
-) -> None:
-    """The episode marker enables runtime speed capture in a saved contact row."""
+def _saved_contact_episode(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    steps: list[tuple[float, bool, bool]],
+    robot_mass_kg: float | None = None,
+) -> dict:
+    """Run and save a contact sequence described by pedestrian x, collision, and respawn.
+
+    Returns:
+        The deserialized episode record.
+    """
 
     class ContactEnv:
         def __init__(self) -> None:
+            self.step_index = 0
+            self.route_behavior = SimpleNamespace(
+                global_ped_offset=1, respawn_epochs={}, respawn_overlap_events=[]
+            )
             self.simulator = SimpleNamespace(
                 robot_pos=[np.array([0.0, 0.0])],
-                ped_pos=np.array([[2.0, 0.0]]),
+                ped_pos=np.array([[5.0, 5.0], [2.0, 0.0]]),
                 goal_pos=[np.array([3.0, 0.0])],
                 map_def=SimpleNamespace(obstacles=[], bounds=(0.0, 0.0, 10.0, 10.0)),
                 robot_vel=[np.array([0.0, 0.0])],
-                get_pedestrian_forces=lambda: np.zeros((1, 2)),
+                get_pedestrian_forces=lambda: np.zeros((2, 2)),
+                peds_behaviors=[self.route_behavior],
             )
             self.action_space = None
 
@@ -206,14 +218,28 @@ def test_versioned_scenario_marker_saves_measured_contact_row(
             return self._observation(), {}
 
         def step(self, _action: object) -> tuple[dict, float, bool, bool, dict]:
-            self.simulator.robot_pos[0] = np.array([0.2, 0.0])
-            self.simulator.ped_pos = np.array([[0.3, 0.0]])
+            ped_x, collision, respawn = steps[self.step_index]
+            self.step_index += 1
+            self.simulator.robot_pos[0] = np.array([0.2 * self.step_index, 0.0])
+            self.simulator.ped_pos[1] = [ped_x, 0.0]
+            if respawn:
+                self.route_behavior.respawn_epochs[0] = (
+                    self.route_behavior.respawn_epochs.get(0, 0) + 1
+                )
+                self.route_behavior.respawn_overlap_events.append(
+                    {
+                        "group_id": 0,
+                        "ped_rows": [1],
+                        "step": self.step_index,
+                        "positions": [[ped_x, 0.0]],
+                    }
+                )
             return (
                 self._observation(),
                 0.0,
-                True,
+                self.step_index == len(steps),
                 False,
-                {"meta": {"is_pedestrian_collision": True}},
+                {"meta": {"is_pedestrian_collision": collision}},
             )
 
         def close(self) -> None:
@@ -243,14 +269,14 @@ def test_versioned_scenario_marker_saves_measured_contact_row(
     scenario = {
         "name": "contact-marker-1001",
         "collision_attribution_version": "v1",
-        "simulation_config": {"max_episode_steps": 1},
+        "simulation_config": {"max_episode_steps": len(steps)},
     }
     if robot_mass_kg is not None:
         scenario["robot_mass_kg"] = robot_mass_kg
     record = map_runner_episode.run_map_episode(
         scenario,
         seed=1001,
-        horizon=1,
+        horizon=len(steps),
         dt=0.1,
         record_forces=False,
         snqi_weights=None,
@@ -265,7 +291,17 @@ def test_versioned_scenario_marker_saves_measured_contact_row(
     )
     with out_path.open("w", encoding="utf-8") as handle:
         write_validated_to_handle(handle, json.loads(schema_path.read_text()), record)
-    saved = json.loads(out_path.read_text(encoding="utf-8"))
+    return json.loads(out_path.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("robot_mass_kg", [None, 24.5])
+def test_versioned_scenario_marker_saves_measured_contact_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, robot_mass_kg: float | None
+) -> None:
+    """The episode marker enables runtime speed capture in a saved contact row."""
+    saved = _saved_contact_episode(
+        tmp_path, monkeypatch, steps=[(0.3, True, False)], robot_mass_kg=robot_mass_kg
+    )
     assert saved["scenario_params"]["collision_attribution_version"] == "v1"
     ledger = saved["event_ledger"]
     assert ledger["contact_provenance"]["schema_version"] == "contact_provenance.v1"
@@ -281,6 +317,38 @@ def test_versioned_scenario_marker_saves_measured_contact_row(
     assert contact["robot_speed_at_contact_m_s"] == pytest.approx(2.0)
     assert contact["contact_step_index"] == 0
     assert contact["contact_class"] == "moving_robot_pedestrian_contact"
+    assert validate_record_event_ledger(saved) == []
+
+
+def test_respawn_breaks_saved_contact_onset_for_reused_pedestrian_slot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An overlap at respawn has no measured onset even when a slot stays in contact."""
+    saved = _saved_contact_episode(
+        tmp_path,
+        monkeypatch,
+        steps=[
+            (0.3, True, False),
+            (0.65, True, True),
+            (0.9, True, False),
+            (2.0, False, False),
+            (1.1, True, False),
+        ],
+    )
+    ledger = saved["event_ledger"]
+    first, respawn, continued, recontact = ledger["collision_events"]
+    assert [event["contact_step_index"] for event in (first, respawn, continued, recontact)] == [
+        0,
+        1,
+        2,
+        4,
+    ]
+    assert ledger["contact_provenance"]["contacts"][1]["contact_class"] == "respawn_contact"
+    assert first["relative_speed_at_first_contact_m_s"] == pytest.approx(19.0)
+    assert respawn["relative_speed_at_contact"] == pytest.approx(1.5)
+    assert "relative_speed_at_first_contact_m_s" not in respawn
+    assert "relative_speed_at_first_contact_m_s" not in continued
+    assert recontact["relative_speed_at_first_contact_m_s"] == pytest.approx(11.0)
     assert validate_record_event_ledger(saved) == []
 
 

@@ -2145,6 +2145,21 @@ def _read_respawn_overlap_events(simulator: Any) -> list[dict[str, Any]]:
     return events
 
 
+def _read_pedestrian_respawn_epochs(simulator: Any) -> dict[str, int]:
+    """Snapshot route respawn counts keyed by the global collision partner ID.
+
+    Returns:
+        The epochs reported by route behaviors, with absent slots at epoch zero.
+    """
+    epochs: dict[str, int] = {}
+    for behavior in getattr(simulator, "peds_behaviors", None) or ():
+        counts = getattr(behavior, "respawn_epochs", None)
+        if counts:
+            offset = int(behavior.global_ped_offset)
+            epochs.update({str(offset + slot): count for slot, count in counts.items()})
+    return epochs
+
+
 def _read_obstacle_force_law_metadata(env: Any) -> dict[str, Any] | None:
     """Read a serializable obstacle-law payload from the active simulator.
 
@@ -3586,7 +3601,9 @@ def _annotate_safety_wrapper_post_step_outcome(  # noqa: C901
     }
 
 
-def _retain_collision_onsets(state: _StepLoopState, records: list[dict[str, Any]]) -> None:
+def _retain_collision_onsets(
+    state: _StepLoopState, records: list[dict[str, Any]], respawned_pedestrians: set[str]
+) -> None:
     """Keep the initial speed for each partner across consecutive contact steps."""
     current = {}
     for event in records:
@@ -3597,6 +3614,10 @@ def _retain_collision_onsets(state: _StepLoopState, records: list[dict[str, Any]
         actors = event.get("contact_partner_ids") or [partner]
         for actor in actors:
             key = (partner_type, actor)
+            if partner_type == "pedestrian" and actor in respawned_pedestrians:
+                # This slot now refers to a new actor, and its displacement includes a teleport.
+                current[key] = None
+                continue
             speed = measured.get(actor) if partner_type == "pedestrian" else onset
             current[key] = state.contact_onset_speeds.get(key, speed)
         event["relative_speed_at_first_contact_m_s"] = current[(partner_type, partner)]
@@ -3610,6 +3631,7 @@ def _step_collision_and_termination(
     *,
     step_idx: int,
     sim: _StepSimResult,
+    respawned_pedestrians: set[str],
     reached_max_steps: bool = False,
 ) -> bool:
     """Update collision/termination state and return whether the loop should break.
@@ -3651,7 +3673,7 @@ def _step_collision_and_termination(
         context=slc.collision_event_context,
     )
     if collision_records or state.contact_onset_speeds:
-        _retain_collision_onsets(state, collision_records)
+        _retain_collision_onsets(state, collision_records, respawned_pedestrians)
     state.previous_collision_robot_pos = np.array(sim.robot_pos, dtype=float, copy=True)
     state.previous_collision_ped_pos = np.array(sim.peds, dtype=float, copy=True)
     if state.reached_goal_step is None and step_success:
@@ -3837,6 +3859,7 @@ def _execute_step_loop(
     normalize_budget_timeout: bool = True,
 ) -> None:
     """Run the per-step episode loop, mutating ``state`` in place."""
+    previous_respawn_epochs = _read_pedestrian_respawn_epochs(env.simulator)
     for step_idx in range(horizon_val):
         if slc.active_harness is not None:
             slc.active_harness.start_cycle()
@@ -3912,11 +3935,19 @@ def _execute_step_loop(
         _step_build_simulation_trace(state, slc, step_idx=step_idx, sim=sim)
         _step_build_actuation_trace(state, step_idx=step_idx, sim=sim)
         _step_build_planner_decision_entry(state, slc, step_idx=step_idx, sim=sim)
+        respawn_epochs = _read_pedestrian_respawn_epochs(env.simulator)
+        respawned_pedestrians = {
+            actor
+            for actor, epoch in respawn_epochs.items()
+            if epoch != previous_respawn_epochs.get(actor, 0)
+        }
+        previous_respawn_epochs = respawn_epochs
         if _step_collision_and_termination(
             state,
             slc,
             step_idx=step_idx,
             sim=sim,
+            respawned_pedestrians=respawned_pedestrians,
             reached_max_steps=normalize_budget_timeout and step_idx + 1 >= horizon_val,
         ):
             break

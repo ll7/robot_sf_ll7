@@ -49,5 +49,7 @@ For each typed collision, the event ledger records `robot_mass_kg` when the
 scenario declares a mass. It records `relative_speed_at_first_contact_m_s`
 when the relative displacement can be measured, regardless of mass
 availability. First contact is the first recorded step in an uninterrupted
-contact with the same partner. The existing per-step speed stays available
+contact with the same partner. A pedestrian respawn breaks contact continuity
+and leaves onset speed unavailable for any contact that starts on the teleport
+step. The existing per-step speed stays available
 as `relative_speed_at_contact`.

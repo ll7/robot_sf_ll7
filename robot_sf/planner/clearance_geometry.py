@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Literal
 
 import numpy as np
+import shapely
 from shapely.geometry import LineString, Point
 from shapely.ops import unary_union
 
@@ -119,6 +120,44 @@ class StaticObstacleClearance:
         if previous is not None and not np.array_equal(previous, point):
             query = LineString([previous, point])
         return float(query.distance(self.geometry)) - radius
+
+    def clearance_batch(
+        self,
+        points: np.ndarray,
+        previous: np.ndarray,
+        radius: float,
+        *,
+        include_endpoint: bool = True,
+    ) -> np.ndarray:
+        """Evaluate signed GEOS clearance for a batch of movement segments.
+
+        Returns:
+            One clearance per segment, using the endpoint's signed penetration
+            inside solids and optionally including the stationary endpoint query.
+        """
+        if self.geometry.is_empty:
+            return np.full(len(points), np.inf)
+        endpoints = shapely.points(points)
+        inside = shapely.contains(self.solid, endpoints)
+        result = np.empty(len(points), dtype=float)
+        if np.any(inside):
+            result[inside] = -shapely.distance(endpoints[inside], self.solid.boundary) - radius
+        outside = ~inside
+        queries = endpoints[outside]
+        if include_endpoint:
+            endpoint_clearance = shapely.distance(queries, self.geometry) - radius
+        moving = np.any(previous[outside] != points[outside], axis=1)
+        if np.any(moving):
+            queries[moving] = shapely.linestrings(
+                np.stack((previous[outside][moving], points[outside][moving]), axis=1)
+            )
+        swept = shapely.distance(queries, self.geometry) - radius
+        if include_endpoint:
+            # Scalar min keeps the first argument on ties and unordered values.
+            np.copyto(endpoint_clearance, swept, where=swept < endpoint_clearance)
+            swept = endpoint_clearance
+        result[outside] = swept
+        return result
 
 
 def obstacle_rollout_admissible(current: float, minimum: float, margin: float) -> bool:

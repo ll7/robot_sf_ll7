@@ -117,7 +117,11 @@ class AdversarialPedForce:
 
         ped_positions = np.array(self.peds.pos(), dtype=np.float64)
         ped_velocities = np.array(self.peds.vel(), dtype=np.float64)
-        ped_max_speeds = np.array(self.peds.max_speeds, dtype=np.float64)
+        # The attraction uses the goal-force speed; it equals the cap in 0.0.8 (#10526).
+        desired = getattr(self.peds, "desired_speeds", None)
+        ped_max_speeds = np.array(
+            self.peds.max_speeds if desired is None else desired, dtype=np.float64
+        )
         robot_pose = self.get_robot_pose()
         robot_pos = np.array(robot_pose[0], dtype=np.float64)
         robot_orient = robot_pose[1]

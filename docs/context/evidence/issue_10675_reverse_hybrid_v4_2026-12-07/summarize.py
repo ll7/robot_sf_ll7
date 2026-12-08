@@ -16,14 +16,15 @@ for f in [src] if os.path.isfile(src) else glob.glob(src + "/*.stdout"):
 
 
 def oc(r):
-    """Return the episode outcome letter: E error, S success, C collision, T timeout."""
+    """Return the episode outcome letter: E error, S success, C collision, F non-collision failure."""
     if r["error"]:
         return "E"
     if r["success"]:
         return "S"
     if (r["collisions"] or 0) > 0:
         return "C"
-    return "T"
+    # The published rows have no usable timeout flag for further classification.
+    return "F"
 
 
 def rocking(t):
@@ -45,7 +46,7 @@ S = [
     "francis2023_pedestrian_obstruction",
 ]
 print(
-    "| Variant | Scenario | off S/C/T | on S/C/T | on, no dwell S/C/T | S->T on vs off | T->S on vs off | rocking on: mean / max / eps>=4 | rocking no dwell: mean / max / eps>=4 | reverse eps on |"
+    "| Variant | Scenario | off S/C/F | on S/C/F | on, no dwell S/C/F | S->F on vs off | F->S on vs off | rocking on: mean / max / eps>=4 | rocking no dwell: mean / max / eps>=4 | reverse eps on |"
 )
 print("|" + "---|" * 10)
 tot = collections.Counter()
@@ -60,13 +61,13 @@ for v in V:
             )
             n = sum(c.values())
             cells.append(
-                f"{c['S']}/{c['C']}/{c['T']}"
+                f"{c['S']}/{c['C']}/{c['F']}"
                 + (f" E{c['E']}" if c["E"] else "")
                 + ("" if n == 10 else f" (n={n})")
             )
             tot[(a, "S")] += c["S"]
             tot[(a, "C")] += c["C"]
-            tot[(a, "T")] += c["T"]
+            tot[(a, "F")] += c["F"]
             tot[(a, "E")] += c["E"]
             dc = [
                 idx[(v, a, s, sd)]["direction_changes"]
@@ -84,17 +85,17 @@ for v in V:
         for sd in range(1001, 1011):
             if (v, "off", s, sd) in idx and (v, "on", s, sd) in idx:
                 o, n = oc(idx[(v, "off", s, sd)]), oc(idx[(v, "on", s, sd)])
-                if o == "S" and n == "T":
+                if o == "S" and n == "F":
                     flips[0] += 1
-                if o == "T" and n == "S":
+                if o == "F" and n == "S":
                     flips[1] += 1
-                tot["S->T"] += o == "S" and n == "T"
-                tot["T->S"] += o == "T" and n == "S"
+                tot["S->F"] += o == "S" and n == "F"
+                tot["F->S"] += o == "F" and n == "S"
                 tot["newC"] += o != "C" and n == "C"
             if (v, "off", s, sd) in idx and (v, "on_nodwell", s, sd) in idx:
                 o, n = oc(idx[(v, "off", s, sd)]), oc(idx[(v, "on_nodwell", s, sd)])
-                tot["nd S->T"] += o == "S" and n == "T"
-                tot["nd T->S"] += o == "T" and n == "S"
+                tot["nd S->F"] += o == "S" and n == "F"
+                tot["nd F->S"] += o == "F" and n == "S"
         rev = sum(
             1
             for sd in range(1001, 1011)

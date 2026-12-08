@@ -25,9 +25,12 @@ development evidence, not benchmark evidence: ten development seeds and four han
 
 ## Result
 
-S/C/T = success / collision / timeout over ten seeds.
+S/C/F = success / collision / non-collision failure over ten seeds. All 480 published rows
+have `timeout: null` because the runner read `metrics.timeout`. All 184 non-collision
+failures have the generic `termination: terminated`, so the published rows support only the
+broader failure category in place of the preregistered timeout counts.
 
-| Variant | Scenario | off S/C/T | on S/C/T | on, no dwell S/C/T | S->T on vs off | T->S on vs off | rocking on: mean / max / eps>=4 | rocking no dwell: mean / max / eps>=4 | reverse eps on |
+| Variant | Scenario | off S/C/F | on S/C/F | on, no dwell S/C/F | S->F on vs off | F->S on vs off | rocking on: mean / max / eps>=4 | rocking no dwell: mean / max / eps>=4 | reverse eps on |
 |---|---|---|---|---|---|---|---|---|---|
 | fast_progress_static_escape | narrow_hallway | 9/0/1 | 9/0/1 | 7/0/3 | 0 | 0 | 1.6 / 4 / 1 | 3.9 / 13 / 3 | 7 |
 | fast_progress_static_escape | narrow_doorway | 0/0/10 | 0/0/10 | 0/0/10 | 0 | 0 | 7.3 / 8 / 10 | 10.5 / 11 / 10 | 10 |
@@ -47,15 +50,15 @@ S/C/T = success / collision / timeout over ten seeds.
 | collision_guard_v4 | pedestrian_obstruction | 10/0/0 | 8/0/2 | 7/0/3 | 2 | 0 | 1.2 / 4 / 1 | 2.6 / 9 / 3 | 4 |
 
 Totals over 160 paired episodes per arm: off 109/0/51, on 101/0/59, on without dwell 86/0/74.
-Against off, reverse with the dwell turns 13 successes into timeouts and 5 timeouts into successes;
-without the dwell it is 24 and 1. No arm has a collision. Direction changes fall from 792 to 460
-in total; episodes with four or more changes fall from 75 to 63 (35 to 23 outside the doorway
-probe, where all 40 episodes in both arms keep retrying the impassable door).
+Against off, reverse with the dwell turns 13 successes into non-collision failures and
+5 non-collision failures into successes. Without the dwell the counts are 24 and 1. All arms
+recorded zero collisions. Direction changes fall from 792 to 460 in total. Episodes with four or
+more changes fall from 75 to 63 (35 to 23 outside the doorway probe).
 
-## Reading (as fixed before the run)
+## Interpretation
 
-- The dwell does not meet the preset bar "no episode with four or more direction changes": it
-  halves the rocking and the success loss, but does not remove either.
-- Reverse harms every hybrid v4 variant on these seeds (more success-to-timeout than
-  timeout-to-success flips), without new collisions. This is reported as measured, not tuned away
-  on the same seeds.
+- With dwell, 63 episodes still have at least four direction changes, so the arm misses the
+  preset bar. Dwell reduces direction changes and recovers 15 successes versus reverse without
+  dwell.
+- Reverse with dwell yields fewer successes for each Hybrid v4 variant across these development
+  scenarios. Each variant has more success-to-failure flips than failure-to-success flips.

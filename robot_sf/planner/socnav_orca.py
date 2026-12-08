@@ -77,6 +77,7 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
             raise ValueError("orca_stationary_braking must be a boolean")
         self._reverse_drive: Any | None = None
         self._braking_drive: Any | None = None
+        self._frozen_stationary_agents = False
         self._allow_fallback = allow_fallback
         self._fallback_warned = False
         self._adapter_trace: list[dict[str, Any]] = []
@@ -1016,6 +1017,13 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         super().bind_env(env)
         drive = bound_drive_settings(env)
         self._braking_drive = drive
+        config = getattr(env, "env_config", None) or getattr(env, "config", None)
+        sim_config = getattr(config, "sim_config", None)
+        # The scenario loader sets this flag only for the verified frozen 0.0.8 plant.
+        self._frozen_stationary_agents = (
+            getattr(sim_config, "frozen_wall_distance", False)
+            and self.config.orca_stationary_share is None
+        )
         signed_drive = getattr(drive, "limited_reverse", False) or (
             self.config.orca_velocity_conversion == _REVERSE_CAPABLE
             and getattr(drive, "allow_backwards", False)
@@ -1609,6 +1617,8 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
             for center, radius in zip(obstacle_positions, obstacle_radii, strict=True)
         )
         stationary = np.all(ped_vel_world.reshape(-1, 2) == 0.0, axis=1)
+        if self._frozen_stationary_agents:
+            stationary.fill(False)
         stationary_radius = ped_radius + self.config.orca_obstacle_margin
         stationary_share = self.config.orca_stationary_share
         if stationary_share is None and stationary_radius > 0.0 and np.any(stationary):
@@ -1754,7 +1764,7 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
             robot_radius=robot_radius,
             ped_radius=ped_radius,
             time_step=time_step,
-            handle_stationary_pedestrians=True,
+            handle_stationary_pedestrians=not self._frozen_stationary_agents,
         )
         obstacle_positions, obstacle_radii = self._extract_obstacles_from_grid(
             observation, robot_pos, robot_heading

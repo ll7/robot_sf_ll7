@@ -3,6 +3,7 @@
 import json
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -76,9 +77,11 @@ def _sampling_radii(config: dict, observation: dict, monkeypatch) -> tuple[float
     return tuple(used_radii)
 
 
-def _native_orca_radii(config: dict, observation: dict) -> tuple[float, ...]:
+def _native_orca_radii(config: dict, observation: dict, *, env=None) -> tuple[float, ...]:
     """Read the actual pedestrian radii from the native simulator after one ORCA step."""
     adapter = ORCAPlannerAdapter(_build_socnav_config(config), allow_fallback=False)
+    if env is not None:
+        adapter.bind_env(env)
     adapter.plan(observation)
     simulator = adapter._rvo2_sim
     assert simulator is not None
@@ -251,6 +254,29 @@ def test_foundation_orca_uses_native_body_radius_and_stationary_margin(
     assert adapter_config.orca_velocity_conversion == "forward_only"
     if arm == "legacy_planner_caps":
         assert adapter_config.max_linear_speed == (2.0 if planner_key == "orca" else 1.15)
+
+
+def test_frozen_legacy_orca_keeps_standing_pedestrian_as_an_agent():
+    """Keep the original stationary-agent model for the verified frozen comparator."""
+    campaign, scenarios = _load_test_campaign(LEGACY_PLANT)
+    scenario = next(row for row in scenarios if row["name"] == "francis2023_leave_group")
+    world = build_robot_config_from_scenario(scenario, scenario_path=SCOPED_SCENARIO_PATH)
+    planner = next(spec for spec in campaign.planners if spec.key == "orca")
+    _, config = _resolve(planner, scenario)
+    observation = {
+        "robot": {"position": [0.0, 0.0], "heading": [0.0], "radius": [1.0]},
+        "goal": {"current": [5.0, 0.0]},
+        "pedestrians": {
+            "count": [1],
+            "positions": [[2.0, 1.3]],
+            "velocities": [[0.0, 0.0]],
+            "radius": [0.4],
+        },
+        "sim": {"timestep": [0.1]},
+    }
+    assert _native_orca_radii(
+        config, observation, env=SimpleNamespace(env_config=world)
+    ) == pytest.approx((0.4,))
 
 
 def test_legacy_replay_config_bytes():

@@ -8,7 +8,7 @@ import yaml
 
 from robot_sf.benchmark.map_runner.map_runner import _run_map_episode
 from robot_sf.planner import socnav
-from robot_sf.training.scenario_loader import load_scenarios
+from robot_sf.training.scenario_loader import FROZEN_ROBOT_PLANT_SOURCE, load_scenarios
 
 ROOT = Path(__file__).resolve().parents[2]
 SCENARIOS = ROOT / "configs/scenarios/classic_interactions_francis2023_release_0_0_8_v1.yaml"
@@ -28,6 +28,8 @@ def test_orca_avoids_stationary_pedestrian_on_straight_route(
         for row in load_scenarios(SCENARIOS)
         if row["name"] == "francis2023_pedestrian_obstruction"
     )
+    # The modified trajectory is a diagnostic derived from the published scenario.
+    scenario.pop(FROZEN_ROBOT_PLANT_SOURCE)
     scenario["robot_config"]["max_linear_speed"] = 1.67
     # The 60-second dwell exceeds this scenario's 400 steps at 0.1 seconds per step.
     standing_actor = scenario["single_pedestrians"][0]

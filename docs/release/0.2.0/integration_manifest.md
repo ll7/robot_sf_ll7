@@ -59,3 +59,21 @@ The branch uses the newer head in the original merge order.
 - `a7cdb05d7` keeps the MPPI byte-equivalence tests on their original explicit symmetric
   limits and binds the test planner to its robot geometry. The foundation default also
   exercises the scalar braking rollout.
+
+## Round 3
+
+This round started from `f4b7503434122d7356d29561dec181b79398b97b`. Each merge keeps the
+commit named by the independent `MERGE` verdict. The maintainer ruling on #10629 defers
+the behaviour receipt and its independent replay to the final PR and waives domain
+approval for integration into dev.
+
+| Pull request | Reviewed SHA | Live SHA at integration | Disposition | Conflict resolution |
+| --- | --- | --- | --- | --- |
+| #10705 | `c172716dc0be01aa246cd4d0fdb05bb87974a136` | `c172716dc0be01aa246cd4d0fdb05bb87974a136` | Merged in `b80e01108`, including the #10684 release ORCA preset. | None. |
+| #10709 | `e6e13661c73f496bd5e135991f1fd1faa0c52ab7` | `e6e13661c73f496bd5e135991f1fd1faa0c52ab7` | Merged in `3bd77e31d`. | None. |
+| #10710 | `ecb5ed9c71f2a0bf4c5c5607819d097f656b7e24` | `ecb5ed9c71f2a0bf4c5c5607819d097f656b7e24` | Merged in `c518eba6f`. | None. |
+| #10599 | `36889abb3687492e8eb46bff9924330fd8adea38` | `36889abb3687492e8eb46bff9924330fd8adea38` | Merged from its reviewed main-based SHA in `2c94ce129`. | `sim_config.py` preserves frozen wall rounding, the pedestrian speed model and arm, the robot force law and opt-in reset heading. `2c94ce129` keeps the merged constructor ordering and both configuration identity contributions. |
+
+`208b80aa1` requires the speed-spread case to pass the same world-radius assertions as the
+other campaign arms. #10709 fixed the world load error that #10705 had marked as an
+expected failure.

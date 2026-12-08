@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from concurrent.futures import ThreadPoolExecutor
+from importlib.util import find_spec
 from pathlib import Path
 
 import pytest
@@ -164,6 +165,14 @@ def test_release_v0_2_0_matrix_loads_with_zero_refusals() -> None:
     names = [scenario["name"] for scenario in scenarios]
     assert len(names) == 50
     assert len(set(names)) == 50
+
+
+def test_release_v0_2_0_matrix_loads_with_refusing_spawn_guard() -> None:
+    """All release cells pass the foundation speed model's load-time spawn guard."""
+    if find_spec("robot_sf.sim.pedestrian_speed_model") is None:
+        pytest.skip("The refusing authored spawn guard from PR #10687 is not installed yet")
+
+    assert len(load_scenarios(MATRIX_V0_2_0)) == 50
 
 
 def test_release_0_0_8_matrix_is_unchanged_and_still_loads() -> None:

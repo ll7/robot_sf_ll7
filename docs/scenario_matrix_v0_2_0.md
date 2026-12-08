@@ -122,12 +122,14 @@ controls contribute zero to those counts and remain visible in the per-cell term
 | `classic_merging_low`, `classic_merging_medium` | Horizon 600 -> 650 steps. | horizon rule |
 | `francis2023_blind_corner` | Horizon 400 -> 450 steps. | horizon rule |
 | `francis2023_pedestrian_overtaking` | Horizon 600 -> 750 steps (its own 0.7 m/s robot cap). | horizon rule |
+| `francis2023_join_group` | h3 starts at (5.80, 13.39) instead of (5.50, 12.50), a 0.939 m move. Its distance to the nearest possible robot start rises from 1.581 m to 2.5203 m. The robot route, group goals and h3's target stay in place. | 0.45 m robot radius (#10659) and 2.52 m spawn clearance (#10644) |
 | `corridor_8m_pillar_offset_1p2m__oncoming_3` | New cell. | SCENSEARCH rank 2; author approval 2026-12-07 |
 | `plaza_28m__crossing_stream_4__angle_135` | New cell. | SCENSEARCH rank 4; author approval 2026-12-07 |
 
 The matrix selects `simulation_config.obstacle_force_law: moussaid_2009_nearest_v1` for all
-50 cells. Its other matrix-wide override is `robot_config.legacy_release_0_0_8: false`, which
-selects the foundation robot once #10676 lands.
+50 cells. It pins the 0.45 m foundation robot radius so the load-time checks use it before
+campaign overrides apply. `robot_config.legacy_release_0_0_8: false` selects the foundation
+robot once #10676 lands.
 
 ## Horizons
 

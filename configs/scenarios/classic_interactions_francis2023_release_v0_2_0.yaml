@@ -65,6 +65,8 @@ scenario_overrides:
   simulation_config:
     obstacle_force_law: moussaid_2009_nearest_v1
   robot_config:
+    # F-09 (#10659): the load-time checks need the foundation radius before campaign overrides.
+    radius: 0.45
     # Select the foundation robot once #10676 lands (that PR pins 0.0.8 includes to the
     # legacy robot); the key is ignored by loaders that predate it.
     legacy_release_0_0_8: false
@@ -79,6 +81,10 @@ scenario_overrides_by_name:
     simulation_config: {max_episode_steps: 450}
   francis2023_pedestrian_overtaking:
     simulation_config: {max_episode_steps: 750}
+  francis2023_join_group:
+    # Nearest centimetre-grid start that clears the 2.52 m load-time guard (#10644).
+    single_pedestrians:
+    - {id: h3, start: [5.80, 13.39]}
   # F-20: use the inherited map without pedestrian markers as the empty control.
   classic_bottleneck_low:
     metadata:

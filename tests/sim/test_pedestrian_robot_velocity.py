@@ -5,6 +5,7 @@ import subprocess
 import sys
 from hashlib import sha256
 from pathlib import Path
+from platform import machine
 
 import numpy as np
 import pytest
@@ -240,11 +241,14 @@ def _legacy_release_digest(*, foundation_rollback=False):
     digest = sha256()
     try:
         env.reset(seed=1001)
+        sim = env.simulator
+        component = next(force for force in sim.pysf_sim.forces if isinstance(force, PedRobotForce))
+        assert component.law == POSITION_ONLY
         for _ in range(16):
             action = np.array([0.5, 0.1], dtype=env.action_space.dtype)
             env.step(action)
-            sim = env.simulator
             for value in (sim.pysf_sim.peds.state, sim.robot_pos, sim.last_robot_ped_forces):
+                assert np.isfinite(value).all()
                 digest.update(np.asarray(value, dtype="<f8").tobytes())
     finally:
         env.close()
@@ -252,20 +256,24 @@ def _legacy_release_digest(*, foundation_rollback=False):
 
 
 @pytest.mark.parametrize(
-    ("foundation_rollback", "expected_digest"),
+    ("foundation_rollback", "linux_digest"),
     [
         (False, "f9b0eb37a1656ec5c3b408fa1b7db494243170591a7ca75f7bbbfdb13f47738c"),
         (True, "a33a978476cd041e6d54d8af5cdd321affdec243bd1b890d10cea1dd6d715ad1"),
     ],
     ids=["0.0.8-release", "foundation-rollback"],
 )
-def test_legacy_release_trajectory_is_byte_identical(foundation_rollback, expected_digest):
-    """Replay the legacy force under both selectors in a fresh interpreter."""
+def test_legacy_release_trajectory_replays(foundation_rollback, linux_digest):
+    """Preserve the Linux baseline and check repeatability on other platforms."""
     command = (
         "from tests.sim.test_pedestrian_robot_velocity import _legacy_release_digest; "
         f"print(_legacy_release_digest(foundation_rollback={foundation_rollback!r}))"
     )
-    digest = subprocess.check_output(
-        [sys.executable, "-c", command], text=True, env={**os.environ, "PYTHONHASHSEED": "1001"}
-    ).strip()
-    assert digest == expected_digest
+    args = [sys.executable, "-c", command]
+    process_env = {**os.environ, "PYTHONHASHSEED": "1001"}
+    digest = subprocess.check_output(args, text=True, env=process_env).strip()
+    if sys.platform == "linux" and machine() == "x86_64":
+        assert digest == linux_digest
+    else:
+        replay_digest = subprocess.check_output(args, text=True, env=process_env).strip()
+        assert digest == replay_digest

@@ -128,7 +128,7 @@ def test_foundation_planners_use_world_pedestrian_radius(arm, monkeypatch):
                 "simulation_config contains unknown keys: desired_speed_high, "
                 "desired_speed_low, desired_speed_sampling"
             ):
-                pytest.xfail("DEVFIX1 owns the speed-spread world configuration")
+                pytest.xfail("#10707: the speed-spread world must build before campaign admission")
             raise
         assert world.sim_config.ped_radius == 0.28
         obs = {

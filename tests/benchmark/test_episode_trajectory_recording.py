@@ -11,9 +11,30 @@ import pytest
 
 from robot_sf.benchmark.analysis_trace import canonical_json
 from robot_sf.benchmark.map_runner.map_runner import run_map_batch
+from robot_sf.benchmark.map_runner.map_runner_batch_plan import build_seed_jobs
 from robot_sf.benchmark.map_runner.map_runner_episode import _make_collision_event_context
 from robot_sf.benchmark.paired_effect_metric_contract import evaluate_paired_effect_metric_fields
 from robot_sf.training.scenario_loader import build_robot_config_from_scenario, load_scenarios
+
+
+@pytest.mark.parametrize(
+    "manifest_name",
+    ["foundation_recording_dev_v1.yaml", "foundation_recording_latency_one_step_v1.yaml"],
+)
+def test_foundation_profiles_dispatch_default_development_seeds(manifest_name: str) -> None:
+    """Both profiles schedule the shared development seeds with the runtime guard active."""
+    manifest = Path("configs/scenarios/sets") / manifest_name
+    jobs = build_seed_jobs(load_scenarios(manifest), suite_seeds={}, suite_key="francis2023")
+
+    assert sorted((scenario["name"], seed) for scenario, seed in jobs) == [
+        (name, seed)
+        for name in (
+            "classic_bottleneck_low",
+            "classic_group_crossing_low",
+            "classic_head_on_corridor_low",
+        )
+        for seed in range(1001, 1006)
+    ]
 
 
 @pytest.mark.parametrize(

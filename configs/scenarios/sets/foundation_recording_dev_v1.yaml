@@ -5,6 +5,7 @@ select_scenarios:
   - classic_group_crossing_low
   - classic_head_on_corridor_low
 scenario_overrides:
+  seeds: [1001, 1002, 1003, 1004, 1005]
   robot_mass_kg: 18.0
   simulation_config:
     time_per_step_in_secs: 0.1

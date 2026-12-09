@@ -663,12 +663,12 @@ class TestRunMapEpisodeCharacterization:
         assert "planner_decision_timing" not in record
         assert "planner_decision_step_durations_ns" not in record
         profile = record["metric_parameters"]["threshold_profile"]
-        assert profile["comfort_force_definition"] == "registered_interaction_force_magnitude"
+        assert profile["comfort_force_definition"] == "recorded_robot_pedestrian_force_magnitude"
         output_path = tmp_path / "episodes.jsonl"
         validate_and_write(record, "robot_sf/benchmark/schemas/episode.schema.v1.json", output_path)
         assert (
             hashlib.sha256(output_path.read_bytes()).hexdigest()
-            == "d33e7667db887803275cea03a7617242712e79ee35b54862ad2dc9c6a296304a"
+            == "cb91832098af2ca5cb68db6d67f4c761de002d4f22299d9ed14a5b0d62eace34"
         )
 
     def test_episode_record_has_required_top_level_keys(

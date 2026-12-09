@@ -35,7 +35,7 @@ Missing/optional data handling:
 - Empty pedestrian sets (K=0) return 0.0 for collision counts and ``NaN`` for distances where
   undefined.
 - Total-force summaries return ``NaN`` when force arrays are missing, all zeros, or contain no
-  finite values. For comfort metrics, a recorded zero interaction force is valid.
+  finite values. For comfort metrics, a recorded zero robot-to-pedestrian force is valid.
 - Metrics that require goal attainment (e.g., ``time_to_goal``) return ``NaN`` if the goal was
   not reached; timeout is encoded separately.
 """
@@ -193,8 +193,6 @@ class EpisodeData:
     # Signed plant forward speed (T,), aligned with post-step robot_pos; negative
     # while reversing (issue #10675). None for producers that do not record it.
     robot_forward_speed: np.ndarray | None = None
-    # Registered social, obstacle and robot forces, sampled before integration.
-    ped_interaction_forces: np.ndarray | None = None
 
     def __post_init__(self) -> None:
         """Validate the radius before computing episode metrics."""
@@ -332,6 +330,8 @@ def robot_force_pp_equivalent(data: EpisodeData) -> np.ndarray:
 def robot_force_metrics(data: EpisodeData) -> dict[str, Any]:
     """Compute optional robot-attributable metrics with declared reference provenance.
 
+    Both configurations are needed to report the reference and provenance. With
+    neither configuration, recorded forces can still be used by the comfort metrics.
     Explicit robot and social configurations opt into post-hoc recomputation when
     recorded forces are absent. Caller-supplied positions may be post-integration;
     this path is an estimate and never claims recorded simulator-force parity.
@@ -339,11 +339,7 @@ def robot_force_metrics(data: EpisodeData) -> dict[str, Any]:
     Returns:
         Computed model quantity with the declared configuration.
     """
-    if (
-        data.robot_ped_forces is None
-        and data.robot_force_config is None
-        and data.social_force_config is None
-    ):
+    if data.robot_force_config is None and data.social_force_config is None:
         return {}
     if data.robot_force_config is None or data.social_force_config is None:
         raise ValueError("robot force metrics require robot and social force configuration")
@@ -1323,16 +1319,14 @@ def per_ped_force_quantiles(
 
 
 def force_exceed_events(data: EpisodeData, threshold: float = COMFORT_FORCE_THRESHOLD) -> float:
-    """Count pedestrian-timestep samples above the interaction-force threshold.
-
-    The interaction force is the vector sum of registered forces other than goal drive.
+    """Count pedestrian-timestep samples above the robot-to-pedestrian force threshold.
 
     Returns:
         The event count, zero for an empty crowd, or NaN if samples are unavailable.
     """
-    if data.peds_pos.shape[1] == 0:
+    if data.peds_pos.size == 0:
         return 0.0
-    forces = data.ped_interaction_forces
+    forces = data.robot_ped_forces
     if (
         forces is None
         or forces.shape != data.peds_pos.shape
@@ -1343,7 +1337,7 @@ def force_exceed_events(data: EpisodeData, threshold: float = COMFORT_FORCE_THRE
 
 
 def comfort_exposure(data: EpisodeData, threshold: float = COMFORT_FORCE_THRESHOLD) -> float:
-    """Normalize interaction-force exceedances by pedestrian-timesteps.
+    """Normalize robot-to-pedestrian force exceedances by pedestrian-timesteps.
 
     force_exceed_events / (K * T) where K=#peds, T=#timesteps. 0 if K==0 or T==0.
 

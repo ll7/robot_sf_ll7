@@ -519,7 +519,7 @@ def test_force_quantiles_and_mean_on_known_magnitude() -> None:
     assert q["force_q90"] == pytest.approx(5.0)
     assert q["force_q95"] == pytest.approx(5.0)
     assert ped_force_mean(data) == pytest.approx(5.0)
-    data.ped_interaction_forces = forces
-    # The interaction vector also exceeds the threshold for this sample.
+    data.robot_ped_forces = forces
+    # The robot force vector also exceeds the threshold for this sample.
     assert force_exceed_events(data) == pytest.approx(1.0)
     assert comfort_exposure(data) == pytest.approx(1.0)

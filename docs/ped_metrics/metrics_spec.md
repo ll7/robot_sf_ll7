@@ -121,20 +121,19 @@ consistently.
 
 #### Force Exceedance Events
 
-`force_exceed_events` counts one event for each pedestrian and timestep whose interaction
-force magnitude is strictly above 2.0 m/s². Interaction force is the vector sum of the
-social, obstacle and robot forces registered in the simulator, including group forces when
-enabled. The simulator samples these terms before updating the motion. The definition
-excludes goal drive, the force that sets a pedestrian in motion and slows them at their goal.
-The count measures modeled interaction and can include events in a crowd without a robot.
+`force_exceed_events` counts one event for each pedestrian and timestep when the magnitude
+of the force from the robot to that pedestrian is greater than 2.0 m/s². The simulator records
+this force before updating pedestrian motion. Author ruling R45 assigns the event to the robot's
+direct contribution, so a pedestrian starting to walk or being pressed by a crowd only counts
+if the recorded robot force itself crosses the threshold.
 
 #### Comfort Exposure
 
 `comfort_exposure` divides the event count by the number of episode timesteps times the
-number of pedestrian slots. Both metrics return zero for an empty crowd. A recorded zero
-interaction force is valid. For an episode with pedestrians, both metrics are undefined
-when interaction-force samples are unavailable. The training reward uses the same event
-rule and divides by the pedestrian count at each step.
+number of pedestrian slots. Both metrics return zero for an empty crowd. A recorded robot force
+of zero is valid. For an episode with pedestrians, both metrics are undefined when recorded
+robot-force samples are unavailable. The training reward uses the same event rule and divides
+by the pedestrian count at each step.
 
 The 0.2.0 threshold profile records the force definition so aggregation can detect a mix
 of old and new results. See the [release comparison](../release/0.2.0/interaction_comfort.md).

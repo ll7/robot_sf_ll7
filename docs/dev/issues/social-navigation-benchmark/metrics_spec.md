@@ -70,9 +70,9 @@ See [the migration and probe evidence](../../../context/issue_10007_fxm_metrics.
 ## Force / Comfort Metrics
 7. $\text{force\_quantiles}(q50,q90,q95)$: quantiles of all pedestrian force magnitudes $\|F_t^k\|$.
 8. $\text{per\_ped\_force\_quantiles}(q50,q90,q95)$: per-pedestrian force quantiles. For each pedestrian $k$, compute $M_k = \{\|F_{t}^k\|_2 : t = 0,\dots,T-1\}$; then compute quantiles $Q_k(q) = \text{quantile}(M_k, q)$ for each $q \in \{0.50, 0.90, 0.95\}$. Episode value is the mean across pedestrians: $\frac{1}{K} \sum_{k=1}^K Q_k(q)$. Returns NaN when $K=0$; single-pedestrian case ($K=1$) returns individual quantiles; NaN force samples are excluded using `nanquantile` and `nanmean`.
-9. $\text{force\_exceed\_events} = \left| \{ (t,k): \|I_t^k\| > \tau_{\text{force}} \} \right|$.
-   In 0.2.0, $I_t^k$ is the sum of social, obstacle and robot forces acting on pedestrian $k$ at
-   step $t$. The sum excludes goal drive. The force quantiles above use the total force $F_t^k$.
+9. $\text{force\_exceed\_events} = \left| \{ (t,k): \|R_t^k\| > \tau_{\text{force}} \} \right|$.
+   In 0.2.0, $R_t^k$ is the recorded force from the robot to pedestrian $k$ at step $t$.
+   The force quantiles above use the total force $F_t^k$.
 10. $\text{comfort\_exposure} = \frac{\text{force\_exceed\_events}}{K\,T}$, where $K$ is the number
     of pedestrian slots in the aligned episode samples.
 
@@ -127,7 +127,7 @@ Normalization: $\text{norm}_x = \frac{x - b_{\text{med}}}{b_{p95} - b_{\text{med
 ## Default Constants (Initial)
 - $d_{\text{coll}} = 0.25\,\text{m}$
 - $d_{\text{near}} = 0.5\,\text{m}$
-- $\tau_{\text{force}} = 2.0\,\text{m}/\text{s}^2$ for the interaction-force count
+- $\tau_{\text{force}} = 2.0\,\text{m}/\text{s}^2$ for the robot-to-pedestrian force count
 - $\varepsilon = 10^{-6}$
 
 ## Open Choices
@@ -142,14 +142,14 @@ Normalization: $\text{norm}_x = \frac{x - b_{\text{med}}}{b_{p95} - b_{\text{med
 ### Missing data handling (runtime semantics)
 - K=0 pedestrians → collisions/near_misses=0; distance metrics return NaN when undefined.
 - Total-force summaries may return NaN when force arrays are missing, all zeros, or non-finite.
-- With pedestrians present, the two comfort metrics require finite interaction-force samples.
-  A recorded interaction force of zero is a valid sample.
+- With pedestrians present, the two comfort metrics require finite robot-force samples.
+  A recorded robot force of zero is a valid sample.
 - force_gradient_norm_mean returns NaN unless `force_field_grid` (X,Y,Fx,Fy) is provided.
 - time_to_goal returns NaN if the goal is not reached; timeout is recorded separately.
 
 ## Validation & Tests
 - Empty crowd: collisions=0, near_misses=0, comfort_exposure=0
-- An isolated start from rest with no interaction above the threshold counts zero events.
+- A pedestrian starting from rest or pressed by other pedestrians counts zero events when no robot force acts.
 - A robot force above the threshold counts even when goal drive reduces the total force magnitude.
 - Curvature: straight line → 0; circle of radius R → ≈ 1/R; invalid $\Delta t$ (0/NaN) → 0
 

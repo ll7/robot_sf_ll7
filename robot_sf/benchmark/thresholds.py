@@ -29,7 +29,7 @@ def default_threshold_profile() -> dict[str, Any]:
         "collision_distance_m": float(COLLISION_DIST),
         "near_miss_distance_m": float(NEAR_MISS_DIST),
         "comfort_force_threshold": float(COMFORT_FORCE_THRESHOLD),
-        "comfort_force_definition": "registered_interaction_force_magnitude",
+        "comfort_force_definition": "recorded_robot_pedestrian_force_magnitude",
         "pedestrian_safety_metric": "surface_clearance_m",
         "pedestrian_collision_definition": "min_clearance_m < 0",
         "wall_agent_collision_definition": "center_distance_m < collision_distance_m",

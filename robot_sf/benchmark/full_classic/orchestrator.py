@@ -586,7 +586,7 @@ def _compute_episode_metrics(  # noqa: PLR0913
     horizon: int,
     robot_radius: float,
     ped_radius: float,
-    ped_interaction_forces: np.ndarray | None = None,
+    robot_ped_forces: np.ndarray | None = None,
     initial_robot_pos: np.ndarray | None = None,
     route_waypoints: np.ndarray | None = None,
     goal_zone: np.ndarray | None = None,
@@ -635,7 +635,7 @@ def _compute_episode_metrics(  # noqa: PLR0913
         robot_acc=robot_acc,
         peds_pos=ped_pos,
         ped_forces=ped_forces,
-        ped_interaction_forces=ped_interaction_forces,
+        robot_ped_forces=robot_ped_forces,
         obstacles=obstacles,
         goal=goal,
         dt=dt,
@@ -777,7 +777,7 @@ def _rollout_episode(env, horizon: int, dt: float, replay_cap):
     robot_positions: list[np.ndarray] = []
     ped_positions: list[np.ndarray] = []
     ped_forces: list[np.ndarray] = []
-    ped_interaction_forces: list[np.ndarray] = []
+    robot_ped_forces: list[np.ndarray] = []
     reached_goal_step: int | None = None
     for step_idx in range(horizon):
         action_arr = _simple_goal_policy(env.simulator)
@@ -791,8 +791,8 @@ def _rollout_episode(env, horizon: int, dt: float, replay_cap):
         robot_positions.append(robot_pos)
         ped_positions.append(peds)
         ped_forces.append(forces)
-        ped_interaction_forces.append(
-            _extract_ped_forces(env.simulator, peds, attribute="last_ped_interaction_forces")
+        robot_ped_forces.append(
+            _extract_ped_forces(env.simulator, peds, attribute="last_robot_ped_forces")
         )
         if replay_cap is not None:
             ray_vecs, ped_actions, robot_goal = _capture_visual_state(env)
@@ -823,7 +823,7 @@ def _rollout_episode(env, horizon: int, dt: float, replay_cap):
             reached_goal_step = step_idx
         if terminated or truncated:
             break
-    return robot_positions, ped_positions, ped_forces, ped_interaction_forces, reached_goal_step
+    return robot_positions, ped_positions, ped_forces, robot_ped_forces, reached_goal_step
 
 
 def _close_env(env):
@@ -1039,7 +1039,7 @@ def _orchestrate_real_episode(
             if navs
             else "waypoint_radius_v1"
         )
-        robot_positions, ped_positions, ped_forces, ped_interaction_forces, reached_goal_step = (
+        robot_positions, ped_positions, ped_forces, robot_ped_forces, reached_goal_step = (
             _rollout_episode(env, horizon, dt, replay_cap)
         )
     finally:
@@ -1068,7 +1068,7 @@ def _orchestrate_real_episode(
         robot_acc=robot_acc_arr,
         ped_pos=ped_pos_arr,
         ped_forces=ped_forces_arr,
-        ped_interaction_forces=_stack_ped_positions(ped_interaction_forces, fill_value=np.nan),
+        robot_ped_forces=_stack_ped_positions(robot_ped_forces, fill_value=np.nan),
         dt=dt,
         reached_goal_step=reached_goal_step,
         goal=goal_vec,
@@ -1087,7 +1087,7 @@ def _orchestrate_real_episode(
         "wall_time": wall_time,
         "start_time": start_time,
         "ped_forces": ped_forces,
-        "ped_interaction_forces": ped_interaction_forces,
+        "robot_ped_forces": robot_ped_forces,
         "replay_capture": replay_cap,
     }
 
@@ -1098,7 +1098,7 @@ def _attach_replay_payload(
     scenario,
     replay_capture: ReplayCapture,
     ped_forces: list[np.ndarray],
-    ped_interaction_forces: list[np.ndarray] | None = None,
+    robot_ped_forces: list[np.ndarray] | None = None,
 ) -> None:
     """Attach finalized replay arrays to an episode record in-place.
 
@@ -1107,15 +1107,15 @@ def _attach_replay_payload(
         scenario: Scenario descriptor for map path metadata.
         replay_capture: Replay capture object used during rollout.
         ped_forces: Per-step pedestrian force snapshots from rollout.
-        ped_interaction_forces: Per-step interaction force snapshots from rollout.
+        robot_ped_forces: Per-step robot-to-pedestrian force snapshots from rollout.
     """
     episode = replay_capture.finalize()
     finalized = episode.steps
     record["replay_steps"] = [(s.t, s.x, s.y, s.heading) for s in finalized]
     record["replay_peds"] = [s.ped_positions or [] for s in finalized]
     record["replay_ped_forces"] = [np.asarray(f, dtype=float).tolist() for f in ped_forces]
-    if ped_interaction_forces is not None:
-        record["replay_ped_interaction_forces"] = [f.tolist() for f in ped_interaction_forces]
+    if robot_ped_forces is not None:
+        record["replay_robot_ped_forces"] = [f.tolist() for f in robot_ped_forces]
     record["replay_actions"] = [s.action for s in finalized]
     record["replay_rays"] = [s.ray_vecs or [] for s in finalized]
     record["replay_ped_actions"] = [s.ped_actions or [] for s in finalized]

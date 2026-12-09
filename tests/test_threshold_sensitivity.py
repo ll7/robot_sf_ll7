@@ -31,7 +31,7 @@ def _episode_for_distance_and_force_tests() -> EpisodeData:
         robot_acc=robot_acc,
         peds_pos=peds_pos,
         ped_forces=ped_forces,
-        ped_interaction_forces=ped_forces,
+        robot_ped_forces=ped_forces,
         goal=np.array([1.0, 0.0], dtype=float),
         dt=0.1,
         reached_goal_step=None,
@@ -54,7 +54,7 @@ def _episode_for_speed_tests() -> EpisodeData:
         robot_acc=robot_acc,
         peds_pos=peds_pos,
         ped_forces=ped_forces,
-        ped_interaction_forces=ped_forces,
+        robot_ped_forces=ped_forces,
         goal=np.array([1.0, 0.0], dtype=float),
         dt=0.1,
         reached_goal_step=None,
@@ -128,6 +128,9 @@ def test_sensitivity_episodes_from_replay_records_parses_family_and_forces() -> 
                 [[1.0, 0.0]],
                 [[2.0, 0.0]],
             ],
+            # Older replays may contain interaction forces, which cannot identify
+            # the robot's contribution.
+            "replay_ped_interaction_forces": [[[0.0, 3.0]], [[0.0, 3.0]]],
             "replay_dt": 0.1,
             "scenario_params": {
                 "metadata": {
@@ -143,6 +146,6 @@ def test_sensitivity_episodes_from_replay_records_parses_family_and_forces() -> 
     assert episodes[0].data.ped_forces.shape == (2, 1, 2)
     assert np.isnan(comfort_exposure_ratio(episodes[0].data, force_threshold=2.0))
 
-    records[0]["replay_ped_interaction_forces"] = [[[0.0, 0.0]], [[0.0, 3.0]]]
+    records[0]["replay_robot_ped_forces"] = [[[0.0, 0.0]], [[0.0, 3.0]]]
     episodes = sensitivity_episodes_from_replay_records(records)
     assert comfort_exposure_ratio(episodes[0].data, force_threshold=2.0) == 0.5

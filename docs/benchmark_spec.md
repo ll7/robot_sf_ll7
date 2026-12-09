@@ -336,10 +336,10 @@ See [the metric migration](context/issue_10007_fxm_metrics.md).
 **Force/comfort**
 
 * `force_quantiles` (q50/q90/q95) and `per_ped_force_quantiles` summarize total force.
-* `force_exceed_events` counts one event per pedestrian and timestep when the magnitude of the
-  combined social, obstacle and robot forces exceeds 2.0 m/s². The count excludes the force
-  that drives a pedestrian toward their goal. `comfort_exposure` divides the count by the
-  number of pedestrian-timestep slots. See the [metric specification](ped_metrics/metrics_spec.md#comfort-metrics).
+* `force_exceed_events` counts one event per pedestrian and timestep when the force from
+  the robot to that pedestrian exceeds 2.0 m/s² in magnitude. `comfort_exposure` divides
+  the count by the number of pedestrian-timestep slots. See the
+  [metric specification](ped_metrics/metrics_spec.md#comfort-metrics).
 
 **Smoothness**
 * `jerk_mean`,  `curvature_mean`,  `energy`

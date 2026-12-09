@@ -75,11 +75,12 @@ Episodes are added via `adaptive_sampling_iteration` in batches (default 1) unti
 ### Force metrics note
 
 The force quantiles and `ped_force_mean` summarize total pedestrian force, including goal drive.
-`force_exceed_events` and `comfort_exposure` use the sum of social, obstacle and robot forces
-described in the [metric specification](ped_metrics/metrics_spec.md#comfort-metrics).
-Replays store total force in `replay_ped_forces` and interaction force in
-`replay_ped_interaction_forces`. A replay needs the interaction-force samples to recompute the
-comfort metrics.
+`force_exceed_events` and `comfort_exposure` measure the force from the robot to each pedestrian.
+See the [metric specification](ped_metrics/metrics_spec.md#comfort-metrics).
+
+Replays store total force in `replay_ped_forces` and robot-to-pedestrian force in
+`replay_robot_ped_forces`. Older replays still load. The comfort metrics are undefined
+for crowds in replays that lack the robot-force samples.
 
 ## Output Schema Highlights
 `episodes/episodes.jsonl` (one JSON line per episode):

@@ -217,7 +217,8 @@ Example configuration files are located in `configs/training/ppo_imitation/`:
 
 `snqi_step` metadata notes (for reward fidelity):
 - `near_misses`: Exact per-step robot-pedestrian threshold event.
-- `force_exceed_events`: Exact per-step count of pedestrians above comfort force threshold.
+- `force_exceed_events`: Number of pedestrians receiving a force from the robot greater than
+  2.0 m/s² in magnitude on this step.
 - `jerk_mean`: Running finite-difference proxy from robot motion (step-level approximation).
 - `comfort_exposure`: Per-step normalized proxy (`force_exceed_events / pedestrian_count`).
 

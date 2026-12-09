@@ -297,9 +297,7 @@ def sensitivity_episodes_from_replay_records(  # noqa: C901
                     peds_pos[t, k, 1] = float(ped[1])
 
         ped_forces = _replay_force_array(rec.get("replay_ped_forces"), peds_pos.shape)
-        interaction_forces = _replay_force_array(
-            rec.get("replay_ped_interaction_forces"), peds_pos.shape
-        )
+        robot_ped_forces = _replay_force_array(rec.get("replay_robot_ped_forces"), peds_pos.shape)
 
         raw_dt = rec.get("replay_dt")
         parsed_dt = float(raw_dt) if raw_dt is not None else 0.1
@@ -323,7 +321,7 @@ def sensitivity_episodes_from_replay_records(  # noqa: C901
                     robot_acc=robot_acc,
                     peds_pos=peds_pos,
                     ped_forces=ped_forces,
-                    ped_interaction_forces=interaction_forces,
+                    robot_ped_forces=robot_ped_forces,
                     goal=np.asarray(goal, dtype=float),
                     dt=dt,
                     reached_goal_step=None,

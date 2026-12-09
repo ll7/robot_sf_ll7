@@ -211,7 +211,7 @@ def compute_snqi_step_proxies(
 
     The generated values are intentionally lightweight proxies:
     - ``near_misses``: exact per-step threshold event for robot-ped min distance.
-    - ``force_exceed_events``: per-step interaction-force count above the comfort threshold.
+    - ``force_exceed_events``: per-step robot-to-pedestrian force count above the comfort threshold.
     - ``comfort_exposure``: per-step normalized force exceed ratio.
     - ``jerk_mean``: running mean of finite-difference jerk magnitude proxy.
 
@@ -247,12 +247,10 @@ def compute_snqi_step_proxies(
         near_misses = 1.0 if 0.0 <= min_clearance < d_near else 0.0
         center_distance_near_miss_diagnostic = 1.0 if d_coll <= min_distance < d_near else 0.0
 
-    interaction_forces = coerce_xy_rows(getattr(simulator, "last_ped_interaction_forces", None))
-    force_exceed_events = count_comfort_force_exceedances(
-        interaction_forces, comfort_force_threshold
-    )
+    robot_ped_forces = coerce_xy_rows(getattr(simulator, "last_robot_ped_forces", None))
+    force_exceed_events = count_comfort_force_exceedances(robot_ped_forces, comfort_force_threshold)
     # Backends can transiently report different lengths for positions/forces between ticks.
-    ped_count = max(len(ped_pos), len(interaction_forces))
+    ped_count = max(len(ped_pos), len(robot_ped_forces))
     comfort_exposure = force_exceed_events / float(max(1, ped_count))
 
     if dt > 1e-9:

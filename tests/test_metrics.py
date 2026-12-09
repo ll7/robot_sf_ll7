@@ -626,7 +626,7 @@ def test_force_metrics_basic():
     for t in range(T):
         for k in range(K):
             ep.ped_forces[t, k] = np.array([t + 1, k + 1])  # magnitude grows
-    ep.ped_interaction_forces = ep.ped_forces.copy()
+    ep.robot_ped_forces = ep.ped_forces.copy()
     vals = compute_all_metrics(ep, horizon=10)
     # Quantiles should be finite
     assert (
@@ -634,7 +634,7 @@ def test_force_metrics_basic():
         and np.isfinite(vals["force_q90"])
         and np.isfinite(vals["force_q95"])
     )
-    # Some interaction-force samples exceed the comfort threshold.
+    # Some robot-force samples exceed the comfort threshold.
     assert vals["force_exceed_events"] > 0
     # Comfort exposure normalized in [0,1]
     assert 0 <= vals["comfort_exposure"] <= 1

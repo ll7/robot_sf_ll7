@@ -50,6 +50,11 @@ from robot_sf.planner.predictive_foresight import (
     PredictiveForesightEncoder,
     predictive_foresight_config_from_source,
 )
+from robot_sf.sensor.socnav_observation import (
+    GOAL_NEXT_VALID_KEY,
+    SOCNAV_GOAL_NEXT_VALID_SCHEMA,
+    require_goal_next_valid_space,
+)
 
 # Configure the known Torch 2.13/Python 3.12+ native-crash workaround before
 # Stable-Baselines3 imports the optimizer code that first touches torch._dynamo.
@@ -104,6 +109,7 @@ class PPOPlannerConfig:
     predictive_foresight_near_distance: float = 0.7
     predictive_foresight_front_corridor_length: float = 3.0
     predictive_foresight_front_corridor_half_width: float = 1.0
+    observation_schema: str | None = None
 
 
 class PPOPlanner:
@@ -234,7 +240,7 @@ class PPOPlanner:
                 else Path(self.config.model_path)
             )
         except (KeyError, RuntimeError, ValueError) as exc:
-            if self.config.fallback_to_goal and self.config.numerical_mode is None:
+            if self._allows_goal_fallback():
                 warn_soft_degrade(
                     "PPO model",
                     f"Failed to resolve model: {exc}",
@@ -246,7 +252,7 @@ class PPOPlanner:
                 return
             raise
         if not mp.exists():
-            if self.config.fallback_to_goal and self.config.numerical_mode is None:
+            if self._allows_goal_fallback():
                 warn_soft_degrade(
                     "PPO model",
                     f"Model not found at {mp}",
@@ -262,7 +268,7 @@ class PPOPlanner:
                 "Download from releases or train with scripts/training/train_ppo.py --config ...",
             )
         if PPO is None:  # pragma: no cover - missing sb3 at runtime
-            if self.config.fallback_to_goal and self.config.numerical_mode is None:
+            if self._allows_goal_fallback():
                 warn_soft_degrade(
                     "PPO",
                     "stable_baselines3 not installed",
@@ -285,7 +291,7 @@ class PPOPlanner:
             self._fallback_reason = None
             self._configure_pinned_actor()
         except (RuntimeError, ValueError, OSError) as e:
-            if self.config.fallback_to_goal and self.config.numerical_mode is None:
+            if self._allows_goal_fallback():
                 warn_soft_degrade(
                     "PPO model",
                     f"Failed to load model: {e}",
@@ -314,6 +320,8 @@ class PPOPlanner:
         self._pinned_actor = None
         if self.config.numerical_mode is None:
             return
+        if self._requires_goal_next_valid():
+            raise ValueError(f"{SOCNAV_GOAL_NEXT_VALID_SCHEMA} requires native PPO inference")
         if self.config.numerical_mode != PINNED_MODE or not self.config.deterministic:
             raise ValueError(
                 "Pinned inference requires pinned_float64_v1 and deterministic actions"
@@ -368,6 +376,7 @@ class PPOPlanner:
             return
         if self._model is None:
             self._load_model()
+        self._validate_observation_schema()
         self._init_predictive_foresight()
         if self._model is not None and self._runtime_observation_space is not None:
             self._validate_runtime_observation_space()
@@ -417,7 +426,7 @@ class PPOPlanner:
             return self._action_vec_to_dict(action_vec, obs)
         except (RuntimeError, ValueError, OSError):
             # Fallback for robustness on common prediction errors
-            if self.config.fallback_to_goal and self.config.numerical_mode is None:
+            if self._allows_goal_fallback():
                 if self._status != "fallback":
                     self._status = "fallback"
                 if self._fallback_reason is None:
@@ -428,6 +437,38 @@ class PPOPlanner:
     def _uses_dict_observation(self) -> bool:
         """Return whether planner is configured for native dict observations."""
         return str(self.config.obs_mode).strip().lower() in {"dict", "native_dict", "multi_input"}
+
+    def _checkpoint_observation_schema(self) -> str | None:
+        """Return the observation schema saved with the PPO feature extractor."""
+        policy_kwargs = getattr(self._model, "policy_kwargs", None) or {}
+        return (policy_kwargs.get("features_extractor_kwargs") or {}).get("observation_schema")
+
+    def _requires_goal_next_valid(self) -> bool:
+        """Return whether the configured or saved profile requires explicit validity."""
+        return SOCNAV_GOAL_NEXT_VALID_SCHEMA in (
+            self.config.observation_schema,
+            self._checkpoint_observation_schema(),
+        )
+
+    def _allows_goal_fallback(self) -> bool:
+        """Return whether a prediction failure can use the legacy goal fallback."""
+        return (
+            self.config.fallback_to_goal
+            and self.config.numerical_mode is None
+            and not self._requires_goal_next_valid()
+        )
+
+    def _validate_observation_schema(self) -> None:
+        """Check the requested schema against the checkpoint's saved profile and space."""
+        schema = self.config.observation_schema
+        if schema not in (None, SOCNAV_GOAL_NEXT_VALID_SCHEMA):
+            raise ValueError(f"Unknown PPO observation schema: {schema}")
+        if schema is not None and schema != self._checkpoint_observation_schema():
+            raise ValueError(f"PPO checkpoint does not declare observation schema {schema}")
+        if self._requires_goal_next_valid():
+            if not self._uses_dict_observation():
+                raise ValueError(f"{SOCNAV_GOAL_NEXT_VALID_SCHEMA} requires PPO Dict observations")
+            require_goal_next_valid_space(getattr(self._model, "observation_space", None))
 
     def _step_dict_obs(
         self, obs: dict[str, Any], current_speed: np.ndarray | None = None
@@ -444,7 +485,7 @@ class PPOPlanner:
                 raise RuntimeError("PPO model unavailable or prediction failed")
             return self._action_vec_to_dict_from_array(action_vec, current_speed)
         except (RuntimeError, ValueError, OSError):
-            if self.config.fallback_to_goal and self.config.numerical_mode is None:
+            if self._allows_goal_fallback():
                 if self._status != "fallback":
                     self._status = "fallback"
                 if self._fallback_reason is None:
@@ -562,7 +603,25 @@ class PPOPlanner:
             return {str(k): np.asarray(v) for k, v in obs.items()}
 
         source_obs = self._source_obs_with_predictive_backfill(obs, spaces)
+        if self._requires_goal_next_valid():
+            self._validate_goal_next_valid(source_obs, spaces)
         return self._align_model_obs_dict(source_obs, spaces)
+
+    @staticmethod
+    def _validate_goal_next_valid(source_obs: dict[str, Any], spaces: dict[str, Any]) -> None:
+        """Validate the leaf selected for the checkpoint before casting or backfill."""
+        if GOAL_NEXT_VALID_KEY in spaces:
+            validity = source_obs.get(GOAL_NEXT_VALID_KEY)
+        else:
+            goal = source_obs.get("goal")
+            validity = goal.get("next_valid") if isinstance(goal, dict) else None
+        if (
+            not isinstance(validity, np.ndarray)
+            or validity.shape != (1,)
+            or validity.dtype != np.float32
+            or validity[0] not in (0, 1)
+        ):
+            raise ValueError(f"{GOAL_NEXT_VALID_KEY} must be a float32 bit of shape (1,)")
 
     def _source_obs_with_predictive_backfill(
         self,
@@ -762,6 +821,9 @@ class PPOPlanner:
     def _validate_runtime_observation_space(self) -> None:
         """Fail closed when a flat checkpoint cannot match runtime observations."""
 
+        if self._requires_goal_next_valid():
+            require_goal_next_valid_space(self._runtime_observation_space)
+            return
         if self._model is None:
             return
         model_space = getattr(self._model, "observation_space", None)
@@ -1064,6 +1126,10 @@ class PPOPlanner:
             from robot_sf._numerical_mode import effective_numerical_mode  # noqa: PLC0415
 
             meta["numerical_mode"] = {**effective_numerical_mode(), "inference_dtype": "float64"}
+        if self._requires_goal_next_valid():
+            cfg["observation_schema"] = SOCNAV_GOAL_NEXT_VALID_SCHEMA
+        else:
+            cfg.pop("observation_schema", None)
         if self._fallback_reason:
             meta["fallback_reason"] = self._fallback_reason
         return meta

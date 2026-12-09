@@ -14,6 +14,7 @@ catalog (or script docstrings/`--help`) rather than this file's generated sectio
 * **Compare training runs** → `scripts/tools/compare_training_runs.py`
 * **Preview scenario trajectories** → `scripts/tools/preview_scenario_trajectories.py`
 * **Validate changes** → `scripts/validation/`
+* **Check forced robot-pedestrian contact (G5)** → [development-seed diagnostic](validation/check_forced_robot_pedestrian_contact.py)
 * **Run planner capability tests** → [suite and CPU command](../configs/scenarios/capability_suite_v1.md)
 * **Operate SLURM compute-window jobs** → [`docs/dev/slurm_submission.md`](../docs/dev/slurm_submission.md) plus `scripts/tools/classify_scheduler_failure.py`, `scripts/validation/harvest_terminal_job.py`, and `scripts/validation/verify_slurm_array_mapping.py`
 * **Find prior task context** → [`docs/context/INDEX.md`](../docs/context/INDEX.md)

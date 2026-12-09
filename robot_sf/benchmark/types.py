@@ -26,7 +26,7 @@ from multiprocessing.context import (  # noqa: TC003 - runtime annotation resolu
     BaseContext,
 )
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import Any, Literal, TypedDict
 
 import numpy as np  # noqa: TC002 - runtime type-hint consumers resolve fields.
 
@@ -93,6 +93,17 @@ class OutcomePayload(TypedDict, total=False):
     route_complete: bool
     collision_event: bool
     timeout_event: bool
+
+
+class FirstPedestrianContact(TypedDict):
+    """Kinematic diagnostics for the episode's first pedestrian contact."""
+
+    classification: Literal["active", "passive", "passive_friendly"] | None
+    robot_speed_at_contact_m_s: float | None
+    robot_rest_duration_s: float | None
+    robot_deceleration_last_1s_m_s2: float | None
+    pedestrian_speed_at_contact_m_s: float | None
+    pedestrian_speed_at_robot_stop_m_s: float | None
 
 
 class AdapterImpact(TypedDict, total=False):
@@ -280,6 +291,7 @@ class EpisodeRecordDict(TypedDict, total=False):
     planner_decision_cpu_step_durations_ns: list[int]
     termination_reason: str
     outcome: OutcomePayload
+    first_pedestrian_contact: FirstPedestrianContact
     integrity: dict[str, Any]
     pedestrian_model: dict[str, Any]
     development_pedestrian_model: str

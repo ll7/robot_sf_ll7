@@ -46,6 +46,12 @@ from robot_sf.benchmark.utils import episode_metric_value
 from robot_sf.common.artifact_paths import get_repository_root
 from robot_sf.models.registry import get_registry_entry
 
+CONTACT_COUNT_COLUMNS = (
+    "pedestrian_contact_active_count",
+    "pedestrian_contact_passive_count",
+    "pedestrian_contact_passive_friendly_count",
+)
+
 _REPORT_METRICS: tuple[str, ...] = (
     "success",
     "collisions",
@@ -529,16 +535,24 @@ def _planner_result_metrics(
 
 
 def _planner_result_counts(records: list[dict[str, Any]]) -> dict[str, int]:
-    """Count the total, included, and excluded episode rows for a planner.
+    """Count planner episode rows and first contacts in the eligible rows.
 
     Returns:
-        The three count columns used in the campaign table.
+        Counts of total, included, and excluded episodes and each first-contact class.
     """
     eligible, excluded = filter_evidence_eligible_records(records)
+    contact_counts = dict.fromkeys(CONTACT_COUNT_COLUMNS, 0)
+    for record in eligible:
+        contact = record.get("first_pedestrian_contact")
+        if isinstance(contact, dict):
+            column = f"pedestrian_contact_{contact.get('classification')}_count"
+            if column in contact_counts:
+                contact_counts[column] += 1
     return {
         "episodes": len(eligible),
         "episodes_total": len(records),
         "episodes_excluded": excluded,
+        **contact_counts,
     }
 
 
@@ -1036,6 +1050,7 @@ def _planner_report_row(
     )
     _add_synthetic_actuation_to_row(row, synthetic_actuation_profile)
     _add_feasibility_to_row(row, algorithm_metadata_contract)
+    row.update({column: counts.get(column, 0) for column in CONTACT_COUNT_COLUMNS})
     return row
 
 

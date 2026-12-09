@@ -17,9 +17,15 @@ from scripts.tools.benchmark_publication_bundle import main
 if TYPE_CHECKING:
     from pathlib import Path
 
+CONTACT_COLUMNS = (
+    "pedestrian_contact_active_count",
+    "pedestrian_contact_passive_count",
+    "pedestrian_contact_passive_friendly_count",
+)
+
 
 @pytest.fixture
-def payload(tmp_path: Path) -> Path:
+def payload(tmp_path: Path, request: pytest.FixtureRequest) -> Path:
     """Write two episodes and the independently calculated results for one arm."""
     root = tmp_path / "bundle" / "payload"
     reports = root / "reports"
@@ -37,6 +43,10 @@ def payload(tmp_path: Path) -> Path:
         }
         for index, near_misses in enumerate((0.0, 2.0))
     ]
+    has_diagnostics = getattr(request, "param", False)
+    if has_diagnostics:
+        episodes[0]["first_pedestrian_contact"] = {"classification": "active"}
+        episodes[0]["metrics"].update(success=0.0, collisions=1.0)
     (ledgers / "episodes.jsonl").write_text(
         "".join(json.dumps(episode) + "\n" for episode in episodes), encoding="utf-8"
     )
@@ -65,15 +75,26 @@ def payload(tmp_path: Path) -> Path:
         "comfort_exposure_mean": "nan",
         "jerk_mean": "nan",
     }
+    if has_diagnostics:
+        row.update(
+            success_mean="0.5000",
+            collisions_mean="0.5000",
+            total_collision_count_mean="0.5000",
+            pedestrian_contact_active_count=1,
+            pedestrian_contact_passive_count=0,
+            pedestrian_contact_passive_friendly_count=0,
+        )
     summary = {
         "runs": [{"planner": {"key": "goal", "kinematics": arm["kinematics"]}, "status": "ok"}],
         "planner_rows": [row],
     }
     (reports / "campaign_summary.json").write_text(json.dumps(summary), encoding="utf-8")
     with (reports / "campaign_table.csv").open("w", encoding="utf-8", newline="") as stream:
-        writer = csv.DictWriter(
-            stream, fieldnames=_score_table_headers(_CAMPAIGN_TABLE_HEADERS, False)
-        )
+        headers = _score_table_headers(_CAMPAIGN_TABLE_HEADERS, False)
+        headers = tuple(column for column in headers if column not in CONTACT_COLUMNS)
+        if has_diagnostics:
+            headers += CONTACT_COLUMNS
+        writer = csv.DictWriter(stream, fieldnames=headers)
         writer.writeheader()
         writer.writerow(row)
     return root
@@ -85,6 +106,19 @@ def _reread(payload: Path) -> int:
     with tarfile.open(archive, "w:gz") as handle:
         handle.add(payload.parent, arcname="bundle")
     return main(["reread", str(archive)])
+
+
+@pytest.mark.parametrize(
+    ("payload", "archived_count", "status"), [(True, "1", 0), (True, "2", 2)], indirect=["payload"]
+)
+def test_campaign_archive_reread_rebuilds_contact_counts(payload, capsys, archived_count, status):
+    """An archived count must agree with the archived episode rows."""
+    table = payload / "reports" / "campaign_table.csv"
+    text = table.read_text(encoding="utf-8")
+    table.write_text(text.replace(",1,0,0\n", f",{archived_count},0,0\n"), encoding="utf-8")
+    assert _reread(payload) == status
+    if status:
+        assert "column pedestrian_contact_active_count" in capsys.readouterr().err
 
 
 def test_campaign_archive_reread_requires_post_run_export(payload, capsys):

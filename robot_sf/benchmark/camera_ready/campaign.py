@@ -53,6 +53,7 @@ from robot_sf.benchmark.camera_ready._crosswalk_producer import (
     write_crosswalk_sidecar,
 )
 from robot_sf.benchmark.camera_ready._reporting import (
+    CONTACT_COUNT_COLUMNS,
     _build_breakdown_rows,
     _build_scenario_amv_lookup,
     _build_scenario_archetype_lookup,
@@ -196,6 +197,7 @@ _CAMPAIGN_TABLE_HEADERS = (
     "snqi_mean",
     "fairness_mismatch_flags",
     "fairness_in_ranking_subset",
+    *CONTACT_COUNT_COLUMNS,
 )
 
 _KINEMATICS_PARITY_TABLE_HEADERS = (
@@ -250,6 +252,7 @@ _CORE_EXPERIMENTAL_TABLE_HEADERS = (
     "obstacle_collision_count_mean",
     "total_collision_count_mean",
     "snqi_mean",
+    *CONTACT_COUNT_COLUMNS,
 )
 
 _ARM_IDENTITY_HEADERS = (

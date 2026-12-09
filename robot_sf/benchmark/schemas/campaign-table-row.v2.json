@@ -24,6 +24,18 @@
       "type": "integer",
       "minimum": 0,
       "description": "Total minus eligible N."
+    },
+    "pedestrian_contact_active_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "pedestrian_contact_passive_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "pedestrian_contact_passive_friendly_count": {
+      "type": "integer",
+      "minimum": 0
     }
   },
   "additionalProperties": true

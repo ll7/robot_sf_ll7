@@ -32,6 +32,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any, cast
 
@@ -54,6 +55,7 @@ from robot_sf.benchmark.imitation_manifest import (
     write_expert_policy_manifest,
     write_training_run_manifest,
 )
+from robot_sf.benchmark.runtime_seed_guard import SEED_FIELDS
 from robot_sf.common.artifact_paths import get_artifact_category_path, get_imitation_report_dir
 from robot_sf.feature_extractor import DynamicsExtractor
 from robot_sf.feature_extractors.attention_extractor import AttentionFeatureExtractor
@@ -62,6 +64,7 @@ from robot_sf.feature_extractors.lightweight_cnn_extractor import LightweightCNN
 from robot_sf.feature_extractors.lstm_extractor import LSTMFeatureExtractor
 from robot_sf.feature_extractors.mamba_extractor import MambaFeatureExtractor
 from robot_sf.feature_extractors.mlp_extractor import MLPFeatureExtractor
+from robot_sf.gym_env.env_util import global_reset_seed
 from robot_sf.gym_env.environment_factory import make_robot_env
 from robot_sf.gym_env.observation_mode import ObservationMode
 from robot_sf.models import resolve_model_path
@@ -80,6 +83,13 @@ from robot_sf.training.imitation_config import (
     ExpertTrainingConfig,
     validate_expert_training_config_keys,
 )
+from robot_sf.training.layout_seed_journal import (
+    WorkerLayoutJournal,
+    prepare_layout_journal,
+    refuse_explicit_layout_seed,
+    require_training_layout_seed,
+    training_child_seed,
+)
 from robot_sf.training.multi_map_protocol import (
     DomainRandomization,
     MultiMapTrainTestProtocol,
@@ -95,6 +105,7 @@ from robot_sf.training.scenario_sampling import (
     ScenarioSwitchingEnv,
     scenario_id_from_definition,
 )
+from robot_sf.training.seed_receipts import EpisodeSeedReceiptEnv
 from robot_sf.training.snqi_utils import (
     TrainingSNQIContext,
     compute_training_snqi,
@@ -975,6 +986,25 @@ def _load_expert_training_config_mapping(
     return _deep_merge_config(base_data, data)
 
 
+def _validate_layout_journal_config(config: ExpertTrainingConfig) -> None:
+    """Require one master and one journal, with no override of training layouts."""
+    master = config.training_master_seed
+    journal = config.training_seed_journal
+    if master is None and journal is None:
+        return
+    if type(master) is not int or not 0 <= master < 2**63 or journal is None:
+        raise ValueError(
+            "configure training_master_seed as a non-negative integer and set training_seed_journal"
+        )
+    if (
+        config.seeds
+        or config.randomize_seeds
+        or config.scenario_sampling.get("episode_seed_pool") is not None
+        or "seed" in config.env_factory_kwargs
+    ):
+        raise ValueError("the training layout journal supplies the seed for every training episode")
+
+
 def load_expert_training_config(config_path: str | Path) -> ExpertTrainingConfig:
     """Load an :class:`ExpertTrainingConfig` from a YAML file."""
 
@@ -1054,7 +1084,7 @@ def load_expert_training_config(config_path: str | Path) -> ExpertTrainingConfig
                 "evaluation.hold_out_scenarios must exactly match "
                 "multi_map_protocol.held_out_scenarios"
             )
-    return ExpertTrainingConfig.from_raw(
+    config = ExpertTrainingConfig.from_raw(
         scenario_config=scenario_config,
         scenario_id=str(scenario_id) if scenario_id else None,
         seeds=training_seeds,
@@ -1104,7 +1134,15 @@ def load_expert_training_config(config_path: str | Path) -> ExpertTrainingConfig
         resume_source_step=(
             int(data["resume_source_step"]) if data.get("resume_source_step") is not None else None
         ),
+        training_master_seed=data.get("training_master_seed"),
+        training_seed_journal=_resolve_optional_path(
+            path,
+            data.get("training_seed_journal"),
+            field_name="training_seed_journal",
+        ),
     )
+    _validate_layout_journal_config(config)
+    return config
 
 
 def _warn_frequency_episodes_deprecated(frequency_episodes: int) -> None:
@@ -1217,6 +1255,44 @@ def _resolve_resume_checkpoint(
     return None
 
 
+class _JournalScenarioSwitchingEnv(ScenarioSwitchingEnv):
+    """Refuse caller seeds before selecting or constructing another scenario."""
+
+    def reset(
+        self,
+        *,
+        seed: int | None = None,
+        options: dict | None = None,
+    ) -> tuple[Any, dict[str, Any]]:
+        """Let the worker journal seed the active simulator."""
+        refuse_explicit_layout_seed(seed)
+        return super().reset(options=options)
+
+
+def _make_journaled_robot_env(
+    journal: WorkerLayoutJournal,
+    /,
+    *,
+    config: Any,
+    scenario_name: str,
+    **factory_kwargs: Any,
+) -> EpisodeSeedReceiptEnv:
+    """Reserve before construction and keep the learner's global RNGs separate."""
+    for candidate in (config, config.sim_config):
+        for field in SEED_FIELDS:
+            value = getattr(candidate, field, None)
+            if value is not None:
+                require_training_layout_seed(value)
+                raise ValueError(f"{field} is set by the training layout journal")
+    draw = journal.reserve(scenario_name)
+    seed = require_training_layout_seed(draw.seed)
+    config.sim_config.pedestrian_seed = seed
+    factory_kwargs["seed"] = None
+    with global_reset_seed(seed):
+        env = make_robot_env(config=config, scenario_name=scenario_name, **factory_kwargs)
+    return EpisodeSeedReceiptEnv(env, journal, scenario_name, draw)
+
+
 @dataclass(frozen=True)
 class _TrainingEnvFactory:
     """Picklable callable that builds one PPO training environment."""
@@ -1233,6 +1309,7 @@ class _TrainingEnvFactory:
     scenario_sampling: dict[str, object]
     domain_randomization: DomainRandomization | None = None
     density_curriculum: DensityCurriculumSchedule | None = None
+    layout_journal: WorkerLayoutJournal | None = None
 
     def _build_config(self, scenario_def: Mapping[str, Any]):
         """Build an environment config for one scenario definition."""
@@ -1248,10 +1325,15 @@ class _TrainingEnvFactory:
 
     def __call__(self) -> Any:
         """Build one training environment instance."""
+        env_factory = (
+            partial(_make_journaled_robot_env, self.layout_journal)
+            if self.layout_journal is not None
+            else make_robot_env
+        )
         if self.scenario is not None:
             env_config = self._build_config(self.scenario)
             scenario_id = scenario_id_from_definition(self.scenario, index=0)
-            return make_robot_env(
+            return env_factory(
                 config=env_config,
                 seed=self.seed,
                 suite_name=self.suite_name,
@@ -1292,16 +1374,20 @@ class _TrainingEnvFactory:
             seed=self.seed,
             strategy=str(self.scenario_sampling.get("strategy", "random")),  # type: ignore[union-attr]
         )
-        return ScenarioSwitchingEnv(
+        switcher = _JournalScenarioSwitchingEnv if self.layout_journal else ScenarioSwitchingEnv
+        return switcher(
             scenario_sampler=sampler,
             scenario_path=self.scenario_path,
+            env_factory=env_factory,
             config_builder=self._build_config,
             suite_name=self.suite_name,
             algorithm_name=self.algorithm_name,
             env_factory_kwargs=self.env_factory_kwargs,
             density_curriculum=self.density_curriculum,
             domain_randomization=self.domain_randomization,
-            episode_seed_pool=self.scenario_sampling.get("episode_seed_pool"),
+            episode_seed_pool=cast(
+                "Iterable[int] | None", self.scenario_sampling.get("episode_seed_pool")
+            ),
             seed=self.seed,
         )
 
@@ -1320,6 +1406,7 @@ def _make_training_env(  # noqa: PLR0913
     scenario_sampling: Mapping[str, object],
     domain_randomization: DomainRandomization | None = None,
     density_curriculum: DensityCurriculumSchedule | None = None,
+    layout_journal: WorkerLayoutJournal | None = None,
 ) -> Callable[[], Any]:
     """Create a picklable training environment factory (seeded when provided)."""
     return _TrainingEnvFactory(
@@ -1339,6 +1426,7 @@ def _make_training_env(  # noqa: PLR0913
         scenario_sampling=dict(scenario_sampling),
         domain_randomization=domain_randomization,
         density_curriculum=density_curriculum,
+        layout_journal=layout_journal,
     )
 
 
@@ -2617,6 +2705,52 @@ def _train_with_schedule(  # noqa: C901,PLR0913,PLR0915
     return metrics_raw, episode_records, best_summary, eval_timeline, perf_timeline
 
 
+class _JournalVecMonitor(VecMonitor):
+    """Keep the PPO learner's setup seed out of simulator reset requests."""
+
+    def __init__(self, vec_env: VecEnv, learner_seed: int) -> None:
+        """Permit SB3 to seed the learner during model initialization."""
+        super().__init__(vec_env)
+        self.learner_setup_seed: int | None = learner_seed
+
+    def seed(self, seed: int | None = None) -> Sequence[int | None]:
+        """Acknowledge the learner seed without dispatching it to the workers."""
+        if seed != self.learner_setup_seed:
+            refuse_explicit_layout_seed(seed)
+        return [None] * self.num_envs
+
+
+def _resolve_training_worker_seeds(
+    config: ExpertTrainingConfig,
+    num_envs: int,
+    worker_mode: str,
+    run_id: str,
+    *,
+    resume: bool,
+) -> tuple[int | None, list[int | None], list[WorkerLayoutJournal | None]]:
+    """Resolve the learner seed, worker seeds and optional layout journals."""
+    master = config.training_master_seed
+    journal_path = config.training_seed_journal
+    if master is None or journal_path is None:
+        if _randomize_seeds(config):
+            return None, [None] * num_envs, [None] * num_envs
+        base_seed = int(config.seeds[0]) if config.seeds else 0
+        return base_seed, [base_seed + idx for idx in range(num_envs)], [None] * num_envs
+
+    if worker_mode not in {"dummy", "subproc"}:
+        raise ValueError("the training layout journal requires dummy or subproc workers")
+    journal_path = journal_path.resolve()
+    attempt = prepare_layout_journal(journal_path, master=master, run_id=run_id, resume=resume)
+    return (
+        int(training_child_seed(master, "learner").generate_state(1)[0]),
+        [
+            int(training_child_seed(master, "scenario", worker).generate_state(1)[0])
+            for worker in range(num_envs)
+        ],
+        [WorkerLayoutJournal(journal_path, master, worker, attempt) for worker in range(num_envs)],
+    )
+
+
 def _init_training_model(
     config: ExpertTrainingConfig,
     *,
@@ -2631,21 +2765,25 @@ def _init_training_model(
 
     If ``resume_from`` is provided, load the checkpoint and continue training.
     """
-    use_random = _randomize_seeds(config)
-    base_seed = None if use_random else int(config.seeds[0]) if config.seeds else 0
+    _validate_layout_journal_config(config)
+    resolved_resume = _resolve_resume_checkpoint(config=config, resume_from=resume_from)
+    if resolved_resume is not None and not resolved_resume.exists():
+        raise FileNotFoundError(f"Resume checkpoint not found: {resolved_resume}")
     density_curriculum = build_density_curriculum_schedule(config.density_curriculum)
     if not density_curriculum.enabled:
         density_curriculum = None
     num_envs = _resolve_num_envs(config)
     worker_mode = _resolve_worker_mode(config, num_envs)
-    env_seeds = (
-        [None for _ in range(num_envs)]
-        if use_random
-        else [base_seed + idx for idx in range(num_envs)]
-    )  # type: ignore[operator]
+    base_seed, env_seeds, worker_journals = _resolve_training_worker_seeds(
+        config,
+        num_envs,
+        worker_mode,
+        run_id,
+        resume=resolved_resume is not None,
+    )
     env_fns = [
         _make_training_env(
-            seed if seed is None else int(seed),
+            seed,
             scenario=scenario,
             scenario_definitions=scenario_definitions,
             scenario_path=config.scenario_config,
@@ -2657,8 +2795,9 @@ def _init_training_model(
             scenario_sampling=config.scenario_sampling,
             domain_randomization=config.domain_randomization,
             density_curriculum=density_curriculum,
+            **({"layout_journal": journal} if journal is not None else {}),
         )
-        for seed in env_seeds
+        for seed, journal in zip(env_seeds, worker_journals, strict=True)
     ]
     if worker_mode == "subproc":
         with _subproc_worker_log_environment(worker_mode):
@@ -2670,22 +2809,23 @@ def _init_training_model(
         )
     else:
         vec_env = DummyVecEnv(env_fns)
-    vec_env = VecMonitor(vec_env)
+    vec_env = (
+        _JournalVecMonitor(vec_env, base_seed)
+        if config.training_seed_journal is not None and base_seed is not None
+        else VecMonitor(vec_env)
+    )
     policy_class, policy_kwargs, critic_profile = _resolve_policy_selection(config)
-    resolved_resume = _resolve_resume_checkpoint(config=config, resume_from=resume_from)
     if resolved_resume is not None:
-        resume_path = resolved_resume
-        if not resume_path.exists():
-            raise FileNotFoundError(f"Resume checkpoint not found: {resume_path}")
-        logger.info("Resuming PPO from {}", resume_path)
-        model = PPO.load(str(resume_path), env=vec_env)
+        logger.info("Resuming PPO from {}", resolved_resume)
+        resume_kwargs = {"seed": base_seed} if config.training_seed_journal is not None else {}
+        model = PPO.load(str(resolved_resume), env=vec_env, **resume_kwargs)
         if config.resume_source_step is not None:
             actual_step = int(getattr(model, "num_timesteps", 0) or 0)
             expected_step = int(config.resume_source_step)
             if actual_step != expected_step:
                 raise ValueError(
                     "Resume checkpoint step mismatch: "
-                    f"expected {expected_step}, got {actual_step} from {resume_path}"
+                    f"expected {expected_step}, got {actual_step} from {resolved_resume}"
                 )
         _reapply_resumed_ppo_hyperparams(model, config)
         sb3_log_dir = str(tensorboard_log) if tensorboard_log is not None else None
@@ -2702,6 +2842,8 @@ def _init_training_model(
             policy_kwargs=policy_kwargs,
             **ppo_kwargs,
         )
+    if isinstance(vec_env, _JournalVecMonitor):
+        vec_env.learner_setup_seed = None
     logger.info(
         "Training envs initialized num_envs={} worker_mode={} base_seed={} critic_profile={}",
         num_envs,
@@ -3163,6 +3305,9 @@ def _build_training_notes(  # noqa: C901, PLR0912
         notes.append(f"config_sha256={config_sha256}")
     if training_seed is not None:
         notes.append(f"training_seed_override={training_seed}")
+    if config.training_seed_journal is not None:
+        notes.append(f"training_master_seed={config.training_master_seed}")
+        notes.append(f"training_seed_journal={config.training_seed_journal.name}")
     # Record the resolved reward profile so training artifacts are self-describing
     # (issue #4967). Pairs the human-readable name with any reward_kwargs weights.
     notes.append(f"reward_profile={_resolved_reward_name(config.env_factory_kwargs)}")
@@ -3274,6 +3419,22 @@ def _apply_synthetic_metrics_fallback(
     return True
 
 
+def _validate_layout_launch(
+    config: ExpertTrainingConfig,
+    *,
+    training_seed: int | None,
+    resume_from: Path | None,
+    run_id: str | None,
+) -> None:
+    """Check that the requested launch can preserve the layout journal."""
+    _validate_layout_journal_config(config)
+    if config.training_seed_journal is None:
+        return
+    refuse_explicit_layout_seed(training_seed)
+    if run_id is None and _resolve_resume_checkpoint(config=config, resume_from=resume_from):
+        raise ValueError("resuming the training layout journal requires the original --run-id")
+
+
 def run_expert_training(
     config: ExpertTrainingConfig,
     *,
@@ -3291,6 +3452,12 @@ def run_expert_training(
     per-seed scheduler invocation explicit and artifact-isolated.
     """
 
+    _validate_layout_launch(
+        config,
+        training_seed=training_seed,
+        resume_from=resume_from,
+        run_id=run_id,
+    )
     if training_seed is not None:
         training_seed = int(training_seed)
         if training_seed not in config.seeds:

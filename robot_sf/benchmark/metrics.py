@@ -234,24 +234,29 @@ def robot_force_reductions(
     forces: np.ndarray,
     *,
     dt: float,
-    reference: float,
-    prefix: str = "robot_force",
+    pp_equiv_reference: float | None = None,
     presence: np.ndarray | None = None,
 ) -> dict[str, float]:
     """Reduce model accelerations; explicitly absent NaN rows contribute no exposure.
 
     Without a mask every slot is present. Nonfinite force cannot imply absence.
 
-    Empty exposure gives zero impulse, peak, duration and count; the conditional
+    Empty exposure gives zero impulse, peak and count; the conditional
     mean and per-exposed-pedestrian impulse are NaN (undefined denominator).
+    Passing ``pp_equiv_reference`` labels the reductions as pedestrian-pair
+    counterfactuals and adds their duration above the reference.
 
     Returns:
-        Six scalar reductions and a validity count in model acceleration/time units.
+        Scalar reductions and a validity count in model acceleration/time units.
     """
     if forces.ndim != 3 or forces.shape[-1] != 2:
         raise ValueError("robot forces must have shape (T,K,2)")
-    if not math.isfinite(dt) or dt <= 0 or not math.isfinite(reference) or reference < 0:
-        raise ValueError("dt and force reference must be finite, with dt > 0 and reference >= 0")
+    if not math.isfinite(dt) or dt <= 0:
+        raise ValueError("dt must be finite and positive")
+    if pp_equiv_reference is not None and (
+        not math.isfinite(pp_equiv_reference) or pp_equiv_reference < 0
+    ):
+        raise ValueError("force reference must be finite and nonnegative")
     presence = np.ones(forces.shape[:2], dtype=bool) if presence is None else np.asarray(presence)
     if presence.shape != forces.shape[:2] or presence.dtype != np.dtype(bool):
         raise ValueError("robot force presence must be a boolean array of shape (T,K)")
@@ -266,17 +271,20 @@ def robot_force_reductions(
     active = magnitude > 0
     count = int(np.count_nonzero(active.any(axis=0)))
     impulse = float(magnitude.sum() * dt)
-    return {
+    prefix = "robot_force" if pp_equiv_reference is None else "robot_force_pp_equiv"
+    result = {
         f"{prefix}_invalid_present_samples": 0,
         f"{prefix}_impulse_total": impulse,
         f"{prefix}_impulse_per_exposed_ped": impulse / count if count else float("nan"),
         f"{prefix}_peak": float(np.max(magnitude, initial=0)),
         f"{prefix}_mean_active": float(magnitude[active].mean()) if active.any() else float("nan"),
-        f"{prefix}_time_above_ref_s": float(
-            np.count_nonzero((magnitude > reference).any(axis=1)) * dt
-        ),
         f"{prefix}_exposed_ped_count": float(count),
     }
+    if pp_equiv_reference is not None:
+        result["robot_force_pp_equiv_time_above_ref_s"] = float(
+            np.count_nonzero((magnitude > pp_equiv_reference).any(axis=1)) * dt
+        )
+    return result
 
 
 def robot_force_pp_equivalent(data: EpisodeData) -> np.ndarray:
@@ -347,9 +355,7 @@ def robot_force_metrics(data: EpisodeData) -> dict[str, Any]:
     posthoc = data.robot_ped_forces is None
     forces = recompute_robot_ped_forces(data, cfg) if posthoc else data.robot_ped_forces
     reference = robot_force_reference(data.social_force_config, cfg["prf_ped_radius_m"])
-    result = robot_force_reductions(
-        forces, dt=data.dt, reference=reference, presence=data.robot_force_presence
-    )
+    result = robot_force_reductions(forces, dt=data.dt, presence=data.robot_force_presence)
     result["robot_force_metadata"] = {
         **cfg,
         "source": ROBOT_FORCE_RECORDED_SOURCE,
@@ -369,8 +375,7 @@ def robot_force_metrics(data: EpisodeData) -> dict[str, Any]:
             robot_force_reductions(
                 robot_force_pp_equivalent(data),
                 dt=data.dt,
-                reference=reference,
-                prefix="robot_force_pp_equiv",
+                pp_equiv_reference=reference,
                 presence=data.robot_force_presence,
             )
         )

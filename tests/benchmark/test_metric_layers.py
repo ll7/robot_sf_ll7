@@ -24,7 +24,6 @@ EXPECTED_METRICS = {
     "robot_force_impulse_per_exposed_ped",
     "robot_force_peak",
     "robot_force_mean_active",
-    "robot_force_time_above_ref_s",
     "robot_force_exposed_ped_count",
     "robot_force_pp_equiv_impulse_total",
     "robot_force_pp_equiv_impulse_per_exposed_ped",

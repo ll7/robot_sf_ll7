@@ -126,6 +126,7 @@ The label records review; the guarded merger validates the current head's review
 After green required checks, it promotes that head to `merge-ready` and runs merge preflight.
 Validation must still apply to the landing base; see `docs/code_review.md` for review and base freshness.
 CI completion alone needs no new review; a moved head, substantive finding, or removed readiness label needs triage.
+Block a PR only for findings that can change a result, a released artifact or an irreversible step; see `docs/code_review.md`.
 Ordinary PRs squash; integration trains use merge commits (D-071 in `docs/release/0.0.8/decisions.md`).
 
 For issue-linked PRs opened from a worktree, read the linked issue's fresh native

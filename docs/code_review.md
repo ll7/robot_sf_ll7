@@ -98,6 +98,13 @@ Reviewers should explicitly classify the result:
 - `handoff-only`: remaining information is transient state, CI waiting, cleanup context, or local
   reviewer notes with no durable action.
 
+Keep blocking proportionate to risk. A finding blocks only when it can change a result, a released
+artifact or an irreversible step (seed draws, campaign freezes, published data, DOIs), or when a
+required check fails. State the concrete failure path and a rough probability for each blocker.
+Rare edge cases without a realistic path to a wrong result, extra hardening and style go under
+non-blocking notes with their repair; they do not hold the merge. Before asking for another review
+round, estimate the residual risk it would remove and fix the number of rounds in advance.
+
 Create a follow-up issue only for deferred work that is actionable outside the current PR. A good
 follow-up issue names:
 

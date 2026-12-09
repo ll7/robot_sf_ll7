@@ -7,7 +7,7 @@ import pytest
 
 from robot_sf.gym_env.environment_factory import make_robot_env
 from robot_sf.gym_env.observation_mode import ObservationMode
-from robot_sf.gym_env.unified_config import RobotSimulationConfig
+from robot_sf.gym_env.unified_config import ObservationVisibilitySettings, RobotSimulationConfig
 from robot_sf.training.predictive_supervision import observation_episode_ids
 from scripts.training import collect_predictive_hardcase_data as hardcase
 from scripts.training import collect_predictive_planner_data as base
@@ -21,8 +21,10 @@ def collector(request: pytest.FixtureRequest):
 
 @pytest.fixture
 def collection_env():
-    """Use the production structured sensor and a development-only environment."""
-    config = RobotSimulationConfig()
+    """Expose the staged actors so these fixtures exercise association across frames."""
+    config = RobotSimulationConfig(
+        observation_visibility=ObservationVisibilitySettings(enabled=False)
+    )
     config.observation_mode = ObservationMode.SOCNAV_STRUCT
     config.use_planner = False
     config.sample_positions_globally = False

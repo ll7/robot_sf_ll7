@@ -883,6 +883,28 @@ class SamplingPlannerAdapter(OccupancyAwarePlannerMixin):
             return self._plan_upstream(observation)
         return self._heuristic_plan(observation)
 
+    def reset(self, *, seed: int | None = None) -> None:
+        """Clear the per-episode ``bounded_v2`` reverse latch."""
+        del seed
+        self._sampling_reverse_mode = False
+        self._sampling_direction_streak = 0
+
+    @property
+    def reverse_aware(self) -> bool:
+        """Whether this adapter samples the bound plant's reverse range (#10675).
+
+        Only the in-repository ``bounded_v2`` heuristic of this class does;
+        subclasses with their own ``plan`` declare reverse support themselves.
+
+        Returns:
+            bool: ``True`` for the ``bounded_v2`` heuristic without an upstream planner.
+        """
+        return (
+            type(self).plan is SamplingPlannerAdapter.plan
+            and getattr(self, "_planner", None) is None
+            and self._sampling_version() == SOCNAV_SAMPLING_BOUNDED_V2
+        )
+
     def _heuristic_plan(self, observation: dict) -> tuple[float, float]:
         """Compute a heuristic (v, w) command from the structured observation.
 

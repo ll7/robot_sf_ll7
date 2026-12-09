@@ -12,7 +12,7 @@ The benchmark uses these thresholds:
 
 - **Collision distance**: 0.25m (strict boundary for collision events)
 - **Near-miss distance**: 0.50m (upper bound for near-miss region)
-- **Force comfort threshold**: 2.0 m/s² (interaction acceleration magnitude)
+- **Force comfort threshold**: 2.0 m/s² (magnitude of the force from the robot to a pedestrian)
 
 Threshold provenance and reproducibility contract:
 

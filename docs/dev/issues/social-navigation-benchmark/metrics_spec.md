@@ -74,7 +74,7 @@ See [the migration and probe evidence](../../../context/issue_10007_fxm_metrics.
    In 0.2.0, $R_t^k$ is the recorded force from the robot to pedestrian $k$ at step $t$.
    The force quantiles above use the total force $F_t^k$.
 10. $\text{comfort\_exposure} = \frac{\text{force\_exceed\_events}}{K\,T}$, where $K$ is the number
-    of pedestrian slots in the aligned episode samples.
+    of pedestrian slots and $T$ is the number of recorded steps.
 
 ## Smoothness / Energy
 11. $\text{jerk\_mean} = \frac{1}{T-2} \sum_{t=0}^{T-3} \| (a_{t+1} - a_t)/dt \|$ (m/s^3) where $a_t$ is robot acceleration.

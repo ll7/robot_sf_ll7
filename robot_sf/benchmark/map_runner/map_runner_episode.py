@@ -2540,8 +2540,9 @@ def _init_step_loop_state(
     state.initial_robot_velocity = initial_robot_velocity
     state.initial_robot_angular_velocity = _initial_robot_angular_velocity(env.simulator)
     state.initial_ped_velocities = initial_ped_velocities
-    dt = config.sim_config.time_per_step_in_secs
-    if math.isfinite(dt) and dt > 0.0:
+    sim_config = getattr(config, "sim_config", None)
+    dt = _finite_positive_float(getattr(sim_config, "time_per_step_in_secs", None))
+    if dt is not None:
         state.contact_attribution = ContactAttribution(dt)
         state.contact_attribution.sample(
             float(np.linalg.norm(initial_robot_velocity))

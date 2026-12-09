@@ -513,15 +513,17 @@ class TestRunMapEpisodeCharacterization:
             "contact_speed",
             "stop_gap",
             "braking_limit",
+            "respawn_after_stop",
             "classification",
             "rest_seconds",
             "speed_at_stop",
         ),
         [
-            (0.05, 0.35, None, "active", 0.0, None),
-            (0.0, 0.20, None, "passive", 0.3, 1.2),
-            (0.0, 0.35, None, "passive_friendly", 0.3, 1.2),
-            (0.0, 0.20, 4.0, "passive_friendly", 0.3, 1.2),
+            (0.05, 0.35, None, False, "active", 0.0, None),
+            (0.0, 0.20, None, False, "passive", 0.3, 1.2),
+            (0.0, 0.35, None, False, "passive_friendly", 0.3, 1.2),
+            (0.0, 0.20, 4.0, False, "passive_friendly", 0.3, 1.2),
+            (0.0, 0.35, None, True, "passive", 0.3, None),
         ],
     )
     def test_first_pedestrian_contact_attribution(
@@ -530,6 +532,7 @@ class TestRunMapEpisodeCharacterization:
         contact_speed,
         stop_gap,
         braking_limit,
+        respawn_after_stop,
         classification,
         rest_seconds,
         speed_at_stop,
@@ -542,6 +545,8 @@ class TestRunMapEpisodeCharacterization:
             def __init__(self, map_def):
                 super().__init__(map_def)
                 self.frame = 0
+                self.pedestrian_route = SimpleNamespace(global_ped_offset=0, respawn_epochs={})
+                self.simulator.peds_behaviors = [self.pedestrian_route]
                 self._set_frame(0.8, 0.7, 0.9)
 
             def _set_frame(self, robot_speed, gap, pedestrian_speed):
@@ -556,6 +561,8 @@ class TestRunMapEpisodeCharacterization:
 
             def step(self, action):
                 self.frame += 1
+                if respawn_after_stop and self.frame == 13:
+                    self.pedestrian_route.respawn_epochs[1] = 1
                 if self.frame < 11:
                     self._set_frame(0.8, 0.7, 0.9)
                 elif self.frame < 14:

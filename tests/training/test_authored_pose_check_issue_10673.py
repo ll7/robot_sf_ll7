@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 import yaml
+from shapely.geometry import LineString
+from shapely.ops import unary_union
 
 from robot_sf import api
 from robot_sf.training.authored_pose_check import (
@@ -158,13 +160,13 @@ def test_unknown_policy_value_is_rejected(tmp_path: Path) -> None:
 
 
 def test_release_v0_2_0_matrix_loads_with_zero_refusals() -> None:
-    """The 0.2.0 matrix opts in, loads with 0 refusals and has 50 uniquely named cells."""
+    """The 0.2.0 matrix opts in, loads with 0 refusals and has 57 uniquely named cells."""
     data = yaml.safe_load(MATRIX_V0_2_0.read_text())
     assert data["authored_pose_check"] == "fail_closed_v1"
     scenarios = load_scenarios(MATRIX_V0_2_0)
     names = [scenario["name"] for scenario in scenarios]
-    assert len(names) == 50
-    assert len(set(names)) == 50
+    assert len(names) == 57
+    assert len(set(names)) == 57
 
 
 def test_release_v0_2_0_matrix_loads_with_refusing_spawn_guard() -> None:
@@ -172,7 +174,43 @@ def test_release_v0_2_0_matrix_loads_with_refusing_spawn_guard() -> None:
     if find_spec("robot_sf.sim.pedestrian_speed_model") is None:
         pytest.skip("The refusing authored spawn guard from PR #10687 is not installed yet")
 
-    assert len(load_scenarios(MATRIX_V0_2_0)) == 50
+    assert len(load_scenarios(MATRIX_V0_2_0)) == 57
+
+
+def test_scaled_confinement_keeps_legacy_joint_margin() -> None:
+    """Measure the loaded gaps across the passages with the foundation footprints (#10722)."""
+    scenarios = {row["name"]: row for row in load_scenarios(MATRIX_V0_2_0)}
+    passages = [
+        ("classic_doorway", ((22, 11), (22, 17)), 0.50, (1, 2, 3)),
+        ("classic_bottleneck", ((17, 20), (23, 20)), 1.51, (1, 1, 3)),
+        ("francis2023_narrow_hallway", ((15, 0), (15, 6)), 1.20, (1,)),
+    ]
+    for family, endpoints, margin, counts in passages:
+        bands = ("_low", "_medium", "_high") if len(counts) == 3 else ("",)
+        section = LineString(endpoints)
+        across = 0 if endpoints[0][1] == endpoints[1][1] else 1
+        for band, count in zip(bands, counts, strict=True):
+            name = f"{family}{band}_scaled_v1"
+            assert name in scenarios, f"Missing scaled confinement cell {name}"
+            cfg = build_robot_config_from_scenario(scenarios[name], scenario_path=MATRIX_V0_2_0)
+            (map_def,) = cfg.map_pool.map_defs.values()
+            walls = unary_union([wall.geometry for wall in map_def.obstacles])
+            opening = section.difference(walls)
+            assert opening.geom_type == "LineString"
+            assert opening.covers(section.interpolate(0.5, normalized=True)), name
+            assert cfg.robot_config.radius == pytest.approx(0.45), name
+            assert cfg.sim_config.ped_radius == pytest.approx(0.28), name
+            joint_margin = opening.length - 2 * (
+                cfg.robot_config.radius + cfg.sim_config.ped_radius
+            )
+            assert joint_margin == pytest.approx(margin), name
+            assert len(map_def.single_pedestrians) == count, name
+            # The straight approach admits the entire spawn zone at the robot footprint.
+            low_face, high_face = opening.bounds[across], opening.bounds[across + 2]
+            for zone in map_def.robot_spawn_zones:
+                lateral = [corner[across] for corner in zone]
+                assert min(lateral) >= low_face + cfg.robot_config.radius, name
+                assert max(lateral) <= high_face - cfg.robot_config.radius, name
 
 
 def test_release_join_group_keeps_authored_roles_and_relocated_start() -> None:
@@ -289,7 +327,7 @@ def test_campaign_records_the_resolved_matrix_hashes() -> None:
 def test_release_matrix_resolves_the_foundation_wall_law_for_every_cell() -> None:
     """The release-wide override reaches the runtime, including inherited cells."""
     scenarios = load_scenarios(MATRIX_V0_2_0)
-    assert len(scenarios) == 50
+    assert len(scenarios) == 57
     wall_laws = {
         build_robot_config_from_scenario(
             scenario, scenario_path=MATRIX_V0_2_0
@@ -303,7 +341,7 @@ def test_every_horizon_is_at_least_one_and_a_half_free_driving_times() -> None:
     """Re-certified horizons: >= 1.5 x route length / 1.67 m/s (or the cell's lower cap)."""
     certify = _load_script("certify_issue_10673_horizons")
     rows = certify.certify(MATRIX_V0_2_0)
-    assert len(rows) == 50
+    assert len(rows) == 57
     short = [row["cell"] for row in rows if not row["pass"]]
     assert short == []
     schedule = yaml.safe_load(

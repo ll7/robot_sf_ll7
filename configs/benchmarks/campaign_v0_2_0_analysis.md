@@ -8,10 +8,10 @@ scenario and seed. The seed fixes the random inputs for pairing.
 
 | Configuration suffix | Planners | Scenarios | Seeds | Episodes |
 | --- | ---: | ---: | ---: | ---: |
-| `_main` | 14 | 50 | 30 | 21,000 |
-| `_speed_spread` | 14 | 50 | 10 | 7,000 |
+| `_main` | 14 | 57 | 30 | 23,940 |
+| `_speed_spread` | 14 | 57 | 10 | 7,980 |
 | `_legacy_plant` | 14 | 48 | 30 | 20,160 |
-| `_legacy_planner_caps` | 14 affected entries | 50 | 30 | 21,000 |
+| `_legacy_planner_caps` | 14 affected entries | 57 | 30 | 23,940 |
 
 The inventory uses the release scenario matrix and its authored time budgets.
 The main roster comes from 0.0.8. Prediction Planner, Predictive MPPI, Risk DWA and Guarded
@@ -42,11 +42,11 @@ motion defines the encounter keep their authored speed in both arms, or the unif
 [Maintainer ruling](https://github.com/ll7/robot_sf_ll7/pull/10709#issuecomment-7525553560) ·
 [#10687](https://github.com/ll7/robot_sf_ll7/pull/10687)
 
-All 50 scenarios built and reset with the 1.95 m/s upper bound at every development seed
-from 1001 through 1010. The 2,090 applied draws had a mean of 1.262 m/s and a standard deviation
-of 0.234 m/s. The sampler rejected 19 of 2,109 proposals for those draws (0.90%). The other 260
-pedestrian instances kept their authored or uniform speeds. The registered comparison includes
-all 50 scenarios and 7,000 episodes.
+Before the scaled confinement cells were added, all 50 scenarios built and reset with the
+1.95 m/s upper bound at every development seed from 1001 through 1010. The 2,090 applied draws
+had a mean of 1.262 m/s and a standard deviation of 0.234 m/s. The sampler rejected 19 of
+2,109 proposals for those draws (0.90%). The other 260 pedestrian instances kept their authored
+or uniform speeds.
 
 Both arms use the same plant, observation and planners, including plant-bound caps. They
 share the main wall profile with coefficient `a = 3`, the nearest point on the physical wall
@@ -121,6 +121,7 @@ about a meaningful change. These thresholds guide interpretation only.
 | Result row | Comparison and default reading |
 | --- | --- |
 | Main | A planner's outcomes describe performance on the frozen 0.2.0 tasks. Read collision rate alongside completion before describing any rank. |
+| Constrained passage | Use the seven width-scaled cells for the passage group. Read each cell's completion and collision rates before pooling across the group. Retain the inherited cells in the main results and use them for the 0.0.8 plant comparison where they meet its pairing rules. |
 | Speed spread | Compare each planner against its main rows for the same ten seeds. Call a ranking reversal only when an adjacent planner pair switches order with a completion gap of at least two points in both conditions and both paired gap intervals exclude zero. Otherwise report the estimated shifts and uncertainty. |
 | 0.0.8 plant, unchanged tasks | Use shared scenario IDs with unchanged geometry, intent, starts, goals and time budget. Check pairing against the run inputs. Interpret differences as the joint effect of the plant, observation and any foundation adapter changes. |
 | 0.0.8 plant, common tasks | Include the unchanged tasks and shared tasks whose only scenario change is the time budget. Show the unchanged-only result alongside it. Attribute the expanded comparison to the full protocol change. |

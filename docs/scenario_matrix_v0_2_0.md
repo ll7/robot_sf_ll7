@@ -112,6 +112,37 @@ pedestrians. For pooled rates, sum `interaction_encounters` or `interaction_stuc
 and divide by the sum of `interaction_episodes` from the runner's `--summarize` output. Empty
 controls contribute zero to those counts and remain visible in the per-cell termination totals.
 
+## Width-scaled confinement cells
+
+Use the seven cells with the `_scaled_v1` suffix to study constrained passage. The inherited
+cells keep their map and scenario settings for comparisons with the 0.0.8 plant. The *free*
+width is the opening minus the robot diameter. The *joint* width also subtracts one
+pedestrian diameter. The scaled openings preserve the 0.0.8 joint width with the 0.2.0
+diameters of 0.90 m for the robot and 0.56 m for a pedestrian.
+[#10722](https://github.com/ll7/robot_sf_ll7/issues/10722)
+
+| Inherited passage | Opening (m) | Inherited free / joint at 0.0.8 sizes (m) | Inherited free / joint at 0.2.0 sizes (m) | Scaled opening (m) |
+| --- | ---: | ---: | ---: | ---: |
+| `classic_doorway_{low,medium,high}` | 3.30 | 1.30 / 0.50 | 2.40 / 1.84 | 1.96 |
+| `classic_bottleneck_{low,medium,high}` (neck) | 4.31 | 2.31 / 1.51 | 3.41 / 2.85 | 2.97 |
+| `francis2023_narrow_hallway` | 4.00 | 2.00 / 1.20 | 3.10 / 2.54 | 2.66 |
+| `classic_realworld_double_bottleneck_high` (west / east neck) | 4.00 / 5.00 | 2.00 / 1.20 and 3.00 / 2.20 | 3.10 / 2.54 and 4.10 / 3.54 | — |
+| `francis2023_{entering,exiting}_room` | 4.00 | 2.00 / 1.20 | 3.10 / 2.54 | — |
+| `francis2023_{entering,exiting}_elevator` | 4.80 | 2.80 / 2.00 | 3.90 / 3.34 | — |
+
+In each scaled cell the lead pedestrian walks toward the robot, waits to one side of the
+opening, then continues. The scaled doorway bands have one, two or three walkers. The scaled
+low and medium bottlenecks each have one walker with a different starting point and wait
+location. The high bottleneck has three. The hallway has one. The original low bottleneck
+remains the empty control, and `francis2023_narrow_doorway` remains the impassable probe.
+
+Run the role check with the main campaign settings using development seeds 1001–1200.
+Reuse R0 and the R1 encounter threshold of 90% for Goal and ORCA. Check that the robot
+passes the waiting lead pedestrian inside the passage, reaches its goal without contact,
+and the pedestrian resumes walking. Confirm progress for all walkers through the passage.
+Each seed needs a successful passage with at least one of the two planners. Report
+failures as planner outcomes as well as counting the successful passages.
+
 ## Changes against 0.0.8
 
 | Cell | Change | Source |
@@ -125,10 +156,13 @@ controls contribute zero to those counts and remain visible in the per-cell term
 | `francis2023_join_group` | h3 starts at (5.80, 13.39) instead of (5.50, 12.50), a 0.939 m move. Its distance to the nearest possible robot start rises from 1.581 m to 2.5203 m. The robot route, group goals and h3's target stay in place. | 0.45 m robot radius (#10659) and 2.52 m spawn clearance (#10644) |
 | `corridor_8m_pillar_offset_1p2m__oncoming_3` | New cell. | SCENSEARCH rank 2; author approval 2026-12-07 |
 | `plaza_28m__crossing_stream_4__angle_135` | New cell. | SCENSEARCH rank 4; author approval 2026-12-07 |
+| `classic_doorway_{low,medium,high}_scaled_v1` | Three new cells with a 1.96 m opening. | #10722 |
+| `classic_bottleneck_{low,medium,high}_scaled_v1` | Three new cells with a 2.97 m neck. | #10722 |
+| `francis2023_narrow_hallway_scaled_v1` | New cell with a 2.66 m hallway. | #10722 |
 
 The matrix selects `simulation_config.obstacle_force_law: moussaid_2009_nearest_v1` for all
-50 cells. It sets the environment's runtime collision radius to 0.45 m for every planner in
-all 50 cells, down from 1.0 m in 0.0.8. The load-time checks use that same radius. The #10676
+57 cells. It sets the environment's runtime collision radius to 0.45 m for every planner,
+down from 1.0 m in 0.0.8. The load-time checks use that same radius. The #10676
 development comparison with the previous drive limits showed lower collision rates and
 higher success rates for Goal and ORCA across the Classic and Francis roster. Planners that
 still declare a 1.0 m radius use a different footprint for planning until #10676 binds planner

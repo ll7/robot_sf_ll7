@@ -6,10 +6,19 @@ scenarios:
   classic_bottleneck_high:
     recommended_horizon_steps: 500
     status: authored
+  classic_bottleneck_high_scaled_v1:
+    recommended_horizon_steps: 500
+    status: authored
   classic_bottleneck_low:
     recommended_horizon_steps: 500
     status: authored
+  classic_bottleneck_low_scaled_v1:
+    recommended_horizon_steps: 500
+    status: authored
   classic_bottleneck_medium:
+    recommended_horizon_steps: 500
+    status: authored
+  classic_bottleneck_medium_scaled_v1:
     recommended_horizon_steps: 500
     status: authored
   classic_cross_trap_high:
@@ -24,10 +33,19 @@ scenarios:
   classic_doorway_high:
     recommended_horizon_steps: 500
     status: authored
+  classic_doorway_high_scaled_v1:
+    recommended_horizon_steps: 500
+    status: authored
   classic_doorway_low:
     recommended_horizon_steps: 500
     status: authored
+  classic_doorway_low_scaled_v1:
+    recommended_horizon_steps: 500
+    status: authored
   classic_doorway_medium:
+    recommended_horizon_steps: 500
+    status: authored
+  classic_doorway_medium_scaled_v1:
     recommended_horizon_steps: 500
     status: authored
   classic_group_crossing_high:
@@ -130,6 +148,9 @@ scenarios:
     recommended_horizon_steps: 400
     status: authored
   francis2023_narrow_hallway:
+    recommended_horizon_steps: 400
+    status: authored
+  francis2023_narrow_hallway_scaled_v1:
     recommended_horizon_steps: 400
     status: authored
   francis2023_parallel_traffic:

@@ -1,5 +1,5 @@
 # 0.2.0 release scenario matrix (issue #10673). The 0.0.8 inputs stay byte-identical;
-# this file only adds corrections, two new cells and the pose check on top of them. The
+# this file adds corrections, new cells and the pose check on top of them. The
 # centred-pillar cell failed its role check and lives in
 # sets/issue_10673_pillar_center_dropped_v1.yaml.
 # Changelog and the role checks: docs/scenario_matrix_v0_2_0.md.
@@ -62,12 +62,197 @@ scenarios:
     source: SCENSEARCH rank 4; Wong et al. 2010 (crossing angles 45/90/135/180 deg)
     issue: 10673
   seeds: [1001, 1002, 1003]
+# Width-scaled confinement cells (#10722). The lead walker waits to one side
+# inside each opening before continuing in the opposite direction to the robot.
+- name: classic_doorway_low_scaled_v1
+  map_file: ../../maps/successor_svg_maps/classic_doorway_low_scaled_v1.svg
+  simulation_config:
+    max_episode_steps: 500
+    ped_density: 0.0
+    ped_radius: 0.28
+    goal_completion_policy: goal_zone_entry_v1
+    social_force_kernel_version: wrapped_v2
+    robot_goal_sampling_policy: footprint_clearance_v1
+  robot_config: {}
+  single_pedestrians:
+  - id: h1
+    goal: null
+    trajectory: [[22.25, 14.43], [30.0, 14.43]]
+    wait_at: [{waypoint_index: 0, wait_s: 5.0}]
+    metadata: {preserve_authored_speed: true}
+  metadata:
+    archetype: doorway
+    density: low
+    flow: bi
+    spawn_mode: markers
+    interaction_role: constrained_passage
+    issue: 10722
+  seeds: [1001, 1002, 1003]
+- name: classic_doorway_medium_scaled_v1
+  map_file: ../../maps/successor_svg_maps/classic_doorway_medium_scaled_v1.svg
+  simulation_config:
+    max_episode_steps: 500
+    ped_density: 0.0
+    ped_radius: 0.28
+    goal_completion_policy: goal_zone_entry_v1
+    social_force_kernel_version: wrapped_v2
+    robot_goal_sampling_policy: footprint_clearance_v1
+  robot_config: {}
+  single_pedestrians:
+  - id: h1
+    goal: null
+    trajectory: [[22.25, 14.43], [30.0, 14.43]]
+    wait_at: [{waypoint_index: 0, wait_s: 5.0}]
+    metadata: {preserve_authored_speed: true}
+  - id: h2
+    goal: null
+    trajectory: [[24.0, 14.43], [30.0, 16.0]]
+  metadata:
+    archetype: doorway
+    density: medium
+    flow: bi
+    spawn_mode: markers
+    interaction_role: constrained_passage
+    issue: 10722
+  seeds: [1001, 1002, 1003]
+- name: classic_doorway_high_scaled_v1
+  map_file: ../../maps/successor_svg_maps/classic_doorway_high_scaled_v1.svg
+  simulation_config:
+    max_episode_steps: 500
+    ped_density: 0.0
+    ped_radius: 0.28
+    goal_completion_policy: goal_zone_entry_v1
+    social_force_kernel_version: wrapped_v2
+    robot_goal_sampling_policy: footprint_clearance_v1
+  robot_config: {}
+  single_pedestrians:
+  - id: h1
+    goal: null
+    trajectory: [[22.25, 14.43], [30.0, 14.43]]
+    wait_at: [{waypoint_index: 0, wait_s: 5.0}]
+    metadata: {preserve_authored_speed: true}
+  - id: h2
+    goal: null
+    trajectory: [[24.0, 14.43], [30.0, 16.0]]
+  - id: h3
+    goal: null
+    trajectory: [[24.0, 14.43], [30.0, 17.5]]
+  metadata:
+    archetype: doorway
+    density: high
+    flow: bi
+    spawn_mode: markers
+    interaction_role: constrained_passage
+    issue: 10722
+  seeds: [1001, 1002, 1003]
+- name: classic_bottleneck_low_scaled_v1
+  map_file: ../../maps/successor_svg_maps/classic_bottleneck_single_scaled_v1.svg
+  simulation_config:
+    max_episode_steps: 500
+    ped_density: 0.0
+    ped_radius: 0.28
+    goal_completion_policy: goal_zone_entry_v1
+    social_force_kernel_version: wrapped_v2
+    robot_goal_sampling_policy: footprint_clearance_v1
+  robot_config: {}
+  single_pedestrians:
+  - id: h1
+    goal: null
+    trajectory: [[20.58, 22.0], [20.58, 35.0]]
+    wait_at: [{waypoint_index: 0, wait_s: 5.0}]
+    metadata: {preserve_authored_speed: true}
+  metadata:
+    archetype: bottleneck
+    density: low
+    flow: bi
+    spawn_mode: markers
+    interaction_role: constrained_passage
+    issue: 10722
+  seeds: [1001, 1002, 1003]
+- name: classic_bottleneck_medium_scaled_v1
+  map_file: ../../maps/successor_svg_maps/classic_bottleneck_single_scaled_v1.svg
+  simulation_config:
+    max_episode_steps: 500
+    ped_density: 0.0
+    ped_radius: 0.28
+    goal_completion_policy: goal_zone_entry_v1
+    social_force_kernel_version: wrapped_v2
+    robot_goal_sampling_policy: footprint_clearance_v1
+  robot_config: {}
+  single_pedestrians:
+  - id: h1
+    start: [20.58, 13.0]
+    goal: null
+    trajectory: [[20.58, 20.0], [20.58, 35.0]]
+    wait_at: [{waypoint_index: 0, wait_s: 4.0}]
+    metadata: {preserve_authored_speed: true}
+  metadata:
+    archetype: bottleneck
+    density: medium
+    flow: bi
+    spawn_mode: markers
+    interaction_role: constrained_passage
+    issue: 10722
+  seeds: [1001, 1002, 1003]
+- name: classic_bottleneck_high_scaled_v1
+  map_file: ../../maps/successor_svg_maps/classic_bottleneck_high_scaled_v1.svg
+  simulation_config:
+    max_episode_steps: 500
+    ped_density: 0.0
+    ped_radius: 0.28
+    goal_completion_policy: goal_zone_entry_v1
+    social_force_kernel_version: wrapped_v2
+    robot_goal_sampling_policy: footprint_clearance_v1
+  robot_config: {}
+  single_pedestrians:
+  - id: h1
+    goal: null
+    trajectory: [[20.58, 22.0], [20.58, 35.0]]
+    wait_at: [{waypoint_index: 0, wait_s: 4.0}]
+    metadata: {preserve_authored_speed: true}
+  - id: h2
+    goal: null
+    trajectory: [[20.58, 29.0], [22.0, 35.5]]
+  - id: h3
+    goal: null
+    trajectory: [[20.58, 29.0], [23.5, 36.0]]
+  metadata:
+    archetype: bottleneck
+    density: high
+    flow: bi
+    spawn_mode: markers
+    interaction_role: constrained_passage
+    issue: 10722
+  seeds: [1001, 1002, 1003]
+- name: francis2023_narrow_hallway_scaled_v1
+  map_file: ../../maps/successor_svg_maps/francis2023_narrow_hallway_scaled_v1.svg
+  simulation_config:
+    max_episode_steps: 400
+    ped_density: 0.0
+    ped_radius: 0.28
+    goal_completion_policy: goal_zone_entry_v1
+    social_force_kernel_version: wrapped_v2
+    robot_goal_sampling_policy: footprint_clearance_v1
+  robot_config: {}
+  single_pedestrians:
+  - id: h1
+    goal: null
+    trajectory: [[17.5, 3.79], [3.0, 3.79]]
+    wait_at: [{waypoint_index: 0, wait_s: 3.2}]
+    metadata: {preserve_authored_speed: true}
+  metadata:
+    archetype: narrow_hallway
+    flow: bi
+    spawn_mode: markers
+    interaction_role: constrained_passage
+    issue: 10722
+  seeds: [1001, 1002, 1003]
 scenario_overrides:
   simulation_config:
     obstacle_force_law: moussaid_2009_nearest_v1
   robot_config:
     # F-09 (#10659): the environment uses a 0.45 m collision radius for every planner in
-    # all 50 cells. Expect fewer collisions and more successes for Goal and ORCA (#10676).
+    # all 57 cells. Expect fewer collisions and more successes for Goal and ORCA (#10676).
     radius: 0.45
     # Select the foundation robot once #10676 lands (that PR pins 0.0.8 includes to the
     # legacy robot); the key is ignored by loaders that predate it.

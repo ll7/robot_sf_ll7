@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+* **Width-scaled passages (#10722).** The 0.2.0 campaign adds seven doorway, bottleneck
+  and hallway cells. They preserve the 0.0.8 joint clearance (opening minus both body
+  diameters) with the smaller 0.2.0 bodies. See `docs/scenario_matrix_v0_2_0.md`.
+
 * **0.2.0 scenario matrix (#10673).** `classic_interactions_francis2023_release_v0_2_0.yaml`
   includes the unchanged 0.0.8 matrix and adds: the double-bottleneck lanes of the 0.1.0
   authoring file, re-authored 0.80 m apart and at least 3.5 m from the robot spawn; the

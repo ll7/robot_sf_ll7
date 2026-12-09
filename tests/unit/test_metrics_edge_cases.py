@@ -128,6 +128,9 @@ def test_force_exceed_events_and_comfort_exposure():
     ped_forces[..., 0] = mags
 
     data = _episode(robot_pos, peds_pos, ped_forces)
+    assert math.isnan(force_exceed_events(data))
+    assert math.isnan(comfort_exposure(data))
+    data.robot_ped_forces = ped_forces
     assert force_exceed_events(data) == 2.0
     assert comfort_exposure(data) == 0.5
 

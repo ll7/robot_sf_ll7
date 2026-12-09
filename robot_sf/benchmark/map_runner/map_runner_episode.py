@@ -3080,6 +3080,18 @@ def _step_convert_and_execute(
     )
 
 
+def _snapshot_pedestrian_forces(simulator: Any, peds: np.ndarray) -> np.ndarray:
+    """Copy the total pedestrian forces before the simulator reuses its buffer.
+
+    Returns:
+        Total force vectors aligned with the pedestrian positions.
+    """
+    total = np.array(getattr(simulator, "last_ped_forces", None), dtype=float, copy=True)
+    if total.shape != peds.shape:
+        total = np.zeros_like(peds, dtype=float)
+    return total
+
+
 def _step_snapshot_and_record(
     state: _StepLoopState,
     slc: _StepLoopConfig,
@@ -3108,18 +3120,11 @@ def _step_snapshot_and_record(
     robot_pos = np.array(env.simulator.robot_pos[0], dtype=float, copy=True)
     peds = np.array(env.simulator.ped_pos, dtype=float, copy=True)
     forces_arr: np.ndarray | None = None
-    if slc.record_forces:
-        forces = getattr(env.simulator, "last_ped_forces", None)
-        if forces is None:
-            forces_arr = np.zeros_like(peds, dtype=float)
-        else:
-            forces_arr = np.array(forces, dtype=float, copy=True)
-            if forces_arr.shape != peds.shape:
-                forces_arr = np.zeros_like(peds, dtype=float)
     state.robot_positions.append(robot_pos)
     state.robot_forward_speeds.append(_plant_forward_speed(env.simulator))
     state.ped_positions.append(peds)
-    if slc.record_forces and forces_arr is not None:
+    if slc.record_forces:
+        forces_arr = _snapshot_pedestrian_forces(env.simulator, peds)
         state.ped_forces.append(forces_arr)
         component = getattr(env.simulator, "last_robot_ped_forces", None)
         inputs = getattr(env.simulator, "last_robot_force_inputs", None)

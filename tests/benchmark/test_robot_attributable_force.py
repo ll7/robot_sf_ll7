@@ -316,7 +316,9 @@ def test_disabled_robot_force_capture_is_zero():
 
 
 def test_runner_force_reductions_exclude_sample_series():
-    from robot_sf.benchmark.map_runner.map_runner_episode import _compute_post_loop_metrics
+    from robot_sf.benchmark.map_runner.map_runner_episode import (
+        _compute_post_loop_metrics,
+    )
     from robot_sf.gym_env.unified_config import RobotSimulationConfig
 
     samples = [

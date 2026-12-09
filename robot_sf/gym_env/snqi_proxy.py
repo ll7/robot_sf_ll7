@@ -10,11 +10,11 @@ from typing import Any
 
 import numpy as np
 
+from robot_sf.common.comfort import COMFORT_FORCE_THRESHOLD, count_comfort_force_exceedances
 from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS, require_robot_radius
 
 _DEFAULT_COLLISION_DIST = 0.25
 _DEFAULT_NEAR_MISS_DIST = 0.50
-_DEFAULT_COMFORT_FORCE_THRESHOLD = 2.0
 _DEFAULT_PED_RADIUS = 0.4
 _SNQI_THRESHOLD_CACHE: tuple[float, float, float] | None = None
 
@@ -152,7 +152,7 @@ def resolve_snqi_thresholds() -> tuple[float, float, float]:
         _SNQI_THRESHOLD_CACHE = (
             _DEFAULT_COLLISION_DIST,
             _DEFAULT_NEAR_MISS_DIST,
-            _DEFAULT_COMFORT_FORCE_THRESHOLD,
+            COMFORT_FORCE_THRESHOLD,
         )
         warnings.warn(
             "SNQI benchmark threshold constants are unavailable; using compatibility defaults",
@@ -211,7 +211,7 @@ def compute_snqi_step_proxies(
 
     The generated values are intentionally lightweight proxies:
     - ``near_misses``: exact per-step threshold event for robot-ped min distance.
-    - ``force_exceed_events``: exact per-step count above comfort threshold.
+    - ``force_exceed_events``: per-step robot-to-pedestrian force count above the comfort threshold.
     - ``comfort_exposure``: per-step normalized force exceed ratio.
     - ``jerk_mean``: running mean of finite-difference jerk magnitude proxy.
 
@@ -247,13 +247,10 @@ def compute_snqi_step_proxies(
         near_misses = 1.0 if 0.0 <= min_clearance < d_near else 0.0
         center_distance_near_miss_diagnostic = 1.0 if d_coll <= min_distance < d_near else 0.0
 
-    ped_forces = coerce_xy_rows(
-        getattr(simulator, "last_ped_forces", np.zeros((0, 2), dtype=float))
-    )
-    force_magnitudes = np.linalg.norm(ped_forces, axis=1) if ped_forces.size > 0 else np.zeros((0,))
-    force_exceed_events = float(np.count_nonzero(force_magnitudes > comfort_force_threshold))
+    robot_ped_forces = coerce_xy_rows(getattr(simulator, "last_robot_ped_forces", None))
+    force_exceed_events = count_comfort_force_exceedances(robot_ped_forces, comfort_force_threshold)
     # Backends can transiently report different lengths for positions/forces between ticks.
-    ped_count = max(int(ped_pos.shape[0]), int(force_magnitudes.shape[0]))
+    ped_count = max(len(ped_pos), len(robot_ped_forces))
     comfort_exposure = force_exceed_events / float(max(1, ped_count))
 
     if dt > 1e-9:

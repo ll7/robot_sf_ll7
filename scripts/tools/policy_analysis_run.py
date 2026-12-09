@@ -29,7 +29,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -857,6 +857,8 @@ def _find_problem_episodes(
         if collisions <= 0.0 and str(rec.get("termination_reason", "")).strip() == "collision":
             collisions = 1.0
         comfort = float(metrics.get("comfort_exposure", 0.0) or 0.0)
+        if not math.isfinite(comfort):
+            comfort = 0.0
         failure = 1.0 if rec.get("status") == "failure" else 0.0
         score = collisions * 10.0 + comfort * 2.0 + failure
         if score <= 0:
@@ -1274,6 +1276,7 @@ class EpisodeTrajectory:
     route_waypoints: np.ndarray | None = None
     goal_zone: np.ndarray | None = None
     completion_policy: str = "waypoint_radius_v1"
+    robot_ped_forces: list[np.ndarray] = field(default_factory=list)
 
 
 @dataclass
@@ -1468,6 +1471,12 @@ def _collect_episode_trajectories(  # noqa: PLR0913
                 forces_arr = np.array(forces, dtype=float, copy=True)
                 if forces_arr.shape != peds.shape:
                     forces_arr = np.zeros_like(peds, dtype=float)
+            robot_forces = np.array(
+                getattr(env.simulator, "last_robot_ped_forces", None), dtype=float, copy=True
+            )
+            if robot_forces.shape != peds.shape:
+                robot_forces = np.full_like(peds, np.nan, dtype=float)
+            trajectory.robot_ped_forces.append(robot_forces)
         else:
             forces_arr = np.zeros_like(peds, dtype=float)
 
@@ -1586,6 +1595,11 @@ def _build_episode_record(  # noqa: C901, PLR0913, PLR0915
             robot_acc=robot_acc_arr,
             peds_pos=ped_pos_arr,
             ped_forces=ped_forces_arr,
+            robot_ped_forces=(
+                _stack_ped_positions(trajectory.robot_ped_forces)
+                if trajectory.robot_ped_forces
+                else None
+            ),
             obstacles=obstacles,
             goal=goal_vec,
             dt=float(dt),

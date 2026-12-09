@@ -35,6 +35,9 @@ def test_replay_and_metrics_present(config_factory, tmp_path):
     """
     cfg = config_factory(
         smoke=True,
+        fast_stub=False,
+        seeds=[1001],
+        scenario_matrix_path="configs/scenarios/archetypes/classic_group_crossing.yaml",
         capture_replay=True,
         disable_videos=True,
         horizon_override=15,
@@ -49,6 +52,7 @@ def test_replay_and_metrics_present(config_factory, tmp_path):
     assert len(replay_steps) >= 1
     replay_forces = record.get("replay_ped_forces") or []
     assert len(replay_forces) == len(replay_steps)
+    assert len(record["replay_robot_ped_forces"]) == len(replay_steps)
     metrics = record.get("metrics") or {}
     assert "time_to_goal" in metrics
     assert "avg_speed" in metrics

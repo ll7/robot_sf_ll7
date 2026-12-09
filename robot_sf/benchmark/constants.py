@@ -13,6 +13,8 @@ Rules:
 
 from __future__ import annotations
 
+from robot_sf.common.comfort import COMFORT_FORCE_THRESHOLD
+
 # --- Schema / artifact versions ---
 # Episode JSON lines schema version (frozen once published). Bump ONLY when
 # backward-incompatible structural changes are introduced.
@@ -40,11 +42,6 @@ CURVATURE_LENGTH_FLOOR_M: float = 1.0
 # backwards. A numerical zero, not a behavioural threshold: the plant clips the
 # speed floor exactly, so a forward-only plant never records a negative value.
 REVERSE_SPEED_EPS_M_S: float = 1e-6
-
-# --- Force thresholds ---
-# Comfort force threshold: social-force magnitude above which interaction is
-# considered discomfort / high-exposure. Chosen empirically; see research.md.
-COMFORT_FORCE_THRESHOLD: float = 2.0
 
 __all__ = [
     "COLLISION_DIST",

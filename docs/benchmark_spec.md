@@ -334,8 +334,14 @@ See [the metric migration](context/issue_10007_fxm_metrics.md).
   populate this optional field, so no benchmark result is implied.
 
 **Force/comfort**
-* `force_quantiles` (q50/q90/q95),  `per_ped_force_quantiles`
-* `force_exceed_events`,  `comfort_exposure`
+
+* `force_quantiles` (q50/q90/q95) and `per_ped_force_quantiles` summarize total force.
+* `force_exceed_events` counts one event per pedestrian and timestep when the force from
+  the robot to that pedestrian exceeds 2.0 m/s² in magnitude. `comfort_exposure` divides
+  the count by the number of pedestrian-timestep slots. See the
+  [metric specification](ped_metrics/metrics_spec.md#comfort-metrics). The synthetic runner
+  has force-field samples and leaves these two metrics undefined for episodes with pedestrians
+  because it has no recorded force from the robot to the pedestrians.
 
 **Smoothness**
 * `jerk_mean`,  `curvature_mean`,  `energy`

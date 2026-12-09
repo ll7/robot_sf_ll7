@@ -102,7 +102,8 @@ def test_real_phase_freezes_reset_reference_before_recorded_rollout(
         nav.waypoints[:] = [9.0, 9.0]
         nav.goal_zone[:] = [9.0, 9.0]
         positions = np.array([[3, 2], [5, 2]] if with_navigation else [[4, 2], [6, 2]], dtype=float)
-        return positions, [np.zeros((0, 2))] * 2, [np.zeros((0, 2))] * 2, 1
+        empty_samples = [np.zeros((0, 2))] * 2
+        return positions, empty_samples, empty_samples, empty_samples, 1
 
     monkeypatch.setattr(orch, "_rollout_episode", recorded_rollout)
     result = orch._orchestrate_real_episode(

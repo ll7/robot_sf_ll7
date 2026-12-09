@@ -73,10 +73,14 @@ Each iteration performs:
 Episodes are added via `adaptive_sampling_iteration` in batches (default 1) until criteria met.
 
 ### Force metrics note
-Pedestrian force metrics (`force_q*`, `ped_force_*`, `force_exceed_events`, `ped_force_mean`)
-use the simulator's **total pedestrian force vector**. This is the sum of all
-active force components (desired, social, obstacle, group, and robot interaction
-when enabled). The values are **not** decomposed by source.
+
+The force quantiles and `ped_force_mean` summarize total pedestrian force, including goal drive.
+`force_exceed_events` and `comfort_exposure` measure the force from the robot to each pedestrian.
+See the [metric specification](ped_metrics/metrics_spec.md#comfort-metrics).
+
+Replays store total force in `replay_ped_forces` and robot-to-pedestrian force in
+`replay_robot_ped_forces`. Older replays still load. The comfort metrics are undefined
+for crowds in replays that lack the robot-force samples.
 
 ## Output Schema Highlights
 `episodes/episodes.jsonl` (one JSON line per episode):
@@ -180,7 +184,7 @@ Example freeze manifest:
 
 Typical workflow:
 1. Run pilot benchmarks and decide final contract.
-2. Create a concrete freeze manifest from the example file.
+2. Fill in the example and save your run's manifest as `classic_benchmark_freeze.yaml`.
 3. Run final benchmarks with freeze validation enabled:
 
 ```bash
@@ -193,7 +197,7 @@ uv run python scripts/classic_benchmark_full.py \
   --bootstrap-samples 1000 \
   --bootstrap-confidence 0.95 \
   --metrics-subset success_rate,collision_rate,snqi,time_to_goal,path_efficiency \
-  --freeze-manifest configs/benchmarks/classic_benchmark_freeze.yaml
+  --freeze-manifest ./classic_benchmark_freeze.yaml
 ```
 
 If runtime settings drift from the freeze contract, the run continues but emits warnings and records

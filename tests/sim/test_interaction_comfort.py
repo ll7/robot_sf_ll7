@@ -32,6 +32,13 @@ def test_comfort_uses_interaction_force_from_simulator(robot_x, expected_robot_x
 
     np.testing.assert_allclose(sim.last_robot_ped_forces, [[expected_robot_x, 0.0]])
     assert bool(np.linalg.norm(sim.last_ped_forces) > 2.0) is (expected_events == 0.0)
+    dt = sim.config.time_per_step_in_secs
+    proxy = StepSNQIProxy().compute_step_metrics(sim, dt=dt)
+    assert (proxy["force_exceed_events"], proxy["comfort_exposure"]) == (
+        expected_events,
+        expected_events,
+    )
+
     pos = np.asarray(sim.robot_pos)
     data = EpisodeData(
         robot_pos=pos,
@@ -41,12 +48,7 @@ def test_comfort_uses_interaction_force_from_simulator(robot_x, expected_robot_x
         ped_forces=sim.last_ped_forces[None, ...],
         ped_interaction_forces=sim.last_ped_interaction_forces[None, ...],
         goal=pos[0],
-        dt=sim.config.time_per_step_in_secs,
+        dt=dt,
         reached_goal_step=None,
     )
-    proxy = StepSNQIProxy().compute_step_metrics(sim, dt=data.dt)
     assert (force_exceed_events(data), comfort_exposure(data)) == (expected_events, expected_events)
-    assert (proxy["force_exceed_events"], proxy["comfort_exposure"]) == (
-        expected_events,
-        expected_events,
-    )

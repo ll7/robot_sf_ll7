@@ -112,14 +112,14 @@ consistently.
 ### Comfort Metrics
 
 #### Force Mean
-- **Definition**: Mean norm of interaction forces on robot
-- **Type**: Float (force units)
+- **Definition**: Mean magnitude of total pedestrian force, including goal drive
+- **Type**: Float (m/s²)
 - **Range**: [0, ∞)
 - **Purpose**: Average interaction intensity
 
 #### Force 95th Percentile
-- **Definition**: 95th percentile of force norm distribution
-- **Type**: Float (force units)
+- **Definition**: 95th percentile of total pedestrian force magnitude
+- **Type**: Float (m/s²)
 - **Range**: [0, ∞)
 - **Purpose**: Extreme interaction events
 

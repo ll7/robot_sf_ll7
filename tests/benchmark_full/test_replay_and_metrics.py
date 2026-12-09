@@ -35,6 +35,9 @@ def test_replay_and_metrics_present(config_factory, tmp_path):
     """
     cfg = config_factory(
         smoke=True,
+        fast_stub=False,
+        seeds=[1001],
+        scenario_matrix_path="configs/scenarios/archetypes/classic_group_crossing.yaml",
         capture_replay=True,
         disable_videos=True,
         horizon_override=15,

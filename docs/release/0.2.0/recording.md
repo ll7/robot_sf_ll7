@@ -12,10 +12,10 @@ use the override in
 [`foundation_recording_latency_one_step_v1.yaml`](../../../configs/scenarios/sets/foundation_recording_latency_one_step_v1.yaml).
 The campaign records existing learned planners as trained.
 
-Both development profiles resolve a 1.0 m simulator collision-envelope radius
-through `robot_config.radius`. That radius governs collision detection. The
-physical reference robot supplies the mass assumption independently, and the
-simulator does not use the mass in its dynamics.
+Both development profiles use the [plant register's](plant_register.md) 0.45 m
+collision radius through `robot_config.radius`. The physical reference robot
+supplies the mass assumption independently, and the simulator does not use the
+mass in its dynamics.
 
 With `telemetry.analysis_trace: gzip`, the runner writes one compressed JSON
 trajectory per result row and records the path relative to the result file,
@@ -29,6 +29,14 @@ When the run records robot force samples, they are stored in the gzip file.
 Gzip recording leaves the existing benchmark metric projection independent of
 trajectory capture. Runs that explicitly request the native simulation-step
 trace keep it inline for replay of native metrics such as timeout progress.
+
+On each post-step frame, `controls.requested` records the available speed
+and turn-rate request. `controls.applied` records the speed and turn rate the
+simulated robot reached after the step, in metres per second and radians per
+second. `controls.environment_action` preserves the input passed to the
+environment before any configured delay. For differential drive, the raw fields
+`linear_velocity` and `angular_velocity` hold accelerations in m/s² and rad/s²,
+respectively.
 
 Each `trace_failure_*` column uses the existing trace predicate in
 `robot_sf/analysis_workbench/trace_failure_predicates.py`. `valid` means the

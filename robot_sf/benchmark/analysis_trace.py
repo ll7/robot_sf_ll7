@@ -379,53 +379,11 @@ def build_analysis_trace(  # noqa: C901, PLR0912, PLR0913, PLR0915
                         actor["actor_id"] = None
                 if not _finite_positive(actor.get("radius_m")):
                     actor["radius_m"] = float(pedestrian_radius_m)
-        planner_payload = item.get("planner")
-        amv = planner_payload.get("amv") if isinstance(planner_payload, dict) else None
-        if isinstance(amv, dict):
-            item["controls"] = {
-                "requested": {
-                    "linear_m_s": amv.get("requested_linear_m_s"),
-                    "turn_rate_rad_s": amv.get("requested_angular_rad_s"),
-                },
-                "applied": {
-                    "linear_m_s": amv.get("applied_linear_m_s"),
-                    "turn_rate_rad_s": amv.get("applied_angular_rad_s"),
-                },
-            }
+        controls = _planner_controls(item.get("planner"))
+        if controls is not None:
+            item["controls"] = controls
         else:
-            selected_action = (
-                planner_payload.get("selected_action")
-                if isinstance(planner_payload, dict)
-                else None
-            )
-            applied_action = (
-                planner_payload.get("applied_environment_action")
-                if isinstance(planner_payload, Mapping)
-                else None
-            )
-            if isinstance(selected_action, Mapping):
-                requested_linear, requested_turn = _action_control_values(selected_action)
-                applied_linear, applied_turn = _action_control_values(applied_action)
-                if _finite_number(requested_linear) or _finite_number(requested_turn):
-                    item["controls"] = {
-                        "requested": {
-                            "linear_m_s": requested_linear,
-                            "turn_rate_rad_s": requested_turn,
-                        },
-                        "applied": {
-                            "linear_m_s": applied_linear,
-                            "turn_rate_rad_s": applied_turn,
-                        },
-                        "source": (
-                            "planner.selected_action+environment_action"
-                            if isinstance(applied_action, Mapping)
-                            else "planner.selected_action"
-                        ),
-                    }
-                elif not isinstance(item.get("controls"), Mapping):
-                    item["controls"] = {"requested": None, "applied": None}
-            else:
-                item.setdefault("controls", {"requested": None, "applied": None})
+            item.setdefault("controls", {"requested": None, "applied": None})
         item["events"] = _normalize_events(
             item.get("events"),
             index_offset=normalized_index,
@@ -748,6 +706,45 @@ def _control_payload_complete(payload: Mapping[str, Any]) -> bool:
     return True
 
 
+def _planner_controls(planner: Any) -> dict[str, Any] | None:
+    """Separate velocity controls from the simulator's native action.
+
+    Returns:
+        Recorded controls, or None to retain any controls already on the frame.
+    """
+    if not isinstance(planner, Mapping):
+        return None
+    raw_action = planner.get("applied_environment_action")
+    applied = planner.get("applied_plant_velocity")
+    requested = None
+    amv = planner.get("amv")
+    conversion = planner.get("action_conversion")
+    if isinstance(amv, Mapping):
+        requested = {
+            "linear_m_s": amv.get("requested_linear_m_s"),
+            "turn_rate_rad_s": amv.get("requested_angular_rad_s"),
+        }
+        if applied is None:
+            applied = {
+                "linear_m_s": amv.get("applied_linear_m_s"),
+                "turn_rate_rad_s": amv.get("applied_angular_rad_s"),
+            }
+    elif not (
+        isinstance(conversion, Mapping)
+        and conversion.get("kind") == "native_environment_action_passthrough"
+    ):
+        linear, turn = _action_control_values(planner.get("selected_action"))
+        if _finite_number(linear) or _finite_number(turn):
+            requested = {"linear_m_s": linear, "turn_rate_rad_s": turn}
+
+    if requested is None and applied is None and not isinstance(raw_action, Mapping):
+        return None
+    controls = {"requested": requested, "applied": applied}
+    if isinstance(raw_action, Mapping):
+        controls["environment_action"] = dict(raw_action)
+    return controls
+
+
 def _action_control_values(action: Any) -> tuple[float | None, float | None]:
     """Extract canonical linear and turn controls from a runtime action payload.
 
@@ -760,9 +757,13 @@ def _action_control_values(action: Any) -> tuple[float | None, float | None]:
     linear = action.get("linear_m_s")
     if linear is None:
         linear = action.get("linear_velocity")
+    if linear is None:
+        linear = action.get("v")
     turn = action.get("turn_rate_rad_s")
     if turn is None:
         turn = action.get("angular_velocity")
+    if turn is None:
+        turn = action.get("omega")
     if linear is None and turn is None:
         vx = action.get("vx")
         vy = action.get("vy")

@@ -2394,6 +2394,7 @@ class _StepSimResult:
     # Goals the planner acted on this step (read before the env step); trace-only (#9979).
     goal_current: list[float] | None = None
     goal_next: list[float] | None = None
+    applied_plant_velocity: dict[str, float] | None = None
 
 
 def _read_step_goals(env: Any) -> tuple[list[float] | None, list[float] | None]:
@@ -3195,6 +3196,28 @@ def _plant_forward_speed(simulator: Any) -> float:
         return float("nan")
 
 
+def _plant_velocity_controls(simulator: Any) -> dict[str, float] | None:
+    """Read the simulated robot's speed and turn rate after the step.
+
+    Returns:
+        Finite rates, or None when the simulator does not expose them.
+    """
+    robots = getattr(simulator, "robots", None)
+    if not robots:
+        return None
+    robot = robots[0]
+    try:
+        linear, angular = getattr(robot, "current_speed", ())
+    except (TypeError, ValueError):
+        return None
+    # Bicycle drive pairs speed with heading and exposes the turn rate separately.
+    linear = _finite_trace_float(linear)
+    turn = _finite_trace_float(getattr(robot, "current_yaw_rate", angular))
+    if linear is None or turn is None:
+        return None
+    return {"linear_m_s": linear, "turn_rate_rad_s": turn}
+
+
 def _trace_surface_radii_m(config: RobotSimulationConfig) -> tuple[float, float]:
     """Return the canonical (robot_radius, ped_radius) pair for trace clearance math."""
     robot_config = getattr(config, "robot_config", None)
@@ -3280,6 +3303,9 @@ def _step_build_simulation_trace(
         "selected_action": sim.selected_action_payload,
         "applied_environment_action": sim.applied_environment_action_payload,
     }
+    plant_velocity = getattr(sim, "applied_plant_velocity", None)
+    if plant_velocity is not None:
+        planner_payload["applied_plant_velocity"] = plant_velocity
     planner_payload.update(
         _simulation_trace_decision_fields(getattr(sim, "planner_step_decision", None))
     )
@@ -4035,6 +4061,11 @@ def _execute_step_loop(
             planner_step_decision=planner_step_decision,
             goal_current=step_goal_current,
             goal_next=step_goal_next,
+            applied_plant_velocity=(
+                _plant_velocity_controls(env.simulator)
+                if slc.record_simulation_step_trace
+                else None
+            ),
         )
         _step_build_simulation_trace(state, slc, step_idx=step_idx, sim=sim)
         _step_build_actuation_trace(state, step_idx=step_idx, sim=sim)

@@ -9,12 +9,13 @@ from pathlib import Path
 
 import pytest
 
-from robot_sf.benchmark.analysis_trace import canonical_json
+from robot_sf.benchmark.analysis_trace import _action_control_values, canonical_json
 from robot_sf.benchmark.map_runner import map_runner
 from robot_sf.benchmark.map_runner.map_runner import run_map_batch
 from robot_sf.benchmark.map_runner.map_runner_batch_plan import build_seed_jobs
 from robot_sf.benchmark.map_runner.map_runner_episode import _make_collision_event_context
 from robot_sf.benchmark.paired_effect_metric_contract import evaluate_paired_effect_metric_fields
+from robot_sf.robot.differential_drive import DifferentialDriveSettings
 from robot_sf.training.scenario_loader import build_robot_config_from_scenario, load_scenarios
 
 
@@ -104,6 +105,65 @@ def test_gzip_recording_preserves_timeout_projection_and_metric_replay(
             )
         else:
             assert "progress_at_timeout" not in metric_values
+
+
+@pytest.mark.parametrize("latency_steps", [0, 1])
+def test_recorded_controls_separate_plant_velocity_from_environment_action(
+    tmp_path: Path, latency_steps: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The gzip sidecar distinguishes commanded speed, actual speed and acceleration."""
+    scenario = {
+        "name": "recorded-controls",
+        "map_file": "maps/svg_maps/classic_crossing.svg",
+        "simulation_config": {"time_per_step_in_secs": 0.1, "action_latency_steps": latency_steps},
+        "robot_config": {"max_linear_speed": 0.25, "max_angular_speed": 1.0},
+        "seeds": [1001],
+    }
+    drive = build_robot_config_from_scenario(scenario, scenario_path=Path(".")).robot_config
+    assert isinstance(drive, DifferentialDriveSettings)
+    command = (drive.max_linear_speed, drive.max_angular_speed)
+    monkeypatch.setattr(map_runner, "_goal_policy", lambda obs, *, max_speed: command)
+    rows = tmp_path / "episodes.jsonl"
+    result = run_map_batch(
+        [scenario],
+        rows,
+        "robot_sf/benchmark/schemas/episode.schema.v1.json",
+        horizon=6,
+        resume=False,
+        telemetry={"analysis_trace": "gzip"},
+    )
+
+    assert result["written"] == 1, result
+    row = json.loads(rows.read_text())
+    with gzip.open(tmp_path / row["episode_trajectory"]["path"]) as sidecar:
+        trace = json.load(sidecar)
+    assert trace["schema_version"] == "episode-trajectory.v1"
+    assert trace["steps"][0]["controls"] == {"requested": None, "applied": None}
+    controls = [step["controls"] for step in trace["steps"][1:]]
+    assert len(controls) == 6
+    for frame in controls:
+        assert abs(frame["applied"]["linear_m_s"]) <= drive.max_linear_speed
+        assert abs(frame["applied"]["turn_rate_rad_s"]) <= drive.max_angular_speed
+        assert frame["requested"] == {"linear_m_s": command[0], "turn_rate_rad_s": command[1]}
+
+    first = controls[0]
+    assert first["applied"] == pytest.approx(
+        {
+            "linear_m_s": 0.0 if latency_steps else drive.max_linear_accel * trace["dt"],
+            "turn_rate_rad_s": 0.0 if latency_steps else drive.max_angular_accel * trace["dt"],
+        }
+    )
+    assert first["environment_action"]["linear_velocity"] == pytest.approx(command[0] / trace["dt"])
+    assert first["environment_action"]["angular_velocity"] == pytest.approx(
+        command[1] / trace["dt"]
+    )
+    assert controls[-1]["applied"]["linear_m_s"] == pytest.approx(drive.max_linear_speed)
+    assert controls[-1]["environment_action"]["linear_velocity"] == pytest.approx(0.0)
+
+
+def test_requested_control_values_accept_v_and_omega() -> None:
+    """The analysis trace reads both components of a v/omega request."""
+    assert _action_control_values({"v": 0.25, "omega": -0.5}) == (0.25, -0.5)
 
 
 @pytest.mark.parametrize("latency_steps", [0, 1])

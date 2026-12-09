@@ -112,16 +112,12 @@ consistently.
 ### Comfort Metrics
 
 #### Force Mean
-- **Definition**: Mean magnitude of total pedestrian force, including goal drive
-- **Type**: Float (m/s²)
-- **Range**: [0, ∞)
-- **Purpose**: Average interaction intensity
+
+`ped_force_mean` is the mean magnitude of total pedestrian force in m/s², including goal drive.
 
 #### Force 95th Percentile
-- **Definition**: 95th percentile of total pedestrian force magnitude
-- **Type**: Float (m/s²)
-- **Range**: [0, ∞)
-- **Purpose**: Extreme interaction events
+
+`force_q95` is the 95th percentile of that same force magnitude.
 
 #### Force Exceedance Events
 
@@ -322,7 +318,6 @@ For SNQI computation, metrics are normalized using baseline statistics:
 ## References
 
 - Collision and near-miss thresholds aligned with existing test suite for backward compatibility
-- Force threshold calibrated empirically for current fast-pysf physics model
 - SNQI methodology follows bounded composite-index practice with versioned weights, baseline normalization, and explicit contract diagnostics
 
-*Last updated: May 2026*
+*Last updated: December 2026*

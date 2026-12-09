@@ -6,6 +6,7 @@ import json
 from copy import deepcopy
 from dataclasses import replace
 from hashlib import sha256
+from io import BytesIO
 from itertools import product
 from pathlib import Path
 from types import SimpleNamespace
@@ -33,7 +34,13 @@ from robot_sf.benchmark.camera_ready.episode_inventory import (
     staged_weight_hashes,
     write_inventory,
 )
+from robot_sf.benchmark.campaign.campaign_checkpoint_preflight import (
+    check_campaign_arm_checkpoints_preflight,
+    iter_campaign_arm_checkpoint_references,
+)
+from robot_sf.benchmark.scenario.scenario_schema import validate_scenario_list
 from robot_sf.benchmark.utils import _config_hash
+from robot_sf.models import registry
 
 pytestmark = pytest.mark.new_feature_no_base(
     reason="The parent has no 0.2.0 campaign declarations or episode inventory."
@@ -42,6 +49,12 @@ pytestmark = pytest.mark.new_feature_no_base(
 ROOT = Path(__file__).resolve().parents[2]
 BENCHMARKS = ROOT / "configs/benchmarks"
 STEM = "paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0"
+RELEASE_CAMPAIGN_SIZES = {
+    "main": 50,
+    "speed_spread": 50,
+    "legacy_plant": 48,
+    "legacy_planner_caps": 50,
+}
 LEGACY_STEM = "paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_0_8_candidate_authored"
 MAIN_ROSTER = {
     arm["key"]
@@ -467,6 +480,72 @@ def test_main_campaign_builds_every_robot_with_half_metre_per_second_reverse_cap
         assert world.robot_config.max_reverse_speed == 0.5, scenario["name"]
 
 
+def _development_campaign(name):
+    """Use the tracked campaign with one development seed."""
+    cfg = load_campaign_config(BENCHMARKS / f"{STEM}_{name}.yaml")
+    return replace(cfg, seed_policy=replace(cfg.seed_policy, mode="fixed-list", seeds=(1001,)))
+
+
+@pytest.mark.parametrize("name", RELEASE_CAMPAIGN_SIZES)
+def test_release_campaign_scenarios_validate(name):
+    """Validate the expanded scenarios, including those for the blocked caps comparison."""
+    scenarios = _load_campaign_scenarios(_development_campaign(name))
+    assert len(scenarios) == RELEASE_CAMPAIGN_SIZES[name]
+    assert validate_scenario_list(scenarios) == []
+
+
+@pytest.mark.parametrize("name", RELEASE_CAMPAIGN_SIZES)
+def test_release_campaign_checkpoints_resolve_after_staging(name, tmp_path, monkeypatch):
+    """Use the real staging cache layout and follow it with network-free local resolution."""
+    cfg = _development_campaign(name)
+    entries = registry.load_registry(ROOT / "model/registry.yaml")
+    (tmp_path / "model").mkdir()
+    (tmp_path / "model/ga3c_cadrl").symlink_to(ROOT / "model/ga3c_cadrl", target_is_directory=True)
+
+    # Replace the remote payloads and their checksums, leaving registry and cache paths intact.
+    assets = {}
+    for ref in iter_campaign_arm_checkpoint_references(cfg):
+        if ref.kind != "model_id" or ref.value == "ga3c_cadrl_iros18":
+            continue
+        release = entries[ref.value]["github_release"]
+        blob = ref.value.encode()
+        release["sha256"] = sha256(blob).hexdigest()
+        assets[release["url"]] = blob
+    registry_path = tmp_path / "registry.yaml"
+    registry_path.write_text(yaml.safe_dump({"models": list(entries.values())}))
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("ROBOT_SF_DISABLE_MODEL_DOWNLOADS", raising=False)
+    monkeypatch.setattr(registry, "urlopen", lambda url, *, timeout: BytesIO(assets[url]))
+    staged = check_campaign_arm_checkpoints_preflight(
+        cfg, stage=True, registry_path=registry_path, fail_closed_implicit=True
+    )
+    assert staged["submit_safe"]
+    local = check_campaign_arm_checkpoints_preflight(
+        cfg, registry_path=registry_path, fail_closed_implicit=True
+    )
+    assert {arm["planner_key"] for arm in local["arms"]} == {
+        "guarded_ppo",
+        "ppo",
+        "prediction_planner",
+        "predictive_mppi",
+        "sacadrl",
+    }
+    for downloaded, resolved in zip(staged["arms"], local["arms"], strict=True):
+        assert resolved["status"] == "present_local", resolved
+        assert resolved["hash_source"] == "computed_file"
+        local_path = Path(resolved["resolved_path"])
+        assert local_path.is_file()
+        assert local_path == Path(downloaded["resolved_path"]).resolve()
+        assert resolved["checkpoint_sha256"] == downloaded["checkpoint_sha256"]
+        if resolved["kind"] == "model_id":
+            runtime_path = registry.resolve_model_path(
+                resolved["model_id"], registry_path=registry_path, allow_download=False
+            )
+            assert runtime_path.resolve() == local_path
+    assert local["submit_safe"]
+
+
 @pytest.fixture(scope="module")
 def development_spread_campaign():
     """Load the registered matrix using the first ten development seeds."""
@@ -487,6 +566,38 @@ def _development_world(scenario, seed):
     row = _scenario_with_episode_seed_defaults(scenario, seed=seed)
     config = build_env_config(row, scenario_path=ROOT / "scoped_scenarios.json")
     return make_robot_env(config, seed=seed)
+
+
+@pytest.mark.parametrize("name", ["main", "speed_spread"])
+def test_double_bottleneck_walkers_use_campaign_desired_speeds(name):
+    """The eight map walkers cleared by Decision 16 use the campaign's background speed."""
+    scenario = next(
+        row
+        for row in _load_campaign_scenarios(_development_campaign(name))
+        if row["name"] == "classic_realworld_double_bottleneck_high"
+    )
+    env = _development_world(scenario, seed=1001)
+    try:
+        env.reset(seed=1001)
+        actors = env.simulator.map_def.single_pedestrians
+        peds = env.simulator.pysf_sim.peds
+        record = peds.speed_model_record
+        assert {actor.id for actor in actors} == {
+            f"{side}{i}" for side in "lr" for i in range(1, 5)
+        }
+        for index, actor in enumerate(actors, start=len(peds.desired_speeds) - len(actors)):
+            assert actor.speed_m_s is None, actor.id
+            source = record["per_agent_speed_sources"][index]
+            if name == "main":
+                assert source == "population_uniform", actor.id
+                assert peds.desired_speeds[index] == pytest.approx(1.30), actor.id
+            else:
+                assert source == "spread_draw", actor.id
+                draw = record["per_agent_spread_draws_m_s"][index]
+                assert 0.65 <= draw <= 1.95, actor.id
+                assert peds.desired_speeds[index] == pytest.approx(draw), actor.id
+    finally:
+        env.close()
 
 
 def test_speed_spread_campaign_builds_world(development_spread_campaign):

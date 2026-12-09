@@ -229,7 +229,7 @@ models:
   action_adapter_version: ppo-target-velocity.v2
   action_semantics_source: training drive at 9fb131b6d7ff062887caab33ca8713ae05167ebe adds unscaled velocity deltas before speed clipping.
   display_name: PPO BR-06 v3 all-maps randomized (2026-03-04, issue-576 closeout)
-  local_path: output/model_cache/ppo_expert_br06_v3_15m_all_maps_randomized_20260304T075200/model.zip
+  local_path: output/model_cache/ppo_expert_br06_v3_15m_all_maps_randomized_20260304T075200/ppo_expert_br06_v3_15m_all_maps_randomized_20260304T075200-model.zip
   config_path: configs/training/ppo/expert_ppo_issue_576_br06_v3_15m_all_maps_randomized.yaml
   commit: 9fb131b6d7ff062887caab33ca8713ae05167ebe
   wandb_run_id: b60iopxt

@@ -646,10 +646,10 @@ class TestRunMapEpisodeCharacterization:
         assert record["planner_decision_step_durations_ns"] == [1_000_000, 3_000_000, 5_000_000]
         assert record["planner_decision_cpu_step_durations_ns"] == [500_000, 1_500_000, 2_500_000]
 
-    def test_default_episode_jsonl_matches_pre_timing_bytes(
+    def test_default_episode_jsonl_matches_golden_bytes_with_timing_disabled(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
-        """The disabled path writes the same JSONL with deterministic provenance and clocks."""
+        """Pin default JSONL with deterministic provenance and planner timing disabled."""
 
         class FrozenDatetime(datetime):
             @classmethod
@@ -662,11 +662,13 @@ class TestRunMapEpisodeCharacterization:
         record = self._run_stubbed_episode(monkeypatch)
         assert "planner_decision_timing" not in record
         assert "planner_decision_step_durations_ns" not in record
+        profile = record["metric_parameters"]["threshold_profile"]
+        assert profile["comfort_force_definition"] == "registered_interaction_force_magnitude"
         output_path = tmp_path / "episodes.jsonl"
         validate_and_write(record, "robot_sf/benchmark/schemas/episode.schema.v1.json", output_path)
         assert (
             hashlib.sha256(output_path.read_bytes()).hexdigest()
-            == "a83180a4a4438079fefe748186dfccbf625456876e0af61a6c4e607c59af73c0"
+            == "d33e7667db887803275cea03a7617242712e79ee35b54862ad2dc9c6a296304a"
         )
 
     def test_episode_record_has_required_top_level_keys(

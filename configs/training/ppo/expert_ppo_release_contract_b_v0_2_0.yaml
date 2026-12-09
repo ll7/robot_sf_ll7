@@ -1,0 +1,33 @@
+# B1002 reward, architecture, run budget and evaluation cadence.
+# scenario_config supplies the original scene names. campaign_world supplies their worlds.
+scenario_config: ../../scenarios/classic_interactions_francis2023.yaml
+campaign_world: ../../benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
+policy_id: ppo_release_contract_b_v0_2_0
+num_envs: auto
+worker_mode: auto
+total_timesteps: 15000000
+# Supply training_master_seed and training_seed_journal for each run.
+env_overrides:
+  ppo_action_semantics: velocity_delta
+env_factory_kwargs:
+  reward_name: route_completion_v3
+feature_extractor: grid_socnav
+feature_extractor_kwargs:
+  grid_channels: [32, 64, 64]
+  grid_kernel_sizes: [5, 3, 3]
+  socnav_hidden_dims: [128, 128]
+  dropout_rate: 0.1
+policy_net_arch: [256, 256]
+convergence:
+  success_rate: 0.9
+  collision_rate: 0.05
+  plateau_window: 2000
+evaluation:
+  evaluation_episodes: 100
+  evaluation_seed_manifest: ppo_release_contract_dev_eval_seeds.yaml
+  step_schedule:
+    - until_step: 3000000
+      every_steps: 500000
+    - every_steps: 1000000
+tracking:
+  tensorboard: true

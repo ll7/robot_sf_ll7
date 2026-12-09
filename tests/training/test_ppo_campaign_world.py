@@ -1,0 +1,132 @@
+"""Exercise the B1002 training recipe against the frozen evaluation world."""
+
+from contextlib import closing
+from dataclasses import asdict, replace
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from robot_sf.benchmark.camera_ready._config import _load_campaign_scenarios, load_campaign_config
+from robot_sf.benchmark.effective_physics import capture_effective_physics
+from robot_sf.benchmark.map_runner.map_runner_env import build_env_config
+from robot_sf.gym_env.environment_factory import make_robot_env
+from robot_sf.robot.reverse_drive import plant_reverse_cap
+from robot_sf.training.ppo_campaign_world import campaign_delta_bounds, campaign_scenario_path
+from robot_sf.training.scenario_loader import load_scenarios, select_scenario
+from scripts.training import train_ppo
+
+ROOT = Path(__file__).resolve().parents[2]
+CAMPAIGN = (
+    ROOT / "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml"
+)
+RECIPE = ROOT / "configs/training/ppo/expert_ppo_release_contract_b_v0_2_0.yaml"
+CAMPAIGN_SCENE_PATH = ROOT / "scoped_scenarios.json"
+SCENE = "francis2023_frontal_approach"
+SEED = 100001
+
+
+@pytest.fixture(scope="module")
+def campaign_world():
+    cfg = load_campaign_config(CAMPAIGN, repository_root=ROOT)
+    cfg = replace(cfg, seed_policy=replace(cfg.seed_policy, mode="fixed-list", seeds=(1001,)))
+    return _load_campaign_scenarios(cfg, repository_root=ROOT)
+
+
+def _training_env(recipe, scenario, path, bounds):
+    return train_ppo._make_training_env(
+        SEED,
+        scenario=scenario,
+        scenario_definitions=None,
+        scenario_path=path,
+        exclude_scenarios=(),
+        suite_name="ppo_campaign_world_parity",
+        algorithm_name="ppo",
+        env_overrides=recipe.env_overrides,
+        env_factory_kwargs=recipe.env_factory_kwargs,
+        scenario_sampling={},
+        delta_bounds=bounds,
+    )()
+
+
+def test_training_physics_matches_campaign(campaign_world):
+    """The training and benchmark factories construct the same physical world."""
+    campaign_scenes = campaign_world
+    recipe = train_ppo.load_expert_training_config(RECIPE)
+    scenes = train_ppo._load_training_scenarios(recipe)
+    scene = select_scenario(scenes, SCENE)
+    assert "seeds" not in scene
+    campaign_scene = select_scenario(campaign_scenes, SCENE)
+    with (
+        closing(
+            _training_env(recipe, scene, campaign_scenario_path(), campaign_delta_bounds(scenes))
+        ) as train,
+        closing(
+            make_robot_env(
+                build_env_config(campaign_scene, scenario_path=CAMPAIGN_SCENE_PATH), seed=SEED
+            )
+        ) as evaluation,
+    ):
+        train.reset(seed=SEED)
+        evaluation.reset(seed=SEED)
+        actual = capture_effective_physics(train.unwrapped)
+        expected = capture_effective_physics(evaluation.unwrapped)
+        assert actual == expected
+        assert asdict(train.unwrapped.config.robot_config) == asdict(
+            evaluation.unwrapped.config.robot_config
+        )
+        assert train.unwrapped.state.max_sim_steps == evaluation.unwrapped.state.max_sim_steps
+        assert plant_reverse_cap(train.unwrapped.config.robot_config) == pytest.approx(0.50)
+
+
+def test_training_delta_moves_backwards_to_plant_cap():
+    """Negative PPO deltas produce actual reverse travel under the frozen plant."""
+    recipe = train_ppo.load_expert_training_config(RECIPE)
+    scenes = train_ppo._load_training_scenarios(recipe)
+    bounds = campaign_delta_bounds(scenes)
+    scene = select_scenario(scenes, SCENE)
+    with closing(_training_env(recipe, scene, campaign_scenario_path(), bounds)) as env:
+        env.reset(seed=SEED)
+        np.testing.assert_allclose(env.action_space.low, -env.action_space.high)
+        for _ in range(10):
+            env.step(env.action_space.low * [1.0, 0.0])
+        assert env.unwrapped.simulator.robots[0].current_speed[0] == pytest.approx(-0.50)
+
+
+def test_every_b1002_scene_loads():
+    """Report all B1002 scenes that fail construction or reset under the release world."""
+    recipe = train_ppo.load_expert_training_config(RECIPE)
+    scenes = train_ppo._load_training_scenarios(recipe)
+    bounds = campaign_delta_bounds(scenes)
+    failures = {}
+    originals = load_scenarios(recipe.scenario_config)
+    assert {scene["name"] for scene in scenes} == {scene["name"] for scene in originals}
+    for original in originals:
+        name = original["name"]
+        try:
+            with closing(
+                _training_env(
+                    recipe, select_scenario(scenes, name), campaign_scenario_path(), bounds
+                )
+            ) as env:
+                env.reset(seed=SEED)
+                assert plant_reverse_cap(env.unwrapped.config.robot_config) == pytest.approx(0.50)
+        except Exception as exc:
+            failures[name] = str(exc)
+    assert failures == {}
+
+
+def test_training_journal_refuses_evaluation_seed_overlap(tmp_path):
+    """Reject overlap against the whole training band before any environment starts."""
+    recipe = train_ppo.load_expert_training_config(RECIPE)
+    recipe = replace(
+        recipe,
+        training_master_seed=100101,
+        training_seed_journal=tmp_path / "layouts.sqlite3",
+        evaluation=replace(recipe.evaluation, evaluation_seeds=(1001, 199999)),
+    )
+    with pytest.raises(
+        ValueError, match="evaluation seeds must be disjoint from the training layout range"
+    ):
+        train_ppo.run_expert_training(recipe, dry_run=True)
+    assert not recipe.training_seed_journal.exists()

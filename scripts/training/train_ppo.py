@@ -32,7 +32,6 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from functools import partial
 from pathlib import Path
 from typing import Any, cast
 
@@ -55,6 +54,7 @@ from robot_sf.benchmark.imitation_manifest import (
     write_expert_policy_manifest,
     write_training_run_manifest,
 )
+from robot_sf.benchmark.map_runner.map_runner_env import build_env_config
 from robot_sf.benchmark.runtime_seed_guard import SEED_FIELDS
 from robot_sf.common.artifact_paths import get_artifact_category_path, get_imitation_report_dir
 from robot_sf.feature_extractor import DynamicsExtractor
@@ -84,6 +84,7 @@ from robot_sf.training.imitation_config import (
     validate_expert_training_config_keys,
 )
 from robot_sf.training.layout_seed_journal import (
+    TRAINING_LAYOUT_RANGE,
     WorkerLayoutJournal,
     prepare_layout_journal,
     refuse_explicit_layout_seed,
@@ -93,6 +94,14 @@ from robot_sf.training.layout_seed_journal import (
 from robot_sf.training.multi_map_protocol import (
     DomainRandomization,
     MultiMapTrainTestProtocol,
+)
+from robot_sf.training.ppo_campaign_world import (
+    CAMPAIGN_DELTA_SCHEMA,
+    CampaignVelocityDelta,
+    campaign_delta_bounds,
+    campaign_scenario_path,
+    is_development_seed,
+    load_campaign_world,
 )
 from robot_sf.training.ppo_policy import AsymmetricGridSocNavPolicy
 from robot_sf.training.scenario_loader import (
@@ -1003,6 +1012,9 @@ def _validate_layout_journal_config(config: ExpertTrainingConfig) -> None:
         or "seed" in config.env_factory_kwargs
     ):
         raise ValueError("the training layout journal supplies the seed for every training episode")
+    lower, upper = TRAINING_LAYOUT_RANGE
+    if any(lower <= seed <= upper for seed in config.evaluation.evaluation_seeds):
+        raise ValueError("evaluation seeds must be disjoint from the training layout range")
 
 
 def load_expert_training_config(config_path: str | Path) -> ExpertTrainingConfig:
@@ -1139,6 +1151,9 @@ def load_expert_training_config(config_path: str | Path) -> ExpertTrainingConfig
             path,
             data.get("training_seed_journal"),
             field_name="training_seed_journal",
+        ),
+        campaign_world=_resolve_optional_path(
+            path, data.get("campaign_world"), field_name="campaign_world"
         ),
     )
     _validate_layout_journal_config(config)
@@ -1310,12 +1325,15 @@ class _TrainingEnvFactory:
     domain_randomization: DomainRandomization | None = None
     density_curriculum: DensityCurriculumSchedule | None = None
     layout_journal: WorkerLayoutJournal | None = None
+    delta_bounds: tuple[float, float] | None = None
 
     def _build_config(self, scenario_def: Mapping[str, Any]):
         """Build an environment config for one scenario definition."""
         if self.density_curriculum is not None and self.scenario is not None:
             stage = self.density_curriculum.stage_for_timestep(0)
             scenario_def = apply_density_curriculum_stage_to_scenario(scenario_def, stage)
+        if self.delta_bounds is not None:
+            return build_env_config(dict(scenario_def), scenario_path=self.scenario_path)
         env_config = build_robot_config_from_scenario(
             scenario_def,
             scenario_path=self.scenario_path,
@@ -1323,17 +1341,21 @@ class _TrainingEnvFactory:
         _apply_env_overrides(env_config, self.env_overrides)
         return env_config
 
+    def _make_env(self, **kwargs: Any) -> Any:
+        """Build the robot with the seed receipt and action wrappers for this recipe."""
+        env = (
+            _make_journaled_robot_env(self.layout_journal, **kwargs)
+            if self.layout_journal is not None
+            else make_robot_env(**kwargs)
+        )
+        return CampaignVelocityDelta(env, self.delta_bounds) if self.delta_bounds else env
+
     def __call__(self) -> Any:
         """Build one training environment instance."""
-        env_factory = (
-            partial(_make_journaled_robot_env, self.layout_journal)
-            if self.layout_journal is not None
-            else make_robot_env
-        )
         if self.scenario is not None:
             env_config = self._build_config(self.scenario)
             scenario_id = scenario_id_from_definition(self.scenario, index=0)
-            return env_factory(
+            return self._make_env(
                 config=env_config,
                 seed=self.seed,
                 suite_name=self.suite_name,
@@ -1378,7 +1400,7 @@ class _TrainingEnvFactory:
         return switcher(
             scenario_sampler=sampler,
             scenario_path=self.scenario_path,
-            env_factory=env_factory,
+            env_factory=self._make_env,
             config_builder=self._build_config,
             suite_name=self.suite_name,
             algorithm_name=self.algorithm_name,
@@ -1407,6 +1429,7 @@ def _make_training_env(  # noqa: PLR0913
     domain_randomization: DomainRandomization | None = None,
     density_curriculum: DensityCurriculumSchedule | None = None,
     layout_journal: WorkerLayoutJournal | None = None,
+    delta_bounds: tuple[float, float] | None = None,
 ) -> Callable[[], Any]:
     """Create a picklable training environment factory (seeded when provided)."""
     return _TrainingEnvFactory(
@@ -1427,6 +1450,7 @@ def _make_training_env(  # noqa: PLR0913
         domain_randomization=domain_randomization,
         density_curriculum=density_curriculum,
         layout_journal=layout_journal,
+        delta_bounds=delta_bounds,
     )
 
 
@@ -1915,6 +1939,39 @@ def _build_eval_steps(
     if not checkpoints or checkpoints[-1] != total_timesteps:
         checkpoints.append(total_timesteps)
     return checkpoints
+
+
+def _load_training_scenarios(config: ExpertTrainingConfig) -> list[dict[str, Any]]:
+    """Carry the recipe's scene inventory into the world specified by the campaign."""
+    selected = load_scenarios(config.scenario_config)
+    if config.campaign_world is None:
+        return selected
+    _, world_scenarios = load_campaign_world(config.campaign_world)
+    return [select_scenario(world_scenarios, scene["name"]) for scene in selected]
+
+
+def _validate_campaign_world_training(config: ExpertTrainingConfig) -> None:
+    """Keep campaign physics and development selection outside the training overrides."""
+    if config.campaign_world is None:
+        return
+    if config.training_seed_journal is None:
+        raise ValueError("campaign_world requires training_master_seed and training_seed_journal")
+    if (
+        config.env_overrides != {"ppo_action_semantics": "velocity_delta"}
+        or set(config.env_factory_kwargs) - {"reward_name", "reward_kwargs", "reward_curriculum"}
+        or config.domain_randomization is not None
+        or config.density_curriculum
+    ):
+        raise ValueError("campaign_world supplies the physics and requires velocity_delta")
+    if (
+        config.evaluation.scenario_config is not None
+        or config.evaluation.randomize_seeds
+        or not config.evaluation.evaluation_seeds
+        or any(not is_development_seed(seed) for seed in config.evaluation.evaluation_seeds)
+    ):
+        raise ValueError(
+            "campaign_world evaluation requires explicit development seeds in the same world"
+        )
 
 
 def _resolve_scenario_context(
@@ -2751,6 +2808,14 @@ def _resolve_training_worker_seeds(
     )
 
 
+def _record_campaign_action_schema(model: PPO, vec_env: VecEnv, *, resuming: bool) -> None:
+    """Record the action schema in saved checkpoints and require it on resume."""
+    if resuming and getattr(model, "campaign_action_schema", None) != CAMPAIGN_DELTA_SCHEMA:
+        vec_env.close()
+        raise ValueError("resume checkpoint lacks the campaign velocity_delta action schema")
+    model.campaign_action_schema = CAMPAIGN_DELTA_SCHEMA
+
+
 def _init_training_model(
     config: ExpertTrainingConfig,
     *,
@@ -2781,12 +2846,13 @@ def _init_training_model(
         run_id,
         resume=resolved_resume is not None,
     )
+    delta_bounds = campaign_delta_bounds(scenario_definitions) if config.campaign_world else None
     env_fns = [
         _make_training_env(
             seed,
             scenario=scenario,
             scenario_definitions=scenario_definitions,
-            scenario_path=config.scenario_config,
+            scenario_path=campaign_scenario_path() if delta_bounds else config.scenario_config,
             exclude_scenarios=exclude_scenarios,
             suite_name="ppo_imitation",
             algorithm_name=config.policy_id,
@@ -2796,6 +2862,7 @@ def _init_training_model(
             domain_randomization=config.domain_randomization,
             density_curriculum=density_curriculum,
             **({"layout_journal": journal} if journal is not None else {}),
+            **({"delta_bounds": delta_bounds} if delta_bounds is not None else {}),
         )
         for seed, journal in zip(env_seeds, worker_journals, strict=True)
     ]
@@ -2842,6 +2909,8 @@ def _init_training_model(
             policy_kwargs=policy_kwargs,
             **ppo_kwargs,
         )
+    if delta_bounds is not None:
+        _record_campaign_action_schema(model, vec_env, resuming=resolved_resume is not None)
     if isinstance(vec_env, _JournalVecMonitor):
         vec_env.learner_setup_seed = None
     logger.info(
@@ -2995,9 +3064,12 @@ def _evaluate_policy(  # noqa: PLR0913
             )
         )
         scenario, scenario_name = sampler.sample()
-        env_config = build_robot_config_from_scenario(scenario, scenario_path=scenario_path)
-        _apply_env_overrides(env_config, config.env_overrides)
-        env = make_robot_env(
+        if config.campaign_world is None:
+            env_config = build_robot_config_from_scenario(scenario, scenario_path=scenario_path)
+            _apply_env_overrides(env_config, config.env_overrides)
+        else:
+            env_config = build_env_config(dict(scenario), scenario_path=campaign_scenario_path())
+        base_env = make_robot_env(
             config=env_config,
             seed=seed,
             suite_name="ppo_imitation_eval",
@@ -3005,12 +3077,16 @@ def _evaluate_policy(  # noqa: PLR0913
             algorithm_name=config.policy_id,
             **config.env_factory_kwargs,
         )
+        env = base_env
+        if config.campaign_world is not None:
+            linear, angular = model.action_space.high
+            env = CampaignVelocityDelta(base_env, (float(linear), float(angular)))
         obs, _ = env.reset()
         done = False
         info: Mapping[str, object] = {}
         steps = 0
         episode_return = 0.0
-        max_steps = env.state.max_sim_steps  # type: ignore[attr-defined]
+        max_steps = base_env.state.max_sim_steps  # type: ignore[attr-defined]
 
         while not done and steps < max_steps:
             action, _ = model.predict(obs, deterministic=True)
@@ -3475,7 +3551,8 @@ def run_expert_training(
     _ensure_cuda_determinism_env()
     _prepare_seed_state(config)
 
-    scenario_definitions = load_scenarios(config.scenario_config)
+    _validate_campaign_world_training(config)
+    scenario_definitions = _load_training_scenarios(config)
     scenario_ctx = _resolve_scenario_context(config, scenario_definitions)
     evaluation_ctx = _resolve_evaluation_context(
         config,
@@ -3598,6 +3675,8 @@ def run_expert_training(
     )
     wall_clock_hours = wall_clock_seconds / 3600.0
     input_artifacts = [str(config.scenario_config)]
+    if config.campaign_world is not None:
+        input_artifacts.append(str(config.campaign_world))
     if evaluation_ctx.scenario_config != config.scenario_config:
         input_artifacts.append(str(evaluation_ctx.scenario_config))
     if config.snqi_weights_path is not None:
@@ -3689,6 +3768,10 @@ def build_arg_parser() -> argparse.ArgumentParser:
         default=None,
         help="Override the run id used for artifact and tracking paths.",
     )
+    parser.add_argument("--training-master-seed", type=int, help="Master for the training journal.")
+    parser.add_argument(
+        "--training-seed-journal", type=Path, help="Path to the run's layout journal."
+    )
     return parser
 
 
@@ -3712,6 +3795,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     config_path = Path(args.config).resolve()
     config_sha256 = hashlib.sha256(config_path.read_bytes()).hexdigest()
     config = load_expert_training_config(config_path)
+    if args.training_master_seed is not None or args.training_seed_journal is not None:
+        if args.training_master_seed is None or args.training_seed_journal is None:
+            parser.error(
+                "--training-master-seed and --training-seed-journal must be supplied together"
+            )
+        config = replace(
+            config,
+            training_master_seed=args.training_master_seed,
+            training_seed_journal=args.training_seed_journal.expanduser().resolve(),
+        )
     resume_from = Path(args.resume_from).expanduser() if args.resume_from else config.resume_from
 
     log_level = str(args.log_level).upper()

@@ -20,6 +20,47 @@ uv run python scripts/training/train_ppo.py \
 `scripts/training_ppo.py` entrypoint fails closed with a migration command so old notes or shell
 history cannot silently launch an unsupported run.
 
+## B1002 retraining on the frozen 0.2.0 world
+
+Use `expert_ppo_release_contract_b_v0_2_0.yaml` for the B1002 PPO recipe on the
+0.2.0 world. The recipe keeps the B1002 training scene names, reward, network,
+step budget and evaluation cadence. The `_main` campaign defines the live maps,
+pedestrian and robot physics, and episode horizons for those scenes. All 48
+B1002 scenes passed construction and reset with a training seed.
+
+PPO outputs changes to linear and angular velocity. Its action space is symmetric
+and shared across scenes so workers can switch maps. The differential-drive plant
+applies the active scene's speed limits, including the 0.50 m/s reverse limit.
+The existing checkpoint evaluation adapter for the frozen campaign keeps its
+registered model bindings. `evaluate_campaign_checkpoint` in
+`robot_sf.training.ppo_campaign_world` runs a development episode through the
+benchmark runner with a retrained checkpoint and its recorded action schema.
+
+### Launch and selection
+
+Before training, the maintainer must declare the two master seeds, the common
+development panel of scenarios and seeds, and the checkpoint selection rule.
+Train once per master. On the common development panel, select the checkpoint
+with the most successes. If the two checkpoints are within five successes,
+select the one with fewer collisions. Keep the final release evaluation seeds
+sealed until selection is complete.
+
+Set `PPO_MASTER`, `PPO_RUN_ID`, and `PPO_RUN_DIR` for each run. Give each run its
+own artifact directory so that its checkpoints and seed journal remain together.
+For both runs, preserve the configuration, logs and journal with the checkpoints.
+
+```bash
+ROBOT_SF_ARTIFACT_ROOT="$PPO_RUN_DIR" uv run --extra training python scripts/training/train_ppo.py \
+  --config configs/training/ppo/expert_ppo_release_contract_b_v0_2_0.yaml \
+  --run-id "$PPO_RUN_ID" \
+  --training-master-seed "$PPO_MASTER" \
+  --training-seed-journal "$PPO_RUN_DIR/layouts.sqlite3"
+```
+
+The journal logs the master and assigns training layouts in `100000–199999`.
+The recipe's periodic evaluations use the B1002 development seed manifest.
+Score both runs on the declared selection panel before choosing a checkpoint.
+
 ## Multi-Map Train/Test Protocol
 
 Issue #4982 adds a declared geometry-held-out PPO protocol at

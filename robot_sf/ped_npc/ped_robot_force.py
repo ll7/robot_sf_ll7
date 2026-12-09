@@ -7,6 +7,8 @@ from typing import cast
 
 import numba
 import numpy as np
+from pysocialforce.contact import RULE as CONTACT_RULE
+from pysocialforce.contact import STOPPED_ROBOT_BRAKING_RULE
 from pysocialforce.scene import PedState
 
 from robot_sf.common.geometry import euclid_dist
@@ -40,7 +42,8 @@ def ttc_robot_force_register() -> dict:
         "horizon_s": TTC_HORIZON_S,
         "max_acceleration_m_s2": TTC_MAX_ACCELERATION_M_S2,
         "clearance_margin_m": TTC_CLEARANCE_MARGIN_M,
-        "stopped_robot_contact_rule": "projection_v2",
+        "stopped_robot_contact_rule": CONTACT_RULE,
+        "stopped_robot_braking_rule": STOPPED_ROBOT_BRAKING_RULE,
         "stopped_robot_max_deceleration_m_s2": STOPPED_ROBOT_MAX_DECELERATION_M_S2,
         "stopped_robot_max_deceleration_source": (
             "Parisi, Negri and Bruno (2016), Experimental characterization of collision "

@@ -14,6 +14,7 @@ from pysocialforce.config import FOUNDATION_PED_RADIUS_M, FOUNDATION_WALL_PAIRS
 cKDTree = cast("Any", spatial).cKDTree
 
 RULE = "projection_v2"
+STOPPED_ROBOT_BRAKING_RULE = "stopping_distance_v1"
 MARGIN_M = 1e-8
 _NO_FIXED_DISCS = np.empty((0, 4))
 

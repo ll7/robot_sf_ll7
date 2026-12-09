@@ -77,7 +77,8 @@ comparison law, which uses only centre distance. The comparison retains
 the existing inverse-cubic coefficient 10 and a 2 m activation margin
 beyond the two radii. Both values are inherited. With the TTC force
 active, the contact solver also considers the physical disc of each
-robot with zero translational velocity. The projection limits inward
+robot with zero translational velocity. A coasting robot still uses its
+realized velocity in TTC, even at very low speed. The projection limits inward
 speed so that one step of travel plus the braking distance fits in
 the current body gap: `v * dt + v² / (2a) ≤ gap`, with the solver's clearance
 margin reserved. If the pedestrian's previous inward speed exceeds
@@ -85,6 +86,7 @@ that limit by more than `a * dt`, the projection allows the residual
 inward speed after one step of braking. The braking cap `a = 2.5 m/s²`
 uses the mean magnitude measured during abrupt pedestrian stops. A
 step can still end in body contact when the available braking is
-insufficient. The benchmark checks the physical bodies after the
-robot applies its action.
+insufficient. Overlaps within 1 nm of contact keep the constraint at
+zero available gap. The benchmark checks the physical bodies after
+the robot applies its action.
 [Parisi, Negri and Bruno (2016), Table II](https://link.aps.org/pdf/10.1103/PhysRevE.94.022318#page=7)

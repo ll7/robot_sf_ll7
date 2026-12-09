@@ -37,6 +37,8 @@ The cap and extra clearance used here come from the Robot SF tests.
 [Simulation notes, slide 21](https://media.gdcvault.com/gdc2015/presentations/Karamouzas_Ioannis_ForceBasedAnticipatory.pdf#page=21)
 
 The force register records the avoidance cap, the extra clearance and
-the contact rule with its braking limit. Use the register from the same
-revision as the simulation when comparing runs.
+the contact rule with its braking limit. The `karamouzas_2014_ttc_v1`
+selector names the TTC force law. The register identifies this calibration
+and its `stopping_distance_v1` braking rule. Use the register from the
+same revision as the simulation when comparing runs.
 [Force profile](../../dev/foundation_pedestrian_robot_profile.md)

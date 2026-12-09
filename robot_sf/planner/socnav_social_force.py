@@ -15,6 +15,7 @@ from pysocialforce.config import (
 )
 from scipy import ndimage
 
+from robot_sf.common.robot_defaults import require_robot_radius
 from robot_sf.planner import socnav as _socnav
 from robot_sf.planner.socnav_base import (
     SOCIAL_FORCE_GOAL_APPROACH_LEGACY_V1,
@@ -282,7 +283,7 @@ class SocialForcePlannerAdapter(SamplingPlannerAdapter):
             robot_pos,
             robot_heading,
         )
-        robot_radius = float(self._as_1d_float(robot_state.get("radius", [0.0]), pad=1)[0])
+        robot_radius = require_robot_radius(self._as_1d_float(robot_state.get("radius"), pad=1)[0])
         clearance = max(float(self.config.social_force_goal_approach_clearance), 0.0)
         segment = goal - robot_pos
         segment_sq = float(np.dot(segment, segment))
@@ -586,9 +587,7 @@ class SocialForcePlannerAdapter(SamplingPlannerAdapter):
                 ``social_force_factor`` default normalizes away (as the v2
                 obstacle term normalizes ``obstacle_factor``).
         """
-        radius = float(robot_radius) if robot_radius else 0.0
-        if radius <= 0.0:
-            radius = 1.0  # release robot radius; ped_state rarely carries it
+        radius = require_robot_radius(robot_radius)
         default_ped_radius = float(self.config.social_force_ped_v3_default_ped_radius)
         # Nested observations carry a scalar ``radius``; the flat form carries
         # ``pedestrians_radius`` (see ``_socnav_fields``).  Either may be absent.
@@ -661,7 +660,7 @@ class SocialForcePlannerAdapter(SamplingPlannerAdapter):
         if centers.size == 0:
             return np.zeros(2, dtype=float)
 
-        robot_radius = float(self._as_1d_float(robot_state.get("radius", [0.0]), pad=1)[0])
+        robot_radius = require_robot_radius(self._as_1d_float(robot_state.get("radius"), pad=1)[0])
         obstacle_factor = float(self.config.social_force_obstacle_factor)
         self._obstacle_force_runtime_parameters["robot_radius"] = robot_radius
         cell_radius = self._obstacle_force_runtime_parameters.get("cell_radius")
@@ -722,7 +721,10 @@ class SocialForcePlannerAdapter(SamplingPlannerAdapter):
         points, normals, distances = self._visible_obstacle_points(
             observation, robot_pos, robot_heading
         )
-        robot_radius = float(self._as_1d_float(robot_state.get("radius", [0.0]), pad=1)[0])
+        if points.shape[0] == 0:
+            self._obstacle_force_runtime_parameters["visible_obstacle_terms"] = 0
+            return np.zeros(2, dtype=float)
+        robot_radius = require_robot_radius(self._as_1d_float(robot_state.get("radius"), pad=1)[0])
         strength = float(self.config.social_force_obstacle_v2_strength)
         length = max(float(self.config.social_force_obstacle_v2_length), self._EPS)
         obstacle_factor = float(self.config.social_force_obstacle_factor)
@@ -732,8 +734,6 @@ class SocialForcePlannerAdapter(SamplingPlannerAdapter):
                 "visible_obstacle_terms": int(points.shape[0]),
             }
         )
-        if points.shape[0] == 0:
-            return np.zeros(2, dtype=float)
         surface = np.maximum(distances - robot_radius, 0.0)
         magnitudes = strength * np.exp(-surface / length)
         force = np.sum(magnitudes[:, np.newaxis] * normals, axis=0)

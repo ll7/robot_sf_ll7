@@ -205,7 +205,7 @@ def build_derived_inputs(  # noqa: C901
         The derived campaign config path and the actor-free scenario list.
     """
     from robot_sf.benchmark.camera_ready_campaign import load_campaign_config
-    from robot_sf.training.scenario_loader import load_scenarios
+    from robot_sf.training.scenario_loader import FROZEN_ROBOT_PLANT_SOURCE, load_scenarios
 
     seeds = assert_dev_seeds(seeds)
     out_dir = out_dir.resolve()
@@ -221,7 +221,8 @@ def build_derived_inputs(  # noqa: C901
 
     scenarios: list[dict[str, Any]] = []
     for scenario in loaded:
-        item = dict(scenario)
+        # Derived bytes have their own identity. Keep the effective robot_config.
+        item = {key: value for key, value in scenario.items() if key != FROZEN_ROBOT_PLANT_SOURCE}
         map_file = item.get("map_file")
         if isinstance(map_file, str) and not Path(map_file).is_absolute():
             candidates = [

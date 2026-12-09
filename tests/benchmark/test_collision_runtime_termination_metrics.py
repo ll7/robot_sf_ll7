@@ -116,7 +116,7 @@ def test_ped_at_robot_position_produces_collision_count_ge_1() -> None:
 
 def test_radius_sum_contact_produces_collision_count_and_failure() -> None:
     """A pedestrian just inside the runtime radius-sum contact boundary is a collision."""
-    contact_distance = 1.0 + 0.4 - 0.01  # EpisodeData synthetic-fixture radii.
+    contact_distance = 0.45 + 0.4 - 0.01  # EpisodeData synthetic-fixture radii.
     data = _make_collision_episode(ped_distance_m=contact_distance)
 
     assert human_collisions(data) >= 1

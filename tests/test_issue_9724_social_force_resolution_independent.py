@@ -387,6 +387,8 @@ def _run(
     scenario = next(
         dict(row) for row in load_scenarios(scenario_path) if row.get("name") == scenario_id
     )
+    # Isolate the historical force-law change from the new footprint and drive.
+    scenario.setdefault("robot_config", {})["legacy_release_0_0_8"] = True
     original = SocialForcePlannerAdapter.plan_velocity_world
     original_plan = SocialForcePlannerAdapter.plan
 

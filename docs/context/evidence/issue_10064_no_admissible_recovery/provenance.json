@@ -110,7 +110,7 @@
     {
       "identical_on_base": true,
       "path": "configs/algos/risk_dwa_release_v0_0_8.yaml",
-      "resolved_path": "configs/algos/risk_dwa_release_v0_0_8.yaml",
+      "resolved_path": "docs/context/evidence/issue_10064_no_admissible_recovery/source_risk_dwa.yaml",
       "sha256": "27d0b269e5a65572bdf2f5af069a5e0037eb0728d501ea12438597404e7e1527"
     },
     {
@@ -124,7 +124,7 @@
     {
       "identical_on_base": true,
       "path": "configs/algos/guarded_ppo_release_v0_0_8.yaml",
-      "resolved_path": "configs/algos/guarded_ppo_release_v0_0_8.yaml",
+      "resolved_path": "docs/context/evidence/issue_10064_no_admissible_recovery/source_guarded_ppo.yaml",
       "sha256": "330982edb9a5dd4cbaf192232418f7d35171a410e582c4c3d76ca2fb4362464c"
     },
     {

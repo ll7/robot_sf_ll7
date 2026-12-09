@@ -83,11 +83,11 @@ def test_checkpoint_rejects_configured_agent_count_above_nineteen():
 
 
 def test_rollout_first_step_matches_trapezoidal_drive_ramp():
-    """From rest the first step covers 5 mm and turns 0.005 rad, not 0.1 rad."""
+    """From rest the foundation drive covers 5 mm and turns 0.016 rad in 0.1 s."""
     points, distance = _rollout(np.zeros(2), 0.0, 0.0, pi / 2, 2.0, 0.1, 0.1, (1.0, 1.0, 1.0, 1.0))
     # Native wheel odometry averages endpoint velocities and midpoint headings.
-    assert points[0, 0] == pytest.approx(0.005 * cos(0.0025), abs=1e-12)
-    assert points[0, 1] == pytest.approx(0.005 * sin(0.0025), abs=1e-12)
+    assert points[0, 0] == pytest.approx(0.005 * cos(0.008), abs=1e-12)
+    assert points[0, 1] == pytest.approx(0.005 * sin(0.008), abs=1e-12)
     assert distance[0] == pytest.approx(0.005, abs=1e-12)
 
 

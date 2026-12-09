@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -347,7 +348,10 @@ def test_harness_with_actual_planners(monkeypatch: pytest.MonkeyPatch) -> None:
     dummy_config = type(
         "Cfg",
         (),
-        {"sim_config": type("SC", (), {"time_per_step_in_secs": 0.1, "max_sim_steps": 2})()},
+        {
+            "sim_config": type("SC", (), {"time_per_step_in_secs": 0.1, "max_sim_steps": 2})(),
+            "robot_config": SimpleNamespace(radius=0.45),
+        },
     )
 
     monkeypatch.setattr(

@@ -10,7 +10,7 @@ from typing import Any
 
 import numpy as np
 
-from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS, require_robot_radius
 
 _DEFAULT_COLLISION_DIST = 0.25
 _DEFAULT_NEAR_MISS_DIST = 0.50
@@ -179,12 +179,12 @@ def _resolve_robot_radius(simulator: Any) -> float:
     """
     direct = getattr(simulator, "robot_radius", None)
     if direct is not None:
-        return _coerce_positive_float(direct, DEFAULT_ROBOT_RADIUS)
+        return require_robot_radius(direct)
     robots = getattr(simulator, "robots", None)
     if robots:
         config = getattr(robots[0], "config", None)
-        return _coerce_positive_float(getattr(config, "radius", None), DEFAULT_ROBOT_RADIUS)
-    return DEFAULT_ROBOT_RADIUS
+        return require_robot_radius(getattr(config, "radius", None))
+    raise ValueError("Robot radius is missing from simulator configuration")
 
 
 def _resolve_ped_radius(simulator: Any) -> float:

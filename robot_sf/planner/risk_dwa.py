@@ -7,12 +7,13 @@ clearance, TTC proxy, and smoothness.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
 
 from robot_sf.common.math_utils import wrap_angle_pi as _wrap_angle
+from robot_sf.common.robot_defaults import bind_robot_radius, require_robot_radius
 from robot_sf.planner.clearance_geometry import (
     CENTER_CLEARANCE_V1,
     least_bad_clearance_rank,
@@ -96,7 +97,7 @@ class RiskDWAPlannerConfig:
     progress_escape_speed: float = 0.45
     progress_escape_heading_gain: float = 1.4
     clearance_model: str = CENTER_CLEARANCE_V1
-    robot_radius_m: float = 1.0
+    robot_radius_m: float | None = None
     pedestrian_radius_m: float = 0.4
     hard_obstacle_clearance: float = 0.30
     dynamic_window_version: str = "fixed_v1"
@@ -114,7 +115,9 @@ class RiskDWAPlannerConfig:
             robot_radius=self.robot_radius_m,
             pedestrian_radius=self.pedestrian_radius_m,
         )
-        for field_name in ("robot_radius_m", "pedestrian_radius_m", "hard_obstacle_clearance"):
+        if self.robot_radius_m is not None:
+            require_robot_radius(self.robot_radius_m)
+        for field_name in ("pedestrian_radius_m", "hard_obstacle_clearance"):
             value = float(getattr(self, field_name))
             if not np.isfinite(value) or value < 0.0:
                 raise ValueError(f"{field_name} must be finite and non-negative")
@@ -147,6 +150,9 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
 
     def bind_env(self, env: Any) -> None:
         """Bind the episode's original static grid geometry."""
+        declared = getattr(self, "_declared_robot_radius", self.config.robot_radius_m)
+        self._declared_robot_radius = declared
+        self.config = replace(self.config, robot_radius_m=bind_robot_radius(env, declared))
         self._bind_static_obstacles(env)
 
     def _dynamic_window(
@@ -277,7 +283,7 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
         rc = self._world_to_grid(point, meta, grid_shape=(grid.shape[1], grid.shape[2]))
         if rc is None:
             return (
-                -float(self.config.robot_radius_m)
+                -require_robot_radius(self.config.robot_radius_m)
                 if self.config.clearance_model == "surface_v2"
                 else 0.0
             )
@@ -290,7 +296,7 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
         resolution = max(float(self._as_1d_float(meta.get("resolution", [0.2]), pad=1)[0]), 1e-6)
         radius = (
             surface_search_radius_cells(
-                self.config.robot_radius_m,
+                require_robot_radius(self.config.robot_radius_m),
                 max(
                     self.config.hard_obstacle_clearance,
                     self.config.safe_distance,
@@ -350,7 +356,8 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
                     rel_pos,
                     rel_vel,
                     combined_radius=(
-                        float(self.config.robot_radius_m) + float(self.config.pedestrian_radius_m)
+                        require_robot_radius(self.config.robot_radius_m)
+                        + float(self.config.pedestrian_radius_m)
                     ),
                 )
                 for rel_pos, rel_vel in zip(rel_pos[valid], rel_vel[valid], strict=True)
@@ -769,7 +776,7 @@ def build_risk_dwa_config(cfg: dict[str, Any] | None) -> RiskDWAPlannerConfig:
         progress_escape_speed=float(cfg.get("progress_escape_speed", 0.45)),
         progress_escape_heading_gain=float(cfg.get("progress_escape_heading_gain", 1.4)),
         clearance_model=str(cfg.get("clearance_model", CENTER_CLEARANCE_V1)),
-        robot_radius_m=float(cfg.get("robot_radius_m", 1.0)),
+        robot_radius_m=cfg.get("robot_radius_m"),
         pedestrian_radius_m=float(cfg.get("pedestrian_radius_m", 0.4)),
         hard_obstacle_clearance=float(cfg.get("hard_obstacle_clearance", 0.30)),
         dynamic_window_version=str(cfg.get("dynamic_window_version", "fixed_v1")),

@@ -9,10 +9,8 @@ defaults, frozen artifacts, or benchmark outputs.
 from __future__ import annotations
 
 import hashlib
-import inspect
 import json
 import math
-import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,8 +24,7 @@ from robot_sf.benchmark.radius_binding_canary import (
     canary_verdict_to_dict,
     run_radius_binding_canary,
 )
-from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
-from robot_sf.gym_env.base_env import attach_planner_to_map
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS, LEGACY_0_0_8_ROBOT_RADIUS
 from robot_sf.nav.occupancy_grid import GridConfig
 from robot_sf.nav.svg_map_parser import convert_map
 from robot_sf.training.scenario_loader import build_robot_config_from_scenario, load_scenarios
@@ -176,19 +173,6 @@ def derive_doorway_geometry(scenario_path: Path, scenario: dict[str, Any]) -> Do
     )
 
 
-def _planner_fallback_radius_m() -> float:
-    """Read the documented fallback from the planner attachment source.
-
-    Returns:
-        The fallback radius used when the planner has no robot configuration.
-    """
-    source = inspect.getsource(attach_planner_to_map)
-    match = re.search(r'getattr\(robot_cfg, "radius", ([0-9.]+)\)', source)
-    if match is None:
-        raise ValueError("could not locate the planner radius fallback in attach_planner_to_map")
-    return float(match.group(1))
-
-
 def build_radius_inventory(scenario_path: Path, scenario: dict[str, Any]) -> dict[str, Any]:
     """Capture relevant radius defaults and the effective scenario binding.
 
@@ -204,10 +188,9 @@ def build_radius_inventory(scenario_path: Path, scenario: dict[str, Any]) -> dic
         "route_clearance_helper_default_m": route_default,
         "oracle_default_m": float(DEFAULT_ROBOT_RADIUS),
         "grid_rasterization_default_m": float(GridConfig().robot_radius),
-        "planner_attachment_fallback_m": _planner_fallback_radius_m(),
+        "planner_attachment_fallback_m": None,
         "non_collision_defaults_scope": {
             "grid_rasterization_default_m": "optional robot observation channel only",
-            "planner_attachment_fallback_m": "legacy planner fallback when no robot config exists",
         },
         "scenario_robot_config_declared": scenario.get("robot_config", {}),
     }
@@ -271,7 +254,7 @@ def build_audit_report(
         "derived_gap_width_m_is_2": math.isclose(geometry.gap_width_m, 2.0, abs_tol=_TOLERANCE_M),
         "route_centerline_distance_matches_radius": math.isclose(
             geometry.route_min_center_distance_m,
-            float(inventory["authoritative_collision_envelope_default_m"]),
+            LEGACY_0_0_8_ROBOT_RADIUS,
             abs_tol=_TOLERANCE_M,
         ),
         "zero_clearance_at_1m": math.isclose(

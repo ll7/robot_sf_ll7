@@ -33,6 +33,7 @@ import numpy as np
 from scipy.ndimage import distance_transform_edt
 
 from robot_sf.common.math_utils import wrap_angle_pi as _wrap_angle
+from robot_sf.common.robot_defaults import bind_robot_radius, require_robot_radius
 from robot_sf.nav.occupancy import circle_collides_any_lines
 from robot_sf.nav.proxemic_costmap import (
     ProxemicCostmapConfig,
@@ -314,7 +315,7 @@ class HybridRuleLocalPlannerConfig:
     angular_samples: int = 9
     lookahead_distances: tuple[float, ...] = (0.5, 1.0, 1.5, 2.0)
 
-    robot_radius_default: float = 0.3
+    robot_radius_default: float | None = None
     pedestrian_radius_default: float = 0.3
     hard_safety_margin: float = 0.05
     static_hard_safety_margin: float = -1.0
@@ -575,6 +576,8 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         Hybrid v4 additionally reads the robot drive's acceleration, braking and
         speed limits here, so rollouts and braking checks use the real drive.
         """
+        # Older standalone configs use robot_radius_default only without an environment.
+        self._bound_robot_radius = bind_robot_radius(env)
         if self.config.v4_predictive_braking_enabled and not isinstance(
             _bound_robot_config(env), DifferentialDriveSettings
         ):
@@ -637,6 +640,22 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         self._v4_angular_estimate = 0.0
         self._v4_last_dt = float(self.config.rollout_dt)
 
+    def _robot_radius(self, observation: dict[str, Any], robot_state: dict[str, Any]) -> float:
+        """Read the bound radius, or require geometry for standalone planning.
+
+        Returns:
+            Robot collision radius in metres.
+        """
+        bound_radius = getattr(self, "_bound_robot_radius", None)
+        raw_radius = (
+            robot_state.get("radius") if "robot" in observation else observation.get("robot_radius")
+        )
+        if bound_radius is not None:
+            return bound_radius
+        if raw_radius is not None:
+            return require_robot_radius(np.asarray(raw_radius).item())
+        return require_robot_radius(self.config.robot_radius_default)
+
     def _extract_state(self, observation: dict[str, Any]) -> dict[str, Any]:
         """Extract the structured planner state from map-runner observations.
 
@@ -647,13 +666,7 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         robot_pos = self._as_1d_float(robot_state.get("position", [0.0, 0.0]), pad=2)[:2]
         heading = float(self._as_1d_float(robot_state.get("heading", [0.0]), pad=1)[0])
         current_speed = float(self._as_1d_float(robot_state.get("speed", [0.0]), pad=1)[0])
-        robot_radius = float(
-            self._as_1d_float(
-                robot_state.get("radius", [self.config.robot_radius_default]),
-                pad=1,
-                default=self.config.robot_radius_default,
-            )[0]
-        )
+        robot_radius = self._robot_radius(observation, robot_state)
 
         goal_current = self._as_1d_float(goal_state.get("current", [0.0, 0.0]), pad=2)[:2]
         goal_next = self._as_1d_float(goal_state.get("next", goal_current), pad=2)[:2]
@@ -747,8 +760,7 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
 
         The flat map-runner observation carries ``sim_timestep`` rather than a
         nested ``sim`` block; the v3 path falls back to ``rollout_dt`` there.
-        Flat observations also default missing radii to 0.0, so v4 falls back to
-        its configured radius defaults instead and records the source.
+        The pedestrian radius retains its existing default when the observation omits it.
 
         Returns:
             tuple[float, float, float]: Step time, robot radius, pedestrian radius.
@@ -771,27 +783,24 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         if timestep is None:
             timestep, sources["dt"] = float(dt), "config.rollout_dt_fallback"
         flat = "robot" not in observation
-        robot_key = "robot_radius" if flat else None
+        robot_block = observation.get("robot") or {}
+        robot_field = "observation.robot_radius" if flat else "observation.robot.radius"
+        observed = observation.get("robot_radius") if flat else robot_block.get("radius")
+        if getattr(self, "_bound_robot_radius", None) is not None:
+            sources["robot_radius"] = "env.robot_config"
+        else:
+            sources["robot_radius"] = (
+                robot_field if observed is not None else "config.robot_radius_default"
+            )
         ped_key = "pedestrians_radius" if flat else None
         if flat:
-            if observation.get(robot_key) is None or robot_radius <= 0.0:
-                robot_radius = float(self.config.robot_radius_default)
-                sources["robot_radius"] = "config.robot_radius_default"
-            else:
-                sources["robot_radius"] = "observation.robot_radius"
             if observation.get(ped_key) is None or ped_radius <= 0.0:
                 ped_radius = float(self.config.pedestrian_radius_default)
                 sources["ped_radius"] = "config.pedestrian_radius_default"
             else:
                 sources["ped_radius"] = "observation.pedestrians_radius"
         else:
-            robot_block = observation.get("robot") or {}
             ped_block = observation.get("pedestrians") or {}
-            sources["robot_radius"] = (
-                "observation.robot.radius"
-                if isinstance(robot_block, dict) and robot_block.get("radius") is not None
-                else "config.robot_radius_default"
-            )
             sources["ped_radius"] = (
                 "observation.pedestrians.radius"
                 if isinstance(ped_block, dict) and ped_block.get("radius") is not None

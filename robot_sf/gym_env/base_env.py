@@ -13,6 +13,7 @@ from gymnasium import Env
 from loguru import logger
 
 from robot_sf.common.artifact_paths import resolve_artifact_path
+from robot_sf.common.robot_defaults import require_robot_radius
 from robot_sf.gym_env.env_config import EnvSettings
 from robot_sf.gym_env.unified_config import sync_pedestrian_obstacle_force_alias
 from robot_sf.planner import (
@@ -378,10 +379,7 @@ def attach_planner_to_map(map_def, env_config) -> None:
 
     clearance = getattr(env_config, "planner_clearance_margin", 0.3)
     robot_cfg = getattr(env_config, "robot_config", None)
-    # NOTE: This fallback (0.4m) differs from the authoritative robot radius (1.0m)
-    # defined in robot_sf.common.robot_defaults. Changing this would affect planner
-    # clearance margins and benchmark metrics. See issue #4856 for details.
-    robot_radius = getattr(robot_cfg, "radius", 0.4) if robot_cfg else 0.4
+    robot_radius = require_robot_radius(getattr(robot_cfg, "radius", None))
 
     planner_cfg = PlannerConfig(robot_radius=robot_radius, min_safe_clearance=clearance)
     map_def._global_planner = GlobalPlanner(map_def, planner_cfg)

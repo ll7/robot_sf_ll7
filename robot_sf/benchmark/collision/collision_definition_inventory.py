@@ -22,7 +22,7 @@ visible for auditability (see GitHub issue #3724):
   This is the regime encoded by
   :func:`robot_sf.benchmark.thresholds.legacy_missing_threshold_profile`.
 
-With the default geometry (``robot_radius = 1.0``, ``ped_radius = 0.4``) the
+With the historical 0.0.8 geometry (1.0 m robot, 0.4 m pedestrian) the
 clearance regime's collision boundary sits at a center distance of ``1.4 m``
 while the center-distance regime's sits at ``0.25 m`` -- a ~5x gap. The two
 regimes therefore label the *same* geometry differently across a wide band.
@@ -41,14 +41,11 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from robot_sf.benchmark.constants import COLLISION_DIST, NEAR_MISS_DIST
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-# Default agent geometry, mirrored from ``EpisodeData`` defaults in
-# ``robot_sf/benchmark/metrics.py`` (robot_radius=1.0, ped_radius=0.4) so the
-# clearance regime here matches what the benchmark metric actually computes.
-DEFAULT_ROBOT_RADIUS: float = 1.0
 DEFAULT_PED_RADIUS: float = 0.4
 
 # Event labels. Kept as plain strings so inventory payloads are trivially

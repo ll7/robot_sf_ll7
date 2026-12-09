@@ -611,12 +611,15 @@ class ObstacleForceConfig:
         law_version: Versioned obstacle-force law. Missing configuration retains
             ``legacy_shifted_gradient_v1`` for 0.1.0; corrected laws require an
             explicit selector.
+        contract_legacy_distance: Allow fused multiply-add in the legacy distance
+            calculation for frozen Robot SF replay.
     """
 
     factor: float = 10.0
     sigma: float = 0.0
     threshold: float = -0.57
     law_version: Any = None
+    contract_legacy_distance: bool = False
 
     def __setattr__(self, name: str, value: Any) -> None:
         """Resolve law assignments immediately and retain selector provenance."""

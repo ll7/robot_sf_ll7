@@ -39,6 +39,7 @@ from robot_sf.benchmark.termination_reason import (
     status_from_termination_reason,
 )
 from robot_sf.common.math_utils import wrap_angle_pi
+from robot_sf.common.robot_defaults import require_robot_radius
 from robot_sf.gym_env.environment_factory import make_robot_env
 from robot_sf.training.scenario_loader import (
     build_robot_config_from_scenario,
@@ -1070,7 +1071,7 @@ def _orchestrate_real_episode(
         goal_zone=goal_zone,
         completion_policy=completion_policy,
         horizon=horizon,
-        robot_radius=float(getattr(robot_cfg, "radius", 1.0)),
+        robot_radius=require_robot_radius(getattr(robot_cfg, "radius", None)),
         ped_radius=float(getattr(sim_cfg, "ped_radius", 0.4)),
     )
     wall_time = time.time() - start_time

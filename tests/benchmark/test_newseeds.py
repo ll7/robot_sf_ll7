@@ -176,7 +176,7 @@ def test_protocol_rejects_resolved_retired_seeds_in_every_mode(mode, anonymous, 
         validate_release_manifest,
     )
     from robot_sf.evidence.writers import write_text
-    from robot_sf.training.scenario_loader import load_scenarios
+    from robot_sf.training.scenario_loader import FROZEN_ROBOT_PLANT_SOURCE, load_scenarios
 
     cfg = load_campaign_config(
         ROOT / "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_three_width_doorway_v1.yaml"
@@ -192,9 +192,14 @@ def test_protocol_rejects_resolved_retired_seeds_in_every_mode(mode, anonymous, 
     # Authored inputs cannot contain the horizon annotations added by admission.
     scenarios = [dict(row) for row in load_scenarios(cfg.scenario_matrix_path)]
     for scenario in scenarios:
+        # A derived row keeps the plant settings and omits the loader-owned digest.
+        scenario.pop(FROZEN_ROBOT_PLANT_SOURCE)
         scenario["seeds"] = retired
     write_text(scenario_file, "# AI-GENERATED NEEDS-REVIEW\n" + yaml.safe_dump(scenarios))
     # seed-holdout: synthetic-fixture end
+    assert all(
+        row["robot_config"]["legacy_release_0_0_8"] is True for row in load_scenarios(scenario_file)
+    )
     config_path = tmp_path / ("campaign.yaml" if anonymous else "campaign_0_0_8.yaml")
     config_payload = yaml.safe_load(
         (

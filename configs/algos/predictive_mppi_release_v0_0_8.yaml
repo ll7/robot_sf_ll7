@@ -18,7 +18,7 @@ goal_tolerance: 0.25
 # The released predictor supports 8 x 0.1 s = 0.8 s; no extrapolation.
 horizon_steps: 8
 rollout_dt: 0.1
-sample_count: 128
+sample_count: 128  # seed-holdout: setup-only (optimizer population size)
 iterations: 4
 elite_fraction: 0.2
 
@@ -61,7 +61,6 @@ predictive_candidate_heading_deltas: [-0.785398, -0.523599, -0.261799, 0.0, 0.26
 # free space between physical surfaces. The historical v1 config stays frozen.
 clearance_model: surface_v2
 predictive_clearance_model: surface_v2
-predictive_robot_radius: 1.0
 predictive_pedestrian_radius: 0.4
 
 # The prediction anchor retains the base default/hash identity for occupancy.

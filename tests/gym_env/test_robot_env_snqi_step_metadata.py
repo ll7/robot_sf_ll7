@@ -15,6 +15,8 @@ class _FakeSimulator:
     """Minimal simulator stub for SNQI step proxy tests."""
 
     def __init__(self) -> None:
+        self.robot_radius = 0.45
+        self.ped_radius = 0.4
         self.robot_poses = [((0.0, 0.0), 0.0)]
         self.ped_pos = np.array([[0.30, 0.0], [4.0, 4.0]], dtype=float)
         self.last_ped_forces = np.array([[3.0, 0.0], [0.5, 0.0]], dtype=float)
@@ -27,8 +29,8 @@ def test_compute_snqi_step_proxies_emits_non_default_terms(
     d_coll = 0.2
     d_near = 0.6
     comfort_threshold = 1.4
-    near_distance = 1.0 + 0.4 + (d_near / 2.0)
     sim = _FakeSimulator()
+    near_distance = sim.robot_radius + sim.ped_radius + (d_near / 2.0)
     sim.ped_pos = np.array([[near_distance, 0.0], [4.0, 4.0]], dtype=float)
     sim.last_ped_forces = np.array(
         [[comfort_threshold + 0.8, 0.0], [comfort_threshold - 0.8, 0.0]],

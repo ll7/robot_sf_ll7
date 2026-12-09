@@ -172,3 +172,16 @@ def test_robot_projection_spends_only_one_step_of_braking(inward_speed: float) -
     peds.step(np.zeros((1, 2)))
 
     assert -peds.vel()[0, 0] == pytest.approx(max(0.0, inward_speed - 0.25), abs=1e-10)
+
+
+def test_roundoff_overlap_keeps_stopped_robot_clearance_constraint() -> None:
+    """A roundoff-sized overlap must not let a walker move farther into the robot."""
+    _, robot, peds = _encounter(gap=0.0, robot_speed=0.0)
+    peds.state[0, 0] = np.nextafter(peds.state[0, 0], -np.inf)
+    peds.state[0, 2:4] = (0.0, 0.0)
+    initial_gap = _body_gap(robot, peds)
+    assert -1e-12 < initial_gap < 0.0
+
+    peds.step(np.array([[-2.5, 0.0]]))
+
+    assert _body_gap(robot, peds) >= initial_gap - 1e-12

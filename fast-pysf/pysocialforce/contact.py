@@ -70,8 +70,8 @@ def _constraints(xy, caps, walls, radius, dt, buffers, broad_phase, obstacle_geo
             dx, dy = xy[i, 0] - cx, xy[i, 1] - cy
             distance2 = dx * dx + dy * dy
             clearance_radius = radius + disc_radius
-            # An existing overlap remains visible to collision detection.
-            if distance2 < clearance_radius**2:
+            # Keep roundoff-sized contacts constrained without repairing real overlap.
+            if distance2 < (clearance_radius - 1e-9) ** 2:
                 continue
             max_speed = caps[i]
             reach = clearance_radius + max_speed * (dt + max_speed / (2 * max_deceleration))
@@ -86,8 +86,8 @@ def _constraints(xy, caps, walls, radius, dt, buffers, broad_phase, obstacle_geo
             stopping_speed = 2 * gap / (dt + np.sqrt(dt**2 + 2 * gap / max_deceleration))
             indices[count] = i, -len(walls) - disc_index - 1
             normals[count, 0], normals[count, 1] = nx, ny
-            # Reserve the solver margin and preserve unavoidable inward motion.
-            gap_rates[count] = max(residual_inward, stopping_speed) + MARGIN_M / dt
+            # Preserve unavoidable inward motion with the margin already in the gap.
+            gap_rates[count] = max(residual_inward, stopping_speed)
             count += 1
     return count
 
@@ -586,7 +586,9 @@ def _project(  # noqa: PLR0912, PLR0913
         if _unresolved(velocity, indices, normals, gap_rates, count, 1e-10) == 0:
             return False, 0
     else:
-        guarded = gap_rates[:count] - MARGIN_M / dt
+        # Robot disc speed limits already account for the clearance margin.
+        needs_margin = indices[:count, 1] >= -len(walls)
+        guarded = gap_rates[:count] - np.where(needs_margin, MARGIN_M / dt, 0.0)
         for _ in range(passes - 1):
             if not _normal_projection(velocity, fixed, indices, normals, guarded, count, warm):
                 break

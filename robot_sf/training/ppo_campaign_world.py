@@ -12,6 +12,7 @@ from robot_sf.baselines.ppo import PPOPlanner, PPOPlannerConfig
 from robot_sf.benchmark.camera_ready._config import _load_campaign_scenarios, load_campaign_config
 from robot_sf.benchmark.camera_ready._config_types import SeedPolicy
 from robot_sf.benchmark.map_runner_policies.map_runner_policy_actions import ppo_action_to_unicycle
+from robot_sf.benchmark.map_runner_policies.map_runner_policy_metadata import attach_planner_reset
 from robot_sf.common.artifact_paths import get_repository_root
 from robot_sf.robot.action_adapters import unicycle_velocity_target_to_acceleration
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
@@ -23,12 +24,13 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from robot_sf.benchmark.camera_ready._config_types import CampaignConfig
+    from robot_sf.benchmark.types import EpisodeRecordDict
     from robot_sf.gym_env.robot_env import RobotEnv
 
 CAMPAIGN_DELTA_SCHEMA = "campaign_velocity_delta_v1"
 
 
-def load_campaign_world(path: Path) -> tuple[CampaignConfig, list[dict[str, Any]]]:
+def load_campaign_world(path: Path) -> tuple[CampaignConfig, list[Mapping[str, Any]]]:
     """Resolve campaign worlds and horizons without opening the evaluation seed set.
 
     Returns:
@@ -91,6 +93,8 @@ class CampaignVelocityDelta(gym.ActionWrapper):
         env = cast("RobotEnv", self.env.unwrapped)
         robot = env.simulator.robots[0]
         drive = robot.config
+        if not isinstance(drive, DifferentialDriveSettings):
+            raise ValueError("campaign velocity_delta requires a differential-drive environment")
         current_speed = np.asarray(robot.current_speed)
         target = np.clip(
             current_speed + action,
@@ -139,7 +143,7 @@ class CampaignPPOPlanner(PPOPlanner):
 
 def evaluate_campaign_checkpoint(
     campaign_path: Path, checkpoint: Path, *, scenario_name: str, seed: int, device: str = "cpu"
-) -> dict[str, Any]:
+) -> EpisodeRecordDict:
     """Run one development episode with a retrained policy in the campaign's map runner.
 
     Returns:
@@ -150,7 +154,7 @@ def evaluate_campaign_checkpoint(
     if not is_development_seed(seed):
         raise ValueError("campaign checkpoint evaluation requires a development seed")
     cfg, scenes = load_campaign_world(campaign_path)
-    scenario = select_scenario(scenes, scenario_name)
+    scenario = dict(select_scenario(scenes, scenario_name))
     planner = CampaignPPOPlanner(checkpoint, device=device)
 
     def build_policy(algo, algo_config, *, robot_kinematics, **_kwargs):
@@ -161,8 +165,8 @@ def evaluate_campaign_checkpoint(
             )
             return linear, angular
 
-        policy._planner_bind_env = planner.bind_env
-        policy._planner_reset = planner.reset
+        policy.__dict__["_planner_bind_env"] = planner.bind_env
+        attach_planner_reset(policy, planner)
         return policy, {"algorithm": algo, **planner.get_metadata()}
 
     try:

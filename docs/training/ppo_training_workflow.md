@@ -85,14 +85,10 @@ run-record checklist, see
 For a PPO training campaign, set both fields in the training YAML and give the
 launch a stable `--run-id`. For a YAML file in `configs/training/ppo`:
 
-```yaml
-training_master_seed: 4208001
-training_seed_journal: ../../../output/training/ppo-master-4208001.sqlite3
-```
-
-Use a separate journal for each run. Journal paths are relative to the YAML file
-unless absolute. The planned master IDs are 4208001 and 4208002. Reserve 4208003
-for replication. The journal and startup log record the master and run ID.
+Set `training_master_seed` to the run's declared master and
+`training_seed_journal` to its own SQLite file. Relative journal paths are resolved
+from the YAML file. For the frozen 0.2.0 recipe, the launch command above supplies
+both settings. The journal and startup log record the master and run ID.
 
 The master gives the learner, each worker's scenario sampler, and each layout
 pass separate streams. NumPy derives each stream's starting state from the master

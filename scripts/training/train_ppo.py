@@ -1943,7 +1943,7 @@ def _build_eval_steps(
     return checkpoints
 
 
-def _load_training_scenarios(config: ExpertTrainingConfig) -> list[dict[str, Any]]:
+def _load_training_scenarios(config: ExpertTrainingConfig) -> list[Mapping[str, Any]]:
     """Carry the recipe's scene inventory into the world specified by the campaign."""
     selected = load_scenarios(config.scenario_config)
     if config.campaign_world is None:

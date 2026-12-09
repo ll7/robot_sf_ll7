@@ -15,7 +15,7 @@ feature_extractor: grid_socnav
 feature_extractor_kwargs:
   grid_channels: [32, 64, 64]
   grid_kernel_sizes: [5, 3, 3]
-  socnav_hidden_dims: [128, 128]
+  socnav_hidden_dims: [128, 128]  # seed-holdout: setup-only (network layer widths)
   dropout_rate: 0.1
 policy_net_arch: [256, 256]
 convergence:

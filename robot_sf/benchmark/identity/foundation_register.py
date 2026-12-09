@@ -106,11 +106,27 @@ def _validate_entry(entry: dict[str, Any]) -> None:
         return
     if not isinstance(values, dict) or not values:
         raise ValueError(f"{entry_id}: value must map episode field paths to expected values")
-    for field in values:
+    _validate_episode_values(entry_id, values)
+
+
+def _validate_episode_values(entry_id: str, values: dict[str, Any]) -> None:
+    """Validate field paths and optional per-scenario expectations."""
+    for field, expected in values.items():
         if not re.fullmatch(
-            r"(?:effective_physics|algorithm_metadata|metrics|outcome)(?:\.[\w-]+)+", field
+            r"(?:effective_physics|algorithm_metadata|metrics|outcome|scenario_params)"
+            r"(?:\.[\w-]+)+",
+            field,
         ):
             raise ValueError(f"{entry_id}: invalid episode field path: {field}")
+        if isinstance(expected, dict) and "$by_scenario" in expected:
+            cases = expected["$by_scenario"]
+            if (
+                len(expected) != 1
+                or not isinstance(cases, dict)
+                or not cases.keys() - {"default"}
+                or any(not name.strip() for name in cases)
+            ):
+                raise ValueError(f"{entry_id}: invalid scenario-specific value for {field}")
     json.dumps(values, sort_keys=True, allow_nan=False)
 
 
@@ -136,6 +152,16 @@ def compare_episode(entries: list[dict[str, Any]], episode: Any) -> None:
         raise ValueError("expected effective-physics.v1 witness")
     for entry in entries:
         for field, expected in (entry["value"] or {}).items():
+            if isinstance(expected, dict) and "$by_scenario" in expected:
+                scenario_id = episode.get("scenario_id")
+                if not isinstance(scenario_id, str) or not scenario_id.strip():
+                    raise ValueError(
+                        f"{entry['id']}: missing scenario_id for scenario-specific value"
+                    )
+                cases = expected["$by_scenario"]
+                expected = cases.get(scenario_id, cases.get("default", _MISSING))
+                if expected is _MISSING:
+                    continue
             observed = _episode_field(episode, field)
             if observed is _MISSING:
                 raise ValueError(f"{entry['id']}: missing episode field {field}")

@@ -96,6 +96,49 @@ def test_pending_register_refuses_checksum(register_inputs, capsys) -> None:
     assert "F-05 (pending #10676)" in result.err
 
 
+@pytest.mark.parametrize(
+    ("scenario_id", "cap", "probe", "diagnostic"),
+    [
+        ("crossing", 1.67, None, None),
+        ("overtaking", 0.7, None, None),
+        ("overtaking", 1.67, None, "max_linear_speed mismatch"),
+        ("doorway", 1.67, "timeout", None),
+        ("doorway", 1.67, None, "missing episode field scenario_params.probe.expected_outcome"),
+        (None, 1.67, None, "missing scenario_id for scenario-specific value"),
+    ],
+)
+def test_scenario_specific_values(
+    register_inputs, capsys, scenario_id, cap, probe, diagnostic
+) -> None:
+    """Check defaults, exceptions and fields that apply only to a declared probe."""
+    register_path, episode_path, register = register_inputs
+    register["entries"][0]["value"] = {
+        "scenario_params.effective_robot_plant.max_linear_speed": {
+            "$by_scenario": {"default": 1.67, "overtaking": 0.7}
+        },
+        "scenario_params.probe.expected_outcome": {"$by_scenario": {"doorway": "timeout"}},
+    }
+    register_path.write_text(yaml.safe_dump(register), encoding="utf-8")
+    row = {
+        "effective_physics": {"schema_version": "effective-physics.v1"},
+        "scenario_params": {"effective_robot_plant": {"max_linear_speed": cap}},
+    }
+    if scenario_id is not None:
+        row["scenario_id"] = scenario_id
+    if probe is not None:
+        row["scenario_params"]["probe"] = {"expected_outcome": probe}
+    episode_path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+
+    assert main(["--register", str(register_path), "check", str(episode_path)]) == (
+        0 if diagnostic is None else 2
+    )
+    result = capsys.readouterr()
+    if diagnostic is None:
+        assert json.loads(result.out)["mismatches"] == 0
+    else:
+        assert diagnostic in result.err
+
+
 def test_materialize_hashes_frozen_values_only(register_inputs, tmp_path) -> None:
     """The staged file gives the campaign the same checksum as the comparator."""
     register_path, _, register = register_inputs
@@ -117,10 +160,16 @@ def test_materialize_hashes_frozen_values_only(register_inputs, tmp_path) -> Non
 
 
 def test_checked_in_register_records_foundation_items() -> None:
-    """The tracked source validates and retains the draft's numbered items."""
+    """Keep every resolved item and the doorway rule in the register projection."""
     root = Path(__file__).resolve().parents[2]
     entries = load_register(root / FOUNDATION_REGISTER_SOURCE)
     assert [entry["id"] for entry in entries] == [f"F-{n:02}" for n in range(1, 32)]
+    assert all("pending" not in entry for entry in entries)
     projected = json.loads(frozen_register_json(entries))
     assert {kind for _, kind, _ in projected} == {"metric", "outcome-rule", "plant-rule"}
-    assert next(item[2] for item in projected if item[0] == "F-18") is None
+    door = next(item[2] for item in projected if item[0] == "F-18")
+    probe = door["scenario_params.infeasibility_probe"]["$by_scenario"][
+        "francis2023_narrow_doorway"
+    ]
+    assert probe["expected_outcome"] == "timeout"
+    assert probe["opening_width_m"] == 0.8

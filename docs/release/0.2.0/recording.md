@@ -66,18 +66,22 @@ as `relative_speed_at_contact`.
 
 For each map-based Robot SF simulation, `first_pedestrian_contact` describes
 the first contact with any pedestrian. Every contact still counts toward the
-existing collision outcome and totals. The diagnostic has three classes.
+existing collision outcome and totals. The diagnostic groups very slow robot
+motion with stops by treating speeds below 0.05 m/s as rest. In the simulator,
+the clearance correction treats the robot as a fixed obstacle only at zero
+translational speed.
 
-- `active` means the robot was moving at 0.05 m/s or faster.
-- `passive` means the robot was below that speed and the record does not show
+- `active` means the robot was at or above the threshold at contact.
+- `passive` means the robot was below the threshold and the record does not show
   enough room for the pedestrian to stop.
-- `passive_friendly` means the robot was below that speed and the pedestrian
+- `passive_friendly` means the robot was below the threshold and the pedestrian
   had room to stop when the robot came to rest. The stopping distance
-  `v²/(2 a_max)` must be strictly smaller than the gap between the two bodies.
-  Here `v` is the pedestrian's speed when the robot came to rest and `a_max`
-  is the acceleration cap read from the simulator's robot avoidance force
-  register. The calculation assumes the pedestrian could brake immediately
-  at that rate. [Robot avoidance force register](../../../robot_sf/ped_npc/ped_robot_force.py).
+  `v²/(2 a)` must be strictly smaller than the gap between the two bodies.
+  Here `v` is the pedestrian's speed when the robot came to rest and `a` is
+  the simulator's braking limit for pedestrians approaching a stopped robot
+  (2.5 m/s²). The calculation assumes immediate braking at that limit.
+  [Parisi, Negri and Bruno (2016), Table II](https://link.aps.org/pdf/10.1103/PhysRevE.94.022318#page=7).
+  [Robot avoidance force register](../../../robot_sf/ped_npc/ped_robot_force.py).
 
 The record includes both speeds at contact, the pedestrian's speed when the
 robot came to rest and the duration of that continuous stop. A robot that

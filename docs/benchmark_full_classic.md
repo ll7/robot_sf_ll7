@@ -183,7 +183,7 @@ Example freeze manifest:
 
 Typical workflow:
 1. Run pilot benchmarks and decide final contract.
-2. Create a concrete freeze manifest from the example file.
+2. Fill in the example and save your run's manifest as `classic_benchmark_freeze.yaml`.
 3. Run final benchmarks with freeze validation enabled:
 
 ```bash
@@ -196,7 +196,7 @@ uv run python scripts/classic_benchmark_full.py \
   --bootstrap-samples 1000 \
   --bootstrap-confidence 0.95 \
   --metrics-subset success_rate,collision_rate,snqi,time_to_goal,path_efficiency \
-  --freeze-manifest configs/benchmarks/classic_benchmark_freeze.yaml
+  --freeze-manifest ./classic_benchmark_freeze.yaml
 ```
 
 If runtime settings drift from the freeze contract, the run continues but emits warnings and records

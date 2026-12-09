@@ -41,4 +41,8 @@ the contact rule with its braking limit. The `karamouzas_2014_ttc_v1`
 selector names the TTC force law. The register identifies this calibration
 and its `stopping_distance_v1` braking rule. Use the register from the
 same revision as the simulation when comparing runs.
+The SHA-256 digest of `ttc_robot_force_register()` serialized as compact,
+key-sorted UTF-8 JSON (`ensure_ascii=False`) changed from
+`ac21a510322d6b9358f2226468466f1dc705c11ec2afa9f246f0753319dff6b9`
+to `4bf4dfb19baf3734445e0161104b1553852bbcccddc8a66eb3a4c58af8e5443f`.
 [Force profile](../../dev/foundation_pedestrian_robot_profile.md)

@@ -211,6 +211,7 @@ _SCENARIO_MANIFEST_KEYS = frozenset(
         "select_scenarios",
         "scenario_overrides",
         "scenario_overrides_by_name",
+        "authored_pose_check",
     }
 )
 
@@ -246,10 +247,17 @@ def load_scenarios_for_discovery(
             return None
     elif not isinstance(data, list):
         raise ValueError(f"Scenario discovery candidate must contain a manifest: {resolved}")
-    return load_scenarios(resolved, base_dir=base_dir)
+    # Listing manifests stays import-light: the authored pose check builds runtime
+    # configurations and runs on every runtime load instead.
+    return load_scenarios(resolved, base_dir=base_dir, check_authored_poses=False)
 
 
-def load_scenarios(path: str | Path, *, base_dir: Path | None = None) -> list[Mapping[str, Any]]:
+def load_scenarios(
+    path: str | Path,
+    *,
+    base_dir: Path | None = None,
+    check_authored_poses: bool = True,
+) -> list[Mapping[str, Any]]:
     """Load scenario definitions from a YAML file.
 
     Supports a list of scenarios, a mapping with ``scenarios``, and optional
@@ -259,7 +267,9 @@ def load_scenarios(path: str | Path, *, base_dir: Path | None = None) -> list[Ma
     deterministic subset of the expanded scenarios by name, ``scenario_overrides``
     to apply the same nested override block to every expanded scenario, and
     ``scenario_overrides_by_name`` to apply nested overrides to specific named
-    scenarios after expansion.
+    scenarios after expansion. A top-level ``authored_pose_check: fail_closed_v1`` makes
+    the load refuse invalid authored pedestrian poses (#10673); ``check_authored_poses``
+    is turned off only by manifest discovery, which lists scenarios without running them.
 
     Returns:
         list[Mapping[str, Any]]: Parsed scenario entries from the file(s).
@@ -287,7 +297,32 @@ def load_scenarios(path: str | Path, *, base_dir: Path | None = None) -> list[Ma
         root=root,
         manifest_sources=manifest_sources,
     )
-    return _bind_scenario_manifest_sources(scenarios, manifest_sources, fallback_source=resolved)
+    bound = _bind_scenario_manifest_sources(scenarios, manifest_sources, fallback_source=resolved)
+    if check_authored_poses:
+        _enforce_manifest_authored_pose_check(bound, manifest_sources, source=resolved)
+    return bound
+
+
+def _enforce_manifest_authored_pose_check(
+    scenarios: list[Mapping[str, Any]],
+    manifest_sources: list[ScenarioManifestSource],
+    *,
+    source: Path,
+) -> None:
+    """Run the fail-closed authored pose check when the top-level manifest opts in (#10673).
+
+    Raises:
+        AuthoredPoseError: If an authored pose is refused; poses are never moved.
+    """
+    from robot_sf.training.authored_pose_check import (  # noqa: PLC0415
+        enforce_authored_poses,
+        resolve_authored_pose_policy,
+    )
+
+    top = next((entry for entry in manifest_sources if entry.path == source), None)
+    if top is None or resolve_authored_pose_policy(top.data, source=source) is None:
+        return
+    enforce_authored_poses(scenarios, scenario_path=source)
 
 
 def load_scenarios_for_validation(

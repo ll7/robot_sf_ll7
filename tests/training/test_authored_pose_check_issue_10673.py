@@ -188,6 +188,7 @@ def test_scaled_confinement_keeps_legacy_joint_margin() -> None:
     for family, endpoints, margin, counts in passages:
         bands = ("_low", "_medium", "_high") if len(counts) == 3 else ("",)
         section = LineString(endpoints)
+        across = 0 if endpoints[0][1] == endpoints[1][1] else 1
         for band, count in zip(bands, counts, strict=True):
             name = f"{family}{band}_scaled_v1"
             assert name in scenarios, f"Missing scaled confinement cell {name}"
@@ -204,6 +205,12 @@ def test_scaled_confinement_keeps_legacy_joint_margin() -> None:
             )
             assert joint_margin == pytest.approx(margin), name
             assert len(map_def.single_pedestrians) == count, name
+            # The straight approach admits the entire spawn zone at the robot footprint.
+            low_face, high_face = opening.bounds[across], opening.bounds[across + 2]
+            for zone in map_def.robot_spawn_zones:
+                lateral = [corner[across] for corner in zone]
+                assert min(lateral) >= low_face + cfg.robot_config.radius, name
+                assert max(lateral) <= high_face - cfg.robot_config.radius, name
 
 
 def test_release_join_group_keeps_authored_roles_and_relocated_start() -> None:

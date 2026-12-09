@@ -26,6 +26,8 @@ ROUTED_JOBS = (
     "examples-smoke",
     "notebooks-smoke",
 )
+HOSTED_RUNNERS = dict.fromkeys(ROUTED_JOBS, "ubuntu-latest")
+HOSTED_RUNNERS["fast-feedback"] = "ubuntu-24.04"
 
 
 def _evaluate_node(node: ast.AST, context: dict[str, Any]) -> Any:
@@ -169,7 +171,8 @@ def test_routed_jobs_resolve_to_expected_runner(context: dict[str, Any], expecte
     assert len(expressions) == len(ROUTED_JOBS)
     for name in ROUTED_JOBS:
         job = jobs[name]
-        assert _resolve_runs_on(job["runs-on"], context) == expected, name
+        runner = HOSTED_RUNNERS[name] if expected == "ubuntu-latest" else expected
+        assert _resolve_runs_on(job["runs-on"], context) == runner, name
         expected_permissions = {"contents": "read"}
         if name == "fast-feedback":
             # The run-scoped snapshot API needs read access even on failed-job retries.
@@ -183,7 +186,7 @@ def test_unset_rollout_switch_keeps_trusted_jobs_hosted() -> None:
     for name in ROUTED_JOBS:
         assert (
             _resolve_runs_on(jobs[name]["runs-on"], _github_context("pull_request"), enabled=False)
-            == "ubuntu-latest"
+            == HOSTED_RUNNERS[name]
         )
 
 
@@ -194,7 +197,7 @@ def test_missing_idle_capacity_keeps_trusted_jobs_hosted(event: str) -> None:
     for name in ROUTED_JOBS:
         assert (
             _resolve_runs_on(jobs[name]["runs-on"], _github_context(event), available=False)
-            == "ubuntu-latest"
+            == HOSTED_RUNNERS[name]
         ), name
 
 
@@ -203,7 +206,7 @@ def test_retry_is_hosted_even_with_stale_successful_capacity_output() -> None:
     jobs = yaml.safe_load(CI_WORKFLOW.read_text(encoding="utf-8"))["jobs"]
     context = {**_github_context("push"), "run_attempt": "2"}
     for name in ROUTED_JOBS:
-        assert _resolve_runs_on(jobs[name]["runs-on"], context) == "ubuntu-latest", name
+        assert _resolve_runs_on(jobs[name]["runs-on"], context) == HOSTED_RUNNERS[name], name
 
 
 @pytest.mark.parametrize(
@@ -224,11 +227,12 @@ def test_provenance_and_availability_are_both_required(
     jobs = yaml.safe_load(CI_WORKFLOW.read_text(encoding="utf-8"))["jobs"]
     context = {**_github_context("push"), "run_attempt": attempt}
     for name in ROUTED_JOBS:
+        runner = HOSTED_RUNNERS[name] if expected == "ubuntu-latest" else expected
         assert (
             _resolve_runs_on(
                 jobs[name]["runs-on"], context, provenance=provenance, available=available
             )
-            == expected
+            == runner
         ), name
 
 
@@ -273,7 +277,7 @@ def test_failed_provenance_job_cannot_use_stale_positive_outputs() -> None:
             _resolve_runs_on(
                 jobs[name]["runs-on"], _github_context("push"), admission_result="failure"
             )
-            == "ubuntu-latest"
+            == HOSTED_RUNNERS[name]
         ), name
 
 

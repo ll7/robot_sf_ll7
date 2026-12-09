@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
+from functools import partial
 from math import ceil
 from pathlib import Path
 from typing import Any
@@ -511,6 +512,7 @@ def _capture_composite(
         raise ValueError("source checkout has tracked modifications")
     sys.path.insert(0, str(checkout))
     from robot_sf.benchmark.camera_ready._config import load_campaign_config
+    from robot_sf.benchmark.camera_ready._preflight import prepare_campaign_preflight
     from robot_sf.benchmark.camera_ready.campaign import run_campaign
 
     # Execute the source's derivation functions from their real path, including
@@ -541,6 +543,9 @@ def _capture_composite(
         campaign_id=f"empty_world_{suite}",
         skip_publication_bundle=True,
         arm_isolation="in_process",
+        prepare_campaign_preflight=partial(
+            prepare_campaign_preflight, checkpoint_preflight_mode="enforced_staged"
+        ),
     )
     campaign = Path(result["campaign_root"])
     rows, axes = source["reconcile_execution"](

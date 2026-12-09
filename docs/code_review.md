@@ -98,12 +98,16 @@ Reviewers should explicitly classify the result:
 - `handoff-only`: remaining information is transient state, CI waiting, cleanup context, or local
   reviewer notes with no durable action.
 
-Keep blocking proportionate to risk. A finding blocks only when it can change a result, a released
-artifact or an irreversible step (seed draws, campaign freezes, published data, DOIs), or when a
-required check fails. State the concrete failure path and a rough probability for each blocker.
-Rare edge cases without a realistic path to a wrong result, extra hardening and style go under
-non-blocking notes with their repair; they do not hold the merge. Before asking for another review
-round, estimate the residual risk it would remove and fix the number of rounds in advance.
+Missing required work, proof, or approval remains a blocker. This includes required benchmark,
+schema, metric, and runtime-safety evidence and applicable
+[Domain-Aware Approval](#domain-aware-approval-gate). Required checks must pass before landing.
+
+Keep discretionary blocking proportionate to risk. A discretionary finding blocks only when it has
+a realistic path to changing a result, a released artifact, or an irreversible step (seed draws,
+campaign freezes, published data, DOIs). For each discretionary blocker, state the concrete failure
+path and a rough probability. Record lower-risk findings such as extra hardening and style as
+non-blocking notes with their proposed repair. Before requesting another review round, estimate the
+residual risk it would remove and fix the number of rounds in advance.
 
 Create a follow-up issue only for deferred work that is actionable outside the current PR. A good
 follow-up issue names:

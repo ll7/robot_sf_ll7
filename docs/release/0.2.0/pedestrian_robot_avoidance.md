@@ -18,12 +18,13 @@ toward the robot. The collision check still uses the two body radii.
 
 In the doorway probe, a pedestrian could still overlap a stopped robot
 while following the wall. The contact solver limits a pedestrian's
-speed toward the body of a stopped robot. In each step, the solver can
-reduce that speed by up to 2.5 m/s² times the step duration, stopping
-at zero. The limit uses the mean deceleration measured during abrupt
-pedestrian stops in the experiments by Parisi, Negri and Bruno. If the
-walker cannot brake in the available distance after a late robot stop,
-the benchmark still records the contact after the robot applies its
+inward speed before reaching the robot, leaving room to brake even
+when other pedestrians push from behind. The projection can remove
+up to 2.5 m/s² times the step duration from the pedestrian's previous
+inward speed. The cap uses the mean deceleration measured during
+abrupt pedestrian stops by Parisi, Negri and Bruno. If there is too
+little distance to brake, such as after a late robot stop, the
+benchmark still records body contact after the robot applies its
 next command. [Parisi, Negri and Bruno (2016), Table II](https://link.aps.org/pdf/10.1103/PhysRevE.94.022318#page=7)
 
 Karamouzas, Skinner and Guy predict contact by extrapolating the paths

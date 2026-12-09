@@ -73,20 +73,21 @@ def _constraints(xy, caps, walls, radius, dt, buffers, broad_phase, obstacle_geo
             # An existing overlap remains visible to collision detection.
             if distance2 < clearance_radius**2:
                 continue
-            reach = clearance_radius + dt * caps[i] + MARGIN_M
-            if distance2 > reach * reach:
+            max_speed = caps[i]
+            reach = clearance_radius + max_speed * (dt + max_speed / (2 * max_deceleration))
+            if distance2 > (reach + MARGIN_M) ** 2:
                 continue
             distance = np.sqrt(distance2)
             nx, ny = dx / distance, dy / distance
             previous_inward = -(previous_velocity[i, 0] * nx + previous_velocity[i, 1] * ny)
             residual_inward = max(0.0, previous_inward - max_deceleration * dt)
+            gap = max(0.0, distance - clearance_radius - MARGIN_M)
+            # Positive root of speed * dt + speed**2 / (2 * deceleration) = gap.
+            stopping_speed = 2 * gap / (dt + np.sqrt(dt**2 + 2 * gap / max_deceleration))
             indices[count] = i, -len(walls) - disc_index - 1
             normals[count, 0], normals[count, 1] = nx, ny
-            # Relax the disc constraint if the walker cannot stop in time.
-            # Account for the solver's margin without commanding outward motion.
-            gap_rates[count] = (
-                max(distance - clearance_radius, residual_inward * dt + MARGIN_M) / dt
-            )
+            # Reserve the solver margin and preserve unavoidable inward motion.
+            gap_rates[count] = max(residual_inward, stopping_speed) + MARGIN_M / dt
             count += 1
     return count
 

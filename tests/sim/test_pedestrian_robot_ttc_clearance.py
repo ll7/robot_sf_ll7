@@ -108,6 +108,28 @@ def test_walker_keeps_clearance_after_robot_has_stood_for_two_seconds() -> None:
     assert _body_gap(robot, peds) < 0.2
 
 
+def test_crowd_pressure_does_not_push_walkers_into_stopped_robot() -> None:
+    """A queue with room to brake keeps clear even as walkers press from behind."""
+    population = 5
+    sim = _simulator(population=population)
+    robot = sim.robots[0]
+    robot.state.pose = ((9.0, 9.0), 0.0)
+    peds = sim.pysf_sim.peds
+    clearance = robot.config.radius + peds.agent_radius
+    peds.state[:, :6] = (9.0 + clearance + 0.4, 9.03, -1.3, 0.0, 4.0, 9.03)
+    peds.state[:, 0] += np.arange(population) * (2 * peds.agent_radius + 0.001)
+    peds.assign_speed_model(np.full(population, 1.3), np.full(population, 1.69))
+
+    minimum_gap = float("inf")
+    for _ in range(round(8.0 / DT_S)):
+        sim.step_once([(0.0, 0.0)])
+        assert robot.current_speed[0] == 0.0
+        gap = np.linalg.norm(peds.pos() - robot.pos, axis=1).min() - clearance
+        minimum_gap = min(minimum_gap, gap)
+
+    assert 0.0 < minimum_gap < 0.2
+
+
 @pytest.mark.parametrize(("start_gap", "expect_contact"), [(0.18, True), (2.0, False)])
 def test_robot_abrupt_stop_depends_on_available_braking_distance(
     start_gap: float, expect_contact: bool

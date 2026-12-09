@@ -137,7 +137,8 @@
                             "type": "string"
                         },
                         "speed_m_s": {
-                            "type": "number"
+                            "type": ["number", "null"],
+                            "description": "A numeric speed overrides the map value. Null clears it so the pedestrian speed model can supply the speed."
                         },
                         "wait_at": {
                             "type": "array"

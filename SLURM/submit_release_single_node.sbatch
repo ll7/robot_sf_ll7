@@ -18,12 +18,11 @@
 # Infrastructure-only resume adds:
 #     output/release/resume/<campaign_id>.json
 #
-# Field-tested: 14-arm x 30-seed x h600 campaign, epyc-gpu partition, LiCCA.
 #SBATCH --job-name=rsf_release_single_node
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=36
-#SBATCH --mem=256G
+#SBATCH --cpus-per-task=44
+#SBATCH --mem=160G
 #SBATCH --time=36:00:00
 #SBATCH --output=output/slurm/%j-release-single-node.out
 set -euo pipefail

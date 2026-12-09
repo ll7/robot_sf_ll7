@@ -46,6 +46,7 @@ from robot_sf.benchmark.camera_ready._util import (
     _jsonable_repo_relative,
     _latency_stress_metadata,
     _repo_relative,
+    _seed_policy_metadata,
     _synthetic_actuation_metadata,
     _utc_now,
 )
@@ -392,13 +393,7 @@ def _build_preflight_validate_payload(  # noqa: PLR0913
         "horizon": cfg.horizon,
         "dt": cfg.dt,
         "resume": cfg.resume,
-        "seed_policy": {
-            "mode": cfg.seed_policy.mode,
-            "seed_set": cfg.seed_policy.seed_set,
-            "seeds": list(cfg.seed_policy.seeds),
-            "resolved_seeds": resolved_seeds,
-            "seed_sets_path": _repo_relative(cfg.seed_policy.seed_sets_path),
-        },
+        "seed_policy": _seed_policy_metadata(cfg.seed_policy, resolved_seeds),
         "checkpoint_preflight": {
             "mode": checkpoint_preflight_mode,
             "stage": bool(checkpoint_preflight_summary.get("stage")),
@@ -537,6 +532,9 @@ def _build_preflight_preview_payload(
     else:
         payload["truncated"] = False
         payload["scenarios"] = [_preview_scenario(scenario) for scenario in scenarios]
+    if cfg.seed_policy.expected_seed_set_size is not None:
+        for preview in payload["scenarios"]:
+            preview.pop("seeds", None)
     return payload
 
 
@@ -618,6 +616,8 @@ def _validate_and_setup_campaign(
     """
     # Issue #9751: refuse unfrozen release placeholders before any other check or directory.
     _assert_release_parameters_frozen_preflight(cfg)
+    if getattr(cfg, "execution_blocker", None):
+        raise ValueError(f"Campaign is not runnable: {cfg.execution_blocker}")
     ckpt_report = _run_preflight_checks(
         cfg,
         checkpoint_preflight_mode=checkpoint_preflight_mode,
@@ -678,7 +678,11 @@ def _compute_campaign_metadata(
         Dict with ``resolved_seeds``, ``scenario_hash``, ``scenario_horizons_summary``,
         ``git_meta``, ``config_hash``, ``noise_spec``, and ``noise_hash``.
     """
-    resolved_seeds = _resolved_seed_inventory(scenarios)
+    # Strict named sets use the same ordered selection for every scenario.
+    if cfg.seed_policy.expected_seed_set_size is not None and scenarios:
+        resolved_seeds = list(scenarios[0]["seeds"])
+    else:
+        resolved_seeds = _resolved_seed_inventory(scenarios)
     scenario_hash = _scenario_matrix_hash(scenarios)
     scenario_horizons_summary = _scenario_horizon_summary(
         scenarios,
@@ -1095,13 +1099,7 @@ def _build_manifest_context_block(
             scenario_name: dict(values)
             for scenario_name, values in sorted(cfg.scenario_amv_overrides.items())
         },
-        "seed_policy": {
-            "mode": cfg.seed_policy.mode,
-            "seed_set": cfg.seed_policy.seed_set,
-            "seeds": list(cfg.seed_policy.seeds),
-            "resolved_seeds": metadata["resolved_seeds"],
-            "seed_sets_path": _repo_relative(cfg.seed_policy.seed_sets_path),
-        },
+        "seed_policy": _seed_policy_metadata(cfg.seed_policy, metadata["resolved_seeds"]),
         "git": metadata["git_meta"],
         "config_hash": metadata["config_hash"],
         "invoked_command": invoked_command,

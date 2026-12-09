@@ -32,6 +32,7 @@ from robot_sf.benchmark.camera_ready._config_types import (
     TUNING_SOURCE_DECLARED,
     AmvProfileConfig,
     CampaignConfig,
+    EpisodeInventoryConfig,
     PlannerSpec,
     RadiusSweepConfig,
     ScenarioCandidateSelection,
@@ -393,7 +394,7 @@ def _sanitize_name(name: str) -> str:
     return normalized or "campaign"
 
 
-def _load_seed_sets(path: Path) -> dict[str, list[int]]:
+def _load_seed_sets(path: Path, *, require_integers: bool = False) -> dict[str, list[int]]:
     """Load seed sets file into a normalized mapping.
 
     Returns:
@@ -407,6 +408,8 @@ def _load_seed_sets(path: Path) -> dict[str, list[int]]:
     out: dict[str, list[int]] = {}
     for key, value in payload.items():
         if isinstance(value, list) and value:
+            if require_integers and any(type(seed) is not int or seed < 0 for seed in value):
+                raise ValueError(f"Seed set '{key}' requires nonnegative integer seeds")
             out[str(key)] = [int(seed) for seed in value]
     return out
 
@@ -427,13 +430,28 @@ def _resolve_seed_override(policy: SeedPolicy) -> list[int] | None:
     if mode == "seed-set":
         if not policy.seed_set:
             raise ValueError("Seed policy mode 'seed-set' requires seed_set")
-        seed_sets = _load_seed_sets(policy.seed_sets_path)
+        seed_sets = _load_seed_sets(
+            policy.seed_sets_path, require_integers=policy.expected_seed_set_size is not None
+        )
         if policy.seed_set not in seed_sets:
             known = ", ".join(sorted(seed_sets))
             raise ValueError(
                 f"Unknown seed set '{policy.seed_set}'. Available: {known}",
             )
-        return list(seed_sets[policy.seed_set])
+        selected = seed_sets[policy.seed_set]
+        if policy.expected_seed_set_size is not None:
+            if len(selected) != policy.expected_seed_set_size or len(set(selected)) != len(
+                selected
+            ):
+                raise ValueError(
+                    f"Seed set '{policy.seed_set}' has the wrong size or duplicate seeds"
+                )
+            if any(
+                1001 <= seed <= 1200 or 4001 <= seed <= 4600 or 100_000 <= seed <= 199_999
+                for seed in selected
+            ):
+                raise ValueError("Evaluation seed set overlaps development or training seed bands")
+        return selected[: policy.take]
     raise ValueError(f"Unsupported seed policy mode: {policy.mode}")
 
 
@@ -919,15 +937,32 @@ def _load_campaign_scenarios(
             horizon_policy=cfg.horizon_policy,
             protocol_version=cfg.protocol_version,
         )
-    seeds_override = _resolve_seed_override(cfg.seed_policy)
-    if seeds_override is not None:
-        seeded: list[dict[str, Any]] = []
-        for scenario in scenario_dicts:
-            patched = dict(scenario)
-            patched["seeds"] = list(seeds_override)
-            seeded.append(patched)
-        scenario_dicts = seeded
+    scenario_dicts = _apply_campaign_scenario_options(
+        scenario_dicts, cfg=cfg, seeds=_resolve_seed_override(cfg.seed_policy)
+    )
     return _apply_radius_sweep_binding(scenario_dicts, cfg.radius_sweep)
+
+
+def _apply_campaign_scenario_options(
+    scenarios: list[dict[str, Any]], *, cfg: CampaignConfig, seeds: list[int] | None
+) -> list[dict[str, Any]]:
+    """Return the scenarios with campaign treatments and any supplied seed selection."""
+    if seeds is None and not cfg.scenario_overrides and not cfg.scenario_defaults:
+        return scenarios
+    patched_scenarios = []
+    for scenario in scenarios:
+        patched = dict(scenario)
+        for section, values in cfg.scenario_defaults.items():
+            patched[section] = {**values, **(scenario.get(section) or {})}
+        for section, values in cfg.scenario_overrides.items():
+            if section == "planner_speed_profile":
+                patched[section] = values
+            else:
+                patched[section] = {**(patched.get(section) or {}), **values}
+        if seeds is not None:
+            patched["seeds"] = list(seeds)
+        patched_scenarios.append(patched)
+    return patched_scenarios
 
 
 def _resolved_seed_inventory(scenarios: list[dict[str, Any]]) -> list[int]:
@@ -1272,12 +1307,13 @@ def _build_seed_policy(
         _resolve_path,
     )
 
-    seed_policy_raw = (
-        payload.get("seed_policy") if isinstance(payload.get("seed_policy"), dict) else {}
-    )
+    seed_policy_raw = payload.get("seed_policy")
+    if not isinstance(seed_policy_raw, dict):
+        seed_policy_raw = {}
     mode = str(seed_policy_raw.get("mode", "scenario-default"))
     seed_set = seed_policy_raw.get("seed_set")
-    seeds = seed_policy_raw.get("seeds") if isinstance(seed_policy_raw.get("seeds"), list) else []
+    seed_values = seed_policy_raw.get("seeds")
+    seeds = seed_values if isinstance(seed_values, list) else []
     seed_sets_path_raw = seed_policy_raw.get("seed_sets_path")
     seed_sets_path = (
         _resolve_path(
@@ -1291,11 +1327,23 @@ def _build_seed_policy(
     if seed_sets_path is None:
         root = (repository_root or get_repository_root()).resolve()
         seed_sets_path = (root / DEFAULT_SEED_SETS_PATH).resolve()
+    expected_size = seed_policy_raw.get("expected_seed_set_size")
+    take = seed_policy_raw.get("take")
+    if expected_size is not None and (
+        mode != "seed-set" or type(expected_size) is not int or expected_size < 1
+    ):
+        raise ValueError("expected_seed_set_size requires a positive integer and named seed set")
+    if take is not None and (
+        expected_size is None or type(take) is not int or not 1 <= take <= expected_size
+    ):
+        raise ValueError("take requires a valid prefix size of an expected seed set")
     return SeedPolicy(
         mode=mode,
         seed_set=str(seed_set) if seed_set is not None else None,
         seeds=tuple(int(seed) for seed in seeds),
         seed_sets_path=seed_sets_path,
+        expected_seed_set_size=expected_size,
+        take=take,
     )
 
 
@@ -1863,6 +1911,62 @@ def _assemble_campaign_config(
     )
 
 
+def _parse_episode_inventory_options(
+    payload: dict[str, Any], *, config_path: Path, root: Path | None
+) -> dict[str, Any]:
+    """Parse optional campaign inventory, treatment and execution status.
+
+    Returns:
+        Parsed optional campaign fields.
+    """
+    from robot_sf.benchmark.camera_ready._run_state import _resolve_path  # noqa: PLC0415
+
+    raw = payload.get("episode_inventory")
+    inventory = None
+    if raw is not None:
+        if not isinstance(raw, dict) or set(raw) != {"register_path", "expected_count"}:
+            raise ValueError("episode_inventory requires register_path and expected_count")
+        count = raw["expected_count"]
+        if type(count) is not int or count < 1:
+            raise ValueError("episode_inventory.expected_count must be a positive integer")
+        register = _resolve_path(
+            raw["register_path"], base_dir=config_path.parent, repository_root=root
+        )
+        if register is None:
+            raise ValueError("episode_inventory.register_path is required")
+        inventory = EpisodeInventoryConfig(register, count)
+    blocker = payload.get("execution_blocker")
+    if blocker is not None and (not isinstance(blocker, str) or not blocker.strip()):
+        raise ValueError("execution_blocker must be a non-empty reason")
+    return {
+        "episode_inventory": inventory,
+        "execution_blocker": blocker,
+        **_parse_scenario_options(payload),
+    }
+
+
+def _parse_scenario_options(payload: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Validate the campaign's scenario treatments.
+
+    Returns:
+        Scenario defaults and overrides with validated values.
+    """
+    scenario_options = {}
+    allowed = {"robot_config", "simulation_config", "observation_visibility"}
+    for key in ("scenario_defaults", "scenario_overrides"):
+        sections = payload.get(key, {})
+        if not isinstance(sections, dict):
+            raise ValueError(f"{key} requires supported scenario sections as mappings")
+        for section, values in sections.items():
+            if key == "scenario_overrides" and section == "planner_speed_profile":
+                if values not in ("plant_bound", "legacy_planner_caps"):
+                    raise ValueError("Invalid scenario_overrides.planner_speed_profile")
+            elif section not in allowed or not isinstance(values, dict):
+                raise ValueError(f"{key} requires supported scenario sections as mappings")
+        scenario_options[key] = sections
+    return scenario_options
+
+
 def load_campaign_config(path: Path, *, repository_root: Path | None = None) -> CampaignConfig:
     """Load and validate a camera-ready benchmark campaign YAML config.
 
@@ -1884,6 +1988,8 @@ def load_campaign_config(path: Path, *, repository_root: Path | None = None) -> 
 
     base_dir = config_path.parent
     name = str(payload.get("name") or config_path.stem)
+    if payload.get("execution_blocker") and not payload.get("scenario_matrix"):
+        raise ValueError(f"Campaign is not runnable: {payload['execution_blocker']}")
     scenario_matrix_path = _resolve_scenario_matrix_path(
         payload,
         config_path=config_path,
@@ -1962,6 +2068,10 @@ def load_campaign_config(path: Path, *, repository_root: Path | None = None) -> 
         config_path=config_path,
         source_config_sha256=hashlib.sha256(source_config_bytes).hexdigest(),
         repository_root=repository_root,
+    )
+    cfg = replace(
+        cfg,
+        **_parse_episode_inventory_options(payload, config_path=config_path, root=repository_root),
     )
     _validate_campaign_config(cfg)
     if payload.get("snqi_v2_spec") is not None and cfg.snqi_v2_binding is None:

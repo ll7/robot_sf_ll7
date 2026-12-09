@@ -14,19 +14,29 @@ inline.
 
 from __future__ import annotations
 
+import hashlib
+import json
+from datetime import datetime
 from pathlib import Path
+from shutil import copyfile
 from types import SimpleNamespace
-from typing import Any
+from typing import TYPE_CHECKING, Any
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
 
-from robot_sf.benchmark.map_runner.map_runner import _build_policy
+from robot_sf.benchmark.map_runner import map_runner_episode
+from robot_sf.benchmark.map_runner.map_runner import _build_policy, run_map_batch
 from robot_sf.benchmark.map_runner.map_runner_episode import run_map_episode
+from robot_sf.benchmark.runner import validate_and_write
 from robot_sf.common.types import Rect
 from robot_sf.nav.global_route import GlobalRoute
 from robot_sf.nav.map_config import MapDefinition
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 # ---------------------------------------------------------------------------
 # Shared fixtures
@@ -280,6 +290,144 @@ class TestBuildPolicyCharacterization:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize(
+    ("scenario_fields", "timing_enabled"),
+    [
+        pytest.param({}, True, id="batch-only"),
+        pytest.param({"telemetry": {"analysis_trace": "all"}}, True, id="scenario-trace"),
+        pytest.param(
+            {"telemetry": {"analysis_trace": "all", "planner_decision_timing": "off"}},
+            False,
+            id="scenario-timing-off",
+        ),
+        pytest.param(
+            {"metadata": {"telemetry": {"analysis_trace": "all"}}},
+            True,
+            id="metadata-trace",
+        ),
+        pytest.param(
+            {
+                "metadata": {
+                    "telemetry": {"analysis_trace": "all", "planner_decision_timing": "off"},
+                },
+            },
+            False,
+            id="metadata-timing-off",
+        ),
+    ],
+)
+def test_map_batch_planner_decision_timing(
+    tmp_path: Path, scenario_fields: dict[str, Any], timing_enabled: bool
+) -> None:
+    """Batch timing fills an omitted scenario selector while preserving scenario tracing."""
+    scenario: dict[str, Any] = {
+        "name": "map-batch-timing",
+        "map_file": "maps/svg_maps/classic_crossing.svg",
+        "simulation_config": {"max_episode_steps": 3},
+        "seeds": [1001],
+        **scenario_fields,
+    }
+    output_path = tmp_path / "episodes.jsonl"
+
+    result = run_map_batch(
+        [scenario],
+        output_path,
+        "robot_sf/benchmark/schemas/episode.schema.v1.json",
+        horizon=3,
+        resume=False,
+        telemetry={"planner_decision_timing": "all"},
+    )
+
+    assert result["written"] == 1
+    record = json.loads(output_path.read_text(encoding="utf-8"))
+    if timing_enabled:
+        assert record["planner_decision_timing"]["count"] == 3
+    else:
+        assert "planner_decision_timing" not in record
+    if scenario_fields:
+        assert record["algorithm_metadata"]["analysis_trace"]["steps"]
+
+
+@pytest.mark.parametrize(
+    ("batch_timing", "scenario_timing", "top_level"),
+    [
+        pytest.param("off", "off", False, id="disabled"),
+        pytest.param("all", "off", False, id="scenario-opt-out"),
+        pytest.param("off", "all", False, id="scenario-opt-in"),
+        pytest.param("off", "off", True, id="top-level-disabled"),
+    ],
+)
+def test_map_batch_timing_preserves_batch_analysis_trace(
+    tmp_path: Path, batch_timing: str, scenario_timing: str, top_level: bool
+) -> None:
+    """A scenario timing choice leaves the batch analysis trace enabled."""
+    scenario_telemetry = {"telemetry": {"planner_decision_timing": scenario_timing}}
+    scenario = {
+        "name": "map-batch-trace",
+        "map_file": "maps/svg_maps/classic_crossing.svg",
+        "simulation_config": {"max_episode_steps": 3},
+        "seeds": [1001],
+        **(scenario_telemetry if top_level else {"metadata": scenario_telemetry}),
+    }
+    output_path = tmp_path / "episodes.jsonl"
+
+    result = run_map_batch(
+        [scenario],
+        output_path,
+        "robot_sf/benchmark/schemas/episode.schema.v1.json",
+        horizon=3,
+        resume=False,
+        telemetry={"analysis_trace": "all", "planner_decision_timing": batch_timing},
+    )
+
+    assert result["written"] == 1
+    record = json.loads(output_path.read_text(encoding="utf-8"))
+    if scenario_timing == "all":
+        assert record["planner_decision_timing"]["count"] == 3
+    else:
+        assert "planner_decision_timing" not in record
+    assert record["algorithm_metadata"]["analysis_trace"]["steps"]
+
+
+def test_map_batch_scenario_yaml_timing_opt_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The YAML opt-out keeps the batch trace and skips decision-clock reads."""
+    episode_clock = Mock(wraps=map_runner_episode.time)
+    monkeypatch.setattr(map_runner_episode, "time", episode_clock)
+    copyfile("maps/svg_maps/classic_crossing.svg", tmp_path / "classic_crossing.svg")
+    scenario_path = tmp_path / "scenarios.yaml"
+    scenario_path.write_text(
+        """\
+scenarios:
+  - name: map-batch-yaml-timing-opt-out
+    map_file: classic_crossing.svg
+    simulation_config:
+      max_episode_steps: 3
+    seeds: [1001]
+    telemetry:
+      planner_decision_timing: 'off'
+""",
+        encoding="utf-8",
+    )
+    output_path = tmp_path / "episodes.jsonl"
+
+    result = run_map_batch(
+        scenario_path,
+        output_path,
+        "robot_sf/benchmark/schemas/episode.schema.v1.json",
+        horizon=3,
+        resume=False,
+        telemetry={"analysis_trace": "all", "planner_decision_timing": "all"},
+    )
+
+    assert result["written"] == 1
+    record = json.loads(output_path.read_text(encoding="utf-8"))
+    assert record["algorithm_metadata"]["analysis_trace"]["steps"]
+    assert "planner_decision_timing" not in record
+    episode_clock.perf_counter_ns.assert_not_called()
+
+
 class TestRunMapEpisodeCharacterization:
     """Pin the record shape returned by ``run_map_episode`` on a tiny scenario."""
 
@@ -289,6 +437,10 @@ class TestRunMapEpisodeCharacterization:
         *,
         algo: str = "goal",
         algo_config: dict[str, Any] | None = None,
+        telemetry: dict[str, str] | None = None,
+        env_type: type[_DummyEnv] = _DummyEnv,
+        horizon: int | None = None,
+        advance_decision_clock: Callable[[], None] | None = None,
     ) -> dict[str, Any]:
         """Run a stubbed episode and return the record."""
         map_def = _minimal_map_def()
@@ -305,7 +457,7 @@ class TestRunMapEpisodeCharacterization:
         )
         monkeypatch.setattr(
             "robot_sf.benchmark.map_runner.map_runner_episode.make_robot_env",
-            lambda config, seed, debug: _DummyEnv(map_def),
+            lambda config, seed, debug: env_type(map_def),
         )
         monkeypatch.setattr(
             "robot_sf.benchmark.map_runner.map_runner_episode.sample_obstacle_points",
@@ -329,11 +481,19 @@ class TestRunMapEpisodeCharacterization:
             algo_config or {},
             robot_kinematics="differential_drive",
         )
+
+        def timed_policy(obs):
+            assert advance_decision_clock is not None
+            advance_decision_clock()
+            return policy(obs)
+
         scenario = _dummy_scenario()
+        if telemetry is not None:
+            scenario["telemetry"] = telemetry
         return run_map_episode(
             scenario,
             seed=1,
-            horizon=None,
+            horizon=horizon,
             dt=0.1,
             record_forces=True,
             snqi_weights=None,
@@ -342,9 +502,70 @@ class TestRunMapEpisodeCharacterization:
             scenario_path=Path("."),
             algo_config=algo_config,
             policy_builder=lambda *a, **kw: (
-                policy,
+                policy if advance_decision_clock is None else timed_policy,
                 _build_policy(algo, algo_config or {}, robot_kinematics="differential_drive")[1],
             ),
+        )
+
+    def test_planner_decision_timing_excludes_simulation_step(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Only completed policy calls should affect the timing summary."""
+        now = 0
+        decision_durations = iter((1_000_000, 3_000_000, 5_000_000))
+        steps = 0
+
+        def advance_decision_clock() -> None:
+            nonlocal now
+            now += next(decision_durations)
+
+        class SlowSimulator(_DummyEnv):
+            def step(self, action):
+                nonlocal now, steps
+                now += 1_000_000_000
+                steps += 1
+                obs, reward, _, truncated, info = super().step(action)
+                return obs, reward, steps == 3, truncated, info if steps == 3 else {}
+
+        monkeypatch.setattr(
+            map_runner_episode,
+            "time",
+            SimpleNamespace(
+                perf_counter_ns=lambda: now,
+                time=lambda: now / 1e9,
+            ),
+        )
+        record = self._run_stubbed_episode(
+            monkeypatch,
+            telemetry={"planner_decision_timing": "all"},
+            env_type=SlowSimulator,
+            horizon=3,
+            advance_decision_clock=advance_decision_clock,
+        )
+        assert record["planner_decision_timing"] == pytest.approx(
+            {"count": 3, "median_ms": 3.0, "p95_ms": 4.8, "max_ms": 5.0}
+        )
+
+    def test_default_episode_jsonl_matches_pre_timing_bytes(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        """The disabled path writes the same JSONL with deterministic provenance and clocks."""
+
+        class FrozenDatetime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2025, 1, 1, tzinfo=tz)
+
+        monkeypatch.setattr(map_runner_episode, "datetime", FrozenDatetime)
+        monkeypatch.setattr(map_runner_episode, "time", SimpleNamespace(time=lambda: 0.0))
+        monkeypatch.setattr(map_runner_episode, "_git_hash_fallback", lambda: "0" * 40)
+        record = self._run_stubbed_episode(monkeypatch)
+        assert "planner_decision_timing" not in record
+        output_path = tmp_path / "episodes.jsonl"
+        validate_and_write(record, "robot_sf/benchmark/schemas/episode.schema.v1.json", output_path)
+        assert (
+            hashlib.sha256(output_path.read_bytes()).hexdigest()
+            == "14f181a68c0c8ab1ac6a2694b790522967bcc32158f7aa07930a54d4845d74cf"
         )
 
     def test_episode_record_has_required_top_level_keys(

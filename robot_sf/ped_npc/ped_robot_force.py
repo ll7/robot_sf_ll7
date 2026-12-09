@@ -18,7 +18,8 @@ TTC_ROBOT_FORCE = "karamouzas_2014_ttc_v1"
 TTC_ENERGY_SCALE = 1.5
 TTC_DECAY_TIME_S = 3.0
 TTC_HORIZON_S = 3.0
-TTC_MAX_ACCELERATION_M_S2 = 2.5
+TTC_MAX_ACCELERATION_M_S2 = 2.9
+TTC_CLEARANCE_MARGIN_M = 0.06
 TTC_HEADING_SPEED_THRESHOLD_M_S = 0.1
 TTC_REAR_WEIGHT = 0.0
 TTC_PAPER = "https://doi.org/10.1103/PhysRevLett.113.238701"
@@ -37,13 +38,16 @@ def ttc_robot_force_register() -> dict:
         "decay_time_s": TTC_DECAY_TIME_S,
         "horizon_s": TTC_HORIZON_S,
         "max_acceleration_m_s2": TTC_MAX_ACCELERATION_M_S2,
+        "clearance_margin_m": TTC_CLEARANCE_MARGIN_M,
         "paper": TTC_PAPER,
         "supplement": TTC_SUPPLEMENT,
         "horizon_source": TTC_IMPLEMENTATION_TALK,
         "cap_source": (
-            "Author-selected using Parisi, Negri & Bruno (2016), Table II, "
-            "https://doi.org/10.1103/PhysRevE.94.022318, and the nominal free-drive "
-            "acceleration from rest (1.30 m/s / 0.5 s, DesiredForceConfig.relaxation_time)"
+            "30 s head-on clearance sweep at the 0.1 s foundation step. Exceeds the "
+            "nominal goal acceleration (1.30 m/s / 0.5 s, DesiredForceConfig.relaxation_time)."
+        ),
+        "clearance_margin_source": (
+            "30 s head-on and tangent clearance probes at the 0.1 s foundation step."
         ),
         "heading_weight": {
             "lambda": TTC_REAR_WEIGHT,
@@ -184,12 +188,13 @@ def ttc_robot_force(
     robot_velocity: Vec2D,
     radius_sum: float,
 ) -> None:
-    """Apply the gradient of Karamouzas et al. (2014), supplementary Eq. S2."""
+    """Apply the TTC gradient using a clearance margin beyond the summed body radii."""
+    radius_sum += TTC_CLEARANCE_MARGIN_M
     for i, position in enumerate(ped_positions):
         x, y = position[0] - robot_pos[0], position[1] - robot_pos[1]
         distance = hypot(x, y)
         if distance <= radius_sum:
-            # The positive entrance time is undefined once the bodies touch.
+            # Inside the avoidance radius there is no future entry time.
             if distance > 0.0:
                 weight = _ttc_heading_weight(
                     ped_velocities[i], ped_goals[i], position, -x / distance, -y / distance

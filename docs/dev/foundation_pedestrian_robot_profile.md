@@ -10,14 +10,16 @@ set explicitly on other Social Force configurations.
 With TTC selected, `simulation_config.prf_config.is_active` enables or
 disables the term. The scenario loader rejects `force_multiplier`,
 `activation_threshold` and `robot_radius` in that block. The versioned
-register defines the TTC energy scale and horizon, while `robot_config.radius`
+register defines the TTC energy scale, horizon, acceleration cap and margin,
+while `robot_config.radius`
 sets the simulated robot footprint. Select the inverse-cubic law to tune its
 coefficient or distance margin. Episode provenance records the selected TTC
 law and body radii. The effective-physics witness also carries the TTC register.
 
 Let `r` be the vector from the robot centre to the pedestrian centre,
 `v` the pedestrian velocity minus the robot velocity, and `R` the sum
-of their effective radii. Time to collision `tau` is the first positive
+of their body radii plus the 0.06 m clearance margin. Time to collision
+`tau` is the first positive
 root of `|r + tau*v| = R`. The model uses the realized robot velocity in
 world coordinates at the same instant as the pedestrian state. The
 acceleration is the negative spatial gradient of the interaction energy.
@@ -40,15 +42,13 @@ pedestrians continue to use the foundation's Social Force term.
 [Supplement, p. 5](https://arxiv.org/pdf/1412.1082#page=10)
 
 The cutoff at `tau = 3 s` and the use of an acceleration cap follow the
-authors' GDC 2015 implementation notes, slide 21. The 2.5 m/s² cap uses
-the magnitude of the mean deceleration measured during abrupt pedestrian
-avoidance stops (−2.5 m/s², Parisi, Negri & Bruno 2016, Table II). It is
-also close to the nominal free-drive acceleration from rest, 2.6 m/s²
-at a desired speed of 1.30 m/s and a relaxation time of 0.5 s. The active
-`DesiredForce` reads that time from the bundled `DesiredForceConfig`.
+authors' GDC 2015 implementation notes, slide 21. The 2.9 m/s² cap
+exceeds the nominal goal acceleration from rest, 2.6 m/s² at a desired
+speed of 1.30 m/s and a relaxation time of 0.5 s. The
+[0.2.0 release note](../release/0.2.0/pedestrian_robot_avoidance.md)
+records how the cap and margin were selected for the 0.1 s step.
 [Implementation notes](https://media.gdcvault.com/gdc2015/presentations/Karamouzas_Ioannis_ForceBasedAnticipatory.pdf#page=21)
-[Stopping experiment](https://doi.org/10.1103/PhysRevE.94.022318)
-[Relaxation time](../../fast-pysf/pysocialforce/config.py#L486)
+[Relaxation time](../../fast-pysf/pysocialforce/config.py#L496)
 
 After the cap, the simulator multiplies the acceleration by
 `w = (1 + cos(phi)) / 2`. The angle `phi` is measured between the
@@ -65,11 +65,11 @@ The heading follows the pedestrian's velocity above 0.1 m/s and points
 toward the current goal or waypoint at lower speeds and at the threshold.
 If there is no distinct, finite goal direction, the model uses full weight.
 The existing per-pedestrian response multiplier then applies. Outside the
-horizon, with no future collision, or at an exact graze, the anticipatory
-term is zero. For touching or overlapping bodies, the TTC term uses the
-weighted cap in the outward direction. Exact coincident centres give zero.
-The effective-physics witness includes the cap, angular weight, and their
-sources.
+horizon or with no crossing into the avoidance radius, the anticipatory
+term is zero. Inside or on that radius the TTC term uses the weighted
+cap in the outward direction. Exact coincident centres give zero.
+The effective-physics witness includes the cap, margin, angular weight
+and their sources.
 
 A standing robot still gives a finite time to collision when the pedestrian is
 walking toward it. Its avoidance can therefore differ from the

@@ -427,8 +427,9 @@ def test_ttc_episode_records_only_applicable_force_parameters(enabled):
     )
     register = law["ttc_register"]
     assert register["horizon_s"] == 3.0
-    assert register["max_acceleration_m_s2"] == 2.5
-    assert "10.1103/PhysRevE.94.022318" in register["cap_source"]
+    assert register["max_acceleration_m_s2"] == 2.9
+    assert register["clearance_margin_m"] == 0.06
+    assert "0.1 s foundation step" in register["clearance_margin_source"]
     assert "DesiredForceConfig.relaxation_time" in register["cap_source"]
     heading = register["heading_weight"]
     assert heading["lambda"] == 0.0

@@ -73,10 +73,13 @@ Each iteration performs:
 Episodes are added via `adaptive_sampling_iteration` in batches (default 1) until criteria met.
 
 ### Force metrics note
-Pedestrian force metrics (`force_q*`, `ped_force_*`, `force_exceed_events`, `ped_force_mean`)
-use the simulator's **total pedestrian force vector**. This is the sum of all
-active force components (desired, social, obstacle, group, and robot interaction
-when enabled). The values are **not** decomposed by source.
+
+The force quantiles and `ped_force_mean` summarize total pedestrian force, including goal drive.
+`force_exceed_events` and `comfort_exposure` use the sum of social, obstacle and robot forces
+described in the [metric specification](ped_metrics/metrics_spec.md#comfort-metrics).
+Replays store total force in `replay_ped_forces` and interaction force in
+`replay_ped_interaction_forces`. A replay needs the interaction-force samples to recompute the
+comfort metrics.
 
 ## Output Schema Highlights
 `episodes/episodes.jsonl` (one JSON line per episode):

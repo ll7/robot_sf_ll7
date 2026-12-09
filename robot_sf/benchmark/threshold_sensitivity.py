@@ -10,7 +10,7 @@ import numpy as np
 from loguru import logger
 
 from robot_sf.benchmark.constants import COLLISION_DIST, COMFORT_FORCE_THRESHOLD, NEAR_MISS_DIST
-from robot_sf.benchmark.metrics import EpisodeData
+from robot_sf.benchmark.metrics import EpisodeData, comfort_exposure
 
 
 @dataclass(slots=True)
@@ -41,24 +41,12 @@ def near_miss_count(
 
 
 def comfort_exposure_ratio(data: EpisodeData, *, force_threshold: float) -> float:
-    """Compute comfort-exposure ratio for a force threshold.
+    """Compute the benchmark's comfort exposure at a candidate force threshold.
 
     Returns:
-        Ratio in [0, 1] when force samples are available; NaN when force samples
-        are unavailable for non-empty pedestrian episodes.
+        The episode's comfort fraction, or NaN if force samples are unavailable.
     """
-    ped_count = _ped_count(data)
-    if ped_count == 0:
-        return 0.0
-    if data.ped_forces.shape != data.peds_pos.shape:
-        return float("nan")
-    mags = np.linalg.norm(data.ped_forces, axis=2)
-    finite_mask = np.isfinite(mags)
-    finite_count = int(np.count_nonzero(finite_mask))
-    if finite_count == 0:
-        return float("nan")
-    events = int(np.count_nonzero((mags > force_threshold) & finite_mask))
-    return float(events / finite_count)
+    return comfort_exposure(data, threshold=force_threshold)
 
 
 def speed_weighted_near_miss(
@@ -249,7 +237,24 @@ def analyze_threshold_sensitivity(
     return out
 
 
-def sensitivity_episodes_from_replay_records(  # noqa: C901, PLR0912
+def _replay_force_array(series: Any, shape: tuple[int, ...]) -> np.ndarray:
+    """Restore force samples using the same padding as the replayed pedestrians.
+
+    Returns:
+        A force array with NaNs where replay samples are absent.
+    """
+    forces = np.full(shape, np.nan, dtype=float)
+    if isinstance(series, list) and len(series) == shape[0]:
+        for t, frame in enumerate(series):
+            if not isinstance(frame, list):
+                continue
+            for k, force in enumerate(frame[: shape[1]]):
+                if isinstance(force, (list, tuple)) and len(force) >= 2:
+                    forces[t, k] = float(force[0]), float(force[1])
+    return forces
+
+
+def sensitivity_episodes_from_replay_records(  # noqa: C901
     records: list[dict[str, Any]],
 ) -> list[SensitivityEpisode]:
     """Create sensitivity episodes from records containing replay payloads.
@@ -291,16 +296,10 @@ def sensitivity_episodes_from_replay_records(  # noqa: C901, PLR0912
                     peds_pos[t, k, 0] = float(ped[0])
                     peds_pos[t, k, 1] = float(ped[1])
 
-        ped_forces = np.full((t_steps, ped_count, 2), np.nan, dtype=float)
-        replay_forces = rec.get("replay_ped_forces")
-        if isinstance(replay_forces, list) and len(replay_forces) == t_steps:
-            for t, forces in enumerate(replay_forces):
-                if not isinstance(forces, list):
-                    continue
-                for k, force in enumerate(forces[:ped_count]):
-                    if isinstance(force, (list, tuple)) and len(force) >= 2:
-                        ped_forces[t, k, 0] = float(force[0])
-                        ped_forces[t, k, 1] = float(force[1])
+        ped_forces = _replay_force_array(rec.get("replay_ped_forces"), peds_pos.shape)
+        interaction_forces = _replay_force_array(
+            rec.get("replay_ped_interaction_forces"), peds_pos.shape
+        )
 
         raw_dt = rec.get("replay_dt")
         parsed_dt = float(raw_dt) if raw_dt is not None else 0.1
@@ -324,6 +323,7 @@ def sensitivity_episodes_from_replay_records(  # noqa: C901, PLR0912
                     robot_acc=robot_acc,
                     peds_pos=peds_pos,
                     ped_forces=ped_forces,
+                    ped_interaction_forces=interaction_forces,
                     goal=np.asarray(goal, dtype=float),
                     dt=dt,
                     reached_goal_step=None,

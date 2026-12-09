@@ -34,8 +34,8 @@ Implemented categories:
 Missing/optional data handling:
 - Empty pedestrian sets (K=0) return 0.0 for collision counts and ``NaN`` for distances where
   undefined.
-- Force-based metrics return ``NaN`` when force arrays are missing, all zeros, or contain no
-  finite values; comfort metrics fall back to ``NaN`` in the same cases.
+- Total-force summaries return ``NaN`` when force arrays are missing, all zeros, or contain no
+  finite values. For comfort metrics, a recorded zero interaction force is valid.
 - Metrics that require goal attainment (e.g., ``time_to_goal``) return ``NaN`` if the goal was
   not reached; timeout is encoded separately.
 """
@@ -55,7 +55,6 @@ from robot_sf.benchmark.constants import (
     COLLISION_DIST as D_COLL,
 )
 from robot_sf.benchmark.constants import (
-    COMFORT_FORCE_THRESHOLD,
     CURVATURE_LENGTH_FLOOR_M,
     CURVATURE_MIN_DISPLACEMENT_M,
     REVERSE_SPEED_EPS_M_S,
@@ -89,6 +88,7 @@ from robot_sf.benchmark.robot_force_kernel import (
 )
 from robot_sf.benchmark.signal_metrics import calculate_signal_metrics
 from robot_sf.benchmark.social_compliance import build_social_compliance_episode_block
+from robot_sf.common.comfort import COMFORT_FORCE_THRESHOLD, count_comfort_force_exceedances
 from robot_sf.common.math_utils import wrap_angle_pi_array
 from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS, require_robot_radius
 
@@ -193,6 +193,8 @@ class EpisodeData:
     # Signed plant forward speed (T,), aligned with post-step robot_pos; negative
     # while reversing (issue #10675). None for producers that do not record it.
     robot_forward_speed: np.ndarray | None = None
+    # Registered social, obstacle and robot forces, sampled before integration.
+    ped_interaction_forces: np.ndarray | None = None
 
     def __post_init__(self) -> None:
         """Validate the radius before computing episode metrics."""
@@ -1321,23 +1323,27 @@ def per_ped_force_quantiles(
 
 
 def force_exceed_events(data: EpisodeData, threshold: float = COMFORT_FORCE_THRESHOLD) -> float:
-    """Count (t,k) events where |F| > threshold.
+    """Count pedestrian-timestep samples above the interaction-force threshold.
 
-    Returns 0 if no pedestrians.
+    The interaction force is the vector sum of registered forces other than goal drive.
 
     Returns:
-        Number of force threshold exceedance events.
+        The event count, zero for an empty crowd, or NaN if samples are unavailable.
     """
     if data.peds_pos.shape[1] == 0:
         return 0.0
-    if not has_force_data(data):
+    forces = data.ped_interaction_forces
+    if (
+        forces is None
+        or forces.shape != data.peds_pos.shape
+        or not np.isfinite(forces).all(axis=-1).any()
+    ):
         return float("nan")
-    mags = np.linalg.norm(data.ped_forces, axis=2)
-    return float(np.count_nonzero(mags > threshold))
+    return count_comfort_force_exceedances(forces, threshold)
 
 
 def comfort_exposure(data: EpisodeData, threshold: float = COMFORT_FORCE_THRESHOLD) -> float:
-    """Normalized exposure to high force events.
+    """Normalize interaction-force exceedances by pedestrian-timesteps.
 
     force_exceed_events / (K * T) where K=#peds, T=#timesteps. 0 if K==0 or T==0.
 
@@ -1348,8 +1354,6 @@ def comfort_exposure(data: EpisodeData, threshold: float = COMFORT_FORCE_THRESHO
     T = data.peds_pos.shape[0]
     if K == 0 or T == 0:
         return 0.0
-    if not has_force_data(data):
-        return float("nan")
     events = force_exceed_events(data, threshold=threshold)
     return float(events / (K * T))
 

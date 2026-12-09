@@ -6,17 +6,18 @@ This document provides the formal specification for all metrics computed in the 
 
 The benchmark computes a comprehensive set of metrics covering safety, efficiency, comfort, and overall navigation quality. All metrics are computed from episode trajectory data and aggregated across multiple runs.
 
-## Distance-Based Thresholds
+## Thresholds
 
-The following constants define the distance thresholds used throughout the metrics:
+The benchmark uses these thresholds:
 
 - **Collision distance**: 0.25m (strict boundary for collision events)
 - **Near-miss distance**: 0.50m (upper bound for near-miss region)
-- **Force comfort threshold**: 2.0 (unitless, force magnitude above which interaction is considered uncomfortable)
+- **Force comfort threshold**: 2.0 m/s² (interaction acceleration magnitude)
 
 Threshold provenance and reproducibility contract:
 
-- Canonical values live in `robot_sf/benchmark/constants.py`.
+- Distance thresholds live in `robot_sf/benchmark/constants.py`. The benchmark and the training
+  reward share the comfort threshold in `robot_sf/common/comfort.py`.
 - Episode records now embed `metric_parameters.threshold_profile` and a deterministic
   `metric_parameters.threshold_signature`.
 - Aggregation validates that all episodes in a report share one threshold profile;
@@ -123,16 +124,24 @@ consistently.
 - **Purpose**: Extreme interaction events
 
 #### Force Exceedance Events
-- **Definition**: Number of timesteps with force > comfort threshold (2.0)
-- **Type**: Integer count
-- **Range**: [0, episode_length]
-- **Purpose**: Discomfort event frequency
+
+`force_exceed_events` counts one event for each pedestrian and timestep whose interaction
+force magnitude is strictly above 2.0 m/s². Interaction force is the vector sum of the
+social, obstacle and robot forces registered in the simulator, including group forces when
+enabled. The simulator samples these terms before updating the motion. The definition
+excludes goal drive, the force that sets a pedestrian in motion and slows them at their goal.
+The count measures modeled interaction and can include events in a crowd without a robot.
 
 #### Comfort Exposure
-- **Definition**: Proportion of timesteps with force > comfort threshold
-- **Type**: Float
-- **Range**: [0, 1]
-- **Purpose**: Relative discomfort exposure
+
+`comfort_exposure` divides the event count by the number of episode timesteps times the
+number of pedestrian slots. Both metrics return zero for an empty crowd. A recorded zero
+interaction force is valid. For an episode with pedestrians, both metrics are undefined
+when interaction-force samples are unavailable. The training reward uses the same event
+rule and divides by the pedestrian count at each step.
+
+The 0.2.0 threshold profile records the force definition so aggregation can detect a mix
+of old and new results. See the [release comparison](../release/0.2.0/interaction_comfort.md).
 
 ### Pedestrian-Impact Metrics
 

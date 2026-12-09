@@ -1172,6 +1172,8 @@ def _build_episode_data(  # noqa: PLR0913
     reached_goal_step: int | None,
     robot_radius: float = DEFAULT_BENCHMARK_ROBOT_RADIUS_M,
     ped_radius: float = DEFAULT_BENCHMARK_PED_RADIUS_M,
+    *,
+    record_forces: bool = True,
 ) -> EpisodeData:
     """Assemble EpisodeData from trajectory buffers and metadata.
 
@@ -1190,6 +1192,8 @@ def _build_episode_data(  # noqa: PLR0913
         robot_acc=robot_acc,
         peds_pos=peds_pos,
         ped_forces=ped_forces,
+        # The synthetic force-field sampler already excludes goal drive.
+        ped_interaction_forces=ped_forces if record_forces else None,
         obstacles=obstacles,
         goal=goal,
         dt=dt,
@@ -2444,6 +2448,7 @@ def run_episode(  # noqa: PLR0913, PLR0915 - admission precedes existing episode
         reached_goal_step,
         robot_radius=robot_radius,
         ped_radius=ped_radius,
+        record_forces=record_forces,
     )
 
     # Compute metrics

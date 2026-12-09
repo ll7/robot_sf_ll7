@@ -109,6 +109,7 @@ def execute_episode_record(job, cfg, hooks: EpisodeExecutionHooks) -> dict[str, 
             scenario=scenario,
             replay_capture=replay_capture,
             ped_forces=runtime["ped_forces"],
+            ped_interaction_forces=runtime.get("ped_interaction_forces"),
         )
     hooks.ensure_algo_metadata(
         record,

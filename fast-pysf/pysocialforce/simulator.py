@@ -76,7 +76,11 @@ def _obstacle_force_parameters(config: SimulatorConfig, agent_radius: float) -> 
     }
 
 
-def _sum_forces_explicitly(force_list: list[forces.Force], ped_state: PedState) -> np.ndarray:
+def _sum_forces_explicitly(
+    force_list: list[forces.Force],
+    ped_state: PedState,
+    interaction_total: np.ndarray | None = None,
+) -> np.ndarray:
     """Accumulate force components without generator-sum intermediate arrays.
 
     Returns:
@@ -84,7 +88,10 @@ def _sum_forces_explicitly(force_list: list[forces.Force], ped_state: PedState) 
     """
     combined = np.zeros_like(ped_state.pos())
     for force in force_list:
-        combined += force()
+        contribution = force()
+        combined += contribution
+        if interaction_total is not None and not isinstance(force, forces.DesiredForce):
+            interaction_total += contribution
     return combined
 
 
@@ -305,16 +312,22 @@ class Simulator:
         self.env = EnvState(obstacles or [], resolution)
         self.peds: PedState = PedState(state, groups or [], self.config.scene_config)
         self.forces = make_forces(self, self.config)
+        self.last_interaction_forces = np.empty((0, 2), dtype=float)
         install_projection(self)
         self.t = 0
 
     def compute_forces(self):
         """Compute the combined force for the current simulation state.
 
+        Keep the non-desired contribution from the same evaluations for comfort metrics.
+
         Returns:
             np.ndarray: Combined force array for all pedestrians.
         """
-        return _sum_forces_explicitly(self.forces, self.peds)
+        interaction_total = np.zeros_like(self.peds.pos())
+        combined = _sum_forces_explicitly(self.forces, self.peds, interaction_total)
+        self.last_interaction_forces = interaction_total
+        return combined
 
     def compute_force_components(self) -> ForceComputationResult:
         """Evaluate the registered forces once and retain their exact aggregate.
@@ -326,7 +339,14 @@ class Simulator:
         Returns:
             The ordered force components and exact aggregate.
         """
-        return compute_force_components(self.forces, self.peds)
+        result = compute_force_components(self.forces, self.peds)
+        interaction_total = np.zeros_like(result.base_total)
+        for force, component in zip(self.forces, result.components, strict=True):
+            if not isinstance(force, forces.DesiredForce):
+                assert component.values is not None
+                interaction_total += component.values
+        self.last_interaction_forces = interaction_total
+        return result
 
     def obstacle_force_law_metadata(self) -> dict[str, object]:
         """Return the configured fast-pysf obstacle-law metadata."""

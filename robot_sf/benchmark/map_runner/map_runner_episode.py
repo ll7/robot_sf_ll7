@@ -1655,6 +1655,14 @@ class _EpisodePostLoopResult:
 
 
 @dataclass(frozen=True, slots=True)
+class _PedestrianForceSample:
+    """Total and interaction force vectors aligned to one pedestrian snapshot."""
+
+    total: np.ndarray
+    interaction: np.ndarray
+
+
+@dataclass(frozen=True, slots=True)
 class _MetadataFinalizationOptions:
     """Runtime options consumed while finalizing an episode record."""
 
@@ -1680,7 +1688,7 @@ def _compute_post_loop_metrics(  # noqa: PLR0913
     robot_forward_speeds: list[float] | None = None,
     hybrid_command_sources: list[str | None] | None = None,
     ped_positions: list[np.ndarray],
-    ped_forces: list[np.ndarray],
+    ped_forces: list[_PedestrianForceSample],
     robot_force_samples: list[dict[str, Any]] | None = None,
     visibility_trace: list[np.ndarray | None],
     track_confidence_trace: list[np.ndarray | None],
@@ -1713,7 +1721,7 @@ def _compute_post_loop_metrics(  # noqa: PLR0913
     )
     ped_pos_arr = _stack_ped_positions(ped_positions)
     ped_forces_arr = (
-        _stack_ped_positions(ped_forces, fill_value=np.nan)
+        _stack_ped_positions([sample.total for sample in ped_forces], fill_value=np.nan)
         if record_forces
         else np.zeros_like(ped_pos_arr, dtype=float)
     )
@@ -1792,6 +1800,13 @@ def _compute_post_loop_metrics(  # noqa: PLR0913
             robot_acc=robot_acc_arr,
             peds_pos=ped_pos_arr,
             ped_forces=ped_forces_arr,
+            ped_interaction_forces=(
+                _stack_ped_positions(
+                    [sample.interaction for sample in ped_forces], fill_value=np.nan
+                )
+                if record_forces
+                else None
+            ),
             obstacles=obstacles,
             goal=goal_vec,
             dt=float(config.sim_config.time_per_step_in_secs),
@@ -2064,7 +2079,7 @@ class _EpisodeStepLoopResult:
     robot_positions: list[np.ndarray]
     robot_headings: list[float]
     ped_positions: list[np.ndarray]
-    ped_forces: list[np.ndarray]
+    ped_forces: list[_PedestrianForceSample]
     visibility_trace: list[np.ndarray | None]
     track_confidence_trace: list[np.ndarray | None]
     visibility_evidence_statuses: list[str]
@@ -2130,7 +2145,7 @@ class _StepLoopState:
     # Signed plant forward speed per post-step sample (issue #10675).
     robot_forward_speeds: list[float] = field(default_factory=list)
     ped_positions: list[np.ndarray] = field(default_factory=list)
-    ped_forces: list[np.ndarray] = field(default_factory=list)
+    ped_forces: list[_PedestrianForceSample] = field(default_factory=list)
     robot_force_samples: list[dict[str, Any]] = field(default_factory=list)
     collision_events: list[dict[str, Any]] = field(default_factory=list)
     contact_onset_speeds: dict[tuple[str, str | None], float | None] = field(default_factory=dict)
@@ -3080,6 +3095,23 @@ def _step_convert_and_execute(
     )
 
 
+def _snapshot_pedestrian_forces(simulator: Any, peds: np.ndarray) -> _PedestrianForceSample:
+    """Copy force vectors before the simulator reuses its buffers.
+
+    Returns:
+        Aligned forces with NaN interaction samples when the backend lacks them.
+    """
+    total = np.array(getattr(simulator, "last_ped_forces", None), dtype=float, copy=True)
+    interaction = np.array(
+        getattr(simulator, "last_ped_interaction_forces", None), dtype=float, copy=True
+    )
+    if total.shape != peds.shape:
+        total = np.zeros_like(peds, dtype=float)
+    if interaction.shape != peds.shape:
+        interaction = np.full_like(peds, np.nan, dtype=float)
+    return _PedestrianForceSample(total, interaction)
+
+
 def _step_snapshot_and_record(
     state: _StepLoopState,
     slc: _StepLoopConfig,
@@ -3108,19 +3140,13 @@ def _step_snapshot_and_record(
     robot_pos = np.array(env.simulator.robot_pos[0], dtype=float, copy=True)
     peds = np.array(env.simulator.ped_pos, dtype=float, copy=True)
     forces_arr: np.ndarray | None = None
-    if slc.record_forces:
-        forces = getattr(env.simulator, "last_ped_forces", None)
-        if forces is None:
-            forces_arr = np.zeros_like(peds, dtype=float)
-        else:
-            forces_arr = np.array(forces, dtype=float, copy=True)
-            if forces_arr.shape != peds.shape:
-                forces_arr = np.zeros_like(peds, dtype=float)
     state.robot_positions.append(robot_pos)
     state.robot_forward_speeds.append(_plant_forward_speed(env.simulator))
     state.ped_positions.append(peds)
-    if slc.record_forces and forces_arr is not None:
-        state.ped_forces.append(forces_arr)
+    if slc.record_forces:
+        sample = _snapshot_pedestrian_forces(env.simulator, peds)
+        state.ped_forces.append(sample)
+        forces_arr = sample.total
         component = getattr(env.simulator, "last_robot_ped_forces", None)
         inputs = getattr(env.simulator, "last_robot_force_inputs", None)
         if component is not None and inputs:

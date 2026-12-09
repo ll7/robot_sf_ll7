@@ -1060,6 +1060,13 @@ class Simulator:
         self.ped_angular_velocities = np.zeros_like(self.ped_headings)
         self._initial_pysf_states = self.pysf_state.pysf_states().copy()
 
+    @property
+    def last_ped_interaction_forces(self) -> np.ndarray:
+        """Return the non-desired registered forces from the latest pedestrian step."""
+        if self.last_ped_forces.size == 0:
+            return self.last_ped_forces
+        return self.pysf_sim.last_interaction_forces
+
     def obstacle_force_law_metadata(self) -> dict[str, Any]:
         """Return the active fast-pysf obstacle-law metadata for this simulator."""
         metadata_fn = getattr(self.pysf_sim, "obstacle_force_law_metadata", None)

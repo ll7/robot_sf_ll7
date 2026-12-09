@@ -25,6 +25,7 @@ Example:
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+from functools import partial
 from math import atan2, cos, isfinite, pi, sin
 from typing import TYPE_CHECKING, Any
 
@@ -106,7 +107,12 @@ from robot_sf.ped_npc.ped_population import (
     populate_simulation,
     validate_spawn_footprints,
 )
-from robot_sf.ped_npc.ped_robot_force import PedRobotForce, PedRobotForceConfig
+from robot_sf.ped_npc.ped_robot_force import (
+    POSITION_ONLY_ROBOT_FORCE,
+    TTC_ROBOT_FORCE,
+    PedRobotForce,
+    PedRobotForceConfig,
+)
 from robot_sf.ped_npc.ped_zone import sample_zone
 from robot_sf.ped_npc.residual_adversary import (
     BoundedResidualAdversary,
@@ -134,6 +140,7 @@ from robot_sf.prediction.oracle_transition_trace import (
     TransitionBoundary,
     TransitionBoundaryKind,
 )
+from robot_sf.robot.holonomic_drive import HolonomicDriveRobot
 from robot_sf.sim.pedestrian_model_variants import (
     HSFM_ALIGNMENT_TORQUE_V1,
     HSFM_ANISOTROPIC_FOV_V1,
@@ -260,6 +267,15 @@ def _enforce_ped_desired_speeds(peds, settings: SimulationSettings) -> None:
         peds.initial_speeds = desired_speeds / peds.max_speed_multiplier
 
 
+def _robot_world_velocity(robot: Robot) -> Vec2D:
+    """Return the realized world-frame linear velocity at force evaluation."""
+    if isinstance(robot, HolonomicDriveRobot):
+        return robot.state.velocity_xy
+    speed = robot.current_speed[0]
+    heading = robot.pose[1]
+    return (speed * cos(heading), speed * sin(heading))
+
+
 def _make_ped_forces(
     sim: PySFSimulator,
     config: PySFSimConfig,
@@ -268,6 +284,8 @@ def _make_ped_forces(
     prf_config: PedRobotForceConfig,
     apf_config: AdversarialPedForceConfig,
     pedestrian_response_multipliers: np.ndarray | None = None,
+    *,
+    robot_force_law: str = POSITION_ONLY_ROBOT_FORCE,
 ) -> list[PySFForce]:
     """Configure pedestrian forces for the physics engine.
 
@@ -282,6 +300,7 @@ def _make_ped_forces(
         prf_config: Ped-robot force config (repulsion).
         apf_config: Adversarial ped force config.
         pedestrian_response_multipliers: Optional array of response multipliers.
+        robot_force_law: Versioned pedestrian response to the robot.
 
     Returns:
         List of Force objects including social, goal attraction, obstacle
@@ -310,6 +329,8 @@ def _make_ped_forces(
                 sim.peds,
                 robot_position_provider,
                 get_ped_response_multipliers=response_multiplier_provider,
+                law=robot_force_law,
+                get_robot_velocity=partial(_robot_world_velocity, robot),
             )
             forces.append(
                 annotate_force_component(
@@ -669,6 +690,7 @@ def _build_pysf_simulation(  # noqa: C901, PLR0913
             config.prf_config,
             config.apf_config,
             pedestrian_response_multipliers,
+            robot_force_law=config.resolved_pedestrian_robot_force_law,
         ),
     )
     pysf_sim.peds.max_speed_multiplier = config.peds_speed_mult
@@ -2073,14 +2095,21 @@ class Simulator:
             response = (
                 force.get_ped_response_multipliers() if force.get_ped_response_multipliers else None
             )
+            uses_ttc = getattr(force, "law", None) == TTC_ROBOT_FORCE
             components.append(
                 {
                     "robot_pos": list(force.get_robot_pos()),
                     "prf_active": True,
-                    "prf_multiplier": float(force.config.force_multiplier),
-                    "prf_activation_m": float(force.config.activation_threshold),
                     "prf_robot_radius_m": float(force.config.robot_radius),
                     "prf_ped_radius_m": float(force.peds.agent_radius),
+                    **(
+                        {"prf_law": TTC_ROBOT_FORCE}
+                        if uses_ttc
+                        else {
+                            "prf_multiplier": float(force.config.force_multiplier),
+                            "prf_activation_m": float(force.config.activation_threshold),
+                        }
+                    ),
                     **(
                         {"response_multipliers": np.asarray(response).tolist()}
                         if response is not None and len(response) == len(positions)
@@ -2107,6 +2136,8 @@ class Simulator:
             "ped_radius_m": float(self.pysf_sim.peds.agent_radius),
             "social_force_config": social_force_config,
         }
+        if not components and self.config.resolved_pedestrian_robot_force_law == TTC_ROBOT_FORCE:
+            self.last_robot_force_inputs["prf_law"] = TTC_ROBOT_FORCE
         if getattr(social_cfg, "social_force_kernel_resolution_mode", "defaulted_missing") != (
             "defaulted_missing"
         ):

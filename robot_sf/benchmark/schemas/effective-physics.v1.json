@@ -55,7 +55,7 @@
           "minimum": 0
         },
         "pedestrian_robot_force_activation_range_m": {
-          "type": "number",
+          "type": ["number", "null"],
           "minimum": 0
         },
         "pedestrian_speed_mean_m_s": {
@@ -293,8 +293,6 @@
                 "type": "object",
                 "required": [
                   "is_active",
-                  "activation_threshold",
-                  "force_multiplier",
                   "robot_radius"
                 ],
                 "properties": {
@@ -323,6 +321,25 @@
                 "minimum": 0
               }
             },
+            "ttc_register": {
+              "type": "object",
+              "required": [
+                "energy_scale", "energy_exponent", "decay_time_s", "horizon_s",
+                "max_acceleration_m_s2", "paper", "supplement", "horizon_source", "cap_source"
+              ],
+              "properties": {
+                "heading_weight": {
+                  "type": "object",
+                  "required": ["lambda", "speed_threshold_m_s", "rule", "source"],
+                  "properties": {
+                    "lambda": {"type": "number", "minimum": 0, "maximum": 1},
+                    "speed_threshold_m_s": {"type": "number", "minimum": 0},
+                    "rule": {"type": "string", "minLength": 1},
+                    "source": {"type": "string", "minLength": 1}
+                  }
+                }
+              }
+            },
             "response_multipliers": {
               "type": [
                 "array",
@@ -330,6 +347,16 @@
               ],
               "items": {
                 "type": "number"
+              }
+            }
+          },
+          "if": {
+            "properties": {"identity": {"const": "karamouzas_2014_ttc_v1"}}
+          },
+          "else": {
+            "properties": {
+              "parameters": {
+                "items": {"required": ["activation_threshold", "force_multiplier"]}
               }
             }
           },

@@ -290,6 +290,15 @@ def _robot_world_velocity(robot: Robot) -> Vec2D:
     return (speed * cos(heading), speed * sin(heading))
 
 
+def _stopped_robot_discs(robots: list[Robot]) -> tuple[tuple[float, float, float], ...]:
+    """Return physical discs for robots with no translational motion."""
+    return tuple(
+        (*robot.pos, robot.config.radius)
+        for robot in robots
+        if _robot_world_velocity(robot) == (0.0, 0.0)
+    )
+
+
 def _make_ped_forces(
     sim: PySFSimulator,
     config: PySFSimConfig,
@@ -321,6 +330,11 @@ def _make_ped_forces(
         (conditional), and pedestrian-robot interaction (conditional) forces.
     """
     forces = pysf_make_forces(sim, config)
+    sim.peds.get_contact_fixed_discs = (
+        partial(_stopped_robot_discs, robots)
+        if prf_config.is_active and robot_force_law == TTC_ROBOT_FORCE
+        else None
+    )
 
     if peds_have_obstacle_forces is False:
         logger.info("Peds have no obstacle forces.")

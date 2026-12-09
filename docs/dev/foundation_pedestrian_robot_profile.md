@@ -76,6 +76,8 @@ walking toward it. Its avoidance can therefore differ from the
 comparison law, which uses only centre distance. The comparison retains
 the existing inverse-cubic coefficient 10 and a 2 m activation margin
 beyond the two radii. Both values are inherited. The original
-pedestrian–wall and pedestrian–pedestrian contact projection continues
-to enforce clearance between those bodies. Robot–pedestrian contact
-remains a collision outcome in the benchmark.
+pedestrian–wall and pedestrian–pedestrian contact projection also uses
+the physical disc of each robot with zero translational velocity when
+the TTC force is active. The solver limits motion through the disc
+along the line between the two centres. The benchmark measures contact
+from the physical bodies after the step.

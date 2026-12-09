@@ -1,11 +1,13 @@
 """Pedestrian clearance and anticipatory braking under the foundation robot force."""
 
 import numpy as np
+import pytest
 from pysocialforce.config import DesiredForceConfig, SceneConfig
 from pysocialforce.forces import DesiredForce
 from pysocialforce.scene import PedState
 
 from robot_sf.ped_npc.ped_robot_force import TTC_ROBOT_FORCE, PedRobotForce, PedRobotForceConfig
+from tests.sim.test_pedestrian_robot_velocity import _simulator
 
 PED_RADIUS_M = 0.28
 ROBOT_RADIUS_M = 0.45
@@ -70,3 +72,25 @@ def test_approaching_robot_triggers_earlier_avoidance() -> None:
 
     np.testing.assert_allclose(standing.vel()[0], [-1.3, 0.0])
     assert -1.3 < approaching.vel()[0, 0] < 0.0
+
+
+@pytest.mark.parametrize("robot_speed", [0.0, 0.4], ids=["stopped", "moving"])
+def test_robot_body_clearance_applies_to_stopped_robot(robot_speed: float) -> None:
+    """Keep normal contact handling when a robot drives into the walker."""
+    sim = _simulator()
+    robot = sim.robots[0]
+    robot.state.pose = ((5.0, 5.0), 0.0)
+    robot.state.velocity = (robot_speed, 0.0)
+    peds = sim.pysf_sim.peds
+    body_radius_sum = robot.config.radius + peds.agent_radius
+    start_x = robot.pos[0] + body_radius_sum + 0.01
+    peds.state[0, :6] = (start_x, 5.0, -1.3, 0.0, 3.0, 5.0)
+    peds.assign_speed_model(np.array([1.3]), np.array([1.69]))
+
+    sim.step_once([(robot_speed, 0.0)])
+
+    clearance = float(np.linalg.norm(peds.pos()[0] - robot.pos)) - body_radius_sum
+    if robot_speed == 0.0:
+        assert clearance > 0.0
+    else:
+        assert clearance < 0.0

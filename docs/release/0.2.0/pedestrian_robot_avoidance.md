@@ -16,6 +16,13 @@ margin, 22 of those starts still led to overlap. The 0.06 m margin also
 kept clearance in a test that starts on a tangent and turns slightly
 toward the robot. The collision check still uses the two body radii.
 
+One pedestrian could still overlap a stopped robot in the doorway
+probe when the wall also shaped its path. The contact solver now
+includes the physical disc of a robot with zero translational speed.
+It limits the part of the pedestrian's motion directed into that
+disc. The benchmark checks the physical bodies after the robot
+executes its next command, so a moving robot can still hit a walker.
+
 Karamouzas, Skinner and Guy predict contact by extrapolating the paths
 of two discs in the supplement to their 2014 paper (Eq. S2). They also
 report a short-range exclusion when the predicted paths miss
@@ -26,5 +33,5 @@ The cap and extra clearance used here come from the Robot SF tests.
 [Simulation notes, slide 21](https://media.gdcvault.com/gdc2015/presentations/Karamouzas_Ioannis_ForceBasedAnticipatory.pdf#page=21)
 
 The [force register](../../dev/foundation_pedestrian_robot_profile.md)
-records both values. Its checksum changes with them. Use the register
+records both values and the contact rule. Its checksum changes. Use the register
 from the same revision as the simulation when comparing runs.

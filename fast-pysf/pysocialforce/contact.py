@@ -15,17 +15,19 @@ cKDTree = cast("Any", spatial).cKDTree
 
 RULE = "projection_v2"
 MARGIN_M = 1e-8
+_NO_FIXED_DISCS = np.empty((0, 3))
 
 
 @njit(nogil=True)
-def _constraints(xy, caps, walls, radius, dt, buffers, broad_phase, wall_geometry):
-    """Build reachable supporting halfspaces and refuse already overlapping starts.
+def _constraints(xy, caps, walls, radius, dt, buffers, broad_phase, obstacle_geometry):
+    """Build reachable supporting halfspaces for pedestrian pairs and obstacles.
 
     Returns:
         Number of reachable pair and wall constraints.
     """
-    indices, normals, gap_rates = buffers
+    indices, normals, gap_rates, fixed = buffers
     pairs, order = broad_phase
+    wall_geometry, fixed_discs = obstacle_geometry
     count = 0
     cursor = 0
     for i in order:
@@ -61,6 +63,23 @@ def _constraints(xy, caps, walls, radius, dt, buffers, broad_phase, wall_geometr
             indices[count] = i, -wall_index - 1
             normals[count, 0], normals[count, 1] = dx / distance, dy / distance
             gap_rates[count] = (distance - radius) / dt
+            count += 1
+        if fixed[i] or caps[i] == 0.0:
+            continue
+        for disc_index, (cx, cy, disc_radius) in enumerate(fixed_discs):
+            dx, dy = xy[i, 0] - cx, xy[i, 1] - cy
+            distance2 = dx * dx + dy * dy
+            clearance_radius = radius + disc_radius
+            # An existing overlap remains visible to collision detection.
+            if distance2 < clearance_radius**2:
+                continue
+            reach = clearance_radius + dt * caps[i] + MARGIN_M
+            if distance2 > reach * reach:
+                continue
+            distance = np.sqrt(distance2)
+            indices[count] = i, -len(walls) - disc_index - 1
+            normals[count, 0], normals[count, 1] = dx / distance, dy / distance
+            gap_rates[count] = (distance - clearance_radius) / dt
             count += 1
     return count
 
@@ -514,7 +533,7 @@ def _pair_sweeps(velocity, caps, fixed, indices, normals, gap_rates, count, targ
 
 @njit(nogil=True)
 def _project(  # noqa: PLR0912, PLR0913
-    xy, velocity, caps, walls, radius, dt, fixed, buffers, passes, broad_phase, wall_geometry
+    xy, velocity, caps, walls, radius, dt, fixed, buffers, passes, broad_phase, obstacle_geometry
 ):
     """Bind broad phase and solve in one compiled call.
 
@@ -527,7 +546,14 @@ def _project(  # noqa: PLR0912, PLR0913
     indices, normals, gap_rates, warm = buffers
     _, order = broad_phase
     count = _constraints(
-        xy, caps, walls, radius, dt, (indices, normals, gap_rates), broad_phase, wall_geometry
+        xy,
+        caps,
+        walls,
+        radius,
+        dt,
+        (indices, normals, gap_rates, fixed),
+        broad_phase,
+        obstacle_geometry,
     )
     for i in range(len(velocity)):
         if caps[i] == 0.0:
@@ -602,7 +628,14 @@ class VelocityProjection:
             self.wall_coordinates = walls[:, :4].copy()
             dx, dy = walls[:, 2] - walls[:, 0], walls[:, 3] - walls[:, 1]
             self.wall_geometry = np.column_stack((dx, dy, dx * dx + dy * dy))
-        capacity = n * (n - 1) // 2 + n * len(walls)
+        get_discs = peds.get_contact_fixed_discs
+        discs = (
+            _NO_FIXED_DISCS
+            if get_discs is None
+            else np.asarray(get_discs(), dtype=float).reshape(-1, 3)
+        )
+        obstacle_count = len(walls) + len(discs)
+        capacity = n * (n - 1) // 2 + n * obstacle_count
         if capacity != self.capacity or n != self.population:
             self.indices = np.empty((capacity, 2), dtype=np.int64)
             self.normals = np.empty((capacity, 2))
@@ -610,7 +643,7 @@ class VelocityProjection:
             self.capacity = capacity
             self.population = n
             self.fixed = np.zeros(n, dtype=np.bool_)
-            self.warm = np.zeros((n, n + len(walls)))
+            self.warm = np.zeros((n, n + obstacle_count))
         projected = velocity
         fixed = self.fixed
         fixed.fill(False)
@@ -654,7 +687,7 @@ class VelocityProjection:
             (self.indices, self.normals, self.gap_rates, self.warm),
             self.passes,
             (pairs, order),
-            self.wall_geometry,
+            (self.wall_geometry, discs),
         )
         sim.contact_projection_passes = self.passes
         if fallback:

@@ -39,6 +39,7 @@ def ttc_robot_force_register() -> dict:
         "horizon_s": TTC_HORIZON_S,
         "max_acceleration_m_s2": TTC_MAX_ACCELERATION_M_S2,
         "clearance_margin_m": TTC_CLEARANCE_MARGIN_M,
+        "stopped_robot_contact_rule": "projection_v2",
         "paper": TTC_PAPER,
         "supplement": TTC_SUPPLEMENT,
         "horizon_source": TTC_IMPLEMENTATION_TALK,

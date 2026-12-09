@@ -125,7 +125,7 @@ consistently.
 of the force from the robot to that pedestrian is greater than 2.0 m/s². The simulator records
 this force before updating pedestrian motion. Author ruling R45 assigns the event to the robot's
 direct contribution, so a pedestrian starting to walk or being pressed by a crowd only counts
-if the recorded robot force itself crosses the threshold.
+if the recorded robot force itself crosses the threshold. [R45 in PR #10725](https://github.com/ll7/robot_sf_ll7/pull/10725)
 
 #### Comfort Exposure
 

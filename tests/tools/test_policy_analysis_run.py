@@ -984,8 +984,11 @@ def test_build_episode_record_backfills_missing_terminal_split_when_other_splits
     assert record["metrics"]["success"] is False
 
 
-def test_collect_episode_trajectories_snapshots_mutable_simulator_buffers() -> None:
-    """Trajectory collection must copy mutable simulator arrays per timestep."""
+@pytest.mark.parametrize("with_robot_force", [False, True])
+def test_collect_episode_trajectories_snapshots_mutable_simulator_buffers(
+    with_robot_force: bool,
+) -> None:
+    """Snapshot mutable buffers and score comfort from the recorded robot force."""
 
     class _Sim:
         """Simulator stub with mutable arrays to test trajectory snapshots."""
@@ -994,6 +997,7 @@ def test_collect_episode_trajectories_snapshots_mutable_simulator_buffers() -> N
             self._robot = np.array([0.0, 0.0], dtype=float)
             self._peds = np.array([[0.0, 0.0]], dtype=float)
             self._forces = np.array([[0.0, 0.0]], dtype=float)
+            self.last_robot_ped_forces = np.zeros((1, 2), dtype=float)
 
         @property
         def robot_pos(self):
@@ -1024,8 +1028,11 @@ def test_collect_episode_trajectories_snapshots_mutable_simulator_buffers() -> N
             self.simulator._robot[:] = [float(self._step), 0.0]
             self.simulator._peds[:] = [[float(self._step), 1.0]]
             self.simulator._forces[:] = [[0.0, float(self._step)]]
+            self.simulator.last_robot_ped_forces[:] = [
+                [0.0, float(self._step) if with_robot_force else 0.0]
+            ]
             terminated = self._step >= 3
-            info = {"meta": {"is_route_complete": False, "is_obstacle_collision": False}}
+            info = {"meta": {"is_route_complete": terminated, "is_obstacle_collision": False}}
             return {}, 0.0, terminated, False, info
 
         def render(self):
@@ -1059,6 +1066,51 @@ def test_collect_episode_trajectories_snapshots_mutable_simulator_buffers() -> N
     assert robot_x == [1.0, 2.0, 3.0]
     assert ped_x == [1.0, 2.0, 3.0]
     assert force_y == [1.0, 2.0, 3.0]
+
+    record = policy_analysis_run._build_episode_record(
+        {"id": "comfort-dev"},
+        seed=1001,
+        policy_name="goal",
+        map_def=None,
+        goal_vec=np.array([3.0, 0.0]),
+        trajectory=outcome.trajectory,
+        reached_goal_step=outcome.reached_goal_step,
+        wall_time=outcome.wall_time,
+        max_steps=5,
+        dt=1.0,
+        robot_max_speed=1.0,
+        robot_radius=0.3,
+        ped_radius=0.2,
+        ts_start="2026-12-09T00:00:00+00:00",
+        video_path=None,
+        terminated=outcome.terminated,
+        truncated=outcome.truncated,
+        last_info=outcome.last_info,
+        reached_max_steps=outcome.reached_max_steps,
+    )
+    expected_events = 1.0 if with_robot_force else 0.0
+    assert record["status"] == "success"
+    assert record["metrics"]["force_exceed_events"] == expected_events
+    assert record["metrics"]["comfort_exposure"] == pytest.approx(expected_events / 3)
+    assert len(policy_analysis_run._find_problem_episodes([record])) == expected_events
+
+
+def test_problem_episodes_use_available_evidence_when_comfort_is_missing() -> None:
+    """Unavailable force telemetry leaves the collision and completion evidence usable."""
+    clean = {
+        "scenario_id": "clean",
+        "status": "success",
+        "termination_reason": "success",
+        "metrics": {"collisions": 0.0, "comfort_exposure": float("nan")},
+    }
+    collision = {
+        "scenario_id": "collision",
+        "status": "collision",
+        "termination_reason": "collision",
+        "metrics": {"collisions": 1.0, "comfort_exposure": float("nan")},
+    }
+    problems = policy_analysis_run._find_problem_episodes([clean, collision])
+    assert [(row["scenario_id"], row["score"]) for row in problems] == [("collision", 10.0)]
 
 
 def test_reset_env_aligns_dict_observation_to_loaded_policy_space() -> None:

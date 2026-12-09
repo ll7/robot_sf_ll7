@@ -36,6 +36,10 @@ NEAR_MISS_DIST: float = 0.50
 # D-055 geometric standstill and short-path curvature normalization (meters).
 CURVATURE_MIN_DISPLACEMENT_M: float = 1e-3
 CURVATURE_LENGTH_FLOOR_M: float = 1.0
+# Issue #10675: signed plant speed below -REVERSE_SPEED_EPS_M_S counts as driving
+# backwards. A numerical zero, not a behavioural threshold: the plant clips the
+# speed floor exactly, so a forward-only plant never records a negative value.
+REVERSE_SPEED_EPS_M_S: float = 1e-6
 
 # --- Force thresholds ---
 # Comfort force threshold: social-force magnitude above which interaction is
@@ -49,4 +53,5 @@ __all__ = [
     "CURVATURE_MIN_DISPLACEMENT_M",
     "EPISODE_SCHEMA_VERSION",
     "NEAR_MISS_DIST",
+    "REVERSE_SPEED_EPS_M_S",
 ]

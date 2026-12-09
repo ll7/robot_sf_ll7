@@ -39,6 +39,9 @@ import numpy as np
 import yaml
 from loguru import logger
 
+# Initialize the repository's Torch compatibility guard before SB3 loads TensorBoard.
+from robot_sf import common
+
 try:  # pragma: no cover - imported lazily in tests when available
     from stable_baselines3 import PPO
     from stable_baselines3.common.callbacks import BaseCallback, CallbackList
@@ -49,7 +52,6 @@ except ImportError as exc:  # pragma: no cover - surfaced during runtime usage
         "Stable-Baselines3 must be installed to run expert PPO training.",
     ) from exc
 
-from robot_sf import common
 from robot_sf.benchmark.imitation_manifest import (
     write_expert_policy_manifest,
     write_training_run_manifest,

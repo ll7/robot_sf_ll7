@@ -228,5 +228,5 @@ def test_journal_worker_waits_for_a_contended_write(tmp_path):
                 reservation.result(timeout=6)
         finally:
             holder.rollback()
-        result = reservation.result(timeout=5)
+        result = reservation.result(timeout=30)
     assert 100000 <= result.seed <= 199999

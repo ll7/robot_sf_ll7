@@ -35,11 +35,14 @@ encounter.
   at foundation commit `7218144ae05a819559fdab6a3f75bc8208271a5b`,
   which includes [the scenario fix](https://github.com/ll7/robot_sf_ll7/pull/10715).
   Use the release row `francis2023_robot_crowding` with its authored
-  400-step horizon. This crowded encounter is shared with the historical
-  sweep and was sensitive there to robot size. All nine settings reuse the
-  same map, scenario identity and seed list. Spawn and planner decisions
-  may still respond to the radius because the release can use it in
-  geometry and motion calculations.
+  400-step horizon. The opt-in speed override keeps the release wall
+  force and its contact rule. It changes the desired speed and the
+  initial speeds and caps derived from it by the foundation model.
+  This crowded encounter is shared with the historical sweep and was
+  sensitive there to robot size. All nine settings reuse the same map,
+  scenario identity and seed list. The release's spawn rules can
+  respond to radius and speed, so a matched seed need not produce
+  identical starting positions.
 - Keep the four non-learned arms from the old sweep. **Goal** drives
   towards the goal without avoiding obstacles, to show how much the
   encounter demands avoidance. **ORCA** represents reciprocal
@@ -78,8 +81,10 @@ secondary comparisons as potentially unresolved at this budget.
 
 ## Analysis fixed before acquisition
 
-1. Check complete, unique native episode records keyed by setting,
-   planner and seed. Retain the command, source commit, resolved
+1. Check complete, unique episode records keyed by setting, planner
+   and seed. Require the registered execution path for each arm
+   (Goal runs natively and the other three use their differential-drive
+   adapters). Retain the command, source commit, resolved
    campaign inputs and episode records. Replace failed runs only by
    replaying the identical key. Withhold an affected comparison if a
    row is still missing, failed, fallback or degraded. Count all valid
@@ -150,18 +155,22 @@ difference-of-differences test and is outside this analysis.
 
 ## Rehearsal
 
-Use a clean checkout and its locked benchmark environment. Materialize
+Use a clean checkout and its locked benchmark environment with the
+`benchmark` and `viz` extras and the development dependencies for ORCA.
+Materialize
 the nine smoke manifests in a fresh directory with
 `uv run --locked python scripts/benchmark/prepare_radius_pedspeed_grid.py
 <new-config-directory> --smoke`. On the intended execution environment,
 run `uv run --locked python scripts/tools/run_camera_ready_benchmark.py
 --config <manifest> --output-root <new-run-directory> --mode preflight`
-for each manifest. Before running any episode, verify the four arms, one
-scenario, 1001 as the sole seed, and the intended resolved radius and
-speed. Then rerun with `--mode run`. Capture wall time and process-tree
+for each manifest. Verify the four arms, one scenario and 1001 as the
+sole seed. Reset the live world for each setting and check its actual
+radius and per-pedestrian desired speeds before the first simulation
+step. Then rerun with `--mode run`. Capture wall time and process-tree
 user plus system CPU time for the nine commands with one worker and
-one thread per numerical library. Inspect execution status and episode
-identities during rehearsal. Keep outcome data closed. Report the
+one thread per numerical library. Redirect runner output to the run
+directory. Verify execution status, episode identities and effective
+radius and speed, with outcome data kept closed. Report the
 measured smoke workload and times, and label the CPU-hours for the planned
 grid as an extrapolation from that smoke. Omit `--smoke` to prepare the
 analysis acquisition separately when it is authorized.

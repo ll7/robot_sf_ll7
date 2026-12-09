@@ -39,10 +39,11 @@ def main() -> None:
     del campaign["episode_inventory"]
 
     args.output_dir.mkdir(parents=True, exist_ok=False)
+    simulation = campaign["scenario_overrides"]["simulation_config"]
     for radius, speed in product(RADII_M, SPEEDS_MPS):
         campaign["name"] = f"grid_v0_2_0_r{radius:.2f}_v{speed:.2f}"
         campaign["scenario_overrides"]["robot_config"]["radius"] = radius
-        campaign["scenario_overrides"]["simulation_config"]["desired_speed_mean"] = speed
+        simulation["foundation_wall_speed_override_m_s"] = speed
         path = args.output_dir / f"{campaign['name']}.yaml"
         path.write_text(yaml.safe_dump(campaign, sort_keys=False), encoding="utf-8")
 

@@ -584,9 +584,10 @@ def _configure_foundation_wall(pysf_config, config, *, add_ego_state: bool) -> b
         raise ValueError("the Moussaid wall profile requires the social-force integrator")
     if add_ego_state:
         raise ValueError("the Moussaid wall profile requires a robot-controlled environment")
+    desired_speed = config.foundation_wall_speed_override_m_s or FOUNDATION_DESIRED_SPEED_M_S
     if (
         config.ped_radius != FOUNDATION_PED_RADIUS_M
-        or config.desired_speed_mean != FOUNDATION_DESIRED_SPEED_M_S
+        or config.desired_speed_mean != desired_speed
         or config.desired_speed_std != wall_profile[1]
     ):
         raise ValueError("radius and desired speed must match the selected Moussaid profile")

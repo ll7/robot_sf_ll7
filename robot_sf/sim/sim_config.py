@@ -8,6 +8,7 @@ from typing import Any
 from pysocialforce.config import (
     FOUNDATION_DESIRED_SPEED_M_S,
     FOUNDATION_PED_RADIUS_M,
+    FOUNDATION_WALL_DEFAULT,
     FOUNDATION_WALL_PAIRS,
     resolve_obstacle_force_law_with_mode,
     resolve_social_force_kernel_version_with_mode,
@@ -603,6 +604,9 @@ class SimulationSettings:
     pedestrian_robot_force_law: InitVar[str | None] = field(default=None, kw_only=True)
     """Robot response override. The foundation wall profile selects TTC by default."""
 
+    foundation_wall_speed_override_m_s: InitVar[float | None] = field(default=None, kw_only=True)
+    """Optional population desired speed for uniform-speed tests of the default wall law."""
+
     @property
     def resolved_pedestrian_robot_force_law(self) -> str:
         """Return the chosen law, with historical defaults for non-foundation runs."""
@@ -631,6 +635,10 @@ class SimulationSettings:
             overrides["pedestrian_speed_model"] = str(self.pedestrian_speed_model)
         if self.pedestrian_speed_arm != UNIFORM_SPEED_ARM:
             overrides["pedestrian_speed_arm"] = self.pedestrian_speed_arm
+        if self.foundation_wall_speed_override_m_s is not None:
+            overrides["foundation_wall_speed_override_m_s"] = (
+                self.foundation_wall_speed_override_m_s
+            )
         if self.reset_heading_toward_target:
             overrides["reset_heading_toward_target"] = True
         return overrides
@@ -755,6 +763,8 @@ class SimulationSettings:
             self.pedestrian_speed_arm = init_vars[5]
         if len(init_vars) > 6:
             self.reset_heading_toward_target = init_vars[6]
+        if len(init_vars) > 8 and init_vars[8] is not None:
+            self.foundation_wall_speed_override_m_s = init_vars[8]
         if type(self.reset_heading_toward_target) is not bool:
             raise TypeError("reset_heading_toward_target must be bool")
 
@@ -877,6 +887,26 @@ class SimulationSettings:
         # ``object.__setattr__`` is unnecessary for a non-frozen dataclass, but we
         # assign via the field name to stay robust against future freezing.
         self.ped_speed_tier = tier
+        speed_override = self.foundation_wall_speed_override_m_s
+        if speed_override is not None:
+            if (
+                isinstance(speed_override, bool)
+                or not isinstance(speed_override, int | float)
+                or not isfinite(speed_override)
+                or speed_override <= 0
+            ):
+                raise ValueError("foundation_wall_speed_override_m_s must be finite and positive")
+            if (
+                self.obstacle_force_law != FOUNDATION_WALL_DEFAULT
+                or self.pedestrian_speed_model != FOUNDATION_SPEED_MODEL
+                or self.pedestrian_speed_arm != UNIFORM_SPEED_ARM
+                or self.desired_speed_std != 0
+            ):
+                raise ValueError(
+                    "foundation_wall_speed_override_m_s requires the default foundation wall law "
+                    "and the uniform foundation speed model"
+                )
+            self.desired_speed_mean = float(speed_override)
         if self.desired_speed_mean is not None:
             if not isfinite(self.desired_speed_mean) or self.desired_speed_mean < 0:
                 raise ValueError("desired_speed_mean must be a finite value >= 0!")

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from threading import Event
 
 import numpy as np
 import pytest
@@ -16,6 +18,7 @@ from robot_sf.training.imitation_config import (
     EvaluationSchedule,
     ExpertTrainingConfig,
 )
+from robot_sf.training.layout_seed_journal import WorkerLayoutJournal, prepare_layout_journal
 from scripts.training import train_ppo
 
 MASTER = 4208001
@@ -203,3 +206,27 @@ def test_training_exhaustion_logs_second_named_pass(campaign):
         assert _query(campaign, "SELECT COUNT(DISTINCT seed) FROM draws WHERE pass_index = 0") == [
             (100000,),
         ]
+
+
+def test_journal_worker_waits_for_a_contended_write(tmp_path):
+    """A second worker waits through a write lock longer than SQLite's default timeout."""
+    journal = tmp_path / "layouts.sqlite3"
+    attempt = prepare_layout_journal(journal, master=100101, run_id="lock-test", resume=False)
+    worker = WorkerLayoutJournal(journal, master=100101, worker=1, attempt=attempt)
+    started = Event()
+
+    def reserve():
+        started.set()
+        return worker.reserve("scene")
+
+    with closing(sqlite3.connect(journal)) as holder, ThreadPoolExecutor(max_workers=1) as pool:
+        holder.execute("BEGIN EXCLUSIVE")
+        reservation = pool.submit(reserve)
+        try:
+            assert started.wait(timeout=5)
+            with pytest.raises(TimeoutError):
+                reservation.result(timeout=6)
+        finally:
+            holder.rollback()
+        result = reservation.result(timeout=5)
+    assert 100000 <= result.seed <= 199999

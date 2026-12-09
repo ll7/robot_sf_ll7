@@ -108,8 +108,8 @@ The journal owns all training layout seeds in this mode. Omit `seeds`,
 Use the default `auto` worker mode, or choose `dummy` or
 `subproc` explicitly. Keep the journal on persistent storage that supports
 [SQLite locking and durable writes](https://sqlite.org/useovernet.html).
-Journal connections use SQLite's default five-second lock timeout. If many workers
-contend on slow storage, writes can fail with `database is locked`. For recurring
+Journal connections wait up to 30 seconds for SQLite locks. If a lock persists,
+SQLite raises `database is locked`. For recurring
 lock errors, use faster persistent storage with the same locking guarantees or
 reduce the worker count.
 

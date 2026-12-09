@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 TRAINING_LAYOUT_RANGE = (100000, 199999)
 _PASS_SIZE = TRAINING_LAYOUT_RANGE[1] - TRAINING_LAYOUT_RANGE[0] + 1
 _SCHEMA_VERSION = 1
+_LOCK_TIMEOUT_S = 30.0
 _STREAM_KEYS = {"learner": 0, "scenario": 1, "layout": 2}
 
 
@@ -55,8 +56,12 @@ def _connect(path: Path) -> sqlite3.Connection:
     Returns:
         A connection with durable commits in SQLite's rollback journal mode.
     """
-    conn = sqlite3.connect(f"{path.as_uri()}?mode=rw", uri=True)
-    conn.execute("PRAGMA synchronous = EXTRA")
+    conn = sqlite3.connect(f"{path.as_uri()}?mode=rw", uri=True, timeout=_LOCK_TIMEOUT_S)
+    try:
+        conn.execute("PRAGMA synchronous = EXTRA")
+    except sqlite3.Error:
+        conn.close()
+        raise
     return conn
 
 

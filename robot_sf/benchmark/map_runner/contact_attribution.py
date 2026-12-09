@@ -15,6 +15,8 @@ if TYPE_CHECKING:
     from robot_sf.benchmark.types import FirstPedestrianContact
 
 
+# Group very slow motion with stops for reporting. The simulator's fixed-disc
+# projection requires zero translational speed.
 REST_SPEED_M_S = 0.05
 
 
@@ -96,7 +98,8 @@ class ContactAttribution:
             return
         clearance = float(np.linalg.norm(rest.pedestrian_positions[slot] - rest.robot_position))
         clearance -= contact_distance
-        braking_limit = ttc_robot_force_register()["max_acceleration_m_s2"]
+        # Match the projection's pedestrian braking limit (Parisi et al., 2016, Table II).
+        braking_limit = ttc_robot_force_register()["stopped_robot_max_deceleration_m_s2"]
         if math.isfinite(clearance) and speed_at_stop**2 / (2 * braking_limit) < clearance:
             self.result["classification"] = "passive_friendly"
 

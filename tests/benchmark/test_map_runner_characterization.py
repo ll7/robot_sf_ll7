@@ -521,7 +521,10 @@ class TestRunMapEpisodeCharacterization:
         [
             (0.05, 0.35, None, False, "active", 0.0, None),
             (0.0, 0.20, None, False, "passive", 0.3, 1.2),
+            # At 1.2 m/s, the stopping distances are 0.248 m (2.9) and 0.288 m (2.5).
+            pytest.param(0.0, 0.27, None, False, "passive", 0.3, 1.2, id="between-braking-limits"),
             (0.0, 0.35, None, False, "passive_friendly", 0.3, 1.2),
+            pytest.param(0.02, 0.35, None, False, "passive_friendly", 0.3, 1.2, id="near-rest"),
             (0.0, 0.20, 4.0, False, "passive_friendly", 0.3, 1.2),
             (0.0, 0.35, None, True, "passive", 0.3, None),
         ],
@@ -539,7 +542,9 @@ class TestRunMapEpisodeCharacterization:
     ):
         """Report the first contact's plant speeds and braking room without changing outcomes."""
         if braking_limit is not None:
-            monkeypatch.setattr(ped_robot_force, "TTC_MAX_ACCELERATION_M_S2", braking_limit)
+            monkeypatch.setattr(
+                ped_robot_force, "STOPPED_ROBOT_MAX_DECELERATION_M_S2", braking_limit
+            )
 
         class ContactEnv(_DummyEnv):
             def __init__(self, map_def):

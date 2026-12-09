@@ -124,9 +124,8 @@ matrix is owned by `docs/code_review.md`; benchmark governance by `docs/benchmar
 After accepted exact-head pull request (PR) review, apply `merge-if-ci-green` when hosted CI is the only gate.
 The label records review; the guarded merger validates the current head's review, CI, and evidence contracts.
 After green required checks, it promotes that head to `merge-ready` and runs merge preflight.
-Validation must still apply to the landing base; see `docs/code_review.md` for review and base freshness.
+Validation must still apply to the landing base. See `docs/code_review.md` for review, base freshness, and [when findings block](docs/code_review.md#intended-design-alignment).
 CI completion alone needs no new review; a moved head, substantive finding, or removed readiness label needs triage.
-See the [review guide](docs/code_review.md#intended-design-alignment) for when findings block a PR.
 Ordinary PRs squash; integration trains use merge commits (D-071 in `docs/release/0.0.8/decisions.md`).
 
 For issue-linked PRs opened from a worktree, read the linked issue's fresh native

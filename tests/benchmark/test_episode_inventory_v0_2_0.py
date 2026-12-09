@@ -50,10 +50,10 @@ ROOT = Path(__file__).resolve().parents[2]
 BENCHMARKS = ROOT / "configs/benchmarks"
 STEM = "paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0"
 RELEASE_CAMPAIGN_SIZES = {
-    "main": 50,
-    "speed_spread": 50,
+    "main": 57,
+    "speed_spread": 57,
     "legacy_plant": 48,
-    "legacy_planner_caps": 50,
+    "legacy_planner_caps": 57,
 }
 LEGACY_STEM = "paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_0_8_candidate_authored"
 MAIN_ROSTER = {
@@ -113,10 +113,10 @@ def _test_campaign(tmp_path: Path, suffix: str, *, include_ordinary: bool = Fals
 @pytest.mark.parametrize(
     ("suffix", "roster", "scenarios", "seed_count", "expected"),
     [
-        ("_main", MAIN_ROSTER, 50, 30, 21000),
-        ("_speed_spread", MAIN_ROSTER, 50, 10, 7000),
+        ("_main", MAIN_ROSTER, 57, 30, 23940),
+        ("_speed_spread", MAIN_ROSTER, 57, 10, 7980),
         ("_legacy_plant", MAIN_ROSTER, 48, 30, 20160),
-        ("_legacy_planner_caps", LEGACY_CAP_ROSTER, 50, 30, 21000),
+        ("_legacy_planner_caps", LEGACY_CAP_ROSTER, 57, 30, 23940),
     ],
 )
 def test_config_generates_full_deterministic_inventory(
@@ -473,7 +473,7 @@ def test_main_campaign_builds_every_robot_with_half_metre_per_second_reverse_cap
     cfg = load_campaign_config(BENCHMARKS / f"{STEM}_main.yaml")
     seed_policy = replace(cfg.seed_policy, mode="fixed-list", seeds=(1001,))
     scenarios = _load_campaign_scenarios(replace(cfg, seed_policy=seed_policy))
-    assert len(scenarios) == 50
+    assert len(scenarios) == 57
     for scenario in scenarios:
         world = build_env_config(scenario, scenario_path=ROOT / "scoped_scenarios.json")
         assert world.robot_config.limited_reverse, scenario["name"]
@@ -605,7 +605,7 @@ def test_speed_spread_campaign_builds_world(development_spread_campaign):
     from robot_sf.benchmark.effective_physics import capture_effective_physics
 
     cfg, scenarios = development_spread_campaign
-    assert len(scenarios) == 50
+    assert len(scenarios) == 57
     assert len(scenarios) * 10 * len(cfg.planners) == cfg.episode_inventory.expected_count
     for scenario in scenarios:
         assert scenario["seeds"] == list(range(1001, 1011))

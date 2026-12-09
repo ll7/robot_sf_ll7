@@ -12,8 +12,8 @@ behavior.
 
 ## Paired development comparison
 
-Use matched pairs over the 50 scenarios and authored horizons of the
-0.2.0 main campaign (#10680), including the two new scenarios from #10673.
+Use matched pairs over the 57 scenarios and authored horizons of the
+0.2.0 main campaign (#10680), including the width-scaled confinement cells from #10722.
 Use that campaign's release planner bindings. Run every binding with both
 profiles and the same scenario and seed (1001–1030). Keep the plant,
 observations, checkpoints and execution environment identical across arms.

@@ -140,10 +140,21 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
     def __init__(self, config: RiskDWAPlannerConfig | None = None) -> None:
         """Initialize adapter with an optional config override."""
         self.config = config or RiskDWAPlannerConfig()
+        self._reset_episode_diagnostics()
+
+    def _reset_episode_diagnostics(self) -> None:
+        """Clear counters and the latest recovery decision for a new episode."""
         self._no_admissible_command = False
         self._no_admissible_command_count = 0
         self._recovery_command_count = 0
         self._recovery_command = False
+        self._recovery_kind: str | None = None
+        self._last_target_xy = None
+
+    def reset(self, *, seed: int | None = None) -> None:
+        """Reset episode diagnostics for this deterministic planner."""
+        del seed
+        self._reset_episode_diagnostics()
 
     def bind_env(self, env: Any) -> None:
         """Bind the episode's original static grid geometry."""

@@ -238,7 +238,7 @@ scenarios:
   - id: h1
     goal: null
     trajectory: [[17.5, 3.79], [3.0, 3.79]]
-    wait_at: [{waypoint_index: 0, wait_s: 4.0}]
+    wait_at: [{waypoint_index: 0, wait_s: 3.2}]
     metadata: {preserve_authored_speed: true}
   metadata:
     archetype: narrow_hallway

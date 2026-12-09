@@ -109,6 +109,7 @@ from robot_sf.ped_npc.ped_population import (
 )
 from robot_sf.ped_npc.ped_robot_force import (
     POSITION_ONLY_ROBOT_FORCE,
+    STOPPED_ROBOT_MAX_DECELERATION_M_S2,
     TTC_ROBOT_FORCE,
     PedRobotForce,
     PedRobotForceConfig,
@@ -290,6 +291,15 @@ def _robot_world_velocity(robot: Robot) -> Vec2D:
     return (speed * cos(heading), speed * sin(heading))
 
 
+def _stopped_robot_discs(robots: list[Robot]) -> tuple[tuple[float, float, float, float], ...]:
+    """Return discs of robots at rest and the pedestrian braking cap for each."""
+    return tuple(
+        (*robot.pos, robot.config.radius, STOPPED_ROBOT_MAX_DECELERATION_M_S2)
+        for robot in robots
+        if _robot_world_velocity(robot) == (0.0, 0.0)
+    )
+
+
 def _make_ped_forces(
     sim: PySFSimulator,
     config: PySFSimConfig,
@@ -321,6 +331,11 @@ def _make_ped_forces(
         (conditional), and pedestrian-robot interaction (conditional) forces.
     """
     forces = pysf_make_forces(sim, config)
+    sim.peds.get_contact_fixed_discs = (
+        partial(_stopped_robot_discs, robots)
+        if prf_config.is_active and robot_force_law == TTC_ROBOT_FORCE
+        else None
+    )
 
     if peds_have_obstacle_forces is False:
         logger.info("Peds have no obstacle forces.")

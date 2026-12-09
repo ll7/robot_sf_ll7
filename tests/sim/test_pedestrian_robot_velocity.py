@@ -12,7 +12,7 @@ import pytest
 from robot_sf.benchmark.map_runner.map_runner_env import build_env_config
 from robot_sf.gym_env.environment_factory import make_robot_env
 from robot_sf.gym_env.unified_config import RobotSimulationConfig
-from robot_sf.ped_npc.ped_robot_force import PedRobotForce
+from robot_sf.ped_npc.ped_robot_force import TTC_CLEARANCE_MARGIN_M, PedRobotForce
 from robot_sf.sim.sim_config import SimulationSettings
 from robot_sf.training.scenario_loader import _apply_simulation_overrides, load_scenarios
 from tests.sim.test_pedestrian_desired_speed import _build_simulator
@@ -70,7 +70,7 @@ def test_stationary_robot_still_has_ttc_for_a_walker():
     distance = 2.5
     closing_speed = 0.8
     radius_sum = sim.robots[0].config.radius + sim.pysf_sim.peds.agent_radius
-    tau = (distance - radius_sum) / closing_speed
+    tau = (distance - radius_sum - TTC_CLEARANCE_MARGIN_M) / closing_speed
     # In a collinear approach, the TTC gradient magnitude is 1 / closing_speed.
     expected = 1.5 * np.exp(-tau / 3.0) * (2.0 / tau + 1.0 / 3.0) / tau**2 / closing_speed
     np.testing.assert_allclose(_head_on_force(sim, distance, 0.0), [-expected, 0], atol=1e-12)
@@ -150,7 +150,7 @@ def test_ttc_weights_capped_acceleration_using_pedestrian_heading(
     robot = sim.robots[0]
     peds = sim.pysf_sim.peds
     ped_position = np.array([5.0, 5.0])
-    distance = peds.agent_radius + robot.config.radius + 0.01
+    distance = peds.agent_radius + robot.config.radius + TTC_CLEARANCE_MARGIN_M + 0.01
     # A close collinear approach saturates the cap before angular weighting.
     # Convert the desired world velocity to the differential-drive forward axis.
     vx, vy = ped_velocity[0] + 1.0, ped_velocity[1]
@@ -158,7 +158,7 @@ def test_ttc_weights_capped_acceleration_using_pedestrian_heading(
     robot.state.velocity = (float(np.hypot(vx, vy)), 0.0)
     peds.state[0, :6] = (*ped_position, *ped_velocity, *(ped_position + goal_offset))
     component = next(force for force in sim.pysf_sim.forces if isinstance(force, PedRobotForce))
-    np.testing.assert_allclose(component()[0], [2.5 * weight, 0.0], atol=1e-12)
+    np.testing.assert_allclose(component()[0], [2.9 * weight, 0.0], atol=1e-12)
 
 
 @pytest.mark.new_feature_no_base(reason="the published TTC kernel is absent on the base")
@@ -169,14 +169,14 @@ def test_ttc_force_is_bounded_at_contact_and_zero_for_a_miss(compiled):
 
     relative_states = np.array(
         [
-            [-5, 0, 1, 0],  # Direct approach with two seconds to contact.
+            [-5.06, 0, 1, 0],  # Two seconds to entry into the avoidance radius.
             [3, 0, 0, 0],  # The bodies touch.
             [3, 0, 1, 0],  # Touching with the robot directly behind.
             [0, 0, 0, 0],  # Coincident centres have no outward direction.
             [7, 0, -1, 0],  # The collision lies outside the horizon.
-            [4, 3, -1, 0],  # An exact graze of a disc of radius three.
+            [2, 3.07, -1, 0],  # A near graze outside the avoidance radius.
             [5, 0, 1, 0],  # The bodies move apart.
-            [3.01, 0, -1, 0],  # Imminent contact saturates the acceleration.
+            [3.07, 0, -1, 0],  # Imminent entry saturates the acceleration.
             [5, 4, -1, 0],  # The paths miss.
         ]
     )
@@ -187,7 +187,7 @@ def test_ttc_force_is_bounded_at_contact_and_zero_for_a_miss(compiled):
     evaluate(forces, positions, relative_states[:, 2:], positions, (0, 0), (0, 0), 3.0)
 
     approach = 1.5 * np.exp(-2.0 / 3.0) * (1.0 + 1.0 / 3.0) / 4.0
-    np.testing.assert_allclose(forces[:, 0], [-approach, 2.5, 0, 0, 0, 0, 0, 2.5, 0], atol=1e-12)
+    np.testing.assert_allclose(forces[:, 0], [-approach, 2.9, 0, 0, 0, 0, 0, 2.9, 0], atol=1e-12)
     np.testing.assert_array_equal(forces[:, 1], 0)
 
 

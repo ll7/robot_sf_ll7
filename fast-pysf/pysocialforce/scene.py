@@ -3,10 +3,14 @@ like pedestrians, groups and obstacles"""
 
 from dataclasses import dataclass, field, replace
 from math import atan2, cos, pi, sin
+from typing import TYPE_CHECKING
 
 import numpy as np
 
 from pysocialforce.config import SceneConfig
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 Line2D = tuple[float, float, float, float]
 Point2D = tuple[float, float]
@@ -156,6 +160,10 @@ class PedState:
             config: Scene configuration with integration and speed settings.
         """
         self.contact_held_indices: set[int] = set()
+        # Each disc supplies its centre, body radius and maximum braking acceleration.
+        self.get_contact_fixed_discs: (
+            Callable[[], tuple[tuple[float, float, float, float], ...]] | None
+        ) = None
         self.default_tau = config.tau
         self.d_t = config.dt_secs
         self.integration_scheme = normalize_integration_scheme(config.integration_scheme)

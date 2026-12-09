@@ -20,7 +20,7 @@ from robot_sf.robot.reverse_drive import bound_drive_settings, plant_reverse_cap
 from robot_sf.training.scenario_loader import scenario_robot_settings, select_scenario
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
 
     from robot_sf.benchmark.camera_ready._config_types import CampaignConfig
@@ -157,8 +157,14 @@ def evaluate_campaign_checkpoint(
     scenario = dict(select_scenario(scenes, scenario_name))
     planner = CampaignPPOPlanner(checkpoint, device=device)
 
-    def build_policy(algo, algo_config, *, robot_kinematics, **_kwargs):
-        def policy(obs):
+    def build_policy(
+        algo: str,
+        algo_config: dict[str, Any],
+        *,
+        robot_kinematics: str | None,
+        **_kwargs: Any,
+    ) -> tuple[Callable[[dict[str, Any]], tuple[float, float]], dict[str, Any]]:
+        def policy(obs: dict[str, Any]) -> tuple[float, float]:
             command = planner.step(obs)
             linear, angular, _ = ppo_action_to_unicycle(
                 command, obs, algo_config, robot_kinematics=robot_kinematics

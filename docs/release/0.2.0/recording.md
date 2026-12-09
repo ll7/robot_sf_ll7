@@ -61,3 +61,37 @@ contact with the same partner. A pedestrian respawn breaks contact continuity
 and leaves onset speed unavailable for any contact that starts on the teleport
 step. The existing per-step speed stays available
 as `relative_speed_at_contact`.
+
+## First pedestrian contact
+
+For each map-based Robot SF simulation, `first_pedestrian_contact` describes
+the first contact with any pedestrian. Every contact still counts toward the
+existing collision outcome and totals. The diagnostic has three classes.
+
+- `active` means the robot was moving at 0.05 m/s or faster.
+- `passive` means the robot was below that speed and the record does not show
+  enough room for the pedestrian to stop.
+- `passive_friendly` means the robot was below that speed and the pedestrian
+  had room to stop when the robot came to rest. The stopping distance
+  `v²/(2 a_max)` must be strictly smaller than the gap between the two bodies.
+  Here `v` is the pedestrian's speed when the robot came to rest and `a_max`
+  is the acceleration cap read from the simulator's robot avoidance force
+  register. The calculation assumes the pedestrian could brake immediately
+  at that rate. [Robot avoidance force register](../../../robot_sf/ped_npc/ped_robot_force.py).
+
+The record includes both speeds at contact, the pedestrian's speed when the
+robot came to rest and the duration of that continuous stop. A robot that
+starts at rest can use the reset sample. Mean deceleration is the drop in
+robot speed over the preceding second, or over the elapsed time for a shorter
+episode, divided by that time. The stop sample is unavailable for a pedestrian
+who respawned after it. Campaign tables count each class once per eligible
+episode with a recorded class.
+
+The labels draw on passive safety and the added requirement to leave another
+agent room to stop. Responsibility-Sensitive Safety applies a braking-distance
+test to road vehicles. [Bouraine, Fraichard and Salhi (2012), *Provably safe
+navigation for mobile robots with limited field-of-views in dynamic environments*](https://link.springer.com/article/10.1007/s10514-011-9258-8).
+[Mitsch, Ghorbal and Platzer (2013), *On Provably Safe Obstacle Avoidance for
+Autonomous Robotic Ground Vehicles*](https://m.roboticsproceedings.org/rss09/p14.html).
+[Shalev-Shwartz, Shammah and Shashua (2017), *On a Formal Model of Safe and
+Scalable Self-driving Cars*](https://arxiv.org/abs/1708.06374).

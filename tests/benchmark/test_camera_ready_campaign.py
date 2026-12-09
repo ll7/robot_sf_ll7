@@ -4403,7 +4403,66 @@ def test_planner_report_row_preserves_serialized_key_order() -> None:
         "infeasible_rate",
     )
 
-    assert tuple(row) == identity_keys + metric_keys + metadata_keys
+    assert tuple(row) == identity_keys + metric_keys + metadata_keys + (
+        "pedestrian_contact_active_count",
+        "pedestrian_contact_passive_count",
+        "pedestrian_contact_passive_friendly_count",
+    )
+
+
+def _contact_attribution_sample_rows(*, add_diagnostics: bool) -> list[dict]:
+    """Produce two planner rows with old outcomes and optional new diagnostics."""
+    sample = [
+        {"metrics": {"success": 0.0, "collisions": 1.0, "ped_collision_count": 1.0}},
+        {"metrics": {"success": 0.0, "collisions": 1.0, "ped_collision_count": 1.0}},
+        {"metrics": {"success": 0.0, "collisions": 1.0, "ped_collision_count": 1.0}},
+        {"metrics": {"success": 1.0, "collisions": 0.0}},
+        {"metrics": {"success": 0.0, "collisions": 1.0, "ped_collision_count": 1.0}},
+        {
+            "metrics": {"success": 0.0, "collisions": 1.0},
+            "algorithm_metadata": {"foresight_prediction": {"evidence_eligible": False}},
+        },
+    ]
+    if add_diagnostics:
+        for index, classification in (
+            (0, "active"),
+            (1, "passive"),
+            (2, "passive_friendly"),
+            (5, "active"),
+        ):
+            sample[index]["first_pedestrian_contact"] = {"classification": classification}
+    return [
+        _planner_report_row(
+            PlannerSpec(key=key, algo=key),
+            {"status": "ok"},
+            aggregates=None,
+            kinematics="differential_drive",
+            records=records,
+        )
+        for key, records in (("goal", sample), ("sfm", sample[2:4]))
+    ]
+
+
+@pytest.mark.parametrize("add_diagnostics", [False, True])
+def test_campaign_contact_counts_preserve_legacy_csv_bytes(tmp_path, add_diagnostics):
+    """Count eligible first contacts by planner and keep every prior CSV cell byte-identical."""
+    cfg = SimpleNamespace(paper_facing=False, snqi_weights_path=None)
+    path, *_ = camera_ready_campaign_impl_module._write_campaign_table_artifacts(
+        cfg, tmp_path, _contact_attribution_sample_rows(add_diagnostics=add_diagnostics)
+    )
+    lines = path.read_bytes().splitlines(keepends=True)
+    assert lines[0].endswith(
+        b",pedestrian_contact_active_count,pedestrian_contact_passive_count,"
+        b"pedestrian_contact_passive_friendly_count\n"
+    )
+    expected = (b",1,1,1\n", b",0,0,1\n") if add_diagnostics else (b",0,0,0\n",) * 2
+    assert all(line.endswith(suffix) for line, suffix in zip(lines[1:], expected, strict=True))
+    legacy_csv = b"".join(line.rsplit(b",", maxsplit=3)[0] + b"\n" for line in lines)
+    # SHA-256 of campaign_table.csv for these rows on the pre-change baseline.
+    assert (
+        hashlib.sha256(legacy_csv).hexdigest()
+        == "d800ceb0c9515875d48f835ac3e6581a23514293f215ddbed0d2029a8f59e883"
+    )
 
 
 def test_planner_report_row_exposes_execution_detail_and_command_spaces() -> None:

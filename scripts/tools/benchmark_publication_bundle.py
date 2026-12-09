@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import re
 import sys
+import tarfile
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypedDict
 
@@ -173,6 +175,12 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Allow replacing an existing bundle directory/archive with the same name.",
     )
+
+    reread = subparsers.add_parser(
+        "reread",
+        help="Recompute the main campaign table from an exported archive's episode rows.",
+    )
+    reread.add_argument("archive", type=Path, help="Campaign publication .tar.gz archive.")
 
     evidence = subparsers.add_parser(
         "evidence-bundle",
@@ -420,6 +428,21 @@ def _run_export(args: argparse.Namespace) -> int:
         "total_bytes": result.total_bytes,
     }
     print(json.dumps(payload, indent=2))
+    return 0
+
+
+def _run_reread(args: argparse.Namespace) -> int:
+    """Compare one exported campaign archive and report an input or table difference."""
+    from robot_sf.benchmark.camera_ready.archive_reread import reread_campaign_archive
+
+    try:
+        rows, episodes = reread_campaign_archive(args.archive)
+    except (OSError, ValueError, TypeError, KeyError, csv.Error, tarfile.TarError) as exc:
+        print(f"Campaign archive re-read failed: {exc}", file=sys.stderr)
+        return 2
+    print(
+        f"Campaign table matches. Table rows verified = {rows}, episode records read = {episodes}."
+    )
     return 0
 
 
@@ -1263,6 +1286,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_size_report(args)
     if args.command == "export":
         return _run_export(args)
+    if args.command == "reread":
+        return _run_reread(args)
     if args.command == "evidence-bundle":
         return _run_evidence_bundle(args)
     if args.command == "dissertation-bundle":

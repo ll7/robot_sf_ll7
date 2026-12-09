@@ -46,6 +46,12 @@ from robot_sf.benchmark.utils import episode_metric_value
 from robot_sf.common.artifact_paths import get_repository_root
 from robot_sf.models.registry import get_registry_entry
 
+CONTACT_COUNT_COLUMNS = (
+    "pedestrian_contact_active_count",
+    "pedestrian_contact_passive_count",
+    "pedestrian_contact_passive_friendly_count",
+)
+
 _REPORT_METRICS: tuple[str, ...] = (
     "success",
     "collisions",
@@ -508,6 +514,48 @@ def _build_planner_row_metrics(
     }
 
 
+def _planner_result_metrics(
+    aggregates: dict[str, Any] | None, records: list[dict[str, Any]] | None
+) -> dict[str, str]:
+    """Compute and format the metric columns of a campaign planner row.
+
+    Returns:
+        Formatted metrics, using eligible episode rows when supplied.
+    """
+    metric_block = _resolve_metric_block(aggregates)
+    return _build_planner_row_metrics(
+        *_resolve_planner_metrics(
+            metric_block,
+            records,
+            _metric_ci(metric_block, "success"),
+            _metric_ci(metric_block, "collisions"),
+            _metric_ci(metric_block, "snqi"),
+        )
+    )
+
+
+def _planner_result_counts(records: list[dict[str, Any]]) -> dict[str, int]:
+    """Count planner episode rows and first contacts in the eligible rows.
+
+    Returns:
+        Counts of total, included, and excluded episodes and each first-contact class.
+    """
+    eligible, excluded = filter_evidence_eligible_records(records)
+    contact_counts = dict.fromkeys(CONTACT_COUNT_COLUMNS, 0)
+    for record in eligible:
+        contact = record.get("first_pedestrian_contact")
+        if isinstance(contact, dict):
+            column = f"pedestrian_contact_{contact.get('classification')}_count"
+            if column in contact_counts:
+                contact_counts[column] += 1
+    return {
+        "episodes": len(eligible),
+        "episodes_total": len(records),
+        "episodes_excluded": excluded,
+        **contact_counts,
+    }
+
+
 def _resolve_arm_config_path(
     planner: PlannerSpec,
     summary: dict[str, Any],
@@ -836,10 +884,7 @@ def _build_planner_row_base(  # noqa: PLR0913
     status: str,
     episode_count: int,
     summary: dict[str, Any],
-    resolved_metrics: dict[str, float],
-    success_ci: tuple[float, float],
-    collision_ci: tuple[float, float],
-    snqi_ci: tuple[float, float],
+    metrics: dict[str, str],
     execution_mode: str,
     planner_kinematics: dict[str, Any],
     readiness_status: str,
@@ -859,12 +904,6 @@ def _build_planner_row_base(  # noqa: PLR0913
     Returns:
         Flattened planner row dict for CSV/Markdown export.
     """
-    metrics = _build_planner_row_metrics(
-        resolved_metrics,
-        success_ci,
-        collision_ci,
-        snqi_ci,
-    )
     metadata = _build_planner_row_metadata(
         planner,
         kinematics,
@@ -966,12 +1005,6 @@ def _planner_report_row(
     Returns:
         Flattened row payload for CSV/Markdown export.
     """
-    metric_block = _resolve_metric_block(aggregates)
-
-    success_ci = _metric_ci(metric_block, "success")
-    collision_ci = _metric_ci(metric_block, "collisions")
-    snqi_ci = _metric_ci(metric_block, "snqi")
-
     algorithm_metadata_contract = _normalized_algorithm_metadata_contract(summary)
     availability = summarize_benchmark_availability(summary)
     execution_mode = availability.execution_mode
@@ -989,32 +1022,23 @@ def _planner_report_row(
 
     if records is not None:
         records = [record for record in records if isinstance(record, dict)]
-    resolved_metrics, success_ci, collision_ci, snqi_ci = _resolve_planner_metrics(
-        metric_block,
-        records,
-        success_ci,
-        collision_ci,
-        snqi_ci,
-    )
-    if records is not None:
-        eligible_records, excluded = filter_evidence_eligible_records(records)
-        episode_count = len(eligible_records)
-        episodes_total = len(records)
+        counts = _planner_result_counts(records)
     else:
         episodes_total = int(summary.get("episodes_total", summary.get("written", 0)))
         excluded = int(summary.get("episodes_excluded", 0))
-        episode_count = episodes_total - excluded
+        counts = {
+            "episodes": episodes_total - excluded,
+            "episodes_total": episodes_total,
+            "episodes_excluded": excluded,
+        }
 
     row = _build_planner_row_base(
         planner,
         kinematics,
         status,
-        episode_count,
-        {**summary, "episodes_total": episodes_total, "episodes_excluded": excluded},
-        resolved_metrics,
-        success_ci,
-        collision_ci,
-        snqi_ci,
+        counts["episodes"],
+        {**summary, **counts},
+        _planner_result_metrics(aggregates, records),
         execution_mode,
         planner_kinematics,
         readiness_status,
@@ -1026,6 +1050,7 @@ def _planner_report_row(
     )
     _add_synthetic_actuation_to_row(row, synthetic_actuation_profile)
     _add_feasibility_to_row(row, algorithm_metadata_contract)
+    row.update({column: counts.get(column, 0) for column in CONTACT_COUNT_COLUMNS})
     return row
 
 

@@ -1391,6 +1391,43 @@
             },
             "additionalProperties": false
         },
+        "first_pedestrian_contact": {
+            "type": "object",
+            "description": "Kinematic diagnostics for the first runtime pedestrian contact.",
+            "required": [
+                "classification",
+                "robot_speed_at_contact_m_s",
+                "robot_rest_duration_s",
+                "robot_deceleration_last_1s_m_s2",
+                "pedestrian_speed_at_contact_m_s",
+                "pedestrian_speed_at_robot_stop_m_s"
+            ],
+            "properties": {
+                "classification": {
+                    "enum": ["active", "passive", "passive_friendly", null]
+                },
+                "robot_speed_at_contact_m_s": {
+                    "type": ["number", "null"],
+                    "minimum": 0
+                },
+                "robot_rest_duration_s": {
+                    "type": ["number", "null"],
+                    "minimum": 0
+                },
+                "robot_deceleration_last_1s_m_s2": {
+                    "type": ["number", "null"]
+                },
+                "pedestrian_speed_at_contact_m_s": {
+                    "type": ["number", "null"],
+                    "minimum": 0
+                },
+                "pedestrian_speed_at_robot_stop_m_s": {
+                    "type": ["number", "null"],
+                    "minimum": 0
+                }
+            },
+            "additionalProperties": false
+        },
         "integrity": {
             "type": "object",
             "required": [

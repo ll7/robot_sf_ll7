@@ -101,15 +101,12 @@ def test_historical_scheduled_episode_matches_main_row_contract(protocol, name):
     # Check the real stop first so the timeout case exposes the label regression.
     assert row["steps"] == expected["steps"]
     assert row["termination_reason"] == expected["termination_reason"]
-    # Additive metric and runtime-physics witnesses retain every legacy row field.
-    assert sorted(row) == sorted(
-        [
-            *expected["row_fields"],
-            "metric_schema_version",
-            "effective_physics",
-            "release_design_parameters",
-        ]
-    )
+    # Check every legacy field while allowing the diagnostic on contact rows.
+    additive_fields = ["metric_schema_version", "effective_physics", "release_design_parameters"]
+    if "first_pedestrian_contact" in row:
+        assert row["outcome"]["collision_event"] is True
+        additive_fields.append("first_pedestrian_contact")
+    assert sorted(row) == sorted([*expected["row_fields"], *additive_fields])
     from robot_sf.benchmark.effective_physics import validate_effective_physics
 
     validate_effective_physics(row["effective_physics"])

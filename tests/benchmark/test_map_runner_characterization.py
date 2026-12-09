@@ -33,6 +33,7 @@ from robot_sf.benchmark.runner import validate_and_write
 from robot_sf.common.types import Rect
 from robot_sf.nav.global_route import GlobalRoute
 from robot_sf.nav.map_config import MapDefinition
+from robot_sf.ped_npc import ped_robot_force
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
 
 if TYPE_CHECKING:
@@ -506,6 +507,98 @@ class TestRunMapEpisodeCharacterization:
                 _build_policy(algo, algo_config or {}, robot_kinematics="differential_drive")[1],
             ),
         )
+
+    @pytest.mark.parametrize(
+        (
+            "contact_speed",
+            "stop_gap",
+            "braking_limit",
+            "respawn_after_stop",
+            "classification",
+            "rest_seconds",
+            "speed_at_stop",
+        ),
+        [
+            (0.05, 0.35, None, False, "active", 0.0, None),
+            (0.0, 0.20, None, False, "passive", 0.3, 1.2),
+            (0.0, 0.35, None, False, "passive_friendly", 0.3, 1.2),
+            (0.0, 0.20, 4.0, False, "passive_friendly", 0.3, 1.2),
+            (0.0, 0.35, None, True, "passive", 0.3, None),
+        ],
+    )
+    def test_first_pedestrian_contact_attribution(
+        self,
+        monkeypatch,
+        contact_speed,
+        stop_gap,
+        braking_limit,
+        respawn_after_stop,
+        classification,
+        rest_seconds,
+        speed_at_stop,
+    ):
+        """Report the first contact's plant speeds and braking room without changing outcomes."""
+        if braking_limit is not None:
+            monkeypatch.setattr(ped_robot_force, "TTC_MAX_ACCELERATION_M_S2", braking_limit)
+
+        class ContactEnv(_DummyEnv):
+            def __init__(self, map_def):
+                super().__init__(map_def)
+                self.frame = 0
+                self.pedestrian_route = SimpleNamespace(global_ped_offset=0, respawn_epochs={})
+                self.simulator.peds_behaviors = [self.pedestrian_route]
+                self._set_frame(0.8, 0.7, 0.9)
+
+            def _set_frame(self, robot_speed, gap, pedestrian_speed):
+                simulator = self.simulator
+                simulator.robot_velocity_xy = np.array([robot_speed, 0.0])
+                simulator.robot_pos[0] += simulator.robot_velocity_xy * 0.1
+                # Slot 1 is the contact partner. Its speed is distinct from the bystander's.
+                simulator.ped_pos = simulator.robot_pos[0] + np.array(
+                    [[0.0, 2.0], [0.85 + gap, 0.0]]
+                )
+                simulator.ped_vel = np.array([[0.0, 0.0], [-pedestrian_speed, 0.0]])
+
+            def step(self, action):
+                self.frame += 1
+                if respawn_after_stop and self.frame == 13:
+                    self.pedestrian_route.respawn_epochs[1] = 1
+                if self.frame < 11:
+                    self._set_frame(0.8, 0.7, 0.9)
+                elif self.frame < 14:
+                    self._set_frame(0.0, stop_gap, 1.2)
+                elif self.frame == 14:
+                    self._set_frame(contact_speed, -0.02, 0.9)
+                else:
+                    self._set_frame(0.7, -0.03, 0.2)
+                obs = {
+                    "robot": {"position": self.simulator.robot_pos[0], "heading": [0.0]},
+                    "goal": {"current": [1.0, 1.0]},
+                }
+                return (
+                    obs,
+                    0.0,
+                    self.frame == 15,
+                    False,
+                    {"meta": {"is_pedestrian_collision": self.frame >= 14}},
+                )
+
+        record = self._run_stubbed_episode(monkeypatch, env_type=ContactEnv, horizon=15)
+
+        assert record["outcome"]["collision_event"] is True
+        assert record["termination_reason"] == "collision"
+        assert record["metrics"]["collisions"] == 1
+        assert record["metrics"]["ped_collision_count"] == 1
+        first = record["first_pedestrian_contact"]
+        assert first["classification"] == classification
+        assert first["robot_speed_at_contact_m_s"] == pytest.approx(contact_speed)
+        assert first["robot_rest_duration_s"] == pytest.approx(rest_seconds)
+        assert first["robot_deceleration_last_1s_m_s2"] == pytest.approx(0.8 - contact_speed)
+        assert first["pedestrian_speed_at_contact_m_s"] == pytest.approx(0.9)
+        if speed_at_stop is None:
+            assert first["pedestrian_speed_at_robot_stop_m_s"] is None
+        else:
+            assert first["pedestrian_speed_at_robot_stop_m_s"] == pytest.approx(speed_at_stop)
 
     def test_planner_decision_timing_excludes_simulation_step(
         self, monkeypatch: pytest.MonkeyPatch

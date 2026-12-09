@@ -75,9 +75,14 @@ A standing robot still gives a finite time to collision when the pedestrian is
 walking toward it. Its avoidance can therefore differ from the
 comparison law, which uses only centre distance. The comparison retains
 the existing inverse-cubic coefficient 10 and a 2 m activation margin
-beyond the two radii. Both values are inherited. The original
-pedestrian–wall and pedestrian–pedestrian contact projection also uses
-the physical disc of each robot with zero translational velocity when
-the TTC force is active. The solver limits motion through the disc
-along the line between the two centres. The benchmark measures contact
-from the physical bodies after the step.
+beyond the two radii. Both values are inherited. With the TTC force
+active, the contact solver also considers the physical disc of each
+robot with zero translational velocity. It limits the next step's
+inward speed using the body gap and the pedestrian's inward speed at
+the start of the step. The projection can reduce that speed by at most
+the step duration times the 2.5 m/s² braking cap, down to zero. That
+cap comes from the mean magnitude during measured abrupt stopping in
+pedestrian encounters. A step can still end in body contact when the
+available braking is insufficient. The benchmark checks the physical
+bodies after the robot applies its action.
+[Parisi, Negri and Bruno (2016), Table II](https://link.aps.org/pdf/10.1103/PhysRevE.94.022318#page=7)

@@ -15,7 +15,7 @@ cKDTree = cast("Any", spatial).cKDTree
 
 RULE = "projection_v2"
 MARGIN_M = 1e-8
-_NO_FIXED_DISCS = np.empty((0, 3))
+_NO_FIXED_DISCS = np.empty((0, 4))
 
 
 @njit(nogil=True)
@@ -27,7 +27,7 @@ def _constraints(xy, caps, walls, radius, dt, buffers, broad_phase, obstacle_geo
     """
     indices, normals, gap_rates, fixed = buffers
     pairs, order = broad_phase
-    wall_geometry, fixed_discs = obstacle_geometry
+    wall_geometry, fixed_discs, previous_velocity = obstacle_geometry
     count = 0
     cursor = 0
     for i in order:
@@ -66,7 +66,7 @@ def _constraints(xy, caps, walls, radius, dt, buffers, broad_phase, obstacle_geo
             count += 1
         if fixed[i] or caps[i] == 0.0:
             continue
-        for disc_index, (cx, cy, disc_radius) in enumerate(fixed_discs):
+        for disc_index, (cx, cy, disc_radius, max_deceleration) in enumerate(fixed_discs):
             dx, dy = xy[i, 0] - cx, xy[i, 1] - cy
             distance2 = dx * dx + dy * dy
             clearance_radius = radius + disc_radius
@@ -77,9 +77,16 @@ def _constraints(xy, caps, walls, radius, dt, buffers, broad_phase, obstacle_geo
             if distance2 > reach * reach:
                 continue
             distance = np.sqrt(distance2)
+            nx, ny = dx / distance, dy / distance
+            previous_inward = -(previous_velocity[i, 0] * nx + previous_velocity[i, 1] * ny)
+            residual_inward = max(0.0, previous_inward - max_deceleration * dt)
             indices[count] = i, -len(walls) - disc_index - 1
-            normals[count, 0], normals[count, 1] = dx / distance, dy / distance
-            gap_rates[count] = (distance - clearance_radius) / dt
+            normals[count, 0], normals[count, 1] = nx, ny
+            # Relax the disc constraint if the walker cannot stop in time.
+            # Account for the solver's margin without commanding outward motion.
+            gap_rates[count] = (
+                max(distance - clearance_radius, residual_inward * dt + MARGIN_M) / dt
+            )
             count += 1
     return count
 
@@ -632,7 +639,7 @@ class VelocityProjection:
         discs = (
             _NO_FIXED_DISCS
             if get_discs is None
-            else np.asarray(get_discs(), dtype=float).reshape(-1, 3)
+            else np.asarray(get_discs(), dtype=float).reshape(-1, 4)
         )
         obstacle_count = len(walls) + len(discs)
         capacity = n * (n - 1) // 2 + n * obstacle_count
@@ -687,7 +694,7 @@ class VelocityProjection:
             (self.indices, self.normals, self.gap_rates, self.warm),
             self.passes,
             (pairs, order),
-            (self.wall_geometry, discs),
+            (self.wall_geometry, discs, peds.vel()),
         )
         sim.contact_projection_passes = self.passes
         if fallback:

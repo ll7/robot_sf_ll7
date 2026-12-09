@@ -160,8 +160,9 @@ class PedState:
             config: Scene configuration with integration and speed settings.
         """
         self.contact_held_indices: set[int] = set()
+        # Each disc supplies its centre, body radius and maximum braking acceleration.
         self.get_contact_fixed_discs: (
-            Callable[[], tuple[tuple[float, float, float], ...]] | None
+            Callable[[], tuple[tuple[float, float, float, float], ...]] | None
         ) = None
         self.default_tau = config.tau
         self.d_t = config.dt_secs

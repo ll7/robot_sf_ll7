@@ -74,23 +74,79 @@ def test_approaching_robot_triggers_earlier_avoidance() -> None:
     assert -1.3 < approaching.vel()[0, 0] < 0.0
 
 
-@pytest.mark.parametrize("robot_speed", [0.0, 0.4], ids=["stopped", "moving"])
-def test_robot_body_clearance_applies_to_stopped_robot(robot_speed: float) -> None:
-    """Keep normal contact handling when a robot drives into the walker."""
+def _encounter(gap: float, robot_speed: float):
     sim = _simulator()
     robot = sim.robots[0]
     robot.state.pose = ((5.0, 5.0), 0.0)
     robot.state.velocity = (robot_speed, 0.0)
     peds = sim.pysf_sim.peds
-    body_radius_sum = robot.config.radius + peds.agent_radius
-    start_x = robot.pos[0] + body_radius_sum + 0.01
+    start_x = robot.pos[0] + robot.config.radius + peds.agent_radius + gap
     peds.state[0, :6] = (start_x, 5.0, -1.3, 0.0, 3.0, 5.0)
     peds.assign_speed_model(np.array([1.3]), np.array([1.69]))
+    return sim, robot, peds
 
-    sim.step_once([(robot_speed, 0.0)])
 
-    clearance = float(np.linalg.norm(peds.pos()[0] - robot.pos)) - body_radius_sum
-    if robot_speed == 0.0:
-        assert clearance > 0.0
-    else:
-        assert clearance < 0.0
+def _body_gap(robot, peds: PedState) -> float:
+    return float(np.linalg.norm(peds.pos()[0] - robot.pos)) - (
+        robot.config.radius + peds.agent_radius
+    )
+
+
+def test_walker_keeps_clearance_after_robot_has_stood_for_two_seconds() -> None:
+    """A clear head-on approach can brake while the robot remains at rest."""
+    sim, robot, peds = _encounter(gap=5.0, robot_speed=0.0)
+    for _ in range(round(2.0 / DT_S)):
+        sim.step_once([(0.0, 0.0)])
+        assert robot.current_speed[0] == 0.0
+        assert _body_gap(robot, peds) > 0.0
+
+    assert peds.vel()[0, 0] < -1.0
+    for _ in range(round(8.0 / DT_S)):
+        sim.step_once([(0.0, 0.0)])
+        assert _body_gap(robot, peds) > 0.0
+
+    assert _body_gap(robot, peds) < 0.2
+
+
+@pytest.mark.parametrize(("start_gap", "expect_contact"), [(0.18, True), (2.0, False)])
+def test_robot_abrupt_stop_depends_on_available_braking_distance(
+    start_gap: float, expect_contact: bool
+) -> None:
+    """A late stop leaves a collision visible while an early stop allows clearance."""
+    sim, robot, peds = _encounter(gap=start_gap, robot_speed=1.0)
+    robot.state.wheel_speeds = (1.0 / robot.config.wheel_radius,) * 2
+    robot.config.max_linear_decel = 10.0
+    sim.step_once([(-10.0, 0.0)])
+
+    assert robot.current_speed[0] == 0.0
+    assert peds.d_t == DT_S <= 0.2
+    stop_gap = _body_gap(robot, peds)
+    assert stop_gap > 0.0, "contact must first occur after the robot stops"
+    # Parisi et al., Table II: 2.5 m/s² gives the reference stopping distance.
+    braking_distance = peds.vel()[0, 0] ** 2 / (2 * 2.5)
+    assert bool(stop_gap < braking_distance) is expect_contact
+
+    for _ in range(round(8.0 / DT_S)):
+        sim.step_once([(0.0, 0.0)])
+        if _body_gap(robot, peds) <= 0.0:
+            break
+    assert (_body_gap(robot, peds) <= 0.0) is expect_contact
+
+
+def test_robot_body_clearance_does_not_project_moving_robot() -> None:
+    """Retain the existing overlap when the robot is still moving into the walker."""
+    sim, robot, peds = _encounter(gap=0.01, robot_speed=0.4)
+    sim.step_once([(0.4, 0.0)])
+
+    assert _body_gap(robot, peds) < 0.0
+
+
+@pytest.mark.parametrize("inward_speed", [1.3, 0.1])
+def test_robot_projection_spends_only_one_step_of_braking(inward_speed: float) -> None:
+    """The projector brakes by at most 0.25 m/s and cannot reverse the walker."""
+    _, _, peds = _encounter(gap=5e-9, robot_speed=0.0)
+    peds.state[0, 2:4] = (-inward_speed, 0.0)
+
+    peds.step(np.zeros((1, 2)))
+
+    assert -peds.vel()[0, 0] == pytest.approx(max(0.0, inward_speed - 0.25), abs=1e-10)

@@ -20,6 +20,7 @@ TTC_DECAY_TIME_S = 3.0
 TTC_HORIZON_S = 3.0
 TTC_MAX_ACCELERATION_M_S2 = 2.9
 TTC_CLEARANCE_MARGIN_M = 0.06
+STOPPED_ROBOT_MAX_DECELERATION_M_S2 = 2.5
 TTC_HEADING_SPEED_THRESHOLD_M_S = 0.1
 TTC_REAR_WEIGHT = 0.0
 TTC_PAPER = "https://doi.org/10.1103/PhysRevLett.113.238701"
@@ -40,6 +41,12 @@ def ttc_robot_force_register() -> dict:
         "max_acceleration_m_s2": TTC_MAX_ACCELERATION_M_S2,
         "clearance_margin_m": TTC_CLEARANCE_MARGIN_M,
         "stopped_robot_contact_rule": "projection_v2",
+        "stopped_robot_max_deceleration_m_s2": STOPPED_ROBOT_MAX_DECELERATION_M_S2,
+        "stopped_robot_max_deceleration_source": (
+            "Parisi, Negri and Bruno (2016), Experimental characterization of collision "
+            "avoidance in pedestrian dynamics, Table II, https://doi.org/10.1103/PhysRevE.94.022318. "
+            "The mean magnitude of measured abrupt stopping deceleration sets the model cap."
+        ),
         "paper": TTC_PAPER,
         "supplement": TTC_SUPPLEMENT,
         "horizon_source": TTC_IMPLEMENTATION_TALK,

@@ -16,12 +16,15 @@ margin, 22 of those starts still led to overlap. The 0.06 m margin also
 kept clearance in a test that starts on a tangent and turns slightly
 toward the robot. The collision check still uses the two body radii.
 
-One pedestrian could still overlap a stopped robot in the doorway
-probe when the wall also shaped its path. The contact solver now
-includes the physical disc of a robot with zero translational speed.
-It limits the part of the pedestrian's motion directed into that
-disc. The benchmark checks the physical bodies after the robot
-executes its next command, so a moving robot can still hit a walker.
+In the doorway probe, a pedestrian could still overlap a stopped robot
+while following the wall. The contact solver limits a pedestrian's
+speed toward the body of a stopped robot. In each step, the solver can
+reduce that speed by up to 2.5 m/s² times the step duration, stopping
+at zero. The limit uses the mean deceleration measured during abrupt
+pedestrian stops in the experiments by Parisi, Negri and Bruno. If the
+walker cannot brake in the available distance after a late robot stop,
+the benchmark still records the contact after the robot applies its
+next command. [Parisi, Negri and Bruno (2016), Table II](https://link.aps.org/pdf/10.1103/PhysRevE.94.022318#page=7)
 
 Karamouzas, Skinner and Guy predict contact by extrapolating the paths
 of two discs in the supplement to their 2014 paper (Eq. S2). They also
@@ -32,6 +35,7 @@ The cap and extra clearance used here come from the Robot SF tests.
 [Supplement](https://arxiv.org/pdf/1412.1082#page=9) ·
 [Simulation notes, slide 21](https://media.gdcvault.com/gdc2015/presentations/Karamouzas_Ioannis_ForceBasedAnticipatory.pdf#page=21)
 
-The [force register](../../dev/foundation_pedestrian_robot_profile.md)
-records both values and the contact rule. Its checksum changes. Use the register
-from the same revision as the simulation when comparing runs.
+The force register records the avoidance cap, the extra clearance and
+the contact rule with its braking limit. Use the register from the same
+revision as the simulation when comparing runs.
+[Force profile](../../dev/foundation_pedestrian_robot_profile.md)

@@ -109,6 +109,7 @@ from robot_sf.ped_npc.ped_population import (
 )
 from robot_sf.ped_npc.ped_robot_force import (
     POSITION_ONLY_ROBOT_FORCE,
+    STOPPED_ROBOT_MAX_DECELERATION_M_S2,
     TTC_ROBOT_FORCE,
     PedRobotForce,
     PedRobotForceConfig,
@@ -290,10 +291,10 @@ def _robot_world_velocity(robot: Robot) -> Vec2D:
     return (speed * cos(heading), speed * sin(heading))
 
 
-def _stopped_robot_discs(robots: list[Robot]) -> tuple[tuple[float, float, float], ...]:
-    """Return physical discs for robots with no translational motion."""
+def _stopped_robot_discs(robots: list[Robot]) -> tuple[tuple[float, float, float, float], ...]:
+    """Return discs of robots at rest and the pedestrian braking cap for each."""
     return tuple(
-        (*robot.pos, robot.config.radius)
+        (*robot.pos, robot.config.radius, STOPPED_ROBOT_MAX_DECELERATION_M_S2)
         for robot in robots
         if _robot_world_velocity(robot) == (0.0, 0.0)
     )

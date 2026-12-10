@@ -112,3 +112,67 @@ def test_guard_ablation_rejects_unscoped_legacy_variant():
         HybridRuleLocalPlannerAdapter(
             build_hybrid_rule_local_planner_config({"ablation_disable_hard_guard": True})
         )
+
+
+def test_episode_mechanisms_count_selected_escape_and_guard_vetoes(monkeypatch):
+    """Count guard vetoes and selected escape use, with independent first steps."""
+    from collections import Counter
+
+    planner = HybridRuleLocalPlannerAdapter(
+        build_hybrid_rule_local_planner_config(
+            {"planner_variant": "hybrid_rule_v4_clearance_braking"}
+        )
+    )
+    observation = {
+        "robot": {"position": [0.0, 0.0], "radius": [0.45]},
+        "goal": {"current": [4.0, 0.0]},
+        "sim": {"timestep": 0.1},
+    }
+
+    def selected(source, **terms):
+        return {
+            "candidate": HybridRuleCandidate(0.2, 0.0, source),
+            "score": 1.0,
+            "terms": terms,
+            "min_static_clearance": 2.0,
+            "predicted_ttc": 2.0,
+        }
+
+    steps = iter(
+        [
+            ([selected("dynamic_window")], Counter(excessive_angular_near_human=4)),
+            ([selected("dynamic_window")], Counter(static_collision=2)),
+            (
+                [selected("corridor_subgoal", static_recenter=1.0)],
+                Counter(braking_infeasible=3, wall_braking_infeasible=1),
+            ),
+            ([selected("dynamic_window", static_clearance_escape=1.0)], Counter()),
+        ]
+    )
+
+    def evaluate_step(**_kwargs):
+        accepted, rejected = next(steps)
+        return accepted, rejected, rejected, {}, []
+
+    monkeypatch.setattr(planner, "_evaluate_candidates_for_plan", evaluate_step)
+    for _ in range(4):
+        assert planner.plan(observation) == (0.2, 0.0)
+
+    counters = planner.diagnostics()["hybrid_mechanism"]
+    assert counters == {
+        "guard_candidate_rejections": 6,
+        "guard_first_step": 1,
+        "braking_candidate_rejections": 4,
+        "braking_first_step": 2,
+        "escape_steps": 2,
+        "escape_first_step": 2,
+    }
+    planner.reset(seed=1001)
+    assert planner.diagnostics()["hybrid_mechanism"] == {
+        "guard_candidate_rejections": 0,
+        "guard_first_step": None,
+        "braking_candidate_rejections": 0,
+        "braking_first_step": None,
+        "escape_steps": 0,
+        "escape_first_step": None,
+    }

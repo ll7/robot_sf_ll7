@@ -4423,8 +4423,12 @@ def _finalize_planner_runtime_metadata(
     Returns:
         AlgoMeta: The enriched algorithm metadata.
     """
+    algo_meta["hybrid_mechanism"] = None
     if not isinstance(planner_runtime_snapshot, dict):
         return algo_meta
+    if "hybrid_mechanism" in planner_runtime_snapshot:
+        planner_runtime_snapshot = dict(planner_runtime_snapshot)
+        algo_meta["hybrid_mechanism"] = planner_runtime_snapshot.pop("hybrid_mechanism")
     algo_meta["planner_runtime"] = planner_runtime_snapshot
     foresight = planner_runtime_snapshot.get("foresight_prediction")
     if isinstance(foresight, Mapping):

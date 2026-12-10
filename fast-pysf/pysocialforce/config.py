@@ -147,6 +147,10 @@ FOUNDATION_DESIRED_SPEED_M_S = 1.3
 # Proc. R. Soc. B 276. The inherited SocialForceConfig default 5.1 has no source and
 # stays for the frozen 0.0.8 replays.
 FOUNDATION_PED_INTERACTION_AMPLITUDE_M_S2 = 4.5
+# Centre distance (m) below which members of one group repel: d0 = 0.8 m in Moussaïd,
+# Perozo, Garnier, Helbing and Theraulaz (2010), PLoS ONE 5(4) e10047. The inherited
+# 0.55 m lies below body contact at twice the 0.28 m radius, so the term never acted.
+FOUNDATION_GROUP_REPULSION_THRESHOLD_M = 0.8
 # Amplitude (m/s²) and desired-speed standard deviation (m/s), from the same
 # paper for each pair. A zero deviation gives a single speed for all walkers.
 FOUNDATION_WALL_PAIRS = {
@@ -467,7 +471,9 @@ class GroupReplusiveForceConfig:
 
     Attributes:
         factor: Scaling factor for intra-group repulsive force.
-        threshold: Distance threshold where repulsion becomes active (meters).
+        threshold: Centre distance below which group members repel (meters). The
+            default 0.55 is inherited; the foundation profile binds
+            FOUNDATION_GROUP_REPULSION_THRESHOLD_M.
     """
 
     factor: float = 1.0

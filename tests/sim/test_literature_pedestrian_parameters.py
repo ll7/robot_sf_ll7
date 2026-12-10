@@ -54,3 +54,20 @@ def test_pedestrian_interaction_amplitude_is_the_published_value(pysf_configs) -
     entry = _register_entry(field)
     assert entry["value"][field] == 4.5
     assert "Moussaïd et al. (2009)" in entry["source"]
+
+
+def test_group_repulsion_acts_beyond_body_contact(pysf_configs) -> None:
+    """d0 = 0.8 m (Moussaid et al. 2010, PLoS ONE 5(4) e10047) exceeds contact at 2 r = 0.56 m."""
+    release = pysf_configs["release"].group_repulsive_force_config.threshold
+    assert release == pytest.approx(0.8)
+    assert release > 2 * pysf_configs["release"].scene_config.agent_radius
+    assert pysf_configs["legacy"].group_repulsive_force_config.threshold == pytest.approx(0.55)
+    (group,) = [
+        force
+        for force in pysf_configs["release_physics"]["group_forces"]
+        if force["identity"] == "GroupRepulsiveForce"
+    ]
+    assert group["parameters"]["threshold"] == pytest.approx(0.8)
+    entry = _register_entry("effective_physics.pedestrian_contact_law.parameters.factor")
+    assert "Moussaïd et al. (2010)" in entry["source"]
+    assert "0.8 m" in entry["note"]

@@ -8,6 +8,7 @@ within an explicitly documented tolerance on a fixed seed/observation set.
 from __future__ import annotations
 
 from dataclasses import replace
+from itertools import product
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -27,7 +28,7 @@ from robot_sf.planner.risk_dwa import (
     RiskDWAPlannerConfig,
     build_risk_dwa_config,
 )
-from robot_sf.robot.differential_drive import DifferentialDriveSettings
+from robot_sf.robot.differential_drive import DifferentialDriveRobot, DifferentialDriveSettings
 from robot_sf.training.scenario_loader import build_robot_config_from_scenario
 
 
@@ -103,6 +104,60 @@ def test_release_dynamic_window_scores_only_next_step_reachable_commands() -> No
     moving["robot"]["angular_velocity"] = np.asarray([0.4])
     braking = RiskDWAPlannerAdapter(release).plan(moving)
     assert braking == pytest.approx((0.6, 0.3))
+
+
+@pytest.mark.parametrize("limited_reverse", [True, False], ids=["main", "legacy_plant"])
+def test_dynamic_window_matches_one_step_drive(limited_reverse: bool) -> None:
+    """Saturated drive commands attain the window edges and all sampled commands fit."""
+    dt = 0.1
+    settings = DifferentialDriveSettings(
+        max_linear_speed=1.67,
+        max_angular_speed=1.0,
+        max_linear_accel=1.0,
+        max_linear_decel=2.5 if limited_reverse else 1.0,
+        max_angular_accel=3.2 if limited_reverse else 1.0,
+        limited_reverse=limited_reverse,
+        max_reverse_speed=0.5,
+    )
+    plant = DifferentialDriveRobot(settings)
+    planner = RiskDWAPlannerAdapter(
+        RiskDWAPlannerConfig(
+            max_linear_speed=settings.max_linear_speed,
+            max_angular_speed=settings.max_angular_speed,
+            dynamic_window_version="drive_limited_v2",
+            dynamic_window_dt=dt,
+        )
+    )
+    planner.bind_env(SimpleNamespace(simulator=SimpleNamespace(robots=[plant])))
+
+    if limited_reverse:
+        # A step beginning at rest has the full 0.1 s to accelerate in reverse.
+        assert planner._dynamic_window(_observation(), 0.0, 1.67)[:2] == (-0.1, 0.1)
+        # Braking from 0.15 m/s takes 0.06 s, leaving 0.04 s to reverse.
+        window = planner._dynamic_window(_observation(speed=0.15), 0.15, 1.67)
+        assert window[:2] == pytest.approx((-0.04, 0.25), abs=1e-12)
+        # If a reduced speed cap cannot be reached, offer the closest reachable speed.
+        window = planner._dynamic_window(_observation(speed=-0.5), -0.5, 0.15)
+        assert window[:2] == (-0.25, -0.25)
+
+    speeds = {*np.linspace(settings.min_linear_speed, 1.67, 45), 0.0, 0.15, 0.25}
+    if limited_reverse:
+        speeds.update((-0.25, -0.15))
+    rates = (-1.0, -0.9, -0.15, 0.0, 0.15, 0.9, 1.0)
+    linear_commands = (-4.0, -2.0, -1.0, -0.3, 0.0, 0.3, 1.0, 2.0, 4.0)
+    angular_commands = (-4.0, -1.0, 0.0, 1.0, 4.0)
+
+    for speed, rate in product(sorted(speeds), rates):
+        observation = _observation(speed=speed)
+        observation["robot"]["angular_velocity"] = np.asarray([rate])
+        window = planner._dynamic_window(observation, speed, settings.max_linear_speed)
+        reached = []
+        for action in product(linear_commands, angular_commands):
+            plant.state.velocity = (speed, rate)
+            plant.apply_action(action, dt)
+            reached.append(plant.current_speed)
+        linear, angular = zip(*reached, strict=True)
+        assert window == (min(linear), max(linear), min(angular), max(angular)), (speed, rate)
 
 
 @pytest.mark.parametrize("algo", ["risk_dwa", "guarded_ppo"])

@@ -1182,9 +1182,10 @@ class RobotEnv(BaseEnv):
             # so the delay shifts the command instead of reusing a stale acceleration.
             robot = self.simulator.robots[0]
             acceleration = unicycle_velocity_target_to_acceleration(
-                np.asarray(action, dtype=float),
-                np.asarray(robot.current_speed),
-                self.config.sim_config.time_per_step_in_secs,
+                action,
+                robot.current_speed,
+                self.simulator.config.time_per_step_in_secs,
+                drive=robot.config,
             )
             action = tuple(robot.parse_action(acceleration))
         elif (

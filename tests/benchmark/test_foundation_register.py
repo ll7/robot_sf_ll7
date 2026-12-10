@@ -163,7 +163,7 @@ def test_checked_in_register_records_foundation_items() -> None:
     """Keep every resolved item and the doorway rule in the register projection."""
     root = Path(__file__).resolve().parents[2]
     entries = load_register(root / FOUNDATION_REGISTER_SOURCE)
-    assert [entry["id"] for entry in entries] == [f"F-{n:02}" for n in range(1, 32)]
+    assert [entry["id"] for entry in entries] == [f"F-{n:02}" for n in range(1, 33)]
     assert all("pending" not in entry for entry in entries)
     projected = json.loads(frozen_register_json(entries))
     assert {kind for _, kind, _ in projected} == {"metric", "outcome-rule", "plant-rule"}

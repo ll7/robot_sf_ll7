@@ -1497,7 +1497,7 @@ def group_gaze_force(
     Args:
         member_pos (np.ndarray): Array of shape (group_size, 2) representing the positions of group members.
         member_directions (np.ndarray): Array of shape (group_size, 2) representing the walking directions of group members.
-        member_dist (np.ndarray): Array of shape (group_size,) representing the distances between each member and their respective center of mass.
+        member_dist (np.ndarray): Array of shape (group_size,) representing each member's distance to its own goal (from ``desired_directions``), not to the group centroid.
 
     Returns:
         np.ndarray: Array of shape (group_size, 2) representing the group gaze forces for each member.
@@ -1531,7 +1531,7 @@ def group_gaze_force(
         element_prod = ped_dir_x * com_dir[0] + ped_dir_y * com_dir[1]
 
         # Weigh the influence by the distance to the center of mass and the
-        # aforementioned dot product, normalized by the member’s desired separation distance.
+        # aforementioned dot product, normalized by the member's distance to its own goal.
         dist = member_dist[i]
         if dist <= eps:
             continue

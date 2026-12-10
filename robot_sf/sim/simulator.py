@@ -34,6 +34,8 @@ from loguru import logger
 from pysocialforce import Simulator as PySFSimulator
 from pysocialforce.config import (
     FOUNDATION_DESIRED_SPEED_M_S,
+    FOUNDATION_GROUP_REPULSION_THRESHOLD_M,
+    FOUNDATION_PED_INTERACTION_AMPLITUDE_M_S2,
     FOUNDATION_PED_RADIUS_M,
     FOUNDATION_WALL_PAIRS,
     obstacle_force_law_metadata,
@@ -587,7 +589,7 @@ def _group_member_probabilities(config: SimulationSettings) -> list[float]:
 
 
 def _configure_foundation_wall(pysf_config, config, *, add_ego_state: bool) -> bool:
-    """Bind the selected force profile to its required radius, speed and integrator.
+    """Bind the selected force profile to its radius, speed, integrator and pedestrian forces.
 
     Returns:
         Whether the foundation register is active.
@@ -606,6 +608,8 @@ def _configure_foundation_wall(pysf_config, config, *, add_ego_state: bool) -> b
     ):
         raise ValueError("radius and desired speed must match the selected Moussaid profile")
     pysf_config.scene_config.agent_radius = config.ped_radius
+    pysf_config.social_force_config.factor = FOUNDATION_PED_INTERACTION_AMPLITUDE_M_S2
+    pysf_config.group_repulsive_force_config.threshold = FOUNDATION_GROUP_REPULSION_THRESHOLD_M
     pysf_config.pedestrian_contact_rule = CONTACT_RULE
     return True
 

@@ -1,4 +1,4 @@
-# Binding amendment to the guard/escape addendum in #10681.
+# Binding amendments to the guard/escape addendum in #10681.
 # Resolve and verify these selections on the integrated campaign freeze before acquisition.
 parent:
   campaign_config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
@@ -23,3 +23,39 @@ analysis:
     guard_given_escape_on: descriptive
     escape_given_guard_off: descriptive
     escape_given_guard_on: descriptive
+# Amendment 2 (10 December 2026, before any 0.2.0 RQ3 evaluation episode):
+# docs/benchmark/release_0_2_0_rq3_amendment_2.md
+groups:
+  # Primary groups stay unchanged in the development group file.
+  primary_source: docs/context/guard_escape_ablation/inputs/groups.yaml
+  width_scaled_confinement:
+    - classic_doorway_low_scaled_v1
+    - classic_doorway_medium_scaled_v1
+    - classic_doorway_high_scaled_v1
+    - classic_bottleneck_low_scaled_v1
+    - classic_bottleneck_medium_scaled_v1
+    - classic_bottleneck_high_scaled_v1
+    - francis2023_narrow_hallway_scaled_v1
+plant:
+  # Both plants run the parent's scenarios, time limits, seeds and controllers.
+  P1:
+    source: parent
+    expected_robot_radius_m: 0.45
+  P0:
+    settings_source: >-
+      configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_legacy_plant.yaml
+    take: [scenario_defaults, scenario_overrides]
+    # The 0.2.0 matrix enables a reverse cap per scenario; the legacy plant has no reverse.
+    compatibility_overrides:
+      robot_config:
+        limited_reverse: false
+    expected_robot_radius_m: 1.0
+plant_analysis:
+  moderation_outcome: wall_contact_share
+  contrasts:
+    guard_main_plant_moderation: positive_in_confinement
+    guard_main_plant_moderation_collision_free_completion: descriptive
+    plant_main: descriptive
+    plant_by_escape_interaction: descriptive
+    plant_by_guard_by_escape_interaction: descriptive
+  width_scaled_confinement_under_P0: descriptive

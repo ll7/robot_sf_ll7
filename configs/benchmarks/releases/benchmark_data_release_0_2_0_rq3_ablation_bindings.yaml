@@ -50,12 +50,26 @@ plant:
       robot_config:
         limited_reverse: false
     expected_robot_radius_m: 1.0
+    # Amendment 3 (10 December 2026, before any 0.2.0 RQ3 evaluation episode):
+    # docs/benchmark/release_0_2_0_rq3_amendment_3.md. With the 1.0 m robot radius these routes
+    # fail the route-clearance preflight, so P0 runs the parent's scenarios without them.
+    excluded_scenarios:
+      - classic_bottleneck_low_scaled_v1
+      - classic_bottleneck_medium_scaled_v1
+      - classic_bottleneck_high_scaled_v1
+      - classic_doorway_low_scaled_v1
+      - classic_doorway_medium_scaled_v1
+      - classic_doorway_high_scaled_v1
+      - francis2023_narrow_doorway
 plant_analysis:
   moderation_outcome: wall_contact_share
+  # Amendment 3: M is computed on the primary groups only, which are complete in both plants.
+  moderation_groups: [static_constriction, portal, crowding_control]
   contrasts:
     guard_main_plant_moderation: positive_in_confinement
     guard_main_plant_moderation_collision_free_completion: descriptive
     plant_main: descriptive
     plant_by_escape_interaction: descriptive
     plant_by_guard_by_escape_interaction: descriptive
+  # Amendment 3: only francis2023_narrow_hallway_scaled_v1 of this group runs under P0.
   width_scaled_confinement_under_P0: descriptive

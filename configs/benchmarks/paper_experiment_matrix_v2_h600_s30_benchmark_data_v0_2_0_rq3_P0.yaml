@@ -1,7 +1,10 @@
 # RQ3 0.2.0 guard x escape x plant rerun (docs/benchmark/release_0_2_0_rq3_amendment_2.md).
 # Plant P0: the scenario_defaults (none) and scenario_overrides of the legacy plant campaign,
-# plus limited_reverse: false (amendment 2). Every other key equals the _main campaign.
-# 2 controllers x 4 arms x 57 scenarios x 30 seeds of the sealed release_eval_0_2_0 set = 13,680 episodes.
+# plus limited_reverse: false (amendment 2). Every other key except scenario_candidates (amendment 3)
+# equals the _main campaign.
+# Amendment 3 (docs/benchmark/release_0_2_0_rq3_amendment_3.md): P0 runs the parent's scenarios
+# without the 7 whose routes fail the route-clearance preflight with the 1.0 m robot radius.
+# 2 controllers x 4 arms x 50 scenarios x 30 seeds of the sealed release_eval_0_2_0 set = 12,000 episodes.
 # Arms: G0/G1 = hard guard off/on, E0/E1 = escape switches off/frozen.
 name: paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_rq3_P0
 scenario_matrix: configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml
@@ -29,7 +32,60 @@ bootstrap_confidence: 0.95
 bootstrap_seed: 1001
 episode_inventory:
   register_path: output/release/foundation_register_v0_2_0.yaml
-  expected_count: 13680
+  expected_count: 12000
+# Amendment 3: the parent's scenarios in matrix order, minus classic_{bottleneck,doorway}_
+# {low,medium,high}_scaled_v1 and francis2023_narrow_doorway (bindings plant.P0.excluded_scenarios).
+scenario_candidates:
+  - classic_bottleneck_low
+  - classic_bottleneck_medium
+  - classic_bottleneck_high
+  - classic_realworld_double_bottleneck_high
+  - classic_station_platform_medium
+  - classic_cross_trap_low
+  - classic_cross_trap_medium
+  - classic_cross_trap_high
+  - classic_doorway_low
+  - classic_doorway_medium
+  - classic_doorway_high
+  - classic_group_crossing_low
+  - classic_group_crossing_medium
+  - classic_group_crossing_high
+  - classic_head_on_corridor_low
+  - classic_head_on_corridor_medium
+  - classic_merging_low
+  - classic_merging_medium
+  - classic_overtaking_low
+  - classic_overtaking_medium
+  - classic_t_intersection_low
+  - classic_t_intersection_medium
+  - classic_urban_crossing_medium
+  - francis2023_frontal_approach
+  - francis2023_pedestrian_obstruction
+  - francis2023_pedestrian_overtaking
+  - francis2023_robot_overtaking
+  - francis2023_down_path
+  - francis2023_intersection_no_gesture
+  - francis2023_blind_corner
+  - francis2023_narrow_hallway
+  - francis2023_entering_room
+  - francis2023_exiting_room
+  - francis2023_entering_elevator
+  - francis2023_exiting_elevator
+  - francis2023_intersection_wait
+  - francis2023_intersection_proceed
+  - francis2023_following_human
+  - francis2023_leading_human
+  - francis2023_accompanying_peer
+  - francis2023_join_group
+  - francis2023_leave_group
+  - francis2023_crowd_navigation
+  - francis2023_parallel_traffic
+  - francis2023_perpendicular_traffic
+  - francis2023_circular_crossing
+  - francis2023_robot_crowding
+  - corridor_8m_pillar_offset_1p2m__oncoming_3
+  - plaza_28m__crossing_stream_4__angle_135
+  - francis2023_narrow_hallway_scaled_v1
 scenario_overrides:
   simulation_config:
     obstacle_force_law: legacy_v1

@@ -1308,6 +1308,9 @@ parser-smoke validation for `maps/svg_maps/socnavbench/socnavbench_eth.svg`.
 
 ## Benchmark Run Notes
 
+* [0.2.0 foundation identity](../release/0.2.0/foundation_identity.md) covers
+  the development manifest, register staging and episode comparison.
+
 * [Planner capability suite](../../configs/scenarios/capability_suite_v1.md) records the cases,
   pass rules and nightly command for the foundation diagnostics.
 * [Issue #9656 historical benchmark hard-case mining](issue_9656_hard_case_mining.md)

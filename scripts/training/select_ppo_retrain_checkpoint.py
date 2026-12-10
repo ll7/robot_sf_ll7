@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Any
 
 from loguru import logger
 
+from robot_sf.training.ppo_campaign_world import is_development_seed
 from robot_sf.training.ppo_checkpoint_selection import (
     SELECTION_SCHEMA,
     SUCCESS_MARGIN,
@@ -71,7 +72,7 @@ def _recipe_settings(config_path: Path) -> tuple[str, int, dict[str, Any]]:
 
 
 def _build_evaluator(config_path: Path, device: str) -> Callable[[Path, int], list[dict]]:
-    """Rerun the trainer's own periodic evaluation for one checkpoint.
+    """Rerun the trainer's periodic evaluation on a declared development panel.
 
     Returns:
         A function from checkpoint path and step to the evaluation episode rows.
@@ -81,6 +82,15 @@ def _build_evaluator(config_path: Path, device: str) -> Callable[[Path, int], li
     from scripts.training import train_ppo
 
     config = train_ppo.load_expert_training_config(config_path)
+    evaluation = config.evaluation
+    if (
+        evaluation.randomize_seeds
+        or not evaluation.evaluation_seeds
+        or any(not is_development_seed(seed) for seed in evaluation.evaluation_seeds)
+    ):
+        raise CheckpointSelectionError(
+            "checkpoint reevaluation requires explicit development seeds with randomization disabled"
+        )
     scenarios = train_ppo._load_training_scenarios(config)
     evaluation_ctx = train_ppo._resolve_evaluation_context(
         config, training_scenario_definitions=scenarios

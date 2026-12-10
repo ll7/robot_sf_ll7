@@ -423,3 +423,73 @@ def test_cli_reevaluation_keeps_its_episode_rows(tmp_path, monkeypatch):
     rows = (out / "reevaluated_episodes_v4_a.jsonl").read_text().splitlines()
     assert len(rows) == EPISODES
     assert json.loads(rows[0])["checkpoint_path"].endswith(f"{POLICY}_step100.zip")
+
+
+@pytest.mark.parametrize("source", ["reevaluate", "auto"])
+@pytest.mark.parametrize("panel", ["non_development", "undeclared", "randomized"])
+def test_cli_refuses_unsafe_rerun_panels_before_environment(
+    tmp_path, monkeypatch, capsys, source, panel
+):
+    from scripts.training import train_ppo
+
+    base_recipe = cli.REPO_ROOT / "configs/training/ppo/expert_ppo_release_contract_b_v0_2_0.yaml"
+    base = train_ppo.load_expert_training_config(base_recipe)
+    manifest = tmp_path / "eval_seeds.yaml"
+    manifest.write_text(
+        json.dumps(
+            {
+                "schema_version": "robot-sf-evaluation-seed-manifest.v1",
+                "evaluation_seeds": [-1] if panel == "non_development" else [1003],
+            }
+        )
+    )
+    recipe = _recipe(tmp_path)
+    recipe.write_text(
+        json.dumps(
+            {
+                "base_config": str(base_recipe),
+                "scenario_config": str(base.scenario_config),
+                "campaign_world": str(base.campaign_world),
+                "policy_id": POLICY,
+                "evaluation": {
+                    "evaluation_episodes": EPISODES,
+                    "evaluation_seed_manifest": None if panel == "undeclared" else manifest.name,
+                    "randomize_seeds": panel == "randomized",
+                },
+            }
+        )
+    )
+    run = _write_run(
+        tmp_path / "run_a",
+        run_id="run_a",
+        master=198788,
+        steps=(100,),
+        outcomes={} if source == "auto" else {100: _rows(3, 0)},
+    )
+
+    def unexpected_environment(**_kwargs):
+        pytest.fail("Unsafe evaluation panel reached make_robot_env")
+
+    monkeypatch.setattr(train_ppo.PPO, "load", lambda *_args, **_kwargs: object())
+    monkeypatch.setattr(train_ppo, "make_robot_env", unexpected_environment)
+    out = tmp_path / "selection"
+    assert (
+        cli.main(
+            [
+                "select",
+                "--arm",
+                "v3_a",
+                "--config",
+                str(recipe),
+                "--run-dir",
+                str(run),
+                "--output-dir",
+                str(out),
+                "--source",
+                source,
+            ]
+        )
+        == 2
+    )
+    assert "development seeds" in capsys.readouterr().err
+    assert not out.exists()

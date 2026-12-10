@@ -1,0 +1,70 @@
+# Development identity for the retrained-PPO addendum to the 0.2.0 main campaign. Every field except
+# the campaign, its hash and the planner arms matches benchmark_data_release_v0_2_0.template.yaml.
+schema_version: benchmark-release-manifest.v0.2
+benchmark_protocol_version: "0.2.0"
+identity_resolution:
+  schema_version: benchmark-release-identity-template.v1
+release_kind: development_rehearsal
+maturity: diagnostic
+release_id: "{{release_tag}}"
+release_tag: "{{release_tag}}"
+latest_main_base_commit: "{{latest_main_base_commit}}"
+planning_base_sha: "{{latest_main_base_commit}}"
+
+canonical_campaign_config: ../paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ppo_retrained.yaml
+campaign_config_sha256: f1c39975e25efecb8afaaa17d29391200e28b5bda9cf861284cfcbff62670cee
+matrix:
+  planner_arms: 2
+  scenarios: 57
+  seeds: 1
+  expected_episode_cells: 114
+  scenario_horizons: ../horizon_schedules/release_v0_2_0_authored_v1.yaml
+  scenario_horizons_sha256: 486e1b5689febbbddbf5f426f004ccd62a281b67db7e5becb67665ce94cf9ed9
+  dt: 0.1
+scenario:
+  matrix_path: ../../scenarios/classic_interactions_francis2023_release_v0_2_0.yaml
+  matrix_sha256: 8bf8ca18e537e101b4b448ebab4b80fc0031f98deb4a33ef8029d6cabce37f50
+seed_policy:
+  mode: fixed-list
+  seeds: [1001]
+  seed_sets_path: seed_sets_v0_2_0_development.yaml
+  seed_sets_sha256: 0c9f5b245fba42036e6710dbfbd5ebec709917247f755d1abdf84172e21f34f8
+  resolved_seeds: [1001]
+publication:
+  channel: direct_zenodo_benchmark_dataset
+  concept_doi: "{{concept_doi}}"
+  version_doi: "{{version_doi}}"
+  metadata_path: benchmark_data_release_v0_2_0_zenodo_metadata.template.json
+  metadata_sha256: ac8a8e7eac66acdbc67582c0b60727d9ceae5a4a57182c53ba422853657c77d5
+claim_boundary:
+  evidence_class_before_acceptance: not-benchmark-evidence
+  evidence_class_after_full_acceptance: diagnostic-development-rehearsal
+  software_release: false
+  snqi: advisory-no-ranking
+metrics:
+  snqi_claim_policy: advisory_no_ranking
+planners:
+  keys:
+  - ppo_retrained_v3
+  - ppo_retrained_v4
+  groups:
+    ppo_retrained_v3: experimental
+    ppo_retrained_v4: experimental
+kinematics:
+  matrix: [differential_drive]
+artifacts:
+  required_paths:
+    - campaign_manifest.json
+    - manifest.json
+    - run_meta.json
+    - preflight/validate_config.json
+    - preflight/preview_scenarios.json
+    - reports/campaign_summary.json
+    - reports/campaign_report.md
+    - reports/matrix_summary.json
+    - reports/campaign_table.md
+provenance:
+  repository_url: https://github.com/ll7/robot_sf_ll7
+  doi: "{{version_doi}}"
+citation_path: ../../../CITATION.cff
+release_checklist_path: ../../../docs/RELEASE.md

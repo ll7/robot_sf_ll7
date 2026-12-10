@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import replace
 from pathlib import Path
 
@@ -111,3 +112,25 @@ def test_addendum_checkpoints_pass_preflight_once_staged(tmp_path, monkeypatch):
     for arm in report["arms"]:
         assert arm["status"] == "present_local"
         assert arm["hash_source"] == "computed_file"
+
+
+def test_addendum_identity_template_mirrors_the_main_template():
+    releases = BENCHMARKS / "releases"
+    main = _raw(releases / "benchmark_data_release_v0_2_0.template.yaml")
+    addendum = _raw(releases / "benchmark_data_release_v0_2_0_ppo_retrained.template.yaml")
+    assert addendum["canonical_campaign_config"] == f"../{ADDENDUM.name}"
+    assert addendum["campaign_config_sha256"] == hashlib.sha256(ADDENDUM.read_bytes()).hexdigest()
+    assert addendum["planners"] == {
+        "keys": list(ARMS),
+        "groups": dict.fromkeys(ARMS, "experimental"),
+    }
+    scenarios = main["matrix"]["expected_episode_cells"] // main["matrix"]["planner_arms"]
+    assert addendum["matrix"] == {
+        **main["matrix"],
+        "planner_arms": 2,
+        "expected_episode_cells": 2 * scenarios,
+    }
+    for raw in (main, addendum):
+        for key in ("canonical_campaign_config", "campaign_config_sha256", "planners", "matrix"):
+            raw.pop(key)
+    assert addendum == main

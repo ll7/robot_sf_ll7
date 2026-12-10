@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+* **0.2.0 campaign analysis.** `scripts/benchmark/analyze_campaign_v0_2_0.py` computes
+  the numbers that `configs/benchmarks/campaign_v0_2_0_analysis.md` declares from a finished
+  campaign directory: equal-weighted outcome rates with seed-bootstrap intervals, the probe
+  and width-scaled passage tables, robot-to-pedestrian impulse and peak with the share at
+  the 2.9 m/s² cap, comfort events, contact classes, and paired comparisons against the
+  speed-spread, planner-cap and 0.0.8-plant runs. It refuses missing, extra or duplicate
+  episodes, a wrong commit and fallback or degraded runs, and writes `analysis.json`,
+  `tables.md` and figures.
+
 * **Width-scaled passages (#10722).** The 0.2.0 campaign adds seven doorway, bottleneck
   and hallway cells. They preserve the 0.0.8 joint clearance (opening minus both body
   diameters) with the smaller 0.2.0 bodies. See `docs/scenario_matrix_v0_2_0.md`.

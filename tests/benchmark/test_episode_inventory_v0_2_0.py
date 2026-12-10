@@ -215,8 +215,10 @@ def test_legacy_caps_use_main_inputs_and_legacy_profile(tmp_path):
         "seed_policy",
     ):
         assert caps_config[field] == main_config[field]
-    with pytest.raises(ValueError, match="not runnable.*#10686"):
-        prepare_campaign_preflight(caps)
+    assert caps.execution_blocker is None
+    blocked = replace(caps, execution_blocker="test campaign is locked")
+    with pytest.raises(ValueError, match="Campaign is not runnable: test campaign is locked"):
+        prepare_campaign_preflight(blocked)
 
 
 def test_orca_conversion_is_absent_from_campaign(tmp_path):

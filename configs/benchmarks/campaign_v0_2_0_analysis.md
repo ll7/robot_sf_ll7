@@ -156,3 +156,49 @@ and minimum gap was −0.79. Impulse and peak had a correlation of 0.985 across 
 0.89 among episodes with a nonzero robot force. Durations above the thresholds tested had rank
 correlations of 0.90–0.97 with impulse. The development analysis supports keeping impulse as the
 main measure and using peak to show how often the cap is reached.
+
+## Retrained learned planners
+
+Declared on 2026-12-10, before any retraining run started. This section fixes how the retrained
+PPO policies are chosen and compared. It adds an addendum to the results and leaves the main
+comparisons, their thresholds and their default readings unchanged.
+
+Two arms retrain simple PPO on the frozen 0.2.0 world. Each arm trains twice, once per master
+seed. A master seed is the single number from which a run derives all of its random training
+streams. The masters were drawn at random from 100000–199999, and each run records its master in
+its training layout journal and startup log.
+
+| Arm | Recipe | Reward | Master seeds |
+| --- | --- | --- | --- |
+| v3 (control) | [`expert_ppo_release_contract_b_v0_2_0.yaml`](../training/ppo/expert_ppo_release_contract_b_v0_2_0.yaml) | `route_completion_v3` | 198788, 112686 |
+| v4 | [`expert_ppo_release_contract_b_v0_2_0_impulse.yaml`](../training/ppo/expert_ppo_release_contract_b_v0_2_0_impulse.yaml) | `route_completion_v4` | 161496, 123267 |
+
+The v3 arm is the control: the B1002 recipe with only the world changed to 0.2.0. The v4 arm
+differs from it only in the reward, which adds a comfort cost proportional to the force impulse
+the robot applies to pedestrians.
+[#10712](https://github.com/ll7/robot_sf_ll7/pull/10712) ·
+[#10731](https://github.com/ll7/robot_sf_ll7/pull/10731)
+
+Checkpoint selection uses development seeds only. The candidates are the checkpoints saved at the
+recipe's periodic evaluations in both runs of an arm. Each candidate is scored on that periodic
+evaluation: 100 episodes over the B1002 training scenes with the development seed list in
+[`ppo_release_contract_dev_eval_seeds.yaml`](../training/ppo/ppo_release_contract_dev_eval_seeds.yaml).
+Select the candidate with the most successes. If other candidates come within five successes of
+it, select the one among them with the fewest collisions; a remaining tie goes to more successes,
+then to the earlier training step. This gives one selected policy per arm. The same rule, applied
+to the two selected policies, chooses the weights that replace the old weights as described under
+inputs above. The frozen evaluation seeds stay sealed until both arms have a selected policy.
+
+Run each arm's selected policy as simple PPO on the `_main` configuration with the frozen
+evaluation seeds. Two paired comparisons use these runs:
+
+| Result row | Comparison and default reading |
+| --- | --- |
+| Retrained vs transfer | Each arm's selected policy against PPO with its existing weights in `_main`. Read collision rate alongside completion. A completion gain with a flagged collision increase is not an improvement. |
+| v4 vs v3 | The two selected policies against each other. Also report the force impulse difference (the primary force measure above) with its interval. Without a completion or collision shift at the thresholds, read the result as no evidence that the comfort cost changes outcomes. |
+
+Both comparisons use the pairing, bootstrap intervals and thresholds of the comparisons section.
+The plan states no multiplicity correction. Its thresholds guide interpretation and no row is a
+significance test, so no correction is applied. Report every row of both comparisons, including
+inconclusive ones. These rows form an addendum. They change neither the rows nor the readings of
+the main comparisons.

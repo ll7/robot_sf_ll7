@@ -3189,6 +3189,7 @@ def _normalize_desired_speed_overrides(
         "desired_speed_mean",
         "desired_speed_std",
         "desired_speed_seed",
+        "foundation_wall_speed_override_m_s",
     }
     if not speed_fields.intersection(overrides):
         return
@@ -3255,6 +3256,7 @@ _SIMULATION_OVERRIDE_ATTRS = (
     # After obstacle_force_law, so an explicit selector wins over the wall profile's.
     "pedestrian_speed_model",
     "pedestrian_speed_arm",
+    "foundation_wall_speed_override_m_s",
 )
 
 

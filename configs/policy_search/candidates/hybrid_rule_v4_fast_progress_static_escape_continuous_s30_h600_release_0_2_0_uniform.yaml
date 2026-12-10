@@ -6,8 +6,7 @@ algo: hybrid_rule_local_planner
 allow_testing_algorithms: true
 base_config_path: configs/algos/hybrid_rule_v4_clearance_braking.yaml
 params:
-  # v4 drops the v3 3.0 m/s cap raise: the drive saturates at 2.0 m/s, and
-  # near pedestrians the braking-consistent cap governs speed anyway.
+  # Inherited 0.0.8 planner cap. The active drive can impose a lower limit.
   max_linear_speed: 2.0
   hard_safety_margin: 0.2
   static_clearance_escape_enabled: true

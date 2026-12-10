@@ -131,6 +131,8 @@ def test_config_generates_full_deterministic_inventory(
     assert hybrid_paths == {
         key: f"{key}_s30_h600_release_0_2_0_uniform.yaml" for key in UNIFORM_HYBRIDS
     }
+    for key in hybrid_paths:
+        _assert_uniform_hybrid_freeze(key)
     assert cfg.seed_policy.seed_set == "release_eval_0_2_0"
     assert not cfg.seed_policy.seeds
     seeds = _resolve_seed_override(cfg.seed_policy)
@@ -151,8 +153,7 @@ def test_config_generates_full_deterministic_inventory(
         write_inventory(first, {**inventory, "register_sha256": "changed"})
 
 
-@pytest.mark.parametrize("key", sorted(UNIFORM_HYBRIDS))
-def test_uniform_hybrid_keeps_frozen_default_for_every_scenario(key):
+def _assert_uniform_hybrid_freeze(key: str) -> None:
     """Keep the original default parameters and pin the same settings for each scenario."""
     candidates = ROOT / "configs/policy_search/candidates"
     frozen_path = candidates / f"{key}_s30_h600_release_0_0_8_frozen.yaml"

@@ -129,8 +129,8 @@ action, on the robot pose, the active and final goal, every pedestrian position 
 membership. Speeds may differ by design: in the speed-spread arm the desired, maximum and
 initial speeds of background pedestrians, and in the 0.0.8 plant arm the pedestrian speeds.
 In the earlier development check, all planners in each arm shared the step-zero state
-in all 171 cases. That check covered every planner in the revised roster. Their order
-within an arm therefore uses the same starting states.
+in all 171 cases. That check covered every planner in the revised roster, so the
+within-arm ranking compares planners from the same starting states.
 
 | Result row | Comparison and default reading |
 | --- | --- |

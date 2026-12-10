@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from robot_sf.nav.map_config import PedestrianWaitRule, SinglePedestrianDefinition
-from robot_sf.ped_npc.ped_behavior import SinglePedestrianBehavior
+from robot_sf.ped_npc.ped_behavior import TIMER_STEP_TOLERANCE, SinglePedestrianBehavior
 from robot_sf.ped_npc.ped_grouping import PedestrianGroupings, PedestrianStates
 
 DT = 0.1
@@ -73,3 +73,31 @@ def test_fractional_timers_still_round_up(duration_s: float) -> None:
     )
     behavior, ped_states = _behavior(ped, (0.0, 0.0))
     assert _steps_until_goal(behavior, ped_states, (1.0, 0.0)) == int(np.ceil(duration_s / DT))
+
+
+@pytest.mark.parametrize(
+    ("duration_s", "steps"),
+    [(0.1000000005, 2), (1.0, 10), (0.15, 2), (0.25, 3), (0.1, 1), (3.2, 32)],
+)
+def test_timer_steps_are_ceil_of_duration_over_dt_minus_tolerance(
+    duration_s: float, steps: int
+) -> None:
+    """Whole multiples of dt count whole steps; a fraction past a boundary adds a step (B2)."""
+    assert steps == int(np.ceil(duration_s / DT - TIMER_STEP_TOLERANCE))
+    start = SinglePedestrianDefinition(
+        id="ped1",
+        start=(0.0, 0.0),
+        trajectory=[(1.0, 0.0), (2.0, 0.0)],
+        start_delay_s=duration_s,
+    )
+    behavior, ped_states = _behavior(start, (0.0, 0.0))
+    assert _steps_until_goal(behavior, ped_states, (1.0, 0.0)) == steps
+
+    wait = SinglePedestrianDefinition(
+        id="ped1",
+        start=(0.0, 0.0),
+        trajectory=[(1.0, 0.0), (2.0, 0.0)],
+        wait_at=[PedestrianWaitRule(waypoint_index=0, wait_s=duration_s)],
+    )
+    behavior, ped_states = _behavior(wait, (1.0, 0.0))
+    assert _steps_until_goal(behavior, ped_states, (2.0, 0.0)) == 1 + steps

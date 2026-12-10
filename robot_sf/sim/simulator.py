@@ -26,7 +26,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from functools import partial
-from math import atan2, cos, hypot, isfinite, pi, sin
+from math import atan2, cos, isfinite, pi, sin
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -292,12 +292,33 @@ def _robot_world_velocity(robot: Robot) -> Vec2D:
     return (speed * cos(heading), speed * sin(heading))
 
 
+def _robot_rest_check_speed(robot: Robot) -> float:
+    """Return the speed that decides whether the robot is at rest.
+
+    This is the quantity contact attribution reads (``_contact_robot_speed`` in
+    ``map_runner_episode``): the absolute plant speed for a robot with a forward axis, the
+    ``numpy.linalg.norm`` of the planar velocity for a holonomic robot. The norm of the
+    rotated world-frame vector would let cos/sin rounding flip the decision at the rest
+    speed on some headings.
+
+    Returns:
+        float: Nonnegative speed in metres per second.
+    """
+    if isinstance(robot, HolonomicDriveRobot):
+        return float(np.linalg.norm(np.asarray(robot.state.velocity_xy, dtype=float)[:2]))
+    return abs(float(robot.current_speed[0]))
+
+
 def _stopped_robot_discs(robots: list[Robot]) -> tuple[tuple[float, float, float, float], ...]:
-    """Return discs of robots at rest and the pedestrian braking cap for each."""
+    """Return discs of robots at rest and the pedestrian braking cap for each.
+
+    A robot is at rest iff its speed is below ``ROBOT_REST_SPEED_M_S``, the same rule and
+    quantity contact attribution uses.
+    """
     return tuple(
         (*robot.pos, robot.config.radius, STOPPED_ROBOT_MAX_DECELERATION_M_S2)
         for robot in robots
-        if hypot(*_robot_world_velocity(robot)) < ROBOT_REST_SPEED_M_S
+        if _robot_rest_check_speed(robot) < ROBOT_REST_SPEED_M_S
     )
 
 

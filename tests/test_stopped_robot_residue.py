@@ -1,12 +1,15 @@
 """A robot slower than the one system rest speed keeps its stopped-robot protection."""
 
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
-from robot_sf.benchmark.map_runner import contact_attribution
+from robot_sf.benchmark.map_runner import contact_attribution, map_runner_episode
 from robot_sf.ped_npc.ped_robot_force import ROBOT_REST_SPEED_M_S, ttc_robot_force_register
 from robot_sf.robot.action_adapters import unicycle_velocity_target_to_acceleration
 from robot_sf.robot.differential_drive import DifferentialDriveRobot, DifferentialDriveSettings
+from robot_sf.robot.holonomic_drive import HolonomicDriveRobot, HolonomicDriveSettings
 from robot_sf.sim import simulator
 
 
@@ -62,3 +65,45 @@ def test_simulator_and_attribution_share_one_rest_speed() -> None:
     assert contact_attribution.REST_SPEED_M_S is ROBOT_REST_SPEED_M_S
     assert ttc_robot_force_register()["robot_rest_speed_m_s"] == ROBOT_REST_SPEED_M_S
     assert not hasattr(simulator, "STOPPED_ROBOT_SPEED_TOLERANCE_MPS")
+
+
+HEADINGS_RAD = tuple(np.deg2rad(np.arange(360)))
+
+
+def _attribution_says_rest(robot) -> bool:
+    """Read the robot speed the way contact attribution does and apply its rest rule."""
+    sim = SimpleNamespace(robots=[robot])
+    forward_speed = map_runner_episode._plant_forward_speed(sim)
+    if np.isfinite(forward_speed):
+        speed = abs(forward_speed)
+    else:
+        speed = float(np.linalg.norm(map_runner_episode._initial_robot_velocity(sim)))
+    return speed < contact_attribution.REST_SPEED_M_S
+
+
+@pytest.mark.parametrize("speed", (0.05, 0.0499, 0.0501, -0.05, -0.0499))
+def test_rest_rule_matches_attribution_on_every_heading(speed: float) -> None:
+    """The disc rule reads the attribution speed, so heading rounding cannot flip it (B1)."""
+    for heading in HEADINGS_RAD:
+        robot = _moving(speed)
+        robot.state.pose = ((0.0, 0.0), float(heading))
+        expected_rest = abs(speed) < ROBOT_REST_SPEED_M_S
+        assert _attribution_says_rest(robot) is expected_rest
+
+        discs = simulator._stopped_robot_discs([robot])
+
+        assert len(discs) == (1 if expected_rest else 0), f"heading {heading:.4f} rad"
+
+
+@pytest.mark.parametrize("speed", (0.05, 0.0499, 0.0501))
+def test_holonomic_rest_rule_matches_attribution_on_every_heading(speed: float) -> None:
+    """A holonomic robot is at rest iff attribution's planar-velocity norm is below the rest speed."""
+    for heading in HEADINGS_RAD:
+        robot = HolonomicDriveRobot(HolonomicDriveSettings())
+        robot.state.velocity_xy = (speed * float(np.cos(heading)), speed * float(np.sin(heading)))
+
+        discs = simulator._stopped_robot_discs([robot])
+
+        assert len(discs) == (1 if _attribution_says_rest(robot) else 0), (
+            f"heading {heading:.4f} rad"
+        )

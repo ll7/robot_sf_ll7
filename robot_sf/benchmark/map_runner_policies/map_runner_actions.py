@@ -8,7 +8,10 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from robot_sf.planner.classic_planner_adapter import PlannerActionAdapter
-from robot_sf.robot.action_adapters import holonomic_to_diff_drive_action
+from robot_sf.robot.action_adapters import (
+    holonomic_to_diff_drive_action,
+    unicycle_velocity_target_to_acceleration,
+)
 from robot_sf.robot.bicycle_drive import BicycleDriveRobot
 
 if TYPE_CHECKING:
@@ -145,6 +148,7 @@ def policy_command_to_env_action(  # noqa: C901, PLR0912
     robot_cfg = getattr(config, "robot_config", None)
     if robot_cfg is None:
         return command_xy_payload(command)
+    sim_config = getattr(simulator, "config", None)
 
     if isinstance(command, dict):
         command_kind = str(command.get("command_kind", "")).strip().lower()
@@ -195,11 +199,12 @@ def policy_command_to_env_action(  # noqa: C901, PLR0912
             )
         if _env_queues_velocity_setpoint(env):
             return np.asarray(command_vw, dtype=float)
-        current_linear, current_angular = robot.current_speed
-        step_dt = max(float(config.sim_config.time_per_step_in_secs), 1e-6)
-        linear_accel = (float(command_vw[0]) - float(current_linear)) / step_dt
-        angular_accel = (float(command_vw[1]) - float(current_angular)) / step_dt
-        return np.array([linear_accel, angular_accel], dtype=float)
+        return unicycle_velocity_target_to_acceleration(
+            command_vw,
+            robot.current_speed,
+            (sim_config or config.sim_config).time_per_step_in_secs,
+            drive=getattr(robot, "config", robot_cfg),
+        )
 
     if "bicycle" in cls_name:
         adapter = PlannerActionAdapter(
@@ -237,9 +242,7 @@ def policy_command_to_env_action(  # noqa: C901, PLR0912
             )
         return np.array([float(command[0]), float(command[1])], dtype=float)
     current_linear, current_angular = robot.current_speed
-    step_dt = max(float(config.sim_config.time_per_step_in_secs), 1e-6)
-    linear_accel = (float(command[0]) - float(current_linear)) / step_dt
-    angular_accel = (float(command[1]) - float(current_angular)) / step_dt
+    step_dt = float((sim_config or config.sim_config).time_per_step_in_secs)
     if conversion_trace is not None:
         conversion_trace.update(
             {
@@ -260,4 +263,9 @@ def policy_command_to_env_action(  # noqa: C901, PLR0912
                 },
             }
         )
-    return np.array([linear_accel, angular_accel], dtype=float)
+    return unicycle_velocity_target_to_acceleration(
+        command,
+        (current_linear, current_angular),
+        step_dt,
+        drive=getattr(robot, "config", robot_cfg),
+    )

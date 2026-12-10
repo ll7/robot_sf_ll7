@@ -33,10 +33,17 @@ trace keep it inline for replay of native metrics such as timeout progress.
 On each post-step frame, `controls.requested` records the available speed
 and turn-rate request. `controls.applied` records the speed and turn rate the
 simulated robot reached after the step, in metres per second and radians per
-second. `controls.environment_action` preserves the input passed to the
-environment before any configured delay. For differential drive, the raw fields
-`linear_velocity` and `angular_velocity` hold accelerations in m/s² and rad/s²,
-respectively.
+second. `controls.environment_action` records the environment action for the
+step, before any configured delay. For differential drive, the fields
+`linear_velocity` and `angular_velocity` keep their historical names but hold
+accelerations in m/s² and rad/s². Each such frame says so: `kind` is
+`acceleration` and `units` maps the two fields to `m/s^2` and `rad/s^2`. With
+action latency the environment queues the planner's speed and turn-rate
+setpoint instead; the record still holds the acceleration that setpoint
+requests at the robot's speed on that step, the value the nominal profile
+records for the same request. Setpoints themselves appear only under
+`controls.requested`. Frames without `kind` come from recordings made before
+the field existed; for differential drive their values are also accelerations.
 
 Each `trace_failure_*` column uses the existing trace predicate in
 `robot_sf/analysis_workbench/trace_failure_predicates.py`. `valid` means the

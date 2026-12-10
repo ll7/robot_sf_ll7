@@ -132,6 +132,42 @@ def observation_level_for_mode(observation_mode: str) -> ObservationLevelSpec:
     return observation_level_spec(DEFAULT_OBSERVATION_LEVEL)
 
 
+def _visibility_limits_agents(visibility: Any) -> bool:
+    """Return whether visibility settings hide agents (occlusion, range or field of view)."""
+    if visibility is None or not bool(getattr(visibility, "enabled", False)):
+        return False
+    fov = getattr(visibility, "fov_degrees", 360.0)
+    return (
+        bool(getattr(visibility, "static_occlusion", False))
+        or bool(getattr(visibility, "dynamic_occlusion", False))
+        or getattr(visibility, "max_range_m", None) is not None
+        or (fov is not None and float(fov) < 360.0)
+    )
+
+
+def runtime_observation_level(
+    level: str | None,
+    observation_mode: str,
+    visibility: Any,
+) -> str | None:
+    """Correct a tracked-agents label when the runtime visibility model hides agents.
+
+    A ``socnav_state`` planner under an enabled visibility model with occlusion, a range
+    limit or a narrowed field of view sees only visible agents: that is
+    ``occluded_partial_state``. Other levels and modes are returned unchanged.
+
+    Returns:
+        The level to record, or ``level`` itself when no correction applies.
+    """
+    if str(observation_mode).strip() != "socnav_state":
+        return level
+    if level not in (None, "tracked_agents_no_noise"):
+        return level
+    if _visibility_limits_agents(visibility):
+        return "occluded_partial_state"
+    return level
+
+
 def resolve_observation_level_contract(
     algo: str,
     *,

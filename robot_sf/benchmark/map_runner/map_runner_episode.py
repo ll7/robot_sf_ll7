@@ -130,6 +130,11 @@ from robot_sf.benchmark.map_runner_policies.planner_speed_profile import (
 )
 from robot_sf.benchmark.metric_definitions import METRIC_SCHEMA_VERSION
 from robot_sf.benchmark.metrics import EpisodeData, compute_all_metrics, post_process_metrics
+from robot_sf.benchmark.observation_levels import (
+    observation_level_for_mode,
+    observation_level_spec,
+    runtime_observation_level,
+)
 from robot_sf.benchmark.observation_noise import (
     ObservationNoiseState,
     apply_observation_noise,
@@ -1946,6 +1951,21 @@ def _prepare_policy_and_observation_contract(  # noqa: PLR0913
         observation_mode=active_observation_mode,
         observation_level=observation_level,
     )
+    # Resume identity and track metadata keep the mode-derived level, so banked rows
+    # still resume; only the recorded algorithm metadata carries the runtime level.
+    identity_observation_level = (
+        observation_level_spec(resolved_observation_level).key
+        if resolved_observation_level is not None
+        else observation_level_for_mode(active_observation_mode).key
+    )
+    if observation_level is None:
+        # Record the perception the runtime applies: with the visibility model (F-15)
+        # a SocNav-state planner sees only visible agents.
+        resolved_observation_level = runtime_observation_level(
+            resolved_observation_level,
+            active_observation_mode,
+            getattr(config, "observation_visibility", None),
+        )
     extra_kwargs = {}
     if algo.lower().strip() == "native_command":
         sim_cfg = getattr(config, "sim_config", None)
@@ -1983,7 +2003,7 @@ def _prepare_policy_and_observation_contract(  # noqa: PLR0913
     radius_overrides = planner_pedestrian_radius_override_metadata(algo, policy_cfg)
     if radius_overrides:
         algo_meta["planner_pedestrian_radius_overrides"] = radius_overrides
-    active_observation_level = str(algo_meta["observation_level"]["key"])
+    active_observation_level = str(identity_observation_level)
     attach_track_metadata(
         cast("dict[str, Any]", algo_meta),
         benchmark_track=benchmark_track,
@@ -3059,7 +3079,10 @@ def _step_convert_and_execute(
             command=policy_command,
             **bicycle_conversion,
         )
-    applied_environment_action_payload = _command_action_payload(action)
+    applied_environment_action_payload = _label_environment_action(
+        _command_action_payload(_recorded_environment_action(env, slc.config, action)),
+        slc.config,
+    )
     if slc.active_harness is not None and action_conversion_start is not None:
         slc.active_harness.add_time(
             "action_conversion", (time.perf_counter() - action_conversion_start) * 1000.0
@@ -4167,6 +4190,70 @@ def _execute_step_loop(
             break
 
 
+DIFFERENTIAL_DRIVE_ACTION_KIND = "acceleration"
+DIFFERENTIAL_DRIVE_ACTION_UNITS = {"linear_velocity": "m/s^2", "angular_velocity": "rad/s^2"}
+
+
+def _label_environment_action(payload: dict[str, Any], config: Any) -> dict[str, Any]:
+    """Tag a differential-drive environment action with its kind and units.
+
+    The fields keep their historical names ``linear_velocity`` and
+    ``angular_velocity``; ``kind`` and ``units`` state that they hold an
+    acceleration, so a reader never takes them for a velocity setpoint.
+
+    Returns:
+        ``payload``, with ``kind`` and ``units`` added for differential drive.
+    """
+    from robot_sf.robot.differential_drive import DifferentialDriveSettings  # noqa: PLC0415
+
+    if isinstance(getattr(config, "robot_config", None), DifferentialDriveSettings) and (
+        "linear_velocity" in payload
+    ):
+        payload["kind"] = DIFFERENTIAL_DRIVE_ACTION_KIND
+        payload["units"] = dict(DIFFERENTIAL_DRIVE_ACTION_UNITS)
+    return payload
+
+
+def _recorded_environment_action(env: Any, config: Any, action: Any) -> Any:
+    """Return the environment action in the recording contract's units.
+
+    With a delayed velocity setpoint the env receives ``(v, omega)``; the recording
+    keeps the acceleration request that setpoint means at the current speed, the
+    value and unit ``episode-trajectory.v1`` defines for differential drive.
+
+    Returns:
+        ``action`` itself, or its acceleration request for a delayed setpoint.
+    """
+    if getattr(env, "latency_command_semantics", "acceleration") != "velocity_setpoint":
+        return action
+    robot = env.simulator.robots[0]
+    current_linear, current_angular = robot.current_speed
+    step_dt = max(float(config.sim_config.time_per_step_in_secs), 1e-6)
+    setpoint = np.asarray(action, dtype=float).reshape(-1)
+    return np.array(
+        [
+            (float(setpoint[0]) - float(current_linear)) / step_dt,
+            (float(setpoint[1]) - float(current_angular)) / step_dt,
+        ],
+        dtype=float,
+    )
+
+
+def _bind_latency_command_semantics(env: Any, config: Any) -> None:
+    """Delay the runner's velocity setpoint, not a pre-converted acceleration.
+
+    With action latency, a differential-drive robot receives the planner's
+    ``(v, omega)`` setpoint and converts it at the step that applies it. Without
+    latency the runner keeps converting to acceleration itself, bit for bit as before.
+    """
+    from robot_sf.robot.differential_drive import DifferentialDriveSettings  # noqa: PLC0415
+
+    sim_config = getattr(config, "sim_config", None)
+    latency = int(getattr(sim_config, "resolved_action_latency_steps", 0) or 0)
+    if latency > 0 and isinstance(getattr(config, "robot_config", None), DifferentialDriveSettings):
+        env.latency_command_semantics = "velocity_setpoint"
+
+
 def _setup_and_run_step_loop(args: _StepLoopSetupArgs) -> _EpisodeStepLoopResult:
     """Create env, run the step loop, teardown, and return the result bundle.
 
@@ -4182,6 +4269,7 @@ def _setup_and_run_step_loop(args: _StepLoopSetupArgs) -> _EpisodeStepLoopResult
         if reset_environment is None
         else reset_environment[0]
     )
+    _bind_latency_command_semantics(env, args.config)
     state: _StepLoopState | None = None
     try:
         adapter = getattr(policy_fn, "_planner_adapter", None)

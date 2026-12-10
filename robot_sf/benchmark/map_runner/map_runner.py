@@ -203,6 +203,7 @@ from robot_sf.benchmark.map_runner_policies.map_runner_profile_metadata import (
     load_synthetic_actuation_profile as _load_synthetic_actuation_profile_impl,
 )
 from robot_sf.benchmark.metrics import compute_all_metrics, post_process_metrics
+from robot_sf.benchmark.observation_levels import observation_level_spec
 from robot_sf.benchmark.observation_noise import (
     normalize_observation_noise_spec,
     observation_noise_hash,
@@ -2937,6 +2938,10 @@ def _init_batch_context(  # noqa: PLR0913
     Returns:
         The initialized batch context.
     """
+    if observation_level is not None:
+        # Canonicalize once here: every later stage (contract, track metadata,
+        # job identity, episode row) receives the schema's spelling.
+        observation_level = observation_level_spec(observation_level).key
     ctx = _BatchContext(
         scenarios_or_path=scenarios_or_path,
         scenario_path_arg=scenario_path_arg,

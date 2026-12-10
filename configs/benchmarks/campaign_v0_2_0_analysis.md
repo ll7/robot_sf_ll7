@@ -129,7 +129,10 @@ about a meaningful change. These thresholds guide interpretation only.
 | Legacy planner caps | Report each affected planner beside its paired main results. Keep cap-comparison rows out of pooled main rates. |
 
 The spread changes desired speeds only for background walkers and for scripted pedestrians
-without an authored speed or role. A scenario is *treated* when, at the same seed, at least one
+without an authored speed or role. In the two new cells `corridor_8m_pillar_offset_1p2m__oncoming_3`
+and `plaza_28m__crossing_stream_4__angle_135` these include the encounter actors; whether they
+should keep 1.30 m/s is open in [#10740](https://github.com/ll7/robot_sf_ll7/issues/10740).
+A scenario is *treated* when, at the same seed, at least one
 pedestrian's desired speed differs between the spread and main worlds. In the other
 25 scenarios both arms build the same pedestrians with the same desired speeds,
 so the spread arm equals the main run there by construction. The 32 treated

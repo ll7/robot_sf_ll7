@@ -19,12 +19,13 @@ clearance, turns to find a safe forward heading, travel through a narrow
 corridor, and a temporary target along the corridor. The controls plan lists
 the four arm settings. [Runtime switch][guard], [escape settings][settings]
 
-Use the static constriction, portal and crowding-control groups in the
-[registered scenario list][groups]. Match renamed scenarios before the run
-and report additional scenarios separately. Compare the 0.2.0 results with
-the corresponding controller from the 0.0.8 evaluation. A change in the
-estimated effect cannot be attributed to the model alone because the policy
-for setting planner parameters changed too. [0.0.8 evaluation protocol][old]
+Use the [registered groups][groups] for narrow passages (static constriction),
+doorways and transitions (portal), and crowding controls. Match renamed
+scenarios before the run and report additional scenarios separately. Compare
+the 0.2.0 results with the corresponding controller from the 0.0.8 evaluation.
+A change in the estimated effect cannot be attributed to the model alone
+because the policy for setting planner parameters changed too.
+[0.0.8 evaluation protocol][old]
 
 ## Effects and interpretation
 

@@ -342,8 +342,8 @@ def _mechanism(row: dict[str, Any]) -> tuple[dict[str, Any] | None, str | None]:
 
 
 BLOCKER_TEXT = {
-    "null_hybrid_mechanism": "algorithm_metadata.hybrid_mechanism is null in a hybrid row; "
-    "the mechanism counts would read as zero, so the analysis stops (amendment 2).",
+    "null_hybrid_mechanism": "algorithm_metadata.hybrid_mechanism is null or absent in a hybrid "
+    "row; the mechanism counts would read as zero, so the analysis stops (amendment 2).",
     "malformed_hybrid_mechanism": "algorithm_metadata.hybrid_mechanism lacks a required count "
     "or first step.",
     "invalid_episode": "termination error or invalid run.",
@@ -351,6 +351,7 @@ BLOCKER_TEXT = {
     "missing_metric": "metrics.wall_collisions or metrics.ped_collision_count is missing or "
     "not finite.",
     "wrong_commit": "git_hash differs from --expected-commit.",
+    "missing_slot_identity": "seed is missing or not an integer.",
 }
 
 
@@ -385,7 +386,11 @@ def _read_arm(  # noqa: C901 - one branch per refusal reason
     problems: dict[str, list[str]] = {}
     duplicates = 0
     for row in rows:
-        key = (str(row.get("scenario_id")), int(row.get("seed", -1)))
+        seed = row.get("seed")
+        if isinstance(seed, bool) or not isinstance(seed, int):
+            problems.setdefault("missing_slot_identity", []).append(str(row.get("scenario_id")))
+            continue
+        key = (str(row.get("scenario_id")), seed)
         if key in data.rows:
             duplicates += 1
             continue

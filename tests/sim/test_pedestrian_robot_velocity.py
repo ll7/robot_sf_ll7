@@ -268,7 +268,8 @@ def _legacy_release_digest(*, foundation_rollback=False):
     ("foundation_rollback", "expected_digest"),
     [
         (False, "f9b0eb37a1656ec5c3b408fa1b7db494243170591a7ca75f7bbbfdb13f47738c"),
-        (True, "d74c98f941668d500f7a1ccc918edd6847f4563112d19321494829d5c36228d1"),
+        # The foundation profile binds A = 4.5 and the 0.8 m group repulsion threshold (F-32).
+        (True, "1659974410dd11b18ea24c887c05b217e1b937f22b005b5f6fce87197c5dd50e"),
     ],
     ids=["0.0.8-release", "foundation-rollback"],
 )

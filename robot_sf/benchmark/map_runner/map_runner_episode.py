@@ -4167,6 +4167,21 @@ def _execute_step_loop(
             break
 
 
+def _bind_latency_command_semantics(env: Any, config: Any) -> None:
+    """Delay the runner's velocity setpoint, not a pre-converted acceleration.
+
+    With action latency, a differential-drive robot receives the planner's
+    ``(v, omega)`` setpoint and converts it at the step that applies it. Without
+    latency the runner keeps converting to acceleration itself, bit for bit as before.
+    """
+    from robot_sf.robot.differential_drive import DifferentialDriveSettings  # noqa: PLC0415
+
+    sim_config = getattr(config, "sim_config", None)
+    latency = int(getattr(sim_config, "resolved_action_latency_steps", 0) or 0)
+    if latency > 0 and isinstance(getattr(config, "robot_config", None), DifferentialDriveSettings):
+        env.latency_command_semantics = "velocity_setpoint"
+
+
 def _setup_and_run_step_loop(args: _StepLoopSetupArgs) -> _EpisodeStepLoopResult:
     """Create env, run the step loop, teardown, and return the result bundle.
 
@@ -4182,6 +4197,7 @@ def _setup_and_run_step_loop(args: _StepLoopSetupArgs) -> _EpisodeStepLoopResult
         if reset_environment is None
         else reset_environment[0]
     )
+    _bind_latency_command_semantics(env, args.config)
     state: _StepLoopState | None = None
     try:
         adapter = getattr(policy_fn, "_planner_adapter", None)

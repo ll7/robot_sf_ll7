@@ -153,12 +153,15 @@ def test_recorded_controls_separate_plant_velocity_from_environment_action(
             "turn_rate_rad_s": 0.0 if latency_steps else drive.max_angular_accel * trace["dt"],
         }
     )
-    assert first["environment_action"]["linear_velocity"] == pytest.approx(command[0] / trace["dt"])
-    assert first["environment_action"]["angular_velocity"] == pytest.approx(
-        command[1] / trace["dt"]
-    )
+    # Without latency the runner hands the env an acceleration from the current speed.
+    # With latency it hands the velocity setpoint, which the env converts when applied.
+    divisor = 1.0 if latency_steps else trace["dt"]
+    assert first["environment_action"]["linear_velocity"] == pytest.approx(command[0] / divisor)
+    assert first["environment_action"]["angular_velocity"] == pytest.approx(command[1] / divisor)
     assert controls[-1]["applied"]["linear_m_s"] == pytest.approx(drive.max_linear_speed)
-    assert controls[-1]["environment_action"]["linear_velocity"] == pytest.approx(0.0)
+    assert controls[-1]["environment_action"]["linear_velocity"] == pytest.approx(
+        command[0] if latency_steps else 0.0
+    )
 
 
 def test_requested_control_values_accept_v_and_omega() -> None:

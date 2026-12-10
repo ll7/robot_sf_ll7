@@ -559,6 +559,11 @@ class RobotEnv(BaseEnv):
     simulator lifecycle, observation assembly, reward evaluation, recording, and rendering.
     """
 
+    latency_command_semantics: str = "acceleration"
+    """What a delayed action means: ``"acceleration"`` (queued as given) or
+    ``"velocity_setpoint"`` (a unicycle ``(v, omega)`` target, converted to an
+    acceleration at the step that applies it). Used only with action latency."""
+
     def __init__(  # noqa: PLR0913
         self,
         env_config: EnvSettings | None = None,
@@ -1168,6 +1173,21 @@ class RobotEnv(BaseEnv):
             requested_action = tuple(self.simulator.robots[0].parse_action(action))
         action = self._apply_action_latency(requested_action)
         if (
+            not self.debug_without_robot_movement
+            and self._action_latency_steps > 0
+            and self.latency_command_semantics == "velocity_setpoint"
+            and getattr(self.config, "ppo_action_semantics", "acceleration") != "velocity_delta"
+        ):
+            # A delayed velocity setpoint is resolved against the speed at actuation,
+            # so the delay shifts the command instead of reusing a stale acceleration.
+            robot = self.simulator.robots[0]
+            acceleration = unicycle_velocity_target_to_acceleration(
+                np.asarray(action, dtype=float),
+                np.asarray(robot.current_speed),
+                self.config.sim_config.time_per_step_in_secs,
+            )
+            action = tuple(robot.parse_action(acceleration))
+        elif (
             not self.debug_without_robot_movement
             and getattr(self.config, "ppo_action_semantics", "acceleration") == "velocity_delta"
         ):

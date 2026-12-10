@@ -3079,8 +3079,9 @@ def _step_convert_and_execute(
             command=policy_command,
             **bicycle_conversion,
         )
-    applied_environment_action_payload = _command_action_payload(
-        _recorded_environment_action(env, slc.config, action)
+    applied_environment_action_payload = _label_environment_action(
+        _command_action_payload(_recorded_environment_action(env, slc.config, action)),
+        slc.config,
     )
     if slc.active_harness is not None and action_conversion_start is not None:
         slc.active_harness.add_time(
@@ -4187,6 +4188,30 @@ def _execute_step_loop(
             reached_max_steps=normalize_budget_timeout and step_idx + 1 >= horizon_val,
         ):
             break
+
+
+DIFFERENTIAL_DRIVE_ACTION_KIND = "acceleration"
+DIFFERENTIAL_DRIVE_ACTION_UNITS = {"linear_velocity": "m/s^2", "angular_velocity": "rad/s^2"}
+
+
+def _label_environment_action(payload: dict[str, Any], config: Any) -> dict[str, Any]:
+    """Tag a differential-drive environment action with its kind and units.
+
+    The fields keep their historical names ``linear_velocity`` and
+    ``angular_velocity``; ``kind`` and ``units`` state that they hold an
+    acceleration, so a reader never takes them for a velocity setpoint.
+
+    Returns:
+        ``payload``, with ``kind`` and ``units`` added for differential drive.
+    """
+    from robot_sf.robot.differential_drive import DifferentialDriveSettings  # noqa: PLC0415
+
+    if isinstance(getattr(config, "robot_config", None), DifferentialDriveSettings) and (
+        "linear_velocity" in payload
+    ):
+        payload["kind"] = DIFFERENTIAL_DRIVE_ACTION_KIND
+        payload["units"] = dict(DIFFERENTIAL_DRIVE_ACTION_UNITS)
+    return payload
 
 
 def _recorded_environment_action(env: Any, config: Any, action: Any) -> Any:

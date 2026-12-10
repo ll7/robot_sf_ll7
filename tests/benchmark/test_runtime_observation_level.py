@@ -60,12 +60,23 @@ def test_static_mode_mapping_used_by_the_fairness_table_is_unchanged():
     assert observation_level_for_mode("socnav_state").key == "tracked_agents_no_noise"
 
 
-def test_batch_accepts_a_noncanonical_observation_level_spelling(tmp_path):
-    """An accepted upper-case level still writes a row (identity uses the canonical key)."""
+def test_batch_accepts_a_noncanonical_observation_level_spelling(tmp_path, monkeypatch):
+    """An accepted upper-case level is canonicalized at preflight and still writes a row."""
     import json
     from pathlib import Path
 
+    from robot_sf.benchmark.map_runner import map_runner
     from robot_sf.benchmark.map_runner.map_runner import run_map_batch
+
+    job_levels = []
+    original_build = map_runner._build_worker_fixed_params
+
+    def record_job_level(*args, **kwargs):
+        params = original_build(*args, **kwargs)
+        job_levels.append(params["observation_level"])
+        return params
+
+    monkeypatch.setattr(map_runner, "_build_worker_fixed_params", record_job_level)
 
     scenario = {
         "name": "observation-level-spelling",
@@ -87,3 +98,5 @@ def test_batch_accepts_a_noncanonical_observation_level_spelling(tmp_path):
     assert result["written"] == 1, result
     row = json.loads(rows.read_text())
     assert row["algorithm_metadata"]["observation_level"]["key"] == "tracked_agents_no_noise"
+    # Preflight hands the canonical spelling on; no later stage sees the raw one.
+    assert job_levels == ["tracked_agents_no_noise"]

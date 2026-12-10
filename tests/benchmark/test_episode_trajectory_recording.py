@@ -244,3 +244,50 @@ def test_map_batch_writes_a_compressed_trajectory_and_predicate_columns(
     assert resumed["written"] == 0
     assert json.loads(rows.read_text()) == row
     assert len(list(tmp_path.glob("*.trajectories/*.json.gz"))) == 1
+
+
+@pytest.mark.parametrize(
+    ("manifest_name", "latency_steps"),
+    [
+        ("foundation_recording_dev_v1.yaml", 0),
+        ("foundation_recording_latency_one_step_v1.yaml", 1),
+    ],
+)
+def test_environment_action_carries_acceleration_kind_and_units(
+    tmp_path: Path, manifest_name: str, latency_steps: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A fixed request on classic_bottleneck_low is recorded as a labelled acceleration.
+
+    With one-step latency the env queues the (v, omega) setpoint; the sidecar must
+    still record the acceleration request and say so, never the setpoint itself.
+    """
+    manifest = Path("configs/scenarios/sets") / manifest_name
+    scenario = next(
+        item for item in load_scenarios(manifest) if item["name"] == "classic_bottleneck_low"
+    )
+    command = (0.25, 0.5)
+    monkeypatch.setattr(map_runner, "_goal_policy", lambda obs, *, max_speed: command)
+    rows = tmp_path / "episodes.jsonl"
+    result = run_map_batch(
+        [{**scenario, "seeds": [1001], "telemetry": {"analysis_trace": "gzip"}}],
+        rows,
+        "robot_sf/benchmark/schemas/episode.schema.v1.json",
+        scenario_path=manifest,
+        horizon=3,
+        algo="goal",
+        resume=False,
+    )
+
+    assert result["written"] == 1, result
+    row = json.loads(rows.read_text())
+    with gzip.open(tmp_path / row["episode_trajectory"]["path"]) as sidecar:
+        trace = json.load(sidecar)
+    assert trace["schema_version"] == "episode-trajectory.v1"
+    first = trace["steps"][1]["controls"]["environment_action"]
+    assert first["linear_velocity"] == pytest.approx(command[0] / trace["dt"]), latency_steps
+    assert first["angular_velocity"] == pytest.approx(command[1] / trace["dt"]), latency_steps
+    assert set(first) == {"linear_velocity", "angular_velocity", "kind", "units"}
+    for step in trace["steps"][1:]:
+        action = step["controls"]["environment_action"]
+        assert action["kind"] == "acceleration"
+        assert action["units"] == {"linear_velocity": "m/s^2", "angular_velocity": "rad/s^2"}

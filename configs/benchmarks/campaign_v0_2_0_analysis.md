@@ -132,3 +132,27 @@ Freeze the three task groups against the final matrix changelog before any outco
 opened. Record any matched key whose actual start or goal differs and report it in the
 changed-task group. A missing row, invalid run or model fallback remains visible as an
 evidence failure with its own count.
+
+## Force from the robot to pedestrians
+
+These reporting choices are fixed before opening the sealed results. The primary measure is
+episode impulse (`robot_force_impulse_total`, m/s). Sum the recorded acceleration magnitudes
+over pedestrians and steps and multiply by the step duration. The secondary measure is episode
+peak (`robot_force_peak`, m/s²), the largest recorded acceleration magnitude. Report the share of
+episodes with a recorded peak within 10⁻⁹ m/s² of the 2.9 m/s² cap, using the same tolerance as
+the development cap check.
+[Cap check](../../docs/release/0.2.0/interaction_comfort.md#how-often-the-robot-force-reaches-its-cap)
+
+For each planner and measure, take the mean across seeds within each scenario, then give each
+scenario mean equal weight. For impulse and peak, also give the median and 90th percentile of
+the individual episode values. Include recorded zeros in every summary. Report how many episodes
+are missing a force trace and exclude them from the force summaries. Keep comfort events as a
+diagnostic. Under ruling R45, an event is a pedestrian-step with a recorded robot-only force
+magnitude strictly above 2.0 m/s².
+[R45 definition](../../docs/release/0.2.0/interaction_comfort.md)
+
+In the analysis of 7,980 development-seed episodes, the Spearman rank correlation between impulse
+and minimum gap was −0.79. Impulse and peak had a correlation of 0.985 across all episodes and
+0.89 among episodes with a nonzero robot force. Durations above the thresholds tested had rank
+correlations of 0.90–0.97 with impulse. The development analysis supports keeping impulse as the
+main measure and using peak to show how often the cap is reached.

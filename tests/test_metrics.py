@@ -124,7 +124,7 @@ def test_robot_force_recompute_rejects_coincident_centers() -> None:
     ("forces", "dt", "reference", "message"),
     [
         (np.zeros((2, 2)), 0.1, 1.0, "shape"),
-        (np.zeros((1, 1, 2)), 0.0, 1.0, "dt and force reference"),
+        (np.zeros((1, 1, 2)), 0.0, 1.0, "dt must be finite and positive"),
         (np.array([[[np.inf, 0.0]]]), 0.1, 1.0, "infinite robot force"),
     ],
 )
@@ -133,7 +133,7 @@ def test_robot_force_reductions_reject_invalid_inputs(
 ) -> None:
     """Reduction validation fails closed for malformed, invalid, or infinite input."""
     with pytest.raises(ValueError, match=message):
-        metrics_mod.robot_force_reductions(forces, dt=dt, reference=reference)
+        metrics_mod.robot_force_reductions(forces, dt=dt, pp_equiv_reference=reference)
 
 
 @pytest.mark.parametrize(

@@ -130,7 +130,10 @@ from robot_sf.benchmark.map_runner_policies.planner_speed_profile import (
 )
 from robot_sf.benchmark.metric_definitions import METRIC_SCHEMA_VERSION
 from robot_sf.benchmark.metrics import EpisodeData, compute_all_metrics, post_process_metrics
-from robot_sf.benchmark.observation_levels import runtime_observation_level
+from robot_sf.benchmark.observation_levels import (
+    observation_level_for_mode,
+    runtime_observation_level,
+)
 from robot_sf.benchmark.observation_noise import (
     ObservationNoiseState,
     apply_observation_noise,
@@ -1947,6 +1950,11 @@ def _prepare_policy_and_observation_contract(  # noqa: PLR0913
         observation_mode=active_observation_mode,
         observation_level=observation_level,
     )
+    # Resume identity and track metadata keep the mode-derived level, so banked rows
+    # still resume; only the recorded algorithm metadata carries the runtime level.
+    identity_observation_level = (
+        resolved_observation_level or observation_level_for_mode(active_observation_mode).key
+    )
     if observation_level is None:
         # Record the perception the runtime applies: with the visibility model (F-15)
         # a SocNav-state planner sees only visible agents.
@@ -1992,7 +2000,7 @@ def _prepare_policy_and_observation_contract(  # noqa: PLR0913
     radius_overrides = planner_pedestrian_radius_override_metadata(algo, policy_cfg)
     if radius_overrides:
         algo_meta["planner_pedestrian_radius_overrides"] = radius_overrides
-    active_observation_level = str(algo_meta["observation_level"]["key"])
+    active_observation_level = str(identity_observation_level)
     attach_track_metadata(
         cast("dict[str, Any]", algo_meta),
         benchmark_track=benchmark_track,

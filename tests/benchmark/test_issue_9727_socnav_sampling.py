@@ -311,9 +311,7 @@ def test_non_release_goal_zone_entry_v1_bounded_v2_replay_safety(
         "timeout_event"
     ]:
         assert authored_budget == record["steps"] == 400
-        # The environment time limit is a Gymnasium truncation; the runner did not
-        # flag its own budget, so the reason is "truncated" (a timeout reason).
-        assert record["termination_reason"] == "truncated"
+        assert record["termination_reason"] == "terminated"
         longest_stationary = stationary = 0
         for step in trace:
             speed = math.hypot(*step["robot"]["velocity"])

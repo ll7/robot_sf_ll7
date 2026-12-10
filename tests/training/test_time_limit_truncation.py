@@ -76,7 +76,7 @@ def test_sb3_vec_env_receives_time_limit_truncation(vec_cls):
 
 @pytest.mark.parametrize("reached_max_steps", [True, False])
 def test_termination_reason_for_time_limit_truncation(reached_max_steps):
-    """At the runner budget the reason stays ``max_steps``; before it, ``truncated``."""
+    """Reasons match historical rows: ``max_steps`` at the runner budget, else ``terminated``."""
     reason = resolve_termination_reason(
         terminated=False,
         truncated=True,
@@ -85,4 +85,4 @@ def test_termination_reason_for_time_limit_truncation(reached_max_steps):
         timeout=True,
         reached_max_steps=reached_max_steps,
     )
-    assert reason == ("max_steps" if reached_max_steps else "truncated")
+    assert reason == ("max_steps" if reached_max_steps else "terminated")

@@ -231,6 +231,20 @@ def outcome_contradictions(
     return contradictions
 
 
+def _truncation_reason(*, timeout: bool, budget_timeout: bool) -> str:
+    """Name a truncated episode end.
+
+    An environment time limit is a Gymnasium truncation; it keeps the reason that
+    historical rows carried when the environment reported it as termination.
+
+    Returns:
+        ``max_steps``, ``terminated`` or ``truncated``.
+    """
+    if not timeout:
+        return "truncated"
+    return "max_steps" if budget_timeout else "terminated"
+
+
 def resolve_termination_reason(
     *,
     terminated: bool,
@@ -248,7 +262,8 @@ def resolve_termination_reason(
     match collision-aware success semantics in benchmark metrics.
     A simulator timeout at the runner budget is ``max_steps`` after collision
     and success checks, whether the environment reports it as terminated or as
-    a time-limit truncation. Other terminal events retain ``terminated``.
+    a time-limit truncation; an earlier environment time limit keeps
+    ``terminated``, the label historical rows carry. Other terminal events retain ``terminated``.
     If no signal is present at all, the resolver defaults to ``"max_steps"``.
 
     Returns:
@@ -266,7 +281,7 @@ def resolve_termination_reason(
             return "max_steps"
         return "terminated"
     if truncated:
-        return "max_steps" if budget_timeout else "truncated"
+        return _truncation_reason(timeout=timeout, budget_timeout=budget_timeout)
     if reached_max_steps:
         return "max_steps"
     if collision:

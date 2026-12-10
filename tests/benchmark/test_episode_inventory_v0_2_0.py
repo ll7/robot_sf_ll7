@@ -114,7 +114,7 @@ def _test_campaign(tmp_path: Path, suffix: str, *, include_ordinary: bool = Fals
     ("suffix", "roster", "scenarios", "seed_count", "expected"),
     [
         ("_main", MAIN_ROSTER, 57, 30, 23940),
-        ("_speed_spread", MAIN_ROSTER, 57, 10, 7980),
+        ("_speed_spread", MAIN_ROSTER, 57, 30, 23940),
         ("_legacy_plant", MAIN_ROSTER, 48, 30, 20160),
         ("_legacy_planner_caps", LEGACY_CAP_ROSTER, 57, 30, 23940),
     ],
@@ -162,18 +162,17 @@ def test_native_loader_preserves_default_and_authored_robot_speed(tmp_path, suff
     )
 
 
-def test_native_loader_applies_main_plant_and_shared_spread_prefix(tmp_path):
-    """The spread arm changes only the seed prefix and desired-speed distribution."""
+def test_native_loader_applies_main_plant_and_shared_spread_seeds(tmp_path):
+    """The spread arm changes only the desired-speed distribution and keeps the main seeds."""
     main = _test_campaign(tmp_path, "_main")
     spread = _test_campaign(tmp_path, "_speed_spread")
     main_case = _load_campaign_scenarios(main)[0]
     spread_case = _load_campaign_scenarios(spread)[0]
-    assert main_case["seeds"][:10] == spread_case["seeds"]
+    assert main_case["seeds"] == spread_case["seeds"] == SYNTHETIC_EVAL_SEEDS
     assert main_case["simulation_config"]["desired_speed_mean"] == 1.3
     assert main_case["simulation_config"]["desired_speed_std"] == 0.0
     assert spread_case == {
         **main_case,
-        "seeds": SYNTHETIC_EVAL_SEEDS[:10],
         "simulation_config": {
             **main_case["simulation_config"],
             "pedestrian_speed_arm": "spread_truncnormal_v1",
@@ -606,7 +605,7 @@ def test_speed_spread_campaign_builds_world(development_spread_campaign):
 
     cfg, scenarios = development_spread_campaign
     assert len(scenarios) == 57
-    assert len(scenarios) * 10 * len(cfg.planners) == cfg.episode_inventory.expected_count
+    assert len(scenarios) * 30 * len(cfg.planners) == cfg.episode_inventory.expected_count
     for scenario in scenarios:
         assert scenario["seeds"] == list(range(1001, 1011))
         env = _development_world(scenario, seed=1001)
@@ -701,3 +700,22 @@ def test_main_episode_is_byte_identical_with_and_without_speed_spread_marker():
         "preserve_authored_speed": True
     }
     assert _episode_state_digest(down_path, 1001) == _episode_state_digest(before_marker, 1001)
+
+
+def test_speed_spread_treated_scenarios_match_analysis_plan():
+    """The pre-declared treated-scenario list equals the derivation over the built worlds."""
+    import importlib.util
+
+    script = ROOT / "scripts/validation/list_speed_spread_treated_scenarios.py"
+    spec = importlib.util.spec_from_file_location("list_speed_spread_treated_scenarios", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    payload = module.derive((1001,))
+    analysis = (BENCHMARKS / "campaign_v0_2_0_analysis.md").read_text()
+    block = analysis.split("<!-- speed-spread-treated-scenarios:start -->")[1].split(
+        "<!-- speed-spread-treated-scenarios:end -->"
+    )[0]
+    declared = [line.strip()[3:-1] for line in block.strip().splitlines()]
+    assert declared == payload["treated"]
+    assert payload["scenario_count"] == 57
+    assert f"other\n{len(payload['untreated'])} scenarios" in analysis

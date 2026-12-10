@@ -9,7 +9,7 @@ scenario and seed. The seed fixes the random inputs for pairing.
 | Configuration suffix | Planners | Scenarios | Seeds | Episodes |
 | --- | ---: | ---: | ---: | ---: |
 | `_main` | 14 | 57 | 30 | 23,940 |
-| `_speed_spread` | 14 | 57 | 10 | 7,980 |
+| `_speed_spread` | 14 | 57 | 30 | 23,940 |
 | `_legacy_plant` | 14 | 48 | 30 | 20,160 |
 | `_legacy_planner_caps` | 14 affected entries | 57 | 30 | 23,940 |
 
@@ -31,7 +31,7 @@ in the release records.
 
 The main condition gives ordinary walkers a uniform desired speed of 1.30 m/s, based on
 Moussaïd et al. (2009, §4(a)). The spread arm uses `pedestrian_speed_arm: spread_truncnormal_v1`
-for the first ten seeds in the sealed order. Background pedestrians in crowds and on
+on the same 30 evaluation seeds as the main run. Background pedestrians in crowds and on
 routes draw from a normal distribution with mean 1.30 m/s and standard deviation 0.26 m/s
 (Weidmann, 1993, §3.3). The named stream is derived from the episode seed and redraws outside
 [0.65, 1.95] m/s, the campaign bounds at ±2.5 standard deviations. Actors whose
@@ -81,8 +81,7 @@ wall and pedestrian occlusion. Two opposing scanners with 270° sweeps motivate 
 [Hokuyo UST-10LX specification C-42-04077, p. 3](https://hokuyo-usa.com/application/files/9916/8011/8552/UST-10LX_Specifications_REV.pdf#page=3)
 
 Stage the named seed set and frozen register at the config's ignored paths in private custody.
-At startup the campaign records the SHA-256 of the active seed list in its configured order,
-including only the first ten seeds for the speed-spread arm.
+At startup the campaign records the SHA-256 of the active seed list in its configured order.
 Generate `episode_inventory.json` in the private campaign output directory before running.
 For example, set `CAMPAIGN_CONFIG` to the selected YAML and `CAMPAIGN_OUTPUT` to the
 campaign directory. Keep the inventory with the raw results.
@@ -122,11 +121,65 @@ about a meaningful change. These thresholds guide interpretation only.
 | --- | --- |
 | Main | A planner's outcomes describe performance on the frozen 0.2.0 tasks. Read collision rate alongside completion before describing any rank. |
 | Constrained passage | Use the seven width-scaled cells for the passage group. Read each cell's completion and collision rates before pooling across the group. Retain the inherited cells in the main results and use them for the 0.0.8 plant comparison where they meet its pairing rules. |
-| Speed spread | Compare each planner against its main rows for the same ten seeds. Call a ranking reversal only when an adjacent planner pair switches order with a completion gap of at least two points in both conditions and both paired gap intervals exclude zero. Otherwise report the estimated shifts and uncertainty. |
+| Speed spread | Compare each planner against its main rows for the same seeds. Call a ranking reversal only when an adjacent planner pair switches order with a completion gap of at least two points in both conditions and both paired gap intervals exclude zero. Otherwise report the estimated shifts and uncertainty. |
+| Speed spread, treated scenarios | Secondary reading, declared before the run. Repeat the speed-spread comparison on the 32 treated scenarios listed below, with the same rule for ranking reversals. The primary speed-spread row stays the reading over all 57 scenarios. |
 | 0.0.8 plant, unchanged tasks | Use shared scenario IDs with unchanged geometry, intent, starts, goals and time budget. Check pairing against the run inputs. Interpret differences as the joint effect of the plant, observation and any foundation adapter changes. |
 | 0.0.8 plant, common tasks | Include the unchanged tasks and shared tasks whose only scenario change is the time budget. Show the unchanged-only result alongside it. Attribute the expanded comparison to the full protocol change. |
 | 0.0.8 plant, changed tasks | Report the bottlenecks, station platform and any changed probe separately, and show new scenarios as 0.2.0-only. The changes mix task and plant effects. A shared ID or seed alone is insufficient to identify a plant effect. |
 | Legacy planner caps | Report each affected planner beside its paired main results. Keep cap-comparison rows out of pooled main rates. |
+
+The spread changes desired speeds only for background walkers and for scripted pedestrians
+without an authored speed or role. In the two new cells `corridor_8m_pillar_offset_1p2m__oncoming_3`
+and `plaza_28m__crossing_stream_4__angle_135` these include the encounter actors; whether they
+should keep 1.30 m/s is open in [#10740](https://github.com/ll7/robot_sf_ll7/issues/10740).
+A scenario is *treated* when, at the same seed, at least one
+pedestrian's desired speed differs between the spread and main worlds. In the other
+25 scenarios both arms build the same pedestrians with the same desired speeds,
+so the spread arm equals the main run there by construction. The 32 treated
+scenarios are:
+
+<!-- speed-spread-treated-scenarios:start -->
+- `classic_bottleneck_high`
+- `classic_bottleneck_high_scaled_v1`
+- `classic_bottleneck_medium`
+- `classic_cross_trap_high`
+- `classic_cross_trap_low`
+- `classic_cross_trap_medium`
+- `classic_doorway_high`
+- `classic_doorway_high_scaled_v1`
+- `classic_doorway_low`
+- `classic_doorway_medium`
+- `classic_doorway_medium_scaled_v1`
+- `classic_group_crossing_high`
+- `classic_group_crossing_low`
+- `classic_group_crossing_medium`
+- `classic_head_on_corridor_low`
+- `classic_head_on_corridor_medium`
+- `classic_merging_low`
+- `classic_merging_medium`
+- `classic_overtaking_low`
+- `classic_overtaking_medium`
+- `classic_realworld_double_bottleneck_high`
+- `classic_station_platform_medium`
+- `classic_t_intersection_low`
+- `classic_t_intersection_medium`
+- `classic_urban_crossing_medium`
+- `corridor_8m_pillar_offset_1p2m__oncoming_3`
+- `francis2023_circular_crossing`
+- `francis2023_crowd_navigation`
+- `francis2023_parallel_traffic`
+- `francis2023_perpendicular_traffic`
+- `francis2023_robot_crowding`
+- `plaza_28m__crossing_stream_4__angle_135`
+<!-- speed-spread-treated-scenarios:end -->
+
+[`list_speed_spread_treated_scenarios.py`](../../scripts/validation/list_speed_spread_treated_scenarios.py)
+derives this list. It builds and resets every world of both campaign files at development seeds
+1001-1003 and fails if a scenario's status depends on the seed:
+
+```sh
+uv run python scripts/validation/list_speed_spread_treated_scenarios.py
+```
 
 Freeze the three task groups against the final matrix changelog before any outcomes are
 opened. Record any matched key whose actual start or goal differs and report it in the
@@ -180,22 +233,25 @@ the robot applies to pedestrians.
 [#10731](https://github.com/ll7/robot_sf_ll7/pull/10731)
 
 Checkpoint selection uses development seeds only. The candidates are the checkpoints saved at the
-recipe's periodic evaluations in both runs of an arm. Each candidate is scored on that periodic
+recipe's periodic evaluations of one training run. Each candidate is scored on that periodic
 evaluation: 100 episodes over the B1002 training scenes with the development seed list in
 [`ppo_release_contract_dev_eval_seeds.yaml`](../training/ppo/ppo_release_contract_dev_eval_seeds.yaml).
 Select the candidate with the most successes. If other candidates come within five successes of
 it, select the one among them with the fewest collisions; a remaining tie goes to more successes,
-then to the earlier training step. This gives one selected policy per arm. The same rule, applied
-to the two selected policies, chooses the weights that replace the old weights as described under
-inputs above. The frozen evaluation seeds stay sealed until both arms have a selected policy.
+then to the earlier training step. This gives one selected policy per master seed: two per arm and
+four in total. The same rule, applied to the four selected policies, chooses the weights that
+replace the old weights as described under inputs above. The frozen evaluation seeds stay sealed
+until all four runs have a selected policy.
 
-Run each arm's selected policy as simple PPO on the `_main` configuration with the frozen
-evaluation seeds. Two paired comparisons use these runs:
+Run all four selected policies as simple PPO on the `_main` configuration with the frozen
+evaluation seeds. An arm's value on a measure is the mean of its two policies. Its master-seed
+spread is the absolute difference between those two policies on the same measure, and shows how
+far two trainings of the same recipe land apart. Two paired comparisons use these runs:
 
 | Result row | Comparison and default reading |
 | --- | --- |
-| Retrained vs transfer | Each arm's selected policy against PPO with its existing weights in `_main`. Read collision rate alongside completion. A completion gain with a flagged collision increase is not an improvement. |
-| v4 vs v3 | The two selected policies against each other. Also report the force impulse difference (the primary force measure above) with its interval. Without a completion or collision shift at the thresholds, read the result as no evidence that the comfort cost changes outcomes. |
+| Retrained vs transfer | Each of the four selected policies against PPO with its existing weights in `_main`. Read collision rate alongside completion. A completion gain with a flagged collision increase is not an improvement. |
+| v4 vs v3 | The difference v4 − v3 of the arm values for completion, collision and force impulse (the primary force measure above), each with its interval and next to the master-seed spread of both arms. Read a difference as an effect of the reward only if it exceeds the larger of the two spreads; for completion and collision it must also meet the thresholds of the comparisons section. Otherwise read it as no evidence that the comfort cost changes outcomes. |
 
 Both comparisons use the pairing, bootstrap intervals and thresholds of the comparisons section.
 The plan states no multiplicity correction. Its thresholds guide interpretation and no row is a

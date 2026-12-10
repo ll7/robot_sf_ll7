@@ -4,9 +4,12 @@ Issue: [#10673](https://github.com/ll7/robot_sf_ll7/issues/10673). Matrix:
 `configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml`. Campaign:
 `configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0.yaml`.
 
-The 0.2.0 matrix includes the published 0.0.8 matrix unchanged and adds its corrections on
+The 0.2.0 matrix includes the published 0.0.8 matrix and adds its corrections on
 top. A scenario in this file is called a *cell*: one map with its robot route and its
-pedestrians. The 0.0.8 files keep their bytes, so 0.0.8 rows can still be reproduced.
+pedestrians. Most 0.0.8 scenario files keep their bytes. The single-scenario files of
+`francis2023_join_group` and `francis2023_leave_group` changed after 0.0.8: since #10216 they
+name the starting group (`initial_group_id`), and the joining walker has a join radius
+(`join_radius_m`). The changes table below lists both.
 
 ## Role checks: analysis fixed before the runs
 
@@ -154,6 +157,8 @@ failures as planner outcomes as well as counting the successful passages.
 | `francis2023_blind_corner` | Horizon 400 -> 450 steps. | horizon rule |
 | `francis2023_pedestrian_overtaking` | Horizon 600 -> 750 steps (its own 0.7 m/s robot cap). | horizon rule |
 | `francis2023_join_group` | h3 starts at (5.80, 13.39) instead of (5.50, 12.50), a 0.939 m move. Its distance to the nearest possible robot start rises from 1.581 m to 2.5203 m. The robot route, group goals and h3's target stay in place. | 0.45 m robot radius (#10659) and 2.52 m spawn clearance (#10644) |
+| `francis2023_join_group` | h1 and h2 start in group `anchors` (`initial_group_id`); h3 counts as joined within 0.8 m of the group centre (`join_radius_m`). Changed in the shared single-scenario file after 0.0.8. | #10216 |
+| `francis2023_leave_group` | h1, h2 and h3 start in group `anchors` (`initial_group_id`); h1 leaves it toward the exit. Changed in the shared single-scenario file after 0.0.8. | #10216 |
 | `corridor_8m_pillar_offset_1p2m__oncoming_3` | New cell. | SCENSEARCH rank 2; author approval 2026-12-07 |
 | `plaza_28m__crossing_stream_4__angle_135` | New cell. | SCENSEARCH rank 4; author approval 2026-12-07 |
 | `classic_doorway_{low,medium,high}_scaled_v1` | Three new cells with a 1.96 m opening. | #10722 |

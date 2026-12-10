@@ -142,6 +142,11 @@ FOUNDATION_WALL_ALTERNATIVE = "moussaid_2010_nearest_v1"
 FOUNDATION_WALL_DECAY_M = 0.10
 FOUNDATION_PED_RADIUS_M = 0.28
 FOUNDATION_DESIRED_SPEED_M_S = 1.3
+# Pedestrian-pedestrian interaction amplitude A (m/s²) of the foundation profile:
+# A = 4.5 ± 0.3 in Moussaïd, Helbing, Garnier, Johansson, Combe and Theraulaz (2009),
+# Proc. R. Soc. B 276. The inherited SocialForceConfig default 5.1 has no source and
+# stays for the frozen 0.0.8 replays.
+FOUNDATION_PED_INTERACTION_AMPLITUDE_M_S2 = 4.5
 # Amplitude (m/s²) and desired-speed standard deviation (m/s), from the same
 # paper for each pair. A zero deviation gives a single speed for all walkers.
 FOUNDATION_WALL_PAIRS = {
@@ -502,7 +507,9 @@ class SocialForceConfig:
     """Parameters for pedestrian-pedestrian interaction (social repulsion).
 
     Attributes:
-        factor: Global scaling factor for social interaction force.
+        factor: Interaction amplitude A (m/s²). The default 5.1 is the inherited
+            pysocialforce value without a source; the foundation profile binds
+            FOUNDATION_PED_INTERACTION_AMPLITUDE_M_S2.
         lambda_importance: Relative weight between velocity and distance terms.
         gamma: Interaction range/smoothing parameter from the SFM formulation.
         n: Exponent shaping angular dependency.

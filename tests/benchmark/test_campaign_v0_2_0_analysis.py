@@ -6,6 +6,8 @@ development seeds only.
 
 from __future__ import annotations
 
+import gzip
+import hashlib
 import json
 from typing import TYPE_CHECKING, Any
 
@@ -37,9 +39,19 @@ def row(  # noqa: PLR0913 - one keyword per synthetic field
     steps: int = 100,
     git: str = SHA,
     degraded: bool = False,
+    trace: list[tuple[float, list[float]]] | None = None,
 ) -> dict[str, Any]:
-    """Return one episode row with the fields the runner writes."""
+    """Return one episode row with the fields the runner writes.
+
+    ``trace`` lists ``(robot speed, [force magnitude per pedestrian])`` per step; the fixture
+    writes it as the runner's gzip trajectory sidecar, and impulse and comfort events then
+    follow from it as the runner computes them.
+    """
     collision = outcome == "collision"
+    if trace is not None:
+        magnitudes = [m for _, ms in trace for m in ms]
+        impulse = sum(magnitudes) * 0.1
+        events = float(sum(m > 2.0 for m in magnitudes))
     termination = {"success": "success", "collision": "collision", "timeout": "max_steps"}[outcome]
     metrics: dict[str, Any] = {
         "ped_collision_count": 1 if collision and not wall else 0,
@@ -74,6 +86,33 @@ def row(  # noqa: PLR0913 - one keyword per synthetic field
             }
         },
         "first_pedestrian_contact": {"classification": contact} if contact else None,
+        **({"_trace": trace} if trace is not None else {}),
+    }
+
+
+def _write_sidecar(arm_dir: Path, record: dict[str, Any]) -> None:
+    """Write a row's trace as ``<stem>.trajectories/<sha>.json.gz`` like the runner."""
+    trace = record.pop("_trace", None)
+    if trace is None:
+        return
+    frames = [{"step": 0, "robot": {"velocity": [0.0, 0.0]}}]
+    frames += [
+        {"step": t + 1, "robot": {"forward_speed_m_s": speed, "velocity": [speed, 0.0]}}
+        for t, (speed, _) in enumerate(trace)
+    ]
+    # Each force points along x with the given magnitude.
+    samples = [
+        {"forces": [[m, 0.0] for m in ms], "peds_pos": [[0, 0]] * len(ms)} for _, ms in trace
+    ]
+    payload = {"dt": 0.1, "steps": frames, "robot_force_samples": samples}
+    compressed = gzip.compress(json.dumps(payload).encode("utf-8"), mtime=0)
+    digest = hashlib.sha256(compressed).hexdigest()
+    directory = arm_dir / "episodes.trajectories"
+    directory.mkdir(exist_ok=True)
+    (directory / f"{digest}.json.gz").write_bytes(compressed)
+    record["episode_trajectory"] = {
+        "path": f"episodes.trajectories/{digest}.json.gz",
+        "sha256": digest,
     }
 
 
@@ -85,6 +124,8 @@ def write_campaign(
     seeds: list[int] = SEEDS,
     commit: str = SHA,
     readiness: str = "native",
+    seed_policy: dict[str, Any] | None = None,
+    summary_metrics: dict[str, Any] | None = None,
 ) -> Path:
     """Write a campaign directory in the camera-ready runner's layout."""
     (root / "preflight").mkdir(parents=True)
@@ -93,7 +134,7 @@ def write_campaign(
         "git": {"commit": commit},
         "planners": [{"key": key, "enabled": True} for key in arms],
         "kinematics_matrix": ["differential_drive"],
-        "seed_policy": {"resolved_seeds": seeds},
+        "seed_policy": seed_policy if seed_policy is not None else {"resolved_seeds": seeds},
         "seed_variability": {"seed": 1001, "bootstrap_samples": 300},
         "effective_physics_status": "complete",
     }
@@ -105,6 +146,9 @@ def write_campaign(
     for key, rows in arms.items():
         arm_dir = root / "runs" / f"{key}__differential_drive"
         arm_dir.mkdir(parents=True)
+        rows = [dict(r) for r in rows]
+        for record in rows:
+            _write_sidecar(arm_dir, record)
         (arm_dir / "episodes.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
         execution = "native" if readiness in {"native", "fallback"} else "adapter"
         summary = {
@@ -115,6 +159,7 @@ def write_campaign(
             "preflight": {"status": "fallback" if readiness == "fallback" else "ok"},
             "algorithm_readiness": {"name": key},
             "algorithm_metadata_contract": {"planner_kinematics": {"execution_mode": execution}},
+            **({"metrics": summary_metrics} if summary_metrics is not None else {}),
         }
         (arm_dir / "summary.json").write_text(json.dumps(summary))
         runs.append({"planner": {"key": key, "kinematics": "differential_drive"}, "status": "ok"})
@@ -222,25 +267,116 @@ def test_force_summaries_include_zeros_and_exclude_missing_traces(tmp_path: Path
     force = analyze(root)["force"]["planners"]["p"]
     assert force["missing_force_trace"] == 1
     assert force["episodes_with_trace"] == 5
-    assert force["impulse"]["scenario_mean"] == pytest.approx((1.5 + 10.0) / 2)
-    assert force["impulse"]["median"] == pytest.approx(10.0)
-    assert force["impulse"]["p90"] == pytest.approx(np.percentile([0, 3, 10, 10, 10], 90))
+    assert force["recorded_impulse"]["scenario_mean"] == pytest.approx((1.5 + 10.0) / 2)
+    assert force["recorded_impulse"]["median"] == pytest.approx(10.0)
+    assert force["recorded_impulse"]["p90"] == pytest.approx(np.percentile([0, 3, 10, 10, 10], 90))
     assert force["peak"]["scenario_mean"] == pytest.approx((1.45 + (2.9 + 5e-10 + 2) / 3) / 2)
-    assert force["peak_at_cap"]["episodes"] == 2
-    assert force["peak_at_cap"]["share"] == pytest.approx(2 / 5)
     assert force["peak_above_cap"] == 0
-    assert force["comfort_events"]["total"] == 6
-    assert force["comfort_events"]["scenario_mean_per_episode"] == pytest.approx((2.0 + 2 / 3) / 2)
+    assert "peak_at_cap" not in force
+    # No row carries a step record here, so every episode is counted as missing one.
+    assert force["missing_step_record"] == 6
 
 
 def test_peak_above_cap_is_counted_as_evidence_failure(tmp_path: Path) -> None:
-    """A peak beyond the cap tolerance is surfaced, not folded into the cap share."""
-    rows = [row("a", 1001, peak=2.9 + 1e-6), row("a", 1002), row("a", 1003)]
+    """A peak beyond the cap tolerance (even by 5e-9) is surfaced as an evidence failure."""
+    rows = [row("a", 1001, peak=2.9 + 5e-9), row("a", 1002, peak=2.9), row("a", 1003)]
     root = write_campaign(tmp_path / "c", {"p": rows}, scenarios=["a"])
     result = analyze(root)
     assert result["force"]["planners"]["p"]["peak_above_cap"] == 1
-    assert result["force"]["planners"]["p"]["peak_at_cap"]["episodes"] == 0
     assert result["evidence_failures"]["peak_above_cap"] == 1
+
+
+# ---------------------------------------------------------------- force split by robot motion
+
+MOVING, STOPPED, CRAWL = 0.5, 0.0, ana.ROBOT_REST_SPEED_M_S - 1e-3
+
+
+def test_force_split_separates_robot_moving_from_robot_at_rest(tmp_path: Path) -> None:
+    """A pedestrian held at 2.9 m/s^2 in front of a stopped robot counts only as at rest.
+
+    The stopping planner has the larger total impulse but the smaller impulse while moving,
+    so the primary reading ranks it below the planner that pushes while driving (finding F2).
+    """
+    stopper = [
+        row("a", k, trace=[(MOVING, [0.5]), (STOPPED, [2.9]), (CRAWL, [2.9]), (STOPPED, [2.9])])
+        for k in SEEDS
+    ]
+    pusher = [
+        row("a", k, trace=[(MOVING, [2.5]), (MOVING, [1.0]), (STOPPED, [0.0])]) for k in SEEDS
+    ]
+    root = write_campaign(tmp_path / "c", {"stopper": stopper, "pusher": pusher}, scenarios=["a"])
+    force = analyze(root)["force"]
+    assert force["primary"] == "robot_moving.impulse"
+    assert force["rest_speed_m_s"] == 0.05
+    stop, push = force["planners"]["stopper"], force["planners"]["pusher"]
+    assert stop["robot_moving"]["impulse"]["scenario_mean"] == pytest.approx(0.05)
+    assert stop["robot_at_rest"]["impulse"]["scenario_mean"] == pytest.approx(0.87)
+    assert stop["total"]["impulse"]["scenario_mean"] == pytest.approx(0.92)
+    assert stop["at_rest_share_of_impulse"] == pytest.approx(0.87 / 0.92)
+    assert stop["robot_at_rest"]["comfort_events"]["total"] == 9
+    assert stop["robot_moving"]["comfort_events"]["total"] == 0
+    assert stop["robot_at_rest"]["comfort_events"]["scenario_mean_exposure"] == pytest.approx(3 / 4)
+    assert push["robot_moving"]["impulse"]["scenario_mean"] == pytest.approx(0.35)
+    assert push["robot_moving"]["comfort_events"]["total"] == 3
+    assert push["total"]["impulse"]["scenario_mean"] < stop["total"]["impulse"]["scenario_mean"]
+    assert (
+        push["robot_moving"]["impulse"]["scenario_mean"]
+        > stop["robot_moving"]["impulse"]["scenario_mean"]
+    )
+    assert stop["missing_step_record"] == 0
+
+
+def test_force_split_parts_sum_to_recorded_totals(tmp_path: Path) -> None:
+    """Moving plus at-rest impulse and events equal the recorded episode totals."""
+    trace = [(MOVING, [2.5, 0.1]), (STOPPED, [2.1, 0.0]), (MOVING, [0.0, 3.0])]
+    root = write_campaign(
+        tmp_path / "c", {"p": [row("a", k, trace=trace) for k in SEEDS]}, scenarios=["a"]
+    )
+    entry = analyze(root)["force"]["planners"]["p"]
+    for key in ("scenario_mean",):
+        moving = entry["robot_moving"]["impulse"][key]
+        rest = entry["robot_at_rest"]["impulse"][key]
+        assert moving + rest == pytest.approx(entry["total"]["impulse"][key])
+        assert entry["total"]["impulse"][key] == pytest.approx(entry["recorded_impulse"][key])
+    assert entry["robot_moving"]["comfort_events"]["total"] == 6
+    assert entry["robot_at_rest"]["comfort_events"]["total"] == 3
+
+
+def test_force_split_refuses_step_record_that_disagrees_with_recorded_impulse(
+    tmp_path: Path,
+) -> None:
+    """A sidecar whose sum differs from the recorded impulse is refused, not silently used."""
+    bad = row("a", 1001, trace=[(MOVING, [1.0])])
+    bad["metrics"]["robot_force_impulse_total"] = 0.5
+    rows = [bad, row("a", 1002), row("a", 1003)]
+    root = write_campaign(tmp_path / "c", {"p": rows}, scenarios=["a"])
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(root)
+    assert refusal_codes(exc) == {"step_record_mismatch"}
+
+
+def test_force_split_refuses_altered_or_missing_sidecar(tmp_path: Path) -> None:
+    """A referenced sidecar must exist and match its recorded digest."""
+    rows = [row("a", k, trace=[(MOVING, [1.0])]) for k in SEEDS]
+    root = write_campaign(tmp_path / "c", {"p": rows}, scenarios=["a"])
+    sidecars = sorted((root / "runs" / "p__differential_drive" / "episodes.trajectories").iterdir())
+    sidecars[0].write_bytes(gzip.compress(b"{}"))
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(root)
+    assert refusal_codes(exc) == {"step_record_digest_mismatch"}
+    sidecars[0].unlink()
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(root)
+    assert refusal_codes(exc) == {"missing_step_record"}
+
+
+def test_tables_lead_the_force_section_with_impulse_while_moving(tmp_path: Path) -> None:
+    """The Markdown names the moving part as primary and has no cap-share column."""
+    rows = [row("a", k, trace=[(MOVING, [1.0]), (STOPPED, [2.9])]) for k in SEEDS]
+    root = write_campaign(tmp_path / "c", {"p": rows}, scenarios=["a"])
+    text = ana.render_markdown(analyze(root))
+    assert "Primary: impulse (m/s) while the robot moves" in text
+    assert "At cap" not in text
 
 
 def test_contact_attribution_counts_each_class(tmp_path: Path) -> None:
@@ -480,11 +616,157 @@ def test_refuses_wrong_expected_episode_count(tmp_path: Path) -> None:
 def test_refuses_inventory_mismatch(tmp_path: Path) -> None:
     """An episode inventory in the campaign root is the authoritative key set."""
     root = write_campaign(tmp_path / "c", {"p": full_grid(["a"])}, scenarios=["a"])
-    keys = [["p", "differential_drive", "a", seed] for seed in [*SEEDS, 1004]]
+    keys = [["p", "differential_drive", s, seed] for s in ("a", "b") for seed in SEEDS]
     (root / "episode_inventory.json").write_text(json.dumps({"episode_keys": keys}))
     with pytest.raises(ana.AnalysisRefused) as exc:
         analyze(root)
     assert "missing_episodes" in refusal_codes(exc)
+
+
+def test_refuses_manifest_seeds_that_differ_from_inventory_seeds(tmp_path: Path) -> None:
+    """A listed seed set must equal the inventory's seed set."""
+    root = write_campaign(tmp_path / "c", {"p": full_grid(["a"])}, scenarios=["a"])
+    keys = [["p", "differential_drive", "a", seed] for seed in [*SEEDS, 1004]]
+    (root / "episode_inventory.json").write_text(json.dumps({"episode_keys": keys}))
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(root)
+    assert refusal_codes(exc) == {"seed_list_mismatch"}
+
+
+# ---------------------------------------------------------------- strict named seed set (F1)
+
+
+def _strict_campaign(root: Path, seeds: list[int] = SEEDS, digest_of: list[int] | None = None):
+    """Write the runner's strict seed-set form: a digest only, plus the episode inventory."""
+    policy = {
+        "mode": "seed-set",
+        "seed_set": "dev_set",
+        "resolved_seeds_sha256": hashlib.sha256(
+            json.dumps(digest_of or seeds, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest(),
+    }
+    rows = [row("a", k, "success" if k != SEEDS[0] else "collision") for k in seeds]
+    rows += [row("b", k) for k in seeds]
+    root = write_campaign(root, {"p": rows}, scenarios=["a", "b"], seeds=seeds, seed_policy=policy)
+    keys = [["p", "differential_drive", s, k] for s in ("a", "b") for k in seeds]
+    (root / "episode_inventory.json").write_text(json.dumps({"episode_keys": sorted(keys)}))
+    return root
+
+
+def test_strict_seed_set_takes_seeds_from_the_inventory(tmp_path: Path) -> None:
+    """With only resolved_seeds_sha256 in the manifest, rates are still computed (F1)."""
+    root = _strict_campaign(tmp_path / "c")
+    result = analyze(root)
+    planner = result["main"]["planners"]["p"]
+    assert result["main"]["seeds"] == 3
+    assert planner["completion"]["value"] == pytest.approx((2 / 3 + 1) / 2)
+    assert planner["collision"]["value"] == pytest.approx((1 / 3) / 2)
+    assert planner["collision"]["ci95"][0] is not None
+    assert result["inputs"]["main"]["seed_source"] == "episode_inventory"
+
+
+def test_strict_seed_set_refuses_digest_mismatch(tmp_path: Path) -> None:
+    """Inventory seeds that do not hash to the recorded digest are refused."""
+    root = _strict_campaign(tmp_path / "c", digest_of=[1001, 1002, 1004])
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(root)
+    assert refusal_codes(exc) == {"seed_list_mismatch"}
+
+
+def test_strict_seed_set_refuses_without_any_seed_source(tmp_path: Path) -> None:
+    """No resolved_seeds and no inventory: refuse instead of computing empty rates."""
+    root = _strict_campaign(tmp_path / "c")
+    (root / "episode_inventory.json").unlink()
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(root)
+    assert refusal_codes(exc) == {"missing_seed_list"}
+    assert (
+        ana.main(
+            [
+                "--campaign-root",
+                str(root),
+                "--expected-commit",
+                SHA,
+                "--output-dir",
+                str(tmp_path / "o"),
+            ]
+        )
+        == 2
+    )
+
+
+def test_strict_seed_set_in_file_order_uses_seed_set_file(tmp_path: Path) -> None:
+    """A seed set not in ascending order is checked against the digest via --seed-set-file."""
+    order = [1003, 1001, 1002]
+    root = _strict_campaign(tmp_path / "c", digest_of=order)
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(root)
+    assert refusal_codes(exc) == {"seed_list_mismatch"}
+    seed_file = tmp_path / "seed_sets.yaml"
+    seed_file.write_text("dev_set: [1003, 1001, 1002]\n")
+    result = analyze(root, seed_set_file=seed_file)
+    assert result["inputs"]["main"]["seed_source"] == "seed_set_file"
+    assert result["main"]["planners"]["p"]["completion"]["value"] is not None
+
+
+# ---------------------------------------------------------------- post-run integrity (point 4)
+
+
+def test_refuses_rows_with_two_commits(tmp_path: Path) -> None:
+    """All rows must carry one git_hash, whatever the expected commit says."""
+    rows = full_grid(["a"])
+    rows[1]["git_hash"] = OTHER_SHA
+    root = write_campaign(tmp_path / "c", {"p": rows}, scenarios=["a"])
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(root)
+    assert "mixed_git_hash" in refusal_codes(exc)
+
+
+def test_one_commit_passes_and_is_reported(tmp_path: Path) -> None:
+    """A clean run reports one row commit and zero excluded episodes."""
+    root = write_campaign(tmp_path / "c", {"p": full_grid(["a"])}, scenarios=["a"])
+    inputs = analyze(root)["inputs"]["main"]
+    assert inputs["row_commits"] == 1
+    assert inputs["episodes_excluded"] == 0
+
+
+def test_refuses_invalid_spawn_rows_that_aggregation_would_drop(tmp_path: Path) -> None:
+    """An invalid spawn would leave the table denominators silently; refuse instead."""
+    rows = full_grid(["a"])
+    rows[0]["spawn_validity"] = {"schema_version": "spawn_validity.v2", "invalid_run": True}
+    root = write_campaign(tmp_path / "c", {"p": rows}, scenarios=["a"])
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(root)
+    assert "episodes_excluded" in refusal_codes(exc)
+
+
+def test_refuses_exclusions_reported_by_the_campaign_summary(tmp_path: Path) -> None:
+    """The runner's planner rows must report zero excluded episodes."""
+    root = write_campaign(tmp_path / "c", {"p": full_grid(["a"])}, scenarios=["a"])
+    summary = root / "reports" / "campaign_summary.json"
+    payload = json.loads(summary.read_text())
+    payload["planner_rows"] = [{"planner_key": "p", "episodes_excluded": 2}]
+    summary.write_text(json.dumps(payload))
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(root)
+    assert refusal_codes(exc) == {"episodes_excluded"}
+
+
+def test_rates_come_from_episodes_jsonl_not_the_arm_summary(tmp_path: Path) -> None:
+    """After a resume summary.json covers only the last session; rates ignore it."""
+    rows = [row("a", 1001, "collision"), row("a", 1002), row("a", 1003)]
+    resumed = {"success_rate": 1.0, "collision_rate": 0.0, "episodes": 1}
+    root = write_campaign(tmp_path / "c", {"p": rows}, scenarios=["a"], summary_metrics=resumed)
+    summary = root / "runs" / "p__differential_drive" / "summary.json"
+    payload = json.loads(summary.read_text())
+    payload.update({"total_jobs": 1, "written": 1, "successful_jobs": 1})
+    summary.write_text(json.dumps(payload))
+    result = analyze(root)
+    planner = result["main"]["planners"]["p"]
+    assert planner["collision"]["value"] == pytest.approx(1 / 3)
+    assert planner["completion"]["value"] == pytest.approx(2 / 3)
+    assert planner["episodes"] == 3
+    assert result["inputs"]["main"]["rate_source"].startswith("runs/<arm>/episodes.jsonl")
 
 
 def test_refuses_other_comfort_definition(tmp_path: Path) -> None:

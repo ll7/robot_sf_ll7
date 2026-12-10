@@ -14,6 +14,7 @@ Outputs: ``analysis.json`` (every number), ``tables.md`` and two or three figure
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import json
 import math
@@ -28,16 +29,19 @@ import numpy as np
 import yaml
 from loguru import logger
 
+from robot_sf.benchmark.aggregate import filter_evidence_eligible_records
+from robot_sf.benchmark.camera_ready._util import _sha256_payload
 from robot_sf.benchmark.fallback_policy import summarize_benchmark_availability
 from robot_sf.benchmark.infeasible_probe_safe_failure import (
     PROBE_SCENARIO_IDS,
     SAFE_FAILURE,
     classify_probe_row,
 )
+from robot_sf.benchmark.map_runner.contact_attribution import REST_SPEED_M_S
 from robot_sf.common.comfort import COMFORT_FORCE_THRESHOLD
 from robot_sf.ped_npc.ped_robot_force import TTC_MAX_ACCELERATION_M_S2
 
-SCHEMA_VERSION = "campaign-v0.2.0-analysis.v1"
+SCHEMA_VERSION = "campaign-v0.2.0-analysis.v2"
 PLAN_PATH = Path("configs/benchmarks/campaign_v0_2_0_analysis.md")
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -47,9 +51,18 @@ BOOTSTRAP_CONFIDENCE = 0.95
 # Plan: flag completion/timeout shifts of >= 2 points and collision shifts of >= 1 point.
 COMPLETION_TIMEOUT_THRESHOLD = 0.02
 COLLISION_THRESHOLD = 0.01
-# Plan, force section: peak within 1e-9 m/s^2 of the 2.9 m/s^2 cap.
+# A recorded peak above the 2.9 m/s^2 cap (beyond 1e-9) is an evidence failure: the heading
+# weight is at most 1, so no recorded force can exceed the cap. The plan no longer reports the
+# share of peaks at the cap; the records lack the pre-weight state that decides whether the cap
+# binds (plan, force section).
 FORCE_CAP_M_S2 = TTC_MAX_ACCELERATION_M_S2
 FORCE_CAP_TOLERANCE = 1e-9
+# Plan, force section: split force by robot motion at the contact-attribution rest speed, so
+# "at rest" means the same in both places (robot_sf/benchmark/map_runner/contact_attribution.py).
+ROBOT_REST_SPEED_M_S = REST_SPEED_M_S
+MOTION_PARTS = ("robot_moving", "robot_at_rest", "total")
+# Recorded totals and the per-step sums must agree to this relative tolerance.
+STEP_SUM_RTOL = 1e-6
 # Ruling R45 (docs/release/0.2.0/interaction_comfort.md): robot-only force above 2.0 m/s^2.
 COMFORT_DEFINITION = "recorded_robot_pedestrian_force_magnitude"
 # Plan, "Constrained passage": the seven width-scaled cells (#10722).
@@ -96,6 +109,7 @@ class Campaign:
     rows: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     summaries: dict[str, dict[str, Any]] = field(default_factory=dict)
     inventory_keys: list[tuple[str, str, str, int]] | None = None
+    seed_source: str = "manifest"
 
 
 # ---------------------------------------------------------------- loading
@@ -109,8 +123,74 @@ def _read_json(path: Path, blockers: list[dict[str, Any]]) -> Any:
         return None
 
 
-def load_campaign(root: Path) -> Campaign:
-    """Read a campaign directory; refuse when a required file or arm is missing.
+def _seed_set_from_file(path: Path, name: Any, blockers: list[dict[str, Any]]) -> list[int]:
+    try:
+        payload = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError) as exc:
+        blockers.append(_blocker("unreadable_input", file=path.name, error=type(exc).__name__))
+        return []
+    listed = payload.get(name) if isinstance(payload, dict) else None
+    if not isinstance(listed, list):
+        blockers.append(_blocker("missing_seed_list", source="seed_set_file"))
+        return []
+    return [int(seed) for seed in listed]
+
+
+def resolve_seeds(
+    manifest: dict[str, Any],
+    inventory_keys: list[tuple[str, str, str, int]] | None,
+    seed_set_file: Path | None = None,
+) -> tuple[list[int], str]:
+    """Return the campaign's ordered seed list and where it came from.
+
+    A strict named seed set (``expected_seed_set_size``) makes the runner record only
+    ``resolved_seeds_sha256`` (``camera_ready/_util.py``). The seeds then come from the
+    episode inventory keys (sorted), or in their recorded order from ``seed_set_file``, and
+    must hash to the recorded digest. The seed set must equal the inventory's seed set.
+
+    Raises:
+        AnalysisRefused: ``missing_seed_list`` when no source gives seeds, ``seed_list_mismatch``
+            when the list differs from the digest or from the inventory (no seed values).
+    """
+    policy = manifest.get("seed_policy") or {}
+    blockers: list[dict[str, Any]] = []
+    inventory_seeds = (
+        sorted({int(key[3]) for key in inventory_keys}) if inventory_keys is not None else None
+    )
+    listed = policy.get("resolved_seeds")
+    digest = policy.get("resolved_seeds_sha256")
+    if listed:
+        seeds, source = [int(seed) for seed in listed], "manifest"
+    elif seed_set_file is not None:
+        seeds = _seed_set_from_file(seed_set_file, policy.get("seed_set"), blockers)
+        source = "seed_set_file"
+    else:
+        seeds, source = list(inventory_seeds or []), "episode_inventory"
+    if not seeds:
+        blockers.append(_blocker("missing_seed_list", source=source))
+    elif not listed:
+        if digest is None:
+            blockers.append(_blocker("missing_seed_list", detail="no seeds and no seed digest"))
+        elif _sha256_payload(seeds) != digest:
+            blockers.append(
+                _blocker(
+                    "seed_list_mismatch",
+                    source=source,
+                    detail="sha256 differs from resolved_seeds_sha256; pass --seed-set-file "
+                    "when the seed set is not in ascending order",
+                )
+            )
+    if seeds and inventory_seeds is not None and set(seeds) != set(inventory_seeds):
+        blockers.append(
+            _blocker("seed_list_mismatch", source=source, detail="differs from inventory seeds")
+        )
+    if blockers:
+        raise AnalysisRefused(blockers)
+    return seeds, source
+
+
+def load_campaign(root: Path, *, seed_set_file: Path | None = None) -> Campaign:
+    """Read a campaign directory; refuse when a required file, arm or seed list is missing.
 
     Returns:
         The loaded campaign.
@@ -134,15 +214,19 @@ def load_campaign(root: Path) -> Campaign:
         planners=planners,
         kinematics=str(kinematics_matrix[0]),
         scenarios=[str(s["name"]) for s in preview.get("scenarios", [])],
-        seeds=[int(s) for s in (manifest.get("seed_policy") or {}).get("resolved_seeds", [])],
+        seeds=[],
     )
     inventory_path = root / "episode_inventory.json"
     if inventory_path.exists():
         inventory = _read_json(inventory_path, blockers)
-        if inventory is not None:
-            campaign.inventory_keys = [
-                (str(k[0]), str(k[1]), str(k[2]), int(k[3])) for k in inventory["episode_keys"]
-            ]
+        if inventory is None:
+            raise AnalysisRefused(blockers)
+        campaign.inventory_keys = [
+            (str(k[0]), str(k[1]), str(k[2]), int(k[3])) for k in inventory["episode_keys"]
+        ]
+    campaign.seeds, campaign.seed_source = resolve_seeds(
+        manifest, campaign.inventory_keys, seed_set_file
+    )
     for planner in planners:
         arm_dir = root / "runs" / f"{planner}__{campaign.kinematics}"
         episodes, summary = arm_dir / "episodes.jsonl", arm_dir / "summary.json"
@@ -209,7 +293,33 @@ def _row_problems(row: dict[str, Any], expected_commit: str) -> list[str]:
     return problems
 
 
-def check_integrity(  # noqa: C901
+def _summary_exclusions(campaign: Campaign) -> list[dict[str, Any]]:
+    """Refuse when the runner's own campaign summary reports excluded episodes.
+
+    Returns:
+        One ``episodes_excluded`` blocker per planner row with a nonzero count.
+    """
+    path = campaign.root / "reports" / "campaign_summary.json"
+    if not path.is_file():
+        return []
+    blockers: list[dict[str, Any]] = []
+    payload = _read_json(path, blockers) or {}
+    rows = payload.get("planner_rows") if isinstance(payload, dict) else None
+    for entry in rows if isinstance(rows, list) else []:
+        excluded = _finite(entry.get("episodes_excluded")) if isinstance(entry, dict) else None
+        if excluded:
+            blockers.append(
+                _blocker(
+                    "episodes_excluded",
+                    arm=str(entry.get("planner_key") or entry.get("planner") or "unknown"),
+                    episodes=int(excluded),
+                    source="campaign_summary.json",
+                )
+            )
+    return blockers
+
+
+def check_integrity(  # noqa: C901, PLR0912
     campaign: Campaign, *, expected_commit: str, expected_episodes: int | None = None
 ) -> dict[str, Any]:
     """Check keys, commit, arm availability and row validity before any aggregation.
@@ -245,7 +355,14 @@ def check_integrity(  # noqa: C901
         )
     observed: Counter[tuple[str, str, str, int]] = Counter()
     readiness: dict[str, str] = {}
+    row_commits: set[str] = set()
     for planner, rows in campaign.rows.items():
+        row_commits.update(str(row.get("git_hash", "")) for row in rows)
+        # aggregate.py drops invalid spawns from table denominators without a trace; any such
+        # row would shrink a denominator here too, so the analysis refuses instead.
+        _, excluded = filter_evidence_eligible_records(rows)
+        if excluded:
+            blockers.append(_blocker("episodes_excluded", arm=planner, episodes=excluded))
         availability = summarize_benchmark_availability(campaign.summaries.get(planner))
         readiness[planner] = availability.readiness_status
         if (
@@ -267,6 +384,9 @@ def check_integrity(  # noqa: C901
             problem_counts.update(_row_problems(row, expected_commit))
         for code, count in sorted(problem_counts.items()):
             blockers.append(_blocker(code, arm=planner, episodes=count))
+    if len(row_commits) > 1:
+        blockers.append(_blocker("mixed_git_hash", commits=len(row_commits)))
+    blockers.extend(_summary_exclusions(campaign))
     missing = expected - observed.keys()
     unexpected = observed.keys() - expected
     duplicates = {key: n for key, n in observed.items() if n > 1}
@@ -293,6 +413,10 @@ def check_integrity(  # noqa: C901
         "registered_episodes": len(expected),
         "observed_episodes": sum(observed.values()),
         "key_source": "episode_inventory.json" if campaign.inventory_keys else "manifest",
+        "seed_source": campaign.seed_source,
+        "row_commits": len(row_commits),
+        "episodes_excluded": 0,
+        "rate_source": "runs/<arm>/episodes.jsonl (summary.json only for arm availability)",
         "arm_readiness": readiness,
         "runner_integrity": "valid",
     }
@@ -340,6 +464,143 @@ def episode_values(row: dict[str, Any]) -> dict[str, Any]:
         "comfort_exposure": _finite(metrics.get("comfort_exposure")),
         "contact_class": contact_class,
     }
+
+
+# ---------------------------------------------------------------- per-step force split
+
+
+def _step_robot_speed(frame: dict[str, Any]) -> float | None:
+    """Robot speed of one post-step frame, read as contact attribution reads it.
+
+    The signed plant speed comes first (its magnitude); the velocity norm is the fallback.
+
+    Returns:
+        The speed in m/s, or None when the frame records neither.
+    """
+    robot = frame.get("robot") if isinstance(frame, dict) else None
+    if not isinstance(robot, dict):
+        return None
+    forward = _finite(robot.get("forward_speed_m_s"))
+    if forward is not None:
+        return abs(forward)
+    velocity = robot.get("velocity")
+    if isinstance(velocity, list) and len(velocity) == 2:
+        speed = _finite(math.hypot(*(float(v) for v in velocity)))
+        return speed
+    return None
+
+
+def step_split(trace: dict[str, Any], dt: float) -> dict[str, dict[str, float]] | None:
+    """Split one episode's robot force into steps with the robot moving and at rest.
+
+    ``trace["robot_force_samples"]`` holds one sample per step; ``trace["steps"]`` holds the
+    reset frame and then one post-step frame per step. Sample ``t`` pairs with post-step
+    frame ``t`` (``steps[t + 1]``), the same alignment the episode metrics use. A step is at
+    rest when the robot speed is below ``ROBOT_REST_SPEED_M_S``.
+
+    Returns:
+        Impulse (m/s), comfort events and comfort exposure per part, or None when the trace
+        has no force samples or a step without a robot speed.
+
+    Raises:
+        ValueError: when samples and frames are not aligned.
+    """
+    samples = trace.get("robot_force_samples")
+    frames = trace.get("steps")
+    if not isinstance(samples, list) or not samples or not isinstance(frames, list):
+        return None
+    if len(frames) != len(samples) + 1:
+        raise ValueError("force samples and post-step frames are not aligned")
+    speeds = [_step_robot_speed(frame) for frame in frames[1:]]
+    if any(speed is None for speed in speeds):
+        return None
+    slots = max(len(sample.get("forces") or []) for sample in samples)
+    cells = slots * len(samples)
+    parts = {name: {"impulse": 0.0, "events": 0.0} for name in MOTION_PARTS}
+    for sample, speed in zip(samples, speeds, strict=True):
+        forces = np.asarray(sample.get("forces") or [], dtype=float).reshape(-1, 2)
+        magnitude = np.linalg.norm(forces, axis=-1)
+        if not np.isfinite(magnitude).all():
+            return None
+        part = "robot_moving" if speed >= ROBOT_REST_SPEED_M_S else "robot_at_rest"
+        impulse = float(magnitude.sum() * dt)
+        events = float(np.count_nonzero(magnitude > COMFORT_FORCE_THRESHOLD))
+        for name in (part, "total"):
+            parts[name]["impulse"] += impulse
+            parts[name]["events"] += events
+    for values in parts.values():
+        values["exposure"] = values["events"] / cells if cells else 0.0
+    return parts
+
+
+def _load_trajectory(
+    arm_dir: Path, row: dict[str, Any]
+) -> tuple[dict[str, Any] | None, str | None]:
+    """Read the gzip trajectory sidecar a row references and check its digest.
+
+    Returns:
+        The trace and None, or None and a blocker code.
+    """
+    reference = row.get("episode_trajectory")
+    if not isinstance(reference, dict) or not reference.get("path"):
+        return None, None
+    path = arm_dir / str(reference["path"])
+    try:
+        compressed = path.read_bytes()
+    except OSError:
+        return None, "missing_step_record"
+    if hashlib.sha256(compressed).hexdigest() != reference.get("sha256"):
+        return None, "step_record_digest_mismatch"
+    try:
+        return json.loads(gzip.decompress(compressed)), None
+    except (OSError, ValueError):
+        return None, "unreadable_step_record"
+
+
+def _agrees(recorded: float | None, summed: float) -> bool:
+    return recorded is None or math.isclose(recorded, summed, rel_tol=STEP_SUM_RTOL, abs_tol=1e-9)
+
+
+def attach_step_splits(campaign: Campaign, grid: dict) -> None:
+    """Attach the moving/at-rest force split to each episode in ``grid``.
+
+    Raises:
+        AnalysisRefused: when a referenced sidecar is missing, altered or misaligned, or its
+            per-step sums disagree with the recorded impulse or comfort-event count.
+    """
+    blockers: Counter[tuple[str, str]] = Counter()
+    for planner, by_scenario in grid.items():
+        arm_dir = campaign.root / "runs" / f"{planner}__{campaign.kinematics}"
+        for by_seed in by_scenario.values():
+            for values in by_seed.values():
+                row = values["row"]
+                values["split"] = None
+                trace, problem = _load_trajectory(arm_dir, row)
+                if problem:
+                    blockers[(problem, planner)] += 1
+                    continue
+                if trace is None:
+                    continue
+                dt = _finite(
+                    (((row.get("effective_physics") or {}).get("integration")) or {}).get("dt_s")
+                )
+                dt = dt or _finite(trace.get("dt"))
+                try:
+                    split = step_split(trace, float(dt)) if dt else None
+                except ValueError:
+                    blockers[("step_record_misaligned", planner)] += 1
+                    continue
+                if split is not None and not (
+                    _agrees(values["impulse"], split["total"]["impulse"])
+                    and _agrees(values["comfort_events"], split["total"]["events"])
+                ):
+                    blockers[("step_record_mismatch", planner)] += 1
+                    continue
+                values["split"] = split
+    if blockers:
+        raise AnalysisRefused(
+            [_blocker(code, arm=arm, episodes=n) for (code, arm), n in sorted(blockers.items())]
+        )
 
 
 # ---------------------------------------------------------------- statistics
@@ -548,8 +809,49 @@ def _distribution(values: list[float], by_scenario: dict[str, list[float]]) -> d
     }
 
 
+def _motion_parts(campaign: Campaign, grid: dict, planner: str) -> dict[str, Any]:
+    """Summarize impulse, comfort events and exposure with the robot moving and at rest.
+
+    Returns:
+        Per-part summaries, the missing step-record count and the at-rest impulse share.
+    """
+    collected = {
+        part: {key: {} for key in ("impulse", "events", "exposure")} for part in MOTION_PARTS
+    }
+    missing = 0
+    for scenario in campaign.scenarios:
+        for values in grid[planner][scenario].values():
+            split = values.get("split")
+            if split is None:
+                missing += 1
+                continue
+            for part in MOTION_PARTS:
+                for key in ("impulse", "events", "exposure"):
+                    collected[part][key].setdefault(scenario, []).append(split[part][key])
+    out: dict[str, Any] = {"missing_step_record": missing}
+    for part in MOTION_PARTS:
+        impulse = collected[part]["impulse"]
+        events = collected[part]["events"]
+        out[part] = {
+            "impulse": _distribution([v for vs in impulse.values() for v in vs], impulse),
+            "comfort_events": {
+                "total": float(sum(v for vs in events.values() for v in vs)),
+                "scenario_mean_per_episode": equal_weight_mean(events),
+                "scenario_mean_exposure": equal_weight_mean(collected[part]["exposure"]),
+            },
+        }
+    total = out["total"]["impulse"]["scenario_mean"]
+    rest = out["robot_at_rest"]["impulse"]["scenario_mean"]
+    out["at_rest_share_of_impulse"] = rest / total if total else None
+    return out
+
+
 def force_section(campaign: Campaign, grid: dict) -> tuple[dict[str, Any], int]:
-    """Robot-to-pedestrian impulse (primary), peak and cap share (secondary), comfort events.
+    """Robot-to-pedestrian force: impulse with the robot moving (primary), then the rest.
+
+    The primary reading is the impulse while the robot moves; the total and at-rest parts
+    stand beside it, and the same three parts are given for comfort events and exposure.
+    Peak is secondary. A peak above the cap is an evidence failure.
 
     Returns:
         The force section and the number of peaks above the cap tolerance.
@@ -559,9 +861,7 @@ def force_section(campaign: Campaign, grid: dict) -> tuple[dict[str, Any], int]:
     for planner in campaign.planners:
         impulse: dict[str, list[float]] = {}
         peak: dict[str, list[float]] = {}
-        events: dict[str, list[float]] = {}
-        exposure: dict[str, list[float]] = {}
-        missing = at_cap = above = 0
+        missing = above = 0
         for scenario in campaign.scenarios:
             for values in grid[planner][scenario].values():
                 if values["impulse"] is None or values["peak"] is None:
@@ -569,36 +869,22 @@ def force_section(campaign: Campaign, grid: dict) -> tuple[dict[str, Any], int]:
                     continue
                 impulse.setdefault(scenario, []).append(values["impulse"])
                 peak.setdefault(scenario, []).append(values["peak"])
-                if abs(values["peak"] - FORCE_CAP_M_S2) <= FORCE_CAP_TOLERANCE:
-                    at_cap += 1
-                elif values["peak"] > FORCE_CAP_M_S2 + FORCE_CAP_TOLERANCE:
+                if values["peak"] > FORCE_CAP_M_S2 + FORCE_CAP_TOLERANCE:
                     above += 1
-                if values["comfort_events"] is not None:
-                    events.setdefault(scenario, []).append(values["comfort_events"])
-                if values["comfort_exposure"] is not None:
-                    exposure.setdefault(scenario, []).append(values["comfort_exposure"])
-        flat_impulse = [v for vs in impulse.values() for v in vs]
-        flat_peak = [v for vs in peak.values() for v in vs]
-        with_trace = len(flat_impulse)
         above_total += above
         out[planner] = {
-            "episodes_with_trace": with_trace,
+            "episodes_with_trace": sum(len(v) for v in impulse.values()),
             "missing_force_trace": missing,
-            "impulse": _distribution(flat_impulse, impulse),
-            "peak": _distribution(flat_peak, peak),
-            "peak_at_cap": {
-                "episodes": at_cap,
-                "share": at_cap / with_trace if with_trace else None,
-            },
+            "recorded_impulse": _distribution([v for vs in impulse.values() for v in vs], impulse),
+            "peak": _distribution([v for vs in peak.values() for v in vs], peak),
             "peak_above_cap": above,
-            "comfort_events": {
-                "total": float(sum(v for vs in events.values() for v in vs)),
-                "scenario_mean_per_episode": equal_weight_mean(events),
-                "scenario_mean_exposure": equal_weight_mean(exposure),
-            },
+            **_motion_parts(campaign, grid, planner),
         }
     return {
-        "units": {"impulse": "m/s", "peak": "m/s^2"},
+        "units": {"impulse": "m/s", "peak": "m/s^2", "comfort_exposure": "events per ped-step"},
+        "primary": "robot_moving.impulse",
+        "rest_speed_m_s": ROBOT_REST_SPEED_M_S,
+        "rest_speed_source": "robot_sf/benchmark/map_runner/contact_attribution.py REST_SPEED_M_S",
         "cap_m_s2": FORCE_CAP_M_S2,
         "cap_tolerance_m_s2": FORCE_CAP_TOLERANCE,
         "comfort_threshold_m_s2": COMFORT_FORCE_THRESHOLD,
@@ -848,7 +1134,7 @@ def _bootstrap_seed(campaign: Campaign, override: int | None) -> int:
     return int(seed)
 
 
-def analyze(
+def analyze(  # noqa: PLR0913 - one keyword per CLI option
     campaign_root: Path,
     *,
     expected_commit: str,
@@ -858,18 +1144,20 @@ def analyze(
     task_groups: Path | None = None,
     bootstrap_seed: int | None = None,
     compare_expected_episodes: int | None = None,
+    seed_set_file: Path | None = None,
 ) -> dict[str, Any]:
     """Run every integrity check and compute all plan numbers.
 
     Returns:
         The analysis payload written as ``analysis.json``.
     """
-    main = load_campaign(Path(campaign_root))
+    main = load_campaign(Path(campaign_root), seed_set_file=seed_set_file)
     main_integrity = check_integrity(
         main, expected_commit=expected_commit, expected_episodes=expected_episodes
     )
     seed = _bootstrap_seed(main, bootstrap_seed)
     grid = _grid(main)
+    attach_step_splits(main, grid)
     force, above_cap = force_section(main, grid)
     result: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
@@ -908,7 +1196,7 @@ def analyze(
     if (compare_root is None) != (comparison is None):
         raise AnalysisRefused([_blocker("incomplete_comparison_arguments")])
     if compare_root is not None:
-        other = load_campaign(Path(compare_root))
+        other = load_campaign(Path(compare_root), seed_set_file=seed_set_file)
         other_integrity = check_integrity(
             other, expected_commit=expected_commit, expected_episodes=compare_expected_episodes
         )
@@ -1013,23 +1301,45 @@ def render_markdown(result: dict[str, Any]) -> str:  # noqa: C901
         "",
         "## Force from the robot to pedestrians",
         "",
-        "Impulse (m/s) is primary; peak (m/s²) is secondary with the share of episodes within "
-        f"{force['cap_tolerance_m_s2']:g} m/s² of the {force['cap_m_s2']} m/s² cap. "
-        f"Comfort events: pedestrian-steps with robot force above {force['comfort_threshold_m_s2']} m/s².",
+        "Primary: impulse (m/s) while the robot moves (speed at or above "
+        f"{force['rest_speed_m_s']} m/s, the contact-attribution rest speed). Total and at-rest "
+        "parts stand beside it. Comfort events: pedestrian-steps with robot force above "
+        f"{force['comfort_threshold_m_s2']} m/s²; exposure divides them by pedestrian-steps.",
         "",
-        "| Planner | Impulse mean | Impulse median | Impulse P90 | Peak mean | Peak median | "
-        "Peak P90 | At cap | Above cap | Missing trace | Comfort events (total / mean per episode) |",
-        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| Planner | Impulse moving mean | median | P90 | Impulse at rest mean | Impulse total mean "
+        "| At-rest share | Events moving / at rest / total | Exposure moving / at rest / total "
+        "| Missing step record |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for p, entry in force["planners"].items():
-        imp, peak, cap = entry["impulse"], entry["peak"], entry["peak_at_cap"]
-        events = entry["comfort_events"]
+        moving, rest, total = (entry[part] for part in MOTION_PARTS)
+        events = " / ".join(
+            _fmt(entry[part]["comfort_events"]["total"], 0) for part in MOTION_PARTS
+        )
+        exposure = " / ".join(
+            _fmt(entry[part]["comfort_events"]["scenario_mean_exposure"], 4)
+            for part in MOTION_PARTS
+        )
         lines.append(
-            f"| {p} | {_fmt(imp['scenario_mean'])} | {_fmt(imp['median'])} | {_fmt(imp['p90'])} | "
-            f"{_fmt(peak['scenario_mean'])} | {_fmt(peak['median'])} | {_fmt(peak['p90'])} | "
-            f"{cap['episodes']} ({_fmt(cap['share'])}) | {entry['peak_above_cap']} | "
-            f"{entry['missing_force_trace']} | {_fmt(events['total'], 0)} / "
-            f"{_fmt(events['scenario_mean_per_episode'])} |"
+            f"| {p} | {_fmt(moving['impulse']['scenario_mean'])} | "
+            f"{_fmt(moving['impulse']['median'])} | {_fmt(moving['impulse']['p90'])} | "
+            f"{_fmt(rest['impulse']['scenario_mean'])} | {_fmt(total['impulse']['scenario_mean'])} "
+            f"| {_fmt(entry['at_rest_share_of_impulse'])} | {events} | {exposure} | "
+            f"{entry['missing_step_record']} |"
+        )
+    lines += [
+        "",
+        f"Secondary: recorded peak (m/s²). A peak above the {force['cap_m_s2']} m/s² cap is an "
+        "evidence failure.",
+        "",
+        "| Planner | Peak mean | Peak median | Peak P90 | Above cap | Missing trace |",
+        "| --- | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for p, entry in force["planners"].items():
+        peak = entry["peak"]
+        lines.append(
+            f"| {p} | {_fmt(peak['scenario_mean'])} | {_fmt(peak['median'])} | "
+            f"{_fmt(peak['p90'])} | {entry['peak_above_cap']} | {entry['missing_force_trace']} |"
         )
     lines += ["", "## First pedestrian contact (diagnostic)", ""]
     lines += [
@@ -1134,16 +1444,16 @@ def write_figures(result: dict[str, Any], out_dir: Path) -> list[Path]:
     force = result["force"]["planners"]
     fig, ax = plt.subplots(figsize=(7, 0.4 * len(order) + 1.6))
     for yi, p in zip(y, order, strict=True):
-        entry = force[p]["impulse"]
+        entry = force[p]["robot_moving"]["impulse"]
         if entry["median"] is None:
             continue
         ax.plot([entry["median"], entry["p90"]], [yi, yi], color=_BLUE, linewidth=2)
         ax.plot(entry["median"], yi, "|", color=_BLUE, markersize=12, markeredgewidth=2)
         ax.plot(entry["scenario_mean"], yi, "o", color=_INK, markersize=6)
     ax.set_yticks(y, order)
-    ax.set_xlabel("robot-to-pedestrian impulse per episode (m/s)", color=_MUTED)
+    ax.set_xlabel("robot-to-pedestrian impulse with the robot moving (m/s)", color=_MUTED)
     ax.set_title(
-        "Impulse: dot = equal-weighted scenario mean, bar = median to P90",
+        "Impulse while moving: dot = equal-weighted scenario mean, bar = median to P90",
         color=_INK,
         loc="left",
         fontsize=10,
@@ -1224,6 +1534,13 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Analysis seed; defaults to the seed the runner recorded in the manifest.",
     )
+    parser.add_argument(
+        "--seed-set-file",
+        type=Path,
+        default=None,
+        help="Seed-set YAML; needed only when a strict named seed set is not in ascending "
+        "order, so the recorded resolved_seeds_sha256 can be checked.",
+    )
     parser.add_argument("--output-dir", type=Path, required=True)
     return parser
 
@@ -1245,6 +1562,7 @@ def main(argv: list[str] | None = None) -> int:
             task_groups=args.task_groups,
             bootstrap_seed=args.bootstrap_seed,
             compare_expected_episodes=args.compare_expected_episodes,
+            seed_set_file=args.seed_set_file,
         )
     except AnalysisRefused as exc:
         args.output_dir.mkdir(parents=True, exist_ok=True)

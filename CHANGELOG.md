@@ -12,11 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * **0.2.0 campaign analysis.** `scripts/benchmark/analyze_campaign_v0_2_0.py` computes
   the numbers that `configs/benchmarks/campaign_v0_2_0_analysis.md` declares from a finished
   campaign directory: equal-weighted outcome rates with seed-bootstrap intervals, the probe
-  and width-scaled passage tables, robot-to-pedestrian impulse and peak with the share at
-  the 2.9 m/s² cap, comfort events, contact classes, and paired comparisons against the
-  speed-spread, planner-cap and 0.0.8-plant runs. It refuses missing, extra or duplicate
-  episodes, a wrong commit and fallback or degraded runs, and writes `analysis.json`,
-  `tables.md` and figures.
+  and width-scaled passage tables, robot-to-pedestrian impulse, comfort events and comfort
+  exposure split into steps with the robot moving and at rest (the moving part is the primary
+  reading), peak, contact classes, and paired comparisons against the speed-spread,
+  planner-cap and 0.0.8-plant runs. Seeds of a strict named seed set come from the episode
+  inventory and must match the recorded digest. It refuses missing, extra or duplicate
+  episodes, rows from more than one commit, excluded episodes, a wrong commit and fallback or
+  degraded runs, and writes `analysis.json`, `tables.md` and figures.
 
 ## [0.2.0] - 2026-12-11
 

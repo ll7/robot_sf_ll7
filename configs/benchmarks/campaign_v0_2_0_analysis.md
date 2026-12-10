@@ -136,26 +136,44 @@ evidence failure with its own count.
 ## Force from the robot to pedestrians
 
 These reporting choices are fixed before opening the sealed results. The primary measure is
-episode impulse (`robot_force_impulse_total`, m/s). Sum the recorded acceleration magnitudes
-over pedestrians and steps and multiply by the step duration. The secondary measure is episode
-peak (`robot_force_peak`, m/s²), the largest recorded acceleration magnitude. Report the share of
-episodes with a recorded peak within 10⁻⁹ m/s² of the 2.9 m/s² cap, using the same tolerance as
-the development cap check.
-[Cap check](../../docs/release/0.2.0/interaction_comfort.md#how-often-the-robot-force-reaches-its-cap)
+episode impulse while the robot moves. Episode impulse (`robot_force_impulse_total`, m/s) sums
+the recorded acceleration magnitudes over pedestrians and steps and multiplies by the step
+duration. The analysis splits each episode's steps by the robot speed in the per-step
+trajectory record. A step counts as at rest when the robot is slower than 0.05 m/s, the rest
+speed that contact attribution uses, and as moving otherwise. Report the impulse over the moving
+steps first, with the total and the at-rest impulse next to it and the at-rest share of the
+total. The secondary measure is episode peak (`robot_force_peak`, m/s²), the largest recorded
+acceleration magnitude. A recorded peak more than 10⁻⁹ m/s² above the 2.9 m/s² cap is an
+evidence failure.
+
+The moving part became the primary reading on 2026-12-10, before any evaluation result was
+opened. A pedestrian who waits in front of a stopped robot receives the full robot force at
+every step. In the development bug hunt (finding F2), most of the impulse of the planners that
+stop often fell on steps with the robot standing still, and the planner order by total impulse
+reversed once those steps were left out. A robot that stops for a pedestrian should not receive
+the worst comfort score for stopping. The at-rest part keeps the force on waiting pedestrians
+in view.
+
+The plan does not report the share of episodes whose peak reaches the cap (finding F3). The
+recorded force already includes the pedestrian's heading weight, and the per-step records do not
+keep the pedestrian and robot velocities the force law used, so they cannot show whether the
+cap bound before the weight.
 
 For each planner and measure, take the mean across seeds within each scenario, then give each
 scenario mean equal weight. For impulse and peak, also give the median and 90th percentile of
 the individual episode values. Include recorded zeros in every summary. Report how many episodes
-are missing a force trace and exclude them from the force summaries. Keep comfort events as a
-diagnostic. Under ruling R45, an event is a pedestrian-step with a recorded robot-only force
-magnitude strictly above 2.0 m/s².
+are missing a force trace or a per-step record and exclude them from the summaries that need
+it. Keep comfort events as a diagnostic, split like impulse into moving, at-rest and total
+parts. Under ruling R45, an event is a pedestrian-step with a recorded robot-only force
+magnitude strictly above 2.0 m/s². Comfort exposure divides the events by the episode's
+pedestrian-steps.
 [R45 definition](../../docs/release/0.2.0/interaction_comfort.md)
 
 In the analysis of 7,980 development-seed episodes, the Spearman rank correlation between impulse
 and minimum gap was −0.79. Impulse and peak had a correlation of 0.985 across all episodes and
 0.89 among episodes with a nonzero robot force. Durations above the thresholds tested had rank
 correlations of 0.90–0.97 with impulse. The development analysis supports keeping impulse as the
-main measure and using peak to show how often the cap is reached.
+main measure and peak as the secondary measure.
 
 ## Retrained learned planners
 

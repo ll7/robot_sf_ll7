@@ -11,12 +11,12 @@ latest_main_base_commit: "{{latest_main_base_commit}}"
 planning_base_sha: "{{latest_main_base_commit}}"
 
 canonical_campaign_config: ../paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
-campaign_config_sha256: 5ccce60f8b10c66221d28317cf6e55119840ebc6bf41f720175a0f4e7139f129
+campaign_config_sha256: 062fdfc9364a8ff83f23a8215fcfa403364f3e055d396e29013c5ee12137acfb
 matrix:
-  planner_arms: 14
+  planner_arms: 12
   scenarios: 57
   seeds: 1
-  expected_episode_cells: 798
+  expected_episode_cells: 684
   scenario_horizons: ../horizon_schedules/release_v0_2_0_authored_v1.yaml
   scenario_horizons_sha256: 486e1b5689febbbddbf5f426f004ccd62a281b67db7e5becb67665ce94cf9ed9
   dt: 0.1
@@ -51,8 +51,6 @@ planners:
   - ppo
   - socnav_sampling
   - sacadrl
-  - scenario_adaptive_hybrid_orca_v2_bottleneck_yield_v4
-  - scenario_adaptive_hybrid_orca_v2_collision_guard_v4
   - hybrid_rule_v4_fast_progress_static_escape
   - hybrid_rule_v4_fast_progress_static_escape_continuous
   - guarded_ppo
@@ -66,8 +64,6 @@ planners:
     ppo: experimental
     socnav_sampling: experimental
     sacadrl: experimental
-    scenario_adaptive_hybrid_orca_v2_bottleneck_yield_v4: experimental
-    scenario_adaptive_hybrid_orca_v2_collision_guard_v4: experimental
     hybrid_rule_v4_fast_progress_static_escape: experimental
     hybrid_rule_v4_fast_progress_static_escape_continuous: experimental
     guarded_ppo: experimental

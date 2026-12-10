@@ -19,6 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   inventory and must match the recorded digest. It refuses missing, extra or duplicate
   episodes, rows from more than one commit, excluded episodes, a wrong commit and fallback or
   degraded runs, and writes `analysis.json`, `tables.md` and figures.
+* **0.2.0 analysis follows the whole plan.** The 0.0.8-plant comparison regroups single
+  scenario-seed starts that are not state-matched at step zero (`--pairing-report`, from
+  `check_step_zero_seed_pairing.py`, which now also takes a named seed set) and reports both
+  completion rankings on the same matched pairs. The speed-spread comparison adds the secondary
+  reading over the 32 treated scenarios listed in the plan. `--comparison ppo_retrained` compares
+  the four retrained PPO policies with old-weight PPO and gives v4 − v3 next to the master-seed
+  spread. First-contact classes come with two denominators and a separate missing-record count.
 
 ## [0.2.0] - 2026-12-11
 

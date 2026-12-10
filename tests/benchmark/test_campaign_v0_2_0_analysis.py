@@ -421,12 +421,13 @@ def test_contact_attribution_counts_each_class(tmp_path: Path) -> None:
         row("a", 1003, "collision", contact="passive_friendly"),
     ]
     root = write_campaign(tmp_path / "c", {"p": rows}, scenarios=["a"])
-    counts = analyze(root)["contact_attribution"]["planners"]["p"]
+    counts = analyze(root)["contact_attribution"]["planners"]["p"]["counts"]
     assert counts == {
         "active": 1,
         "passive": 1,
         "passive_friendly": 1,
         "unclassified": 0,
+        "missing_contact_record": 0,
         "no_contact": 0,
     }
 
@@ -544,11 +545,21 @@ def test_legacy_plant_comparison_uses_task_groups(tmp_path: Path) -> None:
     )
     groups = tmp_path / "groups.yaml"
     groups.write_text("unchanged: [same]\ntime_budget_only: [budget]\nchanged: [moved]\n")
-    result = analyze(main, compare_root=plant, comparison="legacy_plant", task_groups=groups)
+    report = write_pairing_report(
+        tmp_path / "pairing.json", {(s, k): _state() for s in ("same", "budget") for k in SEEDS}
+    )
+    result = analyze(
+        main,
+        compare_root=plant,
+        comparison="legacy_plant",
+        task_groups=groups,
+        pairing_report=report,
+    )
     comparison = result["comparison"]
     assert comparison["groups"]["unchanged"]["scenarios"] == ["same"]
     assert comparison["groups"]["common"]["scenarios"] == ["budget", "same"]
-    assert comparison["changed_tasks"]["moved"]["p"]["completion_delta"] == pytest.approx(-1.0)
+    moved = comparison["changed_tasks"]["moved"]["planners"]["p"]
+    assert moved["completion_delta"] == pytest.approx(-1.0)
     assert comparison["new_in_0_2_0"] == ["new"]
 
 
@@ -953,3 +964,335 @@ def test_refuses_incomplete_effective_physics(tmp_path: Path) -> None:
     with pytest.raises(ana.AnalysisRefused) as exc:
         analyze(root)
     assert "effective_physics_incomplete" in refusal_codes(exc)
+
+
+# ---------------------------------------------------------------- ANAFIX2 gaps (A, B, C, E)
+
+
+def _state(x: float = 0.0, ped_x: float = 1.0, speed: float = 1.3) -> dict[str, Any]:
+    """Return one step-zero state in the shape check_step_zero_seed_pairing.py saves."""
+    return {
+        "robot_pose": [x, 0.0, 0.0],
+        "goal": {"current_xy_m": [5.0, 0.0], "final_xy_m": [5.0, 0.0]},
+        "pedestrian_positions_xy_m": [[ped_x, 1.0]],
+        "pedestrian_desired_speeds_m_s": [speed],
+        "pedestrian_initial_speeds_m_s": [0.0],
+        "groups": {"simulated": [], "authored": {}},
+    }
+
+
+def write_pairing_report(
+    path: Path,
+    cases: dict[tuple[str, int], dict[str, Any] | None],
+    *,
+    planners: tuple[str, ...] = ("p",),
+    seeds: list[int] = SEEDS,
+) -> Path:
+    """Write a step-zero report; ``cases`` maps (cell, seed) to the plant state (None = error).
+
+    The main state is always ``_state()``; the plant state differs where the test says so.
+    """
+    cells = sorted({cell for cell, _ in cases})
+    arms: dict[str, Any] = {"main": {"rows": []}, "legacy_plant": {"rows": []}}
+    for (cell, seed), plant_state in cases.items():
+        for planner in planners:
+            arms["main"]["rows"].append(
+                {"cell": cell, "seed": seed, "planner": planner, "state": _state()}
+            )
+            plant_row: dict[str, Any] = {"cell": cell, "seed": seed, "planner": planner}
+            if plant_state is None:
+                plant_row["error"] = "RuntimeError: reset failed"
+            else:
+                plant_row["state"] = plant_state
+            arms["legacy_plant"]["rows"].append(plant_row)
+    path.write_text(json.dumps({"step": 0, "cells": cells, "seeds": seeds, "arms": arms}))
+    return path
+
+
+def _plant_setup(tmp_path: Path) -> tuple[Path, Path, Path]:
+    """Main and plant runs on two unchanged scenarios; the plant fails on seed 1003 of 'same'."""
+    scen = ["same", "budget", "moved"]
+    main = write_campaign(
+        tmp_path / "main",
+        {"x": full_grid(scen), "y": full_grid(scen, outcome="timeout")},
+        scenarios=scen,
+    )
+    plant_x = [
+        row(s, k, "timeout" if (s, k) == ("same", 1003) else "success") for s in scen for k in SEEDS
+    ]
+    plant = write_campaign(
+        tmp_path / "plant",
+        {"x": plant_x, "y": full_grid(scen, outcome="timeout")},
+        scenarios=scen,
+    )
+    groups = tmp_path / "groups.yaml"
+    groups.write_text("unchanged: [same]\ntime_budget_only: [budget]\nchanged: [moved]\n")
+    return main, plant, groups
+
+
+def test_legacy_plant_regroups_unmatched_starts_into_changed_tasks(tmp_path: Path) -> None:
+    """(A) A start that differs at step zero leaves the unchanged group for the changed group."""
+    main, plant, groups = _plant_setup(tmp_path)
+    cases: dict[tuple[str, int], dict[str, Any] | None] = {
+        (s, k): _state(speed=0.9) for s in ("same", "budget", "moved") for k in SEEDS
+    }
+    cases["same", 1003] = _state(ped_x=1.5)  # pedestrian start moved: not state-matched
+    cases["budget", 1002] = _state(x=0.2)  # robot start moved
+    cases["budget", 1001] = None  # reset unavailable: unverified
+    report = write_pairing_report(tmp_path / "pairing.json", cases, planners=("x", "y"))
+    comparison = analyze(
+        main,
+        compare_root=plant,
+        comparison="legacy_plant",
+        task_groups=groups,
+        pairing_report=report,
+    )["comparison"]
+    unchanged = comparison["groups"]["unchanged"]
+    # The only completion loss (same, 1003) is regrouped, so the unchanged group shows none.
+    assert unchanged["planners"]["x"]["completion"]["delta"] == pytest.approx(0.0)
+    assert unchanged["planners"]["x"]["paired_episodes"] == 2
+    assert unchanged["state_matched_pairs"] == 2
+    assert comparison["groups"]["common"]["state_matched_pairs"] == 3
+    regrouping = comparison["regrouping"]
+    assert regrouping["not_state_matched"] == 2
+    assert regrouping["unverified"] == 1
+    assert regrouping["by_reason"] == {
+        "pedestrian_starts_or_groups": 1,
+        "robot_start_or_goal": 1,
+        "reset_unavailable": 1,
+    }
+    changed = comparison["changed_tasks"]
+    assert changed["moved"]["source"] == "changed_scenario"
+    assert changed["moved"]["pairs"] == 3
+    assert changed["same"]["source"] == "regrouped_starts"
+    assert changed["same"]["pairs"] == 1
+    assert changed["same"]["planners"]["x"]["completion_delta"] == pytest.approx(-1.0)
+    assert changed["budget"]["reasons"] == {"reset_unavailable": 1, "robot_start_or_goal": 1}
+    # Pedestrian speeds may differ by design and never regroup a start.
+    assert "speed" not in json.dumps(regrouping["by_reason"])
+
+
+def test_legacy_plant_reports_both_rankings_on_the_same_matched_pairs(tmp_path: Path) -> None:
+    """(A) Each group carries a completion ranking per arm, computed on the same pairs."""
+    main, plant, groups = _plant_setup(tmp_path)
+    cases = {(s, k): _state() for s in ("same", "budget", "moved") for k in SEEDS}
+    cases["same", 1003] = _state(ped_x=1.5)
+    report = write_pairing_report(tmp_path / "pairing.json", cases, planners=("x", "y"))
+    comparison = analyze(
+        main,
+        compare_root=plant,
+        comparison="legacy_plant",
+        task_groups=groups,
+        pairing_report=report,
+    )["comparison"]
+    rankings = comparison["groups"]["unchanged"]["rankings"]
+    assert [e["planner"] for e in rankings["main"]] == ["x", "y"]
+    assert [e["planner"] for e in rankings["legacy_plant"]] == ["x", "y"]
+    assert rankings["legacy_plant"][0]["completion_excluding_probe"] == pytest.approx(1.0)
+    entry = comparison["groups"]["unchanged"]["planners"]["x"]["completion"]
+    assert entry["main"] == pytest.approx(1.0)
+    assert entry["other"] == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize("problem", ["missing", "seeds", "cells"])
+def test_legacy_plant_refuses_without_a_matching_pairing_report(
+    tmp_path: Path, problem: str
+) -> None:
+    """(A) The regrouping needs the step-zero report on the campaign's seeds and cells."""
+    main, plant, groups = _plant_setup(tmp_path)
+    cases = {(s, k): _state() for s in ("same", "budget", "moved") for k in SEEDS}
+    if problem == "cells":
+        cases = {key: value for key, value in cases.items() if key[0] != "budget"}
+    seeds = SEEDS[:2] if problem == "seeds" else SEEDS
+    report = write_pairing_report(
+        tmp_path / "pairing.json", cases, planners=("x", "y"), seeds=seeds
+    )
+    kwargs = {} if problem == "missing" else {"pairing_report": report}
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(main, compare_root=plant, comparison="legacy_plant", task_groups=groups, **kwargs)
+    expected = "missing_pairing_report" if problem == "missing" else "pairing_report_mismatch"
+    assert expected in refusal_codes(exc)
+    assert "1003" not in json.dumps(exc.value.blockers)
+
+
+def test_masked_bootstrap_replaces_draws_without_a_valid_pair_and_counts_them() -> None:
+    """(A) A draw that leaves a scenario without any matched pair is redrawn and counted."""
+    cube = np.zeros((1, 2, 3))
+    cube[0, 1, 0] = 1.0
+    mask = np.array([[True, True, True], [True, False, False]])
+    cis, replaced = ana.masked_seed_bootstrap(
+        np.where(mask, cube, np.nan), mask, draws=50, seed=1001, confidence=0.95
+    )
+    assert replaced > 0
+    # Scenario 1 always contributes its single matched pair, so every draw estimates 0.5.
+    assert cis[0] == pytest.approx((0.5, 0.5))
+
+
+def test_speed_spread_secondary_reading_uses_the_plan_treated_list(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """(B) The treated-scenario reading repeats the comparison on the listed scenarios only."""
+    monkeypatch.setattr(ana, "treated_scenarios", lambda: ["t", "absent"])
+    scen = ["t", "u"]
+    main = write_campaign(tmp_path / "main", {"p": full_grid(scen)}, scenarios=scen)
+    other_rows = [row("t", k, "timeout") for k in SEEDS] + full_grid(["u"])
+    other = write_campaign(tmp_path / "other", {"p": other_rows}, scenarios=scen)
+    comparison = analyze(main, compare_root=other, comparison="speed_spread")["comparison"]
+    assert comparison["planners"]["p"]["completion"]["delta"] == pytest.approx(-0.5)
+    treated = comparison["treated_scenarios"]
+    assert treated["scenarios"] == ["t"]
+    assert treated["listed_absent_from_run"] == ["absent"]
+    assert treated["planners"]["p"]["completion"]["delta"] == pytest.approx(-1.0)
+    assert "ranking_reversals" in treated
+
+
+def test_plan_treated_list_is_read_from_the_plan_markers() -> None:
+    """(B) The analysis reads the 32 scenarios the derivation script froze into the plan."""
+    listed = ana.treated_scenarios()
+    assert len(listed) == 32
+    assert "plaza_28m__crossing_stream_4__angle_135" in listed
+    assert listed == sorted(listed)
+
+
+def _ppo_setup(tmp_path: Path, **v4_kwargs: Any) -> tuple[Path, Path]:
+    scen = ["a", "b"]
+    seeds = list(range(1001, 1011))
+    main = write_campaign(
+        tmp_path / "main",
+        {"ppo": full_grid(scen, seeds, outcome="timeout"), "orca": full_grid(scen, seeds)},
+        scenarios=scen,
+        seeds=seeds,
+    )
+    arms = {
+        "ppo_retrained_v3_a": full_grid(scen, seeds, outcome="timeout"),
+        "ppo_retrained_v3_b": [
+            row(s, k, "success" if k == 1001 else "timeout") for s in scen for k in seeds
+        ],
+        "ppo_retrained_v4_a": full_grid(scen, seeds, **v4_kwargs),
+        "ppo_retrained_v4_b": full_grid(scen, seeds, **v4_kwargs),
+    }
+    other = write_campaign(tmp_path / "ppo", arms, scenarios=scen, seeds=seeds)
+    return main, other
+
+
+def test_ppo_retrained_compares_each_policy_with_transfer_and_v4_with_v3(tmp_path: Path) -> None:
+    """(C) Four policies against old-weight PPO; v4 - v3 arm means next to the master-seed spread."""
+    main, other = _ppo_setup(tmp_path)
+    comparison = analyze(main, compare_root=other, comparison="ppo_retrained")["comparison"]
+    transfer = comparison["retrained_vs_transfer"]
+    assert transfer["reference_planner"] == "ppo"
+    assert transfer["planners"]["ppo_retrained_v4_a"]["completion"]["delta"] == pytest.approx(1.0)
+    assert transfer["planners"]["ppo_retrained_v3_a"]["completion"]["delta"] == pytest.approx(0.0)
+    v4v3 = comparison["v4_vs_v3"]
+    completion = v4v3["completion"]
+    assert completion["arm_value"]["v3"] == pytest.approx(0.05)
+    assert completion["arm_value"]["v4"] == pytest.approx(1.0)
+    assert completion["delta"] == pytest.approx(0.95)
+    assert completion["master_seed_spread"] == {"v3": pytest.approx(0.1), "v4": pytest.approx(0.0)}
+    assert completion["exceeds_larger_spread"] is True
+    assert completion["flag"] is True
+    assert completion["reading"] == "reward_effect"
+    assert set(v4v3) == {"completion", "collision", "impulse_moving"}
+    assert v4v3["collision"]["reading"] == "no_evidence"
+
+
+def test_ppo_retrained_difference_within_spread_is_no_evidence(tmp_path: Path) -> None:
+    """(C) A difference no larger than the master-seed spread is not read as a reward effect."""
+    scen = ["a"]
+    seeds = list(range(1001, 1011))
+    main = write_campaign(
+        tmp_path / "main", {"ppo": full_grid(scen, seeds)}, scenarios=scen, seeds=seeds
+    )
+    half = [row("a", k, "success" if k <= 1005 else "timeout") for k in seeds]
+    arms = {
+        "ppo_retrained_v3_a": full_grid(scen, seeds),
+        "ppo_retrained_v3_b": half,
+        "ppo_retrained_v4_a": [row("a", k, "success" if k <= 1008 else "timeout") for k in seeds],
+        "ppo_retrained_v4_b": half,
+    }
+    other = write_campaign(tmp_path / "ppo", arms, scenarios=scen, seeds=seeds)
+    v4v3 = analyze(main, compare_root=other, comparison="ppo_retrained")["comparison"]["v4_vs_v3"]
+    assert v4v3["completion"]["delta"] == pytest.approx(-0.1)
+    assert v4v3["completion"]["exceeds_larger_spread"] is False
+    assert v4v3["completion"]["reading"] == "no_evidence"
+
+
+@pytest.mark.parametrize("problem", ["extra_key", "no_transfer"])
+def test_ppo_retrained_refuses_other_planner_keys_or_missing_transfer(
+    tmp_path: Path, problem: str
+) -> None:
+    """(C) The addendum must hold exactly the four declared policies and main must hold PPO."""
+    seeds = SEEDS
+    main_key = "orca" if problem == "no_transfer" else "ppo"
+    main = write_campaign(tmp_path / "main", {main_key: full_grid(["a"])}, scenarios=["a"])
+    arms = {key: full_grid(["a"]) for keys in ana.PPO_RETRAINED_ARMS.values() for key in keys}
+    if problem == "extra_key":
+        arms["ppo_retrained_v5_a"] = full_grid(["a"], seeds)
+    other = write_campaign(tmp_path / "ppo", arms, scenarios=["a"])
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(main, compare_root=other, comparison="ppo_retrained")
+    assert "unpaired_comparison" in refusal_codes(exc)
+
+
+def test_contact_classes_use_two_denominators_and_keep_missing_field_apart(
+    tmp_path: Path,
+) -> None:
+    """(E) Shares over all episodes and over pedestrian-collision episodes; missing != none."""
+    rows = [
+        row("a", 1001, "collision", contact="active"),
+        row("a", 1002, "collision"),  # pedestrian collision without a first-contact record
+        row("a", 1003),  # no contact
+        row("b", 1001, "collision", contact="passive"),
+        row("b", 1002, "collision", wall=True),  # wall only: no pedestrian contact
+        row("b", 1003, "collision", contact="passive_friendly"),
+    ]
+    root = write_campaign(tmp_path / "c", {"p": rows}, scenarios=["a", "b"])
+    entry = analyze(root)["contact_attribution"]["planners"]["p"]
+    assert entry["counts"] == {
+        "active": 1,
+        "passive": 1,
+        "passive_friendly": 1,
+        "unclassified": 0,
+        "missing_contact_record": 1,
+        "no_contact": 2,
+    }
+    assert entry["denominators"] == {"all_episodes": 6, "pedestrian_collision_episodes": 4}
+    assert entry["share_of_all_episodes"]["active"] == pytest.approx(1 / 6)
+    assert entry["share_of_pedestrian_collision_episodes"]["active"] == pytest.approx(0.25)
+    assert entry["share_of_pedestrian_collision_episodes"]["missing_contact_record"] == (
+        pytest.approx(0.25)
+    )
+    assert "no_contact" not in entry["share_of_pedestrian_collision_episodes"]
+
+
+def test_outputs_render_plant_groups_ppo_addendum_and_treated_reading(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """(A, B, C, E) The tables carry both rankings, the v4 - v3 block, the treated block."""
+    main, plant, groups = _plant_setup(tmp_path / "plant_case")
+    cases = {(s, k): _state() for s in ("same", "budget") for k in SEEDS}
+    cases["same", 1003] = _state(ped_x=1.5)
+    report = write_pairing_report(tmp_path / "pairing.json", cases, planners=("x", "y"))
+    plant_result = analyze(
+        main,
+        compare_root=plant,
+        comparison="legacy_plant",
+        task_groups=groups,
+        pairing_report=report,
+    )
+    ana.write_outputs(plant_result, tmp_path / "out_plant")
+    tables = (tmp_path / "out_plant" / "tables.md").read_text()
+    assert "completion ranking legacy_plant" in tables
+    assert "regrouped_starts" in tables
+    assert "pedestrian-collision episodes" in tables
+    ppo_main, ppo_other = _ppo_setup(tmp_path / "ppo_case")
+    ppo_result = analyze(ppo_main, compare_root=ppo_other, comparison="ppo_retrained")
+    names = {p.name for p in ana.write_outputs(ppo_result, tmp_path / "out_ppo")}
+    assert "paired_shifts.png" in names
+    assert "v4 vs v3" in (tmp_path / "out_ppo" / "tables.md").read_text()
+    monkeypatch.setattr(ana, "treated_scenarios", lambda: ["a"])
+    spread_main = write_campaign(tmp_path / "sm", {"p": full_grid(["a"])}, scenarios=["a"])
+    spread = write_campaign(tmp_path / "so", {"p": full_grid(["a"])}, scenarios=["a"])
+    spread_result = analyze(spread_main, compare_root=spread, comparison="speed_spread")
+    ana.write_outputs(spread_result, tmp_path / "out_spread")
+    assert "Treated scenarios (secondary" in (tmp_path / "out_spread" / "tables.md").read_text()

@@ -2,7 +2,10 @@
 
 Pass the main campaign YAML with --config and each comparison campaign YAML with
 --arm NAME=YAML. By default, use every main matrix cell and seeds 1001, 1002, and
-1003. Campaign seed policies are outside this development check.
+1003. Campaign seed policies are outside this check: before outcomes are opened, pass the
+campaign's evaluation seeds with --seed-set-file and --seed-set (a named list in a seed-set
+YAML kept in private custody). The analysis of the 0.0.8 plant comparison
+(robot_sf/benchmark/campaign_v0_2_0_analysis.py --pairing-report) reads that report.
 
 The JSON report saves every captured state with its full SHA-256 and a SHA-256 of
 just the robot pose and pedestrian positions. Compare all fields exactly within
@@ -312,6 +315,47 @@ def _check_arm(
     }
 
 
+def _named_seed_set(parser: argparse.ArgumentParser, path: Path, name: str) -> list[int]:
+    """Read one named seed list in file order; stop without printing seed values.
+
+    Returns:
+        The seeds as integers.
+    """
+    try:
+        payload = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except INPUT_ERRORS as exc:
+        parser.error(f"--seed-set-file unreadable ({type(exc).__name__})")
+    listed = payload.get(name) if isinstance(payload, dict) else None
+    if not isinstance(listed, list) or not all(type(seed) is int for seed in listed):
+        parser.error(f"--seed-set {name!r} is not a list of integers in the seed-set file")
+    return list(listed)
+
+
+def _resolve_seeds(
+    parser: argparse.ArgumentParser, args: argparse.Namespace
+) -> tuple[list[int], str]:
+    """Return the seeds to reset and their source: development seeds or a named seed set.
+
+    Returns:
+        The seed list and ``development`` or ``seed_set_file``.
+    """
+    seed_source = "development"
+    if args.seed_set_file is not None or args.seed_set is not None:
+        if args.seeds is not None or args.seed_set_file is None or not args.seed_set:
+            parser.error("--seed-set-file needs --seed-set and excludes --seeds")
+        seeds = _named_seed_set(parser, args.seed_set_file, args.seed_set)
+        seed_source = "seed_set_file"
+    elif args.seeds is None:
+        seeds = list(DEV_SEEDS[:3])
+    elif set(args.seeds) - set(DEV_SEEDS):
+        parser.error("--seeds requires distinct development seeds from 1001 through 1030")
+    else:
+        seeds = list(args.seeds)
+    if not seeds or len(set(seeds)) != len(seeds):
+        parser.error("the seed list must be non-empty and distinct")
+    return seeds, seed_source
+
+
 def main() -> int:
     """Run the pairing check and save a report, including on mismatch."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
@@ -328,9 +372,15 @@ def main() -> int:
         "--seeds",
         type=int,
         nargs="+",
-        default=list(DEV_SEEDS[:3]),
+        default=None,
         help="Development seeds (default: 1001 1002 1003)",
     )
+    parser.add_argument(
+        "--seed-set-file",
+        type=Path,
+        help="Seed-set YAML that maps set names to seed lists (instead of --seeds)",
+    )
+    parser.add_argument("--seed-set", help="Name of the seed list in --seed-set-file")
     parser.add_argument(
         "--spread-exclude",
         nargs="+",
@@ -340,8 +390,7 @@ def main() -> int:
     )
     parser.add_argument("--out", required=True, type=Path, help="JSON report path")
     args = parser.parse_args()
-    if set(args.seeds) - set(DEV_SEEDS) or len(set(args.seeds)) != len(args.seeds):
-        parser.error("--seeds requires distinct development seeds from 1001 through 1030")
+    args.seeds, seed_source = _resolve_seeds(parser, args)
 
     config_paths = {"main": args.config}
     for spec in args.arm:
@@ -378,7 +427,10 @@ def main() -> int:
             f"{len(result['missing_cells'])} missing cells)",
             flush=True,
         )
-    atomic_write_json(args.out, {"step": 0, "cells": cells, "seeds": args.seeds, "arms": arms})
+    atomic_write_json(
+        args.out,
+        {"step": 0, "cells": cells, "seeds": args.seeds, "seed_source": seed_source, "arms": arms},
+    )
     return int(arms["main"]["status"] != "paired")
 
 

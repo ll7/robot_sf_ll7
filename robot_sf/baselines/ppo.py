@@ -68,6 +68,51 @@ def _require_observation(obs: object) -> Observation:
     return obs
 
 
+CAMPAIGN_DELTA_SCHEMA = "campaign_velocity_delta_v1"
+"""Action contract train_ppo.py stores in a campaign checkpoint (signed velocity deltas)."""
+
+
+def _config_allows_reverse(config_path: Path) -> bool:
+    """Resolve ``robot_config`` reverse flags of a training config through ``base_config``.
+
+    Returns:
+        ``True`` when ``allow_backwards`` or ``limited_reverse`` is set.
+    """
+    import yaml  # noqa: PLC0415
+
+    payload = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
+    robot = (payload.get("env_overrides") or {}).get("robot_config") or {}
+    if "allow_backwards" in robot or "limited_reverse" in robot:
+        return bool(robot.get("allow_backwards", False)) or bool(
+            robot.get("limited_reverse", False)
+        )
+    base = payload.get("base_config")
+    if not base:
+        return False
+    return _config_allows_reverse(config_path.parent / base)
+
+
+def registry_training_allows_reverse(model_id: str) -> bool:
+    """Read the reverse contract of a registered checkpoint from its training config.
+
+    Returns:
+        ``True`` when the registry training config accepted negative linear speed.
+
+    Raises:
+        ValueError: When the registry entry names no readable training config.
+    """
+    from robot_sf.common.artifact_paths import get_repository_root  # noqa: PLC0415
+
+    config_path = get_registry_entry(model_id).get("config_path")
+    resolved = get_repository_root() / str(config_path) if config_path else None
+    if resolved is None or not resolved.is_file():
+        raise ValueError(
+            f"PPO checkpoint {model_id!r} records no training action contract: its registry "
+            f"entry names no readable training config (config_path={config_path!r})."
+        )
+    return _config_allows_reverse(resolved)
+
+
 @dataclass
 class PPOPlannerConfig:
     """Configuration for the PPO planner adapter."""
@@ -119,16 +164,6 @@ class PPOPlanner:
     DELTA_CHECKPOINT_IDS = frozenset(
         {
             "ppo_expert_issue_791_reward_curriculum_eval_aligned_large_capacity_20260417",
-            "ppo_expert_br06_v3_15m_all_maps_randomized_20260304T075200",
-        }
-    )
-    # Checkpoints whose training plant accepted negative linear speed. Only these
-    # may command reverse, and only when the bound benchmark plant accepts it too
-    # (#10675). Learned policies are evaluated as trained; weights are unchanged.
-    # Enforced against each registry training config by
-    # tests/baselines/test_ppo_reverse_actions.py.
-    REVERSE_TRAINED_CHECKPOINT_IDS = frozenset(
-        {
             "ppo_expert_br06_v3_15m_all_maps_randomized_20260304T075200",
         }
     )
@@ -354,7 +389,11 @@ class PPOPlanner:
         """Bind runtime observation space and, for reverse-trained checkpoints, the reverse cap."""
 
         self._reverse_cap = 0.0
-        if self.config.model_id in self.REVERSE_TRAINED_CHECKPOINT_IDS:
+        if not getattr(self, "_initialized", False):
+            # The checkpoint's own action contract decides reverse; load it first.
+            self._ensure_model_loaded()
+        # Only unicycle commands carry a signed forward speed that can be clamped.
+        if self.config.action_space == "unicycle" and self._checkpoint_trained_with_reverse():
             # Read only for reverse-trained checkpoints; imported where it is used.
             from robot_sf.robot.reverse_drive import (  # noqa: PLC0415
                 bound_drive_settings,
@@ -367,6 +406,31 @@ class PPOPlanner:
         if isinstance(obs_space, gym_spaces.Space):
             self._runtime_observation_space = obs_space
             self._validate_runtime_observation_space()
+
+    def _checkpoint_trained_with_reverse(self) -> bool:
+        """Read whether the checkpoint's training action contract allowed negative speed.
+
+        The contract is the campaign action schema the training script stores in the
+        checkpoint, else the registry training config of a registered checkpoint. A
+        loaded checkpoint with neither is refused, so an evaluation never silently
+        narrows the action range a policy was trained with (#10675).
+
+        Returns:
+            ``True`` when training accepted negative linear speed.
+        """
+        if getattr(self._model, "campaign_action_schema", None) == CAMPAIGN_DELTA_SCHEMA:
+            # Campaign training clips delta targets at the scene's min_linear_speed.
+            return True
+        if self.config.model_id:
+            return registry_training_allows_reverse(self.config.model_id)
+        if self._model is None:
+            # Fallback-to-goal mode runs no learned policy.
+            return False
+        raise ValueError(
+            f"PPO checkpoint {self.config.model_path!r} records no training action contract: "
+            f"it carries no campaign_action_schema={CAMPAIGN_DELTA_SCHEMA!r} and no registry "
+            "model_id with a training config. Register it or retrain with train_ppo.py."
+        )
 
     def close(self) -> None:
         """Release the loaded PPO model."""

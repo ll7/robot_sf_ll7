@@ -223,6 +223,14 @@ def check_integrity(  # noqa: C901
     blockers: list[dict[str, Any]] = []
     if _manifest_commit(campaign.manifest) != expected_commit:
         blockers.append(_blocker("wrong_head", source="campaign_manifest"))
+    # The runner records whether every row witnessed its effective plant and observation.
+    if campaign.manifest.get("effective_physics_status") != "complete":
+        blockers.append(
+            _blocker(
+                "effective_physics_incomplete",
+                status=campaign.manifest.get("effective_physics_status"),
+            )
+        )
     integrity_report = campaign.root / "reports" / "campaign_integrity.json"
     if integrity_report.exists():
         status = (_read_json(integrity_report, blockers) or {}).get("status")

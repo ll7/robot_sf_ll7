@@ -95,6 +95,7 @@ def write_campaign(
         "kinematics_matrix": ["differential_drive"],
         "seed_policy": {"resolved_seeds": seeds},
         "seed_variability": {"seed": 1001, "bootstrap_samples": 300},
+        "effective_physics_status": "complete",
     }
     (root / "campaign_manifest.json").write_text(json.dumps(manifest))
     preview = {"truncated": False, "scenarios": [{"name": name} for name in scenarios]}
@@ -514,3 +515,14 @@ def test_refusal_never_prints_seed_values(tmp_path: Path) -> None:
     with pytest.raises(ana.AnalysisRefused) as exc:
         analyze(root)
     assert "1003" not in json.dumps(exc.value.blockers)
+
+
+def test_refuses_incomplete_effective_physics(tmp_path: Path) -> None:
+    """The runner must have witnessed the effective plant and observation settings per row."""
+    root = write_campaign(tmp_path / "c", {"p": full_grid(["a"])}, scenarios=["a"])
+    manifest = json.loads((root / "campaign_manifest.json").read_text())
+    manifest["effective_physics_status"] = "incomplete"
+    (root / "campaign_manifest.json").write_text(json.dumps(manifest))
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(root)
+    assert "effective_physics_incomplete" in refusal_codes(exc)

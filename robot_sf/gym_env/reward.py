@@ -40,6 +40,7 @@ __all__ = [
     "punish_action_reward",
     "route_completion_v2_reward",
     "route_completion_v3_reward",
+    "route_completion_v4_reward",
     "simple_ped_reward",
     "simple_reward",
     "snqi_step_reward",
@@ -425,6 +426,9 @@ _ROUTE_COMPLETION_V3_WEIGHTS: dict[str, float] = {
     "terminal_bonus": 3.0,
 }
 
+# Impulse scale in m/s for the 0.2.0 PPO recipe. See the release comfort note.
+_ROUTE_COMPLETION_V4_IMPULSE_SCALE = 9.0
+
 _SOCIAL_QUALITY_V1_WEIGHTS: dict[str, float] = {
     "progress": 1.0,
     "living": -0.02,
@@ -541,12 +545,14 @@ def _reward_with_terms(
     meta: dict[str, object],
     *,
     weights: Mapping[str, float],
+    comfort: float | None = None,
 ) -> float:
     """Compute weighted reward terms and write decomposition back into metadata.
 
     Args:
         meta: Mutable reward metadata dictionary.
         weights: Per-term scalar weights keyed by reward term name.
+        comfort: Optional unweighted comfort term. By default uses bounded event exposure.
 
     Returns:
         Weighted scalar reward total.
@@ -566,7 +572,11 @@ def _reward_with_terms(
         "collision": 1.0 if collision_flag else 0.0,
         "near_miss": _bounded(_float(meta, "near_misses", 0.0), 0.0, 1.0),
         "ttc_risk": _ttc_risk_from_meta(meta),
-        "comfort": _bounded(_float(meta, "comfort_exposure", 0.0), 0.0, 1.0),
+        "comfort": (
+            _bounded(_float(meta, "comfort_exposure", 0.0), 0.0, 1.0)
+            if comfort is None
+            else comfort
+        ),
         "smoothness": _bounded(_float(meta, "jerk_mean", 0.0), 0.0, 5.0) / 5.0,
         "timeout": _timeout_term(meta),
         "stagnation": _stagnation_term(meta),
@@ -619,6 +629,23 @@ def route_completion_v3_reward(
     return _reward_with_terms(meta, weights=weight_map)
 
 
+def route_completion_v4_reward(
+    meta: dict,
+    *,
+    comfort_lambda: float = 5.6,
+) -> float:
+    """Score route completion with a comfort cost proportional to robot force impulse.
+
+    Returns:
+        Scalar reward with per-step terms written into ``meta``.
+    """
+    if not math.isfinite(comfort_lambda) or comfort_lambda < 0:
+        raise ValueError("comfort_lambda must be finite and nonnegative")
+    comfort = _float(meta, "robot_force_impulse") / _ROUTE_COMPLETION_V4_IMPULSE_SCALE
+    weights = dict(_ROUTE_COMPLETION_V3_WEIGHTS, comfort=-comfort_lambda)
+    return _reward_with_terms(meta, weights=weights, comfort=comfort)
+
+
 def social_quality_v1_reward(
     meta: dict,
     *,
@@ -662,6 +689,8 @@ def build_reward_function(
         return partial(route_completion_v2_reward, **kwargs)
     if normalized in {"route_completion_v3"}:
         return partial(route_completion_v3_reward, **kwargs)
+    if normalized == "route_completion_v4":
+        return partial(route_completion_v4_reward, **kwargs)
     if normalized in {"social_quality_v1", "social_quality"}:
         return partial(social_quality_v1_reward, **kwargs)
     if normalized in {
@@ -679,6 +708,7 @@ def build_reward_function(
         "route_completion_v2",
         "route_completion",
         "route_completion_v3",
+        "route_completion_v4",
         "social_quality_v1",
         "social_quality",
         "stationary_collision_ped",

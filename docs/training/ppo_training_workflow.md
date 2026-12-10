@@ -28,6 +28,13 @@ step budget and evaluation cadence. The `_main` campaign defines the live maps,
 pedestrian and robot physics, and episode horizons for those scenes. All 48
 B1002 scenes passed construction and reset with a training seed.
 
+For an impulse-based comfort cost, select the
+[`expert_ppo_release_contract_b_v0_2_0_impulse.yaml` variant](../../configs/training/ppo/expert_ppo_release_contract_b_v0_2_0_impulse.yaml)
+in the launch command below. It inherits the B1002 recipe and selects
+`route_completion_v4`. Its step cost grows with the sum of force magnitudes
+the robot applies to pedestrians, multiplied by the step duration.
+[Reward definition and development comparison](../release/0.2.0/interaction_comfort.md#ppo-retraining)
+
 PPO outputs changes to linear and angular velocity. Its action space is symmetric
 and shared across scenes so workers can switch maps. The differential-drive plant
 applies the active scene's speed limits, including the 0.50 m/s reverse limit.

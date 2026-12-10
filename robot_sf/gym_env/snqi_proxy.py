@@ -43,6 +43,7 @@ class StepSNQIProxyState:
     prev_robot_acc: np.ndarray | None = None
     jerk_sum: float = 0.0
     jerk_count: int = 0
+    robot_force_impulse_invalid_steps: int = 0
 
 
 class StepSNQIProxy:
@@ -213,6 +214,8 @@ def compute_snqi_step_proxies(
     - ``near_misses``: exact per-step threshold event for robot-ped min distance.
     - ``force_exceed_events``: per-step robot-to-pedestrian force count above the comfort threshold.
     - ``comfort_exposure``: per-step normalized force exceed ratio.
+    - ``robot_force_impulse``: summed robot-to-pedestrian force magnitudes times the step duration.
+    - ``robot_force_impulse_invalid_steps``: cumulative steps with missing or invalid force impulse.
     - ``jerk_mean``: running mean of finite-difference jerk magnitude proxy.
 
     Args:
@@ -247,11 +250,16 @@ def compute_snqi_step_proxies(
         near_misses = 1.0 if 0.0 <= min_clearance < d_near else 0.0
         center_distance_near_miss_diagnostic = 1.0 if d_coll <= min_distance < d_near else 0.0
 
-    robot_ped_forces = coerce_xy_rows(getattr(simulator, "last_robot_ped_forces", None))
+    recorded_forces = getattr(simulator, "last_robot_ped_forces", None)
+    robot_ped_forces = coerce_xy_rows(recorded_forces)
     force_exceed_events = count_comfort_force_exceedances(robot_ped_forces, comfort_force_threshold)
     # Backends can transiently report different lengths for positions/forces between ticks.
     ped_count = max(len(ped_pos), len(robot_ped_forces))
     comfort_exposure = force_exceed_events / float(max(1, ped_count))
+    robot_force_impulse = float(dt * np.linalg.norm(robot_ped_forces, axis=1).sum())
+    if recorded_forces is None or not math.isfinite(robot_force_impulse) or dt <= 0.0:
+        robot_force_impulse = 0.0
+        proxy_state.robot_force_impulse_invalid_steps += 1
 
     if dt > 1e-9:
         if proxy_state.prev_robot_pos is not None:
@@ -278,5 +286,7 @@ def compute_snqi_step_proxies(
         "center_distance_near_miss_diagnostic": float(center_distance_near_miss_diagnostic),
         "force_exceed_events": float(force_exceed_events),
         "comfort_exposure": float(comfort_exposure),
+        "robot_force_impulse": robot_force_impulse,
+        "robot_force_impulse_invalid_steps": float(proxy_state.robot_force_impulse_invalid_steps),
         "jerk_mean": float(jerk_mean),
     }

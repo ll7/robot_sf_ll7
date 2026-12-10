@@ -297,7 +297,8 @@ def test_all_tracked_canonical_expert_configs_load() -> None:
     # The development-only train010 restart adds two runnable leaves: the fixed
     # arm (runnable on its own) and the safety overlay that inherits it.
     # The frozen 0.2.0 world adds one B1002 retraining leaf.
-    assert len(config_paths) == 150
+    # The 0.2.0 impulse comfort variant adds one runnable leaf.
+    assert len(config_paths) == 151
     release_robot_leaves = {
         "configs/training/ppo/ablations/expert_ppo_release_contract_a_seed1001.yaml",
         "configs/training/ppo/ablations/expert_ppo_release_contract_a_seed1002.yaml",

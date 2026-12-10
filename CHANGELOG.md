@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
 * **0.2.0 campaign analysis.** `scripts/benchmark/analyze_campaign_v0_2_0.py` computes
   the numbers that `configs/benchmarks/campaign_v0_2_0_analysis.md` declares from a finished
   campaign directory: equal-weighted outcome rates with seed-bootstrap intervals, the probe
@@ -15,6 +17,107 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   speed-spread, planner-cap and 0.0.8-plant runs. It refuses missing, extra or duplicate
   episodes, a wrong commit and fallback or degraded runs, and writes `analysis.json`,
   `tables.md` and figures.
+
+## [0.2.0] - 2026-12-11
+
+Robot SF 0.2.0 is a code release. It contains the simulator, robot model, scenario
+matrix, campaign configurations, metrics and training code for the 0.2.0 benchmark.
+Benchmark results are not part of this release. They will follow as a separate data
+release once the campaigns have run and been checked.
+
+This summary covers the changes since the 0.0.7 software release. The 0.0.8 release
+was a benchmark-data release. The 0.1.x line was prepared but never released; 0.2.0
+replaces it (#10720). The pre-releases 0.2.0a1 and 0.2.0a2 were test builds of this
+release. The detailed entries after this summary were collected since 0.0.5 and are kept
+unchanged.
+
+### Simulator and pedestrian model
+
+* Pedestrians have a desired speed, a speed cap and an initial speed as three separate
+  values. Ordinary walkers want 1.3 m/s, and the cap is 1.3 times each pedestrian's own
+  desired speed. A side arm draws background walkers' desired speeds from a truncated
+  normal distribution (#10526, #10640, #10644, #10687, #10709).
+* A new wall and contact profile measures wall forces from the nearest point of the
+  physical wall outline and stops pedestrians from moving into one another (#10661).
+* Pedestrians anticipate the robot's motion with a time-to-collision force. The force is
+  capped and keeps a small extra clearance, so walkers no longer push into a robot that
+  has stopped (#10685, #10717, #10730).
+* The release pedestrian view covers 360° within 10 m. Walls and nearer pedestrians
+  still hide pedestrians behind them, and briefly lost tracks continue for 0.5 s along
+  their last measured velocity. Each episode stores the settings of the view the planner
+  received (#10674, #10679).
+* An opt-in reset turns the robot toward its first active waypoint (#10599).
+* The opt-in headed social force model now moves pedestrians along their body heading
+  (#10551).
+
+### Robot model
+
+* The 0.2.0 robot has a 0.45 m collision radius (0.0.8: 1.0 m). Its differential drive
+  accelerates at up to 1.0 m/s², brakes at up to 2.5 m/s² and turns at up to 1.0 rad/s
+  with 3.2 rad/s² angular acceleration. The sources are listed in
+  `docs/release/0.2.0/plant_register.md` (#10659, #10667, #10676).
+* One switch on the robot decides whether it may drive backwards. In 0.2.0, reverse
+  driving is limited to 0.50 m/s. Planner adapters that dropped the reverse range now
+  offer it, and episodes report reverse time and distance (#10675, #10688, #10690,
+  #10709).
+* Planners read the robot's speed cap and body size from the simulated world instead
+  of their own fixed values, and the planners that need it read the pedestrian body
+  size as well. The original planner speed limits remain available for comparison
+  (#10676, #10686, #10705).
+
+### Benchmark matrix and campaigns
+
+* The 0.2.0 scenario matrix keeps the 0.0.8 scenarios and adds new ones, including
+  width-scaled doorway, bottleneck and hallway cells. Authored poses that overlap a wall,
+  another body or the robot start are refused at load. The main campaign runs 14
+  planners on 57 scenarios (#10673, #10689, #10722).
+* The deliberately impassable narrow-doorway probe uses a 0.80 m opening. A passable
+  doorway with a verified encounter and new exploratory passing-bay and split-walkway
+  scenarios were added (#10520, #10601).
+* The 0.2.0 campaign configurations (main, speed spread, original planner caps and the
+  0.0.8 robot for comparison) and their analysis plan are in `configs/benchmarks/`
+  (#10680).
+* Campaigns write episode rows as workers finish, resume after an interruption without
+  repeating saved episodes and repair a torn last row (#10710, #10711).
+* Each episode can store a compressed trajectory, including the robot velocity that the
+  simulator applied (#10683, #10718). Opt-in decision timing records how long each
+  planner call took (#10552).
+* An opt-in common speed ceiling and an opt-in cell-centred occupancy grid support
+  diagnostic comparisons (#10553, #10555).
+* Several planners run faster: batched clearance checks for Risk DWA and Predictive MPPI,
+  compiled route-grid kernels for the hybrid planner and batched occupancy lookups for
+  prediction (#10571, #10572, #10573, #10706).
+
+### Metrics
+
+* Comfort events count only the force from the robot to each pedestrian. A step counts
+  when that force exceeds 2.0 m/s² (#10721, #10725, #10729).
+* Each campaign row reports how the first pedestrian contact happened: whether the robot
+  was moving or standing and whether the pedestrian could still have stopped (#10719,
+  #10727).
+* Collision records include the robot mass when it is declared and the relative speed at
+  first contact (#10683).
+
+### Training
+
+* PPO can be retrained on the 0.2.0 world. Training scenes load through the same world
+  loader as the benchmark, so robot and pedestrian physics, maps and time limits match
+  evaluation (#10712).
+* An opt-in PPO reward charges the robot for the force impulse it applies to pedestrians
+  (#10731).
+* The learned planners keep their existing weights in this release. It contains no
+  retrained weights.
+
+### Fixes
+
+* Scenarios may leave an authored pedestrian speed unset, so every 0.2.0 campaign passes
+  scenario validation. Guarded PPO uses the staged checkpoint file name. A regression
+  test checks every scenario and checkpoint that the campaigns reach (#10715).
+* The width sweep uses the release planner configurations (#10733).
+* A slow or stopped pedestrian without a finite direction to its goal no longer breaks
+  the time-to-collision force (#10730).
+* Many smaller fixes to the planners, scenario authoring, release tooling and
+  continuous integration since 0.0.7; see the pull requests linked from each commit.
 
 * **Width-scaled passages (#10722).** The 0.2.0 campaign adds seven doorway, bottleneck
   and hallway cells. They preserve the 0.0.8 joint clearance (opening minus both body

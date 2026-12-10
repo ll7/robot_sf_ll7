@@ -26,7 +26,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from functools import partial
-from math import atan2, cos, isfinite, pi, sin
+from math import atan2, cos, hypot, isfinite, pi, sin
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -174,6 +174,10 @@ from robot_sf.sim.pedestrian_speed_tiers import sample_desired_pedestrian_speeds
 
 PYSF_TAU_INDEX = 6
 MIN_HEADING_SPEED_MPS = 1e-6
+#: Robot speed (m/s) below which the robot counts as stopped for pedestrian contact protection.
+#: A stop command leaves rounding residue in the drive plant (about 1e-17 m/s, or about 1e-8 m/s
+#: from float32 actions); such a robot is at rest and must keep its stopped-robot disc.
+STOPPED_ROBOT_SPEED_TOLERANCE_MPS = 1e-6
 
 
 @dataclass(frozen=True, slots=True)
@@ -296,7 +300,7 @@ def _stopped_robot_discs(robots: list[Robot]) -> tuple[tuple[float, float, float
     return tuple(
         (*robot.pos, robot.config.radius, STOPPED_ROBOT_MAX_DECELERATION_M_S2)
         for robot in robots
-        if _robot_world_velocity(robot) == (0.0, 0.0)
+        if hypot(*_robot_world_velocity(robot)) < STOPPED_ROBOT_SPEED_TOLERANCE_MPS
     )
 
 

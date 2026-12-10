@@ -1,8 +1,7 @@
 # 0.2.0 release campaign (issue #10673): the 0.0.8 release campaign with the 0.2.0
 # scenario matrix, its re-certified horizons and the hash of the resolved matrix.
-# Roster (#10646) and plant values are owned by their own items and are inherited here
-# unchanged from the 0.0.8 campaign until those items land; the seed band (#10647) is a
-# development placeholder (see seed_policy).
+# This matrix-certification config uses the 0.2.0 hybrid roster. The seed
+# band (#10647) is a development placeholder (see seed_policy).
 # Check both matrix hashes with
 # scripts/validation/certify_issue_10673_horizons.py --campaign <this file>.
 name: paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0
@@ -136,40 +135,22 @@ planners:
     benchmark_profile: experimental
     socnav_missing_prereq_policy: fail-fast
 
-  # Issue #9751: replaces 0.0.7 slot `scenario_adaptive_hybrid_orca_v2_bottleneck_yield` (reported as
-  # `implementation replaced`). Frozen under the #9748 hybrid v4 decision.
-  - key: scenario_adaptive_hybrid_orca_v2_bottleneck_yield_v4
-    algo: hybrid_rule_local_planner
-    planner_group: experimental
-    algo_config: >-
-      configs/policy_search/candidates/scenario_adaptive_hybrid_orca_v2_bottleneck_yield_v4_s30_h600_release_0_0_8_frozen.yaml
-    benchmark_profile: experimental
-
-  # Issue #9751: replaces 0.0.7 slot `scenario_adaptive_hybrid_orca_v2_collision_guard` (reported as
-  # `implementation replaced`). Frozen under the #9748 hybrid v4 decision.
-  - key: scenario_adaptive_hybrid_orca_v2_collision_guard_v4
-    algo: hybrid_rule_local_planner
-    planner_group: experimental
-    algo_config: >-
-      configs/policy_search/candidates/scenario_adaptive_hybrid_orca_v2_collision_guard_v4_s30_h600_release_0_0_8_frozen.yaml
-    benchmark_profile: experimental
-
   # Issue #9751: replaces 0.0.7 slot `hybrid_rule_v3_fast_progress_static_escape` (reported as
-  # `implementation replaced`). Frozen under the #9748 hybrid v4 decision.
+  # `implementation replaced`). Uses the 0.2.0 uniform v4 candidate.
   - key: hybrid_rule_v4_fast_progress_static_escape
     algo: hybrid_rule_local_planner
     planner_group: experimental
     algo_config: >-
-      configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_s30_h600_release_0_0_8_frozen.yaml
+      configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_s30_h600_release_0_2_0_uniform.yaml
     benchmark_profile: experimental
 
   # Issue #9751: replaces 0.0.7 slot `hybrid_rule_v3_fast_progress_static_escape_continuous` (reported as
-  # `implementation replaced`). Frozen under the #9748 hybrid v4 decision.
+  # `implementation replaced`). Uses the 0.2.0 uniform v4 candidate.
   - key: hybrid_rule_v4_fast_progress_static_escape_continuous
     algo: hybrid_rule_local_planner
     planner_group: experimental
     algo_config: >-
-      configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_continuous_s30_h600_release_0_0_8_frozen.yaml
+      configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_continuous_s30_h600_release_0_2_0_uniform.yaml
     benchmark_profile: experimental
 
   - key: guarded_ppo

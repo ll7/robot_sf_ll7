@@ -41,6 +41,7 @@ from robot_sf.benchmark.campaign.campaign_checkpoint_preflight import (
 from robot_sf.benchmark.scenario.scenario_schema import validate_scenario_list
 from robot_sf.benchmark.utils import _config_hash
 from robot_sf.models import registry
+from scripts.benchmark.run_issue_9748_v4_tuning import _effective_config_hash
 
 pytestmark = pytest.mark.new_feature_no_base(
     reason="The parent has no 0.2.0 campaign declarations or episode inventory."
@@ -56,26 +57,22 @@ RELEASE_CAMPAIGN_SIZES = {
     "legacy_planner_caps": 57,
 }
 LEGACY_STEM = "paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_0_8_candidate_authored"
+RETIRED_ADAPTIVE_HYBRIDS = {
+    "scenario_adaptive_hybrid_orca_v2_bottleneck_yield_v4",
+    "scenario_adaptive_hybrid_orca_v2_collision_guard_v4",
+}
+UNIFORM_HYBRIDS = {
+    "hybrid_rule_v4_fast_progress_static_escape",
+    "hybrid_rule_v4_fast_progress_static_escape_continuous",
+}
 MAIN_ROSTER = {
     arm["key"]
     for arm in yaml.safe_load((BENCHMARKS / f"{LEGACY_STEM}.yaml").read_text())["planners"]
-}
-# The changed caps in #10686 cover these release entries, including both adaptive hybrids.
-LEGACY_CAP_ROSTER = {
-    "goal",
-    "guarded_ppo",
-    "hybrid_rule_v4_fast_progress_static_escape",
-    "hybrid_rule_v4_fast_progress_static_escape_continuous",
-    "orca",
-    "ppo",
-    "prediction_planner",
-    "predictive_mppi",
-    "risk_dwa",
-    "sacadrl",
-    "scenario_adaptive_hybrid_orca_v2_bottleneck_yield_v4",
-    "scenario_adaptive_hybrid_orca_v2_collision_guard_v4",
-    "social_force",
-    "socnav_sampling",
+} - RETIRED_ADAPTIVE_HYBRIDS
+HYBRID_OVERRIDE_FIELDS = {
+    "scenario_overrides",
+    "scenario_algo_overrides",
+    "family_overrides",
 }
 SYNTHETIC_EVAL_SEEDS = list(range(90030, 90000, -1))
 
@@ -113,10 +110,10 @@ def _test_campaign(tmp_path: Path, suffix: str, *, include_ordinary: bool = Fals
 @pytest.mark.parametrize(
     ("suffix", "roster", "scenarios", "seed_count", "expected"),
     [
-        ("_main", MAIN_ROSTER, 57, 30, 23940),
-        ("_speed_spread", MAIN_ROSTER, 57, 30, 23940),
-        ("_legacy_plant", MAIN_ROSTER, 48, 30, 20160),
-        ("_legacy_planner_caps", LEGACY_CAP_ROSTER, 57, 30, 23940),
+        ("_main", MAIN_ROSTER, 57, 30, 20520),
+        ("_speed_spread", MAIN_ROSTER, 57, 30, 20520),
+        ("_legacy_plant", MAIN_ROSTER, 48, 30, 17280),
+        ("_legacy_planner_caps", MAIN_ROSTER, 57, 30, 20520),
     ],
 )
 def test_config_generates_full_deterministic_inventory(
@@ -126,6 +123,14 @@ def test_config_generates_full_deterministic_inventory(
     cfg = _test_campaign(tmp_path, suffix)
     assert cfg.workers == 40
     assert {planner.key for planner in cfg.planners} == roster
+    hybrid_paths = {
+        planner.key: Path(planner.algo_config_path).name
+        for planner in cfg.planners
+        if planner.algo == "hybrid_rule_local_planner"
+    }
+    assert hybrid_paths == {
+        key: f"{key}_s30_h600_release_0_2_0_uniform.yaml" for key in UNIFORM_HYBRIDS
+    }
     assert cfg.seed_policy.seed_set == "release_eval_0_2_0"
     assert not cfg.seed_policy.seeds
     seeds = _resolve_seed_override(cfg.seed_policy)
@@ -144,6 +149,29 @@ def test_config_generates_full_deterministic_inventory(
     assert first.read_bytes() == second.read_bytes()
     with pytest.raises(ValueError, match="existing registration"):
         write_inventory(first, {**inventory, "register_sha256": "changed"})
+
+
+@pytest.mark.parametrize("key", sorted(UNIFORM_HYBRIDS))
+def test_uniform_hybrid_keeps_frozen_default_for_every_scenario(key):
+    """Keep the original default parameters and pin the same settings for each scenario."""
+    candidates = ROOT / "configs/policy_search/candidates"
+    frozen_path = candidates / f"{key}_s30_h600_release_0_0_8_frozen.yaml"
+    uniform_path = candidates / f"{key}_s30_h600_release_0_2_0_uniform.yaml"
+    frozen = yaml.safe_load(frozen_path.read_text())
+    uniform = yaml.safe_load(uniform_path.read_text())
+    assert uniform["base_config_path"] == frozen["base_config_path"]
+    assert uniform["params"] == frozen["params"]
+    assert not (HYBRID_OVERRIDE_FIELDS & uniform.keys())
+    freeze = uniform["release_parameter_freeze"]
+    assert freeze["status"] == "frozen"
+    assert freeze["source_candidate_path"] == frozen_path.relative_to(ROOT).as_posix()
+    assert freeze["effective_config_sha256"] == _effective_config_hash(
+        manifest=frozen, candidate_path=frozen_path, scenario={"name": "__default__"}
+    )
+    for name in frozen["scenario_overrides"]:
+        assert freeze["effective_config_sha256"] == _effective_config_hash(
+            manifest=uniform, candidate_path=uniform_path, scenario={"name": name}
+        )
 
 
 @pytest.mark.parametrize("suffix", ["_main", "_speed_spread", "_legacy_planner_caps"])

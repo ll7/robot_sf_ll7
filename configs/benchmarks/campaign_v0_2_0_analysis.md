@@ -8,18 +8,24 @@ scenario and seed. The seed fixes the random inputs for pairing.
 
 | Configuration suffix | Planners | Scenarios | Seeds | Episodes |
 | --- | ---: | ---: | ---: | ---: |
-| `_main` | 14 | 57 | 30 | 23,940 |
-| `_speed_spread` | 14 | 57 | 30 | 23,940 |
-| `_legacy_plant` | 14 | 48 | 30 | 20,160 |
-| `_legacy_planner_caps` | 14 affected entries | 57 | 30 | 23,940 |
+| `_main` | 12 | 57 | 30 | 20,520 |
+| `_speed_spread` | 12 | 57 | 30 | 20,520 |
+| `_legacy_plant` | 12 | 48 | 30 | 17,280 |
+| `_legacy_planner_caps` | 12 affected entries | 57 | 30 | 20,520 |
 
 The inventory uses the release scenario matrix and its authored time budgets.
 The main roster comes from 0.0.8. Prediction Planner, Predictive MPPI, Risk DWA and Guarded
 PPO use 0.2.0 copies of their configurations that bind the robot radius from the world.
-The other planner configurations carry forward. Both adaptive hybrids stay
-because they differ on two of the 48 development smoke scenarios. Learned planners first run
-with their existing weights to measure transfer to the new world.
+Learned planners first run with their existing weights to measure transfer to the new world.
 [#10673](https://github.com/ll7/robot_sf_ll7/issues/10673)
+
+**Hybrid roster (changed 2026-12-10 before any evaluation result was opened).**
+Hybrid v4 fast-progress static-escape and its continuous variant each use their
+frozen 0.0.8 default parameters in every scenario. The per-scenario clearance settings
+were written for a robot radius of 1.0 m and a pedestrian radius of 0.4 m. The roster
+drops the two ORCA-v2 hybrids that switched settings or planners by scenario.
+The 0.0.8 plant comparison runs the same two uniform hybrid candidates as main to
+hold these planner settings fixed across plants.
 
 After the world is frozen, retrain PPO on 0.2.0. Declare the selection metric before training
 and use only development seeds to select the best policy. Rerun only PPO and guarded PPO with
@@ -60,10 +66,11 @@ at most 1.7% in pedestrian flow and speed, 1.25 percentage points in robot outco
 and 0.035 m in median minimum distance. That comparison is the basis for retaining 0.1 s.
 [Pre-freeze record](https://github.com/ll7/robot_sf_ll7/blob/65a329b9ecd043a62d1eaab43b8dbb00481a3f3a/configs/benchmarks/campaign_v0_2_0_analysis.md#L34-L37)
 
-The planner-cap comparison registers the entries in the #10686 original-settings table,
-which accounts for all 14 current release entries. It uses the same scenarios, horizons,
-seeds, plant and observation settings as main. The legacy 1.15 m/s adaptive-hybrid overrides
-apply only in `francis2023_leave_group`. Execution requires the planner-cap runtime binding.
+The planner-cap comparison applies the #10686 original settings to the 12 entries
+in the revised roster (changed 2026-12-10 before any evaluation result was opened).
+Dropping the two adaptive hybrids also drops their special speed cap in
+`francis2023_leave_group`. The comparison shares the scenarios, horizons, seeds, plant
+and observation settings with main. Execution requires the planner-cap runtime binding.
 [#10686](https://github.com/ll7/robot_sf_ll7/pull/10686)
 
 The robot radius is 0.45 m. The default forward limit is 1.67 m/s and the reverse limit
@@ -121,8 +128,9 @@ A seed pair is *state-matched* when both worlds agree at step zero, before the f
 action, on the robot pose, the active and final goal, every pedestrian position and the group
 membership. Speeds may differ by design: in the speed-spread arm the desired, maximum and
 initial speeds of background pedestrians, and in the 0.0.8 plant arm the pedestrian speeds.
-Within each arm all 14 planners share the step-zero state (171 of 171 development cases), so
-the planner order within an arm needs no further check.
+In the earlier development check, all planners in each arm shared the step-zero state
+in all 171 cases. That check covered every planner in the revised roster. Their order
+within an arm therefore uses the same starting states.
 
 | Result row | Comparison and default reading |
 | --- | --- |

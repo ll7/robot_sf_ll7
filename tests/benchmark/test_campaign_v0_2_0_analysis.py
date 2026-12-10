@@ -728,10 +728,10 @@ def test_refuses_missing_arm(tmp_path: Path) -> None:
 
 
 def test_refuses_wrong_expected_episode_count(tmp_path: Path) -> None:
-    """The registered size (23,940 for main) must match the grid."""
+    """The registered size (20,520 for main) must match the grid."""
     root = write_campaign(tmp_path / "c", {"p": full_grid(["a"])}, scenarios=["a"])
     with pytest.raises(ana.AnalysisRefused) as exc:
-        analyze(root, expected_episodes=23940)
+        analyze(root, expected_episodes=20520)
     assert "episode_count_mismatch" in refusal_codes(exc)
 
 

@@ -162,10 +162,9 @@ def write_inventory(root: Path, keys: list[list[str | int]]) -> None:
 
 
 def test_equal_weight_rate_averages_seeds_then_scenarios(tmp_path: Path) -> None:
-    """Scenario A completes 1/3, scenario B 3/3: equal weight gives 2/3, not 4/6 pooled."""
+    """Scenario A completes 1/3 and scenario B 3/3, yielding a mean of 2/3."""
     rows = [row("a", 1001), row("a", 1002, "timeout"), row("a", 1003, "timeout")]
     rows += [row("b", k) for k in SEEDS]
-    # Unequal seed counts would separate the two rules; here equal weighting still holds.
     root = write_campaign(tmp_path / "c", {"p": rows}, scenarios=["a", "b"])
     result = analyze(root)
     planner = result["main"]["planners"]["p"]
@@ -178,11 +177,14 @@ def test_equal_weight_mean_differs_from_pooled_mean() -> None:
     """With unequal per-scenario counts the scenario mean is not the pooled mean."""
     values = {"a": [1.0], "b": [0.0, 0.0, 0.0]}
     assert ana.equal_weight_mean(values) == pytest.approx(0.5)
+    cube = np.array([[[1.0, np.nan, np.nan], [0.0, 0.0, 0.0]]])
+    assert ana.cube_estimate(cube) == pytest.approx([0.5])
 
 
 def test_collision_split_into_pedestrian_and_wall(tmp_path: Path) -> None:
-    """Pedestrian and wall collision rates are separate and sum to the collision rate."""
+    """Report both collision subtypes and ignore wall metrics outside collision events."""
     rows = [row("a", 1001, "collision"), row("a", 1002, "collision", wall=True), row("a", 1003)]
+    rows[-1]["metrics"].update(wall_collisions=1.0, obstacle_collision_count=1)
     root = write_campaign(tmp_path / "c", {"p": rows}, scenarios=["a"])
     planner = analyze(root)["main"]["planners"]["p"]
     assert planner["collision"]["value"] == pytest.approx(2 / 3)
@@ -222,11 +224,17 @@ def test_bootstrap_is_deterministic_and_brackets_the_estimate() -> None:
 
 
 def test_bootstrap_resamples_seeds_jointly_across_planners() -> None:
-    """Two identical planners get identical intervals because the same seeds are drawn."""
-    planner = [[1.0, 0.0, 1.0], [0.0, 1.0, 1.0]]
-    cube = np.array([planner, planner])
-    lo_hi = ana.seed_bootstrap(cube, draws=300, seed=1001, confidence=0.95)
-    assert lo_hi[0] == lo_hi[1]
+    """Distinct planner profiles get intervals from the same 11 seed resamples."""
+    cube = np.array(
+        [
+            [[0.0, 0.0, 0.0, 1.0], [0.0, 0.0, 0.0, 1.0]],
+            [[1.0, 0.0, 0.0, 1.0], [0.0, 1.0, 0.0, 1.0]],
+        ]
+    )
+    intervals = ana.seed_bootstrap(cube, draws=11, seed=1001, confidence=0.95)
+    # Independent reference: sum the eight sampled outcomes per planner per draw,
+    # then interpolate the 2.5th and 97.5th percentiles over the eleven means.
+    np.testing.assert_allclose(intervals, [(0.0, 0.6875), (0.375, 0.8125)])
 
 
 def test_force_summaries_include_zeros_and_exclude_missing_traces(tmp_path: Path) -> None:
@@ -256,7 +264,7 @@ def test_force_summaries_include_zeros_and_exclude_missing_traces(tmp_path: Path
 
 def test_peak_above_cap_is_counted_as_evidence_failure(tmp_path: Path) -> None:
     """A peak beyond the cap tolerance is surfaced, not folded into the cap share."""
-    rows = [row("a", 1001, peak=2.9 + 1e-6), row("a", 1002), row("a", 1003)]
+    rows = [row("a", 1001, peak=2.9 + 5e-9), row("a", 1002), row("a", 1003)]
     root = write_campaign(tmp_path / "c", {"p": rows}, scenarios=["a"])
     result = analyze(root)
     assert result["force"]["planners"]["p"]["peak_above_cap"] == 1
@@ -348,6 +356,41 @@ def test_ranking_reversal_requires_gap_and_intervals_in_both_conditions(tmp_path
     reversals = result["comparison"]["ranking_reversals"]
     assert reversals[0]["pair"] == ["x", "y"]
     assert reversals[0]["reversal"] is True
+
+
+@pytest.mark.parametrize("uncertain_condition", ["main", "other"])
+def test_ranking_reversal_refuses_gap_interval_spanning_zero(
+    tmp_path: Path, uncertain_condition: str
+) -> None:
+    """A sign switch with large enough gaps still needs certainty in both conditions."""
+    seeds = list(range(1001, 1011))
+    clear = write_campaign(
+        tmp_path / "clear",
+        {"x": full_grid(["a"], seeds), "y": full_grid(["a"], seeds, outcome="timeout")},
+        scenarios=["a"],
+        seeds=seeds,
+    )
+    uncertain = write_campaign(
+        tmp_path / "uncertain",
+        {
+            "x": [
+                row("a", seed, "timeout" if i < 2 else "success") for i, seed in enumerate(seeds)
+            ],
+            "y": [
+                row("a", seed, "timeout" if i == 2 else "success") for i, seed in enumerate(seeds)
+            ],
+        },
+        scenarios=["a"],
+        seeds=seeds,
+    )
+    main, other = (uncertain, clear) if uncertain_condition == "main" else (clear, uncertain)
+    comparison = analyze(main, compare_root=other, comparison="speed_spread")["comparison"]
+    [pair] = comparison["ranking_reversals"]
+    assert pair["gap_main"] >= 0.02
+    assert pair["gap_other"] <= -0.02
+    low, high = pair[f"gap_{uncertain_condition}_ci95"]
+    assert low < 0 < high
+    assert pair["reversal"] is False
 
 
 def test_legacy_plant_comparison_uses_task_groups(tmp_path: Path) -> None:

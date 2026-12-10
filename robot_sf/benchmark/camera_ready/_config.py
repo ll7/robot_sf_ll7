@@ -62,7 +62,7 @@ from robot_sf.benchmark.tuning_run_provenance import (
     validate_tuning_run_spec,
 )
 from robot_sf.common.artifact_paths import get_repository_root
-from robot_sf.training.scenario_loader import load_scenarios
+from robot_sf.training.scenario_loader import load_scenarios, scenario_manifest_sources_sha256
 
 _PLANNER_GROUPS = {"core", "experimental"}
 # Allowed arm-isolation modes (issue #4826). "in_process" is the legacy default; "subprocess"
@@ -871,15 +871,28 @@ def _refuse_reserved_horizon_metadata(scenario: Mapping[str, Any]) -> None:
 def _load_campaign_scenarios(
     cfg: CampaignConfig, repository_root: Path | None = None
 ) -> list[dict[str, Any]]:
+    """Return the scenarios the campaign will run."""
+    scenarios, _ = _load_campaign_scenarios_with_sources(cfg, repository_root)
+    return scenarios
+
+
+def _load_campaign_scenarios_with_sources(
+    cfg: CampaignConfig, repository_root: Path | None = None
+) -> tuple[list[dict[str, Any]], str | None]:
     """Load campaign scenarios, seed overrides, and radius treatment binding.
 
     Returns:
-        Scenario list consumable by benchmark runners.
+        Prepared scenarios and the content digest of the parsed scenario sources.
     """
     _validate_horizon_policy(cfg.horizon_policy, cfg.protocol_version)
     scenarios = load_scenarios(
         cfg.scenario_matrix_path,
         base_dir=cfg.scenario_matrix_path.parent,
+    )
+    source_digest = (
+        scenario_manifest_sources_sha256(scenarios[0], cfg.scenario_matrix_path)
+        if scenarios
+        else None
     )
     matrix_root = cfg.scenario_matrix_path.parent
     normalized: list[dict[str, Any]] = []
@@ -940,7 +953,7 @@ def _load_campaign_scenarios(
     scenario_dicts = _apply_campaign_scenario_options(
         scenario_dicts, cfg=cfg, seeds=_resolve_seed_override(cfg.seed_policy)
     )
-    return _apply_radius_sweep_binding(scenario_dicts, cfg.radius_sweep)
+    return _apply_radius_sweep_binding(scenario_dicts, cfg.radius_sweep), source_digest
 
 
 def _apply_campaign_scenario_options(

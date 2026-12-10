@@ -188,6 +188,9 @@ derives this list. It builds and resets every world of both campaign files at de
 uv run python scripts/validation/list_speed_spread_treated_scenarios.py
 ```
 
+The analysis reads the treated scenarios from the list above and reports the secondary reading
+next to the primary one; a test keeps the list equal to the script's output.
+
 Freeze the three task groups against the final matrix changelog before any outcomes are
 opened. The 0.0.8 plant comparison is seed-matched, not state-matched: spawn placement keeps
 clearances that depend on the body radii, and these differ between the two plants. Before any
@@ -200,6 +203,24 @@ group, and publish these counts with the frozen groups. On development seeds 100
 pedestrian start positions or groups. Expect a share of this order on the evaluation seeds.
 A missing row, invalid run or model fallback remains visible as an
 evidence failure with its own count.
+
+The following implementation of this rule was fixed on 2026-12-10, before any evaluation result
+was opened. Run the check with the main and `legacy_plant` campaign files and the evaluation
+seed set (`--seed-set-file` and `--seed-set`), and pass its report to the analysis
+(`--pairing-report`). For each arm, the report and campaign manifest must agree on the content
+digests of the campaign YAML, the parsed matrix and its includes, and configured planner files.
+Each captured reset must also agree with the corresponding episode on the digests of the maps
+and route overrides consumed by the parser. The analysis refuses missing or different input
+provenance. Keep the report and run artifacts in private custody.
+
+The regrouping works on single scenario-seed cases, not on whole scenarios.
+A case stays in the unchanged and common groups only when the robot pose, the active and final
+goal, the pedestrian positions and the groups agree at step zero; a case without a captured
+reset in either arm also moves. Each group reports, per planner, both absolute rates and their
+paired difference, and the completion ranking of each arm, both rankings on the same
+state-matched pairs and without the safety probe. Scenarios keep equal weight. A bootstrap draw
+that leaves a scenario without any of its state-matched pairs is replaced and the replacements
+are counted. The changed-task group lists each moved case by scenario with its reason and count.
 
 ## Force from the robot to pedestrians
 
@@ -286,8 +307,31 @@ far two trainings of the same recipe land apart. Two paired comparisons use thes
 | Retrained vs transfer | Each of the four selected policies against PPO with its existing weights in `_main`. Read collision rate alongside completion. A completion gain with a flagged collision increase is not an improvement. |
 | v4 vs v3 | The difference v4 − v3 of the arm values for completion, collision and force impulse (the primary force measure above), each with its interval and next to the master-seed spread of both arms. Read a difference as an effect of the reward only if it exceeds the larger of the two spreads; for completion and collision it must also meet the thresholds of the comparisons section. Otherwise read it as no evidence that the comfort cost changes outcomes. |
 
+The analysis reads the addendum run with `--comparison ppo_retrained`. Its planner keys are
+`ppo_retrained_v3_a`, `ppo_retrained_v3_b`, `ppo_retrained_v4_a` and `ppo_retrained_v4_b`, one per
+master seed in table order, and the old-weight arm is `ppo` in `_main` (added 2026-12-10, before
+any evaluation result was opened).
+
 Both comparisons use the pairing, bootstrap intervals and thresholds of the comparisons section.
 The plan states no multiplicity correction. Its thresholds guide interpretation and no row is a
 significance test, so no correction is applied. Report every row of both comparisons, including
 inconclusive ones. These rows form an addendum. They change neither the rows nor the readings of
 the main comparisons.
+
+## First pedestrian contact
+
+Added on 2026-12-10, before any evaluation result was opened. Each episode records the class
+of its first pedestrian contact: `active`, `passive` or `passive_friendly`
+([recording rules](../../docs/release/0.2.0/recording.md)). For each planner in `_main`, report
+the count of each class with two denominators: all registered episodes and the episodes with a
+pedestrian collision. An episode with a pedestrian collision but no contact record counts as a
+missing record, separate from an episode without pedestrian contact. These counts are a
+diagnostic: they support no ranking claim, and the collision rate still counts every recorded
+contact.
+
+## Not computed for 0.2.0
+
+Added on 2026-12-10, before any evaluation result was opened. The analysis computes no variance
+decomposition of outcomes by planner and scenario family for 0.2.0, so no claim about such
+shares is made for this release. It computes no composite index (SNQI) for 0.2.0, so no claim
+about a composite ranking is made for this release.

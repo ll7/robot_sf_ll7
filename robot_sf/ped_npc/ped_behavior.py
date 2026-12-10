@@ -35,7 +35,7 @@ DEFAULT_HOLD_TIMEOUT_S = 6.0
 TIMER_EPSILON_S = 1e-9
 
 
-def _count_down(remaining_s: float, step_s: float) -> float:
+def count_down_timer_s(remaining_s: float, step_s: float) -> float:
     """Subtract one step from a countdown, snapping rounding residue to exactly zero.
 
     Returns:
@@ -605,7 +605,7 @@ class SinglePedestrianBehavior:
         """
         if runtime.start_delay_remaining_s <= 0:
             return False
-        runtime.start_delay_remaining_s = _count_down(
+        runtime.start_delay_remaining_s = count_down_timer_s(
             runtime.start_delay_remaining_s, self.time_step_s
         )
         # PySocialForce refreshes max_speeds from the initial state after each update.  Reapply
@@ -654,7 +654,7 @@ class SinglePedestrianBehavior:
         """
         if runtime.wait_remaining_s <= 0:
             return False
-        runtime.wait_remaining_s = _count_down(runtime.wait_remaining_s, self.time_step_s)
+        runtime.wait_remaining_s = count_down_timer_s(runtime.wait_remaining_s, self.time_step_s)
         self._hold_position(runtime)
         if runtime.wait_remaining_s <= 0 and runtime.waiting_for_advance:
             runtime.waiting_for_advance = False

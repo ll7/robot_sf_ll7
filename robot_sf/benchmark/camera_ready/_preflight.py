@@ -15,7 +15,7 @@ from robot_sf.benchmark.camera_ready._artifacts import (
 )
 from robot_sf.benchmark.camera_ready._config import (
     _assert_radius_sweep_preflight_ready,
-    _load_campaign_scenarios,
+    _load_campaign_scenarios_with_sources,
     _radius_binding_metadata,
     _resolved_seed_inventory,
     _scenario_horizon_summary,
@@ -23,7 +23,11 @@ from robot_sf.benchmark.camera_ready._config import (
 from robot_sf.benchmark.camera_ready._config_types import (
     TUNING_SOURCE_DECLARED,
 )
-from robot_sf.benchmark.camera_ready._resume_plan import verify_resume_context
+from robot_sf.benchmark.camera_ready._resume_plan import (
+    ResumeMismatchError,
+    _load_resume_manifest,
+    verify_resume_context,
+)
 from robot_sf.benchmark.camera_ready._route_clearance import (
     _assert_route_clearance_feasible,
     _build_route_clearance_warnings,
@@ -67,6 +71,7 @@ from robot_sf.benchmark.release_parameter_freeze import (
     UnfrozenReleaseParametersError,
     unfrozen_planner_config_blockers,
 )
+from robot_sf.benchmark.step_zero_provenance import campaign_reset_inputs
 from robot_sf.benchmark.tuning_run_provenance import (
     aggregate_tuning_records,
     build_launch_records,
@@ -125,7 +130,7 @@ def _verify_existing_resume_context(
     *,
     campaign_root: Path,
     campaign_id: str,
-    config_hash: str,
+    manifest_payload: dict[str, Any],
 ) -> None:
     """Verify an existing resumed campaign before refreshing its manifest."""
     if not cfg.resume:
@@ -139,8 +144,16 @@ def _verify_existing_resume_context(
         verify_resume_context(
             campaign_root,
             campaign_id=campaign_id,
-            config_hash=config_hash,
+            config_hash=manifest_payload["config_hash"],
         )
+        prior_inputs = _load_resume_manifest(campaign_root).get("step_zero_inputs")
+        if prior_inputs is None:
+            # A resume cannot attest the inputs used by episodes from an older manifest.
+            manifest_payload.pop("step_zero_inputs", None)
+        elif prior_inputs != manifest_payload.get("step_zero_inputs"):
+            raise ResumeMismatchError(
+                "resume context mismatch: different step-zero input provenance"
+            )
 
 
 def _checkpoint_provenance_block(
@@ -639,17 +652,17 @@ def _validate_and_setup_campaign(
 def _load_scenarios_and_route_clearance(
     cfg: CampaignConfig,
     build_route_clearance_warnings: Callable[..., list[dict[str, Any]]],
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any], str | None]:
     """Load scenarios, validate maps, and build route-clearance warnings.
 
     Returns:
-        Tuple of ``(scenarios, route_clearance_warnings, route_clearance_warning_summary)``.
+        Scenarios, route clearance warnings and summary, and the scenario source digest.
 
     Raises:
         CampaignScenarioMapPreflightError: When a scenario ``map_file`` cannot resolve.
         RouteClearanceError: When a route centerline is geometrically infeasible.
     """
-    scenarios = _load_campaign_scenarios(cfg)
+    scenarios, source_digest = _load_campaign_scenarios_with_sources(cfg)
     check_campaign_scenario_maps_preflight(
         scenarios,
         scenario_path=get_repository_root() / "scoped_scenarios.json",
@@ -667,7 +680,7 @@ def _load_scenarios_and_route_clearance(
     # (issue #3628).
     _assert_route_clearance_feasible(route_clearance_warnings)
     route_clearance_warning_summary = _route_clearance_warning_summary(route_clearance_warnings)
-    return scenarios, route_clearance_warnings, route_clearance_warning_summary
+    return scenarios, route_clearance_warnings, route_clearance_warning_summary, source_digest
 
 
 def _compute_campaign_metadata(
@@ -715,11 +728,14 @@ def _load_and_prepare_scenarios(
         Tuple of ``(scenarios, route_clearance_warnings, route_clearance_warning_summary,
         metadata)``.
     """
-    scenarios, rc_warnings, rc_summary = _load_scenarios_and_route_clearance(
+    scenarios, rc_warnings, rc_summary, source_digest = _load_scenarios_and_route_clearance(
         cfg,
         build_route_clearance_warnings,
     )
     metadata = _compute_campaign_metadata(cfg, scenarios)
+    metadata["step_zero_inputs"] = campaign_reset_inputs(
+        cfg.source_config_sha256, source_digest, cfg.planners
+    )
     return scenarios, rc_warnings, rc_summary, metadata
 
 
@@ -1104,6 +1120,11 @@ def _build_manifest_context_block(
         "seed_policy": _seed_policy_metadata(cfg.seed_policy, metadata["resolved_seeds"]),
         "git": metadata["git_meta"],
         "config_hash": metadata["config_hash"],
+        **(
+            {"step_zero_inputs": metadata["step_zero_inputs"]}
+            if metadata.get("step_zero_inputs")
+            else {}
+        ),
         "invoked_command": invoked_command,
         "paper_facing": bool(cfg.paper_facing),
         "paper_profile_version": cfg.paper_profile_version,
@@ -1360,7 +1381,7 @@ def _finalize_campaign_preflight(  # noqa: PLR0913
         cfg,
         campaign_root=campaign_root,
         campaign_id=campaign_id,
-        config_hash=metadata["config_hash"],
+        manifest_payload=manifest_payload,
     )
     _write_json(campaign_root / "campaign_manifest.json", manifest_payload)
     return {

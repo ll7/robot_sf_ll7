@@ -207,7 +207,13 @@ evidence failure with its own count.
 The following implementation of this rule was fixed on 2026-12-10, before any evaluation result
 was opened. Run the check with the main and `legacy_plant` campaign files and the evaluation
 seed set (`--seed-set-file` and `--seed-set`), and pass its report to the analysis
-(`--pairing-report`). The regrouping works on single scenario-seed cases, not on whole scenarios.
+(`--pairing-report`). For each arm, the report and campaign manifest must agree on the content
+digests of the campaign YAML, the parsed matrix and its includes, and configured planner files.
+Each captured reset must also agree with the corresponding episode on the digests of the maps
+and route overrides consumed by the parser. The analysis refuses missing or different input
+provenance. Keep the report and run artifacts in private custody.
+
+The regrouping works on single scenario-seed cases, not on whole scenarios.
 A case stays in the unchanged and common groups only when the robot pose, the active and final
 goal, the pedestrian positions and the groups agree at step zero; a case without a captured
 reset in either arm also moves. Each group reports, per planner, both absolute rates and their

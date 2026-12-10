@@ -97,9 +97,9 @@ def test_spread_exclusion_applies_only_between_arms(
     if change == pairing.DESIRED_SPEEDS:
         second = main
 
-    def capture(_arm: Any, _cell: str, _seed: int, planner: Any) -> dict:
+    def capture(_arm: Any, _cell: str, _seed: int, planner: Any) -> tuple[dict, None]:
         state = spread if planner.key == "goal" else second
-        return {**state, "pedestrian_positions_xy_m": [[2, 3]]}
+        return {**state, "pedestrian_positions_xy_m": [[2, 3]]}, None
 
     main["pedestrian_positions_xy_m"] = [[2, 3]]
     monkeypatch.setattr(pairing, "_capture", capture)
@@ -126,8 +126,8 @@ def test_legacy_plant_can_agree_internally_and_still_be_unpaired_from_main(
     main = {"robot_pose": [0, 0, 0], "pedestrian_positions_xy_m": [[2, 3]]}
     legacy = {**main, "pedestrian_positions_xy_m": [[2, 4]]}
 
-    def capture(_arm: Any, _cell: str, _seed: int, _planner: Any) -> dict:
-        return legacy
+    def capture(_arm: Any, _cell: str, _seed: int, _planner: Any) -> tuple[dict, None]:
+        return legacy, None
 
     monkeypatch.setattr(pairing, "_capture", capture)
     result = pairing._check_arm(

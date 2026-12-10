@@ -38,6 +38,7 @@ from robot_sf.benchmark.infeasible_probe_safe_failure import (
     classify_probe_row,
 )
 from robot_sf.benchmark.map_runner.contact_attribution import REST_SPEED_M_S
+from robot_sf.benchmark.step_zero_provenance import reset_assets_sha256
 from robot_sf.common.comfort import COMFORT_FORCE_THRESHOLD
 from robot_sf.ped_npc.ped_robot_force import TTC_MAX_ACCELERATION_M_S2
 
@@ -1186,25 +1187,66 @@ def _state_key(value: Any) -> str:
     return json.dumps(value, sort_keys=True)
 
 
-def _index_states(rows: list[Any]) -> dict[tuple[str, int], dict[str, Any]]:
-    """Index report rows by (cell, seed); a failed reset keeps None as its state.
+def _index_pairing_arm(
+    report_arm: Any,
+    campaign: Campaign,
+    cases: set[tuple[str, int]],
+    *,
+    arm: str,
+) -> dict[tuple[str, int], dict[str, Any]]:
+    """Verify each arm's provenance before indexing its reset states.
 
     Returns:
-        States by planner key for each (cell, seed).
+        Reset states by case and planner, with None for unavailable resets.
     """
+    expected = campaign.manifest.get("step_zero_inputs")
+    if (
+        not expected
+        or not isinstance(report_arm, dict)
+        or report_arm.get("step_zero_inputs") != expected
+    ):
+        raise AnalysisRefused(
+            [
+                _blocker(
+                    "pairing_report_mismatch",
+                    arm=arm,
+                    detail="missing or different campaign reset inputs",
+                )
+            ]
+        )
+    episodes = {
+        (str(row["scenario_id"]), int(row["seed"]), planner): row
+        for planner, rows in campaign.rows.items()
+        for row in rows
+    }
     index: dict[tuple[str, int], dict[str, Any]] = {}
-    for entry in rows:
-        if not isinstance(entry, dict) or "cell" not in entry or "seed" not in entry:
+    for entry in report_arm.get("rows") or []:
+        if not isinstance(entry, dict) or type(entry.get("seed")) is not int:
             continue
+        case = (str(entry.get("cell")), entry["seed"])
+        if case not in cases:
+            continue
+        planner = str(entry.get("planner"))
         state = entry.get("state") if "error" not in entry else None
-        index.setdefault((str(entry["cell"]), int(entry["seed"])), {})[
-            str(entry.get("planner"))
-        ] = state
+        if state:
+            episode = episodes.get((*case, planner), {})
+            digest = reset_assets_sha256(episode.get("runtime_input_records"))
+            if digest is None or entry.get("reset_assets_sha256") != digest:
+                raise AnalysisRefused(
+                    [
+                        _blocker(
+                            "pairing_report_mismatch",
+                            arm=arm,
+                            detail="missing or different reset map or route inputs",
+                        )
+                    ]
+                )
+        index.setdefault(case, {})[planner] = state
     return index
 
 
 def load_pairing_report(
-    path: Path | None, scenarios: list[str], seeds: list[int]
+    path: Path | None, scenarios: list[str], seeds: list[int], main: Campaign, plant: Campaign
 ) -> dict[tuple[str, int], tuple[str, list[str]]]:
     """Classify each scenario-seed case of the step-zero report as state-matched or not.
 
@@ -1213,6 +1255,8 @@ def load_pairing_report(
     is state-matched when every plant reset agrees with its main reference (same planner key,
     else the first main planner) on the fields in ``STATE_MATCH_FIELDS``; speeds are not
     compared. A case without a captured reset in either arm is ``unverified``.
+    Each arm must match the campaign inputs and each captured reset must match the map and
+    route inputs retained in the corresponding episode.
 
     Returns:
         ``(status, reasons)`` per ``(scenario, seed)``.
@@ -1238,8 +1282,9 @@ def load_pairing_report(
         blockers.append(_blocker("pairing_report_mismatch", cells_missing=missing_cells))
     if blockers:
         raise AnalysisRefused(blockers)
-    main_index = _index_states(arms["main"].get("rows") or [])
-    plant_index = _index_states(arms[PAIRING_ARM].get("rows") or [])
+    cases = {(scenario, seed) for scenario in scenarios for seed in seeds}
+    main_index = _index_pairing_arm(arms["main"], main, cases, arm="main")
+    plant_index = _index_pairing_arm(arms[PAIRING_ARM], plant, cases, arm=PAIRING_ARM)
     status: dict[tuple[str, int], tuple[str, list[str]]] = {}
     for scenario in scenarios:
         for seed in seeds:
@@ -1344,7 +1389,7 @@ def _legacy_plant_section(  # noqa: PLR0913 - one keyword per pairing input
             [_blocker("task_group_mismatch", unlisted=unknown, not_in_both_runs=not_paired)]
         )
     shared = sorted(groups["unchanged"] + groups["time_budget_only"])
-    status = load_pairing_report(pairing_report, shared, seeds)
+    status = load_pairing_report(pairing_report, shared, seeds, main, other)
 
     def mask_for(scenarios: list[str]) -> np.ndarray:
         return np.array(

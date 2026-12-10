@@ -9,15 +9,22 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
-from typing import TYPE_CHECKING, Any
+import sys
+from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
+import yaml
 
 from robot_sf.benchmark import campaign_v0_2_0_analysis as ana
-
-if TYPE_CHECKING:
-    from pathlib import Path
+from robot_sf.benchmark.camera_ready._resume_plan import ResumeMismatchError
+from robot_sf.benchmark.camera_ready_campaign import (
+    load_campaign_config,
+    prepare_campaign_preflight,
+)
+from robot_sf.common.artifact_paths import get_repository_root
+from scripts.validation import check_step_zero_seed_pairing as pairing
 
 SHA = "a" * 40
 OTHER_SHA = "b" * 40
@@ -31,6 +38,27 @@ STRICT_SEED_POLICY = {
 }
 PROBE = "francis2023_narrow_doorway"
 PASSAGE = "classic_doorway_medium_scaled_v1"
+MAP_SHA = "9" * 64
+ASSET_RECORDS = [{"role": "map_file", "parser": "svg", "sha256": MAP_SHA}]
+ASSET_SHA = hashlib.sha256(f'[["map_file","svg","","{MAP_SHA}"]]'.encode()).hexdigest()
+
+
+def _plant_inputs(arm: str, planners: tuple[str, ...]) -> dict[str, Any]:
+    """Represent the distinct input identity of each synthetic plant comparison arm."""
+    return {
+        "campaign_config_sha256": hashlib.sha256(arm.encode()).hexdigest(),
+        "scenario_sources_sha256": "7" * 64,
+        "planner_config_sha256": dict.fromkeys(planners),
+    }
+
+
+def _bind_plant_manifests(main: Path, legacy: Path, planners: tuple[str, ...]) -> None:
+    """Record the pairing inputs in both synthetic campaign manifests."""
+    for arm, root in (("main", main), ("legacy_plant", legacy)):
+        path = root / "campaign_manifest.json"
+        manifest = json.loads(path.read_text())
+        manifest["step_zero_inputs"] = _plant_inputs(arm, planners)
+        path.write_text(json.dumps(manifest))
 
 
 def row(  # noqa: PLR0913 - one keyword per synthetic field
@@ -75,6 +103,7 @@ def row(  # noqa: PLR0913 - one keyword per synthetic field
         "scenario_id": scenario,
         "seed": seed,
         "git_hash": git,
+        "runtime_input_records": ASSET_RECORDS,
         "steps": steps,
         "termination_reason": termination,
         "outcome": {
@@ -541,8 +570,11 @@ def test_legacy_plant_comparison_uses_task_groups(tmp_path: Path) -> None:
     main = write_campaign(tmp_path / "main", {"p": full_grid(scen)}, scenarios=scen)
     plant_rows = full_grid(["same", "budget"]) + [row("moved", k, "timeout") for k in SEEDS]
     plant = write_campaign(
-        tmp_path / "plant", {"p": plant_rows}, scenarios=["same", "budget", "moved"]
+        tmp_path / "plant",
+        {"p": plant_rows},
+        scenarios=["same", "budget", "moved"],
     )
+    _bind_plant_manifests(main, plant, ("p",))
     groups = tmp_path / "groups.yaml"
     groups.write_text("unchanged: [same]\ntime_budget_only: [budget]\nchanged: [moved]\n")
     report = write_pairing_report(
@@ -993,17 +1025,27 @@ def write_pairing_report(
     The main state is always ``_state()``; the plant state differs where the test says so.
     """
     cells = sorted({cell for cell, _ in cases})
-    arms: dict[str, Any] = {"main": {"rows": []}, "legacy_plant": {"rows": []}}
+    arms: dict[str, Any] = {
+        arm: {"rows": [], "step_zero_inputs": _plant_inputs(arm, planners)}
+        for arm in ("main", "legacy_plant")
+    }
     for (cell, seed), plant_state in cases.items():
         for planner in planners:
             arms["main"]["rows"].append(
-                {"cell": cell, "seed": seed, "planner": planner, "state": _state()}
+                {
+                    "cell": cell,
+                    "seed": seed,
+                    "planner": planner,
+                    "state": _state(),
+                    "reset_assets_sha256": ASSET_SHA,
+                }
             )
             plant_row: dict[str, Any] = {"cell": cell, "seed": seed, "planner": planner}
             if plant_state is None:
                 plant_row["error"] = "RuntimeError: reset failed"
             else:
                 plant_row["state"] = plant_state
+                plant_row["reset_assets_sha256"] = ASSET_SHA
             arms["legacy_plant"]["rows"].append(plant_row)
     path.write_text(json.dumps({"step": 0, "cells": cells, "seeds": seeds, "arms": arms}))
     return path
@@ -1025,6 +1067,7 @@ def _plant_setup(tmp_path: Path) -> tuple[Path, Path, Path]:
         {"x": plant_x, "y": full_grid(scen, outcome="timeout")},
         scenarios=scen,
     )
+    _bind_plant_manifests(main, plant, ("x", "y"))
     groups = tmp_path / "groups.yaml"
     groups.write_text("unchanged: [same]\ntime_budget_only: [budget]\nchanged: [moved]\n")
     return main, plant, groups
@@ -1113,6 +1156,136 @@ def test_legacy_plant_refuses_without_a_matching_pairing_report(
     expected = "missing_pairing_report" if problem == "missing" else "pairing_report_mismatch"
     assert expected in refusal_codes(exc)
     assert "1003" not in json.dumps(exc.value.blockers)
+
+
+def _write_reset_fixture_files(tmp_path: Path) -> tuple[Path, Path, Path, str]:
+    """Write a small matrix and standalone copies of its reset assets."""
+    map_path = tmp_path / "crossing.svg"
+    map_path.write_bytes(
+        (get_repository_root() / "maps/svg_maps/classic_crossing.svg").read_bytes()
+    )
+    original_map_sha = hashlib.sha256(map_path.read_bytes()).hexdigest()
+    include = tmp_path / "cell.yaml"
+    include.write_text(
+        yaml.safe_dump([{"name": "same", "map_file": str(map_path), "seeds": [1001]}])
+    )
+    matrix = tmp_path / "matrix.yaml"
+    matrix.write_text("includes: [cell.yaml]\n")
+    planner = tmp_path / "goal.yaml"
+    planner.write_text("{}\n")
+    return matrix, planner, map_path, original_map_sha
+
+
+def _write_reset_config(path: Path, matrix: Path, planner: Path, *, dt: float) -> None:
+    """Write the actual YAML read by the campaign preflight and pairing CLI."""
+    path.write_text(
+        yaml.safe_dump(
+            {
+                "name": path.stem,
+                "scenario_matrix": str(matrix),
+                "dt": dt,
+                "planners": [{"key": "goal", "algo": "goal", "algo_config": str(planner)}],
+            }
+        )
+    )
+
+
+@pytest.mark.parametrize("substitution", [None, "campaign", "scenario_include", "planner", "map"])
+def test_legacy_plant_pairing_checks_the_inputs_used_by_each_arm(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, substitution: str | None
+) -> None:
+    """Fixed labels, cells and seeds cannot substitute different reset inputs."""
+    matrix, planner, map_path, original_map_sha = _write_reset_fixture_files(tmp_path)
+
+    configs, outputs = {}, {}
+    for arm in ("main", "legacy_plant"):
+        config = tmp_path / f"{arm}.yaml"
+        _write_reset_config(config, matrix, planner, dt=0.1 if arm == "main" else 0.2)
+        prepared = prepare_campaign_preflight(
+            load_campaign_config(config), output_root=tmp_path / "preflight", campaign_id=arm
+        )
+        episode = row("same", 1001)
+        episode["runtime_input_records"] = [
+            {"role": "map_file", "parser": "svg", "sha256": original_map_sha}
+        ]
+        output = write_campaign(
+            tmp_path / arm, {"goal": [episode]}, scenarios=["same"], seeds=[1001]
+        )
+        manifest_path = output / "campaign_manifest.json"
+        manifest_path.write_text(
+            json.dumps({**prepared["manifest_payload"], **json.loads(manifest_path.read_text())})
+        )
+        configs[arm], outputs[arm] = config, output
+
+    if substitution == "campaign":
+        configs["legacy_plant"] = configs["main"]
+    if substitution == "scenario_include":
+        include = matrix.with_name("cell.yaml")
+        include.write_text(include.read_text() + "# changed after the campaign\n")
+    if substitution == "planner":
+        planner.write_text("# changed after the campaign\n{}\n")
+    if substitution == "map":
+        map_path.write_bytes(map_path.read_bytes() + b"\n<!-- changed after the campaign -->\n")
+    report = tmp_path / "pairing.json"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "pairing",
+            "--config",
+            str(configs["main"]),
+            "--arm",
+            f"legacy_plant={configs['legacy_plant']}",
+            "--seeds",
+            "1001",
+            "--out",
+            str(report),
+        ],
+    )
+    assert pairing.main() == 0
+    groups = tmp_path / "groups.yaml"
+    groups.write_text("unchanged: [same]\ntime_budget_only: []\nchanged: []\n")
+    args = {
+        "compare_root": outputs["legacy_plant"],
+        "comparison": "legacy_plant",
+        "task_groups": groups,
+        "pairing_report": report,
+    }
+    if substitution is None:
+        assert analyze(outputs["main"], **args)["comparison"]["regrouping"]["state_matched"] == 1
+    else:
+        with pytest.raises(ana.AnalysisRefused) as exc:
+            analyze(outputs["main"], **args)
+        assert refusal_codes(exc) == {"pairing_report_mismatch"}
+        assert "1001" not in json.dumps(exc.value.blockers)
+
+
+@pytest.mark.parametrize("previous_binding", ["changed", "missing"])
+def test_preflight_resume_preserves_original_pairing_provenance(
+    tmp_path: Path, previous_binding: str
+) -> None:
+    """A preflight refresh cannot attest retained episodes with new input digests."""
+    matrix, planner, _, _ = _write_reset_fixture_files(tmp_path)
+    config = tmp_path / "campaign.yaml"
+    _write_reset_config(config, matrix, planner, dt=0.1)
+    cfg = load_campaign_config(config)
+    opts = {"output_root": tmp_path / "preflight", "campaign_id": "resumed"}
+    prepared = prepare_campaign_preflight(cfg, **opts)
+    root = Path(prepared["campaign_root"])
+    (root / "runs" / "goal__differential_drive").mkdir(parents=True)
+    manifest_path = root / "campaign_manifest.json"
+    if previous_binding == "changed":
+        original = manifest_path.read_bytes()
+        planner.write_text("# changed after the campaign started\n{}\n")
+        with pytest.raises(ResumeMismatchError, match="step-zero input provenance"):
+            prepare_campaign_preflight(cfg, **opts)
+        assert manifest_path.read_bytes() == original
+    else:
+        manifest = json.loads(manifest_path.read_text())
+        del manifest["step_zero_inputs"]
+        manifest_path.write_text(json.dumps(manifest))
+        prepare_campaign_preflight(cfg, **opts)
+        assert "step_zero_inputs" not in json.loads(manifest_path.read_text())
 
 
 def test_masked_bootstrap_replaces_draws_without_a_valid_pair_and_counts_them() -> None:

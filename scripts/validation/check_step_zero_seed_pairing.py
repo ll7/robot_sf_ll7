@@ -7,8 +7,9 @@ campaign's evaluation seeds with --seed-set-file and --seed-set (a named list in
 YAML kept in private custody). The analysis of the 0.0.8 plant comparison
 (robot_sf/benchmark/campaign_v0_2_0_analysis.py --pairing-report) reads that report.
 
-The JSON report saves every captured state with its full SHA-256 and a SHA-256 of
-just the robot pose and pedestrian positions. Compare all fields exactly within
+The JSON report binds each arm to its campaign, scenario sources and planner files.
+It saves every captured state with SHA-256 digests of the full state, its geometry,
+and the map and route inputs consumed at reset. Compare all fields exactly within
 each arm. Across arms, compare each planner with its main counterpart when present,
 or the first main planner otherwise. Only --spread-exclude can omit a field across
 arms, and it applies to desired or initial speeds in the speed_spread arm. An unavailable
@@ -18,6 +19,7 @@ reset or missing cell leaves its arm unpaired. Main-arm failures exit 1.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import math
 from dataclasses import dataclass
 from pathlib import Path
@@ -39,8 +41,10 @@ from robot_sf.benchmark.camera_ready._config import (
 from robot_sf.benchmark.classic_interactions_loader import load_classic_matrix
 from robot_sf.benchmark.map_runner.map_runner import _run_map_episode
 from robot_sf.benchmark.seed_bands import DEV_SEEDS
+from robot_sf.benchmark.step_zero_provenance import campaign_reset_inputs, reset_assets_sha256
 from robot_sf.common.atomic_io import atomic_write_json
 from robot_sf.gym_env.unified_config import ObservationVisibilitySettings
+from robot_sf.training.scenario_loader import scenario_manifest_sources_sha256
 
 if TYPE_CHECKING:
     from robot_sf.benchmark.camera_ready._config_types import PlannerSpec
@@ -62,6 +66,7 @@ class CampaignArm:
     planners: list[PlannerSpec]
     dt: float | None
     observation_mode: str | None
+    step_zero_inputs: dict[str, Any] | None
 
 
 class ResetCaptured(Exception):
@@ -70,7 +75,8 @@ class ResetCaptured(Exception):
 
 def _load_arm(path: Path) -> CampaignArm:
     """Read campaign inputs used by the reset, without loading campaign seeds."""
-    payload = yaml.safe_load(path.read_text(encoding="utf-8"))
+    source = path.read_bytes()
+    payload = yaml.safe_load(source.decode("utf-8"))
     if not isinstance(payload, dict):
         raise ValueError(f"Expected a campaign mapping in {path.name}")
     matrix = _resolve_scenario_matrix_path(payload, config_path=path.resolve())
@@ -84,14 +90,22 @@ def _load_arm(path: Path) -> CampaignArm:
     dt = payload.get("dt")
     if dt is not None and (not math.isfinite(dt) or dt <= 0):
         raise ValueError(f"Invalid campaign dt in {path.name}")
-    by_cell = _campaign_scenarios(payload, matrix)
-    return CampaignArm(matrix, by_cell, planners, dt, payload.get("observation_mode"))
+    scenarios = load_classic_matrix(str(matrix))
+    inputs = campaign_reset_inputs(
+        hashlib.sha256(source).hexdigest(),
+        scenario_manifest_sources_sha256(scenarios[0], matrix),
+        planners,
+    )
+    by_cell = _campaign_scenarios(payload, matrix, scenarios)
+    return CampaignArm(matrix, by_cell, planners, dt, payload.get("observation_mode"), inputs)
 
 
-def _campaign_scenarios(payload: dict[str, Any], matrix: Path) -> dict[str, dict[str, Any]]:
+def _campaign_scenarios(
+    payload: dict[str, Any], matrix: Path, scenarios: list[dict[str, Any]]
+) -> dict[str, dict[str, Any]]:
     """Apply campaign defaults, cell settings, then campaign overrides in that order."""
     scenarios = _filter_scenario_candidates(
-        load_classic_matrix(str(matrix)),
+        scenarios,
         names=_parse_scenario_candidates(payload),
         matrix_path=matrix,
     )
@@ -188,9 +202,12 @@ def _snapshot(env: RobotEnv) -> dict[str, Any]:
     }
 
 
-def _capture(arm: CampaignArm, cell: str, seed: int, planner: PlannerSpec) -> dict[str, Any]:
+def _capture(
+    arm: CampaignArm, cell: str, seed: int, planner: PlannerSpec
+) -> tuple[dict[str, Any], str | None]:
     """Capture after the actual planner binds and resets, before the runner steps."""
     state = {}
+    runtime_inputs: list[dict[str, str]] = []
 
     def stop_after_reset(env: object, _observation: object) -> NoReturn:
         state.update(_snapshot(cast("RobotEnv", env)))
@@ -214,9 +231,10 @@ def _capture(arm: CampaignArm, cell: str, seed: int, planner: PlannerSpec) -> di
             observation_mode=planner.observation_mode or arm.observation_mode,
             safety_wrapper=planner.safety_wrapper,
             pair_reset_hook=stop_after_reset,
+            runtime_input_records=runtime_inputs,
         )
     except ResetCaptured:
-        return state
+        return state, reset_assets_sha256(runtime_inputs)
     raise RuntimeError("Benchmark runner returned without capturing the reset")
 
 
@@ -278,7 +296,7 @@ def _check_arm(
             for planner in arm.planners:
                 row = {"cell": cell, "seed": seed, "arm": name, "planner": planner.key}
                 try:
-                    state = _capture(arm, cell, seed, planner)
+                    state, asset_digest = _capture(arm, cell, seed, planner)
                 except RESET_ERRORS as exc:
                     row["error"] = f"{type(exc).__name__}: {exc}"
                     reset_errors += 1
@@ -286,6 +304,7 @@ def _check_arm(
                     states[planner.key] = state
                     row.update(
                         state=state,
+                        reset_assets_sha256=asset_digest,
                         state_sha256=sha256_json(state),
                         geometry_sha256=sha256_json({key: state[key] for key in GEOMETRY_FIELDS}),
                     )
@@ -306,6 +325,7 @@ def _check_arm(
 
     return {
         "status": "unpaired" if missing_cells or reset_errors or mismatches else "paired",
+        "step_zero_inputs": arm.step_zero_inputs,
         "excluded_across_arms": exclusions,
         "resets_captured": len(rows) - reset_errors,
         "reset_errors": reset_errors,

@@ -28,6 +28,22 @@ if TYPE_CHECKING:
 #: absent robot can never deadlock the scenario.
 DEFAULT_HOLD_TIMEOUT_S = 6.0
 
+#: Remaining time (seconds) below which a start-delay or wait countdown counts as finished.
+#: Repeated subtraction of dt=0.1 leaves rounding residue (1.0 - 10*0.1 > 0), which would add
+#: one step to whole-step durations; this tolerance absorbs it. It is far below any step length,
+#: so durations between step boundaries still last ceil(duration/dt) steps.
+TIMER_EPSILON_S = 1e-9
+
+
+def _count_down(remaining_s: float, step_s: float) -> float:
+    """Subtract one step from a countdown, snapping rounding residue to exactly zero.
+
+    Returns:
+        float: The remaining time, or ``0.0`` once it is within ``TIMER_EPSILON_S``.
+    """
+    remaining_s -= step_s
+    return 0.0 if remaining_s <= TIMER_EPSILON_S else remaining_s
+
 
 class PedestrianBehavior(Protocol):
     """Protocol implemented by pedestrian behavior controllers."""
@@ -589,9 +605,8 @@ class SinglePedestrianBehavior:
         """
         if runtime.start_delay_remaining_s <= 0:
             return False
-        runtime.start_delay_remaining_s = max(
-            0.0,
-            runtime.start_delay_remaining_s - self.time_step_s,
+        runtime.start_delay_remaining_s = _count_down(
+            runtime.start_delay_remaining_s, self.time_step_s
         )
         # PySocialForce refreshes max_speeds from the initial state after each update.  Reapply
         # the hold cap before force computation so obstacle forces cannot move a delayed ped.
@@ -639,7 +654,7 @@ class SinglePedestrianBehavior:
         """
         if runtime.wait_remaining_s <= 0:
             return False
-        runtime.wait_remaining_s = max(0.0, runtime.wait_remaining_s - self.time_step_s)
+        runtime.wait_remaining_s = _count_down(runtime.wait_remaining_s, self.time_step_s)
         self._hold_position(runtime)
         if runtime.wait_remaining_s <= 0 and runtime.waiting_for_advance:
             runtime.waiting_for_advance = False

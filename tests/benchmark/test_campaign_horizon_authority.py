@@ -44,8 +44,8 @@ def test_real_simulator_budget_timeout_and_terminal_controls(
     def observe_terminal(state, slc, *, step_idx, sim, **kwargs):
         if step_idx + 1 == terminal_step:
             if terminal_step == 500:
-                # Require RobotEnv itself to terminate on timeout before changing any control.
-                assert sim.terminated and not sim.truncated
+                # Require RobotEnv itself to truncate on timeout before changing any control.
+                assert sim.truncated and not sim.terminated
                 assert sim.info["meta"]["is_timesteps_exceeded"]
                 assert not sim.info["meta"]["is_route_complete"]
                 assert not episode.collision_event(sim.info)
@@ -55,7 +55,8 @@ def test_real_simulator_budget_timeout_and_terminal_controls(
                 info["meta"]["is_timesteps_exceeded"] = signal != "intentional"
                 info["collision"] = signal in ("collision", "collision_and_success")
                 info["meta"]["is_route_complete"] = signal in ("success", "collision_and_success")
-                sim = replace(sim, info=info, terminated=True)
+                # An injected terminal event ends the step as RobotEnv would: terminated.
+                sim = replace(sim, info=info, terminated=True, truncated=False)
         return original(state, slc, step_idx=step_idx, sim=sim, **kwargs)
 
     def stationary_builder(algo, config, **kwargs):
@@ -152,7 +153,7 @@ def test_rounding_sensitive_real_simulator_timeout(monkeypatch, name, dt, budget
             observed.append(step_idx + 1)
             assert sim.info["meta"]["max_sim_steps"] == budget
             assert sim.info["meta"]["is_timesteps_exceeded"]
-            assert sim.terminated and not sim.truncated
+            assert sim.truncated and not sim.terminated
             assert not sim.info["meta"]["is_route_complete"]
             assert not episode.collision_event(sim.info)
         return original(state, slc, step_idx=step_idx, sim=sim, **kwargs)

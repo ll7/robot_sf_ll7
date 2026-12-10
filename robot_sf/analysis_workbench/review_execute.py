@@ -1483,15 +1483,19 @@ def _intervention_update(
 
 
 def _scheduled_start_delay_steps(delay_s: float) -> int:
-    """Count release ticks using the simulator's repeated-subtraction schedule.
+    """Count release ticks using the simulator's start-delay countdown.
 
     Returns:
         Number of simulator ticks until the configured delay reaches zero.
     """
+    from robot_sf.ped_npc.ped_behavior import (  # noqa: PLC0415 - lazy: child-process sim stack
+        count_down_timer_s,
+    )
+
     remaining_s = delay_s
     steps = 0
     while remaining_s > 0.0:
-        remaining_s = max(0.0, remaining_s - _DT_S)
+        remaining_s = count_down_timer_s(remaining_s, _DT_S)
         steps += 1
     return steps
 

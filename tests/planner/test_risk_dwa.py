@@ -16,12 +16,19 @@ import pytest
 import yaml
 
 from robot_sf.common.math_utils import wrap_angle_pi
+from robot_sf.gym_env.environment_factory import make_robot_env
+from robot_sf.planner.guarded_ppo import (
+    GuardedPPOAdapter,
+    build_guarded_ppo_config,
+    build_guarded_ppo_fallback,
+)
 from robot_sf.planner.risk_dwa import (
     RiskDWAPlannerAdapter,
     RiskDWAPlannerConfig,
     build_risk_dwa_config,
 )
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
+from robot_sf.training.scenario_loader import build_robot_config_from_scenario
 
 
 def _observation(
@@ -96,6 +103,47 @@ def test_release_dynamic_window_scores_only_next_step_reachable_commands() -> No
     moving["robot"]["angular_velocity"] = np.asarray([0.4])
     braking = RiskDWAPlannerAdapter(release).plan(moving)
     assert braking == pytest.approx((0.6, 0.3))
+
+
+@pytest.mark.parametrize("algo", ["risk_dwa", "guarded_ppo"])
+@pytest.mark.parametrize(
+    ("campaign", "limits"),
+    [("main", (2.5, 3.2)), ("legacy_plant", (1.0, 1.0))],
+)
+def test_release_dynamic_window_binds_plant_limits_after_reset(algo, campaign, limits):
+    """Both release DWA entry points use the braking and turn limits of the reset robot."""
+    root = Path(__file__).parents[2]
+    campaign_path = root / (
+        "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_"
+        f"{campaign}.yaml"
+    )
+    campaign_config = yaml.safe_load(campaign_path.read_text(encoding="utf-8"))
+    env_config = build_robot_config_from_scenario(
+        {"robot_config": campaign_config["scenario_overrides"]["robot_config"]},
+        scenario_path=campaign_path,
+    )
+    spec = next(row for row in campaign_config["planners"] if row["key"] == algo)
+    algo_path = root / spec["algo_config"]
+    algo_config = yaml.safe_load(algo_path.read_text(encoding="utf-8"))
+    if algo == "guarded_ppo":
+        dwa = build_guarded_ppo_fallback(algo_config)
+        planner = GuardedPPOAdapter(build_guarded_ppo_config(algo_config), fallback_adapter=dwa)
+    else:
+        planner = dwa = RiskDWAPlannerAdapter(build_risk_dwa_config(algo_config))
+    assert isinstance(dwa, RiskDWAPlannerAdapter)
+
+    env = make_robot_env(config=env_config, seed=1001)
+    try:
+        env.reset(seed=1001)
+        planner.bind_env(env)
+        drive = env.simulator.robots[0].config
+        assert (drive.max_linear_decel, drive.max_angular_accel) == limits
+        assert (dwa.config.max_linear_decel, dwa.config.max_angular_accel) == limits
+        assert dwa.diagnostics()["dynamic_window_limits"] == dict(
+            zip(("max_linear_decel", "max_angular_accel"), limits, strict=True)
+        )
+    finally:
+        env.close()
 
 
 def test_release_risk_dwa_horizon_scoring_sees_pedestrian_crossing_at_one_second() -> None:

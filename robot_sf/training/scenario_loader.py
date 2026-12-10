@@ -521,6 +521,19 @@ def scenario_mapping_sha256(scenario: Mapping[str, Any]) -> str | None:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
+def scenario_manifest_sources_sha256(scenario: Mapping[str, Any], matrix_path: Path) -> str | None:
+    """Hash the matrix and its includes as parsed, using paths relative to the matrix.
+
+    Returns:
+        The source digest, or None if the scenario carries no parse-time binding.
+    """
+    binding = getattr(scenario, "_scenario_manifest_sources", None)
+    if binding is None:
+        return None
+    parent = matrix_path.resolve().parent
+    return scenario_mapping_sha256({os.path.relpath(path, parent): sha for path, sha in binding})
+
+
 def _load_scenarios_recursive(
     path: Path,
     *,

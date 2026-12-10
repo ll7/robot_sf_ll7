@@ -561,8 +561,9 @@ def test_issue_857_horizon100_surface_truncates_empty_map_at_step_100() -> None:
         env.close()
 
     assert step_count == 100
-    assert terminated is True
-    assert truncated is False
+    # A time limit is a Gymnasium truncation, so PPO bootstraps the last value.
+    assert terminated is False
+    assert truncated is True
     assert info["meta"]["is_timesteps_exceeded"] is True
 
 

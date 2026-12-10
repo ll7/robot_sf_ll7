@@ -9,15 +9,15 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from robot_sf.ped_npc.ped_robot_force import ttc_robot_force_register
+from robot_sf.ped_npc.ped_robot_force import ROBOT_REST_SPEED_M_S, ttc_robot_force_register
 
 if TYPE_CHECKING:
     from robot_sf.benchmark.types import FirstPedestrianContact
 
 
-# Group very slow motion with stops for reporting. The simulator's fixed-disc
-# projection requires zero translational speed.
-REST_SPEED_M_S = 0.05
+# The one rest speed of the system: below it the simulator gives the robot its stopped-robot
+# disc and attribution calls a contact passive. Kept under this name for importers.
+REST_SPEED_M_S = ROBOT_REST_SPEED_M_S
 
 
 @dataclass(frozen=True, slots=True)

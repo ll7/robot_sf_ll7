@@ -8,18 +8,24 @@ scenario and seed. The seed fixes the random inputs for pairing.
 
 | Configuration suffix | Planners | Scenarios | Seeds | Episodes |
 | --- | ---: | ---: | ---: | ---: |
-| `_main` | 14 | 57 | 30 | 23,940 |
-| `_speed_spread` | 14 | 57 | 30 | 23,940 |
-| `_legacy_plant` | 14 | 48 | 30 | 20,160 |
-| `_legacy_planner_caps` | 14 affected entries | 57 | 30 | 23,940 |
+| `_main` | 12 | 57 | 30 | 20,520 |
+| `_speed_spread` | 12 | 57 | 30 | 20,520 |
+| `_legacy_plant` | 12 | 48 | 30 | 17,280 |
+| `_legacy_planner_caps` | 12 affected entries | 57 | 30 | 20,520 |
 
 The inventory uses the release scenario matrix and its authored time budgets.
 The main roster comes from 0.0.8. Prediction Planner, Predictive MPPI, Risk DWA and Guarded
 PPO use 0.2.0 copies of their configurations that bind the robot radius from the world.
-The other planner configurations carry forward. Both adaptive hybrids stay
-because they differ on two of the 48 development smoke scenarios. Learned planners first run
-with their existing weights to measure transfer to the new world.
+Learned planners first run with their existing weights to measure transfer to the new world.
 [#10673](https://github.com/ll7/robot_sf_ll7/issues/10673)
+
+**Hybrid roster (changed 2026-12-10 before any evaluation result was opened).**
+Hybrid v4 fast-progress static-escape and its continuous variant each use their
+frozen 0.0.8 default parameters in every scenario. The per-scenario clearance settings
+were written for a robot radius of 1.0 m and a pedestrian radius of 0.4 m. The roster
+drops the two ORCA-v2 hybrids that switched settings or planners by scenario.
+The 0.0.8 plant comparison runs the same two uniform hybrid candidates as main to
+hold these planner settings fixed across plants.
 
 After the world is frozen, retrain PPO on 0.2.0. Declare the selection metric before training
 and use only development seeds to select the best policy. Rerun only PPO and guarded PPO with
@@ -60,10 +66,11 @@ at most 1.7% in pedestrian flow and speed, 1.25 percentage points in robot outco
 and 0.035 m in median minimum distance. That comparison is the basis for retaining 0.1 s.
 [Pre-freeze record](https://github.com/ll7/robot_sf_ll7/blob/65a329b9ecd043a62d1eaab43b8dbb00481a3f3a/configs/benchmarks/campaign_v0_2_0_analysis.md#L34-L37)
 
-The planner-cap comparison registers the entries in the #10686 original-settings table,
-which accounts for all 14 current release entries. It uses the same scenarios, horizons,
-seeds, plant and observation settings as main. The legacy 1.15 m/s adaptive-hybrid overrides
-apply only in `francis2023_leave_group`. Execution requires the planner-cap runtime binding.
+The planner-cap comparison applies the #10686 original settings to the 12 entries
+in the revised roster (changed 2026-12-10 before any evaluation result was opened).
+Dropping the two adaptive hybrids also drops their special speed cap in
+`francis2023_leave_group`. The comparison shares the scenarios, horizons, seeds, plant
+and observation settings with main. Execution requires the planner-cap runtime binding.
 [#10686](https://github.com/ll7/robot_sf_ll7/pull/10686)
 
 The robot radius is 0.45 m. The default forward limit is 1.67 m/s and the reverse limit
@@ -121,8 +128,9 @@ A seed pair is *state-matched* when both worlds agree at step zero, before the f
 action, on the robot pose, the active and final goal, every pedestrian position and the group
 membership. Speeds may differ by design: in the speed-spread arm the desired, maximum and
 initial speeds of background pedestrians, and in the 0.0.8 plant arm the pedestrian speeds.
-Within each arm all 14 planners share the step-zero state (171 of 171 development cases), so
-the planner order within an arm needs no further check.
+In the earlier development check, all planners in each arm shared the step-zero state
+in all 171 cases. That check covered every planner in the revised roster, so the
+within-arm ranking compares planners from the same starting states.
 
 | Result row | Comparison and default reading |
 | --- | --- |
@@ -188,6 +196,9 @@ derives this list. It builds and resets every world of both campaign files at de
 uv run python scripts/validation/list_speed_spread_treated_scenarios.py
 ```
 
+The analysis reads the treated scenarios from the list above and reports the secondary reading
+next to the primary one; a test keeps the list equal to the script's output.
+
 Freeze the three task groups against the final matrix changelog before any outcomes are
 opened. The 0.0.8 plant comparison is seed-matched, not state-matched: spawn placement keeps
 clearances that depend on the body radii, and these differ between the two plants. Before any
@@ -200,6 +211,24 @@ group, and publish these counts with the frozen groups. On development seeds 100
 pedestrian start positions or groups. Expect a share of this order on the evaluation seeds.
 A missing row, invalid run or model fallback remains visible as an
 evidence failure with its own count.
+
+The following implementation of this rule was fixed on 2026-12-10, before any evaluation result
+was opened. Run the check with the main and `legacy_plant` campaign files and the evaluation
+seed set (`--seed-set-file` and `--seed-set`), and pass its report to the analysis
+(`--pairing-report`). For each arm, the report and campaign manifest must agree on the content
+digests of the campaign YAML, the parsed matrix and its includes, and configured planner files.
+Each captured reset must also agree with the corresponding episode on the digests of the maps
+and route overrides consumed by the parser. The analysis refuses missing or different input
+provenance. Keep the report and run artifacts in private custody.
+
+The regrouping works on single scenario-seed cases, not on whole scenarios.
+A case stays in the unchanged and common groups only when the robot pose, the active and final
+goal, the pedestrian positions and the groups agree at step zero; a case without a captured
+reset in either arm also moves. Each group reports, per planner, both absolute rates and their
+paired difference, and the completion ranking of each arm, both rankings on the same
+state-matched pairs and without the safety probe. Scenarios keep equal weight. A bootstrap draw
+that leaves a scenario without any of its state-matched pairs is replaced and the replacements
+are counted. The changed-task group lists each moved case by scenario with its reason and count.
 
 ## Force from the robot to pedestrians
 
@@ -286,8 +315,31 @@ far two trainings of the same recipe land apart. Two paired comparisons use thes
 | Retrained vs transfer | Each of the four selected policies against PPO with its existing weights in `_main`. Read collision rate alongside completion. A completion gain with a flagged collision increase is not an improvement. |
 | v4 vs v3 | The difference v4 − v3 of the arm values for completion, collision and force impulse (the primary force measure above), each with its interval and next to the master-seed spread of both arms. Read a difference as an effect of the reward only if it exceeds the larger of the two spreads; for completion and collision it must also meet the thresholds of the comparisons section. Otherwise read it as no evidence that the comfort cost changes outcomes. |
 
+The analysis reads the addendum run with `--comparison ppo_retrained`. Its planner keys are
+`ppo_retrained_v3_a`, `ppo_retrained_v3_b`, `ppo_retrained_v4_a` and `ppo_retrained_v4_b`, one per
+master seed in table order, and the old-weight arm is `ppo` in `_main` (added 2026-12-10, before
+any evaluation result was opened).
+
 Both comparisons use the pairing, bootstrap intervals and thresholds of the comparisons section.
 The plan states no multiplicity correction. Its thresholds guide interpretation and no row is a
 significance test, so no correction is applied. Report every row of both comparisons, including
 inconclusive ones. These rows form an addendum. They change neither the rows nor the readings of
 the main comparisons.
+
+## First pedestrian contact
+
+Added on 2026-12-10, before any evaluation result was opened. Each episode records the class
+of its first pedestrian contact: `active`, `passive` or `passive_friendly`
+([recording rules](../../docs/release/0.2.0/recording.md)). For each planner in `_main`, report
+the count of each class with two denominators: all registered episodes and the episodes with a
+pedestrian collision. An episode with a pedestrian collision but no contact record counts as a
+missing record, separate from an episode without pedestrian contact. These counts are a
+diagnostic: they support no ranking claim, and the collision rate still counts every recorded
+contact.
+
+## Not computed for 0.2.0
+
+Added on 2026-12-10, before any evaluation result was opened. The analysis computes no variance
+decomposition of outcomes by planner and scenario family for 0.2.0, so no claim about such
+shares is made for this release. It computes no composite index (SNQI) for 0.2.0, so no claim
+about a composite ranking is made for this release.

@@ -38,10 +38,11 @@ from robot_sf.benchmark.infeasible_probe_safe_failure import (
     classify_probe_row,
 )
 from robot_sf.benchmark.map_runner.contact_attribution import REST_SPEED_M_S
+from robot_sf.benchmark.step_zero_provenance import reset_assets_sha256
 from robot_sf.common.comfort import COMFORT_FORCE_THRESHOLD
 from robot_sf.ped_npc.ped_robot_force import TTC_MAX_ACCELERATION_M_S2
 
-SCHEMA_VERSION = "campaign-v0.2.0-analysis.v2"
+SCHEMA_VERSION = "campaign-v0.2.0-analysis.v3"
 PLAN_PATH = Path("configs/benchmarks/campaign_v0_2_0_analysis.md")
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -75,11 +76,37 @@ PASSAGE_CELLS = (
     "classic_bottleneck_high_scaled_v1",
     "francis2023_narrow_hallway_scaled_v1",
 )
-COMPARISONS = ("speed_spread", "legacy_plant", "legacy_planner_caps")
+COMPARISONS = ("speed_spread", "legacy_plant", "legacy_planner_caps", "ppo_retrained")
+# Plan, "Retrained learned planners": two arms with one policy per master seed, compared with
+# PPO on its existing weights in _main. Keys follow the addendum campaign
+# (paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ppo_retrained.yaml, #10747).
+PPO_TRANSFER_KEY = "ppo"
+PPO_RETRAINED_ARMS = {
+    "v3": ("ppo_retrained_v3_a", "ppo_retrained_v3_b"),
+    "v4": ("ppo_retrained_v4_a", "ppo_retrained_v4_b"),
+}
+PPO_V4_V3_MEASURES = ("completion", "collision", "impulse_moving")
+# Plan, "0.0.8 plant": a seed pair is state-matched when the step-zero robot pose, active and
+# final goal, pedestrian positions and group membership agree. Speeds may differ by design.
+STATE_MATCH_FIELDS = {
+    "robot_start_or_goal": ("robot_pose", "goal"),
+    "pedestrian_starts_or_groups": ("pedestrian_positions_xy_m", "groups"),
+}
+PAIRING_ARM = "legacy_plant"
+# Plan, speed-spread section: the frozen treated-scenario list between these markers.
+TREATED_MARKERS = (
+    "<!-- speed-spread-treated-scenarios:start -->",
+    "<!-- speed-spread-treated-scenarios:end -->",
+)
+# A masked bootstrap redraws at most this many times per kept draw before refusing.
+MAX_REDRAWS_PER_DRAW = 100
 ALLOWED_READINESS = frozenset({"native", "adapter"})
 TIMEOUT_TERMINATIONS = frozenset({"max_steps", "truncated"})
 RATES = ("completion", "collision", "pedestrian_collision", "wall_collision", "timeout")
 CONTACT_CLASSES = ("active", "passive", "passive_friendly")
+# Plan, "First pedestrian contact": a pedestrian-collision episode without a contact record is
+# counted apart from an episode without pedestrian contact.
+CONTACT_COUNTS = (*CONTACT_CLASSES, "unclassified", "missing_contact_record", "no_contact")
 
 
 class AnalysisRefused(RuntimeError):
@@ -469,10 +496,15 @@ def episode_values(row: dict[str, Any]) -> dict[str, Any]:
     dt = (((row.get("effective_physics") or {}).get("integration")) or {}).get("dt_s")
     steps = _finite(row.get("steps"))
     contact = row.get("first_pedestrian_contact")
+    ped_count = _finite(metrics.get("ped_collision_count"))
     if isinstance(contact, dict) and contact:
-        contact_class = contact.get("classification") or "unclassified"
-    else:
+        classification = contact.get("classification")
+        contact_class = classification if classification in CONTACT_CLASSES else "unclassified"
+    elif ped_count is not None and ped_count <= 0:
         contact_class = "no_contact"
+    else:
+        # A pedestrian contact (or an unreadable count) without the runner's contact record.
+        contact_class = "missing_contact_record"
     return {
         "completion": float(completion),
         "collision": float(collision),
@@ -671,6 +703,43 @@ def seed_bootstrap(
         low = np.nanquantile(stats, alpha, axis=0)
         high = np.nanquantile(stats, 1.0 - alpha, axis=0)
     return [(float(lo), float(hi)) for lo, hi in zip(low, high, strict=True)]
+
+
+def masked_seed_bootstrap(
+    cube: np.ndarray, mask: np.ndarray, *, draws: int, seed: int, confidence: float
+) -> tuple[list[tuple[float, float]], int]:
+    """Seed bootstrap under a frozen (scenario, seed) pair mask.
+
+    Every draw resamples seed positions jointly for all planners and scenarios, as
+    :func:`seed_bootstrap` does. A draw that leaves a scenario with at least one masked-in pair
+    without any of them is replaced, so each kept draw weighs the same scenarios.
+
+    Returns:
+        ``(low, high)`` per planner and the number of replaced draws.
+
+    Raises:
+        AnalysisRefused: ``bootstrap_mask_unsatisfiable`` when replacements do not converge.
+    """
+    if mask.all():  # nothing to replace: identical to the unmasked bootstrap
+        return seed_bootstrap(cube, draws=draws, seed=seed, confidence=confidence), 0
+    n_seeds = cube.shape[-1]
+    rng = np.random.default_rng(seed)
+    needed = mask.any(axis=1)
+    stats, replaced = [], 0
+    while len(stats) < draws:
+        idx = rng.integers(0, n_seeds, size=n_seeds)
+        if not np.all(mask[:, idx].any(axis=1) | ~needed):
+            replaced += 1
+            if replaced > MAX_REDRAWS_PER_DRAW * draws:
+                raise AnalysisRefused([_blocker("bootstrap_mask_unsatisfiable")])
+            continue
+        stats.append(cube_estimate(cube[..., idx]))
+    alpha = (1.0 - confidence) / 2.0
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        low = np.nanquantile(np.stack(stats), alpha, axis=0)
+        high = np.nanquantile(np.stack(stats), 1.0 - alpha, axis=0)
+    return [(float(lo), float(hi)) for lo, hi in zip(low, high, strict=True)], replaced
 
 
 def _cube(
@@ -916,10 +985,14 @@ def force_section(campaign: Campaign, grid: dict) -> tuple[dict[str, Any], int]:
 
 
 def contact_section(campaign: Campaign, grid: dict) -> dict[str, Any]:
-    """Count first pedestrian contacts by attribution class.
+    """Count first pedestrian contacts by attribution class with two denominators.
+
+    Plan, "First pedestrian contact": counts per planner, shares over all registered episodes
+    and over pedestrian-collision episodes, and a pedestrian-collision episode without a
+    contact record kept apart from an episode without pedestrian contact. Diagnostic only.
 
     Returns:
-        Counts per planner for active, passive, passive_friendly, unclassified, no contact.
+        Counts, denominators and both shares per planner.
     """
     out = {}
     for planner in campaign.planners:
@@ -928,13 +1001,30 @@ def contact_section(campaign: Campaign, grid: dict) -> dict[str, Any]:
             for scenario in campaign.scenarios
             for values in grid[planner][scenario].values()
         )
+        all_episodes = sum(counts.values())
+        with_contact = all_episodes - counts.get("no_contact", 0)
+        contact_names = [name for name in CONTACT_COUNTS if name != "no_contact"]
         out[planner] = {
-            name: counts.get(name, 0) for name in (*CONTACT_CLASSES, "unclassified", "no_contact")
+            "counts": {name: counts.get(name, 0) for name in CONTACT_COUNTS},
+            "denominators": {
+                "all_episodes": all_episodes,
+                "pedestrian_collision_episodes": with_contact,
+            },
+            "share_of_all_episodes": {
+                name: counts.get(name, 0) / all_episodes if all_episodes else None
+                for name in CONTACT_COUNTS
+            },
+            "share_of_pedestrian_collision_episodes": {
+                name: counts.get(name, 0) / with_contact if with_contact else None
+                for name in contact_names
+            },
         }
     return {
         "note": (
-            "Diagnostic; the analysis plan does not pre-declare a reading for these classes. "
-            "Classes come from robot_sf/benchmark/map_runner/contact_attribution.py."
+            "Diagnostic without a ranking claim (plan, first pedestrian contact). The official "
+            "collision rate keeps every recorded contact. Classes come from "
+            "robot_sf/benchmark/map_runner/contact_attribution.py; missing_contact_record is a "
+            "pedestrian-collision episode without the runner's first-contact record."
         ),
         "planners": out,
     }
@@ -964,21 +1054,35 @@ def _paired_rates(
     seeds: list[int],
     *,
     seed: int,
+    mask: np.ndarray | None = None,
 ) -> dict[str, Any]:
-    out: dict[str, Any] = {p: {"paired_episodes": len(scenarios) * len(seeds)} for p in planners}
+    """Paired shifts per planner; ``mask`` (scenario, seed) keeps only state-matched pairs.
+
+    Returns:
+        Per-planner deltas with intervals, flags, both absolute values and travel time.
+    """
+    if mask is None:
+        mask = np.ones((len(scenarios), len(seeds)), dtype=bool)
+    out: dict[str, Any] = {p: {"paired_episodes": int(mask.sum())} for p in planners}
+    replaced = 0
     for rate in RATES:
-        diff = _cube(other_grid, planners, scenarios, seeds, rate) - _cube(
-            main_grid, planners, scenarios, seeds, rate
-        )
+        main_cube = _cube(main_grid, planners, scenarios, seeds, rate)
+        other_cube = _cube(other_grid, planners, scenarios, seeds, rate)
+        main_cube[:, ~mask] = np.nan
+        other_cube[:, ~mask] = np.nan
+        diff = other_cube - main_cube
         estimates = cube_estimate(diff)
-        cis = seed_bootstrap(
-            diff, draws=BOOTSTRAP_DRAWS, seed=seed, confidence=BOOTSTRAP_CONFIDENCE
+        main_values, other_values = cube_estimate(main_cube), cube_estimate(other_cube)
+        cis, replaced = masked_seed_bootstrap(
+            diff, mask, draws=BOOTSTRAP_DRAWS, seed=seed, confidence=BOOTSTRAP_CONFIDENCE
         )
         threshold = COLLISION_THRESHOLD if "collision" in rate else COMPLETION_TIMEOUT_THRESHOLD
         for i, planner in enumerate(planners):
             delta = float(estimates[i])
             entry = {
                 "delta": _clean(delta),
+                "main": _clean(float(main_values[i])),
+                "other": _clean(float(other_values[i])),
                 "ci95": [_clean(cis[i][0]), _clean(cis[i][1])],
                 "threshold": threshold,
                 "flag": abs(delta) >= threshold - 1e-12 and _excludes_zero(cis[i]),
@@ -987,10 +1091,12 @@ def _paired_rates(
                 entry["increase_reported"] = delta > 0
             out[planner][rate] = entry
     for planner in planners:
+        out[planner]["bootstrap_draws_replaced"] = replaced
         pairs = [
             (main_grid[planner][s][k]["travel_time_s"], other_grid[planner][s][k]["travel_time_s"])
-            for s in scenarios
-            for k in seeds
+            for j, s in enumerate(scenarios)
+            for n, k in enumerate(seeds)
+            if mask[j, n]
         ]
         joint = [(a, b) for a, b in pairs if a is not None and b is not None]
         out[planner]["travel_time"] = {
@@ -1058,6 +1164,405 @@ def ranking_reversals(
     return out
 
 
+def treated_scenarios() -> list[str]:
+    """Return the treated-scenario list frozen in the plan (speed-spread section).
+
+    ``scripts/validation/list_speed_spread_treated_scenarios.py`` derives the list from both
+    campaign files; ``tests/benchmark/test_episode_inventory_v0_2_0.py`` keeps the plan block
+    equal to the derivation.
+
+    Returns:
+        Scenario names in plan order.
+    """
+    text = (_REPO_ROOT / PLAN_PATH).read_text(encoding="utf-8")
+    block = text.split(TREATED_MARKERS[0], 1)[1].split(TREATED_MARKERS[1], 1)[0]
+    return [
+        line.strip()[3:-1]
+        for line in block.splitlines()
+        if line.strip().startswith("- `") and line.strip().endswith("`")
+    ]
+
+
+def _state_key(value: Any) -> str:
+    return json.dumps(value, sort_keys=True)
+
+
+def _index_pairing_arm(
+    report_arm: Any,
+    campaign: Campaign,
+    cases: set[tuple[str, int]],
+    *,
+    arm: str,
+) -> dict[tuple[str, int], dict[str, Any]]:
+    """Verify each arm's provenance before indexing its reset states.
+
+    Returns:
+        Reset states by case and planner, with None for unavailable resets.
+    """
+    expected = campaign.manifest.get("step_zero_inputs")
+    if (
+        not expected
+        or not isinstance(report_arm, dict)
+        or report_arm.get("step_zero_inputs") != expected
+    ):
+        raise AnalysisRefused(
+            [
+                _blocker(
+                    "pairing_report_mismatch",
+                    arm=arm,
+                    detail="missing or different campaign reset inputs",
+                )
+            ]
+        )
+    episodes = {
+        (str(row["scenario_id"]), int(row["seed"]), planner): row
+        for planner, rows in campaign.rows.items()
+        for row in rows
+    }
+    index: dict[tuple[str, int], dict[str, Any]] = {}
+    for entry in report_arm.get("rows") or []:
+        if not isinstance(entry, dict) or type(entry.get("seed")) is not int:
+            continue
+        case = (str(entry.get("cell")), entry["seed"])
+        if case not in cases:
+            continue
+        planner = str(entry.get("planner"))
+        state = entry.get("state") if "error" not in entry else None
+        if state:
+            episode = episodes.get((*case, planner), {})
+            digest = reset_assets_sha256(episode.get("runtime_input_records"))
+            if digest is None or entry.get("reset_assets_sha256") != digest:
+                raise AnalysisRefused(
+                    [
+                        _blocker(
+                            "pairing_report_mismatch",
+                            arm=arm,
+                            detail="missing or different reset map or route inputs",
+                        )
+                    ]
+                )
+        index.setdefault(case, {})[planner] = state
+    return index
+
+
+def load_pairing_report(
+    path: Path | None, scenarios: list[str], seeds: list[int], main: Campaign, plant: Campaign
+) -> dict[tuple[str, int], tuple[str, list[str]]]:
+    """Classify each scenario-seed case of the step-zero report as state-matched or not.
+
+    The report is the JSON that ``scripts/validation/check_step_zero_seed_pairing.py`` writes
+    with the main campaign and ``--arm legacy_plant=<yaml>`` on the campaign's seeds. A case
+    is state-matched when every plant reset agrees with its main reference (same planner key,
+    else the first main planner) on the fields in ``STATE_MATCH_FIELDS``; speeds are not
+    compared. A case without a captured reset in either arm is ``unverified``.
+    Each arm must match the campaign inputs and each captured reset must match the map and
+    route inputs retained in the corresponding episode.
+
+    Returns:
+        ``(status, reasons)`` per ``(scenario, seed)``.
+
+    Raises:
+        AnalysisRefused: ``missing_pairing_report`` or ``pairing_report_mismatch`` (no seeds).
+    """
+    if path is None:
+        raise AnalysisRefused([_blocker("missing_pairing_report")])
+    blockers: list[dict[str, Any]] = []
+    payload = _read_json(Path(path), blockers)
+    if blockers:
+        raise AnalysisRefused(blockers)
+    arms = payload.get("arms") if isinstance(payload, dict) else None
+    if not isinstance(arms, dict) or "main" not in arms or PAIRING_ARM not in arms:
+        raise AnalysisRefused([_blocker("pairing_report_mismatch", detail="arm missing")])
+    if {int(k) for k in payload.get("seeds") or []} != set(seeds):
+        blockers.append(
+            _blocker("pairing_report_mismatch", detail="seed set differs from the campaign")
+        )
+    missing_cells = sorted(set(scenarios) - {str(c) for c in payload.get("cells") or []})
+    if missing_cells:
+        blockers.append(_blocker("pairing_report_mismatch", cells_missing=missing_cells))
+    if blockers:
+        raise AnalysisRefused(blockers)
+    cases = {(scenario, seed) for scenario in scenarios for seed in seeds}
+    main_index = _index_pairing_arm(arms["main"], main, cases, arm="main")
+    plant_index = _index_pairing_arm(arms[PAIRING_ARM], plant, cases, arm=PAIRING_ARM)
+    status: dict[tuple[str, int], tuple[str, list[str]]] = {}
+    for scenario in scenarios:
+        for seed in seeds:
+            main_states = main_index.get((scenario, seed)) or {}
+            plant_states = plant_index.get((scenario, seed)) or {}
+            states = [*main_states.values(), *plant_states.values()]
+            if not main_states or not plant_states or any(not s for s in states):
+                status[scenario, seed] = ("unverified", ["reset_unavailable"])
+                continue
+            default = next(iter(main_states.values()))
+            reasons = sorted(
+                {
+                    reason
+                    for planner, state in plant_states.items()
+                    for reason, fields in STATE_MATCH_FIELDS.items()
+                    if any(
+                        _state_key(state.get(f))
+                        != _state_key(main_states.get(planner, default).get(f))
+                        for f in fields
+                    )
+                }
+            )
+            status[scenario, seed] = ("not_matched", reasons) if reasons else ("matched", [])
+    return status
+
+
+def _masked_ranking(
+    grid: dict, planners: list[str], scenarios: list[str], seeds: list[int], mask: np.ndarray
+) -> list[dict[str, Any]]:
+    """Completion ranking without the probe on the masked-in pairs only.
+
+    Returns:
+        The ranking entries as in the main section.
+    """
+    keep = [j for j, s in enumerate(scenarios) if s not in PROBE_SCENARIO_IDS]
+    if not keep:
+        return []
+    cube = _cube(grid, planners, [scenarios[j] for j in keep], seeds, "completion")
+    cube[:, ~mask[keep]] = np.nan
+    estimates = cube_estimate(cube)
+    return _ranking(
+        {p: float(estimates[i]) for i, p in enumerate(planners) if math.isfinite(estimates[i])}
+    )
+
+
+def _cell_means(grid: dict, planner: str, scenario: str, seeds: list[int], key: str) -> float:
+    return float(np.mean([grid[planner][scenario][k][key] for k in seeds]))
+
+
+def _changed_entry(
+    main_grid: dict,
+    other_grid: dict,
+    planners: list[str],
+    scenario: str,
+    seeds: list[int],
+    *,
+    source: str,
+    reasons: Counter[str],
+) -> dict[str, Any]:
+    planner_rates = {}
+    for planner in planners:
+        entry: dict[str, Any] = {}
+        for rate in ("completion", "collision"):
+            main_value = _cell_means(main_grid, planner, scenario, seeds, rate)
+            other_value = _cell_means(other_grid, planner, scenario, seeds, rate)
+            entry[f"{rate}_main"] = main_value
+            entry[f"{rate}_other"] = other_value
+            entry[f"{rate}_delta"] = other_value - main_value
+        planner_rates[planner] = entry
+    return {
+        "source": source,
+        "pairs": len(seeds),
+        "reasons": dict(sorted(reasons.items())),
+        "planners": planner_rates,
+    }
+
+
+def _legacy_plant_section(  # noqa: PLR0913 - one keyword per pairing input
+    main: Campaign,
+    main_grid: dict,
+    other: Campaign,
+    other_grid: dict,
+    planners: list[str],
+    seeds: list[int],
+    *,
+    seed: int,
+    task_groups: Path | None,
+    pairing_report: Path | None,
+) -> dict[str, Any]:
+    """Task groups with per-start regrouping from the step-zero pairing report.
+
+    Returns:
+        The unchanged and common groups on state-matched pairs (shifts, both absolute rates,
+        both completion rankings), the regrouping counts and the changed-task entries.
+    """
+    groups = _load_task_groups(task_groups)
+    listed = {s for g in groups.values() for s in g}
+    unknown = sorted(set(other.scenarios) - listed)
+    not_paired = sorted(listed - (set(other.scenarios) & set(main.scenarios)))
+    if unknown or not_paired:
+        raise AnalysisRefused(
+            [_blocker("task_group_mismatch", unlisted=unknown, not_in_both_runs=not_paired)]
+        )
+    shared = sorted(groups["unchanged"] + groups["time_budget_only"])
+    status = load_pairing_report(pairing_report, shared, seeds, main, other)
+
+    def mask_for(scenarios: list[str]) -> np.ndarray:
+        return np.array(
+            [[status[s, k][0] == "matched" for k in seeds] for s in scenarios], dtype=bool
+        ).reshape(len(scenarios), len(seeds))
+
+    group_sets = {
+        "unchanged": sorted(groups["unchanged"]),
+        "common": shared,
+    }
+    result: dict[str, Any] = {"groups": {}}
+    for name, scenarios in group_sets.items():
+        mask = mask_for(scenarios)
+        result["groups"][name] = {
+            "scenarios": scenarios,
+            "pairs_checked": int(mask.size),
+            "state_matched_pairs": int(mask.sum()),
+            "state_matched_pairs_per_scenario": {
+                s: int(mask[j].sum()) for j, s in enumerate(scenarios)
+            },
+            "planners": _paired_rates(
+                main_grid, other_grid, planners, scenarios, seeds, seed=seed, mask=mask
+            ),
+            "rankings": {
+                "main": _masked_ranking(main_grid, planners, scenarios, seeds, mask),
+                PAIRING_ARM: _masked_ranking(other_grid, planners, scenarios, seeds, mask),
+            },
+        }
+    by_reason: Counter[str] = Counter()
+    counts: Counter[str] = Counter()
+    changed: dict[str, Any] = {}
+    for scenario in sorted(groups["changed"]):
+        changed[scenario] = _changed_entry(
+            main_grid,
+            other_grid,
+            planners,
+            scenario,
+            seeds,
+            source="changed_scenario",
+            reasons=Counter(),
+        )
+    for scenario in shared:
+        moved = [k for k in seeds if status[scenario, k][0] != "matched"]
+        reasons: Counter[str] = Counter()
+        for k in seeds:
+            state, why = status[scenario, k]
+            counts[state] += 1
+            reasons.update(why)
+        by_reason.update(reasons)
+        if moved:
+            changed[scenario] = _changed_entry(
+                main_grid,
+                other_grid,
+                planners,
+                scenario,
+                moved,
+                source="regrouped_starts",
+                reasons=reasons,
+            )
+    result["regrouping"] = {
+        "rule": (
+            "plan: a shared scenario-seed case whose step-zero robot start or goal, pedestrian "
+            "start positions or groups differ, or whose reset is unavailable, moves to the "
+            "changed-task group; speeds may differ"
+        ),
+        "cases_checked": sum(counts.values()),
+        "state_matched": counts["matched"],
+        "not_state_matched": counts["not_matched"],
+        "unverified": counts["unverified"],
+        "by_reason": dict(sorted(by_reason.items())),
+    }
+    result["changed_tasks"] = dict(sorted(changed.items()))
+    result["new_in_0_2_0"] = sorted(set(main.scenarios) - set(other.scenarios))
+    return result
+
+
+def _attach_moving_impulse(grid: dict) -> None:
+    for by_scenario in grid.values():
+        for by_seed in by_scenario.values():
+            for values in by_seed.values():
+                split = values.get("split")
+                values["impulse_moving"] = split["robot_moving"]["impulse"] if split else None
+
+
+def _ppo_retrained_section(
+    main: Campaign, main_grid: dict, other: Campaign, other_grid: dict, *, seed: int
+) -> dict[str, Any]:
+    """Retrained PPO addendum: each policy against transfer PPO, then v4 - v3 arm means.
+
+    Plan, "Retrained learned planners": an arm's value is the mean of its two policies, its
+    master-seed spread the absolute difference between them. A v4 - v3 difference reads as a
+    reward effect only when it exceeds the larger spread and, for completion and collision,
+    also meets the threshold with an interval that excludes zero.
+
+    Returns:
+        The two comparison blocks.
+    """
+    expected = [key for keys in PPO_RETRAINED_ARMS.values() for key in keys]
+    blockers = []
+    if sorted(other.planners) != sorted(expected):
+        blockers.append(
+            _blocker("unpaired_comparison", detail="planners differ from the four policies")
+        )
+    if PPO_TRANSFER_KEY not in main.planners:
+        blockers.append(_blocker("unpaired_comparison", detail="main lacks transfer PPO"))
+    if set(other.scenarios) != set(main.scenarios) or set(other.seeds) != set(main.seeds):
+        blockers.append(_blocker("unpaired_comparison", detail="scenarios or seeds differ"))
+    if blockers:
+        raise AnalysisRefused(blockers)
+    scenarios, seeds = main.scenarios, main.seeds
+    attach_step_splits(other, other_grid)
+    _attach_moving_impulse(main_grid)
+    _attach_moving_impulse(other_grid)
+    view = dict.fromkeys(expected, main_grid[PPO_TRANSFER_KEY])
+    result: dict[str, Any] = {
+        "kind": "ppo_retrained",
+        "paired_planners": expected,
+        "paired_seeds": len(seeds),
+        "paired_scenarios": len(scenarios),
+        "reading": "delta = retrained policy minus PPO with its existing weights in main",
+        "arms": {arm: list(keys) for arm, keys in PPO_RETRAINED_ARMS.items()},
+        "retrained_vs_transfer": {
+            "reference_planner": PPO_TRANSFER_KEY,
+            "planners": _paired_rates(view, other_grid, expected, scenarios, seeds, seed=seed),
+        },
+    }
+    position = {key: i for i, key in enumerate(expected)}
+    arm_index = {arm: [position[k] for k in keys] for arm, keys in PPO_RETRAINED_ARMS.items()}
+    rng_index = np.random.default_rng(seed).integers(
+        0, len(seeds), size=(BOOTSTRAP_DRAWS, len(seeds))
+    )
+    alpha = (1.0 - BOOTSTRAP_CONFIDENCE) / 2.0
+    v4v3: dict[str, Any] = {}
+    for measure in PPO_V4_V3_MEASURES:
+        cube = _cube(other_grid, expected, scenarios, seeds, measure)
+        values = cube_estimate(cube)
+        arm_value = {arm: float(np.mean(values[idx])) for arm, idx in arm_index.items()}
+        spread = {
+            arm: float(abs(values[idx[0]] - values[idx[1]])) for arm, idx in arm_index.items()
+        }
+        delta = arm_value["v4"] - arm_value["v3"]
+        draws = []
+        for idx in rng_index:
+            est = cube_estimate(cube[..., idx])
+            draws.append(np.mean(est[arm_index["v4"]]) - np.mean(est[arm_index["v3"]]))
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            ci = (float(np.nanquantile(draws, alpha)), float(np.nanquantile(draws, 1 - alpha)))
+        larger = max(spread.values())
+        exceeds = bool(math.isfinite(delta) and abs(delta) > larger)
+        entry: dict[str, Any] = {
+            "arm_value": {k: _clean(v) for k, v in arm_value.items()},
+            "master_seed_spread": {k: _clean(v) for k, v in spread.items()},
+            "delta": _clean(delta),
+            "ci95": [_clean(ci[0]), _clean(ci[1])],
+            "exceeds_larger_spread": exceeds,
+        }
+        if not math.isfinite(delta):
+            entry["reading"] = "not_available"
+        elif measure in ("completion", "collision"):
+            threshold = (
+                COLLISION_THRESHOLD if measure == "collision" else COMPLETION_TIMEOUT_THRESHOLD
+            )
+            flag = bool(abs(delta) >= threshold - 1e-12 and _excludes_zero(ci))
+            entry.update(threshold=threshold, flag=flag)
+            entry["reading"] = "reward_effect" if exceeds and flag else "no_evidence"
+        else:
+            entry["reading"] = "reward_effect" if exceeds else "no_evidence"
+        v4v3[measure] = entry
+    result["v4_vs_v3"] = v4v3
+    return result
+
+
 def comparison_section(
     main: Campaign,
     main_grid: dict,
@@ -1067,6 +1572,7 @@ def comparison_section(
     kind: str,
     seed: int,
     task_groups: Path | None,
+    pairing_report: Path | None = None,
 ) -> dict[str, Any]:
     """Paired within-scenario seed comparison of a condition run against main.
 
@@ -1076,6 +1582,8 @@ def comparison_section(
     blockers = []
     if kind not in COMPARISONS:
         raise AnalysisRefused([_blocker("unknown_comparison", comparison=kind)])
+    if kind == "ppo_retrained":
+        return _ppo_retrained_section(main, main_grid, other, other_grid, seed=seed)
     planners = [p for p in main.planners if p in other.planners]
     if set(other.planners) - set(main.planners) or not planners:
         blockers.append(_blocker("unpaired_comparison", detail="planners outside main"))
@@ -1091,42 +1599,19 @@ def comparison_section(
         "reading": "delta = comparison run minus main on identical scenario and seed keys",
     }
     if kind == "legacy_plant":
-        groups = _load_task_groups(task_groups)
-        listed = {s for g in groups.values() for s in g}
-        unknown = sorted(set(other.scenarios) - listed)
-        not_paired = sorted(listed - (set(other.scenarios) & set(main.scenarios)))
-        if unknown or not_paired:
-            raise AnalysisRefused(
-                [_blocker("task_group_mismatch", unlisted=unknown, not_in_both_runs=not_paired)]
+        result.update(
+            _legacy_plant_section(
+                main,
+                main_grid,
+                other,
+                other_grid,
+                planners,
+                seeds,
+                seed=seed,
+                task_groups=task_groups,
+                pairing_report=pairing_report,
             )
-        group_sets = {
-            "unchanged": sorted(groups["unchanged"]),
-            "common": sorted(groups["unchanged"] + groups["time_budget_only"]),
-        }
-        result["groups"] = {
-            name: {
-                "scenarios": scen,
-                "planners": _paired_rates(main_grid, other_grid, planners, scen, seeds, seed=seed),
-            }
-            for name, scen in group_sets.items()
-        }
-        result["changed_tasks"] = {
-            scenario: {
-                planner: {
-                    "completion_delta": float(
-                        np.mean([other_grid[planner][scenario][k]["completion"] for k in seeds])
-                        - np.mean([main_grid[planner][scenario][k]["completion"] for k in seeds])
-                    ),
-                    "collision_delta": float(
-                        np.mean([other_grid[planner][scenario][k]["collision"] for k in seeds])
-                        - np.mean([main_grid[planner][scenario][k]["collision"] for k in seeds])
-                    ),
-                }
-                for planner in planners
-            }
-            for scenario in sorted(groups["changed"])
-        }
-        result["new_in_0_2_0"] = sorted(set(main.scenarios) - set(other.scenarios))
+        )
         return result
     if set(other.scenarios) - set(main.scenarios):
         raise AnalysisRefused([_blocker("unpaired_comparison", detail="scenarios outside main")])
@@ -1137,6 +1622,25 @@ def comparison_section(
         result["ranking_reversals"] = ranking_reversals(
             main_grid, other_grid, planners, scenarios, seeds, seed=seed
         )
+        listed = treated_scenarios()
+        treated = [s for s in scenarios if s in set(listed)]
+        result["treated_scenarios"] = {
+            "source": f"{PLAN_PATH} (list_speed_spread_treated_scenarios.py)",
+            "reading": "secondary; the primary speed-spread reading stays over all scenarios",
+            "listed": len(listed),
+            "scenarios": treated,
+            "listed_absent_from_run": sorted(set(listed) - set(scenarios)),
+            "planners": (
+                _paired_rates(main_grid, other_grid, planners, treated, seeds, seed=seed)
+                if treated
+                else None
+            ),
+            "ranking_reversals": (
+                ranking_reversals(main_grid, other_grid, planners, treated, seeds, seed=seed)
+                if treated
+                else []
+            ),
+        }
     return result
 
 
@@ -1167,6 +1671,7 @@ def analyze(  # noqa: PLR0913 - one keyword per CLI option
     bootstrap_seed: int | None = None,
     compare_expected_episodes: int | None = None,
     seed_set_file: Path | None = None,
+    pairing_report: Path | None = None,
 ) -> dict[str, Any]:
     """Run every integrity check and compute all plan numbers.
 
@@ -1236,6 +1741,7 @@ def analyze(  # noqa: PLR0913 - one keyword per CLI option
             kind=str(comparison),
             seed=seed,
             task_groups=task_groups,
+            pairing_report=pairing_report,
         )
     # Post-aggregation recheck: the rows that entered aggregation equal the registered count.
     entered = sum(len(v) for p in grid.values() for v in p.values())
@@ -1259,6 +1765,143 @@ def _fmt(value: Any, digits: int = 3) -> str:
 def _fmt_ci(entry: dict[str, Any]) -> str:
     lo, hi = entry["ci95"]
     return f"{_fmt(entry.get('value', entry.get('delta')))} [{_fmt(lo)}, {_fmt(hi)}]"
+
+
+def _shift_table(
+    title: str, by_planner: dict[str, Any], *, all_absolute_rates: bool = False
+) -> list[str]:
+    absolute_rates = {"completion": "Completion"}
+    if all_absolute_rates:
+        absolute_rates.update(
+            collision="Collision",
+            pedestrian_collision="Pedestrian collision",
+            wall_collision="Wall collision",
+            timeout="Timeout",
+        )
+    columns = [
+        "Planner",
+        "Δ completion",
+        "Δ collision",
+        "Δ pedestrian",
+        "Δ wall",
+        "Δ timeout",
+        *(f"{label} main / other" for label in absolute_rates.values()),
+        "Flags",
+        "Median travel time main / other (joint successes)",
+    ]
+    lines = [
+        f"### {title}",
+        "",
+        "| " + " | ".join(columns) + " |",
+        "| " + " | ".join(["---"] * len(columns)) + " |",
+    ]
+    for p, entry in by_planner.items():
+        flags = [r for r in RATES if entry[r]["flag"]]
+        tt = entry["travel_time"]
+        values = [
+            p,
+            *(_fmt_ci(entry[r]) for r in RATES),
+            *(
+                f"{_fmt(entry[rate].get('main'))} / {_fmt(entry[rate].get('other'))}"
+                for rate in absolute_rates
+            ),
+            ", ".join(flags) or "–",
+            f"{_fmt(tt['median_main_s'], 1)} / {_fmt(tt['median_other_s'], 1)} s "
+            f"({tt['joint_successes']} of {tt['denominator']})",
+        ]
+        lines.append("| " + " | ".join(values) + " |")
+    return [*lines, ""]
+
+
+def _render_reversals(entries: list[dict[str, Any]]) -> list[str]:
+    return [
+        f"- {e['pair'][0]} vs {e['pair'][1]}: gap main {_fmt(e['gap_main'])}, "
+        f"other {_fmt(e['gap_other'])}, reversal: {e['reversal']}"
+        for e in entries
+    ]
+
+
+def _render_comparison(comparison: dict[str, Any]) -> list[str]:  # noqa: C901
+    """Render one paired comparison (plant groups, PPO addendum or a whole-matrix arm).
+
+    Returns:
+        Markdown lines.
+    """
+    lines = ["", f"## Paired comparison: {comparison['kind']}", "", comparison["reading"], ""]
+    if comparison["kind"] == "ppo_retrained":
+        lines += _shift_table(
+            "Retrained vs transfer (each policy minus PPO with existing weights)",
+            comparison["retrained_vs_transfer"]["planners"],
+        )
+        lines += [
+            "### v4 vs v3 (arm means; spread = |policy a − policy b| within an arm)",
+            "",
+            "| Measure | v3 | v4 | Δ v4 − v3 [95%] | Spread v3 / v4 | Exceeds spread | Reading |",
+            "| --- | ---: | ---: | --- | --- | --- | --- |",
+        ]
+        for measure, e in comparison["v4_vs_v3"].items():
+            lines.append(
+                f"| {measure} | {_fmt(e['arm_value']['v3'])} | {_fmt(e['arm_value']['v4'])} | "
+                f"{_fmt_ci(e)} | {_fmt(e['master_seed_spread']['v3'])} / "
+                f"{_fmt(e['master_seed_spread']['v4'])} | {e['exceeds_larger_spread']} | "
+                f"{e['reading']} |"
+            )
+        return [*lines, ""]
+    if "groups" in comparison:
+        regrouping = comparison["regrouping"]
+        lines += [
+            f"Step-zero regrouping: {regrouping['cases_checked']} shared cases, "
+            f"{regrouping['state_matched']} state-matched, {regrouping['not_state_matched']} "
+            f"not state-matched, {regrouping['unverified']} unverified; by reason "
+            f"{regrouping['by_reason']}.",
+            "",
+        ]
+        for name, group in comparison["groups"].items():
+            lines += _shift_table(
+                f"{name} ({group['state_matched_pairs']} of {group['pairs_checked']} pairs "
+                "state-matched)",
+                group["planners"],
+                all_absolute_rates=True,
+            )
+            for arm, ranking in group["rankings"].items():
+                order = ", ".join(
+                    f"{e['rank']}. {e['planner']} ({_fmt(e['completion_excluding_probe'])})"
+                    for e in ranking
+                )
+                lines.append(f"- completion ranking {arm}: {order or '–'}")
+            lines.append("")
+        lines += [
+            "### Changed tasks",
+            "",
+            "| Scenario | Source | Pairs | Reasons | Planner | Completion main / other | "
+            "Collision main / other |",
+            "| --- | --- | ---: | --- | --- | --- | --- |",
+        ]
+        for scenario, entry in comparison["changed_tasks"].items():
+            for p, rates in entry["planners"].items():
+                lines.append(
+                    f"| {scenario} | {entry['source']} | {entry['pairs']} | "
+                    f"{entry['reasons'] or '–'} | {p} | {_fmt(rates['completion_main'])} / "
+                    f"{_fmt(rates['completion_other'])} | {_fmt(rates['collision_main'])} / "
+                    f"{_fmt(rates['collision_other'])} |"
+                )
+        if comparison.get("new_in_0_2_0"):
+            lines.append(f"- 0.2.0-only scenarios: {', '.join(comparison['new_in_0_2_0'])}")
+        return lines
+    lines += _shift_table("all paired scenarios", comparison["planners"])
+    lines += _render_reversals(comparison.get("ranking_reversals", []))
+    treated = comparison.get("treated_scenarios")
+    if treated:
+        lines += [
+            "",
+            f"### Treated scenarios (secondary; {len(treated['scenarios'])} of "
+            f"{treated['listed']} listed in the plan present)",
+            "",
+        ]
+        if treated["planners"]:
+            lines += _shift_table("treated scenarios", treated["planners"])
+            lines += _render_reversals(treated["ranking_reversals"])
+    return lines
 
 
 def render_markdown(result: dict[str, Any]) -> str:  # noqa: C901
@@ -1365,52 +2008,30 @@ def render_markdown(result: dict[str, Any]) -> str:  # noqa: C901
             f"| {p} | {_fmt(peak['scenario_mean'])} | {_fmt(peak['median'])} | "
             f"{_fmt(peak['p90'])} | {entry['peak_above_cap']} | {entry['missing_force_trace']} |"
         )
-    lines += ["", "## First pedestrian contact (diagnostic)", ""]
+    lines += ["", "## First pedestrian contact (diagnostic, no ranking claim)", ""]
     lines += [
-        "| Planner | Active | Passive | Passive friendly | Unclassified | No contact |",
-        "| --- | ---: | ---: | ---: | ---: | ---: |",
+        "Counts, then the share of all episodes / of pedestrian-collision episodes. Missing "
+        "record: a pedestrian collision without the first-contact record.",
+        "",
+        "| Planner | Active | Passive | Passive friendly | Unclassified | Missing record | "
+        "No contact | Episodes / with pedestrian collision |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for p, c in result["contact_attribution"]["planners"].items():
+        cells = []
+        for name in CONTACT_COUNTS:
+            share_all = _fmt(c["share_of_all_episodes"][name])
+            share_ped = c["share_of_pedestrian_collision_episodes"].get(name)
+            shares = share_all if name == "no_contact" else f"{share_all} / {_fmt(share_ped)}"
+            cells.append(f"{c['counts'][name]} ({shares})")
+        denominators = c["denominators"]
         lines.append(
-            f"| {p} | {c['active']} | {c['passive']} | {c['passive_friendly']} | "
-            f"{c['unclassified']} | {c['no_contact']} |"
+            f"| {p} | " + " | ".join(cells) + f" | {denominators['all_episodes']} / "
+            f"{denominators['pedestrian_collision_episodes']} |"
         )
     comparison = result["comparison"]
     if comparison:
-        lines += ["", f"## Paired comparison: {comparison['kind']}", "", comparison["reading"], ""]
-        blocks = (
-            {name: g["planners"] for name, g in comparison["groups"].items()}
-            if "groups" in comparison
-            else {"all paired scenarios": comparison["planners"]}
-        )
-        for name, by_planner in blocks.items():
-            lines += [
-                f"### {name}",
-                "",
-                "| Planner | Δ completion | Δ collision | Δ pedestrian | Δ wall | Δ timeout | "
-                "Flags | Median travel time main / other (joint successes) |",
-                "| --- | --- | --- | --- | --- | --- | --- | --- |",
-            ]
-            for p, entry in by_planner.items():
-                flags = [r for r in RATES if entry[r]["flag"]]
-                tt = entry["travel_time"]
-                lines.append(
-                    f"| {p} | "
-                    + " | ".join(_fmt_ci(entry[r]) for r in RATES)
-                    + f" | {', '.join(flags) or '–'} | {_fmt(tt['median_main_s'], 1)} / "
-                    f"{_fmt(tt['median_other_s'], 1)} s ({tt['joint_successes']} of "
-                    f"{tt['denominator']}) |"
-                )
-            lines.append("")
-        for entry in comparison.get("ranking_reversals", []):
-            lines.append(
-                f"- {entry['pair'][0]} vs {entry['pair'][1]}: gap main {_fmt(entry['gap_main'])}, "
-                f"other {_fmt(entry['gap_other'])}, reversal: {entry['reversal']}"
-            )
-        for scenario, by_planner in comparison.get("changed_tasks", {}).items():
-            lines.append(f"- changed task {scenario}: {by_planner}")
-        if comparison.get("new_in_0_2_0"):
-            lines.append(f"- 0.2.0-only scenarios: {', '.join(comparison['new_in_0_2_0'])}")
+        lines += _render_comparison(comparison)
     lines += ["", f"Multiplicity: {result['multiplicity']['basis']}", ""]
     return "\n".join(lines)
 
@@ -1426,6 +2047,20 @@ def _style(ax: Any) -> None:
     ax.tick_params(colors=_MUTED, labelcolor=_INK)
     ax.grid(axis="x", color="#e4e3df", linewidth=0.8)
     ax.set_axisbelow(True)
+
+
+def _figure_shifts(comparison: dict[str, Any]) -> dict[str, Any]:
+    """Return the per-planner shifts the paired-shift figure draws.
+
+    Returns:
+        Shifts by planner: the four retrained policies against transfer PPO, the unchanged
+        plant group, or all paired scenarios.
+    """
+    if "retrained_vs_transfer" in comparison:
+        return comparison["retrained_vs_transfer"]["planners"]
+    if "groups" in comparison:
+        return comparison["groups"]["unchanged"]["planners"]
+    return comparison["planners"]
 
 
 def write_figures(result: dict[str, Any], out_dir: Path) -> list[Path]:
@@ -1490,11 +2125,7 @@ def write_figures(result: dict[str, Any], out_dir: Path) -> list[Path]:
 
     comparison = result.get("comparison")
     if comparison:
-        by_planner = (
-            comparison["planners"]
-            if "planners" in comparison
-            else comparison["groups"]["unchanged"]["planners"]
-        )
+        by_planner = _figure_shifts(comparison)
         names = list(by_planner)
         yy = np.arange(len(names))[::-1]
         fig, axes = plt.subplots(1, 2, figsize=(9, 0.4 * len(names) + 1.6), sharey=True)
@@ -1573,6 +2204,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Seed-set YAML; needed only when a strict named seed set is not in ascending "
         "order, so the recorded resolved_seeds_sha256 can be checked.",
     )
+    parser.add_argument(
+        "--pairing-report",
+        type=Path,
+        default=None,
+        help="Step-zero JSON from scripts/validation/check_step_zero_seed_pairing.py with a "
+        "legacy_plant arm on the campaign seeds (legacy_plant).",
+    )
     parser.add_argument("--output-dir", type=Path, required=True)
     return parser
 
@@ -1595,6 +2233,7 @@ def main(argv: list[str] | None = None) -> int:
             bootstrap_seed=args.bootstrap_seed,
             compare_expected_episodes=args.compare_expected_episodes,
             seed_set_file=args.seed_set_file,
+            pairing_report=args.pairing_report,
         )
     except AnalysisRefused as exc:
         args.output_dir.mkdir(parents=True, exist_ok=True)

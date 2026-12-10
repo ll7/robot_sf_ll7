@@ -32,6 +32,7 @@ from robot_sf.analysis_workbench.review_execute import (
 from robot_sf.analysis_workbench.review_execute import (
     run as _component_run,
 )
+from robot_sf.ped_npc.ped_behavior import count_down_timer_s
 
 FIXTURES = "tests/fixtures/scenario_review/review_execute"
 
@@ -138,7 +139,7 @@ def _patch_fake_execution(
         release_steps = 0
         remaining_delay_s = start_delay
         while start_delay_effect and remaining_delay_s > 0.0:
-            remaining_delay_s = max(0.0, remaining_delay_s - 0.1)
+            remaining_delay_s = count_down_timer_s(remaining_delay_s, 0.1)
             release_steps += 1
         ped_traj = (
             [[10.0, 0.0] for _step in range(horizon + 1)]
@@ -1479,7 +1480,7 @@ def test_start_delay_activation_requires_measured_onset_shift_and_motion() -> No
     }
     delayed_motion = {
         "ped_displacement_m": 0.8,
-        "ped_motion_onset_step": 12,
+        "ped_motion_onset_step": 11,
         "ped_mean_speed_m_s": 0.8,
     }
     same_onset = {**delayed_motion, "ped_motion_onset_step": 1}
@@ -1507,9 +1508,9 @@ def test_start_delay_activation_requires_measured_onset_shift_and_motion() -> No
 @pytest.mark.parametrize(
     ("control_delay_s", "treatment_delay_s", "control_onset", "treatment_onset", "expected_shift"),
     [
-        (0.0, 1.0, 1, 12, 11),
-        (0.5, 1.0, 7, 12, 5),
-        (1.0, 0.0, 12, 1, -11),
+        (0.0, 1.0, 1, 11, 10),
+        (0.5, 1.0, 6, 11, 5),
+        (1.0, 0.0, 11, 1, -10),
         (0.0, 0.25, 1, 4, 3),
     ],
 )
@@ -1557,7 +1558,7 @@ def test_fake_start_delay_pair_completes_only_when_measured_offset_activates(
     assert (
         delay_report["treatment_metrics"]["ped_motion_onset_step"]
         - delay_report["control_metrics"]["ped_motion_onset_step"]
-        == 11
+        == 10
     )
 
 

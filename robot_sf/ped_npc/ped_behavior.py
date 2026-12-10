@@ -28,6 +28,24 @@ if TYPE_CHECKING:
 #: absent robot can never deadlock the scenario.
 DEFAULT_HOLD_TIMEOUT_S = 6.0
 
+#: Fraction of one step below which a start-delay or wait countdown counts as finished.
+#: Repeated subtraction of dt=0.1 leaves rounding residue (1.0 - 10*0.1 > 0), which would add
+#: one step to whole-step durations; this tolerance absorbs it. Scaled by the step, it gives a
+#: duration d the step count ceil(d/dt - 1e-9): whole multiples of dt up to float error last
+#: exactly d/dt steps, and every other duration (e.g. 0.1000000005 s at dt=0.1) keeps ceil(d/dt).
+TIMER_STEP_TOLERANCE = 1e-9
+
+
+def count_down_timer_s(remaining_s: float, step_s: float) -> float:
+    """Subtract one step from a countdown, snapping rounding residue to exactly zero.
+
+    Returns:
+        float: The remaining time, or ``0.0`` once it is within
+        ``TIMER_STEP_TOLERANCE * step_s`` of zero.
+    """
+    remaining_s -= step_s
+    return 0.0 if remaining_s <= TIMER_STEP_TOLERANCE * step_s else remaining_s
+
 
 class PedestrianBehavior(Protocol):
     """Protocol implemented by pedestrian behavior controllers."""
@@ -589,9 +607,8 @@ class SinglePedestrianBehavior:
         """
         if runtime.start_delay_remaining_s <= 0:
             return False
-        runtime.start_delay_remaining_s = max(
-            0.0,
-            runtime.start_delay_remaining_s - self.time_step_s,
+        runtime.start_delay_remaining_s = count_down_timer_s(
+            runtime.start_delay_remaining_s, self.time_step_s
         )
         # PySocialForce refreshes max_speeds from the initial state after each update.  Reapply
         # the hold cap before force computation so obstacle forces cannot move a delayed ped.
@@ -639,7 +656,7 @@ class SinglePedestrianBehavior:
         """
         if runtime.wait_remaining_s <= 0:
             return False
-        runtime.wait_remaining_s = max(0.0, runtime.wait_remaining_s - self.time_step_s)
+        runtime.wait_remaining_s = count_down_timer_s(runtime.wait_remaining_s, self.time_step_s)
         self._hold_position(runtime)
         if runtime.wait_remaining_s <= 0 and runtime.waiting_for_advance:
             runtime.waiting_for_advance = False

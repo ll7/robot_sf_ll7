@@ -119,7 +119,12 @@ def command_xy_payload(command: tuple[float, float] | dict[str, Any]) -> np.ndar
     return np.array([float(command[0]), float(command[1])], dtype=float)
 
 
-def policy_command_to_env_action(  # noqa: C901
+def _env_queues_velocity_setpoint(env: Any) -> bool:
+    """Return whether the env delays a velocity setpoint and converts it when applied."""
+    return getattr(env, "latency_command_semantics", "acceleration") == "velocity_setpoint"
+
+
+def policy_command_to_env_action(  # noqa: C901, PLR0912
     *,
     env: Any,
     config: RobotSimulationConfig,
@@ -188,6 +193,8 @@ def policy_command_to_env_action(  # noqa: C901
                 ),
                 dtype=float,
             )
+        if _env_queues_velocity_setpoint(env):
+            return np.asarray(command_vw, dtype=float)
         current_linear, current_angular = robot.current_speed
         step_dt = max(float(config.sim_config.time_per_step_in_secs), 1e-6)
         linear_accel = (float(command_vw[0]) - float(current_linear)) / step_dt
@@ -217,6 +224,18 @@ def policy_command_to_env_action(  # noqa: C901
             return np.array([vx, vy], dtype=float)
         return np.array([linear, angular], dtype=float)
 
+    if _env_queues_velocity_setpoint(env):
+        # The env delays the setpoint and converts it at the step that applies it.
+        if conversion_trace is not None:
+            conversion_trace.update(
+                {
+                    "schema_version": "policy-action-conversion.v1",
+                    "kind": "unicycle_velocity_setpoint_delayed",
+                    "input_units": {"linear_velocity": "m/s", "angular_velocity": "rad/s"},
+                    "output_units": {"linear_velocity": "m/s", "angular_velocity": "rad/s"},
+                }
+            )
+        return np.array([float(command[0]), float(command[1])], dtype=float)
     current_linear, current_angular = robot.current_speed
     step_dt = max(float(config.sim_config.time_per_step_in_secs), 1e-6)
     linear_accel = (float(command[0]) - float(current_linear)) / step_dt

@@ -96,7 +96,9 @@ def _development_campaign_config(manifest: Any, cfg: CampaignConfig) -> Campaign
         seed_policy=replace(cfg.seed_policy, mode="fixed-list", seed_set=None, seeds=seeds),
         snqi_v2_spec=(replace(cfg.snqi_v2_spec, diagnostic=True) if cfg.snqi_v2_spec else None),
     )
-    if manifest.benchmark_protocol_version != _FOUNDATION_PROTOCOL:
+    # The pinned 0.0.8 comparator supplies a partial manifest with the rehearsal seeds.
+    protocol_version = getattr(manifest, "benchmark_protocol_version", cfg.protocol_version)
+    if protocol_version != _FOUNDATION_PROTOCOL:
         return cfg
 
     seed_path = _resolve_manifest_side_path(manifest.path, manifest.seed_policy["seed_sets_path"])

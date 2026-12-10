@@ -126,6 +126,10 @@ def test_protocol_member_diagnostics_payload(module_name: str, cls_name: str) ->
             constructed = cls(PredictiveMPPIConfig(socnav=SocNavPlannerConfig(), random_seed=1001))
         else:
             constructed = cls()
+        if cls_name == "RiskDWAPlannerAdapter":
+            from robot_sf.planner.risk_dwa import RiskDWAPlannerConfig
+
+            planner.config = RiskDWAPlannerConfig()
         for field in vars(planner):
             if field == "fallback_adapter":
                 assert type(planner.fallback_adapter) is type(constructed.fallback_adapter)

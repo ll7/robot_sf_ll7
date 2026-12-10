@@ -4933,11 +4933,11 @@ def test_prepare_campaign_preflight_checks_orca_rvo2_before_loading_scenarios(
     monkeypatch.setitem(sys.modules, "rvo2", None)
 
     def fail_if_scenarios_load(*_args, **_kwargs):
-        raise AssertionError("_load_campaign_scenarios should not run before ORCA preflight")
+        raise AssertionError("Scenarios should not load before ORCA preflight")
 
     monkeypatch.setattr(
-        camera_ready_campaign_module,
-        "_load_campaign_scenarios",
+        camera_ready_preflight_module,
+        "_load_campaign_scenarios_with_sources",
         fail_if_scenarios_load,
     )
 

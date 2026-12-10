@@ -1,6 +1,7 @@
 # RQ3 0.2.0 guard x escape x plant rerun (docs/benchmark/release_0_2_0_rq3_amendment_2.md).
 # Plant P0: the scenario_defaults (none) and scenario_overrides of the legacy plant campaign,
-# plus limited_reverse: false (amendment 2). Every other key equals the _main campaign.
+# plus limited_reverse: false (amendment 2). Every other key except scenario_candidates (amendment 3)
+# equals the _main campaign.
 # Amendment 3 (docs/benchmark/release_0_2_0_rq3_amendment_3.md): P0 runs the parent's scenarios
 # without the 7 whose routes fail the route-clearance preflight with the 1.0 m robot radius.
 # 2 controllers x 4 arms x 50 scenarios x 30 seeds of the sealed release_eval_0_2_0 set = 12,000 episodes.

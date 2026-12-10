@@ -674,9 +674,10 @@ class TestRunMapEpisodeCharacterization:
         assert profile["comfort_force_definition"] == "recorded_robot_pedestrian_force_magnitude"
         output_path = tmp_path / "episodes.jsonl"
         validate_and_write(record, "robot_sf/benchmark/schemas/episode.schema.v1.json", output_path)
+        # The golden bytes include algorithm_metadata.hybrid_mechanism: null for non-hybrid rows.
         assert (
             hashlib.sha256(output_path.read_bytes()).hexdigest()
-            == "cb91832098af2ca5cb68db6d67f4c761de002d4f22299d9ed14a5b0d62eace34"
+            == "f44d52bb7355310e59ea670f436025b146ec76c7d12fca268e47250010817373"
         )
 
     def test_episode_record_has_required_top_level_keys(

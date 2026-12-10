@@ -232,6 +232,7 @@ from robot_sf.gym_env.reset_metadata import resolve_map_id
 from robot_sf.gym_env.robot_env import RobotEnv  # noqa: TC001 - runtime type hints
 from robot_sf.gym_env.unified_config import RobotSimulationConfig  # noqa: TC001
 from robot_sf.planner.safety_shield import shield_metrics_from_stats
+from robot_sf.robot.action_adapters import unicycle_velocity_target_to_acceleration
 from robot_sf.robot.bicycle_drive import BicycleDriveSettings
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
 from robot_sf.robot.reverse_drive import (
@@ -4226,16 +4227,14 @@ def _recorded_environment_action(env: Any, config: Any, action: Any) -> Any:
     """
     if getattr(env, "latency_command_semantics", "acceleration") != "velocity_setpoint":
         return action
-    robot = env.simulator.robots[0]
-    current_linear, current_angular = robot.current_speed
-    step_dt = max(float(config.sim_config.time_per_step_in_secs), 1e-6)
-    setpoint = np.asarray(action, dtype=float).reshape(-1)
-    return np.array(
-        [
-            (float(setpoint[0]) - float(current_linear)) / step_dt,
-            (float(setpoint[1]) - float(current_angular)) / step_dt,
-        ],
-        dtype=float,
+    simulator = env.simulator
+    robot = simulator.robots[0]
+    sim_config = getattr(simulator, "config", None) or config.sim_config
+    return unicycle_velocity_target_to_acceleration(
+        np.asarray(action, dtype=float).reshape(-1),
+        robot.current_speed,
+        sim_config.time_per_step_in_secs,
+        drive=getattr(robot, "config", None),
     )
 
 
@@ -4244,7 +4243,7 @@ def _bind_latency_command_semantics(env: Any, config: Any) -> None:
 
     With action latency, a differential-drive robot receives the planner's
     ``(v, omega)`` setpoint and converts it at the step that applies it. Without
-    latency the runner keeps converting to acceleration itself, bit for bit as before.
+    latency the runner converts the setpoint before sending the action to the env.
     """
     from robot_sf.robot.differential_drive import DifferentialDriveSettings  # noqa: PLC0415
 
@@ -4511,8 +4510,12 @@ def _finalize_planner_runtime_metadata(
     Returns:
         AlgoMeta: The enriched algorithm metadata.
     """
+    algo_meta["hybrid_mechanism"] = None
     if not isinstance(planner_runtime_snapshot, dict):
         return algo_meta
+    if "hybrid_mechanism" in planner_runtime_snapshot:
+        planner_runtime_snapshot = dict(planner_runtime_snapshot)
+        algo_meta["hybrid_mechanism"] = planner_runtime_snapshot.pop("hybrid_mechanism")
     algo_meta["planner_runtime"] = planner_runtime_snapshot
     foresight = planner_runtime_snapshot.get("foresight_prediction")
     if isinstance(foresight, Mapping):

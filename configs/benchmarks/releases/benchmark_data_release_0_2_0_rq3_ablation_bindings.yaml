@@ -1,0 +1,25 @@
+# Binding amendment to the guard/escape addendum in #10681.
+# Resolve and verify these selections on the integrated campaign freeze before acquisition.
+parent:
+  campaign_config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
+  roster_source_commit: b2180fa8203fa0f43fb9d9aa5d0baf194b939a52
+controllers:
+  - main_planner_key: hybrid_rule_v4_fast_progress_static_escape
+    algo_config: >-
+      configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_s30_h600_release_0_2_0_uniform.yaml
+    effective_config_sha256: 06cfc1dd8825a3a7ef0401489a004e7e2e9072247396d770b68477b0dd788a3d
+  - main_planner_key: hybrid_rule_v4_fast_progress_static_escape_continuous
+    algo_config: >-
+      configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_continuous_s30_h600_release_0_2_0_uniform.yaml
+    effective_config_sha256: 569bd63d6c5f808bf00681d713ab93af0c0207930230fe94ca1a8007fe82cc4c
+analysis:
+  primary_metric: collision_free_completion
+  # Apply these expectations separately to each controller.
+  contrasts:
+    guard_main: positive
+    escape_main: descriptive
+    guard_by_escape_interaction: descriptive
+    guard_given_escape_off: descriptive
+    guard_given_escape_on: descriptive
+    escape_given_guard_off: descriptive
+    escape_given_guard_on: descriptive

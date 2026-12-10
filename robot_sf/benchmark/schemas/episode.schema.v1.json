@@ -571,6 +571,39 @@
                     },
                     "additionalProperties": true
                 },
+                "hybrid_mechanism": {
+                    "type": ["object", "null"],
+                    "description": "Hybrid v4 mechanism diagnostics. First steps are zero-based planner decisions and null if the event never occurred.",
+                    "required": [
+                        "guard_candidate_rejections",
+                        "guard_first_step",
+                        "braking_candidate_rejections",
+                        "braking_first_step",
+                        "escape_steps",
+                        "escape_first_step"
+                    ],
+                    "properties": {
+                        "guard_candidate_rejections": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "Candidates vetoed by the hard guard, including braking vetoes."
+                        },
+                        "guard_first_step": {"type": ["integer", "null"], "minimum": 0},
+                        "braking_candidate_rejections": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "Candidates vetoed by a wall or pedestrian braking check."
+                        },
+                        "braking_first_step": {"type": ["integer", "null"], "minimum": 0},
+                        "escape_steps": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "Decisions that selected a corridor subgoal or reverse escape, used a static clearance or corridor transit allowance, or received a static recenter score."
+                        },
+                        "escape_first_step": {"type": ["integer", "null"], "minimum": 0}
+                    },
+                    "additionalProperties": false
+                },
                 "collision_rate": {
                     "type": [
                         "number",

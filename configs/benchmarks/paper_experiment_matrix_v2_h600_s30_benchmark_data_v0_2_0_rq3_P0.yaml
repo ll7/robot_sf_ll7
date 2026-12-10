@@ -1,0 +1,104 @@
+# RQ3 0.2.0 guard x escape x plant rerun (docs/benchmark/release_0_2_0_rq3_amendment_2.md).
+# Plant P0: the scenario_defaults (none) and scenario_overrides of the legacy plant campaign,
+# plus limited_reverse: false (amendment 2). Every other key equals the _main campaign.
+# 2 controllers x 4 arms x 57 scenarios x 30 seeds of the sealed release_eval_0_2_0 set = 13,680 episodes.
+# Arms: G0/G1 = hard guard off/on, E0/E1 = escape switches off/frozen.
+name: paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_rq3_P0
+scenario_matrix: configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml
+protocol_version: 0.2.0
+scenario_horizons: configs/benchmarks/horizon_schedules/release_v0_2_0_authored_v1.yaml
+scenario_horizons_sha256: 486e1b5689febbbddbf5f426f004ccd62a281b67db7e5becb67665ce94cf9ed9
+seed_policy:
+  mode: seed-set
+  seed_set: release_eval_0_2_0
+  seed_sets_path: output/release/seed_sets_v0_2_0.yaml
+  expected_seed_set_size: 30
+workers: 40
+arm_isolation: subprocess
+dt: 0.1
+record_forces: true
+telemetry:
+  analysis_trace: gzip
+resume: true
+stop_on_failure: true
+checkpoint_provenance_enforcement: error
+kinematics_matrix: [differential_drive]
+export_publication_bundle: false
+bootstrap_samples: 300
+bootstrap_confidence: 0.95
+bootstrap_seed: 1001
+episode_inventory:
+  register_path: output/release/foundation_register_v0_2_0.yaml
+  expected_count: 13680
+scenario_overrides:
+  simulation_config:
+    obstacle_force_law: legacy_v1
+  robot_config:
+    legacy_release_0_0_8: true
+    radius: 1.0
+    allow_backwards: false
+    # Amendment 2: the 0.2.0 matrix enables a reverse cap; the legacy plant has none.
+    limited_reverse: false
+  observation_visibility:
+    enabled: false
+    fov_degrees: 360.0
+    max_range_m: null
+    static_occlusion: false
+    dynamic_occlusion: false
+    tracking_noise_std_m: 0.0
+planners:
+  - key: hybrid_rule_v4_fast_progress_static_escape_G0E0
+    algo: hybrid_rule_local_planner
+    planner_group: experimental
+    algo_config: >-
+      configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_s30_h600_release_0_2_0_uniform_rq3_G0E0.yaml
+    benchmark_profile: experimental
+
+  - key: hybrid_rule_v4_fast_progress_static_escape_G0E1
+    algo: hybrid_rule_local_planner
+    planner_group: experimental
+    algo_config: >-
+      configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_s30_h600_release_0_2_0_uniform_rq3_G0E1.yaml
+    benchmark_profile: experimental
+
+  - key: hybrid_rule_v4_fast_progress_static_escape_G1E0
+    algo: hybrid_rule_local_planner
+    planner_group: experimental
+    algo_config: >-
+      configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_s30_h600_release_0_2_0_uniform_rq3_G1E0.yaml
+    benchmark_profile: experimental
+
+  - key: hybrid_rule_v4_fast_progress_static_escape_G1E1
+    algo: hybrid_rule_local_planner
+    planner_group: experimental
+    algo_config: >-
+      configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_s30_h600_release_0_2_0_uniform.yaml
+    benchmark_profile: experimental
+
+  - key: hybrid_rule_v4_fast_progress_static_escape_continuous_G0E0
+    algo: hybrid_rule_local_planner
+    planner_group: experimental
+    algo_config: >-
+      configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_continuous_s30_h600_release_0_2_0_uniform_rq3_G0E0.yaml
+    benchmark_profile: experimental
+
+  - key: hybrid_rule_v4_fast_progress_static_escape_continuous_G0E1
+    algo: hybrid_rule_local_planner
+    planner_group: experimental
+    algo_config: >-
+      configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_continuous_s30_h600_release_0_2_0_uniform_rq3_G0E1.yaml
+    benchmark_profile: experimental
+
+  - key: hybrid_rule_v4_fast_progress_static_escape_continuous_G1E0
+    algo: hybrid_rule_local_planner
+    planner_group: experimental
+    algo_config: >-
+      configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_continuous_s30_h600_release_0_2_0_uniform_rq3_G1E0.yaml
+    benchmark_profile: experimental
+
+  - key: hybrid_rule_v4_fast_progress_static_escape_continuous_G1E1
+    algo: hybrid_rule_local_planner
+    planner_group: experimental
+    algo_config: >-
+      configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_continuous_s30_h600_release_0_2_0_uniform.yaml
+    benchmark_profile: experimental

@@ -109,6 +109,18 @@ def _read_json(path: Path, blockers: list[dict[str, Any]]) -> Any:
         return None
 
 
+def _read_inventory_keys(
+    root: Path, blockers: list[dict[str, Any]]
+) -> list[tuple[str, str, str, int]] | None:
+    path = root / "episode_inventory.json"
+    if not path.exists():
+        return None
+    inventory = _read_json(path, blockers)
+    if inventory is None:
+        return None
+    return [(str(k[0]), str(k[1]), str(k[2]), int(k[3])) for k in inventory["episode_keys"]]
+
+
 def load_campaign(root: Path) -> Campaign:
     """Read a campaign directory; refuse when a required file or arm is missing.
 
@@ -128,21 +140,21 @@ def load_campaign(root: Path) -> Campaign:
     planners = [
         str(p["key"]) for p in manifest.get("planners", []) if p.get("enabled", True) is not False
     ]
+    seed_policy = manifest.get("seed_policy") or {}
+    inventory_keys = _read_inventory_keys(root, blockers)
+    seeds = [int(s) for s in seed_policy.get("resolved_seeds", [])]
+    # Strict named seed sets record only a digest in the manifest.
+    if "resolved_seeds" not in seed_policy and inventory_keys is not None:
+        seeds = sorted({key[3] for key in inventory_keys})
     campaign = Campaign(
         root=root,
         manifest=manifest,
         planners=planners,
         kinematics=str(kinematics_matrix[0]),
         scenarios=[str(s["name"]) for s in preview.get("scenarios", [])],
-        seeds=[int(s) for s in (manifest.get("seed_policy") or {}).get("resolved_seeds", [])],
+        seeds=seeds,
+        inventory_keys=inventory_keys,
     )
-    inventory_path = root / "episode_inventory.json"
-    if inventory_path.exists():
-        inventory = _read_json(inventory_path, blockers)
-        if inventory is not None:
-            campaign.inventory_keys = [
-                (str(k[0]), str(k[1]), str(k[2]), int(k[3])) for k in inventory["episode_keys"]
-            ]
     for planner in planners:
         arm_dir = root / "runs" / f"{planner}__{campaign.kinematics}"
         episodes, summary = arm_dir / "episodes.jsonl", arm_dir / "summary.json"
@@ -209,6 +221,24 @@ def _row_problems(row: dict[str, Any], expected_commit: str) -> list[str]:
     return problems
 
 
+def _seed_blockers(
+    seeds: list[int], observed: Counter[tuple[str, str, str, int]]
+) -> list[dict[str, Any]]:
+    if not seeds:
+        return [_blocker("missing_seed_list")]
+    registered_seeds = set(seeds)
+    observed_seeds = {key[3] for key in observed}
+    if registered_seeds == observed_seeds:
+        return []
+    return [
+        _blocker(
+            "seed_list_mismatch",
+            missing=len(registered_seeds - observed_seeds),
+            unexpected=len(observed_seeds - registered_seeds),
+        )
+    ]
+
+
 def check_integrity(  # noqa: C901
     campaign: Campaign, *, expected_commit: str, expected_episodes: int | None = None
 ) -> dict[str, Any]:
@@ -267,6 +297,7 @@ def check_integrity(  # noqa: C901
             problem_counts.update(_row_problems(row, expected_commit))
         for code, count in sorted(problem_counts.items()):
             blockers.append(_blocker(code, arm=planner, episodes=count))
+    blockers.extend(_seed_blockers(campaign.seeds, observed))
     missing = expected - observed.keys()
     unexpected = observed.keys() - expected
     duplicates = {key: n for key, n in observed.items() if n > 1}

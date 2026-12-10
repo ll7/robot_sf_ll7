@@ -6,6 +6,7 @@ development seeds only.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from typing import TYPE_CHECKING, Any
 
@@ -20,6 +21,13 @@ if TYPE_CHECKING:
 SHA = "a" * 40
 OTHER_SHA = "b" * 40
 SEEDS = [1001, 1002, 1003]
+STRICT_SEED_POLICY = {
+    "mode": "seed-set",
+    "seed_set": "development",
+    "resolved_seeds_sha256": hashlib.sha256(
+        json.dumps(SEEDS, separators=(",", ":")).encode()
+    ).hexdigest(),
+}
 PROBE = "francis2023_narrow_doorway"
 PASSAGE = "classic_doorway_medium_scaled_v1"
 
@@ -135,6 +143,19 @@ def analyze(root: Path, **kwargs: Any) -> dict[str, Any]:
 def refusal_codes(exc: pytest.ExceptionInfo[ana.AnalysisRefused]) -> set[str]:
     """Return the blocker codes of a refusal."""
     return {blocker["code"] for blocker in exc.value.blockers}
+
+
+def write_seed_policy(root: Path, seed_policy: dict[str, Any]) -> None:
+    """Replace the seed metadata in a synthetic campaign manifest."""
+    path = root / "campaign_manifest.json"
+    manifest = json.loads(path.read_text())
+    manifest["seed_policy"] = seed_policy
+    path.write_text(json.dumps(manifest))
+
+
+def write_inventory(root: Path, keys: list[list[str | int]]) -> None:
+    """Write the registered episode keys in the runner's layout."""
+    (root / "episode_inventory.json").write_text(json.dumps({"episode_keys": keys}))
 
 
 # ---------------------------------------------------------------- statistics
@@ -390,7 +411,59 @@ def test_cli_writes_refusal_and_exits_nonzero(tmp_path: Path) -> None:
     assert refusal["blockers"][0]["code"] == "wrong_head"
 
 
+def test_strict_manifest_uses_inventory_seeds_for_rates_and_pairing(tmp_path: Path) -> None:
+    """A digest-only seed policy still supports main rates and paired comparisons."""
+    main_rows = [row("a", SEEDS[0], "timeout"), *full_grid(["a"], SEEDS[1:])]
+    main = write_campaign(tmp_path / "main", {"p": main_rows}, scenarios=["a"])
+    other = write_campaign(tmp_path / "other", {"p": full_grid(["a"])}, scenarios=["a"])
+    for root in (main, other):
+        write_seed_policy(root, STRICT_SEED_POLICY)
+        write_inventory(root, [["p", "differential_drive", "a", seed] for seed in reversed(SEEDS)])
+
+    result = analyze(main)
+    completion = result["main"]["planners"]["p"]["completion"]
+    assert completion["value"] == pytest.approx(2 / 3)
+    assert completion["ci95"] == pytest.approx([1 / 3, 1.0])
+    assert ana.load_campaign(main).seeds == SEEDS
+    assert result["inputs"]["main"]["seeds"] == len(SEEDS)
+
+    comparison = analyze(main, compare_root=other, comparison="speed_spread")["comparison"]
+    assert comparison["planners"]["p"]["paired_episodes"] == len(SEEDS)
+    assert comparison["planners"]["p"]["completion"]["delta"] == pytest.approx(1 / 3)
+
+
 # ---------------------------------------------------------------- refusals
+
+
+@pytest.mark.parametrize("seed_source", ["missing", "empty_inventory", "empty_manifest"])
+def test_refuses_unavailable_seed_list(tmp_path: Path, seed_source: str) -> None:
+    """Neither an absent list nor an explicitly empty registration can support analysis."""
+    root = write_campaign(tmp_path / "c", {"p": full_grid(["a"])}, scenarios=["a"])
+    policy: dict[str, Any] = dict(STRICT_SEED_POLICY)
+    if seed_source == "empty_manifest":
+        policy["resolved_seeds"] = []
+        write_inventory(root, [["p", "differential_drive", "a", seed] for seed in SEEDS])
+    elif seed_source == "empty_inventory":
+        write_inventory(root, [])
+    write_seed_policy(root, policy)
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(root)
+    assert "missing_seed_list" in refusal_codes(exc)
+
+
+@pytest.mark.parametrize("manifest_seeds", [SEEDS[:-1], [*SEEDS, 1004]])
+def test_refuses_seed_list_mismatch_with_inventory(
+    tmp_path: Path, manifest_seeds: list[int]
+) -> None:
+    """An exact inventory match cannot hide a missing or extra seed in the manifest list."""
+    root = write_campaign(
+        tmp_path / "c", {"p": full_grid(["a"])}, scenarios=["a"], seeds=manifest_seeds
+    )
+    write_inventory(root, [["p", "differential_drive", "a", seed] for seed in SEEDS])
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(root)
+    assert "seed_list_mismatch" in refusal_codes(exc)
+    assert all(str(seed) not in json.dumps(exc.value.blockers) for seed in [*SEEDS, 1004])
 
 
 def test_refuses_missing_cells(tmp_path: Path) -> None:
@@ -480,8 +553,7 @@ def test_refuses_wrong_expected_episode_count(tmp_path: Path) -> None:
 def test_refuses_inventory_mismatch(tmp_path: Path) -> None:
     """An episode inventory in the campaign root is the authoritative key set."""
     root = write_campaign(tmp_path / "c", {"p": full_grid(["a"])}, scenarios=["a"])
-    keys = [["p", "differential_drive", "a", seed] for seed in [*SEEDS, 1004]]
-    (root / "episode_inventory.json").write_text(json.dumps({"episode_keys": keys}))
+    write_inventory(root, [["p", "differential_drive", "a", seed] for seed in [*SEEDS, 1004]])
     with pytest.raises(ana.AnalysisRefused) as exc:
         analyze(root)
     assert "missing_episodes" in refusal_codes(exc)

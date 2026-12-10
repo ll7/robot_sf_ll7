@@ -186,9 +186,11 @@ def test_equal_weight_mean_differs_from_pooled_mean() -> None:
 
 
 def test_collision_split_into_pedestrian_and_wall(tmp_path: Path) -> None:
-    """Report both collision subtypes and ignore wall metrics outside collision events."""
+    """Report both collision subtypes and ignore subtype metrics outside collision events."""
     rows = [row("a", 1001, "collision"), row("a", 1002, "collision", wall=True), row("a", 1003)]
-    rows[-1]["metrics"].update(wall_collisions=1.0, obstacle_collision_count=1)
+    rows[-1]["metrics"].update(
+        ped_collision_count=1, wall_collisions=1.0, obstacle_collision_count=1
+    )
     root = write_campaign(tmp_path / "c", {"p": rows}, scenarios=["a"])
     planner = analyze(root)["main"]["planners"]["p"]
     assert planner["collision"]["value"] == pytest.approx(2 / 3)

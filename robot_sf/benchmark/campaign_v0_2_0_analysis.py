@@ -349,6 +349,7 @@ def episode_values(row: dict[str, Any]) -> dict[str, Any]:
     outcome = row.get("outcome") or {}
     metrics = row.get("metrics") or {}
     collision = outcome.get("collision_event") is True
+    pedestrian = (_finite(metrics.get("ped_collision_count")) or 0) > 0
     wall = (_finite(metrics.get("wall_collisions")) or 0) > 0 or (
         _finite(metrics.get("obstacle_collision_count")) or 0
     ) > 0
@@ -363,7 +364,7 @@ def episode_values(row: dict[str, Any]) -> dict[str, Any]:
     return {
         "completion": float(completion),
         "collision": float(collision),
-        "pedestrian_collision": float((_finite(metrics.get("ped_collision_count")) or 0) > 0),
+        "pedestrian_collision": float(collision and pedestrian),
         "wall_collision": float(collision and wall),
         "timeout": float(str(row.get("termination_reason")) in TIMEOUT_TERMINATIONS),
         "travel_time_s": steps * float(dt) if completion and steps is not None and dt else None,

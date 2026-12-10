@@ -614,6 +614,8 @@ See 0.0.8 D-080 for the approved decision-record policy; its tooling is a separa
 - **Choice:** The staged 0.1.x line is superseded by the 0.2.0 foundation
   release. No 0.1.x version will be published. Open work moved to 0.2.1,
   0.3.0, the backlog and the other milestones listed below.
+- **Decided by:** Release owner, as recorded in
+  [#10098](https://github.com/ll7/robot_sf_ll7/issues/10098#issuecomment-7549710146).
 - **Reason:** The 0.1.0 through 0.1.6 milestones closed with no open issues,
   and no 0.1.x tag exists. The foundation tracker now sets the scope for 0.2.0.
 - **Alternatives:** Publish the staged 0.1.x releases.

@@ -101,7 +101,7 @@ entries:
       scenario_params.effective_robot_plant.max_linear_decel: 2.5
       scenario_params.effective_robot_plant.max_angular_speed: 1.0
       scenario_params.effective_robot_plant.max_angular_accel: 3.2
-    note: The circular radius is in metres. Limits use m/s² for linear acceleration and braking, rad/s for turn rate and rad/s² for angular acceleration.
+    note: The circular radius is in metres. Limits use m/s² for linear acceleration and braking, rad/s for turn rate and rad/s² for angular acceleration. After reset, Risk DWA and the Risk DWA fallback in Guarded PPO use the active drive's braking and angular acceleration limits, including on the legacy plant.
   - id: F-12
     kind: plant-value
     name: Reverse driving

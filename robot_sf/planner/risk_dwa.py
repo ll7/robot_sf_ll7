@@ -31,6 +31,7 @@ from robot_sf.planner.goal_target import (
     validate_goal_target_version,
 )
 from robot_sf.planner.socnav import OccupancyAwarePlannerMixin
+from robot_sf.robot.differential_drive import DifferentialDriveSettings
 from robot_sf.robot.reverse_drive import bound_drive_settings, plant_reverse_speed
 
 _DEFAULT_GOAL_PROGRESS_WEIGHT = 4.0
@@ -153,10 +154,30 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
         self._recovery_command = False
 
     def bind_env(self, env: Any) -> None:
-        """Bind the episode footprint, static geometry and plant reverse range."""
+        """Bind the episode footprint, static geometry and drive limits."""
         declared = getattr(self, "_declared_robot_radius", self.config.robot_radius_m)
         self._declared_robot_radius = declared
-        self.config = replace(self.config, robot_radius_m=bind_robot_radius(env, declared))
+        limits = getattr(
+            self,
+            "_declared_window_limits",
+            (self.config.max_linear_decel, self.config.max_angular_accel),
+        )
+        self._declared_window_limits = limits
+        max_linear_decel, max_angular_accel = limits
+        robots = getattr(getattr(env, "simulator", None), "robots", ())
+        drive = getattr(robots[0], "config", None) if robots else None
+        if self.config.dynamic_window_version == "drive_limited_v2" and isinstance(
+            drive, DifferentialDriveSettings
+        ):
+            assert drive.max_linear_decel is not None  # Resolved by the drive constructor.
+            max_linear_decel = drive.max_linear_decel
+            max_angular_accel = drive.max_angular_accel
+        self.config = replace(
+            self.config,
+            robot_radius_m=bind_robot_radius(env, declared),
+            max_linear_decel=max_linear_decel,
+            max_angular_accel=max_angular_accel,
+        )
         self._bind_static_obstacles(env)
         self._plant_reverse_speed = plant_reverse_speed(bound_drive_settings(env))
 
@@ -744,12 +765,18 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
             "no_admissible_command": getattr(self, "_no_admissible_command", False),
             "no_admissible_command_count": getattr(self, "_no_admissible_command_count", 0),
         }
-        return {
+        runtime = {
             "planner_type": "RiskDWAPlannerAdapter",
             **decision,
             "last_decision": decision,
             "planner_target_xy": list(self._last_target_xy) if self._last_target_xy else None,
         }
+        if self.config.dynamic_window_version == "drive_limited_v2":
+            runtime["dynamic_window_limits"] = {
+                "max_linear_decel": self.config.max_linear_decel,
+                "max_angular_accel": self.config.max_angular_accel,
+            }
+        return runtime
 
     @property
     def last_target_xy(self) -> tuple[float, float] | None:

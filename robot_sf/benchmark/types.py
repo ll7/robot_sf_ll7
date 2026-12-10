@@ -143,6 +143,7 @@ class AlgoMeta(TypedDict, total=False):
     tracking_precision: dict[str, Any]
     ammv_feasibility: dict[str, Any]
     planner_runtime: dict[str, Any]
+    hybrid_mechanism: dict[str, int | None] | None
     planner_speed_profile: dict[str, str | float]
     planner_pedestrian_radius_overrides: dict[str, dict[str, float | str]]
     foresight_prediction: dict[str, Any]

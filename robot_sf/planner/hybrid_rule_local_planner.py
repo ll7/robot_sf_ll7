@@ -652,6 +652,10 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         self._unavailable_counts: Counter[str] = Counter()
         self._fallback_count = 0
         self._protective_stop_count = 0
+        self._guard_first_step: int | None = None
+        self._braking_first_step: int | None = None
+        self._escape_steps = 0
+        self._escape_first_step: int | None = None
         self._last_decision: dict[str, Any] | None = None
         self._candidate_evaluator_debug: dict[str, Any] | None = None
         self._clearance_context: _ObstacleClearanceContext | None = None
@@ -4251,6 +4255,8 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         self._last_command = (float(command[0]), float(command[1]))
         self._recent_commands.append(self._last_command)
         self._selected_source_counts[str(source)] += 1
+        if self._v4_clearance_braking:
+            self._record_v4_mechanisms(source, terms, rejection_counts)
         self._step_index += 1
         unavailable_counts, unavailable_examples = self._unavailable_diagnostics(corridor_subgoal)
         self._unavailable_counts.update(unavailable_counts)
@@ -4325,6 +4331,52 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
                     "filtered_candidates_total": self._v4_dwell_filtered_count,
                 }
 
+    def _record_v4_mechanisms(
+        self, source: str, terms: dict[str, Any], rejection_counts: dict[str, int]
+    ) -> None:
+        """Record the first veto and selected escape use at a zero-based planner step."""
+        braking = self._braking_rejection_total(rejection_counts)
+        if self._guard_first_step is None and self._guard_rejection_total(
+            rejection_counts, braking
+        ):
+            self._guard_first_step = self._step_index
+        if self._braking_first_step is None and braking:
+            self._braking_first_step = self._step_index
+        if (
+            source in {"reverse_escape", "corridor_subgoal"}
+            or terms.get("static_clearance_escape", 0.0) > 0.0
+            or terms.get("static_corridor_transit", 0.0) > 0.0
+            or (
+                terms.get("static_recenter", 0.0) > 0.0 and self.config.static_recenter_weight > 0.0
+            )
+        ):
+            if self._escape_first_step is None:
+                self._escape_first_step = self._step_index
+            self._escape_steps += 1
+
+    @staticmethod
+    def _braking_rejection_total(counts: dict[str, int]) -> int:
+        """Count pedestrian and wall stopping-distance vetoes.
+
+        Returns:
+            Number of braking vetoes.
+        """
+        return counts.get("braking_infeasible", 0) + counts.get("wall_braking_infeasible", 0)
+
+    @staticmethod
+    def _guard_rejection_total(counts: dict[str, int], braking: int) -> int:
+        """Count candidate vetoes controlled by the v4 hard-guard switch.
+
+        Returns:
+            Number of static, dynamic and braking vetoes.
+        """
+        return (
+            counts.get("static_collision", 0)
+            + counts.get("static_clearance", 0)
+            + counts.get("dynamic_collision", 0)
+            + braking
+        )
+
     def _v4_speed_safety_metadata(self) -> dict[str, Any]:
         """Return episode-level v4 speed-safety metadata (thresholds and drive limits)."""
         limits = dict(self._v4_drive_limits())
@@ -4362,6 +4414,17 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         payload = self._diagnostics_payload()
         if self._v4_clearance_braking:
             payload["speed_safety"] = self._v4_speed_safety_metadata()
+            braking = self._braking_rejection_total(self._rejection_counts)
+            payload["hybrid_mechanism"] = {
+                "guard_candidate_rejections": self._guard_rejection_total(
+                    self._rejection_counts, braking
+                ),
+                "guard_first_step": self._guard_first_step,
+                "braking_candidate_rejections": braking,
+                "braking_first_step": self._braking_first_step,
+                "escape_steps": self._escape_steps,
+                "escape_first_step": self._escape_first_step,
+            }
         return payload
 
     def _diagnostics_payload(self) -> dict[str, Any]:

@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+* **0.2.0 legacy-plant task groups.** `configs/benchmarks/campaign_v0_2_0_legacy_plant_task_groups.yaml`
+  freezes the unchanged, time-budget-only and changed cells for
+  `analyze_campaign_v0_2_0.py --comparison legacy_plant --task-groups`. A test re-derives the
+  groups from the 0.0.8 and 0.2.0 scenario matrices.
+
 * **0.2.0 campaign analysis.** `scripts/benchmark/analyze_campaign_v0_2_0.py` computes
   the numbers that `configs/benchmarks/campaign_v0_2_0_analysis.md` declares from a finished
   campaign directory: equal-weighted outcome rates with seed-bootstrap intervals, the probe

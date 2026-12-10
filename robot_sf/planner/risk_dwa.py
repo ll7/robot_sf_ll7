@@ -12,6 +12,7 @@ from typing import Any
 
 import numpy as np
 
+from robot_sf.common.math_utils import clip_scalar
 from robot_sf.common.math_utils import wrap_angle_pi as _wrap_angle
 from robot_sf.common.robot_defaults import bind_robot_radius, require_robot_radius
 from robot_sf.planner.clearance_geometry import (
@@ -31,7 +32,7 @@ from robot_sf.planner.goal_target import (
     validate_goal_target_version,
 )
 from robot_sf.planner.socnav import OccupancyAwarePlannerMixin
-from robot_sf.robot.differential_drive import DifferentialDriveSettings
+from robot_sf.robot.differential_drive import DifferentialDriveSettings, integrate_drive_velocity
 from robot_sf.robot.reverse_drive import bound_drive_settings, plant_reverse_speed
 
 _DEFAULT_GOAL_PROGRESS_WEIGHT = 4.0
@@ -144,6 +145,7 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
     # The dynamic window extends below zero when the bound plant accepts reverse.
     reverse_aware = True
     _plant_reverse_speed: float = 0.0
+    _drive_settings: DifferentialDriveSettings | None = None
 
     def __init__(self, config: RiskDWAPlannerConfig | None = None) -> None:
         """Initialize adapter with an optional config override."""
@@ -160,21 +162,29 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
         limits = getattr(
             self,
             "_declared_window_limits",
-            (self.config.max_linear_decel, self.config.max_angular_accel),
+            (
+                self.config.max_linear_accel,
+                self.config.max_linear_decel,
+                self.config.max_angular_accel,
+            ),
         )
         self._declared_window_limits = limits
-        max_linear_decel, max_angular_accel = limits
+        max_linear_accel, max_linear_decel, max_angular_accel = limits
         robots = getattr(getattr(env, "simulator", None), "robots", ())
         drive = getattr(robots[0], "config", None) if robots else None
+        self._drive_settings = None
         if self.config.dynamic_window_version == "drive_limited_v2" and isinstance(
             drive, DifferentialDriveSettings
         ):
+            self._drive_settings = drive
             assert drive.max_linear_decel is not None  # Resolved by the drive constructor.
+            max_linear_accel = drive.max_linear_accel
             max_linear_decel = drive.max_linear_decel
             max_angular_accel = drive.max_angular_accel
         self.config = replace(
             self.config,
             robot_radius_m=bind_robot_radius(env, declared),
+            max_linear_accel=max_linear_accel,
             max_linear_decel=max_linear_decel,
             max_angular_accel=max_angular_accel,
         )
@@ -219,18 +229,40 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
             self._as_1d_float(robot_state.get("angular_velocity", [0.0]), pad=1)[0]
         )
         dt = float(self.config.dynamic_window_dt)
-        linear_min = max(linear_floor, current_speed - self.config.max_linear_decel * dt)
-        linear_max = min(
-            self.config.max_linear_speed, current_speed + self.config.max_linear_accel * dt
+        accel = self.config.max_linear_accel
+        brake = self.config.max_linear_decel
+        angular_accel = self.config.max_angular_accel
+        # Requests at either extreme saturate both the braking and acceleration phases.
+        linear_request = max(accel, brake)
+        linear_min, linear_max = (
+            integrate_drive_velocity(
+                current_speed, request, dt, accel_limit=accel, brake_limit=brake
+            )
+            for request in (-linear_request, linear_request)
         )
-        linear_max = max(linear_min, min(linear_max, speed_cap))
-        angular_min = max(
-            -self.config.max_angular_speed, angular_speed - self.config.max_angular_accel * dt
+        angular_min, angular_max = (
+            integrate_drive_velocity(angular_speed, request, dt, accel_limit=angular_accel)
+            for request in (-angular_accel, angular_accel)
         )
-        angular_max = min(
-            self.config.max_angular_speed, angular_speed + self.config.max_angular_accel * dt
+
+        if (drive := self._drive_settings) is not None:
+            linear_min = clip_scalar(linear_min, drive.min_linear_speed, drive.max_linear_speed)
+            linear_max = clip_scalar(linear_max, drive.min_linear_speed, drive.max_linear_speed)
+            angular_min = clip_scalar(
+                angular_min, -drive.max_angular_speed, drive.max_angular_speed
+            )
+            angular_max = clip_scalar(
+                angular_max, -drive.max_angular_speed, drive.max_angular_speed
+            )
+
+        # Apply the planner's speed caps within the reachable interval. If a
+        # cap is out of reach, the window stops at the closest reachable edge.
+        return (
+            clip_scalar(linear_floor, linear_min, linear_max),
+            clip_scalar(min(speed_cap, self.config.max_linear_speed), linear_min, linear_max),
+            clip_scalar(-self.config.max_angular_speed, angular_min, angular_max),
+            clip_scalar(self.config.max_angular_speed, angular_min, angular_max),
         )
-        return linear_min, linear_max, angular_min, angular_max
 
     def _extract_robot_goal_ped(
         self, observation: dict[str, Any]

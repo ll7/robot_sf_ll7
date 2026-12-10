@@ -23,6 +23,37 @@ WheelSpeedState = tuple[float, float]
 """Left and right wheel angular velocities in radians per second."""
 
 
+def integrate_drive_velocity(
+    speed: float,
+    requested_accel: float,
+    dt: float,
+    *,
+    accel_limit: float,
+    brake_limit: float | None = None,
+) -> float:
+    """Integrate one axis of the drive before applying its speed bounds.
+
+    A request against motion uses the braking limit until zero. The
+    acceleration limit applies for the rest of the step in the new direction.
+
+    Returns:
+        The signed velocity at the end of the step.
+    """
+    if brake_limit is None:
+        brake_limit = accel_limit
+    braking = speed > 0.0 > requested_accel or speed < 0.0 < requested_accel
+    limit = brake_limit if braking else accel_limit
+    accel = clip_scalar(requested_accel, -limit, limit)
+
+    # Equal limits need no split. Keep the legacy arithmetic in that case.
+    if braking and brake_limit != accel_limit:
+        time_to_stop = abs(speed / accel)
+        if time_to_stop <= dt:
+            restart_accel = clip_scalar(requested_accel, -accel_limit, accel_limit)
+            return restart_accel * (dt - time_to_stop)
+    return speed + accel * dt
+
+
 @dataclass
 class DifferentialDriveSettings:
     """
@@ -174,27 +205,16 @@ class DifferentialDriveMotion:
         Returns:
             PolarVec2D: The new velocity clipped by configured accel and speed limits.
         """
-        speed = velocity[0]
-        requested_accel = action[0]
-        accel_limit = self.config.max_linear_accel
-        brake_limit = self.config.max_linear_decel
-        if brake_limit is None:
-            brake_limit = accel_limit
-        braking = speed > 0.0 > requested_accel or speed < 0.0 < requested_accel
-        linear_limit = brake_limit if braking else accel_limit
-        linear_accel = clip_scalar(requested_accel, -linear_limit, linear_limit)
-        dot_x = speed + linear_accel * d_t
-        # Equal limits need no split. Keep the legacy arithmetic in that case.
-        if braking and brake_limit != accel_limit:
-            time_to_stop = abs(speed / linear_accel)
-            if time_to_stop <= d_t:
-                restart_accel = clip_scalar(requested_accel, -accel_limit, accel_limit)
-                dot_x = restart_accel * (d_t - time_to_stop)
-
-        angular_accel = clip_scalar(
-            action[1], -self.config.max_angular_accel, self.config.max_angular_accel
+        dot_x = integrate_drive_velocity(
+            velocity[0],
+            action[0],
+            d_t,
+            accel_limit=self.config.max_linear_accel,
+            brake_limit=self.config.max_linear_decel,
         )
-        dot_orient = velocity[1] + angular_accel * d_t
+        dot_orient = integrate_drive_velocity(
+            velocity[1], action[1], d_t, accel_limit=self.config.max_angular_accel
+        )
         dot_x = clip_scalar(dot_x, self.config.min_linear_speed, self.config.max_linear_speed)
         angular_max = self.config.max_angular_speed
         dot_orient = clip_scalar(dot_orient, -angular_max, angular_max)

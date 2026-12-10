@@ -244,19 +244,12 @@ def _recipe(tmp_path: Path) -> Path:
 
 
 def test_cli_select_writes_record_and_stages_the_choice(tmp_path, monkeypatch):
-    run_a = _write_run(
+    run = _write_run(
         tmp_path / "run_a",
         run_id="run_a",
-        master=1001,
+        master=198788,
         steps=(100, 200),
         outcomes={100: _rows(6, 4), 200: _rows(8, 2)},
-    )
-    run_b = _write_run(
-        tmp_path / "run_b",
-        run_id="run_b",
-        master=1002,
-        steps=(100,),
-        outcomes={100: _rows(4, 0)},
     )
     monkeypatch.setattr(
         cli, "_recipe_settings", lambda path: (POLICY, EPISODES, {"evaluation_seeds": [1003]})
@@ -266,13 +259,11 @@ def test_cli_select_writes_record_and_stages_the_choice(tmp_path, monkeypatch):
         [
             "select",
             "--arm",
-            "v3",
+            "v3_a",
             "--config",
             str(_recipe(tmp_path)),
             "--run-dir",
-            str(run_a),
-            "--run-dir",
-            str(run_b),
+            str(run),
             "--output-dir",
             str(out),
             "--stage-model-id",
@@ -282,16 +273,54 @@ def test_cli_select_writes_record_and_stages_the_choice(tmp_path, monkeypatch):
         ]
     )
     assert code == 0
-    record = json.loads((out / "selection_record_v3.json").read_text())
-    chosen = run_b / "benchmarks/expert_policies/checkpoints" / POLICY / f"{POLICY}_step100.zip"
+    record = json.loads((out / "selection_record_v3_a.json").read_text())
+    chosen = run / "benchmarks/expert_policies/checkpoints" / POLICY / f"{POLICY}_step200.zip"
     assert record["selected"]["checkpoint_path"] == str(chosen)
     assert record["selected"]["sha256"] == hashlib.sha256(chosen.read_bytes()).hexdigest()
-    assert record["selected"]["master_seed"] == 1002
+    assert record["selected"]["master_seed"] == 198788
+    assert [run["master_seed"] for run in record["runs"]] == [198788]
     assert record["rule"]["success_margin"] == 5
-    assert len(record["candidates"]) == 3
+    assert len(record["candidates"]) == 2
     assert record["staged"]["model_id"] == "fixture_model"
     staged = Path(record["staged"]["path"])
     assert staged.read_bytes() == chosen.read_bytes()
+
+
+@pytest.mark.parametrize(
+    ("master", "repeat_run_dir", "error"),
+    [(112686, False, "training master"), (198788, True, "exactly one --run-dir")],
+)
+def test_cli_select_refuses_inputs_outside_one_declared_run(
+    tmp_path, monkeypatch, capsys, master, repeat_run_dir, error
+):
+    run = _write_run(
+        tmp_path / "run_a", run_id="run_a", master=master, steps=(100,), outcomes={100: _rows(3, 0)}
+    )
+    monkeypatch.setattr(cli, "_recipe_settings", lambda path: (POLICY, EPISODES, {}))
+    out = tmp_path / "selection"
+    args = [
+        "select",
+        "--arm",
+        "v3_a",
+        "--config",
+        str(_recipe(tmp_path)),
+        "--run-dir",
+        str(run),
+        "--output-dir",
+        str(out),
+    ]
+    if repeat_run_dir:
+        other = _write_run(
+            tmp_path / "run_b",
+            run_id="run_b",
+            master=112686,
+            steps=(100,),
+            outcomes={100: _rows(5, 0)},
+        )
+        args += ["--run-dir", str(other)]
+    assert cli.main(args) == 2
+    assert error in capsys.readouterr().err
+    assert not out.exists()
 
 
 def test_cli_replacement_applies_the_rule_to_the_two_selections(tmp_path):
@@ -338,7 +367,7 @@ def test_cli_reevaluation_keeps_its_episode_rows(tmp_path, monkeypatch):
     run = _write_run(
         tmp_path / "run_a",
         run_id="run_a",
-        master=1001,
+        master=161496,
         steps=(100,),
         outcomes={},
     )
@@ -355,12 +384,12 @@ def test_cli_reevaluation_keeps_its_episode_rows(tmp_path, monkeypatch):
 
     monkeypatch.setattr(cli, "_build_evaluator", fake_builder)
     out = tmp_path / "selection"
-    args = ["select", "--arm", "v4", "--config", str(_recipe(tmp_path)), "--run-dir", str(run)]
+    args = ["select", "--arm", "v4_a", "--config", str(_recipe(tmp_path)), "--run-dir", str(run)]
     assert cli.main([*args, "--output-dir", str(out)]) == 2  # periodic is the default
     assert cli.main([*args, "--output-dir", str(out), "--source", "auto", "--device", "cuda"]) == 0
-    record = json.loads((out / "selection_record_v4.json").read_text())
+    record = json.loads((out / "selection_record_v4_a.json").read_text())
     assert record["selected"]["score_source"] == "reevaluated"
     assert record["reevaluated_episodes"]["device"] == "cuda"
-    rows = (out / "reevaluated_episodes_v4.jsonl").read_text().splitlines()
+    rows = (out / "reevaluated_episodes_v4_a.jsonl").read_text().splitlines()
     assert len(rows) == EPISODES
     assert json.loads(rows[0])["checkpoint_path"].endswith(f"{POLICY}_step100.zip")

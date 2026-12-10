@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Select the retrained 0.2.0 PPO checkpoint of one arm on development seeds only.
+"""Select one retrained 0.2.0 PPO checkpoint per training run on development seeds.
 
-``select`` scores every step checkpoint of the given training runs on the recipe's periodic
+``select`` scores every step checkpoint of one training run on the recipe's periodic
 development panel and applies the rule declared in ``configs/benchmarks/campaign_v0_2_0_analysis.md``
 (most successes; within five successes, fewer collisions). It writes a selection record with the
 chosen checkpoint and its SHA-256 and can stage the checkpoint at the registry's local path.
@@ -9,12 +9,11 @@ chosen checkpoint and its SHA-256 and can stage the checkpoint at the registry's
 ``replacement`` applies the same rule to the two arms' selected policies to choose the weights
 that replace the transfer weights.
 
-Example (one arm, two runs)::
+Example (first declared master of the v3 arm)::
 
     uv run --extra training python scripts/training/select_ppo_retrain_checkpoint.py select \\
-      --arm v3 --config configs/training/ppo/expert_ppo_release_contract_b_v0_2_0.yaml \\
-      --run-dir "$RUN_DIR_A" --run-dir "$RUN_DIR_B" --output-dir "$SELECTION_DIR" \\
-      --stage-model-id ppo_release_contract_b_v0_2_0_selected
+      --arm v3_a --config configs/training/ppo/expert_ppo_release_contract_b_v0_2_0.yaml \\
+      --run-dir "$RUN_DIR" --output-dir "$SELECTION_DIR"
 """
 
 from __future__ import annotations
@@ -46,6 +45,8 @@ if TYPE_CHECKING:
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_MODEL_CACHE = REPO_ROOT / "output" / "model_cache"
+# Training masters, in declaration order in campaign_v0_2_0_analysis.md.
+DECLARED_MASTERS = {"v3_a": 198788, "v3_b": 112686, "v4_a": 161496, "v4_b": 123267}
 RULE_TEXT = (
     "Most successes on the development panel; among candidates within five successes of the "
     "leader, fewest collisions; then more successes; then the earlier training step."
@@ -124,15 +125,17 @@ def _write_json(path: Path, payload: dict[str, Any]) -> None:
 
 
 def _select(args: argparse.Namespace) -> int:
+    if len(args.run_dir) != 1:
+        raise CheckpointSelectionError("select requires exactly one --run-dir per training master")
+    (run_dir,) = args.run_dir
     config_path = Path(args.config).resolve()
     policy_id, episodes, panel = _recipe_settings(config_path)
-    labels = [Path(run_dir).resolve().name for run_dir in args.run_dir]
-    if len(set(labels)) != len(labels):
-        raise CheckpointSelectionError("run directories need distinct names")
-    runs = [
-        discover_run(Path(run_dir), policy_id=policy_id, label=label)
-        for run_dir, label in zip(args.run_dir, labels, strict=True)
-    ]
+    run = discover_run(run_dir, policy_id=policy_id, label=args.arm)
+    declared_master = DECLARED_MASTERS[args.arm]
+    if run.master_seed != declared_master:
+        raise CheckpointSelectionError(
+            f"{args.arm} requires training master {declared_master}, found {run.master_seed}"
+        )
     evaluator = None
     rerun_rows: list[dict[str, Any]] = []
     if args.source != "periodic":
@@ -147,7 +150,7 @@ def _select(args: argparse.Namespace) -> int:
             return rows
 
     candidates = score_candidates(
-        runs, expected_episodes=episodes, source=args.source, evaluate=evaluator
+        [run], expected_episodes=episodes, source=args.source, evaluate=evaluator
     )
     selected, trace = select_candidate(candidates)
     digest = sha256_file(selected.checkpoint_path)
@@ -168,7 +171,6 @@ def _select(args: argparse.Namespace) -> int:
                 "master_seed": run.master_seed,
                 "checkpoints": len(run.checkpoints),
             }
-            for run in runs
         ],
         "candidates": [candidate.as_record() for candidate in candidates],
         "trace": trace,
@@ -245,14 +247,19 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--log-level", default="INFO", help="Loguru level (default: INFO).")
     sub = parser.add_subparsers(dest="command", required=True)
-    select = sub.add_parser("select", help="Select one arm's checkpoint from its training runs.")
-    select.add_argument("--arm", required=True, help="Arm label, e.g. v3 or v4.")
+    select = sub.add_parser(
+        "select", help="Select one checkpoint for one declared training master."
+    )
+    select.add_argument(
+        "--arm", required=True, choices=DECLARED_MASTERS, help="Arm and training-master label."
+    )
     select.add_argument("--config", required=True, help="The arm's training recipe YAML.")
     select.add_argument(
         "--run-dir",
         action="append",
+        type=Path,
         required=True,
-        help="ROBOT_SF_ARTIFACT_ROOT of one finished training run (repeat per run).",
+        help="ROBOT_SF_ARTIFACT_ROOT of one finished training run.",
     )
     select.add_argument("--output-dir", required=True, help="Directory for the selection record.")
     select.add_argument(

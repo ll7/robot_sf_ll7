@@ -17,9 +17,9 @@ collects them in one place.
 ## Plain-language summary
 
 A **reward profile** is a named preset that maps environment step metadata (progress, collisions,
-near-misses, comfort, jerk, timeouts) to a scalar training reward. Robot SF ships three
-**named weighted profiles** built on a shared weighted-terms formula
-(`route_completion_v2`, `route_completion_v3`, `social_quality_v1`), plus several **legacy reward
+near-misses, comfort, jerk, timeouts) to a scalar training reward. The **named weighted profiles**
+use a shared formula (`route_completion_v2`, `route_completion_v3`, `route_completion_v4`,
+`social_quality_v1`). Robot SF also offers **legacy reward
 functions** with their own fixed-shape logic (`simple`, `simple_ped`, `punish_action`,
 `stationary_collision_ped`, `snqi_step`, `alyassi`). The environment factory
 (`make_robot_env` / `make_image_robot_env`) resolves a profile from `reward_name` and defaults to
@@ -30,7 +30,7 @@ functions** with their own fixed-shape logic (`simple`, `simple_ped`, `punish_ac
 | Context | Collision penalty | Source |
 | --- | --- | --- |
 | `route_completion_v2` (env-factory **default**) | **−5.0** (any pedestrian/robot/obstacle collision) | `_ROUTE_COMPLETION_V2_WEIGHTS["collision"]` |
-| `route_completion_v3` | **−10.0** (any collision) | `_ROUTE_COMPLETION_V3_WEIGHTS["collision"]` |
+| `route_completion_v3`, `route_completion_v4` | **−10.0** (any collision) | `_ROUTE_COMPLETION_V3_WEIGHTS["collision"]` |
 | `social_quality_v1` | **−6.0** (any collision) | `_SOCIAL_QUALITY_V1_WEIGHTS["collision"]` |
 | Legacy `simple` / `punish_action` (robot) | **−5.0** pedestrian/robot, **−2.0** obstacle (separate terms) | `simple_reward` kwargs |
 | Legacy `simple_ped` / `stationary_collision_ped` (pedestrian) | **−5.0** pedestrian, **−5.0** obstacle | `simple_ped_reward` kwargs |
@@ -41,7 +41,7 @@ So "what is the collision penalty?" has four common answers: −5 (v2/default), 
 
 ## Named weighted profiles
 
-These three profiles share one weighted-terms formula (`_reward_with_terms` in
+The three profiles in the table share one weighted-terms formula (`_reward_with_terms` in
 `robot_sf/gym_env/reward.py`). Each term is a bounded feature (e.g. progress in `[−1, 1]`,
 collision in `{0, 1}`); the weight is multiplied by the feature and summed. A blank cell means the
 profile does not use that term (weight 0 / term absent).
@@ -63,9 +63,19 @@ Per-term decomposition is written back into the step metadata as `reward_terms` 
 for logging. **Success is route completion only** (waypoint completion does not trigger the terminal
 bonus). Collisions invalidate the terminal bonus.
 
-Each profile also has a canonical YAML config under `configs/training/rewards/`
+Each profile in the table also has a canonical YAML config under `configs/training/rewards/`
 (`route_completion_v2.yaml`, `route_completion_v3.yaml`, `social_quality_v1.yaml`) that records the
 same weights; the drift-detection test guarantees they match the Python dicts above.
+
+### Impulse-based comfort in `route_completion_v4`
+
+The 0.2.0 PPO recipe variant keeps the `route_completion_v3` terms for reaching the goal,
+avoiding collisions and controlling motion. Its comfort cost is `-5.6 * j_t / (9 m/s)`,
+where `j_t` is the sum of recorded robot-to-pedestrian force magnitudes times the step duration.
+Use `reward_kwargs.comfort_lambda` to set the 5.6 weight. The environment counts steps with
+missing or invalid force data in `robot_force_impulse_invalid_steps` and uses zero comfort cost
+for those steps. The counter resets with the episode.
+[0.2.0 training note](../release/0.2.0/interaction_comfort.md#ppo-retraining)
 
 ## Legacy reward functions
 

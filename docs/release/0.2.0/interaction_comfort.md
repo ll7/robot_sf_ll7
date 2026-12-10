@@ -66,5 +66,45 @@ samples reached 2.9 m/s².
 
 The [0.2.0 B1002 recipe](../../../configs/training/ppo/expert_ppo_release_contract_b_v0_2_0.yaml)
 uses the `route_completion_v3` reward. Its comfort cost takes the fraction of pedestrians whose
-robot force exceeds the threshold at each step. The Social Navigation Quality Index version 2
-uses its separate robot-attributable force term.
+robot force exceeds the threshold at each step. The
+[impulse recipe](../../../configs/training/ppo/expert_ppo_release_contract_b_v0_2_0_impulse.yaml)
+selects `route_completion_v4`. In that variant the comfort cost per step is
+`-λ × j_t / J0`. The step impulse `j_t` is the sum of the robot-to-pedestrian force magnitudes
+times the step duration. The sum of step impulses is the benchmark's episode impulse for a
+complete force recording. The recipe uses a reference impulse `J0` of 9 m/s.
+[Campaign force analysis](../../../configs/benchmarks/campaign_v0_2_0_analysis.md#force-from-the-robot-to-pedestrians)
+
+To set the weight `λ`, the Goal controller drove nine episodes on the 0.2.0 world.
+The comparison used development seeds 1001–1003 on
+`classic_cross_trap_medium`, `classic_head_on_corridor_medium` and
+`francis2023_following_human`. Both rewards were evaluated on the same steps.
+The mean episode impulse was 0.752 m/s. Matching the mean episode comfort cost of v3
+gave `λ = 5.6` after rounding. The mean absolute episode comfort cost was 0.472 for v3
+and 0.468 for v4, including episodes with zero force. The respective medians were 0 and
+0.090. The comparison sets the scale for training.
+
+The Social Navigation Quality Index version 2 uses its separate robot-attributable force term.
+
+### Replay the PPO comfort calibration
+
+Use the [development replay script](../../../scripts/validation/replay_ppo_comfort_calibration.py)
+from the impulse checkout. Run it from the root of each checkout with its locked environment and
+the corresponding full Git SHA. For the v3 comparator, use
+`f970a542a1343ece93c5d0971512056a563234f7` and pass the script from the impulse checkout.
+
+```sh
+# From the impulse checkout, save the script location for both runs.
+replay_script="$PWD/scripts/validation/replay_ppo_comfort_calibration.py"
+impulse_head=$(git rev-parse HEAD)
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 scripts/dev/run_worktree_shared_venv.sh \
+  -- python "$replay_script" "$impulse_head" route_completion_v4
+
+# From the v3 comparator checkout, in the same shell.
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 scripts/dev/run_worktree_shared_venv.sh \
+  -- python "$replay_script" f970a542a1343ece93c5d0971512056a563234f7 route_completion_v3
+```
+
+Pair the JSON rows by scenario and seed. Compare step counts, motion digests, episode impulse,
+and the v3 cost. Take the mean absolute v3 and v4 costs over all nine rows, including zero-cost
+episodes. The Goal controller uses waypoint tracking and the scenario's speed cap, so its actions
+are independent of the reward. This replay measures reward scale for that controller.

@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from robot_sf.gym_env.environment_factory import make_robot_env
+from robot_sf.gym_env.reward import build_reward_function
 from robot_sf.gym_env.snqi_proxy import StepSNQIProxy, compute_snqi_step_proxies
 from robot_sf.gym_env.unified_config import RobotSimulationConfig
 from robot_sf.nav.occupancy_grid import GridConfig
@@ -80,6 +81,32 @@ def test_robot_env_step_info_includes_snqi_proxy_fields() -> None:
     for key in ("near_misses", "force_exceed_events", "comfort_exposure", "jerk_mean"):
         assert key in meta
         assert np.isfinite(float(meta[key]))
+
+
+def test_impulse_reward_counts_invalid_steps_and_accepts_empty_force() -> None:
+    """Missing, nonfinite or malformed force increments the count and costs zero."""
+    sim = _FakeSimulator()
+    proxy = StepSNQIProxy()
+    del sim.last_robot_ped_forces
+    missing = proxy.compute_step_metrics(sim, dt=0.1)
+    sim.last_robot_ped_forces = np.array([[3.0, 0.0], [np.nan, 0.0]])
+    nonfinite = proxy.compute_step_metrics(sim, dt=0.1)
+    sim.last_robot_ped_forces = np.array([3.0])
+    malformed = proxy.compute_step_metrics(sim, dt=0.1)
+    sim.ped_pos = sim.last_robot_ped_forces = np.empty((0, 2))
+    empty = proxy.compute_step_metrics(sim, dt=0.1)
+    proxy.prime(sim)
+    reset = proxy.compute_step_metrics(sim, dt=0.1)
+    assert [
+        step["robot_force_impulse_invalid_steps"]
+        for step in (missing, nonfinite, malformed, empty, reset)
+    ] == [1, 2, 3, 3, 0]
+
+    reward = build_reward_function("route_completion_v4")
+    for step in (missing, nonfinite, malformed, empty, reset):
+        assert step["robot_force_impulse"] == 0.0
+        assert np.isfinite(reward(step))
+        assert step["reward_terms"]["comfort"] == 0.0
 
 
 def test_robot_env_reuses_occupancy_grid_ped_positions_for_snqi_proxy() -> None:

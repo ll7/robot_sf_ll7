@@ -13,11 +13,15 @@ Run all four settings separately for hybrid v4 continuous
 per controller across all scenarios. Keep the scenarios, seeds, drive,
 observations and time limits matched across arms. The hard guard rejects
 candidate commands based on predicted contact, clearance or braking distance.
-Its switch, `ablation_disable_hard_guard`, leaves the speed caps in place.
-Change the four escape switches together. They allow slow moves out of tight
-clearance, turns to find a safe forward heading, travel through a narrow
-corridor, and a temporary target along the corridor. The controls plan lists
-the four arm settings. [Runtime switch][guard], [escape settings][settings]
+Set `ablation_disable_hard_guard` to `true` for `G0` and `false` for `G1`.
+This leaves the speed caps in place. [Runtime switch][guard]
+
+For `E1`, retain the frozen values of the controller's four escape switches.
+For `E0`, disable all four. They control slow moves out of tight clearance,
+turns to find a safe forward heading, travel through a narrow corridor, and
+a temporary target along the corridor. Both `G1E1` arms therefore retain
+their corresponding frozen settings.
+[Escape switches][settings], [0.0.8 evaluation protocol][old]
 
 Use the [registered groups][groups] for narrow passages (static constriction),
 doorways and transitions (portal), and crowding controls. Match renamed

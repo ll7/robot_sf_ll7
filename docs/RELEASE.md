@@ -426,6 +426,12 @@ The post-write identity guard remains.
 unpublished identity before PUT, then compares the PUT response and an independent
 GET with the requested metadata contract. Description/source relations remain
 byte-exact; the existing license and null affiliation aliases remain supported.
+Besides `prereserve_doi`, the readback tolerates only two fields that Zenodo fills
+in itself when the caller does not bind them: `imprint_publisher` equal to `Zenodo`,
+and a `yyyy-mm-dd` `publication_date` equal to a UTC date read just before or just
+after this PUT, or to the deposition's UTC `created` date. Any other extra field,
+any missing bound field and any bound-value mismatch still refuse; a field the
+caller binds is always compared exactly.
 It removes old verification receipts and preserves the file inventory. On failure
 the local state is unchanged; a remote PUT may already have succeeded. Resolve or
 retry against that same draft. Concurrent publication during PUT is detected by

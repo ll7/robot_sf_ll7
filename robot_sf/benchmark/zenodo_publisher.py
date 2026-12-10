@@ -12,6 +12,7 @@ import unicodedata
 from collections.abc import Callable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Protocol
 from urllib.parse import quote, unquote, urlsplit
@@ -2590,18 +2591,84 @@ def _validate_draft_update_identity(
             raise ZenodoPublisherError(f"Zenodo {operation} {key} does not match reserved state")
 
 
+_ZENODO_DEFAULT_IMPRINT_PUBLISHER = "Zenodo"
+_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _utc_today() -> str:
+    """Return the current UTC calendar date as canonical ``yyyy-mm-dd``."""
+    return datetime.now(UTC).date().isoformat()
+
+
+def _canonical_iso_date(value: Any) -> str | None:
+    """Return ``value`` when it is a valid canonical ``yyyy-mm-dd`` date, else ``None``."""
+    if not isinstance(value, str) or _ISO_DATE_RE.fullmatch(value) is None:
+        return None
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError:
+        return None
+
+
+def _created_utc_date(payload: Mapping[str, Any]) -> str | None:
+    """Return the deposition's UTC created date, or ``None`` when absent or malformed.
+
+    Zenodo serializes ``created`` in UTC; a timestamp without an offset is read
+    as UTC. Any value that is not an ISO timestamp admits no date.
+    """
+    created = payload.get("created")
+    if not isinstance(created, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(created)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC).date().isoformat()
+
+
+def _is_zenodo_server_default(
+    key: str, value: Any, payload: Mapping[str, Any], put_dates: frozenset[str]
+) -> bool:
+    """Return whether one unbound field is a Zenodo-populated default with its exact value.
+
+    Only ``imprint_publisher="Zenodo"`` and a canonical ``publication_date``
+    equal to a UTC date read around the actual PUT or to the deposition's UTC
+    created date qualify (issue #10286). Callers must apply this only to keys
+    absent from the caller contract, so a bound field is never filtered.
+    """
+    if key == "imprint_publisher":
+        return value == _ZENODO_DEFAULT_IMPRINT_PUBLISHER
+    if key == "publication_date":
+        canonical = _canonical_iso_date(value)
+        if canonical is None or canonical != value:
+            return False
+        return canonical in put_dates or canonical == _created_utc_date(payload)
+    return False
+
+
 def _validate_draft_update_metadata(
-    payload: Mapping[str, Any], metadata: Mapping[str, Any], operation: str
+    payload: Mapping[str, Any],
+    metadata: Mapping[str, Any],
+    operation: str,
+    *,
+    put_dates: frozenset[str],
 ) -> None:
     """Compare caller fields exactly after the existing Zenodo license/creator aliases.
 
     Description, source relations and all other fields receive no normalization.
+    Besides ``prereserve_doi``, the only tolerated unbound fields are the exact
+    Zenodo server defaults accepted by :func:`_is_zenodo_server_default`.
     """
     observed = payload.get("metadata")
     if not isinstance(observed, Mapping):
         raise ZenodoPublisherError(f"Zenodo {operation} metadata readback omitted metadata")
     contract = _metadata_contract(metadata)
-    if set(observed) - {"prereserve_doi"} != set(contract):
+    if set(contract) - set(observed):
+        raise ZenodoPublisherError(f"Zenodo {operation} metadata readback is missing bound fields")
+    extras = set(observed) - {"prereserve_doi"} - set(contract)
+    if any(not _is_zenodo_server_default(key, observed[key], payload, put_dates) for key in extras):
         raise ZenodoPublisherError(f"Zenodo {operation} metadata readback has unexpected fields")
     for key, value in contract.items():
         actual = _canonical_metadata_value_for_comparison(key, observed.get(key))
@@ -2644,20 +2711,26 @@ def update_draft_metadata(
     url = f"{validated_base}/deposit/depositions/{working_state['deposition_id']}"
     remote = _get_json_object(session, url, "update-draft-metadata preflight")
     _validate_draft_update_identity(remote, working_state, "update-draft-metadata preflight")
-    updated = _json_object(
-        session.put(
-            url,
-            json={"metadata": _metadata_contract(normalized_metadata)},
-            timeout=60,
-            allow_redirects=False,
-        ),
-        "update-draft-metadata PUT",
+    # Record the UTC date on both sides of this PUT so a PUT that crosses
+    # midnight admits either date; a later retry or resume never replaces it.
+    put_started = _utc_today()
+    response = session.put(
+        url,
+        json={"metadata": _metadata_contract(normalized_metadata)},
+        timeout=60,
+        allow_redirects=False,
     )
+    put_dates = frozenset({put_started, _utc_today()})
+    updated = _json_object(response, "update-draft-metadata PUT")
     _validate_draft_update_identity(updated, working_state, "update-draft-metadata PUT")
-    _validate_draft_update_metadata(updated, normalized_metadata, "update-draft-metadata PUT")
+    _validate_draft_update_metadata(
+        updated, normalized_metadata, "update-draft-metadata PUT", put_dates=put_dates
+    )
     readback = _get_json_object(session, url, "update-draft-metadata readback")
     _validate_draft_update_identity(readback, working_state, "update-draft-metadata readback")
-    _validate_draft_update_metadata(readback, normalized_metadata, "update-draft-metadata readback")
+    _validate_draft_update_metadata(
+        readback, normalized_metadata, "update-draft-metadata readback", put_dates=put_dates
+    )
     working_state.pop("verification_receipt", None)
     return _seal_state(working_state)
 

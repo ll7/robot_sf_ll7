@@ -1469,3 +1469,42 @@ def test_outputs_render_plant_groups_ppo_addendum_and_treated_reading(
     spread_result = analyze(spread_main, compare_root=spread, comparison="speed_spread")
     ana.write_outputs(spread_result, tmp_path / "out_spread")
     assert "Treated scenarios (secondary" in (tmp_path / "out_spread" / "tables.md").read_text()
+
+
+def test_legacy_plant_markdown_reports_absolute_rates_on_matched_pairs(tmp_path: Path) -> None:
+    """The unchanged and common tables show both arms' rates on the matched pairs."""
+    main_rows = [row("same", 1001), row("same", 1002, "collision"), row("same", 1003, "timeout")]
+    legacy_rows = [
+        row("same", 1001, "collision", wall=True),
+        row("same", 1002, "timeout"),
+        row("same", 1003),
+    ]
+    main = write_campaign(tmp_path / "main", {"p": main_rows}, scenarios=["same"])
+    legacy = write_campaign(tmp_path / "legacy", {"p": legacy_rows}, scenarios=["same"])
+    _bind_plant_manifests(main, legacy, ("p",))
+    report = write_pairing_report(
+        tmp_path / "pairing.json",
+        {("same", 1001): _state(), ("same", 1002): _state(), ("same", 1003): _state(x=1.0)},
+    )
+    groups = tmp_path / "groups.yaml"
+    groups.write_text("unchanged: [same]\ntime_budget_only: []\nchanged: []\n")
+    result = analyze(
+        main,
+        compare_root=legacy,
+        comparison="legacy_plant",
+        task_groups=groups,
+        pairing_report=report,
+    )
+    tables = ana.render_markdown(result).splitlines()
+    for group in ("unchanged", "common"):
+        index = tables.index(f"### {group} (2 of 3 pairs state-matched)")
+        columns = [column.strip() for column in tables[index + 2].strip("|").split("|")]
+        values = [value.strip() for value in tables[index + 4].strip("|").split("|")]
+        rendered = dict(zip(columns, values, strict=True))
+        assert {k: v for k, v in rendered.items() if k.endswith("main / other")} == {
+            "Completion main / other": "0.500 / 0.000",
+            "Collision main / other": "0.500 / 0.500",
+            "Pedestrian collision main / other": "0.500 / 0.000",
+            "Wall collision main / other": "0.000 / 0.500",
+            "Timeout main / other": "0.000 / 0.500",
+        }

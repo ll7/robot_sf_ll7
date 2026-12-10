@@ -1767,26 +1767,49 @@ def _fmt_ci(entry: dict[str, Any]) -> str:
     return f"{_fmt(entry.get('value', entry.get('delta')))} [{_fmt(lo)}, {_fmt(hi)}]"
 
 
-def _shift_table(title: str, by_planner: dict[str, Any]) -> list[str]:
+def _shift_table(
+    title: str, by_planner: dict[str, Any], *, all_absolute_rates: bool = False
+) -> list[str]:
+    absolute_rates = {"completion": "Completion"}
+    if all_absolute_rates:
+        absolute_rates.update(
+            collision="Collision",
+            pedestrian_collision="Pedestrian collision",
+            wall_collision="Wall collision",
+            timeout="Timeout",
+        )
+    columns = [
+        "Planner",
+        "Δ completion",
+        "Δ collision",
+        "Δ pedestrian",
+        "Δ wall",
+        "Δ timeout",
+        *(f"{label} main / other" for label in absolute_rates.values()),
+        "Flags",
+        "Median travel time main / other (joint successes)",
+    ]
     lines = [
         f"### {title}",
         "",
-        "| Planner | Δ completion | Δ collision | Δ pedestrian | Δ wall | Δ timeout | "
-        "Completion main / other | Flags | Median travel time main / other (joint successes) |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| " + " | ".join(columns) + " |",
+        "| " + " | ".join(["---"] * len(columns)) + " |",
     ]
     for p, entry in by_planner.items():
         flags = [r for r in RATES if entry[r]["flag"]]
         tt = entry["travel_time"]
-        completion = entry["completion"]
-        lines.append(
-            f"| {p} | "
-            + " | ".join(_fmt_ci(entry[r]) for r in RATES)
-            + f" | {_fmt(completion.get('main'))} / {_fmt(completion.get('other'))}"
-            + f" | {', '.join(flags) or '–'} | {_fmt(tt['median_main_s'], 1)} / "
-            f"{_fmt(tt['median_other_s'], 1)} s ({tt['joint_successes']} of "
-            f"{tt['denominator']}) |"
-        )
+        values = [
+            p,
+            *(_fmt_ci(entry[r]) for r in RATES),
+            *(
+                f"{_fmt(entry[rate].get('main'))} / {_fmt(entry[rate].get('other'))}"
+                for rate in absolute_rates
+            ),
+            ", ".join(flags) or "–",
+            f"{_fmt(tt['median_main_s'], 1)} / {_fmt(tt['median_other_s'], 1)} s "
+            f"({tt['joint_successes']} of {tt['denominator']})",
+        ]
+        lines.append("| " + " | ".join(values) + " |")
     return [*lines, ""]
 
 
@@ -1838,6 +1861,7 @@ def _render_comparison(comparison: dict[str, Any]) -> list[str]:  # noqa: C901
                 f"{name} ({group['state_matched_pairs']} of {group['pairs_checked']} pairs "
                 "state-matched)",
                 group["planners"],
+                all_absolute_rates=True,
             )
             for arm, ranking in group["rankings"].items():
                 order = ", ".join(

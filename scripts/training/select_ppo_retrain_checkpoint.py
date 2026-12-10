@@ -6,7 +6,7 @@ development panel and applies the rule declared in ``configs/benchmarks/campaign
 (most successes; within five successes, fewer collisions). It writes a selection record with the
 chosen checkpoint and its SHA-256 and can stage the checkpoint at the registry's local path.
 
-``replacement`` applies the same rule to the two arms' selected policies to choose the weights
+``replacement`` applies the same rule to all four selected policies to choose the weights
 that replace the transfer weights.
 
 Example (first declared master of the v3 arm)::
@@ -207,14 +207,29 @@ def _select(args: argparse.Namespace) -> int:
 
 
 def _replacement(args: argparse.Namespace) -> int:
+    if len(args.record) != len(DECLARED_MASTERS):
+        raise CheckpointSelectionError("replacement requires exactly four selection records")
     candidates = []
-    records = []
+    selections = {}
     for path in args.record:
         record = json.loads(Path(path).read_text(encoding="utf-8"))
+        arm = record.get("arm")
+        if arm not in DECLARED_MASTERS:
+            raise CheckpointSelectionError(f"unknown arm/master label: {arm!r}")
+        if arm in selections:
+            raise CheckpointSelectionError(f"duplicate selection record for {arm}")
+        runs = record.get("runs", [])
         chosen = dict(record["selected"])
+        master = DECLARED_MASTERS[arm]
+        if (
+            len(runs) != 1
+            or runs[0].get("master_seed") != master
+            or chosen.get("master_seed") != master
+        ):
+            raise CheckpointSelectionError(f"{arm} requires one run with training master {master}")
         candidates.append(
             Candidate(
-                run_label=str(record["arm"]),
+                run_label=arm,
                 eval_step=int(chosen["eval_step"]),
                 checkpoint_path=Path(chosen["checkpoint_path"]),
                 episodes=int(chosen["episodes"]),
@@ -223,9 +238,9 @@ def _replacement(args: argparse.Namespace) -> int:
                 score_source=str(chosen["score_source"]),
             )
         )
-        records.append((record, chosen))
+        selections[arm] = chosen
     selected, trace = select_candidate(candidates)
-    winner = next(chosen for record, chosen in records if record["arm"] == selected.run_label)
+    winner = selections[selected.run_label]
     _write_json(
         Path(args.output),
         {
@@ -284,8 +299,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     select.add_argument("--model-cache-root", default=str(DEFAULT_MODEL_CACHE))
     select.set_defaults(handler=_select)
-    replace = sub.add_parser("replacement", help="Choose the replacement among selected arms.")
-    replace.add_argument("--record", action="append", required=True, help="Selection record.")
+    replace = sub.add_parser("replacement", help="Choose the replacement among all four policies.")
+    replace.add_argument(
+        "--record",
+        action="append",
+        required=True,
+        help="Selection record (one per training master).",
+    )
     replace.add_argument("--output", required=True, help="Path of the decision JSON.")
     replace.set_defaults(handler=_replacement)
     return parser

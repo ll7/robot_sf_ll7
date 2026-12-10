@@ -323,44 +323,74 @@ def test_cli_select_refuses_inputs_outside_one_declared_run(
     assert not out.exists()
 
 
-def test_cli_replacement_applies_the_rule_to_the_two_selections(tmp_path):
-    def record(arm: str, successes: int, collisions: int) -> Path:
+@pytest.fixture
+def replacement_records(tmp_path):
+    records = {}
+    for arm, master, successes, collisions in (
+        ("v3_a", 198788, 9, 4),
+        ("v3_b", 112686, 8, 2),
+        ("v4_a", 161496, 7, 3),
+        ("v4_b", 123267, 6, 1),
+    ):
         path = tmp_path / f"selection_record_{arm}.json"
         path.write_text(
             json.dumps(
                 {
                     "arm": arm,
+                    "runs": [{"master_seed": master}],
                     "selected": {
                         "run_label": arm,
+                        "master_seed": master,
                         "eval_step": 100,
                         "checkpoint_path": f"/x/{arm}.zip",
                         "episodes": EPISODES,
                         "successes": successes,
                         "collisions": collisions,
                         "score_source": "periodic",
-                        "sha256": arm * 32,
+                        "sha256": hashlib.sha256(arm.encode()).hexdigest(),
                     },
                 }
             )
         )
-        return path
+        records[arm] = path
+    return records
 
+
+def _replace(paths, out):
+    args = ["replacement", "--output", str(out)]
+    for path in paths:
+        args.extend(["--record", str(path)])
+    return cli.main(args)
+
+
+def test_cli_replacement_applies_the_rule_to_all_four_selections(tmp_path, replacement_records):
     out = tmp_path / "replacement.json"
-    code = cli.main(
-        [
-            "replacement",
-            "--record",
-            str(record("v3", 9, 4)),
-            "--record",
-            str(record("v4", 6, 1)),
-            "--output",
-            str(out),
-        ]
-    )
-    assert code == 0
+    assert _replace(replacement_records.values(), out) == 0
     decision = json.loads(out.read_text())
-    assert decision["replacement_arm"] == "v4"
-    assert decision["selected"]["sha256"] == "v4" * 32
+    assert decision["replacement_arm"] == "v4_b"
+    assert decision["selected"]["sha256"] == hashlib.sha256(b"v4_b").hexdigest()
+
+
+@pytest.mark.parametrize(
+    ("invalid", "error"),
+    [("missing", "exactly four"), ("duplicate", "duplicate"), ("wrong_master", "training master")],
+)
+def test_cli_replacement_requires_one_record_per_declared_master(
+    tmp_path, replacement_records, capsys, invalid, error
+):
+    paths = list(replacement_records.values())
+    if invalid == "missing":
+        paths.pop()
+    elif invalid == "duplicate":
+        paths[-1] = paths[0]
+    else:
+        record = json.loads(paths[-1].read_text())
+        record["runs"][0]["master_seed"] = 1001
+        paths[-1].write_text(json.dumps(record))
+    out = tmp_path / "replacement.json"
+    assert _replace(paths, out) == 2
+    assert error in capsys.readouterr().err
+    assert not out.exists()
 
 
 def test_cli_reevaluation_keeps_its_episode_rows(tmp_path, monkeypatch):

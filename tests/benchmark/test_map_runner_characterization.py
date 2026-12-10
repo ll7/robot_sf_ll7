@@ -525,6 +525,9 @@ class TestRunMapEpisodeCharacterization:
             pytest.param(0.0, 0.27, None, False, "passive", 0.3, 1.2, id="between-braking-limits"),
             (0.0, 0.35, None, False, "passive_friendly", 0.3, 1.2),
             pytest.param(0.02, 0.35, None, False, "passive_friendly", 0.3, 1.2, id="near-rest"),
+            pytest.param(
+                0.049, 0.35, None, False, "passive_friendly", 0.3, 1.2, id="just-below-rest"
+            ),
             (0.0, 0.20, 4.0, False, "passive_friendly", 0.3, 1.2),
             (0.0, 0.35, None, True, "passive", 0.3, None),
         ],

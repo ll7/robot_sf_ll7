@@ -73,10 +73,10 @@ as `relative_speed_at_contact`.
 
 For each map-based Robot SF simulation, `first_pedestrian_contact` describes
 the first contact with any pedestrian. Every contact still counts toward the
-existing collision outcome and totals. The diagnostic groups very slow robot
-motion with stops by treating speeds below 0.05 m/s as rest. In the simulator,
-the clearance correction treats the robot as a fixed obstacle only at zero
-translational speed.
+existing collision outcome and totals. The diagnostic treats a robot slower
+than 0.05 m/s as at rest. The simulator uses the same speed: below it, the
+clearance correction treats the robot as a fixed obstacle that pedestrians
+brake for (`ROBOT_REST_SPEED_M_S`).
 
 - `active` means the robot was at or above the threshold at contact.
 - `passive` means the robot was below the threshold and the record does not show

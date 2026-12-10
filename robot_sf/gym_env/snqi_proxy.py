@@ -256,8 +256,15 @@ def compute_snqi_step_proxies(
     # Backends can transiently report different lengths for positions/forces between ticks.
     ped_count = max(len(ped_pos), len(robot_ped_forces))
     comfort_exposure = force_exceed_events / float(max(1, ped_count))
+
+    # The simulator records an (N, 2) force array. Coercion can turn a malformed
+    # sample into the same empty array that represents a valid pedestrian-free step.
+    try:
+        force_layout_valid = np.shape(recorded_forces) == robot_ped_forces.shape
+    except (TypeError, ValueError):
+        force_layout_valid = False
     robot_force_impulse = float(dt * np.linalg.norm(robot_ped_forces, axis=1).sum())
-    if recorded_forces is None or not math.isfinite(robot_force_impulse) or dt <= 0.0:
+    if not force_layout_valid or not math.isfinite(robot_force_impulse) or dt <= 0.0:
         robot_force_impulse = 0.0
         proxy_state.robot_force_impulse_invalid_steps += 1
 

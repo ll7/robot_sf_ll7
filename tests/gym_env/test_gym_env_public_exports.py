@@ -100,6 +100,7 @@ EXPECTED_ALL: dict[str, list[str]] = {
         "punish_action_reward",
         "route_completion_v2_reward",
         "route_completion_v3_reward",
+        "route_completion_v4_reward",
         "simple_ped_reward",
         "simple_reward",
         "snqi_step_reward",

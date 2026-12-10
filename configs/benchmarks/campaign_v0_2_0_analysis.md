@@ -117,6 +117,13 @@ any observed increase in collision rate and its interval, including increases be
 threshold. A result below a threshold or with an interval spanning zero is inconclusive
 about a meaningful change. These thresholds guide interpretation only.
 
+A seed pair is *state-matched* when both worlds agree at step zero, before the first planner
+action, on the robot pose, the active and final goal, every pedestrian position and the group
+membership. Speeds may differ by design: in the speed-spread arm the desired, maximum and
+initial speeds of background pedestrians, and in the 0.0.8 plant arm the pedestrian speeds.
+Within each arm all 14 planners share the step-zero state (171 of 171 development cases), so
+the planner order within an arm needs no further check.
+
 | Result row | Comparison and default reading |
 | --- | --- |
 | Main | A planner's outcomes describe performance on the frozen 0.2.0 tasks. Read collision rate alongside completion before describing any rank. |
@@ -182,8 +189,16 @@ uv run python scripts/validation/list_speed_spread_treated_scenarios.py
 ```
 
 Freeze the three task groups against the final matrix changelog before any outcomes are
-opened. Record any matched key whose actual start or goal differs and report it in the
-changed-task group. A missing row, invalid run or model fallback remains visible as an
+opened. The 0.0.8 plant comparison is seed-matched, not state-matched: spawn placement keeps
+clearances that depend on the body radii, and these differ between the two plants. Before any
+outcomes are opened, run
+[`check_step_zero_seed_pairing.py`](../../scripts/validation/check_step_zero_seed_pairing.py)
+on the evaluation seeds. Move every scenario-seed case whose robot start or goal, pedestrian
+start positions or groups differ from the unchanged and common task groups to the changed-task
+group, and publish these counts with the frozen groups. On development seeds 1001-1003, 53 of
+144 shared cases were not state-matched: 26 differed in robot start or goal and 33 in
+pedestrian start positions or groups. Expect a share of this order on the evaluation seeds.
+A missing row, invalid run or model fallback remains visible as an
 evidence failure with its own count.
 
 ## Force from the robot to pedestrians

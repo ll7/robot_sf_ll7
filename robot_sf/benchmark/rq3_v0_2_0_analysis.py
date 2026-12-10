@@ -10,14 +10,21 @@ Spec, fixed before any 0.2.0 RQ3 evaluation episode:
   group with its own guard reading, the plant factor P1 (0.2.0) vs P0 (legacy), the moderation
   ``M = Gamma1 - Gamma0`` of the guard main effect on the wall-contact share, the mechanism
   counts from ``algorithm_metadata.hybrid_mechanism`` and the eight-arm trajectory set.
+- ``docs/benchmark/release_0_2_0_rq3_amendment_3.md`` (amendment 3): P0 does not run the seven
+  route-infeasible cells (six width-scaled cells and the probe ``francis2023_narrow_doorway``).
+  Plant contrasts and ``M`` use only groups complete in both plants; the width-scaled group is
+  read under P1 only and its plant contrast is reported as structurally infeasible.
 - ``configs/benchmarks/releases/benchmark_data_release_0_2_0_rq3_ablation_bindings.yaml``:
-  controllers, groups and the status (directional or descriptive) of each contrast.
+  controllers, groups, the status (directional or descriptive) of each contrast, the cells P0
+  excludes (``plant.P0.excluded_scenarios``) and the groups ``M`` covers
+  (``plant_analysis.moderation_groups``).
 
 Input: an arms manifest (JSON or YAML) listing one episode JSONL per controller, plant and arm,
 as the campaign runner writes them. Output: ``rq3_analysis.json`` (every number) and
 ``rq3_summary.md``. Where the amendments are silent, the choice made here is listed under
 ``amendment_silent`` in the output. The analysis refuses (exit 2, ``refusal.json``) on an
-incomplete or duplicated pairing, a missing arm, an unreadable outcome or a hybrid row whose
+incomplete or duplicated pairing (any missing cell other than the P0 exclusions of amendment 3),
+P0 rows for an excluded cell, a missing arm, an unreadable outcome or a hybrid row whose
 mechanism block is ``null``. Refusals never print seed values.
 """
 
@@ -42,6 +49,7 @@ BINDINGS_PATH = Path(
 AMENDMENT_PATHS = (
     Path("docs/benchmark/release_0_2_0_rq3_controls_amendment.md"),
     Path("docs/benchmark/release_0_2_0_rq3_amendment_2.md"),
+    Path("docs/benchmark/release_0_2_0_rq3_amendment_3.md"),
 )
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -127,6 +135,28 @@ AMENDMENT_SILENT = (
         "descriptive and enter only the moderation M.",
     },
     {
+        "topic": "width_scaled_P0_contrasts",
+        "note": "Amendment 3 reports the width-scaled group's plant contrast as structurally "
+        "infeasible and keeps the P0 rows of francis2023_narrow_hallway_scaled_v1 descriptive. "
+        "It does not say whether that one cell gets P0 guard contrasts of its own. This analyzer "
+        "computes no P0 group contrast, plant term or M for the group and no one-cell substitute; "
+        "the cell's P0 arm rates (completion, contacts, time-outs) are reported under cells.",
+    },
+    {
+        "topic": "mechanism_under_P0_exclusion",
+        "note": "Amendment 2 asks for mechanism counts by plant, arm and group; amendment 3 does "
+        "not say how excluded cells enter them. Under P0 each group summary counts only the "
+        "cells that run under P0 and lists the excluded cells under excluded_cells.",
+    },
+    {
+        "topic": "excluded_cell_inputs",
+        "note": "Amendment 3 states its scenario rule (P0 IDs = P1 IDs without the seven) as a "
+        "launch check. The analyzer applies the same rule to its input: P0 rows for an excluded "
+        "cell are refused (excluded_cell_in_P0), an excluded cell absent from P1 is refused "
+        "(missing_p1_only_cell), and any other cell missing from a P0 arm stays an incomplete "
+        "pairing.",
+    },
+    {
         "topic": "rounding",
         "note": "Estimates and interval ends are rounded to 1e-9 percentage points before the "
         "readings are applied.",
@@ -180,6 +210,15 @@ class Design:
     moderation_outcome: str
     status: dict[str, str]
     sources: dict[str, str]
+    # Amendment 3: cells P0 does not run, and the groups M and the plant terms cover.
+    p0_excluded: list[str]
+    moderation_groups: list[str]
+
+    def plants_of(self, group: str) -> tuple[str, ...]:
+        """Return the plants whose rows cover every cell of ``group``."""
+        if set(self.groups[group]) & set(self.p0_excluded):
+            return ("P1",)
+        return PLANTS
 
 
 def load_design(repo_root: Path = _REPO_ROOT) -> Design:
@@ -205,6 +244,13 @@ def load_design(repo_root: Path = _REPO_ROOT) -> Design:
     }
     for amendment in AMENDMENT_PATHS:
         sources[str(amendment)] = _sha256(repo_root / amendment)
+    p0_excluded = sorted(str(c) for c in bindings["plant"]["P0"].get("excluded_scenarios") or [])
+    moderation_groups = [str(g) for g in plant_analysis["moderation_groups"]]
+    for group in moderation_groups:
+        if group not in groups or set(groups[group]) & set(p0_excluded):
+            raise ValueError(f"moderation group {group!r} is not complete in both plants")
+    if not {*CONFINEMENT_GROUPS, CONTROL_GROUP} <= set(moderation_groups):
+        raise ValueError("moderation_groups must hold the confinement and control groups")
     return Design(
         groups=groups,
         controllers=[str(c["main_planner_key"]) for c in bindings["controllers"]],
@@ -212,6 +258,8 @@ def load_design(repo_root: Path = _REPO_ROOT) -> Design:
         moderation_outcome=str(plant_analysis["moderation_outcome"]),
         status={str(k): str(v) for k, v in status.items()},
         sources=sources,
+        p0_excluded=p0_excluded,
+        moderation_groups=moderation_groups,
     )
 
 
@@ -425,15 +473,34 @@ def _read_arm(  # noqa: C901 - one branch per refusal reason
 def _pairing_blockers(
     arms: dict[tuple[str, str, str], ArmData], design: Design
 ) -> list[dict[str, Any]]:
-    """Check that every arm holds the same slots and that every group cell ran.
+    """Check that every arm holds its plant's slots and that every group cell ran.
+
+    P1 arms hold every slot of any arm. P0 arms hold the same slots without the cells that
+    amendment 3 excludes, and no row of an excluded cell.
 
     Returns:
-        One blocker per incomplete arm or missing group cell (no seed values).
+        One blocker per incomplete arm, excluded P0 cell or missing cell (no seed values).
     """
     blockers: list[dict[str, Any]] = []
+    excluded = set(design.p0_excluded)
     union = set().union(*(set(a.rows) for a in arms.values()))
+    expected = {"P1": union, "P0": {k for k in union if k[0] not in excluded}}
     for key, data in arms.items():
-        missing = len(union - set(data.rows))
+        if key[1] == "P0":
+            present = sorted({s for s, _ in data.rows} & excluded)
+            if present:
+                blockers.append(
+                    _blocker(
+                        "excluded_cell_in_P0",
+                        controller=key[0],
+                        plant=key[1],
+                        arm=key[2],
+                        scenarios=present,
+                        detail="Amendment 3 excludes these route-infeasible cells from P0; "
+                        "rows for them contradict plant.P0.excluded_scenarios.",
+                    )
+                )
+        missing = len(expected[key[1]] - set(data.rows))
         if missing:
             blockers.append(
                 _blocker(
@@ -443,10 +510,20 @@ def _pairing_blockers(
                     arm=key[2],
                     missing_slots=missing,
                     detail="Every arm of every controller must hold the same scenario and seed "
-                    "slots; an incomplete pairing prevents a confirmatory reading (amendment 1).",
+                    "slots (P0 without the cells amendment 3 excludes); an incomplete pairing "
+                    "prevents a confirmatory reading (amendment 1).",
                 )
             )
     scenarios = {s for s, _ in union}
+    absent_excluded = sorted(excluded - scenarios)
+    if absent_excluded:
+        blockers.append(
+            _blocker(
+                "missing_p1_only_cell",
+                scenarios=absent_excluded,
+                detail="Amendment 3 keeps these cells in P1; no arm holds their rows.",
+            )
+        )
     for group, cells in design.groups.items():
         absent = sorted(set(cells) - scenarios)
         if absent:
@@ -557,18 +634,23 @@ def _intervals(point: np.ndarray, boot: np.ndarray) -> dict[str, dict[str, Any]]
     }
 
 
-def _group_section(cube: np.ndarray, draws: np.ndarray) -> dict[str, Any]:
+def _group_section(
+    cube: np.ndarray, draws: np.ndarray, plants: tuple[str, ...] = PLANTS
+) -> dict[str, Any]:
     """Equal-weight group means, contrasts and paired intervals for one group.
 
-    ``cube`` has shape (seed, scenario, plant, guard, escape, outcome) and is complete, so the
-    mean over scenarios per seed block followed by the mean over seed blocks gives every scenario
-    equal weight. One bootstrap draw resamples whole seed blocks, keeping all scenarios and all
-    eight arms of a sampled seed together.
+    ``cube`` has shape (seed, scenario, plant, guard, escape, outcome) and is complete in every
+    plant of ``plants``, so the mean over scenarios per seed block followed by the mean over seed
+    blocks gives every scenario equal weight. One bootstrap draw resamples whole seed blocks,
+    keeping all scenarios and all eight arms of a sampled seed together. With ``plants`` = P1
+    only (amendment 3), the P0 slice is never read and no plant term is computed.
 
     Returns:
-        Arm rates, within-plant contrasts and plant contrasts with intervals.
+        Arm rates and within-plant contrasts per plant, and the plant contrasts with intervals
+        when both plants are present.
     """
-    per_seed = cube.mean(axis=1)
+    indices = [PLANTS.index(plant) for plant in plants]
+    per_seed = cube[:, :, indices].mean(axis=1)
     point = per_seed.mean(axis=0)
     boot = per_seed[draws].mean(axis=1)
     arm_rates = {
@@ -577,32 +659,39 @@ def _group_section(cube: np.ndarray, draws: np.ndarray) -> dict[str, Any]:
             for g in (0, 1)
             for e in (0, 1)
         }
-        for p, plant in enumerate(PLANTS)
+        for p, plant in enumerate(plants)
     }
     contrasts = {}
-    for p, plant in enumerate(PLANTS):
+    for p, plant in enumerate(plants):
         point_c, boot_c = _within(point, p), _within(boot, p)
         contrasts[plant] = {
             name: _intervals(point_c[name], boot_c[name]) for name in WITHIN_PLANT_CONTRASTS
         }
-    point_m, boot_m = _plant_terms(point), _plant_terms(boot)
-    plant_contrasts = {name: _intervals(point_m[name], boot_m[name]) for name in PLANT_CONTRASTS}
-    return {
+    section: dict[str, Any] = {
+        "plants": list(plants),
         "scenarios": cube.shape[1],
         "seed_blocks": cube.shape[0],
         "arm_rates_pct": arm_rates,
         "contrasts": contrasts,
-        "plant_contrasts": plant_contrasts,
     }
+    if tuple(plants) == PLANTS:
+        point_m, boot_m = _plant_terms(point), _plant_terms(boot)
+        section["plant_contrasts"] = {
+            name: _intervals(point_m[name], boot_m[name]) for name in PLANT_CONTRASTS
+        }
+    return section
 
 
-def _cube(arms, controller, scenarios, seeds) -> np.ndarray:
-    cube = np.zeros((len(seeds), len(scenarios), 2, 2, 2, len(OUTCOMES)))
+def _cube(arms, controller, scenarios, seeds, p0_excluded) -> np.ndarray:
+    """Return the outcome cube; P0 slots of the cells amendment 3 excludes stay NaN."""
+    cube = np.full((len(seeds), len(scenarios), 2, 2, 2, len(OUTCOMES)), np.nan)
     for p, plant in enumerate(PLANTS):
         for g in (0, 1):
             for e in (0, 1):
                 values = arms[(controller, plant, f"G{g}E{e}")].values
                 for j, scenario in enumerate(scenarios):
+                    if plant == "P0" and scenario in p0_excluded:
+                        continue
                     for i, seed in enumerate(seeds):
                         row = values[(scenario, seed)]
                         cube[i, j, p, g, e] = [row[o] for o in OUTCOMES]
@@ -624,8 +713,12 @@ def _distribution(values: list[float]) -> dict[str, float] | None:
     }
 
 
-def _mechanism_summary(blocks: list[dict[str, Any]]) -> dict[str, Any]:
+def _mechanism_summary(
+    blocks: list[dict[str, Any]], excluded_cells: list[str] | None = None
+) -> dict[str, Any]:
     out: dict[str, Any] = {"runs": len(blocks)}
+    if excluded_cells:
+        out["excluded_cells"] = excluded_cells
     for event, (count_key, first_key) in MECHANISM_EVENTS.items():
         hit = [b for b in blocks if b[count_key] > 0]
         out[event] = {
@@ -675,13 +768,46 @@ def _trajectory_pick(arms, controller, cells, seeds, arm_keys) -> dict[str, Any]
     return {"scenario_id": scenario, "seed": seed, "spread": _r(spread), "arms": markers}
 
 
-def _controller_section(arms, controller, design, scenarios, seeds, draws) -> dict[str, Any]:
-    cube = _cube(arms, controller, scenarios, seeds)
-    index = {s: j for j, s in enumerate(scenarios)}
-    groups = {
-        name: _group_section(cube[:, [index[c] for c in cells]], draws)
-        for name, cells in design.groups.items()
+def _infeasible_plant_contrasts(design: Design, cells: list[str]) -> dict[str, Any]:
+    """Amendment 3: the plant contrast of a group with P0-excluded cells is not estimable.
+
+    Returns:
+        The status, the excluded cells, the cells that run in both plants and the basis.
+    """
+    excluded = sorted(set(cells) & set(design.p0_excluded))
+    return {
+        "status": "structurally_infeasible",
+        "excluded_from_P0": excluded,
+        "cells_in_both_plants": sorted(set(cells) - set(excluded)),
+        "basis": "amendment 3: these cells fail the route-clearance preflight with the 1.0 m "
+        "legacy radius and have no P0 episodes; the group is read under P1 only, and the P0 "
+        "rows of its remaining cells are descriptive (see cells).",
     }
+
+
+def _cell_rates(cube: np.ndarray, j: int, p: int, arm: str) -> dict[str, float]:
+    guard, escape = int(arm[1]), int(arm[3])
+    rates = cube[:, j, p, guard, escape].mean(axis=0) * 100
+    names = (
+        ("collision_free_completion_pct", "collision_free_completion"),
+        ("any_collision_pct", "any_collision"),
+        ("wall_contact_pct", "wall_contact_share"),
+        ("pedestrian_contact_pct", "pedestrian_contact_share"),
+        ("timeout_pct", "timeout"),
+    )
+    return {key: _r(rates[OUTCOMES.index(outcome)]) for key, outcome in names}
+
+
+def _controller_section(arms, controller, design, scenarios, seeds, draws) -> dict[str, Any]:
+    excluded = set(design.p0_excluded)
+    cube = _cube(arms, controller, scenarios, seeds, excluded)
+    index = {s: j for j, s in enumerate(scenarios)}
+    groups = {}
+    for name, cells in design.groups.items():
+        plants = design.plants_of(name)
+        groups[name] = _group_section(cube[:, [index[c] for c in cells]], draws, plants)
+        if plants != PLANTS:
+            groups[name]["plant_contrasts"] = _infeasible_plant_contrasts(design, cells)
     primary = design.primary_metric
     moderation = design.moderation_outcome
 
@@ -719,8 +845,10 @@ def _controller_section(arms, controller, design, scenarios, seeds, draws) -> di
                     [
                         arms[(controller, plant, arm)].mechanism[(s, seed)]
                         for s in cells
+                        if plant == "P1" or s not in excluded
                         for seed in seeds
-                    ]
+                    ],
+                    sorted(set(cells) & excluded) if plant == "P0" else None,
                 )
                 for group, cells in mech_groups.items()
             }
@@ -728,32 +856,30 @@ def _controller_section(arms, controller, design, scenarios, seeds, draws) -> di
         }
         for plant in PLANTS
     }
+    infeasible_cell = {
+        "status": "structurally_infeasible",
+        "basis": "amendment 3: excluded from P0 (route-clearance preflight); no P0 episodes.",
+    }
     cells = {
         scenario: {
-            plant: {
-                arm: {
-                    "collision_free_completion_pct": _r(
-                        cube[:, j, p, int(arm[1]), int(arm[3]), 0].mean() * 100
-                    ),
-                    "any_collision_pct": _r(
-                        cube[
-                            :, j, p, int(arm[1]), int(arm[3]), OUTCOMES.index("any_collision")
-                        ].mean()
-                        * 100
-                    ),
-                }
-                for arm in ARMS
-            }
+            plant: (
+                dict(infeasible_cell)
+                if plant == "P0" and scenario in excluded
+                else {arm: _cell_rates(cube, j, p, arm) for arm in ARMS}
+            )
             for p, plant in enumerate(PLANTS)
         }
         for j, scenario in enumerate(scenarios)
     }
     four = [("P1", arm) for arm in ARMS]
     eight = [(plant, arm) for plant in PLANTS for arm in ARMS]
+    # Amendment 3: the eight-arm set comes from the group's cells that run in both plants.
     trajectories = {
         group: {
             "four_arm_P1": _trajectory_pick(arms, controller, cells_, seeds, four),
-            "eight_arm": _trajectory_pick(arms, controller, cells_, seeds, eight),
+            "eight_arm": _trajectory_pick(
+                arms, controller, [c for c in cells_ if c not in excluded], seeds, eight
+            ),
         }
         for group, cells_ in design.groups.items()
     }
@@ -781,7 +907,8 @@ def analyze(
     """
     design = load_design(repo_root)
     arms, manifest_sha = load_arms(manifest_path, design, expected_commit=expected_commit)
-    keys = next(iter(arms.values())).rows
+    # P1 arms hold every slot; P0 arms lack the cells amendment 3 excludes.
+    keys = set().union(*(set(a.rows) for a in arms.values()))
     scenarios = sorted({s for s, _ in keys})
     seeds = sorted({seed for _, seed in keys})
     rng = np.random.default_rng(bootstrap_seed)
@@ -814,6 +941,9 @@ def analyze(
             "seed_blocks": len(seeds),
             "groups": design.groups,
             "additional_scenarios": sorted(set(scenarios) - grouped),
+            "p0_excluded_scenarios": list(design.p0_excluded),
+            "moderation_groups": list(design.moderation_groups),
+            "group_plants": {group: list(design.plants_of(group)) for group in design.groups},
             "outcomes": list(OUTCOMES),
             "unit": "percentage points",
         },
@@ -876,14 +1006,38 @@ def render_markdown(result: dict[str, Any]) -> str:
             "| Group | Outcome | Guard P1 | Guard P0 | M = P1 - P0 |",
             "|---|---|---|---|---|",
         ]
+        infeasible = {}
         for group, data in section["groups"].items():
+            if data["plant_contrasts"].get("status") == "structurally_infeasible":
+                infeasible[group] = data["plant_contrasts"]
             for outcome in ("collision_free_completion", "wall_contact_share"):
-                lines.append(
-                    f"| {group} | {outcome} | "
-                    f"{_fmt(data['contrasts']['P1']['guard_main'][outcome])} | "
-                    f"{_fmt(data['contrasts']['P0']['guard_main'][outcome])} | "
-                    f"{_fmt(data['plant_contrasts']['guard_main_plant_moderation'][outcome])} |"
-                )
+                p1 = _fmt(data["contrasts"]["P1"]["guard_main"][outcome])
+                if group in infeasible:
+                    p0 = m = "structurally infeasible"
+                else:
+                    p0 = _fmt(data["contrasts"]["P0"]["guard_main"][outcome])
+                    m = _fmt(data["plant_contrasts"]["guard_main_plant_moderation"][outcome])
+                lines.append(f"| {group} | {outcome} | {p1} | {p0} | {m} |")
+        for group, note in infeasible.items():
+            lines += [
+                "",
+                f"`{group}` under P0 is structurally infeasible (amendment 3): "
+                + ", ".join(f"`{c}`" for c in note["excluded_from_P0"])
+                + " have no P0 episodes. Its guard reading is under P1; the P0 rows of "
+                + ", ".join(f"`{c}`" for c in note["cells_in_both_plants"])
+                + " are descriptive (cell rates in `rq3_analysis.json`).",
+            ]
+        other = sorted(
+            set(result["design"]["p0_excluded_scenarios"])
+            - {c for note in infeasible.values() for c in note["excluded_from_P0"]}
+        )
+        if other:
+            lines += [
+                "",
+                "Also excluded from P0 by amendment 3 and reported under P1 only: "
+                + ", ".join(f"`{c}`" for c in other)
+                + ".",
+            ]
         lines += [
             "",
             "Every other contrast, arm rate, cell rate, mechanism count and trajectory pick is "

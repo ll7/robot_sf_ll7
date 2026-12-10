@@ -47,6 +47,10 @@ def _groups() -> dict[str, list[str]]:
     return rq3.load_design(ROOT).groups
 
 
+def _omit(*extra: tuple[str, str], p0_excluded: tuple[str, ...] = P0_EXCLUDED):
+    return frozenset({("P0", cell) for cell in p0_excluded} | set(extra))
+
+
 def _all_scenarios() -> list[str]:
     cells = [cell for cells in _groups().values() for cell in cells]
     return sorted({*cells, EXTRA, PROBE})
@@ -117,23 +121,21 @@ def write_inputs(
     null_block: tuple[str, str, str] | None = None,
     drop: tuple[str, str, str] | None = None,
     duplicate: tuple[str, str, str] | None = None,
-    p0_excluded: tuple[str, ...] = P0_EXCLUDED,
-    drop_cell: tuple[str, str] | None = None,
+    omit: frozenset[tuple[str, str]] | None = None,
 ) -> Path:
     """Write one JSONL per arm and the arms manifest; return the manifest path.
 
-    ``p0_excluded`` cells get no P0 rows; ``drop_cell`` = (plant, scenario) removes one more
-    cell from every arm of that plant.
+    ``omit`` holds (plant, scenario) pairs that get no rows in any arm of that plant; the
+    default is the amendment-3 shape (no P0 rows for the seven excluded cells).
     """
+    omit = _omit() if omit is None else omit
     arms = []
     for controller in controllers:
         for plant in ("P0", "P1"):
             for arm in ARMS:
                 rows = []
                 for scenario in _all_scenarios():
-                    if plant == "P0" and scenario in p0_excluded:
-                        continue
-                    if drop_cell == (plant, scenario):
+                    if (plant, scenario) in omit:
                         continue
                     for seed in seeds:
                         values = outcome_fn(
@@ -691,7 +693,7 @@ def test_summary_names_structurally_infeasible_cells(tmp_path: Path) -> None:
 def test_other_missing_p0_cell_still_refused(tmp_path: Path, cell: str) -> None:
     """A P0 cell that amendment 3 does not exclude must be present in every P0 arm."""
     with pytest.raises(rq3.RQ3AnalysisRefused) as info:
-        _run(write_inputs(tmp_path, drop_cell=("P0", cell)))
+        _run(write_inputs(tmp_path, omit=_omit(("P0", cell))))
     blockers = info.value.blockers
     assert {b["code"] for b in blockers} == {"incomplete_pairing"}
     assert {(b["plant"], b["arm"]) for b in blockers} == {("P0", a) for a in ARMS}
@@ -700,7 +702,7 @@ def test_other_missing_p0_cell_still_refused(tmp_path: Path, cell: str) -> None:
 def test_excluded_cell_missing_from_p1_refused(tmp_path: Path) -> None:
     """P1 keeps all cells: an excluded cell absent from every arm is refused, not skipped."""
     with pytest.raises(rq3.RQ3AnalysisRefused) as info:
-        _run(write_inputs(tmp_path, drop_cell=("P1", PROBE)))
+        _run(write_inputs(tmp_path, omit=_omit(("P1", PROBE))))
     blockers = info.value.blockers
     assert {b["code"] for b in blockers} == {"missing_p1_only_cell"}
     assert blockers[0]["scenarios"] == [PROBE]
@@ -709,7 +711,7 @@ def test_excluded_cell_missing_from_p1_refused(tmp_path: Path) -> None:
 def test_p0_rows_for_excluded_cells_refused(tmp_path: Path) -> None:
     """P0 rows for a cell that amendment 3 excludes contradict the binding and are refused."""
     with pytest.raises(rq3.RQ3AnalysisRefused) as info:
-        _run(write_inputs(tmp_path, p0_excluded=()))
+        _run(write_inputs(tmp_path, omit=_omit(p0_excluded=())))
     blockers = info.value.blockers
     assert {b["code"] for b in blockers} == {"excluded_cell_in_P0"}
     assert {b["arm"] for b in blockers} == set(ARMS)

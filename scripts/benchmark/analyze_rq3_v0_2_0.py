@@ -2,13 +2,15 @@
 """Compute the pre-declared 0.2.0 RQ3 guard x escape x plant analysis (issue #10761).
 
 Spec: docs/benchmark/release_0_2_0_rq3_controls_amendment.md,
-docs/benchmark/release_0_2_0_rq3_amendment_2.md and
+docs/benchmark/release_0_2_0_rq3_amendment_2.md,
+docs/benchmark/release_0_2_0_rq3_amendment_3.md and
 configs/benchmarks/releases/benchmark_data_release_0_2_0_rq3_ablation_bindings.yaml.
 Logic and tests: robot_sf/benchmark/rq3_v0_2_0_analysis.py,
 tests/benchmark/test_rq3_v0_2_0_analysis.py.
 
 The arms manifest (JSON or YAML) lists one episode JSONL per controller, plant (P0, P1) and
-arm (G0E0, G0E1, G1E0, G1E1); paths are relative to the manifest:
+arm (G0E0, G0E1, G1E0, G1E1); paths are relative to the manifest. P0 arms hold no rows for
+the seven cells that amendment 3 excludes (plant.P0.excluded_scenarios in the bindings):
 
     arms:
       - {controller: hybrid_rule_v4_fast_progress_static_escape, plant: P1, arm: G1E1,

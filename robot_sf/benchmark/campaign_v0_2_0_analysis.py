@@ -269,6 +269,8 @@ def check_integrity(  # noqa: C901
     else:
         blockers.append(_blocker("missing_runner_integrity_report"))
     expected = _expected_keys(campaign)
+    if campaign.inventory_keys is None and expected_episodes is None:
+        blockers.append(_blocker("missing_episode_registration"))
     if expected_episodes is not None and len(expected) != expected_episodes:
         blockers.append(
             _blocker("episode_count_mismatch", expected=expected_episodes, registered=len(expected))
@@ -892,6 +894,8 @@ def analyze(
 ) -> dict[str, Any]:
     """Run every integrity check and compute all plan numbers.
 
+    Supply the registered episode count for each input that lacks an episode inventory.
+
     Returns:
         The analysis payload written as ``analysis.json``.
     """
@@ -1238,11 +1242,19 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--campaign-root", type=Path, required=True)
     parser.add_argument("--expected-commit", required=True, help="Frozen campaign commit SHA.")
     parser.add_argument(
-        "--expected-episodes", type=int, default=None, help="Registered size, e.g. 23940."
+        "--expected-episodes",
+        type=int,
+        default=None,
+        help="Registered main episode count (required without an episode inventory).",
     )
     parser.add_argument("--compare-root", type=Path, default=None)
     parser.add_argument("--comparison", choices=COMPARISONS, default=None)
-    parser.add_argument("--compare-expected-episodes", type=int, default=None)
+    parser.add_argument(
+        "--compare-expected-episodes",
+        type=int,
+        default=None,
+        help="Registered comparison episode count (required without an episode inventory).",
+    )
     parser.add_argument(
         "--task-groups",
         type=Path,

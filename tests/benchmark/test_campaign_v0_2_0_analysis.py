@@ -106,6 +106,10 @@ def write_campaign(
         "effective_physics_status": "complete",
     }
     (root / "campaign_manifest.json").write_text(json.dumps(manifest))
+    write_inventory(
+        root,
+        [[key, "differential_drive", s, seed] for key in arms for s in scenarios for seed in seeds],
+    )
     preview = {"truncated": False, "scenarios": [{"name": name} for name in scenarios]}
     (root / "preflight" / "preview_scenarios.json").write_text(json.dumps(preview))
     (root / "reports" / "campaign_integrity.json").write_text(json.dumps({"status": "valid"}))
@@ -485,9 +489,10 @@ def test_refuses_unavailable_seed_list(tmp_path: Path, seed_source: str) -> None
     policy: dict[str, Any] = dict(STRICT_SEED_POLICY)
     if seed_source == "empty_manifest":
         policy["resolved_seeds"] = []
-        write_inventory(root, [["p", "differential_drive", "a", seed] for seed in SEEDS])
     elif seed_source == "empty_inventory":
         write_inventory(root, [])
+    else:
+        (root / "episode_inventory.json").unlink()
     write_seed_policy(root, policy)
     with pytest.raises(ana.AnalysisRefused) as exc:
         analyze(root)
@@ -591,6 +596,28 @@ def test_refuses_wrong_expected_episode_count(tmp_path: Path) -> None:
     with pytest.raises(ana.AnalysisRefused) as exc:
         analyze(root, expected_episodes=23940)
     assert "episode_count_mismatch" in refusal_codes(exc)
+
+
+@pytest.mark.parametrize("campaign_role", ["main", "comparison"])
+def test_requires_expected_episodes_without_inventory(tmp_path: Path, campaign_role: str) -> None:
+    """Both runs need an independent count when registered keys are unavailable."""
+    roots = {
+        role: write_campaign(tmp_path / role, {"p": full_grid(["a"])}, scenarios=["a"])
+        for role in ("main", "comparison")
+    }
+    (roots[campaign_role] / "episode_inventory.json").unlink()
+    comparison_args = {"compare_root": roots["comparison"], "comparison": "speed_spread"}
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(roots["main"], **comparison_args)
+    assert refusal_codes(exc) == {"missing_episode_registration"}
+
+    count_flag = "expected_episodes" if campaign_role == "main" else "compare_expected_episodes"
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(roots["main"], **comparison_args, **{count_flag: len(SEEDS) + 1})
+    assert refusal_codes(exc) == {"episode_count_mismatch"}
+
+    result = analyze(roots["main"], **comparison_args, **{count_flag: len(SEEDS)})
+    assert result["inputs"][campaign_role]["key_source"] == "manifest"
 
 
 def test_refuses_inventory_mismatch(tmp_path: Path) -> None:

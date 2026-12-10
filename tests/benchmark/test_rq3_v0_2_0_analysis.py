@@ -1,0 +1,495 @@
+"""Tests for the 0.2.0 RQ3 guard x escape x plant analyzer (issue #10761).
+
+The spec is the two dated amendments (docs/benchmark/release_0_2_0_rq3_controls_amendment.md,
+docs/benchmark/release_0_2_0_rq3_amendment_2.md) and the bindings file. All fixtures are
+synthetic and use development seeds only.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from robot_sf.benchmark import rq3_v0_2_0_analysis as rq3
+
+ROOT = Path(__file__).resolve().parents[2]
+C_STD = "hybrid_rule_v4_fast_progress_static_escape"
+C_CONT = "hybrid_rule_v4_fast_progress_static_escape_continuous"
+SEEDS = tuple(range(1001, 1011))
+EXTRA = "classic_crossing_low"
+ARMS = ("G0E0", "G0E1", "G1E0", "G1E1")
+
+
+def _groups() -> dict[str, list[str]]:
+    return rq3.load_design(ROOT).groups
+
+
+def _all_scenarios() -> list[str]:
+    cells = [cell for cells in _groups().values() for cell in cells]
+    return sorted({*cells, EXTRA})
+
+
+def _group_of(scenario: str) -> str | None:
+    for group, cells in _groups().items():
+        if scenario in cells:
+            return group
+    return None
+
+
+def _neutral(**_: Any) -> dict[str, bool]:
+    return {"success": True, "wall": False, "ped": False, "timeout": False}
+
+
+def _row(  # noqa: PLR0913 - one keyword per synthetic field
+    controller: str,
+    plant: str,
+    arm: str,
+    scenario: str,
+    seed: int,
+    values: dict[str, bool],
+    *,
+    mechanism: dict[str, Any] | None | str = "default",
+) -> dict[str, Any]:
+    collision = values["wall"] or values["ped"]
+    success = values["success"] and not collision
+    timeout = values["timeout"] and not success and not collision
+    termination = "success" if success else "collision" if collision else "max_steps"
+    if mechanism == "default":
+        guard = arm.startswith("G1")
+        escape = arm.endswith("E1")
+        mechanism = {
+            "guard_candidate_rejections": (seed % 3) + 1 if guard else 0,
+            "guard_first_step": seed % 5 if guard else None,
+            "braking_candidate_rejections": 1 if guard and seed % 2 else 0,
+            "braking_first_step": 7 if guard and seed % 2 else None,
+            "escape_steps": 2 if escape else 0,
+            "escape_first_step": 11 if escape else None,
+        }
+    return {
+        "episode_id": f"{controller}-{plant}-{arm}-{scenario}-{seed}",
+        "scenario_id": scenario,
+        "seed": seed,
+        "git_hash": "a" * 40,
+        "steps": 50 if success else 120,
+        "termination_reason": termination,
+        "outcome": {
+            "route_complete": success,
+            "collision_event": collision,
+            "timeout_event": timeout,
+        },
+        "metrics": {
+            "wall_collisions": 1.0 if values["wall"] else 0.0,
+            "ped_collision_count": 1 if values["ped"] else 0,
+        },
+        "algorithm_metadata": {"hybrid_mechanism": mechanism},
+    }
+
+
+def write_inputs(  # noqa: PLR0913 - one keyword per fixture knob
+    root: Path,
+    outcome_fn=_neutral,
+    *,
+    controllers: tuple[str, ...] = (C_STD,),
+    seeds: tuple[int, ...] = SEEDS,
+    null_block: tuple[str, str, str] | None = None,
+    drop: tuple[str, str, str] | None = None,
+    duplicate: tuple[str, str, str] | None = None,
+) -> Path:
+    """Write one JSONL per arm and the arms manifest; return the manifest path."""
+    arms = []
+    for controller in controllers:
+        for plant in ("P0", "P1"):
+            for arm in ARMS:
+                rows = []
+                for scenario in _all_scenarios():
+                    for seed in seeds:
+                        values = outcome_fn(
+                            controller=controller,
+                            plant=plant,
+                            guard=int(arm[1]),
+                            escape=int(arm[3]),
+                            group=_group_of(scenario),
+                            scenario=scenario,
+                            seed=seed,
+                        )
+                        rows.append(_row(controller, plant, arm, scenario, seed, values))
+                key = (controller, plant, arm)
+                if null_block == key:
+                    rows[3]["algorithm_metadata"]["hybrid_mechanism"] = None
+                if drop == key:
+                    rows.pop(5)
+                if duplicate == key:
+                    rows.append(rows[0])
+                path = root / f"{controller}__{plant}__{arm}.jsonl"
+                path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+                arms.append(
+                    {"controller": controller, "plant": plant, "arm": arm, "episodes": path.name}
+                )
+    manifest = root / "arms.json"
+    manifest.write_text(json.dumps({"arms": arms}), encoding="utf-8")
+    return manifest
+
+
+def _run(manifest: Path, **kwargs: Any) -> dict[str, Any]:
+    return rq3.analyze(manifest, repo_root=ROOT, bootstrap_seed=1001, **kwargs)
+
+
+# ---------------------------------------------------------------- design
+
+
+def test_design_reads_bindings_groups_and_controllers() -> None:
+    """Primary groups come from the development group file, the fourth from amendment 2."""
+    design = rq3.load_design(ROOT)
+    assert list(design.groups) == [
+        "static_constriction",
+        "portal",
+        "crowding_control",
+        "width_scaled_confinement",
+    ]
+    assert len(design.groups["width_scaled_confinement"]) == 7
+    assert all(c.endswith("_scaled_v1") for c in design.groups["width_scaled_confinement"])
+    assert design.controllers == [C_STD, C_CONT]
+    assert design.primary_metric == "collision_free_completion"
+    assert design.moderation_outcome == "wall_contact_share"
+
+
+# ---------------------------------------------------------------- reading rules
+
+
+def _g(est: float, lo: float, hi: float) -> dict[str, float]:
+    return {"estimate_pp": est, "ci95_pp": [lo, hi]}
+
+
+@pytest.mark.parametrize(
+    ("static", "portal", "control", "reading", "limit"),
+    [
+        (_g(20, 10, 30), _g(1, -2, 4), 3.0, "holds", None),
+        (_g(20, 10, 30), _g(8, 2, 14), 3.0, "holds", None),
+        (_g(-20, -30, -10), _g(1, -2, 4), 3.0, "reverses", None),
+        (_g(1, -2, 4), _g(0, -4.9, 4.9), 30.0, "negligible", None),
+        (_g(2, -6, 10), _g(1, -2, 4), 0.0, "inconclusive", None),
+        (_g(20, 10, 30), _g(-20, -30, -10), 0.0, "partial", "conflicting_group_effects"),
+        (_g(20, 10, 30), _g(1, -2, 4), 25.0, "partial", "crowding_comparison"),
+        (_g(4, 1, 7), _g(1, -2, 4), 0.0, "partial", "one_sided_or_sub_threshold"),
+        (_g(6, -1, 13), _g(1, -2, 4), 0.0, "partial", "one_sided_or_sub_threshold"),
+    ],
+)
+def test_directional_reading_covers_every_reading(static, portal, control, reading, limit) -> None:
+    """Amendment 1: holds, reverses, negligible, inconclusive, partial with its named limit."""
+    result = rq3.directional_reading(
+        {"static_constriction": static, "portal": portal}, control_estimate_pp=control
+    )
+    assert result["reading"] == reading
+    assert result["partial_limit"] == limit
+
+
+def test_holds_needs_control_smaller_than_every_qualifying_effect() -> None:
+    """|crowding| must be below the smallest qualifying confinement effect, not the largest."""
+    groups = {"static_constriction": _g(30, 20, 40), "portal": _g(8, 2, 14)}
+    assert rq3.directional_reading(groups, control_estimate_pp=7.9)["reading"] == "holds"
+    assert rq3.directional_reading(groups, control_estimate_pp=8.0)["reading"] == "partial"
+
+
+def test_threshold_and_margin_edges() -> None:
+    """Exactly 5 points qualifies; an interval touching -5 or +5 is not strictly inside."""
+    qualify = rq3.directional_reading(
+        {"a": _g(5.0, 0.1, 9.0), "b": _g(0, -1, 1)}, control_estimate_pp=0.0
+    )
+    assert qualify["reading"] == "holds"
+    touching = rq3.directional_reading(
+        {"a": _g(0, -5.0, 4.0), "b": _g(0, -1, 1)}, control_estimate_pp=0.0
+    )
+    assert touching["reading"] == "partial"
+    reaching = rq3.directional_reading(
+        {"a": _g(0, -5.0, 5.0), "b": _g(0, -1, 1)}, control_estimate_pp=0.0
+    )
+    assert reaching["reading"] == "inconclusive"
+
+
+@pytest.mark.parametrize(
+    ("group", "control", "reading"),
+    [
+        (_g(20, 10, 30), 3.0, "holds"),
+        (_g(-20, -30, -10), 3.0, "reverses"),
+        (_g(1, -2, 4), 30.0, "negligible"),
+        (_g(0, -9, 9), 0.0, "inconclusive"),
+        (_g(20, 10, 30), 25.0, "partial"),
+        (_g(3, 1, 6), 0.0, "partial"),
+    ],
+)
+def test_width_scaled_reading_covers_every_reading(group, control, reading) -> None:
+    """Amendment 2: the width-scaled group gets its own five-way reading."""
+    result = rq3.directional_reading(
+        {"width_scaled_confinement": group}, control_estimate_pp=control
+    )
+    assert result["reading"] == reading
+
+
+# ---------------------------------------------------------------- end to end
+
+
+def _guard_helps(*, guard: int, group: str | None, **_: Any) -> dict[str, bool]:
+    confined = group in ("static_constriction", "portal", "width_scaled_confinement")
+    return {"success": bool(guard) or not confined, "wall": False, "ped": False, "timeout": False}
+
+
+def _guard_hurts(*, guard: int, group: str | None, **_: Any) -> dict[str, bool]:
+    confined = group in ("static_constriction", "portal", "width_scaled_confinement")
+    return {"success": not (guard and confined), "wall": False, "ped": False, "timeout": False}
+
+
+def _seed_noise(*, guard: int, group: str | None, seed: int, **_: Any) -> dict[str, bool]:
+    # Guard on helps on odd seeds and hurts on even seeds inside confinement: point 0, wide CI.
+    confined = group in ("static_constriction", "portal", "width_scaled_confinement")
+    if not confined:
+        return _neutral()
+    helps = seed % 2 == 1
+    success = bool(guard) == helps
+    return {"success": success, "wall": False, "ped": False, "timeout": False}
+
+
+@pytest.mark.parametrize(
+    ("outcome_fn", "reading", "estimate"),
+    [
+        (_guard_helps, "holds", 100.0),
+        (_guard_hurts, "reverses", -100.0),
+        (_neutral, "negligible", 0.0),
+        (_seed_noise, "inconclusive", 0.0),
+    ],
+)
+def test_guard_reading_end_to_end(tmp_path: Path, outcome_fn, reading, estimate) -> None:
+    """Primary (P1) guard reading and width-scaled reading from synthetic episode files."""
+    result = _run(write_inputs(tmp_path, outcome_fn))
+    ctrl = result["controllers"][C_STD]
+    primary = ctrl["readings"]["guard_primary_P1"]
+    assert primary["reading"] == reading
+    assert primary["groups"]["static_constriction"]["estimate_pp"] == pytest.approx(estimate)
+    assert ctrl["readings"]["guard_width_scaled_P1"]["reading"] == reading
+
+
+def test_partial_crowding_end_to_end(tmp_path: Path) -> None:
+    """A guard effect as large in crowding as in confinement gives partial (crowding)."""
+
+    def everywhere(*, guard: int, **_: Any) -> dict[str, bool]:
+        return {"success": bool(guard), "wall": False, "ped": False, "timeout": False}
+
+    result = _run(write_inputs(tmp_path, everywhere))
+    primary = result["controllers"][C_STD]["readings"]["guard_primary_P1"]
+    assert primary["reading"] == "partial"
+    assert primary["partial_limit"] == "crowding_comparison"
+
+
+def _legacy_walls(*, plant: str, guard: int, group: str | None, **_: Any) -> dict[str, bool]:
+    """P0 guard-off arms hit walls in static constriction and portal; P1 never does."""
+    wall = plant == "P0" and not guard and group in ("static_constriction", "portal")
+    return {"success": not wall, "wall": wall, "ped": False, "timeout": False}
+
+
+def test_plant_moderation_on_wall_contact_share(tmp_path: Path) -> None:
+    """M = Gamma1 - Gamma0 on wall-contact share; expectation M > 0 in confinement."""
+    result = _run(write_inputs(tmp_path, _legacy_walls))
+    ctrl = result["controllers"][C_STD]
+    sc = ctrl["groups"]["static_constriction"]
+    assert sc["contrasts"]["P0"]["guard_main"]["wall_contact_share"]["estimate_pp"] == -100.0
+    assert sc["contrasts"]["P1"]["guard_main"]["wall_contact_share"]["estimate_pp"] == 0.0
+    moderation = sc["plant_contrasts"]["guard_main_plant_moderation"]["wall_contact_share"]
+    assert moderation["estimate_pp"] == 100.0
+    assert moderation["ci95_pp"] == [100.0, 100.0]
+    reading = ctrl["readings"]["plant_moderation_wall_contact_share"]
+    assert reading["reading"] == "holds"
+    assert set(reading["groups"]) == {"static_constriction", "portal"}
+    # Collision-free completion moderation and the plant terms stay descriptive.
+    pc = sc["plant_contrasts"]
+    assert pc["guard_main_plant_moderation"]["collision_free_completion"]["estimate_pp"] == -100.0
+    assert set(pc) == {
+        "guard_main_plant_moderation",
+        "plant_main",
+        "plant_by_escape_interaction",
+        "plant_by_guard_by_escape_interaction",
+    }
+    assert ctrl["status"]["plant_main"] == "descriptive"
+
+
+def test_contrast_arithmetic_matches_amendment(tmp_path: Path) -> None:
+    """Guard, escape, interaction and the four conditional differences use amendment 1."""
+
+    def cell_rates(*, guard: int, escape: int, seed: int, **_: Any) -> dict[str, bool]:
+        # Y00=0.0, Y01=0.2, Y10=0.5, Y11=1.0 via seed fractions over ten seeds.
+        cut = {(0, 0): 0, (0, 1): 2, (1, 0): 5, (1, 1): 10}[(guard, escape)]
+        return {"success": (seed - 1001) < cut, "wall": False, "ped": False, "timeout": False}
+
+    result = _run(write_inputs(tmp_path, cell_rates))
+    c = result["controllers"][C_STD]["groups"]["portal"]["contrasts"]["P1"]
+    est = {name: c[name]["collision_free_completion"]["estimate_pp"] for name in c}
+    assert est["guard_main"] == pytest.approx(((50 - 0) + (100 - 20)) / 2)
+    assert est["escape_main"] == pytest.approx(((20 - 0) + (100 - 50)) / 2)
+    assert est["guard_by_escape_interaction"] == pytest.approx((100 - 20) - (50 - 0))
+    assert est["guard_given_escape_off"] == pytest.approx(50)
+    assert est["guard_given_escape_on"] == pytest.approx(80)
+    assert est["escape_given_guard_off"] == pytest.approx(20)
+    assert est["escape_given_guard_on"] == pytest.approx(50)
+
+
+def test_mechanism_counts_by_plant_arm_group(tmp_path: Path) -> None:
+    """Event shares and count/first-step distributions come from hybrid_mechanism."""
+    result = _run(write_inputs(tmp_path))
+    mech = result["controllers"][C_STD]["mechanism"]["P1"]["G1E0"]["static_constriction"]
+    assert mech["runs"] == 8 * len(SEEDS)
+    assert mech["guard_veto"]["share_of_runs"] == 1.0
+    assert mech["braking_veto"]["share_of_runs"] == 0.5
+    assert mech["escape"]["share_of_runs"] == 0.0
+    assert mech["escape"]["count_distribution"] is None
+    assert mech["guard_veto"]["count_distribution"]["min"] == 1.0
+    assert mech["guard_veto"]["count_distribution"]["max"] == 3.0
+    off = result["controllers"][C_STD]["mechanism"]["P0"]["G0E1"]["portal"]
+    assert off["guard_veto"]["share_of_runs"] == 0.0
+    assert off["escape"]["share_of_runs"] == 1.0
+    assert off["escape"]["first_step_distribution"]["median"] == 11.0
+
+
+def test_trajectory_sets_pick_largest_spread_with_ties(tmp_path: Path) -> None:
+    """Largest binary-success spread; ties broken by scenario ID and then seed."""
+    result = _run(write_inputs(tmp_path, _guard_helps))
+    traj = result["controllers"][C_STD]["trajectories"]["static_constriction"]
+    first_cell = sorted(_groups()["static_constriction"])[0]
+    assert traj["four_arm_P1"]["scenario_id"] == first_cell
+    assert traj["four_arm_P1"]["seed"] == SEEDS[0]
+    assert traj["four_arm_P1"]["spread"] == 1.0
+    assert set(traj["four_arm_P1"]["arms"]) == {f"P1_{a}" for a in ARMS}
+    assert len(traj["eight_arm"]["arms"]) == 8
+    marker = traj["four_arm_P1"]["arms"]["P1_G1E1"]
+    assert {"guard_first_step", "escape_first_step", "termination_reason", "steps"} <= set(marker)
+
+
+def test_width_scaled_under_legacy_plant_is_descriptive(tmp_path: Path) -> None:
+    """Amendment 2: under P0 the width-scaled group has no reading."""
+    result = _run(write_inputs(tmp_path, _guard_helps))
+    readings = result["controllers"][C_STD]["readings"]
+    assert "guard_width_scaled_P0" not in readings
+    assert result["controllers"][C_STD]["status"]["width_scaled_confinement_under_P0"] == (
+        "descriptive"
+    )
+
+
+def test_cells_and_additional_scenarios_reported(tmp_path: Path) -> None:
+    """Each cell's completion and collision rates; ungrouped scenarios reported separately."""
+    result = _run(write_inputs(tmp_path, _legacy_walls))
+    ctrl = result["controllers"][C_STD]
+    assert result["design"]["additional_scenarios"] == [EXTRA]
+    cell = ctrl["cells"]["classic_bottleneck_low"]["P0"]["G0E0"]
+    assert cell == {"collision_free_completion_pct": 0.0, "any_collision_pct": 100.0}
+
+
+def test_two_controllers_share_draws(tmp_path: Path) -> None:
+    """Both bound controllers are analysed separately with the same bootstrap draws."""
+    result = _run(write_inputs(tmp_path, _seed_noise, controllers=(C_STD, C_CONT)))
+    a = result["controllers"][C_STD]["groups"]["portal"]["contrasts"]["P1"]["guard_main"]
+    b = result["controllers"][C_CONT]["groups"]["portal"]["contrasts"]["P1"]["guard_main"]
+    assert a == b
+    assert result["statistics"]["bootstrap_draws"] == 10_000
+
+
+# ---------------------------------------------------------------- refusals
+
+
+def test_null_mechanism_block_stops(tmp_path: Path) -> None:
+    """Amendment 2: a hybrid row with a null block stops the analysis."""
+    manifest = write_inputs(tmp_path, null_block=(C_STD, "P0", "G1E1"))
+    with pytest.raises(rq3.RQ3AnalysisRefused) as info:
+        _run(manifest)
+    codes = {b["code"] for b in info.value.blockers}
+    assert codes == {"null_hybrid_mechanism"}
+    assert "would read as zero" in str(info.value.blockers[0]["detail"])
+    assert "1001" not in json.dumps(info.value.blockers)
+
+
+def test_incomplete_pairing_refused(tmp_path: Path) -> None:
+    """A missing seed block slot prevents any reading."""
+    with pytest.raises(rq3.RQ3AnalysisRefused) as info:
+        _run(write_inputs(tmp_path, drop=(C_STD, "P1", "G0E1")))
+    assert {b["code"] for b in info.value.blockers} == {"incomplete_pairing"}
+
+
+def test_duplicate_rows_refused(tmp_path: Path) -> None:
+    """A duplicated (scenario, seed) row in one arm is refused."""
+    with pytest.raises(rq3.RQ3AnalysisRefused) as info:
+        _run(write_inputs(tmp_path, duplicate=(C_STD, "P1", "G1E1")))
+    assert "duplicate_episode" in {b["code"] for b in info.value.blockers}
+
+
+def test_missing_arm_refused(tmp_path: Path) -> None:
+    """All eight arms per controller are required."""
+    manifest = write_inputs(tmp_path)
+    payload = json.loads(manifest.read_text())
+    payload["arms"] = [a for a in payload["arms"] if (a["plant"], a["arm"]) != ("P0", "G0E0")]
+    manifest.write_text(json.dumps(payload))
+    with pytest.raises(rq3.RQ3AnalysisRefused) as info:
+        _run(manifest)
+    assert {b["code"] for b in info.value.blockers} == {"missing_arm"}
+
+
+def test_unbound_controller_and_wrong_commit_refused(tmp_path: Path) -> None:
+    """Only the two bound controllers are accepted; --expected-commit checks every row."""
+    manifest = write_inputs(tmp_path)
+    payload = json.loads(manifest.read_text())
+    payload["arms"][0]["controller"] = "orca"
+    manifest.write_text(json.dumps(payload))
+    with pytest.raises(rq3.RQ3AnalysisRefused) as info:
+        _run(manifest)
+    assert "unbound_controller" in {b["code"] for b in info.value.blockers}
+    fresh = tmp_path / "fresh"
+    fresh.mkdir()
+    with pytest.raises(rq3.RQ3AnalysisRefused) as info:
+        _run(write_inputs(fresh), expected_commit="b" * 40)
+    assert {b["code"] for b in info.value.blockers} == {"wrong_commit"}
+
+
+# ---------------------------------------------------------------- outputs and CLI
+
+
+def test_outputs_are_deterministic_and_name_silent_points(tmp_path: Path) -> None:
+    """Two runs give byte-identical JSON and Markdown; silent amendment points are listed."""
+    manifest = write_inputs(tmp_path, _seed_noise)
+    out_a, out_b = tmp_path / "a", tmp_path / "b"
+    for out in (out_a, out_b):
+        rq3.write_outputs(_run(manifest), out)
+    for name in ("rq3_analysis.json", "rq3_summary.md"):
+        assert (out_a / name).read_bytes() == (out_b / name).read_bytes()
+    payload = json.loads((out_a / "rq3_analysis.json").read_text())
+    silent = {note["topic"] for note in payload["amendment_silent"]}
+    assert {"bootstrap_seed", "plant_term_formulas", "trajectory_spread_measure"} <= silent
+    summary = (out_a / "rq3_summary.md").read_text()
+    assert "Amendments silent" in summary
+    assert "guard_primary_P1" in summary
+
+
+def test_cli_exit_codes(tmp_path: Path) -> None:
+    """Exit 0 writes both outputs; exit 2 writes refusal.json."""
+    script = ROOT / "scripts/benchmark/analyze_rq3_v0_2_0.py"
+    good_dir = tmp_path / "good"
+    good_dir.mkdir()
+    good = write_inputs(good_dir)
+    ok = subprocess.run(
+        [sys.executable, str(script), "--arms-manifest", str(good), "--output-dir",
+         str(tmp_path / "out"), "--bootstrap-seed", "1001"],
+        capture_output=True, text=True, check=False,
+    )
+    assert ok.returncode == 0, ok.stderr
+    assert (tmp_path / "out" / "rq3_analysis.json").is_file()
+    assert (tmp_path / "out" / "rq3_summary.md").is_file()
+    bad_dir = tmp_path / "bad"
+    bad_dir.mkdir()
+    bad = write_inputs(bad_dir, null_block=(C_STD, "P1", "G0E0"))
+    refused = subprocess.run(
+        [sys.executable, str(script), "--arms-manifest", str(bad), "--output-dir",
+         str(tmp_path / "out_bad"), "--bootstrap-seed", "1001"],
+        capture_output=True, text=True, check=False,
+    )
+    assert refused.returncode == 2
+    refusal = json.loads((tmp_path / "out_bad" / "refusal.json").read_text())
+    assert refusal["blockers"][0]["code"] == "null_hybrid_mechanism"

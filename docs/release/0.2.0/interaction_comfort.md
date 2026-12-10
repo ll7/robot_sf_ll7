@@ -82,3 +82,5 @@ The mean episode impulse was 0.752 m/s. Matching the mean episode comfort cost o
 gave `λ = 5.6` after rounding. The mean absolute episode comfort cost was 0.472 for v3
 and 0.468 for v4, including episodes with zero force. The respective medians were 0 and
 0.090. The comparison sets the scale for training.
+
+The Social Navigation Quality Index version 2 uses its separate robot-attributable force term.

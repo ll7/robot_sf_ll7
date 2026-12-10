@@ -7,6 +7,7 @@ synthetic and use development seeds only.
 
 from __future__ import annotations
 
+import functools
 import json
 import subprocess
 import sys
@@ -25,6 +26,7 @@ EXTRA = "classic_crossing_low"
 ARMS = ("G0E0", "G0E1", "G1E0", "G1E1")
 
 
+@functools.cache
 def _groups() -> dict[str, list[str]]:
     return rq3.load_design(ROOT).groups
 
@@ -45,7 +47,7 @@ def _neutral(**_: Any) -> dict[str, bool]:
     return {"success": True, "wall": False, "ped": False, "timeout": False}
 
 
-def _row(  # noqa: PLR0913 - one keyword per synthetic field
+def _row(
     controller: str,
     plant: str,
     arm: str,
@@ -53,7 +55,7 @@ def _row(  # noqa: PLR0913 - one keyword per synthetic field
     seed: int,
     values: dict[str, bool],
     *,
-    mechanism: dict[str, Any] | None | str = "default",
+    mechanism: dict[str, Any] | str | None = "default",
 ) -> dict[str, Any]:
     collision = values["wall"] or values["ped"]
     success = values["success"] and not collision
@@ -90,7 +92,7 @@ def _row(  # noqa: PLR0913 - one keyword per synthetic field
     }
 
 
-def write_inputs(  # noqa: PLR0913 - one keyword per fixture knob
+def write_inputs(
     root: Path,
     outcome_fn=_neutral,
     *,
@@ -463,6 +465,10 @@ def test_outputs_are_deterministic_and_name_silent_points(tmp_path: Path) -> Non
     payload = json.loads((out_a / "rq3_analysis.json").read_text())
     silent = {note["topic"] for note in payload["amendment_silent"]}
     assert {"bootstrap_seed", "plant_term_formulas", "trajectory_spread_measure"} <= silent
+    assert {note["topic"] for note in payload["not_computed"]} == {
+        "comparison_with_0_0_8",
+        "trajectory_rendering",
+    }
     summary = (out_a / "rq3_summary.md").read_text()
     assert "Amendments silent" in summary
     assert "guard_primary_P1" in summary
@@ -475,9 +481,19 @@ def test_cli_exit_codes(tmp_path: Path) -> None:
     good_dir.mkdir()
     good = write_inputs(good_dir)
     ok = subprocess.run(
-        [sys.executable, str(script), "--arms-manifest", str(good), "--output-dir",
-         str(tmp_path / "out"), "--bootstrap-seed", "1001"],
-        capture_output=True, text=True, check=False,
+        [
+            sys.executable,
+            str(script),
+            "--arms-manifest",
+            str(good),
+            "--output-dir",
+            str(tmp_path / "out"),
+            "--bootstrap-seed",
+            "1001",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
     )
     assert ok.returncode == 0, ok.stderr
     assert (tmp_path / "out" / "rq3_analysis.json").is_file()
@@ -486,9 +502,19 @@ def test_cli_exit_codes(tmp_path: Path) -> None:
     bad_dir.mkdir()
     bad = write_inputs(bad_dir, null_block=(C_STD, "P1", "G0E0"))
     refused = subprocess.run(
-        [sys.executable, str(script), "--arms-manifest", str(bad), "--output-dir",
-         str(tmp_path / "out_bad"), "--bootstrap-seed", "1001"],
-        capture_output=True, text=True, check=False,
+        [
+            sys.executable,
+            str(script),
+            "--arms-manifest",
+            str(bad),
+            "--output-dir",
+            str(tmp_path / "out_bad"),
+            "--bootstrap-seed",
+            "1001",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
     )
     assert refused.returncode == 2
     refusal = json.loads((tmp_path / "out_bad" / "refusal.json").read_text())

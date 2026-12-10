@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""Compute the pre-declared 0.2.0 RQ3 guard x escape x plant analysis (issue #10761).
+
+Spec: docs/benchmark/release_0_2_0_rq3_controls_amendment.md,
+docs/benchmark/release_0_2_0_rq3_amendment_2.md and
+configs/benchmarks/releases/benchmark_data_release_0_2_0_rq3_ablation_bindings.yaml.
+Logic and tests: robot_sf/benchmark/rq3_v0_2_0_analysis.py,
+tests/benchmark/test_rq3_v0_2_0_analysis.py.
+
+The arms manifest (JSON or YAML) lists one episode JSONL per controller, plant (P0, P1) and
+arm (G0E0, G0E1, G1E0, G1E1); paths are relative to the manifest:
+
+    arms:
+      - {controller: hybrid_rule_v4_fast_progress_static_escape, plant: P1, arm: G1E1,
+         episodes: runs/<arm dir>/episodes.jsonl}
+
+Example:
+    uv run python scripts/benchmark/analyze_rq3_v0_2_0.py \
+        --arms-manifest output/benchmarks/<rq3 campaign>/rq3_arms.yaml \
+        --bootstrap-seed <declared analysis seed> --expected-commit <frozen commit> \
+        --output-dir output/benchmarks/<rq3 campaign>/reports/rq3_analysis
+
+Exit codes: 0 rq3_analysis.json and rq3_summary.md written, 2 refused (refusal.json).
+"""
+
+from __future__ import annotations
+
+from robot_sf.benchmark.rq3_v0_2_0_analysis import main
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+* **0.2.0 RQ3 analysis.** `scripts/benchmark/analyze_rq3_v0_2_0.py` computes the guard x
+  escape x plant analysis that the two dated RQ3 amendments and
+  `configs/benchmarks/releases/benchmark_data_release_0_2_0_rq3_ablation_bindings.yaml`
+  declare (#10761): equal-weight group contrasts per controller and plant with a 10,000-draw
+  paired seed-block bootstrap, the primary and width-scaled guard readings, the plant
+  moderation on the wall-contact share, mechanism counts from `hybrid_mechanism` and the
+  matched trajectory picks. It refuses incomplete pairing and a `null` mechanism block, and
+  lists every point the amendments leave open in its output.
+
 * **0.2.0 campaign analysis.** `scripts/benchmark/analyze_campaign_v0_2_0.py` computes
   the numbers that `configs/benchmarks/campaign_v0_2_0_analysis.md` declares from a finished
   campaign directory: equal-weighted outcome rates with seed-bootstrap intervals, the probe

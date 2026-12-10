@@ -489,3 +489,275 @@ def test_generated_identity_drives_real_cli_binding(
     )
     assert state["release_binding"]["metadata_sha256"] == manifest["publication"]["metadata_sha256"]
     assert [method for method, _, _ in api.mutations] == ["PUT"]
+
+
+# Issue #10286: Zenodo adds ``imprint_publisher`` and ``publication_date`` itself.
+_CREATED = "2026-10-08T23:30:00+00:00"
+
+
+def _with_server_defaults(payload: dict[str, Any], **overrides: Any) -> dict[str, Any]:
+    payload = deepcopy(payload)
+    payload["created"] = _CREATED
+    payload["metadata"].update(imprint_publisher="Zenodo", publication_date="2026-10-08")
+    for key, value in overrides.items():
+        if value is None:
+            payload["metadata"].pop(key, None)
+        else:
+            payload["metadata"][key] = value
+    return payload
+
+
+def _pin_put_clock(monkeypatch: pytest.MonkeyPatch, *dates: str) -> list[str]:
+    """Return successive UTC dates, repeating the last, for each clock read."""
+    reads: list[str] = []
+
+    def fake_today() -> str:
+        reads.append(dates[min(len(reads), len(dates) - 1)])
+        return reads[-1]
+
+    monkeypatch.setattr(publisher, "_utc_today", fake_today, raising=False)
+    return reads
+
+
+def _run_update(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    *,
+    put: dict[str, Any],
+    readback: dict[str, Any],
+    bound: dict[str, Any] | None = None,
+) -> tuple[int, dict[str, Any], bytes, bytes]:
+    args, api, _, metadata = _fixture(tmp_path, monkeypatch)
+    if bound:
+        metadata.update(bound)
+        write_json(args.metadata, {"metadata": metadata})
+        binding = publisher.build_release_binding(
+            {
+                "metadata_path": args.metadata,
+                "metadata_sha256": hashlib.sha256(args.metadata.read_bytes()).hexdigest(),
+                "release_tag": metadata["related_identifiers"][0]["identifier"],
+                "concept_doi": "10.5281/zenodo.122",
+                "version_doi": "10.5281/zenodo.123",
+            }
+        )
+        monkeypatch.setattr(release_cli, "_load_release_binding", lambda _: (object(), binding))
+        state = publisher._public_state(_draft_payload())
+        state["release_binding"] = publisher._state_release_binding(
+            binding, metadata_contract_sha256=publisher._metadata_sha256(metadata)
+        )
+        publisher.write_state(args.state, publisher._seal_state(state))
+    for payload in (put, readback):
+        payload["metadata"].update(
+            {key: value for key, value in metadata.items() if key not in payload["metadata"]}
+        )
+    before = args.state.read_bytes()
+    api.gets = [_Response(_draft_payload()), _Response(readback)]
+    api.puts = [_Response(put)]
+    code = release_cli.handle(args)
+    out = capsys.readouterr().out
+    report = json.loads(out) if out.strip() else {}
+    return code, report, before, args.state.read_bytes()
+
+
+def _concrete_draft(**overrides: Any) -> dict[str, Any]:
+    metadata = _metadata()
+    metadata["description"] += " Concept DOI 10.5281/zenodo.122; version DOI 10.5281/zenodo.123."
+    payload = _draft_payload()
+    payload["metadata"].update(metadata)
+    return _with_server_defaults(payload, **overrides)
+
+
+@pytest.mark.parametrize("date_source", ["created", "put"])
+def test_update_accepts_zenodo_server_defaults(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    date_source: str,
+) -> None:
+    """Zenodo's publisher and defined publication date do not block the readback."""
+    _pin_put_clock(monkeypatch, "2026-10-09")
+    date = "2026-10-08" if date_source == "created" else "2026-10-09"
+    code, report, _, _ = _run_update(
+        tmp_path,
+        monkeypatch,
+        capsys,
+        put=_concrete_draft(publication_date=date),
+        readback=_concrete_draft(publication_date=date),
+    )
+    assert code == 0, report
+
+
+@pytest.mark.parametrize(
+    ("overrides", "created", "reason"),
+    [
+        ({"imprint_publisher": "Other"}, _CREATED, "unexpected fields"),
+        ({"publication_date": "2020-01-01"}, _CREATED, "unexpected fields"),
+        ({"publication_date": "2026-10-9"}, _CREATED, "unexpected fields"),
+        ({"publication_date": "2026-10-08"}, "not-a-timestamp", "unexpected fields"),
+        ({"publication_date": "2026-10-08"}, None, "unexpected fields"),
+        ({"notes": "stale draft residue"}, _CREATED, "unexpected fields"),
+        ({"title": "drifted title"}, _CREATED, "mismatch at metadata.title"),
+    ],
+)
+@pytest.mark.parametrize("phase", ["put", "readback"])
+def test_update_with_server_defaults_still_refuses_drift(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    overrides: dict[str, Any],
+    created: str | None,
+    reason: str,
+    phase: str,
+) -> None:
+    """Wrong defaults, unknown extras and mismatched bound keys refuse."""
+    _pin_put_clock(monkeypatch, "2026-10-09")
+    bad = _concrete_draft(**overrides)
+    if created is None:
+        bad.pop("created")
+    else:
+        bad["created"] = created
+    good = _concrete_draft(publication_date="2026-10-09")
+    put, readback = (bad, good) if phase == "put" else (good, bad)
+    code, report, before, after = _run_update(
+        tmp_path, monkeypatch, capsys, put=put, readback=readback
+    )
+    assert code == 2
+    assert reason in report["reason"], report
+    assert after == before
+
+
+def test_update_refuses_missing_bound_key_with_server_defaults(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A dropped caller field is never covered by the tolerated server defaults."""
+    _pin_put_clock(monkeypatch, "2026-10-09")
+    readback = _concrete_draft()
+    args, api, _, _ = _fixture(tmp_path, monkeypatch)
+    put = _concrete_draft()
+    readback["metadata"].pop("title")
+    before = args.state.read_bytes()
+    api.gets = [_Response(_draft_payload()), _Response(readback)]
+    api.puts = [_Response(put)]
+    assert release_cli.handle(args) == 2
+    assert "missing" in json.loads(capsys.readouterr().out)["reason"]
+    assert args.state.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    ("bound", "remote", "accepted"),
+    [
+        ({"publication_date": "2026-10-09"}, {"publication_date": "2026-10-09"}, True),
+        # A valid server default must not hide a mismatch of a caller-bound value.
+        ({"publication_date": "2026-10-09"}, {"publication_date": "2026-10-08"}, False),
+        ({"imprint_publisher": "Robot SF"}, {"imprint_publisher": "Zenodo"}, False),
+        ({"imprint_publisher": "Robot SF"}, {"imprint_publisher": "Robot SF"}, True),
+    ],
+)
+def test_update_never_filters_caller_bound_default_names(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    bound: dict[str, Any],
+    remote: dict[str, Any],
+    accepted: bool,
+) -> None:
+    """A server-default name bound by the caller stays an exact caller field."""
+    _pin_put_clock(monkeypatch, "2026-10-08")
+    code, report, before, after = _run_update(
+        tmp_path,
+        monkeypatch,
+        capsys,
+        put=_concrete_draft(**remote),
+        readback=_concrete_draft(**remote),
+        bound=bound,
+    )
+    if accepted:
+        assert code == 0, report
+    else:
+        assert code == 2
+        assert "mismatch at metadata." in report["reason"], report
+        assert after == before
+
+
+@pytest.mark.parametrize(
+    ("clock", "remote_date", "accepted"),
+    [
+        (("2026-10-09", "2026-10-10"), "2026-10-09", True),
+        (("2026-10-09", "2026-10-10"), "2026-10-10", True),
+        # A later retry/resume date is never a replacement for the recorded PUT date.
+        (("2026-10-09", "2026-10-10", "2026-10-11"), "2026-10-11", False),
+    ],
+)
+def test_update_records_put_date_across_midnight(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    clock: tuple[str, ...],
+    remote_date: str,
+    accepted: bool,
+) -> None:
+    """Only the UTC dates read around the actual PUT are admitted besides created."""
+    reads = _pin_put_clock(monkeypatch, *clock)
+    draft = _concrete_draft(publication_date=remote_date)
+    draft.pop("created")
+    code, report, _, _ = _run_update(
+        tmp_path, monkeypatch, capsys, put=draft, readback=deepcopy(draft)
+    )
+    assert len(reads) == 2, "the PUT date must be read exactly before and after the PUT"
+    assert (code == 0) is accepted, report
+
+
+def test_verify_and_publish_accept_server_defaults_and_refuse_drift_before_post(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Draft and published verification keep cold-byte, identity and drift checks."""
+    _, api, _, concrete = _fixture(tmp_path, monkeypatch)
+    state = publisher._public_state(_draft_payload())
+    state["files"] = [
+        {"name": "bundle.tar.gz", "size": 6, "sha256": hashlib.sha256(b"bundle").hexdigest()}
+    ]
+    state = publisher._seal_state(state)
+    draft = _concrete_draft()
+    draft["files"] = [
+        {
+            "filename": "bundle.tar.gz",
+            "size": 6,
+            "links": {"download": "https://zenodo.org/api/records/123/files/bundle.tar.gz/content"},
+        }
+    ]
+    body = _Response({})
+    body.content = b"bundle"
+    api.gets = [_Response(draft), body]
+    report = publisher.verify(api, state, concrete)
+    assert report["status"] == "pass", report
+    verified = deepcopy(state)
+    verified["verification_receipt"] = report["receipt"]
+    verified = publisher._seal_state(verified)
+    drifted = deepcopy(draft)
+    drifted["metadata"]["title"] = "drifted title"
+    api.gets = [_Response(drifted), body]
+    api.mutations.clear()
+    with pytest.raises(publisher.ZenodoPublisherError, match="metadata.title"):
+        publisher.publish(api, verified, concrete)
+    assert api.mutations == [], "drift must refuse before the publish POST"
+    api.gets = [_Response(draft), body]
+    published = deepcopy(draft)
+    published.update(submitted=True, state="done", doi="10.5281/zenodo.123")
+    api.posts = [_Response(published)]
+    result = publisher.publish(api, verified, concrete)
+    record = {
+        "id": 123,
+        "conceptrecid": "122",
+        "doi": result["doi"],
+        "status": "published",
+        "files": [
+            {
+                "key": "bundle.tar.gz",
+                "size": 6,
+                "links": {"self": "https://zenodo.org/api/records/123/files/bundle.tar.gz/content"},
+            }
+        ],
+    }
+    api.gets = [_Response(published), _Response(record), body]
+    assert publisher.verify(api, result, concrete)["status"] == "pass"

@@ -210,7 +210,7 @@
       "kind": "file",
       "manifest_field": "citation_path",
       "path": "CITATION.cff",
-      "sha256": "4b33345db1a493381e52fc88ce5b8dd19b1b0305c6d3bc34cf4856034d7021b8"
+      "sha256": "f75a6f5680ce58ec138feedeefde2a9f2962539735c07322ab43dd11670f73f0"
     },
     {
       "description": "Social Navigation Quality Index weights referenced by the manifest.",

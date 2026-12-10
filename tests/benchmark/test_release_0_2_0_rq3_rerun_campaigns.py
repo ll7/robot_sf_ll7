@@ -81,7 +81,9 @@ def _load(monkeypatch: pytest.MonkeyPatch, plant: str):
 
 
 @pytest.mark.parametrize("plant", PLANTS)
-def test_campaign_inherits_the_parent_and_binds_its_plant(plant: str) -> None:
+def test_campaign_inherits_the_parent_and_binds_its_plant(
+    monkeypatch: pytest.MonkeyPatch, plant: str
+) -> None:
     """Only name, episode count, planners and, under P0, the plant sections leave the parent."""
     bindings = _yaml(BINDINGS)
     parent = _yaml(ROOT / bindings["parent"]["campaign_config"])
@@ -97,10 +99,10 @@ def test_campaign_inherits_the_parent_and_binds_its_plant(plant: str) -> None:
         p0 = bindings["plant"]["P0"]
         # Amendment 3: P0 runs the parent's scenarios minus the route-infeasible cells.
         excluded = set(p0["excluded_scenarios"])
-        matrix = _yaml(ROOT / parent["scenario_matrix"])
-        rows = matrix["scenarios"] if isinstance(matrix, dict) else matrix
         expected["scenario_candidates"] = [
-            row["name"] for row in rows if row["name"] not in excluded
+            scenario["name"]
+            for scenario in _load(monkeypatch, "P1")[1]
+            if scenario["name"] not in excluded
         ]
         source = _yaml(ROOT / p0["settings_source"])
         settings = {key: source.get(key) or {} for key in p0["take"]}

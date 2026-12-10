@@ -23,6 +23,9 @@ TTC_HORIZON_S = 3.0
 TTC_MAX_ACCELERATION_M_S2 = 2.9
 TTC_CLEARANCE_MARGIN_M = 0.06
 STOPPED_ROBOT_MAX_DECELERATION_M_S2 = 2.5
+#: Robot speed (m/s) below which the whole system treats the robot as at rest: pedestrians brake
+#: for it as for a fixed disc, and contact attribution calls a contact with it passive.
+ROBOT_REST_SPEED_M_S = 0.05
 TTC_HEADING_SPEED_THRESHOLD_M_S = 0.1
 TTC_REAR_WEIGHT = 0.0
 TTC_PAPER = "https://doi.org/10.1103/PhysRevLett.113.238701"
@@ -45,6 +48,11 @@ def ttc_robot_force_register() -> dict:
         "stopped_robot_contact_rule": CONTACT_RULE,
         "stopped_robot_braking_rule": STOPPED_ROBOT_BRAKING_RULE,
         "stopped_robot_max_deceleration_m_s2": STOPPED_ROBOT_MAX_DECELERATION_M_S2,
+        "robot_rest_speed_m_s": ROBOT_REST_SPEED_M_S,
+        "robot_rest_speed_source": (
+            "Same speed at which contact attribution calls the robot at rest; pedestrians may "
+            "brake for a robot slower than this as for a standing one."
+        ),
         "stopped_robot_max_deceleration_source": (
             "Parisi, Negri and Bruno (2016), Experimental characterization of collision "
             "avoidance in pedestrian dynamics, Table II, https://doi.org/10.1103/PhysRevE.94.022318. "

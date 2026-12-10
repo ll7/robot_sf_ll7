@@ -1,8 +1,10 @@
-"""A robot that has stopped up to plant rounding residue keeps its stopped-robot protection."""
+"""A robot slower than the one system rest speed keeps its stopped-robot protection."""
 
 import numpy as np
 import pytest
 
+from robot_sf.benchmark.map_runner import contact_attribution
+from robot_sf.ped_npc.ped_robot_force import ROBOT_REST_SPEED_M_S, ttc_robot_force_register
 from robot_sf.robot.action_adapters import unicycle_velocity_target_to_acceleration
 from robot_sf.robot.differential_drive import DifferentialDriveRobot, DifferentialDriveSettings
 from robot_sf.sim import simulator
@@ -38,11 +40,25 @@ def test_stop_residue_still_counts_as_stopped(speed: float, float32_action: bool
     assert discs[0][:3] == (*robot.pos, robot.config.radius)
 
 
-def test_exact_stop_and_slow_motion_unchanged() -> None:
-    """Exact zero stays stopped; a robot moving above the tolerance gets no protection."""
-    stopped = DifferentialDriveRobot(DifferentialDriveSettings())
-    creeping = DifferentialDriveRobot(DifferentialDriveSettings())
-    creeping.state.velocity = (1e-3, 0.0)
+def _moving(speed: float) -> DifferentialDriveRobot:
+    robot = DifferentialDriveRobot(DifferentialDriveSettings())
+    robot.state.velocity = (speed, 0.0)
+    return robot
 
-    assert len(simulator._stopped_robot_discs([stopped])) == 1
-    assert simulator._stopped_robot_discs([creeping]) == ()
+
+@pytest.mark.parametrize(
+    ("speed", "stopped"), [(0.0, True), (0.03, True), (0.05, False), (0.06, False)]
+)
+def test_one_rest_speed_decides_the_stopped_robot_disc(speed: float, stopped: bool) -> None:
+    """A robot slower than ROBOT_REST_SPEED_M_S gets the disc; at or above it, none."""
+    discs = simulator._stopped_robot_discs([_moving(speed)])
+
+    assert len(discs) == (1 if stopped else 0)
+
+
+def test_simulator_and_attribution_share_one_rest_speed() -> None:
+    """Contact attribution and the register use the same rest speed as the simulator."""
+    assert ROBOT_REST_SPEED_M_S == 0.05
+    assert contact_attribution.REST_SPEED_M_S is ROBOT_REST_SPEED_M_S
+    assert ttc_robot_force_register()["robot_rest_speed_m_s"] == ROBOT_REST_SPEED_M_S
+    assert not hasattr(simulator, "STOPPED_ROBOT_SPEED_TOLERANCE_MPS")

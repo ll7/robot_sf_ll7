@@ -119,7 +119,7 @@ entries:
   - id: F-14
     kind: plant-rule
     name: Pedestrian response to the robot and collision attribution
-    source: "Karamouzas et al. (2014), supplementary Eq. S2; Parisi, Negri and Bruno (2016), Table II; robot_sf/ped_npc/ped_robot_force.py, ttc_robot_force_register; robot_sf/sim/simulator.py, _stopped_robot_discs; fast-pysf/pysocialforce/contact.py, STOPPED_ROBOT_BRAKING_RULE; robot_sf/sim/sim_config.py, resolved_pedestrian_robot_force_law; #10717"
+    source: "Karamouzas et al. (2014), supplementary Eq. S2; Parisi, Negri and Bruno (2016), Table II; robot_sf/ped_npc/ped_robot_force.py, ttc_robot_force_register; robot_sf/sim/simulator.py, _stopped_robot_discs; robot_sf/benchmark/map_runner/contact_attribution.py; fast-pysf/pysocialforce/contact.py, STOPPED_ROBOT_BRAKING_RULE; robot_sf/sim/sim_config.py, resolved_pedestrian_robot_force_law; #10717"
     value:
       effective_physics.release_design_parameters.pedestrian_robot_force_law.identity: karamouzas_2014_ttc_v1
       effective_physics.release_design_parameters.pedestrian_robot_force_law.enabled: true
@@ -134,10 +134,11 @@ entries:
       effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_contact_rule: projection_v2
       effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_braking_rule: stopping_distance_v1
       effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_max_deceleration_m_s2: 2.5
+      effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.robot_rest_speed_m_s: 0.05
       effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.heading_weight.lambda: 0.0
       effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.heading_weight.speed_threshold_m_s: 0.1
       effective_physics.release_design_parameters.pedestrian_robot_steering_enabled: false
-    note: "Relative velocity and the sum of the radii plus a 0.06 m clearance margin determine time to contact. A 30 s head-on clearance sweep at the 0.1 s step set the 2.9 m/s² acceleration cap, and head-on and tangent probes set the margin. The author chose zero weight directly behind the pedestrian. Around a robot at rest, the contact projection limits each pedestrian's approach speed so that it can stop within 2.5 m/s², the mean abrupt-stop deceleration in Parisi, Negri and Bruno (2016). Moving-versus-stopped robot collision attribution is opt-in and is outside the 0.2.0 main binding."
+    note: "Relative velocity and the sum of the radii plus a 0.06 m clearance margin determine time to contact. A 30 s head-on clearance sweep at the 0.1 s step set the 2.9 m/s² acceleration cap, and head-on and tangent probes set the margin. The author chose zero weight directly behind the pedestrian. A robot slower than 0.05 m/s counts as at rest, the same speed at which collision attribution calls a contact passive (ROBOT_REST_SPEED_M_S, one constant). Around a robot at rest, the contact projection limits each pedestrian's approach speed so that it can stop within 2.5 m/s², the mean abrupt-stop deceleration in Parisi, Negri and Bruno (2016). Moving-versus-stopped robot collision attribution is opt-in and is outside the 0.2.0 main binding."
   - id: F-15
     kind: plant-rule
     name: Spawn heading and observation geometry

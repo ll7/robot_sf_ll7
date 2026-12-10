@@ -7,7 +7,8 @@ development panel and applies the rule declared in ``configs/benchmarks/campaign
 chosen checkpoint and its SHA-256 and can stage the checkpoint at the registry's local path.
 
 ``replacement`` applies the same rule to all four selected policies to choose the weights
-that replace the transfer weights.
+that replace the transfer weights and writes the label-keyed record digests to publish.
+``verify-staged`` compares those digests and the selected hashes with the addendum preflight.
 
 Example (first declared master of the v3 arm)::
 
@@ -48,6 +49,15 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_MODEL_CACHE = REPO_ROOT / "output" / "model_cache"
 # Training masters, in declaration order in campaign_v0_2_0_analysis.md.
 DECLARED_MASTERS = {"v3_a": 198788, "v3_b": 112686, "v4_a": 161496, "v4_b": 123267}
+# Addendum planner key and registry model ID that runs each label's selected checkpoint.
+ADDENDUM_ARMS = {
+    "v3_a": ("ppo_retrained_v3_a", "ppo_release_contract_b_v0_2_0_selected_a"),
+    "v3_b": ("ppo_retrained_v3_b", "ppo_release_contract_b_v0_2_0_selected_b"),
+    "v4_a": ("ppo_retrained_v4_a", "ppo_release_contract_b_v0_2_0_impulse_selected_a"),
+    "v4_b": ("ppo_retrained_v4_b", "ppo_release_contract_b_v0_2_0_impulse_selected_b"),
+}
+DIGESTS_SCHEMA = "robot-sf-ppo-retrain-selection-digests.v1"
+DIGESTS_NAME = "selection_record_digests.json"
 RULE_TEXT = (
     "Most successes on the development panel; among candidates within five successes of the "
     "leader, fewest collisions; then more successes; then the earlier training step."
@@ -221,6 +231,7 @@ def _replacement(args: argparse.Namespace) -> int:
         raise CheckpointSelectionError("replacement requires exactly four selection records")
     candidates = []
     selections = {}
+    record_digests = {}
     for path in args.record:
         record = json.loads(Path(path).read_text(encoding="utf-8"))
         arm = record.get("arm")
@@ -249,21 +260,86 @@ def _replacement(args: argparse.Namespace) -> int:
             )
         )
         selections[arm] = chosen
+        record_digests[arm] = sha256_file(Path(path))
     selected, trace = select_candidate(candidates)
     winner = selections[selected.run_label]
+    output = Path(args.output)
+    # Publish these label-keyed digests before unsealing; verify-staged compares against them.
     _write_json(
-        Path(args.output),
+        output.parent / DIGESTS_NAME,
+        {"schema_version": DIGESTS_SCHEMA, "record_sha256": dict(sorted(record_digests.items()))},
+    )
+    _write_json(
+        output,
         {
             "schema_version": SELECTION_SCHEMA,
             "decision": "replacement_weights",
             "rule": {"text": RULE_TEXT, "success_margin": SUCCESS_MARGIN},
             "records": [str(Path(path).resolve()) for path in args.record],
+            "record_sha256": dict(sorted(record_digests.items())),
             "trace": trace,
             "replacement_arm": selected.run_label,
             "selected": winner,
         },
     )
     print(f"replacement_arm={selected.run_label} sha256={winner.get('sha256')}")
+    return 0
+
+
+def _published_records(digests_path: str, record_paths: Sequence[str]) -> dict[str, dict]:
+    """Return the four selection records, each matching its published label-keyed digest."""
+    digests = json.loads(Path(digests_path).read_text(encoding="utf-8"))
+    published = digests.get("record_sha256")
+    if digests.get("schema_version") != DIGESTS_SCHEMA or not isinstance(published, dict):
+        raise CheckpointSelectionError(f"{digests_path} is not a {DIGESTS_SCHEMA} file")
+    if set(published) != set(DECLARED_MASTERS):
+        raise CheckpointSelectionError("published digests must name exactly the four labels")
+    records: dict[str, dict[str, Any]] = {}
+    for path in record_paths:
+        record = json.loads(Path(path).read_text(encoding="utf-8"))
+        label = record.get("arm")
+        if label not in DECLARED_MASTERS or label in records:
+            raise CheckpointSelectionError(f"unknown or duplicate selection record label {label!r}")
+        if sha256_file(Path(path)) != published[label]:
+            raise CheckpointSelectionError(f"{label}: record digest differs from the published one")
+        records[label] = record
+    if set(records) != set(DECLARED_MASTERS):
+        raise CheckpointSelectionError("verify-staged requires exactly four selection records")
+    return records
+
+
+def _verify_staged(args: argparse.Namespace) -> int:
+    """Compare the published record digests and selected hashes with a checkpoint preflight.
+
+    Fails closed: every label needs a published digest, a record with that digest, and one
+    addendum arm whose preflight ``checkpoint_sha256`` equals the record's selected hash.
+
+    Returns:
+        0 when all four staged checkpoints match their selection.
+    """
+    records = _published_records(args.digests, args.record)
+    report = json.loads(Path(args.preflight_report).read_text(encoding="utf-8"))
+    if report.get("status") != "ok":
+        raise CheckpointSelectionError("checkpoint preflight report is not status ok")
+    arms: dict[str, list[dict[str, Any]]] = {}
+    for arm in report.get("arms", []):
+        arms.setdefault(str(arm.get("planner_key")), []).append(arm)
+    for label, record in sorted(records.items()):
+        planner_key, model_id = ADDENDUM_ARMS[label]
+        expected = (record.get("selected") or {}).get("sha256")
+        staged = record.get("staged") or {}
+        if not expected or (staged and staged.get("sha256") != expected):
+            raise CheckpointSelectionError(f"{label}: record has no consistent selected sha256")
+        matches = arms.get(planner_key, [])
+        if len(matches) != 1 or matches[0].get("model_id") != model_id:
+            raise CheckpointSelectionError(
+                f"{label}: preflight needs one arm {planner_key} with model_id {model_id}"
+            )
+        if matches[0].get("checkpoint_sha256") != expected:
+            raise CheckpointSelectionError(
+                f"{label}: staged checkpoint hash differs from the selected checkpoint"
+            )
+        print(f"arm={label} planner={planner_key} sha256={expected} match=true")
     return 0
 
 
@@ -318,6 +394,22 @@ def build_parser() -> argparse.ArgumentParser:
     )
     replace.add_argument("--output", required=True, help="Path of the decision JSON.")
     replace.set_defaults(handler=_replacement)
+    verify = sub.add_parser(
+        "verify-staged",
+        help="Before the addendum run, compare staged checkpoint hashes with the selection.",
+    )
+    verify.add_argument(
+        "--digests", required=True, help=f"The published {DIGESTS_NAME} (label-keyed)."
+    )
+    verify.add_argument(
+        "--record", action="append", required=True, help="Selection record (one per label)."
+    )
+    verify.add_argument(
+        "--preflight-report",
+        required=True,
+        help="JSON from preflight_campaign_checkpoints.py --report-path for the addendum.",
+    )
+    verify.set_defaults(handler=_verify_staged)
     return parser
 
 

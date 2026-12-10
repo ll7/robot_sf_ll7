@@ -120,26 +120,31 @@ uv run --extra training python scripts/training/select_ppo_retrain_checkpoint.py
   --output "$SELECTION_DIR/replacement.json"
 ```
 
-Before unsealing the release evaluation seeds, post or commit the SHA-256 of each of the four
-selection records, keyed by label. Keep the records and their artifact locations private.
-Compute the digests from the record directory so the output uses record names:
-
-```bash
-(cd "$SELECTION_DIR" && sha256sum selection_record_{v3_a,v3_b,v4_a,v4_b}.json)
-```
+The `replacement` command also writes `selection_record_digests.json` beside its output: the
+SHA-256 of each of the four selection records, keyed by label. Post or commit this file before
+unsealing the release evaluation seeds. Keep the records and their artifact locations private.
 
 The addendum campaign
 `configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ppo_retrained.yaml`
 copies the `_main` settings for four selected policies across 57 scenarios and 30 release seeds
 (6,840 episodes). The two policies per reward arm provide the arm mean and the master-seed spread.
 Before evaluation, pin each registry entry's `sha256` to its record's selected checkpoint hash.
-Run checkpoint preflight and compare each arm's computed `checkpoint_sha256` with its pinned
-value and selection record. Start the campaign after all four hashes match.
+Run checkpoint preflight, then `verify-staged`. It checks each record against its published
+digest and each arm's computed `checkpoint_sha256` against its record's selected checkpoint.
+Any missing label, arm or hash, or any mismatch, exits with status 2. Start the campaign only
+after it exits 0.
 
 ```bash
 uv run python scripts/benchmark/preflight_campaign_checkpoints.py \
   --config configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ppo_retrained.yaml \
-  --json
+  --report-path "$SELECTION_DIR/addendum_preflight.json"
+uv run python scripts/training/select_ppo_retrain_checkpoint.py verify-staged \
+  --digests "$SELECTION_DIR/selection_record_digests.json" \
+  --record "$SELECTION_DIR/selection_record_v3_a.json" \
+  --record "$SELECTION_DIR/selection_record_v3_b.json" \
+  --record "$SELECTION_DIR/selection_record_v4_a.json" \
+  --record "$SELECTION_DIR/selection_record_v4_b.json" \
+  --preflight-report "$SELECTION_DIR/addendum_preflight.json"
 uv run python scripts/tools/run_camera_ready_benchmark.py \
   --config configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ppo_retrained.yaml
 ```

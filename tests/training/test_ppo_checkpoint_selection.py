@@ -439,7 +439,7 @@ def test_cli_refuses_unsafe_rerun_panels_before_environment(
         json.dumps(
             {
                 "schema_version": "robot-sf-evaluation-seed-manifest.v1",
-                "evaluation_seeds": [-1] if panel == "non_development" else [1003],
+                "evaluation_seeds": [1003, 999999] if panel == "non_development" else [1003],
             }
         )
     )
@@ -493,3 +493,111 @@ def test_cli_refuses_unsafe_rerun_panels_before_environment(
     )
     assert "development seeds" in capsys.readouterr().err
     assert not out.exists()
+
+
+def _staged_selection(tmp_path, monkeypatch, replacement_records):
+    """Stage four fixture checkpoints and write records whose selected hash matches them."""
+    monkeypatch.chdir(tmp_path)
+    for arm, path in replacement_records.items():
+        _planner, model_id = cli.ADDENDUM_ARMS[arm]
+        source = tmp_path / f"{arm}.zip"
+        source.write_bytes(arm.encode())
+        staged, digest = stage_selected_checkpoint(
+            source, model_id=model_id, cache_root=Path("output/model_cache")
+        )
+        record = json.loads(path.read_text())
+        record["staged"] = {"model_id": model_id, "path": str(staged), "sha256": digest}
+        path.write_text(json.dumps(record))
+    out = tmp_path / "selection" / "replacement.json"
+    assert _replace(replacement_records.values(), out) == 0
+    return out.parent / cli.DIGESTS_NAME
+
+
+def _preflight_report(tmp_path) -> Path:
+    from scripts.benchmark import preflight_campaign_checkpoints as preflight
+
+    report = tmp_path / "preflight.json"
+    addendum = (
+        cli.REPO_ROOT / "configs/benchmarks/"
+        "paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ppo_retrained.yaml"
+    )
+    assert (
+        preflight.main(
+            [
+                "--config",
+                str(addendum),
+                "--registry-path",
+                str(cli.REPO_ROOT / "model/registry.yaml"),
+                "--report-path",
+                str(report),
+            ]
+        )
+        == 0
+    )
+    return report
+
+
+def _verify(digests, records, report):
+    args = ["verify-staged", "--digests", str(digests), "--preflight-report", str(report)]
+    for path in records:
+        args.extend(["--record", str(path)])
+    return cli.main(args)
+
+
+def test_replacement_publishes_label_keyed_record_digests(tmp_path, replacement_records):
+    out = tmp_path / "replacement.json"
+    assert _replace(replacement_records.values(), out) == 0
+    digests = json.loads((tmp_path / cli.DIGESTS_NAME).read_text())
+    expected = {
+        arm: hashlib.sha256(path.read_bytes()).hexdigest()
+        for arm, path in replacement_records.items()
+    }
+    assert digests == {"schema_version": cli.DIGESTS_SCHEMA, "record_sha256": expected}
+    assert json.loads(out.read_text())["record_sha256"] == expected
+
+
+def test_verify_staged_accepts_matching_preflight(
+    tmp_path, monkeypatch, replacement_records, capsys
+):
+    digests = _staged_selection(tmp_path, monkeypatch, replacement_records)
+    report = _preflight_report(tmp_path)
+    assert _verify(digests, replacement_records.values(), report) == 0
+    assert capsys.readouterr().out.count("match=true") == 4
+
+
+@pytest.mark.parametrize(
+    ("tamper", "error"),
+    [
+        ("checkpoint", "staged checkpoint hash differs"),
+        ("record", "record digest differs"),
+        ("missing_record", "exactly four selection records"),
+        ("missing_digest", "exactly the four labels"),
+        ("missing_arm", "preflight needs one arm"),
+    ],
+)
+def test_verify_staged_fails_closed_on_mismatch(
+    tmp_path, monkeypatch, replacement_records, capsys, tamper, error
+):
+    digests = _staged_selection(tmp_path, monkeypatch, replacement_records)
+    paths = list(replacement_records.values())
+    if tamper == "checkpoint":
+        # Another checkpoint at the registry path after selection, e.g. a stale copy.
+        _planner, model_id = cli.ADDENDUM_ARMS["v4_b"]
+        Path("output/model_cache", model_id, f"{model_id}-model.zip").write_bytes(b"other")
+    report = _preflight_report(tmp_path)
+    if tamper == "record":
+        record = json.loads(paths[0].read_text())
+        record["selected"]["eval_step"] = 200
+        paths[0].write_text(json.dumps(record))
+    elif tamper == "missing_record":
+        paths.pop()
+    elif tamper == "missing_digest":
+        payload = json.loads(digests.read_text())
+        payload["record_sha256"].pop("v3_a")
+        digests.write_text(json.dumps(payload))
+    elif tamper == "missing_arm":
+        payload = json.loads(report.read_text())
+        payload["arms"] = [a for a in payload["arms"] if a["planner_key"] != "ppo_retrained_v3_b"]
+        report.write_text(json.dumps(payload))
+    assert _verify(digests, paths, report) == 2
+    assert error in capsys.readouterr().err

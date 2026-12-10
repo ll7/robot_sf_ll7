@@ -130,6 +130,7 @@ from robot_sf.benchmark.map_runner_policies.planner_speed_profile import (
 )
 from robot_sf.benchmark.metric_definitions import METRIC_SCHEMA_VERSION
 from robot_sf.benchmark.metrics import EpisodeData, compute_all_metrics, post_process_metrics
+from robot_sf.benchmark.observation_levels import runtime_observation_level
 from robot_sf.benchmark.observation_noise import (
     ObservationNoiseState,
     apply_observation_noise,
@@ -1946,6 +1947,14 @@ def _prepare_policy_and_observation_contract(  # noqa: PLR0913
         observation_mode=active_observation_mode,
         observation_level=observation_level,
     )
+    if observation_level is None:
+        # Record the perception the runtime applies: with the visibility model (F-15)
+        # a SocNav-state planner sees only visible agents.
+        resolved_observation_level = runtime_observation_level(
+            resolved_observation_level,
+            active_observation_mode,
+            getattr(config, "observation_visibility", None),
+        )
     extra_kwargs = {}
     if algo.lower().strip() == "native_command":
         sim_cfg = getattr(config, "sim_config", None)

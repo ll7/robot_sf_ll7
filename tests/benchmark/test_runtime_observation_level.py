@@ -1,0 +1,60 @@
+"""The recorded observation level matches the perception the runtime applies (F-15).
+
+A SocNav-state planner reads tracked agents. With the visibility model enabled
+(occlusion, a range limit or a narrowed field of view) it sees only visible agents,
+which is the ``occluded_partial_state`` level, not ``tracked_agents_no_noise``.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from robot_sf.benchmark.observation_levels import (
+    observation_level_for_mode,
+    runtime_observation_level,
+)
+from robot_sf.gym_env.unified_config import ObservationVisibilitySettings
+
+
+def test_default_visibility_model_records_occluded_partial_state():
+    """Default settings occlude and limit range: the runtime level is occluded_partial_state."""
+    settings = ObservationVisibilitySettings()
+    assert runtime_observation_level(None, "socnav_state", settings) == "occluded_partial_state"
+    assert (
+        runtime_observation_level("tracked_agents_no_noise", "socnav_state", settings)
+        == "occluded_partial_state"
+    )
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        ObservationVisibilitySettings(enabled=False),
+        ObservationVisibilitySettings(
+            static_occlusion=False, dynamic_occlusion=False, max_range_m=None, fov_degrees=360.0
+        ),
+        None,
+    ],
+)
+def test_full_visibility_keeps_tracked_agents_label(settings):
+    """Without occlusion, range or field-of-view limits the label stays as before."""
+    assert runtime_observation_level(None, "socnav_state", settings) is None
+    assert (
+        runtime_observation_level("tracked_agents_no_noise", "socnav_state", settings)
+        == "tracked_agents_no_noise"
+    )
+
+
+def test_other_modes_and_levels_are_unchanged():
+    """Only the SocNav tracked-agents label is corrected; other levels are kept."""
+    settings = ObservationVisibilitySettings()
+    assert runtime_observation_level(None, "headed_socnav_state", settings) is None
+    assert runtime_observation_level("oracle_full_state", "socnav_state", settings) == (
+        "oracle_full_state"
+    )
+    assert runtime_observation_level("lidar_2d", "sensor_fusion_state", settings) == "lidar_2d"
+
+
+def test_static_mode_mapping_used_by_the_fairness_table_is_unchanged():
+    """fairness_contract.py reads the mode-only mapping; it keeps its tier."""
+    assert observation_level_for_mode("socnav_state").key == "tracked_agents_no_noise"

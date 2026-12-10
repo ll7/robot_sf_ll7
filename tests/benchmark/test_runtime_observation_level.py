@@ -58,3 +58,32 @@ def test_other_modes_and_levels_are_unchanged():
 def test_static_mode_mapping_used_by_the_fairness_table_is_unchanged():
     """fairness_contract.py reads the mode-only mapping; it keeps its tier."""
     assert observation_level_for_mode("socnav_state").key == "tracked_agents_no_noise"
+
+
+def test_batch_accepts_a_noncanonical_observation_level_spelling(tmp_path):
+    """An accepted upper-case level still writes a row (identity uses the canonical key)."""
+    import json
+    from pathlib import Path
+
+    from robot_sf.benchmark.map_runner.map_runner import run_map_batch
+
+    scenario = {
+        "name": "observation-level-spelling",
+        "map_file": "maps/svg_maps/classic_crossing.svg",
+        "simulation_config": {"time_per_step_in_secs": 0.1},
+        "seeds": [1001],
+    }
+    rows = tmp_path / "episodes.jsonl"
+    result = run_map_batch(
+        [scenario],
+        rows,
+        "robot_sf/benchmark/schemas/episode.schema.v1.json",
+        scenario_path=Path("."),
+        horizon=6,
+        algo="orca",
+        observation_level="TRACKED_AGENTS_NO_NOISE",
+        resume=False,
+    )
+    assert result["written"] == 1, result
+    row = json.loads(rows.read_text())
+    assert row["algorithm_metadata"]["observation_level"]["key"] == "tracked_agents_no_noise"

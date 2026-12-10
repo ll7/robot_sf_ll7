@@ -81,10 +81,12 @@ Score both runs on the declared selection panel before choosing a checkpoint.
 `scripts/training/select_ppo_retrain_checkpoint.py` applies the selection rule
 to one arm. Pass the arm's recipe and each run directory. Every checkpoint
 saved at a periodic evaluation is a candidate. Its score is that evaluation's
-development episodes, read from the run's episode log. A checkpoint without
-logged episodes, for example after a resume, is evaluated again with the same
-evaluation code; `--source periodic` refuses instead. Any non-development seed
-stops the selection.
+development episodes, read from the run's episode log. Any non-development seed
+stops the selection. A checkpoint without logged episodes, for example after a
+resume, also stops it. `--source reevaluate` then runs the same evaluation code
+again for every candidate and saves the episodes next to the record. Pass the
+training device with `--device`: in the smoke run, a CPU rerun of a checkpoint
+trained and evaluated on CUDA counted two more collisions in 100 episodes.
 
 ```bash
 uv run --extra training python scripts/training/select_ppo_retrain_checkpoint.py select \
@@ -98,7 +100,8 @@ The v4 arm uses the `_impulse` recipe, `--arm v4` and
 `ppo_release_contract_b_v0_2_0_impulse_selected`. The script writes
 `selection_record_<arm>.json` with every candidate's score, the decision trace,
 the chosen checkpoint and its SHA-256. It copies the checkpoint to the local
-path of the model's registry entry. The `replacement` subcommand applies the
+path of the model's registry entry and writes a `.sha256` file beside it, which
+`sha256sum -c` checks from that directory. The `replacement` subcommand applies the
 same rule to the two selection records to choose the weights that replace the
 transfer weights.
 

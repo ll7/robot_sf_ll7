@@ -134,6 +134,7 @@ def _select(args: argparse.Namespace) -> int:
         for run_dir, label in zip(args.run_dir, labels, strict=True)
     ]
     evaluator = None
+    rerun_rows: list[dict[str, Any]] = []
     if args.source != "periodic":
         built: list[Callable[[Path, int], list[dict]]] = []
 
@@ -141,7 +142,9 @@ def _select(args: argparse.Namespace) -> int:
             # Load the simulator stack only when a checkpoint needs a rerun.
             if not built:
                 built.append(_build_evaluator(config_path, args.device))
-            return built[0](checkpoint, step)
+            rows = built[0](checkpoint, step)
+            rerun_rows.extend({**row, "checkpoint_path": str(checkpoint)} for row in rows)
+            return rows
 
     candidates = score_candidates(
         runs, expected_episodes=episodes, source=args.source, evaluate=evaluator
@@ -183,6 +186,14 @@ def _select(args: argparse.Namespace) -> int:
             "path": str(staged),
             "sha256": staged_digest,
         }
+    if rerun_rows:
+        rows_path = Path(args.output_dir) / f"reevaluated_episodes_{args.arm}.jsonl"
+        rows_path.parent.mkdir(parents=True, exist_ok=True)
+        rows_path.write_text(
+            "".join(json.dumps(row, sort_keys=True) + "\n" for row in rerun_rows),
+            encoding="utf-8",
+        )
+        record["reevaluated_episodes"] = {"path": str(rows_path), "device": args.device}
     output = Path(args.output_dir) / f"selection_record_{args.arm}.json"
     _write_json(output, record)
     print(
@@ -247,14 +258,18 @@ def build_parser() -> argparse.ArgumentParser:
     select.add_argument(
         "--source",
         choices=("auto", "periodic", "reevaluate"),
-        default="auto",
+        default="periodic",
         help=(
-            "auto (default): use the periodic evaluation rows written during training and rerun "
-            "the same panel only for checkpoints without rows; periodic: refuse missing rows; "
-            "reevaluate: rerun the panel for every checkpoint."
+            "periodic (default, the declared score): use the evaluation rows written during "
+            "training and refuse a checkpoint without rows; reevaluate: rerun the same panel for "
+            "every checkpoint; auto: periodic rows where present, rerun otherwise. A rerun on "
+            "another device can differ slightly from the training-time score, so prefer "
+            "reevaluate with the training device over mixing sources."
         ),
     )
-    select.add_argument("--device", default="cpu", help="Torch device for reevaluation.")
+    select.add_argument(
+        "--device", default="cpu", help="Torch device for reevaluation (use the training device)."
+    )
     select.add_argument(
         "--stage-model-id",
         default=None,

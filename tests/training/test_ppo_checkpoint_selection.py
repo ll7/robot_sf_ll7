@@ -332,3 +332,35 @@ def test_cli_replacement_applies_the_rule_to_the_two_selections(tmp_path):
     decision = json.loads(out.read_text())
     assert decision["replacement_arm"] == "v4"
     assert decision["selected"]["sha256"] == "v4" * 32
+
+
+def test_cli_reevaluation_keeps_its_episode_rows(tmp_path, monkeypatch):
+    run = _write_run(
+        tmp_path / "run_a",
+        run_id="run_a",
+        master=1001,
+        steps=(100,),
+        outcomes={},
+    )
+    monkeypatch.setattr(
+        cli, "_recipe_settings", lambda path: (POLICY, EPISODES, {"evaluation_seeds": [1003]})
+    )
+
+    def fake_builder(config_path: Path, device: str):
+        assert device == "cuda"
+        return lambda checkpoint, step: [
+            {"seed": 1003, "eval_step": step, "metrics": {"success_rate": s, "collision_rate": c}}
+            for s, c in _rows(2, 1)
+        ]
+
+    monkeypatch.setattr(cli, "_build_evaluator", fake_builder)
+    out = tmp_path / "selection"
+    args = ["select", "--arm", "v4", "--config", str(_recipe(tmp_path)), "--run-dir", str(run)]
+    assert cli.main([*args, "--output-dir", str(out)]) == 2  # periodic is the default
+    assert cli.main([*args, "--output-dir", str(out), "--source", "auto", "--device", "cuda"]) == 0
+    record = json.loads((out / "selection_record_v4.json").read_text())
+    assert record["selected"]["score_source"] == "reevaluated"
+    assert record["reevaluated_episodes"]["device"] == "cuda"
+    rows = (out / "reevaluated_episodes_v4.jsonl").read_text().splitlines()
+    assert len(rows) == EPISODES
+    assert json.loads(rows[0])["checkpoint_path"].endswith(f"{POLICY}_step100.zip")

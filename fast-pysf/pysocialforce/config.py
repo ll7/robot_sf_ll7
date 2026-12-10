@@ -486,7 +486,7 @@ class GroupGazeForceConfig:
 
     Attributes:
         factor: Scaling factor for group gaze force magnitude.
-        fov_phi: Field-of-view angle used by gaze interaction logic (degrees).
+        fov_phi: Field-of-view angle (degrees); unused in the released gaze term.
     """
 
     factor: float = 4.0

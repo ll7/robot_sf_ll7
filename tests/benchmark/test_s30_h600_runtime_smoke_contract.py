@@ -11,9 +11,8 @@ from typing import Any
 import pytest
 import yaml
 
-from robot_sf.benchmark.camera_ready._config import load_campaign_config
+from robot_sf.benchmark.camera_ready._config import _load_campaign_scenarios, load_campaign_config
 from robot_sf.benchmark.camera_ready._config_types import PlannerSpec
-from robot_sf.benchmark.camera_ready._preflight import _load_campaign_scenarios
 from robot_sf.benchmark.policy_search_manifest import resolve_candidate_manifest_runtime
 from robot_sf.benchmark.release_parameter_freeze import (
     ARM_SLOTS_0_0_7_TO_0_0_8,

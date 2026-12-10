@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 import yaml
 
-from robot_sf.benchmark.camera_ready._preflight import _load_campaign_scenarios
+from robot_sf.benchmark.camera_ready._config import _load_campaign_scenarios
 from robot_sf.benchmark.camera_ready._util import _hash_payload
 from robot_sf.benchmark.camera_ready_campaign import load_campaign_config
 

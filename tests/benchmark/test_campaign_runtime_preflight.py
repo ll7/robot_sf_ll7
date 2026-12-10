@@ -96,8 +96,8 @@ def test_campaign_preflight_rejects_bad_map_from_prepared_scenarios(
     cfg = _campaign(tmp_path, (PlannerSpec(key="goal", algo="goal"),))
     monkeypatch.setattr(
         preflight_module,
-        "_load_campaign_scenarios",
-        lambda _cfg: [{"name": "bad_prepared", "map_file": "maps/does_not_exist.svg"}],
+        "_load_campaign_scenarios_with_sources",
+        lambda _cfg: ([{"name": "bad_prepared", "map_file": "maps/does_not_exist.svg"}], None),
     )
 
     with pytest.raises(CampaignScenarioMapPreflightError, match="bad_prepared"):

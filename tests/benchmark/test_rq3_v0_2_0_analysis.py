@@ -1,8 +1,9 @@
 """Tests for the 0.2.0 RQ3 guard x escape x plant analyzer (issue #10761).
 
-The spec is the two dated amendments (docs/benchmark/release_0_2_0_rq3_controls_amendment.md,
-docs/benchmark/release_0_2_0_rq3_amendment_2.md) and the bindings file. All fixtures are
-synthetic and use development seeds only.
+The spec is the three dated amendments (docs/benchmark/release_0_2_0_rq3_controls_amendment.md,
+docs/benchmark/release_0_2_0_rq3_amendment_2.md, docs/benchmark/release_0_2_0_rq3_amendment_3.md)
+and the bindings file. All fixtures are synthetic and use development seeds only. By default the
+fixtures have the amendment-3 shape: P0 has no rows for the seven route-infeasible cells.
 """
 
 from __future__ import annotations
@@ -26,7 +27,19 @@ C_STD = "hybrid_rule_v4_fast_progress_static_escape"
 C_CONT = "hybrid_rule_v4_fast_progress_static_escape_continuous"
 SEEDS = tuple(range(1001, 1011))
 EXTRA = "classic_crossing_low"
+PROBE = "francis2023_narrow_doorway"
+HALLWAY = "francis2023_narrow_hallway_scaled_v1"
 ARMS = ("G0E0", "G0E1", "G1E0", "G1E1")
+# Amendment 3: the seven cells P0 does not run.
+P0_EXCLUDED = (
+    "classic_bottleneck_low_scaled_v1",
+    "classic_bottleneck_medium_scaled_v1",
+    "classic_bottleneck_high_scaled_v1",
+    "classic_doorway_low_scaled_v1",
+    "classic_doorway_medium_scaled_v1",
+    "classic_doorway_high_scaled_v1",
+    PROBE,
+)
 
 
 @functools.cache
@@ -36,7 +49,7 @@ def _groups() -> dict[str, list[str]]:
 
 def _all_scenarios() -> list[str]:
     cells = [cell for cells in _groups().values() for cell in cells]
-    return sorted({*cells, EXTRA})
+    return sorted({*cells, EXTRA, PROBE})
 
 
 def _group_of(scenario: str) -> str | None:
@@ -104,14 +117,24 @@ def write_inputs(
     null_block: tuple[str, str, str] | None = None,
     drop: tuple[str, str, str] | None = None,
     duplicate: tuple[str, str, str] | None = None,
+    p0_excluded: tuple[str, ...] = P0_EXCLUDED,
+    drop_cell: tuple[str, str] | None = None,
 ) -> Path:
-    """Write one JSONL per arm and the arms manifest; return the manifest path."""
+    """Write one JSONL per arm and the arms manifest; return the manifest path.
+
+    ``p0_excluded`` cells get no P0 rows; ``drop_cell`` = (plant, scenario) removes one more
+    cell from every arm of that plant.
+    """
     arms = []
     for controller in controllers:
         for plant in ("P0", "P1"):
             for arm in ARMS:
                 rows = []
                 for scenario in _all_scenarios():
+                    if plant == "P0" and scenario in p0_excluded:
+                        continue
+                    if drop_cell == (plant, scenario):
+                        continue
                     for seed in seeds:
                         values = outcome_fn(
                             controller=controller,
@@ -385,9 +408,15 @@ def test_cells_and_additional_scenarios_reported(tmp_path: Path) -> None:
     """Each cell's completion and collision rates; ungrouped scenarios reported separately."""
     result = _run(write_inputs(tmp_path, _legacy_walls))
     ctrl = result["controllers"][C_STD]
-    assert result["design"]["additional_scenarios"] == [EXTRA]
+    assert result["design"]["additional_scenarios"] == sorted([EXTRA, PROBE])
     cell = ctrl["cells"]["classic_bottleneck_low"]["P0"]["G0E0"]
-    assert cell == {"collision_free_completion_pct": 0.0, "any_collision_pct": 100.0}
+    assert cell == {
+        "collision_free_completion_pct": 0.0,
+        "any_collision_pct": 100.0,
+        "wall_contact_pct": 100.0,
+        "pedestrian_contact_pct": 0.0,
+        "timeout_pct": 0.0,
+    }
 
 
 def test_two_controllers_share_draws(tmp_path: Path) -> None:
@@ -573,3 +602,115 @@ def test_estimator_reproduces_reviewed_0_0_8_guard_headline() -> None:
         cfc = guard["collision_free_completion"]
         shown = [f"{v:.1f}" for v in (cfc["estimate_pp"], *cfc["ci95_pp"])]
         assert shown == expected[group], group
+
+
+# ---------------------------------------------------------------- amendment 3: P0 exclusion
+
+
+def test_design_reads_amendment_3_exclusion() -> None:
+    """The bindings name the seven P0-excluded cells and the three moderation groups."""
+    design = rq3.load_design(ROOT)
+    assert sorted(design.p0_excluded) == sorted(P0_EXCLUDED)
+    assert design.moderation_groups == ["static_constriction", "portal", "crowding_control"]
+    assert "docs/benchmark/release_0_2_0_rq3_amendment_3.md" in design.sources
+    excluded_in_width = set(design.groups["width_scaled_confinement"]) & set(P0_EXCLUDED)
+    assert len(excluded_in_width) == 6
+    assert set(design.groups["width_scaled_confinement"]) - set(P0_EXCLUDED) == {HALLWAY}
+
+
+def test_amendment_3_shape_is_analysed(tmp_path: Path) -> None:
+    """P0 without the seven cells is analysed; plant terms use only cells in both plants."""
+    result = _run(write_inputs(tmp_path, _legacy_walls))
+    ctrl = result["controllers"][C_STD]
+    assert result["design"]["p0_excluded_scenarios"] == sorted(P0_EXCLUDED)
+    assert result["design"]["moderation_groups"] == [
+        "static_constriction",
+        "portal",
+        "crowding_control",
+    ]
+    # M and the plant terms on the three original groups, as before.
+    for group in ("static_constriction", "portal", "crowding_control"):
+        section = ctrl["groups"][group]
+        assert section["plants"] == ["P0", "P1"]
+        assert "guard_main_plant_moderation" in section["plant_contrasts"]
+    reading = ctrl["readings"]["plant_moderation_wall_contact_share"]
+    assert reading["reading"] == "holds"
+    # Width-scaled group: P1 only; P0 contrast structurally infeasible, cells named.
+    width = ctrl["groups"]["width_scaled_confinement"]
+    assert width["plants"] == ["P1"]
+    assert width["scenarios"] == 7
+    assert set(width["arm_rates_pct"]) == {"P1"}
+    assert set(width["contrasts"]) == {"P1"}
+    infeasible = width["plant_contrasts"]
+    assert infeasible["status"] == "structurally_infeasible"
+    assert infeasible["excluded_from_P0"] == sorted(set(P0_EXCLUDED) - {PROBE})
+    assert infeasible["cells_in_both_plants"] == [HALLWAY]
+    assert "amendment 3" in infeasible["basis"]
+    # The remaining scaled cell keeps descriptive P0 rows with contacts and time-outs.
+    hallway_p0 = ctrl["cells"][HALLWAY]["P0"]["G0E0"]
+    assert {"wall_contact_pct", "timeout_pct", "any_collision_pct"} <= set(hallway_p0)
+    # Excluded cells, including the probe, have no P0 cell rates.
+    for cell in P0_EXCLUDED:
+        assert ctrl["cells"][cell]["P0"]["status"] == "structurally_infeasible"
+        assert set(ctrl["cells"][cell]["P1"]) == set(ARMS)
+    # The matched eight-arm set of the width-scaled group comes from the one shared cell.
+    traj = ctrl["trajectories"]["width_scaled_confinement"]
+    assert traj["eight_arm"]["scenario_id"] == HALLWAY
+    assert traj["four_arm_P1"]["scenario_id"] in _groups()["width_scaled_confinement"]
+    # P0 mechanism counts cover only the cells that ran under P0.
+    mech_p0 = ctrl["mechanism"]["P0"]["G1E0"]["width_scaled_confinement"]
+    assert mech_p0["runs"] == len(SEEDS)
+    assert mech_p0["excluded_cells"] == sorted(set(P0_EXCLUDED) - {PROBE})
+    assert ctrl["mechanism"]["P1"]["G1E0"]["width_scaled_confinement"]["runs"] == 7 * len(SEEDS)
+    assert ctrl["mechanism"]["P0"]["G1E0"]["additional_scenarios"]["excluded_cells"] == [PROBE]
+    silent = {note["topic"] for note in result["amendment_silent"]}
+    assert {"width_scaled_P0_contrasts", "excluded_cell_inputs"} <= silent
+
+
+def test_width_scaled_p1_reading_with_amendment_3_shape(tmp_path: Path) -> None:
+    """The width-scaled guard reading stays a P1 reading over all seven cells."""
+    result = _run(write_inputs(tmp_path, _guard_helps))
+    reading = result["controllers"][C_STD]["readings"]["guard_width_scaled_P1"]
+    assert reading["reading"] == "holds"
+    assert reading["plant"] == "P1"
+    entry = reading["groups"]["width_scaled_confinement"]
+    assert entry["estimate_pp"] == 100.0
+
+
+def test_summary_names_structurally_infeasible_cells(tmp_path: Path) -> None:
+    """The Markdown summary names the P0 exclusion instead of a P0 or M value."""
+    manifest = write_inputs(tmp_path)
+    rq3.write_outputs(_run(manifest), tmp_path / "out")
+    summary = (tmp_path / "out" / "rq3_summary.md").read_text()
+    assert "structurally infeasible" in summary
+    for cell in P0_EXCLUDED:
+        assert cell in summary
+
+
+@pytest.mark.parametrize("cell", [HALLWAY, "classic_bottleneck_low", EXTRA])
+def test_other_missing_p0_cell_still_refused(tmp_path: Path, cell: str) -> None:
+    """A P0 cell that amendment 3 does not exclude must be present in every P0 arm."""
+    with pytest.raises(rq3.RQ3AnalysisRefused) as info:
+        _run(write_inputs(tmp_path, drop_cell=("P0", cell)))
+    blockers = info.value.blockers
+    assert {b["code"] for b in blockers} == {"incomplete_pairing"}
+    assert {(b["plant"], b["arm"]) for b in blockers} == {("P0", a) for a in ARMS}
+
+
+def test_excluded_cell_missing_from_p1_refused(tmp_path: Path) -> None:
+    """P1 keeps all cells: an excluded cell absent from every arm is refused, not skipped."""
+    with pytest.raises(rq3.RQ3AnalysisRefused) as info:
+        _run(write_inputs(tmp_path, drop_cell=("P1", PROBE)))
+    blockers = info.value.blockers
+    assert {b["code"] for b in blockers} == {"missing_p1_only_cell"}
+    assert blockers[0]["scenarios"] == [PROBE]
+
+
+def test_p0_rows_for_excluded_cells_refused(tmp_path: Path) -> None:
+    """P0 rows for a cell that amendment 3 excludes contradict the binding and are refused."""
+    with pytest.raises(rq3.RQ3AnalysisRefused) as info:
+        _run(write_inputs(tmp_path, p0_excluded=()))
+    blockers = info.value.blockers
+    assert {b["code"] for b in blockers} == {"excluded_cell_in_P0"}
+    assert {b["arm"] for b in blockers} == set(ARMS)
+    assert blockers[0]["scenarios"] == sorted(P0_EXCLUDED)

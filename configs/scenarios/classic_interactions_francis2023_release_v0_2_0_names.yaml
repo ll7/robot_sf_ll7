@@ -2,8 +2,12 @@
 # and 0.2.0 rows is `scenario_id`; it is unchanged for all 48 cells, because planner configs
 # select per-cell settings by that id (robot_sf/benchmark/policy_search_manifest.py,
 # scenario_family and scenario_overrides). `name` is the readable name proposed by the
-# 2026-12-07 scenario search; size tokens come from the 2026-09-29 inventory and are not
-# re-measured. Reports may print `name`; joins and planner overrides use `scenario_id`.
+# 2026-12-07 scenario search; size tokens come from the 2026-09-29 inventory. Five names
+# were re-measured on the release maps and corrected on 2026-12-10: the doorway probe
+# opening (0.8 m), both lift doors (4.8 m), the overtaking corridor (10 m) and the double
+# bottleneck count (31 walkers at reset: 8 scripted plus the route crowd at density 0.08);
+# tests/scenarios/test_release_name_tokens.py checks them. Reports may print `name`;
+# joins and planner overrides use `scenario_id`.
 schema_version: 1
 cells:
 - scenario_id: classic_bottleneck_low
@@ -21,7 +25,7 @@ cells:
   change_in_0_2_0: "none"
 - scenario_id: classic_realworld_double_bottleneck_high
   legacy_0_0_8_id: classic_realworld_double_bottleneck_high
-  name: double_bottleneck_4m_5m__both_ways_8
+  name: double_bottleneck_4m_5m__both_ways_31
   change_in_0_2_0: "starts and goals re-authored; route crowd at density 0.08 (0.1.0 authoring)"
 - scenario_id: classic_station_platform_medium
   legacy_0_0_8_id: classic_station_platform_medium
@@ -109,7 +113,7 @@ cells:
   change_in_0_2_0: "none"
 - scenario_id: francis2023_pedestrian_overtaking
   legacy_0_0_8_id: francis2023_pedestrian_overtaking
-  name: corridor_8m__overtaken_by_walker_1
+  name: corridor_10m__overtaken_by_walker_1
   change_in_0_2_0: "horizon 600 -> 750 steps (own 0.7 m/s robot cap)"
 - scenario_id: francis2023_robot_overtaking
   legacy_0_0_8_id: francis2023_robot_overtaking
@@ -141,7 +145,7 @@ cells:
   change_in_0_2_0: "none"
 - scenario_id: francis2023_narrow_doorway
   legacy_0_0_8_id: francis2023_narrow_doorway
-  name: doorway_2p0m__oncoming_1__probe
+  name: doorway_0p8m__oncoming_1__probe
   change_in_0_2_0: "none here (probe entry owned by lane RAD045b / #10676)"
 - scenario_id: francis2023_entering_room
   legacy_0_0_8_id: francis2023_entering_room
@@ -153,11 +157,11 @@ cells:
   change_in_0_2_0: "none"
 - scenario_id: francis2023_entering_elevator
   legacy_0_0_8_id: francis2023_entering_elevator
-  name: lift_door_3m__enter__walker_1
+  name: lift_door_4p8m__enter__walker_1
   change_in_0_2_0: "none"
 - scenario_id: francis2023_exiting_elevator
   legacy_0_0_8_id: francis2023_exiting_elevator
-  name: lift_door_3m__exit__walker_1
+  name: lift_door_4p8m__exit__walker_1
   change_in_0_2_0: "none"
 - scenario_id: francis2023_following_human
   legacy_0_0_8_id: francis2023_following_human

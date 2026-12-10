@@ -141,3 +141,45 @@ def test_legacy_plant_can_agree_internally_and_still_be_unpaired_from_main(
         assert mismatch["reference_arm"] == "main"
         assert mismatch["reference_planner"] == "goal"
         assert mismatch["fields"] == ["pedestrian_positions_xy_m"]
+
+
+def test_spread_exclude_cli_accepts_initial_speeds(
+    campaign_file: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Pass desired and initial speeds through to the speed_spread arm only."""
+    seen: dict[str, tuple[str, ...]] = {}
+
+    def record(name: str, *_args: Any) -> dict:
+        seen[name] = _args[-1]
+        return {
+            "status": "paired",
+            "resets_captured": 0,
+            "reset_errors": 0,
+            "mismatches": [],
+            "missing_cells": [],
+        }
+
+    monkeypatch.setattr(pairing, "_check_arm", record)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "pairing",
+            "--config",
+            str(campaign_file),
+            "--arm",
+            f"speed_spread={campaign_file}",
+            "--spread-exclude",
+            pairing.DESIRED_SPEEDS,
+            pairing.INITIAL_SPEEDS,
+            "--seeds",
+            "1001",
+            "--out",
+            str(tmp_path / "report.json"),
+        ],
+    )
+    assert pairing.main() == 0
+    assert seen == {
+        "main": (),
+        "speed_spread": (pairing.DESIRED_SPEEDS, pairing.INITIAL_SPEEDS),
+    }

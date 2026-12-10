@@ -257,3 +257,10 @@ entries:
     name: Thesis evidence pins
     value: null
     scope: The main inventory records the staged register digest. Thesis evidence links and diagnostic plant pins are downstream of campaign execution.
+  - id: F-32
+    kind: plant-value
+    name: Pedestrian interaction force parameters
+    source: "Moussaïd et al. (2009), Proc. R. Soc. B 276, 'Experimental study of the behavioural mechanisms underlying self-organization in human crowds', A = 4.5 ± 0.3, doi:10.1098/rspb.2009.0405; Moussaïd et al. (2010), PLoS ONE 5(4) e10047, Fig. 4 caption, d0 = 0.8 m, doi:10.1371/journal.pone.0010047; fast-pysf/pysocialforce/config.py, FOUNDATION_PED_INTERACTION_AMPLITUDE_M_S2, FOUNDATION_GROUP_REPULSION_THRESHOLD_M; robot_sf/sim/simulator.py, _configure_foundation_wall"
+    value:
+      effective_physics.pedestrian_contact_law.parameters.factor: 4.5
+    note: The foundation profile binds the published pedestrian-pedestrian amplitude. The inherited pysocialforce default 5.1 has no source and stays only for the frozen 0.0.8 replays. The other kernel parameters (gamma 0.35, n 2, n' 3, lambda 2.0) already match the same paper. Members of one group repel below a centre distance of 0.8 m (d0 of the 2010 paper). The inherited 0.55 m lay below body contact at 0.56 m, so the term never acted. The episode record lists this threshold under effective_physics.group_forces, a list that register field paths cannot address.

@@ -8,7 +8,7 @@ The JSON report saves every captured state with its full SHA-256 and a SHA-256 o
 just the robot pose and pedestrian positions. Compare all fields exactly within
 each arm. Across arms, compare each planner with its main counterpart when present,
 or the first main planner otherwise. Only --spread-exclude can omit a field across
-arms, and it applies to desired speeds in the speed_spread arm. An unavailable
+arms, and it applies to desired or initial speeds in the speed_spread arm. An unavailable
 reset or missing cell leaves its arm unpaired. Main-arm failures exit 1.
 """
 
@@ -44,6 +44,7 @@ if TYPE_CHECKING:
     from robot_sf.gym_env.robot_env import RobotEnv
 
 DESIRED_SPEEDS = "pedestrian_desired_speeds_m_s"
+INITIAL_SPEEDS = "pedestrian_initial_speeds_m_s"
 GEOMETRY_FIELDS = ("robot_pose", "pedestrian_positions_xy_m")
 RESET_ERRORS = (AssertionError, ImportError, OSError, RuntimeError, TypeError, ValueError)
 INPUT_ERRORS = (OSError, TypeError, ValueError, yaml.YAMLError)
@@ -174,7 +175,7 @@ def _snapshot(env: RobotEnv) -> dict[str, Any]:
         "goal": {"current_xy_m": current_goal.tolist(), "final_xy_m": final_goal.tolist()},
         "pedestrian_positions_xy_m": positions.tolist(),
         DESIRED_SPEEDS: desired.tolist(),
-        "pedestrian_initial_speeds_m_s": speeds.tolist(),
+        INITIAL_SPEEDS: speeds.tolist(),
         "groups": {
             "simulated": sorted(
                 sorted(map(int, members)) for members in sim.groups.groups_as_lists
@@ -333,7 +334,7 @@ def main() -> int:
     parser.add_argument(
         "--spread-exclude",
         nargs="+",
-        choices=(DESIRED_SPEEDS,),
+        choices=(DESIRED_SPEEDS, INITIAL_SPEEDS),
         default=[],
         help="Fields to exclude when comparing speed_spread against main",
     )

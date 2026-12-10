@@ -2,8 +2,7 @@
 # Identical parameters and scenario overrides except: the v4 base config
 # (surface-clearance speed levels, drive-limited rollouts, braking check), no
 # 3.0 m/s speed-limit raise, and centre-distance yielding overrides expressed as
-# surface clearances. Blind corner uses the regular v4 parameters.
-# The v3 config stays the frozen comparison arm.
+# surface clearances. The v3 config stays the frozen comparison arm.
 name: scenario_adaptive_hybrid_orca_v2_collision_guard_v4_s30_h600_release_0_0_8_frozen
 algo: hybrid_rule_local_planner
 allow_testing_algorithms: true
@@ -23,6 +22,13 @@ scenario_overrides:
   classic_merging_low:
     static_clearance_escape_enabled: false
     static_recenter_enabled: false
+  francis2023_blind_corner:
+    continuous_static_clearance_enabled: true
+    static_hard_safety_margin: 0.0
+    # v3 anticipatory yielding (slow 3.5 m / moderate 4.5 m centre distance)
+    # translated to surface clearance for the 1.0 m robot + 0.4 m pedestrian.
+    v4_slow_clearance_human: 2.1
+    v4_moderate_clearance_human: 3.1
   francis2023_perpendicular_traffic:
     very_slow_speed: 0.6
     static_clearance_escape_max_speed: 0.6

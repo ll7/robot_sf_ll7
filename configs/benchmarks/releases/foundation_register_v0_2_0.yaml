@@ -216,7 +216,6 @@ entries:
     name: Scenario and planner roster
     value: null
     scope: "The #10680 main campaign binds 14 planner arms, including both adaptive hybrids, to the 57-scenario release matrix: the 50 scenarios of #10689 and the seven width-scaled confinement cells of #10726. Other campaigns have their own rosters."
-    note: The four frozen hybrid candidates use their regular v4 parameters in the blind-corner scenario on both plants. Scenario-specific settings for the other scenarios are retained.
   - id: F-24
     kind: roster
     name: Learned planners

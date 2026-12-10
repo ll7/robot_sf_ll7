@@ -303,11 +303,6 @@ def test_v4_slots_bind_reviewed_frozen_configs_for_real_v4_twins() -> None:
         )
         expected_candidate = dict(candidate)
         expected_candidate["name"] = frozen["name"]
-        expected_candidate["scenario_overrides"] = {
-            name: override
-            for name, override in candidate["scenario_overrides"].items()
-            if name != "francis2023_blind_corner"
-        }
         if row["key"] in selected:
             trial_id = selected[row["key"]]
             assert freeze["trial_id"] == trial_id
@@ -338,13 +333,6 @@ def test_v4_slots_bind_reviewed_frozen_configs_for_real_v4_twins() -> None:
             load_config=load_frozen_base,
         )
         assert runtime["planner_variant"] == freeze["implementation_family"]
-        _algo, blind_corner = resolve_candidate_manifest_runtime(
-            default_algo=HYBRID_ALGO,
-            manifest=frozen,
-            scenario={"name": "francis2023_blind_corner"},
-            load_config=load_frozen_base,
-        )
-        assert blind_corner == runtime
         assert (
             hashlib.sha256(
                 json.dumps(runtime, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()

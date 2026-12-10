@@ -22,6 +22,13 @@ if TYPE_CHECKING:
 SHA = "a" * 40
 OTHER_SHA = "b" * 40
 SEEDS = [1001, 1002, 1003]
+STRICT_SEED_POLICY = {
+    "mode": "seed-set",
+    "seed_set": "development",
+    "resolved_seeds_sha256": hashlib.sha256(
+        json.dumps(SEEDS, separators=(",", ":")).encode()
+    ).hexdigest(),
+}
 PROBE = "francis2023_narrow_doorway"
 PASSAGE = "classic_doorway_medium_scaled_v1"
 
@@ -139,6 +146,10 @@ def write_campaign(
         "effective_physics_status": "complete",
     }
     (root / "campaign_manifest.json").write_text(json.dumps(manifest))
+    write_inventory(
+        root,
+        [[key, "differential_drive", s, seed] for key in arms for s in scenarios for seed in seeds],
+    )
     preview = {"truncated": False, "scenarios": [{"name": name} for name in scenarios]}
     (root / "preflight" / "preview_scenarios.json").write_text(json.dumps(preview))
     (root / "reports" / "campaign_integrity.json").write_text(json.dumps({"status": "valid"}))
@@ -182,14 +193,26 @@ def refusal_codes(exc: pytest.ExceptionInfo[ana.AnalysisRefused]) -> set[str]:
     return {blocker["code"] for blocker in exc.value.blockers}
 
 
+def write_seed_policy(root: Path, seed_policy: dict[str, Any]) -> None:
+    """Replace the seed metadata in a synthetic campaign manifest."""
+    path = root / "campaign_manifest.json"
+    manifest = json.loads(path.read_text())
+    manifest["seed_policy"] = seed_policy
+    path.write_text(json.dumps(manifest))
+
+
+def write_inventory(root: Path, keys: list[list[str | int]]) -> None:
+    """Write the registered episode keys in the runner's layout."""
+    (root / "episode_inventory.json").write_text(json.dumps({"episode_keys": keys}))
+
+
 # ---------------------------------------------------------------- statistics
 
 
 def test_equal_weight_rate_averages_seeds_then_scenarios(tmp_path: Path) -> None:
-    """Scenario A completes 1/3, scenario B 3/3: equal weight gives 2/3, not 4/6 pooled."""
+    """Scenario A completes 1/3 and scenario B 3/3, yielding a mean of 2/3."""
     rows = [row("a", 1001), row("a", 1002, "timeout"), row("a", 1003, "timeout")]
     rows += [row("b", k) for k in SEEDS]
-    # Unequal seed counts would separate the two rules; here equal weighting still holds.
     root = write_campaign(tmp_path / "c", {"p": rows}, scenarios=["a", "b"])
     result = analyze(root)
     planner = result["main"]["planners"]["p"]
@@ -202,11 +225,16 @@ def test_equal_weight_mean_differs_from_pooled_mean() -> None:
     """With unequal per-scenario counts the scenario mean is not the pooled mean."""
     values = {"a": [1.0], "b": [0.0, 0.0, 0.0]}
     assert ana.equal_weight_mean(values) == pytest.approx(0.5)
+    cube = np.array([[[1.0, np.nan, np.nan], [0.0, 0.0, 0.0]]])
+    assert ana.cube_estimate(cube) == pytest.approx([0.5])
 
 
 def test_collision_split_into_pedestrian_and_wall(tmp_path: Path) -> None:
-    """Pedestrian and wall collision rates are separate and sum to the collision rate."""
+    """Report both collision subtypes and ignore subtype metrics outside collision events."""
     rows = [row("a", 1001, "collision"), row("a", 1002, "collision", wall=True), row("a", 1003)]
+    rows[-1]["metrics"].update(
+        ped_collision_count=1, wall_collisions=1.0, obstacle_collision_count=1
+    )
     root = write_campaign(tmp_path / "c", {"p": rows}, scenarios=["a"])
     planner = analyze(root)["main"]["planners"]["p"]
     assert planner["collision"]["value"] == pytest.approx(2 / 3)
@@ -246,11 +274,17 @@ def test_bootstrap_is_deterministic_and_brackets_the_estimate() -> None:
 
 
 def test_bootstrap_resamples_seeds_jointly_across_planners() -> None:
-    """Two identical planners get identical intervals because the same seeds are drawn."""
-    planner = [[1.0, 0.0, 1.0], [0.0, 1.0, 1.0]]
-    cube = np.array([planner, planner])
-    lo_hi = ana.seed_bootstrap(cube, draws=300, seed=1001, confidence=0.95)
-    assert lo_hi[0] == lo_hi[1]
+    """Distinct planner profiles get intervals from the same 11 seed resamples."""
+    cube = np.array(
+        [
+            [[0.0, 0.0, 0.0, 1.0], [0.0, 0.0, 0.0, 1.0]],
+            [[1.0, 0.0, 0.0, 1.0], [0.0, 1.0, 0.0, 1.0]],
+        ]
+    )
+    intervals = ana.seed_bootstrap(cube, draws=11, seed=1001, confidence=0.95)
+    # Independent reference: sum the eight sampled outcomes per planner per draw,
+    # then interpolate the 2.5th and 97.5th percentiles over the eleven means.
+    np.testing.assert_allclose(intervals, [(0.0, 0.6875), (0.375, 0.8125)])
 
 
 def test_force_summaries_include_zeros_and_exclude_missing_traces(tmp_path: Path) -> None:
@@ -465,6 +499,41 @@ def test_ranking_reversal_requires_gap_and_intervals_in_both_conditions(tmp_path
     assert reversals[0]["reversal"] is True
 
 
+@pytest.mark.parametrize("uncertain_condition", ["main", "other"])
+def test_ranking_reversal_refuses_gap_interval_spanning_zero(
+    tmp_path: Path, uncertain_condition: str
+) -> None:
+    """A sign switch with large enough gaps still needs certainty in both conditions."""
+    seeds = list(range(1001, 1011))
+    clear = write_campaign(
+        tmp_path / "clear",
+        {"x": full_grid(["a"], seeds), "y": full_grid(["a"], seeds, outcome="timeout")},
+        scenarios=["a"],
+        seeds=seeds,
+    )
+    uncertain = write_campaign(
+        tmp_path / "uncertain",
+        {
+            "x": [
+                row("a", seed, "timeout" if i < 2 else "success") for i, seed in enumerate(seeds)
+            ],
+            "y": [
+                row("a", seed, "timeout" if i == 2 else "success") for i, seed in enumerate(seeds)
+            ],
+        },
+        scenarios=["a"],
+        seeds=seeds,
+    )
+    main, other = (uncertain, clear) if uncertain_condition == "main" else (clear, uncertain)
+    comparison = analyze(main, compare_root=other, comparison="speed_spread")["comparison"]
+    [pair] = comparison["ranking_reversals"]
+    assert pair["gap_main"] >= 0.02
+    assert pair["gap_other"] <= -0.02
+    low, high = pair[f"gap_{uncertain_condition}_ci95"]
+    assert low < 0 < high
+    assert pair["reversal"] is False
+
+
 def test_legacy_plant_comparison_uses_task_groups(tmp_path: Path) -> None:
     """Unchanged, common and changed task groups are reported separately."""
     scen = ["same", "budget", "moved", "new"]
@@ -526,7 +595,60 @@ def test_cli_writes_refusal_and_exits_nonzero(tmp_path: Path) -> None:
     assert refusal["blockers"][0]["code"] == "wrong_head"
 
 
+def test_strict_manifest_uses_inventory_seeds_for_rates_and_pairing(tmp_path: Path) -> None:
+    """A digest-only seed policy still supports main rates and paired comparisons."""
+    main_rows = [row("a", SEEDS[0], "timeout"), *full_grid(["a"], SEEDS[1:])]
+    main = write_campaign(tmp_path / "main", {"p": main_rows}, scenarios=["a"])
+    other = write_campaign(tmp_path / "other", {"p": full_grid(["a"])}, scenarios=["a"])
+    for root in (main, other):
+        write_seed_policy(root, STRICT_SEED_POLICY)
+        write_inventory(root, [["p", "differential_drive", "a", seed] for seed in reversed(SEEDS)])
+
+    result = analyze(main)
+    completion = result["main"]["planners"]["p"]["completion"]
+    assert completion["value"] == pytest.approx(2 / 3)
+    assert completion["ci95"] == pytest.approx([1 / 3, 1.0])
+    assert ana.load_campaign(main).seeds == SEEDS
+    assert result["inputs"]["main"]["seeds"] == len(SEEDS)
+
+    comparison = analyze(main, compare_root=other, comparison="speed_spread")["comparison"]
+    assert comparison["planners"]["p"]["paired_episodes"] == len(SEEDS)
+    assert comparison["planners"]["p"]["completion"]["delta"] == pytest.approx(1 / 3)
+
+
 # ---------------------------------------------------------------- refusals
+
+
+@pytest.mark.parametrize("seed_source", ["missing", "empty_inventory", "empty_manifest"])
+def test_refuses_unavailable_seed_list(tmp_path: Path, seed_source: str) -> None:
+    """Neither an absent list nor an explicitly empty registration can support analysis."""
+    root = write_campaign(tmp_path / "c", {"p": full_grid(["a"])}, scenarios=["a"])
+    policy: dict[str, Any] = dict(STRICT_SEED_POLICY)
+    if seed_source == "empty_manifest":
+        policy["resolved_seeds"] = []
+    elif seed_source == "empty_inventory":
+        write_inventory(root, [])
+    else:
+        (root / "episode_inventory.json").unlink()
+    write_seed_policy(root, policy)
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(root)
+    assert "missing_seed_list" in refusal_codes(exc)
+
+
+@pytest.mark.parametrize("manifest_seeds", [SEEDS[:-1], [*SEEDS, 1004]])
+def test_refuses_seed_list_mismatch_with_inventory(
+    tmp_path: Path, manifest_seeds: list[int]
+) -> None:
+    """An exact inventory match cannot hide a missing or extra seed in the manifest list."""
+    root = write_campaign(
+        tmp_path / "c", {"p": full_grid(["a"])}, scenarios=["a"], seeds=manifest_seeds
+    )
+    write_inventory(root, [["p", "differential_drive", "a", seed] for seed in SEEDS])
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(root)
+    assert "seed_list_mismatch" in refusal_codes(exc)
+    assert all(str(seed) not in json.dumps(exc.value.blockers) for seed in [*SEEDS, 1004])
 
 
 def test_refuses_missing_cells(tmp_path: Path) -> None:
@@ -613,11 +735,34 @@ def test_refuses_wrong_expected_episode_count(tmp_path: Path) -> None:
     assert "episode_count_mismatch" in refusal_codes(exc)
 
 
+@pytest.mark.parametrize("campaign_role", ["main", "comparison"])
+def test_requires_expected_episodes_without_inventory(tmp_path: Path, campaign_role: str) -> None:
+    """Both runs need an independent count when registered keys are unavailable."""
+    roots = {
+        role: write_campaign(tmp_path / role, {"p": full_grid(["a"])}, scenarios=["a"])
+        for role in ("main", "comparison")
+    }
+    (roots[campaign_role] / "episode_inventory.json").unlink()
+    comparison_args = {"compare_root": roots["comparison"], "comparison": "speed_spread"}
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(roots["main"], **comparison_args)
+    assert refusal_codes(exc) == {"missing_episode_registration"}
+
+    count_flag = "expected_episodes" if campaign_role == "main" else "compare_expected_episodes"
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(roots["main"], **comparison_args, **{count_flag: len(SEEDS) + 1})
+    assert refusal_codes(exc) == {"episode_count_mismatch"}
+
+    result = analyze(roots["main"], **comparison_args, **{count_flag: len(SEEDS)})
+    assert result["inputs"][campaign_role]["key_source"] == "manifest"
+
+
 def test_refuses_inventory_mismatch(tmp_path: Path) -> None:
     """An episode inventory in the campaign root is the authoritative key set."""
     root = write_campaign(tmp_path / "c", {"p": full_grid(["a"])}, scenarios=["a"])
-    keys = [["p", "differential_drive", s, seed] for s in ("a", "b") for seed in SEEDS]
-    (root / "episode_inventory.json").write_text(json.dumps({"episode_keys": keys}))
+    write_inventory(
+        root, [["p", "differential_drive", s, seed] for s in ("a", "b") for seed in SEEDS]
+    )
     with pytest.raises(ana.AnalysisRefused) as exc:
         analyze(root)
     assert "missing_episodes" in refusal_codes(exc)

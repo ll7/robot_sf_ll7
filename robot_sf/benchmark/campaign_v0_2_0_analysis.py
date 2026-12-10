@@ -159,7 +159,7 @@ def resolve_seeds(
     )
     listed = policy.get("resolved_seeds")
     digest = policy.get("resolved_seeds_sha256")
-    if listed:
+    if listed is not None:  # an explicitly empty list is refused below, never replaced
         seeds, source = [int(seed) for seed in listed], "manifest"
     elif seed_set_file is not None:
         seeds = _seed_set_from_file(seed_set_file, policy.get("seed_set"), blockers)
@@ -168,7 +168,7 @@ def resolve_seeds(
         seeds, source = list(inventory_seeds or []), "episode_inventory"
     if not seeds:
         blockers.append(_blocker("missing_seed_list", source=source))
-    elif not listed:
+    elif listed is None:
         if digest is None:
             blockers.append(_blocker("missing_seed_list", detail="no seeds and no seed digest"))
         elif _sha256_payload(seeds) != digest:
@@ -319,6 +319,24 @@ def _summary_exclusions(campaign: Campaign) -> list[dict[str, Any]]:
     return blockers
 
 
+def _seed_blockers(
+    seeds: list[int], observed: Counter[tuple[str, str, str, int]]
+) -> list[dict[str, Any]]:
+    if not seeds:
+        return [_blocker("missing_seed_list")]
+    registered_seeds = set(seeds)
+    observed_seeds = {key[3] for key in observed}
+    if registered_seeds == observed_seeds:
+        return []
+    return [
+        _blocker(
+            "seed_list_mismatch",
+            missing=len(registered_seeds - observed_seeds),
+            unexpected=len(observed_seeds - registered_seeds),
+        )
+    ]
+
+
 def check_integrity(  # noqa: C901, PLR0912
     campaign: Campaign, *, expected_commit: str, expected_episodes: int | None = None
 ) -> dict[str, Any]:
@@ -349,6 +367,8 @@ def check_integrity(  # noqa: C901, PLR0912
     else:
         blockers.append(_blocker("missing_runner_integrity_report"))
     expected = _expected_keys(campaign)
+    if campaign.inventory_keys is None and expected_episodes is None:
+        blockers.append(_blocker("missing_episode_registration"))
     if expected_episodes is not None and len(expected) != expected_episodes:
         blockers.append(
             _blocker("episode_count_mismatch", expected=expected_episodes, registered=len(expected))
@@ -387,6 +407,7 @@ def check_integrity(  # noqa: C901, PLR0912
     if len(row_commits) > 1:
         blockers.append(_blocker("mixed_git_hash", commits=len(row_commits)))
     blockers.extend(_summary_exclusions(campaign))
+    blockers.extend(_seed_blockers(campaign.seeds, observed))
     missing = expected - observed.keys()
     unexpected = observed.keys() - expected
     duplicates = {key: n for key, n in observed.items() if n > 1}
@@ -440,6 +461,7 @@ def episode_values(row: dict[str, Any]) -> dict[str, Any]:
     outcome = row.get("outcome") or {}
     metrics = row.get("metrics") or {}
     collision = outcome.get("collision_event") is True
+    pedestrian = (_finite(metrics.get("ped_collision_count")) or 0) > 0
     wall = (_finite(metrics.get("wall_collisions")) or 0) > 0 or (
         _finite(metrics.get("obstacle_collision_count")) or 0
     ) > 0
@@ -454,7 +476,7 @@ def episode_values(row: dict[str, Any]) -> dict[str, Any]:
     return {
         "completion": float(completion),
         "collision": float(collision),
-        "pedestrian_collision": float((_finite(metrics.get("ped_collision_count")) or 0) > 0),
+        "pedestrian_collision": float(collision and pedestrian),
         "wall_collision": float(collision and wall),
         "timeout": float(str(row.get("termination_reason")) in TIMEOUT_TERMINATIONS),
         "travel_time_s": steps * float(dt) if completion and steps is not None and dt else None,
@@ -1148,6 +1170,8 @@ def analyze(  # noqa: PLR0913 - one keyword per CLI option
 ) -> dict[str, Any]:
     """Run every integrity check and compute all plan numbers.
 
+    Supply the registered episode count for each input that lacks an episode inventory.
+
     Returns:
         The analysis payload written as ``analysis.json``.
     """
@@ -1517,11 +1541,19 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--campaign-root", type=Path, required=True)
     parser.add_argument("--expected-commit", required=True, help="Frozen campaign commit SHA.")
     parser.add_argument(
-        "--expected-episodes", type=int, default=None, help="Registered size, e.g. 23940."
+        "--expected-episodes",
+        type=int,
+        default=None,
+        help="Registered main episode count (required without an episode inventory).",
     )
     parser.add_argument("--compare-root", type=Path, default=None)
     parser.add_argument("--comparison", choices=COMPARISONS, default=None)
-    parser.add_argument("--compare-expected-episodes", type=int, default=None)
+    parser.add_argument(
+        "--compare-expected-episodes",
+        type=int,
+        default=None,
+        help="Registered comparison episode count (required without an episode inventory).",
+    )
     parser.add_argument(
         "--task-groups",
         type=Path,

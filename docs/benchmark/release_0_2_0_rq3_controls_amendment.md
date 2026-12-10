@@ -16,6 +16,15 @@ candidate commands based on predicted contact, clearance or braking distance.
 Set `ablation_disable_hard_guard` to `true` for `G0` and `false` for `G1`.
 This leaves the speed caps in place. [Runtime switch][guard]
 
+Use the [binding amendment][bindings] for the parent campaign path and both
+controllers. It replaces the single controller binding in the original
+guard/escape addendum and pins each uniform candidate to its frozen effective
+configuration from the [main roster][roster]. At the campaign freeze, resolve
+both planner keys from the integrated parent and verify their candidate paths
+and effective `G1E1` configuration digests. Inherit the paired episode inputs
+from that parent and verify the applied treatment in the planned dry stop before
+acquisition. [Control execution][acquisition]
+
 For `E1`, retain the frozen values of the controller's four escape switches.
 For `E0`, disable all four. They control slow moves out of tight clearance,
 turns to find a safe forward heading, travel through a narrow corridor, and
@@ -55,10 +64,15 @@ in both directions set the equivalence margin. An interval strictly inside
 interval reaching both −5 and +5 includes meaningful benefit and meaningful
 harm. [0.0.8 evaluation protocol][old]
 
-For each controller and contrast, use the following readings in order. Fix
-the expected direction from the corresponding 0.0.8 interpretation before
-opening 0.2.0 results. When the earlier interpretation supplies no direction,
-report the signed contrast descriptively.
+For each controller, the preregistered expectation is a positive guard main
+effect on collision-free completion in confinement. This follows the old-plant
+development results for [hybrid v4][standard] and [hybrid v4 continuous][continuous].
+For both controllers, the escape main effect, the interaction and all four
+conditional differences are descriptive. The development studies did not
+establish a directional reading for those contrasts. Report signed estimates
+and the same paired intervals. The [binding amendment][bindings] records each
+contrast's status. For the directional contrast, use the following readings in
+order.
 
 - **Holds** if at least one confinement group qualifies in the expected
   direction, neither qualifies in the opposite direction, and the absolute
@@ -88,6 +102,11 @@ individual runs unfolded. Read effects from the paired group estimates.
 
 [controls]: https://github.com/ll7/robot_sf_ll7/blob/b2a2e5e059a4c201ea80cc921f30b0435ac78ba7/docs/benchmark/release_0_2_0_rq3_controls.md
 [guard]: https://github.com/ll7/robot_sf_ll7/pull/10713
+[bindings]: ../../configs/benchmarks/releases/benchmark_data_release_0_2_0_rq3_ablation_bindings.yaml
+[roster]: https://github.com/ll7/robot_sf_ll7/pull/10754
+[acquisition]: https://github.com/ll7/robot_sf_ll7/issues/10669
+[standard]: https://github.com/ll7/robot_sf_ll7/pull/10443
+[continuous]: https://github.com/ll7/robot_sf_ll7/pull/10426
 [settings]: https://github.com/ll7/robot_sf_ll7/blob/b2a2e5e059a4c201ea80cc921f30b0435ac78ba7/configs/benchmarks/releases/benchmark_data_release_0_2_0_rq3_ablation.yaml
 [groups]: ../context/guard_escape_ablation/inputs/groups.yaml
 [old]: ../context/evidence/issue_10534_10535_rsfeval1_2026-12-02/payload/PREREGISTRATION.md

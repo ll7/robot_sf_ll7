@@ -519,3 +519,15 @@ def test_cli_exit_codes(tmp_path: Path) -> None:
     assert refused.returncode == 2
     refusal = json.loads((tmp_path / "out_bad" / "refusal.json").read_text())
     assert refusal["blockers"][0]["code"] == "null_hybrid_mechanism"
+
+
+def test_row_without_integer_seed_refused(tmp_path: Path) -> None:
+    """A row whose seed is missing cannot be paired and is refused, not crashed on."""
+    manifest = write_inputs(tmp_path)
+    target = tmp_path / f"{C_STD}__P1__G1E1.jsonl"
+    rows = [json.loads(line) for line in target.read_text().splitlines()]
+    rows[0]["seed"] = None
+    target.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    with pytest.raises(rq3.RQ3AnalysisRefused) as info:
+        _run(manifest)
+    assert "missing_slot_identity" in {b["code"] for b in info.value.blockers}

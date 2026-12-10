@@ -8,13 +8,16 @@ synthetic and use development seeds only.
 from __future__ import annotations
 
 import functools
+import gzip
 import json
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
+import yaml
 
 from robot_sf.benchmark import rq3_v0_2_0_analysis as rq3
 
@@ -531,3 +534,42 @@ def test_row_without_integer_seed_refused(tmp_path: Path) -> None:
     with pytest.raises(rq3.RQ3AnalysisRefused) as info:
         _run(manifest)
     assert "missing_slot_identity" in {b["code"] for b in info.value.blockers}
+
+
+def test_estimator_reproduces_reviewed_0_0_8_guard_headline() -> None:
+    """Cross-check on the dev-seed 0.0.8 packet: same draws give the reviewed guard effects.
+
+    The packet has one plant and no mechanism block, so its rows enter the estimator directly
+    (both plant slots hold the same rows; wall contact uses its obstacle count).
+    """
+    packet = ROOT / "docs/context/guard_escape_ablation"
+    with gzip.open(packet / "evidence/episodes.jsonl.gz", "rt", encoding="utf-8") as stream:
+        rows = [json.loads(line) for line in stream if line.strip()]
+    slots = {(r["planner_key"], r["scenario_id"], r["seed"]): r for r in rows}
+    seeds = sorted({r["seed"] for r in rows})
+    draws = np.random.default_rng(1001).integers(0, len(seeds), size=(10_000, len(seeds)))
+    groups = yaml.safe_load((packet / "inputs/groups.yaml").read_text(encoding="utf-8"))
+    expected = {
+        "static_constriction": ["46.0", "42.5", "50.0"],
+        "portal": ["34.0", "30.7", "37.1"],
+        "crowding_control": ["-1.1", "-6.7", "5.0"],
+    }
+    for group, cells in groups.items():
+        cube = np.zeros((len(seeds), len(cells), 2, 2, 2, len(rq3.OUTCOMES)))
+        for i, seed in enumerate(seeds):
+            for j, cell in enumerate(cells):
+                for g in (0, 1):
+                    for e in (0, 1):
+                        row = dict(slots[(f"G{g}E{e}", cell, seed)])
+                        metrics = row["metrics"]
+                        row["metrics"] = {
+                            **metrics,
+                            "wall_collisions": metrics["obstacle_collision_count"],
+                        }
+                        values, code = rq3._row_values(row)
+                        assert code is None
+                        cube[i, j, :, g, e] = [values[o] for o in rq3.OUTCOMES]
+        guard = rq3._group_section(cube, draws)["contrasts"]["P1"]["guard_main"]
+        cfc = guard["collision_free_completion"]
+        shown = [f"{v:.1f}" for v in (cfc["estimate_pp"], *cfc["ci95_pp"])]
+        assert shown == expected[group], group

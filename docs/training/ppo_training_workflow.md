@@ -35,6 +35,14 @@ in the launch command below. It inherits the B1002 recipe and selects
 the robot applies to pedestrians, multiplied by the step duration.
 [Reward definition and development comparison](../release/0.2.0/interaction_comfort.md#ppo-retraining)
 
+Before launching the impulse recipe, run the known-force smoke test in the training environment.
+It requires positive recorded episode impulse, a matching negative comfort cost, and zero invalid
+force steps. A backend that always returns an empty force recording fails the positive control.
+
+```sh
+uv run pytest -q 'tests/sim/test_interaction_comfort.py::test_impulse_reward_matches_recorded_episode[below-threshold-force]'
+```
+
 PPO outputs changes to linear and angular velocity. Its action space is symmetric
 and shared across scenes so workers can switch maps. The differential-drive plant
 applies the active scene's speed limits, including the 0.50 m/s reverse limit.

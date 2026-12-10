@@ -11,7 +11,7 @@ import yaml
 from gymnasium import spaces
 from loguru import logger
 
-from robot_sf.baselines.ppo import CAMPAIGN_DELTA_SCHEMA, PPOPlanner, PPOPlannerConfig
+from robot_sf.baselines.ppo import PPOPlanner, PPOPlannerConfig
 from robot_sf.baselines.social_force import Observation
 
 
@@ -161,8 +161,6 @@ def test_step_dict_mode_flattens_runtime_dict_for_box_checkpoint() -> None:
         """Flat-Box model stub that records prediction observations."""
 
         observation_space = spaces.Box(low=-10.0, high=10.0, shape=(3,), dtype=np.float32)
-        # A unicycle checkpoint must record its training action contract (#10675).
-        campaign_action_schema = CAMPAIGN_DELTA_SCHEMA
 
         def predict(self, obs, deterministic: bool = True):
             """Record the flattened observation and return a unicycle action."""

@@ -53,16 +53,15 @@ benchmark runner with a retrained checkpoint and its recorded action schema.
 
 ### Launch and selection
 
-Before training, the maintainer must declare the two master seeds, the common
-development panel of scenarios and seeds, and the checkpoint selection rule.
-Train once per master. On the common development panel, select the checkpoint
-with the most successes. If the two checkpoints are within five successes,
-select the one with fewer collisions. Keep the final release evaluation seeds
-sealed until selection is complete.
+The [analysis plan](../../configs/benchmarks/campaign_v0_2_0_analysis.md#retrained-learned-planners)
+declares two training masters per reward arm, the development panel and the selection rule.
+Train once per master. Choose one checkpoint from each run's periodic development evaluations.
+Find the most successes, then choose the fewest collisions among candidates within five
+successes of that leader. Break remaining ties by more successes, then the earlier step.
 
 Set `PPO_MASTER`, `PPO_RUN_ID`, and `PPO_RUN_DIR` for each run. Give each run its
 own artifact directory so that its checkpoints and seed journal remain together.
-For both runs, preserve the configuration, logs and journal with the checkpoints.
+For each run, preserve the configuration, logs and journal with the checkpoints.
 
 ```bash
 ROBOT_SF_ARTIFACT_ROOT="$PPO_RUN_DIR" uv run --extra training python scripts/training/train_ppo.py \
@@ -74,12 +73,12 @@ ROBOT_SF_ARTIFACT_ROOT="$PPO_RUN_DIR" uv run --extra training python scripts/tra
 
 The journal logs the master and assigns training layouts in `100000–199999`.
 The recipe's periodic evaluations use the B1002 development seed manifest.
-Score both runs on the declared selection panel before choosing a checkpoint.
 
 ### Select a checkpoint and run the addendum
 
-`scripts/training/select_ppo_retrain_checkpoint.py` applies the selection rule
-to one arm. Pass the arm's recipe and each run directory. Every checkpoint
+`scripts/training/select_ppo_retrain_checkpoint.py` applies the selection rule once per
+run. Pass the arm's recipe and one run directory. The script checks the completed run
+manifest against the training master declared for its label. Every checkpoint
 saved at a periodic evaluation is a candidate. Its score is that evaluation's
 development episodes, read from the run's episode log. Any non-development seed
 stops the selection. A checkpoint without logged episodes, for example after a
@@ -89,36 +88,63 @@ training device with `--device`: in the smoke run, a CPU rerun of a checkpoint
 trained and evaluated on CUDA counted two more collisions in 100 episodes.
 
 ```bash
+SELECTION_DIR=output/ppo_retrain_selection
 uv run --extra training python scripts/training/select_ppo_retrain_checkpoint.py select \
-  --arm v3 --config configs/training/ppo/expert_ppo_release_contract_b_v0_2_0.yaml \
-  --run-dir "$PPO_RUN_DIR_A" --run-dir "$PPO_RUN_DIR_B" \
-  --output-dir output/ppo_retrain_selection \
-  --stage-model-id ppo_release_contract_b_v0_2_0_selected
+  --arm v3_a --config configs/training/ppo/expert_ppo_release_contract_b_v0_2_0.yaml \
+  --run-dir "$PPO_RUN_DIR" --output-dir "$SELECTION_DIR" \
+  --stage-model-id ppo_release_contract_b_v0_2_0_selected_a
 ```
 
-The v4 arm uses the `_impulse` recipe, `--arm v4` and
-`ppo_release_contract_b_v0_2_0_impulse_selected`. The script writes
-`selection_record_<arm>.json` with every candidate's score, the decision trace,
-the chosen checkpoint and its SHA-256. It copies the checkpoint to the local
-path of the model's registry entry and writes a `.sha256` file beside it, which
-`sha256sum -c` checks from that directory. The `replacement` subcommand applies the
-same rule to the two selection records to choose the weights that replace the
-transfer weights.
+Repeat the command with the run directory and registry ID for each label. The suffixes
+`a` and `b` follow the order of the masters in the analysis plan.
+
+| Label | Training recipe | Staging model ID |
+| --- | --- | --- |
+| `v3_a` | `expert_ppo_release_contract_b_v0_2_0.yaml` | `ppo_release_contract_b_v0_2_0_selected_a` |
+| `v3_b` | `expert_ppo_release_contract_b_v0_2_0.yaml` | `ppo_release_contract_b_v0_2_0_selected_b` |
+| `v4_a` | `expert_ppo_release_contract_b_v0_2_0_impulse.yaml` | `ppo_release_contract_b_v0_2_0_impulse_selected_a` |
+| `v4_b` | `expert_ppo_release_contract_b_v0_2_0_impulse.yaml` | `ppo_release_contract_b_v0_2_0_impulse_selected_b` |
+
+Each `selection_record_<arm>.json` contains every candidate's score, the decision trace,
+and the chosen checkpoint and its SHA-256. Staging copies the checkpoint to the model's registry
+path and writes a `.sha256` sidecar, which `sha256sum -c` checks from that directory.
+
+Apply the selection rule to the four chosen checkpoints to identify the replacement weights:
+
+```bash
+uv run --extra training python scripts/training/select_ppo_retrain_checkpoint.py replacement \
+  --record "$SELECTION_DIR/selection_record_v3_a.json" \
+  --record "$SELECTION_DIR/selection_record_v3_b.json" \
+  --record "$SELECTION_DIR/selection_record_v4_a.json" \
+  --record "$SELECTION_DIR/selection_record_v4_b.json" \
+  --output "$SELECTION_DIR/replacement.json"
+```
+
+Before unsealing the release evaluation seeds, post or commit the SHA-256 of each of the four
+selection records, keyed by label. Keep the records and their artifact locations private.
+Compute the digests from the record directory so the output uses record names:
+
+```bash
+(cd "$SELECTION_DIR" && sha256sum selection_record_{v3_a,v3_b,v4_a,v4_b}.json)
+```
 
 The addendum campaign
 `configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ppo_retrained.yaml`
-copies every `_main` setting and replaces the planner list with the two
-selected policies. Its seeds come from the same release seed set at run time.
-Run it like `_main`, after the checkpoint preflight:
+copies the `_main` settings for four selected policies across 57 scenarios and 30 release seeds
+(6,840 episodes). The two policies per reward arm provide the arm mean and the master-seed spread.
+Before evaluation, pin each registry entry's `sha256` to its record's selected checkpoint hash.
+Run checkpoint preflight and compare each arm's computed `checkpoint_sha256` with its pinned
+value and selection record. Start the campaign after all four hashes match.
 
 ```bash
 uv run python scripts/benchmark/preflight_campaign_checkpoints.py \
-  --config configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ppo_retrained.yaml
+  --config configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ppo_retrained.yaml \
+  --json
 uv run python scripts/tools/run_camera_ready_benchmark.py \
   --config configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ppo_retrained.yaml
 ```
 
-Both registry entries declare `action_schema: campaign_velocity_delta_v1`. The
+All four registry entries declare `action_schema: campaign_velocity_delta_v1`. The
 `ppo` planner then accepts reverse commands and the scene's speed limits, as
 the training action wrapper does.
 

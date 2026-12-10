@@ -28,12 +28,20 @@ STEM = "paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0"
 MAIN = BENCHMARKS / f"{STEM}_main.yaml"
 ADDENDUM = BENCHMARKS / f"{STEM}_ppo_retrained.yaml"
 ARMS = {
-    "ppo_retrained_v3": (
-        "ppo_release_contract_b_v0_2_0_selected",
+    "ppo_retrained_v3_a": (
+        "ppo_release_contract_b_v0_2_0_selected_a",
         "configs/training/ppo/expert_ppo_release_contract_b_v0_2_0.yaml",
     ),
-    "ppo_retrained_v4": (
-        "ppo_release_contract_b_v0_2_0_impulse_selected",
+    "ppo_retrained_v3_b": (
+        "ppo_release_contract_b_v0_2_0_selected_b",
+        "configs/training/ppo/expert_ppo_release_contract_b_v0_2_0.yaml",
+    ),
+    "ppo_retrained_v4_a": (
+        "ppo_release_contract_b_v0_2_0_impulse_selected_a",
+        "configs/training/ppo/expert_ppo_release_contract_b_v0_2_0_impulse.yaml",
+    ),
+    "ppo_retrained_v4_b": (
+        "ppo_release_contract_b_v0_2_0_impulse_selected_b",
         "configs/training/ppo/expert_ppo_release_contract_b_v0_2_0_impulse.yaml",
     ),
 }
@@ -80,7 +88,7 @@ def _development(path: Path):
     )
 
 
-def test_addendum_inventory_matches_main_cells_for_two_arms(tmp_path):
+def test_addendum_inventory_matches_main_cells_for_four_policies(tmp_path):
     cfg = _development(ADDENDUM)
     scenarios = _load_campaign_scenarios(cfg)
     main_scenarios = _load_campaign_scenarios(_development(MAIN))
@@ -89,7 +97,13 @@ def test_addendum_inventory_matches_main_cells_for_two_arms(tmp_path):
     register.write_text("status: fixture\n")
     cfg = replace(cfg, episode_inventory=replace(cfg.episode_inventory, register_path=register))
     inventory = build_inventory(cfg, scenarios)
-    assert len(inventory["episode_keys"]) == 2 * len(scenarios) * 30 == 3420
+    assert len(inventory["episode_keys"]) == 6840
+    assert {tuple(key) for key in inventory["episode_keys"]} == {
+        (arm, "differential_drive", scene["name"], seed)
+        for arm in ARMS
+        for scene in main_scenarios
+        for seed in range(1001, 1031)
+    }
 
 
 def test_addendum_checkpoints_pass_preflight_once_staged(tmp_path, monkeypatch):

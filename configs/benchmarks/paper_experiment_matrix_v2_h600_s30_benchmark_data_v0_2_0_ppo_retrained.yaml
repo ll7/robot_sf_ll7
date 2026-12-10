@@ -27,7 +27,7 @@ bootstrap_confidence: 0.95
 bootstrap_seed: 1001
 episode_inventory:
   register_path: output/release/foundation_register_v0_2_0.yaml
-  expected_count: 3420
+  expected_count: 6840
 scenario_defaults:
   robot_config:
     max_linear_speed: 1.67
@@ -56,16 +56,30 @@ scenario_overrides:
     memory_for_lost_pedestrians: true
     lost_pedestrian_memory_horizon_s: 0.5
 planners:
-  - key: ppo_retrained_v3
+  - key: ppo_retrained_v3_a
     algo: ppo
     planner_group: experimental
-    algo_config: configs/baselines/ppo_release_contract_b_v0_2_0_selected_cpu.yaml
+    algo_config: configs/baselines/ppo_release_contract_b_v0_2_0_selected_a_cpu.yaml
     benchmark_profile: experimental
     adapter_impact_eval: true
 
-  - key: ppo_retrained_v4
+  - key: ppo_retrained_v3_b
     algo: ppo
     planner_group: experimental
-    algo_config: configs/baselines/ppo_release_contract_b_v0_2_0_impulse_selected_cpu.yaml
+    algo_config: configs/baselines/ppo_release_contract_b_v0_2_0_selected_b_cpu.yaml
+    benchmark_profile: experimental
+    adapter_impact_eval: true
+
+  - key: ppo_retrained_v4_a
+    algo: ppo
+    planner_group: experimental
+    algo_config: configs/baselines/ppo_release_contract_b_v0_2_0_impulse_selected_a_cpu.yaml
+    benchmark_profile: experimental
+    adapter_impact_eval: true
+
+  - key: ppo_retrained_v4_b
+    algo: ppo
+    planner_group: experimental
+    algo_config: configs/baselines/ppo_release_contract_b_v0_2_0_impulse_selected_b_cpu.yaml
     benchmark_profile: experimental
     adapter_impact_eval: true

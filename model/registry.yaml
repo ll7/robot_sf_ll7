@@ -1132,3 +1132,89 @@ models:
   - Training selected best checkpoints on dev seed 1003; training source predates the release scenario/physics
     changes.
   - 'Model card: model/cards/ppo_release_robot_0_0_8.md.'
+- model_id: ppo_release_contract_b_v0_2_0_selected
+  display_name: PPO retrained on the frozen 0.2.0 world, v3 arm, selected on development seeds
+  local_path: output/model_cache/ppo_release_contract_b_v0_2_0_selected/ppo_release_contract_b_v0_2_0_selected-model.zip
+  config_path: configs/training/ppo/expert_ppo_release_contract_b_v0_2_0.yaml
+  commit: ''
+  local_only: true
+  action_semantics: velocity_delta
+  action_schema: campaign_velocity_delta_v1
+  action_adapter_version: ppo-target-velocity.v2
+  predictive_foresight_enabled: false
+  tags:
+  - ppo
+  - release-robot
+  - retrained-0.2.0
+  benchmark_promotion:
+    claim_boundary: benchmark_candidate
+    benchmark_track: grid_socnav_v1
+    track_schema_version: observation-track.v1
+    observation_level: tracked_agents_no_noise
+    observation_mode: dict
+    allowed_observation_keys:
+    - occupancy_grid
+    - occupancy_grid_meta_origin
+    - occupancy_grid_meta_resolution
+    - occupancy_grid_meta_width
+    - occupancy_grid_meta_height
+    - robot_position
+    - robot_heading
+    - robot_velocity_xy
+    - robot_speed
+    - robot_angular_velocity
+    - robot_radius
+    - goal_current
+    - goal_next
+    - pedestrians_positions
+    goal_encoding: polar
+    sensor_geometry: differential_drive
+    privileged_input_status: none
+  notes:
+  - 'Arm v3 of campaign_v0_2_0_analysis.md "Retrained learned planners"; reward route_completion_v3.'
+  - 'select_ppo_retrain_checkpoint.py stages the selected checkpoint at local_path and records its SHA-256;
+    the preflight measures the staged file. Pin sha256, commit and a public release pointer before publication.'
+  - 'Runs in the ppo_retrained addendum campaign; the _main campaign keeps its transfer weights.'
+- model_id: ppo_release_contract_b_v0_2_0_impulse_selected
+  display_name: PPO retrained on the frozen 0.2.0 world, v4 arm, selected on development seeds
+  local_path: output/model_cache/ppo_release_contract_b_v0_2_0_impulse_selected/ppo_release_contract_b_v0_2_0_impulse_selected-model.zip
+  config_path: configs/training/ppo/expert_ppo_release_contract_b_v0_2_0_impulse.yaml
+  commit: ''
+  local_only: true
+  action_semantics: velocity_delta
+  action_schema: campaign_velocity_delta_v1
+  action_adapter_version: ppo-target-velocity.v2
+  predictive_foresight_enabled: false
+  tags:
+  - ppo
+  - release-robot
+  - retrained-0.2.0
+  benchmark_promotion:
+    claim_boundary: benchmark_candidate
+    benchmark_track: grid_socnav_v1
+    track_schema_version: observation-track.v1
+    observation_level: tracked_agents_no_noise
+    observation_mode: dict
+    allowed_observation_keys:
+    - occupancy_grid
+    - occupancy_grid_meta_origin
+    - occupancy_grid_meta_resolution
+    - occupancy_grid_meta_width
+    - occupancy_grid_meta_height
+    - robot_position
+    - robot_heading
+    - robot_velocity_xy
+    - robot_speed
+    - robot_angular_velocity
+    - robot_radius
+    - goal_current
+    - goal_next
+    - pedestrians_positions
+    goal_encoding: polar
+    sensor_geometry: differential_drive
+    privileged_input_status: none
+  notes:
+  - 'Arm v4 of campaign_v0_2_0_analysis.md "Retrained learned planners"; reward route_completion_v4 (impulse comfort cost).'
+  - 'select_ppo_retrain_checkpoint.py stages the selected checkpoint at local_path and records its SHA-256;
+    the preflight measures the staged file. Pin sha256, commit and a public release pointer before publication.'
+  - 'Runs in the ppo_retrained addendum campaign; the _main campaign keeps its transfer weights.'

@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, cast
 import gymnasium as gym
 import numpy as np
 
-from robot_sf.baselines.ppo import PPOPlanner, PPOPlannerConfig
+from robot_sf.baselines.ppo import CAMPAIGN_DELTA_SCHEMA, PPOPlanner, PPOPlannerConfig
 from robot_sf.benchmark.camera_ready._config import _load_campaign_scenarios, load_campaign_config
 from robot_sf.benchmark.camera_ready._config_types import SeedPolicy
 from robot_sf.benchmark.map_runner_policies.map_runner_policy_actions import ppo_action_to_unicycle
@@ -26,8 +26,6 @@ if TYPE_CHECKING:
     from robot_sf.benchmark.camera_ready._config_types import CampaignConfig
     from robot_sf.benchmark.types import EpisodeRecordDict
     from robot_sf.gym_env.robot_env import RobotEnv
-
-CAMPAIGN_DELTA_SCHEMA = "campaign_velocity_delta_v1"
 
 
 def load_campaign_world(path: Path) -> tuple[CampaignConfig, list[Mapping[str, Any]]]:

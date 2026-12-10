@@ -76,6 +76,49 @@ The journal logs the master and assigns training layouts in `100000–199999`.
 The recipe's periodic evaluations use the B1002 development seed manifest.
 Score both runs on the declared selection panel before choosing a checkpoint.
 
+### Select a checkpoint and run the addendum
+
+`scripts/training/select_ppo_retrain_checkpoint.py` applies the selection rule
+to one arm. Pass the arm's recipe and each run directory. Every checkpoint
+saved at a periodic evaluation is a candidate. Its score is that evaluation's
+development episodes, read from the run's episode log. A checkpoint without
+logged episodes, for example after a resume, is evaluated again with the same
+evaluation code; `--source periodic` refuses instead. Any non-development seed
+stops the selection.
+
+```bash
+uv run --extra training python scripts/training/select_ppo_retrain_checkpoint.py select \
+  --arm v3 --config configs/training/ppo/expert_ppo_release_contract_b_v0_2_0.yaml \
+  --run-dir "$PPO_RUN_DIR_A" --run-dir "$PPO_RUN_DIR_B" \
+  --output-dir output/ppo_retrain_selection \
+  --stage-model-id ppo_release_contract_b_v0_2_0_selected
+```
+
+The v4 arm uses the `_impulse` recipe, `--arm v4` and
+`ppo_release_contract_b_v0_2_0_impulse_selected`. The script writes
+`selection_record_<arm>.json` with every candidate's score, the decision trace,
+the chosen checkpoint and its SHA-256. It copies the checkpoint to the local
+path of the model's registry entry. The `replacement` subcommand applies the
+same rule to the two selection records to choose the weights that replace the
+transfer weights.
+
+The addendum campaign
+`configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ppo_retrained.yaml`
+copies every `_main` setting and replaces the planner list with the two
+selected policies. Its seeds come from the same release seed set at run time.
+Run it like `_main`, after the checkpoint preflight:
+
+```bash
+uv run python scripts/benchmark/preflight_campaign_checkpoints.py \
+  --config configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ppo_retrained.yaml
+uv run python scripts/tools/run_camera_ready_benchmark.py \
+  --config configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ppo_retrained.yaml
+```
+
+Both registry entries declare `action_schema: campaign_velocity_delta_v1`. The
+`ppo` planner then accepts reverse commands and the scene's speed limits, as
+the training action wrapper does.
+
 ## Multi-Map Train/Test Protocol
 
 Issue #4982 adds a declared geometry-held-out PPO protocol at

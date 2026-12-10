@@ -1,0 +1,334 @@
+"""Checkpoint selection for the retrained 0.2.0 PPO arms on development seeds only."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
+
+from robot_sf.training.ppo_checkpoint_selection import (
+    Candidate,
+    CheckpointSelectionError,
+    discover_run,
+    score_candidates,
+    select_candidate,
+    stage_selected_checkpoint,
+)
+from scripts.training import select_ppo_retrain_checkpoint as cli
+
+pytestmark = pytest.mark.new_feature_no_base(
+    reason="The parent has no checkpoint selection for the retrained 0.2.0 PPO arms."
+)
+
+POLICY = "ppo_fixture_policy"
+EPISODES = 10
+
+
+def _candidate(run: str, step: int, successes: int, collisions: int) -> Candidate:
+    return Candidate(
+        run_label=run,
+        eval_step=step,
+        checkpoint_path=Path(f"/fixture/{run}/{step}.zip"),
+        episodes=EPISODES,
+        successes=successes,
+        collisions=collisions,
+        score_source="periodic",
+    )
+
+
+def test_most_successes_wins_when_no_rival_is_within_five():
+    best = _candidate("a", 2, successes=60, collisions=30)
+    rival = _candidate("b", 1, successes=54, collisions=0)
+    selected, trace = select_candidate([rival, best])
+    assert selected is best
+    assert trace["band_floor"] == 55
+    assert trace["band"] == [["a", 2]]
+
+
+def test_fewer_collisions_wins_inside_the_five_success_band():
+    leader = _candidate("a", 3, successes=60, collisions=20)
+    edge = _candidate("b", 1, successes=55, collisions=4)
+    selected, trace = select_candidate([leader, edge])
+    assert selected is edge
+    assert trace["band"] == [["a", 3], ["b", 1]]
+
+
+def test_remaining_tie_goes_to_more_successes_then_earlier_step():
+    first = _candidate("a", 4, successes=58, collisions=5)
+    more = _candidate("b", 6, successes=59, collisions=5)
+    assert select_candidate([first, more])[0] is more
+    early = _candidate("b", 2, successes=59, collisions=5)
+    assert select_candidate([first, more, early])[0] is early
+
+
+def test_full_tie_is_reported_and_resolved_by_run_order():
+    a = _candidate("a", 2, successes=50, collisions=1)
+    b = _candidate("b", 2, successes=50, collisions=1)
+    selected, trace = select_candidate([a, b])
+    assert selected is a
+    assert trace["unresolved_tie"] == [["a", 2], ["b", 2]]
+
+
+def test_selection_requires_candidates_with_equal_panels():
+    with pytest.raises(CheckpointSelectionError, match="no candidates"):
+        select_candidate([])
+    short = Candidate(**{**_candidate("a", 1, 3, 0).__dict__, "episodes": EPISODES - 1})
+    with pytest.raises(CheckpointSelectionError, match="same number of episodes"):
+        select_candidate([_candidate("b", 1, 3, 0), short])
+
+
+def _write_run(
+    root: Path,
+    *,
+    run_id: str,
+    master: int,
+    steps: tuple[int, ...],
+    outcomes: dict[int, list[tuple[float, float]]],
+    seed: int = 1003,
+) -> Path:
+    """Create the artifact layout written by train_ppo.py under ROBOT_SF_ARTIFACT_ROOT."""
+    checkpoints = root / "benchmarks/expert_policies/checkpoints" / POLICY
+    checkpoints.mkdir(parents=True)
+    for step in steps:
+        (checkpoints / f"{POLICY}_step{step}.zip").write_bytes(f"{run_id}-{step}".encode())
+    (checkpoints / f"{POLICY}_best.zip").write_bytes(b"best copy")
+    reports = root / "benchmarks/ppo_imitation"
+    (reports / "runs").mkdir(parents=True)
+    episode_log = reports / "episodes" / f"{run_id}.jsonl"
+    episode_log.parent.mkdir(parents=True)
+    (reports / "runs" / f"{run_id}.json").write_text(
+        json.dumps(
+            {
+                "run_id": run_id,
+                "status": "completed",
+                "episode_log_path": "/elsewhere/moved.jsonl",
+                "notes": [f"training_master_seed={master}", "training_seed_journal=x.sqlite3"],
+            }
+        )
+    )
+    lines = []
+    for step, rows in outcomes.items():
+        for episode, (success, collision) in enumerate(rows):
+            lines.append(
+                json.dumps(
+                    {
+                        "episode": episode,
+                        "eval_step": step,
+                        "seed": seed,
+                        "scenario_id": f"scene_{episode % 3}",
+                        "split": "evaluation",
+                        "metrics": {"success_rate": success, "collision_rate": collision},
+                    }
+                )
+            )
+    episode_log.write_text("\n".join(lines) + "\n")
+    return root
+
+
+def _rows(successes: int, collisions: int) -> list[tuple[float, float]]:
+    rows = [(1.0, 0.0)] * successes + [(0.0, 1.0)] * collisions
+    return rows + [(0.0, 0.0)] * (EPISODES - len(rows))
+
+
+def test_discover_run_reads_checkpoints_periodic_scores_and_master(tmp_path):
+    run = _write_run(
+        tmp_path / "run_a",
+        run_id="run_a",
+        master=1001,
+        steps=(100, 200),
+        outcomes={100: _rows(3, 2), 200: _rows(7, 1)},
+    )
+    discovered = discover_run(run, policy_id=POLICY, label="a")
+    assert discovered.run_id == "run_a"
+    assert discovered.master_seed == 1001
+    assert sorted(discovered.checkpoints) == [100, 200]
+    candidates = score_candidates([discovered], expected_episodes=EPISODES, source="periodic")
+    assert [(c.eval_step, c.successes, c.collisions) for c in candidates] == [
+        (100, 3, 2),
+        (200, 7, 1),
+    ]
+    assert {c.score_source for c in candidates} == {"periodic"}
+
+
+def test_scores_refuse_a_non_development_seed(tmp_path):
+    run = _write_run(
+        tmp_path / "run_a",
+        run_id="run_a",
+        master=1001,
+        steps=(100,),
+        outcomes={100: _rows(3, 2)},
+        seed=90001,
+    )
+    discovered = discover_run(run, policy_id=POLICY, label="a")
+    with pytest.raises(CheckpointSelectionError, match="development"):
+        score_candidates([discovered], expected_episodes=EPISODES, source="periodic")
+
+
+def test_scores_refuse_a_partial_panel(tmp_path):
+    run = _write_run(
+        tmp_path / "run_a",
+        run_id="run_a",
+        master=1001,
+        steps=(100,),
+        outcomes={100: _rows(3, 2)[:-1]},
+    )
+    discovered = discover_run(run, policy_id=POLICY, label="a")
+    with pytest.raises(CheckpointSelectionError, match="expected 10"):
+        score_candidates([discovered], expected_episodes=EPISODES, source="periodic")
+
+
+def test_missing_periodic_scores_need_reevaluation(tmp_path):
+    run = _write_run(
+        tmp_path / "run_a",
+        run_id="run_a",
+        master=1001,
+        steps=(100, 200),
+        outcomes={200: _rows(7, 1)},
+    )
+    discovered = discover_run(run, policy_id=POLICY, label="a")
+    with pytest.raises(CheckpointSelectionError, match="step 100"):
+        score_candidates([discovered], expected_episodes=EPISODES, source="periodic")
+
+    calls = []
+
+    def fake_evaluate(path: Path, step: int) -> list[dict[str, object]]:
+        calls.append((path.name, step))
+        return [
+            {"seed": 1003, "metrics": {"success_rate": s, "collision_rate": c}}
+            for s, c in _rows(5, 0)
+        ]
+
+    candidates = score_candidates(
+        [discovered], expected_episodes=EPISODES, source="auto", evaluate=fake_evaluate
+    )
+    assert calls == [(f"{POLICY}_step100.zip", 100)]
+    assert [(c.eval_step, c.score_source, c.successes) for c in candidates] == [
+        (100, "reevaluated", 5),
+        (200, "periodic", 7),
+    ]
+
+
+def test_discover_run_refuses_an_unfinished_run(tmp_path):
+    run = _write_run(
+        tmp_path / "run_a", run_id="run_a", master=1001, steps=(100,), outcomes={100: _rows(1, 0)}
+    )
+    (run / "benchmarks/ppo_imitation/runs/run_a.json").unlink()
+    with pytest.raises(CheckpointSelectionError, match="training run manifest"):
+        discover_run(run, policy_id=POLICY, label="a")
+
+
+def test_stage_selected_checkpoint_copies_bytes_and_writes_checksum(tmp_path):
+    source = tmp_path / "chosen.zip"
+    source.write_bytes(b"weights")
+    staged, digest = stage_selected_checkpoint(
+        source, model_id="fixture_model", cache_root=tmp_path
+    )
+    assert staged == tmp_path / "fixture_model" / "fixture_model-model.zip"
+    assert staged.read_bytes() == b"weights"
+    assert digest == hashlib.sha256(b"weights").hexdigest()
+    assert staged.with_name(staged.name + ".sha256").read_text() == (
+        f"{digest}  fixture_model-model.zip\n"
+    )
+    other = tmp_path / "other.zip"
+    other.write_bytes(b"different")
+    with pytest.raises(CheckpointSelectionError, match="already holds"):
+        stage_selected_checkpoint(other, model_id="fixture_model", cache_root=tmp_path)
+
+
+def _recipe(tmp_path: Path) -> Path:
+    recipe = tmp_path / "recipe.yaml"
+    recipe.write_text(f"policy_id: {POLICY}\n")
+    return recipe
+
+
+def test_cli_select_writes_record_and_stages_the_choice(tmp_path, monkeypatch):
+    run_a = _write_run(
+        tmp_path / "run_a",
+        run_id="run_a",
+        master=1001,
+        steps=(100, 200),
+        outcomes={100: _rows(6, 4), 200: _rows(8, 2)},
+    )
+    run_b = _write_run(
+        tmp_path / "run_b",
+        run_id="run_b",
+        master=1002,
+        steps=(100,),
+        outcomes={100: _rows(4, 0)},
+    )
+    monkeypatch.setattr(
+        cli, "_recipe_settings", lambda path: (POLICY, EPISODES, {"evaluation_seeds": [1003]})
+    )
+    out = tmp_path / "selection"
+    code = cli.main(
+        [
+            "select",
+            "--arm",
+            "v3",
+            "--config",
+            str(_recipe(tmp_path)),
+            "--run-dir",
+            str(run_a),
+            "--run-dir",
+            str(run_b),
+            "--output-dir",
+            str(out),
+            "--stage-model-id",
+            "fixture_model",
+            "--model-cache-root",
+            str(tmp_path / "cache"),
+        ]
+    )
+    assert code == 0
+    record = json.loads((out / "selection_record_v3.json").read_text())
+    chosen = run_b / "benchmarks/expert_policies/checkpoints" / POLICY / f"{POLICY}_step100.zip"
+    assert record["selected"]["checkpoint_path"] == str(chosen)
+    assert record["selected"]["sha256"] == hashlib.sha256(chosen.read_bytes()).hexdigest()
+    assert record["selected"]["master_seed"] == 1002
+    assert record["rule"]["success_margin"] == 5
+    assert len(record["candidates"]) == 3
+    assert record["staged"]["model_id"] == "fixture_model"
+    staged = Path(record["staged"]["path"])
+    assert staged.read_bytes() == chosen.read_bytes()
+
+
+def test_cli_replacement_applies_the_rule_to_the_two_selections(tmp_path):
+    def record(arm: str, successes: int, collisions: int) -> Path:
+        path = tmp_path / f"selection_record_{arm}.json"
+        path.write_text(
+            json.dumps(
+                {
+                    "arm": arm,
+                    "selected": {
+                        "run_label": arm,
+                        "eval_step": 100,
+                        "checkpoint_path": f"/x/{arm}.zip",
+                        "episodes": EPISODES,
+                        "successes": successes,
+                        "collisions": collisions,
+                        "score_source": "periodic",
+                        "sha256": arm * 32,
+                    },
+                }
+            )
+        )
+        return path
+
+    out = tmp_path / "replacement.json"
+    code = cli.main(
+        [
+            "replacement",
+            "--record",
+            str(record("v3", 9, 4)),
+            "--record",
+            str(record("v4", 6, 1)),
+            "--output",
+            str(out),
+        ]
+    )
+    assert code == 0
+    decision = json.loads(out.read_text())
+    assert decision["replacement_arm"] == "v4"
+    assert decision["selected"]["sha256"] == "v4" * 32

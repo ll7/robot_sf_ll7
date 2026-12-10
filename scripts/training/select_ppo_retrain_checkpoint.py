@@ -1,0 +1,289 @@
+#!/usr/bin/env python3
+"""Select the retrained 0.2.0 PPO checkpoint of one arm on development seeds only.
+
+``select`` scores every step checkpoint of the given training runs on the recipe's periodic
+development panel and applies the rule declared in ``configs/benchmarks/campaign_v0_2_0_analysis.md``
+(most successes; within five successes, fewer collisions). It writes a selection record with the
+chosen checkpoint and its SHA-256 and can stage the checkpoint at the registry's local path.
+
+``replacement`` applies the same rule to the two arms' selected policies to choose the weights
+that replace the transfer weights.
+
+Example (one arm, two runs)::
+
+    uv run --extra training python scripts/training/select_ppo_retrain_checkpoint.py select \\
+      --arm v3 --config configs/training/ppo/expert_ppo_release_contract_b_v0_2_0.yaml \\
+      --run-dir "$RUN_DIR_A" --run-dir "$RUN_DIR_B" --output-dir "$SELECTION_DIR" \\
+      --stage-model-id ppo_release_contract_b_v0_2_0_selected
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from loguru import logger
+
+from robot_sf.training.ppo_checkpoint_selection import (
+    SELECTION_SCHEMA,
+    SUCCESS_MARGIN,
+    Candidate,
+    CheckpointSelectionError,
+    discover_run,
+    score_candidates,
+    select_candidate,
+    sha256_file,
+    stage_selected_checkpoint,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_MODEL_CACHE = REPO_ROOT / "output" / "model_cache"
+RULE_TEXT = (
+    "Most successes on the development panel; among candidates within five successes of the "
+    "leader, fewest collisions; then more successes; then the earlier training step."
+)
+
+
+def _recipe_settings(config_path: Path) -> tuple[str, int, dict[str, Any]]:
+    """Return the recipe's policy id, panel size and panel description."""
+    from scripts.training.train_ppo import load_expert_training_config
+
+    config = load_expert_training_config(config_path)
+    evaluation = config.evaluation
+    return (
+        config.policy_id,
+        int(evaluation.evaluation_episodes),
+        {
+            "evaluation_seeds": [int(seed) for seed in evaluation.evaluation_seeds],
+            "scenario_config": str(config.scenario_config),
+            "campaign_world": str(config.campaign_world) if config.campaign_world else None,
+        },
+    )
+
+
+def _build_evaluator(config_path: Path, device: str) -> Callable[[Path, int], list[dict]]:
+    """Rerun the trainer's own periodic evaluation for one checkpoint.
+
+    Returns:
+        A function from checkpoint path and step to the evaluation episode rows.
+    """
+    from stable_baselines3 import PPO
+
+    from scripts.training import train_ppo
+
+    config = train_ppo.load_expert_training_config(config_path)
+    scenarios = train_ppo._load_training_scenarios(config)
+    evaluation_ctx = train_ppo._resolve_evaluation_context(
+        config, training_scenario_definitions=scenarios
+    )
+    snqi_context = train_ppo.resolve_training_snqi_context(
+        weights_path=config.snqi_weights_path, baseline_path=config.snqi_baseline_path
+    )
+    scenario_id = config.scenario_id or None
+
+    def evaluate(checkpoint: Path, step: int) -> list[dict]:
+        model = PPO.load(str(checkpoint), device=device)
+        _metrics, rows = train_ppo._evaluate_policy(
+            model,
+            config,
+            scenario_definitions=evaluation_ctx.scenario_definitions,
+            scenario_path=evaluation_ctx.scenario_config,
+            scenario_id=scenario_id,
+            hold_out_scenarios=config.evaluation.hold_out_scenarios,
+            snqi_context=snqi_context,
+            eval_step=step,
+        )
+        return rows
+
+    return evaluate
+
+
+def _git_head() -> str | None:
+    try:
+        return subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "rev-parse", "HEAD"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def _write_json(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def _select(args: argparse.Namespace) -> int:
+    config_path = Path(args.config).resolve()
+    policy_id, episodes, panel = _recipe_settings(config_path)
+    labels = [Path(run_dir).resolve().name for run_dir in args.run_dir]
+    if len(set(labels)) != len(labels):
+        raise CheckpointSelectionError("run directories need distinct names")
+    runs = [
+        discover_run(Path(run_dir), policy_id=policy_id, label=label)
+        for run_dir, label in zip(args.run_dir, labels, strict=True)
+    ]
+    evaluator = None
+    if args.source != "periodic":
+        built: list[Callable[[Path, int], list[dict]]] = []
+
+        def evaluator(checkpoint: Path, step: int) -> list[dict]:
+            # Load the simulator stack only when a checkpoint needs a rerun.
+            if not built:
+                built.append(_build_evaluator(config_path, args.device))
+            return built[0](checkpoint, step)
+
+    candidates = score_candidates(
+        runs, expected_episodes=episodes, source=args.source, evaluate=evaluator
+    )
+    selected, trace = select_candidate(candidates)
+    digest = sha256_file(selected.checkpoint_path)
+    record: dict[str, Any] = {
+        "schema_version": SELECTION_SCHEMA,
+        "arm": args.arm,
+        "created_at_utc": datetime.now(UTC).isoformat(timespec="seconds"),
+        "repository_commit": _git_head(),
+        "recipe": {"path": str(config_path), "sha256": sha256_file(config_path)},
+        "panel": {"episodes_per_candidate": episodes, **panel},
+        "rule": {"text": RULE_TEXT, "success_margin": SUCCESS_MARGIN},
+        "score_source_requested": args.source,
+        "runs": [
+            {
+                "label": run.label,
+                "run_dir": str(run.run_dir),
+                "run_id": run.run_id,
+                "master_seed": run.master_seed,
+                "checkpoints": len(run.checkpoints),
+            }
+            for run in runs
+        ],
+        "candidates": [candidate.as_record() for candidate in candidates],
+        "trace": trace,
+        "selected": {**selected.as_record(), "sha256": digest},
+        "staged": None,
+    }
+    if args.stage_model_id:
+        staged, staged_digest = stage_selected_checkpoint(
+            selected.checkpoint_path,
+            model_id=args.stage_model_id,
+            cache_root=Path(args.model_cache_root).resolve(),
+        )
+        record["staged"] = {
+            "model_id": args.stage_model_id,
+            "path": str(staged),
+            "sha256": staged_digest,
+        }
+    output = Path(args.output_dir) / f"selection_record_{args.arm}.json"
+    _write_json(output, record)
+    print(
+        f"arm={args.arm} selected={selected.run_label} step={selected.eval_step} "
+        f"successes={selected.successes}/{selected.episodes} collisions={selected.collisions} "
+        f"sha256={digest} record={output}"
+    )
+    return 0
+
+
+def _replacement(args: argparse.Namespace) -> int:
+    candidates = []
+    records = []
+    for path in args.record:
+        record = json.loads(Path(path).read_text(encoding="utf-8"))
+        chosen = dict(record["selected"])
+        candidates.append(
+            Candidate(
+                run_label=str(record["arm"]),
+                eval_step=int(chosen["eval_step"]),
+                checkpoint_path=Path(chosen["checkpoint_path"]),
+                episodes=int(chosen["episodes"]),
+                successes=int(chosen["successes"]),
+                collisions=int(chosen["collisions"]),
+                score_source=str(chosen["score_source"]),
+            )
+        )
+        records.append((record, chosen))
+    selected, trace = select_candidate(candidates)
+    winner = next(chosen for record, chosen in records if record["arm"] == selected.run_label)
+    _write_json(
+        Path(args.output),
+        {
+            "schema_version": SELECTION_SCHEMA,
+            "decision": "replacement_weights",
+            "rule": {"text": RULE_TEXT, "success_margin": SUCCESS_MARGIN},
+            "records": [str(Path(path).resolve()) for path in args.record],
+            "trace": trace,
+            "replacement_arm": selected.run_label,
+            "selected": winner,
+        },
+    )
+    print(f"replacement_arm={selected.run_label} sha256={winner.get('sha256')}")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Return the command-line parser."""
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--log-level", default="INFO", help="Loguru level (default: INFO).")
+    sub = parser.add_subparsers(dest="command", required=True)
+    select = sub.add_parser("select", help="Select one arm's checkpoint from its training runs.")
+    select.add_argument("--arm", required=True, help="Arm label, e.g. v3 or v4.")
+    select.add_argument("--config", required=True, help="The arm's training recipe YAML.")
+    select.add_argument(
+        "--run-dir",
+        action="append",
+        required=True,
+        help="ROBOT_SF_ARTIFACT_ROOT of one finished training run (repeat per run).",
+    )
+    select.add_argument("--output-dir", required=True, help="Directory for the selection record.")
+    select.add_argument(
+        "--source",
+        choices=("auto", "periodic", "reevaluate"),
+        default="auto",
+        help=(
+            "auto (default): use the periodic evaluation rows written during training and rerun "
+            "the same panel only for checkpoints without rows; periodic: refuse missing rows; "
+            "reevaluate: rerun the panel for every checkpoint."
+        ),
+    )
+    select.add_argument("--device", default="cpu", help="Torch device for reevaluation.")
+    select.add_argument(
+        "--stage-model-id",
+        default=None,
+        help="Copy the selected checkpoint to <model-cache-root>/<id>/<id>-model.zip.",
+    )
+    select.add_argument("--model-cache-root", default=str(DEFAULT_MODEL_CACHE))
+    select.set_defaults(handler=_select)
+    replace = sub.add_parser("replacement", help="Choose the replacement among selected arms.")
+    replace.add_argument("--record", action="append", required=True, help="Selection record.")
+    replace.add_argument("--output", required=True, help="Path of the decision JSON.")
+    replace.set_defaults(handler=_replacement)
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run the CLI.
+
+    Returns:
+        0 on success, 2 when the inputs cannot support a selection.
+    """
+    args = build_parser().parse_args(argv)
+    logger.remove()
+    logger.add(sys.stderr, level=str(args.log_level).upper())
+    try:
+        return int(args.handler(args))
+    except CheckpointSelectionError as exc:
+        print(f"selection refused: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":  # pragma: no cover - CLI entry point
+    raise SystemExit(main())

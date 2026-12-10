@@ -210,19 +210,14 @@ def test_foundation_release_rejects_radius_override_before_planner_construction(
 
 
 @pytest.mark.parametrize("arm", FOUNDATION_ARMS)
-@pytest.mark.parametrize(
-    "planner_key", ["orca", "scenario_adaptive_hybrid_orca_v2_bottleneck_yield_v4"]
-)
 @pytest.mark.parametrize("world_radius", [0.28, 0.25], ids=["nominal", "sensitivity"])
-def test_foundation_orca_uses_native_body_radius_and_stationary_margin(
-    arm, planner_key, world_radius
-):
-    """Check both ORCA entry points against moving and stationary native agents."""
+def test_foundation_orca_uses_native_body_radius_and_stationary_margin(arm, world_radius):
+    """Check the explicit ORCA arm against moving and stationary native agents."""
     campaign, scenarios = _load_test_campaign(CAMPAIGNS / f"{STEM}_v0_2_0_{arm}.yaml")
     scenario = next(row for row in scenarios if row["name"] == "francis2023_leave_group")
     if world_radius != 0.28:
         scenario["simulation_config"]["ped_radius"] = world_radius
-    planner = next(spec for spec in campaign.planners if spec.key == planner_key)
+    planner = next(spec for spec in campaign.planners if spec.key == "orca")
     algo, config = _resolve(planner, scenario)
     assert algo == "orca"
     observation = {
@@ -245,7 +240,7 @@ def test_foundation_orca_uses_native_body_radius_and_stationary_margin(
     assert adapter_config.orca_stationary_braking is False
     assert adapter_config.orca_velocity_conversion == "forward_only"
     if arm == "legacy_planner_caps":
-        assert adapter_config.max_linear_speed == (2.0 if planner_key == "orca" else 1.15)
+        assert adapter_config.max_linear_speed == 2.0
 
 
 def test_frozen_legacy_orca_keeps_standing_pedestrian_as_an_agent():

@@ -177,9 +177,8 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
             drive, DifferentialDriveSettings
         ):
             self._drive_settings = drive
-            assert drive.max_linear_decel is not None  # Resolved by the drive constructor.
             max_linear_accel = drive.max_linear_accel
-            max_linear_decel = drive.max_linear_decel
+            max_linear_decel = drive.max_linear_decel or max_linear_accel
             max_angular_accel = drive.max_angular_accel
         self.config = replace(
             self.config,

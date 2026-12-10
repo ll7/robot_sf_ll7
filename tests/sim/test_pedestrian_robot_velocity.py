@@ -161,6 +161,28 @@ def test_ttc_weights_capped_acceleration_using_pedestrian_heading(
     np.testing.assert_allclose(component()[0], [2.9 * weight, 0.0], atol=1e-12)
 
 
+def test_ttc_keeps_full_weight_for_nonfinite_goals_after_fast_distance_compiles(tmp_path):
+    """Compile both distance callers in one process with an empty Numba cache."""
+    command = """
+import numpy as np
+
+from robot_sf.common.geometry import euclid_dist
+from robot_sf.ped_npc.ped_robot_force import ttc_robot_force
+
+euclid_dist((3.0, 0.0), (0.0, 0.0))
+goals = np.array([[np.nan, np.nan], [np.nan, 0.0], [0.0, np.inf]])
+positions = np.tile([3.0, 0.0], (len(goals), 1))
+forces = np.zeros_like(positions)
+ttc_robot_force(forces, positions, np.zeros_like(positions), goals, (0.0, 0.0), (0.0, 0.0), 3.0)
+np.testing.assert_allclose(forces, np.tile([2.9, 0.0], (len(goals), 1)), atol=1e-12, rtol=0)
+"""
+    subprocess.run(
+        [sys.executable, "-c", command],
+        env={**os.environ, "NUMBA_CACHE_DIR": str(tmp_path)},
+        check=True,
+    )
+
+
 @pytest.mark.new_feature_no_base(reason="the published TTC kernel is absent on the base")
 @pytest.mark.parametrize("compiled", [False, True], ids=["python", "numba"])
 def test_ttc_force_is_bounded_at_contact_and_zero_for_a_miss(compiled):

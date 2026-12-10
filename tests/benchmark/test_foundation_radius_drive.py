@@ -214,6 +214,10 @@ def test_frozen_doorway_replays_the_historical_state_digest():
     assert row["config_hash"] == "915f9e781540d671"
     assert row["effective_physics"]["clearance_definition"]["robot_radius_m"] == 1.0
     trace = row["algorithm_metadata"]["simulation_step_trace"]
+    # Compare against the original trace fields. Applied plant velocity was added
+    # to the recording after the historical digest was pinned.
+    for step in trace["steps"]:
+        step["planner"].pop("applied_plant_velocity", None)
     assert canonical_step_trace_digest(trace) == (
         "3fc1a46c16e1e55e4e0560aa7094f77d138446c0e38f3492348acdb603157dda"
     )

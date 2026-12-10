@@ -173,3 +173,28 @@ def test_checked_in_register_records_foundation_items() -> None:
     ]
     assert probe["expected_outcome"] == "timeout"
     assert probe["opening_width_m"] == 0.8
+
+
+def test_metric_parameters_bind_comfort_definition(register_inputs, capsys) -> None:
+    """The register can bind the recorded comfort-event definition."""
+    register_path, episode_path, register = register_inputs
+    field = "metric_parameters.threshold_profile.comfort_force_definition"
+    register["entries"][0] = {
+        "id": "F-22",
+        "kind": "metric",
+        "value": {field: "recorded_robot_pedestrian_force_magnitude"},
+    }
+    register_path.write_text(yaml.safe_dump(register), encoding="utf-8")
+    row = {
+        "effective_physics": {"schema_version": "effective-physics.v1"},
+        "metric_parameters": {"threshold_profile": {"comfort_force_definition": "total_force"}},
+    }
+    episode_path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+    assert main(["--register", str(register_path), "check", str(episode_path)]) == 2
+    assert f"F-22: {field} mismatch" in capsys.readouterr().err
+
+    row["metric_parameters"]["threshold_profile"]["comfort_force_definition"] = (
+        "recorded_robot_pedestrian_force_magnitude"
+    )
+    episode_path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+    assert main(["--register", str(register_path), "check", str(episode_path)]) == 0

@@ -113,7 +113,7 @@ def _validate_episode_values(entry_id: str, values: dict[str, Any]) -> None:
     """Validate field paths and optional per-scenario expectations."""
     for field, expected in values.items():
         if not re.fullmatch(
-            r"(?:effective_physics|algorithm_metadata|metrics|outcome|scenario_params)"
+            r"(?:effective_physics|algorithm_metadata|metric_parameters|metrics|outcome|scenario_params)"
             r"(?:\.[\w-]+)+",
             field,
         ):

@@ -11,18 +11,18 @@ latest_main_base_commit: "{{latest_main_base_commit}}"
 planning_base_sha: "{{latest_main_base_commit}}"
 
 canonical_campaign_config: ../paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
-campaign_config_sha256: 08241e932211e65c3b831fe5dec879457f157b88cb885508a10ee5bef0a62c7f
+campaign_config_sha256: 5ccce60f8b10c66221d28317cf6e55119840ebc6bf41f720175a0f4e7139f129
 matrix:
   planner_arms: 14
-  scenarios: 50
+  scenarios: 57
   seeds: 1
-  expected_episode_cells: 700
+  expected_episode_cells: 798
   scenario_horizons: ../horizon_schedules/release_v0_2_0_authored_v1.yaml
-  scenario_horizons_sha256: 8d7efd3c8fb442499edb88dc18119849983ec523433f4a7d7914bd6b9d42d3b1
+  scenario_horizons_sha256: 486e1b5689febbbddbf5f426f004ccd62a281b67db7e5becb67665ce94cf9ed9
   dt: 0.1
 scenario:
   matrix_path: ../../scenarios/classic_interactions_francis2023_release_v0_2_0.yaml
-  matrix_sha256: 145933cc3ce20758624020835dd57c13c4222222bfa65c401330481e8c7b21aa
+  matrix_sha256: 8bf8ca18e537e101b4b448ebab4b80fc0031f98deb4a33ef8029d6cabce37f50
 seed_policy:
   mode: fixed-list
   seeds: [1001]

@@ -247,7 +247,8 @@ def resolve_termination_reason(
     When both ``success`` and ``collision`` are true, ``collision`` wins to
     match collision-aware success semantics in benchmark metrics.
     A simulator timeout at the runner budget is ``max_steps`` after collision
-    and success checks. Other terminal events retain ``terminated``.
+    and success checks, whether the environment reports it as terminated or as
+    a time-limit truncation. Other terminal events retain ``terminated``.
     If no signal is present at all, the resolver defaults to ``"max_steps"``.
 
     Returns:
@@ -255,16 +256,17 @@ def resolve_termination_reason(
     """
     if had_error:
         return "error"
+    budget_timeout = timeout and reached_max_steps
     if terminated:
         if collision:
             return "collision"
         if success:
             return "success"
-        if timeout and reached_max_steps:
+        if budget_timeout:
             return "max_steps"
         return "terminated"
     if truncated:
-        return "truncated"
+        return "max_steps" if budget_timeout else "truncated"
     if reached_max_steps:
         return "max_steps"
     if collision:

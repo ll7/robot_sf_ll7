@@ -321,6 +321,33 @@ def _asymmetric_critic_state_spec(
     )
 
 
+_TERMINAL_EVENT_KEYS = (
+    "is_route_complete",
+    "is_pedestrian_collision",
+    "is_obstacle_collision",
+    "is_robot_collision",
+    "rollover_critical",
+)
+
+
+def _split_time_limit(meta: dict[str, Any], *, terminal: bool) -> tuple[bool, bool]:
+    """Split the robot state's end flag into Gymnasium ``(terminated, truncated)``.
+
+    The episode is truncated when the time limit is the only reason it ends; a goal,
+    collision or rollover on the same step keeps it terminated.
+
+    Returns:
+        ``(terminated, truncated)`` for the step.
+    """
+    if not terminal:
+        return False, False
+    if not meta.get("is_timesteps_exceeded"):
+        return True, False
+    if any(bool(meta.get(key)) for key in _TERMINAL_EVENT_KEYS):
+        return True, False
+    return False, True
+
+
 class _FlatteningObservationWrapper:
     """Wraps a sensor fusion adapter to flatten nested observations.
 
@@ -1196,6 +1223,9 @@ class RobotEnv(BaseEnv):
         term = self.state.is_terminal
         # Compute the reward using the provided reward function
         term = term or rollover_critical
+        # A time limit is a truncation, not a terminal task state (Gymnasium API):
+        # SB3 then bootstraps the value of the last state.
+        term, truncated = _split_time_limit(reward_dict, terminal=bool(term))
         reward = self.reward_func(reward_dict)
         if "reward_terms" not in reward_dict:
             reward_dict["reward_terms"] = {"scalar_reward": float(reward)}
@@ -1212,7 +1242,7 @@ class RobotEnv(BaseEnv):
         self._emit_telemetry(
             reward,
             term,
-            False,
+            truncated,
             action,
             reward_dict,
             ped_positions_override=step_ped_positions,
@@ -1239,7 +1269,7 @@ class RobotEnv(BaseEnv):
             obs,
             reward,
             term,
-            False,
+            truncated,
             info,
         )
 

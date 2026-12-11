@@ -149,7 +149,7 @@ def test_previous_probe_map_bytes_are_kept():
 
 
 def test_foundation_register_records_the_new_radius_and_probe():
-    """F-11 and F-18 of the register state the 0.35 m plant and the 0.50 m probe."""
+    """F-11 and F-18 of the register state the 0.35 m plant and the 0.58 m probe."""
     register = yaml.safe_load(
         (BENCHMARKS / "releases/foundation_register_v0_2_0.yaml").read_text(encoding="utf-8")
     )

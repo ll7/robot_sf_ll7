@@ -132,7 +132,7 @@ map):
   - Oncoming: pedestrians start beyond the goal zone at x = 30, 31, 32 (start delays 0, 1, 2 s)
     and walk to x = 7.5, 8.5, 9.5, ahead of the spawn zone, so that a robot standing at
     its spawn does not block them (gate G1).
-  - Same direction: pedestrians start ahead of the robot at x = 7.0, 9.3, 11.6 and walk to
+  - Same direction: pedestrians start ahead of the robot at x = 7.5, 9.8, 12.1 and walk to
     x = 32.5, 31.5, 30.5, beyond the goal zone. The robot (up to 1.67 m/s) can overtake
     or follow.
 - *Footway with obstacle O(w).* F(1.80) plus a box obstacle on the wall opposite the
@@ -143,8 +143,9 @@ map):
 - *Building door D(w).* The footway F(1.80) runs from x = 1 to a 0.20 m wall at
   x in [16.4, 16.6]; behind it lies a lobby 4.0 m across (y in [1, 5]) up to x = 33. The door
   is the opening y in [1.9 - w/2, 1.9 + w/2] in that wall, on the robot route. Pedestrians
-  start in the lobby at y = 3.5, x = 30, 31, 32 (delays 0, 1, 2 s), walk through the door
-  centre and then along the footway lane to x = 7.5, 8.5, 9.5.
+  start in the lobby at y = 3.5, x = 30, 31, 32 (delays 0, 1, 2 s), walk straight through
+  the door centre (waypoints x = 18 and 15.5 on the centreline) and then along the footway lane
+  to x = 7.5, 8.5, 9.5.
 
 The 1.80 m strip, the lane offset, the obstacle length, the wall thickness, the lobby size and
 the pedestrian start positions are authoring choices of this design; only the passage widths
@@ -203,3 +204,15 @@ expected count, and the robot radius 0.35 m (the 0.70 m disc of the maintainer r
 still carries 0.45 m until the radius lane lands). It keeps the 12 release planners and the
 same sealed seed-set reference (`release_eval_0_2_0`, 30 seeds). Expected count:
 21 cells x 12 planners x 30 seeds = **7,560** episodes.
+
+## Corrections before the first episode
+
+Made on 2026-12-11 after the design commit and before any episode, because the load-time
+checks of the matrix refused the first draft:
+
+- Same-direction starts moved from x = 7.0, 9.3, 11.6 to 7.5, 9.8, 12.1. The robot start
+  clearance check of #10644 needs 2.42 m between an authored pedestrian start and the nearest
+  possible robot start centre; x = 7.0 left 2.00 m.
+- The door pedestrians got a second waypoint on the door centreline (x = 15.5) before they
+  turn into the footway lane. The fail-closed pose check refused the first draft, whose leg
+  from x = 18 to x = 15 cut the door frame (0.17 m clearance against the required 0.28 m).

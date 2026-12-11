@@ -435,6 +435,15 @@ def _make_ped_forces(  # noqa: PLR0913
     return forces
 
 
+def _record_perceived_robots(simulator: Any) -> None:
+    """Store this step's robot state for pedestrians that react with a delay.
+
+    Reads ``perceived_robots`` with a default so stand-in simulators without it step as before.
+    """
+    for perceived in getattr(simulator, "perceived_robots", None) or ():
+        perceived.record()
+
+
 def _robot_force_providers(
     sim: PySFSimulator,
     current: tuple[Callable[[], Vec2D], Callable[[], Vec2D]],
@@ -2538,12 +2547,7 @@ class Simulator:
         for robot, nav, action in zip(self.robots, self.robot_navs, actions, strict=True):
             robot.apply_action(action, self.config.time_per_step_in_secs)
             nav.update_position(robot.pos)
-        self._record_perceived_robots()
-
-    def _record_perceived_robots(self) -> None:
-        """Store this step's robot state for pedestrians that react with a delay."""
-        for perceived in getattr(self, "perceived_robots", None) or ():
-            perceived.record()
+        _record_perceived_robots(self)
 
     def get_obstacle_lines(self) -> np.ndarray:
         """Return obstacle line segments for collision/occupancy queries.
@@ -2961,7 +2965,7 @@ class PedSimulator(Simulator):
         for robot, nav, action in zip(self.robots, self.robot_navs, actions, strict=True):
             robot.apply_action(action, self.config.time_per_step_in_secs)
             nav.update_position(robot.pos)
-        self._record_perceived_robots()
+        _record_perceived_robots(self)
 
         self.ego_ped.apply_action(ego_ped_actions[0], self.config.time_per_step_in_secs)
         self._sync_ego_ped_social_force_state()

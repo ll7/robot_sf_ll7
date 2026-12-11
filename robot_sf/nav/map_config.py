@@ -771,7 +771,8 @@ class MapDefinition:
 
     ``waypoint_radius_v1`` preserves the historical final-waypoint distance
     predicate.  ``goal_zone_entry_v1`` is an explicit opt-in that completes a
-    route when the robot centre enters the bound route goal rectangle.
+    route when the robot centre enters the bound route goal rectangle, or comes
+    within ``GOAL_ZONE_TARGET_TOLERANCE_M`` of the sampled target point (issue #10776).
     """
 
     _poi_positions_by_label: dict[str, Vec2D] = field(init=False, default_factory=dict, repr=False)

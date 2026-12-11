@@ -117,6 +117,7 @@ def _test_campaign(tmp_path: Path, suffix: str, *, include_ordinary: bool = Fals
         ("_speed_spread", MAIN_ROSTER, 57, 30, 20520),
         ("_legacy_plant", MAIN_ROSTER, 48, 30, 17280),
         ("_legacy_planner_caps", MAIN_ROSTER, 57, 30, 20520),
+        ("_norm_set", MAIN_ROSTER, 21, 30, 7560),
         ("_radius_030", MAIN_ROSTER, 57, 30, 20520),
         ("_radius_040", MAIN_ROSTER, 57, 30, 20520),
         ("_radius_045", MAIN_ROSTER, 57, 30, 20520),

@@ -28,11 +28,15 @@ places the 0.2.0 contrasts next to the published 0.0.8 results (``comparison_wit
 its three packets in the repository. The real seed and episode ids of the trajectory picks go to
 ``rq3_trajectory_ids.private.json`` in a separate private directory (default
 ``<output-dir>_private``), which must not be published. Where the amendments are silent, the
-choice made here is listed under ``amendment_silent`` in the output. The analysis refuses (exit 2,
+choice made here is listed under ``amendment_silent`` in the output. The bootstrap seed is the
+first entry of the named evaluation seed list in ``--seed-set-file`` (amendment 4, #10773); the
+public output names it by a label and the list's SHA-256, the private file keeps the value.
+``--bootstrap-seed`` passes a development seed instead. The analysis refuses (exit 2,
 ``refusal.json``) on an incomplete or duplicated pairing (any missing cell other than the P0
 exclusions of amendment 3), P0 rows for an excluded cell, a missing arm, an unreadable outcome, a
-hybrid row whose mechanism block is ``null``, a declared seed list that differs from the row seeds
-or an altered or missing 0.0.8 packet. Refusals never print seed values.
+hybrid row whose mechanism block is ``null``, a declared seed list that differs from the row
+seeds, both or neither bootstrap seed source, a seed-set list that is missing or differs from the
+row seeds, or an altered or missing 0.0.8 packet. Refusals never print seed values.
 """
 
 from __future__ import annotations
@@ -49,8 +53,13 @@ from typing import Any, cast
 import numpy as np
 import yaml
 
-SCHEMA_VERSION = "rq3-v0.2.0-analysis.v2"
+SCHEMA_VERSION = "rq3-v0.2.0-analysis.v3"
 PRIVATE_SELECTION_FILE = "rq3_trajectory_ids.private.json"
+# Amendment 4 (#10773): the bootstrap generator seed is the first declared evaluation seed. The
+# analyzer reads it from this named list of the seed-set file; the public output names it only by
+# this label and the list's SHA-256.
+EVALUATION_SEED_SET = "release_eval_0_2_0"
+BOOTSTRAP_SEED_LABEL = "first_declared_evaluation_seed"
 # Review finding 3: a negligible contrast with both guard arms at or above this collision-free
 # completion share (percent) sits at the ceiling and cannot show a guard effect.
 CEILING_PCT = 99.0
@@ -111,8 +120,10 @@ READING_RULE_ORDER = ("holds", "reverses", "negligible", "inconclusive", "partia
 AMENDMENT_SILENT = (
     {
         "topic": "bootstrap_seed",
-        "note": "The amendments fix 10,000 draws and 95 % percentile intervals but no generator "
-        "seed. The caller passes --bootstrap-seed; it is recorded under statistics.",
+        "note": "Amendments 1-3 fix 10,000 draws and 95 % percentile intervals but no generator "
+        "seed; amendment 4 (#10773) names the first declared evaluation seed. The analyzer reads "
+        "it from --seed-set-file and records a label and the seed list's SHA-256 under "
+        "statistics; --bootstrap-seed passes a development seed, whose value is recorded.",
     },
     {
         "topic": "percentile_method",
@@ -588,6 +599,71 @@ def load_arms(
     return arms, _sha256(manifest_path)
 
 
+def resolve_bootstrap_seed(
+    bootstrap_seed: int | None,
+    seed_set_file: Path | None,
+    seed_set: str,
+    row_seeds: set[int],
+) -> tuple[int, dict[str, Any]]:
+    """Return the bootstrap generator seed and its public provenance.
+
+    With ``seed_set_file`` the seed is the first entry of the named list (amendment 4); the
+    provenance holds a label, the set name and the list's SHA-256 in the digest form the campaign
+    runner records as ``resolved_seeds_sha256``, never the value. With ``bootstrap_seed`` (a
+    development seed) the provenance holds the value itself.
+
+    Raises:
+        RQ3AnalysisRefused: ``ambiguous_bootstrap_seed`` when both sources are given,
+            ``missing_bootstrap_seed`` when neither is, ``unreadable_input`` or
+            ``missing_seed_list`` for an unusable seed-set file, and ``seed_set_mismatch`` when
+            the named list is not the row seeds (counts only, no seed values).
+    """
+    if bootstrap_seed is not None and seed_set_file is not None:
+        raise RQ3AnalysisRefused(
+            [
+                _blocker(
+                    "ambiguous_bootstrap_seed",
+                    detail="Pass --seed-set-file for evaluation seeds or --bootstrap-seed for a "
+                    "development seed, not both.",
+                )
+            ]
+        )
+    if bootstrap_seed is not None:
+        return int(bootstrap_seed), {
+            "bootstrap_seed": int(bootstrap_seed),
+            "bootstrap_seed_source": "caller (--bootstrap-seed); development seeds only",
+        }
+    if seed_set_file is None:
+        raise RQ3AnalysisRefused([_blocker("missing_bootstrap_seed")])
+    # Deferred import keeps this module's import light; the loader is shared with the campaign
+    # analysis so both read seed-set files the same way.
+    from robot_sf.benchmark.camera_ready._util import _sha256_payload  # noqa: PLC0415
+    from robot_sf.benchmark.campaign_v0_2_0_analysis import load_named_seed_set  # noqa: PLC0415
+
+    blockers: list[dict[str, Any]] = []
+    seeds = load_named_seed_set(seed_set_file, seed_set, blockers)
+    if not blockers and not seeds:
+        blockers.append(_blocker("missing_seed_list", source="seed_set_file"))
+    if not blockers and (len(set(seeds)) != len(seeds) or set(seeds) != row_seeds):
+        blockers.append(
+            _blocker(
+                "seed_set_mismatch",
+                listed=len(seeds),
+                in_rows=len(row_seeds),
+                detail="The named seed list must hold each row seed exactly once.",
+            )
+        )
+    if blockers:
+        raise RQ3AnalysisRefused(blockers)
+    return seeds[0], {
+        "bootstrap_seed": BOOTSTRAP_SEED_LABEL,
+        "bootstrap_seed_source": "amendment 4: first entry of the named seed list in the "
+        "seed-set file (--seed-set-file); the value stays in the private file",
+        "seed_set": seed_set,
+        "seed_set_sha256": _sha256_payload(list(seeds)),
+    }
+
+
 def declared_seeds(manifest_path: Path, arms: dict[tuple[str, str, str], ArmData]) -> list[int]:
     """Return the seed list whose positions name seeds in the public outputs.
 
@@ -984,7 +1060,9 @@ def _controller_section(
 def analyze(
     manifest_path: Path,
     *,
-    bootstrap_seed: int,
+    bootstrap_seed: int | None = None,
+    seed_set_file: Path | None = None,
+    seed_set: str = EVALUATION_SEED_SET,
     repo_root: Path = _REPO_ROOT,
     expected_commit: str | None = None,
 ) -> dict[str, Any]:
@@ -996,6 +1074,8 @@ def analyze(
     return analyze_with_private(
         manifest_path,
         bootstrap_seed=bootstrap_seed,
+        seed_set_file=seed_set_file,
+        seed_set=seed_set,
         repo_root=repo_root,
         expected_commit=expected_commit,
     )[0]
@@ -1004,11 +1084,16 @@ def analyze(
 def analyze_with_private(
     manifest_path: Path,
     *,
-    bootstrap_seed: int,
+    bootstrap_seed: int | None = None,
+    seed_set_file: Path | None = None,
+    seed_set: str = EVALUATION_SEED_SET,
     repo_root: Path = _REPO_ROOT,
     expected_commit: str | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Run the analysis and split off the trajectory ids that must stay private.
+
+    Give exactly one seed source: ``seed_set_file`` (evaluation seeds, amendment 4) or
+    ``bootstrap_seed`` (a development seed); see :func:`resolve_bootstrap_seed`.
 
     Returns:
         The public result and the private trajectory selection (seed values, episode ids).
@@ -1021,7 +1106,10 @@ def analyze_with_private(
     seeds = sorted({seed for _, seed in keys})
     # Public outputs name a seed by its position in this list, never by its value.
     declared = declared_seeds(manifest_path, arms)
-    rng = np.random.default_rng(bootstrap_seed)
+    seed_value, seed_provenance = resolve_bootstrap_seed(
+        bootstrap_seed, seed_set_file, seed_set, set(seeds)
+    )
+    rng = np.random.default_rng(seed_value)
     draws = rng.integers(0, len(seeds), size=(BOOTSTRAP_DRAWS, len(seeds)))
     controllers = [c for c in design.controllers if any(k[0] == c for k in arms)]
     grouped = {c for cells in design.groups.values() for c in cells}
@@ -1038,6 +1126,7 @@ def analyze_with_private(
         "schema_version": SCHEMA_VERSION,
         "warning": "PRIVATE: seed values and episode ids of the trajectory picks; do not publish.",
         "arms_manifest_sha256": manifest_sha,
+        "bootstrap_seed": seed_value,
         "controllers": {c: s.pop("_private_trajectory_ids") for c, s in sections.items()},
     }
     public = {
@@ -1083,8 +1172,7 @@ def analyze_with_private(
             "bootstrap_draws": BOOTSTRAP_DRAWS,
             "confidence": CONFIDENCE,
             "interval": "pointwise percentile",
-            "bootstrap_seed": int(bootstrap_seed),
-            "bootstrap_seed_source": "caller (--bootstrap-seed); amendments silent",
+            **seed_provenance,
             "threshold_pp": THRESHOLD_PP,
             "equivalence_range_pp": [-THRESHOLD_PP, THRESHOLD_PP],
         },
@@ -1310,7 +1398,25 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--arms-manifest", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--bootstrap-seed", type=int, required=True)
+    parser.add_argument(
+        "--seed-set-file",
+        type=Path,
+        default=None,
+        help="Seed-set YAML holding the evaluation seeds; the bootstrap seed is the first entry "
+        "of --seed-set (amendment 4). The public output records a label and the list's SHA-256.",
+    )
+    parser.add_argument(
+        "--seed-set",
+        default=EVALUATION_SEED_SET,
+        help=f"Name of the seed list in --seed-set-file (default: {EVALUATION_SEED_SET}).",
+    )
+    parser.add_argument(
+        "--bootstrap-seed",
+        type=int,
+        default=None,
+        help="Development seed only; its value is published. Refused together with "
+        "--seed-set-file.",
+    )
     parser.add_argument(
         "--private-dir",
         type=Path,
@@ -1324,6 +1430,8 @@ def main(argv: list[str] | None = None) -> int:
         result, private = analyze_with_private(
             args.arms_manifest,
             bootstrap_seed=args.bootstrap_seed,
+            seed_set_file=args.seed_set_file,
+            seed_set=args.seed_set,
             repo_root=args.repo_root,
             expected_commit=args.expected_commit,
         )

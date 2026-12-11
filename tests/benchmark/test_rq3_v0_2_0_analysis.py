@@ -1024,6 +1024,10 @@ def test_p0r_descriptive_outputs_and_summary(tmp_path: Path) -> None:
     assert "radius_share_wall_contact_share" in summary
     assert "radius_carries_it" in summary
     assert "### Radius-only plant P0r" in summary
+    share_row = next(line for line in summary.splitlines() if "`radius_share_" in line)
+    assert "static_constriction: D: +0.0" in share_row
+    assert share_row.endswith("| D: +0.0 |")
+    assert "amendment 4" in result["statistics"]["bootstrap_seed_source"]
 
 
 def test_ceiling_note_reads_p0r_rates_for_the_radius_reading(tmp_path: Path) -> None:

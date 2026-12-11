@@ -1324,7 +1324,8 @@ def analyze_with_private(
             "confidence": CONFIDENCE,
             "interval": "pointwise percentile",
             "bootstrap_seed": int(bootstrap_seed),
-            "bootstrap_seed_source": "caller (--bootstrap-seed); amendments silent",
+            "bootstrap_seed_source": "caller (--bootstrap-seed); amendment 4 registers the first "
+            "declared evaluation seed (0.0.8 protocol); amendments 1-3 are silent",
             "threshold_pp": THRESHOLD_PP,
             "equivalence_range_pp": [-THRESHOLD_PP, THRESHOLD_PP],
         },
@@ -1367,10 +1368,12 @@ def render_markdown(result: dict[str, Any]) -> str:
             "|---|---|---|---|---|",
         ]
         for name, reading in section["readings"].items():
-            groups = "; ".join(f"{g}: {_fmt(c)}" for g, c in reading["groups"].items())
+            # radius_share lists the remainder D = M - M_r per group (amendment 4).
+            mark = "D: " if reading.get("contrast") == "radius_share_remainder" else ""
+            groups = "; ".join(f"{g}: {mark}{_fmt(c)}" for g, c in reading["groups"].items())
             lines.append(
                 f"| `{name}` | **{reading['reading']}** | {reading['partial_limit'] or '-'} | "
-                f"{groups} | {reading['control_estimate_pp']:+.1f} |"
+                f"{groups} | {mark}{reading['control_estimate_pp']:+.1f} |"
             )
         lines += [
             "",

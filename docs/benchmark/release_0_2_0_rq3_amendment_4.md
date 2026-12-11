@@ -102,7 +102,9 @@ The bootstrap is the one the other RQ3 readings use: 10,000 paired draws of
 whole seed blocks and 95 % percentile intervals. The earlier amendments fixed
 no generator seed; this one takes the first declared evaluation seed, as the
 0.0.8 protocol does. [0.0.8 protocol][old-protocol] One analysis covers all
-three plants. Each draw keeps all twelve arms of a sampled seed together, so
+three plants, and it is the reported analysis for `P0` and `P1` as well: if
+the earlier `P0`/`P1` analysis used another generator seed, its intervals are
+replaced by this one's, while point estimates do not depend on the seed. Each draw keeps all twelve arms of a sampled seed together, so
 `M`, `Mr` and `D` come from the same draws, and adding `P0r` changes no `P0`
 or `P1` number of an analysis with the same generator seed.
 

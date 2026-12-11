@@ -19,6 +19,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   7,560 episodes); design, sources and gates in `docs/scenario_norm_set_v0_2_0.md`. Existing
   scenarios are unchanged.
 
+### Changed
+
+* **Faster PPO training with unchanged results.** Training environments switch scenario on
+  every reset, and each switch re-parsed the default map pool's SVG. Parsed maps are now cached
+  per process by file path and content digest (`robot_sf/nav/map_config.py`, and the scenario
+  map loader in `robot_sf/training/scenario_loader.py`); every caller receives its own unpickled
+  copy, so no episode can change the map of the next one. `train_ppo.py` installs
+  `ContiguousDictRolloutBuffer` (`robot_sf/training/rollout_buffer.py`), which yields the same
+  minibatches as SB3's `DictRolloutBuffer` with fewer copies of the occupancy grid: one reused
+  observation store, no second flattened copy before the update, and minibatches gathered into
+  pinned memory or kept on the GPU when it has room. A fixed-seed 50k-step run of the release
+  recipe with in-process workers gives byte-identical rollouts and policy parameters (with
+  subprocess workers, the layout journal's cross-worker seed order already differs between two
+  runs of the same code). `ROBOT_SF_PPO_ROLLOUT_STORAGE=sb3` restores the stock buffer.
+
 ### Fixed
 
 * **Goal completion near the goal-rectangle edge (#10776).** `goal_zone_entry_v1` also completes

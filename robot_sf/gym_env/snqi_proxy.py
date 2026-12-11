@@ -250,7 +250,7 @@ def compute_snqi_step_proxies(
         near_misses = 1.0 if 0.0 <= min_clearance < d_near else 0.0
         center_distance_near_miss_diagnostic = 1.0 if d_coll <= min_distance < d_near else 0.0
 
-    recorded_forces = getattr(simulator, "last_robot_ped_forces", None)
+    recorded_forces: Any = getattr(simulator, "last_robot_ped_forces", None)
     robot_ped_forces = coerce_xy_rows(recorded_forces)
     force_exceed_events = count_comfort_force_exceedances(robot_ped_forces, comfort_force_threshold)
     # Backends can transiently report different lengths for positions/forces between ticks.

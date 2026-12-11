@@ -41,7 +41,7 @@ import math
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import yaml
@@ -619,7 +619,7 @@ def declared_seeds(manifest_path: Path, arms: dict[tuple[str, str, str], ArmData
                 )
             ]
         )
-    return list(declared)
+    return cast("list[int]", list(declared))
 
 
 # ---------------------------------------------------------------- estimation
@@ -777,7 +777,7 @@ def _distribution(values: list[float]) -> dict[str, float] | None:
         "median": _r(q[2]),
         "q75": _r(q[3]),
         "max": _r(q[4]),
-        "mean": _r(np.mean(values)),
+        "mean": _r(float(np.mean(values))),
     }
 
 
@@ -819,7 +819,7 @@ def _trajectory_pick(arms, controller, cells, seeds, arm_keys, declared) -> tupl
             spread = max(values) - min(values)
             if best is None or spread > best[0]:
                 best = (spread, scenario, seed)
-    spread, scenario, seed = best
+    spread, scenario, seed = cast("tuple[float, str, int]", best)
     markers, episode_ids = {}, {}
     for plant, arm in arm_keys:
         data = arms[(controller, plant, arm)]

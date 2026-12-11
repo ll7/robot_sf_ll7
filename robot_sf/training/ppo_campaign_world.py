@@ -104,7 +104,7 @@ class CampaignVelocityDelta(gym.ActionWrapper):
         )
 
 
-def is_development_seed(seed: int) -> bool:
+def is_development_seed(seed: object) -> bool:
     """Return whether the seed belongs to a permitted development band."""
     return type(seed) is int and (1001 <= seed <= 1200 or 4001 <= seed <= 4600)
 

@@ -3297,7 +3297,7 @@ def _plant_velocity_controls(simulator: Any) -> dict[str, float] | None:
         return None
     robot = robots[0]
     try:
-        linear, angular = getattr(robot, "current_speed", ())
+        linear, angular = cast("Any", getattr(robot, "current_speed", ()))
     except (TypeError, ValueError):
         return None
     # Bicycle drive pairs speed with heading and exposes the turn rate separately.

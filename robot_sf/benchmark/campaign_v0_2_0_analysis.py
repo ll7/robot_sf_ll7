@@ -24,7 +24,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from itertools import pairwise
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import yaml
@@ -389,7 +389,7 @@ def _summary_exclusions(campaign: Campaign) -> list[dict[str, Any]]:
 
 
 def _seed_blockers(
-    seeds: list[int], observed: Counter[tuple[str, str, str, int]]
+    seeds: list[int], observed: Counter[tuple[str, str, str, Any]]
 ) -> list[dict[str, Any]]:
     if not seeds:
         return [_blocker("missing_seed_list")]
@@ -442,7 +442,7 @@ def check_integrity(  # noqa: C901, PLR0912
         blockers.append(
             _blocker("episode_count_mismatch", expected=expected_episodes, registered=len(expected))
         )
-    observed: Counter[tuple[str, str, str, int]] = Counter()
+    observed: Counter[tuple[str, str, str, Any]] = Counter()
     failures = {"missing_rows": 0, "invalid_runs": 0, "fallbacks": 0}
     readiness: dict[str, str] = {}
     row_commits: set[str] = set()
@@ -623,7 +623,7 @@ def step_split(trace: dict[str, Any], dt: float) -> dict[str, dict[str, float]] 
     Raises:
         ValueError: when samples and frames are not aligned.
     """
-    samples = trace.get("robot_force_samples")
+    samples: Any = trace.get("robot_force_samples")
     frames = trace.get("steps")
     if not isinstance(samples, list) or not samples or not isinstance(frames, list):
         return None
@@ -632,6 +632,7 @@ def step_split(trace: dict[str, Any], dt: float) -> dict[str, dict[str, float]] 
     speeds = [_step_robot_speed(frame) for frame in frames[1:]]
     if any(speed is None for speed in speeds):
         return None
+    speeds = cast("list[float]", speeds)
     slots = max(len(sample.get("forces") or []) for sample in samples)
     cells = slots * len(samples)
     parts = {name: {"impulse": 0.0, "events": 0.0} for name in MOTION_PARTS}
@@ -1001,7 +1002,7 @@ def _motion_parts(campaign: Campaign, grid: dict, planner: str) -> dict[str, Any
     return out
 
 
-def force_section(campaign: Campaign, grid: dict) -> tuple[dict[str, Any], int]:
+def force_section(campaign: Campaign, grid: dict) -> tuple[dict[str, Any], int | str]:
     """Robot-to-pedestrian force: impulse with the robot moving (primary), then the rest.
 
     The primary reading is the impulse while the robot moves; the total and at-rest parts

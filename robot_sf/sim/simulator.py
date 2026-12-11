@@ -27,7 +27,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from functools import partial
 from math import atan2, cos, isfinite, pi, sin
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 from loguru import logger
@@ -2304,7 +2304,7 @@ class Simulator:
             cap, _source = authored_speed_cap(
                 ped,
                 population_desired_speed,
-                arm=self.config.pedestrian_speed_arm,
+                arm=cast("str", self.config.pedestrian_speed_arm),
                 population_desired_speed_std=self.config.desired_speed_std,
             )
             for robot_xy, robot_radius in robots:

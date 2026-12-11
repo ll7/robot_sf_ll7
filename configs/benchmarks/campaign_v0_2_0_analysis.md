@@ -430,3 +430,5 @@ defect, decided separately.
 **Reporting.** The corrected runs are the primary results. The original runs are kept unchanged
 in the release records and reported as a recorded deviation from this plan, with this amendment
 as its reason. The comparisons, thresholds and default readings above stay as declared.
+The RQ3 comparison with the published 0.0.8 results discloses the different completion rules
+because a reported completion difference can include a scoring-rule effect.

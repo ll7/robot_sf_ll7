@@ -95,8 +95,8 @@ entries:
     name: Robot footprint and drive limits
     source: "Main campaign scenario_overrides.robot_config; configs/benchmarks/campaign_v0_2_0_analysis.md, drive parameters and operating assumptions; #10676"
     value:
-      scenario_params.effective_robot_plant.radius: 0.45
-      effective_physics.clearance_definition.robot_radius_m: 0.45
+      scenario_params.effective_robot_plant.radius: 0.35
+      effective_physics.clearance_definition.robot_radius_m: 0.35
       scenario_params.effective_robot_plant.max_linear_accel: 1.0
       scenario_params.effective_robot_plant.max_linear_decel: 2.5
       scenario_params.effective_robot_plant.max_angular_speed: 1.0
@@ -174,10 +174,10 @@ entries:
             schema_version: benchmark-main-grid-infeasibility-probe.v1
             expected_outcome: timeout
             classification: infeasible_by_construction
-            map_sha256: ec98c9dd6bea4c394a7e22139877bab2f59a27ec6cceef9fe815ed47decde108
-            opening_width_m: 0.80
-            robot_diameter_m: 0.90
-            required_width_with_margin_m: 1.10
+            map_sha256: 0f2bcdde91b81326e3fc5e6732935c387e35f9a10cc8eb2db051e02272c80612
+            opening_width_m: 0.58
+            robot_diameter_m: 0.60
+            required_width_with_margin_m: 0.80
             safe_failure_metric:
               numerator: timeout_without_robot_attributable_contact
               denominator: all_420_probe_episodes

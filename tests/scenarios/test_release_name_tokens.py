@@ -61,7 +61,7 @@ def _route_cross_sections(scenario: dict) -> np.ndarray:
 @pytest.mark.parametrize(
     ("scenario_id", "token", "reduce", "width_m"),
     [
-        ("francis2023_narrow_doorway", "doorway_0p8m__", np.min, FOUNDATION_DOOR_WIDTH_M),
+        ("francis2023_narrow_doorway", "doorway_0p58m__", np.min, FOUNDATION_DOOR_WIDTH_M),
         ("francis2023_entering_elevator", "lift_door_4p8m__", np.min, 4.8),
         ("francis2023_exiting_elevator", "lift_door_4p8m__", np.min, 4.8),
         ("francis2023_pedestrian_overtaking", "corridor_10m__", np.median, 10.0),

@@ -73,7 +73,7 @@ def observed_radii(monkeypatch):
         record_simulation_step_trace=True,
     )
     assert row["algorithm_metadata"]["simulation_step_trace"]["drive_limits"] == {
-        "radius": 0.45,
+        "radius": 0.35,
         "max_angular_speed": 1.0,
         "max_angular_accel": 3.2,
         "max_linear_speed": 2.0,
@@ -104,7 +104,7 @@ def observed_radii(monkeypatch):
 @pytest.mark.parametrize("surface", ["simulator", "metrics", "spawn", "observation", "episode row"])
 def test_foundation_radius_reaches_live_surfaces(observed_radii, surface):
     """An unoverridden scenario propagates the default radius."""
-    assert observed_radii[surface] == pytest.approx(0.45)
+    assert observed_radii[surface] == pytest.approx(0.35)
 
 
 def test_trace_rejects_missing_robot_radius():
@@ -171,11 +171,11 @@ def test_doorway_route_exception_requires_the_pinned_declaration(matrix_name):
     # Campaign preflight resolves manifest-relative map paths before this check.
     probe["map_file"] = str((matrix.parent / probe["map_file"]).resolve())
     warnings = _build_route_clearance_warnings([probe])
-    assert warnings[0]["min_clearance_margin_m"] == pytest.approx(-0.05)
+    assert warnings[0]["min_clearance_margin_m"] == pytest.approx(-0.06)
     _assert_route_clearance_feasible(warnings)
 
     undeclared = deepcopy(probe)
-    undeclared["infeasibility_probe"]["opening_width_m"] = 0.85
+    undeclared["infeasibility_probe"]["opening_width_m"] = 0.62
     assert not _verified_main_grid_probe(undeclared, matrix)
     with pytest.raises(RouteClearanceError, match="geometrically impossible"):
         _assert_route_clearance_feasible(_build_route_clearance_warnings([undeclared]))

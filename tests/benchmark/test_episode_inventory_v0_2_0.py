@@ -55,6 +55,9 @@ RELEASE_CAMPAIGN_SIZES = {
     "speed_spread": 57,
     "legacy_plant": 48,
     "legacy_planner_caps": 57,
+    "radius_030": 57,
+    "radius_040": 57,
+    "radius_045": 57,
 }
 LEGACY_STEM = "paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_0_8_candidate_authored"
 RETIRED_ADAPTIVE_HYBRIDS = {
@@ -115,6 +118,9 @@ def _test_campaign(tmp_path: Path, suffix: str, *, include_ordinary: bool = Fals
         ("_legacy_plant", MAIN_ROSTER, 48, 30, 17280),
         ("_legacy_planner_caps", MAIN_ROSTER, 57, 30, 20520),
         ("_norm_set", MAIN_ROSTER, 21, 30, 7560),
+        ("_radius_030", MAIN_ROSTER, 57, 30, 20520),
+        ("_radius_040", MAIN_ROSTER, 57, 30, 20520),
+        ("_radius_045", MAIN_ROSTER, 57, 30, 20520),
     ],
 )
 def test_config_generates_full_deterministic_inventory(
@@ -211,7 +217,7 @@ def test_native_loader_applies_main_plant_and_shared_spread_seeds(tmp_path):
     assert main_case["observation_visibility"]["memory_for_lost_pedestrians"] is True
     assert main_case["observation_visibility"]["lost_pedestrian_memory_horizon_s"] == 0.5
     assert main_case["robot_config"]["max_linear_speed"] == 0.7
-    assert main_case["robot_config"]["radius"] == 0.45
+    assert main_case["robot_config"]["radius"] == 0.35
     assert main_case["observation_visibility"]["fov_degrees"] == 360.0
     assert main_case["simulation_config"]["obstacle_force_law"] == "moussaid_2009_nearest_v1"
     assert spread.execution_blocker is None
@@ -335,7 +341,7 @@ def test_release_spawn_preflight_checks_campaign_robot_geometry(tmp_path, monkey
 
     assert report["cell_count"] == 1
     row = report["rows"][0]
-    assert row.get("robot_radius_m") == pytest.approx(0.45), row.get("cell_error")
+    assert row.get("robot_radius_m") == pytest.approx(0.35), row.get("cell_error")
 
 
 @pytest.mark.parametrize(
@@ -751,3 +757,13 @@ def test_speed_spread_treated_scenarios_match_analysis_plan():
     assert declared == payload["treated"]
     assert payload["scenario_count"] == 57
     assert f"other\n{len(payload['untreated'])} scenarios" in analysis
+
+
+@pytest.mark.parametrize(
+    ("suffix", "radius"),
+    [("_main", 0.35), ("_radius_030", 0.30), ("_radius_040", 0.40), ("_radius_045", 0.45)],
+)
+def test_native_loader_applies_each_radius_arm(tmp_path, suffix, radius):
+    """Each radius sensitivity arm reaches the loaded scenes with its own robot radius."""
+    (case,) = _load_campaign_scenarios(_test_campaign(tmp_path, suffix))
+    assert case["robot_config"]["radius"] == pytest.approx(radius)

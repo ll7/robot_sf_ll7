@@ -15,6 +15,7 @@ from robot_sf.benchmark.identity.foundation_register import (
     frozen_register_json,
     load_register,
 )
+from robot_sf.benchmark.scenario.doorway_probe import FOUNDATION_PROBE
 from scripts.tools.check_foundation_register import main
 
 if TYPE_CHECKING:
@@ -171,8 +172,7 @@ def test_checked_in_register_records_foundation_items() -> None:
     probe = door["scenario_params.infeasibility_probe"]["$by_scenario"][
         "francis2023_narrow_doorway"
     ]
-    assert probe["expected_outcome"] == "timeout"
-    assert probe["opening_width_m"] == 0.8
+    assert probe == FOUNDATION_PROBE
 
 
 def test_metric_parameters_bind_comfort_definition(register_inputs, capsys) -> None:

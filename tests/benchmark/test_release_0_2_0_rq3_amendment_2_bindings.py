@@ -39,7 +39,9 @@ def _plant_scenarios(
     """Resolve the parent's scenarios with one plant, on a development seed only."""
     bindings = _bindings()
     monkeypatch.setattr(campaign_config, "_resolve_seed_override", lambda _policy: [DEV_SEED])
-    cfg = campaign_config.load_campaign_config(ROOT / bindings["parent"]["campaign_config"])
+    parent = bindings["parent"]
+    cfg = campaign_config.load_campaign_config(ROOT / parent["campaign_config"])
+    cfg = dataclasses.replace(cfg, scenario_matrix_path=ROOT / parent["scenario_matrix"])
     if plant == "P0":
         p0 = bindings["plant"]["P0"]
         source = yaml.safe_load((ROOT / p0["settings_source"]).read_text(encoding="utf-8"))
@@ -56,6 +58,7 @@ def _plant_scenarios(
 def test_parent_controllers_and_plant_sources_exist() -> None:
     bindings = _bindings()
     assert (ROOT / bindings["parent"]["campaign_config"]).is_file()
+    assert (ROOT / bindings["parent"]["scenario_matrix"]).is_file()
     for controller in bindings["controllers"]:
         assert (ROOT / controller["algo_config"]).is_file()
     assert (ROOT / bindings["plant"]["P0"]["settings_source"]).is_file()

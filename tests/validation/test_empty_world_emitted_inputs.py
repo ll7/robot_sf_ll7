@@ -9,6 +9,7 @@ import yaml
 
 from robot_sf.benchmark.camera_ready._config import _load_campaign_scenarios
 from robot_sf.benchmark.camera_ready_campaign import load_campaign_config
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
 from robot_sf.scenario_certification.v1 import scenario_actor_source_census
 from robot_sf.training.scenario_loader import build_robot_config_from_scenario, load_scenarios
 from scripts.validation import run_empty_world_sweep as sweep
@@ -73,7 +74,7 @@ def test_unchanged_emitted_scenarios_load_from_arbitrary_output_dir(
         )
         assert scenario_actor_source_census(config)["verified_empty"] is True
         plant = config.robot_config
-        expected_plant = (0.45, 3.2, 2.5) if use_current_plant else (1.0, 1.0, 1.0)
+        expected_plant = (DEFAULT_ROBOT_RADIUS, 3.2, 2.5) if use_current_plant else (1.0, 1.0, 1.0)
         assert (plant.radius, plant.max_angular_accel, plant.max_linear_decel) == expected_plant
 
 

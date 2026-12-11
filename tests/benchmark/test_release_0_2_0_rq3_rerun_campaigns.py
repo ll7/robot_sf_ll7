@@ -84,11 +84,12 @@ def _load(monkeypatch: pytest.MonkeyPatch, plant: str):
 def test_campaign_inherits_the_parent_and_binds_its_plant(
     monkeypatch: pytest.MonkeyPatch, plant: str
 ) -> None:
-    """Only name, episode count, planners and, under P0, the plant sections leave the parent."""
+    """Both campaigns use the bound matrix and inherit the parent's shared settings."""
     bindings = _yaml(BINDINGS)
     parent = _yaml(ROOT / bindings["parent"]["campaign_config"])
     campaign = _yaml(_campaign_path(plant))
     expected = dict(parent)
+    expected["scenario_matrix"] = bindings["parent"]["scenario_matrix"]
     expected["name"] = f"{STEM}_rq3_{plant}"
     expected["episode_inventory"] = {
         **parent["episode_inventory"],
@@ -184,6 +185,17 @@ def test_campaign_passes_the_route_clearance_preflight(
     """Every listed scenario has a route the plant's robot body can follow (issue #3628)."""
     _cfg, scenarios = _load(monkeypatch, plant)
     _assert_route_clearance_feasible(_build_route_clearance_warnings(scenarios))
+
+
+def test_p1_replays_the_registered_doorway(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The completed RQ3 runs used the 0.80 m opening and the 0.45 m plant."""
+    _, scenarios = _load(monkeypatch, "P1")
+    doorway = next(row for row in scenarios if row["name"] == "francis2023_narrow_doorway")
+    assert Path(doorway["map_file"]).name == "francis2023_narrow_doorway_foundation_v1.svg"
+    assert doorway["infeasibility_probe"]["opening_width_m"] == 0.80
+    assert doorway["robot_config"]["radius"] == 0.45
+    warnings = _build_route_clearance_warnings([doorway])
+    assert warnings and warnings[0]["declared_infeasibility_probe"]
 
 
 def test_excluded_cells_are_exactly_the_route_infeasible_ones(

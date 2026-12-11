@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+* **0.2.0 RQ3 analysis.** `scripts/benchmark/analyze_rq3_v0_2_0.py` computes the guard x
+  escape x plant analysis that the two dated RQ3 amendments and
+  `configs/benchmarks/releases/benchmark_data_release_0_2_0_rq3_ablation_bindings.yaml`
+  declare (#10761): equal-weight group contrasts per controller and plant with a 10,000-draw
+  paired seed-block bootstrap, the primary and width-scaled guard readings, the plant
+  moderation on the wall-contact share, mechanism counts from `hybrid_mechanism` and the
+  matched trajectory picks. It follows amendment 3: `P0` lacks the seven route-infeasible
+  cells, `M` and the plant terms use the three original groups, and the width-scaled group's
+  plant contrast is reported as structurally infeasible. It refuses incomplete pairing
+  (any other missing cell), `P0` rows for an excluded cell and a `null` mechanism block, and
+  lists every point the amendments leave open in its output.
 * **0.2.0 legacy-plant task groups.** `configs/benchmarks/campaign_v0_2_0_legacy_plant_task_groups.yaml`
   freezes the unchanged, time-budget-only and changed cells for
   `analyze_campaign_v0_2_0.py --comparison legacy_plant --task-groups`. A test re-derives the

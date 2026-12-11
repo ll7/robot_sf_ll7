@@ -265,6 +265,7 @@
     "robot_force_kernel.py",
     "robustness_delta.py",
     "route_choice_observability.py",
+    "rq3_v0_2_0_analysis.py",
     "run_config_provenance.py",
     "runner.py",
     "runtime_seed_guard.py",

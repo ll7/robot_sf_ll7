@@ -30,8 +30,9 @@ from robot_sf.benchmark.runner import (
 )
 from robot_sf.common.robot_defaults import LEGACY_0_0_8_ROBOT_RADIUS
 from robot_sf.planner.dwa import DWAPlannerConfig
+from robot_sf.planner.guarded_ppo import build_guarded_ppo_config
 from robot_sf.planner.hybrid_rule_local_planner import HybridRuleLocalPlannerConfig
-from robot_sf.planner.risk_dwa import RiskDWAPlannerConfig
+from robot_sf.planner.risk_dwa import RiskDWAPlannerConfig, build_risk_dwa_config
 from robot_sf.planner.socnav_base import SocNavPlannerConfig
 from robot_sf.robot.actuation_envelope import stopping_distance
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
@@ -754,12 +755,15 @@ def test_foundation_campaign_resolves_world_bound_robot_geometry() -> None:
         assert roster[arm]["algo_config"] == path
         historical = _load_yaml(f"configs/algos/{arm}_release_v0_0_8.yaml")
         assert historical.pop(radius_field) == LEGACY_0_0_8_ROBOT_RADIUS
-        historical["goal_tolerance"] = 0.20
         if arm == "guarded_ppo":
-            assert (
-                historical["fallback_risk_dwa"].pop("robot_radius_m") == LEGACY_0_0_8_ROBOT_RADIUS
-            )
-            historical["fallback_risk_dwa"]["goal_tolerance"] = 0.20
+            fallback = historical["fallback_risk_dwa"]
+            assert build_guarded_ppo_config(historical).goal_tolerance == 0.25
+            assert build_risk_dwa_config(fallback).goal_tolerance == 0.25
+            assert fallback.pop("robot_radius_m") == LEGACY_0_0_8_ROBOT_RADIUS
+            fallback["goal_tolerance"] = 0.20
+        else:
+            assert historical["goal_tolerance"] == 0.25, arm
+        historical["goal_tolerance"] = 0.20
         assert _load_yaml(path) == historical
 
 

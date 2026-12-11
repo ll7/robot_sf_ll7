@@ -32,7 +32,6 @@ RADIUS_ARMS = {"_radius_030": 0.30, "_radius_040": 0.40, "_radius_045": 0.45}
 MAIN_COPIES = (
     "_speed_spread",
     "_legacy_planner_caps",
-    "_rq3_P1",
     "_ppo_retrained",
     "_ppo_replacement",
 )

@@ -1,5 +1,6 @@
 """Pinned geometry for the declared main-grid doorway probe."""
 
+from math import isclose
 from pathlib import Path
 from typing import Any
 
@@ -37,7 +38,15 @@ FOUNDATION_PROBE = {
     "robot_diameter_m": _SMALLEST_BLOCKED_DIAMETER_M,
     "required_width_with_margin_m": round(_SMALLEST_BLOCKED_DIAMETER_M + 0.20, 6),
 }
+_RQ3_PROBE = {
+    **_LEGACY_PROBE,
+    "map_sha256": "ec98c9dd6bea4c394a7e22139877bab2f59a27ec6cceef9fe815ed47decde108",
+    "opening_width_m": 0.80,
+    "robot_diameter_m": 0.90,
+    "required_width_with_margin_m": 1.10,
+}
 _LEGACY_MAP = Path("maps/svg_maps/francis2023/francis2023_narrow_doorway.svg")
+_RQ3_MAP = Path("maps/successor_svg_maps/francis2023_narrow_doorway_foundation_v1.svg")
 _FOUNDATION_MAP = Path("maps/successor_svg_maps/francis2023_narrow_doorway_foundation_v2.svg")
 
 
@@ -61,12 +70,21 @@ def verified_main_grid_probe(
     repo = repository_root.resolve()
     for relative_map, expected in (
         (_FOUNDATION_MAP, FOUNDATION_PROBE),
+        (_RQ3_MAP, _RQ3_PROBE),
         (_LEGACY_MAP, _LEGACY_PROBE),
     ):
         if resolved == repo / relative_map and scenario.get("infeasibility_probe") == expected:
-            radius = scenario_robot_radius(scenario.get("robot_config") or {})
-            # A disc at least as wide as the declared one cannot pass the same opening.
-            return 2.0 * radius >= expected["robot_diameter_m"] - 1e-9 and (
-                resolved.is_file() and sha256_file(resolved) == expected["map_sha256"]
+            diameter = 2.0 * scenario_robot_radius(scenario.get("robot_config") or {})
+            declared_diameter = expected["robot_diameter_m"]
+            if relative_map == _FOUNDATION_MAP:
+                # The current declaration covers every disc at least as wide as the smallest arm.
+                radius_matches = diameter >= declared_diameter - 1e-9
+            else:
+                # Historical probes retain the exact plant they were registered against.
+                radius_matches = isclose(diameter, declared_diameter, rel_tol=0.0, abs_tol=1e-9)
+            return (
+                radius_matches
+                and resolved.is_file()
+                and sha256_file(resolved) == expected["map_sha256"]
             )
     return False

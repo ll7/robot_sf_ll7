@@ -80,12 +80,39 @@ def _setup(tmp_path: Path, *, skip: str | None = None) -> tuple[Path, Path]:
     return manifest, analysis_dir / "rq3_analysis.json"
 
 
-def test_analyzer_pick_carries_a_seed_index(tmp_path: Path) -> None:
-    """The pick names the seed's position in the sorted seed list for public labels."""
-    _, analysis = _setup(tmp_path)
-    pick = json.loads(analysis.read_text())["controllers"][C_STD]["trajectories"]
-    four = pick["static_constriction"]["four_arm_P1"]
-    assert four["seed_index"] == SEEDS.index(four["seed"])
+def test_seed_index_is_the_position_in_the_sorted_row_seeds(tmp_path: Path) -> None:
+    """Without a seed index in the pick, the label uses the analyzer's seed-block order."""
+    manifest, analysis = _setup(tmp_path)
+    index = traj.render_trajectories(analysis, manifest, tmp_path / "figures")
+    picks = json.loads(analysis.read_text())["controllers"][C_STD]["trajectories"]
+    for figure in index["figures"]:
+        seed = picks[figure["group"]][figure["set"]]["seed"]
+        assert figure["seed_index"] == SEEDS.index(seed)
+
+
+def test_picks_named_by_seed_index_read_the_private_selection(tmp_path: Path) -> None:
+    """Analysis outputs that keep seeds private (#10769 shape) render with --private-ids."""
+    manifest, analysis = _setup(tmp_path)
+    result = json.loads(analysis.read_text())
+    private: dict[str, Any] = {"controllers": {C_STD: {}}}
+    for group, picks in result["controllers"][C_STD]["trajectories"].items():
+        for set_name, pick in picks.items():
+            seed = pick.pop("seed")
+            pick["seed_index"] = SEEDS.index(seed)
+            private["controllers"][C_STD].setdefault(group, {})[set_name] = {
+                "scenario_id": pick["scenario_id"],
+                "seed": seed,
+            }
+    public = tmp_path / "public.json"
+    public.write_text(json.dumps(result))
+    with pytest.raises(rq3.RQ3AnalysisRefused) as refused:
+        traj.render_trajectories(public, manifest, tmp_path / "no_ids")
+    assert {b["code"] for b in refused.value.blockers} == {"trajectory_seed_unresolved"}
+    ids = tmp_path / "private" / "ids.json"
+    ids.parent.mkdir()
+    ids.write_text(json.dumps(private))
+    index = traj.render_trajectories(public, manifest, tmp_path / "figures", private_ids=ids)
+    assert all(arm["status"] == "drawn" for f in index["figures"] for arm in f["arms"].values())
 
 
 def test_figures_for_every_group_and_set(tmp_path: Path) -> None:

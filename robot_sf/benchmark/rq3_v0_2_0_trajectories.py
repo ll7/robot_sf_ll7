@@ -184,14 +184,49 @@ def _render_set(
     plt.close(fig)
 
 
+def _resolve_seed(
+    pick: dict[str, Any],
+    private: dict[str, Any],
+    where: dict[str, str],
+    sorted_seeds: list[int],
+    blockers: list[dict[str, Any]],
+) -> int | None:
+    """Return the pick's seed from the pick itself or from the private selection.
+
+    Returns:
+        The seed, or None after adding a ``trajectory_seed_unresolved`` blocker (no seed value).
+    """
+    seed = pick.get("seed")
+    if seed is None:
+        entry = private.get(where["controller"], {}).get(where["group"], {})
+        seed = entry.get(where["set"], {}).get("seed")
+    if seed is None or seed not in sorted_seeds:
+        blockers.append(
+            rq3._blocker(
+                "trajectory_seed_unresolved",
+                **where,
+                detail="The pick names no seed in the input rows; pass the private selection "
+                "file with --private-ids.",
+            )
+        )
+        return None
+    return seed
+
+
 def render_trajectories(
     analysis_path: Path,
     manifest_path: Path,
     output_dir: Path,
     *,
     controllers: list[str] | None = None,
+    private_ids: Path | None = None,
 ) -> dict[str, Any]:
     """Draw every selected trajectory set and write the figure index.
+
+    The pick names its slot by ``seed`` (the analyzer as of #10763) or by ``seed_index`` with the
+    seed value in a private selection file (``private_ids``, the split proposed in #10769). The
+    seed index is the pick's own when present, otherwise the position in the sorted seeds of the
+    input rows, which is how the analyzer orders its seed blocks.
 
     Returns:
         The index written to ``trajectory_figures.json``.
@@ -201,6 +236,12 @@ def render_trajectories(
     """
     result = json.loads(analysis_path.read_text(encoding="utf-8"))
     arms = _rows_by_slot(manifest_path)
+    private = (
+        json.loads(private_ids.read_text(encoding="utf-8")).get("controllers", {})
+        if private_ids is not None
+        else {}
+    )
+    sorted_seeds = sorted({seed for _dir, rows in arms.values() for _s, seed in rows})
     blockers: list[dict[str, Any]] = []
     jobs = []
     for controller, section in result["controllers"].items():
@@ -208,7 +249,12 @@ def render_trajectories(
             continue
         for group, picks in section["trajectories"].items():
             for set_name in SETS:
-                pick = picks[set_name]
+                pick = dict(picks[set_name])
+                where = {"controller": controller, "group": group, "set": set_name}
+                seed = _resolve_seed(pick, private, where, sorted_seeds, blockers)
+                if seed is None:
+                    continue
+                pick.setdefault("seed_index", sorted_seeds.index(seed))
                 panels = []
                 for arm_label, marker in pick["arms"].items():
                     plant, arm = arm_label.split("_", 1)
@@ -219,7 +265,7 @@ def render_trajectories(
                         "arm": arm_label,
                     }
                     arm_dir, rows = arms.get((controller, plant, arm), (None, {}))
-                    row = rows.get((pick["scenario_id"], pick["seed"]))
+                    row = rows.get((pick["scenario_id"], seed))
                     if row is None:
                         blockers.append(rq3._blocker("trajectory_row_missing", **label))
                         continue
@@ -276,10 +322,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--arms-manifest", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--controller", action="append", default=None)
+    parser.add_argument(
+        "--private-ids",
+        type=Path,
+        default=None,
+        help="Private selection file with the seed of each pick, when the analysis output "
+        "names picks by seed index only.",
+    )
     args = parser.parse_args(argv)
     try:
         render_trajectories(
-            args.analysis, args.arms_manifest, args.output_dir, controllers=args.controller
+            args.analysis,
+            args.arms_manifest,
+            args.output_dir,
+            controllers=args.controller,
+            private_ids=args.private_ids,
         )
     except rq3.RQ3AnalysisRefused as refused:
         args.output_dir.mkdir(parents=True, exist_ok=True)

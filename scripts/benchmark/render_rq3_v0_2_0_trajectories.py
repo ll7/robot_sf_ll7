@@ -8,7 +8,9 @@ tests/benchmark/test_rq3_v0_2_0_trajectories.py.
 
 Run it after scripts/benchmark/analyze_rq3_v0_2_0.py, on the same arms manifest. Each episode
 row of a selected slot must reference its gzip trajectory sidecar (episode_trajectory). The
-figures and trajectory_figures.json label seeds by index only.
+figures and trajectory_figures.json label seeds by index only. When the analysis output names
+its picks by seed index only, pass the private selection file that holds the seeds with
+--private-ids; it is read, never copied into the output.
 
 Example:
     uv run python scripts/benchmark/render_rq3_v0_2_0_trajectories.py \

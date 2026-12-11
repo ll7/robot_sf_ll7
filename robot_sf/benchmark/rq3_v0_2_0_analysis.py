@@ -761,14 +761,7 @@ def _trajectory_pick(arms, controller, cells, seeds, arm_keys) -> dict[str, Any]
             "braking_first_step": block["braking_first_step"],
             "escape_first_step": block["escape_first_step"],
         }
-    return {
-        "scenario_id": scenario,
-        "seed": seed,
-        # Public figures and labels use the position in the sorted seed list, never the value.
-        "seed_index": list(seeds).index(seed),
-        "spread": _r(spread),
-        "arms": markers,
-    }
+    return {"scenario_id": scenario, "seed": seed, "spread": _r(spread), "arms": markers}
 
 
 def _infeasible_plant_contrasts(design: Design, cells: list[str]) -> dict[str, Any]:

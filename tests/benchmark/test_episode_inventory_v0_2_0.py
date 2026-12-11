@@ -55,6 +55,7 @@ RELEASE_CAMPAIGN_SIZES = {
     "speed_spread": 57,
     "legacy_plant": 48,
     "legacy_planner_caps": 57,
+    "norm_width": 14,
 }
 LEGACY_STEM = "paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_0_8_candidate_authored"
 RETIRED_ADAPTIVE_HYBRIDS = {
@@ -114,6 +115,7 @@ def _test_campaign(tmp_path: Path, suffix: str, *, include_ordinary: bool = Fals
         ("_speed_spread", MAIN_ROSTER, 57, 30, 20520),
         ("_legacy_plant", MAIN_ROSTER, 48, 30, 17280),
         ("_legacy_planner_caps", MAIN_ROSTER, 57, 30, 20520),
+        ("_norm_width", MAIN_ROSTER, 14, 30, 5040),
     ],
 )
 def test_config_generates_full_deterministic_inventory(

@@ -30,11 +30,13 @@ its three packets in the repository. The real seed and episode ids of the trajec
 ``<output-dir>_private``), which must not be published. Where the amendments are silent, the
 choice made here is listed under ``amendment_silent`` in the output. The bootstrap seed is the
 first entry of the named evaluation seed list in ``--seed-set-file`` (amendment 4, #10773); the
-public output names it by a label and the list's SHA-256, the private file keeps the value. The analysis refuses (exit 2,
+public output names it by a label and the list's SHA-256, the private file keeps the value.
+``--bootstrap-seed`` passes a development seed instead. The analysis refuses (exit 2,
 ``refusal.json``) on an incomplete or duplicated pairing (any missing cell other than the P0
 exclusions of amendment 3), P0 rows for an excluded cell, a missing arm, an unreadable outcome, a
-hybrid row whose mechanism block is ``null``, a declared seed list that differs from the row seeds
-or an altered or missing 0.0.8 packet. Refusals never print seed values.
+hybrid row whose mechanism block is ``null``, a declared seed list that differs from the row
+seeds, both or neither bootstrap seed source, a seed-set list that is missing or differs from the
+row seeds, or an altered or missing 0.0.8 packet. Refusals never print seed values.
 """
 
 from __future__ import annotations

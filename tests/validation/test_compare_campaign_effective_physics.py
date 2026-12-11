@@ -38,7 +38,7 @@ def test_comparison_resolves_world_and_planner_inputs(capsys):
         return tuple(json.loads(cell) for cell in table[key])
 
     assert values("simulator.horizon_steps") == (400, 450)
-    assert values("robot_drive.radius") == (1.0, 0.45)
+    assert values("robot_drive.radius") == (1.0, 0.35)
     assert values("robot_drive.min_linear_speed") == (0.0, -0.5)
     assert values("sensing.visibility.enabled") == (False, True)
     assert values("effective_physics.release_design_parameters.wall_force_law.law_version") == (

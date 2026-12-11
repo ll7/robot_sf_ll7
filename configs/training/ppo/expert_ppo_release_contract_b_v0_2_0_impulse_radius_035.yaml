@@ -1,0 +1,6 @@
+# Impulse-reward recipe at the 0.35 m main radius. Only the world and the policy ID differ
+# from expert_ppo_release_contract_b_v0_2_0_impulse.yaml.
+base_config: expert_ppo_release_contract_b_v0_2_0_radius_035.yaml
+policy_id: ppo_release_contract_b_v0_2_0_impulse_radius_035
+env_factory_kwargs:
+  reward_name: route_completion_v4

@@ -74,6 +74,34 @@ ROBOT_SF_ARTIFACT_ROOT="$PPO_RUN_DIR" uv run --extra training python scripts/tra
 The journal logs the master and assigns training layouts in `100000–199999`.
 The recipe's periodic evaluations use the B1002 development seed manifest.
 
+### Retraining at the 0.35 m main radius
+
+The analysis plan's [radius amendment](../../configs/benchmarks/campaign_v0_2_0_analysis.md#amendment-2026-12-11-robot-radius-035-m-and-radius-sensitivity-series)
+moves the main robot to 0.35 m. The weights above were trained at 0.45 m; their two recipes now
+name `_radius_045`, the world they were trained in. Retrain both reward arms at 0.35 m with
+`expert_ppo_release_contract_b_v0_2_0_radius_035.yaml` (route_completion_v3) and
+`expert_ppo_release_contract_b_v0_2_0_impulse_radius_035.yaml` (route_completion_v4). They
+differ from the 0.45 m recipes only in `campaign_world` (`_main`) and `policy_id`.
+
+1. Draw two masters per arm from `100000–199999` and declare them before the first launch,
+   as for the 0.45 m runs. The selection script checks each run against its declared master,
+   so `DECLARED_MASTERS` in `scripts/training/select_ppo_retrain_checkpoint.py` and the model
+   IDs for the 0.35 m policies need a separate change before selection.
+2. Launch each run with the command above and the 0.35 m recipe. The journal and the startup
+   log record the master and run ID.
+
+```bash
+ROBOT_SF_ARTIFACT_ROOT="$PPO_RUN_DIR" uv run --extra training python scripts/training/train_ppo.py \
+  --config configs/training/ppo/expert_ppo_release_contract_b_v0_2_0_radius_035.yaml \
+  --run-id "$PPO_RUN_ID" \
+  --training-master-seed "$PPO_MASTER" \
+  --training-seed-journal "$PPO_RUN_DIR/layouts.sqlite3"
+```
+
+Budget (unmeasured estimate): four runs of 15 million steps. A 0.45 m run on one desktop GPU
+with 10 workers measured about 270 steps per second, which gives about 15 hours of training and
+16–18 hours with the periodic evaluations per run, so about 64–72 GPU-hours for four runs.
+
 ### Select a checkpoint and run the addendum
 
 `scripts/training/select_ppo_retrain_checkpoint.py` applies the selection rule once per

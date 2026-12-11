@@ -14,7 +14,7 @@ about how any planner performs.
   wall point and stops pedestrians from overlapping one another. Pedestrians anticipate the robot's motion and keep clear of a robot that
   has stopped. Planners see pedestrians within 10 m in all directions, with walls and
   nearer pedestrians blocking the view.
-- **Robot model.** The robot is a 0.45 m disc with separate acceleration and braking
+- **Robot model.** The robot is a 0.35 m disc with separate acceleration and braking
   limits. It may reverse at up to 0.50 m/s. Planners read the robot's size and speed cap
   from the simulated world.
 - **Benchmark matrix and campaigns.** The 0.2.0 matrix keeps the 0.0.8 scenarios and adds

@@ -911,6 +911,9 @@ def analyze(
     draws = rng.integers(0, len(seeds), size=(BOOTSTRAP_DRAWS, len(seeds)))
     controllers = [c for c in design.controllers if any(k[0] == c for k in arms)]
     grouped = {c for cells in design.groups.values() for c in cells}
+    # Deferred import: the comparison module reads this module's reading rules (#6455 cycle guard).
+    from robot_sf.benchmark import rq3_v0_2_0_comparison as _comparison  # noqa: PLC0415
+
     # An altered or incomplete 0.0.8 packet refuses before any estimate is computed.
     reference = _comparison.load_reference(repo_root)
     result = {
@@ -1045,6 +1048,8 @@ def render_markdown(result: dict[str, Any]) -> str:
             "",
         ]
     if "comparison_with_0_0_8" in result:
+        from robot_sf.benchmark import rq3_v0_2_0_comparison as _comparison  # noqa: PLC0415
+
         lines += _comparison.render_markdown(result["comparison_with_0_0_8"])
     lines += ["## Amendments silent", ""]
     lines += [f"- **{note['topic']}**: {note['note']}" for note in result["amendment_silent"]]
@@ -1092,7 +1097,3 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     write_outputs(result, args.output_dir)
     return 0
-
-
-# Imported last: the comparison module reads this module's reading rules.
-from robot_sf.benchmark import rq3_v0_2_0_comparison as _comparison  # noqa: E402

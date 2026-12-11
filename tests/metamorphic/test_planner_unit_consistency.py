@@ -747,17 +747,19 @@ def test_0_0_8_release_resolves_versioned_physical_configs_for_all_arms() -> Non
 
 
 def test_foundation_campaign_resolves_world_bound_robot_geometry() -> None:
-    """The new presets inherit the frozen planner settings except for robot radius."""
+    """Release presets bind the world radius and set the release arrival radius."""
     roster = {entry["key"]: entry for entry in _load_yaml(FOUNDATION_CAMPAIGN)["planners"]}
     for arm, radius_field in VERSIONED_RADIUS_ARMS.items():
         path = f"configs/algos/{arm}_release_v0_2_0.yaml"
         assert roster[arm]["algo_config"] == path
         historical = _load_yaml(f"configs/algos/{arm}_release_v0_0_8.yaml")
         assert historical.pop(radius_field) == LEGACY_0_0_8_ROBOT_RADIUS
+        historical["goal_tolerance"] = 0.20
         if arm == "guarded_ppo":
             assert (
                 historical["fallback_risk_dwa"].pop("robot_radius_m") == LEGACY_0_0_8_ROBOT_RADIUS
             )
+            historical["fallback_risk_dwa"]["goal_tolerance"] = 0.20
         assert _load_yaml(path) == historical
 
 

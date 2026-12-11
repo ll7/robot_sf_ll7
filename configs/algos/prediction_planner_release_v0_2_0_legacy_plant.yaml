@@ -1,6 +1,5 @@
 # 0.2.0 arrival radius with the legacy plant's planner geometry.
 # Training frames and command execution are spaced at 0.1 s (cef93136).
-# Versioned 0.0.8 predictive planner config.
 # Uses registry model_id so the checkpoint path is resolved via model/registry.yaml.
 # This candidate binds planner limits and body radii to the differential-drive robot.
 #
@@ -8,11 +7,6 @@
 # - model_id entry exists in model/registry.yaml
 # - resolved checkpoint exists locally (or is downloadable via registry metadata)
 #
-# Example:
-# uv run python scripts/classic_benchmark_full.py \
-#   --algo prediction_planner \
-#   --algo-config configs/algos/prediction_planner_release_v0_0_8.yaml
-
 predictive_model_id: predictive_proxy_selected_v2_full
 predictive_device: cpu
 predictive_max_agents: 16

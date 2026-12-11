@@ -11,7 +11,7 @@ latest_main_base_commit: "{{latest_main_base_commit}}"
 planning_base_sha: "{{latest_main_base_commit}}"
 
 canonical_campaign_config: ../paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
-campaign_config_sha256: 062fdfc9364a8ff83f23a8215fcfa403364f3e055d396e29013c5ee12137acfb
+campaign_config_sha256: 995031d969d8da693ace76571fc1bf186d7ec31311c6b4a45a3c337f6d2c0e2e
 matrix:
   planner_arms: 12
   scenarios: 57

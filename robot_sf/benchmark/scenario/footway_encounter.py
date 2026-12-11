@@ -80,27 +80,29 @@ def measure_encounter(
     Returns:
         JSON-safe receipt with explicit null values when an event or contact is absent.
     """
-    start = observation.get("step")
-    fired = observation.get("reason") == "robot_proximity"
-    slot = observation.get("slot")
+    reason = observation.get("reason")
     contact = loop.first_pedestrian_contact or {}
     receipt = {
         "family": contract["family"],
         "enabled": contract["enabled"],
         "nominal_headway_s": contract["headway_s"],
         "variation": variation,
-        "trigger_fired": fired,
-        "trigger_reason": observation.get("reason"),
-        "trigger_step": start if fired else None,
-        "trigger_time_s": start * dt if fired else None,
+        "trigger_fired": False,
+        "trigger_reason": reason,
+        "trigger_step": None,
+        "trigger_time_s": None,
         "first_visible_time_s": None,
         "impact_speed_m_s": contact.get("robot_speed_at_contact_m_s"),
         "minimum_distance_m": metrics["min_distance"],
         "required_deceleration_m_s2": None,
         "response": "none",
     }
-    if not fired:
+    if reason != "robot_proximity":
         return receipt
+
+    start = int(observation["step"])
+    slot = int(observation["slot"])
+    receipt.update(trigger_fired=True, trigger_step=start, trigger_time_s=start * dt)
 
     # Behavior executes before the physics update. Index zero is the reset frame.
     positions = np.asarray([loop.initial_robot_pos, *loop.robot_positions])

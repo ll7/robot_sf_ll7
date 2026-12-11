@@ -634,7 +634,9 @@ class SinglePedestrianBehavior:
         if event["action"] == "turn_back":
             return True
 
-        elapsed = (step - runtime.encounter_onset) * self.time_step_s
+        onset = runtime.encounter_onset
+        assert onset is not None
+        elapsed = (step - onset) * self.time_step_s
         stop_deceleration = event["stop_deceleration_m_s2"]
         if elapsed >= 2.0 + runtime.definition.speed_m_s / stop_deceleration:
             self.states.redirect(runtime.ped_id, runtime.trajectory[runtime.waypoint_index])

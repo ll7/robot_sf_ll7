@@ -1,0 +1,1245 @@
+# Assumption register of the 0.2.0 benchmark.
+# One row per modelling assumption: its value, the files and key paths that set it, its source,
+# its status and the campaign arms that vary it. Guide: docs/release/0.2.0/assumptions_register.md.
+# tests/benchmark/test_assumptions_register_v0_2_0.py reads every set_in key and fails when the
+# configured value differs from the row value, so change both in the same pull request.
+#
+# set_in.key: dotted YAML path, or a Python module constant or Class.field. A [n] selector picks
+#   a list index or dict key, [field=value] picks the one list entry with that field.
+# source.kind: standard (a norm or regulation), paper (published study), measurement (a measured
+#   or published property of people, a real robot or our own runs), convention (a project choice).
+# status: decided (settled for 0.2.0), provisional (in force, waiting on a named pull request,
+#   re-check or citation), open (a question about the value is unresolved).
+# arms: a configured arm has its campaign file; a pending arm names the open pull request that adds
+#   it; a planned arm names its issue.
+# pending: the open pull request that implements the value; until it merges, the configuration
+#   may still hold current_value.
+# source_only: the value has no single configuration key; the row is not value-checked.
+schema: assumptions-register.v1
+release: "0.2.0"
+arms:
+  main:
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
+    varies: reference condition
+  speed_spread:
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_speed_spread.yaml
+    varies: desired speeds of background walkers (truncated normal)
+  legacy_plant:
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_legacy_plant.yaml
+    varies: the whole simulated world, robot and observation, replaced by the 0.0.8 versions
+  legacy_planner_caps:
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_legacy_planner_caps.yaml
+    varies: planner speed limits restored to their configured values
+  perfect_perception:
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_perfect_perception.yaml
+    varies: observation limits switched off (range, field of view, occlusion, track memory)
+  ppo_retrained:
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ppo_retrained.yaml
+    varies: PPO and guarded PPO weights retrained in the 0.2.0 world
+  ppo_replacement:
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ppo_replacement.yaml
+    varies: PPO and guarded PPO replacement weights
+  rq3_P0:
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_rq3_P0.yaml
+    varies: 0.0.8 plant on the RQ3 scenario subset
+  rq3_P1:
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_rq3_P1.yaml
+    varies: RQ3 reference plant (same world settings as main)
+  norm_set:
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_norm_set.yaml
+    varies: sidewalk cells with norm passage widths
+  radius_030:
+    status: pending
+    pr: 10782
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_radius_030.yaml
+    varies: robot radius 0.30 m
+  radius_040:
+    status: pending
+    pr: 10782
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_radius_040.yaml
+    varies: robot radius 0.40 m
+  radius_045:
+    status: pending
+    pr: 10782
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_radius_045.yaml
+    varies: robot radius 0.45 m
+  norm_width:
+    status: pending
+    pr: 10778
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_norm_width.yaml
+    varies: 1.80 m and 1.22 m passages in the width-scaled cells
+  rq3_P0r:
+    status: pending
+    pr: 10773
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_rq3_P0r.yaml
+    varies: RQ3 plant that changes only the robot radius
+  wave_2:
+    status: pending
+    pr: 10786
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_wave_2.yaml
+    varies: wave 2 footway encounters and matched controls
+  tracking_noise_010:
+    status: planned
+    issue: 10541
+    varies: 0.10 m and 0.10 m/s tracking noise on the full matrix
+  latency_200ms:
+    status: planned
+    issue: 10664
+    varies: 200 ms actuation latency
+rows:
+# Pedestrian body and motion
+- id: A-01
+  group: pedestrian body and motion
+  assumption: A pedestrian is a rigid disc of this radius for contact, forces, metrics and placement.
+  value: 0.28
+  unit: m
+  set_in:
+  - file: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
+    key: scenario_overrides.simulation_config.ped_radius
+  - file: fast-pysf/pysocialforce/config.py
+    key: FOUNDATION_PED_RADIUS_M
+  source:
+    kind: measurement
+    citation: "ANSUR II bideltoid breadth (men 51.04 cm, P95 56.7 cm), decision D-004 in docs/release/0.1.0/decisions.md; Helbing, Farkas and Vicsek (2000), Nature 407, body diameters 0.5-0.7 m"
+  status: decided
+  varied_by: [legacy_plant, rq3_P0]
+  foundation_register: F-05
+  note: D-004 names a 0.25-0.30 m sensitivity range; no 0.2.0 arm runs it. The occupancy grid still draws pedestrians at the inherited 0.35 m (F-05).
+- id: A-02
+  group: pedestrian body and motion
+  assumption: Ordinary walkers want to walk at this speed.
+  value: 1.3
+  unit: m/s
+  set_in:
+  - file: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
+    key: scenario_overrides.simulation_config.desired_speed_mean
+  - file: fast-pysf/pysocialforce/config.py
+    key: FOUNDATION_DESIRED_SPEED_M_S
+  - file: robot_sf/sim/pedestrian_speed_model.py
+    key: FOUNDATION_WALKER_DESIRED_SPEED_M_S
+  source:
+    kind: paper
+    citation: Moussaïd et al. (2009), Proc. R. Soc. B 276, §4(a)
+  status: decided
+  varied_by: [speed_spread, legacy_plant, rq3_P0]
+  foundation_register: F-04
+- id: A-03
+  group: pedestrian body and motion
+  assumption: In the main condition all ordinary walkers share one desired speed.
+  value: 0.0
+  unit: m/s
+  set_in:
+  - file: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
+    key: scenario_overrides.simulation_config.desired_speed_std
+  - file: fast-pysf/pysocialforce/config.py
+    key: FOUNDATION_WALL_PAIRS[moussaid_2009_nearest_v1][1]
+  source:
+    kind: convention
+    citation: Author decision of 2026-12-07, paired with Moussaïd et al. (2009) §4(a)
+  status: decided
+  varied_by: [speed_spread]
+  foundation_register: F-04
+- id: A-04
+  group: pedestrian body and motion
+  assumption: In the spread arm, background walkers draw desired speeds with this standard deviation around 1.30 m/s, redrawn outside 0.65-1.95 m/s.
+  value: 0.26
+  unit: m/s
+  set_in:
+  - file: robot_sf/sim/pedestrian_speed_model.py
+    key: TRUNCATED_SPREAD_SD_M_S
+  source:
+    kind: paper
+    citation: Weidmann (1993), §3.3
+  status: decided
+  varied_by: [speed_spread]
+- id: A-05
+  group: pedestrian body and motion
+  assumption: A walker's speed is capped at this multiple of its desired speed.
+  value: 1.3
+  unit: "1"
+  set_in:
+  - file: robot_sf/sim/pedestrian_speed_model.py
+    key: SPEED_CAP_FACTOR
+  - file: fast-pysf/pysocialforce/config.py
+    key: SceneConfig.max_speed_multiplier
+  source:
+    kind: paper
+    citation: Helbing and Molnár (1995), Phys. Rev. E 51, §IV
+  status: decided
+  varied_by: [legacy_plant, rq3_P0]
+  foundation_register: F-04
+- id: A-06
+  group: pedestrian body and motion
+  assumption: A walker starts at its desired speed; a waiting actor starts at rest.
+  value: desired speed
+  unit: none
+  source_only: true
+  source:
+    kind: convention
+    citation: Author decision, docs/release/0.2.0/pedestrian_speed_model.md
+  status: decided
+  varied_by: [legacy_plant, rq3_P0]
+- id: A-07
+  group: pedestrian body and motion
+  assumption: The scripted slow walker in the obstruction and robot-overtaking cells walks at this speed.
+  value: 0.39
+  unit: m/s
+  set_in:
+  - file: configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml
+    key: scenario_overrides_by_name.francis2023_pedestrian_obstruction.single_pedestrians[id=h1].speed_m_s
+  - file: configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml
+    key: scenario_overrides_by_name.francis2023_robot_overtaking.single_pedestrians[id=h1].speed_m_s
+  source:
+    kind: convention
+    citation: Carries the effective 0.3 × 1.3 m/s of release 0.0.8 (decision 16, #10687)
+  status: open
+  varied_by: []
+  foundation_register: F-17
+  note: The matrix comment says "tuning pending". Keep 0.39 m/s with a stated reason, or choose a sourced slow walking speed.
+- id: A-08
+  group: pedestrian body and motion
+  assumption: A walker relaxes toward its desired velocity with this time constant.
+  value: 0.5
+  unit: s
+  set_in:
+  - file: fast-pysf/pysocialforce/config.py
+    key: DesiredForceConfig.relaxation_time
+  - file: fast-pysf/pysocialforce/config.py
+    key: SceneConfig.tau
+  source:
+    kind: convention
+    citation: Inherited pysocialforce default; Helbing and Molnár (1995) and Moussaïd et al. (2009) are candidate citations, not yet checked
+  status: provisional
+  varied_by: []
+- id: A-09
+  group: pedestrian body and motion
+  assumption: Amplitude A of the force between two pedestrians.
+  value: 4.5
+  unit: m/s²
+  set_in:
+  - file: fast-pysf/pysocialforce/config.py
+    key: FOUNDATION_PED_INTERACTION_AMPLITUDE_M_S2
+  source:
+    kind: paper
+    citation: Moussaïd et al. (2009), Proc. R. Soc. B 276, A = 4.5 ± 0.3
+  status: decided
+  varied_by: [legacy_plant, rq3_P0]
+  foundation_register: F-32
+- id: A-10
+  group: pedestrian body and motion
+  assumption: Weight lambda of the relative velocity against the relative position in the pedestrian pair force.
+  value: 2.0
+  unit: "1"
+  set_in:
+  - file: fast-pysf/pysocialforce/config.py
+    key: SocialForceConfig.lambda_importance
+  source:
+    kind: paper
+    citation: Moussaïd et al. (2009), Proc. R. Soc. B 276
+  status: decided
+  varied_by: []
+  foundation_register: F-32
+- id: A-11
+  group: pedestrian body and motion
+  assumption: Range parameter gamma of the pedestrian pair force.
+  value: 0.35
+  unit: "1"
+  set_in:
+  - file: fast-pysf/pysocialforce/config.py
+    key: SocialForceConfig.gamma
+  source:
+    kind: paper
+    citation: Moussaïd et al. (2009), Proc. R. Soc. B 276
+  status: decided
+  varied_by: []
+  foundation_register: F-32
+- id: A-12
+  group: pedestrian body and motion
+  assumption: Angular exponent n of the pedestrian pair force.
+  value: 2
+  unit: "1"
+  set_in:
+  - file: fast-pysf/pysocialforce/config.py
+    key: SocialForceConfig.n
+  source:
+    kind: paper
+    citation: Moussaïd et al. (2009), Proc. R. Soc. B 276
+  status: decided
+  varied_by: []
+  foundation_register: F-32
+- id: A-13
+  group: pedestrian body and motion
+  assumption: Angular exponent n' of the pedestrian pair force.
+  value: 3
+  unit: "1"
+  set_in:
+  - file: fast-pysf/pysocialforce/config.py
+    key: SocialForceConfig.n_prime
+  source:
+    kind: paper
+    citation: Moussaïd et al. (2009), Proc. R. Soc. B 276
+  status: decided
+  varied_by: []
+  foundation_register: F-32
+- id: A-14
+  group: pedestrian body and motion
+  assumption: Pedestrians farther apart than this exert no pair force on each other.
+  value: 20.0
+  unit: m
+  set_in:
+  - file: fast-pysf/pysocialforce/config.py
+    key: SocialForceConfig.activation_threshold
+  source:
+    kind: convention
+    citation: Inherited pysocialforce default
+  status: decided
+  varied_by: []
+- id: A-15
+  group: pedestrian body and motion
+  assumption: Pedestrians are pushed from the nearest wall point by this wall law.
+  value: moussaid_2009_nearest_v1
+  unit: none
+  set_in:
+  - file: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
+    key: scenario_overrides.simulation_config.obstacle_force_law
+  - file: fast-pysf/pysocialforce/config.py
+    key: FOUNDATION_WALL_DEFAULT
+  source:
+    kind: paper
+    citation: Moussaïd et al. (2009), p. 2757 after Eq. 4.2 (#10661)
+  status: decided
+  varied_by: [legacy_plant, rq3_P0]
+  foundation_register: F-07
+- id: A-16
+  group: pedestrian body and motion
+  assumption: Amplitude a of the wall force.
+  value: 3.0
+  unit: m/s²
+  set_in:
+  - file: fast-pysf/pysocialforce/config.py
+    key: FOUNDATION_WALL_PAIRS[moussaid_2009_nearest_v1][0]
+  source:
+    kind: paper
+    citation: Moussaïd et al. (2009), Eq. 4.2
+  status: decided
+  varied_by: [legacy_plant, rq3_P0]
+  foundation_register: F-07
+- id: A-17
+  group: pedestrian body and motion
+  assumption: Decay length b of the wall force.
+  value: 0.1
+  unit: m
+  set_in:
+  - file: fast-pysf/pysocialforce/config.py
+    key: FOUNDATION_WALL_DECAY_M
+  source:
+    kind: paper
+    citation: Moussaïd et al. (2009), Eq. 4.2
+  status: decided
+  varied_by: [legacy_plant, rq3_P0]
+  foundation_register: F-07
+- id: A-18
+  group: pedestrian body and motion
+  assumption: Pedestrians never overlap each other or walls; velocities are projected to prevent it.
+  value: projection_v2
+  unit: none
+  source_only: true
+  source:
+    kind: convention
+    citation: Design choice after the paired checks in #10661 (robot_sf/sim/simulator.py, _configure_foundation_wall)
+  status: decided
+  varied_by: [legacy_plant, rq3_P0]
+  foundation_register: F-08
+- id: A-19
+  group: pedestrian body and motion
+  assumption: Pedestrian positions are updated with this integration scheme.
+  value: semi_implicit_euler
+  unit: none
+  set_in:
+  - file: fast-pysf/pysocialforce/config.py
+    key: SceneConfig.integration_scheme
+  source:
+    kind: convention
+    citation: Inherited default
+  status: decided
+  varied_by: []
+  foundation_register: F-08
+- id: A-20
+  group: pedestrian body and motion
+  assumption: A pedestrian counts as arrived at its own goal within this distance.
+  value: 0.2
+  unit: m
+  set_in:
+  - file: fast-pysf/pysocialforce/config.py
+    key: DesiredForceConfig.goal_threshold
+  source:
+    kind: convention
+    citation: Inherited pysocialforce default
+  status: decided
+  varied_by: []
+  note: This is the pedestrian goal threshold, not the robot arrival radius (A-52).
+# How pedestrians react to the robot
+- id: A-21
+  group: pedestrian response to the robot
+  assumption: Energy scale k of the time-to-collision force with which pedestrians avoid the robot.
+  value: 1.5
+  unit: "1"
+  set_in:
+  - file: robot_sf/ped_npc/ped_robot_force.py
+    key: TTC_ENERGY_SCALE
+  source:
+    kind: paper
+    citation: Karamouzas, Skinner and Guy (2014), Phys. Rev. Lett. 113, supplementary Eq. S2
+  status: decided
+  varied_by: [legacy_plant, rq3_P0]
+  foundation_register: F-14
+- id: A-22
+  group: pedestrian response to the robot
+  assumption: Decay time tau0 of the time-to-collision force.
+  value: 3.0
+  unit: s
+  set_in:
+  - file: robot_sf/ped_npc/ped_robot_force.py
+    key: TTC_DECAY_TIME_S
+  source:
+    kind: paper
+    citation: Karamouzas, Skinner and Guy (2014), Phys. Rev. Lett. 113
+  status: decided
+  varied_by: [legacy_plant, rq3_P0]
+  foundation_register: F-14
+- id: A-23
+  group: pedestrian response to the robot
+  assumption: Pedestrians react only to collisions predicted within this time.
+  value: 3.0
+  unit: s
+  set_in:
+  - file: robot_sf/ped_npc/ped_robot_force.py
+    key: TTC_HORIZON_S
+  source:
+    kind: paper
+    citation: Karamouzas, Skinner and Guy (2014), Phys. Rev. Lett. 113
+  status: decided
+  varied_by: [legacy_plant, rq3_P0]
+  foundation_register: F-14
+- id: A-24
+  group: pedestrian response to the robot
+  assumption: The avoidance acceleration a pedestrian applies because of the robot is capped at this value.
+  value: 2.9
+  unit: m/s²
+  set_in:
+  - file: robot_sf/ped_npc/ped_robot_force.py
+    key: TTC_MAX_ACCELERATION_M_S2
+  source:
+    kind: measurement
+    citation: 33-start head-on clearance sweep, docs/release/0.2.0/pedestrian_robot_avoidance.md
+  status: provisional
+  varied_by: [legacy_plant, rq3_P0]
+  foundation_register: F-14
+  note: The sweep ran at the robot radius then in force (0.45 m); re-run it at the 0.35 m radius of A-43.
+- id: A-25
+  group: pedestrian response to the robot
+  assumption: Pedestrians keep this extra clearance from the robot when predicting a collision.
+  value: 0.06
+  unit: m
+  set_in:
+  - file: robot_sf/ped_npc/ped_robot_force.py
+    key: TTC_CLEARANCE_MARGIN_M
+  source:
+    kind: measurement
+    citation: Head-on and tangent probes, docs/release/0.2.0/pedestrian_robot_avoidance.md
+  status: provisional
+  varied_by: [legacy_plant, rq3_P0]
+  foundation_register: F-14
+  note: Probed at the 0.45 m radius; re-check at 0.35 m together with A-24.
+- id: A-26
+  group: pedestrian response to the robot
+  assumption: A pedestrian does not react to a robot directly behind it (weight lambda; the weight is 0.5 at 90 degrees).
+  value: 0.0
+  unit: "1"
+  set_in:
+  - file: robot_sf/ped_npc/ped_robot_force.py
+    key: TTC_REAR_WEIGHT
+  source:
+    kind: convention
+    citation: Author choice; Johansson, Helbing and Shukla (2007), Adv. Complex Syst. 10, fit a rear weight near zero (best fit 0.06)
+  status: decided
+  varied_by: [legacy_plant, rq3_P0]
+  foundation_register: F-14
+- id: A-27
+  group: pedestrian response to the robot
+  assumption: Near a robot at rest, a pedestrian approaches only as fast as it can still stop with this deceleration.
+  value: 2.5
+  unit: m/s²
+  set_in:
+  - file: robot_sf/ped_npc/ped_robot_force.py
+    key: STOPPED_ROBOT_MAX_DECELERATION_M_S2
+  source:
+    kind: paper
+    citation: Parisi, Negri and Bruno (2016), Table II, mean abrupt-stop deceleration
+  status: decided
+  varied_by: [legacy_plant, rq3_P0]
+  foundation_register: F-14
+- id: A-28
+  group: pedestrian response to the robot
+  assumption: A robot slower than this counts as at rest, for pedestrian braking and for calling a contact passive.
+  value: 0.05
+  unit: m/s
+  set_in:
+  - file: robot_sf/ped_npc/ped_robot_force.py
+    key: ROBOT_REST_SPEED_M_S
+  source:
+    kind: convention
+    citation: One constant shared by the force law and collision attribution (#10717)
+  status: decided
+  varied_by: []
+  foundation_register: F-14
+- id: A-29
+  group: pedestrian response to the robot
+  assumption: Pedestrians know the robot's position and velocity exactly; nothing hides the robot from them.
+  value: true
+  unit: none
+  source_only: true
+  source:
+    kind: convention
+    citation: Implicit in the force law (robot_sf/ped_npc/ped_robot_force.py)
+  status: provisional
+  varied_by: []
+  note: State this as a scope limit in the release text.
+# Groups, density and spawning
+- id: A-30
+  group: groups, density and spawning
+  assumption: Decay rate of the probability of larger groups (sizes 1, 2, 3 with about 0.72, 0.22, 0.06).
+  value: 0.3
+  unit: "1"
+  set_in:
+  - file: robot_sf/ped_npc/ped_population.py
+    key: PedSpawnConfig.group_size_decay
+  source:
+    kind: convention
+    citation: Inherited default; Moussaïd et al. (2010), PLoS ONE 5(4) e10047, is a candidate comparison, not yet checked
+  status: provisional
+  varied_by: []
+- id: A-31
+  group: groups, density and spawning
+  assumption: A group has at most this many members.
+  value: 3
+  unit: count
+  set_in:
+  - file: robot_sf/sim/sim_config.py
+    key: SimulationSettings.max_peds_per_group
+  source:
+    kind: convention
+    citation: Inherited default
+  status: provisional
+  varied_by: []
+- id: A-32
+  group: groups, density and spawning
+  assumption: Strength of the force that keeps group members together.
+  value: 3.0
+  unit: "1"
+  set_in:
+  - file: fast-pysf/pysocialforce/config.py
+    key: GroupCoherenceForceConfig.factor
+  source:
+    kind: convention
+    citation: Inherited pysocialforce default, following the Moussaïd et al. (2010) group model
+  status: provisional
+  varied_by: []
+- id: A-33
+  group: groups, density and spawning
+  assumption: Strength of the force that turns group members toward their group.
+  value: 4.0
+  unit: "1"
+  set_in:
+  - file: fast-pysf/pysocialforce/config.py
+    key: GroupGazeForceConfig.factor
+  source:
+    kind: convention
+    citation: Inherited pysocialforce default, following the Moussaïd et al. (2010) group model
+  status: provisional
+  varied_by: []
+- id: A-34
+  group: groups, density and spawning
+  assumption: Strength of the force that keeps group members apart at close range.
+  value: 1.0
+  unit: "1"
+  set_in:
+  - file: fast-pysf/pysocialforce/config.py
+    key: GroupReplusiveForceConfig.factor
+  source:
+    kind: convention
+    citation: Inherited pysocialforce default
+  status: provisional
+  varied_by: []
+- id: A-35
+  group: groups, density and spawning
+  assumption: Members of one group repel below this centre distance.
+  value: 0.8
+  unit: m
+  set_in:
+  - file: fast-pysf/pysocialforce/config.py
+    key: FOUNDATION_GROUP_REPULSION_THRESHOLD_M
+  source:
+    kind: paper
+    citation: Moussaïd et al. (2010), PLoS ONE 5(4) e10047, Fig. 4 caption, d0 = 0.8 m
+  status: decided
+  varied_by: [legacy_plant, rq3_P0]
+  foundation_register: F-32
+- id: A-36
+  group: groups, density and spawning
+  assumption: Route crowd density is counted per square metre of a strip of this width along the route, not per walkable floor area.
+  value: 3.0
+  unit: m
+  set_in:
+  - file: robot_sf/ped_npc/ped_population.py
+    key: PedSpawnConfig.sidewalk_width
+  source:
+    kind: convention
+    citation: Inherited spawn rule
+  status: decided
+  varied_by: []
+- id: A-37
+  group: groups, density and spawning
+  assumption: Crowd densities stay at or below this value; every cell is at level of service A or B of the Highway Capacity Manual walkway scale, so "high" density does not mean a dense crowd.
+  value: 0.21
+  unit: pedestrians/m²
+  source_only: true
+  source:
+    kind: convention
+    citation: Inherited difficulty ladder (0.02-0.12 in the Classic cells, 0.21 in francis2023_robot_crowding); Highway Capacity Manual 2000 walkway levels of service for comparison
+  status: provisional
+  varied_by: [norm_set]
+  note: Report densities with their level of service in the release text.
+- id: A-38
+  group: groups, density and spawning
+  assumption: Route pedestrians spawn in clusters at a random offset along the route.
+  value: cluster
+  unit: none
+  set_in:
+  - file: robot_sf/sim/sim_config.py
+    key: SimulationSettings.route_spawn_distribution
+  - file: robot_sf/ped_npc/ped_population.py
+    key: PedSpawnConfig.route_spawn_distribution
+  source:
+    kind: convention
+    citation: Inherited default; the doorway cells select spread placement
+  status: decided
+  varied_by: []
+- id: A-39
+  group: groups, density and spawning
+  assumption: A crowd pedestrian spawns at least the two body radii plus this margin away from the robot.
+  value: 0.1
+  unit: m
+  set_in:
+  - file: robot_sf/sim/pedestrian_speed_model.py
+    key: SPAWN_CLEARANCE_MARGIN_M
+  source:
+    kind: convention
+    citation: Spawn clearance rule (#10644)
+  status: decided
+  varied_by: []
+  note: The clearance also adds the distance the robot covers at its speed cap in the time of A-40.
+- id: A-40
+  group: groups, density and spawning
+  assumption: The spawn clearance adds the distance the robot drives at its speed cap in this time.
+  value: 1.0
+  unit: s
+  set_in:
+  - file: robot_sf/sim/pedestrian_speed_model.py
+    key: SPAWN_REACTION_TIME_S
+  source:
+    kind: convention
+    citation: Spawn clearance rule (#10644)
+  status: decided
+  varied_by: []
+# Time and episode budget
+- id: A-41
+  group: time and episode budget
+  assumption: The simulation advances in steps of this length.
+  value: 0.1
+  unit: s
+  set_in:
+  - file: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
+    key: dt
+  source:
+    kind: measurement
+    citation: Pre-freeze comparison of 0.1 s against 0.05 s and 0.025 s, configs/benchmarks/campaign_v0_2_0_analysis.md
+  status: decided
+  varied_by: []
+  foundation_register: F-13
+- id: A-42
+  group: time and episode budget
+  assumption: Each cell's episode budget is at least this multiple of the free driving time at the robot speed cap.
+  value: 1.5
+  unit: "1"
+  set_in:
+  - file: scripts/validation/certify_issue_10673_horizons.py
+    key: HORIZON_FACTOR
+  source:
+    kind: convention
+    citation: Horizon rule of #10673, docs/scenario_matrix_v0_2_0.md
+  status: decided
+  varied_by: []
+  note: Five cells sit at 1.54-1.68 times the free driving time, where near-field speed caps make a timeout partly a speed measure.
+# Robot plant
+- id: A-43
+  group: robot plant
+  assumption: The robot is a disc of this radius.
+  value: 0.35
+  unit: m
+  sensitivity_values: [0.30, 0.40, 0.45]
+  set_in:
+  - file: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
+    key: scenario_overrides.robot_config.radius
+  - file: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_norm_set.yaml
+    key: scenario_overrides.robot_config.radius
+  - file: configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml
+    key: scenario_overrides.robot_config.radius
+  - file: robot_sf/common/robot_defaults.py
+    key: DEFAULT_ROBOT_RADIUS
+  pending:
+    pr: 10782
+    current_value: 0.45
+  source:
+    kind: measurement
+    citation: Half the 697 mm length of a Starship-class sidewalk delivery robot (697 × 569 mm, Science Museum Group collection record); maintainer ruling of 2026-12-11
+  status: decided
+  varied_by: [radius_030, radius_040, radius_045, legacy_plant, rq3_P0, rq3_P0r]
+  foundation_register: F-11
+  note: Values derived at 0.45 m (the frozen 0.0.8-plant task groups, the avoidance sweep of A-24 and A-25) need a re-check at 0.35 m.
+- id: A-44
+  group: robot plant
+  assumption: The robot footprint is a disc, not a box.
+  value: disc
+  unit: none
+  source_only: true
+  source:
+    kind: convention
+    citation: Robot plant model (docs/release/0.2.0/plant_register.md)
+  status: decided
+  varied_by: []
+  note: A Starship-class robot is a box of about 0.70 × 0.57 m.
+- id: A-45
+  group: robot plant
+  assumption: The robot drives forward at most this fast.
+  value: 1.67
+  unit: m/s
+  set_in:
+  - file: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
+    key: scenario_defaults.robot_config.max_linear_speed
+  - file: scripts/validation/certify_issue_10673_horizons.py
+    key: ROBOT_SPEED_CAP_M_S
+  source:
+    kind: convention
+    citation: Operating assumption of #10675 (6 km/h); no external source is cited in the repository yet
+  status: provisional
+  varied_by: [legacy_plant, rq3_P0]
+  foundation_register: F-09
+  note: francis2023_pedestrian_overtaking keeps its authored 0.70 m/s cap. The Husky A200 that supplies the drive limits tops out at 1.0 m/s.
+- id: A-46
+  group: robot plant
+  assumption: The robot accelerates forward at most this hard.
+  value: 1.0
+  unit: m/s²
+  set_in:
+  - file: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
+    key: scenario_overrides.robot_config.max_linear_accel
+  - file: robot_sf/common/robot_defaults.py
+    key: DEFAULT_MAX_LINEAR_ACCEL
+  source:
+    kind: convention
+    citation: Declared comfort assumption for starting near pedestrians, docs/release/0.2.0/plant_register.md
+  status: decided
+  varied_by: [legacy_plant, rq3_P0]
+  foundation_register: F-11
+- id: A-47
+  group: robot plant
+  assumption: The robot brakes at most this hard.
+  value: 2.5
+  unit: m/s²
+  set_in:
+  - file: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
+    key: scenario_overrides.robot_config.max_linear_decel
+  - file: robot_sf/common/robot_defaults.py
+    key: DEFAULT_MAX_LINEAR_DECEL
+  source:
+    kind: measurement
+    citation: Clearpath Husky A200 navigation setting TrajectoryPlannerROS.acc_lim_x
+  status: decided
+  varied_by: [legacy_plant, rq3_P0]
+  foundation_register: F-11
+- id: A-48
+  group: robot plant
+  assumption: The robot turns at most this fast.
+  value: 1.0
+  unit: rad/s
+  set_in:
+  - file: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
+    key: scenario_overrides.robot_config.max_angular_speed
+  - file: robot_sf/common/robot_defaults.py
+    key: DEFAULT_MAX_ANGULAR_SPEED
+  source:
+    kind: measurement
+    citation: Clearpath Husky A200 navigation setting TrajectoryPlannerROS.max_vel_theta
+  status: decided
+  varied_by: [legacy_plant, rq3_P0]
+  foundation_register: F-11
+- id: A-49
+  group: robot plant
+  assumption: The robot's turn rate changes at most this fast.
+  value: 3.2
+  unit: rad/s²
+  set_in:
+  - file: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
+    key: scenario_overrides.robot_config.max_angular_accel
+  - file: robot_sf/common/robot_defaults.py
+    key: DEFAULT_MAX_ANGULAR_ACCEL
+  source:
+    kind: measurement
+    citation: Clearpath Husky A200 navigation setting TrajectoryPlannerROS.acc_lim_theta
+  status: decided
+  varied_by: [legacy_plant, rq3_P0]
+  foundation_register: F-11
+- id: A-50
+  group: robot plant
+  assumption: The robot reverses at most this fast.
+  value: 0.5
+  unit: m/s
+  set_in:
+  - file: configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml
+    key: scenario_overrides.robot_config.max_reverse_speed
+  source:
+    kind: convention
+    citation: Operating choice of 2026-12-08 between ISO 3691-4:2023 §4.8.2.1(e)(i) and MiR100 (0.30 m/s) and LOMBY LM-A (0.83 m/s), configs/scenarios/classic_interactions_francis2023_foundation_reverse_v1.yaml
+  status: decided
+  varied_by: [legacy_plant, rq3_P0]
+  foundation_register: F-12
+- id: A-51
+  group: robot plant
+  assumption: The robot's mass, used only in collision records.
+  value: 18.0
+  unit: kg
+  set_in:
+  - file: configs/scenarios/sets/foundation_recording_dev_v1.yaml
+    key: scenario_overrides.robot_mass_kg
+  source:
+    kind: measurement
+    citation: Kiwi Campus operating plan, 18.2 kg with battery (docs/release/0.2.0/recording.md)
+  status: decided
+  varied_by: []
+- id: A-52
+  group: robot plant
+  assumption: A route is complete when the robot centre enters the goal rectangle or comes within this distance of its sampled target (arrival radius).
+  value: 0.2
+  unit: m
+  set_in:
+  - file: robot_sf/nav/navigation.py
+    key: GOAL_ZONE_TARGET_TOLERANCE_M
+  pending:
+    pr: 10785
+    current_value: 0.25
+  source:
+    kind: measurement
+    citation: Clearpath Husky navigation goal tolerance (husky_navigation planner configuration)
+  status: provisional
+  varied_by: []
+  note: Provisional until #10785 merges; the base branch completes within 0.25 m (#10776).
+- id: A-53
+  group: robot plant
+  assumption: Planners with a stopping tolerance stop within the arrival radius.
+  value: 0.2
+  unit: m
+  set_in:
+  - file: configs/algos/risk_dwa_release_v0_2_0.yaml
+    key: goal_tolerance
+  - file: configs/algos/predictive_mppi_release_v0_2_0.yaml
+    key: goal_tolerance
+  - file: configs/algos/prediction_planner_release_v0_2_0.yaml
+    key: goal_tolerance
+  pending:
+    pr: 10785
+    current_value: 0.25
+  source:
+    kind: convention
+    citation: Matches the arrival radius of A-52 (#10785)
+  status: provisional
+  varied_by: []
+- id: A-54
+  group: robot plant
+  assumption: A command takes effect this many steps after the planner issues it.
+  value: 0
+  unit: steps
+  set_in:
+  - file: robot_sf/sim/sim_config.py
+    key: SimulationSettings.action_latency_steps
+  - file: configs/scenarios/sets/foundation_recording_dev_v1.yaml
+    key: scenario_overrides.simulation_config.action_latency_steps
+  source:
+    kind: convention
+    citation: Declared modelling assumption, docs/release/0.2.0/recording.md
+  status: decided
+  varied_by: [latency_200ms]
+  note: A one-step development profile exists (configs/scenarios/sets/foundation_recording_latency_one_step_v1.yaml); the planned arm sets action_latency_ms to 200.
+# Observation
+- id: A-55
+  group: observation
+  assumption: The planner observes the current step; perception adds no delay.
+  value: 0
+  unit: s
+  source_only: true
+  source:
+    kind: convention
+    citation: Observation pipeline (docs/benchmark_observation_visibility.md)
+  status: open
+  varied_by: []
+  note: No arm varies perception delay; issue #10541 covers observation noise and delay.
+- id: A-56
+  group: observation
+  assumption: Tracked pedestrian positions carry no noise.
+  value: 0.0
+  unit: m
+  set_in:
+  - file: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
+    key: scenario_overrides.observation_visibility.tracking_noise_std_m
+  source:
+    kind: convention
+    citation: Ideal tracker chosen on purpose (#10663, docs/benchmark_observation_visibility.md)
+  status: decided
+  varied_by: [tracking_noise_010]
+  foundation_register: F-15
+  note: Development profiles at 0.05, 0.10 and 0.20 cover three scenarios only.
+- id: A-57
+  group: observation
+  assumption: Tracked pedestrian velocities carry no noise.
+  value: 0.0
+  unit: m/s
+  set_in:
+  - file: robot_sf/gym_env/unified_config.py
+    key: ObservationVisibilitySettings.tracking_noise_std_mps
+  source:
+    kind: convention
+    citation: Ideal tracker chosen on purpose (#10663)
+  status: decided
+  varied_by: [tracking_noise_010]
+- id: A-58
+  group: observation
+  assumption: The planner sees pedestrians up to this range.
+  value: 10.0
+  unit: m
+  set_in:
+  - file: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
+    key: scenario_overrides.observation_visibility.max_range_m
+  source:
+    kind: measurement
+    citation: Hokuyo UST-10LX scanner range (docs/benchmark_observation_visibility.md)
+  status: decided
+  varied_by: [perfect_perception, legacy_plant, rq3_P0]
+  foundation_register: F-15
+- id: A-59
+  group: observation
+  assumption: The planner sees in all directions.
+  value: 360.0
+  unit: degrees
+  set_in:
+  - file: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
+    key: scenario_overrides.observation_visibility.fov_degrees
+  source:
+    kind: measurement
+    citation: Hokuyo UST-10LX plus two further scanners (docs/benchmark_observation_visibility.md)
+  status: decided
+  varied_by: [perfect_perception, legacy_plant, rq3_P0]
+  foundation_register: F-15
+- id: A-60
+  group: observation
+  assumption: Walls and nearer pedestrians hide pedestrians behind them.
+  value: true
+  unit: none
+  set_in:
+  - file: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
+    key: scenario_overrides.observation_visibility.static_occlusion
+  - file: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
+    key: scenario_overrides.observation_visibility.dynamic_occlusion
+  source:
+    kind: convention
+    citation: Centre-line occlusion test (robot_sf/sensor/socnav_observation.py)
+  status: decided
+  varied_by: [perfect_perception, legacy_plant, rq3_P0]
+  foundation_register: F-15
+- id: A-61
+  group: observation
+  assumption: A pedestrian that drops out of view stays tracked for this long.
+  value: 0.5
+  unit: s
+  set_in:
+  - file: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
+    key: scenario_overrides.observation_visibility.lost_pedestrian_memory_horizon_s
+  source:
+    kind: measurement
+    citation: 92.25% of tracks stay within 0.28 m through 0.5 s (#10679, docs/benchmark_observation_visibility.md); MATLAB trackerGNN deletion rule for comparison
+  status: decided
+  varied_by: [perfect_perception, legacy_plant, rq3_P0]
+  foundation_register: F-15
+# Environment geometry
+- id: A-62
+  group: environment geometry
+  assumption: Map bounds are walls; leaving them counts as an obstacle collision.
+  value: true
+  unit: none
+  source_only: true
+  source:
+    kind: convention
+    citation: Inherited map model (robot_sf/nav/map_config.py, robot_sf/nav/occupancy.py)
+  status: provisional
+  varied_by: []
+  note: Real footways have open edges; state this as a scope limit.
+- id: A-63
+  group: environment geometry
+  assumption: Static obstacles are quadrilaterals; there are no round or irregular objects.
+  value: quadrilateral
+  unit: none
+  source_only: true
+  source:
+    kind: convention
+    citation: Release SVG maps; Francis et al. (2023) scenario taxonomy
+  status: decided
+  varied_by: []
+- id: A-64
+  group: environment geometry
+  assumption: Norm passage widths of the sidewalk cells (door, two obstacle narrowings, two footways).
+  value: [0.90, 1.00, 1.22, 1.80, 2.50]
+  unit: m
+  source_only: true
+  source:
+    kind: standard
+    citation: DIN 18040-1:2010-10 Tabelle 1; DfT Inclusive Mobility (2021) Sec. 4.2; PROWAG R302.2 (36 CFR part 1190); RASt 06 Ziffer 6.1.6.1 and EFA 2002 (docs/scenario_norm_set_v0_2_0.md)
+  status: decided
+  varied_by: [norm_set, norm_width]
+# Outcome definitions and metrics
+- id: A-65
+  group: outcomes and metrics
+  assumption: A pedestrian collision is any overlap of robot and pedestrian discs (surface clearance below zero).
+  value: 0.0
+  unit: m
+  source_only: true
+  source:
+    kind: convention
+    citation: surface_clearance_v1 (robot_sf/benchmark/metrics.py, CLEARANCE_DEFINITION)
+  status: decided
+  varied_by: []
+  foundation_register: F-22
+- id: A-66
+  group: outcomes and metrics
+  assumption: The diagnostic wall-collision metric counts centre distances below this value; the environment's exact footprint test decides wall collisions.
+  value: 0.25
+  unit: m
+  set_in:
+  - file: robot_sf/benchmark/constants.py
+    key: COLLISION_DIST
+  source:
+    kind: convention
+    citation: Inherited value kept for test compatibility (comment in robot_sf/benchmark/constants.py)
+  status: provisional
+  varied_by: []
+  note: Mark it as diagnostic only or bind it to the robot radius.
+- id: A-67
+  group: outcomes and metrics
+  assumption: A near miss is a surface clearance from zero up to this value.
+  value: 0.5
+  unit: m
+  set_in:
+  - file: robot_sf/benchmark/constants.py
+    key: NEAR_MISS_DIST
+  source:
+    kind: convention
+    citation: Inherited threshold
+  status: provisional
+  varied_by: []
+  foundation_register: F-22
+- id: A-68
+  group: outcomes and metrics
+  assumption: A comfort event is a pedestrian step whose force from the robot exceeds this value.
+  value: 2.0
+  unit: m/s²
+  set_in:
+  - file: robot_sf/common/comfort.py
+    key: COMFORT_FORCE_THRESHOLD
+  source:
+    kind: convention
+    citation: Ruling R45, docs/release/0.2.0/interaction_comfort.md
+  status: decided
+  varied_by: []
+  foundation_register: F-22
+  note: The event measures the model's own avoidance force (A-24), not observed comfort.
+- id: A-69
+  group: outcomes and metrics
+  assumption: Each cell runs this many evaluation seeds.
+  value: 30
+  unit: count
+  set_in:
+  - file: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
+    key: seed_policy.expected_seed_set_size
+  source:
+    kind: convention
+    citation: Analysis plan, configs/benchmarks/campaign_v0_2_0_analysis.md
+  status: decided
+  varied_by: []
+- id: A-70
+  group: outcomes and metrics
+  assumption: Percentile bootstrap intervals use this many resamples.
+  value: 300
+  unit: count
+  set_in:
+  - file: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
+    key: bootstrap_samples
+  source:
+    kind: convention
+    citation: Analysis plan, configs/benchmarks/campaign_v0_2_0_analysis.md
+  status: open
+  varied_by: []
+  note: Percentile intervals usually need at least 1000 resamples; raising this is an analysis-only change on the existing runs.
+- id: A-71
+  group: outcomes and metrics
+  assumption: Bootstrap intervals have this confidence level.
+  value: 0.95
+  unit: "1"
+  set_in:
+  - file: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
+    key: bootstrap_confidence
+  source:
+    kind: convention
+    citation: Analysis plan, configs/benchmarks/campaign_v0_2_0_analysis.md
+  status: decided
+  varied_by: []
+- id: A-72
+  group: outcomes and metrics
+  assumption: A difference is flagged from 2 percentage points for completion and timeout and 1 point for collision, with scenarios weighted equally.
+  value: [2, 1]
+  unit: percentage points
+  source_only: true
+  source:
+    kind: convention
+    citation: Analysis plan, configs/benchmarks/campaign_v0_2_0_analysis.md, declared before results
+  status: decided
+  varied_by: []
+# Planners and learned components
+- id: A-73
+  group: planners
+  assumption: Planner speed limits are bound to the plant speed cap.
+  value: plant_bound
+  unit: none
+  set_in:
+  - file: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
+    key: scenario_overrides.planner_speed_profile
+  source:
+    kind: convention
+    citation: "#10686"
+  status: decided
+  varied_by: [legacy_planner_caps]
+  foundation_register: F-03
+- id: A-74
+  group: planners
+  assumption: Several planner configurations still carry a 0.4 m pedestrian radius; the runner replaces it with the world radius of A-01.
+  value: 0.4
+  unit: m
+  set_in:
+  - file: configs/algos/risk_dwa_release_v0_2_0.yaml
+    key: pedestrian_radius_m
+  - file: configs/algos/predictive_mppi_release_v0_2_0.yaml
+    key: predictive_pedestrian_radius
+  - file: configs/algos/prediction_planner_release_v0_2_0.yaml
+    key: predictive_pedestrian_radius
+  source:
+    kind: convention
+    citation: Runtime binding (robot_sf/benchmark/map_runner_policies/map_runner_policy_resolution.py, _apply_world_pedestrian_radius)
+  status: provisional
+  varied_by: []
+  foundation_register: F-03
+  note: The value has no effect at run time but misleads readers of the files; correct or comment it.
+- id: A-75
+  group: planners
+  assumption: Planner clearance and speed settings keep their 0.0.8 tuning, made for a 1.0 m robot and 0.4 m pedestrians.
+  value: frozen 0.0.8 settings
+  unit: none
+  source_only: true
+  source:
+    kind: convention
+    citation: Roster decision of 2026-12-10, configs/benchmarks/campaign_v0_2_0_analysis.md
+  status: decided
+  varied_by: [legacy_planner_caps]
+  foundation_register: F-23
+  note: The planner-caps arm varies speed limits only.
+- id: A-76
+  group: planners
+  assumption: ORCA keeps this margin from static obstacles.
+  value: 0.12
+  unit: m
+  set_in:
+  - file: configs/algos/orca_release_v0_2_0.yaml
+    key: orca_obstacle_margin
+  source:
+    kind: measurement
+    citation: docs/experiments/10675-orca/results.md
+  status: provisional
+  varied_by: []
+  note: The robot radius at which the margin was measured is not recorded.
+- id: A-77
+  group: planners
+  assumption: SA-CADRL's configured preferred speed; the plant-bound profile raises it to the plant cap.
+  value: 1.0
+  unit: m/s
+  set_in:
+  - file: configs/algos/socnav_release_v0_0_8.yaml
+    key: sacadrl_pref_speed
+  source:
+    kind: convention
+    citation: "#10007: at 2.0 m/s the stop action does not stop in time"
+  status: decided
+  varied_by: [legacy_planner_caps]
+- id: A-78
+  group: planners
+  assumption: Prediction Planner and Predictive MPPI use a pedestrian predictor trained before the 0.2.0 pedestrian speed model.
+  value: transfer
+  unit: none
+  source_only: true
+  source:
+    kind: convention
+    citation: Model registry entries predictive_proxy_selected_v2_full and predictive_proxy_selected_v1 (model/registry.yaml)
+  status: provisional
+  varied_by: []
+  note: Report both planners as transfer, like the existing PPO weights.
+- id: A-79
+  group: planners
+  assumption: Learned planners first run with weights trained before the 0.2.0 world; retrained weights replace them later.
+  value: transfer
+  unit: none
+  source_only: true
+  source:
+    kind: convention
+    citation: Analysis plan, "Retrained learned planners" (configs/benchmarks/campaign_v0_2_0_analysis.md)
+  status: decided
+  varied_by: [ppo_retrained, ppo_replacement]
+  foundation_register: F-24
+- id: A-80
+  group: planners
+  assumption: The robot keeps its 0.0.8 heading at reset instead of facing its target.
+  value: false
+  unit: none
+  set_in:
+  - file: robot_sf/sim/sim_config.py
+    key: SimulationSettings.reset_heading_toward_target
+  source:
+    kind: convention
+    citation: Compatibility with 0.0.8
+  status: decided
+  varied_by: []
+  foundation_register: F-15

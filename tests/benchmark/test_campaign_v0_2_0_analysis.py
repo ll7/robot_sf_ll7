@@ -593,6 +593,11 @@ def test_legacy_plant_comparison_uses_task_groups(tmp_path: Path) -> None:
     moved = comparison["changed_tasks"]["moved"]["planners"]["p"]
     assert moved["completion_delta"] == pytest.approx(-1.0)
     assert comparison["new_in_0_2_0"] == ["new"]
+    # Review defect 1: the plant arm's own outcome table, not a copy of main's.
+    assert result["main"]["planners"]["p"]["completion"]["value"] == pytest.approx(1.0)
+    plant_arm = result["comparison_arm"]["main"]["planners"]["p"]
+    assert plant_arm["completion"]["value"] == pytest.approx(2 / 3)
+    assert result["inputs"]["comparison"]["aggregated_episodes"] == 9
 
 
 def test_legacy_plant_without_task_groups_is_refused(tmp_path: Path) -> None:
@@ -1508,3 +1513,188 @@ def test_legacy_plant_markdown_reports_absolute_rates_on_matched_pairs(tmp_path:
             "Wall collision main / other": "0.000 / 0.500",
             "Timeout main / other": "0.000 / 0.500",
         }
+
+
+# ---------------------------------------------------------------- review fixes (arm output)
+
+
+def _arm_pair(tmp_path: Path) -> tuple[Path, Path]:
+    """Return a main arm where every episode succeeds and a spread arm where every one times out."""
+    scen = ["a", PROBE]
+    main = write_campaign(tmp_path / "main", {"p": full_grid(scen)}, scenarios=scen)
+    other_rows = [
+        row(s, k, "timeout", impulse=4.0, peak=2.0, contact="active" if s == "a" else None)
+        for s in scen
+        for k in SEEDS
+    ]
+    other = write_campaign(tmp_path / "other", {"p": other_rows}, scenarios=scen)
+    return main, other
+
+
+def _section(markdown: str, heading: str) -> str:
+    """Return one level-2 section of the rendered tables, without its heading line."""
+    start = markdown.index(f"\n## {heading}\n")
+    end = markdown.find("\n## ", start + 1)
+    return markdown[start + len(heading) + 5 : end if end != -1 else None]
+
+
+@pytest.mark.parametrize("comparison", ["speed_spread", "legacy_planner_caps"])
+def test_comparison_arm_reports_its_own_outcome_to_contact_sections(
+    tmp_path: Path, comparison: str
+) -> None:
+    """Review defect 1: the arm's run must show its own values, not repeat the main tables."""
+    main, other = _arm_pair(tmp_path)
+    result = analyze(main, compare_root=other, comparison=comparison)
+    arm = result["comparison_arm"]
+    assert arm["kind"] == comparison
+    assert result["main"]["planners"]["p"]["completion"]["value"] == pytest.approx(1.0)
+    assert arm["main"]["planners"]["p"]["completion"]["value"] == pytest.approx(0.0)
+    assert arm["main"]["planners"]["p"]["timeout"]["value"] == pytest.approx(1.0)
+    assert arm["force"]["planners"]["p"]["peak"]["median"] == pytest.approx(2.0)
+    assert arm["contact_attribution"]["planners"]["p"]["counts"]["active"] == 3
+    assert arm["probe"]["planners"]["p"]["episodes"] == 3
+    markdown = ana.render_markdown(result)
+    for heading in (
+        "Outcomes",
+        "Safety probe (excluded from the completion ranking)",
+        "Force from the robot to pedestrians",
+        "First pedestrian contact (diagnostic, no ranking claim)",
+    ):
+        main_part = _section(markdown, f"Main arm: {heading}")
+        arm_part = _section(markdown, f"{comparison} arm: {heading}")
+        assert main_part != arm_part, heading
+    assert "| 1. p | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000]" in _section(
+        markdown, f"{comparison} arm: Outcomes"
+    )
+    paths = ana.write_outputs(result, tmp_path / "out")
+    assert f"outcomes_{comparison}.png" in {path.name for path in paths}
+
+
+def test_evidence_failures_report_each_kind_with_explicit_zeros(tmp_path: Path) -> None:
+    """Review defect 2: missing rows, invalid runs and fallbacks have their own counts."""
+    main, other = _arm_pair(tmp_path)
+    result = analyze(main, compare_root=other, comparison="speed_spread")
+    expected = {"missing_rows": 0, "invalid_runs": 0, "fallbacks": 0, "peak_above_cap": 0}
+    assert result["evidence_failures"] == expected
+    assert result["comparison_arm"]["evidence_failures"] == expected
+    markdown = ana.render_markdown(result)
+    assert "missing rows 0, invalid runs 0, fallbacks 0, peaks above cap 0" in markdown
+
+
+def test_refusal_counts_missing_rows_invalid_runs_and_fallbacks(tmp_path: Path) -> None:
+    """Review defect 2: a refusal states the three evidence-failure counts separately."""
+    rows = full_grid(["a"])[:-1]
+    rows[0]["event_ledger"]["exact_events"]["invalid_run"] = True
+    rows[1]["algorithm_metadata"] = {"foresight_prediction": {"evidence_eligible": False}}
+    root = write_campaign(tmp_path / "c", {"p": rows}, scenarios=["a"])
+    out = tmp_path / "out"
+    assert (
+        ana.main(["--campaign-root", str(root), "--expected-commit", SHA, "--output-dir", str(out)])
+        == 2
+    )
+    refusal = json.loads((out / "refusal.json").read_text())
+    assert refusal["evidence_failures"] == {"missing_rows": 1, "invalid_runs": 1, "fallbacks": 1}
+
+
+def test_ranking_reversal_tables_print_both_paired_gap_intervals(tmp_path: Path) -> None:
+    """Review defect 3: each adjacent pair shows its gap intervals in both conditions."""
+    seeds = list(range(1001, 1011))
+    scen = ["a", "b"]
+    main = write_campaign(
+        tmp_path / "main",
+        {"x": full_grid(scen, seeds), "y": [row(s, k, "timeout") for s in scen for k in seeds]},
+        scenarios=scen,
+        seeds=seeds,
+    )
+    other = write_campaign(
+        tmp_path / "other",
+        {"x": [row(s, k, "timeout") for s in scen for k in seeds], "y": full_grid(scen, seeds)},
+        scenarios=scen,
+        seeds=seeds,
+    )
+    result = analyze(main, compare_root=other, comparison="speed_spread")
+    [pair] = result["comparison"]["ranking_reversals"]
+    assert pair["gap_main_ci95"] == [pytest.approx(1.0), pytest.approx(1.0)]
+    assert pair["gap_other_ci95"] == [pytest.approx(-1.0), pytest.approx(-1.0)]
+    assert pair["gap_bootstrap"] == {
+        "draws": ana.BOOTSTRAP_DRAWS,
+        "confidence": ana.BOOTSTRAP_CONFIDENCE,
+        "method": "percentile",
+        "unit": "seed pairs drawn jointly for both conditions, planners and scenarios",
+    }
+    markdown = ana.render_markdown(result)
+    assert (
+        "- x vs y: gap main 1.000 [1.000, 1.000], other -1.000 [-1.000, -1.000], reversal: True"
+        in markdown
+    )
+
+
+def test_ranking_reversal_gap_intervals_come_from_one_joint_draw_set() -> None:
+    """Review defect 3: both conditions' gap intervals reuse the same seed-pair draws."""
+    rng = np.random.default_rng(0)
+    seeds = list(range(1001, 1021))
+    grids = []
+    for _ in range(2):
+        grid = {
+            p: {"a": {k: {"completion": float(rng.random() < 0.5)} for k in seeds}}
+            for p in ("x", "y")
+        }
+        grids.append(grid)
+    [pair] = ana.ranking_reversals(grids[0], grids[1], ["x", "y"], ["a"], seeds, seed=1001)
+    diff = np.stack(
+        [
+            ana._cube(g, ["x"], ["a"], seeds, "completion")[0]
+            - ana._cube(g, ["y"], ["a"], seeds, "completion")[0]
+            for g in grids
+        ]
+    )
+    expected = ana.seed_bootstrap(diff, draws=300, seed=1001, confidence=0.95)
+    assert pair["gap_main_ci95"] == pytest.approx(list(expected[0]))
+    assert pair["gap_other_ci95"] == pytest.approx(list(expected[1]))
+
+
+def test_hybrid_variants_sharing_algo_are_keyed_by_planner_key(tmp_path: Path) -> None:
+    """Review defect 4: two hybrid runs with the same row 'algo' stay separate planners."""
+    fast = [{**r, "algo": "hybrid_v4"} for r in full_grid(["a"])]
+    continuous = [{**r, "algo": "hybrid_v4"} for r in full_grid(["a"], outcome="timeout")]
+    root = write_campaign(
+        tmp_path / "c",
+        {"hybrid_v4_fast": fast, "hybrid_v4_continuous": continuous},
+        scenarios=["a"],
+    )
+    result = analyze(root)
+    planners = result["main"]["planners"]
+    assert set(planners) == {"hybrid_v4_fast", "hybrid_v4_continuous"}
+    assert planners["hybrid_v4_fast"]["completion"]["value"] == pytest.approx(1.0)
+    assert planners["hybrid_v4_continuous"]["completion"]["value"] == pytest.approx(0.0)
+    assert "hybrid_v4" not in result["force"]["planners"]
+
+
+def test_row_retained_under_another_planner_key_is_refused(tmp_path: Path) -> None:
+    """Review defect 4: the retained episode key must name the arm's own planner key."""
+    fast = [{**r, "algo": "hybrid_v4"} for r in full_grid(["a"])]
+    continuous = [{**r, "algo": "hybrid_v4"} for r in full_grid(["a"])]
+    for record in fast:
+        record["campaign_episode_identity"] = {
+            "episode_key": ["hybrid_v4_continuous", "differential_drive", "a", record["seed"]]
+        }
+    root = write_campaign(
+        tmp_path / "c",
+        {"hybrid_v4_fast": fast, "hybrid_v4_continuous": continuous},
+        scenarios=["a"],
+    )
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(root)
+    assert "retained_identity_mismatch" in refusal_codes(exc)
+
+
+def test_headline_states_the_ranking_basis_next_to_the_all_scenario_mean(tmp_path: Path) -> None:
+    """Review defect 5: the summary names the ranking basis (probe excluded) beside the mean."""
+    scen = ["a", PROBE]
+    root = write_campaign(tmp_path / "c", {"p": full_grid(scen)}, scenarios=scen)
+    markdown = ana.render_markdown(analyze(root))
+    headline = markdown.split("\n## ", 1)[0]
+    assert (
+        f"Completion ranking basis: equal-weighted mean over 1 of 2 scenarios without the "
+        f"safety probe ({PROBE}); the all-scenario completion column includes the probe."
+    ) in headline

@@ -202,7 +202,8 @@ class ContiguousDictRolloutBuffer(DictRolloutBuffer):
         batch_size: int | None = None,
     ) -> Generator[DictRolloutBufferSamples]:
         """Yield minibatches in the same order and with the same content as SB3."""
-        assert self.full, ""
+        if not self.full:
+            raise RuntimeError("get() needs a full rollout; collect buffer_size steps first")
         indices = np.random.permutation(self.buffer_size * self.n_envs)
         if not self.generator_ready:
             for name in ("actions", "values", "log_probs", "advantages", "returns"):

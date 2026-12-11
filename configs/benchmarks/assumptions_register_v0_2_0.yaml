@@ -41,19 +41,19 @@ arms:
   ppo_retrained:
     status: configured
     config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ppo_retrained.yaml
-    varies: PPO and guarded PPO weights retrained in the 0.2.0 world
+    varies: PPO candidates retrained in the 0.2.0 world, added to the main roster
   ppo_replacement:
     status: configured
     config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ppo_replacement.yaml
-    varies: PPO and guarded PPO replacement weights
+    varies: PPO and guarded PPO with the selected retrained weights, replacing the old-weight rows of main
   rq3_P0:
     status: configured
     config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_rq3_P0.yaml
-    varies: 0.0.8 plant on the RQ3 scenario subset
+    varies: RQ3 guard and escape arms on the 0.0.8 plant, on the RQ3 scenario subset
   rq3_P1:
     status: configured
     config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_rq3_P1.yaml
-    varies: RQ3 reference plant (same world settings as main)
+    varies: RQ3 guard and escape arms on the 0.2.0 plant (world settings equal to main)
   norm_set:
     status: configured
     config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_norm_set.yaml
@@ -174,7 +174,7 @@ rows:
     key: SceneConfig.max_speed_multiplier
   source:
     kind: paper
-    citation: Helbing and Molnár (1995), Phys. Rev. E 51, §IV
+    citation: Helbing and Molnár (1995), §IV
   status: decided
   varied_by: [legacy_plant, rq3_P0]
   foundation_register: F-04
@@ -471,7 +471,7 @@ rows:
     key: TTC_REAR_WEIGHT
   source:
     kind: convention
-    citation: Author choice; Johansson, Helbing and Shukla (2007), Adv. Complex Syst. 10, fit a rear weight near zero (best fit 0.06)
+    citation: Author choice; Johansson, Helbing and Shukla (2007), arXiv 0810.4587, fit a rear weight of 0.11 ± 0.07 (best fit 0.06)
   status: decided
   varied_by: [legacy_plant, rq3_P0]
   foundation_register: F-14
@@ -610,7 +610,7 @@ rows:
   varied_by: []
 - id: A-37
   group: groups, density and spawning
-  assumption: Crowd densities stay at or below this value; every cell is at level of service A or B of the Highway Capacity Manual walkway scale, so "high" density does not mean a dense crowd.
+  assumption: Crowd densities in the main matrix stay at or below this value; every cell is at level of service A or B of the Highway Capacity Manual walkway scale, so "high" density does not mean a dense crowd.
   value: 0.21
   unit: pedestrians/m²
   source_only: true
@@ -618,7 +618,7 @@ rows:
     kind: convention
     citation: Inherited difficulty ladder (0.02-0.12 in the Classic cells, 0.21 in francis2023_robot_crowding); Highway Capacity Manual 2000 walkway levels of service for comparison
   status: provisional
-  varied_by: [norm_set]
+  varied_by: []
   note: Report densities with their level of service in the release text.
 - id: A-38
   group: groups, density and spawning
@@ -741,7 +741,7 @@ rows:
     key: ROBOT_SPEED_CAP_M_S
   source:
     kind: convention
-    citation: Operating assumption of #10675 (6 km/h); no external source is cited in the repository yet
+    citation: Operating assumption in docs/experiments/10675-orca/results.md (#10675); 1.67 m/s is 6 km/h. No external source is cited in the repository yet
   status: provisional
   varied_by: [legacy_plant, rq3_P0]
   foundation_register: F-09
@@ -940,8 +940,8 @@ rows:
   - file: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
     key: scenario_overrides.observation_visibility.max_range_m
   source:
-    kind: measurement
-    citation: Hokuyo UST-10LX scanner range (docs/benchmark_observation_visibility.md)
+    kind: convention
+    citation: Declared operating assumption using the white-target detection range of the Hokuyo UST-10LX specification (docs/benchmark_observation_visibility.md)
   status: decided
   varied_by: [perfect_perception, legacy_plant, rq3_P0]
   foundation_register: F-15
@@ -954,8 +954,8 @@ rows:
   - file: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
     key: scenario_overrides.observation_visibility.fov_degrees
   source:
-    kind: measurement
-    citation: Hokuyo UST-10LX plus two further scanners (docs/benchmark_observation_visibility.md)
+    kind: convention
+    citation: Declared operating assumption of two scanners facing front and back, each covering over 180° (Hokuyo UST-10LX, 270° scan angle; docs/benchmark_observation_visibility.md)
   status: decided
   varied_by: [perfect_perception, legacy_plant, rq3_P0]
   foundation_register: F-15
@@ -1180,18 +1180,20 @@ rows:
   note: The planner-caps arm varies speed limits only.
 - id: A-76
   group: planners
-  assumption: ORCA keeps this margin from static obstacles.
+  assumption: ORCA adds this margin around static obstacles and stationary pedestrians.
   value: 0.12
   unit: m
   set_in:
   - file: configs/algos/orca_release_v0_2_0.yaml
     key: orca_obstacle_margin
+  - file: robot_sf/planner/socnav_base.py
+    key: SocNavPlannerConfig.orca_obstacle_margin
   source:
-    kind: measurement
-    citation: docs/experiments/10675-orca/results.md
+    kind: convention
+    citation: Inherited from #10657 (docs/experiments/10675-orca/results.md)
   status: provisional
   varied_by: []
-  note: The robot radius at which the margin was measured is not recorded.
+  note: The ORCA selection in #10675 kept this value; no source or measurement is recorded for it.
 - id: A-77
   group: planners
   assumption: SA-CADRL's configured preferred speed; the plant-bound profile raises it to the plant cap.

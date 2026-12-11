@@ -3,18 +3,23 @@
 Amendment 1 (``docs/benchmark/release_0_2_0_rq3_controls_amendment.md``) asks for a matched
 four-arm trajectory set per group and controller with the first guard and escape activation and
 the termination marked in each trajectory; amendment 2 adds one matched eight-arm set across the
-two plants. ``rq3_v0_2_0_analysis`` selects each set (scenario, seed, per-arm first steps and
-termination) in ``rq3_analysis.json``. This step reads the episode rows of the selected slot from
-the arms manifest, loads each row's gzip trajectory sidecar (``episode_trajectory``, digest
+two plants. ``rq3_v0_2_0_analysis`` selects each set in ``rq3_analysis.json`` by scenario and seed index
+(the position in the manifest's declared seed list, or in the sorted row seeds when it declares
+none), with the per-arm first steps and the termination; the seed value of each pick is only in
+the analyzer's private selection file (``rq3_trajectory_ids.private.json``). This step reads that
+file (``--private-ids``), checks that it belongs to the same arms manifest and agrees with each
+public pick, reads the episode rows of the selected slot from the arms manifest, loads each row's gzip trajectory sidecar (``episode_trajectory``, digest
 checked), and draws one figure per controller, group and set: one panel per arm with the robot
 path, the pedestrian paths, the static map when it resolves, and markers for the first guard
 veto, the first braking veto, the first escape use and the termination.
 
 The planner records first steps as zero-based planner steps; planner step ``k`` acts on trace
-frame ``k`` (frame 0 is the initial state), so a marker sits at the robot position of that frame.
+frame ``k`` (frame 0 is the initial state that ``analysis_trace.build_analysis_trace`` prepends;
+frame ``k + 1`` is the state after step ``k``), so a marker sits at the robot position on which
+that decision was taken.
 
-Public outputs (figures, ``trajectory_figures.json``) name the seed by its index in the sorted
-seed list only; they never carry seed values or episode IDs. A row without a sidecar is drawn as
+Public outputs (figures, their file names and titles, ``trajectory_figures.json``) name the seed
+by its index only; they never carry seed values or episode IDs. A row without a sidecar is drawn as
 an empty panel and listed as ``no_trajectory``; an altered sidecar refuses the step (exit 2,
 ``refusal.json``).
 """
@@ -184,33 +189,74 @@ def _render_set(
     plt.close(fig)
 
 
+def _seed_list(manifest_path: Path, row_seeds: set[Any]) -> list[Any]:
+    """Return the seed list whose positions are the public seed indices.
+
+    The analyzer's rule: the manifest's declared ``seeds`` list, else the sorted row seeds.
+    """
+    payload = yaml.safe_load(manifest_path.read_text(encoding="utf-8")) or {}
+    declared = payload.get("seeds")
+    return list(declared) if isinstance(declared, list) else sorted(row_seeds)
+
+
 def _resolve_seed(
     pick: dict[str, Any],
     private: dict[str, Any],
     where: dict[str, str],
-    sorted_seeds: list[int],
+    seed_list: list[Any],
     blockers: list[dict[str, Any]],
-) -> int | None:
-    """Return the pick's seed from the pick itself or from the private selection.
+) -> Any | None:
+    """Return the pick's seed from the private selection, checked against the public pick.
+
+    The private entry must name the pick's scenario and a seed whose position in ``seed_list``
+    is the pick's ``seed_index``.
 
     Returns:
         The seed, or None after adding a ``trajectory_seed_unresolved`` blocker (no seed value).
     """
-    seed = pick.get("seed")
-    if seed is None:
-        entry = private.get(where["controller"], {}).get(where["group"], {})
-        seed = entry.get(where["set"], {}).get("seed")
-    if seed is None or seed not in sorted_seeds:
+    entry = private.get(where["controller"], {}).get(where["group"], {}).get(where["set"], {})
+    seed = entry.get("seed")
+    if (
+        seed is None
+        or seed not in seed_list
+        or pick.get("seed_index") != seed_list.index(seed)
+        or entry.get("scenario_id") != pick.get("scenario_id")
+    ):
         blockers.append(
             rq3._blocker(
                 "trajectory_seed_unresolved",
                 **where,
-                detail="The pick names no seed in the input rows; pass the private selection "
-                "file with --private-ids.",
+                detail="The private selection file names no seed for this pick that matches its "
+                "scenario and seed index; pass the file the same analysis run wrote "
+                "with --private-ids.",
             )
         )
         return None
     return seed
+
+
+def _load_private_selection(private_ids: Path, result: dict[str, Any]) -> dict[str, Any]:
+    """Read the analyzer's private selection and check it belongs to the same arms manifest.
+
+    Returns:
+        The per-controller private picks.
+
+    Raises:
+        RQ3AnalysisRefused: ``private_selection_mismatch`` when the manifest digests differ.
+    """
+    selection = json.loads(private_ids.read_text(encoding="utf-8"))
+    public_sha = (result.get("inputs") or {}).get("arms_manifest_sha256")
+    if selection.get("arms_manifest_sha256") != public_sha:
+        raise rq3.RQ3AnalysisRefused(
+            [
+                rq3._blocker(
+                    "private_selection_mismatch",
+                    detail="The private selection file was written for another arms manifest "
+                    "than the analysis.",
+                )
+            ]
+        )
+    return selection.get("controllers", {})
 
 
 def render_trajectories(
@@ -218,30 +264,28 @@ def render_trajectories(
     manifest_path: Path,
     output_dir: Path,
     *,
+    private_ids: Path,
     controllers: list[str] | None = None,
-    private_ids: Path | None = None,
 ) -> dict[str, Any]:
     """Draw every selected trajectory set and write the figure index.
 
-    The pick names its slot by ``seed`` (the analyzer as of #10763) or by ``seed_index`` with the
-    seed value in a private selection file (``private_ids``, the split proposed in #10769). The
-    seed index is the pick's own when present, otherwise the position in the sorted seeds of the
-    input rows, which is how the analyzer orders its seed blocks.
+    Each public pick names its slot by ``scenario_id`` and ``seed_index``; the seed value comes
+    from the analyzer's private selection file ``private_ids``, which must carry the same arms
+    manifest digest as the analysis and agree with every pick.
 
     Returns:
         The index written to ``trajectory_figures.json``.
 
     Raises:
-        RQ3AnalysisRefused: when a selected row is missing or a sidecar is altered or unreadable.
+        RQ3AnalysisRefused: when the private selection does not match the analysis, a selected
+            row is missing or a sidecar is altered or unreadable.
     """
     result = json.loads(analysis_path.read_text(encoding="utf-8"))
     arms = _rows_by_slot(manifest_path)
-    private = (
-        json.loads(private_ids.read_text(encoding="utf-8")).get("controllers", {})
-        if private_ids is not None
-        else {}
+    private = _load_private_selection(private_ids, result)
+    seed_list = _seed_list(
+        manifest_path, {seed for _dir, rows in arms.values() for _s, seed in rows}
     )
-    sorted_seeds = sorted({seed for _dir, rows in arms.values() for _s, seed in rows})
     blockers: list[dict[str, Any]] = []
     jobs = []
     for controller, section in result["controllers"].items():
@@ -251,10 +295,9 @@ def render_trajectories(
             for set_name in SETS:
                 pick = dict(picks[set_name])
                 where = {"controller": controller, "group": group, "set": set_name}
-                seed = _resolve_seed(pick, private, where, sorted_seeds, blockers)
+                seed = _resolve_seed(pick, private, where, seed_list, blockers)
                 if seed is None:
                     continue
-                pick.setdefault("seed_index", sorted_seeds.index(seed))
                 panels = []
                 for arm_label, marker in pick["arms"].items():
                     plant, arm = arm_label.split("_", 1)
@@ -300,8 +343,8 @@ def render_trajectories(
         "schema_version": SCHEMA_VERSION,
         "spec": "amendment 1 (matched four-arm sets, first guard and escape activation, "
         "termination), amendment 2 (matched eight-arm sets across plants)",
-        "seed_label": "index in the sorted seed list of the analysis; seed values and episode "
-        "IDs are not written",
+        "seed_label": "seed index of the analysis (position in the declared seed list); seed "
+        "values and episode IDs are not written",
         "marker_step": "zero-based planner step k is drawn at trace frame k",
         "figures": figures,
     }
@@ -325,9 +368,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--private-ids",
         type=Path,
-        default=None,
-        help="Private selection file with the seed of each pick, when the analysis output "
-        "names picks by seed index only.",
+        required=True,
+        help="Private selection file (rq3_trajectory_ids.private.json) that the same analysis "
+        "run wrote; it holds the seed of each pick and is read, never copied.",
     )
     args = parser.parse_args(argv)
     try:
@@ -335,8 +378,8 @@ def main(argv: list[str] | None = None) -> int:
             args.analysis,
             args.arms_manifest,
             args.output_dir,
-            controllers=args.controller,
             private_ids=args.private_ids,
+            controllers=args.controller,
         )
     except rq3.RQ3AnalysisRefused as refused:
         args.output_dir.mkdir(parents=True, exist_ok=True)

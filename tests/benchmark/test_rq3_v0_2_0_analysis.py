@@ -11,6 +11,7 @@ from __future__ import annotations
 import functools
 import gzip
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -388,7 +389,7 @@ def test_trajectory_sets_pick_largest_spread_with_ties(tmp_path: Path) -> None:
     traj = result["controllers"][C_STD]["trajectories"]["static_constriction"]
     first_cell = sorted(_groups()["static_constriction"])[0]
     assert traj["four_arm_P1"]["scenario_id"] == first_cell
-    assert traj["four_arm_P1"]["seed"] == SEEDS[0]
+    assert traj["four_arm_P1"]["seed_index"] == 0  # position of SEEDS[0]
     assert traj["four_arm_P1"]["spread"] == 1.0
     assert set(traj["four_arm_P1"]["arms"]) == {f"P1_{a}" for a in ARMS}
     assert len(traj["eight_arm"]["arms"]) == 8
@@ -715,3 +716,97 @@ def test_p0_rows_for_excluded_cells_refused(tmp_path: Path) -> None:
     assert {b["code"] for b in blockers} == {"excluded_cell_in_P0"}
     assert {b["arm"] for b in blockers} == set(ARMS)
     assert blockers[0]["scenarios"] == sorted(P0_EXCLUDED)
+
+
+# ---------------------------------------------------------------- public and private outputs
+
+
+def _seed_pattern(seeds: tuple[int, ...] = SEEDS) -> re.Pattern[str]:
+    return re.compile(r"\b(" + "|".join(str(s) for s in seeds) + r")\b")
+
+
+def test_public_outputs_carry_no_seed_value_or_episode_id(tmp_path: Path) -> None:
+    """Review 2: public files name scenario and seed index; real ids go to a private file."""
+    manifest = write_inputs(tmp_path, _guard_helps)
+    out = tmp_path / "out"
+    code = rq3.main(
+        ["--arms-manifest", str(manifest), "--output-dir", str(out), "--bootstrap-seed", "7"]
+    )
+    assert code == 0
+    public = [out / "rq3_analysis.json", out / "rq3_summary.md"]
+    assert sorted(p.name for p in out.iterdir()) == sorted(p.name for p in public)
+    for path in public:
+        text = path.read_text(encoding="utf-8")
+        assert not _seed_pattern().search(text), path.name
+        assert "episode_id" not in text, path.name
+    pick = json.loads(public[0].read_text())["controllers"][C_STD]["trajectories"][
+        "static_constriction"
+    ]["four_arm_P1"]
+    assert pick["seed_index"] == 0
+    assert "seed" not in pick
+    assert all("episode_id" not in marker for marker in pick["arms"].values())
+    private = tmp_path / "out_private" / rq3.PRIVATE_SELECTION_FILE
+    assert "private" in rq3.PRIVATE_SELECTION_FILE
+    picks = json.loads(private.read_text())["controllers"][C_STD]["static_constriction"]
+    assert picks["four_arm_P1"]["seed"] == SEEDS[0]
+    assert picks["four_arm_P1"]["episode_ids"]["P1_G1E1"].endswith(f"-{SEEDS[0]}")
+
+
+def test_seed_index_follows_the_declared_seed_list(tmp_path: Path) -> None:
+    """The index is the position in the manifest's declared seed list; a different set refuses."""
+    manifest = write_inputs(tmp_path, _guard_helps)
+    payload = json.loads(manifest.read_text())
+    payload["seeds"] = list(reversed(SEEDS))
+    manifest.write_text(json.dumps(payload))
+    result = _run(manifest)
+    pick = result["controllers"][C_STD]["trajectories"]["static_constriction"]["four_arm_P1"]
+    assert pick["seed_index"] == len(SEEDS) - 1
+    assert result["design"]["seed_index_basis"] == "declared seed list of the arms manifest"
+    payload["seeds"] = list(SEEDS[:-1])
+    manifest.write_text(json.dumps(payload))
+    with pytest.raises(rq3.RQ3AnalysisRefused) as info:
+        _run(manifest)
+    assert {b["code"] for b in info.value.blockers} == {"seed_list_mismatch"}
+    assert not _seed_pattern().search(json.dumps(info.value.blockers))
+
+
+# ---------------------------------------------------------------- summary counts and ceiling
+
+
+def _p1_cells(group: str) -> int:
+    return len(_groups()[group])
+
+
+def test_summary_shows_outcome_counts_and_mechanism_per_arm_and_group(tmp_path: Path) -> None:
+    """Review 3: success, timeout, wall and pedestrian contact counts and mechanism statistics."""
+    result = _run(write_inputs(tmp_path, _legacy_walls))
+    counts = result["controllers"][C_STD]["groups"]["static_constriction"]["arm_counts"]
+    n = _p1_cells("static_constriction") * len(SEEDS)
+    assert counts["P1"]["G0E0"] == {
+        "episodes": n,
+        "success": n,
+        "timeout": 0,
+        "wall_contact": 0,
+        "pedestrian_contact": 0,
+    }
+    assert counts["P0"]["G0E0"]["wall_contact"] == counts["P0"]["G0E0"]["episodes"]
+    summary = rq3.render_markdown(result)
+    assert "### Outcome counts and mechanism" in summary
+    assert (
+        "| Group | Plant | Arm | Episodes | Success | Timeout | Wall contact | "
+        "Pedestrian contact | Guard veto runs | Escape runs |"
+    ) in summary
+    row_p1 = f"| static_constriction | P1 | G1E1 | {n} | {n} | 0 | 0 | 0 | {n} | {n} |"
+    assert row_p1 in summary
+    assert "| additional_scenarios | P1 | G0E0 |" in summary
+
+
+def test_ceiling_note_for_negligible_contrast_at_full_success(tmp_path: Path) -> None:
+    """Review 3: a negligible contrast with both arms at >= 99 % success names the ceiling."""
+    neutral = rq3.render_markdown(_run(write_inputs(tmp_path, _neutral)))
+    assert "Ceiling:" in neutral
+    assert "`guard_primary_P1`" in neutral.split("Ceiling:")[1].splitlines()[0]
+    fresh = tmp_path / "fresh"
+    fresh.mkdir()
+    helps = rq3.render_markdown(_run(write_inputs(fresh, _guard_helps)))
+    assert "Ceiling:" not in helps

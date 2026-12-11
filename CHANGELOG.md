@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+* **Constant-velocity pedestrian predictor and the 0.2.0 `_pred_cv` arm.** The prediction
+  planner and predictive MPPI take `predictive_pedestrian_predictor: constant_velocity`, which
+  extrapolates each pedestrian's observed velocity instead of loading the learned checkpoint.
+  The default `learned_checkpoint` leaves config hashes and behaviour unchanged. A configured
+  constant-velocity predictor is recorded in the foresight provenance as `load_status:
+  not_required` and counts as evidence for that configuration, not as a model fallback. The
+  `_pred_cv` campaign runs `_main`'s two predictive planners with only this key changed (3,420
+  episodes); its reading is the 2026-12-11 amendment in `campaign_v0_2_0_analysis.md`
+  (`--comparison pred_cv`).
+
+* **0.2.0 predictor retrain recipe.** `configs/training/predictive/predictor_v0_2_0_world_residual.yaml`
+  (0.2.0 world `configs/scenarios/predictor_world_v0_2_0.yaml`, eight held-out scenario families,
+  role seeds drawn from 100000-199999 under a logged master seed, residual head, early stopping,
+  constant-velocity gate), the step helper `scripts/training/predictor_v0_2_0_retrain.py` and the
+  clean-clone Slurm entry point `SLURM/predictor_v0_2_0_retrain.sbatch` (pinned commit, refuses
+  dirty trees and reused run directories, writes a run record). The predictive model gains an
+  optional residual head (`velocity_residual`, default off), the trainer `--val-dataset`,
+  `--early-stop-patience` and `--velocity-residual`, and the hard-case collector applies the
+  map runner's episode-seed defaults, so a seed reproduces its route-crowd start states.
+
 * **Norm-based sidewalk scenario set 0.2.0.** 21 new cells in which a delivery robot (0.70 m
   disc) meets pedestrians on footways whose passage widths come from published norms: 1.80 m
   and 2.50 m footways (oncoming and same-direction pedestrians), a side obstacle narrowing the

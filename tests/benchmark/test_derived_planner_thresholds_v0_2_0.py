@@ -44,6 +44,8 @@ MAIN_PLANT_ARMS = (
     "_radius_040",
     "_radius_045",
     "_wave_2",
+    "_obs_noise_010",
+    "_latency_200ms",
 )
 # Hybrid v4 derivation (#9726): stopping distance with one control step of reaction, a
 # 0.1 m margin, rounded up to 0.05 m; the moderate level keeps v3's 2.0 m social centre

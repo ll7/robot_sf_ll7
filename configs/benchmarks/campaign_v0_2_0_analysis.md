@@ -13,6 +13,7 @@ scenario and seed. The seed fixes the random inputs for pairing.
 | `_legacy_plant` | 12 | 48 | 30 | 17,280 |
 | `_legacy_planner_caps` | 12 affected entries | 57 | 30 | 20,520 |
 | `_radius_030`, `_radius_040`, `_radius_045` | 12 each | 57 | 30 | 20,520 each (61,560) |
+| `_obs_noise_010`, `_latency_200ms` | 12 each | 57 | 30 | 20,520 each (41,040) |
 
 The inventory uses the release scenario matrix and its authored time budgets.
 The main roster comes from 0.0.8. Prediction Planner, Predictive MPPI, Risk DWA and Guarded
@@ -526,3 +527,41 @@ Every planner runs at 0.35 m without retuning, so none uses the development-seed
 No evaluation outcome was used; a development check on seeds 1001–1005 only confirmed that both
 hybrids run.
 `tests/benchmark/test_derived_planner_thresholds_v0_2_0.py` recomputes each value.
+
+## Amendment 2026-12-11: perception-noise and latency arms
+
+Added on 2026-12-11, before any outcome of these arms existed. Two arms ask how much each
+planner's result depends on a clean, instant view of the world. Each repeats `_main` with one
+setting changed and keeps the 12 planners, the 57 scenarios, the horizons and the 30 sealed
+evaluation seeds: 20,520 episodes per arm, 41,040 for the two. A test allows no other difference
+from `_main`. The values follow the maintainer ruling of 2026-12-11.
+
+**Perception noise, `_obs_noise_010`.** Every pedestrian position that the visibility model passes
+to the planner gets independent Gaussian noise with a standard deviation of 0.10 m on each axis
+(`observation_visibility.tracking_noise_std_m: 0.10`). A fresh draw is made at every decision
+step, so the error does not persist from one step to the next. A pedestrian kept in view by the
+0.5 s memory keeps its last noisy position. Pedestrian velocities in the observation stay exact:
+the arm changes only the position. The noise comes from its own random stream, derived from the
+episode seed and separate from the simulation's streams, so a rerun with the same seed repeats
+every draw and the simulated world starts from the same state as in `_main`. The register entry
+F-15 states `_main`'s zero noise; this arm differs from it in that value only.
+
+**Latency, `_latency_200ms`.** Each planner command reaches the robot 200 ms after the planner
+issues it (`simulation_config.action_latency_ms: 200.0`), which is two 0.1 s control steps. The
+robot holds still for the first two steps while the delay fills. For the differential-drive robot
+the delayed command is the planner's speed and turn-rate setpoint, converted to an acceleration at
+the step that applies it. The delay has no random part, and each episode records it in
+`action_latency`.
+
+**Registered reading.** Pair each planner's rows with its `_main` rows on identical scenario and
+seed keys; neither treatment changes the step-zero state, so every pair is state-matched. Report,
+per planner and arm, the paired difference arm minus `_main` in completion and collision rate
+(and pedestrian and wall collision and timeout) with the paired bootstrap intervals and the
+thresholds of the comparisons section: flag a completion or timeout shift of at least two
+percentage points and a collision shift of at least one point when its interval excludes zero,
+and report every collision increase with its interval. A flagged loss means the planner's `_main`
+result depends on clean or instant perception at this level; no flagged shift reads as no evidence
+of such a dependence, inconclusive about a small effect. The Goal planner reads no pedestrian, so
+its noise-arm rows must agree with `_main` in every pair; any difference marks a run or
+determinism fault and stops the reading of that arm. These rows are an addendum: `_main` stays
+the reported condition.

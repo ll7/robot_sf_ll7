@@ -83,13 +83,13 @@ arms:
     status: pending
     pr: "#10786"
     varies: wave 2 footway encounters and matched controls
-  tracking_noise_010:
-    status: planned
-    issue: "#10541"
-    varies: 0.10 m and 0.10 m/s tracking noise on the full matrix
+  obs_noise_010:
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_obs_noise_010.yaml
+    varies: 0.10 m tracking noise on pedestrian positions (velocities stay exact)
   latency_200ms:
-    status: planned
-    issue: "#10664"
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_latency_200ms.yaml
     varies: 200 ms actuation latency
 rows:
 # Pedestrian body and motion
@@ -884,7 +884,7 @@ rows:
     citation: Declared modelling assumption, docs/release/0.2.0/recording.md
   status: decided
   varied_by: [latency_200ms]
-  note: A one-step development profile exists (configs/scenarios/sets/foundation_recording_latency_one_step_v1.yaml); the planned arm sets action_latency_ms to 200.
+  note: A one-step development profile exists (configs/scenarios/sets/foundation_recording_latency_one_step_v1.yaml); the latency_200ms arm sets action_latency_ms to 200.
 # Observation
 - id: A-55
   group: observation
@@ -910,7 +910,7 @@ rows:
     kind: convention
     citation: Ideal tracker chosen on purpose (#10663, docs/benchmark_observation_visibility.md)
   status: decided
-  varied_by: [tracking_noise_010]
+  varied_by: [obs_noise_010]
   foundation_register: F-15
   note: Development profiles at 0.05, 0.10 and 0.20 cover three scenarios only.
 - id: A-57
@@ -925,7 +925,8 @@ rows:
     kind: convention
     citation: Ideal tracker chosen on purpose (#10663)
   status: decided
-  varied_by: [tracking_noise_010]
+  varied_by: []
+  note: No arm varies velocity noise; the obs_noise_010 arm perturbs positions only.
 - id: A-58
   group: observation
   assumption: The planner sees pedestrians up to this range.

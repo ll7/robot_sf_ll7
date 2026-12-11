@@ -58,6 +58,8 @@ RELEASE_CAMPAIGN_SIZES = {
     "radius_030": 57,
     "radius_040": 57,
     "radius_045": 57,
+    "obs_noise_010": 57,
+    "latency_200ms": 57,
 }
 LEGACY_STEM = "paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_0_8_candidate_authored"
 RETIRED_ADAPTIVE_HYBRIDS = {
@@ -121,6 +123,8 @@ def _test_campaign(tmp_path: Path, suffix: str, *, include_ordinary: bool = Fals
         ("_radius_030", MAIN_ROSTER, 57, 30, 20520),
         ("_radius_040", MAIN_ROSTER, 57, 30, 20520),
         ("_radius_045", MAIN_ROSTER, 57, 30, 20520),
+        ("_obs_noise_010", MAIN_ROSTER, 57, 30, 20520),
+        ("_latency_200ms", MAIN_ROSTER, 57, 30, 20520),
     ],
 )
 def test_config_generates_full_deterministic_inventory(

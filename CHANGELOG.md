@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+* **0.2.0 perception-noise and latency arms.** `_obs_noise_010` is `_main` with 0.10 m Gaussian
+  noise on each tracked pedestrian position (`observation_visibility.tracking_noise_std_m`;
+  velocities stay exact); `_latency_200ms` is `_main` with a 200 ms control-to-actuation delay
+  (`simulation_config.action_latency_ms`, two 0.1 s steps). Both reuse existing switches and run
+  20,520 episodes each on the sealed seeds. The noise stream is derived from the episode seed, so
+  a rerun reproduces the trajectory bytes; a test runs each arm twice and compares the digests.
+  The analysis plan registers their paired reading in a dated amendment before any outcome.
 * **Norm-based sidewalk scenario set 0.2.0.** 21 new cells in which a delivery robot (0.70 m
   disc) meets pedestrians on footways whose passage widths come from published norms: 1.80 m
   and 2.50 m footways (oncoming and same-direction pedestrians), a side obstacle narrowing the

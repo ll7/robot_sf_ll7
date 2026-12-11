@@ -17,6 +17,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `scripts/validation/check_issue_10776_goal_target_exposure.py` lists the cells whose results
   can change; the rerun plan is the 2026-12-11 amendment in `campaign_v0_2_0_analysis.md`.
 
+* **0.2.0 RQ3 bootstrap seed from the seed-set file.** `scripts/benchmark/analyze_rq3_v0_2_0.py`
+  takes `--seed-set-file` (the seed-set YAML the campaign analysis reads, through the same
+  loader `load_named_seed_set`) and uses the first entry of the named list `release_eval_0_2_0`
+  (`--seed-set`) as the bootstrap seed, as RQ3 amendment 4 (#10773) registers. The value no
+  longer appears on the command line or in the public `rq3_analysis.json`: `statistics` records
+  the label `first_declared_evaluation_seed`, the set name and the list's SHA-256 (the digest
+  form of `resolved_seeds_sha256`); only `rq3_trajectory_ids.private.json` keeps the value
+  (schema v3). `--bootstrap-seed` remains for development seeds; giving both, neither, or a
+  seed list that is not the row seeds refuses the run (exit 2) without printing seed values.
+
 * **0.2.0 analysis review fixes.** The main analysis checks a recorded force peak against the
   cap of the force law that produced the row (read from `effective_physics`); for the legacy
   position-only law, which has no cap, the check is `not applicable` and the number of peaks it

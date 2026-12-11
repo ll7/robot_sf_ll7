@@ -203,7 +203,16 @@ def _read_json(path: Path, blockers: list[dict[str, Any]]) -> Any:
         return None
 
 
-def _seed_set_from_file(path: Path, name: Any, blockers: list[dict[str, Any]]) -> list[int]:
+def load_named_seed_set(path: Path, name: Any, blockers: list[dict[str, Any]]) -> list[int]:
+    """Read the seed list ``name`` from a seed-set YAML file, in file order.
+
+    The file maps set names to integer lists (``seed_sets_v0_2_0.yaml`` format). A problem
+    appends an ``unreadable_input`` or ``missing_seed_list`` blocker, which names no seed value,
+    and returns an empty list. The RQ3 analysis reads its bootstrap seed through this loader.
+
+    Returns:
+        The named seeds as integers, or an empty list when the file or list is unusable.
+    """
     try:
         payload = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     except (OSError, yaml.YAMLError) as exc:
@@ -242,7 +251,7 @@ def resolve_seeds(
     if listed is not None:  # an explicitly empty list is refused below, never replaced
         seeds, source = [int(seed) for seed in listed], "manifest"
     elif seed_set_file is not None:
-        seeds = _seed_set_from_file(seed_set_file, policy.get("seed_set"), blockers)
+        seeds = load_named_seed_set(seed_set_file, policy.get("seed_set"), blockers)
         source = "seed_set_file"
     else:
         seeds, source = list(inventory_seeds or []), "episode_inventory"

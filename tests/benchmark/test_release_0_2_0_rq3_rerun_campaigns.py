@@ -1,7 +1,8 @@
-"""The 0.2.0 RQ3 rerun campaigns bind every guard x escape x plant arm of both amendments."""
+"""The 0.2.0 RQ3 rerun campaigns bind every guard x escape x plant arm of the three amendments."""
 
 from __future__ import annotations
 
+import dataclasses
 import re
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,10 @@ import yaml
 
 import robot_sf.benchmark.camera_ready._config as campaign_config
 from robot_sf.benchmark.camera_ready import episode_inventory
+from robot_sf.benchmark.camera_ready._route_clearance import (
+    _assert_route_clearance_feasible,
+    _build_route_clearance_warnings,
+)
 from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import (
     _resolve_policy_search_candidate_runtime,
 )
@@ -24,6 +29,8 @@ BINDINGS = (
     ROOT / "configs/benchmarks/releases/benchmark_data_release_0_2_0_rq3_ablation_bindings.yaml"
 )
 AMENDMENT_2 = ROOT / "docs/benchmark/release_0_2_0_rq3_amendment_2.md"
+AMENDMENT_3 = ROOT / "docs/benchmark/release_0_2_0_rq3_amendment_3.md"
+EXPECTED_COUNT = {"P1": 13680, "P0": 12000}
 PLANTS = ("P1", "P0")
 ARMS = {"G0E0": (True, False), "G0E1": (True, True), "G1E0": (False, False), "G1E1": (False, True)}
 ESCAPE_SWITCHES = (
@@ -74,17 +81,29 @@ def _load(monkeypatch: pytest.MonkeyPatch, plant: str):
 
 
 @pytest.mark.parametrize("plant", PLANTS)
-def test_campaign_inherits_the_parent_and_binds_its_plant(plant: str) -> None:
+def test_campaign_inherits_the_parent_and_binds_its_plant(
+    monkeypatch: pytest.MonkeyPatch, plant: str
+) -> None:
     """Only name, episode count, planners and, under P0, the plant sections leave the parent."""
     bindings = _yaml(BINDINGS)
     parent = _yaml(ROOT / bindings["parent"]["campaign_config"])
     campaign = _yaml(_campaign_path(plant))
     expected = dict(parent)
     expected["name"] = f"{STEM}_rq3_{plant}"
-    expected["episode_inventory"] = {**parent["episode_inventory"], "expected_count": 13680}
+    expected["episode_inventory"] = {
+        **parent["episode_inventory"],
+        "expected_count": EXPECTED_COUNT[plant],
+    }
     expected["planners"] = campaign["planners"]
     if plant == "P0":
         p0 = bindings["plant"]["P0"]
+        # Amendment 3: P0 runs the parent's scenarios minus the route-infeasible cells.
+        excluded = set(p0["excluded_scenarios"])
+        expected["scenario_candidates"] = [
+            scenario["name"]
+            for scenario in _load(monkeypatch, "P1")[1]
+            if scenario["name"] not in excluded
+        ]
         source = _yaml(ROOT / p0["settings_source"])
         settings = {key: source.get(key) or {} for key in p0["take"]}
         expected.pop("scenario_defaults")
@@ -130,14 +149,22 @@ def test_every_arm_resolves_with_its_bound_switches(plant: str) -> None:
 def test_plants_share_scenarios_and_bind_radius_and_reverse(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Both plants list the same 57 scenarios, including all four analysis groups."""
+    """P1 lists all 57 scenarios; P0 the same minus amendment 3's seven route-infeasible cells."""
     bindings = _yaml(BINDINGS)
     loaded = {plant: _load(monkeypatch, plant)[1] for plant in PLANTS}
     names = [scenario["name"] for scenario in loaded["P1"]]
-    assert names == [scenario["name"] for scenario in loaded["P0"]]
     assert len(names) == len(set(names)) == 57
+    excluded = bindings["plant"]["P0"]["excluded_scenarios"]
+    assert len(excluded) == len(set(excluded)) == 7
+    assert set(excluded) <= set(names)
+    assert [scenario["name"] for scenario in loaded["P0"]] == [
+        name for name in names if name not in set(excluded)
+    ]
     primary = _yaml(ROOT / bindings["groups"]["primary_source"])
-    assert {name for members in primary.values() for name in members} <= set(names)
+    primary_names = {name for members in primary.values() for name in members}
+    # The original groups are complete under both plants, so M covers all of them.
+    assert primary_names <= {scenario["name"] for scenario in loaded["P0"]}
+    assert set(bindings["plant_analysis"]["moderation_groups"]) == set(primary)
     assert set(bindings["groups"]["width_scaled_confinement"]) <= set(names)
     for plant, scenarios in loaded.items():
         radius = bindings["plant"][plant]["expected_robot_radius_m"]
@@ -150,16 +177,47 @@ def test_plants_share_scenarios_and_bind_radius_and_reverse(
                 assert config.limited_reverse is False, scenario["name"]
 
 
-def test_episode_count_matches_amendment_2(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Each plant registers 13,680 episodes; together they are amendment 2's 27,360."""
+@pytest.mark.parametrize("plant", PLANTS)
+def test_campaign_passes_the_route_clearance_preflight(
+    monkeypatch: pytest.MonkeyPatch, plant: str
+) -> None:
+    """Every listed scenario has a route the plant's robot body can follow (issue #3628)."""
+    _cfg, scenarios = _load(monkeypatch, plant)
+    _assert_route_clearance_feasible(_build_route_clearance_warnings(scenarios))
+
+
+def test_excluded_cells_are_exactly_the_route_infeasible_ones(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Under the legacy plant, the parent's scenarios fail the preflight in exactly these cells."""
+    bindings = _yaml(BINDINGS)
+    cfg = campaign_config.load_campaign_config(_campaign_path("P0"))
+    monkeypatch.setattr(campaign_config, "_resolve_seed_override", lambda _policy: DEV_SEEDS[:1])
+    full = campaign_config._load_campaign_scenarios(
+        dataclasses.replace(
+            cfg, scenario_candidates=dataclasses.replace(cfg.scenario_candidates, names=())
+        ),
+        ROOT,
+    )
+    infeasible = {
+        row["scenario"]
+        for row in _build_route_clearance_warnings(full)
+        if row["min_clearance_margin_m"] < 0.0 and not row.get("declared_infeasibility_probe")
+    }
+    assert infeasible == set(bindings["plant"]["P0"]["excluded_scenarios"])
+
+
+def test_episode_count_matches_amendment_3(monkeypatch: pytest.MonkeyPatch) -> None:
+    """P1 registers 13,680 episodes and P0 12,000; together they are amendment 3's 25,680."""
     monkeypatch.setattr(episode_inventory, "sha256_file", lambda _path: "0" * 64)
     counts = {}
     for plant in PLANTS:
         cfg, scenarios = _load(monkeypatch, plant)
         inventory = episode_inventory.build_inventory(cfg, scenarios)
         counts[plant] = len(inventory["episode_keys"])
-    text = AMENDMENT_2.read_text(encoding="utf-8")
+        assert cfg.episode_inventory.expected_count == counts[plant]
+    text = AMENDMENT_3.read_text(encoding="utf-8")
     stated = re.search(r"RQ3 robot arms after this amendment\*\* \| \*\*([\d,]+)\*\*", text)
     assert stated is not None
-    assert counts == {"P1": 13680, "P0": 13680}
-    assert sum(counts.values()) == int(stated.group(1).replace(",", "")) == 27360
+    assert counts == EXPECTED_COUNT
+    assert sum(counts.values()) == int(stated.group(1).replace(",", "")) == 25680

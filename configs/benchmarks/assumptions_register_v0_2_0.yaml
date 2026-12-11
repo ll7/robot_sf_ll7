@@ -1245,3 +1245,27 @@ rows:
   status: decided
   varied_by: []
   foundation_register: F-15
+- id: A-81
+  group: groups, density and spawning
+  assumption: A route walker that reaches the end of its route respawns at the route start, clear of the robot footprint.
+  value: respawn at route start
+  unit: none
+  source_only: true
+  source:
+    kind: convention
+    citation: Inherited crowd behaviour (robot_sf/ped_npc/ped_behavior.py)
+  status: decided
+  varied_by: []
+- id: A-82
+  group: environment geometry
+  assumption: The impassable doorway probe has an opening narrower than the smallest robot diameter of the radius series, yet wide enough for the probe pedestrian.
+  value: 0.58
+  unit: m
+  source_only: true
+  source:
+    kind: convention
+    citation: Smallest series radius 0.30 m plus the 0.28 m pedestrian radius (#10782, robot_sf/benchmark/scenario/doorway_probe.py)
+  status: provisional
+  varied_by: []
+  foundation_register: F-18
+  note: Provisional until #10782 merges; the base branch probe is 0.80 m wide, derived for the 0.45 m radius. Not value-checked because #10782 computes the width instead of writing it as a literal.

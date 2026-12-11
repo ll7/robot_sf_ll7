@@ -432,3 +432,12 @@ in the release records and reported as a recorded deviation from this plan, with
 as its reason. The comparisons, thresholds and default readings above stay as declared.
 The RQ3 comparison with the published 0.0.8 results discloses the different completion rules
 because a reported completion difference can include a scoring-rule effect.
+
+**Rectangle-based diagnostics.** The shortest-path reference for `path_efficiency` and
+`time_to_goal_ideal_ratio` still ends at the rectangle. A completion outside the rectangle can
+end at most 0.25 m away in straight-line distance. If the travelled path and the straight
+segment from its endpoint to the sampled target lie in the reference free space, the rectangle
+reference can exceed the travelled length by at most 0.25 m. A stop outside the rectangle can
+therefore yield `path_efficiency > 1` and set `path_efficiency_reference_violation`. The ideal
+time in `time_to_goal_ideal_ratio` also uses the rectangle distance, so the ratio describes
+performance against that reference. The 0.2.0 campaign and RQ3 analyses use other endpoints.

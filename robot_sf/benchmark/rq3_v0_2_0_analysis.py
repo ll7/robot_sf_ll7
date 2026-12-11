@@ -129,8 +129,9 @@ RADIUS_SHARE_GROUP_STATUSES = (
 AMENDMENT_SILENT = (
     {
         "topic": "bootstrap_seed",
-        "note": "The amendments fix 10,000 draws and 95 % percentile intervals but no generator "
-        "seed. The caller passes --bootstrap-seed; it is recorded under statistics.",
+        "note": "Amendments 1-3 fix 10,000 draws and 95 % percentile intervals but no generator "
+        "seed; amendment 4 names the first declared evaluation seed, as in the 0.0.8 protocol. "
+        "The caller passes --bootstrap-seed; it is recorded under statistics.",
     },
     {
         "topic": "percentile_method",

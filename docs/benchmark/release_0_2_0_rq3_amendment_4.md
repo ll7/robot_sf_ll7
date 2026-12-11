@@ -4,8 +4,8 @@
 on evaluation seeds. It is not written blind: the `P1` and `P0` campaigns of
 the [second][second] and [third][third] amendments have run, and their
 registered readings are known. Among them, the plant moderation `M` holds:
-under the legacy plant the guard removes many more wall contacts in the
-confinement groups. This amendment asks which part of the legacy plant causes
+under the legacy plant the guard removes more wall contacts in the
+confinement groups than under the 0.2.0 plant. This amendment asks which part of the legacy plant causes
 that. The first three amendments stay in force; nothing below changes a rule
 they set or a reading they produced.
 
@@ -99,11 +99,12 @@ is reported for each voting group as a description; the reading uses only
 the rules above.
 
 The bootstrap is the one the other RQ3 readings use: 10,000 paired draws of
-whole seed blocks, 95 % percentile intervals, and as generator seed the first
-declared evaluation seed, as in the 0.0.8 protocol. Each draw keeps all twelve
-arms of a sampled seed together, so `M`, `Mr` and `D` come from the same
-draws. Adding `P0r` therefore leaves every `P0` and `P1` number unchanged.
-[0.0.8 protocol][old-protocol]
+whole seed blocks and 95 % percentile intervals. The earlier amendments fixed
+no generator seed; this one takes the first declared evaluation seed, as the
+0.0.8 protocol does. [0.0.8 protocol][old-protocol] One analysis covers all
+three plants. Each draw keeps all twelve arms of a sampled seed together, so
+`M`, `Mr` and `D` come from the same draws, and adding `P0r` changes no `P0`
+or `P1` number of an analysis with the same generator seed.
 
 Descriptive only: `Mr` on collision-free completion, the radius main effect,
 the radius-by-escape and three-way interactions, all `P0r` arm and cell rates,
@@ -118,8 +119,16 @@ Unit: one controller on one scenario and seed in one arm.
 | `P0r` arms | 10,800 | 2 controllers × 4 arms × 45 scenarios × 30 seeds |
 | **RQ3 robot arms after this amendment** | **36,480** | 25,680 of the third amendment plus `P0r` |
 
-The development-seed smoke run of `P0r` (seeds 1001–1002, two cells, two arms)
-gives the per-episode time from which the compute need is estimated.
+A development-seed smoke run of `P0r` on two cells (`classic_doorway_low`,
+`francis2023_entering_room`), seeds 1001–1002 and the arms `G0E0` and `G1E1`
+of hybrid v4 ran 8 episodes in 18.1 s each on average. All 8 succeeded within
+86–181 steps. Every record shows radius 1.0 m, reverse enabled, the 0.2.0
+pedestrian response and a mechanism block; only the `G1E1` arm records guard
+vetoes. Taking 18.1 s per episode, the 10,800 episodes need about 54
+worker-hours. That is a lower bound, because the smoke episodes ended early.
+If every episode ran to the mean horizon of the 45 cells (492 steps), at the
+0.079 s per step fitted for the earlier plant campaigns, the need would be
+about 142 worker-hours. Both figures are **unmeasured estimates**.
 
 ## Launch check
 

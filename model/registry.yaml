@@ -1135,6 +1135,7 @@ models:
 - model_id: ppo_release_contract_b_v0_2_0_selected_a
   display_name: PPO retrained on the frozen 0.2.0 world, v3_a policy, selected on development seeds
   local_path: output/model_cache/ppo_release_contract_b_v0_2_0_selected_a/ppo_release_contract_b_v0_2_0_selected_a-model.zip
+  sha256: 9d2227efa7ad05b36ac9fa91f033273994aac089493bec64f079a66495fa6b00
   config_path: configs/training/ppo/expert_ppo_release_contract_b_v0_2_0.yaml
   commit: ''
   local_only: true
@@ -1178,6 +1179,7 @@ models:
 - model_id: ppo_release_contract_b_v0_2_0_selected_b
   display_name: PPO retrained on the frozen 0.2.0 world, v3_b policy, selected on development seeds
   local_path: output/model_cache/ppo_release_contract_b_v0_2_0_selected_b/ppo_release_contract_b_v0_2_0_selected_b-model.zip
+  sha256: a27292ecd2f0044e5e581c5700595e33c5df7143e6ce2ed56fbf42c6ad46f6fe
   config_path: configs/training/ppo/expert_ppo_release_contract_b_v0_2_0.yaml
   commit: ''
   local_only: true
@@ -1221,6 +1223,7 @@ models:
 - model_id: ppo_release_contract_b_v0_2_0_impulse_selected_a
   display_name: PPO retrained on the frozen 0.2.0 world, v4_a policy, selected on development seeds
   local_path: output/model_cache/ppo_release_contract_b_v0_2_0_impulse_selected_a/ppo_release_contract_b_v0_2_0_impulse_selected_a-model.zip
+  sha256: 34a3915019410355351aa8c3861da8fb1e3af9a213acc0bf35bd46d22ad33f5e
   config_path: configs/training/ppo/expert_ppo_release_contract_b_v0_2_0_impulse.yaml
   commit: ''
   local_only: true
@@ -1264,6 +1267,7 @@ models:
 - model_id: ppo_release_contract_b_v0_2_0_impulse_selected_b
   display_name: PPO retrained on the frozen 0.2.0 world, v4_b policy, selected on development seeds
   local_path: output/model_cache/ppo_release_contract_b_v0_2_0_impulse_selected_b/ppo_release_contract_b_v0_2_0_impulse_selected_b-model.zip
+  sha256: 986e36a1a18b8e24c0a421333b7ce7be7b4c46538e71916e9d4c074a3152bb05
   config_path: configs/training/ppo/expert_ppo_release_contract_b_v0_2_0_impulse.yaml
   commit: ''
   local_only: true
@@ -1307,7 +1311,8 @@ models:
 - model_id: ppo_release_contract_b_v0_2_0_replacement
   display_name: PPO retrained on the frozen 0.2.0 world, replacement weights chosen among the four selected policies
   local_path: output/model_cache/ppo_release_contract_b_v0_2_0_replacement/ppo_release_contract_b_v0_2_0_replacement-model.zip
-  config_path: ''
+  sha256: 34a3915019410355351aa8c3861da8fb1e3af9a213acc0bf35bd46d22ad33f5e
+  config_path: configs/training/ppo/expert_ppo_release_contract_b_v0_2_0_impulse.yaml
   commit: ''
   local_only: true
   action_semantics: velocity_delta

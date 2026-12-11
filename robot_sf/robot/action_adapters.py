@@ -109,7 +109,7 @@ def unicycle_velocity_target_to_acceleration(
     current_speed: np.ndarray | tuple[float, float],
     dt: float,
     *,
-    drive: DifferentialDriveSettings | None = None,
+    drive: object = None,
 ) -> np.ndarray:
     """Request the acceleration that reaches a velocity target in one drive step.
 

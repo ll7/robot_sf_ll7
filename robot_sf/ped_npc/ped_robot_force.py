@@ -6,6 +6,7 @@ from math import exp, hypot, isfinite, sqrt
 from typing import cast
 
 import numba
+import numba.extending
 import numpy as np
 from pysocialforce.contact import RULE as CONTACT_RULE
 from pysocialforce.contact import STOPPED_ROBOT_BRAKING_RULE

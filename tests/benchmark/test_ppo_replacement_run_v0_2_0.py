@@ -81,9 +81,19 @@ def test_replacement_registry_entry_matches_the_selected_policies():
     assert (
         Path(entry["local_path"]) == Path("output/model_cache") / MODEL_ID / f"{MODEL_ID}-model.zip"
     )
-    # Filled after selection: the winning arm's recipe and the staged checkpoint hash.
-    assert entry["config_path"] == ""
-    assert not entry.get("sha256")
+    # Pinned after selection: the replacement carries the hash and recipe of one selected policy.
+    pinned = {
+        entries[model_id]["sha256"]: entries[model_id]["config_path"]
+        for model_id in (
+            "ppo_release_contract_b_v0_2_0_selected_a",
+            "ppo_release_contract_b_v0_2_0_selected_b",
+            "ppo_release_contract_b_v0_2_0_impulse_selected_a",
+            "ppo_release_contract_b_v0_2_0_impulse_selected_b",
+        )
+    }
+    assert len(pinned) == 4
+    assert all(len(digest) == 64 for digest in pinned)
+    assert pinned[entry["sha256"]] == entry["config_path"]
 
 
 def _development(path: Path):

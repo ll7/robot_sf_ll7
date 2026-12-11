@@ -25,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `configs/scenarios/sidewalk_norm_set_v0_2_0.yaml`; campaign `_norm_set` (12 release planners,
   7,560 episodes); design, sources and gates in `docs/scenario_norm_set_v0_2_0.md`. Existing
   scenarios are unchanged.
+* **Assumption register 0.2.0.** `configs/benchmarks/assumptions_register_v0_2_0.yaml` lists the
+  82 modelling assumptions of the 0.2.0 benchmark with value, unit, configuration key, source,
+  status and the campaign arms that vary them. `tests/benchmark/test_assumptions_register_v0_2_0.py`
+  fails when a configured value drifts from the register. Guide:
+  `docs/release/0.2.0/assumptions_register.md`. No behaviour change.
 
 ### Fixed
 

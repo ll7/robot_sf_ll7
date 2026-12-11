@@ -297,6 +297,7 @@ design. See `CONTRIBUTING.md` for the strict-build contract and the curated sour
 * **[Issues #717/#718 Safety Barrier Spike](./context/issue_717_safety_barrier_spike.md)** - Clean-room native planner spike and nominal-controller closeout; current static-slice evidence remains testing-only, not a promotion claim
 * **[Grid Route Deep Dive](./context/issue_717_grid_route_deep_dive.md)** - Standalone experimental-planner note covering `grid_route` contract, full scenario-set deep dive, and the remaining `narrow_passage` boundary
 * **[Issue #596 Atomic Scenario Suite Proposal](./context/issue_596_verified_simple_gate_proposal.md)** - Full-breadth atomic suite, verified-simple subset, validation fixtures, and scenario-contract rationale
+* **[Footway scenario coverage for 0.2.0](./footway_scenario_coverage_v0_2_0.md)** - Coverage table, paired encounters and wave 2 inventory
 * **[Issue #596 Atomic Scenario Matrix](./context/issue_596_atomic_scenario_matrix.md)** - Compact scenario-by-scenario matrix covering capabilities, failure modes, and verified-simple membership
 * **[Issue #596 ORCA Failure Analysis](./context/issue_596_orca_failure_analysis.md)** - Targeted ORCA probe results showing which atomic scenarios still fail and why
 * **[Issue #596 Testing-Only Planner Promotion Matrix](./context/issue_596_testing_only_planner_promotion_matrix.md)** - Planner-specific promotion blockers, evidence links, and next-proof requirements for the testing-only planners

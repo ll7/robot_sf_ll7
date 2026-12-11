@@ -1,0 +1,233 @@
+"""Paired encounter coverage through the 0.2.0 map episode runner."""
+
+from __future__ import annotations
+
+import hashlib
+from copy import deepcopy
+from dataclasses import replace
+from pathlib import Path
+
+import numpy as np
+import pytest
+import yaml
+
+from robot_sf.benchmark.camera_ready._config import (
+    _load_campaign_scenarios_with_sources,
+    load_campaign_config,
+)
+from robot_sf.benchmark.camera_ready._config_types import SeedPolicy
+from robot_sf.benchmark.camera_ready._route_clearance import (
+    RouteClearanceError,
+    _assert_route_clearance_feasible,
+    _build_route_clearance_warnings,
+)
+from robot_sf.benchmark.camera_ready.episode_inventory import build_inventory
+from robot_sf.benchmark.map_runner.map_runner import _run_map_episode, _write_validated
+from robot_sf.benchmark.schema_validator import load_schema
+from robot_sf.training.scenario_loader import load_scenarios
+
+ROOT = Path(__file__).resolve().parents[2]
+CAMPAIGN = ROOT / (
+    "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_wave_2.yaml"
+)
+TRIGGER_FAMILIES = (
+    "side_entry",
+    "blind_corner",
+    "lead_stop",
+    "delayed_second",
+    "turn_back",
+)
+
+
+@pytest.fixture(scope="module")
+def scenarios():
+    """Load the scenarios with release overrides, before dispatch."""
+    assert CAMPAIGN.is_file(), "Wave 2 campaign config is missing"
+    campaign = load_campaign_config(CAMPAIGN, repository_root=ROOT)
+    dev = replace(campaign, seed_policy=SeedPolicy(mode="fixed-list", seeds=(4001, 4002)))
+    loaded, _ = _load_campaign_scenarios_with_sources(dev, repository_root=ROOT)
+    return {entry["name"]: entry for entry in loaded}
+
+
+def test_release_matrix_loads_and_pairs_every_headway(scenarios):
+    """The executable inventory contains all three headways at two levels and matched twins."""
+    campaign = yaml.safe_load(CAMPAIGN.read_text())
+    schedule = ROOT / campaign["scenario_horizons"]
+    assert hashlib.sha256(schedule.read_bytes()).hexdigest() == campaign["scenario_horizons_sha256"]
+    assert set(scenarios) == yaml.safe_load(schedule.read_text())["scenarios"].keys()
+    assert len(campaign["planners"]) == 12
+    assert campaign["seed_policy"]["expected_seed_set_size"] == 30
+    assert campaign["episode_inventory"]["expected_count"] == len(scenarios) * 12 * 30
+    for family in TRIGGER_FAMILIES:
+        event_rows = [
+            row
+            for row in scenarios.values()
+            if row["metadata"].get("encounter", {}).get("family") == family
+            and row["metadata"]["encounter"]["enabled"]
+        ]
+        assert sorted(row["metadata"]["encounter"]["headway_s"] for row in event_rows) == [
+            0.6,
+            0.6,
+            1.0,
+            1.0,
+            1.6,
+            1.6,
+        ]
+        for row in event_rows:
+            twin = scenarios[f"{row['name']}__control"]
+            assert twin["metadata"]["encounter"] == row["metadata"]["encounter"] | {
+                "enabled": False
+            }
+            assert twin["map_file"] == row["map_file"]
+            assert twin["seeds"] == row["seeds"]
+            shared_fields = ("id", "start", "trajectory", "speed_m_s", "start_delay_s")
+            assert [
+                [actor.get(field) for field in shared_fields]
+                for actor in twin["single_pedestrians"]
+            ] == [
+                [actor.get(field) for field in shared_fields] for actor in row["single_pedestrians"]
+            ]
+
+
+def test_full_wave_2_inventory_uses_all_planners_and_cells(scenarios):
+    """Expand the inventory without reading evaluation identities or stepping a planner."""
+    cfg = load_campaign_config(CAMPAIGN, repository_root=ROOT)
+    register = ROOT / "configs/benchmarks/releases/foundation_register_v0_2_0.yaml"
+    inventory_cfg = replace(
+        cfg, episode_inventory=replace(cfg.episode_inventory, register_path=register)
+    )
+    rows = [dict(row, seeds=list(range(4001, 4031))) for row in scenarios.values()]
+    keys = build_inventory(inventory_cfg, rows)["episode_keys"]
+    assert len(keys) == 24480
+    assert {key[2] for key in keys} == set(scenarios)
+    assert {key[0] for key in keys} == {planner.key for planner in cfg.planners}
+    assert sorted({key[3] for key in keys}) == list(range(4001, 4031))
+
+
+def test_wave_2_passability(scenarios):
+    """Feasible cells pass the standard route preflight with the requested footprint."""
+    assert {row["robot_config"]["radius"] for row in scenarios.values()} == {0.35}
+    feasible = [row for row in scenarios.values() if not row["metadata"].get("infeasible")]
+    measured = _build_route_clearance_warnings(feasible, margin_warn_threshold_m=10.0)
+    assert {row["scenario"] for row in measured} == set(scenarios)
+    _assert_route_clearance_feasible(measured)
+
+
+def test_declared_closure_refuses_route_preflight():
+    """A full-width closure is identified by the real preflight and stays outside the campaign."""
+    path = ROOT / "configs/scenarios/footway_wave_2_infeasible_v0_2_0.yaml"
+    (closure,) = load_scenarios(path)
+    assert closure["metadata"]["infeasible"] == "full-width fixed closure"
+    assert closure["robot_config"]["radius"] == 0.35
+    resolved = dict(closure, map_file=str((path.parent / closure["map_file"]).resolve()))
+    warnings = _build_route_clearance_warnings([resolved])
+    assert warnings[0]["min_clearance_margin_m"] == -0.35
+    with pytest.raises(RouteClearanceError, match="wave_2_closed_1p80"):
+        _assert_route_clearance_feasible(warnings)
+
+
+def run_episode(row, seed, planner="goal"):
+    """Run one development episode with the ordinary map episode runner."""
+    assert 4001 <= seed <= 4600
+    return _run_map_episode(
+        row,
+        seed,
+        horizon=None,
+        dt=None,
+        record_forces=False,
+        snqi_weights=None,
+        snqi_baseline=None,
+        algo=planner,
+        scenario_path=ROOT / "scoped_scenarios.json",
+        record_simulation_step_trace=True,
+    )
+
+
+def test_door_event_and_control_are_written(scenarios, tmp_path):
+    """The runner records the actual trigger and keeps paired seed variation identical."""
+    name = "wave_2_side_entry_1p80_h10"
+    event = run_episode(scenarios[name], 4001)
+    control = run_episode(scenarios[f"{name}__control"], 4001)
+    first = event["algorithm_metadata"]["encounter"]
+    twin = control["algorithm_metadata"]["encounter"]
+    assert first["trigger_fired"] is True
+    assert 0 < first["trigger_time_s"] < event["steps"] * 0.1
+    assert twin["trigger_fired"] is False
+    assert twin["trigger_time_s"] is None
+    assert first["required_deceleration_m_s2"] > 0.0
+    assert twin["required_deceleration_m_s2"] is None
+    assert (
+        first["impact_speed_m_s"] == event["first_pedestrian_contact"]["robot_speed_at_contact_m_s"]
+    )
+    assert first["first_visible_time_s"] > first["trigger_time_s"]
+    for row, moved in ((event, True), (control, False)):
+        trace = row["algorithm_metadata"]["simulation_step_trace"]
+        start_y = trace["reset"]["pedestrians"][0]["position"][1]
+        end_y = trace["steps"][-1]["pedestrians"][0]["position"][1]
+        assert (start_y - end_y > 0.5) == moved
+    assert first["variation"] == twin["variation"]
+    second_seed = run_episode(scenarios[name], 4002)["algorithm_metadata"]["encounter"]
+    assert all(first["variation"][k] != second_seed["variation"][k] for k in first["variation"])
+    for row, receipt in ((event, first), (control, twin)):
+        assert receipt["minimum_distance_m"] == row["metrics"]["min_distance"]
+        assert receipt.keys() >= {"impact_speed_m_s", "required_deceleration_m_s2", "response"}
+        assert receipt["response"] in {"brake", "evade", "both", "none"}
+    path = tmp_path / "episodes.jsonl"
+    schema = load_schema(ROOT / "robot_sf/benchmark/schemas/episode.schema.v1.json")
+    for row in (event, control):
+        _write_validated(path, schema, row)
+    assert '"trigger_fired": true' in path.read_text()
+    assert '"trigger_fired": false' in path.read_text()
+
+
+@pytest.mark.parametrize(
+    ("speed", "lateral", "response"),
+    [(1.0, 0.0, "none"), (0.5, 0.0, "brake"), (1.0, 0.3, "evade"), (0.5, 0.3, "both")],
+)
+@pytest.mark.new_feature_no_base(reason="The base has no wave 2 response classifier.")
+def test_response_uses_speed_and_lateral_motion(speed, lateral, response):
+    """Heading north makes westward motion lateral, independent of speed loss."""
+    from robot_sf.benchmark.scenario.footway_encounter import classify_response
+
+    positions = np.array([[3.0, 4.0], [3.0 - lateral, 4.2]])
+    assert classify_response(positions, np.array([1.0, speed]), np.pi / 2) == response
+
+
+@pytest.mark.parametrize(
+    ("scenario_name", "final_velocity"),
+    [("wave_2_lead_stop_1p80_h16", 0.0), ("wave_2_turn_back_1p80_h16", -0.5)],
+)
+def test_moving_event_changes_velocity_gradually(scenarios, scenario_name, final_velocity):
+    """The stop and reversal change motion over several frames after the event."""
+    row = run_episode(scenarios[scenario_name], 4001)
+    metadata = row["algorithm_metadata"]
+    trigger = metadata["encounter"]["trigger_step"]
+    assert trigger is not None
+    trace = metadata["simulation_step_trace"]["steps"]
+    velocity = [frame["pedestrians"][0]["velocity"][0] for frame in trace]
+    assert 0.0 < velocity[trigger] < velocity[trigger - 1]
+    assert min(velocity[trigger + 1 :]) <= final_velocity + 1e-8
+
+
+@pytest.mark.parametrize(
+    ("name", "actor_index", "field", "value", "expected_message"),
+    [
+        ("wave_2_lead_stop_1p80_h10", 0, "trajectory", [[7.5, 1.9]], "walk in increasing x"),
+        ("wave_2_side_entry_1p80_h10", 0, "start", [14.0, 3.9], "hold at reset"),
+        (
+            "wave_2_delayed_second_1p80_h10",
+            0,
+            "trajectory",
+            [[14.0, 3.8]],
+            "first pedestrian must clear toward decreasing y",
+        ),
+    ],
+)
+def test_encounter_refuses_unauthored_layout(
+    scenarios, name, actor_index, field, value, expected_message
+):
+    """The runner refuses directions and hold placements that invalidate the trigger clock."""
+    row = deepcopy(scenarios[name])
+    row["single_pedestrians"][actor_index][field] = value
+    with pytest.raises(ValueError, match=expected_message):
+        run_episode(row, 4001)

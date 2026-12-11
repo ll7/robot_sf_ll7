@@ -12,8 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * **Goal completion near the goal-rectangle edge (#10776).** `goal_zone_entry_v1` also completes
   a route when the robot centre comes within 0.25 m of its sampled target point, the largest
   configured stopping tolerance in the 0.2.0 roster. Before, a planner that stopped at its goal
-  tolerance short of a target near the rectangle edge was scored as a timeout. Episode records
-  carry `success_definition.v2` with `target_tolerance_m`.
+  tolerance short of a target near the rectangle edge was scored as a timeout. Gymnasium reset
+  metadata carries `success_definition.v2` with `target_tolerance_m`.
   `scripts/validation/check_issue_10776_goal_target_exposure.py` lists the cells whose results
   can change; the rerun plan is the 2026-12-11 amendment in `campaign_v0_2_0_analysis.md`.
 

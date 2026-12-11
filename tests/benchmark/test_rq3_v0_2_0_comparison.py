@@ -66,16 +66,14 @@ def test_reference_groups_are_the_bound_primary_groups() -> None:
     assert mapping == {g: g for g in ("static_constriction", "portal", "crowding_control")}
     for group in mapping:
         assert reference["group_cells"][group] == design.groups[group]
-    assert reference["group_mapping"]["without_0_0_8_counterpart"] == [
-        "width_scaled_confinement"
-    ]
+    assert reference["group_mapping"]["without_0_0_8_counterpart"] == ["width_scaled_confinement"]
 
 
 def _copy_reference(tmp_path: Path) -> Path:
     reference = yaml.safe_load((ROOT / cmp.REFERENCE_PATH).read_text(encoding="utf-8"))
     paths = {cmp.REFERENCE_PATH, Path(reference["group_mapping"]["group_file"])}
-    for sources in reference["controllers"].values():
-        paths |= {Path(s["paired_effects"]) for s in sources}
+    for entry in reference["controllers"].values():
+        paths |= {Path(s["paired_effects"]) for s in entry["sources"]}
     for path in paths:
         (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / path, tmp_path / path)
@@ -100,7 +98,7 @@ def test_packet_without_a_mapped_row_is_refused(tmp_path: Path) -> None:
     target.write_text("".join(line for line in lines if not line.startswith("portal,timeout")))
     reference_path = repo / cmp.REFERENCE_PATH
     reference = yaml.safe_load(reference_path.read_text(encoding="utf-8"))
-    reference["controllers"][C_STD][0]["sha256"] = cmp._sha256(target)
+    reference["controllers"][C_STD]["sources"][0]["sha256"] = cmp._sha256(target)
     reference_path.write_text(yaml.safe_dump(reference), encoding="utf-8")
     with pytest.raises(rq3.RQ3AnalysisRefused) as refused:
         cmp.load_reference(repo)
@@ -181,9 +179,10 @@ def test_comparison_reading_side_by_side(tmp_path: Path) -> None:
     """The 0.2.0 guard reading stands next to the same reading on each 0.0.8 packet."""
     result = _result(tmp_path)
     readings = result["comparison_with_0_0_8"]["controllers"][C_STD]["guard_reading"]
-    assert readings["release_0_2_0_P1"] == result["controllers"][C_STD]["readings"][
-        "guard_primary_P1"
-    ]["reading"]
+    assert (
+        readings["release_0_2_0_P1"]
+        == result["controllers"][C_STD]["readings"]["guard_primary_P1"]["reading"]
+    )
     assert readings["release_0_0_8"] == {"top_hybrid_development": "holds"}
 
 

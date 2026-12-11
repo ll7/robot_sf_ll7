@@ -12,14 +12,16 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from robot_sf.benchmark import rq3_v0_2_0_analysis as rq3
 from robot_sf.benchmark import rq3_v0_2_0_trajectories as traj
 from tests.benchmark.test_rq3_v0_2_0_analysis import C_STD, _guard_helps, _run, write_inputs
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 SEEDS = (1001, 1002, 1003)
 STEPS = 20
@@ -116,12 +118,13 @@ def test_markers_sit_on_the_recorded_steps(tmp_path: Path) -> None:
     ]["four_arm_P1"]
     on = figure["arms"]["P1_G1E1"]
     step = pick["arms"]["P1_G1E1"]["guard_first_step"]
-    assert on["markers"]["guard_first_step"] == {"step": step, "position": [step * 0.5, 0.15]}
+    assert on["markers"]["guard_first_step"]["step"] == step
+    assert on["markers"]["guard_first_step"]["position"] == pytest.approx([step * 0.5, 0.15])
     assert on["markers"]["escape_first_step"]["step"] == 11
     off = figure["arms"]["P1_G0E0"]
     assert off["markers"]["guard_first_step"] is None
     assert off["markers"]["escape_first_step"] is None
-    assert on["termination"]["position"] == [(STEPS - 1) * 0.5, 0.15]
+    assert on["termination"]["position"] == pytest.approx([(STEPS - 1) * 0.5, 0.15])
     assert on["termination"]["reason"] == pick["arms"]["P1_G1E1"]["termination_reason"]
 
 
@@ -144,9 +147,7 @@ def test_missing_sidecar_is_marked_not_drawn(tmp_path: Path) -> None:
     """A row without a trajectory sidecar is listed, not silently skipped."""
     manifest, analysis = _setup(tmp_path, skip="G0E1")
     index = traj.render_trajectories(analysis, manifest, tmp_path / "figures")
-    statuses = {
-        label: arm["status"] for f in index["figures"] for label, arm in f["arms"].items()
-    }
+    statuses = {label: arm["status"] for f in index["figures"] for label, arm in f["arms"].items()}
     assert statuses["P1_G0E1"] == "no_trajectory"
     assert statuses["P1_G1E1"] == "drawn"
 

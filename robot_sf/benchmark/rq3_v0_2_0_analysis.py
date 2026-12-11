@@ -21,7 +21,8 @@ Spec, fixed before any 0.2.0 RQ3 evaluation episode:
 
 Input: an arms manifest (JSON or YAML) listing one episode JSONL per controller, plant and arm,
 as the campaign runner writes them. Output: ``rq3_analysis.json`` (every number) and
-``rq3_summary.md``. Where the amendments are silent, the choice made here is listed under
+``rq3_summary.md``. The output also places the 0.2.0 contrasts next to the published 0.0.8
+results (``comparison_with_0_0_8``, see ``rq3_v0_2_0_comparison``). Where the amendments are silent, the choice made here is listed under
 ``amendment_silent`` in the output. The analysis refuses (exit 2, ``refusal.json``) on an
 incomplete or duplicated pairing (any missing cell other than the P0 exclusions of amendment 3),
 P0 rows for an excluded cell, a missing arm, an unreadable outcome or a hybrid row whose
@@ -166,15 +167,10 @@ AMENDMENT_SILENT = (
 # Outputs the amendments ask for that this analyzer does not produce.
 NOT_COMPUTED = (
     {
-        "topic": "comparison_with_0_0_8",
-        "note": "Amendment 1 asks to compare 0.2.0 results with the 0.0.8 evaluation. That needs "
-        "the 0.0.8 packet and is not computed here.",
-    },
-    {
         "topic": "trajectory_rendering",
         "note": "The analyzer selects the matched trajectory sets and records first guard, "
-        "braking and escape steps and termination per arm; drawing the trajectories is a "
-        "separate step.",
+        "braking and escape steps and termination per arm. The figures are drawn from the "
+        "trajectory sidecars by scripts/benchmark/render_rq3_v0_2_0_trajectories.py.",
     },
 )
 
@@ -765,7 +761,14 @@ def _trajectory_pick(arms, controller, cells, seeds, arm_keys) -> dict[str, Any]
             "braking_first_step": block["braking_first_step"],
             "escape_first_step": block["escape_first_step"],
         }
-    return {"scenario_id": scenario, "seed": seed, "spread": _r(spread), "arms": markers}
+    return {
+        "scenario_id": scenario,
+        "seed": seed,
+        # Public figures and labels use the position in the sorted seed list, never the value.
+        "seed_index": list(seeds).index(seed),
+        "spread": _r(spread),
+        "arms": markers,
+    }
 
 
 def _infeasible_plant_contrasts(design: Design, cells: list[str]) -> dict[str, Any]:
@@ -915,7 +918,9 @@ def analyze(
     draws = rng.integers(0, len(seeds), size=(BOOTSTRAP_DRAWS, len(seeds)))
     controllers = [c for c in design.controllers if any(k[0] == c for k in arms)]
     grouped = {c for cells in design.groups.values() for c in cells}
-    return {
+    # Read before the bootstrap so an altered 0.0.8 packet refuses without wasted work.
+    reference = _comparison.load_reference(repo_root)
+    result = {
         "schema_version": SCHEMA_VERSION,
         "spec_sources_sha256": design.sources,
         "inputs": {
@@ -965,6 +970,8 @@ def analyze(
             c: _controller_section(arms, c, design, scenarios, seeds, draws) for c in controllers
         },
     }
+    result["comparison_with_0_0_8"] = _comparison.compare(result, reference)
+    return result
 
 
 # ---------------------------------------------------------------- outputs
@@ -1044,6 +1051,8 @@ def render_markdown(result: dict[str, Any]) -> str:
             "descriptive and listed in `rq3_analysis.json`.",
             "",
         ]
+    if "comparison_with_0_0_8" in result:
+        lines += _comparison.render_markdown(result["comparison_with_0_0_8"])
     lines += ["## Amendments silent", ""]
     lines += [f"- **{note['topic']}**: {note['note']}" for note in result["amendment_silent"]]
     lines += ["", "## Not computed here", ""]
@@ -1090,3 +1099,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     write_outputs(result, args.output_dir)
     return 0
+
+
+# Imported last: the comparison module reads this module's reading rules.
+from robot_sf.benchmark import rq3_v0_2_0_comparison as _comparison  # noqa: E402

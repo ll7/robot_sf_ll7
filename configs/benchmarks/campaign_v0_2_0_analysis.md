@@ -21,11 +21,13 @@ Learned planners first run with their existing weights to measure transfer to th
 
 **Hybrid roster (changed 2026-12-10 before any evaluation result was opened).**
 Hybrid v4 fast-progress static-escape and its continuous variant each use their
-frozen 0.0.8 defaults with the 0.2.0 arrival radius in every scenario. The per-scenario
-clearance settings were written for a robot radius of 1.0 m and a pedestrian radius of 0.4 m. The roster
+frozen 0.0.8 defaults in every scenario. The per-scenario clearance settings were
+written for a robot radius of 1.0 m and a pedestrian radius of 0.4 m. The roster
 drops the two ORCA-v2 hybrids that switched settings or planners by scenario.
 The 0.0.8 plant comparison runs the same two uniform hybrid candidates as main to
 hold these planner settings fixed across plants.
+The [later arrival-radius amendment](#arrival-radius-amendment-2026-12-11) records the
+change to their stopping tolerance.
 
 After the world is frozen, retrain PPO on 0.2.0. Declare the selection metric before training
 and use only development seeds to select the best policy. Rerun only PPO and guarded PPO with
@@ -399,8 +401,9 @@ Predictive MPPI and Risk DWA; Goal, ORCA and PPO have no stopping tolerance. A s
 of 0.25 m to every edge was rejected because it cannot fit a rectangle 0.4 m wide. Gymnasium
 reset metadata records the rule in `success_definition.v2` with `target_tolerance_m: 0.25`.
 
-**Reruns.** The new rule can only end an episode earlier, and only when the robot passes within
-0.25 m of its target while outside the rectangle. Every scenario of both matrices admits such
+**Reruns.** With only the #10780 scoring change, the new rule can only end an episode earlier,
+and only when the robot passes within 0.25 m of its target while outside the rectangle.
+Every scenario of both matrices admits such
 targets for some seeds
 ([`check_issue_10776_goal_target_exposure.py`](../../scripts/validation/check_issue_10776_goal_target_exposure.py)),
 so no cell is unaffected and every cell is rerun. Each frozen campaign is rerun in full on the
@@ -437,11 +440,26 @@ because a reported completion difference can include a scoring-rule effect.
 
 **Rectangle-based diagnostics.** The shortest-path reference for `path_efficiency` and
 `time_to_goal_ideal_ratio` still ends at the rectangle. A completion outside the rectangle can
-end at most 0.25 m away in straight-line distance. If the travelled path and the straight
-segment from its endpoint to the sampled target lie in the reference free space, the rectangle
-reference can exceed the travelled length by at most 0.25 m. A stop outside the rectangle can
+end at most one arrival radius away in straight-line distance (0.25 m for #10780 alone and
+0.20 m under the [later amendment](#arrival-radius-amendment-2026-12-11)). If the travelled
+path and the straight segment from its endpoint to the sampled target lie in the reference
+free space, the rectangle reference can exceed the travelled length by at most that radius.
+A stop outside the rectangle can
 therefore yield `path_efficiency > 1` and set `path_efficiency_reference_violation`. The ideal
 time in `time_to_goal_ideal_ratio` also uses the rectangle distance, so the ratio describes
 performance against that reference. The 0.2.0 campaign and RQ3 analyses use other endpoints.
 
-**Arrival-radius amendment (2026-12-11).** For 0.2.0, a route completes when the robot centre enters the goal rectangle or comes within 0.20 m of its sampled target. Each planner with a stopping tolerance uses 0.20 m.
+## Arrival-radius amendment (2026-12-11)
+
+This amendment was made after evaluation outcomes were opened. For 0.2.0, a route completes
+when the robot centre enters the goal rectangle or comes within 0.20 m of its sampled target.
+Each planner with a stopping tolerance, including both uniform hybrids, uses 0.20 m.
+The 0.20 m value follows the Husky A200 `xy_goal_tolerance` setting. The previous 0.25 m planner
+tolerance has no recorded source.
+[Husky planner settings](https://github.com/husky/husky/blob/41e15d283a8d955938204e79554a875264417bb9/husky_navigation/config/planner.yaml#L23-L26) ·
+[Sidewalk design, §4](../../docs/scenario_norm_set_v0_2_0.md#4-goal-zones-and-arrival-radius)
+
+This amendment supersedes the 0.25 m arrival and stopping tolerances in the #10776 amendment
+above. Runs using the 0.20 m settings supply the primary 0.2.0 results.
+The lower planner tolerances can change behaviour within 0.25 m of a goal or, for Guarded PPO,
+an active waypoint, so an episode can continue and end differently, including in a collision.

@@ -10,11 +10,17 @@ seed values in a refusal.
 
 Outputs: ``analysis.json`` (every number), ``tables.md`` and the figures: outcomes and impulse
 for each arm from its own rows, plus the paired shifts when a comparison arm is given.
+
+With ``--replacement-root`` the reported main sections take PPO and guarded PPO from the
+replacement run (plan, inputs section): its ``ppo_v0_2_0`` and ``guarded_ppo_v0_2_0`` rows stand
+under the keys ``ppo`` and ``guarded_ppo``, and the old-weight rows of ``_main`` get their own
+labelled sections.
 """
 
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import gzip
 import hashlib
 import json
@@ -24,7 +30,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from itertools import pairwise
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import yaml
@@ -32,6 +38,7 @@ from loguru import logger
 
 from robot_sf.benchmark.aggregate import filter_evidence_eligible_records
 from robot_sf.benchmark.camera_ready._util import _sha256_payload
+from robot_sf.benchmark.checkpoint_staging_receipt import _registry_checkpoint_sha256
 from robot_sf.benchmark.fallback_policy import summarize_benchmark_availability
 from robot_sf.benchmark.infeasible_probe_safe_failure import (
     PROBE_SCENARIO_IDS,
@@ -42,13 +49,14 @@ from robot_sf.benchmark.map_runner.contact_attribution import REST_SPEED_M_S
 from robot_sf.benchmark.spawn_validity import record_has_invalid_spawn
 from robot_sf.benchmark.step_zero_provenance import reset_assets_sha256
 from robot_sf.common.comfort import COMFORT_FORCE_THRESHOLD
+from robot_sf.models.registry import load_registry
 from robot_sf.ped_npc.ped_robot_force import (
     POSITION_ONLY_ROBOT_FORCE,
     TTC_MAX_ACCELERATION_M_S2,
     TTC_ROBOT_FORCE,
 )
 
-SCHEMA_VERSION = "campaign-v0.2.0-analysis.v5"
+SCHEMA_VERSION = "campaign-v0.2.0-analysis.v6"
 PLAN_PATH = Path("configs/benchmarks/campaign_v0_2_0_analysis.md")
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -92,7 +100,13 @@ PASSAGE_CELLS = (
     "classic_bottleneck_high_scaled_v1",
     "francis2023_narrow_hallway_scaled_v1",
 )
-COMPARISONS = ("speed_spread", "legacy_plant", "legacy_planner_caps", "ppo_retrained")
+COMPARISONS = (
+    "speed_spread",
+    "legacy_plant",
+    "legacy_planner_caps",
+    "ppo_retrained",
+    "perfect_perception",
+)
 # Plan, "Retrained learned planners": two arms with one policy per master seed, compared with
 # PPO on its existing weights in _main. Keys follow the addendum campaign
 # (paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ppo_retrained.yaml, #10747).
@@ -102,6 +116,12 @@ PPO_RETRAINED_ARMS = {
     "v4": ("ppo_retrained_v4_a", "ppo_retrained_v4_b"),
 }
 PPO_V4_V3_MEASURES = ("completion", "collision", "impulse_moving")
+# Plan, inputs section: the replacement run (campaign ..._ppo_replacement, #10767) reruns only
+# PPO and guarded PPO with the replacement weights; its rows replace these _main keys in the
+# reported results. Keys are run keys; both arms share the row field ``algo``.
+REPLACEMENT_KEYS = {"ppo": "ppo_v0_2_0", "guarded_ppo": "guarded_ppo_v0_2_0"}
+REPLACEMENT_MODEL_ID = "ppo_release_contract_b_v0_2_0_replacement"
+DEFAULT_MODEL_REGISTRY = _REPO_ROOT / "model" / "registry.yaml"
 # Plan, "0.0.8 plant": a seed pair is state-matched when the step-zero robot pose, active and
 # final goal, pedestrian positions and group membership agree. Speeds may differ by design.
 STATE_MATCH_FIELDS = {
@@ -164,6 +184,12 @@ class Campaign:
     summaries: dict[str, dict[str, Any]] = field(default_factory=dict)
     inventory_keys: list[tuple[str, str, str, int]] | None = None
     seed_source: str = "manifest"
+    # Run directory per planner key when rows come from another campaign (replacement run).
+    arm_dirs: dict[str, Path] = field(default_factory=dict)
+
+    def arm_dir(self, planner: str) -> Path:
+        """Return the run directory that holds this planner key's rows and step records."""
+        return self.arm_dirs.get(planner) or self.root / "runs" / f"{planner}__{self.kinematics}"
 
 
 # ---------------------------------------------------------------- loading
@@ -398,7 +424,7 @@ def _summary_exclusions(campaign: Campaign) -> list[dict[str, Any]]:
 
 
 def _seed_blockers(
-    seeds: list[int], observed: Counter[tuple[str, str, str, int]]
+    seeds: list[int], observed: Counter[tuple[str, str, str, Any]]
 ) -> list[dict[str, Any]]:
     if not seeds:
         return [_blocker("missing_seed_list")]
@@ -451,7 +477,7 @@ def check_integrity(  # noqa: C901, PLR0912
         blockers.append(
             _blocker("episode_count_mismatch", expected=expected_episodes, registered=len(expected))
         )
-    observed: Counter[tuple[str, str, str, int]] = Counter()
+    observed: Counter[tuple[str, str, str, Any]] = Counter()
     failures = {"missing_rows": 0, "invalid_runs": 0, "fallbacks": 0}
     readiness: dict[str, str] = {}
     row_commits: set[str] = set()
@@ -632,7 +658,7 @@ def step_split(trace: dict[str, Any], dt: float) -> dict[str, dict[str, float]] 
     Raises:
         ValueError: when samples and frames are not aligned.
     """
-    samples = trace.get("robot_force_samples")
+    samples: Any = trace.get("robot_force_samples")
     frames = trace.get("steps")
     if not isinstance(samples, list) or not samples or not isinstance(frames, list):
         return None
@@ -641,6 +667,7 @@ def step_split(trace: dict[str, Any], dt: float) -> dict[str, dict[str, float]] 
     speeds = [_step_robot_speed(frame) for frame in frames[1:]]
     if any(speed is None for speed in speeds):
         return None
+    speeds = cast("list[float]", speeds)
     slots = max(len(sample.get("forces") or []) for sample in samples)
     cells = slots * len(samples)
     parts = {name: {"impulse": 0.0, "events": 0.0} for name in MOTION_PARTS}
@@ -697,7 +724,7 @@ def attach_step_splits(campaign: Campaign, grid: dict) -> None:
     """
     blockers: Counter[tuple[str, str]] = Counter()
     for planner, by_scenario in grid.items():
-        arm_dir = campaign.root / "runs" / f"{planner}__{campaign.kinematics}"
+        arm_dir = campaign.arm_dir(planner)
         for by_seed in by_scenario.values():
             for values in by_seed.values():
                 row = values["row"]
@@ -1010,7 +1037,7 @@ def _motion_parts(campaign: Campaign, grid: dict, planner: str) -> dict[str, Any
     return out
 
 
-def force_section(campaign: Campaign, grid: dict) -> tuple[dict[str, Any], int]:
+def force_section(campaign: Campaign, grid: dict) -> tuple[dict[str, Any], int | str]:
     """Robot-to-pedestrian force: impulse with the robot moving (primary), then the rest.
 
     The primary reading is the impulse while the robot moves; the total and at-rest parts
@@ -1121,6 +1148,91 @@ def contact_section(campaign: Campaign, grid: dict) -> dict[str, Any]:
             "pedestrian-collision episode without the runner's first-contact record."
         ),
         "planners": out,
+    }
+
+
+# ---------------------------------------------------------------- perfect perception
+
+EXPOSURE_DEFINITION = (
+    "share of decision steps (post-step frames except the last; the reset frame carries no "
+    "label) with at least one "
+    "pedestrian absent from the planner observation (visibility_state 'occluded') within "
+    "max_range_m of the robot centre; absent pedestrians beyond that range count as range only"
+)
+
+
+def _frame_hidden(frame: dict[str, Any], max_range: float | None) -> tuple[bool, bool] | None:
+    """Return (hidden within range, hidden beyond range only) for one trace frame.
+
+    Returns:
+        The two flags, or None when the frame carries no visibility label.
+    """
+    peds = frame.get("pedestrians") if isinstance(frame, dict) else None
+    robot = frame.get("robot") if isinstance(frame, dict) else None
+    if not isinstance(peds, list):
+        return None
+    states = [p.get("visibility_state") for p in peds if isinstance(p, dict)]
+    if peds and not any(state in {"visible", "occluded"} for state in states):
+        return None
+    position = robot.get("position") if isinstance(robot, dict) else None
+    in_range = beyond = False
+    for ped in peds:
+        if not isinstance(ped, dict) or ped.get("visibility_state") != "occluded":
+            continue
+        xy = ped.get("position")
+        if max_range is None or not position or not xy or None in position or None in xy:
+            in_range = True
+            continue
+        distance = math.hypot(float(xy[0]) - float(position[0]), float(xy[1]) - float(position[1]))
+        if distance <= max_range:
+            in_range = True
+        else:
+            beyond = True
+    return in_range, beyond and not in_range
+
+
+def occlusion_exposure(campaign: Campaign, grid: dict, planner: str) -> dict[str, Any]:
+    """Mechanism statistic for the perfect-perception reading, from the implemented arm.
+
+    Reads the per-pedestrian ``visibility_state`` the runner writes into each trajectory
+    sidecar; no replay is needed.
+
+    Returns:
+        Pooled and equal-weighted shares of decision steps with a hidden pedestrian.
+    """
+    arm_dir = campaign.root / "runs" / f"{planner}__{campaign.kinematics}"
+    hidden = beyond = steps = 0
+    without = 0
+    shares: dict[str, list[float]] = {}
+    for scenario, by_seed in grid.get(planner, {}).items():
+        for values in by_seed.values():
+            row = values["row"]
+            visibility = (row.get("algorithm_metadata") or {}).get("observation_visibility") or {}
+            max_range = _finite(visibility.get("max_range_m"))
+            trace, _problem = _load_trajectory(arm_dir, row)
+            frames = trace.get("steps") if isinstance(trace, dict) else None
+            flags = (
+                [_frame_hidden(frame, max_range) for frame in frames[1:-1]]
+                if isinstance(frames, list) and len(frames) > 2
+                else []
+            )
+            if not flags or any(flag is None for flag in flags):
+                without += 1
+                continue
+            episode_hidden = sum(1 for in_range, _ in flags if in_range)
+            hidden += episode_hidden
+            beyond += sum(1 for _, only in flags if only)
+            steps += len(flags)
+            shares.setdefault(scenario, []).append(episode_hidden / len(flags))
+    labelled = sum(len(v) for v in shares.values())
+    return {
+        "definition": EXPOSURE_DEFINITION,
+        "episodes_with_labels": labelled,
+        "episodes_without_labels": without,
+        "decision_steps": steps,
+        "occlusion_hidden_share": hidden / steps if steps else None,
+        "range_hidden_share": beyond / steps if steps else None,
+        "occlusion_hidden_share_equal_weight": equal_weight_mean(shares) if shares else None,
     }
 
 
@@ -1593,6 +1705,25 @@ def _attach_moving_impulse(grid: dict) -> None:
                 values["impulse_moving"] = split["robot_moving"]["impulse"] if split else None
 
 
+def _transfer_reading(entry: dict[str, Any]) -> str:
+    """Default reading of one retrained policy against transfer PPO (plan, addendum table).
+
+    Returns:
+        ``not_an_improvement`` for a flagged completion gain with a flagged collision increase,
+        else ``completion_gain``, ``completion_loss``, ``collision_increase`` or
+        ``inconclusive``.
+    """
+    completion, collision = entry["completion"], entry["collision"]
+    gain = completion["flag"] and (completion["delta"] or 0.0) > 0
+    loss = completion["flag"] and (completion["delta"] or 0.0) < 0
+    more_collisions = collision["flag"] and (collision["delta"] or 0.0) > 0
+    if gain:
+        return "not_an_improvement" if more_collisions else "completion_gain"
+    if loss:
+        return "completion_loss"
+    return "collision_increase" if more_collisions else "inconclusive"
+
+
 def _ppo_retrained_section(
     main: Campaign, main_grid: dict, other: Campaign, other_grid: dict, *, seed: int
 ) -> dict[str, Any]:
@@ -1623,6 +1754,9 @@ def _ppo_retrained_section(
     _attach_moving_impulse(main_grid)
     _attach_moving_impulse(other_grid)
     view = dict.fromkeys(expected, main_grid[PPO_TRANSFER_KEY])
+    transfer = _paired_rates(view, other_grid, expected, scenarios, seeds, seed=seed)
+    for entry in transfer.values():
+        entry["reading"] = _transfer_reading(entry)
     result: dict[str, Any] = {
         "kind": "ppo_retrained",
         "paired_planners": expected,
@@ -1632,7 +1766,12 @@ def _ppo_retrained_section(
         "arms": {arm: list(keys) for arm, keys in PPO_RETRAINED_ARMS.items()},
         "retrained_vs_transfer": {
             "reference_planner": PPO_TRANSFER_KEY,
-            "planners": _paired_rates(view, other_grid, expected, scenarios, seeds, seed=seed),
+            "reference_weights": "existing (old) weights of ppo in _main, also under replacement",
+            "reading_rule": (
+                "read collision alongside completion; a completion gain with a flagged collision "
+                "increase is not an improvement"
+            ),
+            "planners": transfer,
         },
     }
     position = {key: i for i, key in enumerate(expected)}
@@ -1737,6 +1876,14 @@ def comparison_section(
     scenarios = [s for s in main.scenarios if s in other.scenarios]
     result["paired_scenarios"] = len(scenarios)
     result["planners"] = _paired_rates(main_grid, other_grid, planners, scenarios, seeds, seed=seed)
+    if kind == "perfect_perception":
+        result["reading"] = (
+            "delta = perfect perception minus implemented perception (main) on identical "
+            "scenario and seed keys"
+        )
+        result["occlusion_exposure"] = {
+            planner: occlusion_exposure(main, main_grid, planner) for planner in planners
+        }
     if kind == "speed_spread":
         result["ranking_reversals"] = ranking_reversals(
             main_grid, other_grid, planners, scenarios, seeds, seed=seed
@@ -1761,6 +1908,133 @@ def comparison_section(
             ),
         }
     return result
+
+
+# ---------------------------------------------------------------- PPO replacement run
+
+
+def _registry_hash(registry_path: Path) -> str | None:
+    """Return the checkpoint hash the model registry pins for the replacement weights."""
+    try:
+        entry = load_registry(registry_path).get(REPLACEMENT_MODEL_ID)
+    except (OSError, ValueError, yaml.YAMLError):
+        return None
+    if not isinstance(entry, dict):
+        return None
+    return _registry_checkpoint_sha256(entry, Path(str(entry.get("local_path") or "")))
+
+
+def _row_weight_hashes(rows: list[dict[str, Any]]) -> set[str | None]:
+    hashes: set[str | None] = set()
+    for row in rows:
+        identity = row.get("campaign_episode_identity")
+        hashes.add(identity.get("weight_sha256") if isinstance(identity, dict) else None)
+    return hashes
+
+
+def check_replacement(
+    main: Campaign, replacement: Campaign, *, registry_path: Path
+) -> dict[str, dict[str, Any]]:
+    """Check that the replacement run can stand in for the old-weight PPO arms of main.
+
+    Plan, inputs section: the replacement rows replace ``ppo`` and ``guarded_ppo`` in the
+    reported results. Pairing is by scenario and seed position, so the replacement run must
+    hold main's scenarios and its seed list in the same order. Every row must name the
+    checkpoint hash the registry pins for the replacement weights. Row validity, fallback and
+    degraded rows are refused before this by :func:`check_integrity` on the replacement run.
+
+    Returns:
+        Per reported key: the replacement key, the checkpoint hash its rows name, the registry
+        hash and the episode count.
+
+    Raises:
+        AnalysisRefused: listing every failed check (counts and keys, never seed values).
+    """
+    blockers: list[dict[str, Any]] = []
+    expected_keys = list(REPLACEMENT_KEYS.values())
+    if sorted(replacement.planners) != sorted(expected_keys):
+        blockers.append(
+            _blocker(
+                "replacement_planners_differ",
+                expected=expected_keys,
+                observed=sorted(replacement.planners),
+            )
+        )
+    absent = [key for key in REPLACEMENT_KEYS if key not in main.planners]
+    if absent:
+        blockers.append(_blocker("replacement_planners_differ", main_lacks=absent))
+    if replacement.scenarios != main.scenarios or replacement.seeds != main.seeds:
+        blockers.append(
+            _blocker(
+                "replacement_cells_differ",
+                missing_scenarios=len(set(main.scenarios) - set(replacement.scenarios)),
+                extra_scenarios=len(set(replacement.scenarios) - set(main.scenarios)),
+                missing_seeds=len(set(main.seeds) - set(replacement.seeds)),
+                extra_seeds=len(set(replacement.seeds) - set(main.seeds)),
+                same_order=replacement.scenarios == main.scenarios
+                and replacement.seeds == main.seeds,
+            )
+        )
+    pinned = _registry_hash(registry_path)
+    if pinned is None:
+        blockers.append(_blocker("replacement_registry_unpinned", model_id=REPLACEMENT_MODEL_ID))
+    arms: dict[str, dict[str, Any]] = {}
+    for reported, key in REPLACEMENT_KEYS.items():
+        hashes = _row_weight_hashes(replacement.rows.get(key, []))
+        if pinned is not None and hashes != {pinned}:
+            blockers.append(
+                _blocker(
+                    "replacement_checkpoint_mismatch",
+                    arm=key,
+                    registry_sha256=pinned,
+                    row_sha256=sorted(str(h) for h in hashes),
+                )
+            )
+        arms[reported] = {
+            "rows_from": key,
+            "registry_model_id": REPLACEMENT_MODEL_ID,
+            "checkpoint_sha256": next(iter(hashes)) if len(hashes) == 1 else None,
+            "registry_sha256": pinned,
+            "episodes": len(replacement.rows.get(key, [])),
+        }
+    if blockers:
+        raise AnalysisRefused(blockers)
+    return arms
+
+
+def substitute_replacement(main: Campaign, replacement: Campaign) -> Campaign:
+    """Return main with the replacement rows under the reported keys ``ppo`` and ``guarded_ppo``.
+
+    Rows stay as recorded; only the planner key they are reported under changes. Step records
+    are read from the replacement run directory.
+
+    Returns:
+        The campaign view for the reported main sections.
+    """
+    rows, summaries = dict(main.rows), dict(main.summaries)
+    arm_dirs = dict(main.arm_dirs)
+    for reported, key in REPLACEMENT_KEYS.items():
+        rows[reported] = replacement.rows[key]
+        summaries[reported] = replacement.summaries[key]
+        arm_dirs[reported] = replacement.arm_dir(key)
+    return dataclasses.replace(main, rows=rows, summaries=summaries, arm_dirs=arm_dirs)
+
+
+def _old_weight_view(main: Campaign) -> Campaign:
+    planners = [p for p in main.planners if p in REPLACEMENT_KEYS]
+    return dataclasses.replace(
+        main,
+        planners=planners,
+        rows={p: main.rows[p] for p in planners},
+        summaries={p: main.summaries[p] for p in planners},
+    )
+
+
+def _sum_failures(*integrities: dict[str, Any]) -> dict[str, Any]:
+    failures: Counter[str] = Counter()
+    for integrity in integrities:
+        failures.update(integrity["evidence_failures"])
+    return {"evidence_failures": dict(failures)}
 
 
 # ---------------------------------------------------------------- top level
@@ -1791,10 +2065,17 @@ def analyze(  # noqa: PLR0913 - one keyword per CLI option
     compare_expected_episodes: int | None = None,
     seed_set_file: Path | None = None,
     pairing_report: Path | None = None,
+    replacement_root: Path | None = None,
+    replacement_expected_commit: str | None = None,
+    replacement_expected_episodes: int | None = None,
+    model_registry: Path | None = None,
 ) -> dict[str, Any]:
     """Run every integrity check and compute all plan numbers.
 
-    Supply the registered episode count for each input that lacks an episode inventory.
+    Supply the registered episode count for each input that lacks an episode inventory. With
+    ``replacement_root`` the reported main sections use the replacement PPO rows (plan, inputs
+    section); the replacement run is checked against its own frozen commit, which defaults to
+    ``expected_commit``.
 
     Returns:
         The analysis payload written as ``analysis.json``.
@@ -1805,6 +2086,53 @@ def analyze(  # noqa: PLR0913 - one keyword per CLI option
     )
     seed = _bootstrap_seed(main, bootstrap_seed)
     grid = _grid(main)
+    reported, reported_grid, reported_integrity = main, grid, main_integrity
+    replacement_inputs = substitution = old_weight = None
+    if replacement_root is not None:
+        replacement = load_campaign(Path(replacement_root), seed_set_file=seed_set_file)
+        replacement_integrity = check_integrity(
+            replacement,
+            expected_commit=replacement_expected_commit or expected_commit,
+            expected_episodes=replacement_expected_episodes,
+        )
+        registry_path = Path(model_registry) if model_registry else DEFAULT_MODEL_REGISTRY
+        arms = check_replacement(main, replacement, registry_path=registry_path)
+        replacement_grid = _grid(replacement)
+        reported = substitute_replacement(main, replacement)
+        reported_grid = {
+            **grid,
+            **{rep: replacement_grid[key] for rep, key in REPLACEMENT_KEYS.items()},
+        }
+        reported_integrity = _sum_failures(main_integrity, replacement_integrity)
+        replacement_inputs = {
+            **replacement_integrity,
+            "episodes": sum(len(r) for r in replacement.rows.values()),
+            "planners": replacement.planners,
+            "scenarios": len(replacement.scenarios),
+            "seeds": len(replacement.seeds),
+            "model_registry_sha256": _sha256(registry_path),
+        }
+        _recheck_aggregated(replacement_grid, replacement_integrity, replacement_inputs)
+        substitution = {
+            "statement": (
+                "The reported main sections use the replacement-run rows under the reported "
+                "keys; the old-weight rows of _main stand in their own sections."
+            ),
+            "arms": arms,
+            "pairing": "scenario and seed position; main and replacement share both lists",
+            "paired_comparisons": (
+                "Paired comparisons pair each condition run with _main's own rows, so their "
+                "ppo and guarded_ppo rows keep the old weights; the ppo_retrained addendum "
+                "compares with ppo on its existing weights, as the plan declares."
+            ),
+        }
+        old = _old_weight_view(main)
+        old_weight = {
+            "planners": old.planners,
+            **arm_sections(
+                old, {p: grid[p] for p in old.planners}, seed=seed, integrity=main_integrity
+            ),
+        }
     result: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "plan": {"path": str(PLAN_PATH), "sha256": _sha256(_REPO_ROOT / PLAN_PATH)},
@@ -1831,10 +2159,14 @@ def analyze(  # noqa: PLR0913 - one keyword per CLI option
                 "interpretation only; it declares no family-wise correction."
             ),
         },
-        **arm_sections(main, grid, seed=seed, integrity=main_integrity),
+        **arm_sections(reported, reported_grid, seed=seed, integrity=reported_integrity),
+        "substitution": substitution,
+        "old_weight": old_weight,
         "comparison": None,
         "comparison_arm": None,
     }
+    if replacement_inputs is not None:
+        result["inputs"]["replacement"] = replacement_inputs
     if (compare_root is None) != (comparison is None):
         raise AnalysisRefused([_blocker("incomplete_comparison_arguments")])
     if compare_root is not None:
@@ -1989,11 +2321,15 @@ def _render_comparison(comparison: dict[str, Any]) -> list[str]:  # noqa: C901
     """
     lines = ["", f"## Paired comparison: {comparison['kind']}", "", comparison["reading"], ""]
     if comparison["kind"] == "ppo_retrained":
+        transfer = comparison["retrained_vs_transfer"]
         lines += _shift_table(
             "Retrained vs transfer (each policy minus PPO with existing weights)",
-            comparison["retrained_vs_transfer"]["planners"],
+            transfer["planners"],
         )
+        lines += [f"Default reading ({transfer['reading_rule']}):", ""]
+        lines += [f"- {p}: {entry['reading']}" for p, entry in transfer["planners"].items()]
         lines += [
+            "",
             "### v4 vs v3 (arm means; spread = |policy a − policy b| within an arm)",
             "",
             "| Measure | v3 | v4 | Δ v4 − v3 [95%] | Spread v3 / v4 | Exceeds spread | Reading |",
@@ -2050,6 +2386,25 @@ def _render_comparison(comparison: dict[str, Any]) -> list[str]:  # noqa: C901
         return lines
     lines += _shift_table("all paired scenarios", comparison["planners"])
     lines += _render_reversals(comparison.get("ranking_reversals", []))
+    exposure = comparison.get("occlusion_exposure")
+    if exposure:
+        lines += [
+            "",
+            "### Occlusion exposure (implemented perception, main rows)",
+            "",
+            next(iter(exposure.values()))["definition"],
+            "",
+            "| Planner | Hidden by occlusion (pooled) | Equal-weight scenarios | Beyond range only "
+            "| Decision steps | Episodes with / without labels |",
+            "| --- | ---: | ---: | ---: | ---: | --- |",
+        ]
+        for planner, entry in exposure.items():
+            lines.append(
+                f"| {planner} | {_fmt(entry['occlusion_hidden_share'])} | "
+                f"{_fmt(entry['occlusion_hidden_share_equal_weight'])} | "
+                f"{_fmt(entry['range_hidden_share'])} | {entry['decision_steps']} | "
+                f"{entry['episodes_with_labels']} / {entry['episodes_without_labels']} |"
+            )
     treated = comparison.get("treated_scenarios")
     if treated:
         lines += [
@@ -2117,6 +2472,33 @@ def _arm_headline(label: str, inputs: dict[str, Any], sections: dict[str, Any]) 
     ]
 
 
+OLD_WEIGHT_LABEL = "Old-weight PPO arms (transfer, not in the reported results)"
+
+
+def _substitution_lines(result: dict[str, Any]) -> list[str]:
+    """State which reported keys carry replacement-run rows and their checkpoint hashes.
+
+    Returns:
+        Markdown lines, empty without a replacement run.
+    """
+    substitution = result.get("substitution")
+    if not substitution:
+        return []
+    replacement = result["inputs"]["replacement"]
+    arms = "; ".join(
+        f"`{reported}` = rows of `{entry['rows_from']}` ({entry['episodes']} episodes, "
+        f"checkpoint sha256 `{entry['checkpoint_sha256']}`)"
+        for reported, entry in substitution["arms"].items()
+    )
+    return [
+        f"Substitution: {substitution['statement']} {arms}. The registry entry "
+        f"`{REPLACEMENT_MODEL_ID}` pins this hash. Replacement run: commit "
+        f"`{replacement['commit']}`, {replacement['episodes']} episodes, paired with main by "
+        f"{substitution['pairing']}. {substitution['paired_comparisons']}",
+        "",
+    ]
+
+
 def render_markdown(result: dict[str, Any]) -> str:
     """Render the plan's tables as Markdown, each arm's sections from its own rows.
 
@@ -2134,9 +2516,12 @@ def render_markdown(result: dict[str, Any]) -> str:
         "",
         *_arm_headline("Main arm", inputs, result),
     ]
+    lines += _substitution_lines(result)
     if arm:
         lines += _arm_headline(f"{arm['kind']} arm", result["inputs"]["comparison"], arm)
     lines += _render_arm("Main arm", result)
+    if result.get("old_weight"):
+        lines += _render_arm(OLD_WEIGHT_LABEL, result["old_weight"])
     if arm:
         lines += _render_arm(f"{arm['kind']} arm", arm)
     comparison = result["comparison"]
@@ -2463,6 +2848,31 @@ def build_parser() -> argparse.ArgumentParser:
         help="Step-zero JSON from scripts/validation/check_step_zero_seed_pairing.py with a "
         "legacy_plant arm on the campaign seeds (legacy_plant).",
     )
+    parser.add_argument(
+        "--replacement-root",
+        type=Path,
+        default=None,
+        help="Replacement-run campaign (ppo_v0_2_0, guarded_ppo_v0_2_0); its rows replace "
+        "ppo and guarded_ppo of main in the reported results.",
+    )
+    parser.add_argument(
+        "--replacement-expected-commit",
+        default=None,
+        help="Frozen commit of the replacement run (defaults to --expected-commit).",
+    )
+    parser.add_argument(
+        "--replacement-expected-episodes",
+        type=int,
+        default=None,
+        help="Registered replacement episode count (required without an episode inventory).",
+    )
+    parser.add_argument(
+        "--model-registry",
+        type=Path,
+        default=None,
+        help="Model registry that pins the replacement checkpoint hash (default: "
+        "model/registry.yaml).",
+    )
     parser.add_argument("--output-dir", type=Path, required=True)
     return parser
 
@@ -2486,6 +2896,10 @@ def main(argv: list[str] | None = None) -> int:
             compare_expected_episodes=args.compare_expected_episodes,
             seed_set_file=args.seed_set_file,
             pairing_report=args.pairing_report,
+            replacement_root=args.replacement_root,
+            replacement_expected_commit=args.replacement_expected_commit,
+            replacement_expected_episodes=args.replacement_expected_episodes,
+            model_registry=args.model_registry,
         )
     except AnalysisRefused as exc:
         args.output_dir.mkdir(parents=True, exist_ok=True)

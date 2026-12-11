@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+* **Goal completion near the goal-rectangle edge (#10776).** `goal_zone_entry_v1` also completes
+  a route when the robot centre comes within 0.25 m of its sampled target point, the largest
+  configured stopping tolerance in the 0.2.0 roster. Before, a planner that stopped at its goal
+  tolerance short of a target near the rectangle edge was scored as a timeout. Gymnasium reset
+  metadata carries `success_definition.v2` with `target_tolerance_m`.
+  `scripts/validation/check_issue_10776_goal_target_exposure.py` lists the cells whose results
+  can change; the rerun plan is the 2026-12-11 amendment in `campaign_v0_2_0_analysis.md`.
+
 * **0.2.0 RQ3 bootstrap seed from the seed-set file.** `scripts/benchmark/analyze_rq3_v0_2_0.py`
   takes `--seed-set-file` (the seed-set YAML the campaign analysis reads, through the same
   loader `load_named_seed_set`) and uses the first entry of the named list `release_eval_0_2_0`
@@ -43,6 +51,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+* **0.2.0 perfect-perception arm.** `paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_perfect_perception.yaml`
+  is `_main` with only the observation visibility model switched off (12 planners, 57
+  scenarios, the 30 sealed seeds, 20,520 episodes). The analysis plan registers its reading
+  (perfect minus implemented perception, per planner, with the paired bootstrap and the
+  thresholds of the other paired readings) before any outcome, and
+  `analyze_campaign_v0_2_0.py --comparison perfect_perception` reports it together with the
+  share of decision steps in which a pedestrian within range is hidden from the planner.
+  A new test drives all 12 main planners through the map-runner policy builder and shows
+  that none receives or reads a pedestrian hidden behind a wall or another pedestrian.
+* **0.2.0 campaign analysis, PPO replacement.** `analyze_campaign_v0_2_0.py --replacement-root`
+  reports the replacement run's `ppo_v0_2_0` and `guarded_ppo_v0_2_0` rows under `ppo` and
+  `guarded_ppo` in the main tables and ranking, as the analysis plan declares. It states the
+  substitution with the checkpoint hash and keeps the old-weight rows in their own tables
+  (`substitution`, `old_weight` and `inputs.replacement` in `analysis.json`, schema v6). It
+  refuses a replacement run with other scenarios, seeds or arms than `_main`, with a fallback or
+  degraded row, or with a checkpoint hash other than the registry's. The `ppo_retrained`
+  addendum gives each policy the plan's default reading against transfer PPO.
 * **0.2.0 RQ3 comparison with 0.0.8 and trajectory figures.** `rq3_analysis.json` now has a
   `comparison_with_0_0_8` section (#10762): each 0.2.0 guard, escape and interaction contrast
   next to the published 0.0.8 development-seed packets of the same controller, with its

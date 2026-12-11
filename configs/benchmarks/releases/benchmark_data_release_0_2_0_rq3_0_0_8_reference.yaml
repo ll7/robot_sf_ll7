@@ -23,8 +23,11 @@ evaluation_seed_run:
 endpoints:
   success:
     outcome: collision_free_completion
-    definition_match: same
-    note: route_complete and not collision_event in both releases.
+    definition_match: differs
+    note: >-
+      Both releases require collision-free route completion. The published 0.0.8 runs
+      completed on rectangle entry only. In 0.2.0, coming within 0.25 m of the sampled
+      target also completes the route (#10776).
   wall_collision:
     outcome: wall_contact_share
     definition_match: renamed_metric
@@ -97,6 +100,12 @@ comparability:
     - item: five-point rule and (-5, +5) equivalence range
       basis: Amendment 1 keeps the 0.0.8 rule.
   not_comparable:
+    - item: completion rule
+      release_0_0_8: rectangle entry only
+      release_0_2_0_P1: rectangle entry or within 0.25 m of the sampled target
+      basis: >-
+        The 0.2.0 completion rule accepts some stops outside the rectangle (#10776),
+        so the descriptive completion delta can include a scoring-rule effect.
     - item: robot radius
       release_0_0_8: 1.0 m
       release_0_2_0_P1: 0.45 m

@@ -1750,3 +1750,262 @@ def test_headline_states_the_ranking_basis_next_to_the_all_scenario_mean(tmp_pat
         f"Completion ranking basis: equal-weighted mean over 1 of 2 scenarios without the "
         f"safety probe ({PROBE}); the all-scenario completion column includes the probe."
     ) in headline
+
+
+# ---------------------------------------------------------------- PPO replacement run
+
+REPLACEMENT_SHA = "c" * 64
+
+
+def _replacement_rows(
+    key: str,
+    scenarios: list[str],
+    seeds: list[int] = SEEDS,
+    *,
+    weight: str | None = REPLACEMENT_SHA,
+    **kwargs: Any,
+) -> list[dict[str, Any]]:
+    """Rows of one replacement arm; every arm shares the row field ``algo`` with old PPO."""
+    rows = full_grid(scenarios, seeds, **kwargs)
+    for record in rows:
+        record["algo"] = "ppo"
+        record["campaign_episode_identity"] = {
+            "episode_key": [key, "differential_drive", record["scenario_id"], record["seed"]],
+            "weight_sha256": weight,
+        }
+    return rows
+
+
+def _registry(path: Path, sha: str = REPLACEMENT_SHA) -> Path:
+    """Write a model registry with the replacement entry pinned to ``sha``."""
+    entry = {"model_id": ana.REPLACEMENT_MODEL_ID, "local_path": "model.zip", "sha256": sha}
+    path.write_text(yaml.safe_dump({"version": 1, "models": [entry]}))
+    return path
+
+
+def _replacement_setup(
+    tmp_path: Path,
+    *,
+    arms: dict[str, list[dict[str, Any]]] | None = None,
+    scenarios: list[str] | None = None,
+    seeds: list[int] = SEEDS,
+    readiness: str = "native",
+) -> tuple[Path, Path]:
+    """Main with old-weight PPO arms that time out; the replacement arms complete or collide."""
+    scen = ["a", PROBE]
+    main_arms = {
+        "ppo": full_grid(scen, outcome="timeout"),
+        "guarded_ppo": full_grid(scen, outcome="timeout"),
+        "orca": full_grid(scen),
+    }
+    for rows in main_arms.values():
+        for record in rows:
+            record["algo"] = "ppo"  # shared field must never decide the arm
+    main = write_campaign(tmp_path / "main", main_arms, scenarios=scen)
+    repl_scen = scenarios if scenarios is not None else scen
+    if arms is None:
+        arms = {
+            "ppo_v0_2_0": _replacement_rows("ppo_v0_2_0", repl_scen, seeds),
+            "guarded_ppo_v0_2_0": _replacement_rows(
+                "guarded_ppo_v0_2_0", repl_scen, seeds, outcome="collision"
+            ),
+        }
+    repl = write_campaign(
+        tmp_path / "repl", arms, scenarios=repl_scen, seeds=seeds, readiness=readiness
+    )
+    return main, repl
+
+
+def test_replacement_constants_match_the_replacement_and_main_configs() -> None:
+    """The reported keys exist in _main and map to the replacement arms and registry entry."""
+    root = get_repository_root() / "configs" / "benchmarks"
+    stem = "paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0"
+    main = yaml.safe_load((root / f"{stem}_main.yaml").read_text())
+    repl = yaml.safe_load((root / f"{stem}_ppo_replacement.yaml").read_text())
+    assert set(ana.REPLACEMENT_KEYS) <= {p["key"] for p in main["planners"]}
+    assert [p["key"] for p in repl["planners"]] == list(ana.REPLACEMENT_KEYS.values())
+    for planner in repl["planners"]:
+        algo = yaml.safe_load((get_repository_root() / planner["algo_config"]).read_text())
+        assert algo["model_id"] == ana.REPLACEMENT_MODEL_ID
+
+
+def test_replacement_rows_replace_old_weights_under_the_reported_keys(tmp_path: Path) -> None:
+    """Reported tables and ranking use the replacement rows; old weights get their own table."""
+    main, repl = _replacement_setup(tmp_path)
+    result = analyze(main, replacement_root=repl, model_registry=_registry(tmp_path / "r.yaml"))
+    planners = result["main"]["planners"]
+    assert set(planners) == {"ppo", "guarded_ppo", "orca"}
+    assert planners["ppo"]["completion_ranking_basis"]["value"] == pytest.approx(1.0)
+    assert planners["guarded_ppo"]["collision"]["value"] == pytest.approx(1.0)
+    ranking = {
+        e["planner"]: e["completion_excluding_probe"] for e in result["main"]["completion_ranking"]
+    }
+    assert ranking == {"ppo": 1.0, "orca": 1.0, "guarded_ppo": 0.0}
+    old = result["old_weight"]["main"]["planners"]
+    assert set(old) == {"ppo", "guarded_ppo"}
+    assert old["ppo"]["timeout"]["value"] == pytest.approx(1.0)
+    substitution = result["substitution"]
+    assert substitution["arms"]["ppo"]["rows_from"] == "ppo_v0_2_0"
+    assert substitution["arms"]["guarded_ppo"]["rows_from"] == "guarded_ppo_v0_2_0"
+    assert substitution["arms"]["ppo"]["checkpoint_sha256"] == REPLACEMENT_SHA
+    assert substitution["arms"]["ppo"]["registry_sha256"] == REPLACEMENT_SHA
+    assert substitution["arms"]["ppo"]["registry_model_id"] == ana.REPLACEMENT_MODEL_ID
+    assert substitution["arms"]["ppo"]["episodes"] == 6
+    assert result["inputs"]["replacement"]["planners"] == ["ppo_v0_2_0", "guarded_ppo_v0_2_0"]
+    tables = ana.render_markdown(result)
+    assert "Substitution:" in tables
+    assert REPLACEMENT_SHA in tables
+    assert "## Old-weight PPO arms (transfer, not in the reported results): Outcomes" in tables
+
+
+def test_replacement_force_split_reads_the_replacement_step_records(tmp_path: Path) -> None:
+    """Per-step force records of a substituted arm come from the replacement run directory."""
+    scen = ["a", PROBE]
+    trace = [(0.5, [3.0]), (0.0, [1.0])]
+    arms = {
+        "ppo_v0_2_0": _replacement_rows("ppo_v0_2_0", scen, trace=trace),
+        "guarded_ppo_v0_2_0": _replacement_rows("guarded_ppo_v0_2_0", scen),
+    }
+    main, repl = _replacement_setup(tmp_path, arms=arms)
+    result = analyze(main, replacement_root=repl, model_registry=_registry(tmp_path / "r.yaml"))
+    moving = result["force"]["planners"]["ppo"]["robot_moving"]["impulse"]
+    assert moving["scenario_mean"] == pytest.approx(0.3)
+    assert result["force"]["planners"]["ppo"]["missing_step_record"] == 0
+
+
+@pytest.mark.parametrize(
+    ("problem", "code"),
+    [
+        ("missing_scenario", "replacement_cells_differ"),
+        ("missing_seed", "replacement_cells_differ"),
+        ("degraded", "degraded_episode"),
+        ("fallback", "arm_not_available"),
+        ("hash_differs", "replacement_checkpoint_mismatch"),
+        ("hash_missing", "replacement_checkpoint_mismatch"),
+        ("registry_unpinned", "replacement_registry_unpinned"),
+        ("extra_arm", "replacement_planners_differ"),
+    ],
+)
+def test_replacement_fails_closed(tmp_path: Path, problem: str, code: str) -> None:
+    """Missing cells, degraded or fallback rows and a hash other than the registry's refuse."""
+    scen, seeds, readiness, arms = None, SEEDS, "native", None
+    registry_sha = REPLACEMENT_SHA
+    full = ["a", PROBE]
+    if problem == "missing_scenario":
+        scen = ["a"]
+    elif problem == "missing_seed":
+        seeds = SEEDS[:2]
+    elif problem == "fallback":
+        readiness = "fallback"
+    elif problem == "registry_unpinned":
+        registry_sha = ""
+    elif problem in {"degraded", "hash_differs", "hash_missing", "extra_arm"}:
+        weight = {"hash_differs": "d" * 64, "hash_missing": None}.get(problem, REPLACEMENT_SHA)
+        arms = {
+            "ppo_v0_2_0": _replacement_rows("ppo_v0_2_0", full, degraded=problem == "degraded"),
+            "guarded_ppo_v0_2_0": _replacement_rows("guarded_ppo_v0_2_0", full, weight=weight),
+        }
+        if problem == "extra_arm":
+            arms["orca_v0_2_0"] = _replacement_rows("orca_v0_2_0", full)
+    main, repl = _replacement_setup(
+        tmp_path, arms=arms, scenarios=scen, seeds=seeds, readiness=readiness
+    )
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(
+            main,
+            replacement_root=repl,
+            model_registry=_registry(tmp_path / "r.yaml", registry_sha),
+        )
+    assert code in refusal_codes(exc)
+    assert all(str(seed) not in json.dumps(exc.value.blockers) for seed in SEEDS)
+
+
+def test_replacement_checks_its_own_frozen_commit(tmp_path: Path) -> None:
+    """The replacement run is its own experiment and may carry its own frozen commit."""
+    scen = ["a", PROBE]
+    arms = {
+        key: _replacement_rows(key, scen, git=OTHER_SHA) for key in ana.REPLACEMENT_KEYS.values()
+    }
+    main, _ = _replacement_setup(tmp_path, arms=arms)
+    repl = tmp_path / "repl"
+    manifest = json.loads((repl / "campaign_manifest.json").read_text())
+    manifest["git"]["commit"] = OTHER_SHA
+    (repl / "campaign_manifest.json").write_text(json.dumps(manifest))
+    registry = _registry(tmp_path / "r.yaml")
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(main, replacement_root=repl, model_registry=registry)
+    assert "wrong_head" in refusal_codes(exc)
+    result = analyze(
+        main,
+        replacement_root=repl,
+        model_registry=registry,
+        replacement_expected_commit=OTHER_SHA,
+    )
+    assert result["inputs"]["replacement"]["commit"] == OTHER_SHA
+
+
+def test_addendum_keeps_old_weight_ppo_as_transfer_reference_under_replacement(
+    tmp_path: Path,
+) -> None:
+    """With the replacement active, the addendum still compares against old-weight ppo."""
+    main, repl = _replacement_setup(tmp_path)
+    arms = {
+        key: full_grid(["a", PROBE]) for keys in ana.PPO_RETRAINED_ARMS.values() for key in keys
+    }
+    other = write_campaign(tmp_path / "ppo", arms, scenarios=["a", PROBE])
+    result = analyze(
+        main,
+        replacement_root=repl,
+        model_registry=_registry(tmp_path / "r.yaml"),
+        compare_root=other,
+        comparison="ppo_retrained",
+    )
+    transfer = result["comparison"]["retrained_vs_transfer"]["planners"]
+    # Old-weight ppo times out everywhere; the replacement ppo completes everywhere.
+    assert transfer["ppo_retrained_v3_a"]["completion"]["main"] == pytest.approx(0.0)
+    assert transfer["ppo_retrained_v3_a"]["completion"]["delta"] == pytest.approx(1.0)
+
+
+def test_addendum_completion_gain_with_flagged_collision_increase_is_not_an_improvement(
+    tmp_path: Path,
+) -> None:
+    """Plan, retrained vs transfer: read collision alongside completion."""
+    scen = ["a", "b"]
+    seeds = list(range(1001, 1011))
+    main = write_campaign(
+        tmp_path / "main",
+        {"ppo": full_grid(scen, seeds, outcome="timeout")},
+        scenarios=scen,
+        seeds=seeds,
+    )
+    mixed = [row("a", k) for k in seeds] + [row("b", k, "collision") for k in seeds]
+    arms = {
+        "ppo_retrained_v3_a": full_grid(scen, seeds),
+        "ppo_retrained_v3_b": mixed,
+        "ppo_retrained_v4_a": full_grid(scen, seeds, outcome="timeout"),
+        "ppo_retrained_v4_b": full_grid(scen, seeds, outcome="collision"),
+    }
+    other = write_campaign(tmp_path / "ppo", arms, scenarios=scen, seeds=seeds)
+    result = analyze(main, compare_root=other, comparison="ppo_retrained")
+    transfer = result["comparison"]["retrained_vs_transfer"]["planners"]
+    assert transfer["ppo_retrained_v3_a"]["reading"] == "completion_gain"
+    assert transfer["ppo_retrained_v3_b"]["reading"] == "not_an_improvement"
+    assert transfer["ppo_retrained_v4_a"]["reading"] == "inconclusive"
+    assert transfer["ppo_retrained_v4_b"]["reading"] == "collision_increase"
+    assert "not_an_improvement" in ana.render_markdown(result)
+
+
+def test_cli_replacement_root_writes_substitution_or_refuses(tmp_path: Path) -> None:
+    """The command-line option takes the replacement root; a mismatch exits 2 with refusal.json."""
+    main, repl = _replacement_setup(tmp_path)
+    out = tmp_path / "out"
+    args = ["--campaign-root", str(main), "--expected-commit", SHA, "--output-dir", str(out)]
+    args += ["--replacement-root", str(repl)]
+    assert ana.main([*args, "--model-registry", str(_registry(tmp_path / "r.yaml"))]) == 0
+    assert "Substitution:" in (out / "tables.md").read_text()
+    bad = _registry(tmp_path / "bad.yaml", "e" * 64)
+    refused = tmp_path / "refused"
+    args[args.index(str(out))] = str(refused)
+    assert ana.main([*args, "--model-registry", str(bad)]) == 2
+    codes = {b["code"] for b in json.loads((refused / "refusal.json").read_text())["blockers"]}
+    assert codes == {"replacement_checkpoint_mismatch"}

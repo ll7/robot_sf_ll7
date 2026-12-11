@@ -1787,7 +1787,8 @@ def check_replacement(
     degraded rows are refused before this by :func:`check_integrity` on the replacement run.
 
     Returns:
-        Per reported key: the replacement key, the row checkpoint hash and the episode count.
+        Per reported key: the replacement key, the checkpoint hash its rows name, the registry
+        hash and the episode count.
 
     Raises:
         AnalysisRefused: listing every failed check (counts and keys, never seed values).
@@ -1835,7 +1836,8 @@ def check_replacement(
         arms[reported] = {
             "rows_from": key,
             "registry_model_id": REPLACEMENT_MODEL_ID,
-            "checkpoint_sha256": pinned,
+            "checkpoint_sha256": next(iter(hashes)) if len(hashes) == 1 else None,
+            "registry_sha256": pinned,
             "episodes": len(replacement.rows.get(key, [])),
         }
     if blockers:

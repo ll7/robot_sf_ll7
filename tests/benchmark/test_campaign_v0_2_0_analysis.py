@@ -1797,6 +1797,7 @@ def test_replacement_rows_replace_old_weights_under_the_reported_keys(tmp_path: 
     assert substitution["arms"]["ppo"]["rows_from"] == "ppo_v0_2_0"
     assert substitution["arms"]["guarded_ppo"]["rows_from"] == "guarded_ppo_v0_2_0"
     assert substitution["arms"]["ppo"]["checkpoint_sha256"] == REPLACEMENT_SHA
+    assert substitution["arms"]["ppo"]["registry_sha256"] == REPLACEMENT_SHA
     assert substitution["arms"]["ppo"]["registry_model_id"] == ana.REPLACEMENT_MODEL_ID
     assert substitution["arms"]["ppo"]["episodes"] == 6
     assert result["inputs"]["replacement"]["planners"] == ["ppo_v0_2_0", "guarded_ppo_v0_2_0"]

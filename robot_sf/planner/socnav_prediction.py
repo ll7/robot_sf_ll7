@@ -55,7 +55,8 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
 
     Pedestrian predictor: ``predictive_pedestrian_predictor`` selects the learned checkpoint
     (default) or ``constant_velocity``. The constant-velocity predictor never loads a
-    checkpoint and is recorded as the configured predictor, not as a degraded fallback.
+    checkpoint; episode metadata records it under ``pedestrian_predictor``, apart from the
+    ``foresight_prediction`` model-load block, so it is never read as a degraded fallback.
 
     Forecast variant integration (issue #2960):
     When ``forecast_variant`` is set to a non-``none`` value, this planner builds
@@ -93,8 +94,9 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
 
     def _uses_constant_velocity_predictor(self) -> bool:
         """Return True when the config selects the constant-velocity pedestrian predictor."""
+        config = getattr(self, "config", None)
         return (
-            getattr(self.config, "predictive_pedestrian_predictor", PREDICTIVE_PREDICTOR_LEARNED)
+            getattr(config, "predictive_pedestrian_predictor", PREDICTIVE_PREDICTOR_LEARNED)
             == PREDICTIVE_PREDICTOR_CONSTANT_VELOCITY
         )
 
@@ -298,8 +300,12 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
         """Return structured foresight-model-load provenance for benchmark metadata.
 
         The block is the structured source for ``evidence_eligible`` and the
-        degraded ``status`` derivation in ``enrich_algorithm_metadata``.
+        degraded ``status`` derivation in ``enrich_algorithm_metadata``. A configured
+        constant-velocity predictor loads no model, so it reports under
+        ``pedestrian_predictor`` instead: there is no model load to judge.
         """
+        if self._uses_constant_velocity_predictor():
+            return {"pedestrian_predictor": dict(self._foresight_provenance)}
         return {"foresight_prediction": dict(self._foresight_provenance)}
 
     def foresight_degraded(self) -> bool:

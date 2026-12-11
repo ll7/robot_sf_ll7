@@ -1773,20 +1773,11 @@ def _runtime_checkpoint_record(
             fallback_used = foresight.get("fallback_used")
             observed_sha = foresight.get("observed_checkpoint_sha256")
             requested_sha = foresight.get("requested_checkpoint_sha256")
-            # A configured constant-velocity predictor requests no checkpoint: there is no
-            # load to succeed or fail, so the outcome stays unobserved, not failed.
-            not_required = load_status == "not_required"
             runtime = {
                 "model_id": foresight.get("requested_model_id"),
                 "checkpoint_sha256": observed_sha or requested_sha,
-                "hash_source": (
-                    None
-                    if not_required
-                    else ("runtime_observed" if observed_sha else "registry_declared")
-                ),
-                "load_succeeded": (
-                    None if not_required else load_status == "loaded" and fallback_used is False
-                ),
+                "hash_source": "runtime_observed" if observed_sha else "registry_declared",
+                "load_succeeded": load_status == "loaded" and fallback_used is False,
                 "fallback_triggered": fallback_used,
                 "load_status": load_status or "unknown",
                 "load_error": foresight.get("load_error"),

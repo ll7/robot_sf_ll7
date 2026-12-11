@@ -33,8 +33,6 @@ PREDICTIVE_FORESIGHT_MODEL_FALLBACK_STATUS = "predictive_foresight_model_fallbac
 # Canonical ``load_status`` vocabulary for foresight provenance.
 _FORESIGHT_LOAD_FAILED = "failed"
 _FORESIGHT_CONSTANT_VELOCITY_MODE = "constant_velocity"
-# A run configured with the constant-velocity pedestrian predictor loads no checkpoint.
-_FORESIGHT_NOT_REQUIRED = "not_required"
 
 _BASELINE_CATEGORY_BY_CANONICAL: dict[str, str] = {
     "goal": "classical",
@@ -1616,19 +1614,6 @@ def _foresight_fallback_active(block: Mapping[str, Any]) -> bool:
     )
 
 
-def _foresight_configured_constant_velocity(block: Mapping[str, Any]) -> bool:
-    """Return True when the block records the configured constant-velocity predictor.
-
-    This is a chosen predictor, not a fallback: no checkpoint was requested or loaded.
-    """
-    return (
-        block.get("pedestrian_predictor") == _FORESIGHT_CONSTANT_VELOCITY_MODE
-        and block.get("load_status") == _FORESIGHT_NOT_REQUIRED
-        and block.get("effective_prediction_mode") == _FORESIGHT_CONSTANT_VELOCITY_MODE
-        and block.get("fallback_used") is False
-    )
-
-
 def _apply_foresight_provenance(
     enriched: dict[str, Any],
     canonical: str,
@@ -1650,11 +1635,7 @@ def _apply_foresight_provenance(
     # ``evidence_eligible``: a foresight run is checker-eligible only when the
     # learned model actually loaded and ran. Constant-velocity substitution is
     # a different planner and must not contribute numbers as predictive evidence.
-    # A configured constant-velocity predictor is its own planner configuration and is
-    # eligible as evidence for that configuration.
-    normalized["evidence_eligible"] = (
-        load_status == "loaded" or _foresight_configured_constant_velocity(block)
-    ) and not fallback_active
+    normalized["evidence_eligible"] = load_status == "loaded" and not fallback_active
     enriched["foresight_prediction"] = normalized
     if fallback_active:
         current_status = enriched.get("status")

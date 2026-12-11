@@ -157,49 +157,39 @@ def test_constant_velocity_matches_the_world_frame_rollout(
 def test_configured_constant_velocity_is_recorded_as_configured_not_degraded(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Metadata carries the predictor apart from the model-load block, so no fallback is read."""
     _forbid_model_load(monkeypatch)
     adapter = PredictionPlannerAdapter(_cv_config(), allow_fallback=False)
     state, mask, _pos, _heading = adapter._build_model_input(_observation())
     adapter._predict_trajectories(state, mask)
 
-    provenance = adapter.foresight_diagnostics()["foresight_prediction"]
-    assert provenance["pedestrian_predictor"] == CV
-    assert provenance["load_status"] == "not_required"
-    assert provenance["effective_prediction_mode"] == CV
-    assert provenance["fallback_used"] is False
-    assert provenance["fallback_reason"] is None
-    assert provenance["requested_model_id"] is None
-    assert provenance["requested_checkpoint_sha256"] is None
+    diagnostics = adapter.foresight_diagnostics()
+    assert "foresight_prediction" not in diagnostics
+    record = diagnostics["pedestrian_predictor"]
+    assert record["pedestrian_predictor"] == CV
+    assert record["load_status"] == "not_required"
+    assert record["effective_prediction_mode"] == CV
+    assert record["fallback_used"] is False
+    assert record["fallback_reason"] is None
+    assert record["requested_model_id"] is None
+    assert record["requested_checkpoint_sha256"] is None
     assert adapter.foresight_degraded() is False
 
-    metadata = enrich_algorithm_metadata(
-        algo="prediction_planner", metadata=adapter.foresight_diagnostics()
-    )
-    assert metadata["foresight_prediction"]["evidence_eligible"] is True
+    metadata = enrich_algorithm_metadata(algo="prediction_planner", metadata=diagnostics)
+    assert "foresight_prediction" not in metadata
+    assert metadata["pedestrian_predictor"]["pedestrian_predictor"] == CV
     assert metadata.get("status") != PREDICTIVE_FORESIGHT_MODEL_FALLBACK_STATUS
 
 
-def test_learned_fallback_stays_evidence_ineligible() -> None:
-    """The configured case must not whitelist a constant-velocity fallback."""
-    fallback = {
-        "foresight_prediction": {
-            "pedestrian_predictor": LEARNED,
-            "load_status": "failed",
-            "effective_prediction_mode": CV,
-            "fallback_used": True,
-        }
-    }
-    metadata = enrich_algorithm_metadata(algo="prediction_planner", metadata=fallback)
-    assert metadata["foresight_prediction"]["evidence_eligible"] is False
-    forged = {
-        "foresight_prediction": {
-            "load_status": "not_required",
-            "effective_prediction_mode": CV,
-            "fallback_used": False,
-        }
-    }
-    metadata = enrich_algorithm_metadata(algo="prediction_planner", metadata=forged)
-    assert metadata["foresight_prediction"]["evidence_eligible"] is False
+def test_learned_predictor_keeps_the_model_load_block() -> None:
+    """The default path still reports under foresight_prediction, unchanged."""
+    adapter = PredictionPlannerAdapter(
+        SocNavPlannerConfig(predictive_model_id=UNRESOLVABLE_MODEL_ID), allow_fallback=True
+    )
+    diagnostics = adapter.foresight_diagnostics()
+    assert set(diagnostics) == {"foresight_prediction"}
+    assert "pedestrian_predictor" not in diagnostics["foresight_prediction"]
+    assert diagnostics["foresight_prediction"]["requested_model_id"] == UNRESOLVABLE_MODEL_ID
 
 
 def test_learned_default_still_loads_the_checkpoint(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -246,7 +236,7 @@ def test_predictive_mppi_uses_the_constant_velocity_predictor(
     np.testing.assert_allclose(future[:2, :8], expected, atol=1e-6)
     assert mask[:2].tolist() == [1.0, 1.0]
     assert adapter.foresight_degraded() is False
-    assert adapter.foresight_diagnostics()["foresight_prediction"]["load_status"] == (
+    assert adapter.foresight_diagnostics()["pedestrian_predictor"]["load_status"] == (
         "not_required"
     )
 
@@ -254,25 +244,12 @@ def test_predictive_mppi_uses_the_constant_velocity_predictor(
 # ---------------------------------------------------------------- campaign manifest
 
 
-def test_campaign_runtime_record_does_not_call_a_configured_predictor_a_failed_load() -> None:
-    foresight = {
-        "pedestrian_predictor": CV,
-        "requested_model_id": None,
-        "requested_checkpoint_sha256": None,
-        "observed_checkpoint_sha256": None,
-        "load_status": "not_required",
-        "effective_prediction_mode": CV,
-        "fallback_used": False,
-        "load_error": None,
-    }
+def test_campaign_manifest_sees_no_model_load_for_a_configured_predictor() -> None:
+    """Without a model-load block the manifest records no failed or fallback load."""
+    adapter = PredictionPlannerAdapter(_cv_config(), allow_fallback=False)
     entry = {
         "status": "ok",
         "planner": {"key": "prediction_planner", "kinematics": "differential_drive"},
-        "summary": {"algorithm_metadata_contract": {"foresight_prediction": foresight}},
+        "summary": {"algorithm_metadata_contract": adapter.foresight_diagnostics()},
     }
-    record = _runtime_checkpoint_record(entry, {})
-    assert record is not None
-    assert record["load_status"] == "not_required"
-    assert record["load_succeeded"] is None
-    assert record["fallback_triggered"] is False
-    assert record["checkpoint_sha256"] is None
+    assert _runtime_checkpoint_record(entry, {}) is None

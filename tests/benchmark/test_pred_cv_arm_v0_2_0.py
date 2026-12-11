@@ -82,8 +82,8 @@ def test_pred_cv_algo_config_builds_a_constant_velocity_planner(planner: str) ->
         socnav = _socnav_config(raw)
     assert socnav.predictive_pedestrian_predictor == "constant_velocity"
     adapter = PredictionPlannerAdapter(socnav, allow_fallback=False)
-    provenance = adapter.foresight_diagnostics()["foresight_prediction"]
-    assert provenance["load_status"] == "not_required"
+    record = adapter.foresight_diagnostics()["pedestrian_predictor"]
+    assert record["load_status"] == "not_required"
 
 
 def test_algo_diff_check_refuses_any_other_change() -> None:

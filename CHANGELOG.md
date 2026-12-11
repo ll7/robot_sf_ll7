@@ -12,9 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * **Constant-velocity pedestrian predictor and the 0.2.0 `_pred_cv` arm.** The prediction
   planner and predictive MPPI take `predictive_pedestrian_predictor: constant_velocity`, which
   extrapolates each pedestrian's observed velocity instead of loading the learned checkpoint.
-  The default `learned_checkpoint` leaves config hashes and behaviour unchanged. A configured
-  constant-velocity predictor is recorded in the foresight provenance as `load_status:
-  not_required` and counts as evidence for that configuration, not as a model fallback. The
+  The default `learned_checkpoint` leaves config hashes and behaviour unchanged. Episode
+  metadata records a configured constant-velocity predictor under `pedestrian_predictor`
+  (`load_status: not_required`), apart from the `foresight_prediction` model-load block, so it
+  is never read as a model fallback. The
   `_pred_cv` campaign runs `_main`'s two predictive planners with only this key changed (3,420
   episodes); its reading is the 2026-12-11 amendment in `campaign_v0_2_0_analysis.md`
   (`--comparison pred_cv`).

@@ -385,6 +385,12 @@ The not-yet-run arms simply run with the fixed code. As a check on each rerun, a
 original trace never came within 0.25 m of its target outside the rectangle must reproduce its
 original row exactly.
 
+**What the fix does not change.** The hybrid timeouts on `francis2023_narrow_hallway_scaled_v1`
+that led to #10776 stay. There, the hybrid never gets within 0.25 m of its target, because
+within 0.9 m of its final waypoint it steers toward an absent next waypoint. That is a planner
+defect, decided separately.
+[#10779](https://github.com/ll7/robot_sf_ll7/issues/10779)
+
 **Reporting.** The corrected runs are the primary results. The original runs are kept unchanged
 in the release records and reported as a recorded deviation from this plan, with this amendment
 as its reason. The comparisons, thresholds and default readings above stay as declared.

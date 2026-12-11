@@ -33,6 +33,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+* **0.2.0 NORM-WIDTH comparison arm.** Fourteen cells, `*_norm180_v1` and `*_norm122_v1`,
+  narrow the passage of each width-scaled cell to the EFA clear footway width (1.80 m) or the
+  PROWAG minimum (1.22 m). `robot_sf/benchmark/scenario/norm_width_cells.py` derives their
+  maps, matrix and horizons from the scaled cells; tests measure every passage and run the
+  route-clearance preflight at 0.45 m. The `_norm_width` campaign is `_main` on these cells
+  (5,040 episodes), with readings registered in `campaign_v0_2_0_analysis.md`.
+
 * **0.2.0 RQ3 analysis.** `scripts/benchmark/analyze_rq3_v0_2_0.py` computes the guard x
   escape x plant analysis that the two dated RQ3 amendments and
   `configs/benchmarks/releases/benchmark_data_release_0_2_0_rq3_ablation_bindings.yaml`

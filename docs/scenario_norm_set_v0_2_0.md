@@ -59,11 +59,11 @@ Each type is tied to one norm by type. The widths are fixed here, before any out
 | O100 obstacle narrowing | oncoming | 1.00 | DfT, *Inclusive Mobility* (Dec 2021), Sec. 4.2 Width and height clearance, p. 28: "Where there is an obstacle ... the absolute minimum width should be 1000mm, but the maximum length of such a restricted space should be 6 metres." |
 | D090 building door | oncoming (people leave the building) | 0.90 | DIN 18040-1:2010-10, 4.3.3.2 Maßliche Anforderungen, which points to Tabelle 1, line 1 (p. 11): door passage, all doors, "lichte Breite ≥ 90" cm. Read in the reproduction annexed to the Bavarian building ministry's *Planungsgrundlagen des barrierefreien Bauens*. |
 
-Two premises of the request were corrected while checking the sources: the PROWAG width
-clause of the 2023 final rule is R302.2 (R302.3 is Passing Spaces; R302.3 held the width only
-in the earlier proposal), and the EFA 2002 itself could not be read, so its 1.80 m and 2.50 m
-are cited through RASt 06 as secondary sources. The verified source list kept outside this
-repository was not used; every row above was read by us.
+Two notes on the sources. The PROWAG width clause of the 2023 final rule is R302.2; the
+earlier proposal had it as R302.3, which in the final rule is Passing Spaces. The request
+names the EFA for 1.80 m and 2.50 m, but the EFA 2002 text itself could not be read, so both
+widths are cited through RASt 06 as secondary sources. A source list kept outside this
+repository was not used; every row above was checked against the source named in it.
 
 **Free width.** The passage width minus the robot diameter (0.70 m) leaves 1.10, 1.80, 0.52,
 0.30 and 0.20 m. With one pedestrian (0.56 m diameter, the 0.2.0 pedestrian radius 0.28 m)
@@ -222,9 +222,12 @@ checks of the matrix refused the first draft:
 
 ## Pilot results (development seeds 1001-1010)
 
-Run on commit d91d2a27b through the camera-ready campaign path with the `_norm_set` settings:
-seeds 1001-1010 (a fixed seed list), all 12 planners, 21 cells, 2,520 episodes. G1 ran on
-the same maps with the robot held still (210 episodes). G4 and G5 are the tests named in
+Run through the camera-ready campaign path with the `_norm_set` settings from a clean
+checkout of commit 43e9ff29e: seeds 1001-1010 (a fixed seed list), all 12 planners, 21 cells,
+2,520 episodes; campaign integrity valid. A first run from the working tree (started on
+d91d2a27b) was refused by the integrity check as mixed-commit (tests were committed during
+the run); every one of its 2,520 episodes has the same outcome and step count as the clean
+run. G1 ran on the same maps with the robot held still (210 episodes). G4 and G5 are the tests named in
 Section 5; they pass for all 21 cells. Counts per planner are completions out of 10 seeds.
 Planner keys: goal, sf social_force, orca, ppo, sns socnav_sampling, sac sacadrl, pred
 prediction_planner, hyb and hybc the two hybrid v4 arms, gppo guarded_ppo, mppi

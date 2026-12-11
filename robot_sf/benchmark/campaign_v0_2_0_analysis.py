@@ -42,9 +42,13 @@ from robot_sf.benchmark.map_runner.contact_attribution import REST_SPEED_M_S
 from robot_sf.benchmark.spawn_validity import record_has_invalid_spawn
 from robot_sf.benchmark.step_zero_provenance import reset_assets_sha256
 from robot_sf.common.comfort import COMFORT_FORCE_THRESHOLD
-from robot_sf.ped_npc.ped_robot_force import TTC_MAX_ACCELERATION_M_S2
+from robot_sf.ped_npc.ped_robot_force import (
+    POSITION_ONLY_ROBOT_FORCE,
+    TTC_MAX_ACCELERATION_M_S2,
+    TTC_ROBOT_FORCE,
+)
 
-SCHEMA_VERSION = "campaign-v0.2.0-analysis.v4"
+SCHEMA_VERSION = "campaign-v0.2.0-analysis.v5"
 PLAN_PATH = Path("configs/benchmarks/campaign_v0_2_0_analysis.md")
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -60,6 +64,16 @@ COLLISION_THRESHOLD = 0.01
 # binds (plan, force section).
 FORCE_CAP_M_S2 = TTC_MAX_ACCELERATION_M_S2
 FORCE_CAP_TOLERANCE = 1e-9
+# The cap belongs to the force law that produced the row, read from the row's effective physics.
+# Only the TTC law has one; the legacy position-only law (the legacy_plant arm) has none, so the
+# check is "not applicable" there. A row that records no law is checked against the plan cap, so
+# a missing record can add an evidence failure but never hide one.
+FORCE_LAW_CAPS_M_S2: dict[str, float | None] = {
+    TTC_ROBOT_FORCE: TTC_MAX_ACCELERATION_M_S2,
+    POSITION_ONLY_ROBOT_FORCE: None,
+}
+FORCE_LAW_UNRECORDED = "unrecorded"
+NOT_APPLICABLE = "not applicable"
 # Plan, force section: split force by robot motion at the contact-attribution rest speed, so
 # "at rest" means the same in both places (robot_sf/benchmark/map_runner/contact_attribution.py).
 ROBOT_REST_SPEED_M_S = REST_SPEED_M_S
@@ -554,7 +568,20 @@ def episode_values(row: dict[str, Any]) -> dict[str, Any]:
         "comfort_events": _finite(metrics.get("force_exceed_events")),
         "comfort_exposure": _finite(metrics.get("comfort_exposure")),
         "contact_class": contact_class,
+        **_force_law_cap(row),
     }
+
+
+def _force_law_cap(row: dict[str, Any]) -> dict[str, Any]:
+    """Return the row's pedestrian-robot force law and the peak cap that law sets (or None)."""
+    physics = row.get("effective_physics") or {}
+    law = ((physics.get("release_design_parameters") or {}).get("pedestrian_robot_force_law")) or {}
+    identity = law.get("identity")
+    if not identity:
+        return {"force_law": FORCE_LAW_UNRECORDED, "force_cap": FORCE_CAP_M_S2}
+    recorded = _finite((law.get("ttc_register") or {}).get("max_acceleration_m_s2"))
+    cap = recorded if recorded is not None else FORCE_LAW_CAPS_M_S2.get(str(identity))
+    return {"force_law": str(identity), "force_cap": cap}
 
 
 # ---------------------------------------------------------------- per-step force split
@@ -979,17 +1006,20 @@ def force_section(campaign: Campaign, grid: dict) -> tuple[dict[str, Any], int]:
 
     The primary reading is the impulse while the robot moves; the total and at-rest parts
     stand beside it, and the same three parts are given for comfort events and exposure.
-    Peak is secondary. A peak above the cap is an evidence failure.
+    Peak is secondary. A peak above the cap of the force law that produced the row is an
+    evidence failure; for a law without a cap the check is "not applicable", and the number of
+    peaks it left unchecked stays in ``cap_check``.
 
     Returns:
-        The force section and the number of peaks above the cap tolerance.
+        The force section and the number of peaks above their law's cap, or "not applicable"
+        when no row was produced by a law with a cap.
     """
     out = {}
-    above_total = 0
+    laws: dict[str, dict[str, Any]] = {}
     for planner in campaign.planners:
         impulse: dict[str, list[float]] = {}
         peak: dict[str, list[float]] = {}
-        missing = above = 0
+        missing = above = checked = 0
         for scenario in campaign.scenarios:
             for values in grid[planner][scenario].values():
                 if values["impulse"] is None or values["peak"] is None:
@@ -997,17 +1027,30 @@ def force_section(campaign: Campaign, grid: dict) -> tuple[dict[str, Any], int]:
                     continue
                 impulse.setdefault(scenario, []).append(values["impulse"])
                 peak.setdefault(scenario, []).append(values["peak"])
-                if values["peak"] > FORCE_CAP_M_S2 + FORCE_CAP_TOLERANCE:
+                cap = values["force_cap"]
+                law = laws.setdefault(
+                    values["force_law"], {"cap_m_s2": cap, "peaks": 0, "peaks_above_cap": 0}
+                )
+                law["peaks"] += 1
+                if cap is None:
+                    continue
+                checked += 1
+                if values["peak"] > cap + FORCE_CAP_TOLERANCE:
                     above += 1
-        above_total += above
+                    law["peaks_above_cap"] += 1
         out[planner] = {
             "episodes_with_trace": sum(len(v) for v in impulse.values()),
             "missing_force_trace": missing,
             "recorded_impulse": _distribution([v for vs in impulse.values() for v in vs], impulse),
             "peak": _distribution([v for vs in peak.values() for v in vs], peak),
-            "peak_above_cap": above,
+            "peak_above_cap": above if checked or not peak else NOT_APPLICABLE,
             **_motion_parts(campaign, grid, planner),
         }
+    for law in laws.values():
+        if law["cap_m_s2"] is None:
+            law["peaks_above_cap"] = NOT_APPLICABLE
+    counted = [law["peaks_above_cap"] for law in laws.values() if law["cap_m_s2"] is not None]
+    above_total: int | str = sum(counted) if counted or not laws else NOT_APPLICABLE
     return {
         "units": {"impulse": "m/s", "peak": "m/s^2", "comfort_exposure": "events per ped-step"},
         "primary": "robot_moving.impulse",
@@ -1015,6 +1058,11 @@ def force_section(campaign: Campaign, grid: dict) -> tuple[dict[str, Any], int]:
         "rest_speed_source": "robot_sf/benchmark/map_runner/contact_attribution.py REST_SPEED_M_S",
         "cap_m_s2": FORCE_CAP_M_S2,
         "cap_tolerance_m_s2": FORCE_CAP_TOLERANCE,
+        "cap_check": {
+            "rule": "per force law, read from effective_physics; a law without a cap is not "
+            "applicable; a row without a recorded law is checked against the plan cap",
+            "laws": laws,
+        },
         "comfort_threshold_m_s2": COMFORT_FORCE_THRESHOLD,
         "comfort_definition": COMFORT_DEFINITION,
         "planners": out,
@@ -2026,6 +2074,22 @@ def _ranking_basis_line(main: dict[str, Any]) -> str:
     )
 
 
+def _cap_check_lines(force: dict[str, Any]) -> list[str]:
+    lines = []
+    for name, law in force["cap_check"]["laws"].items():
+        if law["cap_m_s2"] is None:
+            lines.append(
+                f"- Force law {name}: no cap, so the cap check is {NOT_APPLICABLE} "
+                f"({law['peaks']} peaks)."
+            )
+        else:
+            lines.append(
+                f"- Force law {name}: cap {law['cap_m_s2']} m/s², {law['peaks_above_cap']} of "
+                f"{law['peaks']} peaks above it."
+            )
+    return lines
+
+
 def _evidence_failure_line(failures: dict[str, Any]) -> str:
     return (
         f"Evidence failures: missing rows {failures['missing_rows']}, invalid runs "
@@ -2156,8 +2220,10 @@ def _render_arm(label: str, sections: dict[str, Any]) -> list[str]:  # noqa: C90
         )
     lines += [
         "",
-        f"Secondary: recorded peak (m/s²). A peak above the {force['cap_m_s2']} m/s² cap is an "
-        "evidence failure.",
+        "Secondary: recorded peak (m/s²). A peak above the cap of the force law that produced "
+        "it is an evidence failure.",
+        "",
+        *_cap_check_lines(force),
         "",
         "| Planner | Peak mean | Peak median | Peak P90 | Above cap | Missing trace |",
         "| --- | ---: | ---: | ---: | ---: | ---: |",

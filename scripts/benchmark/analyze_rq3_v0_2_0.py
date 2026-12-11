@@ -12,9 +12,14 @@ The arms manifest (JSON or YAML) lists one episode JSONL per controller, plant (
 arm (G0E0, G0E1, G1E0, G1E1); paths are relative to the manifest. P0 arms hold no rows for
 the seven cells that amendment 3 excludes (plant.P0.excluded_scenarios in the bindings):
 
+    seeds: [<declared seed list, in its order>]   # optional; default: sorted row seeds
     arms:
       - {controller: hybrid_rule_v4_fast_progress_static_escape, plant: P1, arm: G1E1,
          episodes: runs/<arm dir>/episodes.jsonl}
+
+The public outputs name a seed only by its index in that list. The seed values and episode ids
+of the trajectory picks go to rq3_trajectory_ids.private.json in --private-dir (default: the
+sibling <output-dir>_private); never publish that directory.
 
 Example:
     uv run python scripts/benchmark/analyze_rq3_v0_2_0.py \
@@ -22,7 +27,8 @@ Example:
         --bootstrap-seed <declared analysis seed> --expected-commit <frozen commit> \
         --output-dir output/benchmarks/<rq3 campaign>/reports/rq3_analysis
 
-Exit codes: 0 rq3_analysis.json and rq3_summary.md written, 2 refused (refusal.json).
+Exit codes: 0 rq3_analysis.json, rq3_summary.md and the private file written, 2 refused
+(refusal.json).
 """
 
 from __future__ import annotations

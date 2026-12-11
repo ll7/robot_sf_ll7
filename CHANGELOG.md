@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+* **0.2.0 analysis review fixes.** The main analysis checks a recorded force peak against the
+  cap of the force law that produced the row (read from `effective_physics`); for the legacy
+  position-only law, which has no cap, the check is `not applicable` and the number of peaks it
+  left unchecked is listed per law under `force.cap_check` (schema v5). The `legacy_plant` arm
+  no longer counts its peaks above 2.9 m/s² as evidence failures. The RQ3 analyzer's public
+  `rq3_analysis.json` and `rq3_summary.md` name a trajectory pick by scenario and seed index
+  only; seed values and episode ids go to `rq3_trajectory_ids.private.json` in a separate
+  private directory (schema v2). `rq3_summary.md` now shows, per group, plant and arm, the
+  counts of collision-free completions, time-outs, wall and pedestrian contacts and the runs
+  with a guard veto or an escape, and names a negligible reading whose guard arms both reach
+  99 % collision-free completion (ceiling).
 * **0.2.0 campaign analysis, comparison arms.** With `--compare-root`,
   `analyze_campaign_v0_2_0.py` computed the outcome, probe, passage, force and
   first-contact sections from the main run only, so the `speed_spread` and `legacy_plant`

@@ -17,6 +17,9 @@
 #   FORBIDDEN_SEED_SETS    colon-separated sealed seed-set YAML files; any overlap refuses
 #   BASELINE_CHECKPOINTS   space-separated label=path checkpoints also scored on the test set
 #   UV                     uv executable (default: uv on PATH)
+#   UV_CACHE_DIR           uv cache (default: inside WORKDIR)
+#   RECIPE                 recipe path inside the clone (default below; a smoke recipe may
+#                          be an absolute path; its SHA-256 goes into the run record)
 #
 #SBATCH --job-name=rsf_predictor_v0_2_0
 #SBATCH --nodes=1
@@ -31,7 +34,7 @@ set -euo pipefail
 REPO_URL="${1:?repository URL required}"
 PINNED_COMMIT="${2:?pinned 40-hex commit required}"
 RUN_DIR="${3:?new durable run directory required}"
-RECIPE="configs/training/predictive/predictor_v0_2_0_world_residual.yaml"
+RECIPE="${RECIPE:-configs/training/predictive/predictor_v0_2_0_world_residual.yaml}"
 UV="${UV:-uv}"
 
 if [[ ! "$PINNED_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
@@ -60,7 +63,8 @@ trap '
     printf "WORKDIR kept: %s\nReason: results were not verified.\n" "$WORKDIR" >&2
   fi
 ' EXIT
-export TMPDIR="$WORKDIR/tmp" UV_CACHE_DIR="$WORKDIR/uv-cache" XDG_CACHE_HOME="$WORKDIR/cache"
+export TMPDIR="$WORKDIR/tmp" UV_CACHE_DIR="${UV_CACHE_DIR:-$WORKDIR/uv-cache}"
+export XDG_CACHE_HOME="$WORKDIR/cache"
 mkdir -p -- "$TMPDIR"
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 NUMBA_NUM_THREADS=1
 export LOGURU_LEVEL=WARNING
@@ -79,6 +83,7 @@ record.update({
     "pinned_commit": os.environ["PINNED_COMMIT"],
     "checked_out_commit": os.environ.get("CHECKED_OUT", ""),
     "recipe": os.environ["RECIPE"],
+    "recipe_sha256": os.environ.get("RECIPE_SHA256", ""),
     "master_seed": int(os.environ["MASTER_SEED"]) if os.environ.get("MASTER_SEED") else None,
     "slurm_job_id": os.environ.get("SLURM_JOB_ID", ""),
     "run_dir": os.environ["RUN_DIR"],
@@ -109,6 +114,8 @@ if [[ -n "$(git status --porcelain --untracked-files=all)" ]]; then
   exit 2
 fi
 PY="$SRC/.venv/bin/python"
+RECIPE_SHA256="$(sha256sum -- "$RECIPE" | cut -d' ' -f1)"
+export RECIPE_SHA256
 STEP=("$PY" scripts/training/predictor_v0_2_0_retrain.py)
 
 if [[ -z "${MASTER_SEED:-}" ]]; then

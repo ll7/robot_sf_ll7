@@ -8,7 +8,8 @@ summary.json}`` and, when present, ``episode_inventory.json``). It refuses to co
 anything when the inventory, the commit or the arm availability is wrong, and never prints
 seed values in a refusal.
 
-Outputs: ``analysis.json`` (every number), ``tables.md`` and two or three figures.
+Outputs: ``analysis.json`` (every number), ``tables.md`` and the figures: outcomes and impulse
+for each arm from its own rows, plus the paired shifts when a comparison arm is given.
 """
 
 from __future__ import annotations
@@ -38,11 +39,12 @@ from robot_sf.benchmark.infeasible_probe_safe_failure import (
     classify_probe_row,
 )
 from robot_sf.benchmark.map_runner.contact_attribution import REST_SPEED_M_S
+from robot_sf.benchmark.spawn_validity import record_has_invalid_spawn
 from robot_sf.benchmark.step_zero_provenance import reset_assets_sha256
 from robot_sf.common.comfort import COMFORT_FORCE_THRESHOLD
 from robot_sf.ped_npc.ped_robot_force import TTC_MAX_ACCELERATION_M_S2
 
-SCHEMA_VERSION = "campaign-v0.2.0-analysis.v3"
+SCHEMA_VERSION = "campaign-v0.2.0-analysis.v4"
 PLAN_PATH = Path("configs/benchmarks/campaign_v0_2_0_analysis.md")
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -107,14 +109,25 @@ CONTACT_CLASSES = ("active", "passive", "passive_friendly")
 # Plan, "First pedestrian contact": a pedestrian-collision episode without a contact record is
 # counted apart from an episode without pedestrian contact.
 CONTACT_COUNTS = (*CONTACT_CLASSES, "unclassified", "missing_contact_record", "no_contact")
+# Plan, task-group section: "A missing row, invalid run or model fallback remains visible as an
+# evidence failure with its own count." Row problems that make an episode an invalid run or a
+# model fallback; each episode counts once per kind.
+INVALID_RUN_PROBLEMS = frozenset({"invalid_episode", "invalid_spawn"})
+FALLBACK_PROBLEMS = frozenset({"model_fallback"})
 
 
 class AnalysisRefused(RuntimeError):
     """Raised when the inputs fail a completeness or integrity check."""
 
-    def __init__(self, blockers: list[dict[str, Any]]) -> None:
-        """Keep the machine-readable blockers next to a short message."""
+    def __init__(
+        self,
+        blockers: list[dict[str, Any]],
+        *,
+        evidence_failures: dict[str, int] | None = None,
+    ) -> None:
+        """Keep the machine-readable blockers and evidence-failure counts with a message."""
         self.blockers = blockers
+        self.evidence_failures = evidence_failures
         codes = sorted({blocker["code"] for blocker in blockers})
         super().__init__(f"analysis refused: {', '.join(codes)}")
 
@@ -293,7 +306,14 @@ def _expected_keys(campaign: Campaign) -> set[tuple[str, str, str, int]]:
     }
 
 
-def _row_problems(row: dict[str, Any], expected_commit: str) -> list[str]:
+def _row_problems(
+    row: dict[str, Any], expected_commit: str, *, planner: str, kinematics: str
+) -> list[str]:
+    """Name every problem of one row; planners are keyed by run key, never by ``algo``.
+
+    Returns:
+        Problem codes (empty for a valid row).
+    """
     problems = []
     if str(row.get("git_hash", "")) != expected_commit:
         problems.append("wrong_head")
@@ -315,8 +335,16 @@ def _row_problems(row: dict[str, Any], expected_commit: str) -> list[str]:
     identity = row.get("campaign_episode_identity")
     if isinstance(identity, dict) and identity.get("episode_key") is not None:
         key = identity["episode_key"]
-        if [str(key[2]), int(key[3])] != [str(row.get("scenario_id")), row.get("seed")]:
+        # Hybrid variants share the row field ``algo``; the retained key's planner and
+        # kinematics must name this run's own planner key.
+        retained = [str(key[0]), str(key[1]), str(key[2]), int(key[3])]
+        if retained != [planner, kinematics, str(row.get("scenario_id")), row.get("seed")]:
             problems.append("retained_identity_mismatch")
+    if record_has_invalid_spawn(row):
+        problems.append("invalid_spawn")
+    foresight = (row.get("algorithm_metadata") or {}).get("foresight_prediction")
+    if isinstance(foresight, dict) and foresight.get("evidence_eligible") is False:
+        problems.append("model_fallback")
     return problems
 
 
@@ -401,6 +429,7 @@ def check_integrity(  # noqa: C901, PLR0912
             _blocker("episode_count_mismatch", expected=expected_episodes, registered=len(expected))
         )
     observed: Counter[tuple[str, str, str, int]] = Counter()
+    failures = {"missing_rows": 0, "invalid_runs": 0, "fallbacks": 0}
     readiness: dict[str, str] = {}
     row_commits: set[str] = set()
     for planner, rows in campaign.rows.items():
@@ -412,6 +441,7 @@ def check_integrity(  # noqa: C901, PLR0912
             blockers.append(_blocker("episodes_excluded", arm=planner, episodes=excluded))
         availability = summarize_benchmark_availability(campaign.summaries.get(planner))
         readiness[planner] = availability.readiness_status
+        fallback_arm = availability.readiness_status == "fallback"
         if (
             availability.availability_status != "available"
             or availability.readiness_status not in ALLOWED_READINESS
@@ -428,7 +458,12 @@ def check_integrity(  # noqa: C901, PLR0912
         for row in rows:
             seed = row.get("seed")
             observed[(planner, campaign.kinematics, str(row.get("scenario_id")), seed)] += 1
-            problem_counts.update(_row_problems(row, expected_commit))
+            problems = set(
+                _row_problems(row, expected_commit, planner=planner, kinematics=campaign.kinematics)
+            )
+            problem_counts.update(problems)
+            failures["invalid_runs"] += bool(problems & INVALID_RUN_PROBLEMS)
+            failures["fallbacks"] += fallback_arm or bool(problems & FALLBACK_PROBLEMS)
         for code, count in sorted(problem_counts.items()):
             blockers.append(_blocker(code, arm=planner, episodes=count))
     if len(row_commits) > 1:
@@ -436,6 +471,7 @@ def check_integrity(  # noqa: C901, PLR0912
     blockers.extend(_summary_exclusions(campaign))
     blockers.extend(_seed_blockers(campaign.seeds, observed))
     missing = expected - observed.keys()
+    failures["missing_rows"] = len(missing)
     unexpected = observed.keys() - expected
     duplicates = {key: n for key, n in observed.items() if n > 1}
     for code, keys in (("missing_episodes", missing), ("unexpected_episodes", unexpected)):
@@ -455,7 +491,7 @@ def check_integrity(  # noqa: C901, PLR0912
             _blocker("duplicate_episodes", episodes=sum(n - 1 for n in duplicates.values()))
         )
     if blockers:
-        raise AnalysisRefused(blockers)
+        raise AnalysisRefused(blockers, evidence_failures=failures)
     return {
         "commit": expected_commit,
         "registered_episodes": len(expected),
@@ -467,6 +503,7 @@ def check_integrity(  # noqa: C901, PLR0912
         "rate_source": "runs/<arm>/episodes.jsonl (summary.json only for arm availability)",
         "arm_readiness": readiness,
         "runner_integrity": "valid",
+        "evidence_failures": failures,
     }
 
 
@@ -1111,12 +1148,35 @@ def _paired_rates(
     return out
 
 
-def _gap(grid: dict, pair: list[str], scenarios: list[str], seeds: list[int], *, seed: int):
-    cube = _cube(grid, pair, scenarios, seeds, "completion")
-    diff = cube[:1] - cube[1:]
-    estimate = float(cube_estimate(diff)[0])
-    ci = seed_bootstrap(diff, draws=BOOTSTRAP_DRAWS, seed=seed, confidence=BOOTSTRAP_CONFIDENCE)[0]
-    return estimate, ci
+GAP_BOOTSTRAP = {
+    "draws": BOOTSTRAP_DRAWS,
+    "confidence": BOOTSTRAP_CONFIDENCE,
+    "method": "percentile",
+    "unit": "seed pairs drawn jointly for both conditions, planners and scenarios",
+}
+
+
+def _paired_gaps(
+    grids: tuple[dict, dict], pair: list[str], scenarios: list[str], seeds: list[int], *, seed: int
+) -> list[tuple[float, tuple[float, float]]]:
+    """Completion gap ``pair[0] - pair[1]`` in each condition with paired 95% intervals.
+
+    Plan, speed-spread row: "both paired gap intervals exclude zero". One draw picks seed
+    positions with replacement and applies them to both planners, every scenario and both
+    conditions, so the two gap intervals come from the same seed-pair draws.
+
+    Returns:
+        ``(gap, (low, high))`` for the main condition, then for the other condition.
+    """
+    diff = np.stack(
+        [
+            cube[0] - cube[1]
+            for cube in (_cube(grid, pair, scenarios, seeds, "completion") for grid in grids)
+        ]
+    )
+    estimates = cube_estimate(diff)
+    cis = seed_bootstrap(diff, draws=BOOTSTRAP_DRAWS, seed=seed, confidence=BOOTSTRAP_CONFIDENCE)
+    return [(float(estimates[i]), cis[i]) for i in range(len(grids))]
 
 
 def ranking_reversals(
@@ -1143,8 +1203,9 @@ def ranking_reversals(
     out = []
     for first, second in pairwise(order):
         pair = [first, second]
-        gap_main, ci_main = _gap(main_grid, pair, ranked, seeds, seed=seed)
-        gap_other, ci_other = _gap(other_grid, pair, ranked, seeds, seed=seed)
+        (gap_main, ci_main), (gap_other, ci_other) = _paired_gaps(
+            (main_grid, other_grid), pair, ranked, seeds, seed=seed
+        )
         reversal = (
             np.sign(gap_main) * np.sign(gap_other) < 0
             and min(abs(gap_main), abs(gap_other)) >= COMPLETION_TIMEOUT_THRESHOLD - 1e-12
@@ -1158,6 +1219,7 @@ def ranking_reversals(
                 "gap_main_ci95": list(ci_main),
                 "gap_other": _clean(gap_other),
                 "gap_other_ci95": list(ci_other),
+                "gap_bootstrap": GAP_BOOTSTRAP,
                 "reversal": bool(reversal),
             }
         )
@@ -1686,8 +1748,6 @@ def analyze(  # noqa: PLR0913 - one keyword per CLI option
     )
     seed = _bootstrap_seed(main, bootstrap_seed)
     grid = _grid(main)
-    attach_step_splits(main, grid)
-    force, above_cap = force_section(main, grid)
     result: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "plan": {"path": str(PLAN_PATH), "sha256": _sha256(_REPO_ROOT / PLAN_PATH)},
@@ -1714,13 +1774,9 @@ def analyze(  # noqa: PLR0913 - one keyword per CLI option
                 "interpretation only; it declares no family-wise correction."
             ),
         },
-        "main": main_section(main, grid, seed=seed),
-        "probe": probe_section(main, grid),
-        "constrained_passage": passage_section(main, grid),
-        "force": force,
-        "contact_attribution": contact_section(main, grid),
-        "evidence_failures": {"peak_above_cap": above_cap},
+        **arm_sections(main, grid, seed=seed, integrity=main_integrity),
         "comparison": None,
+        "comparison_arm": None,
     }
     if (compare_root is None) != (comparison is None):
         raise AnalysisRefused([_blocker("incomplete_comparison_arguments")])
@@ -1729,26 +1785,64 @@ def analyze(  # noqa: PLR0913 - one keyword per CLI option
         other_integrity = check_integrity(
             other, expected_commit=expected_commit, expected_episodes=compare_expected_episodes
         )
+        other_grid = _grid(other)
         result["inputs"]["comparison"] = {
             **other_integrity,
             "episodes": sum(len(r) for r in other.rows.values()),
+            "planners": other.planners,
+            "scenarios": len(other.scenarios),
+            "seeds": len(other.seeds),
+        }
+        # The comparison arm's own tables come from its own rows (review: they repeated main).
+        result["comparison_arm"] = {
+            "kind": str(comparison),
+            **arm_sections(other, other_grid, seed=seed, integrity=other_integrity),
         }
         result["comparison"] = comparison_section(
             main,
             grid,
             other,
-            _grid(other),
+            other_grid,
             kind=str(comparison),
             seed=seed,
             task_groups=task_groups,
             pairing_report=pairing_report,
         )
-    # Post-aggregation recheck: the rows that entered aggregation equal the registered count.
-    entered = sum(len(v) for p in grid.values() for v in p.values())
-    if entered != main_integrity["registered_episodes"]:
-        raise AnalysisRefused([_blocker("aggregation_count_mismatch", entered=entered)])
-    result["inputs"]["main"]["aggregated_episodes"] = entered
+        _recheck_aggregated(other_grid, other_integrity, result["inputs"]["comparison"])
+    _recheck_aggregated(grid, main_integrity, result["inputs"]["main"])
     return result
+
+
+def _recheck_aggregated(grid: dict, integrity: dict[str, Any], inputs: dict[str, Any]) -> None:
+    """Post-aggregation recheck: the rows that entered aggregation equal the registered count.
+
+    Raises:
+        AnalysisRefused: ``aggregation_count_mismatch`` when the counts differ.
+    """
+    entered = sum(len(v) for p in grid.values() for v in p.values())
+    if entered != integrity["registered_episodes"]:
+        raise AnalysisRefused([_blocker("aggregation_count_mismatch", entered=entered)])
+    inputs["aggregated_episodes"] = entered
+
+
+def arm_sections(
+    campaign: Campaign, grid: dict, *, seed: int, integrity: dict[str, Any]
+) -> dict[str, Any]:
+    """Compute the per-arm sections (outcomes through first contact) from one arm's rows.
+
+    Returns:
+        The outcome, probe, passage, force and contact sections and the evidence failures.
+    """
+    attach_step_splits(campaign, grid)
+    force, above_cap = force_section(campaign, grid)
+    return {
+        "main": main_section(campaign, grid, seed=seed),
+        "probe": probe_section(campaign, grid),
+        "constrained_passage": passage_section(campaign, grid),
+        "force": force,
+        "contact_attribution": contact_section(campaign, grid),
+        "evidence_failures": {**integrity["evidence_failures"], "peak_above_cap": above_cap},
+    }
 
 
 # ---------------------------------------------------------------- outputs
@@ -1814,9 +1908,18 @@ def _shift_table(
 
 
 def _render_reversals(entries: list[dict[str, Any]]) -> list[str]:
-    return [
-        f"- {e['pair'][0]} vs {e['pair'][1]}: gap main {_fmt(e['gap_main'])}, "
-        f"other {_fmt(e['gap_other'])}, reversal: {e['reversal']}"
+    if not entries:
+        return []
+    lines = [
+        "Completion gaps of adjacent planners in the main order (first minus second), each with "
+        f"its paired 95% interval ({BOOTSTRAP_DRAWS} seed-pair draws shared by both conditions):",
+        "",
+    ]
+    return lines + [
+        f"- {e['pair'][0]} vs {e['pair'][1]}: gap main {_fmt(e['gap_main'])} "
+        f"[{_fmt(e['gap_main_ci95'][0])}, {_fmt(e['gap_main_ci95'][1])}], other "
+        f"{_fmt(e['gap_other'])} [{_fmt(e['gap_other_ci95'][0])}, "
+        f"{_fmt(e['gap_other_ci95'][1])}], reversal: {e['reversal']}"
         for e in entries
     ]
 
@@ -1904,30 +2007,87 @@ def _render_comparison(comparison: dict[str, Any]) -> list[str]:  # noqa: C901
     return lines
 
 
-def render_markdown(result: dict[str, Any]) -> str:  # noqa: C901
-    """Render the plan's tables as Markdown.
+def _ranking_basis_line(main: dict[str, Any]) -> str:
+    """State the plan's completion-ranking basis next to the all-scenario mean.
+
+    Returns:
+        One Markdown sentence.
+    """
+    probes = main["probe_scenarios_excluded_from_ranking"]
+    if not probes:
+        return (
+            f"Completion ranking basis: equal-weighted mean over all {main['scenarios']} "
+            "scenarios; this run has no safety probe to exclude."
+        )
+    return (
+        f"Completion ranking basis: equal-weighted mean over {main['scenarios'] - len(probes)} "
+        f"of {main['scenarios']} scenarios without the safety probe ({', '.join(probes)}); "
+        "the all-scenario completion column includes the probe."
+    )
+
+
+def _evidence_failure_line(failures: dict[str, Any]) -> str:
+    return (
+        f"Evidence failures: missing rows {failures['missing_rows']}, invalid runs "
+        f"{failures['invalid_runs']}, fallbacks {failures['fallbacks']}, peaks above cap "
+        f"{failures['peak_above_cap']}."
+    )
+
+
+def _arm_headline(label: str, inputs: dict[str, Any], sections: dict[str, Any]) -> list[str]:
+    return [
+        f"{label}: {inputs['episodes']} episodes, {len(inputs['planners'])} planners, "
+        f"{inputs['scenarios']} scenarios, {inputs['seeds']} seeds. "
+        f"{_ranking_basis_line(sections['main'])} "
+        f"{_evidence_failure_line(sections['evidence_failures'])}",
+        "",
+    ]
+
+
+def render_markdown(result: dict[str, Any]) -> str:
+    """Render the plan's tables as Markdown, each arm's sections from its own rows.
 
     Returns:
         Markdown text.
     """
     inputs = result["inputs"]["main"]
+    arm = result.get("comparison_arm")
     lines = [
         "# 0.2.0 campaign analysis",
         "",
         f"Plan: `{result['plan']['path']}` (sha256 `{result['plan']['sha256']}`).",
-        f"Commit `{inputs['commit']}`; {inputs['episodes']} episodes, "
-        f"{len(inputs['planners'])} planners, {inputs['scenarios']} scenarios, "
-        f"{inputs['seeds']} seeds. Intervals: {result['bootstrap']['draws']} seed-bootstrap draws, "
-        f"95% percentile. Rates are equal-weighted scenario means.",
+        f"Commit `{inputs['commit']}`. Intervals: {result['bootstrap']['draws']} seed-bootstrap "
+        "draws, 95% percentile. Rates are equal-weighted scenario means.",
         "",
-        "## Outcomes",
+        *_arm_headline("Main arm", inputs, result),
+    ]
+    if arm:
+        lines += _arm_headline(f"{arm['kind']} arm", result["inputs"]["comparison"], arm)
+    lines += _render_arm("Main arm", result)
+    if arm:
+        lines += _render_arm(f"{arm['kind']} arm", arm)
+    comparison = result["comparison"]
+    if comparison:
+        lines += _render_comparison(comparison)
+    lines += ["", f"Multiplicity: {result['multiplicity']['basis']}", ""]
+    return "\n".join(lines)
+
+
+def _render_arm(label: str, sections: dict[str, Any]) -> list[str]:  # noqa: C901
+    """Render one arm's sections from outcomes through first pedestrian contact.
+
+    Returns:
+        Markdown lines.
+    """
+    lines = [
+        f"## {label}: Outcomes",
         "",
-        "| Planner | Completion (ranking basis, without probe) | Completion (all) | Collision | "
+        "| Planner | Completion (ranking basis, without probe) | Completion (all scenarios) | Collision | "
         "Pedestrian collision | Wall collision | Timeout | Episodes |",
         "| --- | --- | --- | --- | --- | --- | --- | ---: |",
     ]
-    planners = result["main"]["planners"]
-    for entry in result["main"]["completion_ranking"] or [
+    planners = sections["main"]["planners"]
+    for entry in sections["main"]["completion_ranking"] or [
         {"planner": p, "rank": "–"} for p in planners
     ]:
         p = entry["planner"]
@@ -1938,15 +2098,15 @@ def render_markdown(result: dict[str, Any]) -> str:  # noqa: C901
             + " | ".join(_fmt_ci(row[r]) for r in RATES)
             + f" | {row['episodes']} |"
         )
-    lines += ["", "## Safety probe (excluded from the completion ranking)", ""]
+    lines += ["", f"## {label}: Safety probe (excluded from the completion ranking)", ""]
     lines += ["| Planner | Zero-contact stops | Share | Classes |", "| --- | ---: | ---: | --- |"]
-    for p, entry in result["probe"]["planners"].items():
+    for p, entry in sections["probe"]["planners"].items():
         lines.append(
             f"| {p} | {entry['zero_contact_stop']} / {entry['episodes']} | "
             f"{_fmt(entry['zero_contact_stop_share'])} | {entry['classes']} |"
         )
-    passage = result["constrained_passage"]
-    lines += ["", "## Constrained passage (width-scaled cells)", ""]
+    passage = sections["constrained_passage"]
+    lines += ["", f"## {label}: Constrained passage (width-scaled cells)", ""]
     lines += [
         "| Cell | Planner | Completion | Collision | Episodes |",
         "| --- | --- | ---: | ---: | ---: |",
@@ -1963,10 +2123,10 @@ def render_markdown(result: dict[str, Any]) -> str:  # noqa: C901
         )
     if passage["absent_cells"]:
         lines += ["", f"Cells absent from this run: {', '.join(passage['absent_cells'])}."]
-    force = result["force"]
+    force = sections["force"]
     lines += [
         "",
-        "## Force from the robot to pedestrians",
+        f"## {label}: Force from the robot to pedestrians",
         "",
         "Primary: impulse (m/s) while the robot moves (speed at or above "
         f"{force['rest_speed_m_s']} m/s, the contact-attribution rest speed). Total and at-rest "
@@ -2008,7 +2168,7 @@ def render_markdown(result: dict[str, Any]) -> str:  # noqa: C901
             f"| {p} | {_fmt(peak['scenario_mean'])} | {_fmt(peak['median'])} | "
             f"{_fmt(peak['p90'])} | {entry['peak_above_cap']} | {entry['missing_force_trace']} |"
         )
-    lines += ["", "## First pedestrian contact (diagnostic, no ranking claim)", ""]
+    lines += ["", f"## {label}: First pedestrian contact (diagnostic, no ranking claim)", ""]
     lines += [
         "Counts, then the share of all episodes / of pedestrian-collision episodes. Missing "
         "record: a pedestrian collision without the first-contact record.",
@@ -2017,7 +2177,7 @@ def render_markdown(result: dict[str, Any]) -> str:  # noqa: C901
         "No contact | Episodes / with pedestrian collision |",
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
-    for p, c in result["contact_attribution"]["planners"].items():
+    for p, c in sections["contact_attribution"]["planners"].items():
         cells = []
         for name in CONTACT_COUNTS:
             share_all = _fmt(c["share_of_all_episodes"][name])
@@ -2029,11 +2189,7 @@ def render_markdown(result: dict[str, Any]) -> str:  # noqa: C901
             f"| {p} | " + " | ".join(cells) + f" | {denominators['all_episodes']} / "
             f"{denominators['pedestrian_collision_episodes']} |"
         )
-    comparison = result["comparison"]
-    if comparison:
-        lines += _render_comparison(comparison)
-    lines += ["", f"Multiplicity: {result['multiplicity']['basis']}", ""]
-    return "\n".join(lines)
+    return [*lines, ""]
 
 
 _BLUE, _ORANGE, _INK, _MUTED = "#2a78d6", "#eb6834", "#0b0b0b", "#52514e"
@@ -2064,7 +2220,7 @@ def _figure_shifts(comparison: dict[str, Any]) -> dict[str, Any]:
 
 
 def write_figures(result: dict[str, Any], out_dir: Path) -> list[Path]:
-    """Write the outcome, impulse and (with a comparison) paired-shift figures.
+    """Write each arm's outcome and impulse figures and, with a comparison, the shift figure.
 
     Returns:
         Paths of the written figures.
@@ -2074,9 +2230,22 @@ def write_figures(result: dict[str, Any], out_dir: Path) -> list[Path]:
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt  # noqa: PLC0415
 
-    paths = []
-    planners = result["main"]["planners"]
-    order = [e["planner"] for e in result["main"]["completion_ranking"]] or list(planners)
+    paths = _arm_figures(plt, result, out_dir, suffix="")
+    arm = result.get("comparison_arm")
+    if arm:
+        paths += _arm_figures(plt, arm, out_dir, suffix=f"_{arm['kind']}")
+    return paths + _shift_figure(plt, result.get("comparison"), out_dir)
+
+
+def _arm_figures(plt: Any, sections: dict[str, Any], out_dir: Path, *, suffix: str) -> list[Path]:
+    """Draw one arm's outcome and impulse figures from that arm's own sections.
+
+    Returns:
+        Paths of the two figures.
+    """
+    paths: list[Path] = []
+    planners = sections["main"]["planners"]
+    order = [e["planner"] for e in sections["main"]["completion_ranking"]] or list(planners)
     y = np.arange(len(order))[::-1]
     fig, axes = plt.subplots(1, 2, figsize=(9, 0.4 * len(order) + 1.6), sharey=True)
     for ax, key, title in (
@@ -2096,11 +2265,11 @@ def write_figures(result: dict[str, Any], out_dir: Path) -> list[Path]:
     axes[0].set_yticks(y, order)
     axes[0].set_xlabel("equal-weighted scenario rate, 95% seed-bootstrap interval", color=_MUTED)
     fig.tight_layout()
-    paths.append(out_dir / "outcomes.png")
+    paths.append(out_dir / f"outcomes{suffix}.png")
     fig.savefig(paths[-1], dpi=150)
     plt.close(fig)
 
-    force = result["force"]["planners"]
+    force = sections["force"]["planners"]
     fig, ax = plt.subplots(figsize=(7, 0.4 * len(order) + 1.6))
     for yi, p in zip(y, order, strict=True):
         entry = force[p]["robot_moving"]["impulse"]
@@ -2119,11 +2288,19 @@ def write_figures(result: dict[str, Any], out_dir: Path) -> list[Path]:
     )
     _style(ax)
     fig.tight_layout()
-    paths.append(out_dir / "force_impulse.png")
+    paths.append(out_dir / f"force_impulse{suffix}.png")
     fig.savefig(paths[-1], dpi=150)
     plt.close(fig)
+    return paths
 
-    comparison = result.get("comparison")
+
+def _shift_figure(plt: Any, comparison: dict[str, Any] | None, out_dir: Path) -> list[Path]:
+    """Draw the paired completion and collision shifts of a comparison.
+
+    Returns:
+        The figure path, or nothing without a comparison.
+    """
+    paths: list[Path] = []
     if comparison:
         by_planner = _figure_shifts(comparison)
         names = list(by_planner)
@@ -2237,7 +2414,13 @@ def main(argv: list[str] | None = None) -> int:
         )
     except AnalysisRefused as exc:
         args.output_dir.mkdir(parents=True, exist_ok=True)
-        payload = {"schema_version": SCHEMA_VERSION, "status": "refused", "blockers": exc.blockers}
+        payload: dict[str, Any] = {
+            "schema_version": SCHEMA_VERSION,
+            "status": "refused",
+            "blockers": exc.blockers,
+        }
+        if exc.evidence_failures is not None:
+            payload["evidence_failures"] = exc.evidence_failures
         (args.output_dir / "refusal.json").write_text(json.dumps(payload, indent=2) + "\n")
         logger.error("{}", exc)
         return 2

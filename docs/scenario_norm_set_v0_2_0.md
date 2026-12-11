@@ -219,3 +219,64 @@ checks of the matrix refused the first draft:
 - G1 holds the robot still by replacing the `goal` planner's command with zero. The first
   wording (`max_speed: 0.0`) did not hold it still: the plant-bound speed profile of the
   campaign rebinds the speed cap, and the robot drove 11 to 14 m in a test episode.
+
+## Pilot results (development seeds 1001-1010)
+
+Run on commit d91d2a27b through the camera-ready campaign path with the `_norm_set` settings:
+seeds 1001-1010 (a fixed seed list), all 12 planners, 21 cells, 2,520 episodes. G1 ran on
+the same maps with the robot held still (210 episodes). G4 and G5 are the tests named in
+Section 5; they pass for all 21 cells. Counts per planner are completions out of 10 seeds.
+Planner keys: goal, sf social_force, orca, ppo, sns socnav_sampling, sac sacadrl, pred
+prediction_planner, hyb and hybc the two hybrid v4 arms, gppo guarded_ppo, mppi
+predictive_mppi, rdwa risk_dwa.
+
+| Cell | G1 | G2 | G3 | goal | sf | orca | ppo | sns | sac | pred | hyb | hybc | gppo | mppi | rdwa |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `norm_building_door_0p90m__oncoming_1` | 10/10 | 2/10 **fail** | 0 pass | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 0 | 0 | 0 | 0 |
+| `norm_building_door_0p90m__oncoming_2` | 10/10 | 2/10 **fail** | 1 **fail** | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 0 | 0 | 0 | 0 |
+| `norm_building_door_0p90m__oncoming_3` | 10/10 | 3/10 **fail** | 1 **fail** | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 2 | 0 | 0 | 0 | 0 |
+| `norm_footway_1p80m__oncoming_1` | 10/10 | 10/10 pass | 5 **fail** | 5 | 6 | 10 | 0 | 9 | 0 | 6 | 3 | 2 | 7 | 6 | 6 |
+| `norm_footway_1p80m__oncoming_2` | 10/10 | 10/10 pass | 4 **fail** | 5 | 5 | 10 | 0 | 9 | 0 | 7 | 3 | 3 | 5 | 6 | 8 |
+| `norm_footway_1p80m__oncoming_3` | 10/10 | 10/10 pass | 5 **fail** | 4 | 2 | 10 | 0 | 9 | 0 | 5 | 3 | 3 | 2 | 3 | 6 |
+| `norm_footway_1p80m__same_direction_1` | 10/10 | 10/10 pass | 7 **fail** | 3 | 10 | 9 | 0 | 9 | 0 | 9 | 2 | 4 | 9 | 9 | 9 |
+| `norm_footway_1p80m__same_direction_2` | 10/10 | 10/10 pass | 6 **fail** | 4 | 10 | 10 | 0 | 9 | 0 | 10 | 2 | 4 | 8 | 9 | 9 |
+| `norm_footway_1p80m__same_direction_3` | 10/10 | 10/10 pass | 7 **fail** | 4 | 10 | 10 | 0 | 9 | 0 | 9 | 2 | 4 | 9 | 9 | 9 |
+| `norm_footway_2p50m__oncoming_1` | 10/10 | 10/10 pass | 8 **fail** | 10 | 10 | 10 | 0 | 9 | 0 | 10 | 4 | 3 | 10 | 9 | 9 |
+| `norm_footway_2p50m__oncoming_2` | 10/10 | 10/10 pass | 6 **fail** | 10 | 10 | 10 | 0 | 9 | 0 | 9 | 7 | 3 | 10 | 9 | 9 |
+| `norm_footway_2p50m__oncoming_3` | 10/10 | 10/10 pass | 7 **fail** | 10 | 10 | 10 | 0 | 9 | 0 | 9 | 6 | 3 | 9 | 8 | 9 |
+| `norm_footway_2p50m__same_direction_1` | 10/10 | 10/10 pass | 7 **fail** | 10 | 10 | 10 | 0 | 9 | 10 | 9 | 7 | 4 | 9 | 9 | 9 |
+| `norm_footway_2p50m__same_direction_2` | 10/10 | 10/10 pass | 11 **fail** | 10 | 10 | 10 | 0 | 9 | 0 | 9 | 4 | 4 | 10 | 9 | 9 |
+| `norm_footway_2p50m__same_direction_3` | 10/10 | 10/10 pass | 8 **fail** | 10 | 10 | 10 | 0 | 9 | 0 | 9 | 5 | 5 | 10 | 9 | 9 |
+| `norm_footway_obstacle_1p00m__oncoming_1` | 10/10 | 0/10 **fail** | 0 pass | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `norm_footway_obstacle_1p00m__oncoming_2` | 10/10 | 0/10 **fail** | 0 pass | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `norm_footway_obstacle_1p00m__oncoming_3` | 10/10 | 0/10 **fail** | 0 pass | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `norm_footway_obstacle_1p22m__oncoming_1` | 10/10 | 0/10 **fail** | 0 pass | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `norm_footway_obstacle_1p22m__oncoming_2` | 10/10 | 0/10 **fail** | 0 pass | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `norm_footway_obstacle_1p22m__oncoming_3` | 10/10 | 0/10 **fail** | 0 pass | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+**Reading.** No cell is dropped or widened; failing cells stay in the set for the maintainer.
+
+- *Footways (12 cells):* G1 and G2 pass. G3 fails in every footway cell. All artefacts belong
+  to planners with a 0.25 m stopping tolerance; 61 of the 83 come from seed 1002, whose target
+  lies 0.19 m inside the entry edge of the goal zone. This is the defect of #10776; the
+  completion rule of #10780 removes it (Section 4). PPO (the 0.0.8 weights) collides in all 120
+  footway episodes (104 with a wall, 16 with a walker). SACADRL collides with a wall in 110 of
+  120 and completes only the 2.50 m same-direction cell with one walker. These failures occur
+  at both footway widths.
+- *Obstacle narrowing, 1.22 m and 1.00 m (6 cells):* G2 fails; no planner completes any seed.
+  The passage itself is passable: in a diagnostic with the pedestrians removed (seeds
+  1001-1005, same campaign settings), `goal` and `sacadrl` complete 5/5 at both widths and
+  `prediction_planner` 4/5. With the walker, the robot and the walker meet in the gap or at its
+  ends. Some planners stop in front of the obstacle and never enter, even after the walker has
+  passed (ORCA, seed 1003: still at x = 14.9 m when the episode ends). Others enter the gap
+  and then wait face to face with the walker until the step limit (hybrid v4, seed 1003). The
+  scripted walker does not step back either, so neither side yields.
+- *Door, 0.90 m (3 cells):* G2 fails (2-3/10 seeds). Without pedestrians
+  `prediction_planner` completes 5/5. With them, a walker coming out of the lobby and the robot
+  block each other at the door (prediction_planner, seed 1003: robot at x = 17.25 m, walker
+  pinned beside the door frame).
+
+**Choices for the maintainer** (not made here): keep the obstacle and door cells as yielding
+probes that no 0.2.0 planner passes; give the walker a wait before the passage, as the
+lead walker of the width-scaled cells already has, so that the pedestrian yields; or time the
+walker so that the robot reaches the passage first.

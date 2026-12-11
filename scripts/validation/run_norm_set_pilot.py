@@ -206,7 +206,7 @@ def _goal_zone_artefact(
         return None
     return {
         "cell": episode["scenario_id"],
-        "planner": episode["algo"],
+        "planner": episode.get("_arm", episode["algo"]),
         "seed": int(episode["seed"]),
         "min_to_target_m": round(near, 3),
         "end_to_target_m": round(end, 3),
@@ -226,13 +226,16 @@ def summarize(run_dir: Path, control_rows: list[dict[str, Any]]) -> dict[str, An
     for path in sorted(run_dir.glob("runs/*/episodes.jsonl")):
         for line in path.read_text(encoding="utf-8").splitlines():
             if line.strip():
-                episodes.append(json.loads(line))
+                episode = json.loads(line)
+                # Two hybrid arms share one algo; the run directory names the arm.
+                episode["_arm"] = path.parent.name.split("__")[0]
+                episodes.append(episode)
     rect_cache: dict[str, tuple[float, float, float, float]] = {}
     success = defaultdict(set)
     per_cell_planner = defaultdict(lambda: defaultdict(lambda: defaultdict(int)))
     artefacts: list[dict[str, Any]] = []
     for ep in episodes:
-        cell, seed, planner = ep["scenario_id"], int(ep["seed"]), ep["algo"]
+        cell, seed, planner = ep["scenario_id"], int(ep["seed"]), ep["_arm"]
         status = ep.get("termination_reason") or ep.get("status")
         per_cell_planner[cell][planner][status] += 1
         if (ep.get("outcome") or {}).get("route_complete"):

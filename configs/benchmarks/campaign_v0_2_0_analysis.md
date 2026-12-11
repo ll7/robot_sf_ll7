@@ -509,9 +509,9 @@ must lie beyond the stopping distance of the speed allowed above it, `v × 0.1 s
 level falls from 0.35 m to 0.25 m (0.23 m for 0.6 m/s). The moderate level keeps the 2.0 m
 centre distance of the older hybrid, so its gap between body surfaces rises from 0.6 m to
 2.0 − 0.35 − 0.28 = 1.37 m. The lowest wall distance at which the static escape aids may act is the
-robot radius, measured from the robot centre: 1.0 m becomes 0.35 m. With 1.0 m these aids could not
-act for a 0.35 m robot, because they only apply within the robot radius plus a 0.05 m or 0.20 m
-safety margin of a wall. The same formulas return the frozen values for the 0.0.8 robot, so
+robot radius, measured from the robot centre: 1.0 m becomes 0.35 m. With 1.0 m these aids could
+never act for a 0.35 m robot: they start only when the robot centre is no more than 0.28 m beyond the
+robot radius from a wall (its 0.05 m or 0.20 m safety margin plus at most 0.08 m). The same formulas return the frozen values for the 0.0.8 robot, so
 `_legacy_plant` keeps its candidates. Its hybrids therefore differ from main by these four values,
 as Prediction Planner, Predictive MPPI, Risk DWA and Guarded PPO already differ by plant-specific
 configurations. Every arm on the 0.2.0 robot runs the
@@ -521,7 +521,8 @@ keep their pinned candidates. The other ten planners read robot radius, pedestri
 braking from the simulated world at run time. Their remaining distance and time limits have no
 recorded formula and stay unchanged. SocNav sampling's 1.6 m near-field distance was derived from
 the 0.0.8 sizes, but it only scales a pedestrian push that the release configuration switches off.
-Every planner runs at 0.35 m without retuning, so none uses the development-seed tuning budget.
+Every planner runs at 0.35 m without retuning, so none uses the development-seed tuning budget
+(seeds 1001–1200, at most 20 configurations).
 No evaluation outcome was used; a development check on seeds 1001–1005 only confirmed that both
 hybrids run.
 `tests/benchmark/test_derived_planner_thresholds_v0_2_0.py` recomputes each value.

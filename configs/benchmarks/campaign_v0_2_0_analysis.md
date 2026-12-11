@@ -464,6 +464,9 @@ This amendment supersedes the 0.25 m arrival and stopping tolerances in the #107
 above. Runs using the 0.20 m settings supply the primary 0.2.0 results.
 The lower planner tolerances can change behaviour within 0.25 m of a goal or, for Guarded PPO,
 an active waypoint, so an episode can continue and end differently, including in a collision.
+The [maintainer ruling on #10785](https://github.com/ll7/robot_sf_ll7/pull/10785#issuecomment-7633760171)
+is the authority for this amendment in `dev`. The author confirms or reverts the 0.20 m choice
+through domain approval on the final `dev` → `main` PR.
 
 ## Amendment 2026-12-11: robot radius 0.35 m and radius sensitivity series
 

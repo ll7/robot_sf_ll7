@@ -396,8 +396,8 @@ target point; entering the rectangle still completes it. The same 0.25 m applies
 planner. It is the largest configured stopping tolerance in the 0.2.0 roster: `goal_tolerance`
 of Prediction Planner, Social Force, SocNav sampling, SA-CADRL, both hybrids, Guarded PPO,
 Predictive MPPI and Risk DWA; Goal, ORCA and PPO have no stopping tolerance. A sampling margin
-of 0.25 m to every edge was rejected because it cannot fit a rectangle 0.4 m wide. The episode
-record states the rule: `success_definition.v2` with `target_tolerance_m: 0.25`.
+of 0.25 m to every edge was rejected because it cannot fit a rectangle 0.4 m wide. Gymnasium
+reset metadata records the rule in `success_definition.v2` with `target_tolerance_m: 0.25`.
 
 **Reruns.** The new rule can only end an episode earlier, and only when the robot passes within
 0.25 m of its target while outside the rectangle. Every scenario of both matrices admits such
@@ -419,7 +419,9 @@ same sealed seeds with the fixed code:
 
 The not-yet-run arms simply run with the fixed code. When a rerun uses the frozen commit with
 only this fix added, each episode whose original trace never came within 0.25 m of its target
-outside the rectangle must reproduce its original row exactly; this checks the rerun.
+outside the rectangle must reproduce the original `termination_reason`, `outcome`, `steps` and
+simulation-derived values in `metrics`, including time to goal and collision counts. Compare
+those fields directly so timestamps, runtime measurements and provenance stay outside the check.
 
 **What the fix does not change.** The hybrid timeouts on `francis2023_narrow_hallway_scaled_v1`
 that led to #10776 stay. There, the hybrid never gets within 0.25 m of its target, because

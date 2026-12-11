@@ -410,3 +410,54 @@ Added on 2026-12-10, before any evaluation result was opened. The analysis compu
 decomposition of outcomes by planner and scenario family for 0.2.0, so no claim about such
 shares is made for this release. It computes no composite index (SNQI) for 0.2.0, so no claim
 about a composite ranking is made for this release.
+
+## Amendment 2026-12-11: goal completion near the rectangle edge
+
+**Defect.** Found after evaluation outcomes were opened. Every cell of the 0.2.0 and 0.0.8
+release matrices scores a route as complete when the robot centre enters the goal rectangle (`goal_zone_entry_v1`). The
+robot's final target point is sampled anywhere inside that rectangle
+(`footprint_clearance_v1`), including a few centimetres from its edge. A planner that stops at
+its goal tolerance short of such a point never enters the rectangle, and the episode is scored as
+a timeout although the robot reached its target. The width-scaled cells, whose rectangles are
+0.4 m across the route, are hit hardest.
+[#10776](https://github.com/ll7/robot_sf_ll7/issues/10776)
+
+**Fix.** A route now also completes when the robot centre comes within 0.25 m of its sampled
+target point; entering the rectangle still completes it. The same 0.25 m applies to every
+planner. It is the largest configured stopping tolerance in the 0.2.0 roster: `goal_tolerance`
+of Prediction Planner, Social Force, SocNav sampling, SA-CADRL, both hybrids, Guarded PPO,
+Predictive MPPI and Risk DWA; Goal, ORCA and PPO have no stopping tolerance. A sampling margin
+of 0.25 m to every edge was rejected because it cannot fit a rectangle 0.4 m wide. The episode
+record states the rule: `success_definition.v2` with `target_tolerance_m: 0.25`.
+
+**Reruns.** The new rule can only end an episode earlier, and only when the robot passes within
+0.25 m of its target while outside the rectangle. Every scenario of both matrices admits such
+targets for some seeds
+([`check_issue_10776_goal_target_exposure.py`](../../scripts/validation/check_issue_10776_goal_target_exposure.py)),
+so no cell is unaffected and every cell is rerun. Each frozen campaign is rerun in full on the
+same sealed seeds with the fixed code:
+
+| Campaign | Episodes rerun |
+| --- | ---: |
+| `_main` | 20,520 |
+| `_legacy_plant` | 17,280 |
+| `_speed_spread` | 20,520 |
+| `_legacy_planner_caps` | 20,520 |
+| `_rq3_P1` | 13,680 |
+| `_rq3_P0` | 12,000 |
+| `_ppo_replacement`, `_ppo_retrained` (not yet run) | 3,420 and 6,840 |
+| P0r, perfect-perception and normal-width arms (not yet run; #10773, #10777, #10778) | all, with the fixed code |
+
+The not-yet-run arms simply run with the fixed code. When a rerun uses the frozen commit with
+only this fix added, each episode whose original trace never came within 0.25 m of its target
+outside the rectangle must reproduce its original row exactly; this checks the rerun.
+
+**What the fix does not change.** The hybrid timeouts on `francis2023_narrow_hallway_scaled_v1`
+that led to #10776 stay. There, the hybrid never gets within 0.25 m of its target, because
+within 0.9 m of its final waypoint it steers toward an absent next waypoint. That is a planner
+defect, decided separately.
+[#10779](https://github.com/ll7/robot_sf_ll7/issues/10779)
+
+**Reporting.** The corrected runs are the primary results. The original runs are kept unchanged
+in the release records and reported as a recorded deviation from this plan, with this amendment
+as its reason. The comparisons, thresholds and default readings above stay as declared.

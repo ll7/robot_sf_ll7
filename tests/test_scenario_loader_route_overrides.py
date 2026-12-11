@@ -1,5 +1,8 @@
 """Tests for scenario route override artifacts in scenario_loader."""
 
+# evidence-writer-exempt: every write in this file targets tmp_path fixtures (route override
+# and manifest YAML inputs), never docs/context/evidence, so no durable evidence is produced.
+
 from __future__ import annotations
 
 from pathlib import Path

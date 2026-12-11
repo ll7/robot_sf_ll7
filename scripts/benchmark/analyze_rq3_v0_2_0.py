@@ -21,6 +21,10 @@ The public outputs name a seed only by its index in that list. The seed values a
 of the trajectory picks go to rq3_trajectory_ids.private.json in --private-dir (default: the
 sibling <output-dir>_private); never publish that directory.
 
+The analysis also needs the registered 0.0.8 reference
+(configs/benchmarks/releases/benchmark_data_release_0_2_0_rq3_0_0_8_reference.yaml) and the
+three packets it names; a missing or altered packet refuses the run (exit 2).
+
 Example:
     uv run python scripts/benchmark/analyze_rq3_v0_2_0.py \
         --arms-manifest output/benchmarks/<rq3 campaign>/rq3_arms.yaml \

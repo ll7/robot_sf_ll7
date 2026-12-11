@@ -11,7 +11,7 @@ from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import yaml
 from loguru import logger
@@ -1909,7 +1909,7 @@ def _certify_authored_pedestrian_starts(config: RobotSimulationConfig, *, scenar
             robot_radius=float(config.robot_config.radius),
             ped_radius=float(sim_config.ped_radius),
             population_desired_speed=float(population_speed),
-            arm=sim_config.pedestrian_speed_arm,
+            arm=cast("str", sim_config.pedestrian_speed_arm),
             population_desired_speed_std=sim_config.desired_speed_std,
         )
 

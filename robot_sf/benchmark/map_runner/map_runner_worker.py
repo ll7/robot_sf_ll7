@@ -5,7 +5,7 @@ from __future__ import annotations
 # These aliases must remain available to runtime annotation consumers such as schema tooling.
 from collections.abc import Callable  # noqa: TC003
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from robot_sf.benchmark.episode_trajectory import write_episode_trajectory
 from robot_sf.benchmark.types import EpisodeRecordDict  # noqa: TC001
@@ -80,5 +80,5 @@ def execute_map_job(
     )
     output = params.get("episode_output")
     if output is not None and "_episode_trajectory_payload" in record:
-        write_episode_trajectory(record, Path(output))
+        write_episode_trajectory(cast("dict[str, Any]", record), Path(output))
     return record

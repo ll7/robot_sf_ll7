@@ -154,10 +154,7 @@ def cells() -> list[Cell]:
         Cells of the norm set.
     """
     return [
-        Cell(norm, flow, count)
-        for norm in NORM_TYPES
-        for flow in norm.flows
-        for count in DENSITIES
+        Cell(norm, flow, count) for norm in NORM_TYPES for flow in norm.flows for count in DENSITIES
     ]
 
 
@@ -271,9 +268,7 @@ def walls(norm: NormType) -> list[tuple[float, float, float, float]]:
         strip_bottom = WALL_M + BASE_WIDTH_M
         lobby_bottom = WALL_M + LOBBY_ACROSS_M
         # Building facade below the footway strip, up to the door wall.
-        rects.append(
-            (WALL_M, strip_bottom, DOOR_WALL_X[0] - WALL_M, lobby_bottom - strip_bottom)
-        )
+        rects.append((WALL_M, strip_bottom, DOOR_WALL_X[0] - WALL_M, lobby_bottom - strip_bottom))
         door_lo = centre_y(norm) - norm.width_m / 2.0
         door_hi = centre_y(norm) + norm.width_m / 2.0
         thickness = DOOR_WALL_X[1] - DOOR_WALL_X[0]

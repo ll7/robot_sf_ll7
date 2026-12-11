@@ -187,7 +187,7 @@ with the failing gate; it is not dropped or widened silently.
 
 | Gate | Rule | Pass |
 | --- | --- | --- |
-| G1 pedestrians-only control | Each cell runs with the robot held still at its spawn (the `goal` planner with `max_speed: 0.0`; the repository has no stop planner). Every scripted pedestrian starts within 1 mm of its authored start, never meets the stuck rule of the release role checks (less than 0.10 m in 5 s while its target is more than 0.5 m away), and ends within 0.5 m of its last target. | 10/10 seeds |
+| G1 pedestrians-only control | Each cell runs with the robot held still at its spawn (the `goal` planner with its command replaced by zero; the repository has no stop planner). Every scripted pedestrian starts within 1 mm of its authored start, never meets the stuck rule of the release role checks (less than 0.10 m in 5 s while its target is more than 0.5 m away), and ends within 0.5 m of its last target. | 10/10 seeds |
 | G2 completion | At least one of the 12 release planners of `_main` reaches the goal. | >= 5/10 seeds |
 | G3 goal-zone artefacts | Timeouts in which the robot came within 0.5 m of its sampled target and ended within 1.5 m of it outside the goal rectangle (#10776 definition). | 0 over all planners and seeds |
 | G4 zones fit | Spawn and goal zones lie inside the walkable area; their admissible region for a robot disc of radius 0.35 m with the 0.10 m margin is the whole zone; zone depth >= 0.50 m. | static test |
@@ -216,3 +216,6 @@ checks of the matrix refused the first draft:
 - The door pedestrians got a second waypoint on the door centreline (x = 15.5) before they
   turn into the footway lane. The fail-closed pose check refused the first draft, whose leg
   from x = 18 to x = 15 cut the door frame (0.17 m clearance against the required 0.28 m).
+- G1 holds the robot still by replacing the `goal` planner's command with zero. The first
+  wording (`max_speed: 0.0`) did not hold it still: the plant-bound speed profile of the
+  campaign rebinds the speed cap, and the robot drove 11 to 14 m in a test episode.

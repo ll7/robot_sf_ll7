@@ -29,7 +29,7 @@ from typing import Any
 import numpy as np
 import yaml
 
-from robot_sf.benchmark.seed_bands import HELD_OUT_SEEDS
+from robot_sf.benchmark.runtime_seed_guard import check_simulation_seed
 from robot_sf.training.layout_seed_journal import (
     TRAINING_LAYOUT_RANGE,
     require_training_layout_seed,
@@ -128,7 +128,8 @@ def check_seeds(seeds: dict[str, list[int]], forbidden: set[int]) -> None:
         raise ValueError("seed roles overlap")
     for seed in every:
         require_training_layout_seed(seed)
-    blocked = set(every) & (set(HELD_OUT_SEEDS) | set(DEVELOPMENT_SEEDS) | forbidden)
+        check_simulation_seed(seed, boundary="predictor retrain split")
+    blocked = set(every) & (set(DEVELOPMENT_SEEDS) | forbidden)
     if blocked:
         raise ValueError(f"{len(blocked)} drawn seeds are development, evaluation or sealed seeds")
 

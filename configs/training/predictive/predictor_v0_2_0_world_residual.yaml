@@ -32,7 +32,7 @@ heldout_families:
 seeds:
   band: [100000, 199999]
   per_scenario:
-    train: 130
+    train: 130  # seed-holdout: setup-only (episodes per scenario, not a seed)
     val: 20
     test: 50
 
@@ -54,7 +54,7 @@ training:
   residual_dt: 0.1
   hidden_dim: 192
   message_passing_steps: 3
-  batch_size: 128
+  batch_size: 128  # seed-holdout: setup-only (minibatch size)
   lr: 0.0002
   weight_decay: 0.00001
   max_epochs: 220

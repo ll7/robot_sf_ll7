@@ -33,6 +33,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+* **0.2.0 perfect-perception arm.** `paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_perfect_perception.yaml`
+  is `_main` with only the observation visibility model switched off (12 planners, 57
+  scenarios, the 30 sealed seeds, 20,520 episodes). The analysis plan registers its reading
+  (perfect minus implemented perception, per planner, with the paired bootstrap and the
+  thresholds of the other paired readings) before any outcome, and
+  `analyze_campaign_v0_2_0.py --comparison perfect_perception` reports it together with the
+  share of decision steps in which a pedestrian within range is hidden from the planner.
+  A new test drives all 12 main planners through the map-runner policy builder and shows
+  that none receives or reads a pedestrian hidden behind a wall or another pedestrian.
+
 * **0.2.0 RQ3 analysis.** `scripts/benchmark/analyze_rq3_v0_2_0.py` computes the guard x
   escape x plant analysis that the two dated RQ3 amendments and
   `configs/benchmarks/releases/benchmark_data_release_0_2_0_rq3_ablation_bindings.yaml`

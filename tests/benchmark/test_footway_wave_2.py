@@ -22,7 +22,6 @@ from robot_sf.benchmark.camera_ready._route_clearance import (
 )
 from robot_sf.benchmark.camera_ready.episode_inventory import build_inventory
 from robot_sf.benchmark.map_runner.map_runner import _run_map_episode, _write_validated
-from robot_sf.benchmark.scenario.footway_encounter import classify_response
 from robot_sf.benchmark.schema_validator import load_schema
 from robot_sf.training.scenario_loader import load_scenarios
 
@@ -177,8 +176,11 @@ def test_door_event_and_control_are_written(scenarios, tmp_path):
     ("speed", "lateral", "response"),
     [(1.0, 0.0, "none"), (0.5, 0.0, "brake"), (1.0, 0.3, "evade"), (0.5, 0.3, "both")],
 )
+@pytest.mark.new_feature_no_base(reason="The base has no wave 2 response classifier.")
 def test_response_uses_speed_and_lateral_motion(speed, lateral, response):
     """Heading north makes westward motion lateral, independent of speed loss."""
+    from robot_sf.benchmark.scenario.footway_encounter import classify_response  # noqa: PLC0415
+
     positions = np.array([[3.0, 4.0], [3.0 - lateral, 4.2]])
     assert classify_response(positions, np.array([1.0, speed]), np.pi / 2) == response
 

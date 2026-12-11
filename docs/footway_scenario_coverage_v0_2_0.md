@@ -7,7 +7,7 @@ safely the robot handles them.
 
 ## Source and geometry
 
-[FGSV's *Empfehlungen für Fußgängerverkehrsanlagen* (EFA), §3.1 and Figure 3][efa],
+[FGSV's *Empfehlungen für Fußgängerverkehrsanlagen* (EFA), §3.1 and Figure 3][efa]
 gives 1.80 m for two people to pass and 2.50 m for the full roadside space in its
 residential reference case, including clearance to the road and buildings. The
 norm set uses both as modeled passage widths. Wave 2 reuses these footways and
@@ -51,7 +51,7 @@ with no checked source for the claimed use. Those values do not set any cell.
 | 16 | Dog and handler with leash | Not built | A tether creates an obstacle between two moving bodies, which independent pedestrians cannot represent. |
 | 17 | Cyclist, scooter rider or skateboarder | Not built | The rider needs a body and steering model. Protocol target speeds are **UNVERIFIED** as speed ranges for shared footways. |
 | 18 | Another delivery robot | Not built | A second active robot requires its own planner and observations. |
-| 19 | Emergence from a doorway | Built here | `wave_2_side_entry_*` releases a pedestrian from behind the doorway wall. [Euro NCAP's *AEB/LSS VRU Systems Test Protocol*, §2.2][euroncap], supplies the obstructed-crossing pattern. |
+| 19 | Emergence from a doorway | Built here | `wave_2_side_entry_*` releases a pedestrian from behind the doorway wall. [Euro NCAP's *AEB/LSS VRU Systems Test Protocol*, §2.2][euroncap] supplies the obstructed-crossing pattern. |
 | 20 | Emergence from behind an object or another person | Built here, fixed occluder | `wave_2_delayed_second_*` releases the second pedestrian behind a fixed wall after the first clears the route. Occlusion caused solely by the first pedestrian is outside this setup. |
 | 21 | Track loss, reacquisition and range entry | Not built | The 0.2.0 tracker can hold a lost track. This grid has no controlled loss-and-reappearance sequence. |
 | 22 | Wet, icy, uneven or sloped ground | Not built | A surface-specific braking rate is **UNVERIFIED**. The drive model also omits tipping and wheels falling into gaps. |
@@ -77,13 +77,15 @@ pair crosses in both episodes.
 | Turn-back | The robot closes on a moving pedestrian. The pedestrian aims for its starting point and the walking model changes direction under its usual forces. |
 
 At the design speed of 1.67 m/s from the campaign plant, 0.6, 1.0 and 1.6 s
-give 1.00, 1.67 and 2.67 m of robot travel. The stationary gates add
-the robot's travel during the pedestrian's approach to the path. The short
-headway on the wider footway uses a faster pedestrian so an unobstructed
-robot can still meet the pedestrian after the cue.
-The moving gates include the body radii and the expected longitudinal motion
-of the pedestrian while stopping or turning. The headway starts at the motion change, or at tracked visibility if the
-change was hidden. It ends at first contact on the nominal straight run.
+give 1.00, 1.67 and 2.67 m of robot travel. For a held pedestrian, the
+release distance also gives the walker time to reach the robot's path. The
+short headway on the wider footway uses a faster pedestrian so a straight
+robot path can still meet the pedestrian after the cue. For a moving
+pedestrian, the distance accounts for both body radii and the expected
+forward or backward motion during the stop or turn.
+
+Headway starts at the motion change, or at tracked visibility if the change
+was hidden. It ends at first contact on the nominal straight run.
 In a run, the robot may slow early, approach off center or never reach the
 gate. The event is logged at its release or target change. For hidden actors,
 the separate first-visible time comes from the observation tracker. The
@@ -110,9 +112,10 @@ for a 0.35 m-radius robot and lives in a [separate preflight fixture][closed].
 
 The map runner writes `algorithm_metadata.encounter` for the event and its
 control. `trigger_fired` is true only for robot proximity. Trigger step and
-simulated time count from reset. A missing event or contact has a null time
-or speed. The record includes the robot's speed at its first pedestrian
-contact and the standard minimum center-to-center distance over the episode.
+simulated time count from reset. The trigger time is null if the event does
+not fire. Impact speed is the robot's speed at its first pedestrian contact
+and is null if the episode has no pedestrian contact. Minimum distance is
+the standard center-to-center measure over the episode.
 
 Required deceleration is the constant braking rate that would stop the robot
 before the conflict point, leaving the sum of the two radii. It is evaluated

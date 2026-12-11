@@ -338,6 +338,42 @@ missing record, separate from an episode without pedestrian contact. These count
 diagnostic: they support no ranking claim, and the collision rate still counts every recorded
 contact.
 
+## Perfect perception
+
+Added on 2026-12-11, before any outcome of this arm existed. In `_main` each planner sees only
+the pedestrians that the visibility model lets through: those within 10 m that no wall and no
+nearer pedestrian hides, plus a pedestrian lost from view for at most 0.5 s. The `_perfect_perception`
+arm repeats `_main` with only that model switched off, so every planner sees every pedestrian.
+Everything else stays the same: the 12 planners, the 57 scenarios, the 30 sealed evaluation
+seeds and the registered count of 20,520 episodes. The 0.0.8 plant comparison changes the
+perception together with the plant; this arm isolates the perception.
+
+Pair each planner's rows with its `_main` rows on identical scenario and seed keys. Switching
+the visibility model off changes no step-zero state, so every pair is state-matched by
+construction. Report, per planner, the paired difference perfect perception minus implemented
+perception in completion and collision rate (and, as in the other paired readings, pedestrian
+and wall collision and timeout), with the paired bootstrap intervals and the thresholds of the
+comparisons section: flag a completion or timeout shift of at least two percentage points and
+a collision shift of at least one point when its interval excludes zero, and report every
+collision increase with its interval.
+
+| Result row | Comparison and default reading |
+| --- | --- |
+| Gain from perfect perception | Completion higher or collision lower under perfect perception, flagged. The visibility model costs this planner measurable performance; its `_main` result is the result under limited view, not its best case. |
+| No flagged shift | Below the thresholds or an interval spanning zero. The data show no meaningful cost of limited view for this planner; say so as inconclusive about a small effect. |
+| Loss from perfect perception | Completion lower or collision higher under perfect perception, flagged. Report it as observed; do not explain it without a trace inspection. |
+| Goal planner | It reads no pedestrian, so its rows must agree in every pair. Any difference marks a run or determinism fault and stops the reading of this arm. |
+
+As a mechanism statistic, report for each planner the share of decision steps in its `_main`
+rows with at least one pedestrian within 10 m that is absent from its observation. The runner
+writes the per-pedestrian visibility label into every trajectory record, so this needs no
+replay. Absent pedestrians beyond 10 m are counted separately as range only. The statistic is
+descriptive and has no threshold.
+
+The analysis reads the arm with `--comparison perfect_perception`. These rows form an addendum:
+`_main` stays the reported condition, and this arm changes neither the rows nor the readings of
+the other comparisons.
+
 ## Not computed for 0.2.0
 
 Added on 2026-12-10, before any evaluation result was opened. The analysis computes no variance

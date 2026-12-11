@@ -13,11 +13,11 @@ from shapely.geometry import LineString
 from shapely.ops import unary_union
 
 from robot_sf import api
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
 from robot_sf.training.authored_pose_check import (
     AuthoredPoseError,
     check_scenario_authored_poses,
 )
-from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
 from robot_sf.training.scenario_loader import build_robot_config_from_scenario, load_scenarios
 
 REPO = Path(__file__).resolve().parents[2]

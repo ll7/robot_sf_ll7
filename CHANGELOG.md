@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+* **0.2.0 campaign analysis, comparison arms.** With `--compare-root`,
+  `analyze_campaign_v0_2_0.py` computed the outcome, probe, passage, force and
+  first-contact sections from the main run only, so the `speed_spread` and `legacy_plant`
+  reports repeated the main tables. Each arm now gets its own sections, tables and figures
+  (`comparison_arm` in `analysis.json`, schema v4). `evidence_failures` counts missing rows,
+  invalid runs and fallbacks next to peaks above the cap, zeros included, and `refusal.json`
+  carries the same counts. Ranking-reversal lines print the paired gap intervals of both
+  conditions from one shared seed-pair draw set. A retained episode key must name the arm's
+  own planner key, so hybrid variants that share the row field `algo` stay apart. The
+  headline states the ranking basis without the safety probe.
+
 ### Added
 
 * **0.2.0 RQ3 analysis.** `scripts/benchmark/analyze_rq3_v0_2_0.py` computes the guard x

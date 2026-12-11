@@ -22,6 +22,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+* **0.2.0 campaign analysis, PPO replacement.** `analyze_campaign_v0_2_0.py --replacement-root`
+  reports the replacement run's `ppo_v0_2_0` and `guarded_ppo_v0_2_0` rows under `ppo` and
+  `guarded_ppo` in the main tables and ranking, as the analysis plan declares. It states the
+  substitution with the checkpoint hash and keeps the old-weight rows in their own tables
+  (`substitution`, `old_weight` and `inputs.replacement` in `analysis.json`, schema v5). It
+  refuses a replacement run with other scenarios, seeds or arms than `_main`, with a fallback or
+  degraded row, or with a checkpoint hash other than the registry's. The `ppo_retrained`
+  addendum gives each policy the plan's default reading against transfer PPO.
+
 * **0.2.0 RQ3 analysis.** `scripts/benchmark/analyze_rq3_v0_2_0.py` computes the guard x
   escape x plant analysis that the two dated RQ3 amendments and
   `configs/benchmarks/releases/benchmark_data_release_0_2_0_rq3_ablation_bindings.yaml`

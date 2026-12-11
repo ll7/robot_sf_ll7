@@ -21,8 +21,8 @@ Learned planners first run with their existing weights to measure transfer to th
 
 **Hybrid roster (changed 2026-12-10 before any evaluation result was opened).**
 Hybrid v4 fast-progress static-escape and its continuous variant each use their
-frozen 0.0.8 default parameters in every scenario. The per-scenario clearance settings
-were written for a robot radius of 1.0 m and a pedestrian radius of 0.4 m. The roster
+frozen 0.0.8 defaults with the 0.2.0 arrival radius in every scenario. The per-scenario
+clearance settings were written for a robot radius of 1.0 m and a pedestrian radius of 0.4 m. The roster
 drops the two ORCA-v2 hybrids that switched settings or planners by scenario.
 The 0.0.8 plant comparison runs the same two uniform hybrid candidates as main to
 hold these planner settings fixed across plants.
@@ -443,3 +443,5 @@ reference can exceed the travelled length by at most 0.25 m. A stop outside the 
 therefore yield `path_efficiency > 1` and set `path_efficiency_reference_violation`. The ideal
 time in `time_to_goal_ideal_ratio` also uses the rectangle distance, so the ratio describes
 performance against that reference. The 0.2.0 campaign and RQ3 analyses use other endpoints.
+
+**Arrival-radius amendment (2026-12-11).** For 0.2.0, a route completes when the robot centre enters the goal rectangle or comes within 0.20 m of its sampled target. Each planner with a stopping tolerance uses 0.20 m.

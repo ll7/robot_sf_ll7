@@ -69,16 +69,8 @@ class SampledRoute(list[Vec2D]):
         self.goal_zone = goal_zone
 
 
-GOAL_ZONE_TARGET_TOLERANCE_M = 0.25
-"""Planner-neutral target tolerance of ``goal_zone_entry_v1`` (issue #10776).
-
-A route also completes when the robot centre comes within this distance of its sampled
-target point, so a planner that stops at its goal tolerance short of a target lying near
-the rectangle edge is not scored as a timeout. 0.25 m is the largest configured stopping
-tolerance in the 0.2.0 planner roster (``goal_tolerance`` of the SocNav-family, hybrid,
-MPPI and Risk-DWA planners); a sampling margin cannot fit instead, because the
-width-scaled goal rectangles are only 0.4 m across the route.
-"""
+GOAL_ZONE_TARGET_TOLERANCE_M = 0.20
+"""Planner-neutral arrival radius around the sampled target for ``goal_zone_entry_v1``."""
 
 
 def _validate_goal_zone(goal_zone: Rect | None) -> Rect | None:

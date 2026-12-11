@@ -217,7 +217,7 @@ entries:
     name: Scenario and planner roster
     value: null
     scope: "The #10680 main campaign binds 12 planner arms to the 57-scenario release matrix: the 50 scenarios of #10689 and the seven width-scaled confinement cells of #10726."
-    note: The 2026-12-10 roster decision keeps hybrid v4 fast-progress static-escape and its continuous variant on both plants. Each uses its frozen 0.0.8 default in every scenario. The per-scenario clearance settings were written for a 1.0 m robot radius and a 0.4 m pedestrian radius. The two scenario-adaptive ORCA-v2 hybrids are excluded from the 0.2.0 rosters.
+    note: The 2026-12-10 roster decision keeps hybrid v4 fast-progress static-escape and its continuous variant on both plants. Each uses its frozen 0.0.8 defaults with the 0.2.0 arrival radius in every scenario. The per-scenario clearance settings were written for a 1.0 m robot radius and a 0.4 m pedestrian radius. The two scenario-adaptive ORCA-v2 hybrids are excluded from the 0.2.0 rosters.
   - id: F-24
     kind: roster
     name: Learned planners

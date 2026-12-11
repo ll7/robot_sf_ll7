@@ -22,14 +22,17 @@ Spec, fixed before any 0.2.0 RQ3 evaluation episode:
 Input: an arms manifest (JSON or YAML) listing one episode JSONL per controller, plant and arm,
 as the campaign runner writes them, and optionally ``seeds``, the declared seed list. Output:
 ``rq3_analysis.json`` (every number) and ``rq3_summary.md``; both are public and name a seed only
-by its index in the declared seed list (sorted when the manifest declares none). The real seed and
-episode ids of the trajectory picks go to ``rq3_trajectory_ids.private.json`` in a separate
-private directory (default ``<output-dir>_private``), which must not be published. Where the
-amendments are silent, the choice made here is listed under ``amendment_silent`` in the output.
-The analysis refuses (exit 2, ``refusal.json``) on an incomplete or duplicated pairing (any
-missing cell other than the P0 exclusions of amendment 3), P0 rows for an excluded cell, a
-missing arm, an unreadable outcome, a hybrid row whose mechanism block is ``null`` or a declared
-seed list that differs from the row seeds. Refusals never print seed values.
+by its index in the declared seed list (sorted when the manifest declares none). The output also
+places the 0.2.0 contrasts next to the published 0.0.8 results (``comparison_with_0_0_8``, see
+``rq3_v0_2_0_comparison``); the analysis therefore needs the registered 0.0.8 reference file and
+its three packets in the repository. The real seed and episode ids of the trajectory picks go to
+``rq3_trajectory_ids.private.json`` in a separate private directory (default
+``<output-dir>_private``), which must not be published. Where the amendments are silent, the
+choice made here is listed under ``amendment_silent`` in the output. The analysis refuses (exit 2,
+``refusal.json``) on an incomplete or duplicated pairing (any missing cell other than the P0
+exclusions of amendment 3), P0 rows for an excluded cell, a missing arm, an unreadable outcome, a
+hybrid row whose mechanism block is ``null``, a declared seed list that differs from the row seeds
+or an altered or missing 0.0.8 packet. Refusals never print seed values.
 """
 
 from __future__ import annotations
@@ -174,15 +177,10 @@ AMENDMENT_SILENT = (
 # Outputs the amendments ask for that this analyzer does not produce.
 NOT_COMPUTED = (
     {
-        "topic": "comparison_with_0_0_8",
-        "note": "Amendment 1 asks to compare 0.2.0 results with the 0.0.8 evaluation. That needs "
-        "the 0.0.8 packet and is not computed here.",
-    },
-    {
         "topic": "trajectory_rendering",
         "note": "The analyzer selects the matched trajectory sets and records first guard, "
-        "braking and escape steps and termination per arm; drawing the trajectories is a "
-        "separate step.",
+        "braking and escape steps and termination per arm. The figures are drawn from the "
+        "trajectory sidecars by scripts/benchmark/render_rq3_v0_2_0_trajectories.py.",
     },
 )
 
@@ -1027,6 +1025,11 @@ def analyze_with_private(
     draws = rng.integers(0, len(seeds), size=(BOOTSTRAP_DRAWS, len(seeds)))
     controllers = [c for c in design.controllers if any(k[0] == c for k in arms)]
     grouped = {c for cells in design.groups.values() for c in cells}
+    # Deferred import: the comparison module reads this module's reading rules (#6455 cycle guard).
+    from robot_sf.benchmark import rq3_v0_2_0_comparison as _comparison  # noqa: PLC0415
+
+    # An altered or incomplete 0.0.8 packet refuses before any estimate is computed.
+    reference = _comparison.load_reference(repo_root)
     sections = {
         c: _controller_section(arms, c, design, scenarios, seeds, draws, declared)
         for c in controllers
@@ -1094,6 +1097,7 @@ def analyze_with_private(
         },
         "controllers": sections,
     }
+    public["comparison_with_0_0_8"] = _comparison.compare(public, reference)
     return public, private
 
 
@@ -1176,6 +1180,10 @@ def render_markdown(result: dict[str, Any]) -> str:
             "is descriptive and listed in `rq3_analysis.json`.",
             "",
         ]
+    if "comparison_with_0_0_8" in result:
+        from robot_sf.benchmark import rq3_v0_2_0_comparison as _comparison  # noqa: PLC0415
+
+        lines += _comparison.render_markdown(result["comparison_with_0_0_8"])
     lines += ["## Amendments silent", ""]
     lines += [f"- **{note['topic']}**: {note['note']}" for note in result["amendment_silent"]]
     lines += ["", "## Not computed here", ""]
@@ -1295,7 +1303,11 @@ def main(argv: list[str] | None = None) -> int:
     Returns:
         0 when the analysis is written, 2 when it is refused.
     """
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(
+        description=__doc__.splitlines()[0],
+        epilog="Needs the registered 0.0.8 reference file and its three packets under "
+        "--repo-root; a missing or altered packet refuses the run (exit 2).",
+    )
     parser.add_argument("--arms-manifest", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--bootstrap-seed", type=int, required=True)

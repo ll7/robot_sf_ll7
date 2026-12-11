@@ -41,7 +41,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   refuses a replacement run with other scenarios, seeds or arms than `_main`, with a fallback or
   degraded row, or with a checkpoint hash other than the registry's. The `ppo_retrained`
   addendum gives each policy the plan's default reading against transfer PPO.
-
+* **0.2.0 RQ3 comparison with 0.0.8 and trajectory figures.** `rq3_analysis.json` now has a
+  `comparison_with_0_0_8` section (#10762): each 0.2.0 guard, escape and interaction contrast
+  next to the published 0.0.8 development-seed packets of the same controller, with its
+  amendment-1 class, the 0.0.8 guard reading and what is not comparable (robot radius 1.0 m vs
+  0.45 m, plant, parameter policy, world, seed set). The input is
+  `configs/benchmarks/releases/benchmark_data_release_0_2_0_rq3_0_0_8_reference.yaml`; the
+  0.0.8 evaluation-seed values are not public and are marked so.
+  `scripts/benchmark/render_rq3_v0_2_0_trajectories.py` draws the four- and eight-arm sets the
+  analyzer selects from the trajectory sidecars, with first guard, braking and escape markers
+  and the termination, labelled by seed index only. It reads the seed of each pick from the
+  analyzer's private selection file (`--private-ids`, required), which must carry the same arms
+  manifest digest and agree with each pick's scenario and seed index.
 * **0.2.0 RQ3 analysis.** `scripts/benchmark/analyze_rq3_v0_2_0.py` computes the guard x
   escape x plant analysis that the two dated RQ3 amendments and
   `configs/benchmarks/releases/benchmark_data_release_0_2_0_rq3_ablation_bindings.yaml`

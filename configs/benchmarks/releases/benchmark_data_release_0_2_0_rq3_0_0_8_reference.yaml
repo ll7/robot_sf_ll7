@@ -1,0 +1,126 @@
+# 0.0.8 reference results for the 0.2.0 RQ3 comparison (amendment 1: "Compare the 0.2.0
+# results with the corresponding controller from the 0.0.8 evaluation").
+#
+# Read by robot_sf/benchmark/rq3_v0_2_0_comparison.py. Every source below is a published,
+# checksummed file in this repository; the analyzer refuses a file whose SHA-256 differs.
+#
+# Which 0.0.8 result is public: the guard x escape evaluation on the 0.0.8 evaluation seeds
+# (docs/context/evidence/issue_10534_10535_rsfeval1_2026-12-02) publishes its protocol, code
+# and digests, but not its effect values; those sit in a versioned artifact that needs project
+# read access. The public 0.0.8 guard x escape results are the three development-seed packets
+# listed here, run on the frozen 0.0.8 plant with each controller's frozen 0.0.8 parameters.
+# They are the reference until the evaluation values are published; then add them as a
+# further source with seed_set: evaluation.
+evaluation_seed_run:
+  status: not_public
+  protocol: docs/context/evidence/issue_10534_10535_rsfeval1_2026-12-02/payload/PREREGISTRATION.md
+  handoff: docs/context/evidence/issue_10534_10535_rsfeval1_2026-12-02/payload/handoff.md
+  note: >-
+    Protocol, code and result digests are public; the effect values are in a versioned
+    artifact that needs project read access, so this comparison cannot use them.
+
+# 0.0.8 endpoint name -> 0.2.0 outcome name, with what differs in the definition.
+endpoints:
+  success:
+    outcome: collision_free_completion
+    definition_match: same
+    note: route_complete and not collision_event in both releases.
+  wall_collision:
+    outcome: wall_contact_share
+    definition_match: renamed_metric
+    note: >-
+      0.0.8 counts metrics.obstacle_collision_count above zero; 0.2.0 counts
+      metrics.wall_collisions above zero.
+  pedestrian_collision:
+    outcome: pedestrian_contact_share
+    definition_match: same
+    note: metrics.ped_collision_count above zero in both releases.
+  timeout:
+    outcome: timeout
+    definition_match: differs
+    note: >-
+      0.0.8 counts timeout_event without collision or success; 0.2.0 counts termination
+      max_steps or truncated.
+
+# 0.0.8 effect name -> 0.2.0 contrast name. The formulas are the same (amendment 1).
+effects:
+  guard: guard_main
+  escape: escape_main
+  interaction: guard_by_escape_interaction
+
+# The 0.2.0 primary groups use the 0.0.8 group file unchanged, so each group maps to itself
+# with the same cells. The width-scaled group (amendment 2) and the ungrouped 0.2.0 scenarios
+# have no 0.0.8 counterpart.
+group_mapping:
+  group_file: docs/context/guard_escape_ablation/inputs/groups.yaml
+  groups:
+    static_constriction: static_constriction
+    portal: portal
+    crowding_control: crowding_control
+  without_0_0_8_counterpart: [width_scaled_confinement]
+
+controllers:
+  hybrid_rule_v4_fast_progress_static_escape:
+    sources:
+      - id: top_hybrid_development
+        paired_effects: docs/context/guard_escape_top_hybrid/evidence/paired_effects.csv
+        sha256: bfaa770c72c3ae542a1e1ae2cfcfaf23c0f290251832ffafa9e69c5aa8cbe5cd
+        seed_set: development
+        seed_blocks: 30
+        parameters: configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_s30_h600_release_0_0_8_frozen.yaml
+  hybrid_rule_v4_fast_progress_static_escape_continuous:
+    sources:
+      - id: ablation_development
+        paired_effects: docs/context/guard_escape_ablation/evidence/paired_effects.csv
+        sha256: 84dc61a0c8e46ccaf84c625bee9da845ec598305ce0fb615d5a7cc62566cfdb1
+        seed_set: development
+        seed_blocks: 30
+        parameters: configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_continuous_s30_h600_release_0_0_8_frozen.yaml
+      - id: replication_development
+        paired_effects: docs/context/guard_escape_replication/evidence/paired_effects.csv
+        sha256: 8e21f25a60ae00f97757c80a3da708221cf144fe0cf3177e40530566b7f9372a
+        seed_set: development
+        seed_blocks: 30
+        parameters: configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_continuous_s30_h600_release_0_0_8_frozen.yaml
+
+# What is and is not comparable between the 0.0.8 rows and the 0.2.0 P1 rows.
+comparability:
+  comparable:
+    - item: contrast formulas
+      basis: Amendment 1 fixes the guard, escape and interaction formulas of the 0.0.8 protocol.
+    - item: estimator and interval
+      basis: >-
+        Equal weight per cell, 10,000 paired seed-block draws and pointwise 95 % percentile
+        intervals in both releases.
+    - item: primary groups and their cells
+      basis: The 0.2.0 bindings read the 0.0.8 group file unchanged.
+    - item: five-point rule and (-5, +5) equivalence range
+      basis: Amendment 1 keeps the 0.0.8 rule.
+  not_comparable:
+    - item: robot radius
+      release_0_0_8: 1.0 m
+      release_0_2_0_P1: 0.45 m
+      basis: >-
+        Amendment 2 (launch check and plant section). The 0.2.0 P0 arms use the 1.0 m radius
+        but the 0.2.0 scenarios and time limits, so they are not the 0.0.8 rows either.
+    - item: rest of the plant
+      release_0_0_8: legacy wall force, 360-degree view without occlusion or range limit, legacy drive limits, scenario pedestrian radius
+      release_0_2_0_P1: 0.2.0 plant settings
+      basis: Amendment 2, plant section.
+    - item: planner parameter policy
+      release_0_0_8: frozen per-controller 0.0.8 parameter set
+      release_0_2_0_P1: one frozen uniform parameter set per controller
+      basis: >-
+        Amendment 1: a change in the estimated effect cannot be attributed to the model alone
+        because the policy for setting planner parameters changed too.
+    - item: scenario world and time limits
+      release_0_0_8: 0.0.8 scenario matrix
+      release_0_2_0_P1: 0.2.0 scenario matrix with the same cell names
+      basis: Amendment 2 keeps the 0.2.0 rows apart from the 0.0.8 scenario matrix.
+    - item: seed set
+      release_0_0_8: development seeds (public packets)
+      release_0_2_0_P1: 0.2.0 evaluation seeds
+      basis: >-
+        The 0.0.8 evaluation-seed values are not public (evaluation_seed_run above). The two
+        estimates come from independent seed sets, so no paired difference or interval for the
+        change between releases is computed.

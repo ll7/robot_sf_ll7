@@ -13,7 +13,7 @@
 # arms: a configured arm names its campaign file; a pending arm names the open pull request that adds
 #   the campaign file paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_<arm>.yaml; a planned
 #   arm names its issue.
-# pending: the open pull request that implements the value; until it merges, the configuration
+# pending: the open pull request ("#NNNN") that implements the value; until it merges, the configuration
 #   may still hold current_value.
 # source_only: the value has no single configuration key; the row is not value-checked.
 schema: assumptions-register.v1
@@ -61,35 +61,35 @@ arms:
     varies: sidewalk cells with norm passage widths
   radius_030:
     status: pending
-    pr: 10782
+    pr: "#10782"
     varies: robot radius 0.30 m
   radius_040:
     status: pending
-    pr: 10782
+    pr: "#10782"
     varies: robot radius 0.40 m
   radius_045:
     status: pending
-    pr: 10782
+    pr: "#10782"
     varies: robot radius 0.45 m
   norm_width:
     status: pending
-    pr: 10778
+    pr: "#10778"
     varies: 1.80 m and 1.22 m passages in the width-scaled cells
   rq3_P0r:
     status: pending
-    pr: 10773
+    pr: "#10773"
     varies: RQ3 plant that changes only the robot radius
   wave_2:
     status: pending
-    pr: 10786
+    pr: "#10786"
     varies: wave 2 footway encounters and matched controls
   tracking_noise_010:
     status: planned
-    issue: 10541
+    issue: "#10541"
     varies: 0.10 m and 0.10 m/s tracking noise on the full matrix
   latency_200ms:
     status: planned
-    issue: 10664
+    issue: "#10664"
     varies: 200 ms actuation latency
 rows:
 # Pedestrian body and motion
@@ -703,7 +703,7 @@ rows:
   - file: robot_sf/common/robot_defaults.py
     key: DEFAULT_ROBOT_RADIUS
   pending:
-    pr: 10782
+    pr: "#10782"
     current_value: 0.45
   source:
     kind: measurement
@@ -841,7 +841,7 @@ rows:
   - file: robot_sf/nav/navigation.py
     key: GOAL_ZONE_TARGET_TOLERANCE_M
   pending:
-    pr: 10785
+    pr: "#10785"
     current_value: 0.25
   source:
     kind: measurement
@@ -862,7 +862,7 @@ rows:
   - file: configs/algos/prediction_planner_release_v0_2_0.yaml
     key: goal_tolerance
   pending:
-    pr: 10785
+    pr: "#10785"
     current_value: 0.25
   source:
     kind: convention

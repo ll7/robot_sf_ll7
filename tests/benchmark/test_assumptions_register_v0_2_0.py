@@ -44,6 +44,7 @@ ROW_KEYS = {
 }
 REQUIRED_ROW_KEYS = {"id", "group", "assumption", "value", "unit", "source", "status", "varied_by"}
 _ID = re.compile(r"^A-\d{2}$")
+_REF = re.compile(r"^#\d+$")
 _SEGMENT = re.compile(r"^(?P<name>[A-Za-z_][\w-]*)(?P<selectors>(\[[^\]]+\])*)$")
 _SELECTOR = re.compile(r"\[([^\]]+)\]")
 
@@ -251,7 +252,7 @@ def _placement_problems(rid: str, row: dict[str, Any]) -> list[str]:
             problems.append(f"{rid}: name a key path, not a line number")
     if "pending" in row:
         pending = row["pending"]
-        if not isinstance(pending.get("pr"), int) or "current_value" not in pending:
+        if not _REF.match(str(pending.get("pr"))) or "current_value" not in pending:
             problems.append(f"{rid}: pending needs pr and current_value")
         elif same_value(row["value"], pending["current_value"]):
             problems.append(f"{rid}: pending current_value equals the register value")
@@ -294,9 +295,9 @@ def test_varied_arms_are_declared(register) -> None:
             problems.append(f"arm {name}: status {arm.get('status')!r}")
         elif arm["status"] == "configured" and not (ROOT / str(arm.get("config"))).is_file():
             problems.append(f"arm {name}: config {arm.get('config')!r} does not exist")
-        elif arm["status"] == "pending" and not isinstance(arm.get("pr"), int):
+        elif arm["status"] == "pending" and not _REF.match(str(arm.get("pr"))):
             problems.append(f"arm {name}: a pending arm names its pull request")
-        elif arm["status"] == "planned" and not isinstance(arm.get("issue"), int):
+        elif arm["status"] == "planned" and not _REF.match(str(arm.get("issue"))):
             problems.append(f"arm {name}: a planned arm names its issue")
     for row in register["rows"]:
         for arm in row["varied_by"]:
@@ -393,10 +394,10 @@ def test_drift_fails(drift_root) -> None:
 
 def test_pending_row_accepts_the_value_before_its_pull_request(drift_root) -> None:
     """A pending row passes with either value, and still fails on a third one."""
-    pending = {"pr": 1, "current_value": 0.45}
+    pending = {"pr": "#1", "current_value": 0.45}
     row = _row(0.35, "campaign.yaml", "robot_config.radius", pending=pending)
     assert value_mismatches({"rows": [row]}, drift_root) == []
-    row["pending"] = {"pr": 1, "current_value": 0.40}
+    row["pending"] = {"pr": "#1", "current_value": 0.40}
     assert len(value_mismatches({"rows": [row]}, drift_root)) == 1
 
 

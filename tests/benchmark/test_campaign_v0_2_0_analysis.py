@@ -752,6 +752,7 @@ def test_refuses_fallback_arm(tmp_path: Path) -> None:
     with pytest.raises(ana.AnalysisRefused) as exc:
         analyze(root)
     assert "arm_not_available" in refusal_codes(exc)
+    assert exc.value.evidence_failures == {"missing_rows": 0, "invalid_runs": 0, "fallbacks": 3}
 
 
 def test_refuses_degraded_row(tmp_path: Path) -> None:

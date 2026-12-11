@@ -19,7 +19,7 @@ goal_tolerance: 0.20
 # The released predictor supports 8 x 0.1 s = 0.8 s; no extrapolation.
 horizon_steps: 8
 rollout_dt: 0.1
-sample_count: 128
+sample_count: 128  # seed-holdout: setup-only (optimizer population size)
 iterations: 4
 elite_fraction: 0.2
 

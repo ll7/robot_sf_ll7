@@ -136,7 +136,7 @@ planners:
     socnav_missing_prereq_policy: fail-fast
 
   # Issue #9751: replaces 0.0.7 slot `hybrid_rule_v3_fast_progress_static_escape` (reported as
-  # `implementation replaced`). Uses the 0.2.0 uniform v4 candidate.
+  # `implementation replaced`). Uses the 0.2.0 derived v4 candidate.
   - key: hybrid_rule_v4_fast_progress_static_escape
     algo: hybrid_rule_local_planner
     planner_group: experimental
@@ -145,7 +145,7 @@ planners:
     benchmark_profile: experimental
 
   # Issue #9751: replaces 0.0.7 slot `hybrid_rule_v3_fast_progress_static_escape_continuous` (reported as
-  # `implementation replaced`). Uses the 0.2.0 uniform v4 candidate.
+  # `implementation replaced`). Uses the 0.2.0 derived v4 candidate.
   - key: hybrid_rule_v4_fast_progress_static_escape_continuous
     algo: hybrid_rule_local_planner
     planner_group: experimental

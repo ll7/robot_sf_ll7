@@ -106,7 +106,19 @@ COMPARISONS = (
     "legacy_planner_caps",
     "ppo_retrained",
     "perfect_perception",
+    "pred_cv",
 )
+# Readings of comparisons whose delta is not "comparison run minus main" in plain words.
+_COMPARISON_READINGS = {
+    "perfect_perception": (
+        "delta = perfect perception minus implemented perception (main) on identical "
+        "scenario and seed keys"
+    ),
+    "pred_cv": (
+        "delta = constant-velocity predictor minus learned predictor (main) on identical "
+        "scenario and seed keys"
+    ),
+}
 # Plan, "Retrained learned planners": two arms with one policy per master seed, compared with
 # PPO on its existing weights in _main. Keys follow the addendum campaign
 # (paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ppo_retrained.yaml, #10747).
@@ -1876,11 +1888,8 @@ def comparison_section(
     scenarios = [s for s in main.scenarios if s in other.scenarios]
     result["paired_scenarios"] = len(scenarios)
     result["planners"] = _paired_rates(main_grid, other_grid, planners, scenarios, seeds, seed=seed)
+    result["reading"] = _COMPARISON_READINGS.get(kind, result["reading"])
     if kind == "perfect_perception":
-        result["reading"] = (
-            "delta = perfect perception minus implemented perception (main) on identical "
-            "scenario and seed keys"
-        )
         result["occlusion_exposure"] = {
             planner: occlusion_exposure(main, main_grid, planner) for planner in planners
         }

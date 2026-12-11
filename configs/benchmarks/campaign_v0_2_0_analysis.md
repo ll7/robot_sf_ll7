@@ -13,6 +13,7 @@ scenario and seed. The seed fixes the random inputs for pairing.
 | `_legacy_plant` | 12 | 48 | 30 | 17,280 |
 | `_legacy_planner_caps` | 12 affected entries | 57 | 30 | 20,520 |
 | `_radius_030`, `_radius_040`, `_radius_045` | 12 each | 57 | 30 | 20,520 each (61,560) |
+| `_pred_cv` | 2 | 57 | 30 | 3,420 |
 
 The inventory uses the release scenario matrix and its authored time budgets.
 The main roster comes from 0.0.8. Prediction Planner, Predictive MPPI, Risk DWA and Guarded
@@ -495,3 +496,27 @@ They change only the training world and the policy ID. Selection and replacement
 "Retrained learned planners" unchanged, with new masters drawn from 100000–199999 and logged
 by each run. The weights trained at 0.45 m keep their recipes, which now name the
 `_radius_045` world they were trained in.
+
+## Amendment 2026-12-11: constant-velocity predictor arm
+
+Prediction Planner and Predictive MPPI forecast pedestrians with learned checkpoints trained in
+the 0.0.8 world (pedestrian radius 0.4 m, robot radius 1.0 m) on data from a collector that
+rotated pedestrian velocities twice, a defect fixed in `da0d2c9ea` without retraining. In a
+development measurement on held-out scenario families (development seeds only; not benchmark
+evidence), simply extrapolating each pedestrian's current velocity predicted the positions
+0.8 s ahead more accurately than these checkpoints and than every retrained variant so far.
+The `_pred_cv` arm therefore runs `_main` restricted to these two planners, each with only
+`predictive_pedestrian_predictor: constant_velocity` added to its 0.2.0 configuration: the
+planner extrapolates at constant velocity over the same 8 × 0.1 s horizon and loads no
+checkpoint. Everything else equals `_main`: 2 planners × 57 scenarios × 30 sealed seeds =
+3,420 episodes; a test allows no other difference. Results of the 0.2.0 campaigns with the
+learned predictors were seen before this amendment was written, but its reading is fixed
+before any outcome of this arm exists. Pair each planner's rows with its `_main` rows on
+identical scenario and seed keys and report constant velocity minus learned predictor in
+completion, collision and timeout rate, with the intervals and thresholds of the comparisons
+section (`--comparison pred_cv`). For each planner, a flagged completion gain or collision
+decrease without a flagged loss in the other measure, or no flagged shift at all, supports
+serving constant velocity; a flagged completion loss or collision increase without a flagged
+gain supports the learned predictor; flagged shifts in opposite directions are reported as a
+trade-off with no default. A retrained checkpoint takes the place of the learned predictor in
+this reading only after it beats constant velocity on the held-out families.

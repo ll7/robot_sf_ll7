@@ -28,6 +28,10 @@ from robot_sf.planner.obstacle_features import (
     obstacle_lines_from_observation,
     validate_predictive_runtime_feature_schema,
 )
+from robot_sf.planner.socnav_base import (
+    PREDICTIVE_PREDICTOR_CONSTANT_VELOCITY,
+    PREDICTIVE_PREDICTOR_LEARNED,
+)
 from robot_sf.robot.differential_drive import DifferentialDriveRobot, DifferentialDriveSettings
 from robot_sf.robot.reverse_drive import plant_reverse_speed
 
@@ -48,6 +52,10 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
 
     Reference:
     - `docs/training/predictive_planner_complete_tutorial.md`
+
+    Pedestrian predictor: ``predictive_pedestrian_predictor`` selects the learned checkpoint
+    (default) or ``constant_velocity``. The constant-velocity predictor never loads a
+    checkpoint and is recorded as the configured predictor, not as a degraded fallback.
 
     Forecast variant integration (issue #2960):
     When ``forecast_variant`` is set to a non-``none`` value, this planner builds
@@ -75,12 +83,28 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
         self._obstacle_feature_extractor = LocalObstacleFeatureExtractor()
         self._baseline_predictor: Any | None = None
         self._forecast_variant_execution_mode = self._init_forecast_variant()
+        self._validate_pedestrian_predictor()
         # Issue #6190: structured foresight-model-load provenance so a silent
         # constant-velocity fallback is observable and checker-actionable. The
         # benchmark metadata layer derives ``evidence_eligible`` and a degraded
         # ``status`` from this block; without it the fallback is invisible and a
         # degraded run can be promoted to a determinism verdict.
         self._foresight_provenance = self._init_foresight_provenance()
+
+    def _uses_constant_velocity_predictor(self) -> bool:
+        """Return True when the config selects the constant-velocity pedestrian predictor."""
+        return (
+            getattr(self.config, "predictive_pedestrian_predictor", PREDICTIVE_PREDICTOR_LEARNED)
+            == PREDICTIVE_PREDICTOR_CONSTANT_VELOCITY
+        )
+
+    def _validate_pedestrian_predictor(self) -> None:
+        """Refuse two prediction sources at once, which would hide the effective one."""
+        if self._uses_constant_velocity_predictor() and self._baseline_predictor is not None:
+            raise ValueError(
+                "predictive_pedestrian_predictor='constant_velocity' cannot be combined with "
+                f"forecast_variant={self.config.forecast_variant!r}; choose one prediction source"
+            )
 
     def _init_forecast_variant(self) -> str:
         """Initialize baseline predictor when forecast_variant is configured.
@@ -172,6 +196,20 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
         Returns:
             dict[str, Any]: Initial provenance block with a ``not_attempted`` load status.
         """
+        if self._uses_constant_velocity_predictor():
+            # No checkpoint is requested: a declared model id is not loaded or hashed.
+            return {
+                "pedestrian_predictor": PREDICTIVE_PREDICTOR_CONSTANT_VELOCITY,
+                "requested_model_id": None,
+                "requested_checkpoint_path": None,
+                "requested_checkpoint_sha256": None,
+                "observed_checkpoint_sha256": None,
+                "load_status": "not_required",
+                "effective_prediction_mode": "constant_velocity",
+                "fallback_used": False,
+                "fallback_reason": None,
+                "load_error": None,
+            }
         model_id = getattr(self.config, "predictive_model_id", None)
         checkpoint_path = getattr(self.config, "predictive_checkpoint_path", None)
         requested_checkpoint = (
@@ -281,6 +319,7 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
         self._load_error = None
         self._fallback_warned = False
         self._forecast_variant_execution_mode = self._init_forecast_variant()
+        self._validate_pedestrian_predictor()
         self._foresight_provenance = self._init_foresight_provenance()
 
     def bind_obstacle_lines(self, obstacle_lines: Any) -> None:
@@ -335,8 +374,11 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
         """Load predictive model checkpoint on-demand.
 
         Returns:
-            PredictiveTrajectoryModel | None: Model instance or None when fallback is enabled.
+            PredictiveTrajectoryModel | None: Model instance, or None when fallback is enabled
+            or the constant-velocity predictor is configured.
         """
+        if self._uses_constant_velocity_predictor():
+            return None
         if self._model is not None:
             return self._model
         if self._load_error is not None:
@@ -585,6 +627,8 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
         Returns:
             np.ndarray: Predicted trajectories ``(N, T, 2)``.
         """
+        if self._uses_constant_velocity_predictor():
+            return self._constant_velocity_prediction(state, mask)
         if self._baseline_predictor is not None:
             return self._predict_with_baseline(state, mask)
 

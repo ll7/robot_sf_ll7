@@ -58,6 +58,7 @@ RELEASE_CAMPAIGN_SIZES = {
     "radius_030": 57,
     "radius_040": 57,
     "radius_045": 57,
+    "pred_cv": 57,
 }
 LEGACY_STEM = "paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_0_8_candidate_authored"
 RETIRED_ADAPTIVE_HYBRIDS = {
@@ -72,6 +73,8 @@ MAIN_ROSTER = {
     arm["key"]
     for arm in yaml.safe_load((BENCHMARKS / f"{LEGACY_STEM}.yaml").read_text())["planners"]
 } - RETIRED_ADAPTIVE_HYBRIDS
+# The constant-velocity arm runs only the two planners whose predictor it changes.
+PREDICTIVE_ROSTER = {"prediction_planner", "predictive_mppi"}
 HYBRID_OVERRIDE_FIELDS = {
     "scenario_overrides",
     "scenario_algo_overrides",
@@ -121,6 +124,7 @@ def _test_campaign(tmp_path: Path, suffix: str, *, include_ordinary: bool = Fals
         ("_radius_030", MAIN_ROSTER, 57, 30, 20520),
         ("_radius_040", MAIN_ROSTER, 57, 30, 20520),
         ("_radius_045", MAIN_ROSTER, 57, 30, 20520),
+        ("_pred_cv", PREDICTIVE_ROSTER, 57, 30, 3420),
     ],
 )
 def test_config_generates_full_deterministic_inventory(
@@ -136,7 +140,7 @@ def test_config_generates_full_deterministic_inventory(
         if planner.algo == "hybrid_rule_local_planner"
     }
     assert hybrid_paths == {
-        key: f"{key}_s30_h600_release_0_2_0_uniform.yaml" for key in UNIFORM_HYBRIDS
+        key: f"{key}_s30_h600_release_0_2_0_uniform.yaml" for key in UNIFORM_HYBRIDS & roster
     }
     for key in hybrid_paths:
         _assert_uniform_hybrid_freeze(key)
@@ -567,7 +571,7 @@ def test_release_campaign_checkpoints_resolve_after_staging(name, tmp_path, monk
         "prediction_planner",
         "predictive_mppi",
         "sacadrl",
-    }
+    } & {planner.key for planner in cfg.planners}
     for downloaded, resolved in zip(staged["arms"], local["arms"], strict=True):
         assert resolved["status"] == "present_local", resolved
         assert resolved["hash_source"] == "computed_file"

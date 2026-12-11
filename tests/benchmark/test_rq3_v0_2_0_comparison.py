@@ -168,7 +168,7 @@ def test_comparison_places_releases_side_by_side(tmp_path: Path) -> None:
         row["release_0_2_0_P1"]["estimate_pp"] - ref["estimate_pp"]
     )
     assert ref["statement"] in {"same_class", "class_changed"}
-    assert row["definition_match"] == "same"
+    assert row["definition_match"] == "differs"
     timeout = next(r for r in rows if r["outcome"] == "timeout")
     assert timeout["definition_match"] == "differs"
     # Two continuous packets give two 0.0.8 entries per row.
@@ -187,11 +187,16 @@ def test_comparison_reading_side_by_side(tmp_path: Path) -> None:
 
 
 def test_comparison_states_what_is_not_comparable(tmp_path: Path) -> None:
-    """Robot radius, plant, parameter policy, world and seed set are named as not comparable."""
+    """The comparison discloses plant, completion rule, and other release differences."""
     comparison = _result(tmp_path)["comparison_with_0_0_8"]
     items = {entry["item"]: entry for entry in comparison["comparability"]["not_comparable"]}
     assert items["robot radius"]["release_0_0_8"] == "1.0 m"
     assert items["robot radius"]["release_0_2_0_P1"] == "0.45 m"
+    completion = items["completion rule"]
+    assert completion["release_0_0_8"] == "rectangle entry only"
+    assert (
+        completion["release_0_2_0_P1"] == "rectangle entry or within 0.25 m of the sampled target"
+    )
     assert {"planner parameter policy", "seed set", "scenario world and time limits"} <= set(items)
     assert comparison["groups_without_0_0_8_counterpart"] == ["width_scaled_confinement"]
     assert comparison["evaluation_seed_run"]["status"] == "not_public"
@@ -199,11 +204,12 @@ def test_comparison_states_what_is_not_comparable(tmp_path: Path) -> None:
 
 
 def test_comparison_leaves_not_computed_and_reaches_summary(tmp_path: Path) -> None:
-    """The comparison is computed now; the summary shows it with the radius caveat."""
+    """The summary shows the comparison with the radius and completion rule caveats."""
     result = _result(tmp_path)
     assert "comparison_with_0_0_8" not in {n["topic"] for n in result["not_computed"]}
     summary = rq3.render_markdown(result)
     assert "## Comparison with the published 0.0.8 results" in summary
     assert "1.0 m" in summary and "0.45 m" in summary
+    assert "**completion rule**: 0.0.8 rectangle entry only" in summary
     assert "top_hybrid_development" in summary
     json.dumps(result, allow_nan=False)

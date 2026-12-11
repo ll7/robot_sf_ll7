@@ -209,6 +209,14 @@ sealed until the last step.
    probe and a measured pilot on development seeds, and is submitted with the same
    commitment. Run the analysis on the addendum with `--comparison ppo_retrained` against
    `_main`.
+7. **Report with the replacement rows.** Run the analysis of `_main` with
+   `--replacement-root <replacement campaign>`, and with `--replacement-expected-commit` when
+   the replacement run was frozen at another commit. The reported tables and the ranking then
+   show the replacement rows under `ppo` and `guarded_ppo` and name their checkpoint hash. The
+   old-weight rows get their own tables. The analysis refuses a replacement run that lacks a
+   scenario or seed of `_main`, has a fallback or degraded row, or whose rows name a checkpoint
+   hash other than the one `model/registry.yaml` pins. The `ppo_retrained` addendum still
+   compares with `ppo` on its existing weights.
 
 ## Multi-Map Train/Test Protocol
 

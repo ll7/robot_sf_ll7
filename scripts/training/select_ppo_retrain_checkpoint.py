@@ -7,8 +7,9 @@ development panel and applies the rule declared in ``configs/benchmarks/campaign
 chosen checkpoint and its SHA-256 and can stage the checkpoint at the registry's local path.
 
 ``replacement`` applies the same rule to all four selected policies to choose the weights
-that replace the transfer weights and writes the label-keyed record digests to publish.
-``verify-staged`` compares those digests and the selected hashes with the addendum preflight.
+that replace the transfer weights, writes the label-keyed record digests to publish and can stage
+the winner for the replacement run. ``verify-staged`` compares those digests and the selected
+hashes with the addendum preflight; ``verify-replacement`` does the same for the replacement run.
 
 Example (first declared master of the v3 arm)::
 
@@ -56,6 +57,9 @@ ADDENDUM_ARMS = {
     "v4_a": ("ppo_retrained_v4_a", "ppo_release_contract_b_v0_2_0_impulse_selected_a"),
     "v4_b": ("ppo_retrained_v4_b", "ppo_release_contract_b_v0_2_0_impulse_selected_b"),
 }
+# Replacement-run planner keys (campaign_v0_2_0_analysis.md, inputs) and their shared model ID.
+REPLACEMENT_ARMS = ("ppo_v0_2_0", "guarded_ppo_v0_2_0")
+REPLACEMENT_MODEL_ID = "ppo_release_contract_b_v0_2_0_replacement"
 DIGESTS_SCHEMA = "robot-sf-ppo-retrain-selection-digests.v1"
 DIGESTS_NAME = "selection_record_digests.json"
 RULE_TEXT = (
@@ -231,6 +235,7 @@ def _replacement(args: argparse.Namespace) -> int:
         raise CheckpointSelectionError("replacement requires exactly four selection records")
     candidates = []
     selections = {}
+    recipes = {}
     record_digests = {}
     for path in args.record:
         record = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -260,9 +265,26 @@ def _replacement(args: argparse.Namespace) -> int:
             )
         )
         selections[arm] = chosen
+        recipes[arm] = record.get("recipe")
         record_digests[arm] = sha256_file(Path(path))
     selected, trace = select_candidate(candidates)
     winner = selections[selected.run_label]
+    staged_record = None
+    if args.stage_model_id:
+        staged, staged_digest = stage_selected_checkpoint(
+            Path(winner["checkpoint_path"]),
+            model_id=args.stage_model_id,
+            cache_root=Path(args.model_cache_root).resolve(),
+        )
+        if staged_digest != winner.get("sha256"):
+            raise CheckpointSelectionError(
+                f"{staged}: staged bytes differ from the selected {selected.run_label} checkpoint"
+            )
+        staged_record = {
+            "model_id": args.stage_model_id,
+            "path": str(staged),
+            "sha256": staged_digest,
+        }
     output = Path(args.output)
     # Publish these label-keyed digests before unsealing; verify-staged compares against them.
     _write_json(
@@ -279,7 +301,9 @@ def _replacement(args: argparse.Namespace) -> int:
             "record_sha256": dict(sorted(record_digests.items())),
             "trace": trace,
             "replacement_arm": selected.run_label,
+            "recipe": recipes[selected.run_label],
             "selected": winner,
+            "staged": staged_record,
         },
     )
     print(f"replacement_arm={selected.run_label} sha256={winner.get('sha256')}")
@@ -343,6 +367,49 @@ def _verify_staged(args: argparse.Namespace) -> int:
     return 0
 
 
+def _verify_replacement(args: argparse.Namespace) -> int:
+    """Compare the replacement decision with the published digests and the run's preflight.
+
+    Fails closed: the decision must cite exactly the published record digests, and each of
+    ``ppo_v0_2_0`` and ``guarded_ppo_v0_2_0`` must resolve once, to the replacement model ID,
+    with a ``checkpoint_sha256`` equal to the selected checkpoint hash.
+
+    Returns:
+        0 when both replacement arms run the selected replacement checkpoint.
+    """
+    digests = json.loads(Path(args.digests).read_text(encoding="utf-8"))
+    decision = json.loads(Path(args.replacement).read_text(encoding="utf-8"))
+    if digests.get("schema_version") != DIGESTS_SCHEMA:
+        raise CheckpointSelectionError(f"{args.digests} is not a {DIGESTS_SCHEMA} file")
+    if decision.get("decision") != "replacement_weights":
+        raise CheckpointSelectionError(f"{args.replacement} is not a replacement decision")
+    published = digests.get("record_sha256")
+    if not published or decision.get("record_sha256") != published:
+        raise CheckpointSelectionError("replacement cites other selection records than published")
+    expected = (decision.get("selected") or {}).get("sha256")
+    staged = decision.get("staged") or {}
+    if not expected or (staged and staged.get("sha256") != expected):
+        raise CheckpointSelectionError("replacement has no consistent selected sha256")
+    report = json.loads(Path(args.preflight_report).read_text(encoding="utf-8"))
+    if report.get("status") != "ok":
+        raise CheckpointSelectionError("checkpoint preflight report is not status ok")
+    for planner_key in REPLACEMENT_ARMS:
+        matches = [arm for arm in report.get("arms", []) if arm.get("planner_key") == planner_key]
+        if len(matches) != 1 or matches[0].get("model_id") != REPLACEMENT_MODEL_ID:
+            raise CheckpointSelectionError(
+                f"preflight needs one arm {planner_key} with model_id {REPLACEMENT_MODEL_ID}"
+            )
+        if matches[0].get("checkpoint_sha256") != expected:
+            raise CheckpointSelectionError(
+                f"{planner_key}: staged checkpoint hash differs from the replacement checkpoint"
+            )
+        print(
+            f"planner={planner_key} replacement_arm={decision.get('replacement_arm')} "
+            f"sha256={expected} match=true"
+        )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Return the command-line parser."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -393,6 +460,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="Selection record (one per training master).",
     )
     replace.add_argument("--output", required=True, help="Path of the decision JSON.")
+    replace.add_argument(
+        "--stage-model-id",
+        default=None,
+        help=(
+            "Copy the replacement checkpoint to <model-cache-root>/<id>/<id>-model.zip "
+            f"(the replacement run uses {REPLACEMENT_MODEL_ID})."
+        ),
+    )
+    replace.add_argument("--model-cache-root", default=str(DEFAULT_MODEL_CACHE))
     replace.set_defaults(handler=_replacement)
     verify = sub.add_parser(
         "verify-staged",
@@ -410,6 +486,22 @@ def build_parser() -> argparse.ArgumentParser:
         help="JSON from preflight_campaign_checkpoints.py --report-path for the addendum.",
     )
     verify.set_defaults(handler=_verify_staged)
+    verify_replacement = sub.add_parser(
+        "verify-replacement",
+        help="Before the replacement run, compare its staged checkpoint with the decision.",
+    )
+    verify_replacement.add_argument(
+        "--digests", required=True, help=f"The published {DIGESTS_NAME} (label-keyed)."
+    )
+    verify_replacement.add_argument(
+        "--replacement", required=True, help="Decision JSON written by the replacement command."
+    )
+    verify_replacement.add_argument(
+        "--preflight-report",
+        required=True,
+        help="JSON from preflight_campaign_checkpoints.py --report-path for the replacement run.",
+    )
+    verify_replacement.set_defaults(handler=_verify_replacement)
     return parser
 
 

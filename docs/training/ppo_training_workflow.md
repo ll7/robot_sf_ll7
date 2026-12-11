@@ -153,6 +153,63 @@ All four registry entries declare `action_schema: campaign_velocity_delta_v1`. T
 `ppo` planner then accepts reverse commands and the scene's speed limits, as
 the training action wrapper does.
 
+### Replacement run
+
+The analysis plan reruns PPO and guarded PPO with the replacement weights, under the planner
+keys `ppo_v0_2_0` and `guarded_ppo_v0_2_0`. These rows replace the old-weight `ppo` and
+`guarded_ppo` rows of `_main` in the reported results. The campaign
+`configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ppo_replacement.yaml`
+copies the `_main` settings for these two arms across 57 scenarios and 30 release seeds
+(3,420 episodes). Both arms load the registry entry `ppo_release_contract_b_v0_2_0_replacement`.
+Guarded PPO keeps every guard and fallback setting of `_main` and changes only its weights. The
+`ppo_v0_2_0` arm runs the same checkpoint on the same seeds as one addendum arm, so comparing
+the two sets of rows checks that the evaluation is reproducible.
+
+### From finished runs to the submitted evaluation
+
+Run these steps in order on the clone at the campaign commit. Keep the frozen evaluation seeds
+sealed until the last step.
+
+1. **Check each finished run.** A run is finished when its directory holds the run manifest
+   `benchmarks/ppo_imitation/runs/<run_id>.json`, the episode log
+   `benchmarks/ppo_imitation/episodes/<run_id>.jsonl` and the step checkpoints under
+   `benchmarks/expert_policies/checkpoints/<policy_id>/`. Training writes the manifest and the
+   episode log only at the end.
+2. **Pick one checkpoint per run.** As soon as a run is finished, run `select` for its label
+   with `--stage-model-id` as shown above. Each run gives a record with the chosen checkpoint, its SHA-256 and a staged
+   copy at the registry path.
+3. **Choose and stage the replacement weights.** Once all four records exist, run
+   `replacement` with the four records. Add `--stage-model-id ppo_release_contract_b_v0_2_0_replacement`.
+   It copies the winning checkpoint to that entry's registry path and refuses bytes that
+   differ from the selected hash. It writes `replacement.json` (winner, its recipe and hash)
+   and `selection_record_digests.json`. Publish the digests file before the seeds are unsealed.
+4. **Pin the hashes in one public commit.** Set `sha256` of the four selected entries and of
+   the replacement entry in `model/registry.yaml` to the staged hashes (`sha256sum -c` in each
+   staging directory checks them). Set the replacement entry's `config_path` to the winning
+   recipe named in `replacement.json`. Change nothing else. The campaign configs reference
+   model IDs, so they stay unchanged. Merge this commit and freeze at a commit that contains it.
+5. **Check the staged weights.** Run checkpoint preflight for both campaigns. Then run
+   `verify-staged` for the addendum and `verify-replacement` for the replacement run. Both
+   must exit 0.
+
+   ```bash
+   REPLACEMENT=configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ppo_replacement.yaml
+   uv run python scripts/benchmark/preflight_campaign_checkpoints.py \
+     --config "$REPLACEMENT" --report-path "$SELECTION_DIR/replacement_preflight.json"
+   uv run python scripts/training/select_ppo_retrain_checkpoint.py verify-replacement \
+     --digests "$SELECTION_DIR/selection_record_digests.json" \
+     --replacement "$SELECTION_DIR/replacement.json" \
+     --preflight-report "$SELECTION_DIR/replacement_preflight.json"
+   ```
+
+6. **Freeze, pilot and submit.** The release operator freezes each of the two campaigns
+   against the seed commitment already published for 0.2.0. Each campaign becomes its own
+   experiment with its own receipts. The freeze manifest records the computed hash of every
+   staged checkpoint, so a later byte change stops the run. Each experiment then runs a dry-stop
+   probe and a measured pilot on development seeds, and is submitted with the same
+   commitment. Run the analysis on the addendum with `--comparison ppo_retrained` against
+   `_main`.
+
 ## Multi-Map Train/Test Protocol
 
 Issue #4982 adds a declared geometry-held-out PPO protocol at

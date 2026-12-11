@@ -1,0 +1,13 @@
+# Replacement weights for the reported PPO arm (campaign_v0_2_0_analysis.md, "Retrained learned
+# planners"): the selection rule applied to the four selected retrained policies, staged by
+# scripts/training/select_ppo_retrain_checkpoint.py replacement. Semantics come from the registry.
+model_id: ppo_release_contract_b_v0_2_0_replacement
+device: cpu
+deterministic: true
+obs_mode: dict
+predictive_foresight_enabled: false
+predictive_foresight_device: cpu
+action_space: unicycle
+v_max: 2.0
+omega_max: 1.0
+fallback_to_goal: false

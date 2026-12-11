@@ -12,6 +12,7 @@ scenario and seed. The seed fixes the random inputs for pairing.
 | `_speed_spread` | 12 | 57 | 30 | 20,520 |
 | `_legacy_plant` | 12 | 48 | 30 | 17,280 |
 | `_legacy_planner_caps` | 12 affected entries | 57 | 30 | 20,520 |
+| `_radius_030`, `_radius_040`, `_radius_045` | 12 each | 57 | 30 | 20,520 each (61,560) |
 
 The inventory uses the release scenario matrix and its authored time budgets.
 The main roster comes from 0.0.8. Prediction Planner, Predictive MPPI, Risk DWA and Guarded
@@ -73,7 +74,7 @@ Dropping the two adaptive hybrids also drops their special speed cap in
 and observation settings with main. Execution requires the planner-cap runtime binding.
 [#10686](https://github.com/ll7/robot_sf_ll7/pull/10686)
 
-The robot radius is 0.45 m. The default forward limit is 1.67 m/s and the reverse limit
+The robot radius is 0.35 m (amended 2026-12-11, see the radius amendment below). The default forward limit is 1.67 m/s and the reverse limit
 is 0.50 m/s. In pedestrian overtaking the forward limit is 0.70 m/s. The drive
 uses 1.0 m/s² for acceleration as an operating assumption and 2.5 m/s² for braking.
 It turns at up to 1.0 rad/s and 3.2 rad/s². The view uses a 10 m ideal tracker with both
@@ -343,3 +344,55 @@ Added on 2026-12-10, before any evaluation result was opened. The analysis compu
 decomposition of outcomes by planner and scenario family for 0.2.0, so no claim about such
 shares is made for this release. It computes no composite index (SNQI) for 0.2.0, so no claim
 about a composite ranking is made for this release.
+
+## Amendment 2026-12-11: robot radius 0.35 m and radius sensitivity series
+
+The main robot becomes a disc of radius 0.35 m, half the 697 mm length of a Starship-class
+sidewalk delivery robot (697 × 569 mm). The earlier 0.45 m disc was the circle around that
+footprint. The reason is new information on real vehicle dimensions and on passage norms,
+not any outcome. Every 0.2.0 configuration that copies `_main` now uses 0.35 m; the 0.0.8
+plant comparison keeps its 1.0 m robot.
+[Science Museum Group collection record, length 697 mm, width 569 mm](https://collection.sciencemuseumgroup.org.uk/objects/co8697500/starship-technologies-self-driving-delivery-robot) ·
+IEEE Robots Guide, entry "Starship"
+
+**Results already seen.** Results of the 0.2.0 campaigns with the 0.45 m robot were seen
+before this amendment was written. The series below keeps 0.45 m as one of its radii; its
+readings are fixed here, before any run at the other radii.
+
+**Radius sensitivity series.** Three arms rerun `_main` with only the robot radius changed:
+`_radius_030` (0.30 m), `_radius_040` (0.40 m) and `_radius_045` (0.45 m). Each has the same
+scenario list, planners, horizons and seed-set file as `_main`: 12 planners × 57 scenarios ×
+30 seeds = 20,520 episodes per arm, 61,560 for the three. A test allows no other difference
+from `_main`. The series replaces any comparison with the 1.0 m plant of 0.0.8 in the thesis.
+The scenario geometry is the same in every arm. The width-scaled cells keep the openings
+they were scaled for with the 0.45 m robot, so they leave more room at smaller radii.
+
+**Impassable doorway probe.** The 0.80 m opening lets a 0.70 m disc through. The probe now
+has to block every disc of the series and still let its pedestrian (0.28 m body radius)
+pass the authored-pose check, which needs 0.56 m. The earlier rule, 0.05 m of overlap per
+side, would need an opening below 0.50 m for the 0.30 m disc and so cannot hold together
+with the pedestrian. The opening is therefore set from the smallest radius in the series:
+0.30 m + 0.28 m = 0.58 m, which leaves 0.01 m of overlap per side for the 0.30 m disc
+(0.06 m at 0.35 m, 0.16 m at 0.45 m) and 0.01 m of clearance per side for the pedestrian.
+The spawn and route gates verify the declaration at each radius. The probe stays out of
+completion rankings as before.
+
+**Registered reading of the series.** For each planner, report completion, collision and
+timeout rates at 0.30, 0.35, 0.40 and 0.45 m with the pairing, intervals and thresholds of
+the comparisons section, each radius against `_main` on the same seeds. Flag a shift by its
+thresholds; otherwise read it as no evidence that radius changes that outcome in this range.
+Then ask whether the planner order on completion changes across radius, with the
+ranking-reversal rule of the speed-spread row: a reversal needs an adjacent planner pair
+whose order switches with a completion gap of at least two points at both radii and both
+paired gap intervals excluding zero. Read collision rate alongside completion for every
+planner. PPO and guarded PPO run in each arm with the weights `_main` carries, so their
+rows read as transfer across radius, labelled as such.
+
+**Learned planners.** PPO and the inner guarded PPO policy are retrained at 0.35 m with the
+recipes [`expert_ppo_release_contract_b_v0_2_0_radius_035.yaml`](../training/ppo/expert_ppo_release_contract_b_v0_2_0_radius_035.yaml)
+and [`expert_ppo_release_contract_b_v0_2_0_impulse_radius_035.yaml`](../training/ppo/expert_ppo_release_contract_b_v0_2_0_impulse_radius_035.yaml).
+They change only the training world and the policy ID. Selection and replacement follow
+"Retrained learned planners" unchanged, with new masters drawn from 100000–199999 and logged
+by each run. The weights trained at 0.45 m keep their recipes, which now name the
+`_radius_045` world they were trained in.
+

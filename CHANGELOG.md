@@ -121,7 +121,9 @@ unchanged.
 
 ### Robot model
 
-* The 0.2.0 robot has a 0.45 m collision radius (0.0.8: 1.0 m). Its differential drive
+* The 0.2.0 robot has a 0.35 m collision radius, half the length of a Starship-class
+  sidewalk delivery robot (0.0.8: 1.0 m; 0.45 m before the 2026-12-11 amendment). Radius
+  sensitivity arms run 0.30, 0.40 and 0.45 m on the same seeds. Its differential drive
   accelerates at up to 1.0 m/s², brakes at up to 2.5 m/s² and turns at up to 1.0 rad/s
   with 3.2 rad/s² angular acceleration. The sources are listed in
   `docs/release/0.2.0/plant_register.md` (#10659, #10667, #10676).
@@ -140,7 +142,8 @@ unchanged.
   width-scaled doorway, bottleneck and hallway cells. Authored poses that overlap a wall,
   another body or the robot start are refused at load. The main campaign runs 14
   planners on 57 scenarios (#10673, #10689, #10722).
-* The deliberately impassable narrow-doorway probe uses a 0.80 m opening. A passable
+* The deliberately impassable narrow-doorway probe uses a 0.58 m opening, which blocks
+  every robot disc of the radius series and still lets its pedestrian through. A passable
   doorway with a verified encounter and new exploratory passing-bay and split-walkway
   scenarios were added (#10520, #10601).
 * The 0.2.0 campaign configurations (main, speed spread, original planner caps and the
@@ -225,11 +228,11 @@ unchanged.
   rate and 3.2 rad/s² angular acceleration. See the [plant
   register](docs/release/0.2.0/plant_register.md) for sources.
 * **Scenario change for 0.2.0.** The deliberately impassable
-  `francis2023_narrow_doorway` probe uses a 0.80 m clear opening. The 0.90 m
-  robot disc overlaps each edge by 0.05 m on the centerline. The 0.56 m
-  pedestrian disc has 0.12 m of clearance on each side. The selected width
-  is the straight-on minimum effective clear width for new buildings in
-  England's Approved Document M, Volume 2, Table 2, paragraph 2.13(b).
+  `francis2023_narrow_doorway` probe uses a 0.58 m clear opening (amended
+  2026-12-11 from 0.80 m, the Approved Document M straight-on width, which a
+  0.70 m disc passes). The smallest series disc (0.60 m) overlaps each edge by
+  0.01 m, the 0.70 m main disc by 0.06 m, and the 0.56 m pedestrian disc keeps
+  0.01 m of clearance on each side.
   [Approved Document M, page 24](https://assets.publishing.service.gov.uk/media/66f6c5eec71e42688b65ee11/ADM__V2_with_2024_amendments.pdf#page=27).
   The 0.0.8 map retains its 2.0 m opening.
 

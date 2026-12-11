@@ -116,6 +116,9 @@ from robot_sf.ped_npc.ped_robot_force import (
     TTC_ROBOT_FORCE,
     PedRobotForce,
     PedRobotForceConfig,
+    PerceivedRobotState,
+    reaction_delay_steps,
+    wall_hides_robot,
 )
 from robot_sf.ped_npc.ped_zone import sample_zone
 from robot_sf.ped_npc.residual_adversary import (
@@ -324,7 +327,7 @@ def _stopped_robot_discs(robots: list[Robot]) -> tuple[tuple[float, float, float
     )
 
 
-def _make_ped_forces(
+def _make_ped_forces(  # noqa: PLR0913
     sim: PySFSimulator,
     config: PySFSimConfig,
     robots: list[Robot],
@@ -334,6 +337,8 @@ def _make_ped_forces(
     pedestrian_response_multipliers: np.ndarray | None = None,
     *,
     robot_force_law: str = POSITION_ONLY_ROBOT_FORCE,
+    perceived_robots: list[PerceivedRobotState] | None = None,
+    line_of_sight: bool = False,
 ) -> list[PySFForce]:
     """Configure pedestrian forces for the physics engine.
 
@@ -349,6 +354,10 @@ def _make_ped_forces(
         apf_config: Adversarial ped force config.
         pedestrian_response_multipliers: Optional array of response multipliers.
         robot_force_law: Versioned pedestrian response to the robot.
+        perceived_robots: Optional delayed robot state per robot; ``None`` reads the
+            current robot state.
+        line_of_sight: When True, a wall between a pedestrian and the robot centre
+            removes that pedestrian's robot force.
 
     Returns:
         List of Force objects including social, goal attraction, obstacle
@@ -377,13 +386,20 @@ def _make_ped_forces(
                 """Return the current optional response-law multipliers."""
                 return pedestrian_response_multipliers
 
+            position_provider, velocity_provider, multiplier_provider = _robot_force_providers(
+                sim,
+                (robot_position_provider, partial(_robot_world_velocity, robot)),
+                response_multiplier_provider,
+                perceived_robots[robot_index] if perceived_robots is not None else None,
+                line_of_sight=line_of_sight,
+            )
             ped_robot_force = PedRobotForce(
                 robot_prf_config,
                 sim.peds,
-                robot_position_provider,
-                get_ped_response_multipliers=response_multiplier_provider,
+                position_provider,
+                get_ped_response_multipliers=multiplier_provider,
                 law=robot_force_law,
-                get_robot_velocity=partial(_robot_world_velocity, robot),
+                get_robot_velocity=velocity_provider,
             )
             forces.append(
                 annotate_force_component(
@@ -417,6 +433,68 @@ def _make_ped_forces(
             )
 
     return forces
+
+
+def _robot_force_providers(
+    sim: PySFSimulator,
+    current: tuple[Callable[[], Vec2D], Callable[[], Vec2D]],
+    multipliers: Callable[[], np.ndarray | None],
+    perceived: PerceivedRobotState | None,
+    *,
+    line_of_sight: bool,
+) -> tuple[Callable[[], Vec2D], Callable[[], Vec2D], Callable[[], np.ndarray | None]]:
+    """Return the robot position, velocity and multiplier callbacks one robot force reads.
+
+    Without a perceived state and line of sight, the callbacks are the given ones unchanged.
+
+    Returns:
+        Position, velocity and response-multiplier callbacks.
+    """
+    position, velocity = current
+    if perceived is not None:
+        position, velocity = perceived.pos, perceived.velocity
+    if line_of_sight:
+        multipliers = partial(_line_of_sight_multipliers, sim, position, multipliers)
+    return position, velocity, multipliers
+
+
+def _line_of_sight_multipliers(
+    sim: PySFSimulator,
+    get_robot_pos: Callable[[], Vec2D],
+    base: Callable[[], np.ndarray | None],
+) -> np.ndarray:
+    """Zero the robot response of each pedestrian whose line to the robot crosses a wall.
+
+    Returns:
+        Per-pedestrian multipliers: the base multipliers (or ones) with hidden rows set to 0.
+    """
+    positions = np.asarray(sim.peds.pos(), dtype=float)
+    multipliers = base()
+    visible = np.ones(positions.shape[0], dtype=float)
+    if multipliers is not None and np.shape(multipliers)[0] == positions.shape[0]:
+        visible = np.asarray(multipliers, dtype=float).copy()
+    segments = np.ascontiguousarray(np.asarray(sim.env.obstacles_raw, dtype=float)[:, :4])
+    robot = np.asarray(get_robot_pos(), dtype=float)
+    visible[wall_hides_robot(positions, robot, segments)] = 0.0
+    return visible
+
+
+def _perceived_robot_states(
+    config: SimulationSettings, robots: list[Robot]
+) -> list[PerceivedRobotState] | None:
+    """Return one delayed robot state per robot, or None when pedestrians react at once."""
+    delay_s = float(getattr(config, "pedestrian_robot_reaction_delay_s", 0.0))
+    if delay_s == 0.0:
+        return None
+    steps = reaction_delay_steps(delay_s, float(config.time_per_step_in_secs))
+    return [
+        PerceivedRobotState(
+            partial(lambda current: current.pos, robot),
+            partial(_robot_world_velocity, robot),
+            steps,
+        )
+        for robot in robots
+    ]
 
 
 def _compute_pedestrian_response_multipliers(
@@ -649,6 +727,7 @@ def _build_pysf_simulation(  # noqa: C901, PLR0913
     response_law_seed: int | None = None,
     force_population_size: int | None = None,
     sampler_capture: SpawnSamplerCapture | None = None,
+    perceived_robots: list[PerceivedRobotState] | None = None,
 ) -> tuple[
     PySFSimulator,
     PedestrianStates,
@@ -707,6 +786,8 @@ def _build_pysf_simulation(  # noqa: C901, PLR0913
         sampler_capture: Optional per-episode spawn-sampler decision record,
             forwarded to :func:`populate_simulation`; ``None`` preserves the
             historical default path exactly.
+        perceived_robots: Optional delayed robot states owned by the caller, which
+            records and clears them; ``None`` makes pedestrians react to the current robot.
 
     Returns:
         Tuple of ``(pysf_sim, pysf_state, groups, peds_behaviors,
@@ -850,6 +931,8 @@ def _build_pysf_simulation(  # noqa: C901, PLR0913
             config.apf_config,
             pedestrian_response_multipliers,
             robot_force_law=config.resolved_pedestrian_robot_force_law,
+            perceived_robots=perceived_robots,
+            line_of_sight=bool(getattr(config, "pedestrian_robot_line_of_sight", False)),
         ),
     )
     pysf_sim.peds.max_speed_multiplier = config.peds_speed_mult
@@ -986,6 +1069,7 @@ class Simulator:
         # Stored so repopulate_crowd() (issue #9760) can replay the exact
         # construction-time population arguments, preserving the per-class
         # divergence documented at the call site (issue #4618 R2).
+        self.perceived_robots = _perceived_robot_states(self.config, self.robots)
         self._pysf_build_kwargs = {
             "config": self.config,
             "map_def": self.map_def,
@@ -998,6 +1082,7 @@ class Simulator:
             "response_law_seed": self.config.response_law_seed,
             "force_population_size": self.config.population_size,
             "sampler_capture": self.sampler_capture,
+            "perceived_robots": self.perceived_robots,
         }
         (
             self.pysf_sim,
@@ -2143,6 +2228,8 @@ class Simulator:
         """
         check_seed_config(self.config, boundary="simulator reset")
         self._reset_social_force_state()
+        for perceived in getattr(self, "perceived_robots", None) or ():
+            perceived.clear()
         self._oracle_episode_index += 1
         self._oracle_episode_id = f"simulator-episode-{self._oracle_episode_index}"
         self._oracle_transition_step_index = 0
@@ -2451,6 +2538,12 @@ class Simulator:
         for robot, nav, action in zip(self.robots, self.robot_navs, actions, strict=True):
             robot.apply_action(action, self.config.time_per_step_in_secs)
             nav.update_position(robot.pos)
+        self._record_perceived_robots()
+
+    def _record_perceived_robots(self) -> None:
+        """Store this step's robot state for pedestrians that react with a delay."""
+        for perceived in getattr(self, "perceived_robots", None) or ():
+            perceived.record()
 
     def get_obstacle_lines(self) -> np.ndarray:
         """Return obstacle line segments for collision/occupancy queries.
@@ -2639,6 +2732,7 @@ class PedSimulator(Simulator):
         # construction-time population arguments. The #4618 R2 divergence is
         # preserved (not unified): PedSimulator omits the response-law spawn
         # fields and requests no response multipliers.
+        self.perceived_robots = _perceived_robot_states(self.config, self.robots)
         self._pysf_build_kwargs = {
             "config": self.config,
             "map_def": self.map_def,
@@ -2648,6 +2742,7 @@ class PedSimulator(Simulator):
             "add_ego_state": True,
             "include_response_law_multipliers": False,
             "sampler_capture": self.sampler_capture,
+            "perceived_robots": self.perceived_robots,
         }
         (
             self.pysf_sim,
@@ -2757,6 +2852,8 @@ class PedSimulator(Simulator):
                 np.random.SeedSequence(_pedestrian_stream_seed(self.config), spawn_key=(4,))
             )
         self._reset_social_force_state()
+        for perceived in getattr(self, "perceived_robots", None) or ():
+            perceived.clear()
         self._oracle_episode_index += 1
         self._oracle_episode_id = f"simulator-episode-{self._oracle_episode_index}"
         self._oracle_transition_step_index = 0
@@ -2864,6 +2961,7 @@ class PedSimulator(Simulator):
         for robot, nav, action in zip(self.robots, self.robot_navs, actions, strict=True):
             robot.apply_action(action, self.config.time_per_step_in_secs)
             nav.update_position(robot.pos)
+        self._record_perceived_robots()
 
         self.ego_ped.apply_action(ego_ped_actions[0], self.config.time_per_step_in_secs)
         self._sync_ego_ped_social_force_state()

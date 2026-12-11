@@ -27,6 +27,7 @@ from robot_sf.benchmark.collision.collision_definition_inventory import (
 )
 from robot_sf.benchmark.constants import COLLISION_DIST, NEAR_MISS_DIST
 from robot_sf.benchmark.metrics import EpisodeData, _compute_robot_ped_distance_summary
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
 
 
 def _single_ped_episode(center_distances: list[float]) -> EpisodeData:
@@ -96,7 +97,9 @@ def test_inventory_boundaries_match_geometry():
     # Clearance-regime collision boundary in center-distance terms == radius_sum.
     assert clearance["collision_center_distance_boundary_m"] == inventory.radius_sum
     assert center["collision_center_distance_boundary_m"] == COLLISION_DIST
-    assert clearance["collision_center_distance_boundary_m"] == pytest.approx(0.85)
+    assert clearance["collision_center_distance_boundary_m"] == pytest.approx(
+        DEFAULT_ROBOT_RADIUS + 0.4
+    )
     assert (
         clearance["collision_center_distance_boundary_m"]
         > center["collision_center_distance_boundary_m"]

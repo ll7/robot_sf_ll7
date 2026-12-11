@@ -15,6 +15,7 @@ from robot_sf.benchmark.map_runner.map_runner import run_map_batch
 from robot_sf.benchmark.map_runner.map_runner_batch_plan import build_seed_jobs
 from robot_sf.benchmark.map_runner.map_runner_episode import _make_collision_event_context
 from robot_sf.benchmark.paired_effect_metric_contract import evaluate_paired_effect_metric_fields
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
 from robot_sf.training.scenario_loader import build_robot_config_from_scenario, load_scenarios
 
@@ -58,7 +59,7 @@ def test_foundation_profiles_bind_contact_mass_independently_of_envelope(
         config = build_robot_config_from_scenario(scenario, scenario_path=manifest)
         context = _make_collision_event_context(config, None, scenario)
         assert context.robot_mass_kg == 18.0
-        assert context.robot_radius == 0.45
+        assert context.robot_radius == DEFAULT_ROBOT_RADIUS
         assert config.sim_config.action_latency_steps == latency_steps
 
 

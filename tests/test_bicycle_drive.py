@@ -1,5 +1,6 @@
 """Tests for bicycle-drive kinematics and action-limit clipping."""
 
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
 from robot_sf.robot.bicycle_drive import (
     BicycleDriveSettings,
     BicycleDriveState,
@@ -72,7 +73,7 @@ def test_default_bicycle_identity_and_opt_in_creep():
     # hash includes its map path, so a literal hash from another lane is not portable.
     main_payload = asdict(off)
     main_payload["robot_config"] = {
-        "radius": 0.45,
+        "radius": DEFAULT_ROBOT_RADIUS,
         "wheelbase": 1.0,
         "max_steer": 0.78,
         "max_velocity": 3.0,

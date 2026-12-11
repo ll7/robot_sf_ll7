@@ -364,7 +364,7 @@ KNOWN_VIOLATIONS: dict[str, dict[tuple[str, str, str], Any]] = {
         },
         ("linear_accel_exceeds_drive", _HYBRID_DEFAULTS, "actuation_max_linear_accel"): 2.0,
     },
-    # VV-7 geometry audit: planner robot-body radii smaller than the 0.45 m drive body.
+    # VV-7 geometry audit: planner robot-body radii smaller than the bound drive body.
     "#9750": {
         ("robot_radius_below_drive", "DWAPlannerConfig defaults", "robot_radius"): 0.25,
         ("robot_radius_below_drive", "configs/algos/dwa_classic.yaml", "robot_radius"): 0.25,
@@ -393,6 +393,14 @@ KNOWN_VIOLATIONS: dict[str, dict[tuple[str, str, str], Any]] = {
             _PREDICTION_PLANNER,
             "predictive_pedestrian_radius",
         ): (0.25),
+    },
+    # The fixed goal-approach distance exceeds ten body radii with the 0.35 m drive.
+    "#10782": {
+        (
+            "radius_unit_bound",
+            "SocNavPlannerConfig defaults",
+            "social_force_goal_approach_radius",
+        ): 4.0,
     },
 }
 

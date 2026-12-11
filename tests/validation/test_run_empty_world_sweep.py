@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -110,6 +111,31 @@ def test_width_diagnostic_does_not_inherit_historical_snqi_anchors(tmp_path):
     source = yaml.safe_load((REPO_ROOT / sweep.SUITES["width"]).read_text())
     assert source["snqi_weights"] is not None
     assert source["snqi_baseline"] is not None
+
+
+def test_derived_inputs_do_not_need_the_plant_marker_of_a_newer_loader(tmp_path, monkeypatch):
+    """A receipt runs this script against an older baseline whose loader has no plant marker."""
+    from robot_sf import training
+    from robot_sf.training import scenario_loader
+
+    kwargs = {
+        "seeds": [1001],
+        "arms": ["goal"],
+        "scenarios_filter": None,
+        "workers": 1,
+        "step_trace": False,
+    }
+    _, current = sweep.build_derived_inputs("width", out_dir=tmp_path / "current", **kwargs)
+    marker = scenario_loader.FROZEN_ROBOT_PLANT_SOURCE
+    real_load = scenario_loader.load_scenarios
+
+    def older_load(*args, **kw):
+        return [{k: v for k, v in item.items() if k != marker} for item in real_load(*args, **kw)]
+
+    older_loader = SimpleNamespace(load_scenarios=older_load)  # no plant marker, like the release
+    monkeypatch.setattr(training, "scenario_loader", older_loader)
+    _, older = sweep.build_derived_inputs("width", out_dir=tmp_path / "older", **kwargs)
+    assert older == current
 
 
 @pytest.mark.slow  # Runs the real planners, including the registered model checkpoints.

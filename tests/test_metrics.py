@@ -26,6 +26,9 @@ from robot_sf.benchmark.metrics import (
     time_to_goal,
 )
 from robot_sf.benchmark.schemas.episode_schema import EpisodeSchema
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
+
+DEFAULT_CONTACT_DISTANCE = DEFAULT_ROBOT_RADIUS + 0.4
 
 
 def _make_episode(T: int, K: int) -> EpisodeData:
@@ -247,8 +250,8 @@ def test_metrics_keys_all_collisions():
     # Min distance is center-to-center; clearances are tracked separately.
     assert values["min_distance"] == pytest.approx(0.0)
     assert values["mean_distance"] == pytest.approx(0.0)
-    assert values["min_clearance"] == pytest.approx(-0.85)
-    assert values["mean_clearance"] == pytest.approx(-0.85)
+    assert values["min_clearance"] == pytest.approx(-DEFAULT_CONTACT_DISTANCE)
+    assert values["mean_clearance"] == pytest.approx(-DEFAULT_CONTACT_DISTANCE)
 
 
 def test_metrics_partial_success_flag_present():
@@ -263,18 +266,17 @@ def test_near_miss_region_only():
     """Verify near-miss counts when pedestrians are within threshold but non-overlapping."""
     T, K = 4, 2
     ep = _make_episode(T=T, K=K)
-    # Robot stays at origin
-    # The 0.45 m robot and 0.4 m pedestrian overlap below 0.85 m.
-    # Center distances from 0.85 m to 1.35 m give near misses.
-    ep.peds_pos[:, 0, 0] = 0.95
-    ep.peds_pos[:, 1, 0] = 1.25
+    # The near-miss band extends 0.5 m beyond the radius-sum contact boundary.
+    nearest = DEFAULT_CONTACT_DISTANCE + 0.1
+    ep.peds_pos[:, 0, 0] = nearest
+    ep.peds_pos[:, 1, 0] = DEFAULT_CONTACT_DISTANCE + 0.4
     values = compute_all_metrics(ep, horizon=10)
     # No collisions
     assert values["collisions"] == 0
     # Near miss each timestep because min clearance 0.1 inside [0.0, 0.5).
     assert values["near_misses"] == T
-    assert np.isclose(values["min_distance"], 0.95)
-    assert np.isclose(values["mean_distance"], 0.95)
+    assert np.isclose(values["min_distance"], nearest)
+    assert np.isclose(values["mean_distance"], nearest)
     assert np.isclose(values["min_clearance"], 0.1)
     assert np.isclose(values["mean_clearance"], 0.1)
 
@@ -290,7 +292,7 @@ def test_ttc_near_miss_counts_fast_approach_beyond_distance_threshold():
     values = compute_all_metrics(ep, horizon=3, experimental_near_miss_ttc=True)
 
     assert values["near_misses"] == 0.0
-    assert values["min_clearance"] == pytest.approx(1.15)
+    assert values["min_clearance"] == pytest.approx(2.0 - DEFAULT_CONTACT_DISTANCE)
     assert values["near_misses_ttc"] == 1.0
     assert values["near_misses_ttc_status"] == "ok"
     assert values["near_miss_ttc__max_closing_speed_mps"] == pytest.approx(2.0)
@@ -310,7 +312,11 @@ def test_ttc_near_miss_ignores_slow_drift_at_equal_clearance():
 
     assert "near_misses_ttc" not in baseline
     assert values["near_misses"] == baseline["near_misses"] == 0.0
-    assert values["min_clearance"] == baseline["min_clearance"] == pytest.approx(1.15)
+    assert (
+        values["min_clearance"]
+        == baseline["min_clearance"]
+        == pytest.approx(2.0 - DEFAULT_CONTACT_DISTANCE)
+    )
     assert values["near_misses_ttc"] == 0.0
     assert values["near_misses_ttc_status"] == "ok"
     assert values["near_miss_ttc__max_closing_speed_mps"] == pytest.approx(0.1)
@@ -330,8 +336,8 @@ def test_mixed_collision_and_near_miss():
     assert values["near_misses"] == 2
     assert np.isclose(values["min_distance"], 0.1)
     assert np.isclose(values["mean_distance"], 0.575)
-    assert np.isclose(values["min_clearance"], -0.75)
-    assert np.isclose(values["mean_clearance"], -0.275)
+    assert np.isclose(values["min_clearance"], 0.1 - DEFAULT_CONTACT_DISTANCE)
+    assert np.isclose(values["mean_clearance"], 0.575 - DEFAULT_CONTACT_DISTANCE)
 
 
 def test_metrics_include_agent_collisions_in_total_collision_count():

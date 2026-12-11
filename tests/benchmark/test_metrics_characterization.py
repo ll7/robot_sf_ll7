@@ -45,6 +45,7 @@ from robot_sf.benchmark.metrics import (
     time_to_goal,
     timeout,
 )
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
 
 
 def _episode(  # noqa: PLR0913
@@ -87,27 +88,25 @@ def _single_ped_episode(ped_offset: float, *, t: int = 1) -> EpisodeData:
 
 
 @pytest.mark.parametrize(
-    ("ped_offset", "exp_human_coll", "exp_near", "exp_min_dist", "exp_min_clearance"),
+    ("clearance_m", "exp_human_coll", "exp_near"),
     [
-        # clearance = offset - (0.45 + 0.4)
-        (0.45, 1.0, 0.0, 0.45, -0.4),  # overlap -> collision
-        (0.95, 0.0, 1.0, 0.95, 0.1),  # 0 <= clearance < 0.5 -> near miss
-        (1.45, 0.0, 0.0, 1.45, 0.6),  # clearance >= 0.5 -> neither
+        (-0.4, 1.0, 0.0),  # overlap -> collision
+        (0.1, 0.0, 1.0),  # 0 <= clearance < 0.5 -> near miss
+        (0.6, 0.0, 0.0),  # clearance >= 0.5 -> neither
     ],
 )
 def test_clearance_based_collision_and_near_miss_table(
-    ped_offset: float,
+    clearance_m: float,
     exp_human_coll: float,
     exp_near: float,
-    exp_min_dist: float,
-    exp_min_clearance: float,
 ) -> None:
     """Pin radius-aware human-collision / near-miss / distance outputs."""
+    ped_offset = DEFAULT_ROBOT_RADIUS + 0.4 + clearance_m
     data = _single_ped_episode(ped_offset)
     assert human_collisions(data) == exp_human_coll
     assert near_misses(data) == exp_near
-    assert min_distance(data) == pytest.approx(exp_min_dist)
-    assert min_clearance(data) == pytest.approx(exp_min_clearance)
+    assert min_distance(data) == pytest.approx(ped_offset)
+    assert min_clearance(data) == pytest.approx(clearance_m)
     assert robot_ped_within_5m_frac(data) == pytest.approx(1.0)
 
 

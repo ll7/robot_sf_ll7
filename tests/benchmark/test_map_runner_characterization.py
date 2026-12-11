@@ -30,6 +30,7 @@ from robot_sf.benchmark.map_runner import map_runner_episode
 from robot_sf.benchmark.map_runner.map_runner import _build_policy, run_map_batch
 from robot_sf.benchmark.map_runner.map_runner_episode import run_map_episode
 from robot_sf.benchmark.runner import validate_and_write
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
 from robot_sf.common.types import Rect
 from robot_sf.nav.global_route import GlobalRoute
 from robot_sf.nav.map_config import MapDefinition
@@ -563,7 +564,7 @@ class TestRunMapEpisodeCharacterization:
                 simulator.robot_pos[0] += simulator.robot_velocity_xy * 0.1
                 # Slot 1 is the contact partner. Its speed is distinct from the bystander's.
                 simulator.ped_pos = simulator.robot_pos[0] + np.array(
-                    [[0.0, 2.0], [0.85 + gap, 0.0]]
+                    [[0.0, 2.0], [DEFAULT_ROBOT_RADIUS + 0.4 + gap, 0.0]]
                 )
                 simulator.ped_vel = np.array([[0.0, 0.0], [-pedestrian_speed, 0.0]])
 
@@ -677,7 +678,7 @@ class TestRunMapEpisodeCharacterization:
         # The golden bytes include algorithm_metadata.hybrid_mechanism: null for non-hybrid rows.
         assert (
             hashlib.sha256(output_path.read_bytes()).hexdigest()
-            == "f44d52bb7355310e59ea670f436025b146ec76c7d12fca268e47250010817373"
+            == "537f895070782008b2e8f173433807ecf8799fda257a24aa02abd1d4eb7b2f47"
         )
 
     def test_episode_record_has_required_top_level_keys(

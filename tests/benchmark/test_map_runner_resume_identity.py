@@ -8,6 +8,7 @@ from pathlib import Path
 import yaml
 
 from robot_sf.benchmark.map_runner import map_runner
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
 from robot_sf.training.scenario_loader import load_scenarios
 
 SCHEMA_PATH = str(
@@ -36,7 +37,7 @@ def test_native_batch_resume_distinguishes_robot_plants(tmp_path: Path) -> None:
 
     rows = [json.loads(line) for line in out_path.read_text(encoding="utf-8").splitlines()]
     assert [row["effective_physics"]["clearance_definition"]["robot_radius_m"] for row in rows] == [
-        0.45,
+        DEFAULT_ROBOT_RADIUS,
         1.0,
     ]
     assert len({row["episode_id"] for row in rows}) == 2

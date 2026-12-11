@@ -322,7 +322,9 @@ def test_frozen_blind_corner_uses_a_clear_detour_around_the_inner_corner() -> No
         pytest.skip("committed francis2023.yaml manifest not available")
     scenarios = load_scenarios(manifest)
     cell = next(s for s in scenarios if s.get("name") == ISSUE_5596_BLIND_CORNER_SCENARIO_ID)
-    config = build_robot_config_from_scenario(dict(cell), scenario_path=manifest)
+    # This historical counterexample used a 0.45 m disc. Pin it to retain the clipped path.
+    cell = {**cell, "robot_config": {**cell.get("robot_config", {}), "radius": 0.45}}
+    config = build_robot_config_from_scenario(cell, scenario_path=manifest)
     map_def, start, goal, blocker = _resolve_scenario_map_and_route(config, cell)
     assert blocker is None and start is not None and goal is not None
     robot_radius = float(getattr(config.robot_config, "radius", 1.0))
@@ -343,7 +345,7 @@ def test_frozen_blind_corner_uses_a_clear_detour_around_the_inner_corner() -> No
     envelope = LineString(path).buffer(robot_radius)
     assert not envelope.intersection(obstacle_union).is_empty
 
-    # The corrected certifier must reject this route as geometrically infeasible.
+    # The corrected certifier rejects the grid candidate and finds a clear detour.
     certificate = certify_map_definition(
         map_def,
         robot_config=DifferentialDriveSettings(radius=robot_radius),

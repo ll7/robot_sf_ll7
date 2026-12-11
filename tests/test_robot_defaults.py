@@ -14,8 +14,8 @@ class TestDefaultRobotRadiusConstant:
     """Tests for the central DEFAULT_ROBOT_RADIUS constant."""
 
     def test_constant_has_expected_value(self) -> None:
-        """T001: Verify DEFAULT_ROBOT_RADIUS is 0.45 metres."""
-        assert DEFAULT_ROBOT_RADIUS == 0.45
+        """T001: Verify DEFAULT_ROBOT_RADIUS is 0.35 metres."""
+        assert DEFAULT_ROBOT_RADIUS == 0.35
 
     def test_get_default_robot_radius_returns_constant(self) -> None:
         """T002: Verify get_default_robot_radius() returns the constant."""

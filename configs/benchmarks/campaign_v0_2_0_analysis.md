@@ -379,7 +379,7 @@ same sealed seeds with the fixed code:
 | `_rq3_P1` | 13,680 |
 | `_rq3_P0` | 12,000 |
 | `_ppo_replacement`, `_ppo_retrained` (not yet run) | 3,420 and 6,840 |
-| P0r, perfect-perception and normal-width arms (not yet run) | all, with the fixed code |
+| P0r, perfect-perception and normal-width arms (not yet run; #10773, #10777, #10778) | all, with the fixed code |
 
 The not-yet-run arms simply run with the fixed code. As a check on each rerun, an episode whose
 original trace never came within 0.25 m of its target outside the rectangle must reproduce its

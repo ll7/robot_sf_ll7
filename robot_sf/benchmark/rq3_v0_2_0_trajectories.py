@@ -1,26 +1,27 @@
 """Draw the matched 0.2.0 RQ3 trajectory sets the analyzer selects (issue #10762).
 
 Amendment 1 (``docs/benchmark/release_0_2_0_rq3_controls_amendment.md``) asks for a matched
-four-arm trajectory set per group and controller with the first guard and escape activation and
-the termination marked in each trajectory; amendment 2 adds one matched eight-arm set across the
-two plants. ``rq3_v0_2_0_analysis`` selects each set in ``rq3_analysis.json`` by scenario and seed index
-(the position in the manifest's declared seed list, or in the sorted row seeds when it declares
-none), with the per-arm first steps and the termination; the seed value of each pick is only in
-the analyzer's private selection file (``rq3_trajectory_ids.private.json``). This step reads that
-file (``--private-ids``), checks that it belongs to the same arms manifest and agrees with each
-public pick, reads the episode rows of the selected slot from the arms manifest, loads each row's gzip trajectory sidecar (``episode_trajectory``, digest
-checked), and draws one figure per controller, group and set: one panel per arm with the robot
-path, the pedestrian paths, the static map when it resolves, and markers for the first guard
-veto, the first braking veto, the first escape use and the termination.
+four-arm trajectory set per group and controller with the first guard and escape activation and the
+termination marked in each trajectory; amendment 2 adds one matched eight-arm set across the two
+plants. ``rq3_v0_2_0_analysis`` selects each set in ``rq3_analysis.json`` by scenario and seed
+index (the position in the manifest's declared seed list, or in the sorted row seeds when it
+declares none), with the per-arm first steps and the termination; the seed value of each pick is
+only in the analyzer's private selection file (``rq3_trajectory_ids.private.json``). This step
+reads that file (``--private-ids``), checks that it belongs to the same arms manifest and agrees
+with each public pick, reads the episode rows of the selected slot from the arms manifest, loads
+each row's gzip trajectory sidecar (``episode_trajectory``, digest checked), and draws one figure
+per controller, group and set: one panel per arm with the robot path, the pedestrian paths, the
+static map when it resolves, and markers for the first guard veto, the first braking veto, the
+first escape use and the termination.
 
 The planner records first steps as zero-based planner steps; planner step ``k`` acts on trace
 frame ``k`` (frame 0 is the initial state that ``analysis_trace.build_analysis_trace`` prepends;
 frame ``k + 1`` is the state after step ``k``), so a marker sits at the robot position on which
 that decision was taken.
 
-Public outputs (figures, their file names and titles, ``trajectory_figures.json``) name the seed
-by its index only; they never carry seed values or episode IDs. A row without a sidecar is drawn as
-an empty panel and listed as ``no_trajectory``; an altered sidecar refuses the step (exit 2,
+Public outputs (figures, their file names and titles, ``trajectory_figures.json``) name the seed by
+its index only; they never carry seed values or episode IDs. A row without a sidecar is drawn as an
+empty panel and listed as ``no_trajectory``; an altered sidecar refuses the step (exit 2,
 ``refusal.json``).
 """
 

@@ -179,3 +179,28 @@ def test_auto_storage_stays_on_host_without_room(monkeypatch: pytest.MonkeyPatch
     assert rb.resolve_observation_storage("auto", th.device("cuda"), needed_bytes=10**9) == (
         "device"
     )
+
+
+def test_tensor_store_matches_stock_buffer_on_cpu(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The tensor store (GPU placement) gives the stock minibatches, checked here on the CPU.
+
+    The placement rule never picks a tensor store for a CPU policy, so the rule is forced;
+    the store, write and gather code is the same as on a CUDA device.
+    """
+    monkeypatch.setattr(rb, "resolve_observation_storage", lambda *_args, **_kwargs: "device")
+    stock, lean = _pair("cpu", "auto")
+    assert all(isinstance(store, th.Tensor) for store in lean.observations.values())
+    rng = np.random.default_rng(1003)
+    for rollout in range(2):
+        _fill([stock, lean], rng)
+        _assert_same(
+            _minibatches(stock, seed=rollout, batch_size=7),
+            _minibatches(lean, seed=rollout, batch_size=7),
+        )
+
+
+def test_get_refuses_partial_rollout() -> None:
+    """Minibatches are only drawn from a complete rollout."""
+    _, lean = _pair("cpu", "host")
+    with pytest.raises(RuntimeError, match="full rollout"):
+        next(lean.get(4))

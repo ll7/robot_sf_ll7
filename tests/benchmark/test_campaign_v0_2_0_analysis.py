@@ -75,8 +75,12 @@ def row(  # noqa: PLR0913 - one keyword per synthetic field
     git: str = SHA,
     degraded: bool = False,
     trace: list[tuple[float, list[float]]] | None = None,
+    force_law: str | None = None,
 ) -> dict[str, Any]:
     """Return one episode row with the fields the runner writes.
+
+    ``force_law`` records the pedestrian-robot force law in the row's effective physics as the
+    runner does; the TTC law also records its acceleration cap.
 
     ``trace`` lists ``(robot speed, [force magnitude per pedestrian])`` per step; the fixture
     writes it as the runner's gzip trajectory sidecar, and impulse and comfort events then
@@ -114,7 +118,7 @@ def row(  # noqa: PLR0913 - one keyword per synthetic field
         "metrics": metrics,
         "integrity": {"contradictions": [], "effective_view": {"degraded": degraded}},
         "event_ledger": {"exact_events": {"invalid_run": False}},
-        "effective_physics": {"integration": {"dt_s": 0.1}},
+        "effective_physics": _physics(force_law),
         "metric_parameters": {
             "threshold_profile": {
                 "comfort_force_definition": "recorded_robot_pedestrian_force_magnitude",
@@ -124,6 +128,17 @@ def row(  # noqa: PLR0913 - one keyword per synthetic field
         "first_pedestrian_contact": {"classification": contact} if contact else None,
         **({"_trace": trace} if trace is not None else {}),
     }
+
+
+def _physics(force_law: str | None) -> dict[str, Any]:
+    """Return the effective-physics block, with the force law when one is given."""
+    physics: dict[str, Any] = {"integration": {"dt_s": 0.1}}
+    if force_law is not None:
+        law: dict[str, Any] = {"identity": force_law, "enabled": True}
+        if force_law == ana.TTC_ROBOT_FORCE:
+            law["ttc_register"] = {"max_acceleration_m_s2": 2.9}
+        physics["release_design_parameters"] = {"pedestrian_robot_force_law": law}
+    return physics
 
 
 def _write_sidecar(arm_dir: Path, record: dict[str, Any]) -> None:
@@ -347,6 +362,42 @@ def test_peak_above_cap_is_counted_as_evidence_failure(tmp_path: Path) -> None:
     result = analyze(root)
     assert result["force"]["planners"]["p"]["peak_above_cap"] == 1
     assert result["evidence_failures"]["peak_above_cap"] == 1
+
+
+def test_peak_cap_check_is_not_applicable_for_a_law_without_a_cap(tmp_path: Path) -> None:
+    """Legacy-law peaks above 2.9 m/s^2 are not failures: that law has no cap (review 1)."""
+    legacy = ana.POSITION_ONLY_ROBOT_FORCE
+    rows = [row("a", k, peak=7.5, force_law=legacy) for k in SEEDS]
+    root = write_campaign(tmp_path / "c", {"p": rows}, scenarios=["a"])
+    result = analyze(root)
+    force = result["force"]
+    assert force["planners"]["p"]["peak_above_cap"] == "not applicable"
+    assert result["evidence_failures"]["peak_above_cap"] == "not applicable"
+    # The rows are not dropped: the check names the law and how many peaks it left unchecked.
+    assert force["cap_check"]["laws"][legacy] == {
+        "cap_m_s2": None,
+        "peaks": 3,
+        "peaks_above_cap": "not applicable",
+    }
+    assert "not applicable" in ana.render_markdown(result)
+
+
+def test_peak_cap_check_counts_main_law_peaks_above_its_cap(tmp_path: Path) -> None:
+    """Main-law (TTC) peaks above 2.9 m/s^2 stay evidence failures, per law and in total."""
+    ttc, legacy = ana.TTC_ROBOT_FORCE, ana.POSITION_ONLY_ROBOT_FORCE
+    rows = {
+        "p": [row("a", 1001, peak=3.5, force_law=ttc)]
+        + [row("a", k, peak=1.0, force_law=ttc) for k in SEEDS[1:]],
+        "q": [row("a", k, peak=7.5, force_law=legacy) for k in SEEDS],
+    }
+    root = write_campaign(tmp_path / "c", rows, scenarios=["a"])
+    result = analyze(root)
+    force = result["force"]
+    assert force["planners"]["p"]["peak_above_cap"] == 1
+    assert force["planners"]["q"]["peak_above_cap"] == "not applicable"
+    assert result["evidence_failures"]["peak_above_cap"] == 1
+    assert force["cap_check"]["laws"][ttc] == {"cap_m_s2": 2.9, "peaks": 3, "peaks_above_cap": 1}
+    assert force["cap_check"]["laws"][legacy]["peaks"] == 3
 
 
 # ---------------------------------------------------------------- force split by robot motion

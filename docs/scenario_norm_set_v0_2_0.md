@@ -133,7 +133,7 @@ map):
     and walk to x = 7.5, 8.5, 9.5, ahead of the spawn zone, so that a robot standing at
     its spawn does not block them (gate G1).
   - Same direction: pedestrians start ahead of the robot at x = 7.5, 9.8, 12.1 and walk to
-    x = 32.5, 31.5, 30.5, beyond the goal zone. The robot (up to 1.67 m/s) can overtake
+    x = 30.5, 31.5, 32.5 respectively, beyond the goal zone. The robot (up to 1.67 m/s) can overtake
     or follow.
 - *Footway with obstacle O(w).* F(1.80) plus a box obstacle on the wall opposite the
   pedestrian lane, x in [15.5, 17.5] (2.0 m long, within the 6 m limit of Inclusive Mobility),
@@ -152,9 +152,10 @@ the pedestrian start positions are authoring choices of this design; only the pa
 come from the norms.
 
 **Horizon.** 400 steps (40 s) for every cell, the horizon of the comparable
-`francis2023_narrow_hallway_scaled_v1` (24 m route). The release rule (horizon at least
+`francis2023_narrow_hallway_scaled_v1` (23 m route). The release rule (horizon at least
 1.5 x the free driving time at 1.67 m/s, `docs/scenario_matrix_v0_2_0.md` "Horizons") needs
-at least 216 steps for the 24.0 m straight route and 219 steps for the bent obstacle route.
+at least 216 steps, both for the 24.0 m straight route and for the bent obstacle route
+(24.02 m).
 
 **Per-cell settings** equal the release passage cells: `goal_zone_entry_v1`,
 `social_force_kernel_version: wrapped_v2`, `robot_goal_sampling_policy:
@@ -267,17 +268,21 @@ predictive_mppi, rdwa risk_dwa.
   120 and completes only the 2.50 m same-direction cell with one walker. These failures occur
   at both footway widths.
 - *Obstacle narrowing, 1.22 m and 1.00 m (6 cells):* G2 fails; no planner completes any seed.
-  The passage itself is passable: in a diagnostic with the pedestrians removed (seeds
-  1001-1005, same campaign settings), `goal` and `sacadrl` complete 5/5 at both widths and
-  `prediction_planner` 4/5. With the walker, the robot and the walker meet in the gap or at its
-  ends. Some planners stop in front of the obstacle and never enter, even after the walker has
-  passed (ORCA, seed 1003: still at x = 14.9 m when the episode ends). Others enter the gap
-  and then wait face to face with the walker until the step limit (hybrid v4, seed 1003). The
-  scripted walker does not step back either, so neither side yields.
-- *Door, 0.90 m (3 cells):* G2 fails (2-3/10 seeds). Without pedestrians
-  `prediction_planner` completes 5/5. With them, a walker coming out of the lobby and the robot
-  block each other at the door (prediction_planner, seed 1003: robot at x = 17.25 m, walker
-  pinned beside the door frame).
+  A diagnostic with the pedestrians removed (the `_1` cells, seeds 1001-1005, same campaign
+  settings) separates the passage from the encounter. The passage alone is passable for
+  some planners: `goal` and `sacadrl` complete 5/5 and `prediction_planner` 4/5 at both
+  widths, `social_force` and `socnav_sampling` 3/5 at 1.22 m. ORCA, both hybrid v4 arms,
+  `guarded_ppo`, `predictive_mppi` and `risk_dwa` complete none even without a walker; they
+  stop in front of the gap (ORCA, seed 1003 of the pilot: still at x = 14.9 m when the
+  episode ends, long after the walker has passed). With the walker, the planners that can
+  pass the gap meet the walker in it and neither side yields: the scripted walker does not
+  step back (hybrid v4, seed 1003: robot and walker face to face at x = 17.3 m and 17.7 m
+  until the step limit).
+- *Door, 0.90 m (3 cells):* G2 fails (2-3/10 seeds) and G3 counts one artefact in each of
+  the `_2` and `_3` cells. Without pedestrians `prediction_planner` completes 5/5 and `goal`,
+  `social_force` and the first hybrid arm 1/5 each. With them, a walker coming out of the
+  lobby and the robot block each other at the door (prediction_planner, seed 1003: robot at
+  x = 17.25 m, walker pinned beside the door frame).
 
 **Choices for the maintainer** (not made here): keep the obstacle and door cells as yielding
 probes that no 0.2.0 planner passes; give the walker a wait before the passage, as the

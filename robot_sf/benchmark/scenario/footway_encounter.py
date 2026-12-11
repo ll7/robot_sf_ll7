@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from itertools import pairwise
 from math import hypot
 from random import Random
 from typing import TYPE_CHECKING, Any
@@ -13,6 +14,8 @@ from robot_sf.robot.actuation_envelope import stopping_distance
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+
+    from robot_sf.gym_env.unified_config import RobotSimulationConfig
 
 
 def prepare_encounter(
@@ -63,6 +66,46 @@ def prepare_encounter(
         elif contract["action"] == "stop":
             action["stop_deceleration_m_s2"] = contract["stop_deceleration_m_s2"]
     return resolved, variation
+
+
+def validate_encounter_layout(config: RobotSimulationConfig, contract: Mapping[str, Any]) -> None:
+    """Check that the resolved layout supports the authored encounter axes and clock.
+
+    Raises:
+        ValueError: If the opt-in geometry or actor timing cannot use this trigger.
+    """
+    if not contract["enabled"]:
+        return
+    maps = config.map_pool.map_defs
+    if len(maps) != 1:
+        raise ValueError("A footway encounter requires one resolved map")
+    map_def = next(iter(maps.values()))
+    if not map_def.robot_routes or any(
+        len(route.waypoints) < 2
+        or any(end[0] <= start[0] or end[1] != start[1] for start, end in route.sections)
+        for route in map_def.robot_routes
+    ):
+        raise ValueError("A footway encounter requires a straight robot route in increasing x")
+
+    actors = {ped.id: ped for ped in map_def.single_pedestrians}
+    actor = actors[contract["actor"]]
+    path = actor.trajectory
+    if not path or actor.start_delay_s or actor.wait_at or actor.role:
+        raise ValueError("An encounter actor must follow its trajectory from reset")
+    if contract["action"] != "release":
+        if any(end[0] <= start[0] for start, end in pairwise([actor.start, *path])):
+            raise ValueError("A moving encounter actor must walk in increasing x before the event")
+        return
+
+    if len(path) < 2 or actor.start != path[0] or actor.hold_ref_point != path[1]:
+        raise ValueError("A released encounter actor must hold at reset")
+    preceding_id = contract.get("preceding_actor")
+    if preceding_id is not None:
+        preceding = actors[preceding_id]
+        preceding_path = preceding.trajectory
+        clear_y = contract["clear_y"]
+        if not preceding_path or not preceding.start[1] > clear_y > preceding_path[-1][1]:
+            raise ValueError("The first pedestrian must clear toward decreasing y")
 
 
 def measure_encounter(

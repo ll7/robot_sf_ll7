@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
 
@@ -199,3 +200,27 @@ def test_moving_event_changes_velocity_gradually(scenarios, scenario_name, final
     velocity = [frame["pedestrians"][0]["velocity"][0] for frame in trace]
     assert 0.0 < velocity[trigger] < velocity[trigger - 1]
     assert min(velocity[trigger + 1 :]) <= final_velocity + 1e-8
+
+
+@pytest.mark.parametrize(
+    ("name", "actor_index", "field", "value", "expected_message"),
+    [
+        ("wave_2_lead_stop_1p80_h10", 0, "trajectory", [[7.5, 1.9]], "walk in increasing x"),
+        ("wave_2_side_entry_1p80_h10", 0, "start", [14.0, 3.9], "hold at reset"),
+        (
+            "wave_2_delayed_second_1p80_h10",
+            0,
+            "trajectory",
+            [[14.0, 3.8]],
+            "first pedestrian must clear toward decreasing y",
+        ),
+    ],
+)
+def test_encounter_refuses_unauthored_layout(
+    scenarios, name, actor_index, field, value, expected_message
+):
+    """The runner refuses directions and hold placements that invalidate the trigger clock."""
+    row = deepcopy(scenarios[name])
+    row["single_pedestrians"][actor_index][field] = value
+    with pytest.raises(ValueError, match=expected_message):
+        run_episode(row, 4001)

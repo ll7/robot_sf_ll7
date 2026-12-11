@@ -186,7 +186,11 @@ from robot_sf.benchmark.safety.safety_wrapper_runtime import (
     runtime_config_from_mapping,
     summarize_safety_wrapper_trace,
 )
-from robot_sf.benchmark.scenario.footway_encounter import measure_encounter, prepare_encounter
+from robot_sf.benchmark.scenario.footway_encounter import (
+    measure_encounter,
+    prepare_encounter,
+    validate_encounter_layout,
+)
 from robot_sf.benchmark.spawn_validity import build_spawn_validity
 from robot_sf.benchmark.synthetic_actuation import (
     SyntheticActuationController,
@@ -1566,6 +1570,7 @@ def _resolve_episode_run_context(  # noqa: PLR0913
         # consumers already treat as unknown.
         config = _build_env_config(runtime_scenario, scenario_path=scenario_path)
     if encounter_variation is not None:
+        validate_encounter_layout(config, scenario["metadata"]["encounter"])
         # This config belongs to this episode. The teardown captures the runtime
         # witness before closing the environment, without changing its identity.
         vars(config)["_footway_encounter"] = {"variation": encounter_variation, "observation": {}}

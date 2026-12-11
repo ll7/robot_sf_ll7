@@ -93,6 +93,14 @@ nuisance draws vary the pedestrian's start by up to 0.06 m, walking speed by
 up to 0.08 m/s and trigger time setting by up to 0.06 s. The seed fixes all
 three draws, independent of planner and control assignment.
 
+A moving event requires the robot to trail the walker within the combined
+body radii laterally. Report trigger rates by planner and cell alongside the
+paired outcomes. Keep unfired event episodes in their assigned arm, and use
+fired episodes for timing summaries. The runner accepts straight authored
+robot routes in increasing x, moving walkers in the same direction before the
+event, and release holds that begin at reset. For delayed second entries, the
+first pedestrian clears the route toward decreasing y.
+
 The development calibration used Goal, which continues toward the endpoint
 through the encounter. One run per event cell gave cue-to-contact intervals
 of 0.6–0.7, 0.9–1.0 and 1.5–1.7 s for the three target bands. The largest

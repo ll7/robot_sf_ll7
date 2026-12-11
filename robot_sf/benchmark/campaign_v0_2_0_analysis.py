@@ -1121,6 +1121,91 @@ def contact_section(campaign: Campaign, grid: dict) -> dict[str, Any]:
     }
 
 
+# ---------------------------------------------------------------- perfect perception
+
+EXPOSURE_DEFINITION = (
+    "share of decision steps (post-step frames except the last; the reset frame carries no "
+    "label) with at least one "
+    "pedestrian absent from the planner observation (visibility_state 'occluded') within "
+    "max_range_m of the robot centre; absent pedestrians beyond that range count as range only"
+)
+
+
+def _frame_hidden(frame: dict[str, Any], max_range: float | None) -> tuple[bool, bool] | None:
+    """Return (hidden within range, hidden beyond range only) for one trace frame.
+
+    Returns:
+        The two flags, or None when the frame carries no visibility label.
+    """
+    peds = frame.get("pedestrians") if isinstance(frame, dict) else None
+    robot = frame.get("robot") if isinstance(frame, dict) else None
+    if not isinstance(peds, list):
+        return None
+    states = [p.get("visibility_state") for p in peds if isinstance(p, dict)]
+    if peds and not any(state in {"visible", "occluded"} for state in states):
+        return None
+    position = robot.get("position") if isinstance(robot, dict) else None
+    in_range = beyond = False
+    for ped in peds:
+        if not isinstance(ped, dict) or ped.get("visibility_state") != "occluded":
+            continue
+        xy = ped.get("position")
+        if max_range is None or not position or not xy or None in position or None in xy:
+            in_range = True
+            continue
+        distance = math.hypot(float(xy[0]) - float(position[0]), float(xy[1]) - float(position[1]))
+        if distance <= max_range:
+            in_range = True
+        else:
+            beyond = True
+    return in_range, beyond and not in_range
+
+
+def occlusion_exposure(campaign: Campaign, grid: dict, planner: str) -> dict[str, Any]:
+    """Mechanism statistic for the perfect-perception reading, from the implemented arm.
+
+    Reads the per-pedestrian ``visibility_state`` the runner writes into each trajectory
+    sidecar; no replay is needed.
+
+    Returns:
+        Pooled and equal-weighted shares of decision steps with a hidden pedestrian.
+    """
+    arm_dir = campaign.root / "runs" / f"{planner}__{campaign.kinematics}"
+    hidden = beyond = steps = 0
+    without = 0
+    shares: dict[str, list[float]] = {}
+    for scenario, by_seed in grid.get(planner, {}).items():
+        for values in by_seed.values():
+            row = values["row"]
+            visibility = (row.get("algorithm_metadata") or {}).get("observation_visibility") or {}
+            max_range = _finite(visibility.get("max_range_m"))
+            trace, _problem = _load_trajectory(arm_dir, row)
+            frames = trace.get("steps") if isinstance(trace, dict) else None
+            flags = (
+                [_frame_hidden(frame, max_range) for frame in frames[1:-1]]
+                if isinstance(frames, list) and len(frames) > 2
+                else []
+            )
+            if not flags or any(flag is None for flag in flags):
+                without += 1
+                continue
+            episode_hidden = sum(1 for in_range, _ in flags if in_range)
+            hidden += episode_hidden
+            beyond += sum(1 for _, only in flags if only)
+            steps += len(flags)
+            shares.setdefault(scenario, []).append(episode_hidden / len(flags))
+    labelled = sum(len(v) for v in shares.values())
+    return {
+        "definition": EXPOSURE_DEFINITION,
+        "episodes_with_labels": labelled,
+        "episodes_without_labels": without,
+        "decision_steps": steps,
+        "occlusion_hidden_share": hidden / steps if steps else None,
+        "range_hidden_share": beyond / steps if steps else None,
+        "occlusion_hidden_share_equal_weight": equal_weight_mean(shares) if shares else None,
+    }
+
+
 # ---------------------------------------------------------------- paired comparisons
 
 
@@ -1766,91 +1851,6 @@ def comparison_section(
             ),
         }
     return result
-
-
-# ---------------------------------------------------------------- perfect perception
-
-EXPOSURE_DEFINITION = (
-    "share of decision steps (post-step frames except the last; the reset frame carries no "
-    "label) with at least one "
-    "pedestrian absent from the planner observation (visibility_state 'occluded') within "
-    "max_range_m of the robot centre; absent pedestrians beyond that range count as range only"
-)
-
-
-def _frame_hidden(frame: dict[str, Any], max_range: float | None) -> tuple[bool, bool] | None:
-    """Return (hidden within range, hidden beyond range only) for one trace frame.
-
-    Returns:
-        The two flags, or None when the frame carries no visibility label.
-    """
-    peds = frame.get("pedestrians") if isinstance(frame, dict) else None
-    robot = frame.get("robot") if isinstance(frame, dict) else None
-    if not isinstance(peds, list):
-        return None
-    states = [p.get("visibility_state") for p in peds if isinstance(p, dict)]
-    if peds and not any(state in {"visible", "occluded"} for state in states):
-        return None
-    position = robot.get("position") if isinstance(robot, dict) else None
-    in_range = beyond = False
-    for ped in peds:
-        if not isinstance(ped, dict) or ped.get("visibility_state") != "occluded":
-            continue
-        xy = ped.get("position")
-        if max_range is None or not position or not xy or None in position or None in xy:
-            in_range = True
-            continue
-        distance = math.hypot(float(xy[0]) - float(position[0]), float(xy[1]) - float(position[1]))
-        if distance <= max_range:
-            in_range = True
-        else:
-            beyond = True
-    return in_range, beyond and not in_range
-
-
-def occlusion_exposure(campaign: Campaign, grid: dict, planner: str) -> dict[str, Any]:
-    """Mechanism statistic for the perfect-perception reading, from the implemented arm.
-
-    Reads the per-pedestrian ``visibility_state`` the runner writes into each trajectory
-    sidecar; no replay is needed.
-
-    Returns:
-        Pooled and equal-weighted shares of decision steps with a hidden pedestrian.
-    """
-    arm_dir = campaign.root / "runs" / f"{planner}__{campaign.kinematics}"
-    hidden = beyond = steps = 0
-    without = 0
-    shares: dict[str, list[float]] = {}
-    for scenario, by_seed in grid.get(planner, {}).items():
-        for values in by_seed.values():
-            row = values["row"]
-            visibility = (row.get("algorithm_metadata") or {}).get("observation_visibility") or {}
-            max_range = _finite(visibility.get("max_range_m"))
-            trace, _problem = _load_trajectory(arm_dir, row)
-            frames = trace.get("steps") if isinstance(trace, dict) else None
-            flags = (
-                [_frame_hidden(frame, max_range) for frame in frames[1:-1]]
-                if isinstance(frames, list) and len(frames) > 2
-                else []
-            )
-            if not flags or any(flag is None for flag in flags):
-                without += 1
-                continue
-            episode_hidden = sum(1 for in_range, _ in flags if in_range)
-            hidden += episode_hidden
-            beyond += sum(1 for _, only in flags if only)
-            steps += len(flags)
-            shares.setdefault(scenario, []).append(episode_hidden / len(flags))
-    labelled = sum(len(v) for v in shares.values())
-    return {
-        "definition": EXPOSURE_DEFINITION,
-        "episodes_with_labels": labelled,
-        "episodes_without_labels": without,
-        "decision_steps": steps,
-        "occlusion_hidden_share": hidden / steps if steps else None,
-        "range_hidden_share": beyond / steps if steps else None,
-        "occlusion_hidden_share_equal_weight": equal_weight_mean(shares) if shares else None,
-    }
 
 
 # ---------------------------------------------------------------- top level

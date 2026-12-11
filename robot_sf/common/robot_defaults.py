@@ -3,7 +3,11 @@
 from math import isclose, isfinite
 from typing import Any
 
-DEFAULT_ROBOT_RADIUS: float = 0.45
+# 0.2.0 main robot: half the 697 mm length of a Starship-class sidewalk delivery robot
+# (697 x 569 mm; Science Museum Group collection record; IEEE Robots Guide, Starship).
+DEFAULT_ROBOT_RADIUS: float = 0.35
+# Registered 0.2.0 radius sensitivity series in metres (campaign_v0_2_0_analysis.md).
+RADIUS_SENSITIVITY_SERIES_M: tuple[float, ...] = (0.30, 0.35, 0.40, 0.45)
 LEGACY_0_0_8_ROBOT_RADIUS: float = 1.0
 DEFAULT_MAX_ANGULAR_SPEED: float = 1.0
 DEFAULT_MAX_ANGULAR_ACCEL: float = 3.2

@@ -41,7 +41,7 @@ scenario_overrides:
     desired_speed_std: 0.0
   robot_config:
     legacy_release_0_0_8: false
-    radius: 0.45
+    radius: 0.35
     max_linear_accel: 1.0
     max_linear_decel: 2.5
     max_angular_speed: 1.0

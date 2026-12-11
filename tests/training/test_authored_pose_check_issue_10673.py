@@ -17,9 +17,11 @@ from robot_sf.training.authored_pose_check import (
     AuthoredPoseError,
     check_scenario_authored_poses,
 )
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
 from robot_sf.training.scenario_loader import build_robot_config_from_scenario, load_scenarios
 
 REPO = Path(__file__).resolve().parents[2]
+SCALED_FOR_ROBOT_RADIUS_M = 0.45
 MATRIX_V0_2_0 = REPO / "configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml"
 MATRIX_0_0_8 = REPO / "configs/scenarios/classic_interactions_francis2023_release_0_0_8_v1.yaml"
 # Published 0.0.8 matrix bytes (benchmark_data_release_s30_h600.template.yaml, scenario section).
@@ -145,7 +147,7 @@ def test_goal_and_start_inside_walls_are_refused(tmp_path: Path) -> None:
 
 def test_start_overlapping_robot_spawn_is_refused(tmp_path: Path) -> None:
     """An authored start within one robot radius plus body radius of the spawn zone fails."""
-    refusals = _refusals(_write_matrix(tmp_path, [{"id": "b", "start": [4.0, 4.0]}]))
+    refusals = _refusals(_write_matrix(tmp_path, [{"id": "b", "start": [3.8, 3.8]}]))
     assert [(r.actor, r.rule) for r in refusals] == [("b", "start_overlaps_robot_spawn")]
 
 
@@ -198,10 +200,11 @@ def test_scaled_confinement_keeps_legacy_joint_margin() -> None:
             opening = section.difference(walls)
             assert opening.geom_type == "LineString"
             assert opening.covers(section.interpolate(0.5, normalized=True)), name
-            assert cfg.robot_config.radius == pytest.approx(0.45), name
+            assert cfg.robot_config.radius == pytest.approx(DEFAULT_ROBOT_RADIUS), name
             assert cfg.sim_config.ped_radius == pytest.approx(0.28), name
+            # The cells were scaled for the 0.45 m disc; the 0.35 m amendment keeps their geometry.
             joint_margin = opening.length - 2 * (
-                cfg.robot_config.radius + cfg.sim_config.ped_radius
+                SCALED_FOR_ROBOT_RADIUS_M + cfg.sim_config.ped_radius
             )
             assert joint_margin == pytest.approx(margin), name
             assert len(map_def.single_pedestrians) == count, name

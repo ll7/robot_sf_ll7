@@ -1,7 +1,8 @@
 # B1002 reward, architecture, run budget and evaluation cadence.
 # scenario_config supplies the original scene names. campaign_world supplies their worlds.
 scenario_config: ../../scenarios/classic_interactions_francis2023.yaml
-campaign_world: ../../benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
+# The 0.45 m world these weights were trained in (_main before the 2026-12-11 amendment).
+campaign_world: ../../benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_radius_045.yaml
 policy_id: ppo_release_contract_b_v0_2_0
 num_envs: auto
 worker_mode: auto

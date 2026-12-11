@@ -22,11 +22,11 @@ Spec, fixed before any 0.2.0 RQ3 evaluation episode:
 Input: an arms manifest (JSON or YAML) listing one episode JSONL per controller, plant and arm,
 as the campaign runner writes them. Output: ``rq3_analysis.json`` (every number) and
 ``rq3_summary.md``. The output also places the 0.2.0 contrasts next to the published 0.0.8
-results (``comparison_with_0_0_8``, see ``rq3_v0_2_0_comparison``). Where the amendments are silent, the choice made here is listed under
-``amendment_silent`` in the output. The analysis refuses (exit 2, ``refusal.json``) on an
-incomplete or duplicated pairing (any missing cell other than the P0 exclusions of amendment 3),
-P0 rows for an excluded cell, a missing arm, an unreadable outcome or a hybrid row whose
-mechanism block is ``null``. Refusals never print seed values.
+results (``comparison_with_0_0_8``, see ``rq3_v0_2_0_comparison``). Where the amendments are
+silent, the choice made here is listed under ``amendment_silent`` in the output. The analysis
+refuses (exit 2, ``refusal.json``) on an incomplete or duplicated pairing (any missing cell other
+than the P0 exclusions of amendment 3), P0 rows for an excluded cell, a missing arm, an
+unreadable outcome, a hybrid row whose mechanism block is ``null`` or an altered 0.0.8 packet. Refusals never print seed values.
 """
 
 from __future__ import annotations
@@ -911,7 +911,7 @@ def analyze(
     draws = rng.integers(0, len(seeds), size=(BOOTSTRAP_DRAWS, len(seeds)))
     controllers = [c for c in design.controllers if any(k[0] == c for k in arms)]
     grouped = {c for cells in design.groups.values() for c in cells}
-    # Read before the bootstrap so an altered 0.0.8 packet refuses without wasted work.
+    # An altered or incomplete 0.0.8 packet refuses before any estimate is computed.
     reference = _comparison.load_reference(repo_root)
     result = {
         "schema_version": SCHEMA_VERSION,

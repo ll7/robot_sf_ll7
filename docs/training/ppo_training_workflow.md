@@ -77,8 +77,11 @@ The recipe's periodic evaluations use the B1002 development seed manifest.
 ### Retraining at the 0.35 m main radius
 
 The analysis plan's [radius amendment](../../configs/benchmarks/campaign_v0_2_0_analysis.md#amendment-2026-12-11-robot-radius-035-m-and-radius-sensitivity-series)
-moves the main robot to 0.35 m. The weights above were trained at 0.45 m; their two recipes now
-name `_radius_045`, the world they were trained in. Retrain both reward arms at 0.35 m with
+moves the main robot to 0.35 m. The weights above were trained at 0.45 m. Their recipes now
+use `_radius_045` for the current 0.45 m sensitivity arm. To verify the original selection records,
+use the checkout at `c9ab17d9e4168ae7d0854b32910fe234cdc7cbd2`. The records pin the recipe
+SHA-256, and the original base recipe there references the historical 0.45 m `_main` world.
+Retrain both reward arms at 0.35 m with
 `expert_ppo_release_contract_b_v0_2_0_radius_035.yaml` (route_completion_v3) and
 `expert_ppo_release_contract_b_v0_2_0_impulse_radius_035.yaml` (route_completion_v4). They
 differ from the 0.45 m recipes only in `campaign_world` (`_main`) and `policy_id`.

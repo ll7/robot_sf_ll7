@@ -1,4 +1,4 @@
-"""Exercise the B1002 training recipe against the frozen evaluation world."""
+"""Exercise the B1002 training recipes against their evaluation worlds."""
 
 from contextlib import closing
 from dataclasses import asdict, replace
@@ -17,18 +17,16 @@ from robot_sf.training.scenario_loader import load_scenarios, select_scenario
 from scripts.training import train_ppo
 
 ROOT = Path(__file__).resolve().parents[2]
-CAMPAIGN = (
-    ROOT / "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml"
-)
+CAMPAIGN_STEM = "paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0"
 RECIPE = ROOT / "configs/training/ppo/expert_ppo_release_contract_b_v0_2_0.yaml"
 CAMPAIGN_SCENE_PATH = ROOT / "scoped_scenarios.json"
 SCENE = "francis2023_frontal_approach"
 SEED = 100001
 
 
-@pytest.fixture(scope="module")
-def campaign_world():
-    cfg = load_campaign_config(CAMPAIGN, repository_root=ROOT)
+def _campaign_world(arm):
+    campaign = ROOT / "configs/benchmarks" / f"{CAMPAIGN_STEM}_{arm}.yaml"
+    cfg = load_campaign_config(campaign, repository_root=ROOT)
     cfg = replace(cfg, seed_policy=replace(cfg.seed_policy, mode="fixed-list", seeds=(1001,)))
     return _load_campaign_scenarios(cfg, repository_root=ROOT)
 
@@ -49,10 +47,21 @@ def _training_env(recipe, scenario, path, bounds):
     )()
 
 
-def test_training_physics_matches_campaign(campaign_world):
+@pytest.mark.parametrize(
+    ("recipe_suffix", "arm"),
+    [
+        ("", "radius_045"),
+        ("_impulse", "radius_045"),
+        ("_radius_035", "main"),
+        ("_impulse_radius_035", "main"),
+    ],
+)
+def test_training_physics_matches_campaign(recipe_suffix, arm):
     """The training and benchmark factories construct the same physical world."""
-    campaign_scenes = campaign_world
-    recipe = train_ppo.load_expert_training_config(RECIPE)
+    campaign_scenes = _campaign_world(arm)
+    recipe = train_ppo.load_expert_training_config(
+        RECIPE.with_name(f"{RECIPE.stem}{recipe_suffix}.yaml")
+    )
     scenes = train_ppo._load_training_scenarios(recipe)
     scene = select_scenario(scenes, SCENE)
     assert "seeds" not in scene

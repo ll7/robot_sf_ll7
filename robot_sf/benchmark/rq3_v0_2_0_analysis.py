@@ -20,12 +20,16 @@ Spec, fixed before any 0.2.0 RQ3 evaluation episode:
   (``plant_analysis.moderation_groups``).
 
 Input: an arms manifest (JSON or YAML) listing one episode JSONL per controller, plant and arm,
-as the campaign runner writes them. Output: ``rq3_analysis.json`` (every number) and
-``rq3_summary.md``. Where the amendments are silent, the choice made here is listed under
-``amendment_silent`` in the output. The analysis refuses (exit 2, ``refusal.json``) on an
-incomplete or duplicated pairing (any missing cell other than the P0 exclusions of amendment 3),
-P0 rows for an excluded cell, a missing arm, an unreadable outcome or a hybrid row whose
-mechanism block is ``null``. Refusals never print seed values.
+as the campaign runner writes them, and optionally ``seeds``, the declared seed list. Output:
+``rq3_analysis.json`` (every number) and ``rq3_summary.md``; both are public and name a seed only
+by its index in the declared seed list (sorted when the manifest declares none). The real seed and
+episode ids of the trajectory picks go to ``rq3_trajectory_ids.private.json`` in a separate
+private directory (default ``<output-dir>_private``), which must not be published. Where the
+amendments are silent, the choice made here is listed under ``amendment_silent`` in the output.
+The analysis refuses (exit 2, ``refusal.json``) on an incomplete or duplicated pairing (any
+missing cell other than the P0 exclusions of amendment 3), P0 rows for an excluded cell, a
+missing arm, an unreadable outcome, a hybrid row whose mechanism block is ``null`` or a declared
+seed list that differs from the row seeds. Refusals never print seed values.
 """
 
 from __future__ import annotations
@@ -42,7 +46,11 @@ from typing import Any
 import numpy as np
 import yaml
 
-SCHEMA_VERSION = "rq3-v0.2.0-analysis.v1"
+SCHEMA_VERSION = "rq3-v0.2.0-analysis.v2"
+PRIVATE_SELECTION_FILE = "rq3_trajectory_ids.private.json"
+# Review finding 3: a negligible contrast with both guard arms at or above this collision-free
+# completion share (percent) sits at the ceiling and cannot show a guard effect.
+CEILING_PCT = 99.0
 BINDINGS_PATH = Path(
     "configs/benchmarks/releases/benchmark_data_release_0_2_0_rq3_ablation_bindings.yaml"
 )
@@ -401,6 +409,12 @@ BLOCKER_TEXT = {
     "wrong_commit": "git_hash differs from --expected-commit.",
     "missing_slot_identity": "seed is missing or not an integer.",
 }
+GROUP_COUNTS = (
+    ("success", "collision_free_completion"),
+    ("timeout", "timeout"),
+    ("wall_contact", "wall_contact_share"),
+    ("pedestrian_contact", "pedestrian_contact_share"),
+)
 
 
 @dataclass
@@ -576,6 +590,38 @@ def load_arms(
     return arms, _sha256(manifest_path)
 
 
+def declared_seeds(manifest_path: Path, arms: dict[tuple[str, str, str], ArmData]) -> list[int]:
+    """Return the seed list whose positions name seeds in the public outputs.
+
+    The manifest's ``seeds`` list when it declares one, else the sorted seeds of the rows.
+
+    Raises:
+        RQ3AnalysisRefused: ``seed_list_mismatch`` when the declared list is not the row seeds
+            (counts only, no seed values).
+    """
+    row_seeds = {seed for a in arms.values() for _, seed in a.rows}
+    payload = yaml.safe_load(manifest_path.read_text(encoding="utf-8")) or {}
+    declared = payload.get("seeds")
+    if declared is None:
+        return sorted(row_seeds)
+    if (
+        not isinstance(declared, list)
+        or len(set(map(str, declared))) != len(declared)
+        or {s for s in declared if isinstance(s, int) and not isinstance(s, bool)} != row_seeds
+    ):
+        raise RQ3AnalysisRefused(
+            [
+                _blocker(
+                    "seed_list_mismatch",
+                    declared=len(declared) if isinstance(declared, list) else None,
+                    in_rows=len(row_seeds),
+                    detail="The manifest's seeds list must hold each row seed exactly once.",
+                )
+            ]
+        )
+    return list(declared)
+
+
 # ---------------------------------------------------------------- estimation
 
 
@@ -671,6 +717,7 @@ def _group_section(
         "plants": list(plants),
         "scenarios": cube.shape[1],
         "seed_blocks": cube.shape[0],
+        "arm_counts": _arm_counts(cube, plants),
         "arm_rates_pct": arm_rates,
         "contrasts": contrasts,
     }
@@ -680,6 +727,27 @@ def _group_section(
             name: _intervals(point_m[name], boot_m[name]) for name in PLANT_CONTRASTS
         }
     return section
+
+
+def _arm_counts(cube: np.ndarray, plants: tuple[str, ...]) -> dict[str, Any]:
+    """Episode and outcome counts per plant and arm over a group's cells and seeds.
+
+    Returns:
+        Per plant and arm: episodes, collision-free completions (success), time-outs and
+        episodes with wall or pedestrian contact.
+    """
+    out: dict[str, Any] = {}
+    for plant in plants:
+        p = PLANTS.index(plant)
+        out[plant] = {}
+        for g in (0, 1):
+            for e in (0, 1):
+                block = cube[:, :, p, g, e]
+                entry = {"episodes": int(block.shape[0] * block.shape[1])}
+                for name, outcome in GROUP_COUNTS:
+                    entry[name] = int(np.sum(block[..., OUTCOMES.index(outcome)]))
+                out[plant][f"G{g}E{e}"] = entry
+    return out
 
 
 def _cube(arms, controller, scenarios, seeds, p0_excluded) -> np.ndarray:
@@ -732,12 +800,14 @@ def _mechanism_summary(
     return out
 
 
-def _trajectory_pick(arms, controller, cells, seeds, arm_keys) -> dict[str, Any]:
+def _trajectory_pick(arms, controller, cells, seeds, arm_keys, declared) -> tuple[dict, dict]:
     """Pick the matched trajectory set of one group.
 
     Returns:
-        The scenario and seed with the largest range of collision-free completion across the
-        arms (ties: lowest scenario ID, then lowest seed) and each arm's markers.
+        The public pick (scenario, seed index, spread, each arm's markers) and the private ids
+        (seed value and episode id per arm). The pick is the scenario and seed with the largest
+        range of collision-free completion across the arms (ties: lowest scenario ID, then lowest
+        seed); its seed index is the position in ``declared``.
     """
     best: tuple[float, str, int] | None = None
     for scenario in sorted(cells):
@@ -750,12 +820,12 @@ def _trajectory_pick(arms, controller, cells, seeds, arm_keys) -> dict[str, Any]
             if best is None or spread > best[0]:
                 best = (spread, scenario, seed)
     spread, scenario, seed = best
-    markers = {}
+    markers, episode_ids = {}, {}
     for plant, arm in arm_keys:
         data = arms[(controller, plant, arm)]
         row, block = data.rows[(scenario, seed)], data.mechanism[(scenario, seed)]
+        episode_ids[f"{plant}_{arm}"] = row.get("episode_id")
         markers[f"{plant}_{arm}"] = {
-            "episode_id": row.get("episode_id"),
             "collision_free_completion": bool(
                 data.values[(scenario, seed)]["collision_free_completion"]
             ),
@@ -765,7 +835,14 @@ def _trajectory_pick(arms, controller, cells, seeds, arm_keys) -> dict[str, Any]
             "braking_first_step": block["braking_first_step"],
             "escape_first_step": block["escape_first_step"],
         }
-    return {"scenario_id": scenario, "seed": seed, "spread": _r(spread), "arms": markers}
+    public = {
+        "scenario_id": scenario,
+        "seed_index": declared.index(seed),
+        "spread": _r(spread),
+        "arms": markers,
+    }
+    private = {"scenario_id": scenario, "seed": seed, "episode_ids": episode_ids}
+    return public, private
 
 
 def _infeasible_plant_contrasts(design: Design, cells: list[str]) -> dict[str, Any]:
@@ -798,7 +875,9 @@ def _cell_rates(cube: np.ndarray, j: int, p: int, arm: str) -> dict[str, float]:
     return {key: _r(rates[OUTCOMES.index(outcome)]) for key, outcome in names}
 
 
-def _controller_section(arms, controller, design, scenarios, seeds, draws) -> dict[str, Any]:
+def _controller_section(
+    arms, controller, design, scenarios, seeds, draws, declared
+) -> dict[str, Any]:
     excluded = set(design.p0_excluded)
     cube = _cube(arms, controller, scenarios, seeds, excluded)
     index = {s: j for j, s in enumerate(scenarios)}
@@ -874,22 +953,33 @@ def _controller_section(arms, controller, design, scenarios, seeds, draws) -> di
     four = [("P1", arm) for arm in ARMS]
     eight = [(plant, arm) for plant in PLANTS for arm in ARMS]
     # Amendment 3: the eight-arm set comes from the group's cells that run in both plants.
-    trajectories = {
-        group: {
-            "four_arm_P1": _trajectory_pick(arms, controller, cells_, seeds, four),
-            "eight_arm": _trajectory_pick(
-                arms, controller, [c for c in cells_ if c not in excluded], seeds, eight
-            ),
+    trajectories: dict[str, Any] = {}
+    private: dict[str, Any] = {}
+    for group, cells_ in design.groups.items():
+        both = [c for c in cells_ if c not in excluded]
+        picks = {
+            "four_arm_P1": _trajectory_pick(arms, controller, cells_, seeds, four, declared),
+            "eight_arm": _trajectory_pick(arms, controller, both, seeds, eight, declared),
         }
-        for group, cells_ in design.groups.items()
-    }
+        trajectories[group] = {name: pick[0] for name, pick in picks.items()}
+        private[group] = {name: pick[1] for name, pick in picks.items()}
+    additional = mech_groups["additional_scenarios"]
+    additional_counts = (
+        _arm_counts(cube[:, [index[c] for c in additional]], ("P1",)) if additional else None
+    )
+    if additional_counts is not None:
+        p0_cells = [c for c in additional if c not in excluded]
+        if p0_cells:
+            additional_counts.update(_arm_counts(cube[:, [index[c] for c in p0_cells]], ("P0",)))
     return {
         "status": dict(design.status),
         "readings": readings,
         "groups": groups,
         "cells": cells,
         "mechanism": mechanism,
+        "additional_scenarios_counts": additional_counts,
         "trajectories": trajectories,
+        "_private_trajectory_ids": private,
     }
 
 
@@ -903,7 +993,27 @@ def analyze(
     """Run the full pre-declared RQ3 analysis.
 
     Returns:
-        The JSON-ready result.
+        The public JSON-ready result (no seed values, no episode ids).
+    """
+    return analyze_with_private(
+        manifest_path,
+        bootstrap_seed=bootstrap_seed,
+        repo_root=repo_root,
+        expected_commit=expected_commit,
+    )[0]
+
+
+def analyze_with_private(
+    manifest_path: Path,
+    *,
+    bootstrap_seed: int,
+    repo_root: Path = _REPO_ROOT,
+    expected_commit: str | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Run the analysis and split off the trajectory ids that must stay private.
+
+    Returns:
+        The public result and the private trajectory selection (seed values, episode ids).
     """
     design = load_design(repo_root)
     arms, manifest_sha = load_arms(manifest_path, design, expected_commit=expected_commit)
@@ -911,11 +1021,23 @@ def analyze(
     keys = set().union(*(set(a.rows) for a in arms.values()))
     scenarios = sorted({s for s, _ in keys})
     seeds = sorted({seed for _, seed in keys})
+    # Public outputs name a seed by its position in this list, never by its value.
+    declared = declared_seeds(manifest_path, arms)
     rng = np.random.default_rng(bootstrap_seed)
     draws = rng.integers(0, len(seeds), size=(BOOTSTRAP_DRAWS, len(seeds)))
     controllers = [c for c in design.controllers if any(k[0] == c for k in arms)]
     grouped = {c for cells in design.groups.values() for c in cells}
-    return {
+    sections = {
+        c: _controller_section(arms, c, design, scenarios, seeds, draws, declared)
+        for c in controllers
+    }
+    private = {
+        "schema_version": SCHEMA_VERSION,
+        "warning": "PRIVATE: seed values and episode ids of the trajectory picks; do not publish.",
+        "arms_manifest_sha256": manifest_sha,
+        "controllers": {c: s.pop("_private_trajectory_ids") for c, s in sections.items()},
+    }
+    public = {
         "schema_version": SCHEMA_VERSION,
         "spec_sources_sha256": design.sources,
         "inputs": {
@@ -939,6 +1061,10 @@ def analyze(
             "arms": list(ARMS),
             "scenarios": len(scenarios),
             "seed_blocks": len(seeds),
+            "seed_index_basis": "declared seed list of the arms manifest"
+            if (yaml.safe_load(manifest_path.read_text(encoding="utf-8")) or {}).get("seeds")
+            is not None
+            else "sorted seeds of the input rows",
             "groups": design.groups,
             "additional_scenarios": sorted(set(scenarios) - grouped),
             "p0_excluded_scenarios": list(design.p0_excluded),
@@ -961,10 +1087,14 @@ def analyze(
         },
         "amendment_silent": [dict(note) for note in AMENDMENT_SILENT],
         "not_computed": [dict(note) for note in NOT_COMPUTED],
-        "controllers": {
-            c: _controller_section(arms, c, design, scenarios, seeds, draws) for c in controllers
+        "private_outputs": {
+            "trajectory_ids": PRIVATE_SELECTION_FILE,
+            "note": "Seed values and episode ids of the trajectory picks are written only to "
+            "this file in the private directory; public outputs give the seed index.",
         },
+        "controllers": sections,
     }
+    return public, private
 
 
 # ---------------------------------------------------------------- outputs
@@ -1038,10 +1168,12 @@ def render_markdown(result: dict[str, Any]) -> str:
                 + ", ".join(f"`{c}`" for c in other)
                 + ".",
             ]
+        lines += _ceiling_lines(section)
+        lines += _count_lines(section)
         lines += [
             "",
-            "Every other contrast, arm rate, cell rate, mechanism count and trajectory pick is "
-            "descriptive and listed in `rq3_analysis.json`.",
+            "Every other contrast, arm rate, cell rate, mechanism statistic and trajectory pick "
+            "is descriptive and listed in `rq3_analysis.json`.",
             "",
         ]
     lines += ["## Amendments silent", ""]
@@ -1051,13 +1183,110 @@ def render_markdown(result: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def write_outputs(result: dict[str, Any], output_dir: Path) -> None:
-    """Write ``rq3_analysis.json`` and ``rq3_summary.md``."""
+def _guard_arm_success(group: dict[str, Any], plant: str) -> tuple[float, float]:
+    """Return the collision-free completion (percent) of the guard-off and guard-on arms."""
+    rates = group["arm_rates_pct"][plant]
+
+    def pct(arm: str) -> float:
+        return rates[arm]["collision_free_completion"]["estimate_pp"]
+
+    return (pct("G0E0") + pct("G0E1")) / 2, (pct("G1E0") + pct("G1E1")) / 2
+
+
+def _ceiling_lines(section: dict[str, Any]) -> list[str]:
+    """Name each negligible reading whose groups sit at the success ceiling (review 3).
+
+    Returns:
+        One line per negligible reading with at least one group where both guard arms (escape
+        pooled) reach ``CEILING_PCT`` collision-free completion in every plant the reading uses.
+    """
+    lines = []
+    for name, reading in section["readings"].items():
+        if reading["reading"] != "negligible":
+            continue
+        plants = ("P1",) if reading["plant"] == "P1" else PLANTS
+        at_ceiling = [
+            group
+            for group in reading["groups"]
+            if all(
+                min(_guard_arm_success(section["groups"][group], plant)) >= CEILING_PCT
+                for plant in plants
+            )
+        ]
+        if at_ceiling:
+            lines += [
+                "",
+                f"Ceiling: `{name}` is negligible, and in {', '.join(at_ceiling)} both guard arms "
+                f"reach at least {CEILING_PCT:g} % collision-free completion under "
+                f"{' and '.join(plants)}. So close to full success, the contrast has little room to "
+                "show an effect there.",
+            ]
+    return lines
+
+
+def _count_lines(section: dict[str, Any]) -> list[str]:
+    """Outcome counts and mechanism statistics per group, plant and arm (review 3).
+
+    Returns:
+        A Markdown table: episodes, collision-free completions (success), time-outs, episodes
+        with wall and with pedestrian contact, and runs with a guard veto or an escape.
+    """
+    lines = [
+        "",
+        "### Outcome counts and mechanism",
+        "",
+        "Episode counts per group, plant and arm. Success is collision-free completion; wall and "
+        "pedestrian contact count episodes with at least one such contact. Guard veto and escape "
+        "runs count episodes in which the mechanism acted at least once. Additional scenarios "
+        "belong to no registered group and are reported separately, without a contrast.",
+        "",
+        "| Group | Plant | Arm | Episodes | Success | Timeout | Wall contact | "
+        "Pedestrian contact | Guard veto runs | Escape runs |",
+        "|---|---|---|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    counted = {name: group["arm_counts"] for name, group in section["groups"].items()}
+    if section.get("additional_scenarios_counts"):
+        counted["additional_scenarios"] = section["additional_scenarios_counts"]
+    for group, by_plant in counted.items():
+        for plant in PLANTS:
+            for arm, c in (by_plant.get(plant) or {}).items():
+                mech = section["mechanism"][plant][arm][group]
+                lines.append(
+                    f"| {group} | {plant} | {arm} | {c['episodes']} | {c['success']} | "
+                    f"{c['timeout']} | {c['wall_contact']} | {c['pedestrian_contact']} | "
+                    f"{mech['guard_veto']['runs_with_event']} | "
+                    f"{mech['escape']['runs_with_event']} |"
+                )
+    return lines
+
+
+def default_private_dir(output_dir: Path) -> Path:
+    """Return the private directory beside, never inside, the public output directory."""
+    return output_dir.parent / f"{output_dir.name}_private"
+
+
+def write_outputs(
+    result: dict[str, Any],
+    output_dir: Path,
+    private: dict[str, Any] | None = None,
+    private_dir: Path | None = None,
+) -> None:
+    """Write the public ``rq3_analysis.json`` and ``rq3_summary.md``.
+
+    With ``private``, also write ``PRIVATE_SELECTION_FILE`` to ``private_dir`` (default: the
+    sibling ``<output-dir>_private``).
+    """
     output_dir.mkdir(parents=True, exist_ok=True)
     (output_dir / "rq3_analysis.json").write_text(
         json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8"
     )
     (output_dir / "rq3_summary.md").write_text(render_markdown(result), encoding="utf-8")
+    if private is not None:
+        target = private_dir or default_private_dir(output_dir)
+        target.mkdir(parents=True, exist_ok=True)
+        (target / PRIVATE_SELECTION_FILE).write_text(
+            json.dumps(private, indent=2, allow_nan=False) + "\n", encoding="utf-8"
+        )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1070,11 +1299,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--arms-manifest", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--bootstrap-seed", type=int, required=True)
+    parser.add_argument(
+        "--private-dir",
+        type=Path,
+        default=None,
+        help="Directory for the private trajectory ids (default: <output-dir>_private).",
+    )
     parser.add_argument("--expected-commit", default=None)
     parser.add_argument("--repo-root", type=Path, default=_REPO_ROOT)
     args = parser.parse_args(argv)
     try:
-        result = analyze(
+        result, private = analyze_with_private(
             args.arms_manifest,
             bootstrap_seed=args.bootstrap_seed,
             repo_root=args.repo_root,
@@ -1088,5 +1323,5 @@ def main(argv: list[str] | None = None) -> int:
         )
         sys.stderr.write(f"{refused}\n")
         return 2
-    write_outputs(result, args.output_dir)
+    write_outputs(result, args.output_dir, private, args.private_dir)
     return 0

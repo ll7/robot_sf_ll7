@@ -6,6 +6,7 @@ import hashlib
 import os
 import pickle
 import random
+import threading
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from math import isfinite, sqrt
@@ -31,11 +32,14 @@ DEFAULT_MAPS_FOLDER = os.path.join(os.path.dirname(os.path.dirname(__file__)), "
 # many times over; the oldest entry is dropped first.
 _MAP_POOL_PARSE_CACHE: OrderedDict[tuple[str, str], bytes] = OrderedDict()
 _MAP_POOL_PARSE_CACHE_LIMIT = 64
+# Threaded vector environments may build configs concurrently; parsing stays outside the lock.
+_MAP_POOL_PARSE_CACHE_LOCK = threading.Lock()
 
 
 def clear_map_pool_parse_cache() -> None:
     """Drop every parsed default-pool map held by this process."""
-    _MAP_POOL_PARSE_CACHE.clear()
+    with _MAP_POOL_PARSE_CACHE_LOCK:
+        _MAP_POOL_PARSE_CACHE.clear()
 
 
 # Success-definition identifiers are intentionally versioned.  The legacy policy is
@@ -1445,17 +1449,19 @@ def _load_pool_map_snapshot(svg_path: str) -> MapDefinition | None:
     with open(svg_path, "rb") as source_file:
         source_bytes = source_file.read()
     key = (os.path.realpath(svg_path), hashlib.sha256(source_bytes).hexdigest())
-    snapshot = _MAP_POOL_PARSE_CACHE.get(key)
+    with _MAP_POOL_PARSE_CACHE_LOCK:
+        snapshot = _MAP_POOL_PARSE_CACHE.get(key)
+        if snapshot is not None:
+            _MAP_POOL_PARSE_CACHE.move_to_end(key)
     if snapshot is None:
         map_def = convert_map(svg_path, source_bytes=source_bytes)
         if map_def is None:
             return None
         snapshot = pickle.dumps(map_def, protocol=pickle.HIGHEST_PROTOCOL)
-        _MAP_POOL_PARSE_CACHE[key] = snapshot
-        while len(_MAP_POOL_PARSE_CACHE) > _MAP_POOL_PARSE_CACHE_LIMIT:
-            _MAP_POOL_PARSE_CACHE.popitem(last=False)
-    else:
-        _MAP_POOL_PARSE_CACHE.move_to_end(key)
+        with _MAP_POOL_PARSE_CACHE_LOCK:
+            _MAP_POOL_PARSE_CACHE[key] = snapshot
+            while len(_MAP_POOL_PARSE_CACHE) > _MAP_POOL_PARSE_CACHE_LIMIT:
+                _MAP_POOL_PARSE_CACHE.popitem(last=False)
     return pickle.loads(snapshot)
 
 

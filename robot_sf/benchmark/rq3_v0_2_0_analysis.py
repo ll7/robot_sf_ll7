@@ -24,11 +24,12 @@ as the campaign runner writes them, and optionally ``seeds``, the declared seed 
 ``rq3_analysis.json`` (every number) and ``rq3_summary.md``; both are public and name a seed only
 by its index in the declared seed list (sorted when the manifest declares none). The real seed and
 episode ids of the trajectory picks go to ``rq3_trajectory_ids.private.json`` in a separate
-private directory (default ``<output-dir>_private``), which must not be published. Where the amendments are silent, the choice made here is listed under
-``amendment_silent`` in the output. The analysis refuses (exit 2, ``refusal.json``) on an
-incomplete or duplicated pairing (any missing cell other than the P0 exclusions of amendment 3),
-P0 rows for an excluded cell, a missing arm, an unreadable outcome or a hybrid row whose
-mechanism block is ``null``. Refusals never print seed values.
+private directory (default ``<output-dir>_private``), which must not be published. Where the
+amendments are silent, the choice made here is listed under ``amendment_silent`` in the output.
+The analysis refuses (exit 2, ``refusal.json``) on an incomplete or duplicated pairing (any
+missing cell other than the P0 exclusions of amendment 3), P0 rows for an excluded cell, a
+missing arm, an unreadable outcome, a hybrid row whose mechanism block is ``null`` or a declared
+seed list that differs from the row seeds. Refusals never print seed values.
 """
 
 from __future__ import annotations
@@ -1217,8 +1218,8 @@ def _ceiling_lines(section: dict[str, Any]) -> list[str]:
                 "",
                 f"Ceiling: `{name}` is negligible, and in {', '.join(at_ceiling)} both guard arms "
                 f"reach at least {CEILING_PCT:g} % collision-free completion under "
-                f"{' and '.join(plants)}. A contrast this close to full success cannot show a "
-                "guard effect there.",
+                f"{' and '.join(plants)}. So close to full success, the contrast has little room to "
+                "show an effect there.",
             ]
     return lines
 

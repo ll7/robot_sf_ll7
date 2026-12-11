@@ -69,6 +69,18 @@ class SampledRoute(list[Vec2D]):
         self.goal_zone = goal_zone
 
 
+GOAL_ZONE_TARGET_TOLERANCE_M = 0.25
+"""Planner-neutral target tolerance of ``goal_zone_entry_v1`` (issue #10776).
+
+A route also completes when the robot centre comes within this distance of its sampled
+target point, so a planner that stops at its goal tolerance short of a target lying near
+the rectangle edge is not scored as a timeout. 0.25 m is the largest configured stopping
+tolerance in the 0.2.0 planner roster (``goal_tolerance`` of the SocNav-family, hybrid,
+MPPI and Risk-DWA planners); a sampling margin cannot fit instead, because the
+width-scaled goal rectangles are only 0.4 m across the route.
+"""
+
+
 def _validate_goal_zone(goal_zone: Rect | None) -> Rect | None:
     """Validate a route goal zone before it is used as a success predicate.
 
@@ -526,12 +538,17 @@ class RouteNavigator:
         """Return JSON-safe success-definition and route-binding metadata."""
         goal_zone = self.goal_zone
         return {
-            "schema_version": "success_definition.v1",
+            "schema_version": "success_definition.v2",
             "policy": self.completion_policy,
             "criterion": (
-                "goal_zone_entry" if self.uses_goal_zone_completion else "waypoint_radius"
+                "goal_zone_entry_or_target_radius"
+                if self.uses_goal_zone_completion
+                else "waypoint_radius"
             ),
             "proximity_threshold_m": float(self.proximity_threshold),
+            "target_tolerance_m": (
+                GOAL_ZONE_TARGET_TOLERANCE_M if self.uses_goal_zone_completion else None
+            ),
             "route_binding": {
                 "spawn_id": self.route_spawn_id,
                 "goal_id": self.route_goal_id,
@@ -553,6 +570,10 @@ class RouteNavigator:
         if self.uses_goal_zone_completion:
             if not self.waypoints or self.goal_zone is None:
                 return False
+            # Entering the rectangle, or reaching the sampled target point within the
+            # planner-neutral tolerance when that point lies near an edge (issue #10776).
+            if dist(self.waypoints[-1], self.pos) <= GOAL_ZONE_TARGET_TOLERANCE_M:
+                return True
             return bool(_goal_zone_polygon(self.goal_zone).covers(Point(self.pos)))
         return len(self.waypoints) == 0 or dist(self.waypoints[-1], self.pos) <= (
             self.proximity_threshold

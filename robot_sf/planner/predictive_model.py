@@ -45,6 +45,12 @@ class PredictiveModelConfig:
     message_passing_steps: int = 2
     distance_temperature: float = 2.0
     feature_schema_name: str = PREDICTIVE_LEGACY_FEATURE_SCHEMA
+    # Residual head: the decoder predicts only the deviation from constant velocity,
+    # future_k = p + sum_{j<=k} (v * residual_dt + delta_j), with v the input velocity
+    # (state[..., 2:4]). Stored in the checkpoint so training and serving agree; the
+    # default keeps every earlier checkpoint unchanged.
+    velocity_residual: bool = False
+    residual_dt: float = 0.1
 
 
 def _init_classes() -> dict[str, Any]:  # noqa: C901
@@ -114,6 +120,8 @@ def _init_classes() -> dict[str, Any]:  # noqa: C901
             raw = self.decoder(h)
             steps = int(self.config.horizon_steps)
             delta = raw.view(raw.shape[0], raw.shape[1], steps, 2)
+            if self.config.velocity_residual:
+                delta = delta + state[:, :, None, 2:4] * float(self.config.residual_dt)
             future = state[:, :, None, :2] + torch.cumsum(delta, dim=2)
             future = future * mask[:, :, None, None]
 

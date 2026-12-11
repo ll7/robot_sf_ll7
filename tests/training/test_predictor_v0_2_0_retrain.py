@@ -1,0 +1,233 @@
+"""Recipe, split, merge, commands and gate of the 0.2.0 predictor retrain."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+import torch
+import yaml
+
+from robot_sf.planner.predictive_model import (
+    PredictiveModelConfig,
+    PredictiveTrajectoryModel,
+    save_predictive_checkpoint,
+)
+from robot_sf.training.layout_seed_journal import TRAINING_LAYOUT_RANGE
+from robot_sf.training.predictive_supervision import supervision_metadata
+from scripts.training import predictor_v0_2_0_retrain as retrain
+
+pytestmark = pytest.mark.new_feature_no_base(reason="The parent has no 0.2.0 predictor retrain.")
+
+ROOT = Path(__file__).resolve().parents[2]
+RECIPE = Path("configs/training/predictive/predictor_v0_2_0_world_residual.yaml")
+MAIN = (
+    ROOT / "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml"
+)
+MASTER = 123457
+
+
+@pytest.fixture(autouse=True)
+def _repo_root(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(ROOT)
+
+
+def _recipe() -> dict:
+    return retrain.load_recipe(RECIPE)
+
+
+# ---------------------------------------------------------------- recipe and world
+
+
+def test_recipe_uses_the_training_band_and_the_residual_head() -> None:
+    recipe = _recipe()
+    assert tuple(recipe["seeds"]["band"]) == TRAINING_LAYOUT_RANGE == (100000, 199999)
+    assert recipe["training"]["velocity_residual"] is True
+    assert recipe["training"]["early_stop_patience"] > 0
+    assert recipe["acceptance"] == {"baseline": "constant_velocity", "horizon_steps": 8, "dt": 0.1}
+
+
+def test_world_carries_the_main_campaign_world() -> None:
+    """The predictor world equals the 0.2.0 main campaign's simulation and robot settings."""
+    main = yaml.safe_load(MAIN.read_text(encoding="utf-8"))
+    world = yaml.safe_load((ROOT / _recipe()["world"]).read_text(encoding="utf-8"))
+    overrides = main["scenario_overrides"]
+    assert world["scenario_overrides"]["simulation_config"] == overrides["simulation_config"]
+    expected_robot = {**main["scenario_defaults"]["robot_config"], **overrides["robot_config"]}
+    assert world["scenario_overrides"]["robot_config"] == expected_robot
+    assert world["includes"] == [Path(main["scenario_matrix"]).name]
+
+
+def test_family_split_is_disjoint_and_covers_the_world() -> None:
+    split = retrain.family_split(_recipe())
+    assert not set(split["fit"]) & set(split["test"])
+    assert len(split["fit"]) + len(split["test"]) == 57
+    assert len(split["test"]) == 16
+
+
+def test_recipe_rejects_another_seed_band(tmp_path: Path) -> None:
+    recipe = yaml.safe_load(RECIPE.read_text(encoding="utf-8"))
+    recipe["seeds"]["band"] = [1001, 1200]
+    path = tmp_path / "recipe.yaml"
+    path.write_text(yaml.safe_dump(recipe), encoding="utf-8")
+    with pytest.raises(ValueError, match="training band"):
+        retrain.load_recipe(path)
+
+
+# ---------------------------------------------------------------- seeds
+
+
+def test_role_seeds_are_disjoint_in_band_and_reproducible() -> None:
+    first = retrain.draw_role_seeds(_recipe(), MASTER)
+    assert first == retrain.draw_role_seeds(_recipe(), MASTER)
+    assert first != retrain.draw_role_seeds(_recipe(), MASTER + 1)
+    assert [len(first[role]) for role in retrain.ROLES] == [130, 20, 50]
+    retrain.check_seeds(first, forbidden=set())
+    every = [seed for role in retrain.ROLES for seed in first[role]]
+    assert all(100000 <= seed <= 199999 for seed in every)
+
+
+def test_master_seed_outside_the_band_is_refused() -> None:
+    with pytest.raises(ValueError, match="100000"):
+        retrain.draw_role_seeds(_recipe(), 1001)
+
+
+def test_check_seeds_refuses_overlap_and_sealed_seeds() -> None:
+    seeds = retrain.draw_role_seeds(_recipe(), MASTER)
+    with pytest.raises(ValueError, match="overlap"):
+        retrain.check_seeds({**seeds, "val": seeds["train"][:1]}, forbidden=set())
+    with pytest.raises(ValueError, match="sealed"):
+        retrain.check_seeds(seeds, forbidden={seeds["test"][0]})
+    with pytest.raises(ValueError):
+        retrain.check_seeds({**seeds, "test": [1001]}, forbidden=set())
+
+
+def test_split_writes_manifests_and_logs_the_master_seed(tmp_path: Path) -> None:
+    forbidden = tmp_path / "sealed.yaml"
+    forbidden.write_text(yaml.safe_dump({"sealed": [99999]}), encoding="utf-8")
+    out = tmp_path / "split"
+    summary = retrain.write_split(RECIPE, MASTER, out, [forbidden])
+    assert summary["master_seed"] == MASTER
+    assert summary["episodes"] == {"train": 41 * 130, "val": 41 * 20, "test": 16 * 50}
+    test_manifest_names = set()
+    for name in summary["manifests"]["test"]:
+        mapping = yaml.safe_load((out / name).read_text(encoding="utf-8"))
+        test_manifest_names |= set(mapping)
+        assert all(seeds == summary["seeds"]["test"] for seeds in mapping.values())
+    assert test_manifest_names == set(summary["test_scenarios"])
+    assert json.loads((out / "split_summary.json").read_text())["master_seed"] == MASTER
+    with pytest.raises(FileExistsError):
+        retrain.write_split(RECIPE, MASTER, out, [])
+
+
+def test_split_refuses_a_sealed_seed_file_that_overlaps(tmp_path: Path) -> None:
+    seeds = retrain.draw_role_seeds(_recipe(), MASTER)
+    sealed = tmp_path / "sealed.yaml"
+    sealed.write_text(yaml.safe_dump({"release": [seeds["val"][3]]}), encoding="utf-8")
+    with pytest.raises(ValueError, match="sealed"):
+        retrain.write_split(RECIPE, MASTER, tmp_path / "split", [sealed])
+    assert not (tmp_path / "split").exists()
+
+
+# ---------------------------------------------------------------- commands
+
+
+def test_collector_and_trainer_commands_follow_the_recipe(tmp_path: Path) -> None:
+    recipe = _recipe()
+    collect = retrain.collector_argv(recipe, tmp_path / "m.yaml", tmp_path / "o.npz")
+    assert collect[:2] == [sys.executable, "scripts/training/collect_predictive_hardcase_data.py"]
+    assert collect[collect.index("--scenario-matrix") + 1] == recipe["world"]
+    assert collect[collect.index("--max-steps") + 1] == "240"
+    train = retrain.trainer_argv(
+        recipe, train=tmp_path / "t.npz", val=tmp_path / "v.npz", output_dir=tmp_path, seed=MASTER
+    )
+    assert train[train.index("--val-dataset") + 1] == str(tmp_path / "v.npz")
+    assert train[train.index("--early-stop-patience") + 1] == "20"
+    assert train[train.index("--seed") + 1] == str(MASTER)
+    assert "--velocity-residual" in train
+    assert "--val-split" not in train
+
+
+def test_trainer_command_is_accepted_by_the_trainer(tmp_path: Path) -> None:
+    from scripts.training import train_predictive_planner as trainer
+
+    argv = retrain.trainer_argv(
+        _recipe(), train=tmp_path / "t.npz", val=tmp_path / "v.npz", output_dir=tmp_path, seed=1
+    )
+    args = trainer.parse_args(argv[2:])
+    assert args.velocity_residual is True
+    assert args.early_stop_patience == 20
+    assert args.val_dataset == tmp_path / "v.npz"
+
+
+# ---------------------------------------------------------------- merge and evaluate
+
+
+def _shard(path: Path, rows: int, *, seed: int, collector: str = "hardcase") -> Path:
+    rng = np.random.default_rng(seed)
+    state = rng.normal(size=(rows, 3, 4)).astype(np.float32)
+    taus = 0.1 * np.arange(1, 9, dtype=np.float32)
+    target = state[:, :, None, :2] + taus[None, None, :, None] * state[:, :, None, 2:4]
+    target = target + rng.normal(scale=0.01, size=target.shape)
+    np.savez_compressed(
+        path,
+        state=state,
+        target=target.astype(np.float32),
+        mask=np.ones((rows, 3), dtype=np.float32),
+        target_mask=np.ones((rows, 3, 8), dtype=np.float32),
+        supervision_metadata_json=json.dumps(supervision_metadata(collector), sort_keys=True),
+        feature_schema_json=json.dumps({"name": "predictive_legacy_v1"}),
+    )
+    return path
+
+
+def test_merge_concatenates_and_refuses_mixed_metadata(tmp_path: Path) -> None:
+    a, b = _shard(tmp_path / "a.npz", 4, seed=1), _shard(tmp_path / "b.npz", 6, seed=2)
+    summary = retrain.merge_shards([a, b], tmp_path / "merged.npz")
+    assert summary["samples"] == 10
+    with pytest.raises(FileExistsError):
+        retrain.merge_shards([a], tmp_path / "merged.npz")
+    c = _shard(tmp_path / "c.npz", 2, seed=3, collector="base")
+    with pytest.raises(ValueError, match="metadata"):
+        retrain.merge_shards([a, c], tmp_path / "mixed.npz")
+
+
+def _checkpoint(path: Path, *, residual: bool) -> Path:
+    model = PredictiveTrajectoryModel(
+        PredictiveModelConfig(
+            max_agents=3, horizon_steps=8, input_dim=4, hidden_dim=8, velocity_residual=residual
+        )
+    )
+    torch.nn.init.zeros_(model.decoder[-1].weight)
+    torch.nn.init.zeros_(model.decoder[-1].bias)
+    save_predictive_checkpoint(path, model=model, optimizer=None, epoch=1)
+    return path
+
+
+def test_evaluate_scores_constant_velocity_and_applies_the_gate(tmp_path: Path) -> None:
+    data = _shard(tmp_path / "test.npz", 20, seed=4)
+    report = retrain.evaluate(
+        _recipe(),
+        data,
+        {
+            "residual": _checkpoint(tmp_path / "r.pt", residual=True),
+            "absolute": _checkpoint(tmp_path / "a.pt", residual=False),
+        },
+        candidate="residual",
+    )
+    results = report["results"]
+    assert results["residual"]["ade_m"] == pytest.approx(results["constant_velocity"]["ade_m"])
+    assert results["absolute"]["ade_m"] > results["constant_velocity"]["ade_m"]
+    assert report["gate"]["passed"] is True
+    failing = retrain.evaluate(
+        _recipe(), data, {"absolute": tmp_path / "a.pt"}, candidate="absolute"
+    )
+    assert failing["gate"]["passed"] is False
+
+
+def test_draw_master_prints_a_band_seed(capsys: pytest.CaptureFixture[str]) -> None:
+    assert retrain.main(["draw-master"]) == 0
+    assert 100000 <= int(capsys.readouterr().out) <= 199999

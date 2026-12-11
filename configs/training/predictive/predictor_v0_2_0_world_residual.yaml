@@ -1,0 +1,70 @@
+# Full retrain of the pedestrian predictor for the 0.2.0 world (prediction planner and
+# predictive MPPI). Consumed by scripts/training/predictor_v0_2_0_retrain.py; submitted with
+# SLURM/predictor_v0_2_0_retrain.sbatch. Paths are relative to the repository root.
+#
+# Practice: train on ground-truth tracks of the target simulator; hold out whole scenario
+# families for the test (leave-scene-out); keep seeds disjoint across roles and validate on
+# whole episodes; report ADE/FDE at the horizon the planner consumes against constant
+# velocity; select the best validation epoch with early stopping; record provenance.
+# Skipped: multi-modal metrics (single-mode model, one trajectory consumed), k-fold over
+# families (one fixed held-out set decides the gate), hyperparameter search (the previous
+# recipe is kept until the constant-velocity gap is closed).
+schema_version: predictor_retrain_recipe.v1
+model_id: predictive_v0_2_0_world_v1
+world: configs/scenarios/predictor_world_v0_2_0.yaml
+
+# Whole families are held out for the test; the other families train and validate.
+# Pedestrian archetype labels come from each scenario's metadata.archetype.
+heldout_families:
+  - doorway
+  - frontal_approach
+  - group_crossing
+  - intersection_no_gesture
+  - intersection_proceed
+  - intersection_wait
+  - oblique_crossing
+  - overtaking
+
+# Episode seeds are drawn without replacement from the training band under one master seed,
+# which the run draws from the same band and logs in its run record. Each role gets its own
+# seeds; every scenario of a role uses the role's seeds. Development (1001-1200) and
+# evaluation seeds are never used.
+seeds:
+  band: [100000, 199999]
+  per_scenario:
+    train: 130
+    val: 20
+    test: 50
+
+# Ground-truth collection with the corrected collector (one velocity rotation, defect A1
+# fixed); a goal-seeking robot at 1.2 m/s, 240 steps of 0.1 s per episode.
+collection:
+  max_steps: 240
+  max_agents: 24
+  horizon_steps: 8
+  max_speed: 1.2
+  shards:
+    train: 32
+    val: 8
+    test: 8
+
+training:
+  # Residual head: predicts only the deviation from constant velocity.
+  velocity_residual: true
+  residual_dt: 0.1
+  hidden_dim: 192
+  message_passing_steps: 3
+  batch_size: 128
+  lr: 0.0002
+  weight_decay: 0.00001
+  max_epochs: 220
+  early_stop_patience: 20
+  max_val_ade: 1.0
+  max_val_fde: 1.8
+
+# Gate, fixed before the run: pin the checkpoint only if its test ADE and FDE on the
+# held-out families are both at or below constant velocity on the same windows.
+acceptance:
+  baseline: constant_velocity
+  horizon_steps: 8
+  dt: 0.1

@@ -101,3 +101,23 @@ def test_hardcase_effective_schema_treats_none_model_family_as_legacy() -> None:
     )
 
     assert schema["name"] == PREDICTIVE_LEGACY_FEATURE_SCHEMA
+
+
+def test_episode_world_uses_the_map_runner_seed_defaults() -> None:
+    """The episode seed fixes route-crowd start states, as in the map runner."""
+    from pathlib import Path
+
+    from robot_sf.training.scenario_loader import load_scenarios
+
+    matrix = (
+        Path(__file__).resolve().parents[2]
+        / "configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml"
+    )
+    scenario = load_scenarios(matrix)[0]
+    assert (scenario.get("simulation_config") or {}).get("route_spawn_seed") is None
+    config = collect._episode_env_config(scenario, seed=100123, scenario_path=matrix)
+    assert config.sim_config.route_spawn_seed == 100123
+    explicit = {**scenario, "simulation_config": {**scenario["simulation_config"]}}
+    explicit["simulation_config"]["route_spawn_seed"] = 7
+    config = collect._episode_env_config(explicit, seed=100123, scenario_path=matrix)
+    assert config.sim_config.route_spawn_seed == 7

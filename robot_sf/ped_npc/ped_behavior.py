@@ -634,11 +634,22 @@ class SinglePedestrianBehavior:
         if event["action"] == "turn_back":
             return True
 
+        return self._tick_approach_stop(runtime, event["stop_deceleration_m_s2"], step)
+
+    def _tick_approach_stop(
+        self, runtime: SinglePedestrianRuntime, stop_deceleration: float, step: int
+    ) -> bool:
+        """Apply finite braking until the end of the scripted dwell.
+
+        Returns:
+            True while the stop takes precedence over trajectory tracking.
+        """
         onset = runtime.encounter_onset
-        assert onset is not None
+        walking_speed = runtime.definition.speed_m_s
+        if onset is None or walking_speed is None:
+            raise RuntimeError("The pedestrian stop requires an onset and a walking speed")
         elapsed = (step - onset) * self.time_step_s
-        stop_deceleration = event["stop_deceleration_m_s2"]
-        if elapsed >= 2.0 + runtime.definition.speed_m_s / stop_deceleration:
+        if elapsed >= 2.0 + walking_speed / stop_deceleration:
             self.states.redirect(runtime.ped_id, runtime.trajectory[runtime.waypoint_index])
             return False
         velocity = self.states.ped_velocities[runtime.ped_id]
@@ -649,8 +660,10 @@ class SinglePedestrianBehavior:
         else:
             # Keep the direction through deceleration. The backend's desired force
             # continues to act, but the per-step cap limits its integrated speed.
-            assert self._pysf_peds is not None and self._pysf_peds.max_speeds is not None
-            self._pysf_peds.max_speeds[runtime.ped_id] = next_speed
+            pedestrians = self._pysf_peds
+            if pedestrians is None or pedestrians.max_speeds is None:
+                raise RuntimeError("The pedestrian stop requires a bound speed cap")
+            pedestrians.max_speeds[runtime.ped_id] = next_speed
         return True
 
     def _tick_approach_release(

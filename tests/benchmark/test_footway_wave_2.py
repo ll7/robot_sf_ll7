@@ -80,6 +80,13 @@ def test_release_matrix_loads_and_pairs_every_headway(scenarios):
             }
             assert twin["map_file"] == row["map_file"]
             assert twin["seeds"] == row["seeds"]
+            shared_fields = ("id", "start", "trajectory", "speed_m_s", "start_delay_s")
+            assert [
+                [actor.get(field) for field in shared_fields]
+                for actor in twin["single_pedestrians"]
+            ] == [
+                [actor.get(field) for field in shared_fields] for actor in row["single_pedestrians"]
+            ]
 
 
 def test_full_wave_2_inventory_uses_all_planners_and_cells(scenarios):

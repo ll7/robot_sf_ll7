@@ -346,8 +346,8 @@ about a composite ranking is made for this release.
 
 ## Amendment 2026-12-11: goal completion near the rectangle edge
 
-**Defect.** Found after evaluation outcomes were opened. Every 0.2.0 and 0.0.8 cell scores a
-route as complete when the robot centre enters the goal rectangle (`goal_zone_entry_v1`). The
+**Defect.** Found after evaluation outcomes were opened. Every cell of the 0.2.0 and 0.0.8
+release matrices scores a route as complete when the robot centre enters the goal rectangle (`goal_zone_entry_v1`). The
 robot's final target point is sampled anywhere inside that rectangle
 (`footprint_clearance_v1`), including a few centimetres from its edge. A planner that stops at
 its goal tolerance short of such a point never enters the rectangle, and the episode is scored as
@@ -381,9 +381,9 @@ same sealed seeds with the fixed code:
 | `_ppo_replacement`, `_ppo_retrained` (not yet run) | 3,420 and 6,840 |
 | P0r, perfect-perception and normal-width arms (not yet run; #10773, #10777, #10778) | all, with the fixed code |
 
-The not-yet-run arms simply run with the fixed code. As a check on each rerun, an episode whose
-original trace never came within 0.25 m of its target outside the rectangle must reproduce its
-original row exactly.
+The not-yet-run arms simply run with the fixed code. When a rerun uses the frozen commit with
+only this fix added, each episode whose original trace never came within 0.25 m of its target
+outside the rectangle must reproduce its original row exactly; this checks the rerun.
 
 **What the fix does not change.** The hybrid timeouts on `francis2023_narrow_hallway_scaled_v1`
 that led to #10776 stay. There, the hybrid never gets within 0.25 m of its target, because

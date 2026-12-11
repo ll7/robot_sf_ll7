@@ -161,11 +161,16 @@ def runs(tmp_path_factory) -> dict[str, dict[str, Any]]:
     return out
 
 
+def _robot_path(run: dict[str, Any]) -> list[Any]:
+    """Robot positions per recorded step; the file digest also covers config identity."""
+    return [step["robot"]["position"] for step in run["trace"]["steps"]]
+
+
 def test_noise_reruns_are_bit_identical_for_one_seed(runs):
     """The noise stream comes from the episode seed: same seed, same trajectory bytes."""
     assert runs["noise_a"]["digest"] == runs["noise_b"]["digest"]
     assert runs["noise_a"]["digest"] != runs["noise_other_seed"]["digest"]
-    assert runs["noise_a"]["digest"] != runs["main"]["digest"]
+    assert _robot_path(runs["noise_a"]) != _robot_path(runs["main"])
     recorded = runs["noise_a"]["row"]["algorithm_metadata"]["observation_visibility"]
     assert recorded["tracking_noise_std_m"] == pytest.approx(0.10)
     assert recorded["tracking_noise_std_mps"] == 0.0
@@ -174,7 +179,7 @@ def test_noise_reruns_are_bit_identical_for_one_seed(runs):
 def test_latency_reruns_are_bit_identical_and_record_two_steps(runs):
     """The delay is deterministic, recorded per episode, and changes the trajectory."""
     assert runs["latency_a"]["digest"] == runs["latency_b"]["digest"]
-    assert runs["latency_a"]["digest"] != runs["main"]["digest"]
+    assert _robot_path(runs["latency_a"]) != _robot_path(runs["main"])
     assert runs["latency_a"]["row"]["action_latency"] == {
         "configured_steps": 0,
         "configured_ms": 200.0,
@@ -193,6 +198,17 @@ def test_arm_starts_from_the_main_state(runs, tag):
     assert arm_step["pedestrians"] == main_step["pedestrians"]
 
 
+def test_latency_arm_holds_the_robot_while_the_delay_fills(runs):
+    """The queue starts with two zero commands, so the robot moves first after step two."""
+    steps = runs["latency_a"]["trace"]["steps"]
+    start = steps[0]["robot"]["position"]
+    assert steps[1]["robot"]["position"] == start
+    assert steps[2]["robot"]["position"] == start
+    assert steps[3]["robot"]["position"] != start
+    main_steps = runs["main"]["trace"]["steps"]
+    assert main_steps[1]["robot"]["position"] != main_steps[0]["robot"]["position"]
+
+
 # ---------------------------------------------------------------- plan amendment
 
 
@@ -206,14 +222,3 @@ def test_plan_registers_both_arms_in_a_dated_amendment():
         assert needle in section, needle
     table = text.split("## Inputs and episode inventory", 1)[1].split("\n## ", 1)[0]
     assert "`_obs_noise_010`, `_latency_200ms`" in table
-
-
-def test_latency_arm_holds_the_robot_while_the_delay_fills(runs):
-    """The queue starts with two zero commands, so the robot moves first after step two."""
-    steps = runs["latency_a"]["trace"]["steps"]
-    start = steps[0]["robot"]["position"]
-    assert steps[1]["robot"]["position"] == start
-    assert steps[2]["robot"]["position"] == start
-    assert steps[3]["robot"]["position"] != start
-    main_steps = runs["main"]["trace"]["steps"]
-    assert main_steps[1]["robot"]["position"] != main_steps[0]["robot"]["position"]

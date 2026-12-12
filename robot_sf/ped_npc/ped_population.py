@@ -34,6 +34,7 @@ from dataclasses import dataclass, field, replace
 from math import atan2, ceil, cos, dist, isfinite, sin
 
 import numpy as np
+from shapely.geometry import LineString
 from shapely.geometry import Point as _ShapelyPoint
 from shapely.geometry import Polygon as _ShapelyPolygon
 from shapely.prepared import PreparedGeometry, prep
@@ -87,9 +88,10 @@ def _sample_points_near_anchor(
     rng_local,
     prepared_obstacles: list[PreparedGeometry],
     *,
+    clear_goal: Vec2D | None = None,
     capture: SpawnSamplerCapture | None = None,
 ) -> list[Vec2D]:
-    """Sample points near an anchor while avoiding obstacles.
+    """Sample clear points near the anchor, with a clear leg to the goal when given.
 
     Returns:
         list[Vec2D]: Sampled points near the anchor.
@@ -114,7 +116,10 @@ def _sample_points_near_anchor(
         y_offset = float(clip_spread(rng_local.normal(0.0, std_dev, (1,))[0]))
         pt = (anchor[0] + x_offset, anchor[1] + y_offset)
         attempts += 1
-        if prepared_obstacles and _point_in_any_obstacle(pt, prepared_obstacles):
+        if prepared_obstacles and (
+            _point_in_any_obstacle(pt, prepared_obstacles)
+            or (clear_goal is not None and _leg_hits_obstacle(pt, clear_goal, prepared_obstacles))
+        ):
             if capture is not None:
                 capture.obstacle_rejections += 1
             continue
@@ -123,6 +128,12 @@ def _sample_points_near_anchor(
             capture.accepted_samples += 1
 
     return samples
+
+
+def _leg_hits_obstacle(start: Vec2D, goal: Vec2D, obstacles: list[PreparedGeometry]) -> bool:
+    """Return whether the direct leg touches any blocked region."""
+    leg = _ShapelyPoint(start) if start == goal else LineString((start, goal))
+    return any(obstacle.intersects(leg) for obstacle in obstacles)
 
 
 @dataclass
@@ -270,12 +281,14 @@ def sample_route(
     """
     Samples points along a given route within the bounds of a sidewalk.
     Offsets anchor the sample along the route length before lateral spread is applied.
+    A pedestrian route label ending in ``_clear_spawn_leg`` requires a clear
+    straight line from each spawn to the next waypoint.
 
     Args:
         route: A `GlobalRoute` object representing the route to sample from.
         num_samples: The number of points to sample along the route.
         sidewalk_width: The width of the sidewalk for constraining sample spread.
-        obstacle_polygons: Optional prepared or raw obstacle polygons to avoid spawning inside.
+        obstacle_polygons: Optional prepared or raw blocked regions.
         offset: Optional fixed offset along the route length to anchor sampling.
         rng: Optional RNG for deterministic sampling; defaults to a fresh private generator.
         capture: Optional sampler-decision record; anchor retries are counted when provided.
@@ -301,6 +314,7 @@ def sample_route(
         sampled_offset = float(np.clip(offset, 0.0, route.total_length))
 
     prepared_obstacles = prepare_obstacle_polygons(obstacle_polygons or [])
+    require_clear_leg = (route.source_label or "").endswith("_clear_spawn_leg")
     anchor_attempts = 0
     max_anchor_attempts = 5
     base_point, sec_id = _route_point_at_offset(route, sampled_offset)
@@ -318,6 +332,7 @@ def sample_route(
             sidewalk_width,
             rng_local,
             prepared_obstacles,
+            clear_goal=route.sections[sec_id][1] if require_clear_leg else None,
             capture=capture,
         )
         if len(samples) == num_samples:

@@ -232,7 +232,7 @@ entries:
   - id: F-12
     kind: plant-value
     name: Reverse driving
-    source: "configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml, limited_reverse; robot_sf/robot/differential_drive.py, min_linear_speed; #10709"
+    source: "configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml and configs/scenarios/footway_wave_2_v0_2_0.yaml, limited_reverse; robot_sf/robot/differential_drive.py, min_linear_speed; #10709"
     value:
       effective_physics.release_design_parameters.robot_reverse_speed_cap_m_s: 0.50
     comparisons:
@@ -260,7 +260,9 @@ entries:
     source: "Karamouzas et al. (2014), supplementary Eq. S2; Parisi, Negri and Bruno (2016), Table II; robot_sf/ped_npc/ped_robot_force.py, ttc_robot_force_register; robot_sf/sim/simulator.py, _stopped_robot_discs; robot_sf/benchmark/map_runner/contact_attribution.py; fast-pysf/pysocialforce/contact.py, STOPPED_ROBOT_BRAKING_RULE; robot_sf/sim/sim_config.py, resolved_pedestrian_robot_force_law; #10717"
     value:
       effective_physics.release_design_parameters.pedestrian_robot_force_law.identity: karamouzas_2014_ttc_v1
-      effective_physics.release_design_parameters.pedestrian_robot_force_law.enabled: true
+      # The two wave 2 oncoming scenarios test a walker who does not avoid the robot.
+      effective_physics.release_design_parameters.pedestrian_robot_force_law.enabled:
+        $by_scenario: {default: true, wave_2_non_yielding_1p80: false, wave_2_non_yielding_2p50: false}
       effective_physics.release_design_parameters.pedestrian_robot_force_law.activation_rule: 0<time_to_collision<=horizon_s or touching_bodies
       effective_physics.release_design_parameters.pedestrian_robot_force_activation_range_m: null
       effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.energy_scale: 1.5

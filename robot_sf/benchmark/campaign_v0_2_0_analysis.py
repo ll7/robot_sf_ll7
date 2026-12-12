@@ -2293,6 +2293,21 @@ def _bootstrap_seed(campaign: Campaign, override: int | None) -> int:
     return int(seed)
 
 
+WAVE_2_CONFIG_NAME = "paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_wave_2.yaml"
+
+
+def _refuse_wave_2(root: Path) -> None:
+    """Send a wave 2 run to its paired reading (``robot_sf.benchmark.wave_2_analysis``).
+
+    Raises:
+        AnalysisRefused: ``wave_2_needs_paired_analysis`` for a wave 2 campaign directory.
+    """
+    blockers: list[dict[str, Any]] = []
+    preview = _read_json(root / "preflight" / "preview_scenarios.json", blockers) or {}
+    if Path(str(preview.get("config_path") or "")).name == WAVE_2_CONFIG_NAME:
+        raise AnalysisRefused([_blocker("wave_2_needs_paired_analysis")])
+
+
 def analyze(  # noqa: PLR0913 - one keyword per CLI option
     campaign_root: Path,
     *,
@@ -2322,6 +2337,7 @@ def analyze(  # noqa: PLR0913 - one keyword per CLI option
     """
     if (compare_root is None) != (comparison is None):
         raise AnalysisRefused([_blocker("incomplete_comparison_arguments")])
+    _refuse_wave_2(Path(campaign_root))
     main = load_campaign(Path(campaign_root), seed_set_file=seed_set_file)
     main_integrity = check_integrity(
         main, expected_commit=expected_commit, expected_episodes=expected_episodes

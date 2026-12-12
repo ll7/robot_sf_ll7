@@ -36,7 +36,7 @@ with no checked source for the claimed use. Those values do not set any cell.
 | 1 | Straight footway meeting, passing and overtaking | Existing | `norm_footway_1p80m__oncoming_1` and `norm_footway_2p50m__same_direction_1` exercise the two directions of travel. |
 | 2 | Door, gate, bollard gap or short constriction | Existing | `norm_building_door_0p90m__oncoming_1` uses the clear doorway. `corridor_8m_pillar_offset_1p2m__oncoming_3` adds a pillar constriction. |
 | 3 | Bend, T-junction or offset passage | Built here and existing | `wave_2_blind_corner_*` adds a pedestrian who rounds a hidden side branch. `francis2023_blind_corner` (display name `corner_5m__oncoming_1`) is the existing corner encounter. |
-| 4 | Open edge at a road, grass, drop or platform | Built here, level road edge | `wave_2_clutter_*` allows travel across a marked edge into a flat strip and records edge crossing. Drops and grass require surface or fall mechanics. |
+| 4 | Open edge at a road, grass, drop or platform | Built here, level road edge | `wave_2_clutter_*` allows travel across a virtual edge line into a flat strip and records edge crossing. Drops and grass require surface or fall mechanics. |
 | 5 | Driveway or garage exit | Not built | A vehicle crossing or reversing needs its own body shape, movement and observation model. |
 | 6 | Only accessible route or passing refuge | Not built | The existing `norm_footway_obstacle_1p22m__oncoming_1` represents the clear width in [PROWAG R302.2][prowag]. Access denial and the ability to reach a refuge need their own outcomes. |
 | 7 | Asymmetric clutter | Built here | `wave_2_clutter_*` uses offset box footprints beside the open edge, with a pedestrian occupying the remaining passage. Street furniture and narrowed paths occur in [Weinberg et al., *Sharing the Sidewalk*][sharing]. |
@@ -67,6 +67,21 @@ The control uses the same map, seed, pedestrian start and walking speed.
 A hidden pedestrian stays in the side passage in its control. A moving
 pedestrian keeps its original goal. The first pedestrian in the delayed-second
 pair crosses in both episodes.
+
+The robot has the same drive as in the main campaign, including reverse up to
+0.5 m/s. The script starts or changes a pedestrian's motion. After that the
+pedestrian avoids the robot as in the main campaign, in both members of every
+pair and in the queue, clutter and approach cells. Only the two oncoming
+`wave_2_non_yielding_*` cells switch this avoidance off. That is the treatment
+of their family, and the foundation register (F-14) lists it as an exception.
+
+Several controls share identical inputs. Without the name and the encounter
+switch, the 30 controls hold 15 distinct scenarios, because a control without
+its script can repeat across headways. Settings also differ in more than width
+and headway. On the 2.50 m footway the side-entry walker moves at 2.25 m/s at
+the short headway and 1.60 m/s otherwise. The stopping leader brakes at
+3.0 m/s² on the 1.80 m footway, 2.5 m/s² at the short headway on the 2.50 m
+footway and 1.5 m/s² at the two longer ones.
 
 | Encounter | Proximity reference and action |
 | --- | --- |
@@ -107,6 +122,16 @@ of 0.6–0.7, 0.9–1.0 and 1.5–1.7 s for the three target bands. The largest
 immediate braking-demand estimate at the cue was 2.40 m/s², compared with the
 configured 2.5 m/s² braking limit. These measurements describe the reference
 encounters on one development seed.
+
+Goal drives straight at full speed and so reaches each encounter as early as
+any planner can. With reverse and pedestrian avoidance as above, it was run on
+the development seeds 1001 to 1010 in all 68 cells. Every one of the 300 event
+runs fired, and no control fired. Each turn-back leader walked forward before
+the trigger. Each stopping leader on the 2.50 m footway at the short headway
+came to rest before contact. Each queue and blockage started moving while the
+robot was still behind the front walker, 4.5 to 7.5 m away.
+`tests/benchmark/test_footway_wave_2.py` repeats these retimed checks on the
+same ten seeds.
 
 The five dynamic priorities use the concealed and delayed crossings, two
 non-yielding walkers, two queues with timed departure, two asymmetric

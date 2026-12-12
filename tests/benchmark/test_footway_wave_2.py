@@ -105,6 +105,38 @@ def test_full_wave_2_inventory_uses_all_planners_and_cells(scenarios):
     assert sorted({key[3] for key in keys}) == list(range(4001, 4031))
 
 
+NON_YIELDING = ("wave_2_non_yielding_1p80", "wave_2_non_yielding_2p50")
+
+
+def test_every_wave_2_reset_has_main_reverse_and_registered_pedestrian_response(scenarios):
+    """Each reset matches the register: 0.5 m/s reverse, avoidance off only when oncoming."""
+    from robot_sf.benchmark.effective_physics import capture_effective_physics
+    from robot_sf.benchmark.identity.foundation_register import compare_episode, load_register
+    from robot_sf.benchmark.map_runner.map_runner_env import build_env_config
+    from robot_sf.gym_env.environment_factory import make_robot_env
+
+    register = load_register(ROOT / "configs/benchmarks/releases/foundation_register_v0_2_0.yaml")
+    entries = [entry for entry in register if entry["id"] in {"F-12", "F-14"}]
+    response = {}
+    for name, row in scenarios.items():
+        env = make_robot_env(
+            config=build_env_config(row, scenario_path=ROOT / "scoped_scenarios.json"),
+            seed=1001,
+            debug=False,
+        )
+        try:
+            env.reset(seed=1001)
+            physics = capture_effective_physics(env)
+        finally:
+            env.close()
+        compare_episode(entries, {"effective_physics": physics, "scenario_id": name})
+        design = physics["release_design_parameters"]
+        assert design["robot_reverse_speed_cap_m_s"] == 0.5, name
+        response[name] = design["pedestrian_robot_force_law"]["enabled"]
+    assert sorted(name for name, enabled in response.items() if not enabled) == list(NON_YIELDING)
+    assert len(response) == 68
+
+
 def test_wave_2_passability(scenarios):
     """Feasible cells pass the standard route preflight with the requested footprint."""
     assert {row["robot_config"]["radius"] for row in scenarios.values()} == {0.35}
@@ -276,3 +308,96 @@ def test_encounter_refuses_unauthored_layout(
     row["single_pedestrians"][actor_index][field] = value
     with pytest.raises(ValueError, match=expected_message):
         run_episode(row, 1001)
+
+
+DEVELOPMENT_SEEDS = range(1001, 1011)
+RETIMED = (
+    "wave_2_queue_release_1p80",
+    "wave_2_queue_release_2p50",
+    "wave_2_clutter_1p80",
+    "wave_2_clutter_2p50",
+    "wave_2_turn_back_1p80_h16",
+    "wave_2_turn_back_2p50_h16",
+    "wave_2_lead_stop_2p50_h06",
+)
+
+
+def _first_motion(frames, slot):
+    """Return the first frame index whose pedestrian speed exceeds 0.01 m/s, or None."""
+    return next(
+        (
+            i
+            for i, frame in enumerate(frames)
+            if hypot(*frame["pedestrians"][slot]["velocity"]) > 0.01
+        ),
+        None,
+    )
+
+
+@pytest.mark.parametrize("name", RETIMED)
+def test_retimed_encounter_happens_with_the_robot_present(scenarios, name):
+    """Goal, the earliest possible arrival, still meets each retimed encounter on ten seeds.
+
+    Timed releases start while the robot is behind the front walker. The turning leader walks
+    forward before the trigger. The short stop on the wide footway reaches rest before contact.
+    """
+    scenario = scenarios[name]
+    family = scenario["metadata"].get("family") or scenario["metadata"]["encounter"]["family"]
+    for seed in DEVELOPMENT_SEEDS:
+        metadata = run_episode(scenario, seed)["algorithm_metadata"]
+        trace = metadata["simulation_step_trace"]
+        frames = trace["steps"]
+        if family in {"queue_release", "clutter"}:
+            moves = [
+                _first_motion(frames, slot) for slot in range(len(trace["reset"]["pedestrians"]))
+            ]
+            assert None not in moves, (name, seed)
+            first = min(moves)
+            front_x = max(ped["position"][0] for ped in trace["reset"]["pedestrians"])
+            assert frames[first]["robot"]["position"][0] < front_x, (name, seed)
+            continue
+        trigger = metadata["encounter"]["trigger_step"]
+        assert metadata["encounter"]["trigger_fired"] is True, (name, seed)
+        assert trigger is not None and trigger > 0, (name, seed)
+        velocity = [frame["pedestrians"][0]["velocity"] for frame in frames]
+        if family == "turn_back":
+            assert max(v[0] for v in velocity[:trigger]) > 0.10, (name, seed)
+            assert min(v[0] for v in velocity[trigger:]) < -0.10, (name, seed)
+        else:
+            contact = next(
+                (i for i, frame in enumerate(frames) if frame["collision"]["pedestrian"]),
+                len(frames) - 1,
+            )
+            assert min(hypot(*v) for v in velocity[trigger:contact]) <= 0.01, (name, seed)
+
+
+@pytest.mark.parametrize("family", TRIGGER_FAMILIES)
+def test_twins_share_the_full_reset_state(scenarios, family):
+    """The paired analysis compares every step-zero field, speeds included, of both twins."""
+    from scripts.validation.check_step_zero_seed_pairing import _snapshot
+
+    class Captured(Exception):
+        pass
+
+    states = []
+
+    def capture(env, _observation):
+        states.append(_snapshot(env))
+        raise Captured
+
+    name = f"wave_2_{family}_2p50_h10"
+    for scenario in (scenarios[name], scenarios[f"{name}__control"]):
+        with pytest.raises(Captured):
+            _run_map_episode(
+                scenario,
+                1001,
+                horizon=None,
+                dt=None,
+                record_forces=False,
+                snqi_weights=None,
+                snqi_baseline=None,
+                algo="goal",
+                scenario_path=ROOT / "scoped_scenarios.json",
+                pair_reset_hook=capture,
+            )
+    assert states[0] == states[1]

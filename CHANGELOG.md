@@ -44,6 +44,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+* **0.2.0 wave 2 footway drive, pedestrian response and paired reading.** All 68 wave 2
+  scenarios now use the main drive with reverse up to 0.5 m/s. After its scripted start, a
+  pedestrian avoids the robot as in the main campaign in every family except the two oncoming
+  `wave_2_non_yielding_*` cells, whose missing avoidance is the treatment (foundation register
+  F-14 lists the exception). A Goal check on development seeds 1001 to 1010 confirms that every
+  retimed encounter happens with the robot present. The analysis plan registers the wave 2
+  reading in a dated amendment, and `scripts/benchmark/analyze_wave_2_v0_2_0.py`
+  (`robot_sf/benchmark/wave_2_analysis.py`) pairs each event with its control on planner key
+  and seed, keeps unfired events, and refuses the reading when any pair cannot be verified.
+  The main analysis refuses a wave 2 run.
 * **Faster PPO training with unchanged results.** Training environments switch scenario on
   every reset, and each switch re-parsed the default map pool's SVG. Parsed maps are now cached
   per process by file path and content digest (`robot_sf/nav/map_config.py`, and the scenario

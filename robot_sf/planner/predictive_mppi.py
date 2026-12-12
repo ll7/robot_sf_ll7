@@ -146,6 +146,8 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
         socnav = copy(self.config.socnav)
         socnav.predictive_robot_radius = bind_robot_radius(env, declared)
         self.config = replace(self.config, socnav=socnav)
+        if isinstance(self._predictor, PredictionPlannerAdapter):
+            self._predictor.reset_prediction_history()
         self._predictor.config = socnav
         self._bind_static_obstacles(env)
         self._drive_settings = DifferentialDriveSettings()
@@ -251,6 +253,9 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
             validity mask, and rollout step count.
         """
         state, mask, _robot_pos, _robot_heading = self._predictor._build_model_input(observation)
+        fitted_dt = getattr(self._predictor, "fitted_interaction_dt", None)
+        if fitted_dt is not None and fitted_dt != self.config.rollout_dt:
+            raise ValueError("MPPI rollout_dt must match the fitted interaction forecast")
         future = self._predictor._predict_trajectories(state, mask)
         steps = int(self.config.horizon_steps)
         supported_steps = int(future.shape[1])

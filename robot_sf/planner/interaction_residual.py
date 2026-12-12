@@ -111,6 +111,7 @@ class InteractionResidual(nn.Module):
     """Add a fitted linear combination of interaction vectors at each lead time."""
 
     interaction_dt = DT
+    coefficients: Tensor
 
     def __init__(self, config: PredictiveModelConfig, coefficients: Tensor) -> None:
         """Validate the fitted horizon and select the observation history length."""

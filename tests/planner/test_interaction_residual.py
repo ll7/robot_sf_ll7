@@ -67,10 +67,10 @@ def test_velocity_change_follows_the_walker_across_sort_and_turn(tmp_path, mppi)
     weights[:, 4:] = 0.1
     config = _config(tmp_path, weights)
     if mppi:
-        adapter = PredictiveMPPIAdapter(PredictiveMPPIConfig(socnav=config, rollout_dt=0.1))
+        mppi_adapter = PredictiveMPPIAdapter(PredictiveMPPIConfig(socnav=config, rollout_dt=0.1))
 
         def predict(obs):
-            return adapter._predict_future(obs)[0]
+            return mppi_adapter._predict_future(obs)[0]
     else:
         adapter = PredictionPlannerAdapter(config)
 

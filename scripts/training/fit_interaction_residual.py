@@ -133,7 +133,10 @@ def _episode(job):
             obs, _, terminated, truncated, _ = env.step(_goal_policy(obs, max_speed=1.2))
             if terminated or truncated:
                 break
-        if env.simulator.pysf_sim.contact_projection_fallback_count:
+        simulator = env.simulator
+        if simulator is None:
+            raise RuntimeError("Training requires a live simulator for the contact audit")
+        if simulator.pysf_sim.contact_projection_fallback_count:
             return None
         return samples(frames, horizon, history)
     finally:

@@ -142,6 +142,9 @@ SCALAR_METRIC_BOUNDS = {
             "comfort_exposure",
             "jerk_mean",
             "curvature_mean",
+            "reverse_time_s",
+            "reverse_distance_m",
+            "direction_changes",
             "force_gradient_norm_mean",
             "force_exceed_events",
             "signal_red_phase_violations",
@@ -1121,6 +1124,11 @@ _DOCUMENTED_UNDEFINED_METRIC_NAMES = (
     "force_gradient_norm_mean",
     "signal_min_distance_to_stop_line_before_crossing_m",
     "signal_delay_after_green_onset_s",
+    # Issue #10675: NaN without a signed plant-speed record (holonomic robots,
+    # producers that do not record it).
+    "reverse_time_s",
+    "reverse_distance_m",
+    "direction_changes",
 )
 
 

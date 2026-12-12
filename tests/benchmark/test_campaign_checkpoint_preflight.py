@@ -321,9 +321,13 @@ def test_prepare_campaign_preflight_rejects_missing_checkpoint_before_scenarios(
     )
 
     def fail_if_scenarios_load(*_args, **_kwargs):
-        raise AssertionError("_load_campaign_scenarios ran before the checkpoint preflight")
+        raise AssertionError(
+            "_load_campaign_scenarios_with_sources ran before the checkpoint preflight"
+        )
 
-    monkeypatch.setattr(preflight_module, "_load_campaign_scenarios", fail_if_scenarios_load)
+    monkeypatch.setattr(
+        preflight_module, "_load_campaign_scenarios_with_sources", fail_if_scenarios_load
+    )
 
     with pytest.raises(CampaignCheckpointPreflightError, match="unknown_model_id"):
         prepare_campaign_preflight(cfg, output_root=tmp_path / "out", label="ckpt")

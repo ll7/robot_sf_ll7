@@ -8,6 +8,7 @@ import sys
 import uuid
 from typing import TYPE_CHECKING, Any
 
+from robot_sf.benchmark.map_runner.map_runner_identity import authored_plant_identity
 from robot_sf.benchmark.utils import _config_hash, _git_hash_fallback
 
 if TYPE_CHECKING:
@@ -43,7 +44,7 @@ def map_result_provenance(  # noqa: PLR0913
         "schema_path": str(schema_path),
         "scenario_path": str(scenario_path),
         "scenario_count": len(scenarios),
-        "scenario_matrix_hash": _config_hash(scenarios),
+        "scenario_matrix_hash": _config_hash([authored_plant_identity(row) for row in scenarios]),
         "algo": str(algo),
         "algo_config_path": str(algo_config_path) if algo_config_path is not None else None,
         "benchmark_profile": str(benchmark_profile),

@@ -88,16 +88,16 @@ def test_planner_action_adapter_differential_conversion():
 
     assert action.shape == (2,)
     # Reaching either target in one 0.1 s step would require (target-current)/dt.
-    # The resulting 3.0/-5.0 accelerations are clipped to the robot's +/-1 limits.
+    # The resulting 3.0/-5.0 accelerations hit the 1.0 and -3.2 limits.
     assert action[0] == pytest.approx(1.0)
-    assert action[1] == pytest.approx(-1.0)
+    assert action[1] == pytest.approx(-3.2)
     assert np.all(action <= robot.action_space.high)
     assert np.all(action >= robot.action_space.low)
     assert adapter.last_kinematics_diagnostics is not None
     assert adapter.last_kinematics_diagnostics["kinematics_model"] == "differential_drive"
 
     robot.apply_action(tuple(action), 0.1)
-    assert robot.current_speed == pytest.approx((0.4, 0.0))
+    assert robot.current_speed == pytest.approx((0.4, -0.22))
 
 
 def test_differential_kinematics_model_projection_and_feasibility() -> None:

@@ -334,8 +334,14 @@ See [the metric migration](context/issue_10007_fxm_metrics.md).
   populate this optional field, so no benchmark result is implied.
 
 **Force/comfort**
-* `force_quantiles` (q50/q90/q95),  `per_ped_force_quantiles`
-* `force_exceed_events`,  `comfort_exposure`
+
+* `force_quantiles` (q50/q90/q95) and `per_ped_force_quantiles` summarize total force.
+* `force_exceed_events` counts one event per pedestrian and timestep when the force from
+  the robot to that pedestrian exceeds 2.0 m/s² in magnitude. `comfort_exposure` divides
+  the count by the number of pedestrian-timestep slots. See the
+  [metric specification](ped_metrics/metrics_spec.md#comfort-metrics). The synthetic runner
+  has force-field samples and leaves these two metrics undefined for episodes with pedestrians
+  because it has no recorded force from the robot to the pedestrians.
 
 **Smoothness**
 * `jerk_mean`,  `curvature_mean`,  `energy`
@@ -423,6 +429,63 @@ Each episode record is schema-validated against
 * `metric_parameters.threshold_profile` + `metric_parameters.threshold_signature`
   for threshold provenance and reproducibility
 * Git/config hashes for reproducibility
+
+### Unavailable numbers in JSON
+
+Episode rows, campaign manifests and the 0.2.0 analysis (schema v6) use standard JSON. A number
+that cannot be represented as a finite value is written as `null`. The top-level
+`nonfinite_values` object records the reason at each converted field. Its keys are JSON
+Pointers, which locate a value by listing its keys and array indices from the document root.
+For example, `/metrics/min_separation_corrupted_m` points to the minimum separation in the
+metrics block. An existing `null` can still have a field-specific meaning, such as a statistic
+with no eligible episodes.
+
+- `tracking_disabled_no_samples` means tracking precision was off, so the episode recorded
+  no corrupted separation. The reason applies to both the metrics and the observation summary.
+- `no_finite_separation_sample` means the input contained no finite distance. This includes
+  predicted separation in an episode without pedestrians, in both copies of `metric_values`.
+  It also covers episodes with tracking enabled but no finite corrupted separation.
+- `undefined`, `positive_infinity` and `negative_infinity` identify other non-finite numeric
+  results. If a field uses positive infinity for an unbounded interval, its reason preserves
+  that distinction.
+
+Readers use the finite values as before and treat unavailable measurements as missing.
+Readers of historical rows can still encounter `Infinity` or `NaN` at these locations.
+Publication archives preserve the bytes of their inputs, including trajectory files. Rebuild
+any input containing these legacy tokens before exporting a new archive.
+
+### Optional planner decision timing
+
+Add this block to a camera-ready campaign YAML to record planner timings.
+
+```yaml
+telemetry:
+  planner_decision_timing: all
+```
+
+For the benchmark batch or synthetic episode API, pass
+`telemetry={"planner_decision_timing": "all"}`. The default is `"off"`, which
+omits the `planner_decision_timing` field and skips the per-decision clock reads.
+When a map batch, synthetic batch, or camera-ready campaign enables timing,
+or when a scenario explicitly selects a timing mode, scenario selectors take
+precedence over the batch or campaign defaults.
+The scenario uses its top-level telemetry, falling back to `metadata.telemetry`.
+In a scenario YAML file, use `planner_decision_timing: 'off'` to opt out. The
+quotes keep `off` a string. A scenario that sets only this selector inherits the
+configured analysis trace.
+
+The optional episode field contains `count`, `median_ms`, `p95_ms`, and
+`max_ms`. The median and p95 use linear interpolation over completed planner
+calls in that episode. An episode with zero calls has a zero count and null
+durations. Individual samples stay in memory until the summary is calculated.
+
+The timer measures elapsed wall time of the policy callable, including any
+synchronous observation adaptation, inference, and command preparation inside
+it. Simulator stepping, environment observation preparation, and runner-side
+action handling outside that callable are excluded. The existing
+`wall_time_sec` still reports whole-episode runtime. Host load, hardware,
+software, and warm-up can affect the measurements. The summary describes the
+observed run and provides no real-time guarantee or deployment-hardware evidence.
 
 Collision compatibility: schema v1 consumers should read `outcome.collision_event` for the
 canonical per-episode collision status and treat `metrics.collisions` as the agreeing count metric.

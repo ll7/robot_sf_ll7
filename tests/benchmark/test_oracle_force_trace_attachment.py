@@ -24,7 +24,10 @@ def test_map_runner_keeps_oracle_trace_as_evaluator_only_step_sibling() -> None:
     slc = SimpleNamespace(
         record_simulation_step_trace=True,
         record_forces=False,
-        config=SimpleNamespace(sim_config=SimpleNamespace(time_per_step_in_secs=0.1)),
+        config=SimpleNamespace(
+            sim_config=SimpleNamespace(time_per_step_in_secs=0.1),
+            robot_config=SimpleNamespace(radius=0.45),
+        ),
         single_pedestrian_intent_metadata=None,
         single_pedestrian_vru_metadata=None,
     )

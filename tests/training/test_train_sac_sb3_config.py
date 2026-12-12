@@ -207,8 +207,8 @@ def test_build_env_uses_expected_observation_and_action_contract() -> None:
         assert set(vec_env.observation_space.spaces) == {"drive_state", "rays"}
         assert isinstance(vec_env.action_space, gym_spaces.Box)
         assert vec_env.action_space.shape == (2,)
-        assert tuple(vec_env.action_space.low.tolist()) == (-1.0, -1.0)
-        assert tuple(vec_env.action_space.high.tolist()) == (1.0, 1.0)
+        assert tuple(vec_env.action_space.low.tolist()) == pytest.approx((-2.5, -3.2))
+        assert tuple(vec_env.action_space.high.tolist()) == pytest.approx((1.0, 3.2))
         assert getattr(vec_env.envs[0], "applied_seed", None) == config.seed
     finally:
         vec_env.close()

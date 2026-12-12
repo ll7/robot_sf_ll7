@@ -21,7 +21,7 @@ import json
 import subprocess
 import sys
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -29,6 +29,7 @@ from loguru import logger
 
 from robot_sf.benchmark.aggregate import read_jsonl
 from robot_sf.benchmark.algorithm_readiness import get_algorithm_readiness
+from robot_sf.benchmark.analysis_trace import scenario_telemetry_for_timing
 from robot_sf.benchmark.assurance_fragment import (
     build_assurance_fragment,
     validate_assurance_fragment,
@@ -52,6 +53,7 @@ from robot_sf.benchmark.camera_ready._crosswalk_producer import (
     write_crosswalk_sidecar,
 )
 from robot_sf.benchmark.camera_ready._reporting import (
+    CONTACT_COUNT_COLUMNS,
     _build_breakdown_rows,
     _build_scenario_amv_lookup,
     _build_scenario_archetype_lookup,
@@ -61,6 +63,7 @@ from robot_sf.benchmark.camera_ready._reporting import (
 )
 from robot_sf.benchmark.camera_ready._resume_plan import (
     ArmResumeVerdict,
+    _expected_job_identities,
     _validate_resume_runtime_identities,
     build_resume_plan,
     emit_resume_plan_log,
@@ -83,10 +86,21 @@ from robot_sf.benchmark.camera_ready._util import (
     _kinematics_matrix_or_default,
     _latency_stress_metadata,
     _repo_relative,
+    _seed_policy_metadata,
     _sha256_file,
     _sha256_payload,
     _synthetic_actuation_metadata,
     _utc_now,
+)
+from robot_sf.benchmark.camera_ready.episode_inventory import (
+    INVENTORY_FILENAME,
+    EpisodeKey,
+    build_inventory,
+    check_aggregated_arm,
+    check_keys,
+    retain_arm_identity,
+    staged_weight_hashes,
+    write_inventory,
 )
 from robot_sf.benchmark.effective_physics import campaign_physics, validate_campaign_physics
 from robot_sf.benchmark.fairness_contract import build_fairness_report, emit_fairness_annotations
@@ -183,6 +197,7 @@ _CAMPAIGN_TABLE_HEADERS = (
     "snqi_mean",
     "fairness_mismatch_flags",
     "fairness_in_ranking_subset",
+    *CONTACT_COUNT_COLUMNS,
 )
 
 _KINEMATICS_PARITY_TABLE_HEADERS = (
@@ -237,6 +252,7 @@ _CORE_EXPERIMENTAL_TABLE_HEADERS = (
     "obstacle_collision_count_mean",
     "total_collision_count_mean",
     "snqi_mean",
+    *CONTACT_COUNT_COLUMNS,
 )
 
 _ARM_IDENTITY_HEADERS = (
@@ -485,6 +501,8 @@ class _CampaignPlannerMatrixContext:
     snqi_baseline: dict[str, Any] | None
     runs_dir: Path
     dependencies: _CampaignRuntimeDependencies
+    inventory: dict[str, Any] | None = None
+    weight_hashes: dict[str, str | None] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -767,7 +785,9 @@ def _prepare_campaign_planner_variant_run(
             holonomic_command_mode=cfg.holonomic_command_mode,
         )
         if cfg.telemetry is not None:
-            scoped["telemetry"] = dict(cfg.telemetry)
+            scoped["telemetry"] = scenario_telemetry_for_timing(scoped, cfg.telemetry) or dict(
+                cfg.telemetry
+            )
         scoped_scenarios.append(scoped)
     return _CampaignPlannerVariantRun(
         kinematics=kinematics,
@@ -846,6 +866,116 @@ def _dependency_gated_planner_summary(
     }
 
 
+def _completed_resume_summary(
+    context: _CampaignPlannerMatrixContext,
+    planner: PlannerSpec,
+    run: _CampaignPlannerVariantRun,
+    verdict: ArmResumeVerdict,
+) -> dict[str, Any]:
+    """Reuse a finalized summary or close the complete journal without dispatching jobs.
+
+    Returns:
+        The reusable or reconstructed arm summary.
+    """
+    prior = verdict.prior_summary if isinstance(verdict.prior_summary, dict) else {}
+    if (
+        verdict.journal_in_job_order
+        and prior.get("status", "ok") == "ok"
+        and prior.get("episodes_total", prior.get("written")) == verdict.episodes_found
+        and (prior.get("written") != 0 or prior.get("recovered_from_journal") is True)
+    ):
+        return dict(prior)
+
+    from robot_sf.benchmark.map_runner.map_runner_jsonl import EpisodeJournal  # noqa: PLC0415
+    from robot_sf.benchmark.map_runner.map_runner_metrics import (  # noqa: PLC0415
+        summarize_collision_metrics,
+    )
+
+    records = read_jsonl(run.episodes_path)
+    if not verdict.journal_in_job_order:
+        identities = _expected_job_identities(
+            run.scoped_scenarios, scenario_path=context.cfg.scenario_matrix_path
+        )
+        order = {identity: index for index, identity in enumerate(identities)}
+        resume_order = {
+            row["episode_id"]: order[(row["scenario_id"], row["seed"])] for row in records
+        }
+        EpisodeJournal(run.episodes_path, resume_order=resume_order).finish(
+            run.episodes_path.stat().st_size
+        )
+        records.sort(key=lambda row: resume_order[row["episode_id"]])
+
+    contract = _recover_journal_algorithm_contract(prior, records)
+    prior_preflight = prior.get("preflight")
+    preflight = dict(prior_preflight) if isinstance(prior_preflight, dict) else {}
+    preflight.setdefault("status", "unrecovered")
+    preflight.setdefault("learned_policy_contract", {"status": "unrecovered"})
+    preflight["algorithm_metadata_contract"] = contract
+    readiness = get_algorithm_readiness(planner.algo)
+    prior_readiness = prior.get("algorithm_readiness")
+    latency_profile = _latency_stress_metadata(
+        context.cfg.latency_stress_profile, dt=run.effective_dt
+    )
+    summary = {
+        "status": "ok",
+        "total_jobs": verdict.expected_total,
+        "written": 0,
+        "episodes_total": len(records),
+        "recovered_from_journal": True,
+        "algorithm_readiness": (
+            prior_readiness
+            if isinstance(prior_readiness, dict)
+            else {
+                "name": readiness.canonical_name if readiness is not None else planner.algo,
+                "tier": readiness.tier if readiness is not None else "unknown",
+                "profile": planner.benchmark_profile,
+            }
+        ),
+        "algorithm_metadata_contract": contract,
+        "preflight": preflight,
+        "latency_stress_profile": latency_profile,
+        "latency_stress_metrics": not_available_latency_metrics() if latency_profile else None,
+        "metrics": summarize_collision_metrics(records),
+    }
+    availability = summarize_benchmark_availability(summary)
+    if not availability.benchmark_success:
+        summary["status"] = availability.availability_status
+    return summary
+
+
+def _recover_journal_algorithm_contract(
+    prior: dict[str, Any], records: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """Rebuild worker metadata with the same aggregation used during batch execution.
+
+    Returns:
+        Preserved static metadata and the runtime contract from the complete journal.
+    """
+    from robot_sf.benchmark.map_runner.map_runner_batch_runner import (  # noqa: PLC0415
+        _initial_feasibility_totals,
+    )
+    from robot_sf.benchmark.map_runner.map_runner_batch_summary import (  # noqa: PLC0415
+        apply_worker_metadata_bridge,
+        build_ammv_feasibility_summary,
+        build_kinematics_feasibility_summary,
+    )
+
+    prior_contract = prior.get("algorithm_metadata_contract")
+    contract = dict(prior_contract) if isinstance(prior_contract, dict) else {}
+    runtime_contract: dict[str, Any] = {}
+    feasibility_totals = _initial_feasibility_totals()
+    for row in records:
+        runtime_contract = apply_worker_metadata_bridge(
+            row,
+            feasibility_totals=feasibility_totals,
+            runtime_algorithm_contract=runtime_contract,
+        ).runtime_algorithm_contract
+    contract.update(runtime_contract)
+    contract["kinematics_feasibility"] = build_kinematics_feasibility_summary(feasibility_totals)
+    contract["ammv_feasibility"] = build_ammv_feasibility_summary(feasibility_totals)
+    return contract
+
+
 def _resolve_campaign_planner_batch_result(
     context: _CampaignPlannerMatrixContext,
     *,
@@ -881,12 +1011,7 @@ def _resolve_campaign_planner_batch_result(
             resume_verdict.episodes_found,
             resume_verdict.expected_total,
         )
-        if not isinstance(resume_verdict.prior_summary, dict):
-            raise ValueError(
-                "completed resume arm requires a JSON-object summary.json: "
-                f"{run.planner_dir / 'summary.json'}"
-            )
-        summary = dict(resume_verdict.prior_summary)
+        summary = _completed_resume_summary(context, planner, run, resume_verdict)
         summary.setdefault("total_jobs", resume_verdict.expected_total)
         summary.setdefault("written", resume_verdict.episodes_found)
         summary.setdefault("failed_jobs", 0)
@@ -906,7 +1031,7 @@ def _resolve_campaign_planner_batch_result(
     return _execute_campaign_planner_batch(context, planner, run)
 
 
-def _run_campaign_planner_variant(  # noqa: PLR0915
+def _run_campaign_planner_variant(
     context: _CampaignPlannerMatrixContext,
     *,
     planner: PlannerSpec,
@@ -924,7 +1049,6 @@ def _run_campaign_planner_variant(  # noqa: PLR0915
     run_entries: list[dict[str, Any]] = []
     planner_rows: list[dict[str, Any]] = []
     warnings: list[str] = []
-    seed_variability_records: list[dict[str, Any]] = []
     stop_requested = False
     run = _prepare_campaign_planner_variant_run(
         context,
@@ -945,8 +1069,6 @@ def _run_campaign_planner_variant(  # noqa: PLR0915
     status = batch_result.status
     summary = batch_result.summary
     warnings.extend(batch_result.warnings)
-    aggregates: dict[str, Any] | None = None
-
     if resume_verdict is None:
         planner_finished_at_utc = _utc_now()
         runtime_sec = float(max(1e-9, time.perf_counter() - planner_start))
@@ -963,32 +1085,27 @@ def _run_campaign_planner_variant(  # noqa: PLR0915
     summary["episodes_per_second"] = (episodes_written / runtime_sec) if runtime_sec > 0 else 0.0
     summary["kinematics"] = kinematics
     summary["benchmark_availability"] = availability_payload(summary)
-    _write_json(run.planner_dir / "summary.json", summary)
 
     records: list[dict[str, Any]] = []
     if run.episodes_path.exists() and run.episodes_path.stat().st_size > 0:
         records = read_jsonl(str(run.episodes_path))
         summary["episodes_total"] = len(records)
-        if status == "ok":
-            for record in records:
-                annotated = dict(record)
-                annotated["planner_key"] = planner.key
-                annotated["planner_group"] = planner.planner_group
-                annotated["benchmark_profile"] = planner.benchmark_profile
-                annotated["kinematics"] = kinematics
-                seed_variability_records.append(annotated)
-        try:
-            aggregates = context.dependencies.compute_aggregates_with_ci(
-                records,
-                group_by="scenario_params.algo",
-                bootstrap_samples=cfg.bootstrap_samples,
-                bootstrap_confidence=cfg.bootstrap_confidence,
-                bootstrap_seed=cfg.bootstrap_seed,
-            )
-        except (RuntimeError, ValueError, OSError, KeyError, TypeError) as exc:
-            warnings.append(
-                f"Aggregation failed for planner '{planner.key}' ({kinematics}): {exc}",
-            )
+    _write_json(run.planner_dir / "summary.json", summary)
+    if context.inventory is not None:
+        aggregates = _aggregate_arm_records(
+            context, run, planner, records, warnings, aggregate=status == "ok"
+        )
+        seed_variability_records = _arm_seed_variability_records(
+            records, planner, kinematics, status
+        )
+    else:
+        # Unregistered arms report aggregates for partial records and keep aggregation warnings.
+        seed_variability_records = _arm_seed_variability_records(
+            records, planner, kinematics, status
+        )
+        aggregates = _aggregate_arm_records(
+            context, run, planner, records, warnings, aggregate=True
+        )
 
     row = _planner_report_row(
         planner,
@@ -1166,6 +1283,68 @@ def _parse_subprocess_output(
     return summary, cleanup_metrics, warnings
 
 
+def _preregistered_arm_rows(
+    context: _CampaignPlannerMatrixContext,
+    planner: PlannerSpec,
+    kinematics: str,
+    episodes_path: Path,
+    records: list[dict[str, Any]],
+) -> list[EpisodeKey] | None:
+    """Check and annotate an opted-in arm before it reaches the aggregator.
+
+    Returns:
+        The arm's keys for the post-aggregation check, if preregistered.
+    """
+    if context.inventory is None:
+        return None
+    return retain_arm_identity(
+        inventory=context.inventory,
+        planner=planner.key,
+        kinematics=kinematics,
+        weight_sha256=context.weight_hashes[planner.key],
+        rows=records,
+        episodes_path=episodes_path,
+    )
+
+
+def _aggregate_arm_records(
+    context: _CampaignPlannerMatrixContext,
+    run: _CampaignPlannerVariantRun,
+    planner: PlannerSpec,
+    records: list[dict[str, Any]],
+    warnings: list[str],
+    *,
+    aggregate: bool,
+) -> dict[str, Any] | None:
+    """Return arm aggregates after checking the keys on both sides of aggregation."""
+    expected = _preregistered_arm_rows(context, planner, run.kinematics, run.episodes_path, records)
+    result = None
+    if aggregate and records:
+        try:
+            result = context.dependencies.compute_aggregates_with_ci(
+                records,
+                group_by="scenario_params.algo",
+                bootstrap_samples=context.cfg.bootstrap_samples,
+                bootstrap_confidence=context.cfg.bootstrap_confidence,
+                bootstrap_seed=context.cfg.bootstrap_seed,
+            )
+        except (RuntimeError, ValueError, OSError, KeyError, TypeError) as exc:
+            if expected is not None:
+                raise
+            warnings.append(
+                f"Aggregation failed for planner '{planner.key}' ({run.kinematics}): {exc}",
+            )
+    if expected is not None:
+        check_aggregated_arm(records, expected, planner.key, run.kinematics)
+        if result is not None:
+            eligibility = result.get("_meta", {}).get("evidence_eligibility", {})
+            if eligibility.get("input_record_count") != len(expected):
+                raise ValueError(
+                    f"Aggregate input count differs from episode inventory for {planner.key}"
+                )
+    return result
+
+
 def _collect_subprocess_episodes(
     run: _CampaignPlannerVariantRun,
     *,
@@ -1180,35 +1359,33 @@ def _collect_subprocess_episodes(
     Returns:
         Tuple of (records, seed_variability_records, aggregates).
     """
-    cfg = context.cfg
-    records: list[dict[str, Any]] = []
-    seed_variability_records: list[dict[str, Any]] = []
-    if run.episodes_path.exists() and run.episodes_path.stat().st_size > 0:
-        records = read_jsonl(str(run.episodes_path))
-        if status == "ok":
-            for record in records:
-                annotated = dict(record)
-                annotated["planner_key"] = planner.key
-                annotated["planner_group"] = planner.planner_group
-                annotated["benchmark_profile"] = planner.benchmark_profile
-                annotated["kinematics"] = kinematics
-                seed_variability_records.append(annotated)
+    records = read_jsonl(str(run.episodes_path)) if run.episodes_path.is_file() else []
+    aggregates = _aggregate_arm_records(
+        context, run, planner, records, warnings, aggregate=status == "ok"
+    )
+    return records, _arm_seed_variability_records(records, planner, kinematics, status), aggregates
 
-    aggregates: dict[str, Any] | None = None
-    if records and status == "ok":
-        try:
-            aggregates = context.dependencies.compute_aggregates_with_ci(
-                records,
-                group_by="scenario_params.algo",
-                bootstrap_samples=cfg.bootstrap_samples,
-                bootstrap_confidence=cfg.bootstrap_confidence,
-                bootstrap_seed=cfg.bootstrap_seed,
-            )
-        except (RuntimeError, ValueError, OSError, KeyError, TypeError) as exc:
-            warnings.append(
-                f"Aggregation failed for planner '{planner.key}' ({kinematics}): {exc}",
-            )
-    return records, seed_variability_records, aggregates
+
+def _arm_seed_variability_records(
+    records: list[dict[str, Any]], planner: PlannerSpec, kinematics: str, status: str
+) -> list[dict[str, Any]]:
+    """Prepare successful rows for campaign-wide integrity and reporting.
+
+    Returns:
+        Copies with arm metadata, or no rows for an unsuccessful arm.
+    """
+    if status != "ok":
+        return []
+    return [
+        {
+            **record,
+            "planner_key": planner.key,
+            "planner_group": planner.planner_group,
+            "benchmark_profile": planner.benchmark_profile,
+            "kinematics": kinematics,
+        }
+        for record in records
+    ]
 
 
 def _build_subprocess_run_entry(
@@ -1421,7 +1598,7 @@ def _run_campaign_planner_variant_subprocess(
     )
 
 
-def _run_campaign_planner_matrix(
+def _run_campaign_planner_matrix(  # noqa: PLR0913 - explicit runtime inputs
     *,
     cfg: CampaignConfig,
     scenarios: list[Any],
@@ -1431,6 +1608,8 @@ def _run_campaign_planner_matrix(
     dependencies: _CampaignRuntimeDependencies,
     arm_isolation: str | None = None,
     resume_verdicts: list[ArmResumeVerdict] | None = None,
+    inventory: dict[str, Any] | None = None,
+    weight_hashes: dict[str, str | None] | None = None,
 ) -> _CampaignPlannerRunResults:
     """Run the planner matrix with optional arm isolation override.
 
@@ -1444,6 +1623,8 @@ def _run_campaign_planner_matrix(
         arm_isolation: Optional override for arm isolation mode ("in_process" or "subprocess").
             If None, uses cfg.arm_isolation (issue #4826).
         resume_verdicts: Per-arm resume plan used to bypass completed arms.
+        inventory: Preregistered episode manifest for opted-in campaigns.
+        weight_hashes: Local checkpoint digests keyed by planner arm.
 
     Returns:
         Campaign planner run results with run_entries, planner_rows, warnings, and
@@ -1463,6 +1644,8 @@ def _run_campaign_planner_matrix(
         snqi_baseline=snqi_baseline,
         runs_dir=runs_dir,
         dependencies=dependencies,
+        inventory=inventory,
+        weight_hashes=weight_hashes or {},
     )
     resume_by_arm = {
         (verdict.planner_key, verdict.kinematics): verdict for verdict in (resume_verdicts or [])
@@ -3167,13 +3350,7 @@ def _build_run_meta(
             cfg.latency_stress_profile,
             dt=cfg.dt,
         ),
-        "seed_policy": {
-            "mode": cfg.seed_policy.mode,
-            "seed_set": cfg.seed_policy.seed_set,
-            "seeds": list(cfg.seed_policy.seeds),
-            "resolved_seeds": paths.resolved_seeds,
-            "seed_sets_path": _repo_relative(cfg.seed_policy.seed_sets_path),
-        },
+        "seed_policy": _seed_policy_metadata(cfg.seed_policy, paths.resolved_seeds),
         "preflight_artifacts": _build_run_meta_preflight_artifacts(paths, table_paths),
         "synthetic_actuation_artifacts": {
             "json": (
@@ -4037,6 +4214,17 @@ def _execute_planner_matrix_phase(
         scenarios=paths.scenarios,
     )
     kinematics_matrix = _kinematics_matrix_or_default(cfg.kinematics_matrix)
+    inventory = None
+    inventory_options = {}
+    if getattr(cfg, "episode_inventory", None) is not None:
+        if (arm_isolation or cfg.arm_isolation) != "subprocess":
+            raise ValueError("Preregistered campaigns require subprocess arm isolation")
+        inventory = build_inventory(cfg, paths.scenarios)
+        write_inventory(paths.campaign_root / INVENTORY_FILENAME, inventory)
+        inventory_options = {
+            "inventory": inventory,
+            "weight_hashes": staged_weight_hashes(paths.manifest_payload["planners"]),
+        }
     planner_run_results = _run_campaign_planner_matrix(
         cfg=cfg,
         scenarios=paths.scenarios,
@@ -4046,7 +4234,16 @@ def _execute_planner_matrix_phase(
         dependencies=dependencies,
         arm_isolation=arm_isolation,
         resume_verdicts=resume_verdicts,
+        **inventory_options,
     )
+    if inventory is not None:
+        check_keys(
+            ((key[0], key[1], key[2], key[3]) for key in inventory["episode_keys"]),
+            (
+                (row["planner_key"], row["kinematics"], row["scenario_id"], row["seed"])
+                for row in planner_run_results.seed_variability_records
+            ),
+        )
     return (
         planner_run_results.run_entries,
         planner_run_results.planner_rows,

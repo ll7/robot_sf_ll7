@@ -44,22 +44,22 @@ def test_law_direction_cutoff_and_multiplier():
 
 def test_reductions_ignore_despawned_rows():
     forces = np.array([[[3, 4], [np.nan, np.nan]], [[0, 0], [0, 2]]])
-    result = robot_force_reductions(
-        forces, dt=0.5, reference=3, presence=np.array([[True, False], [True, True]])
-    )
+    presence = np.array([[True, False], [True, True]])
+    result = robot_force_reductions(forces, dt=0.5, presence=presence)
     assert result == {
         "robot_force_invalid_present_samples": 0,
         "robot_force_impulse_total": 3.5,
         "robot_force_impulse_per_exposed_ped": 1.75,
         "robot_force_peak": 5,
         "robot_force_mean_active": 3.5,
-        "robot_force_time_above_ref_s": 0.5,
         "robot_force_exposed_ped_count": 2,
     }
+    pp_equiv = robot_force_reductions(forces, dt=0.5, pp_equiv_reference=3, presence=presence)
+    assert pp_equiv["robot_force_pp_equiv_time_above_ref_s"] == 0.5
 
 
 def test_empty_exposure_denominators():
-    result = robot_force_reductions(np.zeros((3, 0, 2)), dt=0.1, reference=3)
+    result = robot_force_reductions(np.zeros((3, 0, 2)), dt=0.1)
     assert result["robot_force_impulse_total"] == 0
     assert result["robot_force_peak"] == 0
     assert np.isnan(result["robot_force_mean_active"])
@@ -91,10 +91,7 @@ def test_posthoc_configs_opt_in_to_recomputation_with_estimate_provenance():
     data.robot_force_config = CFG
     data.social_force_config = asdict(SocialForceConfig())
     result = robot_force_metrics(data)
-    reference = robot_force_reference(data.social_force_config, CFG["prf_ped_radius_m"])
-    expected = robot_force_reductions(
-        recompute_robot_ped_forces(data, CFG), dt=data.dt, reference=reference
-    )
+    expected = robot_force_reductions(recompute_robot_ped_forces(data, CFG), dt=data.dt)
     assert {key: result[key] for key in expected} == expected
     assert result["robot_force_impulse_total"] == pytest.approx(0.25)
     assert result["robot_force_metadata"]["source"] == "posthoc_recomputed"
@@ -102,6 +99,30 @@ def test_posthoc_configs_opt_in_to_recomputation_with_estimate_provenance():
         "caller_supplied_positions_may_be_post_integration"
     )
     assert data.robot_ped_forces is None
+
+
+def test_velocity_aware_force_requires_recorded_samples():
+    """Keep the position-only estimator from supplying velocity-aware force values."""
+    from robot_sf.ped_npc.ped_robot_force import TTC_MAX_ACCELERATION_M_S2
+
+    data = _data([[[2.0, 0.0]]])
+    data.robot_force_config = {
+        **CFG,
+        "prf_law": "karamouzas_2014_ttc_v1",
+        "prf_ped_radius_m": 0.28,
+    }
+    data.social_force_config = asdict(SocialForceConfig())
+
+    with pytest.raises(ValueError, match="velocity-aware robot force metrics require recorded"):
+        robot_force_metrics(data)
+
+    data.robot_ped_forces = np.array([[[TTC_MAX_ACCELERATION_M_S2, 0.0]]])
+    result = robot_force_metrics(data)
+    assert result["robot_force_impulse_total"] == pytest.approx(0.29)
+    assert result["robot_force_peak"] == pytest.approx(2.9)
+    assert result["robot_force_metadata"]["reference_m_s2"] == pytest.approx(4.23, abs=0.005)
+    assert "robot_force_time_above_ref_s" not in result
+    assert result["robot_force_metadata"]["prf_law"] == "karamouzas_2014_ttc_v1"
 
 
 @pytest.mark.parametrize("missing", ["robot", "social"])
@@ -225,16 +246,24 @@ def test_registry_and_schema_declare_units():
     import json
     from pathlib import Path
 
-    from robot_sf.benchmark.metric_layers import resolve_metric_source_binding
+    from robot_sf.benchmark.metric_layers import CANONICAL_METRICS, resolve_metric_source_binding
 
     schema = json.loads(
         (
             Path(__file__).parents[2] / "robot_sf/benchmark/schemas/episode.schema.v1.json"
         ).read_text()
     )
-    for name in robot_force_reductions(np.zeros((1, 0, 2)), dt=0.1, reference=1):
-        assert name in schema["properties"]["metrics"]["properties"]
-        assert resolve_metric_source_binding(name).unit_status == "available"
+    properties = schema["properties"]["metrics"]["properties"]
+    assert "robot_force_time_above_ref_s" not in properties
+    assert "robot_force_time_above_ref_s" not in CANONICAL_METRICS
+    forces = np.zeros((1, 0, 2))
+    for reductions in (
+        robot_force_reductions(forces, dt=0.1),
+        robot_force_reductions(forces, dt=0.1, pp_equiv_reference=1),
+    ):
+        for name in reductions:
+            assert name in properties
+            assert resolve_metric_source_binding(name).unit_status == "available"
 
 
 def test_new_undefined_values_serialize_as_null_without_legacy_drift():
@@ -242,7 +271,7 @@ def test_new_undefined_values_serialize_as_null_without_legacy_drift():
 
     from robot_sf.benchmark.metrics import post_process_metrics
 
-    raw = robot_force_reductions(np.zeros((2, 0, 2)), dt=0.1, reference=1)
+    raw = robot_force_reductions(np.zeros((2, 0, 2)), dt=0.1)
     raw["force_q50"] = float("nan")
     result = post_process_metrics(raw, snqi_weights=None, snqi_baseline=None)
     assert result["robot_force_mean_active"] is None
@@ -301,7 +330,9 @@ def test_disabled_robot_force_capture_is_zero():
 
 
 def test_runner_force_reductions_exclude_sample_series():
-    from robot_sf.benchmark.map_runner.map_runner_episode import _compute_post_loop_metrics
+    from robot_sf.benchmark.map_runner.map_runner_episode import (
+        _compute_post_loop_metrics,
+    )
     from robot_sf.gym_env.unified_config import RobotSimulationConfig
 
     samples = [
@@ -374,3 +405,53 @@ def test_dev_force_samples_live_outside_metrics(record_trace):
     assert ("robot_force_samples" in row["algorithm_metadata"]) is record_trace
     if record_trace:
         assert len(row["algorithm_metadata"]["robot_force_samples"]) == row["steps"]
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_ttc_episode_records_only_applicable_force_parameters(enabled):
+    """Keep inverse-cubic calibration out of TTC episode and physics witnesses."""
+    from pathlib import Path
+
+    from robot_sf.benchmark.map_runner.map_runner import _run_map_episode
+    from robot_sf.training.scenario_loader import load_scenarios
+
+    path = Path("configs/scenarios/canary_corridor.yaml")
+    scenario = load_scenarios(path)[0]
+    scenario["simulation_config"].update(
+        obstacle_force_law="moussaid_2009_nearest_v1", prf_config={"is_active": enabled}
+    )
+    row = _run_map_episode(
+        scenario,
+        1001,
+        horizon=4,
+        dt=0.1,
+        record_forces=True,
+        snqi_weights=None,
+        snqi_baseline=None,
+        algo="goal",
+        scenario_path=path,
+    )
+
+    metadata = row["metrics"]["robot_force_metadata"]
+    law = row["release_design_parameters"]["pedestrian_robot_force_law"]
+    assert metadata["prf_law"] == law["identity"] == "karamouzas_2014_ttc_v1"
+    assert metadata["prf_active"] is law["enabled"] is enabled
+    assert "prf_multiplier" not in metadata
+    assert "prf_activation_m" not in metadata
+    assert law["parameters"] == (
+        [{"is_active": True, "robot_radius": metadata["prf_robot_radius_m"]}] if enabled else []
+    )
+    register = law["ttc_register"]
+    assert register["horizon_s"] == 3.0
+    assert register["max_acceleration_m_s2"] == 2.9
+    assert register["clearance_margin_m"] == 0.06
+    assert register["stopped_robot_contact_rule"] == "projection_v2"
+    assert register["stopped_robot_braking_rule"] == "stopping_distance_v1"
+    assert register["stopped_robot_max_deceleration_m_s2"] == 2.5
+    assert "10.1103/PhysRevE.94.022318" in register["stopped_robot_max_deceleration_source"]
+    assert "0.1 s foundation step" in register["clearance_margin_source"]
+    assert "DesiredForceConfig.relaxation_time" in register["cap_source"]
+    heading = register["heading_weight"]
+    assert heading["lambda"] == 0.0
+    assert heading["speed_threshold_m_s"] == 0.1
+    assert "1309.1609" in heading["source"]

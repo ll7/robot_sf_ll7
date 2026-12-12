@@ -12,6 +12,9 @@ executes (or fail-closes with an explicit error, never a silent
 
 from __future__ import annotations
 
+import hashlib
+import json
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +23,7 @@ import numpy as np
 from robot_sf.baselines import get_baseline, list_baselines
 from robot_sf.baselines.interface import Observation
 from robot_sf.baselines.orca import OrcaPlanner
+from robot_sf.planner.socnav_base import SocNavPlannerConfig
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -75,6 +79,29 @@ def test_orca_planner_metadata_reports_orca():
     assert meta["algorithm"] == "orca"
     assert meta["status"] == "ok"
     assert "config_hash" in meta
+
+
+def test_orca_planner_metadata_hashes_explicit_selectors() -> None:
+    """Matching ORCA settings yield matching provenance and legacy hashes stay stable."""
+    legacy = SocNavPlannerConfig(sampling_repulsion_weight=0.0)
+    legacy_payload = asdict(legacy)
+    legacy_hash = hashlib.sha256(json.dumps(legacy_payload, sort_keys=True).encode()).hexdigest()
+    legacy_metadata = OrcaPlanner(legacy).get_metadata()
+    assert legacy_metadata["config"] == legacy_payload
+    assert legacy_metadata["config_hash"] == legacy_hash[:16]
+
+    selectors = {
+        "orca_velocity_conversion": "forward_only",
+        "orca_stationary_share": 0.5,
+        "orca_stationary_braking": False,
+        "orca_pedestrian_radius_m": 0.28,
+    }
+    half_share = OrcaPlanner(selectors).get_metadata()
+    full_share = OrcaPlanner({**selectors, "orca_stationary_share": 1.0}).get_metadata()
+    assert half_share["config_hash"] != full_share["config_hash"]
+    assert half_share["config_hash"] != legacy_metadata["config_hash"]
+    assert {key: half_share["config"][key] for key in selectors} == selectors
+    assert OrcaPlanner(half_share["config"]).get_metadata() == half_share
 
 
 def test_orca_planner_configure_updates_adapter():

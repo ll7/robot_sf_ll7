@@ -4,9 +4,9 @@
 The sweep loads the 0.0.8 campaign template and its scenario matrix (and, with
 ``--suite width``, the 90-cell doorway width slice) exactly as the release runner does
 (``load_campaign_config`` + ``load_scenarios``), removes every pedestrian through the existing
-``make_actor_free_scenario`` diagnostic hook, keeps everything else identical, and executes the
-result through the normal camera-ready campaign path (``run_campaign``). No simulator loop is
-implemented here.
+``make_actor_free_scenario`` diagnostic hook, and executes the result through the normal
+camera-ready campaign path (``run_campaign``). The width diagnostic takes its predictive planner
+configs from the main release campaign where the frozen width configs are incompatible.
 
 Hard rules enforced in code:
 
@@ -49,6 +49,9 @@ SUITES: dict[str, str] = {
     "main": "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_template.yaml",
     "width": "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_three_width_doorway_v1.yaml",
 }
+FOUNDATION_MAIN_CAMPAIGN = (
+    "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml"
+)
 
 # Files that may differ between the tested head and the checkout (the sweep itself).
 SWEEP_OWN_PATHS = (
@@ -188,6 +191,43 @@ def _write_authored_horizon_schedule(
     payload["scenario_horizons_sha256"] = hashlib.sha256(schedule_out.read_bytes()).hexdigest()
 
 
+def _select_sweep_planners(
+    planners: list[dict[str, Any]], *, arms: list[str] | None, suite: str, repo_root: Path
+) -> list[dict[str, Any]]:
+    """Select arms and bind incompatible width planners to the release campaign configs.
+
+    Returns:
+        Planner entries to write to the derived campaign.
+    """
+    if arms:
+        missing = set(arms) - {planner["key"] for planner in planners}
+        if missing:
+            raise RuntimeError(f"unknown arms {sorted(missing)}")
+        planners = [planner for planner in planners if planner["key"] in arms]
+    if suite != "width":
+        return planners
+
+    campaign = repo_root / FOUNDATION_MAIN_CAMPAIGN
+    keys = {"prediction_planner", "predictive_mppi"}
+    if not campaign.is_file():
+        # Older sources accept the width prediction planner's declared robot radius.
+        campaign = repo_root / SUITES["main"]
+        keys = {"predictive_mppi"}
+    selected = [planner for planner in planners if planner["key"] in keys]
+    if not selected:
+        return planners
+
+    release_planners = yaml.safe_load(campaign.read_text(encoding="utf-8"))["planners"]
+    release_configs = {
+        planner["key"]: planner["algo_config"]
+        for planner in release_planners
+        if planner["key"] in keys
+    }
+    for planner in selected:
+        planner["algo_config"] = release_configs[planner["key"]]
+    return planners
+
+
 def build_derived_inputs(  # noqa: C901
     suite: str,
     *,
@@ -205,7 +245,10 @@ def build_derived_inputs(  # noqa: C901
         The derived campaign config path and the actor-free scenario list.
     """
     from robot_sf.benchmark.camera_ready_campaign import load_campaign_config
-    from robot_sf.training.scenario_loader import load_scenarios
+    from robot_sf.training import scenario_loader
+
+    # Older baseline releases have no plant marker; their loader never adds it, so nothing is stripped.
+    plant_marker = getattr(scenario_loader, "FROZEN_ROBOT_PLANT_SOURCE", None)
 
     seeds = assert_dev_seeds(seeds)
     out_dir = out_dir.resolve()
@@ -217,11 +260,12 @@ def build_derived_inputs(  # noqa: C901
     payload = yaml.safe_load(template_path.read_text(encoding="utf-8"))
     matrix_rel = payload["scenario_matrix"]
     matrix_path = (repo_root / matrix_rel).resolve()
-    loaded = load_scenarios(matrix_path, base_dir=matrix_path.parent)
+    loaded = scenario_loader.load_scenarios(matrix_path, base_dir=matrix_path.parent)
 
     scenarios: list[dict[str, Any]] = []
     for scenario in loaded:
-        item = dict(scenario)
+        # Derived bytes have their own identity. Keep the effective robot_config.
+        item = {key: value for key, value in scenario.items() if key != plant_marker}
         map_file = item.get("map_file")
         if isinstance(map_file, str) and not Path(map_file).is_absolute():
             candidates = [
@@ -262,12 +306,9 @@ def build_derived_inputs(  # noqa: C901
     # Omit this unrelated scalar report without altering protected anchors.
     payload.update(paper_facing=False, snqi_weights=None, snqi_baseline=None)
     payload["record_simulation_step_trace"] = bool(step_trace)
-    if arms:
-        known = {p["key"] for p in payload["planners"]}
-        missing = set(arms) - known
-        if missing:
-            raise RuntimeError(f"unknown arms {sorted(missing)}")
-        payload["planners"] = [p for p in payload["planners"] if p["key"] in arms]
+    payload["planners"] = _select_sweep_planners(
+        payload["planners"], arms=arms, suite=suite, repo_root=repo_root
+    )
     cfg_out = out_dir / f"campaign_{suite}_empty_world.yaml"
     cfg_out.write_text(yaml.safe_dump(payload, sort_keys=False), "utf-8")
 

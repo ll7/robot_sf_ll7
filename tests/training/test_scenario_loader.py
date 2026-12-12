@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pickle
 from pathlib import Path
 
 import pytest
@@ -1281,7 +1282,12 @@ def test_map_definition_cache_separates_geometry_contracts() -> None:
         assert legacy.svg_geometry_contract == "legacy"
         assert corrected.svg_geometry_contract == "corrected"
         assert scenario_loader.map_cache_info()["currsize"] == 2
-        assert scenario_loader._load_map_definition(str(_TRANSFORMED_SVG), "legacy") is legacy
-        assert scenario_loader._load_map_definition(str(_TRANSFORMED_SVG), "corrected") is corrected
+        legacy_again = scenario_loader._load_map_definition(str(_TRANSFORMED_SVG), "legacy")
+        corrected_again = scenario_loader._load_map_definition(str(_TRANSFORMED_SVG), "corrected")
+        assert scenario_loader.map_cache_info()["hits"] == 2
+        assert legacy_again.svg_geometry_contract == "legacy"
+        assert corrected_again.svg_geometry_contract == "corrected"
+        assert pickle.dumps(legacy_again) == pickle.dumps(legacy)
+        assert pickle.dumps(corrected_again) == pickle.dumps(corrected)
     finally:
         scenario_loader._load_map_definition_cached.cache_clear()

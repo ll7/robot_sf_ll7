@@ -7,12 +7,14 @@ command. The executed control is the first action of the best sampled sequence.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, fields
+from copy import copy
+from dataclasses import dataclass, fields, replace
 from typing import Any
 
 import numpy as np
 
 from robot_sf.common.math_utils import wrap_angle_pi_array
+from robot_sf.common.robot_defaults import bind_robot_radius, require_robot_radius
 from robot_sf.planner.clearance_geometry import (
     CENTER_CLEARANCE_V1,
     least_bad_clearance_rank,
@@ -37,6 +39,7 @@ from robot_sf.planner.socnav import (
 )
 from robot_sf.planner.socnav_base import _SOCNAV_CONFIG_INIT_KEYS
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
+from robot_sf.robot.reverse_drive import plant_reverse_speed
 
 _DEFAULT_ITERATIONS = 4
 _DEFAULT_GOAL_PROGRESS_WEIGHT = 6.0
@@ -117,6 +120,8 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
 
     # Observational only: the target chosen by the last ``plan`` call (world x, y).
     _last_target_xy: tuple[float, float] | None = None
+    # Samples extend below zero when the bound plant accepts reverse.
+    reverse_aware = True
 
     def __init__(self, config: PredictiveMPPIConfig, *, allow_fallback: bool = False) -> None:
         """Initialize predictive optimizer and deterministic RNG state."""
@@ -134,6 +139,16 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
 
     def bind_env(self, env: Any) -> None:
         """Bind the episode's original static grid geometry."""
+        declared = getattr(
+            self, "_declared_robot_radius", self.config.socnav.predictive_robot_radius
+        )
+        self._declared_robot_radius = declared
+        socnav = copy(self.config.socnav)
+        socnav.predictive_robot_radius = bind_robot_radius(env, declared)
+        self.config = replace(self.config, socnav=socnav)
+        if isinstance(self._predictor, PredictionPlannerAdapter):
+            self._predictor.reset_prediction_history()
+        self._predictor.config = socnav
         self._bind_static_obstacles(env)
         self._drive_settings = DifferentialDriveSettings()
         robots = getattr(getattr(env, "simulator", None), "robots", None)
@@ -238,6 +253,9 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
             validity mask, and rollout step count.
         """
         state, mask, _robot_pos, _robot_heading = self._predictor._build_model_input(observation)
+        fitted_dt = getattr(self._predictor, "fitted_interaction_dt", None)
+        if fitted_dt is not None and fitted_dt != self.config.rollout_dt:
+            raise ValueError("MPPI rollout_dt must match the fitted interaction forecast")
         future = self._predictor._predict_trajectories(state, mask)
         steps = int(self.config.horizon_steps)
         supported_steps = int(future.shape[1])
@@ -292,7 +310,7 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
         rc = self._world_to_grid(point, meta, grid_shape=(grid.shape[1], grid.shape[2]))
         if rc is None:
             return (
-                -float(self.config.socnav.predictive_robot_radius)
+                -require_robot_radius(self.config.socnav.predictive_robot_radius)
                 if self.config.clearance_model == "surface_v2"
                 else 0.0
             )
@@ -305,7 +323,7 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
         resolution = max(float(self._as_1d_float(meta.get("resolution", [0.2]), pad=1)[0]), 1e-6)
         radius = (
             surface_search_radius_cells(
-                self.config.socnav.predictive_robot_radius,
+                require_robot_radius(self.config.socnav.predictive_robot_radius),
                 max(
                     self.config.hard_obstacle_clearance,
                     self.config.first_step_obstacle_clearance,
@@ -918,6 +936,8 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
 
         future, mask, steps = self._predict_future(observation)
         speed_cap = self._speed_cap(future, mask)
+        # Sample the plant's reverse range (never above the forward cap); 0 when forward-only.
+        reverse_cap = min(plant_reverse_speed(self._drive_settings), speed_cap)
         anchor_action = self._predictor.plan(observation)
 
         horizon = max(1, int(steps))
@@ -954,7 +974,7 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
         for _ in range(iterations):
             noise = self._rng.normal(0.0, 1.0, size=(samples, horizon, 2))
             batch = mean[None, :, :] + noise * std[None, :, :]
-            batch[:, :, 0] = np.clip(batch[:, :, 0], 0.0, speed_cap)
+            batch[:, :, 0] = np.clip(batch[:, :, 0], -reverse_cap, speed_cap)
             batch[:, :, 1] = np.clip(
                 batch[:, :, 1],
                 -float(self.config.max_angular_speed),
@@ -1164,7 +1184,25 @@ def build_predictive_mppi_config(cfg: dict[str, object] | None) -> PredictiveMPP
         field.name for field in fields(SocNavPlannerConfig)
     } | _SOCNAV_CONFIG_INIT_KEYS
     socnav_kwargs = {key: value for key, value in cfg.items() if key in socnav_allowed}
-    socnav = SocNavPlannerConfig(**socnav_kwargs)
+    orca_conversion = socnav_kwargs.pop("orca_velocity_conversion", None)
+    if orca_conversion is not None and not isinstance(orca_conversion, str):
+        raise TypeError("orca_velocity_conversion must be a string")
+    orca_share = socnav_kwargs.pop("orca_stationary_share", None)
+    if orca_share is not None and not isinstance(orca_share, int | float):
+        raise TypeError("orca_stationary_share must be numeric")
+    orca_braking = socnav_kwargs.pop("orca_stationary_braking", None)
+    if orca_braking is not None and not isinstance(orca_braking, bool):
+        raise TypeError("orca_stationary_braking must be a boolean")
+    orca_radius = socnav_kwargs.pop("orca_pedestrian_radius_m", None)
+    if orca_radius is not None and not isinstance(orca_radius, int | float):
+        raise TypeError("orca_pedestrian_radius_m must be numeric")
+    socnav = SocNavPlannerConfig(
+        orca_velocity_conversion=orca_conversion,
+        orca_stationary_share=orca_share,
+        orca_stationary_braking=orca_braking,
+        orca_pedestrian_radius_m=orca_radius,
+        **socnav_kwargs,
+    )
     return PredictiveMPPIConfig(
         socnav=socnav,
         random_seed=int(cfg.get("random_seed", 42)),

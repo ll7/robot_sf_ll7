@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 from copy import deepcopy
 from dataclasses import fields
+from math import isfinite
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,7 @@ import yaml
 
 from robot_sf.benchmark.local_model_artifacts import validate_no_local_model_artifacts
 from robot_sf.benchmark.map_runner.map_runner_trace import _scenario_id
+from robot_sf.benchmark.map_runner_policies.planner_speed_profile import LEGACY_PLANNER_CAPS
 from robot_sf.benchmark.policy_search_manifest import (
     deep_merge_config as _deep_merge_config,
 )
@@ -27,6 +29,7 @@ from robot_sf.benchmark.policy_search_manifest import (
     scenario_family as _scenario_family,
 )
 from robot_sf.benchmark.release_parameter_freeze import assert_release_parameters_frozen
+from robot_sf.common.artifact_paths import get_repository_root
 from robot_sf.planner.hybrid_rule_local_planner import (
     HybridRuleLocalPlannerAdapter,
     build_hybrid_rule_local_planner_config,
@@ -37,6 +40,8 @@ from robot_sf.planner.planner_selector_v2_diagnostic import (
 )
 from robot_sf.planner.socnav import ORCAPlannerAdapter, SocNavPlannerConfig
 from robot_sf.planner.socnav_base import _SOCNAV_CONFIG_INIT_KEYS
+from robot_sf.sim.sim_config import SimulationSettings
+from robot_sf.training.scenario_loader import has_verified_frozen_robot_plant
 
 
 def _parse_algo_config(algo_config_path: str | None) -> dict[str, Any]:
@@ -70,6 +75,168 @@ _UNCERTAINTY_ENVELOPE_FIELDS = (
     "pedestrian_uncertainty_envelope_enabled",
     "pedestrian_uncertainty_alpha_mps",
 )
+
+_FOUNDATION_ORCA_CONFIG = Path("configs/algos/orca_release_v0_2_0.yaml")
+_RADIUS_OVERRIDE = "planner_pedestrian_radius_override_m"
+_RISK_DWA_FALLBACK = "fallback_risk_dwa"
+
+_PLANNER_PEDESTRIAN_RADIUS_FIELDS = {
+    "prediction_planner": "predictive_pedestrian_radius",
+    "predictive_mppi": "predictive_pedestrian_radius",
+    "risk_dwa": "pedestrian_radius_m",
+    "guarded_ppo": "guard_pedestrian_radius_m",
+    "orca": "orca_pedestrian_radius_m",
+    "social_force": "social_force_ped_v3_default_ped_radius",
+    "sf": "social_force_ped_v3_default_ped_radius",
+}
+
+
+def _uses_foundation_plant(scenario: dict[str, Any]) -> bool:
+    """Identify the explicit current-plant selector used by the 0.2.0 world.
+
+    Returns:
+        Whether the scenario explicitly selects the foundation robot plant.
+    """
+    robot = scenario.get("robot_config")
+    return isinstance(robot, dict) and robot.get("legacy_release_0_0_8") is False
+
+
+def _uses_guarded_risk_dwa_fallback(algo: str, config: dict[str, Any]) -> bool:
+    """Identify Guarded PPO runs that actually construct the Risk DWA fallback.
+
+    Returns:
+        Whether Guarded PPO will construct a Risk DWA fallback.
+    """
+    return algo == "guarded_ppo" and str(
+        config.get("fallback_policy", "risk_dwa")
+    ).strip().lower() in {"", "risk_dwa", "dwa"}
+
+
+def _radius_override_fields(
+    algo: str, config: dict[str, Any]
+) -> list[tuple[str, str, dict[str, Any]]]:
+    """Return each supplied radius override's target field, source and mapping.
+
+    Returns:
+        Target field, source and containing mapping for each supplied override.
+    """
+    algo = algo.strip().lower()
+    entries = []
+    if _RADIUS_OVERRIDE in config:
+        field = _PLANNER_PEDESTRIAN_RADIUS_FIELDS.get(algo)
+        if field is None:
+            raise ValueError(f"{_RADIUS_OVERRIDE} is unsupported for planner {algo!r}")
+        entries.append((field, _RADIUS_OVERRIDE, config))
+    fallback = config.get(_RISK_DWA_FALLBACK)
+    if isinstance(fallback, dict) and _RADIUS_OVERRIDE in fallback:
+        if not _uses_guarded_risk_dwa_fallback(algo, config):
+            raise ValueError(f"{_RISK_DWA_FALLBACK}.{_RADIUS_OVERRIDE} requires active Risk DWA")
+        entries.append(
+            ("pedestrian_radius_m", f"{_RISK_DWA_FALLBACK}.{_RADIUS_OVERRIDE}", fallback)
+        )
+    return entries
+
+
+def _apply_explicit_pedestrian_radius(
+    algo: str, config: dict[str, Any], scenario: dict[str, Any]
+) -> dict[str, Any]:
+    """Apply a named diagnostic input before the planner is built.
+
+    Returns:
+        Planner settings with any allowed diagnostic radius override applied.
+    """
+    if not _radius_override_fields(algo, config):
+        return config
+    if _uses_foundation_plant(scenario) or has_verified_frozen_robot_plant(scenario):
+        raise ValueError(
+            "An explicit planner pedestrian radius override is forbidden on the release path"
+        )
+    resolved = deepcopy(config)
+    for field, source, target in _radius_override_fields(algo, resolved):
+        radius = target[_RADIUS_OVERRIDE]
+        if (
+            isinstance(radius, bool)
+            or not isinstance(radius, int | float)
+            or not isfinite(radius)
+            or radius <= 0.0
+        ):
+            raise ValueError(f"{source} must be a positive, finite radius in metres")
+        target[field] = float(radius)
+    return resolved
+
+
+def planner_pedestrian_radius_override_metadata(
+    algo: str, config: dict[str, Any]
+) -> dict[str, dict[str, float | str]]:
+    """Report the explicit inputs and effective geometry from the resolved configuration.
+
+    Returns:
+        Audit records keyed by the planner setting that each override sets.
+    """
+    return {
+        f"{_RISK_DWA_FALLBACK}.{field}" if target is not config else field: {
+            "supplied_m": target[_RADIUS_OVERRIDE],
+            "effective_m": target[field],
+            "source": source,
+        }
+        for field, source, target in _radius_override_fields(algo, config)
+    }
+
+
+def _apply_foundation_orca_preset(
+    algo: str, config: dict[str, Any], scenario: dict[str, Any]
+) -> dict[str, Any]:
+    """Apply the release ORCA preset after the scenario selects its planner.
+
+    Returns:
+        Planner settings with the release preset applied where applicable.
+    """
+    if algo.strip().lower() != "orca" or not _uses_foundation_plant(scenario):
+        return config
+
+    preset = _parse_algo_config(str(get_repository_root() / _FOUNDATION_ORCA_CONFIG))
+    if scenario.get("planner_speed_profile") == LEGACY_PLANNER_CAPS:
+        # Keep the cap comparison independent of the ORCA geometry and solver settings.
+        preset.pop("max_linear_speed", None)
+        preset.pop("max_angular_speed", None)
+    return {**config, **preset}
+
+
+def _apply_world_pedestrian_radius(
+    algo: str, algo_config: dict[str, Any], scenario: dict[str, Any]
+) -> dict[str, Any]:
+    """Use the authored world radius for a planner's config-based body geometry.
+
+    Returns:
+        Effective planner settings for this episode, preserving the input mapping.
+    """
+    if not _uses_foundation_plant(scenario):
+        return algo_config
+
+    simulation = scenario.get("simulation_config") or {}
+    radius = simulation.get("ped_radius", SimulationSettings.ped_radius)
+    if (
+        isinstance(radius, bool)
+        or not isinstance(radius, int | float)
+        or not isfinite(radius)
+        or radius <= 0.0
+    ):
+        raise ValueError(
+            "World radius binding requires a positive, finite simulation_config.ped_radius"
+        )
+
+    algo = algo.strip().lower()
+    field = _PLANNER_PEDESTRIAN_RADIUS_FIELDS.get(algo)
+    if field is None:
+        return algo_config
+
+    resolved = {**algo_config, field: float(radius)}
+    if _uses_guarded_risk_dwa_fallback(algo, algo_config):
+        nested = algo_config.get("fallback_risk_dwa")
+        fallback_config = dict(nested) if isinstance(nested, dict) else {}
+        fallback_config["pedestrian_radius_m"] = float(radius)
+        resolved["fallback_risk_dwa"] = fallback_config
+    return resolved
 
 
 def _apply_scenario_uncertainty_envelope_config(
@@ -245,7 +412,7 @@ def resolve_episode_policy_runtime(
     """Resolve the complete episode planner contract for execution and validation.
 
     Returns:
-        Effective algorithm and config, including selector and uncertainty context.
+        Effective algorithm and config, including selector, geometry and uncertainty context.
     """
     root_kwargs = {"config_root": config_root} if config_root is not None else {}
     algo, config = _resolve_policy_search_candidate_runtime(
@@ -263,6 +430,9 @@ def resolve_episode_policy_runtime(
     if os.environ.get(CONTEXT_ENV) is not None:
         require_calibrated_algorithm(algo)
     config = _apply_planner_selector_v2_context(algo, config, scenario=scenario, seed=seed)
+    config = _apply_explicit_pedestrian_radius(algo, config, scenario)
+    config = _apply_foundation_orca_preset(algo, config, scenario)
+    config = _apply_world_pedestrian_radius(algo, config, scenario)
     return algo, _apply_scenario_uncertainty_envelope_config(algo, config, scenario)
 
 

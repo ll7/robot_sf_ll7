@@ -97,9 +97,9 @@ def test_spread_exclusion_applies_only_between_arms(
     if change == pairing.DESIRED_SPEEDS:
         second = main
 
-    def capture(_arm: Any, _cell: str, _seed: int, planner: Any) -> dict:
+    def capture(_arm: Any, _cell: str, _seed: int, planner: Any) -> tuple[dict, None]:
         state = spread if planner.key == "goal" else second
-        return {**state, "pedestrian_positions_xy_m": [[2, 3]]}
+        return {**state, "pedestrian_positions_xy_m": [[2, 3]]}, None
 
     main["pedestrian_positions_xy_m"] = [[2, 3]]
     monkeypatch.setattr(pairing, "_capture", capture)
@@ -126,8 +126,8 @@ def test_legacy_plant_can_agree_internally_and_still_be_unpaired_from_main(
     main = {"robot_pose": [0, 0, 0], "pedestrian_positions_xy_m": [[2, 3]]}
     legacy = {**main, "pedestrian_positions_xy_m": [[2, 4]]}
 
-    def capture(_arm: Any, _cell: str, _seed: int, _planner: Any) -> dict:
-        return legacy
+    def capture(_arm: Any, _cell: str, _seed: int, _planner: Any) -> tuple[dict, None]:
+        return legacy, None
 
     monkeypatch.setattr(pairing, "_capture", capture)
     result = pairing._check_arm(
@@ -141,3 +141,103 @@ def test_legacy_plant_can_agree_internally_and_still_be_unpaired_from_main(
         assert mismatch["reference_arm"] == "main"
         assert mismatch["reference_planner"] == "goal"
         assert mismatch["fields"] == ["pedestrian_positions_xy_m"]
+
+
+def test_spread_exclude_cli_accepts_initial_speeds(
+    campaign_file: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Pass desired and initial speeds through to the speed_spread arm only."""
+    seen: dict[str, tuple[str, ...]] = {}
+
+    def record(name: str, *_args: Any) -> dict:
+        seen[name] = _args[-1]
+        return {
+            "status": "paired",
+            "resets_captured": 0,
+            "reset_errors": 0,
+            "mismatches": [],
+            "missing_cells": [],
+        }
+
+    monkeypatch.setattr(pairing, "_check_arm", record)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "pairing",
+            "--config",
+            str(campaign_file),
+            "--arm",
+            f"speed_spread={campaign_file}",
+            "--spread-exclude",
+            pairing.DESIRED_SPEEDS,
+            pairing.INITIAL_SPEEDS,
+            "--seeds",
+            "1001",
+            "--out",
+            str(tmp_path / "report.json"),
+        ],
+    )
+    assert pairing.main() == 0
+    assert seen == {
+        "main": (),
+        "speed_spread": (pairing.DESIRED_SPEEDS, pairing.INITIAL_SPEEDS),
+    }
+
+
+def test_seed_set_file_supplies_the_seeds_in_file_order(
+    campaign_file: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A named seed set from a YAML file replaces the development default (plan: evaluation seeds)."""
+    seen: dict[str, list[int]] = {}
+
+    def record(name: str, _arm: Any, _cells: Any, seeds: list[int], *_args: Any) -> dict:
+        seen[name] = seeds
+        return {
+            "status": "paired",
+            "resets_captured": 0,
+            "reset_errors": 0,
+            "mismatches": [],
+            "missing_cells": [],
+        }
+
+    seed_file = tmp_path / "seed_sets.yaml"
+    seed_file.write_text(yaml.safe_dump({"sealed": [1003, 1001]}), encoding="utf-8")
+    monkeypatch.setattr(pairing, "_check_arm", record)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "pairing",
+            "--config",
+            str(campaign_file),
+            "--seed-set-file",
+            str(seed_file),
+            "--seed-set",
+            "sealed",
+            "--out",
+            str(tmp_path / "report.json"),
+        ],
+    )
+    assert pairing.main() == 0
+    assert seen == {"main": [1003, 1001]}
+    report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
+    assert report["seed_source"] == "seed_set_file"
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [["--seed-set", "missing"], ["--seeds", "1001"]],
+)
+def test_seed_set_file_refuses_missing_name_or_mixed_seed_sources(
+    campaign_file: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, extra: list[str]
+) -> None:
+    """A missing set name or a second seed source stops before any reset."""
+    seed_file = tmp_path / "seed_sets.yaml"
+    seed_file.write_text(yaml.safe_dump({"sealed": [1001]}), encoding="utf-8")
+    argv = ["pairing", "--config", str(campaign_file), "--seed-set-file", str(seed_file)]
+    if extra[0] == "--seeds":
+        argv += ["--seed-set", "sealed"]
+    monkeypatch.setattr(sys, "argv", [*argv, *extra, "--out", str(tmp_path / "r.json")])
+    with pytest.raises(SystemExit):
+        pairing.main()

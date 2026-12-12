@@ -119,7 +119,7 @@ from robot_sf.benchmark.critical_intervals import (
     load_config,
 )
 from robot_sf.benchmark.trace_scene_figure import _contiguous_segments
-from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
+from robot_sf.common.robot_defaults import LEGACY_0_0_8_ROBOT_RADIUS
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
 
 # ---------------------------------------------------------------------------
@@ -209,14 +209,14 @@ PRINT_FIG_WIDTH_IN: float = 5.906
 #: D(t) normalized joint-state divergence -- physical scales.
 #: The divergence detector uses physically meaningful repository scales rather than
 #: values tuned to one trace pair:
-#:   - pose separation   -> DEFAULT_ROBOT_RADIUS (robot_sf/common/robot_defaults.py)
+#:   - pose separation   -> historical robot radius for the retained trace
 #:   - commanded v        -> DifferentialDriveSettings.max_linear_speed (robot/differential_drive.py)
 #:   - commanded omega     -> DifferentialDriveSettings.max_angular_speed (robot/differential_drive.py)
 #:   - distance-to-focal-ped -> DEFAULT_CLEARANCE_THRESHOLD_M (analysis_workbench/trace_failure_predicates.py)
 #: --------------------------------------------------------------------------------------
 _ROBOT_DEFAULTS = DifferentialDriveSettings()
 
-POSE_SCALE_M: float = DEFAULT_ROBOT_RADIUS
+POSE_SCALE_M: float = LEGACY_0_0_8_ROBOT_RADIUS
 NOMINAL_LINEAR_SPEED_MPS: float = _ROBOT_DEFAULTS.max_linear_speed
 NOMINAL_ANGULAR_SPEED_RAD_S: float = _ROBOT_DEFAULTS.max_angular_speed
 CLEARANCE_SCALE_M: float = DEFAULT_CLEARANCE_THRESHOLD_M
@@ -822,14 +822,14 @@ def count_near_miss_steps(ep: EpisodeTrace) -> int:
     surface clearance = center distance - (robot_radius + ped_radius), thresholds from
     ``robot_sf.benchmark.constants.NEAR_MISS_DIST`` /
     ``collision_definition_inventory.DEFAULT_PED_RADIUS`` /
-    ``robot_defaults.DEFAULT_ROBOT_RADIUS``). Verified to reproduce the doorway
+    ``robot_defaults.LEGACY_0_0_8_ROBOT_RADIUS``). Verified to reproduce the doorway
     re-export episodes.jsonl ``metrics.near_misses`` values for seeds 113 (13) and
     114 (78) when the full trace is loaded.
 
     Returns:
         Near-miss step count over the loaded (possibly truncated) episode window.
     """
-    surface = ep.metrics["clearance_m"] - (DEFAULT_ROBOT_RADIUS + DEFAULT_PED_RADIUS)
+    surface = ep.metrics["clearance_m"] - (LEGACY_0_0_8_ROBOT_RADIUS + DEFAULT_PED_RADIUS)
     return int(np.count_nonzero((surface >= 0.0) & (surface < NEAR_MISS_DIST)))
 
 
@@ -872,7 +872,7 @@ def compute_contrast_gutter(
             "episode_b": count_near_miss_steps(ep_b),
             "definition": (
                 "steps with 0 <= min surface clearance < "
-                f"{NEAR_MISS_DIST:g} m (robot_radius {DEFAULT_ROBOT_RADIUS:g} m + "
+                f"{NEAR_MISS_DIST:g} m (robot_radius {LEGACY_0_0_8_ROBOT_RADIUS:g} m + "
                 f"ped_radius {DEFAULT_PED_RADIUS:g} m subtracted from center distance); "
                 "matches the benchmark metrics.near_misses definition"
             ),

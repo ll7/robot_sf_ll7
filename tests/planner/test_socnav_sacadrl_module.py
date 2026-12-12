@@ -6,6 +6,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import _build_socnav_config
+from robot_sf.nav.navigation import RouteNavigator
 from robot_sf.planner import socnav
 from robot_sf.planner import socnav_sacadrl as sacadrl
 
@@ -232,6 +234,69 @@ def test_network_input_converts_ego_velocity_before_goal_frame_projection() -> N
     # Five scalar fields precede flattened 7-column agent states; columns 2:4
     # are the pedestrian velocity projected onto goal-parallel and goal-lateral.
     np.testing.assert_allclose(network_input[0, 7:9], [0.5, 1.25], rtol=0.0, atol=1e-6)
+
+
+@pytest.mark.parametrize(
+    ("waypoints", "active", "position", "expected_target"),
+    [
+        pytest.param([(12, 0)], 0, (3, 2), (6, 0), id="straight"),
+        pytest.param([(12, 0)], 0, (-3, 0), (2, 0), id="behind-segment"),
+        pytest.param([(8, 2), (8, 12), (15, 12)], 1, (7, 4), (8, 8), id="after-corner"),
+        pytest.param([(8, 2), (8, 12), (15, 12)], 1, (7, 8), (8, 12), id="near-corner"),
+        pytest.param([(8, 0)], 0, (2, 8), (5, 4), id="off-route"),
+        pytest.param([(0, 0), (8, 0), (8, 0)], 2, (2, 8), (5, 4), id="repeated-waypoint"),
+    ],
+)
+def test_network_input_uses_incoming_segment(waypoints, active, position, expected_target) -> None:
+    """The distance and heading sent to the checkpoint agree with the route target."""
+    adapter = sacadrl.SACADRLPlannerAdapter(_build_socnav_config({"goal_lookahead_m": 5.0}))
+    navigator = RouteNavigator(waypoints=waypoints.copy(), waypoint_id=active)
+    adapter.bind_env(SimpleNamespace(simulator=SimpleNamespace(robot_navs=[navigator])))
+    navigator.pos = position
+    observation = _observation(goal=waypoints[active])
+    observation["robot"]["position"] = position
+
+    network_input, _, _ = adapter._build_network_input(observation)
+
+    dx, dy = np.asarray(expected_target) - position
+    assert network_input[0, 1:3] == pytest.approx((np.hypot(dx, dy), -np.arctan2(dy, dx)))
+    assert navigator.waypoints == waypoints
+    assert navigator.waypoint_id == active
+    np.testing.assert_array_equal(observation["goal"]["current"], waypoints[active])
+
+
+def test_disabled_lookahead_preserves_legacy_network_bytes() -> None:
+    """A distant waypoint keeps its historical checkpoint features with look-ahead disabled."""
+    config = _build_socnav_config({"goal_lookahead_m": None, "sacadrl_max_other_agents": 1})
+    adapter = sacadrl.SACADRLPlannerAdapter(config)
+    navigator = RouteNavigator(waypoints=[(12, 0)])
+    adapter.bind_env(SimpleNamespace(simulator=SimpleNamespace(robot_navs=[navigator])))
+    observation = _observation(goal=(12, 0), pedestrians=[[2, 4]])
+    observation["robot"]["position"] = (0, 1)
+
+    network_input, _, _ = adapter._build_network_input(observation)
+
+    # Historical goal frame has axes (12, -1) and (1, 12), divided by sqrt(145).
+    length = np.sqrt(145.0)
+    expected = np.array(
+        [
+            1,
+            length,
+            np.arctan(1 / 12),
+            1,
+            0.3,
+            21 / length,
+            38 / length,
+            0,
+            0,
+            0.3,
+            0.6,
+            np.sqrt(13) - 0.6,
+        ],
+        dtype=np.float32,
+    )
+    assert network_input.tobytes() == expected.tobytes()
+    assert "goal_lookahead_m" not in config.to_dict()
 
 
 def test_checkpoint_resolution_hashes_bundle_and_fails_closed(tmp_path: Path, monkeypatch) -> None:

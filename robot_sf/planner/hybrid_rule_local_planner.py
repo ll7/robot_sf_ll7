@@ -33,6 +33,7 @@ import numpy as np
 from scipy.ndimage import distance_transform_edt
 
 from robot_sf.common.math_utils import wrap_angle_pi as _wrap_angle
+from robot_sf.common.robot_defaults import bind_robot_radius, require_robot_radius
 from robot_sf.nav.occupancy import circle_collides_any_lines
 from robot_sf.nav.proxemic_costmap import (
     ProxemicCostmapConfig,
@@ -47,6 +48,7 @@ from robot_sf.planner.clearance_geometry import StaticObstacleClearance
 from robot_sf.planner.grid_route import GridRoutePlannerAdapter, GridRoutePlannerConfig
 from robot_sf.planner.socnav import OccupancyAwarePlannerMixin
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
+from robot_sf.robot.reverse_drive import plant_reverse_cap
 
 # Issue #9726: the clearance- and braking-consistent successor of v3. The name is
 # distinct from the historical, rejected ``hybrid_rule_v4_recovery_aware``
@@ -220,9 +222,14 @@ def _resolve_drive_limits(env: Any) -> dict[str, Any]:
     if accel is None and decel is None:
         limits["source"] += "+default_accel_limits"
     _apply_angular_limits(limits, robot_config)
-    if getattr(robot_config, "limited_reverse", False):
-        limits["min_linear_speed"] = -float(robot_config.max_reverse_speed)
-        limits["reverse_drive_version"] = "limited_reverse.v1"
+    reverse_cap = plant_reverse_cap(robot_config)
+    if reverse_cap > 0.0:
+        limits["min_linear_speed"] = -reverse_cap
+        limits["reverse_drive_version"] = (
+            "limited_reverse.v1"
+            if getattr(robot_config, "limited_reverse", False)
+            else "allow_backwards.v1"
+        )
     return limits
 
 
@@ -314,11 +321,15 @@ class HybridRuleLocalPlannerConfig:
     angular_samples: int = 9
     lookahead_distances: tuple[float, ...] = (0.5, 1.0, 1.5, 2.0)
 
-    robot_radius_default: float = 0.3
+    robot_radius_default: float | None = None
     pedestrian_radius_default: float = 0.3
     hard_safety_margin: float = 0.05
     static_hard_safety_margin: float = -1.0
     debug_candidate_evaluator: bool = False
+    # Diagnostic ablation only: keep speed limits, forecast, rollout and soft
+    # scores intact while removing collision/clearance/braking rejection.
+    # False preserves the release execution path; never enable for release use.
+    ablation_disable_hard_guard: bool = False
     physical_static_exclusion_enabled: bool = False
     goal_next_validity_enabled: bool = False
     desired_static_clearance: float = 0.7
@@ -433,6 +444,14 @@ class HybridRuleLocalPlannerConfig:
     static_clearance_escape_enabled: bool = False
     static_clearance_escape_tolerance: float = 0.05
     static_clearance_escape_max_speed: float = 0.6
+    # Hybrid v4 reverse is an experimental planner selection (issue #10675).
+    # The plant still owns reverse capability and speed limits.
+    v4_reverse_candidates_enabled: bool = False
+    # Issue #10675: minimum time v4 holds a travel direction before it may command
+    # the opposite sign (stop and turn in place stay allowed). None derives it from
+    # the bound plant: v/a_decel + v/a_accel at the reverse cap v, i.e. the time a
+    # full direction change takes. 0 disables it. Inactive on a forward-only plant.
+    reverse_direction_dwell_s: float | None = None
     static_clearance_escape_min_clearance: float = 0.5
     static_recenter_enabled: bool = False
     static_recenter_weight: float = 0.0
@@ -499,6 +518,8 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         self._v4_clearance_braking = (
             self.config.planner_variant == HYBRID_RULE_V4_CLEARANCE_BRAKING_VARIANT
         )
+        if self.config.ablation_disable_hard_guard and not self._v4_clearance_braking:
+            raise ValueError("Hard-guard ablation is restricted to the v4 diagnostic controller.")
         if self.config.v4_predictive_braking_enabled:
             if not self._v4_clearance_braking or not self.config.v4_braking_check_enabled:
                 raise ValueError("Predictive braking requires v4 and its braking check")
@@ -575,6 +596,8 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         Hybrid v4 additionally reads the robot drive's acceleration, braking and
         speed limits here, so rollouts and braking checks use the real drive.
         """
+        # Older standalone configs use robot_radius_default only without an environment.
+        self._bound_robot_radius = bind_robot_radius(env)
         if self.config.v4_predictive_braking_enabled and not isinstance(
             _bound_robot_config(env), DifferentialDriveSettings
         ):
@@ -629,6 +652,10 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         self._unavailable_counts: Counter[str] = Counter()
         self._fallback_count = 0
         self._protective_stop_count = 0
+        self._guard_first_step: int | None = None
+        self._braking_first_step: int | None = None
+        self._escape_steps = 0
+        self._escape_first_step: int | None = None
         self._last_decision: dict[str, Any] | None = None
         self._candidate_evaluator_debug: dict[str, Any] | None = None
         self._clearance_context: _ObstacleClearanceContext | None = None
@@ -636,6 +663,26 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         # angular speed it expects the robot to have from its own commands.
         self._v4_angular_estimate = 0.0
         self._v4_last_dt = float(self.config.rollout_dt)
+        # v4 reverse hysteresis (issue #10675): committed travel sign and its age.
+        self._v4_travel_sign = 0
+        self._v4_travel_sign_age_s = 0.0
+        self._v4_dwell_filtered_count = 0
+
+    def _robot_radius(self, observation: dict[str, Any], robot_state: dict[str, Any]) -> float:
+        """Read the bound radius, or require geometry for standalone planning.
+
+        Returns:
+            Robot collision radius in metres.
+        """
+        bound_radius = getattr(self, "_bound_robot_radius", None)
+        raw_radius = (
+            robot_state.get("radius") if "robot" in observation else observation.get("robot_radius")
+        )
+        if bound_radius is not None:
+            return bound_radius
+        if raw_radius is not None:
+            return require_robot_radius(np.asarray(raw_radius).item())
+        return require_robot_radius(self.config.robot_radius_default)
 
     def _extract_state(self, observation: dict[str, Any]) -> dict[str, Any]:
         """Extract the structured planner state from map-runner observations.
@@ -647,13 +694,7 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         robot_pos = self._as_1d_float(robot_state.get("position", [0.0, 0.0]), pad=2)[:2]
         heading = float(self._as_1d_float(robot_state.get("heading", [0.0]), pad=1)[0])
         current_speed = float(self._as_1d_float(robot_state.get("speed", [0.0]), pad=1)[0])
-        robot_radius = float(
-            self._as_1d_float(
-                robot_state.get("radius", [self.config.robot_radius_default]),
-                pad=1,
-                default=self.config.robot_radius_default,
-            )[0]
-        )
+        robot_radius = self._robot_radius(observation, robot_state)
 
         goal_current = self._as_1d_float(goal_state.get("current", [0.0, 0.0]), pad=2)[:2]
         goal_next = self._as_1d_float(goal_state.get("next", goal_current), pad=2)[:2]
@@ -747,8 +788,7 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
 
         The flat map-runner observation carries ``sim_timestep`` rather than a
         nested ``sim`` block; the v3 path falls back to ``rollout_dt`` there.
-        Flat observations also default missing radii to 0.0, so v4 falls back to
-        its configured radius defaults instead and records the source.
+        The pedestrian radius retains its existing default when the observation omits it.
 
         Returns:
             tuple[float, float, float]: Step time, robot radius, pedestrian radius.
@@ -771,27 +811,24 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         if timestep is None:
             timestep, sources["dt"] = float(dt), "config.rollout_dt_fallback"
         flat = "robot" not in observation
-        robot_key = "robot_radius" if flat else None
+        robot_block = observation.get("robot") or {}
+        robot_field = "observation.robot_radius" if flat else "observation.robot.radius"
+        observed = observation.get("robot_radius") if flat else robot_block.get("radius")
+        if getattr(self, "_bound_robot_radius", None) is not None:
+            sources["robot_radius"] = "env.robot_config"
+        else:
+            sources["robot_radius"] = (
+                robot_field if observed is not None else "config.robot_radius_default"
+            )
         ped_key = "pedestrians_radius" if flat else None
         if flat:
-            if observation.get(robot_key) is None or robot_radius <= 0.0:
-                robot_radius = float(self.config.robot_radius_default)
-                sources["robot_radius"] = "config.robot_radius_default"
-            else:
-                sources["robot_radius"] = "observation.robot_radius"
             if observation.get(ped_key) is None or ped_radius <= 0.0:
                 ped_radius = float(self.config.pedestrian_radius_default)
                 sources["ped_radius"] = "config.pedestrian_radius_default"
             else:
                 sources["ped_radius"] = "observation.pedestrians_radius"
         else:
-            robot_block = observation.get("robot") or {}
             ped_block = observation.get("pedestrians") or {}
-            sources["robot_radius"] = (
-                "observation.robot.radius"
-                if isinstance(robot_block, dict) and robot_block.get("radius") is not None
-                else "config.robot_radius_default"
-            )
             sources["ped_radius"] = (
                 "observation.pedestrians.radius"
                 if isinstance(ped_block, dict) and ped_block.get("radius") is not None
@@ -1240,9 +1277,63 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
                 return None
         return None
 
+    def _v4_reverse_dwell_s(self) -> float:
+        """Return the direction dwell time; 0 when reverse is off or not v4.
+
+        Derived from the plant unless configured: a direction change at the
+        reverse cap v takes v/a_decel to stop and v/a_accel to restart, so a new
+        reversal may not begin before the previous one could reach its cap.
+
+        Returns:
+            Dwell time in seconds.
+        """
+        if not self._v4_clearance_braking:
+            return 0.0
+        reverse_cap = -self._min_linear_speed(self._v4_effective_max_speed())
+        if reverse_cap <= 0.0:
+            return 0.0
+        if self.config.reverse_direction_dwell_s is not None:
+            return max(float(self.config.reverse_direction_dwell_s), 0.0)
+        limits = self._v4_drive_limits()
+        return reverse_cap / float(limits["max_linear_decel"]) + reverse_cap / float(
+            limits["max_linear_accel"]
+        )
+
+    def _v4_apply_direction_dwell(self, accepted: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Drop safe candidates that would reverse the travel sign inside the dwell time.
+
+        Stop and turn-in-place candidates always remain, so the hysteresis can
+        delay a direction change but never removes the option to brake. If only
+        opposite-sign candidates passed the safety filters, they are kept.
+
+        Returns:
+            Accepted candidates allowed by the direction dwell.
+        """
+        dwell = self._v4_reverse_dwell_s()
+        if dwell <= 0.0 or self._v4_travel_sign == 0 or self._v4_travel_sign_age_s >= dwell:
+            return accepted
+        kept = [
+            item
+            for item in accepted
+            if float(item["candidate"].linear) * self._v4_travel_sign >= -_EPS
+        ]
+        if not kept:
+            return accepted
+        self._v4_dwell_filtered_count += len(accepted) - len(kept)
+        return kept
+
+    def _v4_update_travel_sign(self, linear: float) -> None:
+        """Advance the committed travel sign with the selected linear command."""
+        sign = 1 if linear > _EPS else -1 if linear < -_EPS else 0
+        if sign not in (0, self._v4_travel_sign):
+            self._v4_travel_sign = sign
+            self._v4_travel_sign_age_s = 0.0
+        else:
+            self._v4_travel_sign_age_s += float(self._v4_last_dt)
+
     def _min_linear_speed(self, speed_cap: float) -> float:
         """Return the opt-in reverse bound, restricted by the current safety cap."""
-        if not self._v4_clearance_braking:
+        if not (self._v4_clearance_braking and self.config.v4_reverse_candidates_enabled):
             return 0.0
         return max(
             float(self._v4_drive_limits().get("min_linear_speed", 0.0)), -max(speed_cap, 0.0)
@@ -2980,7 +3071,7 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
             use_continuous_static_check=ctx["use_continuous_static_check"],
             t=t,
         )
-        if static_rejection is not None:
+        if static_rejection is not None and not self.config.ablation_disable_hard_guard:
             return static_rejection, min_static_clearance, False
         min_static_clearance = min(
             min_static_clearance,
@@ -3040,7 +3131,7 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
                 ctx["previous_linear"], ctx["previous_angular"] = step_linear, step_angular
                 geometry = self._continuous_static_context.swept_geometry
                 arc_padding = abs(distance * delta_heading) / 8.0
-                if (
+                if not self.config.ablation_disable_hard_guard and (
                     geometry.clearance(
                         robot_pos, ctx["hard_static_clearance"] + arc_padding, previous
                     )
@@ -3081,7 +3172,7 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
                 progress_windows=progress_windows,
                 t=t,
             )
-            if static_result is not None:
+            if static_result is not None and not self.config.ablation_disable_hard_guard:
                 return static_result
             if skip_dynamic:
                 continue
@@ -3095,7 +3186,7 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
                 min_dynamic_clearance=min_dynamic_clearance,
                 t=t,
             )
-            if dynamic_rejection is not None:
+            if dynamic_rejection is not None and not self.config.ablation_disable_hard_guard:
                 return dynamic_rejection
 
         ctx["robot_pos"] = robot_pos
@@ -3668,7 +3759,11 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         )
         if collision_rejection is not None:
             return collision_rejection
-        if self._v4_clearance_braking and bool(self.config.v4_braking_check_enabled):
+        if (
+            self._v4_clearance_braking
+            and bool(self.config.v4_braking_check_enabled)
+            and not self.config.ablation_disable_hard_guard
+        ):
             wall_rejection = self._v4_wall_stopping_rejection(candidate, state)
             if wall_rejection is not None:
                 return wall_rejection
@@ -4029,6 +4124,7 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
 
         self._rejection_counts.update(rejection_counts)
         if accepted:
+            accepted = self._v4_apply_direction_dwell(accepted)
             accepted.sort(key=lambda item: float(item["score"]), reverse=True)
             recovery_best = self._select_route_trace_recovery_evaluation(
                 accepted,
@@ -4159,6 +4255,8 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         self._last_command = (float(command[0]), float(command[1]))
         self._recent_commands.append(self._last_command)
         self._selected_source_counts[str(source)] += 1
+        if self._v4_clearance_braking:
+            self._record_v4_mechanisms(source, terms, rejection_counts)
         self._step_index += 1
         unavailable_counts, unavailable_examples = self._unavailable_diagnostics(corridor_subgoal)
         self._unavailable_counts.update(unavailable_counts)
@@ -4222,6 +4320,62 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
                 dict(self._last_v4_speed_safety) if self._last_v4_speed_safety else None
             )
             self._last_decision["state_sources"] = dict(self._v4_state_sources)
+            dwell = self._v4_reverse_dwell_s()
+            if dwell > 0.0:
+                # Only when experimental reverse is selected and the plant can reverse.
+                self._v4_update_travel_sign(float(command[0]))
+                self._last_decision["reverse_direction_dwell"] = {
+                    "dwell_s": dwell,
+                    "travel_sign": self._v4_travel_sign,
+                    "travel_sign_age_s": self._v4_travel_sign_age_s,
+                    "filtered_candidates_total": self._v4_dwell_filtered_count,
+                }
+
+    def _record_v4_mechanisms(
+        self, source: str, terms: dict[str, Any], rejection_counts: dict[str, int]
+    ) -> None:
+        """Record the first veto and selected escape use at a zero-based planner step."""
+        braking = self._braking_rejection_total(rejection_counts)
+        if self._guard_first_step is None and self._guard_rejection_total(
+            rejection_counts, braking
+        ):
+            self._guard_first_step = self._step_index
+        if self._braking_first_step is None and braking:
+            self._braking_first_step = self._step_index
+        if (
+            source in {"reverse_escape", "corridor_subgoal"}
+            or terms.get("static_clearance_escape", 0.0) > 0.0
+            or terms.get("static_corridor_transit", 0.0) > 0.0
+            or (
+                terms.get("static_recenter", 0.0) > 0.0 and self.config.static_recenter_weight > 0.0
+            )
+        ):
+            if self._escape_first_step is None:
+                self._escape_first_step = self._step_index
+            self._escape_steps += 1
+
+    @staticmethod
+    def _braking_rejection_total(counts: dict[str, int]) -> int:
+        """Count pedestrian and wall stopping-distance vetoes.
+
+        Returns:
+            Number of braking vetoes.
+        """
+        return counts.get("braking_infeasible", 0) + counts.get("wall_braking_infeasible", 0)
+
+    @staticmethod
+    def _guard_rejection_total(counts: dict[str, int], braking: int) -> int:
+        """Count candidate vetoes controlled by the v4 hard-guard switch.
+
+        Returns:
+            Number of static, dynamic and braking vetoes.
+        """
+        return (
+            counts.get("static_collision", 0)
+            + counts.get("static_clearance", 0)
+            + counts.get("dynamic_collision", 0)
+            + braking
+        )
 
     def _v4_speed_safety_metadata(self) -> dict[str, Any]:
         """Return episode-level v4 speed-safety metadata (thresholds and drive limits)."""
@@ -4260,6 +4414,17 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         payload = self._diagnostics_payload()
         if self._v4_clearance_braking:
             payload["speed_safety"] = self._v4_speed_safety_metadata()
+            braking = self._braking_rejection_total(self._rejection_counts)
+            payload["hybrid_mechanism"] = {
+                "guard_candidate_rejections": self._guard_rejection_total(
+                    self._rejection_counts, braking
+                ),
+                "guard_first_step": self._guard_first_step,
+                "braking_candidate_rejections": braking,
+                "braking_first_step": self._braking_first_step,
+                "escape_steps": self._escape_steps,
+                "escape_first_step": self._escape_first_step,
+            }
         return payload
 
     def _diagnostics_payload(self) -> dict[str, Any]:

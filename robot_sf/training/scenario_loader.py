@@ -6,18 +6,25 @@ import hashlib
 import json
 import math
 import os
+import pickle
 from collections.abc import Iterable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import yaml
 from loguru import logger
 
+from robot_sf.common.robot_defaults import (
+    DEFAULT_ROBOT_RADIUS,
+    LEGACY_0_0_8_ROBOT_RADIUS,
+    require_robot_radius,
+)
+
 if TYPE_CHECKING:
-    from robot_sf.gym_env.unified_config import RobotSimulationConfig
+    from robot_sf.gym_env.unified_config import ObservationVisibilitySettings, RobotSimulationConfig
     from robot_sf.nav.global_route import GlobalRoute
     from robot_sf.nav.map_config import (
         MapDefinition,
@@ -198,7 +205,65 @@ def _load_scenario_manifest(
         scenarios = data
     else:  # pragma: no cover - malformed input handled by caller
         raise ValueError(f"Scenario config must contain a 'scenarios' list: {source}")
+    _reject_authored_frozen_plant_source(data, scenarios, source=source)
     return scenarios, includes, local_map_search_paths
+
+
+FROZEN_ROBOT_PLANT_SOURCE = "_frozen_robot_plant_source_sha256"
+_FROZEN_0_0_8_MATRICES = {
+    "classic_interactions_francis2023_release_0_0_8_v1.yaml": (
+        "af4e9a7a22f9d5f373eb4a3323984e0de6d79edd4263f1c023e9efddff2fd25f"
+    ),
+    "francis2023_narrow_doorway_three_width_release_0_0_8_v1.yaml": (
+        "9de1d058c6a9145f76c84be63787d5c704be1db288b47fd9c1d31f3f56367778"
+    ),
+    "francis2023_blind_corner_release_0_0_8_v1.yaml": (
+        "a08ca72f273ebd7532d9a22f1650112133c20606d5a7bc9f31535563b8ce7785"
+    ),
+}
+
+
+def _reject_authored_frozen_plant_source(data: Any, scenarios: list[Any], *, source: Path) -> None:
+    """Reserve the verified plant provenance field for the scenario loader."""
+    entries = list(scenarios)
+    if isinstance(data, Mapping):
+        entries.append(data.get("scenario_overrides"))
+        by_name = data.get("scenario_overrides_by_name")
+        if isinstance(by_name, Mapping):
+            entries.extend(by_name.values())
+    if any(isinstance(entry, Mapping) and FROZEN_ROBOT_PLANT_SOURCE in entry for entry in entries):
+        raise ValueError(f"{FROZEN_ROBOT_PLANT_SOURCE} is reserved for verified inputs: {source}")
+
+
+def has_verified_frozen_robot_plant(scenario: Mapping[str, Any]) -> bool:
+    """Return whether the loader bound the legacy selector from pinned manifest bytes."""
+    overrides = scenario.get("robot_config")
+    return (
+        isinstance(overrides, Mapping)
+        and overrides.get("legacy_release_0_0_8") is True
+        and scenario.get(FROZEN_ROBOT_PLANT_SOURCE) in _FROZEN_0_0_8_MATRICES.values()
+    )
+
+
+def _bind_frozen_scenario_plant(
+    data: Mapping[str, Any], frozen_digest: str | None, content_sha256: str | None
+) -> Mapping[str, Any]:
+    """Bind the legacy plant to the published bytes, including in a detached source tree.
+
+    Returns:
+        The manifest with the historical plant override when its digest matches.
+    """
+    if frozen_digest is not None and content_sha256 == frozen_digest:
+        return _deep_merge_mapping(
+            {
+                "scenario_overrides": {
+                    FROZEN_ROBOT_PLANT_SOURCE: content_sha256,
+                    "robot_config": {"legacy_release_0_0_8": True},
+                }
+            },
+            data,
+        )
+    return data
 
 
 _SCENARIO_MANIFEST_KEYS = frozenset(
@@ -211,6 +276,7 @@ _SCENARIO_MANIFEST_KEYS = frozenset(
         "select_scenarios",
         "scenario_overrides",
         "scenario_overrides_by_name",
+        "authored_pose_check",
     }
 )
 
@@ -246,10 +312,17 @@ def load_scenarios_for_discovery(
             return None
     elif not isinstance(data, list):
         raise ValueError(f"Scenario discovery candidate must contain a manifest: {resolved}")
-    return load_scenarios(resolved, base_dir=base_dir)
+    # Listing manifests stays import-light: the authored pose check builds runtime
+    # configurations and runs on every runtime load instead.
+    return load_scenarios(resolved, base_dir=base_dir, check_authored_poses=False)
 
 
-def load_scenarios(path: str | Path, *, base_dir: Path | None = None) -> list[Mapping[str, Any]]:
+def load_scenarios(
+    path: str | Path,
+    *,
+    base_dir: Path | None = None,
+    check_authored_poses: bool = True,
+) -> list[Mapping[str, Any]]:
     """Load scenario definitions from a YAML file.
 
     Supports a list of scenarios, a mapping with ``scenarios``, and optional
@@ -259,7 +332,9 @@ def load_scenarios(path: str | Path, *, base_dir: Path | None = None) -> list[Ma
     deterministic subset of the expanded scenarios by name, ``scenario_overrides``
     to apply the same nested override block to every expanded scenario, and
     ``scenario_overrides_by_name`` to apply nested overrides to specific named
-    scenarios after expansion.
+    scenarios after expansion. A top-level ``authored_pose_check: fail_closed_v1`` makes
+    the load refuse invalid authored pedestrian poses (#10673); ``check_authored_poses``
+    is turned off only by manifest discovery, which lists scenarios without running them.
 
     Returns:
         list[Mapping[str, Any]]: Parsed scenario entries from the file(s).
@@ -287,7 +362,32 @@ def load_scenarios(path: str | Path, *, base_dir: Path | None = None) -> list[Ma
         root=root,
         manifest_sources=manifest_sources,
     )
-    return _bind_scenario_manifest_sources(scenarios, manifest_sources, fallback_source=resolved)
+    bound = _bind_scenario_manifest_sources(scenarios, manifest_sources, fallback_source=resolved)
+    if check_authored_poses:
+        _enforce_manifest_authored_pose_check(bound, manifest_sources, source=resolved)
+    return bound
+
+
+def _enforce_manifest_authored_pose_check(
+    scenarios: list[Mapping[str, Any]],
+    manifest_sources: list[ScenarioManifestSource],
+    *,
+    source: Path,
+) -> None:
+    """Run the fail-closed authored pose check when the top-level manifest opts in (#10673).
+
+    Raises:
+        AuthoredPoseError: If an authored pose is refused; poses are never moved.
+    """
+    from robot_sf.training.authored_pose_check import (  # noqa: PLC0415
+        enforce_authored_poses,
+        resolve_authored_pose_policy,
+    )
+
+    top = next((entry for entry in manifest_sources if entry.path == source), None)
+    if top is None or resolve_authored_pose_policy(top.data, source=source) is None:
+        return
+    enforce_authored_poses(scenarios, scenario_path=source)
 
 
 def load_scenarios_for_validation(
@@ -422,6 +522,19 @@ def scenario_mapping_sha256(scenario: Mapping[str, Any]) -> str | None:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
+def scenario_manifest_sources_sha256(scenario: Mapping[str, Any], matrix_path: Path) -> str | None:
+    """Hash the matrix and its includes as parsed, using paths relative to the matrix.
+
+    Returns:
+        The source digest, or None if the scenario carries no parse-time binding.
+    """
+    binding = getattr(scenario, "_scenario_manifest_sources", None)
+    if binding is None:
+        return None
+    parent = matrix_path.resolve().parent
+    return scenario_mapping_sha256({os.path.relpath(path, parent): sha for path, sha in binding})
+
+
 def _load_scenarios_recursive(
     path: Path,
     *,
@@ -443,9 +556,10 @@ def _load_scenarios_recursive(
         raise ValueError(f"Scenario include cycle detected at '{resolved}'.")
     visited.add(resolved)
     try:
+        frozen_digest = _FROZEN_0_0_8_MATRICES.get(resolved.name)
         data, content_sha256 = _load_yaml_for_scenario_expansion(
             resolved,
-            capture_digest=source_sink is not None,
+            capture_digest=source_sink is not None or frozen_digest is not None,
         )
         if source_sink is not None:
             source_sink.append(
@@ -495,6 +609,7 @@ def _load_scenarios_recursive(
             )
         )
         if isinstance(data, Mapping):
+            data = _bind_frozen_scenario_plant(data, frozen_digest, content_sha256)
             combined = _apply_scenario_selection(
                 combined,
                 data=data,
@@ -1632,10 +1747,13 @@ def _load_map_definition_with_digest(
             return None, None
         content_sha256 = hashlib.sha256(source_bytes).hexdigest()
         try:
-            definition = _load_map_definition_cached(str(path), geometry_contract, content_sha256)
+            snapshot = _load_map_definition_cached(str(path), geometry_contract, content_sha256)
         except _MapFileChangedDuringLoad:
             continue
-        return definition, content_sha256
+        if snapshot is None:
+            return None, content_sha256
+        # Every caller gets a private copy, so no episode can change the map of the next one.
+        return pickle.loads(snapshot), content_sha256
     logger.warning("Scenario map file changed repeatedly while loading: {}", path)
     return None, None
 
@@ -1649,14 +1767,33 @@ def _load_map_definition_cached(
     map_path: str,
     geometry_contract: str,
     content_sha256: str,
-) -> MapDefinition | None:
+) -> bytes | None:
     """Parse a map snapshot, caching by path, geometry contract, and source digest.
+
+    The cache holds the parsed map as pickled bytes, which cannot be changed in place;
+    ``_load_map_definition_with_digest`` unpickles a private copy for each caller.
 
     The cache size is set to 256 to accommodate all unique maps across typical
     multi-scenario SAC training runs. ``classic_interactions.yaml`` alone
     references 12 distinct SVG maps; the previous ``maxsize=8`` caused
     repeated cache evictions and redundant SVG parsing whenever more than
     8 unique maps were active in the same training session.
+
+    Returns:
+        bytes | None: Pickled map definition, or ``None`` when the format is unsupported.
+    """
+    definition = _parse_map_definition_snapshot(map_path, geometry_contract, content_sha256)
+    if definition is None:
+        return None
+    return pickle.dumps(definition, protocol=pickle.HIGHEST_PROTOCOL)
+
+
+def _parse_map_definition_snapshot(
+    map_path: str,
+    geometry_contract: str,
+    content_sha256: str,
+) -> MapDefinition | None:
+    """Parse one map file whose bytes must still match ``content_sha256``.
 
     Returns:
         MapDefinition | None: Parsed map definition for SVG maps, else ``None``.
@@ -1732,7 +1869,12 @@ def build_robot_config_from_scenario(
     config.sim_config.obstacle_force_law = {}
     consumed_inputs: list[dict[str, str]] | None = [] if runtime_input_records is not None else None
     _apply_simulation_overrides(config, scenario.get("simulation_config", {}))
-    _apply_robot_overrides(config, scenario.get("robot_config", {}))
+    config.sim_config.frozen_wall_distance = has_verified_frozen_robot_plant(scenario)
+    robot_overrides = scenario.get("robot_config") or {}
+    _apply_robot_overrides(config, robot_overrides)
+    if robot_overrides.get("legacy_release_0_0_8") is True:
+        config.sim_config.prf_config.robot_radius = LEGACY_0_0_8_ROBOT_RADIUS
+        config.sim_config.apf_config.robot_radius = LEGACY_0_0_8_ROBOT_RADIUS
     _apply_observation_visibility_overrides(
         config,
         scenario.get("observation_visibility"),
@@ -1758,7 +1900,41 @@ def build_robot_config_from_scenario(
         _remove_pedestrian_actors_for_diagnostic_variant(config)
     if runtime_input_records is not None and consumed_inputs is not None:
         runtime_input_records.extend(consumed_inputs)
+    _certify_authored_pedestrian_starts(config, scenario_id=_scenario_runtime_identity(scenario))
     return config
+
+
+def _certify_authored_pedestrian_starts(config: RobotSimulationConfig, *, scenario_id: str) -> None:
+    """Fail the scenario at load when an authored start violates robot clearance (#10644).
+
+    Only the foundation speed model never moves authored starts; the frozen 0.0.8 path
+    keeps its reset guard, so this check applies to the foundation model only.
+    """
+    from robot_sf.sim.pedestrian_speed_model import (  # noqa: PLC0415
+        FOUNDATION_SPEED_MODEL,
+        FOUNDATION_WALKER_DESIRED_SPEED_M_S,
+        certify_authored_spawn_clearance,
+    )
+
+    sim_config = config.sim_config
+    if sim_config.pedestrian_speed_model != FOUNDATION_SPEED_MODEL:
+        return
+    map_defs = getattr(getattr(config, "map_pool", None), "map_defs", None) or {}
+    population_speed = (
+        sim_config.desired_speed_mean
+        if sim_config.desired_speed_mean is not None
+        else FOUNDATION_WALKER_DESIRED_SPEED_M_S
+    )
+    for map_def in map_defs.values():
+        certify_authored_spawn_clearance(
+            map_def,
+            scenario_id=scenario_id,
+            robot_radius=float(config.robot_config.radius),
+            ped_radius=float(sim_config.ped_radius),
+            population_desired_speed=float(population_speed),
+            arm=cast("str", sim_config.pedestrian_speed_arm),
+            population_desired_speed_std=sim_config.desired_speed_std,
+        )
 
 
 def _remove_pedestrian_actors_for_diagnostic_variant(
@@ -1898,91 +2074,76 @@ def _apply_observation_visibility_overrides(
     config: RobotSimulationConfig,
     overrides: Mapping[str, Any] | None,
 ) -> None:
-    """Apply optional planner-facing visibility limits from scenario YAML."""
+    """Apply planner-facing visibility limits from scenario YAML."""
+    config.observation_visibility = resolve_observation_visibility(
+        overrides, defaults=config.observation_visibility
+    )
+
+
+def resolve_observation_visibility(
+    overrides: Mapping[str, Any] | None,
+    *,
+    defaults: ObservationVisibilitySettings | None = None,
+) -> ObservationVisibilitySettings:
+    """Resolve partial scenario overrides against the shared SocNav defaults.
+
+    Returns:
+        Validated settings shared by runtime observation generation and resume identity.
+    """
+    from robot_sf.gym_env.unified_config import ObservationVisibilitySettings  # noqa: PLC0415
+
+    defaults = defaults if defaults is not None else ObservationVisibilitySettings()
     if overrides is None:
-        return
+        return defaults
     if not isinstance(overrides, Mapping):
         raise ValueError("observation_visibility must be a mapping.")
-    allowed = {
+    boolean_fields = {
         "enabled",
-        "fov_degrees",
-        "max_range_m",
         "static_occlusion",
         "dynamic_occlusion",
-        "ordering_tie_break",
         "include_track_ids",
-        "tracking_config",
+        "memory_for_lost_pedestrians",
     }
+    non_negative_fields = {
+        "tracking_noise_std_m",
+        "tracking_noise_std_mps",
+        "lost_pedestrian_memory_horizon_s",
+    }
+    allowed = (
+        boolean_fields
+        | non_negative_fields
+        | {
+            "fov_degrees",
+            "max_range_m",
+            "ordering_tie_break",
+            "tracking_config",
+        }
+    )
     unknown = sorted(set(overrides) - allowed)
     if unknown:
         raise ValueError(f"observation_visibility contains unknown keys: {', '.join(unknown)}.")
 
-    enabled = (
-        _coerce_bool(overrides["enabled"], field_name="observation_visibility.enabled")
-        if "enabled" in overrides
-        else True
-    )
-    fov_degrees = (
-        _coerce_positive_float(
-            overrides["fov_degrees"],
-            field_name="observation_visibility.fov_degrees",
+    values = dict(overrides)
+    for key in boolean_fields & values.keys():
+        values[key] = _coerce_bool(values[key], field_name=f"observation_visibility.{key}")
+    if "fov_degrees" in values:
+        values["fov_degrees"] = _coerce_positive_float(
+            values["fov_degrees"], field_name="observation_visibility.fov_degrees"
         )
-        if "fov_degrees" in overrides
-        else 360.0
-    )
-    if fov_degrees > 360.0:
-        raise ValueError("observation_visibility.fov_degrees must be <= 360.")
-    max_range_m = None
-    if "max_range_m" in overrides and overrides["max_range_m"] is not None:
-        max_range_m = _coerce_positive_float(
-            overrides["max_range_m"],
-            field_name="observation_visibility.max_range_m",
+    if values.get("max_range_m") is not None:
+        values["max_range_m"] = _coerce_positive_float(
+            values["max_range_m"], field_name="observation_visibility.max_range_m"
         )
-    static_occlusion = (
-        _coerce_bool(
-            overrides["static_occlusion"],
-            field_name="observation_visibility.static_occlusion",
+    for key in non_negative_fields & values.keys():
+        values[key] = _coerce_non_negative_float(
+            values[key], field_name=f"observation_visibility.{key}"
         )
-        if "static_occlusion" in overrides
-        else False
-    )
-    dynamic_occlusion = (
-        _coerce_bool(
-            overrides["dynamic_occlusion"],
-            field_name="observation_visibility.dynamic_occlusion",
-        )
-        if "dynamic_occlusion" in overrides
-        else False
-    )
-    ordering_tie_break = overrides.get("ordering_tie_break", "legacy")
-    if not isinstance(ordering_tie_break, str):
+    if "ordering_tie_break" in values and not isinstance(values["ordering_tie_break"], str):
         raise ValueError("observation_visibility.ordering_tie_break must be a string.")
-    ordering_tie_break = ordering_tie_break.strip().lower()
-    if ordering_tie_break not in {"legacy", "stable"}:
-        raise ValueError("observation_visibility.ordering_tie_break must be 'legacy' or 'stable'.")
-    include_track_ids = (
-        _coerce_bool(
-            overrides["include_track_ids"],
-            field_name="observation_visibility.include_track_ids",
-        )
-        if "include_track_ids" in overrides
-        else False
-    )
-    tracking_config = overrides.get("tracking_config")
-    if tracking_config is not None and not isinstance(tracking_config, Mapping):
-        raise ValueError("observation_visibility.tracking_config must be a mapping.")
-    from robot_sf.gym_env.unified_config import ObservationVisibilitySettings  # noqa: PLC0415
-
-    config.observation_visibility = ObservationVisibilitySettings(
-        enabled=enabled,
-        fov_degrees=fov_degrees,
-        max_range_m=max_range_m,
-        static_occlusion=static_occlusion,
-        dynamic_occlusion=dynamic_occlusion,
-        ordering_tie_break=ordering_tie_break,
-        include_track_ids=include_track_ids,
-        tracking_config=None if tracking_config is None else dict(tracking_config),
-    )
+    try:
+        return replace(defaults, **values)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"observation_visibility.{exc}") from exc
 
 
 def _robot_type_alias(raw: str) -> str:
@@ -2021,6 +2182,63 @@ def _reverse_robot_settings(overrides: Mapping[str, Any]) -> dict[str, Any]:
     return kwargs
 
 
+def scenario_robot_radius(overrides: Mapping[str, Any]) -> float:
+    """Resolve the radius while constructing a scenario's robot configuration.
+
+    Returns:
+        The scenario robot radius in metres.
+    """
+    if "radius" in overrides:
+        return require_robot_radius(overrides["radius"])
+    if overrides.get("legacy_release_0_0_8") is True:
+        return LEGACY_0_0_8_ROBOT_RADIUS
+    return DEFAULT_ROBOT_RADIUS
+
+
+def _resolve_reverse_alias(kwargs: dict[str, Any], *, forward_cap: float) -> None:
+    """Map the deprecated ``allow_backwards`` selector onto the one reverse switch.
+
+    ``limited_reverse`` with ``max_reverse_speed`` is the canonical reverse switch
+    (issue #10675). ``allow_backwards: true`` remains accepted as a deprecated
+    alias for reverse at the forward cap and is completed in place, so planners
+    that read either selector see the same plant. Contradictory pairs fail closed.
+
+    Raises:
+        ValueError: If the two selectors disagree.
+    """
+    from robot_sf.robot.reverse_drive import check_reverse_selectors  # noqa: PLC0415
+
+    allow = kwargs.get("allow_backwards")
+    limited = kwargs.get("limited_reverse")
+    if allow is False and limited is True:
+        raise ValueError(
+            "contradictory reverse settings: allow_backwards=false with limited_reverse=true; "
+            "drop allow_backwards and set limited_reverse and max_reverse_speed"
+        )
+    if allow is not True:
+        return
+    if limited is False:
+        raise ValueError(
+            "contradictory reverse settings: allow_backwards=true with limited_reverse=false; "
+            "set limited_reverse=true and max_reverse_speed instead"
+        )
+    if limited is True or "max_reverse_speed" in kwargs:
+        check_reverse_selectors(
+            allow_backwards=True,
+            limited_reverse=True,
+            max_reverse_speed=kwargs.get("max_reverse_speed", 0.5),
+            forward_cap=forward_cap,
+        )
+    else:
+        logger.warning(
+            "robot_config.allow_backwards is deprecated; read as limited_reverse=true with "
+            "max_reverse_speed equal to the forward cap {} m/s (issue #10675)",
+            forward_cap,
+        )
+    kwargs["limited_reverse"] = True
+    kwargs["max_reverse_speed"] = float(forward_cap)
+
+
 def _differential_robot_settings(overrides: Mapping[str, Any]) -> DifferentialDriveSettings:
     """Build differential-drive settings from scenario overrides.
 
@@ -2029,9 +2247,10 @@ def _differential_robot_settings(overrides: Mapping[str, Any]) -> DifferentialDr
     """
     from robot_sf.robot.differential_drive import DifferentialDriveSettings  # noqa: PLC0415
 
-    kwargs: dict[str, Any] = {}
-    if "radius" in overrides:
-        kwargs["radius"] = _coerce_non_negative_float(overrides["radius"], field_name="radius")
+    kwargs: dict[str, Any] = {"radius": scenario_robot_radius(overrides)}
+    if overrides.get("legacy_release_0_0_8") is True:
+        kwargs.update(max_angular_speed=1.0, max_angular_accel=1.0, max_linear_accel=1.0)
+        kwargs["max_linear_decel"] = None
     if "max_linear_speed" in overrides:
         kwargs["max_linear_speed"] = _coerce_finite_float(
             overrides["max_linear_speed"], field_name="max_linear_speed"
@@ -2066,6 +2285,10 @@ def _differential_robot_settings(overrides: Mapping[str, Any]) -> DifferentialDr
             field_name="allow_backwards",
         )
     kwargs.update(_reverse_robot_settings(overrides))
+    _resolve_reverse_alias(
+        kwargs,
+        forward_cap=kwargs.get("max_linear_speed", DifferentialDriveSettings.max_linear_speed),
+    )
     return DifferentialDriveSettings(**kwargs)
 
 
@@ -2078,8 +2301,8 @@ def _bicycle_robot_settings(overrides: Mapping[str, Any]) -> BicycleDriveSetting
     from robot_sf.robot.bicycle_drive import BicycleDriveSettings  # noqa: PLC0415
 
     kwargs: dict[str, Any] = {}
-    if "radius" in overrides:
-        kwargs["radius"] = _coerce_non_negative_float(overrides["radius"], field_name="radius")
+    if "radius" in overrides or overrides.get("legacy_release_0_0_8") is True:
+        kwargs["radius"] = scenario_robot_radius(overrides)
     if "wheelbase" in overrides:
         kwargs["wheelbase"] = _coerce_finite_float(overrides["wheelbase"], field_name="wheelbase")
     if "max_steer" in overrides:
@@ -2102,6 +2325,9 @@ def _bicycle_robot_settings(overrides: Mapping[str, Any]) -> BicycleDriveSetting
             field_name="allow_backwards",
         )
     kwargs.update(_reverse_robot_settings(overrides))
+    _resolve_reverse_alias(
+        kwargs, forward_cap=kwargs.get("max_velocity", BicycleDriveSettings.max_velocity)
+    )
     return BicycleDriveSettings(**kwargs)
 
 
@@ -2114,8 +2340,8 @@ def _holonomic_robot_settings(overrides: Mapping[str, Any]) -> HolonomicDriveSet
     from robot_sf.robot.holonomic_drive import HolonomicDriveSettings  # noqa: PLC0415
 
     kwargs: dict[str, Any] = {}
-    if "radius" in overrides:
-        kwargs["radius"] = _coerce_non_negative_float(overrides["radius"], field_name="radius")
+    if "radius" in overrides or overrides.get("legacy_release_0_0_8") is True:
+        kwargs["radius"] = scenario_robot_radius(overrides)
     if "max_speed" in overrides:
         kwargs["max_speed"] = _coerce_finite_float(overrides["max_speed"], field_name="max_speed")
     if "max_angular_speed" in overrides:
@@ -2142,17 +2368,25 @@ def _apply_robot_overrides(
         )
         config.sim_config.action_latency_ms = latency_s * 1000.0
         config.sim_config._validate_action_latency_config()
+    config.robot_config = scenario_robot_settings(overrides)
+
+
+def scenario_robot_settings(
+    overrides: Mapping[str, Any],
+) -> DifferentialDriveSettings | BicycleDriveSettings | HolonomicDriveSettings:
+    """Resolve effective robot settings for runtime construction and identity.
+
+    Returns:
+        Configured settings for the selected kinematic model.
+    """
     raw_type = str(overrides.get("type", overrides.get("model", "differential_drive"))).strip()
     robot_type = _robot_type_alias(raw_type)
     if robot_type == "differential_drive":
-        config.robot_config = _differential_robot_settings(overrides)
-        return
+        return _differential_robot_settings(overrides)
     if robot_type == "bicycle_drive":
-        config.robot_config = _bicycle_robot_settings(overrides)
-        return
+        return _bicycle_robot_settings(overrides)
     if robot_type == "holonomic":
-        config.robot_config = _holonomic_robot_settings(overrides)
-        return
+        return _holonomic_robot_settings(overrides)
     raise ValueError(
         "robot_config.type must be one of 'differential_drive', 'bicycle_drive', or 'holonomic'."
     )
@@ -2877,6 +3111,8 @@ def _set_simulation_override_attr(
         )
     elif attr in {
         "pedestrian_uncertainty_envelope_enabled",
+        "reset_heading_toward_target",
+        "pedestrian_robot_line_of_sight",
         "oracle_force_trace_enabled",
         "sampler_capture_enabled",
     }:
@@ -2911,10 +3147,9 @@ def _apply_prf_config_override(
 ) -> None:
     """Apply scenario-level pedestrian-robot force calibration overrides (issue #4974).
 
-    Exposes the ped-robot force's coefficient (``force_multiplier``), effective
-    radius (``robot_radius``), activation distance (``activation_threshold``), and
-    active flag (``is_active``) as a per-scenario calibration surface. Defaults are
-    preserved when a field is omitted, so existing scenarios are unchanged.
+    The TTC law accepts ``is_active``. Its radii come from the simulated bodies,
+    and its force scale and horizon belong to the versioned law. Preserve the
+    historical calibration surface for the inverse-cubic law.
     """
     if overrides is None:
         return
@@ -2925,6 +3160,20 @@ def _apply_prf_config_override(
         raise ValueError(
             f"simulation_config.prf_config contains unknown keys: {', '.join(unknown)}."
         )
+    from robot_sf.ped_npc.ped_robot_force import (  # noqa: PLC0415
+        POSITION_ONLY_ROBOT_FORCE,
+        TTC_ROBOT_FORCE,
+        PedRobotForceConfig,
+    )
+
+    if config.sim_config.resolved_pedestrian_robot_force_law == TTC_ROBOT_FORCE:
+        unsupported = sorted(set(overrides) - {"is_active"})
+        if unsupported:
+            raise ValueError(
+                f"simulation_config.prf_config overrides unsupported by {TTC_ROBOT_FORCE}: "
+                f"{', '.join(unsupported)}. Use robot_config.radius for the robot footprint "
+                f"or select {POSITION_ONLY_ROBOT_FORCE} for inverse-cubic calibration."
+            )
     base = config.sim_config.prf_config
     kwargs: dict[str, Any] = {
         "is_active": base.is_active,
@@ -2948,8 +3197,6 @@ def _apply_prf_config_override(
         kwargs["force_multiplier"] = _coerce_finite_float(
             overrides["force_multiplier"], field_name="prf_config.force_multiplier"
         )
-    from robot_sf.ped_npc.ped_robot_force import PedRobotForceConfig  # noqa: PLC0415
-
     config.sim_config.prf_config = PedRobotForceConfig(**kwargs)
 
 
@@ -3022,8 +3269,12 @@ _SIMULATION_OVERRIDE_ATTRS = (
     "goal_radius",
     "goal_completion_policy",
     "robot_goal_sampling_policy",
+    "reset_heading_toward_target",
     "pedestrian_model",
     "obstacle_force_law",
+    "pedestrian_robot_force_law",
+    "pedestrian_robot_reaction_delay_s",
+    "pedestrian_robot_line_of_sight",
     "social_force_kernel_version",
     "ttc_predictive_force",
     "zanlungo_collision_prediction",
@@ -3040,6 +3291,9 @@ _SIMULATION_OVERRIDE_ATTRS = (
     "population_size",
     "non_reactive_response_multiplier",
     "hesitating_response_multiplier",
+    # After obstacle_force_law, so an explicit selector wins over the wall profile's.
+    "pedestrian_speed_model",
+    "pedestrian_speed_arm",
 )
 
 

@@ -8,18 +8,28 @@ within an explicitly documented tolerance on a fixed seed/observation set.
 from __future__ import annotations
 
 from dataclasses import replace
+from itertools import product
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 import yaml
 
 from robot_sf.common.math_utils import wrap_angle_pi
+from robot_sf.gym_env.environment_factory import make_robot_env
+from robot_sf.planner.guarded_ppo import (
+    GuardedPPOAdapter,
+    build_guarded_ppo_config,
+    build_guarded_ppo_fallback,
+)
 from robot_sf.planner.risk_dwa import (
     RiskDWAPlannerAdapter,
     RiskDWAPlannerConfig,
     build_risk_dwa_config,
 )
+from robot_sf.robot.differential_drive import DifferentialDriveRobot, DifferentialDriveSettings
+from robot_sf.training.scenario_loader import build_robot_config_from_scenario
 
 
 def _observation(
@@ -96,6 +106,101 @@ def test_release_dynamic_window_scores_only_next_step_reachable_commands() -> No
     assert braking == pytest.approx((0.6, 0.3))
 
 
+@pytest.mark.parametrize("limited_reverse", [True, False], ids=["main", "legacy_plant"])
+def test_dynamic_window_matches_one_step_drive(limited_reverse: bool) -> None:
+    """Saturated drive commands attain the window edges and all sampled commands fit."""
+    dt = 0.1
+    settings = DifferentialDriveSettings(
+        max_linear_speed=1.67,
+        max_angular_speed=1.0,
+        max_linear_accel=1.0,
+        max_linear_decel=2.5 if limited_reverse else 1.0,
+        max_angular_accel=3.2 if limited_reverse else 1.0,
+        limited_reverse=limited_reverse,
+        max_reverse_speed=0.5,
+    )
+    plant = DifferentialDriveRobot(settings)
+    planner = RiskDWAPlannerAdapter(
+        RiskDWAPlannerConfig(
+            max_linear_speed=settings.max_linear_speed,
+            max_angular_speed=settings.max_angular_speed,
+            dynamic_window_version="drive_limited_v2",
+            dynamic_window_dt=dt,
+        )
+    )
+    planner.bind_env(SimpleNamespace(simulator=SimpleNamespace(robots=[plant])))
+
+    if limited_reverse:
+        # A step beginning at rest has the full 0.1 s to accelerate in reverse.
+        assert planner._dynamic_window(_observation(), 0.0, 1.67)[:2] == (-0.1, 0.1)
+        # Braking from 0.15 m/s takes 0.06 s, leaving 0.04 s to reverse.
+        window = planner._dynamic_window(_observation(speed=0.15), 0.15, 1.67)
+        assert window[:2] == pytest.approx((-0.04, 0.25), abs=1e-12)
+        # If a reduced speed cap cannot be reached, offer the closest reachable speed.
+        window = planner._dynamic_window(_observation(speed=-0.5), -0.5, 0.15)
+        assert window[:2] == (-0.25, -0.25)
+
+    speeds = {*np.linspace(settings.min_linear_speed, 1.67, 45), 0.0, 0.15, 0.25}
+    if limited_reverse:
+        speeds.update((-0.25, -0.15))
+    rates = (-1.0, -0.9, -0.15, 0.0, 0.15, 0.9, 1.0)
+    linear_commands = (-4.0, -2.0, -1.0, -0.3, 0.0, 0.3, 1.0, 2.0, 4.0)
+    angular_commands = (-4.0, -1.0, 0.0, 1.0, 4.0)
+
+    for speed, rate in product(sorted(speeds), rates):
+        observation = _observation(speed=speed)
+        observation["robot"]["angular_velocity"] = np.asarray([rate])
+        window = planner._dynamic_window(observation, speed, settings.max_linear_speed)
+        reached = []
+        for action in product(linear_commands, angular_commands):
+            plant.state.velocity = (speed, rate)
+            plant.apply_action(action, dt)
+            reached.append(plant.current_speed)
+        linear, angular = zip(*reached, strict=True)
+        assert window == (min(linear), max(linear), min(angular), max(angular)), (speed, rate)
+
+
+@pytest.mark.parametrize("algo", ["risk_dwa", "guarded_ppo"])
+@pytest.mark.parametrize(
+    ("campaign", "limits"),
+    [("main", (2.5, 3.2)), ("legacy_plant", (1.0, 1.0))],
+)
+def test_release_dynamic_window_binds_plant_limits_after_reset(algo, campaign, limits):
+    """Both release DWA entry points use the braking and turn limits of the reset robot."""
+    root = Path(__file__).parents[2]
+    campaign_path = root / (
+        "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_"
+        f"{campaign}.yaml"
+    )
+    campaign_config = yaml.safe_load(campaign_path.read_text(encoding="utf-8"))
+    env_config = build_robot_config_from_scenario(
+        {"robot_config": campaign_config["scenario_overrides"]["robot_config"]},
+        scenario_path=campaign_path,
+    )
+    spec = next(row for row in campaign_config["planners"] if row["key"] == algo)
+    algo_path = root / spec["algo_config"]
+    algo_config = yaml.safe_load(algo_path.read_text(encoding="utf-8"))
+    if algo == "guarded_ppo":
+        dwa = build_guarded_ppo_fallback(algo_config)
+        planner = GuardedPPOAdapter(build_guarded_ppo_config(algo_config), fallback_adapter=dwa)
+    else:
+        planner = dwa = RiskDWAPlannerAdapter(build_risk_dwa_config(algo_config))
+    assert isinstance(dwa, RiskDWAPlannerAdapter)
+
+    env = make_robot_env(config=env_config, seed=1001)
+    try:
+        env.reset(seed=1001)
+        planner.bind_env(env)
+        drive = env.simulator.robots[0].config
+        assert (drive.max_linear_decel, drive.max_angular_accel) == limits
+        assert (dwa.config.max_linear_decel, dwa.config.max_angular_accel) == limits
+        assert dwa.diagnostics()["dynamic_window_limits"] == dict(
+            zip(("max_linear_decel", "max_angular_accel"), limits, strict=True)
+        )
+    finally:
+        env.close()
+
+
 def test_release_risk_dwa_horizon_scoring_sees_pedestrian_crossing_at_one_second() -> None:
     """Horizon scoring only: a prescribed 0.5 m/s command bypasses the rest window."""
     release_path = Path(__file__).parents[2] / "configs/algos/risk_dwa_release_v0_0_8.yaml"
@@ -113,7 +218,10 @@ def test_release_risk_dwa_horizon_scoring_sees_pedestrian_crossing_at_one_second
     assert 1.7 - 1.4 < release.safe_distance  # t=1.0 s
 
     def score(config: RiskDWAPlannerConfig) -> float:
-        return RiskDWAPlannerAdapter(config)._rollout_score(
+        planner = RiskDWAPlannerAdapter(config)
+        plant = DifferentialDriveSettings(radius=1.0)
+        planner.bind_env(SimpleNamespace(config=SimpleNamespace(robot_config=plant)))
+        return planner._rollout_score(
             robot_pos=robot_pos,
             heading=heading,
             goal=goal,
@@ -650,6 +758,8 @@ def test_release_all_rejected_commands_report_least_bad_recovery_and_reset_flag(
     """An overlapping obstacle rejects every candidate; move away while respecting the window."""
     release_path = Path(__file__).parents[2] / "configs/algos/risk_dwa_release_v0_0_8.yaml"
     planner = RiskDWAPlannerAdapter(build_risk_dwa_config(yaml.safe_load(release_path.read_text())))
+    plant = DifferentialDriveSettings(radius=1.0)
+    planner.bind_env(SimpleNamespace(config=SimpleNamespace(robot_config=plant)))
     observation = _observation(robot=(1.1, 1.1), speed=0.7, goal=(5.0, 1.1))
     observation["robot"]["angular_velocity"] = np.asarray([0.4])
     grid = np.zeros((1, 20, 20))
@@ -674,3 +784,5 @@ def test_release_all_rejected_commands_report_least_bad_recovery_and_reset_flag(
     assert planner.diagnostics()["no_admissible_command_count"] == 2
     planner.plan(_observation(goal=(0.0, 0.0)))
     assert planner.diagnostics()["no_admissible_command"] is False
+    planner.reset()
+    assert planner.diagnostics() == RiskDWAPlannerAdapter(planner.config).diagnostics()

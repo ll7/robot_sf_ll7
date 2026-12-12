@@ -118,7 +118,7 @@ def test_socnav_kernel_selector_preserves_default_serialization_and_explicit_ide
 
 def test_issue_9750_clearance_opt_ins_preserve_legacy_config_bytes() -> None:
     """New v0.8 geometry and sampling selectors stay out of v1 defaults."""
-    default = sf.SocNavPlannerConfig()
+    default = sf.SocNavPlannerConfig(predictive_robot_radius=0.3)
     payload = default.to_dict()
     encoded = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode()
 

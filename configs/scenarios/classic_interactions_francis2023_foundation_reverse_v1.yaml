@@ -1,0 +1,28 @@
+# Foundation 0.2.0 experimental reverse profile (F-12, issue #10675).
+# 0.50 m/s operating cap: https://github.com/ll7/robot_sf_ll7/pull/10709#issuecomment-7525553560
+# Service and delivery robots can have lower speed limits in reverse than forward.
+# ISO 3691-4:2023 §4.8.2.1(e)(i) limits speed to 0.30 m/s in the direction of
+# protective-device actuation when the preceding detection requirements cannot all be met.
+# https://www.iso.org/standard/83545.html
+# MiR100 Specifications (2023), p. 2: 0.30 m/s reverse and 1.50 m/s forward.
+# https://24279054.fs1.hubspotusercontent-na1.net/hubfs/24279054/Resources/MiR/MiR100%20Specifications%202.57.pdf#page=2
+# LOMBY LM-A lists 3 km/h (0.83 m/s) reverse.
+# https://lomby.jp/eng/products/lm-a/
+# The 0.50 m/s cap is a declared operating choice inside that range (2026-12-08).
+# limited_reverse with max_reverse_speed is the one reverse switch; every
+# map-runner command projection reads it from the plant. The frozen 0.0.8
+# release file below stays forward-only and unchanged.
+# Hybrid v4 experiments also set v4_reverse_candidates_enabled in planner params.
+includes:
+- classic_interactions_francis2023_release_0_0_8_v1.yaml
+scenario_overrides:
+  robot_config:
+    max_linear_speed: 1.67
+    limited_reverse: true
+    max_reverse_speed: 0.5
+scenario_overrides_by_name:
+  francis2023_pedestrian_overtaking:
+    # The 0.7 m/s forward cap exceeds the 0.5 m/s reverse cap.
+    robot_config:
+      max_linear_speed: 0.7
+      max_reverse_speed: 0.5

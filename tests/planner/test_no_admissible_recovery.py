@@ -18,9 +18,9 @@ ROOT = Path(__file__).parents[2]
 
 def _risk_config():
     """Read the actual release command/dynamics contract."""
-    return build_risk_dwa_config(
-        yaml.safe_load((ROOT / "configs/algos/risk_dwa_release_v0_0_8.yaml").read_text())
-    )
+    values = yaml.safe_load((ROOT / "configs/algos/risk_dwa_release_v0_0_8.yaml").read_text())
+    values["robot_radius_m"] = 1.0  # Footprint of these frozen rollout fixtures.
+    return build_risk_dwa_config(values)
 
 
 @pytest.mark.parametrize("ped,velocity", [((-1.6, 0.21), (1.04, -0.05)), ((0.0, 1.6), (0.0, -0.8))])
@@ -100,7 +100,9 @@ def test_infeasible_escape_is_selectable_above_the_slow_speed_trigger():
     guard_cfg = build_guarded_ppo_config(
         yaml.safe_load((ROOT / "configs/algos/guarded_ppo_release_v0_0_8.yaml").read_text())
     )
-    guard = GuardedPPOAdapter(config=guard_cfg, fallback_adapter=planner)
+    guard = GuardedPPOAdapter(
+        config=replace(guard_cfg, robot_radius_m=1.0), fallback_adapter=planner
+    )
     selected, label = guard.choose_command(obs, (0.6, 0.0))
     assert selected == pytest.approx(command)
     assert label == "fallback_best_effort"
@@ -140,7 +142,10 @@ def test_guard_infeasible_fallback_ignores_vetoed_ppo_rank():
     cfg = build_guarded_ppo_config(
         yaml.safe_load((ROOT / "configs/algos/guarded_ppo_release_v0_0_8.yaml").read_text())
     )
-    guard = GuardedPPOAdapter(config=cfg, fallback_adapter=RiskDWAPlannerAdapter(_risk_config()))
+    guard = GuardedPPOAdapter(
+        config=replace(cfg, robot_radius_m=1.0),
+        fallback_adapter=RiskDWAPlannerAdapter(_risk_config()),
+    )
     obs = _observation(
         goal=(7.0, 0.0), pedestrians=[(-1.6, 0.21)], pedestrian_velocities=[(1.04, 0.0)]
     )

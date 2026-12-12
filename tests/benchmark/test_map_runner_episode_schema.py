@@ -16,27 +16,81 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
 import pytest
 from jsonschema import Draft202012Validator, ValidationError
 
+from robot_sf.analysis_workbench.audit_detectors import detect
+from robot_sf.benchmark.aggregate import compute_aggregates
 from robot_sf.benchmark.failure_mechanism_taxonomy import (
     MECHANISM_SCHEMA_VERSION,
     validate_failure_mechanism_record,
 )
 from robot_sf.benchmark.interaction_exposure import INTERACTION_EXPOSURE_SCHEMA_VERSION
+from robot_sf.benchmark.map_runner.map_runner import _run_map_episode
 from robot_sf.benchmark.map_runner.map_runner_episode import (
     _INTERACTION_EXPOSURE_RADIUS_M,
     _build_obstacle_force_runtime_record,
     _episode_evidence_fields,
     _finite_pedestrian_frames,
 )
+from robot_sf.benchmark.schema_validator import load_schema, validate_episode
+from robot_sf.training.scenario_loader import load_scenarios
 from tests.benchmark.test_map_runner_utils import _minimal_map_def
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _SCENARIO_PATH = _REPO_ROOT / "configs/scenarios/sanity_v1.yaml"
+
+
+def test_dev_episode_is_strict_json() -> None:
+    """Encode the entire record from a real development episode with no pedestrians."""
+    matrix = _REPO_ROOT / "configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml"
+    scenario = next(
+        row for row in load_scenarios(matrix) if row["name"] == "classic_bottleneck_low"
+    )
+    record = _run_map_episode(
+        scenario,
+        1001,
+        horizon=2,
+        dt=0.1,
+        record_forces=True,
+        snqi_weights=None,
+        snqi_baseline=None,
+        algo="goal",
+        scenario_path=matrix,
+    )
+    row = json.loads(json.dumps(record, allow_nan=False))
+    schema = load_schema(_REPO_ROOT / "robot_sf/benchmark/schemas/episode.schema.v1.json")
+    validate_episode(row, schema)
+    assert row["metrics"]["min_separation_corrupted_m"] is None
+    assert row["algorithm_metadata"]["tracking_precision"]["min_separation_corrupted_m"] is None
+    assert row["metric_values"]["min_predicted_separation_m"] is None
+    assert row["metrics"]["metric_values"] == row["metric_values"]
+    assert row["nonfinite_values"] == {
+        "/metrics/min_separation_corrupted_m": "tracking_disabled_no_samples",
+        "/algorithm_metadata/tracking_precision/min_separation_corrupted_m": (
+            "tracking_disabled_no_samples"
+        ),
+        "/metric_values/min_predicted_separation_m": "no_finite_separation_sample",
+        "/metrics/metric_values/min_predicted_separation_m": "no_finite_separation_sample",
+    }
+
+    grouped = compute_aggregates([row], group_by="scenario_id")
+    metrics = grouped["classic_bottleneck_low"]
+    assert metrics["collisions"]["mean"] == 0.0
+    assert "min_separation_corrupted_m" not in metrics
+    measurements = {
+        "episode_id": row["episode_id"],
+        "metrics": {
+            name: row["metrics"][name] for name in ("collisions", "min_separation_corrupted_m")
+        },
+        "metric_values": row["metric_values"],
+    }
+    assert detect("extreme_measurements", measurements).status == "clear"
+
 
 # --- unit tests on the write-time helper -----------------------------------
 
@@ -226,6 +280,7 @@ def test_run_map_episode_record_carries_native_blocks(
         (),
         {
             "sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})(),
+            "robot_config": SimpleNamespace(radius=0.4),
             "map_id": "episode-schema-smoke",
         },
     )()

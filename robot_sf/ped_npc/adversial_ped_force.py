@@ -14,6 +14,7 @@ import numpy as np
 from pysocialforce.scene import PedState
 
 from robot_sf.common.geometry import euclid_dist
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
 from robot_sf.common.types import RobotPose, Vec2D
 
 MIN_ATTRACTION_DISTANCE_M = 1.0
@@ -43,7 +44,7 @@ class AdversarialPedForceConfig:
 
     is_active: bool = False
     relaxation_time: float = 0.5
-    robot_radius: float = 1.0
+    robot_radius: float = DEFAULT_ROBOT_RADIUS
     activation_threshold: float = 50.0
     force_multiplier: float = 4.0
     offset: float = 3.0
@@ -116,7 +117,11 @@ class AdversarialPedForce:
 
         ped_positions = np.array(self.peds.pos(), dtype=np.float64)
         ped_velocities = np.array(self.peds.vel(), dtype=np.float64)
-        ped_max_speeds = np.array(self.peds.max_speeds, dtype=np.float64)
+        # The attraction uses the goal-force speed; it equals the cap in 0.0.8 (#10526).
+        desired = getattr(self.peds, "desired_speeds", None)
+        ped_max_speeds = np.array(
+            self.peds.max_speeds if desired is None else desired, dtype=np.float64
+        )
         robot_pose = self.get_robot_pose()
         robot_pos = np.array(robot_pose[0], dtype=np.float64)
         robot_orient = robot_pose[1]

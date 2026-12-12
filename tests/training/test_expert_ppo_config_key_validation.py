@@ -296,11 +296,17 @@ def test_all_tracked_canonical_expert_configs_load() -> None:
     # release-contract config a shared base, so the runnable inventory grows by one.
     # The development-only train010 restart adds two runnable leaves: the fixed
     # arm (runnable on its own) and the safety overlay that inherits it.
-    assert len(config_paths) == 149
+    # The frozen 0.2.0 world adds one B1002 retraining leaf.
+    # The 0.2.0 impulse comfort variant adds one runnable leaf.
+    # The 0.35 m pair adds two recipes. Its base 0.35 m recipe is shared by the
+    # 0.35 m impulse leaf, so the runnable inventory grows by one.
+    assert len(config_paths) == 152
     release_robot_leaves = {
         "configs/training/ppo/ablations/expert_ppo_release_contract_a_seed1001.yaml",
         "configs/training/ppo/ablations/expert_ppo_release_contract_a_seed1002.yaml",
         "configs/training/ppo/expert_ppo_release_contract_b_seed1002.yaml",
+        "configs/training/ppo/expert_ppo_release_contract_b_v0_2_0.yaml",
+        "configs/training/ppo/expert_ppo_release_contract_b_v0_2_0_impulse_radius_035.yaml",
     }
     delta_recovery_leaves = {
         "configs/training/ppo/dev_delta_recovery_15m.yaml",

@@ -1110,3 +1110,94 @@ def test_resolved_mixed_budget_manifest_uses_independent_schedule_pins(tmp_path,
     assert Counter(resolved.values()) == {400: 25, 500: 13, 600: 8, 650: 1, 700: 1}
     assert manifest.expected_horizon_steps is None
     assert manifest.scenario_horizons_sha256 == _sha256(schedule)
+
+
+def test_foundation_rehearsal_binds_campaign_register_without_private_inputs(tmp_path):
+    """Use a clean fixture's 0.2.0 campaign through the public mint and verify APIs."""
+    from robot_sf.benchmark.identity.foundation_register import (
+        FOUNDATION_REGISTER_OUTPUT,
+        FOUNDATION_REGISTER_SOURCE,
+        frozen_register_json,
+        load_register,
+    )
+
+    repo, old_template, _ = _release_template_repository(tmp_path)
+    packed = yaml.safe_load(old_template.read_text())
+    campaign = yaml.safe_load((repo / packed["canonical_campaign_config"]).read_text())
+    matrix = repo / "configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml"
+    _write_yaml(matrix, {"scenarios": [{"name": "short"}, {"name": "long"}]})
+    campaign.update(
+        protocol_version="0.2.0",
+        paper_facing=False,
+        scenario_matrix=matrix.relative_to(repo).as_posix(),
+        episode_inventory={"register_path": FOUNDATION_REGISTER_OUTPUT, "expected_count": 20160},
+        seed_policy={
+            "mode": "seed-set",
+            "seed_set": "release_eval_0_2_0",
+            "seed_sets_path": "output/release/seed_sets_v0_2_0.yaml",
+        },
+    )
+    for field in ("release_tag", "doi"):
+        del campaign[field]
+    campaign_path = (
+        repo
+        / "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml"
+    )
+    _write_yaml(campaign_path, campaign)
+    seed_file = repo / "dev_seeds.yaml"
+    _write_yaml(seed_file, {"dev": [1001]})
+    packed.update(
+        benchmark_protocol_version="0.2.0",
+        maturity="diagnostic",
+        release_kind="development_rehearsal",
+        canonical_campaign_config=campaign_path.relative_to(repo).as_posix(),
+        campaign_config_sha256=_sha256(campaign_path),
+        claim_boundary={},
+        seed_policy={
+            "mode": "fixed-list",
+            "seeds": [1001],
+            "resolved_seeds": [1001],
+            "seed_sets_path": "../../../dev_seeds.yaml",
+            "seed_sets_sha256": _sha256(seed_file),
+        },
+    )
+    packed["matrix"].update(planner_arms=14, scenarios=2)
+    packed["scenario"] = {
+        "matrix_path": "../../scenarios/" + matrix.name,
+        "matrix_sha256": _sha256(matrix),
+    }
+    packed["canonical_campaign_config"] = "../" + campaign_path.name
+    packed["publication"]["metadata_path"] = "../../../zenodo_metadata.template.json"
+    packed["citation_path"] = "../../../CITATION.cff"
+    packed["release_checklist_path"] = "../../../RELEASE.md"
+    template = repo / "configs/benchmarks/releases/benchmark_data_release_v0_2_0.template.yaml"
+    _write_yaml(template, packed)
+    register = repo / FOUNDATION_REGISTER_SOURCE
+    shutil.copyfile(REPO_ROOT / FOUNDATION_REGISTER_SOURCE, register)
+
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "fixture: stage foundation identity source inputs")
+    source = _git(repo, "rev-parse", "HEAD")
+    output = repo / "output" / "release" / "identity.json"
+    inputs = _identity_inputs(repo, template, source)
+
+    with pytest.raises(ValueError, match="development-only"):
+        write_resolved_release_identity(output_path=output, **inputs)
+    assert not output.exists()
+    inputs["release_tag"] = f"development-rehearsal-{source}"
+
+    staged = repo / FOUNDATION_REGISTER_OUTPUT
+    staged.parent.mkdir(parents=True, exist_ok=True)
+    staged.write_text(frozen_register_json(load_register(register)), encoding="utf-8")
+    identity = write_resolved_release_identity(
+        output_path=output, development_rehearsal_seeds=(1001,), **inputs
+    )
+    assert identity["development_rehearsal"] == {"seeds": [1001], "release_eligible": False}
+    assert identity["resolved_manifest"]["register_sha256"] == _sha256(staged)
+    assert identity["resolved_manifest"]["matrix"]["expected_episode_cells"] == 28
+    manifest = load_release_manifest(output, repository_root=repo)
+    assert manifest.resolved_seeds == (1001,)
+
+    staged.write_text("[]", encoding="utf-8")
+    with pytest.raises(ValueError, match="differs from the canonical register projection"):
+        load_release_manifest(output, repository_root=repo)

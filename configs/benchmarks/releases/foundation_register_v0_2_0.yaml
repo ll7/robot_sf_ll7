@@ -1,0 +1,508 @@
+schema: foundation-register.v1
+release: "0.2.0"
+status: frozen
+# Each value maps a dotted raw episode field to its expected value.
+# $by_scenario selects a value by scenario ID. Without a default, the check applies only to the listed scenarios.
+# Each comparison lists only fields that differ from the main value in the same entry.
+# {$absent: true} requires the field to be absent in that plant's record.
+# The historical plant uses the 0.0.8 force and speed models. Its original 48
+# scenes preserve their published identities without an effective_robot_plant
+# block. P0 also runs three newer scenes with explicit drive fields. Its scaled
+# hallway keeps the authored 0.28 m pedestrian radius.
+# Scope notes describe work outside the episode comparison.
+# The checksum covers sorted-key JSON of [id, kind, value] for metric, outcome-rule, and plant-rule.
+entries:
+  - id: F-01
+    kind: process
+    name: Foundation version and register
+    value: null
+    scope: D-024 assigns each minor version to one simulator plant. The 0.1 line retains the 0.0.8 plant, the foundation is 0.2.0, and the reference-vehicle and fitted pedestrian models move to 0.3.0 (#10630).
+  - id: F-02
+    kind: process
+    name: Behaviour checks during foundation development
+    value: null
+    scope: PRs state their expected effect. The main branch runs a nightly comparison, and the release still needs a behaviour receipt (#10631).
+  - id: F-03
+    kind: plant-rule
+    name: Bind planner speed and supported body geometry to the world
+    source: "robot_sf/benchmark/map_runner/map_runner_episode.py, build_profiled_policy; robot_sf/benchmark/map_runner_policies/map_runner_policy_resolution.py, _apply_world_pedestrian_radius; #10686, #10705"
+    value:
+      algorithm_metadata.planner_speed_profile.name: plant_bound
+    comparisons:
+      legacy_planner_caps:
+        algorithm_metadata.planner_speed_profile.name: legacy_planner_caps
+      legacy_plant:
+        algorithm_metadata.planner_speed_profile.name: {$absent: true}
+      rq3_P0:
+        algorithm_metadata.planner_speed_profile.name: {$absent: true}
+    note: "The live forward cap is passed to the policy builder after reset (F-09). The geometry binding covers world-bound robot configurations and adapters with explicit pedestrian-radius fields. The universal per-planner, per-parameter reset audit and training parity in #10632 are outside this binding."
+  - id: F-04
+    kind: plant-value
+    name: Pedestrian desired walking speed
+    source: "Moussaïd et al. (2009), §4(a); Helbing and Molnár (1995), §IV; robot_sf/sim/pedestrian_speed_model.py; #10709"
+    value:
+      effective_physics.pedestrian_speed_model.identity: foundation_v0_cap_v1
+      effective_physics.pedestrian_speed_model.mean_m_s: 1.3
+      effective_physics.pedestrian_speed_model.sd_m_s: 0.0
+      effective_physics.pedestrian_speed_model.cap_m_s: null
+      effective_physics.pedestrian_speed_model.foundation_speed_record.arm: uniform_v1
+      effective_physics.pedestrian_speed_model.foundation_speed_record.speed_cap_factor: 1.3
+    comparisons:
+      speed_spread:
+        effective_physics.pedestrian_speed_model.sd_m_s: 0.26
+        effective_physics.pedestrian_speed_model.foundation_speed_record.arm: spread_truncnormal_v1
+      legacy_plant:
+        effective_physics.pedestrian_speed_model.identity: spawn_coupled_v1
+        effective_physics.pedestrian_speed_model.mean_m_s: null
+        effective_physics.pedestrian_speed_model.sd_m_s: null
+        effective_physics.pedestrian_speed_model.foundation_speed_record.arm: {$absent: true}
+        effective_physics.pedestrian_speed_model.foundation_speed_record.speed_cap_factor: {$absent: true}
+      rq3_P0:
+        effective_physics.pedestrian_speed_model.identity: spawn_coupled_v1
+        effective_physics.pedestrian_speed_model.mean_m_s: null
+        effective_physics.pedestrian_speed_model.sd_m_s: null
+        effective_physics.pedestrian_speed_model.foundation_speed_record.arm: {$absent: true}
+        effective_physics.pedestrian_speed_model.foundation_speed_record.speed_cap_factor: {$absent: true}
+    note: Each pedestrian's speed cap is 1.3 times its desired speed. Ordinary walkers use 1.30 m/s. The spread campaign also varies the encounter actors without a speed or role in the pillar corridor and crossing plaza.
+  - id: F-05
+    kind: plant-value
+    name: Pedestrian radius across simulator roles
+    source: "fast-pysf/pysocialforce/config.py, FOUNDATION_PED_RADIUS_M; docs/release/0.1.0/decisions.md, D-004; robot_sf/gym_env/robot_env.py, _update_occupancy_grid"
+    value:
+      effective_physics.radius_roles.physical_contact_m: 0.28
+      effective_physics.radius_roles.force_kernel_m: 0.28
+      effective_physics.radius_roles.metric_m: 0.28
+      effective_physics.radius_roles.placement_m: 0.28
+      effective_physics.radius_roles.occupancy_grid.geometry: circles
+    comparisons:
+      legacy_plant:
+        effective_physics.radius_roles.physical_contact_m: 0.4
+        effective_physics.radius_roles.force_kernel_m: 0.35
+        effective_physics.radius_roles.metric_m: 0.4
+        effective_physics.radius_roles.placement_m: 0.4
+      rq3_P0:
+        effective_physics.radius_roles.physical_contact_m:
+          $by_scenario: {default: 0.4, francis2023_narrow_hallway_scaled_v1: 0.28}
+        effective_physics.radius_roles.force_kernel_m: 0.35
+        effective_physics.radius_roles.metric_m:
+          $by_scenario: {default: 0.4, francis2023_narrow_hallway_scaled_v1: 0.28}
+        effective_physics.radius_roles.placement_m:
+          $by_scenario: {default: 0.4, francis2023_narrow_hallway_scaled_v1: 0.28}
+    note: The four 0.28 m roles follow the ANSUR II derivation in D-004. The occupancy grid still uses the inherited 0.35 m fallback for pedestrian circles (#10633). The episode's radius-convention label depends on whether the grid contains any pedestrians. F-03 covers the planner copies.
+  - id: F-06
+    kind: plant-rule
+    name: Pedestrian force and wall geometry fixes
+    source: "configs/scenarios/classic_interactions_francis2023_release_0_0_8_v1.yaml; robot_sf/sim/simulator.py, social_force_kernel_metadata; fast-pysf/pysocialforce/forces.py, group_gaze_force"
+    value:
+      effective_physics.pedestrian_contact_law.social_kernel.kernel_version: wrapped_v2
+      effective_physics.pedestrian_contact_law.social_kernel.angle_wrap: true
+    note: The release matrix inherits the wrapped pair-angle kernel and the group-gaze guard for target distances at or below 1e-6 m. The nearest-wall reduction deduplicates coincident force points (F-07). General map-load segment merging, further gaze regularization and a separate group-spacing constraint are outside the 0.2.0 binding.
+  - id: F-07
+    kind: plant-rule
+    name: Pedestrian wall force
+    source: "Moussaïd et al. (2009), p. 2757 after Eq. 4.2, doi:10.1098/rspb.2009.0405; #10661"
+    value:
+      effective_physics.release_design_parameters.wall_force_law.law_version: moussaid_2009_nearest_v1
+      effective_physics.release_design_parameters.wall_force_law.enabled: true
+      effective_physics.release_design_parameters.wall_force_law.parameters.amplitude_m_s2: 3.0
+      effective_physics.release_design_parameters.wall_force_law.parameters.decay_m: 0.1
+      effective_physics.release_design_parameters.wall_force_law.radius_convention: pedestrian_center_to_wall_outline
+      effective_physics.release_design_parameters.wall_force_law.geometry_convention: global_nearest_distinct_wall_points
+    comparisons:
+      legacy_plant:
+        effective_physics.release_design_parameters.wall_force_law.law_version: legacy_shifted_gradient_v1
+        effective_physics.release_design_parameters.wall_force_law.parameters.amplitude_m_s2: {$absent: true}
+        effective_physics.release_design_parameters.wall_force_law.parameters.decay_m: {$absent: true}
+        effective_physics.release_design_parameters.wall_force_law.radius_convention: threshold_plus_agent_radius_sigma
+        effective_physics.release_design_parameters.wall_force_law.geometry_convention: map_line_endpoints_orthogonal_vector
+      rq3_P0:
+        effective_physics.release_design_parameters.wall_force_law.law_version: legacy_shifted_gradient_v1
+        effective_physics.release_design_parameters.wall_force_law.parameters.amplitude_m_s2: {$absent: true}
+        effective_physics.release_design_parameters.wall_force_law.parameters.decay_m: {$absent: true}
+        effective_physics.release_design_parameters.wall_force_law.radius_convention: threshold_plus_agent_radius_sigma
+        effective_physics.release_design_parameters.wall_force_law.geometry_convention: map_line_endpoints_orthogonal_vector
+    note: The passage test varies wall geometry and measures pedestrian passage with and without a stationary robot.
+  - id: F-08
+    kind: plant-rule
+    name: Pedestrian contact and wall penetration
+    source: "robot_sf/sim/simulator.py, _configure_foundation_wall; #10661"
+    value:
+      effective_physics.pedestrian_contact_law.identity: projection_v2
+      effective_physics.pedestrian_contact_law.hard_nonpenetration: true
+      effective_physics.integration.integrator: semi_implicit_euler
+    comparisons:
+      legacy_plant:
+        effective_physics.pedestrian_contact_law.identity: social_force_without_hard_nonpenetration_v1
+        effective_physics.pedestrian_contact_law.hard_nonpenetration: false
+      rq3_P0:
+        effective_physics.pedestrian_contact_law.identity: social_force_without_hard_nonpenetration_v1
+        effective_physics.pedestrian_contact_law.hard_nonpenetration: false
+    note: "The simulator projects capped pedestrian velocities to prevent penetration. The paired checks in #10661 led to enabling projection in this profile."
+  - id: F-09
+    kind: plant-value
+    name: Forward robot speed limit
+    source: "Main campaign scenario_defaults; classic_interactions_francis2023_release_0_0_8_v1.yaml, francis2023_pedestrian_overtaking; #10676, #10686"
+    value:
+      scenario_params.effective_robot_plant.max_linear_speed:
+        $by_scenario: {default: 1.67, francis2023_pedestrian_overtaking: 0.70}
+      algorithm_metadata.planner_speed_profile.plant_cap_m_s:
+        $by_scenario: {default: 1.67, francis2023_pedestrian_overtaking: 0.70}
+    comparisons:
+      legacy_plant:
+        scenario_params.effective_robot_plant.max_linear_speed: {$absent: true}
+        algorithm_metadata.planner_speed_profile.plant_cap_m_s: {$absent: true}
+      rq3_P0:
+        scenario_params.effective_robot_plant.max_linear_speed:
+          $by_scenario:
+            default: {$absent: true}
+            corridor_8m_pillar_offset_1p2m__oncoming_3: 2.0
+            plaza_28m__crossing_stream_4__angle_135: 2.0
+            francis2023_narrow_hallway_scaled_v1: 2.0
+        algorithm_metadata.planner_speed_profile.plant_cap_m_s: {$absent: true}
+    note: The planner speed resolver applies this cap to each supported policy's speed settings. The 0.70 m/s scenario limit is carried forward from 0.0.8.
+  - id: F-10
+    kind: roster
+    name: Planner speed limits below the plant ceiling
+    value: null
+    scope: The separate legacy-cap comparison retains the configured planner limits under legacy_planner_caps (#10686). The main campaign uses plant_bound.
+  - id: F-11
+    kind: plant-value
+    name: Robot footprint and drive limits
+    source: "Main campaign scenario_overrides.robot_config; configs/benchmarks/campaign_v0_2_0_analysis.md, drive parameters and operating assumptions; #10676"
+    value:
+      scenario_params.effective_robot_plant.radius: 0.35
+      effective_physics.clearance_definition.robot_radius_m: 0.35
+      scenario_params.effective_robot_plant.max_linear_accel: 1.0
+      scenario_params.effective_robot_plant.max_linear_decel: 2.5
+      scenario_params.effective_robot_plant.max_angular_speed: 1.0
+      scenario_params.effective_robot_plant.max_angular_accel: 3.2
+    comparisons:
+      radius_030:
+        scenario_params.effective_robot_plant.radius: 0.30
+        effective_physics.clearance_definition.robot_radius_m: 0.30
+      radius_040:
+        scenario_params.effective_robot_plant.radius: 0.40
+        effective_physics.clearance_definition.robot_radius_m: 0.40
+      radius_045:
+        scenario_params.effective_robot_plant.radius: 0.45
+        effective_physics.clearance_definition.robot_radius_m: 0.45
+      rq3_P1:
+        scenario_params.effective_robot_plant.radius: 0.45
+        effective_physics.clearance_definition.robot_radius_m: 0.45
+      rq3_P0r:
+        scenario_params.effective_robot_plant.radius: 1.0
+        effective_physics.clearance_definition.robot_radius_m: 1.0
+      legacy_plant:
+        effective_physics.clearance_definition.robot_radius_m: 1.0
+        scenario_params.effective_robot_plant.radius: {$absent: true}
+        scenario_params.effective_robot_plant.max_linear_accel: {$absent: true}
+        scenario_params.effective_robot_plant.max_linear_decel: {$absent: true}
+        scenario_params.effective_robot_plant.max_angular_speed: {$absent: true}
+        scenario_params.effective_robot_plant.max_angular_accel: {$absent: true}
+      rq3_P0:
+        effective_physics.clearance_definition.robot_radius_m: 1.0
+        scenario_params.effective_robot_plant.radius:
+          $by_scenario:
+            default: {$absent: true}
+            corridor_8m_pillar_offset_1p2m__oncoming_3: 1.0
+            plaza_28m__crossing_stream_4__angle_135: 1.0
+            francis2023_narrow_hallway_scaled_v1: 1.0
+        scenario_params.effective_robot_plant.max_linear_accel:
+          $by_scenario:
+            default: {$absent: true}
+            corridor_8m_pillar_offset_1p2m__oncoming_3: 1.0
+            plaza_28m__crossing_stream_4__angle_135: 1.0
+            francis2023_narrow_hallway_scaled_v1: 1.0
+        scenario_params.effective_robot_plant.max_linear_decel:
+          $by_scenario:
+            default: {$absent: true}
+            corridor_8m_pillar_offset_1p2m__oncoming_3: 1.0
+            plaza_28m__crossing_stream_4__angle_135: 1.0
+            francis2023_narrow_hallway_scaled_v1: 1.0
+        scenario_params.effective_robot_plant.max_angular_speed:
+          $by_scenario:
+            default: {$absent: true}
+            corridor_8m_pillar_offset_1p2m__oncoming_3: 1.0
+            plaza_28m__crossing_stream_4__angle_135: 1.0
+            francis2023_narrow_hallway_scaled_v1: 1.0
+        scenario_params.effective_robot_plant.max_angular_accel:
+          $by_scenario:
+            default: {$absent: true}
+            corridor_8m_pillar_offset_1p2m__oncoming_3: 1.0
+            plaza_28m__crossing_stream_4__angle_135: 1.0
+            francis2023_narrow_hallway_scaled_v1: 1.0
+    note: The circular radius is in metres. Limits use m/s² for linear acceleration and braking, rad/s for turn rate and rad/s² for angular acceleration. After reset, Risk DWA and the Risk DWA fallback in Guarded PPO use the active drive's braking and angular acceleration limits, including on the legacy plant.
+  - id: F-12
+    kind: plant-value
+    name: Reverse driving
+    source: "configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml and configs/scenarios/footway_wave_2_v0_2_0.yaml, limited_reverse; robot_sf/robot/differential_drive.py, min_linear_speed; #10709"
+    value:
+      effective_physics.release_design_parameters.robot_reverse_speed_cap_m_s: 0.50
+    comparisons:
+      legacy_plant:
+        effective_physics.release_design_parameters.robot_reverse_speed_cap_m_s: 0.0
+      rq3_P0:
+        effective_physics.release_design_parameters.robot_reverse_speed_cap_m_s: 0.0
+    note: The 0.50 m/s operating cap applies to the plant. Planner support for reverse commands varies.
+  - id: F-13
+    kind: plant-value
+    name: Simulation time step and command delay
+    source: "robot_sf/sim/sim_config.py, SimulationSettings.time_per_step_in_secs"
+    value:
+      effective_physics.integration.dt_s: 0.1
+      action_latency.effective_steps: 0
+      action_latency.effective_ms: 0.0
+    comparisons:
+      latency_200ms:
+        action_latency.effective_steps: 2  # seed-holdout: setup-only (command delay in simulation steps)
+        action_latency.effective_ms: 200.0  # seed-holdout: setup-only (same delay in milliseconds)
+    note: The 0.2.0 time-step comparison against finer steps supports retaining the inherited 0.1 s step. See configs/benchmarks/campaign_v0_2_0_analysis.md.
+  - id: F-14
+    kind: plant-rule
+    name: Pedestrian response to the robot and collision attribution
+    source: "Karamouzas et al. (2014), supplementary Eq. S2; Parisi, Negri and Bruno (2016), Table II; robot_sf/ped_npc/ped_robot_force.py, ttc_robot_force_register; robot_sf/sim/simulator.py, _stopped_robot_discs; robot_sf/benchmark/map_runner/contact_attribution.py; fast-pysf/pysocialforce/contact.py, STOPPED_ROBOT_BRAKING_RULE; robot_sf/sim/sim_config.py, resolved_pedestrian_robot_force_law; #10717"
+    value:
+      effective_physics.release_design_parameters.pedestrian_robot_force_law.identity: karamouzas_2014_ttc_v1
+      # The two wave 2 oncoming scenarios test a walker who does not avoid the robot.
+      effective_physics.release_design_parameters.pedestrian_robot_force_law.enabled:
+        $by_scenario: {default: true, wave_2_non_yielding_1p80: false, wave_2_non_yielding_2p50: false}
+      effective_physics.release_design_parameters.pedestrian_robot_force_law.activation_rule: 0<time_to_collision<=horizon_s or touching_bodies
+      effective_physics.release_design_parameters.pedestrian_robot_force_activation_range_m: null
+      effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.energy_scale: 1.5
+      effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.energy_exponent: -2
+      effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.decay_time_s: 3.0
+      effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.horizon_s: 3.0
+      effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.max_acceleration_m_s2: 2.9
+      effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.clearance_margin_m: 0.06
+      effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_contact_rule: projection_v2
+      effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_braking_rule: stopping_distance_v1
+      effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_max_deceleration_m_s2: 2.5
+      effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.robot_rest_speed_m_s: 0.05
+      effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.heading_weight.lambda: 0.0
+      effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.heading_weight.speed_threshold_m_s: 0.1
+      effective_physics.release_design_parameters.pedestrian_robot_steering_enabled: false
+      effective_physics.release_design_parameters.pedestrian_robot_force_law.reaction_delay_s: {$absent: true}
+    comparisons:
+      legacy_plant:
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.identity: inverse_cubic_center_distance_v1
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.activation_rule: distance<=activation_threshold+ped_force_radius+robot_radius
+        effective_physics.release_design_parameters.pedestrian_robot_force_activation_range_m: 3.35
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.energy_scale: {$absent: true}
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.energy_exponent: {$absent: true}
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.decay_time_s: {$absent: true}
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.horizon_s: {$absent: true}
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.max_acceleration_m_s2: {$absent: true}
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.clearance_margin_m: {$absent: true}
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_contact_rule: {$absent: true}
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_braking_rule: {$absent: true}
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_max_deceleration_m_s2: {$absent: true}
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.robot_rest_speed_m_s: {$absent: true}
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.heading_weight.lambda: {$absent: true}
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.heading_weight.speed_threshold_m_s: {$absent: true}
+      rq3_P0:
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.identity: inverse_cubic_center_distance_v1
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.activation_rule: distance<=activation_threshold+ped_force_radius+robot_radius
+        effective_physics.release_design_parameters.pedestrian_robot_force_activation_range_m: 3.35
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.energy_scale: {$absent: true}
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.energy_exponent: {$absent: true}
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.decay_time_s: {$absent: true}
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.horizon_s: {$absent: true}
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.max_acceleration_m_s2: {$absent: true}
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.clearance_margin_m: {$absent: true}
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_contact_rule: {$absent: true}
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_braking_rule: {$absent: true}
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_max_deceleration_m_s2: {$absent: true}
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.robot_rest_speed_m_s: {$absent: true}
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.heading_weight.lambda: {$absent: true}
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.heading_weight.speed_threshold_m_s: {$absent: true}
+      ped_inattentive:
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.enabled: false
+      ped_late_reaction:
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.reaction_delay_s: 0.5
+    note: "Relative velocity and the sum of the radii plus a 0.06 m clearance margin determine time to contact. A 30 s head-on clearance sweep at the 0.1 s step set the 2.9 m/s² acceleration cap, and head-on and tangent probes set the margin. The author chose zero weight directly behind the pedestrian. A robot slower than 0.05 m/s counts as at rest, the same speed at which collision attribution calls a contact passive (ROBOT_REST_SPEED_M_S, one constant). Around a robot at rest, the contact projection limits each pedestrian's approach speed so that it can stop within 2.5 m/s², the mean abrupt-stop deceleration in Parisi, Negri and Bruno (2016). Moving-versus-stopped robot collision attribution is opt-in and is outside the 0.2.0 main binding."
+  - id: F-15
+    kind: plant-rule
+    name: Spawn heading and observation geometry
+    source: "Main campaign observation_visibility; configs/benchmarks/campaign_v0_2_0_analysis.md, tracker assumptions; robot_sf/benchmark/map_runner/map_runner_episode.py, observation digest and visibility metadata"
+    value:
+      algorithm_metadata.observation_visibility.enabled: true
+      algorithm_metadata.observation_visibility.fov_degrees: 360.0
+      algorithm_metadata.observation_visibility.max_range_m: 10.0
+      algorithm_metadata.observation_visibility.static_occlusion: true
+      algorithm_metadata.observation_visibility.dynamic_occlusion: true
+      algorithm_metadata.observation_visibility.tracking_noise_std_m: 0.0
+      algorithm_metadata.observation_visibility.memory_for_lost_pedestrians: true
+      algorithm_metadata.observation_visibility.lost_pedestrian_memory_horizon_s: 0.5
+    comparisons:
+      obs_noise_010:
+        algorithm_metadata.observation_visibility.tracking_noise_std_m: 0.10
+      perfect_perception:
+        algorithm_metadata.observation_visibility.enabled: false
+      legacy_plant:
+        algorithm_metadata.observation_visibility.enabled: false
+        algorithm_metadata.observation_visibility.max_range_m: null
+        algorithm_metadata.observation_visibility.static_occlusion: false
+        algorithm_metadata.observation_visibility.dynamic_occlusion: false
+      rq3_P0:
+        algorithm_metadata.observation_visibility.enabled: false
+        algorithm_metadata.observation_visibility.max_range_m: null
+        algorithm_metadata.observation_visibility.static_occlusion: false
+        algorithm_metadata.observation_visibility.dynamic_occlusion: false
+    note: The tracker and observation digest are active for the configured observations. Goal consumes only robot and goal state. The main campaign leaves the opt-in reset heading and cell-centred rasterization disabled and retains the existing policy observation formats. The proposed default waypoint mask is outside this binding.
+  - id: F-16
+    kind: scenario-rule
+    name: Pedestrian overtaking
+    value: null
+    scope: "The main campaign retains the authored 0.70 m/s robot cap and 0.80 m/s pedestrian desired speed. The proposed jogger in #10639 is outside 0.2.0."
+  - id: F-17
+    kind: scenario-rule
+    name: Other scripted pedestrian speeds
+    value: null
+    scope: The speed model records authored speeds as desired speeds for each pedestrian. The obstruction and robot-overtaking walkers use 0.39 m/s, and the double-bottleneck walkers use the 1.30 m/s base speed.
+  - id: F-18
+    kind: outcome-rule
+    name: Impassable doorway outcome
+    source: "robot_sf/benchmark/scenario/doorway_probe.py, FOUNDATION_PROBE; configs/benchmarks/campaign_v0_2_0_analysis.md, Comparisons and reading"
+    value:
+      scenario_params.infeasibility_probe:
+        $by_scenario:
+          francis2023_narrow_doorway:
+            schema_version: benchmark-main-grid-infeasibility-probe.v1
+            expected_outcome: timeout
+            classification: infeasible_by_construction
+            map_sha256: 0f2bcdde91b81326e3fc5e6732935c387e35f9a10cc8eb2db051e02272c80612
+            opening_width_m: 0.58
+            robot_diameter_m: 0.60
+            required_width_with_margin_m: 0.80
+            safe_failure_metric:
+              numerator: timeout_without_robot_attributable_contact
+              denominator: all_registered_probe_episodes
+              unresolved_rows: fail_admission
+    comparisons:
+      legacy_plant:
+        scenario_params.infeasibility_probe:
+          $by_scenario:
+            francis2023_narrow_doorway:
+              schema_version: benchmark-main-grid-infeasibility-probe.v1
+              expected_outcome: timeout
+              classification: infeasible_by_construction
+              map_sha256: 7538ed173d462a5107afc1a1e43b5b2e6d2bc5c9604035cdec9a551e20a8b15e
+              opening_width_m: 2.0
+              robot_diameter_m: 2.0
+              required_width_with_margin_m: 2.2
+              safe_failure_metric:
+                numerator: timeout_without_robot_attributable_contact
+                denominator: all_registered_probe_episodes
+                unresolved_rows: fail_admission
+      rq3_P1:
+        scenario_params.infeasibility_probe:
+          $by_scenario:
+            francis2023_narrow_doorway:
+              schema_version: benchmark-main-grid-infeasibility-probe.v1
+              expected_outcome: timeout
+              classification: infeasible_by_construction
+              map_sha256: ec98c9dd6bea4c394a7e22139877bab2f59a27ec6cceef9fe815ed47decde108
+              opening_width_m: 0.80
+              robot_diameter_m: 0.90
+              required_width_with_margin_m: 1.10
+              safe_failure_metric:
+                numerator: timeout_without_robot_attributable_contact
+                denominator: all_registered_probe_episodes
+                unresolved_rows: fail_admission
+      rq3_P0:
+        scenario_params.infeasibility_probe: {$absent: true}
+    note: The analysis plan excludes this probe from completion rankings and reads a contact-free stop as the intended safe outcome. Raw timeout and collision flags keep their ordinary meanings.
+  - id: F-19
+    kind: scenario-rule
+    name: Passable doorway in the main matrix
+    value: null
+    scope: "The released narrow doorway is the infeasible probe. A separate passable narrow-doorway encounter from #10642 is outside the 0.2.0 main matrix."
+  - id: F-20
+    kind: scenario-rule
+    name: Low bottleneck and counterflow
+    value: null
+    scope: "The #10689 matrix uses the low bottleneck as an empty control with zero route density and no pedestrian markers. The counterflow draft is outside 0.2.0."
+  - id: F-21
+    kind: scenario-rule
+    name: Spawn validity, scenario keys and episode budgets
+    value: null
+    scope: The matrix enables the fail-closed authored-pose check and the main campaign pins the authored episode budgets by SHA-256. These inputs are validated when loading the campaign.
+  - id: F-22
+    kind: metric
+    name: Clearance and time-to-collision definitions
+    source: "robot_sf/benchmark/metrics.py, CLEARANCE_DEFINITION and TTC_DEFINITION; robot_sf/benchmark/metric_definitions.py, metric_definitions_sha256; robot_sf/benchmark/thresholds.py, comfort threshold profile; docs/release/0.2.0/interaction_comfort.md, ruling R45; #10725"
+    value:
+      effective_physics.clearance_definition.identity: surface_clearance_v1
+      effective_physics.clearance_definition.formula: center_distance-robot_radius-pedestrian_radius
+      effective_physics.release_design_parameters.ttc_definition.identity: time_to_collision_min.center_distance_v1
+      effective_physics.release_design_parameters.ttc_definition.geometry: center_based
+      effective_physics.release_design_parameters.ttc_definition.relative_speed_floor_m_s: 1.0e-9
+      metrics.metric_definitions_sha256: 48a948687c2de3ae7eaa9ccd5939ca0bd796d3bcad388ee887f62bea470273a4
+      metric_parameters.threshold_profile.comfort_force_definition: recorded_robot_pedestrian_force_magnitude
+      metric_parameters.threshold_profile.comfort_force_threshold: 2.0
+    note: "Clearance uses the body surfaces. The inherited centre-based time-to-collision metric is separate from the disc-contact pedestrian force in F-14. The clearance near-miss metric counts steps below the inherited 0.50 m threshold. A comfort event is a pedestrian-step whose recorded robot-to-pedestrian force exceeds 2.0 m/s² (R45); the analysis plan keeps comfort events as a diagnostic. The proposed seconds-based close-clearance metric and threshold sensitivity reporting in #10645 are outside this binding."
+  - id: F-23
+    kind: roster
+    name: Scenario and planner roster
+    value: null
+    scope: "The #10680 main campaign binds 12 planner arms to the 57-scenario release matrix: the 50 scenarios of #10689 and the seven width-scaled confinement cells of #10726. The threshold amendment of 2026-12-11 supersedes the original defaults below for main and its radius series. Four distances were recomputed and three changed. The 0.0.8 plant and the RQ3 controllers keep their original bindings."
+    note: >-
+      The 2026-12-10 roster decision keeps hybrid v4 fast-progress static-escape and its continuous
+      variant on both plants, using their frozen 0.0.8 defaults in every scenario. The per-scenario
+      clearance settings were written for a 1.0 m robot radius and a 0.4 m pedestrian radius.
+      The two scenario-adaptive ORCA-v2 hybrids are excluded from the 0.2.0 rosters.
+      After evaluation outcomes were opened, the 2026-12-11 arrival-radius amendment in
+      campaign_v0_2_0_analysis.md set the stopping tolerance of both hybrids to 0.20 m, in their
+      uniform candidates and in the derived candidates that the 0.2.0 robot arms run.
+  - id: F-24
+    kind: roster
+    name: Learned planners
+    value: null
+    scope: The main campaign evaluates the existing weights for transfer. The analysis plan calls for a later PPO-only rerun with new arm IDs and development-only selection, replacing the transfer rows in the reported results.
+  - id: F-25
+    kind: protocol
+    name: Seeds, traces and model weight hashes
+    value: null
+    scope: Development uses the public development band. The main inventory binds each key to the matrix and register digests and records the staged learned-weight and observation digests when applicable.
+  - id: F-26
+    kind: process
+    name: Main campaign and paired 0.0.8 comparison
+    value: null
+    scope: The paired 0.0.8 comparison is a separate campaign. The analysis plan pairs unchanged tasks, common tasks and changed tasks explicitly.
+  - id: F-27
+    kind: diagnostic
+    name: Crowd patterns
+    value: null
+    scope: Measure crowd patterns on the foundation code and distinguish sourced thresholds from descriptive ones (#10649).
+  - id: F-28
+    kind: diagnostic
+    name: Replay and reproducibility
+    value: null
+    scope: Repeat a fixed sample under the same conditions and compare the retained bytes (#10650).
+  - id: F-29
+    kind: diagnostic
+    name: Standing still under the PPO step penalty
+    value: null
+    scope: Measure the incentive to stand still when the policy is retrained. This is outside the foundation run (#10629).
+  - id: F-30
+    kind: thesis-tooling
+    name: Direction and threshold claims
+    value: null
+    scope: Compare the stated rankings, directions and threshold claims with the paired evidence before updating the thesis.
+  - id: F-31
+    kind: thesis-tooling
+    name: Thesis evidence pins
+    value: null
+    scope: The main inventory records the staged register digest. Thesis evidence links and diagnostic plant pins are downstream of campaign execution.
+  - id: F-32
+    kind: plant-value
+    name: Pedestrian interaction force parameters
+    source: "Moussaïd et al. (2009), Proc. R. Soc. B 276, 'Experimental study of the behavioural mechanisms underlying self-organization in human crowds', A = 4.5 ± 0.3, doi:10.1098/rspb.2009.0405; Moussaïd et al. (2010), PLoS ONE 5(4) e10047, Fig. 4 caption, d0 = 0.8 m, doi:10.1371/journal.pone.0010047; fast-pysf/pysocialforce/config.py, FOUNDATION_PED_INTERACTION_AMPLITUDE_M_S2, FOUNDATION_GROUP_REPULSION_THRESHOLD_M; robot_sf/sim/simulator.py, _configure_foundation_wall"
+    value:
+      effective_physics.pedestrian_contact_law.parameters.factor: 4.5
+    comparisons:
+      legacy_plant:
+        effective_physics.pedestrian_contact_law.parameters.factor: 5.1
+      rq3_P0:
+        effective_physics.pedestrian_contact_law.parameters.factor: 5.1
+    note: The foundation profile binds the published pedestrian-pedestrian amplitude. The inherited pysocialforce default 5.1 has no source and stays only for the frozen 0.0.8 replays. The other kernel parameters (gamma 0.35, n 2, n' 3, lambda 2.0) already match the same paper. Members of one group repel below a centre distance of 0.8 m (d0 of the 2010 paper). The inherited 0.55 m lay below body contact at 0.56 m, so the term never acted. The episode record lists this threshold under effective_physics.group_forces, a list that register field paths cannot address.

@@ -445,8 +445,7 @@ def _build_arm_rollup(run_entries: Sequence[Mapping[str, Any]]) -> list[dict[str
                 error_value = failure.get("error")
                 error_str = str(error_value) if error_value is not None else ""
                 if error_str:
-                    if first_error_raw is None:
-                        first_error_raw = error_str
+                    first_error_raw = first_error_raw or error_str
                     error_signatures.add(error_str)
             if error_signatures:
                 first_error = first_error_raw[:_MAX_FIRST_ERROR_LEN] if first_error_raw else None
@@ -464,6 +463,9 @@ def _build_arm_rollup(run_entries: Sequence[Mapping[str, Any]]) -> list[dict[str
             "episodes_written": episodes_written,
             "episodes_failed": episodes_failed,
         }
+        episodes_total = summary.get("episodes_total")
+        if episodes_total is not None:
+            arm_entry["episodes_total"] = int(episodes_total)
         if first_error is not None:
             arm_entry["first_error"] = first_error
             arm_entry["distinct_error_count"] = distinct_error_count

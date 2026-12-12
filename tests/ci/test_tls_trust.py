@@ -129,6 +129,10 @@ def node_client(request, node_runtime, tmp_path, monkeypatch):
 @pytest.fixture(scope="module")
 def localhost_tls_server(tmp_path_factory):
     """Serve a generated localhost certificate without using external networking."""
+    openssl = shutil.which("openssl")
+    if openssl is None:
+        pytest.skip("OpenSSL executable is required to generate the localhost TLS test certificate")
+
     root = tmp_path_factory.mktemp("node-tls")
     config = root / "openssl.cnf"
     config.write_text(
@@ -139,7 +143,7 @@ def localhost_tls_server(tmp_path_factory):
     certificate, key = root / "server.pem", root / "server.key"
     subprocess.run(
         [
-            "openssl",
+            openssl,
             "req",
             "-x509",
             "-newkey",

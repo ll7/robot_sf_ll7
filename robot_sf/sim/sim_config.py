@@ -1,6 +1,7 @@
 """Configuration dataclasses for simulator timing and pedestrian behavior."""
 
 from dataclasses import InitVar, asdict, dataclass, field, fields, replace
+from enum import StrEnum
 from math import ceil, isfinite, pi
 from typing import Any
 
@@ -18,7 +19,11 @@ from robot_sf.nav.map_config import (
     normalize_robot_goal_sampling_policy,
 )
 from robot_sf.ped_npc.adversial_ped_force import AdversarialPedForceConfig
-from robot_sf.ped_npc.ped_robot_force import PedRobotForceConfig
+from robot_sf.ped_npc.ped_robot_force import (
+    POSITION_ONLY_ROBOT_FORCE,
+    TTC_ROBOT_FORCE,
+    PedRobotForceConfig,
+)
 from robot_sf.ped_npc.residual_adversary import (
     ResidualAdversaryConfig,
     _normalize_residual_adversary_config,
@@ -30,10 +35,24 @@ from robot_sf.sim.pedestrian_model_variants import (
     HSFM_ZANLUNGO_COLLISION_PREDICTION_V1,
     normalize_pedestrian_model,
 )
+from robot_sf.sim.pedestrian_speed_model import (
+    FOUNDATION_SPEED_MODEL,
+    LEGACY_SPEED_MODEL,
+    PEDESTRIAN_SPEED_ARMS,
+    PEDESTRIAN_SPEED_MODELS,
+    UNIFORM_SPEED_ARM,
+)
 from robot_sf.sim.pedestrian_speed_tiers import (
     desired_speed_params_for_tier,
     normalize_ped_speed_tier,
 )
+
+
+class _InferredPedestrianSpeedModel(StrEnum):
+    """Keep the origin when dataclasses.replace passes a resolved InitVar back in."""
+
+    LEGACY_DEFAULT = LEGACY_SPEED_MODEL
+    FOUNDATION_WALL = FOUNDATION_SPEED_MODEL
 
 
 def _restore_nested_config(value: Any, config_type: type[Any]) -> Any:
@@ -251,6 +270,34 @@ def _pedestrian_model_alignment_torque_config(
     return alignment_config
 
 
+#: Pedestrian perception of the robot, in the declaration order of their init variables.
+_ROBOT_PERCEPTION_SETTINGS = (
+    "pedestrian_robot_reaction_delay_s",
+    "pedestrian_robot_line_of_sight",
+)
+
+
+def _checked_robot_perception_setting(name: str, value: Any) -> float | bool:
+    """Validate one pedestrian perception setting.
+
+    Returns:
+        The delay as a float or the line-of-sight flag.
+
+    Raises:
+        TypeError: For a non-number delay or a non-bool line-of-sight flag.
+        ValueError: For a negative or non-finite delay.
+    """
+    if name == "pedestrian_robot_line_of_sight":
+        if type(value) is not bool:
+            raise TypeError("pedestrian_robot_line_of_sight must be bool")
+        return value
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise TypeError("pedestrian_robot_reaction_delay_s must be a number")
+    if not isfinite(float(value)) or value < 0:
+        raise ValueError("pedestrian_robot_reaction_delay_s must be finite and >= 0")
+    return float(value)
+
+
 @dataclass(eq=False)
 class SimulationSettings:
     """
@@ -344,7 +391,8 @@ class SimulationSettings:
 
     ``None`` preserves map/default resolution to the historical
     ``waypoint_radius_v1`` policy.  ``goal_zone_entry_v1`` must be selected
-    explicitly for rectangle-entry completion.
+    explicitly for completion by rectangle entry or arrival within
+    ``GOAL_ZONE_TARGET_TOLERANCE_M`` of the sampled target point.
     """
 
     robot_goal_sampling_policy: str | None = None
@@ -471,8 +519,40 @@ class SimulationSettings:
     group_allocation_mode: InitVar[str] = field(default="legacy", kw_only=True)
     """Group law: legacy (default) or opt-in exact_small_crowd_v1."""
 
-    def __setattr__(self, name: str, value: Any) -> None:
+    frozen_wall_distance: InitVar[bool] = field(default=False, kw_only=True)
+    """Runtime rounding selected from verified 0.0.8 replay inputs."""
+
+    pedestrian_speed_model: InitVar[str | None] = field(default=None, kw_only=True)
+    """Pedestrian speed model (#10526). ``legacy_spawn_coupled_v1`` (default) keeps the
+    0.0.8 coupling: desired speed = cap = ``peds_speed_mult`` x spawn speed.
+    ``foundation_v0_cap_v1`` gives every pedestrian a desired speed, a cap of 1.3 x that
+    speed and an initial speed as separate values; authored ``speed_m_s`` is the desired
+    speed. The foundation wall profile selects the foundation model."""
+
+    pedestrian_speed_arm: InitVar[str | None] = field(default=None, kw_only=True)
+    """Background-walker desired speeds under the foundation model.
+
+    ``uniform_v1`` uses ``desired_speed_mean``. ``spread_normal_v1`` clips
+    N(1.30, 0.20) draws to [0.8, 1.8] m/s. ``spread_truncnormal_v1`` redraws
+    N(1.30, 0.26) proposals outside [0.65, 1.95] m/s.
+    """
+
+    reset_heading_toward_target: InitVar[bool] = field(default=False, kw_only=True)
+    """Opt in to facing the active waypoint at reset. False keeps the 0.0.8 heading."""
+
+    def __setattr__(self, name: str, value: Any) -> None:  # noqa: C901, PLR0912
         """Resolve law assignments immediately and retain selector provenance."""
+        if name == "pedestrian_robot_force_law":
+            if value is not None and (
+                not isinstance(value, str)
+                or value not in (POSITION_ONLY_ROBOT_FORCE, TTC_ROBOT_FORCE)
+            ):
+                raise ValueError(f"unknown pedestrian_robot_force_law: {value!r}")
+            object.__setattr__(self, "_pedestrian_robot_force_law", value)
+            return
+        if name in _ROBOT_PERCEPTION_SETTINGS:
+            object.__setattr__(self, name, _checked_robot_perception_setting(name, value))
+            return
         if name == "obstacle_force_law":
             resolved, mode = resolve_obstacle_force_law_with_mode(value)
             object.__setattr__(self, name, resolved)
@@ -481,6 +561,22 @@ class SimulationSettings:
                 object.__setattr__(self, "ped_radius", FOUNDATION_PED_RADIUS_M)
                 object.__setattr__(self, "desired_speed_mean", FOUNDATION_DESIRED_SPEED_M_S)
                 object.__setattr__(self, "desired_speed_std", FOUNDATION_WALL_PAIRS[resolved][1])
+            return
+        if name == "pedestrian_speed_model":
+            if value is None or isinstance(value, _InferredPedestrianSpeedModel):
+                return
+            if value not in PEDESTRIAN_SPEED_MODELS:
+                supported = ", ".join(sorted(PEDESTRIAN_SPEED_MODELS))
+                raise ValueError(f"pedestrian_speed_model must be one of: {supported}")
+            object.__setattr__(self, "_pedestrian_speed_model", value)
+            return
+        if name == "pedestrian_speed_arm":
+            if value is None:
+                return
+            if value not in PEDESTRIAN_SPEED_ARMS:
+                supported = ", ".join(sorted(PEDESTRIAN_SPEED_ARMS))
+                raise ValueError(f"pedestrian_speed_arm must be one of: {supported}")
+            object.__setattr__(self, "_pedestrian_speed_arm", value)
             return
         if name == "social_force_kernel_version":
             resolved, mode = resolve_social_force_kernel_version_with_mode(value)
@@ -499,7 +595,7 @@ class SimulationSettings:
             return
         object.__setattr__(self, name, value)
 
-    def __getattribute__(self, name: str) -> Any:
+    def __getattribute__(self, name: str) -> Any:  # noqa: C901
         """Expose the runtime selector without adding a default key to legacy config hashes.
 
         Returns:
@@ -520,7 +616,48 @@ class SimulationSettings:
                 return object.__getattribute__(self, "_episode_step_limit")
             except AttributeError:
                 return None
+        if name == "pedestrian_speed_model":
+            explicit_model = getattr(self, "_pedestrian_speed_model", None)
+            if explicit_model is not None:
+                return explicit_model
+            if getattr(self, "obstacle_force_law", None) in FOUNDATION_WALL_PAIRS:
+                return _InferredPedestrianSpeedModel.FOUNDATION_WALL
+            return _InferredPedestrianSpeedModel.LEGACY_DEFAULT
+        if name == "pedestrian_speed_arm":
+            try:
+                return object.__getattribute__(self, "_pedestrian_speed_arm")
+            except AttributeError:
+                return UNIFORM_SPEED_ARM
+        if name == "pedestrian_robot_force_law":
+            return getattr(self, "_pedestrian_robot_force_law", None)
         return object.__getattribute__(self, name)
+
+    pedestrian_robot_force_law: InitVar[str | None] = field(default=None, kw_only=True)
+    """Robot response override. The foundation wall profile selects TTC by default."""
+
+    pedestrian_robot_reaction_delay_s: InitVar[float] = field(default=0.0, kw_only=True)
+    """Age (s) of the robot state that pedestrians react to; a whole number of steps.
+
+    0.0 (default) uses the current robot state. A positive delay makes the robot force
+    read the robot position and velocity that many seconds earlier, starting from the
+    first state of the episode. Body contact still uses the current robot.
+    """
+
+    pedestrian_robot_line_of_sight: InitVar[bool] = field(default=False, kw_only=True)
+    """Whether a wall between a pedestrian and the robot centre removes the robot force.
+
+    False (default) keeps the earlier model, in which pedestrians react to the robot
+    through walls. Body contact still uses the current robot.
+    """
+
+    @property
+    def resolved_pedestrian_robot_force_law(self) -> str:
+        """Return the chosen law, with historical defaults for non-foundation runs."""
+        if self.pedestrian_robot_force_law is not None:
+            return self.pedestrian_robot_force_law
+        if self.obstacle_force_law in FOUNDATION_WALL_PAIRS:
+            return TTC_ROBOT_FORCE
+        return POSITION_ONLY_ROBOT_FORCE
 
     def _config_hash_overrides(self) -> dict[str, Any]:
         """Include explicit selectors and step budgets while omitting legacy defaults.
@@ -529,12 +666,24 @@ class SimulationSettings:
             Explicit runtime overrides, or an empty mapping for legacy defaults.
         """
         overrides: dict[str, Any] = {}
+        if self.pedestrian_robot_force_law is not None:
+            overrides["pedestrian_robot_force_law"] = self.pedestrian_robot_force_law
         if self.social_force_kernel_resolution_mode != "defaulted_missing":
             overrides["social_force_kernel_version"] = str(self.social_force_kernel_version)
         if self.group_allocation_mode != "legacy":
             overrides["group_allocation_mode"] = self.group_allocation_mode
         if self.episode_step_limit is not None:
             overrides["episode_step_limit"] = self.episode_step_limit
+        if self.pedestrian_speed_model != LEGACY_SPEED_MODEL:
+            overrides["pedestrian_speed_model"] = str(self.pedestrian_speed_model)
+        if self.pedestrian_speed_arm != UNIFORM_SPEED_ARM:
+            overrides["pedestrian_speed_arm"] = self.pedestrian_speed_arm
+        if self.reset_heading_toward_target:
+            overrides["reset_heading_toward_target"] = True
+        if self.pedestrian_robot_reaction_delay_s != 0.0:
+            overrides["pedestrian_robot_reaction_delay_s"] = self.pedestrian_robot_reaction_delay_s
+        if self.pedestrian_robot_line_of_sight:
+            overrides["pedestrian_robot_line_of_sight"] = True
         return overrides
 
     def to_dict(self) -> dict[str, Any]:
@@ -545,6 +694,13 @@ class SimulationSettings:
         """
         payload = asdict(self)
         payload.update(self._config_hash_overrides())
+        # The wall law alone serializes an inferred choice. The hash still uses
+        # the effective model so the identity of existing configurations is stable.
+        explicit_model = getattr(self, "_pedestrian_speed_model", None)
+        if explicit_model is None:
+            payload.pop("pedestrian_speed_model", None)
+        else:
+            payload["pedestrian_speed_model"] = explicit_model
         return payload
 
     __hash__ = None
@@ -557,9 +713,11 @@ class SimulationSettings:
         """
         if not isinstance(other, SimulationSettings) or type(other) is not type(self):
             return False
-        return all(
-            getattr(self, item.name) == getattr(other, item.name) for item in fields(self)
-        ) and (self._config_hash_overrides() == other._config_hash_overrides())
+        return (
+            self.frozen_wall_distance == other.frozen_wall_distance
+            and all(getattr(self, item.name) == getattr(other, item.name) for item in fields(self))
+            and self._config_hash_overrides() == other._config_hash_overrides()
+        )
 
     @property
     def social_force_kernel_resolution_mode(self) -> str:
@@ -632,19 +790,36 @@ class SimulationSettings:
                 self.robot_goal_sampling_policy
             )
 
-    def __post_init__(self, *init_vars: Any) -> None:  # noqa: C901,PLR0912
-        """
-        Validate the simulation settings.
-
-        This method is called after the object is initialized. It checks that all the
-        settings are valid and raises a ValueError if any of them are not.
-        """
+    def _apply_initial_selectors(self, init_vars: tuple[Any, ...]) -> None:
+        """Apply the reset and pedestrian selectors in dataclass declaration order."""
         if init_vars:
             self.social_force_kernel_version = init_vars[0]
         if len(init_vars) > 1:
             self.episode_step_limit = init_vars[1]
         if len(init_vars) > 2:
             self.group_allocation_mode = init_vars[2]
+        if len(init_vars) > 3:
+            self.frozen_wall_distance = init_vars[3]
+        if len(init_vars) > 4:
+            self.pedestrian_speed_model = init_vars[4]
+        if len(init_vars) > 5:
+            self.pedestrian_speed_arm = init_vars[5]
+        if len(init_vars) > 6:
+            self.reset_heading_toward_target = init_vars[6]
+        # Index 7, the robot force law, is applied after the nested force configs.
+        for name, value in zip(_ROBOT_PERCEPTION_SETTINGS, init_vars[8:], strict=False):
+            setattr(self, name, value)
+        if type(self.reset_heading_toward_target) is not bool:
+            raise TypeError("reset_heading_toward_target must be bool")
+
+    def __post_init__(self, *init_vars: Any) -> None:  # noqa: C901
+        """
+        Validate the simulation settings.
+
+        This method is called after the object is initialized. It checks that all the
+        settings are valid and raises a ValueError if any of them are not.
+        """
+        self._apply_initial_selectors(init_vars)
         # Check that the simulation time is positive
         if self.sim_time_in_secs <= 0:
             raise ValueError("Simulation length for episodes mustn't be negative or zero!")
@@ -664,12 +839,9 @@ class SimulationSettings:
         if self.peds_speed_mult <= 0:
             raise ValueError("Pedestrian speed mustn't be negative or zero!")
         self.pedestrian_model = normalize_pedestrian_model(self.pedestrian_model)
-        self.ttc_predictive_force = _normalize_ttc_predictive_force_config(
-            self.ttc_predictive_force
-        )
         self.ttc_predictive_force = _pedestrian_model_ttc_config(
             self.pedestrian_model,
-            self.ttc_predictive_force,
+            _normalize_ttc_predictive_force_config(self.ttc_predictive_force),
         )
         self.zanlungo_collision_prediction = _normalize_zanlungo_collision_prediction_config(
             self.zanlungo_collision_prediction
@@ -718,6 +890,8 @@ class SimulationSettings:
         if not 0 <= self.difficulty < len(self.ped_density_by_difficulty):
             raise ValueError("No pedestrian density registered for selected difficulty level!")
         # Restore nested force configuration objects serialized by ``to_dict``.
+        if len(init_vars) > 7:
+            self.pedestrian_robot_force_law = init_vars[7]
         self.prf_config = _restore_nested_config(self.prf_config, PedRobotForceConfig)
         self.apf_config = _restore_nested_config(self.apf_config, AdversarialPedForceConfig)
         # Check that the pedestrian-robot force configuration is specified

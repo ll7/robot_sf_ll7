@@ -877,6 +877,7 @@ def test_build_policy_hybrid_rule_attaches_env_bind_for_static_geometry() -> Non
         """Environment stub for map-runner episode tests."""
 
         simulator = _DummySim()
+        config = SimpleNamespace(robot_config=DifferentialDriveSettings())
 
     assert hasattr(policy, "_planner_bind_env")
     policy._planner_bind_env(_DummyEnv())
@@ -2920,7 +2921,10 @@ def test_run_map_episode_smoke(monkeypatch: pytest.MonkeyPatch) -> None:
     dummy_config = type(
         "Cfg",
         (),
-        {"sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})()},
+        {
+            "sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})(),
+            "robot_config": DifferentialDriveSettings(),
+        },
     )
     episode_hook_names = (
         "_build_env_config",
@@ -3081,7 +3085,10 @@ def test_run_map_episode_excludes_live_foresight_fallback_from_evidence(
     dummy_config = type(
         "Cfg",
         (),
-        {"sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})()},
+        {
+            "sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})(),
+            "robot_config": SimpleNamespace(radius=0.45),
+        },
     )
     monkeypatch.setattr(
         "robot_sf.benchmark.map_runner.map_runner._build_env_config",
@@ -3296,7 +3303,10 @@ def test_run_map_episode_closes_env_when_reset_fails(monkeypatch: pytest.MonkeyP
     dummy_config = type(
         "Cfg",
         (),
-        {"sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})()},
+        {
+            "sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})(),
+            "robot_config": SimpleNamespace(radius=0.45),
+        },
     )
 
     monkeypatch.setattr(
@@ -3511,7 +3521,10 @@ def test_run_map_episode_calls_planner_reset_hook(monkeypatch: pytest.MonkeyPatc
     dummy_config = type(
         "Cfg",
         (),
-        {"sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})()},
+        {
+            "sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})(),
+            "robot_config": SimpleNamespace(radius=0.45),
+        },
     )
     reset_calls: list[int] = []
 
@@ -3615,7 +3628,10 @@ def test_run_map_episode_merges_planner_runtime_stats(monkeypatch: pytest.Monkey
     dummy_config = type(
         "Cfg",
         (),
-        {"sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})()},
+        {
+            "sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})(),
+            "robot_config": SimpleNamespace(radius=0.45),
+        },
     )
 
     def _build_policy_stub(*args, **kwargs):
@@ -3758,7 +3774,10 @@ def test_run_map_episode_snapshots_planner_runtime_before_close(
     dummy_config = type(
         "Cfg",
         (),
-        {"sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})()},
+        {
+            "sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})(),
+            "robot_config": SimpleNamespace(radius=0.45),
+        },
     )
 
     def _build_policy_stub(*args, **kwargs):
@@ -3872,7 +3891,10 @@ def test_run_map_episode_does_not_stop_on_waypoint_only_success(
     dummy_config = type(
         "Cfg",
         (),
-        {"sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})()},
+        {
+            "sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})(),
+            "robot_config": SimpleNamespace(radius=0.45),
+        },
     )
     dummy_env = _DummyEnv(map_def)
 
@@ -3984,7 +4006,10 @@ def test_run_map_episode_stops_immediately_on_route_complete(
     dummy_config = type(
         "Cfg",
         (),
-        {"sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})()},
+        {
+            "sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})(),
+            "robot_config": SimpleNamespace(radius=0.45),
+        },
     )
     dummy_env = _DummyEnv(map_def)
 
@@ -4084,7 +4109,10 @@ def test_run_map_episode_collision_wins_over_route_complete(
     dummy_config = type(
         "Cfg",
         (),
-        {"sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})()},
+        {
+            "sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})(),
+            "robot_config": SimpleNamespace(radius=0.45),
+        },
     )
     dummy_env = _DummyEnv(map_def)
 
@@ -4130,10 +4158,11 @@ def test_run_map_episode_collision_wins_over_route_complete(
     assert record["outcome"]["route_complete"] is False
 
 
+@pytest.mark.parametrize("robot_mass_kg", [None, 24.5])
 def test_run_map_episode_floors_exact_obstacle_collision_metrics(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, robot_mass_kg: float | None
 ) -> None:
-    """Exact env obstacle collisions must not be dropped by sampled wall metrics."""
+    """Keep exact wall collisions and record mass only when the scenario declares it."""
 
     class _DummySim:
         """Simulator stub for map-runner episode tests."""
@@ -4163,8 +4192,9 @@ def test_run_map_episode_floors_exact_obstacle_collision_metrics(
         def step(self, action):
             """Return a collision event whose metric sampler misses the wall contact."""
             del action
+            self.simulator.robot_pos[0] = np.array([0.2, 0.0])
             obs = {
-                "robot": {"position": [0.0, 0.0], "heading": [0.0]},
+                "robot": {"position": [0.2, 0.0], "heading": [0.0]},
                 "goal": {"current": [1.0, 1.0]},
             }
             info = {"meta": {"is_obstacle_collision": True}}
@@ -4178,7 +4208,10 @@ def test_run_map_episode_floors_exact_obstacle_collision_metrics(
     dummy_config = type(
         "Cfg",
         (),
-        {"sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})()},
+        {
+            "sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})(),
+            "robot_config": SimpleNamespace(radius=0.45),
+        },
     )
     dummy_env = _DummyEnv(map_def)
 
@@ -4215,9 +4248,11 @@ def test_run_map_episode_floors_exact_obstacle_collision_metrics(
     )
 
     scenario = {"name": "s1", "simulation_config": {"max_episode_steps": 999}}
+    if robot_mass_kg is not None:
+        scenario["robot_mass_kg"] = robot_mass_kg
     record = _run_map_episode(
         scenario,
-        seed=1,
+        seed=1001,
         horizon=50,
         dt=0.1,
         record_forces=True,
@@ -4240,7 +4275,9 @@ def test_run_map_episode_floors_exact_obstacle_collision_metrics(
             "collision_partner_type": "static_geometry",
             "collision_partner_id": None,
             "collision_time": pytest.approx(0.1),
-            "relative_speed_at_contact": pytest.approx(0.0),
+            "relative_speed_at_contact": pytest.approx(2.0),
+            "relative_speed_at_first_contact_m_s": pytest.approx(2.0),
+            **({"robot_mass_kg": robot_mass_kg} if robot_mass_kg is not None else {}),
             "clearance_series_source": "runtime.step.map.obstacles",
             "exact_event_source": "runtime.step.meta.is_obstacle_collision",
         }
@@ -4405,7 +4442,7 @@ def test_run_map_batch_summary_populates_collision_metric(
     )
     monkeypatch.setattr(
         "robot_sf.benchmark.map_runner.map_runner._write_validated_to_handle",
-        lambda *args, **kwargs: None,
+        lambda handle, _schema, record: handle.write(json.dumps(record) + "\n"),
     )
 
     result = run_map_batch(
@@ -4636,10 +4673,11 @@ def test_run_map_batch_fail_closed_when_latency_action_delay_is_not_diff_drive(
 def test_run_map_batch_parallel_writes_results_in_job_order(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Parallel map batch execution should preserve job order in output files."""
+    """Publish the fast result during the run, then restore job order."""
     scenario_one = {"name": "slow", "metadata": {"supported": True}}
     scenario_two = {"name": "fast", "metadata": {"supported": True}}
     out_path = tmp_path / "episodes.jsonl"
+    seen_while_slow_was_running = []
 
     monkeypatch.setattr(
         "robot_sf.benchmark.map_runner.map_runner.validate_scenario_list", lambda scenarios: []
@@ -4650,7 +4688,14 @@ def test_run_map_batch_parallel_writes_results_in_job_order(
         """Capture batch execution order for the parallel test."""
         scenario, seed, _ = job
         if scenario["name"] == "slow":
-            time.sleep(0.05)
+            deadline = time.monotonic() + 2
+            while time.monotonic() < deadline:
+                if out_path.exists() and (text := out_path.read_text()).endswith("\n"):
+                    seen_while_slow_was_running.extend(
+                        json.loads(line) for line in text.splitlines()
+                    )
+                    break
+                time.sleep(0.01)
         return {"episode_id": f"{scenario['name']}-{seed}"}
 
     def fake_write(handle, schema, record):
@@ -4681,6 +4726,7 @@ def test_run_map_batch_parallel_writes_results_in_job_order(
     assert result["batch_runtime_sec"] >= 0.0
     lines = out_path.read_text(encoding="utf-8").splitlines()
     records = [json.loads(line) for line in lines]
+    assert seen_while_slow_was_running == [records[1]]
     assert records[0]["episode_id"].startswith("slow-")
     assert records[1]["episode_id"].startswith("fast-")
 
@@ -6379,6 +6425,13 @@ def test_map_episode_visibility_trace_feeds_occlusion_near_miss_predicate(monkey
         record_simulation_step_trace=True,
     )
 
+    digest = record["algorithm_metadata"]["observation_digest"]
+    assert digest["schema_version"] == "map_policy_observation.v1"
+    assert len(digest["sha256"]) == 64
+    assert digest["steps"] == record["steps"]
+    assert digest["visibility"]["static_occlusion"] is True
+    assert digest["visibility"] == record["scenario_params"]["observation_visibility_effective"]
+
     trace = record["algorithm_metadata"]["simulation_step_trace"]
     labels = [step["pedestrians"][0]["visibility_state"] for step in trace["steps"]]
     confidences = [step["pedestrians"][0]["track_confidence"] for step in trace["steps"]]
@@ -6413,6 +6466,7 @@ def test_step_collision_events_ignores_nonfinite_pedestrians() -> None:
     # The finite pedestrian (index 1) is selected, not the NaN-padded slot.
     assert event["collision_partner_id"] == "1"
     assert math.isfinite(event["relative_speed_at_contact"])
+    assert event["relative_speed_at_first_contact_m_s"] == pytest.approx(5.0)
 
 
 def test_step_collision_events_all_nonfinite_pedestrians_stays_finite() -> None:

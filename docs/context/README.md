@@ -1,5 +1,7 @@
 # Context Notes Workflow
 
+* [Issue #10675 Hybrid v4 With Reverse, Paired](issue_10675_reverse_hybrid_v4_paired.md):
+  development-seed check of reverse on/off and the hybrid v4 direction dwell.
 * [Issue #9668 Explicit Scenario Budgets](issue_9668_campaign_horizon_authority.md):
   recorded 0.0.7 budget exposure, real 0.0.8 limits, and the fixed/scheduled contract.
 
@@ -1305,6 +1307,9 @@ parser-smoke validation for `maps/svg_maps/socnavbench/socnavbench_eth.svg`.
   [May 4 camera-ready all-planners evidence](evidence/camera_ready_all_planners_2026-05-04/README.md).
 
 ## Benchmark Run Notes
+
+* [0.2.0 foundation identity](../release/0.2.0/foundation_identity.md) covers
+  the development manifest, register staging and episode comparison.
 
 * [Planner capability suite](../../configs/scenarios/capability_suite_v1.md) records the cases,
   pass rules and nightly command for the foundation diagnostics.

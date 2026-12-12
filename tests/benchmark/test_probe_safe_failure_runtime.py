@@ -37,7 +37,11 @@ def runtime_timeout_row():
         _, _, terminated, truncated, info = env.step(np.zeros(env.action_space.shape))
         success, collision = route_complete_success(info), collision_event(info)
         reason = resolve_termination_reason(
-            terminated=terminated, truncated=truncated, success=success, collision=collision
+            terminated=terminated,
+            truncated=truncated,
+            success=success,
+            collision=collision,
+            timeout=bool(info["meta"]["is_timesteps_exceeded"]),
         )
         assert reason == "terminated"
         assert info["meta"]["is_timesteps_exceeded"]

@@ -6,6 +6,7 @@ import math
 from collections.abc import Iterator, Mapping
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from contextlib import contextmanager
+from copy import deepcopy
 from dataclasses import dataclass, field, fields
 from multiprocessing.context import (  # noqa: TC003 - runtime annotation resolution.
     BaseContext,
@@ -31,7 +32,10 @@ from robot_sf.benchmark.algorithm_readiness import (
     BenchmarkProfile,
     require_algorithm_allowed,
 )
-from robot_sf.benchmark.analysis_trace import normalize_telemetry_profile
+from robot_sf.benchmark.analysis_trace import (
+    normalize_telemetry_profile,
+    scenario_telemetry_for_timing,
+)
 from robot_sf.benchmark.circuit_breaker import normalize_circuit_breaker_threshold
 from robot_sf.benchmark.fallback_policy import availability_payload
 from robot_sf.benchmark.latency.latency_stress import (
@@ -86,6 +90,7 @@ from robot_sf.benchmark.map_runner.map_runner_identity import (
     _select_seeds,  # noqa: F401 - compatibility re-export for tests.
     _suite_key,
 )
+from robot_sf.benchmark.map_runner.map_runner_jsonl import EpisodeRows, repair_jsonl_tail
 from robot_sf.benchmark.map_runner.map_runner_jsonl import (
     write_validated_to_handle as _write_jsonl_record,
 )
@@ -199,6 +204,7 @@ from robot_sf.benchmark.map_runner_policies.map_runner_profile_metadata import (
     load_synthetic_actuation_profile as _load_synthetic_actuation_profile_impl,
 )
 from robot_sf.benchmark.metrics import compute_all_metrics, post_process_metrics
+from robot_sf.benchmark.observation_levels import observation_level_spec
 from robot_sf.benchmark.observation_noise import (
     normalize_observation_noise_spec,
     observation_noise_hash,
@@ -321,8 +327,12 @@ from robot_sf.planner.socnav import (  # noqa: F401 - registry re-export.
 )
 from robot_sf.planner.socnav_base import _SOCNAV_CONFIG_INIT_KEYS
 from robot_sf.planner.stream_gap import StreamGapPlannerAdapter  # noqa: F401
-from robot_sf.robot.reverse_drive import bound_drive_settings
-from robot_sf.training.scenario_loader import load_scenarios
+from robot_sf.robot.reverse_drive import (
+    bound_drive_settings,
+    plant_reverse_cap,
+    reverse_command_limits,
+)
+from robot_sf.training.scenario_loader import load_scenarios, resolve_observation_visibility
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -2163,11 +2173,9 @@ def _build_common_adapter_policy(  # noqa: C901
             nonlocal adapter_kinematics_model
             original_bind_env(env)
             drive = bound_drive_settings(env, adapter=adapter)
-            limits = dict(algo_config)
-            if getattr(drive, "limited_reverse", False):
-                limits.update(limited_reverse=True, max_reverse_speed=drive.max_reverse_speed)
-                if algo_key in {"hrvo", "socnav_hrvo"}:
-                    adapter.bind_env(env)
+            limits = {**algo_config, **reverse_command_limits(drive)}
+            if plant_reverse_cap(drive) > 0.0 and algo_key in {"hrvo", "socnav_hrvo"}:
+                adapter.bind_env(env)
             adapter_kinematics_model = resolve_benchmark_kinematics_model(
                 robot_kinematics=robot_kinematics, command_limits=limits
             )
@@ -2600,6 +2608,7 @@ def _run_map_jobs_with_policy_cache(
     schema: dict[str, Any],
     workers: int,
     circuit_breaker_threshold: int | None = None,
+    resume_order: dict[str, int] | None = None,
 ) -> Any:
     """Run one arm with policies cached until the batch completes.
 
@@ -2607,13 +2616,15 @@ def _run_map_jobs_with_policy_cache(
     avoids reloading the checkpoint for every episode while ``run_map_episode``
     continues to call the policy reset hook with each episode seed.  Parallel
     execution deliberately keeps its process-local construction behavior.
+    Restore the policy's initial metadata between serial episodes so its
+    counters describe only the current rollout.
 
     Returns:
         The normal map-batch execution result.
     """
     circuit_breaker_threshold = normalize_circuit_breaker_threshold(circuit_breaker_threshold)
     policy_cache: dict[
-        tuple[str, str, str | None, str | None, bool], tuple[Any, dict[str, Any]]
+        tuple[str, str, str | None, str | None, bool], tuple[Any, dict[str, Any], dict[str, Any]]
     ] = {}
 
     def cached_policy_builder(
@@ -2636,20 +2647,27 @@ def _run_map_jobs_with_policy_cache(
             robot_command_mode,
             bool(adapter_impact_eval),
         )
-        if key not in policy_cache:
-            try:
-                policy_cache[key] = _build_policy(
-                    algo,
-                    algo_config,
-                    robot_kinematics=robot_kinematics,
-                    robot_command_mode=robot_command_mode,
-                    adapter_impact_eval=adapter_impact_eval,
-                )
-            except TypeError as exc:
-                if "unexpected keyword argument" not in str(exc):
-                    raise
-                policy_cache[key] = _build_policy(algo, algo_config)
-        return policy_cache[key]
+        if key in policy_cache:
+            policy, metadata, initial_metadata = policy_cache[key]
+            # The callable closes over this dict. Replace its nested counters
+            # without changing the dict identity or mutating previous rows.
+            metadata.clear()
+            metadata.update(deepcopy(initial_metadata))
+            return policy, metadata
+        try:
+            policy, metadata = _build_policy(
+                algo,
+                algo_config,
+                robot_kinematics=robot_kinematics,
+                robot_command_mode=robot_command_mode,
+                adapter_impact_eval=adapter_impact_eval,
+            )
+        except TypeError as exc:
+            if "unexpected keyword argument" not in str(exc):
+                raise
+            policy, metadata = _build_policy(algo, algo_config)
+        policy_cache[key] = (policy, metadata, deepcopy(metadata))
+        return policy, metadata
 
     def run_cached_map_episode(*args: Any, **kwargs: Any) -> EpisodeRecordDict:
         """Run one episode without closing the arm-owned cached policy.
@@ -2689,9 +2707,10 @@ def _run_map_jobs_with_policy_cache(
             as_completed_fn=as_completed,
             multiprocessing_context=None,
             circuit_breaker_threshold=circuit_breaker_threshold,
+            resume_order=resume_order,
         )
     finally:
-        for policy, _metadata in policy_cache.values():
+        for policy, _metadata, _initial_metadata in policy_cache.values():
             close = getattr(policy, "_planner_close", None)
             if callable(close):
                 close()
@@ -2700,7 +2719,7 @@ def _run_map_jobs_with_policy_cache(
 def _emit_provenance_manifest(  # noqa: PLR0913
     *,
     out_path: Path,
-    episode_records: list[dict[str, Any]],
+    episode_records: EpisodeRows,
     schema_path: str | Path,
     scenario_path: Path,
     scenarios: list[dict[str, Any]],
@@ -2726,6 +2745,7 @@ def _emit_provenance_manifest(  # noqa: PLR0913
     manifest = _build_result_provenance_manifest(
         out_path=out_path,
         episode_records=episode_records,
+        jsonl_line_numbers=(index for index, _ in episode_records.positions),
         schema_path=schema_path,
         scenario_path=scenario_path,
         scenarios=scenarios,
@@ -2752,7 +2772,7 @@ def _record_result_provenance_manifest(  # noqa: PLR0913
     *,
     summary: dict[str, Any],
     out_path: Path,
-    episode_records: list[dict[str, Any]],
+    episode_records: EpisodeRows,
     schema_path: str | Path,
     scenario_path: Path,
     scenarios: list[dict[str, Any]],
@@ -2874,6 +2894,7 @@ class _BatchContext:
     active_observation_mode: str = ""
     active_observation_level: str = ""
     jobs: list[tuple[dict[str, Any], int]] = field(default_factory=list)
+    resume_order: dict[str, int] | None = None
 
     # Resolved during _run_preflight_pipeline.
     out_path: Path = field(default_factory=lambda: Path("."))
@@ -2927,6 +2948,10 @@ def _init_batch_context(  # noqa: PLR0913
     Returns:
         The initialized batch context.
     """
+    if observation_level is not None:
+        # Canonicalize once here: every later stage (contract, track metadata,
+        # job identity, episode row) receives the schema's spelling.
+        observation_level = observation_level_spec(observation_level).key
     ctx = _BatchContext(
         scenarios_or_path=scenarios_or_path,
         scenario_path_arg=scenario_path_arg,
@@ -2992,6 +3017,31 @@ def _normalize_batch_specs(ctx: _BatchContext) -> None:
     )
 
 
+def _apply_batch_telemetry(ctx: _BatchContext) -> None:
+    """Apply the batch profile and fill omitted scenario decision timing."""
+    if ctx.telemetry is None:
+        return
+
+    mapping = normalize_telemetry_profile(ctx.telemetry).to_mapping()
+    for index, scenario in enumerate(ctx.scenarios):
+        metadata = scenario.get("metadata")
+        metadata = dict(metadata) if isinstance(metadata, dict) else {}
+        metadata["telemetry"] = mapping.copy()
+        merged = scenario_telemetry_for_timing(scenario, mapping)
+        if mapping["analysis_trace"] == "gzip":
+            merged = {
+                **(merged or mapping),
+                "analysis_trace": "gzip",
+                "planner_decision_timing": "all",
+            }
+        if merged is not None:
+            if scenario.get("telemetry") is None:
+                metadata["telemetry"] = merged
+            else:
+                scenario = {**scenario, "telemetry": merged}
+        ctx.scenarios[index] = {**scenario, "metadata": metadata}
+
+
 def _load_and_filter_scenarios(ctx: _BatchContext) -> None:
     """Load scenarios, validate, and filter unsupported entries."""
     if isinstance(ctx.scenarios_or_path, (str, Path)):
@@ -3008,14 +3058,7 @@ def _load_and_filter_scenarios(ctx: _BatchContext) -> None:
         else ctx.scenario_path
     )
 
-    if ctx.telemetry is not None:
-        profile = normalize_telemetry_profile(ctx.telemetry)
-        for scenario in ctx.scenarios:
-            metadata = scenario.get("metadata")
-            if not isinstance(metadata, dict):
-                metadata = {}
-                scenario["metadata"] = metadata
-            metadata["telemetry"] = profile.to_mapping()
+    _apply_batch_telemetry(ctx)
 
     errors = validate_scenario_list([dict(s) for s in ctx.scenarios])
     if errors:
@@ -3282,7 +3325,7 @@ def _build_skipped_summary(ctx: _BatchContext) -> dict[str, Any]:
     _record_result_provenance_manifest(
         summary=summary,
         out_path=ctx.out_path,
-        episode_records=[],
+        episode_records=EpisodeRows(ctx.out_path),
         schema_path=ctx.schema_path,
         scenario_path=ctx.provenance_scenario_path,
         scenarios=ctx.filtered,
@@ -3307,8 +3350,12 @@ def _compute_resume_identity_payload(
     ctx: _BatchContext,
     sc: dict[str, Any],
     seed: int,
+    *,
+    include_effective_visibility: bool = True,
 ) -> dict[str, Any]:
-    """Compute the episode identity payload for one job during resume filtering.
+    """Compute an episode identity for the current runner or an archived result.
+
+    Archived rows from before the visibility receipt use the original identity fields.
 
     Returns:
         Identity payload dict used to compute the episode ID for deduplication.
@@ -3347,6 +3394,13 @@ def _compute_resume_identity_payload(
         record_forces=ctx.record_forces,
         observation_mode=identity_observation_mode,
         observation_level=identity_observation_level,
+        observation_visibility_effective=(
+            resolve_observation_visibility(
+                identity_scenario.get("observation_visibility")
+            ).effective_metadata()
+            if include_effective_visibility and identity_observation_mode != "sensor_fusion_state"
+            else None
+        ),
         benchmark_track=ctx.benchmark_track,
         track_schema_version=ctx.track_schema_version,
         observation_noise=ctx.noise_spec,
@@ -3370,13 +3424,17 @@ def _compute_resume_identity_payload(
 
 def _filter_resumed_jobs(ctx: _BatchContext) -> None:
     """Filter already-completed jobs when resuming a batch."""
+    repair_jsonl_tail(ctx.out_path)
     existing = index_existing(ctx.out_path)
     if not existing:
         return
     filtered_jobs: list[tuple[dict[str, Any], int]] = []
-    for sc, seed in ctx.jobs:
+    ctx.resume_order = {}
+    for index, (sc, seed) in enumerate(ctx.jobs, start=1):
         identity_payload = _compute_resume_identity_payload(ctx, sc, seed)
-        if _compute_map_episode_id(identity_payload, seed) not in existing:
+        episode_id = _compute_map_episode_id(identity_payload, seed)
+        ctx.resume_order.setdefault(episode_id, index)
+        if episode_id not in existing:
             filtered_jobs.append((sc, seed))
     ctx.jobs = filtered_jobs
 
@@ -3439,6 +3497,7 @@ def _dispatch_batch_execution(ctx: _BatchContext) -> Any:
             schema=ctx.schema,
             workers=ctx.workers,
             circuit_breaker_threshold=ctx.circuit_breaker_threshold,
+            resume_order=ctx.resume_order,
         )
     return _execute_map_jobs(
         jobs=ctx.jobs,
@@ -3454,6 +3513,7 @@ def _dispatch_batch_execution(ctx: _BatchContext) -> Any:
         as_completed_fn=as_completed,
         multiprocessing_context=ctx.multiprocessing_context,
         circuit_breaker_threshold=ctx.circuit_breaker_threshold,
+        resume_order=ctx.resume_order,
     )
 
 

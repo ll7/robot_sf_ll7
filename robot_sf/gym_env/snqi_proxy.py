@@ -10,11 +10,11 @@ from typing import Any
 
 import numpy as np
 
-from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
+from robot_sf.common.comfort import COMFORT_FORCE_THRESHOLD, count_comfort_force_exceedances
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS, require_robot_radius
 
 _DEFAULT_COLLISION_DIST = 0.25
 _DEFAULT_NEAR_MISS_DIST = 0.50
-_DEFAULT_COMFORT_FORCE_THRESHOLD = 2.0
 _DEFAULT_PED_RADIUS = 0.4
 _SNQI_THRESHOLD_CACHE: tuple[float, float, float] | None = None
 
@@ -43,6 +43,7 @@ class StepSNQIProxyState:
     prev_robot_acc: np.ndarray | None = None
     jerk_sum: float = 0.0
     jerk_count: int = 0
+    robot_force_impulse_invalid_steps: int = 0
 
 
 class StepSNQIProxy:
@@ -152,7 +153,7 @@ def resolve_snqi_thresholds() -> tuple[float, float, float]:
         _SNQI_THRESHOLD_CACHE = (
             _DEFAULT_COLLISION_DIST,
             _DEFAULT_NEAR_MISS_DIST,
-            _DEFAULT_COMFORT_FORCE_THRESHOLD,
+            COMFORT_FORCE_THRESHOLD,
         )
         warnings.warn(
             "SNQI benchmark threshold constants are unavailable; using compatibility defaults",
@@ -179,12 +180,12 @@ def _resolve_robot_radius(simulator: Any) -> float:
     """
     direct = getattr(simulator, "robot_radius", None)
     if direct is not None:
-        return _coerce_positive_float(direct, DEFAULT_ROBOT_RADIUS)
+        return require_robot_radius(direct)
     robots = getattr(simulator, "robots", None)
     if robots:
         config = getattr(robots[0], "config", None)
-        return _coerce_positive_float(getattr(config, "radius", None), DEFAULT_ROBOT_RADIUS)
-    return DEFAULT_ROBOT_RADIUS
+        return require_robot_radius(getattr(config, "radius", None))
+    raise ValueError("Robot radius is missing from simulator configuration")
 
 
 def _resolve_ped_radius(simulator: Any) -> float:
@@ -211,8 +212,10 @@ def compute_snqi_step_proxies(
 
     The generated values are intentionally lightweight proxies:
     - ``near_misses``: exact per-step threshold event for robot-ped min distance.
-    - ``force_exceed_events``: exact per-step count above comfort threshold.
+    - ``force_exceed_events``: per-step robot-to-pedestrian force count above the comfort threshold.
     - ``comfort_exposure``: per-step normalized force exceed ratio.
+    - ``robot_force_impulse``: summed robot-to-pedestrian force magnitudes times the step duration.
+    - ``robot_force_impulse_invalid_steps``: cumulative steps with missing or invalid force impulse.
     - ``jerk_mean``: running mean of finite-difference jerk magnitude proxy.
 
     Args:
@@ -247,14 +250,23 @@ def compute_snqi_step_proxies(
         near_misses = 1.0 if 0.0 <= min_clearance < d_near else 0.0
         center_distance_near_miss_diagnostic = 1.0 if d_coll <= min_distance < d_near else 0.0
 
-    ped_forces = coerce_xy_rows(
-        getattr(simulator, "last_ped_forces", np.zeros((0, 2), dtype=float))
-    )
-    force_magnitudes = np.linalg.norm(ped_forces, axis=1) if ped_forces.size > 0 else np.zeros((0,))
-    force_exceed_events = float(np.count_nonzero(force_magnitudes > comfort_force_threshold))
+    recorded_forces: Any = getattr(simulator, "last_robot_ped_forces", None)
+    robot_ped_forces = coerce_xy_rows(recorded_forces)
+    force_exceed_events = count_comfort_force_exceedances(robot_ped_forces, comfort_force_threshold)
     # Backends can transiently report different lengths for positions/forces between ticks.
-    ped_count = max(int(ped_pos.shape[0]), int(force_magnitudes.shape[0]))
+    ped_count = max(len(ped_pos), len(robot_ped_forces))
     comfort_exposure = force_exceed_events / float(max(1, ped_count))
+
+    # The simulator records an (N, 2) force array. Coercion can turn a malformed
+    # sample into the same empty array that represents a valid pedestrian-free step.
+    try:
+        force_layout_valid = np.shape(recorded_forces) == robot_ped_forces.shape
+    except (TypeError, ValueError):
+        force_layout_valid = False
+    robot_force_impulse = float(dt * np.linalg.norm(robot_ped_forces, axis=1).sum())
+    if not force_layout_valid or not math.isfinite(robot_force_impulse) or dt <= 0.0:
+        robot_force_impulse = 0.0
+        proxy_state.robot_force_impulse_invalid_steps += 1
 
     if dt > 1e-9:
         if proxy_state.prev_robot_pos is not None:
@@ -281,5 +293,7 @@ def compute_snqi_step_proxies(
         "center_distance_near_miss_diagnostic": float(center_distance_near_miss_diagnostic),
         "force_exceed_events": float(force_exceed_events),
         "comfort_exposure": float(comfort_exposure),
+        "robot_force_impulse": robot_force_impulse,
+        "robot_force_impulse_invalid_steps": float(proxy_state.robot_force_impulse_invalid_steps),
         "jerk_mean": float(jerk_mean),
     }

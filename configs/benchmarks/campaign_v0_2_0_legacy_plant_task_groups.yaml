@@ -1,0 +1,62 @@
+# Task groups for the 0.2.0 vs 0.0.8 plant comparison (`--comparison legacy_plant --task-groups`).
+# Plan: configs/benchmarks/campaign_v0_2_0_analysis.md, "Freeze the three task groups against the
+# final matrix changelog before any outcomes are opened". Changelog: docs/scenario_matrix_v0_2_0.md,
+# "Changes against 0.0.8". Written 2026-12-10 before any evaluation result was opened.
+#
+# The groups cover the 48 cells both campaigns run. tests/benchmark/test_legacy_plant_task_groups_v0_2_0.py
+# re-derives them from the two scenario matrices: a cell is `changed` when its map, scripted
+# pedestrian routes or starts, or crowd density differ; `time_budget_only` when only
+# max_episode_steps differs; otherwise `unchanged`. Plant settings (robot body and drive, wall
+# force, pedestrian radius and speeds) differ by design and do not move a cell.
+# Per-start regrouping on the evaluation seeds comes from the step-zero pairing report.
+changed:
+  - classic_realworld_double_bottleneck_high  # pedestrian lanes re-authored, route crowd density 0.08
+  - classic_station_platform_medium           # p3 waits at (60, 5.5); horizon 650 -> 850
+  - francis2023_join_group                    # h3 starts at (5.80, 13.39)
+  - francis2023_narrow_doorway                # impassable probe map of 0.2.0
+  - classic_doorway_low                        # spawn clearance for the first pedestrian leg
+  - classic_doorway_medium                     # spawn clearance for the first pedestrian leg
+  - classic_doorway_high                       # spawn clearance for the first pedestrian leg
+  - classic_t_intersection_low                 # translated routes and wall clearance for the goal zone
+  - classic_t_intersection_medium              # translated routes and wall clearance for the goal zone
+time_budget_only:
+  - classic_merging_low                       # horizon 600 -> 650
+  - classic_merging_medium                    # horizon 600 -> 650
+  - francis2023_blind_corner                  # horizon 400 -> 450
+  - francis2023_pedestrian_overtaking         # horizon 600 -> 750
+unchanged:
+  - classic_bottleneck_high
+  - classic_bottleneck_low
+  - classic_bottleneck_medium
+  - classic_cross_trap_high
+  - classic_cross_trap_low
+  - classic_cross_trap_medium
+  - classic_group_crossing_high
+  - classic_group_crossing_low
+  - classic_group_crossing_medium
+  - classic_head_on_corridor_low
+  - classic_head_on_corridor_medium
+  - classic_overtaking_low
+  - classic_overtaking_medium
+  - classic_urban_crossing_medium
+  - francis2023_accompanying_peer
+  - francis2023_circular_crossing
+  - francis2023_crowd_navigation
+  - francis2023_down_path
+  - francis2023_entering_elevator
+  - francis2023_entering_room
+  - francis2023_exiting_elevator
+  - francis2023_exiting_room
+  - francis2023_following_human
+  - francis2023_frontal_approach
+  - francis2023_intersection_no_gesture
+  - francis2023_intersection_proceed
+  - francis2023_intersection_wait
+  - francis2023_leading_human
+  - francis2023_leave_group
+  - francis2023_narrow_hallway
+  - francis2023_parallel_traffic
+  - francis2023_pedestrian_obstruction
+  - francis2023_perpendicular_traffic
+  - francis2023_robot_crowding
+  - francis2023_robot_overtaking

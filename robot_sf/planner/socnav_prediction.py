@@ -1,6 +1,7 @@
 """Prediction planner-family implementation extracted from the SocNav facade."""
 
 from collections.abc import Callable
+from copy import copy
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +11,7 @@ from shapely.geometry import LineString, MultiLineString
 
 from robot_sf.common.forecast_variants import FORECAST_VARIANT_CHOICES
 from robot_sf.common.math_utils import wrap_angle_pi
+from robot_sf.common.robot_defaults import bind_robot_radius, require_robot_radius
 from robot_sf.models import get_registry_entry
 from robot_sf.planner import socnav as _socnav
 from robot_sf.planner.clearance_geometry import (
@@ -26,7 +28,12 @@ from robot_sf.planner.obstacle_features import (
     obstacle_lines_from_observation,
     validate_predictive_runtime_feature_schema,
 )
+from robot_sf.planner.socnav_base import (
+    PREDICTIVE_PREDICTOR_CONSTANT_VELOCITY,
+    PREDICTIVE_PREDICTOR_LEARNED,
+)
 from robot_sf.robot.differential_drive import DifferentialDriveRobot, DifferentialDriveSettings
+from robot_sf.robot.reverse_drive import plant_reverse_speed
 
 SamplingPlannerAdapter = _socnav.SamplingPlannerAdapter
 SocNavPlannerConfig = _socnav.SocNavPlannerConfig
@@ -46,6 +53,11 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
     Reference:
     - `docs/training/predictive_planner_complete_tutorial.md`
 
+    Pedestrian predictor: ``predictive_pedestrian_predictor`` selects the learned checkpoint
+    (default) or ``constant_velocity``. The constant-velocity predictor never loads a
+    checkpoint; episode metadata records it under ``pedestrian_predictor``, apart from the
+    ``foresight_prediction`` model-load block, so it is never read as a degraded fallback.
+
     Forecast variant integration (issue #2960):
     When ``forecast_variant`` is set to a non-``none`` value, this planner builds
     a :class:`BaselineProbabilisticPredictor` and uses its output as the predicted
@@ -53,6 +65,9 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
     """
 
     _EPS = 1e-6
+
+    # The candidate lattice spans the bound plant's reverse range (#10675).
+    reverse_aware = True
 
     def __init__(self, config: SocNavPlannerConfig | None = None, *, allow_fallback: bool = False):
         """Initialize predictive planner adapter and deferred model loading."""
@@ -69,12 +84,29 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
         self._obstacle_feature_extractor = LocalObstacleFeatureExtractor()
         self._baseline_predictor: Any | None = None
         self._forecast_variant_execution_mode = self._init_forecast_variant()
+        self._validate_pedestrian_predictor()
         # Issue #6190: structured foresight-model-load provenance so a silent
         # constant-velocity fallback is observable and checker-actionable. The
         # benchmark metadata layer derives ``evidence_eligible`` and a degraded
         # ``status`` from this block; without it the fallback is invisible and a
         # degraded run can be promoted to a determinism verdict.
         self._foresight_provenance = self._init_foresight_provenance()
+
+    def _uses_constant_velocity_predictor(self) -> bool:
+        """Return True when the config selects the constant-velocity pedestrian predictor."""
+        config = getattr(self, "config", None)
+        return (
+            getattr(config, "predictive_pedestrian_predictor", PREDICTIVE_PREDICTOR_LEARNED)
+            == PREDICTIVE_PREDICTOR_CONSTANT_VELOCITY
+        )
+
+    def _validate_pedestrian_predictor(self) -> None:
+        """Refuse two prediction sources at once, which would hide the effective one."""
+        if self._uses_constant_velocity_predictor() and self._baseline_predictor is not None:
+            raise ValueError(
+                "predictive_pedestrian_predictor='constant_velocity' cannot be combined with "
+                f"forecast_variant={self.config.forecast_variant!r}; choose one prediction source"
+            )
 
     def _init_forecast_variant(self) -> str:
         """Initialize baseline predictor when forecast_variant is configured.
@@ -166,6 +198,20 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
         Returns:
             dict[str, Any]: Initial provenance block with a ``not_attempted`` load status.
         """
+        if self._uses_constant_velocity_predictor():
+            # No checkpoint is requested: a declared model id is not loaded or hashed.
+            return {
+                "pedestrian_predictor": PREDICTIVE_PREDICTOR_CONSTANT_VELOCITY,
+                "requested_model_id": None,
+                "requested_checkpoint_path": None,
+                "requested_checkpoint_sha256": None,
+                "observed_checkpoint_sha256": None,
+                "load_status": "not_required",
+                "effective_prediction_mode": "constant_velocity",
+                "fallback_used": False,
+                "fallback_reason": None,
+                "load_error": None,
+            }
         model_id = getattr(self.config, "predictive_model_id", None)
         checkpoint_path = getattr(self.config, "predictive_checkpoint_path", None)
         requested_checkpoint = (
@@ -254,8 +300,12 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
         """Return structured foresight-model-load provenance for benchmark metadata.
 
         The block is the structured source for ``evidence_eligible`` and the
-        degraded ``status`` derivation in ``enrich_algorithm_metadata``.
+        degraded ``status`` derivation in ``enrich_algorithm_metadata``. A configured
+        constant-velocity predictor loads no model, so it reports under
+        ``pedestrian_predictor`` instead: there is no model load to judge.
         """
+        if self._uses_constant_velocity_predictor():
+            return {"pedestrian_predictor": dict(self._foresight_provenance)}
         return {"foresight_prediction": dict(self._foresight_provenance)}
 
     def foresight_degraded(self) -> bool:
@@ -275,6 +325,7 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
         self._load_error = None
         self._fallback_warned = False
         self._forecast_variant_execution_mode = self._init_forecast_variant()
+        self._validate_pedestrian_predictor()
         self._foresight_provenance = self._init_foresight_provenance()
 
     def bind_obstacle_lines(self, obstacle_lines: Any) -> None:
@@ -285,8 +336,25 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
         )
         self._obstacle_feature_extractor.precompute(self._bound_obstacle_lines)
 
+    @property
+    def fitted_interaction_dt(self) -> float | None:
+        """Return the required sampling period for a fitted interaction model."""
+        return getattr(self._model, "interaction_dt", None)
+
+    def reset_prediction_history(self) -> None:
+        """Start a new episode without observations from an earlier rollout."""
+        history = getattr(self._model, "motion_history", None)
+        if history is not None:
+            history.previous = None
+
     def bind_env(self, env: Any) -> None:
         """Bind static map obstacle geometry from a live Robot SF environment."""
+        self.reset_prediction_history()
+        declared = getattr(self, "_declared_robot_radius", self.config.predictive_robot_radius)
+        self._declared_robot_radius = declared
+        radius = bind_robot_radius(env, declared)
+        self.config = copy(self.config)
+        self.config.predictive_robot_radius = radius
         simulator = getattr(env, "simulator", None)
         robots = getattr(simulator, "robots", None)
         settings = getattr(robots[0], "config", None) if robots else None
@@ -324,8 +392,11 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
         """Load predictive model checkpoint on-demand.
 
         Returns:
-            PredictiveTrajectoryModel | None: Model instance or None when fallback is enabled.
+            PredictiveTrajectoryModel | None: Model instance, or None when fallback is enabled
+            or the constant-velocity predictor is configured.
         """
+        if self._uses_constant_velocity_predictor():
+            return None
         if self._model is not None:
             return self._model
         if self._load_error is not None:
@@ -416,6 +487,11 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
             expected_feature_schema_name=str(self.config.predictive_feature_schema_name),
         )
         self._validate_runtime_feature_schema(_payload.get("feature_schema"))
+        if "interaction_residual_version" in _payload and (
+            self.config.predictive_rollout_dt != model.interaction_dt
+            or self.config.predictive_horizon_steps > model.config.horizon_steps
+        ):
+            raise ValueError("Interaction residual requires 0.1 s steps within its fitted horizon")
         model.to(self._device)
         model.eval()
         return model
@@ -547,6 +623,13 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
                 end = min(expected_dim, base_feature_dim + extractor.feature_dim)
                 state[:count, base_feature_dim:end] = obstacle_rows[:, : end - base_feature_dim]
             mask[:count] = 1.0
+        history = getattr(model, "motion_history", None)
+        if history is not None:
+            acceleration = np.zeros((max_agents, 2), dtype=np.float32)
+            acceleration[:count] = history.update(
+                ped_positions[:count], ped_velocities_ego[:count], robot_heading
+            )
+            state = np.concatenate((state, acceleration), axis=1)
         return state, mask, robot_pos, robot_heading
 
     def _constant_velocity_prediction(self, state: np.ndarray, mask: np.ndarray) -> np.ndarray:
@@ -574,6 +657,8 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
         Returns:
             np.ndarray: Predicted trajectories ``(N, T, 2)``.
         """
+        if self._uses_constant_velocity_predictor():
+            return self._constant_velocity_prediction(state, mask)
         if self._baseline_predictor is not None:
             return self._predict_with_baseline(state, mask)
 
@@ -918,15 +1003,23 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
             if reverse_allowed:
                 base_speed_ratios.extend(reverse_ratios)
 
-        speed_ratios = sorted({float(np.clip(v, -1.0, 1.0)) for v in base_speed_ratios})
-        heading_deltas = sorted(set(heading_deltas))
-        dt = max(float(self.config.predictive_rollout_dt), self._EPS)
+        max_v = float(self.config.max_linear_speed) * float(np.clip(cap_ratio, 0.1, 1.0))
         min_v = (
             -float(self.config.max_linear_speed)
             if bool(self.config.predictive_allow_reverse_candidates)
             else 0.0
         )
-        max_v = float(self.config.max_linear_speed) * float(np.clip(cap_ratio, 0.1, 1.0))
+        plant_reverse = min(
+            plant_reverse_speed(getattr(self, "_prediction_drive_settings", None)), max_v
+        )
+        if plant_reverse > 0.0:
+            # The bound plant accepts reverse (#10675): mirror every forward speed
+            # sample so the lattice spans the plant's reverse range.
+            base_speed_ratios.extend(-float(v) for v in list(base_speed_ratios) if float(v) > 0.0)
+            min_v = -plant_reverse
+        speed_ratios = sorted({float(np.clip(v, -1.0, 1.0)) for v in base_speed_ratios})
+        heading_deltas = sorted(set(heading_deltas))
+        dt = max(float(self.config.predictive_rollout_dt), self._EPS)
         candidates: list[tuple[float, float]] = []
         heading_duration = dt
         if self.config.predictive_heading_lattice_version == "horizon_scaled_v2":
@@ -1078,7 +1171,7 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
             1, int(steps if steps is not None else self.config.predictive_horizon_steps)
         )
         radius_margin = (
-            float(self.config.predictive_robot_radius)
+            require_robot_radius(self.config.predictive_robot_radius)
             + float(self.config.predictive_pedestrian_radius)
             if self.config.predictive_clearance_model == CENTER_CLEARANCE_V1
             else 0.0
@@ -1199,7 +1292,7 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
             float: Penalty that increases for earlier/closer predicted encounters.
         """
         radius_margin = (
-            float(self.config.predictive_robot_radius)
+            require_robot_radius(self.config.predictive_robot_radius)
             + float(self.config.predictive_pedestrian_radius)
             if self.config.predictive_clearance_model == CENTER_CLEARANCE_V1
             else 0.0
@@ -1357,6 +1450,9 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
         robot_heading = float(self._as_1d_float(robot_state.get("heading", [0.0]), pad=1)[0])
         candidate_heading = robot_heading + w * dt
         direction = np.array([np.cos(candidate_heading), np.sin(candidate_heading)], dtype=float)
+        if v < 0.0:
+            # A reverse candidate sweeps the path behind the robot, not ahead (#10675).
+            direction = -direction
         # The historical pedestrian occupancy cost follows the independent
         # swept static-footprint veto above; it cannot waive a wall contact.
         _, occ_penalty = self._batched_path_penalty(
@@ -1446,7 +1542,7 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
             return float("inf")
 
         radius_margin = (
-            float(self.config.predictive_robot_radius)
+            require_robot_radius(self.config.predictive_robot_radius)
             + float(self.config.predictive_pedestrian_radius)
             if self.config.predictive_clearance_model == CENTER_CLEARANCE_V1
             else 0.0

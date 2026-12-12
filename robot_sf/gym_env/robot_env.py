@@ -54,6 +54,7 @@ from robot_sf.robot.action_adapters import (
     unicycle_velocity_target_to_acceleration,
 )
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
+from robot_sf.robot.reverse_drive import plant_reverse_cap
 from robot_sf.robot.robot_state import RobotState
 from robot_sf.robot.rollover_proxy import RolloverProxyParams, rollover_proxy_telemetry
 from robot_sf.sensor.range_sensor import lidar_ray_scan
@@ -320,6 +321,33 @@ def _asymmetric_critic_state_spec(
     )
 
 
+_TERMINAL_EVENT_KEYS = (
+    "is_route_complete",
+    "is_pedestrian_collision",
+    "is_obstacle_collision",
+    "is_robot_collision",
+    "rollover_critical",
+)
+
+
+def _split_time_limit(meta: dict[str, Any], *, terminal: bool) -> tuple[bool, bool]:
+    """Split the robot state's end flag into Gymnasium ``(terminated, truncated)``.
+
+    The episode is truncated when the time limit is the only reason it ends; a goal,
+    collision or rollover on the same step keeps it terminated.
+
+    Returns:
+        ``(terminated, truncated)`` for the step.
+    """
+    if not terminal:
+        return False, False
+    if not meta.get("is_timesteps_exceeded"):
+        return True, False
+    if any(bool(meta.get(key)) for key in _TERMINAL_EVENT_KEYS):
+        return True, False
+    return False, True
+
+
 class _FlatteningObservationWrapper:
     """Wraps a sensor fusion adapter to flatten nested observations.
 
@@ -531,6 +559,11 @@ class RobotEnv(BaseEnv):
     simulator lifecycle, observation assembly, reward evaluation, recording, and rendering.
     """
 
+    latency_command_semantics: str = "acceleration"
+    """What a delayed action means: ``"acceleration"`` (queued as given) or
+    ``"velocity_setpoint"`` (a unicycle ``(v, omega)`` target, converted to an
+    acceleration at the step that applies it). Used only with action latency."""
+
     def __init__(  # noqa: PLR0913
         self,
         env_config: EnvSettings | None = None,
@@ -605,7 +638,7 @@ class RobotEnv(BaseEnv):
             robot_config = env_config.robot_config
             if (
                 not isinstance(robot_config, DifferentialDriveSettings)
-                or robot_config.allow_backwards
+                or plant_reverse_cap(robot_config) > 0.0
             ):
                 raise ValueError("velocity_delta requires a no-reverse differential drive")
             high = np.array(
@@ -1141,6 +1174,22 @@ class RobotEnv(BaseEnv):
         action = self._apply_action_latency(requested_action)
         if (
             not self.debug_without_robot_movement
+            and self._action_latency_steps > 0
+            and self.latency_command_semantics == "velocity_setpoint"
+            and getattr(self.config, "ppo_action_semantics", "acceleration") != "velocity_delta"
+        ):
+            # A delayed velocity setpoint is resolved against the speed at actuation,
+            # so the delay shifts the command instead of reusing a stale acceleration.
+            robot = self.simulator.robots[0]
+            acceleration = unicycle_velocity_target_to_acceleration(
+                action,
+                robot.current_speed,
+                self.simulator.config.time_per_step_in_secs,
+                drive=robot.config,
+            )
+            action = tuple(robot.parse_action(acceleration))
+        elif (
+            not self.debug_without_robot_movement
             and getattr(self.config, "ppo_action_semantics", "acceleration") == "velocity_delta"
         ):
             # Resolve delayed deltas against the speed and timestep at actuation.
@@ -1169,34 +1218,7 @@ class RobotEnv(BaseEnv):
 
         step_ped_positions = getattr(self.simulator, "ped_pos", np.zeros((0, 2)))
 
-        # T044: Update occupancy grid if enabled
-        if self.occupancy_grid is not None:
-            obstacles, obstacle_polygons = self._get_static_grid_obstacles()
-            # Extract updated pedestrian positions and radii
-            ped_positions = step_ped_positions
-            ped_radii = getattr(self.simulator, "ped_radii", None)
-            if ped_radii is None:
-                ped_radii = np.full(len(ped_positions), 0.35)
-            else:
-                ped_radii = np.asarray(ped_radii, dtype=float)
-            self._last_grid_ped_radii = ped_radii.copy()
-            # Get updated robot pose (already in RobotPose format: ((x, y), theta))
-            robot_pose = self.simulator.robot_poses[0]
-            # Regenerate grid (allow grid config to opt into ego frame)
-            self.occupancy_grid.generate(
-                obstacles=obstacles,
-                pedestrians=(np.asarray(ped_positions, dtype=float), ped_radii),
-                robot_pose=robot_pose,
-                ego_frame=False,
-                obstacle_polygons=obstacle_polygons,
-            )
-            # Update observation with new grid
-            if self.include_grid_in_observation:
-                obs["occupancy_grid"] = self.occupancy_grid.to_observation()
-                # Flatten metadata into individual fields for SB3 compatibility
-                obs.update(
-                    _flatten_occupancy_grid_metadata(self.occupancy_grid.metadata_observation())
-                )
+        self._update_occupancy_grid(obs, step_ped_positions)
 
         obs = self._attach_asymmetric_critic_state(obs)
 
@@ -1222,6 +1244,9 @@ class RobotEnv(BaseEnv):
         term = self.state.is_terminal
         # Compute the reward using the provided reward function
         term = term or rollover_critical
+        # A time limit is a truncation, not a terminal task state (Gymnasium API):
+        # SB3 then bootstraps the value of the last state.
+        term, truncated = _split_time_limit(reward_dict, terminal=bool(term))
         reward = self.reward_func(reward_dict)
         if "reward_terms" not in reward_dict:
             reward_dict["reward_terms"] = {"scalar_reward": float(reward)}
@@ -1238,7 +1263,7 @@ class RobotEnv(BaseEnv):
         self._emit_telemetry(
             reward,
             term,
-            False,
+            truncated,
             action,
             reward_dict,
             ped_positions_override=step_ped_positions,
@@ -1265,7 +1290,7 @@ class RobotEnv(BaseEnv):
             obs,
             reward,
             term,
-            False,
+            truncated,
             info,
         )
 
@@ -1297,40 +1322,9 @@ class RobotEnv(BaseEnv):
             if getattr(self, "_wrap_obs_as_dict", False) and not isinstance(obs, dict):
                 obs = {"agent_obs": obs}
 
-            # T043: Generate initial occupancy grid if enabled
             if self.occupancy_grid is not None:
                 self._clear_grid_obstacle_cache()
-                obstacles, obstacle_polygons = self._get_static_grid_obstacles()
-                # Extract pedestrian positions and radii from simulator
-                ped_positions = self.simulator.ped_pos
-                ped_radii = getattr(self.simulator, "ped_radii", None)
-                if ped_radii is None:
-                    ped_radii = np.full(len(ped_positions), 0.35)
-                else:
-                    ped_radii = np.asarray(ped_radii, dtype=float)
-                self._last_grid_ped_radii = ped_radii.copy()
-                # Get robot pose (already in RobotPose format: ((x, y), theta))
-                robot_pose = self.simulator.robot_poses[0]
-                # Generate grid (allow grid config to opt into ego frame)
-                self.occupancy_grid.generate(
-                    obstacles=obstacles,
-                    pedestrians=(np.asarray(ped_positions, dtype=float), ped_radii),
-                    robot_pose=robot_pose,
-                    ego_frame=False,
-                    obstacle_polygons=obstacle_polygons,
-                )
-                # Add grid to observation
-                if self.include_grid_in_observation:
-                    obs["occupancy_grid"] = self.occupancy_grid.to_observation()
-                    # Flatten metadata into individual fields for SB3 compatibility
-                    obs.update(
-                        _flatten_occupancy_grid_metadata(self.occupancy_grid.metadata_observation())
-                    )
-                    logger.debug(
-                        "Initial occupancy grid generated: obstacles={}, pedestrians={}",
-                        len(obstacles),
-                        len(ped_positions),
-                    )
+                self._update_occupancy_grid(obs, self.simulator.ped_pos, initial=True)
             obs = self._attach_asymmetric_critic_state(obs)
             self._latest_observation = obs
 
@@ -1480,6 +1474,47 @@ class RobotEnv(BaseEnv):
             _add_line(bound)
 
         return line_segments, polygons
+
+    def _update_occupancy_grid(
+        self, obs: Any, ped_positions: np.ndarray, *, initial: bool = False
+    ) -> None:
+        """Rasterize the published SocNav pedestrian rows and preserve static map geometry."""
+        if self.occupancy_grid is None:
+            return
+
+        radii = getattr(self.simulator, "ped_radii", None)
+        ped_radii = (
+            np.full(len(ped_positions), 0.35) if radii is None else np.asarray(radii, dtype=float)
+        )
+        self._last_grid_ped_radii = ped_radii.copy()
+        sensors = self.state.sensors
+        if (
+            self.include_grid_in_observation
+            and isinstance(sensors, _FlatteningObservationWrapper)
+            and sensors.wrapped_adapter.env_config.observation_visibility.enabled
+        ):
+            # The flat SocNav payload is padded. Indices align its live rows with radii.
+            indices = np.asarray(sensors.wrapped_adapter.current_source_indices, dtype=np.intp)
+            ped_positions = obs["pedestrians_positions"][: indices.size]
+            ped_radii = ped_radii[indices]
+
+        obstacles, obstacle_polygons = self._get_static_grid_obstacles()
+        self.occupancy_grid.generate(
+            obstacles=obstacles,
+            pedestrians=(np.asarray(ped_positions, dtype=float), ped_radii),
+            robot_pose=self.simulator.robot_poses[0],
+            ego_frame=False,
+            obstacle_polygons=obstacle_polygons,
+        )
+        if self.include_grid_in_observation:
+            obs["occupancy_grid"] = self.occupancy_grid.to_observation()
+            obs.update(_flatten_occupancy_grid_metadata(self.occupancy_grid.metadata_observation()))
+            if initial:
+                logger.debug(
+                    "Initial occupancy grid generated: obstacles={}, pedestrians={}",
+                    len(obstacles),
+                    len(ped_positions),
+                )
 
     def _clear_grid_obstacle_cache(self) -> None:
         """Invalidate cached static grid geometry before a new episode begins."""

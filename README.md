@@ -146,7 +146,7 @@ with `scripts/dev/check_carla_runtime.sh`.
 ### Prepared software release metadata
 
 This untagged tree carries non-authorizing preparation metadata for the planned software release
-`v0.0.6`. It is awaiting maintainer approval; no package upload, GitHub Release, Zenodo deposit,
+`v0.2.0`. It is awaiting maintainer approval; no package upload, GitHub Release, Zenodo deposit,
 DOI, or tag is created by this preparation.
 
 The planned sanitized package surface includes the `all` extra and these twelve supported extras:

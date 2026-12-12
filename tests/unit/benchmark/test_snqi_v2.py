@@ -730,6 +730,37 @@ def test_compact_family_report_preserves_force_producer_contract():
     assert provenance["reference_rule"] == "social_force_head_on_contact_relative_speed_1m_s_v1"
 
 
+@pytest.mark.parametrize("includes_legacy_parameters", [True, False])
+def test_compact_report_preserves_ttc_force_law(includes_legacy_parameters):
+    """Keep the TTC identity across compaction for both TTC record shapes."""
+    row = records()[0]
+    metadata = row["metrics"]["robot_force_metadata"]
+    metadata["prf_law"] = "karamouzas_2014_ttc_v1"
+    if not includes_legacy_parameters:
+        del metadata["prf_multiplier"]
+        del metadata["prf_activation_m"]
+
+    spec = fixture_spec()
+    compact = compact_report_episode(row, spec)
+    retained = compact["metrics"]["robot_force_metadata"]
+    assert retained["prf_law"] == "karamouzas_2014_ttc_v1"
+    assert "prf_multiplier" not in retained
+    assert "prf_activation_m" not in retained
+    assert (
+        score_episode(compact, spec)["metrics"]["snqi_v2"]
+        == score_episode(row, spec)["metrics"]["snqi_v2"]
+    )
+
+
+@pytest.mark.parametrize("law", [None, "unknown_law"])
+def test_snqi_v2_rejects_invalid_recorded_force_law(law):
+    """Reject explicit invalid law identifiers while retaining old law-less rows."""
+    row = records()[0]
+    row["metrics"]["robot_force_metadata"]["prf_law"] = law
+    with pytest.raises(ValueError, match="prf_law"):
+        compact_report_episode(row, fixture_spec())
+
+
 def records():
     return [
         {
@@ -1908,6 +1939,56 @@ def calibration_archive(tmp_path, guarded_episode, request):
         )
     (tmp_path / "reports/campaign_summary.json").write_text(json.dumps({"runs": runs}))
     return cfg, rows, kwargs
+
+
+@pytest.mark.parametrize(
+    ("overrides", "enabled", "legacy_fov"),
+    [
+        ({}, True, 270.0),
+        ({"fov_degrees": 90.0}, True, 90.0),
+        ({"enabled": False}, False, 360.0),
+    ],
+)
+def test_parent_visibility_receipt_reconstructs_historical_settings(overrides, enabled, legacy_fov):
+    """Rebuild the archived visibility identity from authored settings."""
+    from robot_sf.benchmark.snqi.v2_calibration import _apply_parent_visibility_defaults
+    from robot_sf.training.scenario_loader import resolve_observation_visibility
+
+    scenario = {"observation_visibility": overrides}
+    expected = resolve_observation_visibility(overrides).effective_metadata()
+    legacy = {
+        "enabled": enabled,
+        "fov_degrees": legacy_fov,
+        "max_range_m": 10.0 if enabled else None,
+        "static_occlusion": enabled,
+        "dynamic_occlusion": enabled,
+        "tracking_noise_std_m": 0.0,
+        "memory_for_lost_pedestrians": False,
+        "lost_pedestrian_memory_horizon_s": 0.0,
+        "ordering_tie_break": "legacy",
+        "include_track_ids": False,
+        "tracking_config": None,
+    }
+
+    # A recorded angle cannot override the angle determined by the scenario.
+    _apply_parent_visibility_defaults(expected, {**legacy, "fov_degrees": 120.0}, scenario)
+
+    assert expected == legacy
+
+
+def test_current_visibility_receipt_preserves_velocity_noise_and_coasting():
+    """Keep the live contract when the receipt includes the new velocity field."""
+    from robot_sf.benchmark.snqi.v2_calibration import _apply_parent_visibility_defaults
+    from robot_sf.gym_env.unified_config import ObservationVisibilitySettings
+
+    current = ObservationVisibilitySettings(
+        tracking_noise_std_m=0.1, tracking_noise_std_mps=0.1
+    ).effective_metadata()
+    expected = current.copy()
+
+    _apply_parent_visibility_defaults(expected, current, {})
+
+    assert expected == current
 
 
 @pytest.mark.parametrize(
@@ -3610,7 +3691,7 @@ def test_scenario_routes_refuse_untrusted_config_paths(tmp_path, path_kind):
 
 
 # Canonical definitions plus force contracts; pinned independently of the digest helper.
-DEFINITIONS_SHA256 = "2deac327cf6636cf4e2cb242b245d7f09963ad64401b231b610365be5de8297c"
+DEFINITIONS_SHA256 = "48a948687c2de3ae7eaa9ccd5939ca0bd796d3bcad388ee887f62bea470273a4"
 
 
 def _digest_bound_files(spec_files):

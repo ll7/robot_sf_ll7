@@ -11,6 +11,7 @@ reference planner — plus the silent-blind failure class and the conservative n
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -316,7 +317,10 @@ def _patch_episode_env(monkeypatch: pytest.MonkeyPatch) -> None:
     dummy_config = type(
         "Cfg",
         (),
-        {"sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})()},
+        {
+            "sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})(),
+            "robot_config": SimpleNamespace(radius=0.45),
+        },
     )()
     monkeypatch.setattr(
         "robot_sf.benchmark.map_runner.map_runner._build_env_config",

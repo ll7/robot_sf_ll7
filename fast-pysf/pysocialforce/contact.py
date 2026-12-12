@@ -9,23 +9,27 @@ from numba import njit
 from scipy import spatial
 
 from pysocialforce.config import FOUNDATION_PED_RADIUS_M, FOUNDATION_WALL_PAIRS
+from pysocialforce.kernel_cache import DISK_CACHE
 
 # The installed typing namespace omits this public compiled extension export.
 cKDTree = cast("Any", spatial).cKDTree
 
 RULE = "projection_v2"
+STOPPED_ROBOT_BRAKING_RULE = "stopping_distance_v1"
 MARGIN_M = 1e-8
+_NO_FIXED_DISCS = np.empty((0, 4))
 
 
 @njit(nogil=True)
-def _constraints(xy, caps, walls, radius, dt, buffers, broad_phase, wall_geometry):
-    """Build reachable supporting halfspaces and refuse already overlapping starts.
+def _constraints(xy, caps, walls, radius, dt, buffers, broad_phase, obstacle_geometry):
+    """Build reachable supporting halfspaces for pedestrian pairs and obstacles.
 
     Returns:
         Number of reachable pair and wall constraints.
     """
-    indices, normals, gap_rates = buffers
+    indices, normals, gap_rates, fixed = buffers
     pairs, order = broad_phase
+    wall_geometry, fixed_discs, previous_velocity = obstacle_geometry
     count = 0
     cursor = 0
     for i in order:
@@ -61,6 +65,31 @@ def _constraints(xy, caps, walls, radius, dt, buffers, broad_phase, wall_geometr
             indices[count] = i, -wall_index - 1
             normals[count, 0], normals[count, 1] = dx / distance, dy / distance
             gap_rates[count] = (distance - radius) / dt
+            count += 1
+        if fixed[i] or caps[i] == 0.0:
+            continue
+        for disc_index, (cx, cy, disc_radius, max_deceleration) in enumerate(fixed_discs):
+            dx, dy = xy[i, 0] - cx, xy[i, 1] - cy
+            distance2 = dx * dx + dy * dy
+            clearance_radius = radius + disc_radius
+            # Keep roundoff-sized contacts constrained without repairing real overlap.
+            if distance2 < (clearance_radius - 1e-9) ** 2:
+                continue
+            max_speed = caps[i]
+            reach = clearance_radius + max_speed * (dt + max_speed / (2 * max_deceleration))
+            if distance2 > (reach + MARGIN_M) ** 2:
+                continue
+            distance = np.sqrt(distance2)
+            nx, ny = dx / distance, dy / distance
+            previous_inward = -(previous_velocity[i, 0] * nx + previous_velocity[i, 1] * ny)
+            residual_inward = max(0.0, previous_inward - max_deceleration * dt)
+            gap = max(0.0, distance - clearance_radius - MARGIN_M)
+            # Positive root of speed * dt + speed**2 / (2 * deceleration) = gap.
+            stopping_speed = 2 * gap / (dt + np.sqrt(dt**2 + 2 * gap / max_deceleration))
+            indices[count] = i, -len(walls) - disc_index - 1
+            normals[count, 0], normals[count, 1] = nx, ny
+            # Preserve unavoidable inward motion with the margin already in the gap.
+            gap_rates[count] = max(residual_inward, stopping_speed)
             count += 1
     return count
 
@@ -512,9 +541,9 @@ def _pair_sweeps(velocity, caps, fixed, indices, normals, gap_rates, count, targ
                 _cap(velocity, j, caps)
 
 
-@njit(nogil=True)
+@njit(nogil=True, cache=DISK_CACHE)
 def _project(  # noqa: PLR0912, PLR0913
-    xy, velocity, caps, walls, radius, dt, fixed, buffers, passes, broad_phase, wall_geometry
+    xy, velocity, caps, walls, radius, dt, fixed, buffers, passes, broad_phase, obstacle_geometry
 ):
     """Bind broad phase and solve in one compiled call.
 
@@ -527,7 +556,14 @@ def _project(  # noqa: PLR0912, PLR0913
     indices, normals, gap_rates, warm = buffers
     _, order = broad_phase
     count = _constraints(
-        xy, caps, walls, radius, dt, (indices, normals, gap_rates), broad_phase, wall_geometry
+        xy,
+        caps,
+        walls,
+        radius,
+        dt,
+        (indices, normals, gap_rates, fixed),
+        broad_phase,
+        obstacle_geometry,
     )
     for i in range(len(velocity)):
         if caps[i] == 0.0:
@@ -552,7 +588,9 @@ def _project(  # noqa: PLR0912, PLR0913
         if _unresolved(velocity, indices, normals, gap_rates, count, 1e-10) == 0:
             return False, 0
     else:
-        guarded = gap_rates[:count] - MARGIN_M / dt
+        # Robot disc speed limits already account for the clearance margin.
+        needs_margin = indices[:count, 1] >= -len(walls)
+        guarded = gap_rates[:count] - np.where(needs_margin, MARGIN_M / dt, 0.0)
         for _ in range(passes - 1):
             if not _normal_projection(velocity, fixed, indices, normals, guarded, count, warm):
                 break
@@ -602,7 +640,14 @@ class VelocityProjection:
             self.wall_coordinates = walls[:, :4].copy()
             dx, dy = walls[:, 2] - walls[:, 0], walls[:, 3] - walls[:, 1]
             self.wall_geometry = np.column_stack((dx, dy, dx * dx + dy * dy))
-        capacity = n * (n - 1) // 2 + n * len(walls)
+        get_discs = peds.get_contact_fixed_discs
+        discs = (
+            _NO_FIXED_DISCS
+            if get_discs is None
+            else np.asarray(get_discs(), dtype=float).reshape(-1, 4)
+        )
+        obstacle_count = len(walls) + len(discs)
+        capacity = n * (n - 1) // 2 + n * obstacle_count
         if capacity != self.capacity or n != self.population:
             self.indices = np.empty((capacity, 2), dtype=np.int64)
             self.normals = np.empty((capacity, 2))
@@ -610,7 +655,7 @@ class VelocityProjection:
             self.capacity = capacity
             self.population = n
             self.fixed = np.zeros(n, dtype=np.bool_)
-            self.warm = np.zeros((n, n + len(walls)))
+            self.warm = np.zeros((n, n + obstacle_count))
         projected = velocity
         fixed = self.fixed
         fixed.fill(False)
@@ -654,7 +699,7 @@ class VelocityProjection:
             (self.indices, self.normals, self.gap_rates, self.warm),
             self.passes,
             (pairs, order),
-            self.wall_geometry,
+            (self.wall_geometry, discs, peds.vel()),
         )
         sim.contact_projection_passes = self.passes
         if fallback:

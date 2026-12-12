@@ -16,6 +16,7 @@ import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from functools import cache
 from math import atan2, exp
 from typing import Any, Protocol
 
@@ -45,6 +46,7 @@ from pysocialforce.config import (
     resolve_social_force_kernel_version,
 )
 from pysocialforce.contact import VelocityProjection
+from pysocialforce.kernel_cache import DISK_CACHE
 from pysocialforce.logging import logger
 from pysocialforce.scene import Line2D, PedState, Point2D
 
@@ -185,7 +187,7 @@ class DesiredForce:
         # For pedestrians further than the goal threshold from their goal,
         # calculate the force based on the desired speed and current velocity
         force[dist > goal_threshold] = (
-            direction * self.peds.max_speeds.reshape((-1, 1)) - vel.reshape((-1, 2))
+            direction * self.peds.desired_speeds.reshape((-1, 1)) - vel.reshape((-1, 2))
         )[dist > goal_threshold, :]
 
         # For pedestrians within the goal threshold, apply a braking force
@@ -209,15 +211,25 @@ class SocialForce:
     :return:  nx2 ndarray the calculated force
     """
 
-    def __init__(self, config: SocialForceConfig, peds: PedState):
+    _obstacle_config: ObstacleForceConfig | None = None
+
+    def __init__(
+        self,
+        config: SocialForceConfig,
+        peds: PedState,
+        *,
+        obstacle_config: ObstacleForceConfig | None = None,
+    ):
         """Initialize the SocialForce instance.
 
         Args:
             config (SocialForceConfig): Configuration object for social force calculations.
             peds (PedState): Current state of all pedestrians in the simulation.
+            obstacle_config: Live wall law setting used to select the cache-aware kernel.
         """
         self.config = config
         self.peds = peds
+        self._obstacle_config = obstacle_config
 
     def __call__(self) -> np.ndarray:
         """Calculate the social force for each pedestrian.
@@ -227,9 +239,18 @@ class SocialForce:
         """
         ped_positions = self.peds.pos()
         ped_velocities = self.peds.vel()
-        kernel = (
-            _social_force_gil_releasing if _release_gil_for_social_force.get() else social_force
-        )
+        obstacle_config = self._obstacle_config
+        wall_law = getattr(obstacle_config, "law_version", None)
+        frozen_replay = obstacle_config is not None and obstacle_config.contract_legacy_distance
+        # The frozen plant keeps its social-force compilation order even during a wall-law rollback.
+        if DISK_CACHE and obstacle_config is not None and not frozen_replay:
+            _initialize_strict_force_math()
+        if _release_gil_for_social_force.get():
+            kernel = _social_force_gil_releasing
+        elif DISK_CACHE and wall_law in FOUNDATION_WALL_PAIRS and not frozen_replay:
+            kernel = _cached_social_force
+        else:
+            kernel = social_force
         kernel_version = resolve_social_force_kernel_version(
             getattr(self.config, "kernel_version", None)
         )
@@ -309,7 +330,16 @@ def social_force(
     return forces
 
 
+# With the opt-in disk cache, only the Moussaid simulation path uses this dispatcher.
+# The legacy and direct paths keep their original compilation order for the force math.
+_cached_social_force = njit(fastmath=True, cache=DISK_CACHE)(social_force.py_func)
 _social_force_gil_releasing = njit(fastmath=True, nogil=True)(social_force.py_func)
+
+
+@cache
+def _initialize_strict_force_math() -> None:
+    """Keep the original strict square available when direction kernels load from disk."""
+    vec_len_2d(0.0, 0.0)
 
 
 @njit(fastmath=True)
@@ -477,7 +507,13 @@ class ObstacleForce:
 
         if law_version == LEGACY_SHIFTED_GRADIENT_V1:
             threshold = threshold + agent_radius * sigma
-            all_obstacle_forces(forces, ped_positions, obstacles, threshold)
+            all_obstacle_forces(
+                forces,
+                ped_positions,
+                obstacles,
+                threshold,
+                _legacy_wall_distance_kernel(self.config.contract_legacy_distance),
+            )
         elif law_version in BODY_EDGE_EXPONENTIAL_LAW_VERSIONS:
             all_obstacle_forces_body_edge_exponential(
                 forces, ped_positions, obstacles, agent_radius, law_version
@@ -556,9 +592,36 @@ class ObstacleForce:
         )
 
 
+@njit(fastmath=True)
+def _contracted_wall_distance(x1: float, y1: float, x2: float, y2: float) -> float:
+    dx = x2 - x1
+    dy = y2 - y1
+    return pow(dx * dx + dy * dy, 0.5)
+
+
+@njit(fastmath={"reassoc", "nnan", "ninf", "nsz", "arcp", "afn"})
+def _uncontracted_wall_distance(x1: float, y1: float, x2: float, y2: float) -> float:
+    dx = x2 - x1
+    dy = y2 - y1
+    return pow(dx * dx + dy * dy, 0.5)
+
+
+def _legacy_wall_distance_kernel(contract_distance: bool) -> Callable:
+    """Choose historical rounding before Numba specializes the wall-force loop.
+
+    Returns:
+        The distance kernel for the requested replay mode.
+    """
+    return _contracted_wall_distance if contract_distance else _uncontracted_wall_distance
+
+
 @njit(fastmath=True, nogil=True)
 def all_obstacle_forces(
-    out_forces: np.ndarray, ped_positions: np.ndarray, obstacles: np.ndarray, ped_radius: float
+    out_forces: np.ndarray,
+    ped_positions: np.ndarray,
+    obstacles: np.ndarray,
+    ped_radius: float,
+    wall_distance: Callable = _uncontracted_wall_distance,
 ):
     """Populate `out_forces` with the total obstacle force applied to each pedestrian."""
     # Extract obstacle line segments and their orthogonal vectors
@@ -577,7 +640,7 @@ def all_obstacle_forces(
         for j in range(num_obstacles):
             # Calculate the force exerted by the current obstacle
             force_x, force_y = obstacle_force(
-                obstacle_segments[j], ortho_vecs[j], ped_pos, ped_radius
+                obstacle_segments[j], ortho_vecs[j], ped_pos, ped_radius, wall_distance
             )
 
             # Accumulate forces from all obstacles on the current pedestrian
@@ -641,7 +704,7 @@ def moussaid_wall_force(dx: float, dy: float, amplitude: float) -> tuple[float, 
     return amplitude * (dx / distance), amplitude * (dy / distance)
 
 
-@njit(nogil=True)
+@njit(nogil=True, cache=DISK_CACHE)
 def all_moussaid_wall_forces(
     out_forces: np.ndarray, positions: np.ndarray, obstacles: np.ndarray, amplitude: float
 ) -> bool:
@@ -890,7 +953,11 @@ def all_obstacle_forces_distinct_surface_points(
 
 @njit(fastmath=True, nogil=True)
 def obstacle_force(
-    obstacle: Line2D, ortho_vec: Point2D, ped_pos: Point2D, ped_radius: float
+    obstacle: Line2D,
+    ortho_vec: Point2D,
+    ped_pos: Point2D,
+    ped_radius: float,
+    wall_distance: Callable = _uncontracted_wall_distance,
 ) -> tuple[float, float]:
     """
     Calculate the repulsive force exerted by an obstacle on a pedestrian.
@@ -909,6 +976,7 @@ def obstacle_force(
                    point determines the closest approach vector to the obstacle.
         ped_pos: The current position (x, y) of the pedestrian.
         ped_radius: The radius of the pedestrian (used for collision avoidance).
+        wall_distance: Distance kernel with the rounding required by the simulation path.
 
     Returns:
         A tuple (force_x, force_y) representing the x and y components of the
@@ -929,7 +997,7 @@ def obstacle_force(
 
     # Case 1: Obstacle is a single point (no length).
     if (x1, y1) == (x2, y2):
-        obst_dist = max(euclid_dist(ped_pos[0], ped_pos[1], x1, y1) - ped_radius, coll_dist)
+        obst_dist = max(wall_distance(ped_pos[0], ped_pos[1], x1, y1) - ped_radius, coll_dist)
         dx_obst_dist, dy_obst_dist = der_euclid_dist(ped_pos, (x1, y1), obst_dist)
         return potential_field_force(obst_dist, dx_obst_dist, dy_obst_dist)
 
@@ -941,8 +1009,8 @@ def obstacle_force(
 
     # Case 2: Orthogonal projection does not hit within the obstacle segment.
     if not ortho_hit:
-        d1 = euclid_dist(ped_pos[0], ped_pos[1], x1, y1)
-        d2 = euclid_dist(ped_pos[0], ped_pos[1], x2, y2)
+        d1 = wall_distance(ped_pos[0], ped_pos[1], x1, y1)
+        d2 = wall_distance(ped_pos[0], ped_pos[1], x2, y2)
         obst_dist = max(min(d1, d2) - ped_radius, coll_dist)
         closer_obst_bound = (x1, y1) if d1 < d2 else (x2, y2)
         dx_obst_dist, dy_obst_dist = der_euclid_dist(ped_pos, closer_obst_bound, obst_dist)
@@ -950,7 +1018,7 @@ def obstacle_force(
 
     # Case 1: Orthogonal projection hits within the obstacle segment.
     cross_x, cross_y = x1 + t * (x2 - x1), y1 + t * (y2 - y1)
-    obst_dist = max(euclid_dist(ped_pos[0], ped_pos[1], cross_x, cross_y) - ped_radius, coll_dist)
+    obst_dist = max(wall_distance(ped_pos[0], ped_pos[1], cross_x, cross_y) - ped_radius, coll_dist)
     # Compute derivatives of the intersection point with respect to ped_pos.
     dx3_cross_x = (y4 - y3) / den * (x2 - x1)
     dx3_cross_y = (y4 - y3) / den * (y2 - y1)
@@ -1071,6 +1139,8 @@ def obstacle_force_for_law(
     ped_pos: Point2D,
     ped_radius: float,
     law_version: Any = None,
+    *,
+    contract_legacy_distance: bool = False,
 ) -> tuple[float, float]:
     """Dispatch one obstacle force while preserving the unversioned legacy path.
 
@@ -1084,7 +1154,13 @@ def obstacle_force_for_law(
             ped_pos[0] - x, ped_pos[1] - y, FOUNDATION_WALL_PAIRS[resolved][0]
         )
     if resolved == LEGACY_SHIFTED_GRADIENT_V1:
-        return obstacle_force(obstacle, ortho_vec, ped_pos, ped_radius)
+        return obstacle_force(
+            obstacle,
+            ortho_vec,
+            ped_pos,
+            ped_radius,
+            _legacy_wall_distance_kernel(contract_legacy_distance),
+        )
     if resolved in BODY_EDGE_EXPONENTIAL_LAW_VERSIONS:
         return obstacle_force_body_edge_exponential(
             obstacle, ortho_vec, ped_pos, ped_radius, resolved
@@ -1098,6 +1174,8 @@ def all_obstacle_forces_for_law(
     obstacles: np.ndarray,
     ped_radius: float,
     law_version: Any = None,
+    *,
+    contract_legacy_distance: bool = False,
 ) -> None:
     """Dispatch batched obstacle forces by explicit law identifier."""
     resolved = resolve_obstacle_force_law(law_version)
@@ -1107,7 +1185,13 @@ def all_obstacle_forces_for_law(
                 out_forces, ped_positions, obstacles, FOUNDATION_WALL_PAIRS[resolved][0]
             )
     elif resolved == LEGACY_SHIFTED_GRADIENT_V1:
-        all_obstacle_forces(out_forces, ped_positions, obstacles, ped_radius)
+        all_obstacle_forces(
+            out_forces,
+            ped_positions,
+            obstacles,
+            ped_radius,
+            _legacy_wall_distance_kernel(contract_legacy_distance),
+        )
     elif resolved in BODY_EDGE_EXPONENTIAL_LAW_VERSIONS:
         all_obstacle_forces_body_edge_exponential(
             out_forces, ped_positions, obstacles, ped_radius, resolved
@@ -1357,7 +1441,7 @@ class GroupRepulsiveForce:
         return forces * self.config.factor
 
 
-@njit(fastmath=True, nogil=True)
+@njit(fastmath=True, nogil=True, cache=DISK_CACHE)
 def group_repulsive_force(member_pos: np.ndarray, threshold: float) -> np.ndarray:
     """Compute intra-group repulsive forces for one pedestrian group.
 
@@ -1433,7 +1517,7 @@ class GroupGazeForceAlt:
         return forces * self.config.factor
 
 
-@njit(fastmath=True, nogil=True)
+@njit(fastmath=True, nogil=True, cache=DISK_CACHE)
 def group_gaze_force(
     member_pos: np.ndarray, member_directions: np.ndarray, member_dist: np.ndarray
 ) -> np.ndarray:
@@ -1443,7 +1527,7 @@ def group_gaze_force(
     Args:
         member_pos (np.ndarray): Array of shape (group_size, 2) representing the positions of group members.
         member_directions (np.ndarray): Array of shape (group_size, 2) representing the walking directions of group members.
-        member_dist (np.ndarray): Array of shape (group_size,) representing the distances between each member and their respective center of mass.
+        member_dist (np.ndarray): Array of shape (group_size,) representing each member's distance to its own goal (from ``desired_directions``), not to the group centroid.
 
     Returns:
         np.ndarray: Array of shape (group_size, 2) representing the group gaze forces for each member.
@@ -1477,7 +1561,7 @@ def group_gaze_force(
         element_prod = ped_dir_x * com_dir[0] + ped_dir_y * com_dir[1]
 
         # Weigh the influence by the distance to the center of mass and the
-        # aforementioned dot product, normalized by the member’s desired separation distance.
+        # aforementioned dot product, normalized by the member's distance to its own goal.
         dist = member_dist[i]
         if dist <= eps:
             continue
@@ -1509,7 +1593,7 @@ def vec_len_2d(vec_x: float, vec_y: float) -> float:
     return (vec_x**2 + vec_y**2) ** 0.5
 
 
-@njit(nogil=True)
+@njit(nogil=True, cache=DISK_CACHE)
 def normalize(vecs: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Normalize an (n, 2) array of vectors.
 
@@ -1532,7 +1616,7 @@ def normalize(vecs: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return unit_vecs, vec_lengths
 
 
-@njit(nogil=True)
+@njit(nogil=True, cache=DISK_CACHE)
 def desired_directions(state: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Compute desired directions and distances for each pedestrian.
 
@@ -1578,7 +1662,7 @@ def each_diff(vecs: np.ndarray, keepdims=False) -> np.ndarray:
     return diff
 
 
-@njit(nogil=True)
+@njit(nogil=True, cache=DISK_CACHE)
 def centroid(vecs: np.ndarray) -> tuple[float, float]:
     """
     Compute the centroid of a set of points in 2D space.

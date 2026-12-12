@@ -32,6 +32,7 @@ from robot_sf.benchmark.metrics import (
     min_distance,
     near_misses,
 )
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
 
 
 def _episode(
@@ -65,7 +66,7 @@ def _episode(
 
 
 def test_collision_and_near_miss_boundary_classification():
-    """Clearance boundaries classify correctly with explicit radii.
+    """Clearance boundaries classify correctly with the default radii.
 
     step0: clearance == 0.0         -> near-miss (NOT collision)
     step1: clearance < 0.0          -> collision
@@ -75,7 +76,7 @@ def test_collision_and_near_miss_boundary_classification():
     eps = 1e-6
     # Robot fixed at origin
     robot_pos = np.zeros((3, 2), dtype=float)
-    radii_sum = 1.0 + 0.4
+    radii_sum = DEFAULT_ROBOT_RADIUS + 0.4
     # Single pedestrian positioned to yield the desired distances each step
     ped_positions = np.array(
         [
@@ -128,6 +129,9 @@ def test_force_exceed_events_and_comfort_exposure():
     ped_forces[..., 0] = mags
 
     data = _episode(robot_pos, peds_pos, ped_forces)
+    assert math.isnan(force_exceed_events(data))
+    assert math.isnan(comfort_exposure(data))
+    data.robot_ped_forces = ped_forces
     assert force_exceed_events(data) == 2.0
     assert comfort_exposure(data) == 0.5
 

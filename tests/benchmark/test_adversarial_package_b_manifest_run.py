@@ -44,6 +44,14 @@ def _development_search_space(source: Path, destination: Path) -> Path:
     return destination
 
 
+def _empirical_scenario_template(source: Path, destination: Path) -> Path:
+    """Keep the established failure witness on its 0.45 m test plant."""
+    payload = yaml.safe_load(source.read_text(encoding="utf-8"))
+    payload["scenarios"][0]["robot_config"]["radius"] = 0.45
+    destination.write_text(yaml.safe_dump(payload), encoding="utf-8")
+    return destination
+
+
 EMPIRICAL_ROOT_SEED = 1003
 # TODO: import the canonical bands from robot_sf.benchmark.seed_bands when it
 # lands on main. These are the retired and sealed 0.0.8 evaluation seeds.
@@ -654,6 +662,9 @@ def test_empirical_cpu_run_produces_certified_replayable_failures(tmp_path: Path
         output_dir=tmp_path / "comparison",
         search_space_path=development_space,
         search_space=type(config.search_space).from_file(development_space),
+        scenario_template=_empirical_scenario_template(
+            config.scenario_template, tmp_path / "crossing_ttc.yaml"
+        ),
     )
     _assert_empirical_candidate_seeds_safe(config, objectives, EMPIRICAL_ROOT_SEED)
     rows = run_sampler_comparison(
@@ -707,6 +718,8 @@ def test_package_b_orchestrator_empirical_flag_runs_real_evaluator(tmp_path: Pat
     manifest = _copy_pipeline_fixture(tmp_path)
     space = tmp_path / "configs/adversarial/crossing_ttc_space.yaml"
     _development_search_space(space, space)
+    template = tmp_path / "configs/scenarios/templates/crossing_ttc.yaml"
+    _empirical_scenario_template(template, template)
     # Shrink the matrix so the CPU empirical run stays fast under test. The compare CLI does
     # not enforce the preflight's fixed 27-cell contract, so a reduced manifest runs here.
     payload = yaml.safe_load(manifest.read_text(encoding="utf-8"))

@@ -1,0 +1,4 @@
+base_config_path: configs/algos/socnav_release_v0_0_8.yaml
+params:
+  goal_tolerance: 0.20
+  goal_lookahead_m: 5.0

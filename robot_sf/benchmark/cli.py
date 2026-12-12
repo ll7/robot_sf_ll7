@@ -70,6 +70,7 @@ from robot_sf.benchmark.failure_mechanism_classifier import (
 )
 from robot_sf.benchmark.fallback_policy import availability_payload, benchmark_run_exit_code
 from robot_sf.benchmark.grouping import DEFAULT_REPORT_FALLBACK_GROUP_BY, DEFAULT_REPORT_GROUP_BY
+from robot_sf.benchmark.json_artifacts import episode_json_record, json_artifact
 from robot_sf.benchmark.metric_layers import build_metric_layer_summary
 from robot_sf.benchmark.observation_levels import OBSERVATION_LEVEL_KEYS
 from robot_sf.benchmark.observation_noise import load_observation_noise_spec
@@ -599,7 +600,7 @@ def _handle_aggregate(args) -> int:
         out_path = Path(args.out)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         with out_path.open("w", encoding="utf-8") as f:
-            json.dump(summary, f, indent=2)
+            json.dump(json_artifact(summary), f, indent=2, allow_nan=False)
         try:
             logging.info("Aggregated summary written to %s", out_path)
         except _CLI_LOGGING_ERRORS:  # pragma: no cover - defensive logging boundary
@@ -1010,7 +1011,7 @@ def _handle_extract_failures(args) -> int:
             # Write JSONL with full records
             with out_path.open("w", encoding="utf-8") as f:
                 for rec in failures:
-                    f.write(json.dumps(rec) + "\n")
+                    f.write(json.dumps(episode_json_record(rec), allow_nan=False) + "\n")
         try:
             logging.info("Wrote failures to %s", out_path)
         except _CLI_LOGGING_ERRORS:  # pragma: no cover - defensive logging boundary

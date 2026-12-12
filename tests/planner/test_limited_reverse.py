@@ -28,6 +28,8 @@ def _drive(cls=DifferentialDriveSettings, cap=0.5):
     # Set public attributes so the base run reaches the behavioral assertion,
     # rather than failing solely because its constructor lacks new keywords.
     drive = cls()
+    if isinstance(drive, DifferentialDriveSettings):
+        drive.max_linear_decel = 1.0
     drive.limited_reverse = True
     drive.max_reverse_speed = cap
     return drive
@@ -170,8 +172,11 @@ def test_orca_reverse_hysteresis_does_not_chatter_at_ninety_degrees():
     assert _project_heading(adapter, clear) == pytest.approx((0.0, 1.0))
 
 
-@pytest.mark.parametrize("kind", ["risk_dwa", "predictive_mppi", "hybrid_v3", "sampling"])
-def test_non_reverse_aware_adapter_warns_once_with_its_name(kind):
+@pytest.mark.parametrize(
+    ("kind", "aware"),
+    [("risk_dwa", True), ("predictive_mppi", True), ("hybrid_v3", False), ("sampling", False)],
+)
+def test_non_reverse_aware_adapter_warns_once_with_its_name(kind, aware):
     from loguru import logger
 
     from robot_sf.benchmark.map_runner_policies.map_runner_policy_common import build_adapter_policy
@@ -209,6 +214,10 @@ def test_non_reverse_aware_adapter_warns_once_with_its_name(kind):
     finally:
         logger.remove(sink)
     warnings = [message for message in messages if "not reverse-aware" in message]
+    if aware:
+        # RiskDWA and predictive MPPI sample the plant's reverse range (#10675).
+        assert not warnings
+        return
     assert len(warnings) == 1
     assert type(adapter).__name__ in warnings[0]
 
@@ -218,6 +227,7 @@ def test_hybrid_reverse_rollout_and_rear_braking_contact():
         HybridRuleLocalPlannerConfig(
             planner_variant=HYBRID_RULE_V4_CLEARANCE_BRAKING_VARIANT,
             static_clearance_escape_enabled=True,
+            v4_reverse_candidates_enabled=True,
         )
     )
     planner.bind_env(_env(_drive(cap=0.3)))
@@ -240,7 +250,8 @@ def test_hybrid_reverse_rollout_and_rear_braking_contact():
 
 @pytest.mark.parametrize("cls", [DifferentialDriveSettings, BicycleDriveSettings])
 def test_reverse_plant_provenance_is_opt_in(cls):
-    legacy = cls()
+    legacy = _drive(cls)
+    legacy.limited_reverse = False
     drive = _drive(cls)
     assert asdict(drive) == asdict(legacy)
     old = actuation_envelope_from_drive_config(legacy)
@@ -475,3 +486,34 @@ def test_non_adapter_policy_has_no_misnamed_reverse_warning(monkeypatch, kind):
     finally:
         logger.remove(sink)
     assert not [message for message in messages if "not reverse-aware" in message], messages
+
+
+@pytest.mark.parametrize(
+    ("conversion", "target", "rear_blocked", "expected_speed"),
+    [
+        ("reverse_capable", (-5.0, 0.0), False, -1.67),
+        ("reverse_capable", (-0.5, 0.0), True, 0.0),
+        ("reverse_capable", (5.0, 0.0), False, 1.67),
+        ("forward_only", (-5.0, 0.0), False, 0.0),
+    ],
+)
+def test_orca_selectable_conversion_with_symmetric_drive(
+    conversion, target, rear_blocked, expected_speed, monkeypatch
+):
+    """Check the first command and the guard with a drive that can reverse."""
+    config = SocNavPlannerConfig(occupancy_heading_sweep=0.0, occupancy_lookahead=0.0)
+    # Set the selector directly so the test reaches the command on pre-change code.
+    config.orca_velocity_conversion = conversion
+    adapter = ORCAPlannerAdapter(config)
+    drive = _drive(cap=1.67)
+    drive.max_linear_speed = 1.67
+    drive.max_linear_decel = 2.5
+    adapter.bind_env(_env(drive))
+    obs = _escape_observation(pedestrians=[[-0.95, 0.0]] if rear_blocked else None)
+    if target[0] > 0.0:
+        obs = _escape_observation(front_blocked=False)
+    monkeypatch.setattr(adapter, "plan_velocity_world", lambda _obs: np.asarray(target))
+
+    linear, angular = adapter.plan(obs)
+    assert linear == pytest.approx(expected_speed)
+    assert abs(angular) <= 1.0

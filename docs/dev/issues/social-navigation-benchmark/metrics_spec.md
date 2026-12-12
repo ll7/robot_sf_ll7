@@ -70,8 +70,11 @@ See [the migration and probe evidence](../../../context/issue_10007_fxm_metrics.
 ## Force / Comfort Metrics
 7. $\text{force\_quantiles}(q50,q90,q95)$: quantiles of all pedestrian force magnitudes $\|F_t^k\|$.
 8. $\text{per\_ped\_force\_quantiles}(q50,q90,q95)$: per-pedestrian force quantiles. For each pedestrian $k$, compute $M_k = \{\|F_{t}^k\|_2 : t = 0,\dots,T-1\}$; then compute quantiles $Q_k(q) = \text{quantile}(M_k, q)$ for each $q \in \{0.50, 0.90, 0.95\}$. Episode value is the mean across pedestrians: $\frac{1}{K} \sum_{k=1}^K Q_k(q)$. Returns NaN when $K=0$; single-pedestrian case ($K=1$) returns individual quantiles; NaN force samples are excluded using `nanquantile` and `nanmean`.
-9. $\text{force\_exceed\_events} = \left| \{ (t,k): \|F_t^k\| > \tau_{\text{force}} \} \right|$.
-10. $\text{comfort\_exposure} = \frac{\text{force\_exceed\_events}}{|P|\, T_{\text{eff}}}$.
+9. $\text{force\_exceed\_events} = \left| \{ (t,k): \|R_t^k\| > \tau_{\text{force}} \} \right|$.
+   In 0.2.0, $R_t^k$ is the recorded force from the robot to pedestrian $k$ at step $t$.
+   The force quantiles above use the total force $F_t^k$.
+10. $\text{comfort\_exposure} = \frac{\text{force\_exceed\_events}}{K\,T}$, where $K$ is the number
+    of pedestrian slots and $T$ is the number of recorded steps.
 
 ## Smoothness / Energy
 11. $\text{jerk\_mean} = \frac{1}{T-2} \sum_{t=0}^{T-3} \| (a_{t+1} - a_t)/dt \|$ (m/s^3) where $a_t$ is robot acceleration.
@@ -82,11 +85,21 @@ See [the migration and probe evidence](../../../context/issue_10007_fxm_metrics.
     $ds_i=\|p_{i+1}-p_i\|$ and $\phi_i=\operatorname{atan2}(p_{i+1}-p_i)$.
     Retain **only steps with $ds_i\ge 10^{-3}$ m**, then turn between consecutive
     retained directions: discarded steps add neither turning nor length. Rotating in
-    place followed by departure counts the path turn once; reversal counts $\pi$.
+    place followed by departure counts the path turn once. When the episode records
+    the signed plant speed, a step driven backwards uses $\phi_i+\pi$ (the direction
+    the body faces), so changing between forward and reverse along one line adds no
+    turn (issue #10675); without that record a reversal counts $\pi$.
     The denominator floor is **1.0 m**, and fewer than two retained steps return
     **0.0**. Nonfinite displacements are ignored; the result is finite and nonnegative.
     Named implementation constants: `CURVATURE_MIN_DISPLACEMENT_M` and
     `CURVATURE_LENGTH_FLOOR_M`. Timestep does not enter this geometric definition.
+
+    Reverse driving (issue #10675), from the signed plant forward speed $v_t$
+    recorded per post-step sample; a step counts as backwards when
+    $v_t < -10^{-6}$ m/s (`REVERSE_SPEED_EPS_M_S`): `reverse_time_s` is $dt$ times
+    the number of backward steps, `reverse_distance_m` the summed displacement of
+    backward steps, and `direction_changes` the number of sign changes of $v_t$ with
+    standstill samples skipped. All three are NaN when no signed speed is recorded.
 
     Historical metric v1 retains the original time mean $|v\times a|/|v|^3$
     from position differences. Speeds **<=1e-9 m/s contribute zero samples** to
@@ -114,7 +127,7 @@ Normalization: $\text{norm}_x = \frac{x - b_{\text{med}}}{b_{p95} - b_{\text{med
 ## Default Constants (Initial)
 - $d_{\text{coll}} = 0.25\,\text{m}$
 - $d_{\text{near}} = 0.5\,\text{m}$
-- $\tau_{\text{force}} =$ force $q95$ in low-density baseline scenario
+- $\tau_{\text{force}} = 2.0\,\text{m}/\text{s}^2$ for the robot-to-pedestrian force count
 - $\varepsilon = 10^{-6}$
 
 ## Open Choices
@@ -128,14 +141,16 @@ Normalization: $\text{norm}_x = \frac{x - b_{\text{med}}}{b_{p95} - b_{\text{med
 
 ### Missing data handling (runtime semantics)
 - K=0 pedestrians → collisions/near_misses=0; distance metrics return NaN when undefined.
-- Force-based metrics return NaN when force arrays are missing, all zeros, or non-finite.
+- Total-force summaries may return NaN when force arrays are missing, all zeros, or non-finite.
+- With pedestrians present, the two comfort metrics require finite robot-force samples.
+  A recorded robot force of zero is a valid sample.
 - force_gradient_norm_mean returns NaN unless `force_field_grid` (X,Y,Fx,Fy) is provided.
 - time_to_goal returns NaN if the goal is not reached; timeout is recorded separately.
 
 ## Validation & Tests
 - Empty crowd: collisions=0, near_misses=0, comfort_exposure=0
-- Single pedestrian static: force_exceed_events=0 for low density
-- High density stress: comfort_exposure increases monotonically with density label
+- A pedestrian starting from rest or pressed by other pedestrians counts zero events when no robot force acts.
+- A robot force above the threshold counts even when goal drive reduces the total force magnitude.
 - Curvature: straight line → 0; circle of radius R → ≈ 1/R; invalid $\Delta t$ (0/NaN) → 0
 
 ## Next

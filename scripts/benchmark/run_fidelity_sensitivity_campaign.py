@@ -1268,7 +1268,7 @@ def run_episode(
         for step_idx in range(max_steps):
             obs = _build_observation(env, noise=variant.observation_noise, rng=rng)
             command = planner.step(obs)
-            _obs, _reward, terminated, _truncated, info = env.step(_env_action(env, command))
+            _obs, _reward, terminated, truncated, info = env.step(_env_action(env, command))
             steps = step_idx + 1
             surface_clearances = _surface_clearances(env)
             if surface_clearances.size:
@@ -1276,7 +1276,7 @@ def run_episode(
             meta = info.get("meta", {}) if isinstance(info, dict) else {}
             near_misses += int(float(meta.get("near_misses", 0.0) or 0.0) > 0.0)
             comfort_exposure.append(float(meta.get("comfort_exposure", 0.0) or 0.0))
-            if terminated:
+            if terminated or truncated:
                 break
     finally:
         close = getattr(planner, "close", None)

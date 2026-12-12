@@ -7,12 +7,14 @@ clearance, TTC proxy, and smoothness.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
 
+from robot_sf.common.math_utils import clip_scalar
 from robot_sf.common.math_utils import wrap_angle_pi as _wrap_angle
+from robot_sf.common.robot_defaults import bind_robot_radius, require_robot_radius
 from robot_sf.planner.clearance_geometry import (
     CENTER_CLEARANCE_V1,
     least_bad_clearance_rank,
@@ -30,6 +32,8 @@ from robot_sf.planner.goal_target import (
     validate_goal_target_version,
 )
 from robot_sf.planner.socnav import OccupancyAwarePlannerMixin
+from robot_sf.robot.differential_drive import DifferentialDriveSettings, integrate_drive_velocity
+from robot_sf.robot.reverse_drive import bound_drive_settings, plant_reverse_speed
 
 _DEFAULT_GOAL_PROGRESS_WEIGHT = 4.0
 _DEFAULT_MAX_ANGULAR_SPEED = 1.2
@@ -96,7 +100,7 @@ class RiskDWAPlannerConfig:
     progress_escape_speed: float = 0.45
     progress_escape_heading_gain: float = 1.4
     clearance_model: str = CENTER_CLEARANCE_V1
-    robot_radius_m: float = 1.0
+    robot_radius_m: float | None = None
     pedestrian_radius_m: float = 0.4
     hard_obstacle_clearance: float = 0.30
     dynamic_window_version: str = "fixed_v1"
@@ -114,7 +118,9 @@ class RiskDWAPlannerConfig:
             robot_radius=self.robot_radius_m,
             pedestrian_radius=self.pedestrian_radius_m,
         )
-        for field_name in ("robot_radius_m", "pedestrian_radius_m", "hard_obstacle_clearance"):
+        if self.robot_radius_m is not None:
+            require_robot_radius(self.robot_radius_m)
+        for field_name in ("pedestrian_radius_m", "hard_obstacle_clearance"):
             value = float(getattr(self, field_name))
             if not np.isfinite(value) or value < 0.0:
                 raise ValueError(f"{field_name} must be finite and non-negative")
@@ -136,42 +142,137 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
 
     # Observational only: the target chosen by the last ``plan`` call (world x, y).
     _last_target_xy: tuple[float, float] | None = None
+    # The dynamic window extends below zero when the bound plant accepts reverse.
+    reverse_aware = True
+    _plant_reverse_speed: float = 0.0
+    _drive_settings: DifferentialDriveSettings | None = None
 
     def __init__(self, config: RiskDWAPlannerConfig | None = None) -> None:
         """Initialize adapter with an optional config override."""
         self.config = config or RiskDWAPlannerConfig()
+        self._reset_episode_diagnostics()
+
+    def _reset_episode_diagnostics(self) -> None:
+        """Clear counters and the latest recovery decision for a new episode."""
         self._no_admissible_command = False
         self._no_admissible_command_count = 0
         self._recovery_command_count = 0
         self._recovery_command = False
+        self._recovery_kind: str | None = None
+        self._last_target_xy = None
+
+    def reset(self, *, seed: int | None = None) -> None:
+        """Reset episode diagnostics for this deterministic planner."""
+        del seed
+        self._reset_episode_diagnostics()
 
     def bind_env(self, env: Any) -> None:
-        """Bind the episode's original static grid geometry."""
+        """Bind the episode footprint, static geometry and drive limits."""
+        declared = getattr(self, "_declared_robot_radius", self.config.robot_radius_m)
+        self._declared_robot_radius = declared
+        limits = getattr(
+            self,
+            "_declared_window_limits",
+            (
+                self.config.max_linear_accel,
+                self.config.max_linear_decel,
+                self.config.max_angular_accel,
+            ),
+        )
+        self._declared_window_limits = limits
+        max_linear_accel, max_linear_decel, max_angular_accel = limits
+        robots = getattr(getattr(env, "simulator", None), "robots", ())
+        drive = getattr(robots[0], "config", None) if robots else None
+        self._drive_settings = None
+        if self.config.dynamic_window_version == "drive_limited_v2" and isinstance(
+            drive, DifferentialDriveSettings
+        ):
+            self._drive_settings = drive
+            max_linear_accel = drive.max_linear_accel
+            max_linear_decel = drive.max_linear_decel or max_linear_accel
+            max_angular_accel = drive.max_angular_accel
+        self.config = replace(
+            self.config,
+            robot_radius_m=bind_robot_radius(env, declared),
+            max_linear_accel=max_linear_accel,
+            max_linear_decel=max_linear_decel,
+            max_angular_accel=max_angular_accel,
+        )
         self._bind_static_obstacles(env)
+        self._plant_reverse_speed = plant_reverse_speed(bound_drive_settings(env))
+
+    def _reverse_cap(self, speed_cap: float) -> float:
+        """Return the reverse speed the window may offer; never above the forward cap.
+
+        Returns:
+            float: ``0.0`` for a forward-only plant, otherwise the plant's reverse
+            cap limited by the current (density-scaled) forward cap.
+        """
+        return max(0.0, min(float(self._plant_reverse_speed), float(speed_cap)))
+
+    def _linear_candidates(self, speed_cap: float) -> tuple[float, ...]:
+        """Return configured speed samples, mirrored below zero for a reverse plant.
+
+        Returns:
+            tuple[float, ...]: Linear speed samples; the window clip keeps them reachable.
+        """
+        candidates = self.config.linear_candidates
+        if self._reverse_cap(speed_cap) <= 0.0:
+            return candidates
+        return (*candidates, *(-float(v) for v in candidates if float(v) > 0.0))
 
     def _dynamic_window(
         self, observation: dict[str, Any], current_speed: float, speed_cap: float
     ) -> tuple[float, float, float, float]:
         """Return reachable velocity bounds over one drive control step."""
+        reverse_cap = self._reverse_cap(speed_cap)
+        linear_floor = -reverse_cap if reverse_cap > 0.0 else 0.0
         if self.config.dynamic_window_version == "fixed_v1":
-            return 0.0, speed_cap, -self.config.max_angular_speed, self.config.max_angular_speed
+            return (
+                linear_floor,
+                speed_cap,
+                -self.config.max_angular_speed,
+                self.config.max_angular_speed,
+            )
         robot_state = self._socnav_fields(observation)[0]
         angular_speed = float(
             self._as_1d_float(robot_state.get("angular_velocity", [0.0]), pad=1)[0]
         )
         dt = float(self.config.dynamic_window_dt)
-        linear_min = max(0.0, current_speed - self.config.max_linear_decel * dt)
-        linear_max = min(
-            self.config.max_linear_speed, current_speed + self.config.max_linear_accel * dt
+        accel = self.config.max_linear_accel
+        brake = self.config.max_linear_decel
+        angular_accel = self.config.max_angular_accel
+        # Requests at either extreme saturate both the braking and acceleration phases.
+        linear_request = max(accel, brake)
+        linear_min, linear_max = (
+            integrate_drive_velocity(
+                current_speed, request, dt, accel_limit=accel, brake_limit=brake
+            )
+            for request in (-linear_request, linear_request)
         )
-        linear_max = max(linear_min, min(linear_max, speed_cap))
-        angular_min = max(
-            -self.config.max_angular_speed, angular_speed - self.config.max_angular_accel * dt
+        angular_min, angular_max = (
+            integrate_drive_velocity(angular_speed, request, dt, accel_limit=angular_accel)
+            for request in (-angular_accel, angular_accel)
         )
-        angular_max = min(
-            self.config.max_angular_speed, angular_speed + self.config.max_angular_accel * dt
+
+        if (drive := self._drive_settings) is not None:
+            linear_min = clip_scalar(linear_min, drive.min_linear_speed, drive.max_linear_speed)
+            linear_max = clip_scalar(linear_max, drive.min_linear_speed, drive.max_linear_speed)
+            angular_min = clip_scalar(
+                angular_min, -drive.max_angular_speed, drive.max_angular_speed
+            )
+            angular_max = clip_scalar(
+                angular_max, -drive.max_angular_speed, drive.max_angular_speed
+            )
+
+        # Apply the planner's speed caps within the reachable interval. If a
+        # cap is out of reach, the window stops at the closest reachable edge.
+        return (
+            clip_scalar(linear_floor, linear_min, linear_max),
+            clip_scalar(min(speed_cap, self.config.max_linear_speed), linear_min, linear_max),
+            clip_scalar(-self.config.max_angular_speed, angular_min, angular_max),
+            clip_scalar(self.config.max_angular_speed, angular_min, angular_max),
         )
-        return linear_min, linear_max, angular_min, angular_max
 
     def _extract_robot_goal_ped(
         self, observation: dict[str, Any]
@@ -277,7 +378,7 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
         rc = self._world_to_grid(point, meta, grid_shape=(grid.shape[1], grid.shape[2]))
         if rc is None:
             return (
-                -float(self.config.robot_radius_m)
+                -require_robot_radius(self.config.robot_radius_m)
                 if self.config.clearance_model == "surface_v2"
                 else 0.0
             )
@@ -290,7 +391,7 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
         resolution = max(float(self._as_1d_float(meta.get("resolution", [0.2]), pad=1)[0]), 1e-6)
         radius = (
             surface_search_radius_cells(
-                self.config.robot_radius_m,
+                require_robot_radius(self.config.robot_radius_m),
                 max(
                     self.config.hard_obstacle_clearance,
                     self.config.safe_distance,
@@ -350,7 +451,8 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
                     rel_pos,
                     rel_vel,
                     combined_radius=(
-                        float(self.config.robot_radius_m) + float(self.config.pedestrian_radius_m)
+                        require_robot_radius(self.config.robot_radius_m)
+                        + float(self.config.pedestrian_radius_m)
                     ),
                 )
                 for rel_pos, rel_vel in zip(rel_pos[valid], rel_vel[valid], strict=True)
@@ -612,7 +714,7 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
         best_score = float("-inf")
         best_cmd = braking_cmd
 
-        linear_candidates = self.config.linear_candidates
+        linear_candidates = self._linear_candidates(speed_cap)
         angular_candidates = self.config.angular_candidates
         if self.config.dynamic_window_version == "drive_limited_v2":
             linear_candidates = (*linear_candidates, linear_min, linear_max)
@@ -705,12 +807,18 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
             "no_admissible_command": getattr(self, "_no_admissible_command", False),
             "no_admissible_command_count": getattr(self, "_no_admissible_command_count", 0),
         }
-        return {
+        runtime = {
             "planner_type": "RiskDWAPlannerAdapter",
             **decision,
             "last_decision": decision,
             "planner_target_xy": list(self._last_target_xy) if self._last_target_xy else None,
         }
+        if self.config.dynamic_window_version == "drive_limited_v2":
+            runtime["dynamic_window_limits"] = {
+                "max_linear_decel": self.config.max_linear_decel,
+                "max_angular_accel": self.config.max_angular_accel,
+            }
+        return runtime
 
     @property
     def last_target_xy(self) -> tuple[float, float] | None:
@@ -769,7 +877,7 @@ def build_risk_dwa_config(cfg: dict[str, Any] | None) -> RiskDWAPlannerConfig:
         progress_escape_speed=float(cfg.get("progress_escape_speed", 0.45)),
         progress_escape_heading_gain=float(cfg.get("progress_escape_heading_gain", 1.4)),
         clearance_model=str(cfg.get("clearance_model", CENTER_CLEARANCE_V1)),
-        robot_radius_m=float(cfg.get("robot_radius_m", 1.0)),
+        robot_radius_m=cfg.get("robot_radius_m"),
         pedestrian_radius_m=float(cfg.get("pedestrian_radius_m", 0.4)),
         hard_obstacle_clearance=float(cfg.get("hard_obstacle_clearance", 0.30)),
         dynamic_window_version=str(cfg.get("dynamic_window_version", "fixed_v1")),

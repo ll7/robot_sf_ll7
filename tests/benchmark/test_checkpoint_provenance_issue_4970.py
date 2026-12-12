@@ -52,7 +52,9 @@ def test_default_sacadrl_checkpoint_is_hashed_in_preflight_manifest(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The implicit registry checkpoint is visible even without an algo_config block."""
-    monkeypatch.setattr(preflight_module, "_load_campaign_scenarios", lambda *_a, **_k: [])
+    monkeypatch.setattr(
+        preflight_module, "_load_campaign_scenarios_with_sources", lambda *_a, **_k: ([], None)
+    )
     prepared = prepare_campaign_preflight(_campaign(tmp_path), output_root=tmp_path / "out")
 
     provenance = prepared["manifest_payload"]["planners"][0]["checkpoint_provenance"]

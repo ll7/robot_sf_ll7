@@ -352,7 +352,9 @@ def robot_env_config(
     )
     config.map_pool = MapDefinitionPool(map_defs={"metamorphic": map_def})
     config.map_id = "metamorphic"
-    config.robot_config = DifferentialDriveSettings()
+    config.robot_config = DifferentialDriveSettings(
+        radius=1.0, max_angular_accel=1.0, max_linear_decel=1.0
+    )
     config.observation_mode = observation_mode
     if observation_mode == ObservationMode.SOCNAV_STRUCT:
         config.use_occupancy_grid = True
@@ -402,6 +404,9 @@ def run_arm_episode(
         The robot poses (including the reset pose), commands, env actions, and outcome.
     """
     algo, algo_config = release_arm(arm, scenario=scenario)
+    # Historical hybrid traces read the observation radius even when a fallback
+    # value was declared. Bind that same footprint directly in this harness.
+    algo_config.pop("robot_radius_default", None)
     if social_force_kernel_version is not None:
         algo_config["social_force_kernel_version"] = social_force_kernel_version
     config = robot_env_config(

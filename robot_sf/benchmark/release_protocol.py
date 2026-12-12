@@ -25,6 +25,12 @@ from robot_sf.benchmark.camera_ready._config import (
 from robot_sf.benchmark.camera_ready._preflight import _resolved_seed_inventory
 from robot_sf.benchmark.camera_ready_campaign import CampaignConfig, load_campaign_config
 from robot_sf.benchmark.effective_algorithm_branches import WITNESS_KINDS
+from robot_sf.benchmark.identity.foundation_register import (
+    FOUNDATION_REGISTER_OUTPUT,
+    FOUNDATION_REGISTER_SOURCE,
+    frozen_register_json,
+    load_register,
+)
 from robot_sf.benchmark.identity.hash_utils import sha256_file as _sha256_file
 from robot_sf.benchmark.release_notes import RECEIPT_NAME, notes_gate
 from robot_sf.benchmark.release_parameter_freeze import unfrozen_planner_config_blockers
@@ -44,6 +50,11 @@ RESOLVED_RELEASE_IDENTITY_SCHEMA_VERSION = "benchmark-release-resolved-identity.
 RESOLVED_RELEASE_METADATA_FILENAME = "zenodo_metadata.resolved.json"
 DEVELOPMENT_REHEARSAL_KIND = "development_rehearsal"
 DEVELOPMENT_REHEARSAL_DOIS = ("10.5281/zenodo.99000001", "10.5281/zenodo.99000002")
+_FOUNDATION_PROTOCOL = "0.2.0"
+_FOUNDATION_TEMPLATE = "configs/benchmarks/releases/benchmark_data_release_v0_2_0.template.yaml"
+_FOUNDATION_CAMPAIGN = (
+    "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml"
+)
 
 
 def is_development_rehearsal(manifest: Any) -> bool:
@@ -80,11 +91,26 @@ def _development_campaign_config(manifest: Any, cfg: CampaignConfig) -> Campaign
     if not is_development_rehearsal(manifest):
         return cfg
     seeds = _validated_development_seeds(manifest.resolved_seeds)
-    return replace(
+    cfg = replace(
         cfg,
         seed_policy=replace(cfg.seed_policy, mode="fixed-list", seed_set=None, seeds=seeds),
         snqi_v2_spec=(replace(cfg.snqi_v2_spec, diagnostic=True) if cfg.snqi_v2_spec else None),
     )
+    # The pinned 0.0.8 comparator supplies a partial manifest with the rehearsal seeds.
+    protocol_version = getattr(manifest, "benchmark_protocol_version", cfg.protocol_version)
+    if protocol_version != _FOUNDATION_PROTOCOL:
+        return cfg
+
+    seed_path = _resolve_manifest_side_path(manifest.path, manifest.seed_policy["seed_sets_path"])
+    cfg = replace(cfg, seed_policy=replace(cfg.seed_policy, seed_sets_path=seed_path))
+    # The campaign's inventory is measured against the projected grid during a rehearsal.
+    inventory = getattr(cfg, "episode_inventory", None)
+    if inventory is not None:
+        cfg = replace(
+            cfg,
+            episode_inventory=replace(inventory, expected_count=manifest.expected_episode_cells),
+        )
+    return cfg
 
 
 SUPPORTED_RELEASE_MANIFEST_SCHEMA_VERSIONS = frozenset(
@@ -622,7 +648,13 @@ def _load_manifest_identity(payload: dict[str, Any]) -> dict[str, str]:
         )
 
     protocol_version = str(payload.get("benchmark_protocol_version", "")).strip()
-    if protocol_version != BENCHMARK_PROTOCOL_VERSION:
+    foundation_rehearsal = (
+        protocol_version == _FOUNDATION_PROTOCOL
+        and payload.get("release_kind") == DEVELOPMENT_REHEARSAL_KIND
+        and payload.get("maturity") == DIAGNOSTIC_RELEASE_MATURITY
+        and schema_version == RELEASE_MANIFEST_SCHEMA_VERSION_V0_2
+    )
+    if protocol_version != BENCHMARK_PROTOCOL_VERSION and not foundation_rehearsal:
         raise ValueError(
             "benchmark_protocol_version must match the supported protocol "
             f"{BENCHMARK_PROTOCOL_VERSION}, got {protocol_version!r}"
@@ -1354,6 +1386,7 @@ def _load_v02_contract(  # noqa: C901, PLR0912, PLR0915
     }
     if payload.get("schema_version") != RELEASE_MANIFEST_SCHEMA_VERSION_V0_2:
         return defaults
+    foundation_rehearsal = payload.get("benchmark_protocol_version") == _FOUNDATION_PROTOCOL
     latest_main_base_commit = str(payload.get("latest_main_base_commit", "")).strip().lower()
     if re.fullmatch(r"[0-9a-f]{40}", latest_main_base_commit) is None:
         raise ValueError("latest_main_base_commit must be an exact 40-character Git SHA")
@@ -1469,14 +1502,18 @@ def _load_v02_contract(  # noqa: C901, PLR0912, PLR0915
             scenario.get("suite_policy_path"),
             "scenario.suite_policy_path",
             repository_root=repository_root,
-        ),
+        )
+        if not foundation_rehearsal or scenario.get("suite_policy_path")
+        else None,
         "suite_policy_sha256": str(scenario.get("suite_policy_sha256", "")).strip(),
         "route_certification_path": _resolve_required_file(
             manifest_path,
             scenario.get("route_certification_path"),
             "scenario.route_certification_path",
             repository_root=repository_root,
-        ),
+        )
+        if not foundation_rehearsal or scenario.get("route_certification_path")
+        else None,
         "route_certification_sha256": str(scenario.get("route_certification_sha256", "")).strip(),
         "seed_sets_sha256": str(seed_policy.get("seed_sets_sha256", "")).strip(),
         "resolved_seeds": tuple(int(seed) for seed in resolved_seeds),
@@ -2260,6 +2297,10 @@ def _validate_release_campaign_contract(  # noqa: C901
     ):
         problems.append("kinematics.holonomic_command_mode does not match campaign config")
     if manifest.release_kind in {"benchmark-data", DEVELOPMENT_REHEARSAL_KIND}:
+        if manifest.benchmark_protocol_version == _FOUNDATION_PROTOCOL and (
+            cfg.protocol_version != _FOUNDATION_PROTOCOL or manifest.resolved_identity_path is None
+        ):
+            problems.append("0.2.0 rehearsal requires its resolved identity and campaign protocol")
         if cfg.checkpoint_provenance_enforcement != "error":
             problems.append(
                 "benchmark-data release requires checkpoint_provenance_enforcement=error"
@@ -2677,6 +2718,7 @@ def _validate_v02_contract(  # noqa: C901, PLR0912
     """Validate stricter hashes, matrix size, seed inventory, and DOI separation for v0.2."""
     if manifest.schema_version != RELEASE_MANIFEST_SCHEMA_VERSION_V0_2:
         return
+    foundation_rehearsal = manifest.benchmark_protocol_version == _FOUNDATION_PROTOCOL
     if manifest.source_sha is not None and _GIT_SHA_RE.fullmatch(manifest.source_sha) is None:
         problems.append("source_sha must be an exact 40-character Git SHA")
     if (
@@ -2703,6 +2745,8 @@ def _validate_v02_contract(  # noqa: C901, PLR0912
         ),
     )
     for path, expected_sha, field in path_hashes:
+        if foundation_rehearsal and path is None and not expected_sha:
+            continue
         if path is None or not expected_sha or _sha256_file(path) != expected_sha:
             problems.append(f"{field} does not match its pinned asset")
     seed_sets_path = cfg.seed_policy.seed_sets_path
@@ -3308,6 +3352,7 @@ def _identity_template_payload(  # noqa: C901, PLR0912
     template_path: Path,
     *,
     repository_root: Path,
+    development_rehearsal: bool = False,
 ) -> tuple[dict[str, Any], Path, bytes]:
     """Load and validate the explicit tracked-template boundary.
 
@@ -3326,7 +3371,17 @@ def _identity_template_payload(  # noqa: C901, PLR0912
     if payload.get("schema_version") != RELEASE_MANIFEST_SCHEMA_VERSION_V0_2:
         raise ValueError("release identity template must describe a v0.2 release manifest")
     kind = payload.get("release_kind")
-    if kind not in {"benchmark-data", *DOORWAY_RELEASE_KINDS}:
+    foundation_template = (
+        template_path.relative_to(repository_root).as_posix() == _FOUNDATION_TEMPLATE
+    )
+    if (kind == DEVELOPMENT_REHEARSAL_KIND) != foundation_template:
+        raise ValueError("the 0.2.0 template must declare a development rehearsal")
+    if foundation_template:
+        if not development_rehearsal:
+            raise ValueError("0.2.0 identity is development-only; use --development-rehearsal")
+        if payload.get("benchmark_protocol_version") != _FOUNDATION_PROTOCOL:
+            raise ValueError("the foundation template requires benchmark protocol 0.2.0")
+    if kind not in {"benchmark-data", DEVELOPMENT_REHEARSAL_KIND, *DOORWAY_RELEASE_KINDS}:
         raise ValueError("release identity template must describe benchmark-data or a width slice")
     slice_template = kind in DOORWAY_RELEASE_KINDS
     if payload.get("source_sha") != ("{{source_sha}}" if slice_template else None):
@@ -3348,7 +3403,16 @@ def _identity_template_payload(  # noqa: C901, PLR0912
         repository_root=repository_root,
     )
     campaign_payload = _load_mapping(campaign_template)
-    if not slice_template:
+    if foundation_template:
+        if campaign_template.relative_to(repository_root).as_posix() != _FOUNDATION_CAMPAIGN:
+            raise ValueError("0.2.0 rehearsal requires its canonical campaign path")
+        inventory = campaign_payload.get("episode_inventory")
+        if (
+            not isinstance(inventory, Mapping)
+            or inventory.get("register_path") != FOUNDATION_REGISTER_OUTPUT
+        ):
+            raise ValueError("0.2.0 campaign must use the staged foundation register")
+    elif not slice_template:
         for field, expected in (
             ("release_tag", "{{release_tag}}"),
             ("doi", "{{version_doi}}"),
@@ -3569,11 +3633,12 @@ def _development_template_overlay(
     """Apply the explicit D-070 seed/marker projection without altering source files."""
     if seeds is None:
         return
+    template_name = template.relative_to(root).as_posix()
     seeds = _validated_development_seeds(seeds)
-    if (
-        template.relative_to(root).as_posix()
-        != "configs/benchmarks/releases/benchmark_data_release_s30_h600.template.yaml"
-    ):
+    if template_name not in {
+        "configs/benchmarks/releases/benchmark_data_release_s30_h600.template.yaml",
+        _FOUNDATION_TEMPLATE,
+    }:
         raise ValueError("development rehearsal requires the selected D-083 identity template")
     payload["release_kind"] = DEVELOPMENT_REHEARSAL_KIND
     payload["claim_boundary"]["evidence_class_after_full_acceptance"] = (
@@ -3587,7 +3652,39 @@ def _development_template_overlay(
             "resolved_seeds": list(seeds),
         }
     )
-    payload["matrix"].update({"seeds": len(seeds), "expected_episode_cells": 14 * 48 * len(seeds)})
+    matrix = payload["matrix"]
+    cells_per_seed = (
+        matrix["planner_arms"] * matrix["scenarios"]
+        if template_name == _FOUNDATION_TEMPLATE
+        else 14 * 48
+    )
+    matrix.update({"seeds": len(seeds), "expected_episode_cells": cells_per_seed * len(seeds)})
+
+
+def _bind_foundation_register(manifest: dict[str, Any], root: Path, source: str) -> dict[str, Any]:
+    """Pin the canonical register bytes read by the development campaign.
+
+    Returns:
+        The manifest with its register checksum for 0.2.0.
+    """
+    if manifest["benchmark_protocol_version"] != _FOUNDATION_PROTOCOL:
+        return manifest
+    register = _safe_repository_file(
+        Path(FOUNDATION_REGISTER_SOURCE), root, field_name="register source"
+    )
+    _require_tracked_input_at_source(
+        register, repository_root=root, source_commit=source, label="register source"
+    )
+    expected = frozen_register_json(load_register(register)).encode("utf-8")
+    staged = _safe_repository_file(
+        Path(FOUNDATION_REGISTER_OUTPUT), root, field_name="staged foundation register"
+    )
+    if staged.read_bytes() != expected:
+        raise ValueError(
+            "staged foundation register differs from the canonical register projection"
+        )
+    manifest["register_sha256"] = hashlib.sha256(expected).hexdigest()
+    return manifest
 
 
 def _development_metadata_overlay(payload: dict[str, Any], seeds: tuple[int, ...] | None) -> None:
@@ -3635,6 +3732,7 @@ def _build_resolved_release_identity(  # noqa: PLR0913
     template_payload, metadata_template, metadata_template_bytes = _identity_template_payload(
         template_path,
         repository_root=repository_root,
+        development_rehearsal=development_rehearsal_seeds is not None,
     )
     replacements = {
         "release_tag": release_tag,
@@ -3748,7 +3846,10 @@ def _build_resolved_release_identity(  # noqa: PLR0913
                 label=label,
             )
 
-    resolved_manifest = _normalize_identity_paths(resolved_manifest, repository_root)
+    resolved_manifest = _normalize_identity_paths(
+        _bind_foundation_register(resolved_manifest, repository_root, source_commit),
+        repository_root,
+    )
     resolved_provenance = resolved_manifest.get("provenance")
     if not isinstance(resolved_provenance, dict):
         raise ValueError("resolved manifest provenance must be a mapping")

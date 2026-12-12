@@ -10,9 +10,12 @@ import yaml
 from loguru import logger
 from shapely.geometry import LineString, Polygon
 
+from robot_sf.benchmark.scenario.doorway_probe import verified_main_grid_probe
 from robot_sf.common.artifact_paths import get_repository_root
+from robot_sf.common.robot_defaults import require_robot_radius
 from robot_sf.errors import RobotSfError
 from robot_sf.nav.svg_map_parser import convert_map
+from robot_sf.training.scenario_loader import scenario_robot_radius
 
 _ROUTE_CLEARANCE_WARN_THRESHOLD_M = 0.5
 # A route whose centerline-to-obstacle margin is below this bound has its centerline closer to a
@@ -65,24 +68,20 @@ def _resolve_map_path_for_scenario(scenario: dict[str, Any]) -> Path | None:
     return None
 
 
-def _scenario_robot_radius_m(scenario: dict[str, Any], *, default: float = 1.0) -> float:
-    """Extract scenario robot radius for clearance checks.
+def _scenario_robot_radius_m(scenario: dict[str, Any], *, default: float | None = None) -> float:
+    """Resolve the scenario plant radius.
 
     Returns:
-        Positive finite radius in meters.
+        The configured robot collision radius in metres.
     """
-    robot_config = scenario.get("robot_config")
-    if isinstance(robot_config, dict):
-        raw = robot_config.get("radius")
-        try:
-            radius = float(raw)
-        except (TypeError, ValueError):
-            radius = default
-    else:
-        radius = default
-    if not math.isfinite(radius) or radius <= 0.0:
-        return float(default)
-    return float(radius)
+    overrides = scenario.get("robot_config") or {}
+    if (
+        default is not None
+        and "radius" not in overrides
+        and not overrides.get("legacy_release_0_0_8")
+    ):
+        return require_robot_radius(default)
+    return scenario_robot_radius(overrides)
 
 
 def _valid_obstacle_polygons(map_def: Any) -> list[Polygon]:
@@ -286,6 +285,14 @@ def _build_route_clearance_warnings(
             "warning_threshold_m": float(margin_warn_threshold_m),
             "warning_scope": warning_scope,
         }
+        if min_margin_m < 0.0 and verified_main_grid_probe(
+            scenario, map_path, repository_root=get_repository_root()
+        ):
+            expected_margin = (
+                scenario["infeasibility_probe"]["opening_width_m"] / 2 - robot_radius_m
+            )
+            if expected_margin < 0.0 and math.isclose(min_margin_m, expected_margin, abs_tol=1e-6):
+                warning["declared_infeasibility_probe"] = True
         certification = certifications.get(scenario_name)
         if certification is not None:
             warning.update(
@@ -313,9 +320,8 @@ def _assert_route_clearance_feasible(
     Scans the informational route-clearance warning rows and raises when any scenario reports a
     centerline-to-obstacle margin below ``fail_margin_threshold_m`` (default ``0.0``), i.e. the
     route centerline is closer to a static obstacle than the robot's physical radius. Such a route
-    guarantees a collision, so the benchmark must not run it silently (issue #3628). The check is
-    certification-independent: a negative margin is a hard geometric infeasibility, and clearance
-    certifications only document intentional narrow-but-positive stress geometry.
+    guarantees a collision and stops the benchmark (issue #3628). The verified 0.2.0
+    doorway probe is the sole exception and remains visible in the warning rows.
 
     Raises:
         RouteClearanceError: When at least one scenario has a sub-radius (negative) clearance
@@ -330,7 +336,9 @@ def _assert_route_clearance_feasible(
             continue
         if not math.isfinite(margin_value):
             continue
-        if margin_value < float(fail_margin_threshold_m):
+        if margin_value < float(fail_margin_threshold_m) and not warning.get(
+            "declared_infeasibility_probe", False
+        ):
             infeasible.append(warning)
     if not infeasible:
         return

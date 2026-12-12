@@ -85,7 +85,8 @@ def test_prediction_error_tube_rejects_nominally_safe_retreat():
 def test_stationary_pedestrian_still_requires_full_stop():
     """No credit is invented for a stationary pedestrian or truncated horizon."""
     p = planner()
-    s = state(position=(2.0, 0.0), velocity=(0.0, 0.0), speed=1.0)
+    # At 1 m/s the 0.1 s reaction and 2.5 m/s² stopping distance total 0.30 m.
+    s = state(position=(1.75, 0.0), velocity=(0.0, 0.0), speed=1.0)
     result = p._v4_braking_rejection(
         candidate=HybridRuleCandidate(1.0, 0.0, "dynamic_window"),
         state=s,

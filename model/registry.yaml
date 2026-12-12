@@ -229,7 +229,7 @@ models:
   action_adapter_version: ppo-target-velocity.v2
   action_semantics_source: training drive at 9fb131b6d7ff062887caab33ca8713ae05167ebe adds unscaled velocity deltas before speed clipping.
   display_name: PPO BR-06 v3 all-maps randomized (2026-03-04, issue-576 closeout)
-  local_path: output/model_cache/ppo_expert_br06_v3_15m_all_maps_randomized_20260304T075200/model.zip
+  local_path: output/model_cache/ppo_expert_br06_v3_15m_all_maps_randomized_20260304T075200/ppo_expert_br06_v3_15m_all_maps_randomized_20260304T075200-model.zip
   config_path: configs/training/ppo/expert_ppo_issue_576_br06_v3_15m_all_maps_randomized.yaml
   commit: 9fb131b6d7ff062887caab33ca8713ae05167ebe
   wandb_run_id: b60iopxt
@@ -1132,3 +1132,223 @@ models:
   - Training selected best checkpoints on dev seed 1003; training source predates the release scenario/physics
     changes.
   - 'Model card: model/cards/ppo_release_robot_0_0_8.md.'
+- model_id: ppo_release_contract_b_v0_2_0_selected_a
+  display_name: PPO retrained on the frozen 0.2.0 world, v3_a policy, selected on development seeds
+  local_path: output/model_cache/ppo_release_contract_b_v0_2_0_selected_a/ppo_release_contract_b_v0_2_0_selected_a-model.zip
+  sha256: 9d2227efa7ad05b36ac9fa91f033273994aac089493bec64f079a66495fa6b00
+  config_path: configs/training/ppo/expert_ppo_release_contract_b_v0_2_0.yaml
+  commit: ''
+  local_only: true
+  action_semantics: velocity_delta
+  action_schema: campaign_velocity_delta_v1
+  action_adapter_version: ppo-target-velocity.v2
+  predictive_foresight_enabled: false
+  tags:
+  - ppo
+  - release-robot
+  - retrained-0.2.0
+  benchmark_promotion:
+    claim_boundary: benchmark_candidate
+    benchmark_track: grid_socnav_v1
+    track_schema_version: observation-track.v1
+    observation_level: tracked_agents_no_noise
+    observation_mode: dict
+    allowed_observation_keys:
+    - occupancy_grid
+    - occupancy_grid_meta_origin
+    - occupancy_grid_meta_resolution
+    - occupancy_grid_meta_width
+    - occupancy_grid_meta_height
+    - robot_position
+    - robot_heading
+    - robot_velocity_xy
+    - robot_speed
+    - robot_angular_velocity
+    - robot_radius
+    - goal_current
+    - goal_next
+    - pedestrians_positions
+    goal_encoding: polar
+    sensor_geometry: differential_drive
+    privileged_input_status: none
+  notes:
+  - 'Policy v3_a of campaign_v0_2_0_analysis.md "Retrained learned planners"; reward route_completion_v3.'
+  - 'select_ppo_retrain_checkpoint.py stages the selected checkpoint at local_path and records its SHA-256;
+    pin sha256 before evaluation and record commit and a public release pointer before publication.'
+  - 'Runs in the ppo_retrained addendum campaign; the _main campaign keeps its transfer weights.'
+- model_id: ppo_release_contract_b_v0_2_0_selected_b
+  display_name: PPO retrained on the frozen 0.2.0 world, v3_b policy, selected on development seeds
+  local_path: output/model_cache/ppo_release_contract_b_v0_2_0_selected_b/ppo_release_contract_b_v0_2_0_selected_b-model.zip
+  sha256: a27292ecd2f0044e5e581c5700595e33c5df7143e6ce2ed56fbf42c6ad46f6fe
+  config_path: configs/training/ppo/expert_ppo_release_contract_b_v0_2_0.yaml
+  commit: ''
+  local_only: true
+  action_semantics: velocity_delta
+  action_schema: campaign_velocity_delta_v1
+  action_adapter_version: ppo-target-velocity.v2
+  predictive_foresight_enabled: false
+  tags:
+  - ppo
+  - release-robot
+  - retrained-0.2.0
+  benchmark_promotion:
+    claim_boundary: benchmark_candidate
+    benchmark_track: grid_socnav_v1
+    track_schema_version: observation-track.v1
+    observation_level: tracked_agents_no_noise
+    observation_mode: dict
+    allowed_observation_keys:
+    - occupancy_grid
+    - occupancy_grid_meta_origin
+    - occupancy_grid_meta_resolution
+    - occupancy_grid_meta_width
+    - occupancy_grid_meta_height
+    - robot_position
+    - robot_heading
+    - robot_velocity_xy
+    - robot_speed
+    - robot_angular_velocity
+    - robot_radius
+    - goal_current
+    - goal_next
+    - pedestrians_positions
+    goal_encoding: polar
+    sensor_geometry: differential_drive
+    privileged_input_status: none
+  notes:
+  - 'Policy v3_b of campaign_v0_2_0_analysis.md "Retrained learned planners"; reward route_completion_v3.'
+  - 'select_ppo_retrain_checkpoint.py stages the selected checkpoint at local_path and records its SHA-256;
+    pin sha256 before evaluation and record commit and a public release pointer before publication.'
+  - 'Runs in the ppo_retrained addendum campaign; the _main campaign keeps its transfer weights.'
+- model_id: ppo_release_contract_b_v0_2_0_impulse_selected_a
+  display_name: PPO retrained on the frozen 0.2.0 world, v4_a policy, selected on development seeds
+  local_path: output/model_cache/ppo_release_contract_b_v0_2_0_impulse_selected_a/ppo_release_contract_b_v0_2_0_impulse_selected_a-model.zip
+  sha256: 34a3915019410355351aa8c3861da8fb1e3af9a213acc0bf35bd46d22ad33f5e
+  config_path: configs/training/ppo/expert_ppo_release_contract_b_v0_2_0_impulse.yaml
+  commit: ''
+  local_only: true
+  action_semantics: velocity_delta
+  action_schema: campaign_velocity_delta_v1
+  action_adapter_version: ppo-target-velocity.v2
+  predictive_foresight_enabled: false
+  tags:
+  - ppo
+  - release-robot
+  - retrained-0.2.0
+  benchmark_promotion:
+    claim_boundary: benchmark_candidate
+    benchmark_track: grid_socnav_v1
+    track_schema_version: observation-track.v1
+    observation_level: tracked_agents_no_noise
+    observation_mode: dict
+    allowed_observation_keys:
+    - occupancy_grid
+    - occupancy_grid_meta_origin
+    - occupancy_grid_meta_resolution
+    - occupancy_grid_meta_width
+    - occupancy_grid_meta_height
+    - robot_position
+    - robot_heading
+    - robot_velocity_xy
+    - robot_speed
+    - robot_angular_velocity
+    - robot_radius
+    - goal_current
+    - goal_next
+    - pedestrians_positions
+    goal_encoding: polar
+    sensor_geometry: differential_drive
+    privileged_input_status: none
+  notes:
+  - 'Policy v4_a of campaign_v0_2_0_analysis.md "Retrained learned planners"; reward route_completion_v4 (impulse comfort cost).'
+  - 'select_ppo_retrain_checkpoint.py stages the selected checkpoint at local_path and records its SHA-256;
+    pin sha256 before evaluation and record commit and a public release pointer before publication.'
+  - 'Runs in the ppo_retrained addendum campaign; the _main campaign keeps its transfer weights.'
+- model_id: ppo_release_contract_b_v0_2_0_impulse_selected_b
+  display_name: PPO retrained on the frozen 0.2.0 world, v4_b policy, selected on development seeds
+  local_path: output/model_cache/ppo_release_contract_b_v0_2_0_impulse_selected_b/ppo_release_contract_b_v0_2_0_impulse_selected_b-model.zip
+  sha256: 986e36a1a18b8e24c0a421333b7ce7be7b4c46538e71916e9d4c074a3152bb05
+  config_path: configs/training/ppo/expert_ppo_release_contract_b_v0_2_0_impulse.yaml
+  commit: ''
+  local_only: true
+  action_semantics: velocity_delta
+  action_schema: campaign_velocity_delta_v1
+  action_adapter_version: ppo-target-velocity.v2
+  predictive_foresight_enabled: false
+  tags:
+  - ppo
+  - release-robot
+  - retrained-0.2.0
+  benchmark_promotion:
+    claim_boundary: benchmark_candidate
+    benchmark_track: grid_socnav_v1
+    track_schema_version: observation-track.v1
+    observation_level: tracked_agents_no_noise
+    observation_mode: dict
+    allowed_observation_keys:
+    - occupancy_grid
+    - occupancy_grid_meta_origin
+    - occupancy_grid_meta_resolution
+    - occupancy_grid_meta_width
+    - occupancy_grid_meta_height
+    - robot_position
+    - robot_heading
+    - robot_velocity_xy
+    - robot_speed
+    - robot_angular_velocity
+    - robot_radius
+    - goal_current
+    - goal_next
+    - pedestrians_positions
+    goal_encoding: polar
+    sensor_geometry: differential_drive
+    privileged_input_status: none
+  notes:
+  - 'Policy v4_b of campaign_v0_2_0_analysis.md "Retrained learned planners"; reward route_completion_v4 (impulse comfort cost).'
+  - 'select_ppo_retrain_checkpoint.py stages the selected checkpoint at local_path and records its SHA-256;
+    pin sha256 before evaluation and record commit and a public release pointer before publication.'
+  - 'Runs in the ppo_retrained addendum campaign; the _main campaign keeps its transfer weights.'
+- model_id: ppo_release_contract_b_v0_2_0_replacement
+  display_name: PPO retrained on the frozen 0.2.0 world, replacement weights chosen among the four selected policies
+  local_path: output/model_cache/ppo_release_contract_b_v0_2_0_replacement/ppo_release_contract_b_v0_2_0_replacement-model.zip
+  sha256: 34a3915019410355351aa8c3861da8fb1e3af9a213acc0bf35bd46d22ad33f5e
+  config_path: configs/training/ppo/expert_ppo_release_contract_b_v0_2_0_impulse.yaml
+  commit: ''
+  local_only: true
+  action_semantics: velocity_delta
+  action_schema: campaign_velocity_delta_v1
+  action_adapter_version: ppo-target-velocity.v2
+  predictive_foresight_enabled: false
+  tags:
+  - ppo
+  - release-robot
+  - retrained-0.2.0
+  benchmark_promotion:
+    claim_boundary: benchmark_candidate
+    benchmark_track: grid_socnav_v1
+    track_schema_version: observation-track.v1
+    observation_level: tracked_agents_no_noise
+    observation_mode: dict
+    allowed_observation_keys:
+    - occupancy_grid
+    - occupancy_grid_meta_origin
+    - occupancy_grid_meta_resolution
+    - occupancy_grid_meta_width
+    - occupancy_grid_meta_height
+    - robot_position
+    - robot_heading
+    - robot_velocity_xy
+    - robot_speed
+    - robot_angular_velocity
+    - robot_radius
+    - goal_current
+    - goal_next
+    - pedestrians_positions
+    goal_encoding: polar
+    sensor_geometry: differential_drive
+    privileged_input_status: none
+  notes:
+  - 'Replacement weights of campaign_v0_2_0_analysis.md "Retrained learned planners": the selection rule applied to the four selected policies.'
+  - 'select_ppo_retrain_checkpoint.py replacement --stage-model-id stages the winning checkpoint at local_path; before evaluation
+    set config_path to the winning arm recipe and pin sha256; record commit and a public release pointer before publication.'
+  - 'Runs as ppo_v0_2_0 and guarded_ppo_v0_2_0 in the ppo_replacement campaign; the _main campaign keeps its transfer weights.'

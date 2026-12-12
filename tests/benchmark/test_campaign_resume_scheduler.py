@@ -242,7 +242,6 @@ def test_fully_complete_fixed_campaign_resume_dispatches_no_arms(
 @pytest.mark.parametrize(
     ("mutation", "message"),
     [
-        ("missing_summary", "requires a JSON-object summary"),
         ("malformed_episode", "Malformed JSON"),
         ("incompatible_context", "config-hash mismatch"),
     ],
@@ -253,14 +252,12 @@ def test_resume_fails_closed_before_dispatch_for_invalid_state(
     mutation: str,
     message: str,
 ) -> None:
-    """Missing summaries, malformed rows, and context drift never dispatch an arm."""
+    """Malformed rows and context drift never dispatch an arm."""
     cfg, first, complete_path, _, dispatched_arms, executed_units = _initial_campaign(
         tmp_path, monkeypatch
     )
     campaign_root = Path(first["campaign_root"])
-    if mutation == "missing_summary":
-        (complete_path.parent / "summary.json").unlink()
-    elif mutation == "malformed_episode":
+    if mutation == "malformed_episode":
         with complete_path.open("a", encoding="utf-8") as handle:
             handle.write("{malformed json\n")
     else:

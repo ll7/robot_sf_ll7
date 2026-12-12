@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from robot_sf.benchmark.camera_ready._config_types import _AMV_DIMENSIONS
 from robot_sf.benchmark.camera_ready._util import _sanitize_csv_cell
+from robot_sf.benchmark.json_artifacts import json_artifact
 from robot_sf.benchmark.seed_variance import build_seed_variability_csv_rows
 from robot_sf.benchmark.snqi.compute import WEIGHT_NAMES
 
@@ -32,8 +33,9 @@ def _escape_markdown_cell(value: Any) -> str:
 
 def _write_json(path: Path, payload: dict[str, Any]) -> None:
     """Write JSON with stable formatting and trailing newline."""
+    text = json.dumps(json_artifact(payload), indent=2, allow_nan=False)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, indent=2, sort_keys=False) + "\n", encoding="utf-8")
+    path.write_text(text + "\n", encoding="utf-8")
 
 
 def _write_markdown_table(path: Path, rows: list[dict[str, Any]], headers: tuple[str, ...]) -> None:

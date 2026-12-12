@@ -15,7 +15,6 @@ from robot_sf.benchmark.metrics import EpisodeData, experimental_human_interacti
 FORCES = (
     "robot_force_impulse_total",
     "robot_force_peak",
-    "robot_force_time_above_ref_s",
     "robot_force_pp_equiv_impulse_total",
     "robot_force_pp_equiv_peak",
     "robot_force_pp_equiv_time_above_ref_s",

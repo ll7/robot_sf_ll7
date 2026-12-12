@@ -106,6 +106,12 @@ class PPOPlannerConfig:
     predictive_foresight_front_corridor_half_width: float = 1.0
 
 
+# Checkpoints trained on a frozen campaign world record this schema (scripts/training/train_ppo.py).
+# A registry entry declares it as ``action_schema``; the planner then binds the scene's forward,
+# angular and reverse limits as the training action wrapper did.
+CAMPAIGN_DELTA_SCHEMA = "campaign_velocity_delta_v1"
+
+
 class PPOPlanner:
     """Baseline wrapper for SB3 PPO policies.
 
@@ -122,6 +128,17 @@ class PPOPlanner:
             "ppo_expert_br06_v3_15m_all_maps_randomized_20260304T075200",
         }
     )
+    # Checkpoints whose training plant accepted negative linear speed. Only these
+    # may command reverse, and only when the bound benchmark plant accepts it too
+    # (#10675). Learned policies are evaluated as trained; weights are unchanged.
+    # Enforced against each registry training config by
+    # tests/baselines/test_ppo_reverse_actions.py.
+    REVERSE_TRAINED_CHECKPOINT_IDS = frozenset(
+        {
+            "ppo_expert_br06_v3_15m_all_maps_randomized_20260304T075200",
+        }
+    )
+    _reverse_cap: float = 0.0
 
     def __init__(
         self,
@@ -144,6 +161,7 @@ class PPOPlanner:
             torch.set_num_threads(1)
         self.config = self._parse_config(config)
         self._action_semantics = self._resolve_action_semantics(self.config)
+        self._campaign_delta = self._resolve_campaign_action_schema(self.config)
         self._seed = seed
         self._model = None
         self._status = "ok"
@@ -202,6 +220,36 @@ class PPOPlanner:
         if semantics == "velocity_delta" and config.action_space != "unicycle":
             raise ValueError("velocity_delta requires unicycle action_space")
         return semantics
+
+    def _resolve_campaign_action_schema(self, config: PPOPlannerConfig) -> bool:
+        """Return whether the registry declares a campaign-world velocity-delta checkpoint.
+
+        Returns:
+            True when the entry declares ``action_schema: campaign_velocity_delta_v1``.
+        """
+        if not config.model_id:
+            return False
+        try:
+            schema = get_registry_entry(config.model_id).get("action_schema")
+        except KeyError:
+            return False
+        if schema is None:
+            return False
+        if schema != CAMPAIGN_DELTA_SCHEMA:
+            raise ValueError(f"Unsupported PPO action_schema: {schema}")
+        if self._action_semantics != "velocity_delta":
+            raise ValueError(f"{CAMPAIGN_DELTA_SCHEMA} requires action_semantics: velocity_delta")
+        return True
+
+    def _require_campaign_action_schema(self, model: Any) -> None:
+        """Refuse a loaded checkpoint that lacks the schema its registry entry declares."""
+        if self._campaign_delta and (
+            getattr(model, "campaign_action_schema", None) != CAMPAIGN_DELTA_SCHEMA
+        ):
+            raise ValueError(
+                f"Checkpoint {self.config.model_id} lacks campaign_action_schema "
+                f"{CAMPAIGN_DELTA_SCHEMA} declared by its registry entry"
+            )
 
     def _current_unicycle_speed(self, obs: Observation | dict[str, Any]) -> np.ndarray | None:
         """Read physical (v, omega) for delta policies without inferring from action shape.
@@ -300,6 +348,7 @@ class PPOPlanner:
                 "Check model compatibility with current stable_baselines3 version. "
                 "Re-train if needed using scripts/training/train_ppo.py --config ...",
             )
+        self._require_campaign_action_schema(self._model)
 
     def _configure_pinned_actor(self) -> None:
         """Validate kernel initialization and compile the opted-in float64 actor."""
@@ -340,8 +389,31 @@ class PPOPlanner:
             self._seed = seed
 
     def bind_env(self, env: Any) -> None:
-        """Bind runtime observation space for dict-to-Box checkpoint adapters."""
+        """Bind runtime observation space and, for reverse-trained checkpoints, the reverse cap."""
 
+        self._reverse_cap = 0.0
+        if self._campaign_delta:
+            from robot_sf.robot.reverse_drive import (  # noqa: PLC0415
+                bound_drive_settings,
+                plant_reverse_cap,
+            )
+
+            # Same limits as the training wrapper (robot_sf.training.ppo_campaign_world).
+            drive = bound_drive_settings(env)
+            if not hasattr(drive, "max_angular_speed"):
+                raise ValueError(f"{CAMPAIGN_DELTA_SCHEMA} requires a differential-drive plant")
+            self.config.v_max = float(drive.max_linear_speed)
+            self.config.omega_max = float(drive.max_angular_speed)
+            self._reverse_cap = plant_reverse_cap(drive)
+        elif self.config.model_id in self.REVERSE_TRAINED_CHECKPOINT_IDS:
+            # Read only for reverse-trained checkpoints; imported where it is used.
+            from robot_sf.robot.reverse_drive import (  # noqa: PLC0415
+                bound_drive_settings,
+                plant_reverse_speed,
+            )
+
+            plant = plant_reverse_speed(bound_drive_settings(env))
+            self._reverse_cap = max(0.0, min(plant, float(self.config.v_max)))
         obs_space = getattr(env, "observation_space", None)
         if isinstance(obs_space, gym_spaces.Space):
             self._runtime_observation_space = obs_space
@@ -954,7 +1026,8 @@ class PPOPlanner:
             # Expect target [v, omega]
             v = float(act[0]) if act.size >= 1 else 0.0
             w = float(act[1]) if act.size >= 2 else 0.0
-            v = max(0.0, min(v, self.config.v_max))
+            lower = -self._reverse_cap if self._reverse_cap > 0.0 else 0.0
+            v = max(lower, min(v, self.config.v_max))
             w = max(-self.config.omega_max, min(w, self.config.omega_max))
             return {"v": v, "omega": w}
         # Default velocity space: expect [vx, vy]

@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 
 from robot_sf.benchmark.map_runner_actions import policy_command_to_env_action
+from robot_sf.common.robot_defaults import LEGACY_0_0_8_ROBOT_RADIUS
 from robot_sf.gym_env.robot_env import RobotEnv
 from robot_sf.nav.svg_map_parser import convert_map
 from robot_sf.robot.differential_drive import DifferentialDriveRobot, DifferentialDriveSettings
@@ -42,7 +43,10 @@ def test_guard_stop_forecasts_recorded_native_contact(row):
     """All ten late stop commands still coast into the retained wall/corner."""
     guard = release("guarded_ppo")
     obs = recorded_observation(guard, row)
-    drive = DifferentialDriveRobot(DifferentialDriveSettings())
+    # Match the drive used to capture the expected post-step pose.
+    drive = DifferentialDriveRobot(
+        DifferentialDriveSettings(radius=1.0, max_angular_accel=1.0, max_linear_decel=1.0)
+    )
     drive.reset_state((tuple(row["position"]), row["heading"]))
     drive.state.velocity = (row["speed"], row["angular"])
     drive.state.wheel_speeds = drive.movement._resulting_wheel_speeds(drive.current_speed)
@@ -108,7 +112,11 @@ def test_guard_all_command_rollouts_follow_bound_native_drive(monkeypatch, comma
     )
     guard = release("guarded_ppo")
     obs = recorded_observation(guard, row)
-    settings = DifferentialDriveSettings(max_linear_accel=0.5, max_linear_decel=deceleration)
+    settings = DifferentialDriveSettings(
+        radius=LEGACY_0_0_8_ROBOT_RADIUS,
+        max_linear_accel=0.5,
+        max_linear_decel=deceleration,
+    )
     drive = DifferentialDriveRobot(settings)
     drive.reset_state((tuple(row["position"]), obs["robot"]["heading"][0]))
     drive.state.velocity = (1.2, 0.4)

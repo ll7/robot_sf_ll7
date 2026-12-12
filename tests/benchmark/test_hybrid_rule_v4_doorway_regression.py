@@ -31,7 +31,7 @@ def _run_episode(scenario_name: str, seed: int, config: Path, tmp_path: Path) ->
     assert scenarios, scenario_name
     out_path = tmp_path / f"{config.stem}_{scenario_name}_{seed}.jsonl"
     run_map_batch(
-        [dict(scenarios[0], seeds=[seed])],
+        [dict(scenarios[0], seeds=[seed], robot_config={"legacy_release_0_0_8": True})],
         out_path,
         EPISODE_SCHEMA,
         scenario_path=SCENARIO_MATRIX,
@@ -67,3 +67,40 @@ def test_v4_avoids_the_v3_doorway_pedestrian_collision(
     runtime = v4["algorithm_metadata"].get("planner_runtime") or {}
     speed_safety = runtime.get("speed_safety") or {}
     assert speed_safety.get("drive_limits", {}).get("source", "").startswith("env_robot_config")
+
+
+@pytest.mark.parametrize("algo", ["hybrid_rule_local_planner", "goal"])
+def test_map_episode_emits_nullable_hybrid_mechanism(algo: str, tmp_path: Path) -> None:
+    """Emit v4 diagnostics in the row without requiring a planner decision trace."""
+    scenario = next(
+        row for row in load_scenarios(SCENARIO_MATRIX) if row["name"] == "classic_doorway_low"
+    )
+    out_path = tmp_path / "episodes.jsonl"
+    is_hybrid = algo == "hybrid_rule_local_planner"
+    run_map_batch(
+        [dict(scenario, seeds=[1001], robot_config={"legacy_release_0_0_8": True})],
+        out_path,
+        EPISODE_SCHEMA,
+        scenario_path=SCENARIO_MATRIX,
+        horizon=1,
+        dt=0.1,
+        algo=algo,
+        algo_config_path=str(V4_CONFIG) if is_hybrid else None,
+        benchmark_profile="experimental" if is_hybrid else "baseline-safe",
+        workers=1,
+        resume=False,
+    )
+    metadata = json.loads(out_path.read_text(encoding="utf-8"))["algorithm_metadata"]
+    assert "planner_decision_trace" not in metadata
+    counters = metadata["hybrid_mechanism"]
+    if is_hybrid:
+        assert counters == {
+            "guard_candidate_rejections": 0,
+            "guard_first_step": None,
+            "braking_candidate_rejections": 0,
+            "braking_first_step": None,
+            "escape_steps": 0,
+            "escape_first_step": None,
+        }
+    else:
+        assert counters is None

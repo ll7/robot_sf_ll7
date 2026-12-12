@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -96,7 +97,10 @@ def test_lidar_occupancy_map_episode_uses_sensor_fusion_observation(
     dummy_config = type(
         "Cfg",
         (),
-        {"sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})()},
+        {
+            "sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})(),
+            "robot_config": SimpleNamespace(radius=0.45),
+        },
     )()
     captured_config = {}
 
@@ -165,7 +169,10 @@ def test_lidar_safety_barrier_requires_explicit_occupancy_adapter(monkeypatch) -
     dummy_config = type(
         "Cfg",
         (),
-        {"sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})()},
+        {
+            "sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})(),
+            "robot_config": SimpleNamespace(radius=0.45),
+        },
     )()
     monkeypatch.setattr(
         "robot_sf.benchmark.map_runner.map_runner._build_env_config",

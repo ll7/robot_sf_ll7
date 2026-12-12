@@ -11,6 +11,7 @@ from robot_sf.benchmark.robot_force_kernel import (
     ROBOT_FORCE_REFERENCE_RULE,
     robot_force_reference,
 )
+from robot_sf.ped_npc.ped_robot_force import POSITION_ONLY_ROBOT_FORCE, TTC_ROBOT_FORCE
 
 ROBOT_FORCE_RECORDED_SOURCE = "recorded_robot_pedestrian_social_force"
 ROBOT_FORCE_POSTHOC_SOURCE = "posthoc_recomputed"
@@ -20,13 +21,11 @@ ROBOT_FORCE_REFERENCE_VALUE_RULE = "robot_force_reference(social_force_config, p
 PP_EQUIV_STATUS = "experimental_counterfactual"
 PP_EQUIV_VELOCITY_RULE = "backward_difference_first_forward"
 
-_ROBOT_FORCE_CONFIG_KEYS = (
-    "prf_active",
+_ROBOT_FORCE_RADIUS_KEYS = (
     "prf_robot_radius_m",
     "prf_ped_radius_m",
-    "prf_multiplier",
-    "prf_activation_m",
 )
+_POSITION_ONLY_CONFIG_KEYS = ("prf_multiplier", "prf_activation_m")
 _SOCIAL_FORCE_CONFIG_KEYS = (
     "lambda_importance",
     "gamma",
@@ -148,7 +147,7 @@ def _validate_metadata_declarations(metadata: Mapping[str, Any]) -> None:
 
 
 def _validated_robot_force_config(metadata: Mapping[str, Any]) -> dict[str, Any]:
-    """Validate robot radius, activation and force scaling declarations.
+    """Validate the declared law and its applicable robot force parameters.
 
     Returns:
         The validated robot configuration fields used by the force producer.
@@ -156,12 +155,20 @@ def _validated_robot_force_config(metadata: Mapping[str, Any]) -> dict[str, Any]
     active = metadata.get("prf_active")
     if not isinstance(active, bool):
         raise ValueError("SNQI-v2 force provenance requires boolean prf_active")
+    law = metadata.get("prf_law", POSITION_ONLY_ROBOT_FORCE)
+    if not isinstance(law, str) or law not in (POSITION_ONLY_ROBOT_FORCE, TTC_ROBOT_FORCE):
+        raise ValueError("SNQI-v2 force provenance has unsupported prf_law")
     result: dict[str, Any] = {"prf_active": active}
-    for key in _ROBOT_FORCE_CONFIG_KEYS[1:]:
+    if "prf_law" in metadata:
+        result["prf_law"] = law
+    for key in _ROBOT_FORCE_RADIUS_KEYS:
         value = _finite_nonnegative(metadata.get(key), f"robot_force_metadata.{key}")
-        if key in {"prf_robot_radius_m", "prf_ped_radius_m"} and value <= 0:
+        if value <= 0:
             raise ValueError(f"SNQI-v2 force provenance requires positive {key}")
         result[key] = value
+    if law == POSITION_ONLY_ROBOT_FORCE:
+        for key in _POSITION_ONLY_CONFIG_KEYS:
+            result[key] = _finite_nonnegative(metadata.get(key), f"robot_force_metadata.{key}")
     return result
 
 

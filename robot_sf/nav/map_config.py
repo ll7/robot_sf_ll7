@@ -4,7 +4,10 @@ define the map configuration
 
 import hashlib
 import os
+import pickle
 import random
+import threading
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from math import isfinite, sqrt
 from typing import Any
@@ -22,6 +25,22 @@ from robot_sf.nav.nav_types import (
 from robot_sf.nav.obstacle import Obstacle
 
 DEFAULT_MAPS_FOLDER = os.path.join(os.path.dirname(os.path.dirname(__file__)), "maps")
+
+# Parsed default-pool maps, keyed by real path and SHA-256 of the file content. Each value is a
+# pickled snapshot: the bytes are immutable and every load unpickles a private copy, so no map
+# object is shared between pools, environments or episodes. The bound covers the default folder
+# many times over; the oldest entry is dropped first.
+_MAP_POOL_PARSE_CACHE: OrderedDict[tuple[str, str], bytes] = OrderedDict()
+_MAP_POOL_PARSE_CACHE_LIMIT = 64
+# Threaded vector environments may build configs concurrently; parsing stays outside the lock.
+_MAP_POOL_PARSE_CACHE_LOCK = threading.Lock()
+
+
+def clear_map_pool_parse_cache() -> None:
+    """Drop every parsed default-pool map held by this process."""
+    with _MAP_POOL_PARSE_CACHE_LOCK:
+        _MAP_POOL_PARSE_CACHE.clear()
+
 
 # Success-definition identifiers are intentionally versioned.  The legacy policy is
 # the default so maps/configurations that predate the goal-zone policy retain their
@@ -1247,7 +1266,7 @@ class MapDefinitionPool:
                     )
                     map_def = convert_map(svg_path, source_bytes=source_bytes)
                 else:
-                    map_def = convert_map(svg_path)
+                    map_def = _load_pool_map_snapshot(svg_path)
             except OSError as exc:
                 if not capture_source_input_records:
                     raise
@@ -1413,6 +1432,37 @@ def _normalize_routes(
         )
         for entry in route_defs
     ]
+
+
+def _load_pool_map_snapshot(svg_path: str) -> MapDefinition | None:
+    """Return a private copy of one default-pool SVG map, parsing it once per process.
+
+    The cache key is the real path plus the SHA-256 of the bytes read now, so an edited file is
+    parsed again. The parser reads the same byte snapshot that the key was computed from. Maps
+    that fail to parse are not cached; the caller sees the same error or ``None`` every time.
+
+    Returns:
+        MapDefinition | None: A fresh, unshared map definition, or ``None`` when parsing failed.
+    """
+    from robot_sf.nav.svg_map_parser import convert_map  # noqa: PLC0415
+
+    with open(svg_path, "rb") as source_file:
+        source_bytes = source_file.read()
+    key = (os.path.realpath(svg_path), hashlib.sha256(source_bytes).hexdigest())
+    with _MAP_POOL_PARSE_CACHE_LOCK:
+        snapshot = _MAP_POOL_PARSE_CACHE.get(key)
+        if snapshot is not None:
+            _MAP_POOL_PARSE_CACHE.move_to_end(key)
+    if snapshot is None:
+        map_def = convert_map(svg_path, source_bytes=source_bytes)
+        if map_def is None:
+            return None
+        snapshot = pickle.dumps(map_def, protocol=pickle.HIGHEST_PROTOCOL)
+        with _MAP_POOL_PARSE_CACHE_LOCK:
+            _MAP_POOL_PARSE_CACHE[key] = snapshot
+            while len(_MAP_POOL_PARSE_CACHE) > _MAP_POOL_PARSE_CACHE_LIMIT:
+                _MAP_POOL_PARSE_CACHE.popitem(last=False)
+    return pickle.loads(snapshot)
 
 
 def _ensure_symmetric_robot_routes(map_def: MapDefinition) -> MapDefinition:

@@ -106,6 +106,7 @@ from robot_sf.training.ppo_campaign_world import (
     load_campaign_world,
 )
 from robot_sf.training.ppo_policy import AsymmetricGridSocNavPolicy
+from robot_sf.training.rollout_buffer import install_contiguous_rollout_buffer
 from robot_sf.training.scenario_loader import (
     build_robot_config_from_scenario,
     load_scenarios,
@@ -2911,6 +2912,7 @@ def _init_training_model(
             policy_kwargs=policy_kwargs,
             **ppo_kwargs,
         )
+    install_contiguous_rollout_buffer(model)
     if delta_bounds is not None:
         _record_campaign_action_schema(model, vec_env, resuming=resolved_resume is not None)
     if isinstance(vec_env, _JournalVecMonitor):

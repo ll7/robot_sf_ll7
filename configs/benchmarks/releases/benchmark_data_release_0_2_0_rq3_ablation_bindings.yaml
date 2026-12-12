@@ -63,6 +63,35 @@ plant:
       - classic_doorway_medium_scaled_v1
       - classic_doorway_high_scaled_v1
       - francis2023_narrow_doorway
+  # Amendment 4 (11 December 2026, before any P0r episode on evaluation seeds):
+  # docs/benchmark/release_0_2_0_rq3_amendment_4.md. P0r is P1 with only the legacy robot radius.
+  P0r:
+    source: P1
+    robot_config_overrides:
+      radius: 1.0
+    expected_robot_radius_m: 1.0
+    # Measured at load time with the P0r file on development seeds: the route-clearance preflight
+    # fails in the seven cells of amendment 3, and the authored-start clearance check (#10644)
+    # fails in five more (start_clearance_excluded). None of the twelve is in a registered group.
+    excluded_scenarios:
+      - classic_bottleneck_low_scaled_v1
+      - classic_bottleneck_medium_scaled_v1
+      - classic_bottleneck_high_scaled_v1
+      - classic_doorway_low_scaled_v1
+      - classic_doorway_medium_scaled_v1
+      - classic_doorway_high_scaled_v1
+      - francis2023_narrow_doorway
+      - francis2023_down_path
+      - francis2023_following_human
+      - francis2023_leading_human
+      - francis2023_accompanying_peer
+      - francis2023_join_group
+    start_clearance_excluded:
+      - francis2023_down_path
+      - francis2023_following_human
+      - francis2023_leading_human
+      - francis2023_accompanying_peer
+      - francis2023_join_group
 plant_analysis:
   moderation_outcome: wall_contact_share
   # Amendment 3: M is computed on the primary groups only, which are complete in both plants.
@@ -75,3 +104,15 @@ plant_analysis:
     plant_by_guard_by_escape_interaction: descriptive
   # Amendment 3: only francis2023_narrow_hallway_scaled_v1 of this group runs under P0.
   width_scaled_confinement_under_P0: descriptive
+# Amendment 4: the radius-only plant P0r against P1 and against the full legacy plant P0.
+radius_analysis:
+  outcome: wall_contact_share
+  groups: [static_constriction, portal, crowding_control]
+  contrasts:
+    guard_main_radius_moderation: positive_in_confinement
+    radius_share: registered_rule
+    guard_main_radius_moderation_collision_free_completion: descriptive
+    radius_main: descriptive
+    radius_by_escape_interaction: descriptive
+    radius_by_guard_by_escape_interaction: descriptive
+  width_scaled_confinement_under_P0r: descriptive

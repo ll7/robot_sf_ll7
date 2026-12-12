@@ -113,7 +113,7 @@ def _row(
     }
 
 
-def write_inputs(
+def write_inputs(  # noqa: PLR0913 - one switch per fixture variant
     root: Path,
     outcome_fn=_neutral,
     *,
@@ -123,6 +123,7 @@ def write_inputs(
     drop: tuple[str, str, str] | None = None,
     duplicate: tuple[str, str, str] | None = None,
     omit: frozenset[tuple[str, str]] | None = None,
+    plants: tuple[str, ...] = ("P0", "P1"),
 ) -> Path:
     """Write one JSONL per arm and the arms manifest; return the manifest path.
 
@@ -132,7 +133,7 @@ def write_inputs(
     omit = _omit() if omit is None else omit
     arms = []
     for controller in controllers:
-        for plant in ("P0", "P1"):
+        for plant in plants:
             for arm in ARMS:
                 rows = []
                 for scenario in _all_scenarios():
@@ -810,3 +811,231 @@ def test_ceiling_note_for_negligible_contrast_at_full_success(tmp_path: Path) ->
     fresh.mkdir()
     helps = rq3.render_markdown(_run(write_inputs(fresh, _guard_helps)))
     assert "Ceiling:" not in helps
+
+
+# ---------------------------------------------------------------- amendment 4: radius-only plant P0r
+
+# Amendment 4: P0r drops amendment 3's seven cells and five start-clearance cells; the fixture
+# scenario list holds none of the five, so its P0r rows lack exactly the seven.
+WITH_P0R = ("P0", "P1", "P0r")
+CONFINED = ("static_constriction", "portal")
+
+
+def _omit_r(*extra: tuple[str, str], p0r_excluded: tuple[str, ...] = P0_EXCLUDED):
+    return _omit(*extra) | {("P0r", cell) for cell in p0r_excluded}
+
+
+def _write_r(root: Path, outcome_fn=_neutral, **kwargs: Any) -> Path:
+    kwargs.setdefault("omit", _omit_r())
+    return write_inputs(root, outcome_fn, plants=WITH_P0R, **kwargs)
+
+
+def _walls(walls_without_guard: dict[str, bool]):
+    """Guard-off arms hit walls in confinement in the plants marked True; P1 never does."""
+
+    def outcome(*, plant: str, guard: int, group: str | None, **_: Any) -> dict[str, bool]:
+        wall = walls_without_guard.get(plant, False) and not guard and group in CONFINED
+        return {"success": not wall, "wall": wall, "ped": False, "timeout": False}
+
+    return outcome
+
+
+def _half_walls(*, plant: str, guard: int, group: str | None, seed: int, **_: Any):
+    """P0 guard-off hits walls on every seed, P0r on odd seeds only (half the moderation)."""
+    confined = group in CONFINED and not guard
+    wall = confined and (plant == "P0" or (plant == "P0r" and seed % 2 == 1))
+    return {"success": not wall, "wall": wall, "ped": False, "timeout": False}
+
+
+def test_design_reads_amendment_4_radius_plant() -> None:
+    """The bindings name the P0r exclusions (seven route plus five start cells) and its outcome."""
+    design = rq3.load_design(ROOT)
+    assert len(design.p0r_excluded) == 12
+    assert set(P0_EXCLUDED) <= set(design.p0r_excluded)
+    assert design.radius_outcome == "wall_contact_share"
+    assert design.status["guard_main_radius_moderation"] == "positive_in_confinement"
+    assert design.status["radius_share"] == "registered_rule"
+    assert "docs/benchmark/release_0_2_0_rq3_amendment_4.md" in design.sources
+
+
+def test_without_p0r_arms_the_analysis_is_unchanged(tmp_path: Path) -> None:
+    """P0r is optional: a P0/P1 manifest gives the amendment-3 result and no radius readings."""
+    ctrl = _run(write_inputs(tmp_path, _legacy_walls))["controllers"][C_STD]
+    assert set(ctrl["readings"]) == {
+        "guard_primary_P1",
+        "guard_width_scaled_P1",
+        "plant_moderation_wall_contact_share",
+    }
+    assert "radius" not in ctrl
+
+
+def test_radius_reproduces_the_whole_moderation(tmp_path: Path) -> None:
+    """Walls under P0 and P0r alike: radius_moderation holds and the radius carries it."""
+    result = _run(_write_r(tmp_path, _walls({"P0": True, "P0r": True})))
+    assert result["design"]["radius_plant"]["present"] is True
+    ctrl = result["controllers"][C_STD]
+    assert ctrl["readings"]["plant_moderation_wall_contact_share"]["reading"] == "holds"
+    radius = ctrl["readings"]["radius_moderation_wall_contact_share"]
+    assert radius["reading"] == "holds"
+    assert radius["plant"] == "P1 - P0r"
+    assert radius["contrast"] == "guard_main_radius_moderation"
+    assert set(radius["groups"]) == set(CONFINED)
+    assert radius["groups"]["static_constriction"]["estimate_pp"] == 100.0
+    share = ctrl["readings"]["radius_share_wall_contact_share"]
+    assert share["reading"] == "radius_carries_it"
+    for group in CONFINED:
+        check = share["group_checks"][group]
+        assert check["status"] == "radius_carries_it"
+        assert check["share_point"] == 1.0
+        assert share["groups"][group]["estimate_pp"] == 0.0  # D = Gamma_P0r - Gamma_P0
+    section = ctrl["radius"]["groups"]["static_constriction"]
+    assert section["plants"] == ["P0r", "P1"]
+    assert section["contrasts"]["P0r"]["guard_main"]["wall_contact_share"]["estimate_pp"] == -100.0
+    assert set(section["plant_contrasts"]) == {
+        "guard_main_radius_moderation",
+        "radius_main",
+        "radius_by_escape_interaction",
+        "radius_by_guard_by_escape_interaction",
+    }
+
+
+def test_other_plant_parts_carry_the_moderation(tmp_path: Path) -> None:
+    """Walls under P0 only: radius_moderation is negligible and other plant parts matter."""
+    ctrl = _run(_write_r(tmp_path, _walls({"P0": True})))["controllers"][C_STD]
+    assert ctrl["readings"]["radius_moderation_wall_contact_share"]["reading"] == "negligible"
+    share = ctrl["readings"]["radius_share_wall_contact_share"]
+    assert share["reading"] == "other_plant_parts_matter"
+    assert share["groups"]["portal"]["estimate_pp"] == 100.0
+    assert share["group_checks"]["portal"]["share_point"] == 0.0
+
+
+def test_half_of_the_moderation_is_partial(tmp_path: Path) -> None:
+    """P0r reproduces half of the P0 moderation: both M_r and D qualify, so the share is partial."""
+    ctrl = _run(_write_r(tmp_path, _half_walls))["controllers"][C_STD]
+    assert ctrl["readings"]["radius_moderation_wall_contact_share"]["reading"] == "holds"
+    share = ctrl["readings"]["radius_share_wall_contact_share"]
+    assert share["reading"] == "partial"
+    check = share["group_checks"]["static_constriction"]
+    assert check["status"] == "partial"
+    assert check["share_point"] == 0.5
+
+
+def test_no_plant_moderation_leaves_nothing_to_share(tmp_path: Path) -> None:
+    """Without a qualifying P0 moderation, the radius share is not applicable."""
+    ctrl = _run(_write_r(tmp_path, _walls({"P0r": True})))["controllers"][C_STD]
+    assert ctrl["readings"]["plant_moderation_wall_contact_share"]["reading"] == "negligible"
+    share = ctrl["readings"]["radius_share_wall_contact_share"]
+    assert share["reading"] == "not_applicable"
+    assert all(c["status"] == "no_plant_moderation" for c in share["group_checks"].values())
+    assert all(c["share_point"] is None for c in share["group_checks"].values())
+
+
+@pytest.mark.parametrize(
+    ("m", "mr", "d", "status"),
+    [
+        (_g(40, 30, 50), _g(40, 30, 50), _g(0, -3, 3), "radius_carries_it"),
+        (_g(40, 30, 50), _g(40, 30, 50), _g(0, -6, 3), "partial"),
+        (_g(40, 30, 50), _g(2, -2, 4), _g(38, 30, 46), "other_plant_parts_matter"),
+        (_g(40, 30, 50), _g(2, -2, 4), _g(4, 1, 8), "partial"),
+        (_g(40, 30, 50), _g(20, 10, 30), _g(20, 10, 30), "partial"),
+        (_g(4, 1, 8), _g(40, 30, 50), _g(0, -3, 3), "no_plant_moderation"),
+        (_g(-40, -50, -30), _g(0, -3, 3), _g(-40, -50, -30), "no_plant_moderation"),
+    ],
+)
+def test_radius_share_group_rule(m, mr, d, status) -> None:
+    """Registered rule per confinement group (amendment 4), on the 5-point scale."""
+    assert rq3.radius_share_status(m, mr, d) == status
+
+
+@pytest.mark.parametrize(
+    ("statuses", "reading"),
+    [
+        (("radius_carries_it", "radius_carries_it"), "radius_carries_it"),
+        (("radius_carries_it", "no_plant_moderation"), "radius_carries_it"),
+        (("other_plant_parts_matter", "other_plant_parts_matter"), "other_plant_parts_matter"),
+        (("radius_carries_it", "other_plant_parts_matter"), "partial"),
+        (("radius_carries_it", "partial"), "partial"),
+        (("no_plant_moderation", "no_plant_moderation"), "not_applicable"),
+    ],
+)
+def test_radius_share_combines_groups(statuses, reading) -> None:
+    """One reading per controller: unanimous groups decide, mixed groups are partial."""
+    assert rq3.combine_radius_share(dict(zip(CONFINED, statuses, strict=True))) == reading
+
+
+def test_p0r_rows_for_excluded_cells_refused(tmp_path: Path) -> None:
+    """P0r rows for a cell amendment 4 excludes are refused like amendment 3's P0 rows."""
+    with pytest.raises(rq3.RQ3AnalysisRefused) as info:
+        _run(_write_r(tmp_path, omit=_omit_r(p0r_excluded=())))
+    blockers = info.value.blockers
+    assert {b["code"] for b in blockers} == {"excluded_cell_in_P0r"}
+    assert {(b["plant"], b["arm"]) for b in blockers} == {("P0r", a) for a in ARMS}
+
+
+def test_incomplete_p0r_arm_refused(tmp_path: Path) -> None:
+    """A P0r arm without a cell that amendment 4 keeps is an incomplete pairing."""
+    with pytest.raises(rq3.RQ3AnalysisRefused) as info:
+        _run(_write_r(tmp_path, omit=_omit_r(("P0r", "classic_doorway_low"))))
+    assert {(b["code"], b["plant"]) for b in info.value.blockers} == {("incomplete_pairing", "P0r")}
+
+
+def test_partial_p0r_arm_set_refused(tmp_path: Path) -> None:
+    """Once one P0r arm is present, every controller needs all four P0r arms."""
+    manifest = _write_r(tmp_path)
+    payload = json.loads(manifest.read_text())
+    payload["arms"] = [a for a in payload["arms"] if (a["plant"], a["arm"]) != ("P0r", "G1E1")]
+    manifest.write_text(json.dumps(payload))
+    with pytest.raises(rq3.RQ3AnalysisRefused) as info:
+        _run(manifest)
+    assert info.value.blockers == [
+        {"code": "missing_arm", "controller": C_STD, "plant": "P0r", "arm": "G1E1"}
+    ]
+
+
+def test_p0r_reuses_the_p0_p1_draws(tmp_path: Path) -> None:
+    """Adding P0r leaves every P0/P1 number unchanged: the same seed-block draws serve all."""
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    base = _run(write_inputs(tmp_path / "a", _seed_noise))["controllers"][C_STD]
+    with_r = _run(_write_r(tmp_path / "b", _seed_noise))["controllers"][C_STD]
+    assert with_r["groups"] == base["groups"]
+    for name, reading in base["readings"].items():
+        assert with_r["readings"][name] == reading
+
+
+def test_p0r_descriptive_outputs_and_summary(tmp_path: Path) -> None:
+    """P0r cells, mechanism counts and the summary lines; the width group is P1-only."""
+    manifest = _write_r(tmp_path, _walls({"P0": True, "P0r": True}))
+    result = _run(manifest)
+    ctrl = result["controllers"][C_STD]
+    radius = ctrl["radius"]
+    assert radius["groups"]["width_scaled_confinement"]["status"] == "structurally_infeasible"
+    assert radius["cells"][PROBE]["status"] == "structurally_infeasible"
+    assert set(radius["cells"]["classic_doorway_low"]) == set(ARMS)
+    mech = radius["mechanism"]["G1E0"]["static_constriction"]
+    assert mech["runs"] == len(_groups()["static_constriction"]) * len(SEEDS)
+    assert radius["arm_counts"]["static_constriction"]["P0r"]["G0E0"]["wall_contact"] == len(
+        _groups()["static_constriction"]
+    ) * len(SEEDS)
+    rq3.write_outputs(result, tmp_path / "out")
+    summary = (tmp_path / "out" / "rq3_summary.md").read_text()
+    assert "radius_moderation_wall_contact_share" in summary
+    assert "radius_share_wall_contact_share" in summary
+    assert "radius_carries_it" in summary
+    assert "### Radius-only plant P0r" in summary
+    share_row = next(line for line in summary.splitlines() if "`radius_share_" in line)
+    assert "static_constriction: D: +0.0" in share_row
+    assert share_row.endswith("| D: +0.0 |")
+    seed_note = next(n for n in result["amendment_silent"] if n["topic"] == "bootstrap_seed")
+    assert "amendment 4" in seed_note["note"]
+
+
+def test_ceiling_note_reads_p0r_rates_for_the_radius_reading(tmp_path: Path) -> None:
+    """A negligible radius_moderation at full success names its groups under P1 and P0r."""
+    manifest = _write_r(tmp_path)
+    result = _run(manifest)
+    ctrl = result["controllers"][C_STD]
+    assert ctrl["readings"]["radius_moderation_wall_contact_share"]["reading"] == "negligible"
+    rq3.write_outputs(result, tmp_path / "out")
+    summary = (tmp_path / "out" / "rq3_summary.md").read_text()
+    assert re.search(r"Ceiling: `radius_moderation_wall_contact_share`.*under P1 and P0r", summary)

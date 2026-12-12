@@ -177,6 +177,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   plant contrast is reported as structurally infeasible. It refuses incomplete pairing
   (any other missing cell), `P0` rows for an excluded cell and a `null` mechanism block, and
   lists every point the amendments leave open in its output.
+* **0.2.0 RQ3 amendment 4, radius-only plant `P0r`.** `docs/benchmark/release_0_2_0_rq3_amendment_4.md`
+  registers `P0r`, the 0.2.0 plant `P1` with only the robot radius set to the legacy 1.0 m, with
+  the eight guard x escape arms of both hybrids on the 30 sealed evaluation seeds. The campaign
+  `..._rq3_P0r.yaml` runs 45 cells (10,800 episodes): the route-clearance preflight excludes the
+  seven cells of amendment 3 and the start-clearance check five Francis cells. The RQ3 analyzer
+  reads optional `P0r` arms and adds `radius_moderation_wall_contact_share` (guard effect
+  P1 - P0r) and `radius_share_wall_contact_share` (how much of the plant moderation the radius
+  alone reproduces); without `P0r` arms its output is unchanged.
+
 * **0.2.0 legacy-plant task groups.** `configs/benchmarks/campaign_v0_2_0_legacy_plant_task_groups.yaml`
   freezes the unchanged, time-budget-only and changed cells for
   `analyze_campaign_v0_2_0.py --comparison legacy_plant --task-groups`. A test re-derives the

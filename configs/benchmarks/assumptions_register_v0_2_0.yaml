@@ -80,8 +80,8 @@ arms:
     pr: "#10778"
     varies: 1.80 m and 1.22 m passages in the width-scaled cells
   rq3_P0r:
-    status: pending
-    pr: "#10773"
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_rq3_P0r.yaml
     varies: RQ3 plant that changes only the robot radius
   wave_2:
     status: configured

@@ -45,7 +45,7 @@ ASSET_SHA = hashlib.sha256(f'[["map_file","svg","","{MAP_SHA}"]]'.encode()).hexd
 
 def _arm_config_sha256(arm: str) -> str:
     """Return the digest a run of ``arm`` records: its registered campaign file, if any."""
-    if arm in ana.COMPARISONS:
+    if arm == "main" or arm in ana.COMPARISONS:
         return hashlib.sha256(ana.comparison_config_path(arm).read_bytes()).hexdigest()
     return hashlib.sha256(arm.encode()).hexdigest()
 
@@ -245,10 +245,13 @@ def _set_field(record: dict[str, Any], field: str, value: Any) -> None:
         record[leaf] = value
 
 
-def bind_arm(root: Path, arm: str, *, treatment_of: str | None = None) -> Path:
+def bind_arm(
+    root: Path, arm: str, *, treatment_of: str | None = None, reference_for: str | None = None
+) -> Path:
     """Record an arm's campaign-file digest and registered treatment as the runner does.
 
-    ``treatment_of`` writes another arm's registered values into the rows (default: ``arm``).
+    ``treatment_of`` writes another arm's values. ``reference_for`` writes main's values for
+    the fields that comparison varies.
     """
     digest = _arm_config_sha256(arm)
     manifest_path = root / "campaign_manifest.json"
@@ -262,7 +265,9 @@ def bind_arm(root: Path, arm: str, *, treatment_of: str | None = None) -> Path:
     if inventory_path.exists():
         inventory = json.loads(inventory_path.read_text())
         inventory_path.write_text(json.dumps({**inventory, "campaign_config_sha256": digest}))
-    treatment = ana.comparison_treatment(treatment_of or arm)
+    treatment = ana.comparison_treatment(
+        reference_for or treatment_of or arm, reference=reference_for is not None
+    )
     for episodes in root.glob("runs/*/episodes.jsonl"):
         records = [json.loads(line) for line in episodes.read_text().splitlines() if line]
         for record in records:
@@ -280,10 +285,12 @@ def bind_arm(root: Path, arm: str, *, treatment_of: str | None = None) -> Path:
 def analyze(root: Path, *, bind: bool = True, **kwargs: Any) -> dict[str, Any]:
     """Run the analysis with the fixture commit.
 
-    A comparison run is first bound to its arm as a real run of that campaign file would be.
+    Paired runs are first bound to their respective campaign files and values.
     """
-    if bind and kwargs.get("compare_root") is not None and kwargs.get("comparison"):
-        bind_arm(Path(kwargs["compare_root"]), kwargs["comparison"])
+    kind = kwargs.get("comparison")
+    if bind and kwargs.get("compare_root") is not None and kind:
+        bind_arm(root, "main", reference_for=kind)
+        bind_arm(Path(kwargs["compare_root"]), kind)
     return ana.analyze(root, expected_commit=SHA, **kwargs)
 
 
@@ -1370,7 +1377,7 @@ def test_legacy_plant_pairing_checks_the_inputs_used_by_each_arm(
     # These temporary campaign files stand in for the registered arm file; the arm binding then
     # checks the digest the real preflight recorded. They declare no register treatment.
     monkeypatch.setattr(ana, "comparison_config_path", lambda kind: tmp_path / f"{kind}.yaml")
-    monkeypatch.setattr(ana, "comparison_treatment", lambda kind: [])
+    monkeypatch.setattr(ana, "comparison_treatment", lambda kind, *, reference=False: [])
     if substitution is None:
         result = analyze(outputs["main"], bind=False, **args)
         assert result["comparison"]["regrouping"]["state_matched"] == 1
@@ -2164,7 +2171,7 @@ def _radius_runs(tmp_path: Path, arm: str) -> tuple[Path, Path]:
     success, timeout = full_grid(["a"]), full_grid(["a"], outcome="timeout")
     main = write_campaign(tmp_path / "main", {"x": success, "y": timeout}, scenarios=["a"])
     other = write_campaign(tmp_path / "arm", {"x": timeout, "y": success}, scenarios=["a"])
-    return main, bind_arm(other, arm)
+    return bind_arm(main, "main", reference_for=arm), bind_arm(other, arm)
 
 
 def _cli(main: Path, other: Path, comparison: str, out: Path) -> int:
@@ -2201,6 +2208,46 @@ def test_cli_refuses_a_run_under_another_arm_label(tmp_path: Path) -> None:
     binding = result["inputs"]["comparison"]["arm_binding"]
     assert binding["config_sha256"] == _arm_config_sha256("radius_045")
     assert "scenario_params.effective_robot_plant.radius" in binding["treatment_fields"]
+
+
+@pytest.mark.parametrize("reference_arm", ["radius_040", "main"])
+def test_cli_refuses_a_swapped_comparison_reference(tmp_path: Path, reference_arm: str) -> None:
+    """The reference must identify main and record its 0.35 m radius in both fields."""
+    success, timeout = full_grid(["a"]), full_grid(["a"], outcome="timeout")
+    other = bind_arm(
+        write_campaign(tmp_path / "other", {"x": timeout, "y": success}, scenarios=["a"]),
+        "radius_045",
+    )
+    for record in [*success, *timeout]:
+        _set_field(record, "scenario_params.effective_robot_plant.radius", 0.35)
+        _set_field(record, "effective_physics.clearance_definition.robot_radius_m", 0.35)
+    # Give the genuine reference the opposite outcomes from both radius runs.
+    main = bind_arm(
+        write_campaign(tmp_path / "reference", {"x": success, "y": timeout}, scenarios=["a"]),
+        "main",
+    )
+    swapped = bind_arm(
+        write_campaign(tmp_path / "swapped", {"x": timeout, "y": success}, scenarios=["a"]),
+        reference_arm,
+        treatment_of="radius_040",
+    )
+    out = tmp_path / "wrong"
+    assert _cli(swapped, other, "radius_045", out) == 2
+    assert {path.name for path in out.iterdir()} == {"refusal.json"}
+    blockers = json.loads((out / "refusal.json").read_text())["blockers"]
+    assert {blocker["code"] for blocker in blockers} == {"comparison_reference_mismatch"}
+    sources = {"episode_rows"}
+    if reference_arm == "radius_040":
+        sources.update(("manifest", "episode_inventory"))
+    assert {blocker["source"] for blocker in blockers} == sources
+
+    right = tmp_path / "right"
+    assert _cli(main, other, "radius_045", right) == 0
+    result = json.loads((right / "analysis.json").read_text())
+    assert result["inputs"]["main"]["arm_binding"]["config_sha256"] == _arm_config_sha256("main")
+    assert result["comparison"]["planners"]["x"]["completion"]["delta"] == -1.0
+    [pair] = result["comparison"]["ranking_reversals"]
+    assert pair["reversal"]
 
 
 @pytest.mark.parametrize("defect", ["missing_digest", "inventory_digest", "row_treatment"])

@@ -116,8 +116,8 @@ COMPARISONS = (
     "ppo_retrained",
     "perfect_perception",
 )
-# Each comparison arm runs from its own campaign file. The analysis binds the --comparison label
-# to that file's digest and to the treatment the foundation register declares for the arm.
+# Each paired input runs from its own campaign file. The analysis binds both inputs to their
+# campaign-file digests and to the values the foundation register declares for the treatment.
 COMPARISON_CONFIG_PATTERN = (
     "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_{}.yaml"
 )
@@ -1989,34 +1989,41 @@ def comparison_config_path(kind: str) -> Path:
     return _REPO_ROOT / COMPARISON_CONFIG_PATTERN.format(kind)
 
 
-def comparison_treatment(kind: str) -> list[dict[str, Any]]:
-    """Return the register entries that change for ``kind``, holding only the changed values.
+def comparison_treatment(kind: str, *, reference: bool = False) -> list[dict[str, Any]]:
+    """Return the register values for the fields that change in comparison ``kind``.
 
     Returns:
-        Entries whose ``value`` is the arm's registered treatment; empty when none is registered.
+        Each arm's treatment values or, for ``reference``, main's values for the same fields.
+        Empty when no treatment is registered.
     """
     entries = load_register(_REPO_ROOT / FOUNDATION_REGISTER_SOURCE)
-    return [
-        {**entry, "value": entry["comparisons"][kind]}
-        for entry in entries
-        if kind in entry.get("comparisons", {})
-    ]
+    treatment = []
+    for entry in entries:
+        changes = entry.get("comparisons", {}).get(kind)
+        if changes:
+            values = {field: entry["value"][field] for field in changes} if reference else changes
+            treatment.append({**entry, "value": values})
+    return treatment
 
 
-def bind_comparison_arm(campaign: Campaign, kind: str) -> dict[str, Any]:
-    """Refuse a comparison run whose recorded inputs belong to a campaign other than ``kind``.
+def bind_comparison_arm(
+    campaign: Campaign, kind: str, *, reference: bool = False
+) -> dict[str, Any]:
+    """Bind a paired input to its declared campaign and recorded treatment values.
 
     The manifest and, when present, the episode inventory must record the SHA-256 of the
-    arm's campaign file in this checkout, and every row must record the arm's registered
-    treatment values. The analysis runs this before computing any comparison result.
+    campaign file in this checkout. Every row must record the registered values for the
+    fields varied by ``kind``. With ``reference``, use the main campaign file and main values.
 
     Returns:
-        The bound campaign-file digest and the treatment fields checked in every row.
+        The bound campaign-file digest and the fields checked in every row.
 
     Raises:
-        AnalysisRefused: ``comparison_arm_mismatch`` naming the input that disagrees.
+        AnalysisRefused: The input sources that disagree with the arm or reference.
     """
-    expected = _sha256(comparison_config_path(kind))
+    arm = "main" if reference else kind
+    mismatch = "comparison_reference_mismatch" if reference else "comparison_arm_mismatch"
+    expected = _sha256(comparison_config_path(arm))
     if expected is None:
         raise AnalysisRefused([_blocker("unknown_comparison", comparison=kind)])
     recorded = {
@@ -2026,17 +2033,17 @@ def bind_comparison_arm(campaign: Campaign, kind: str) -> dict[str, Any]:
         recorded["episode_inventory"] = campaign.inventory_config_sha256
     blockers = [
         _blocker(
-            "comparison_arm_mismatch",
+            mismatch,
             comparison=kind,
             source=source,
             detail="no campaign_config_sha256 recorded"
             if digest is None
-            else "campaign_config_sha256 differs from the arm's campaign file",
+            else "campaign_config_sha256 differs from the expected campaign file",
         )
         for source, digest in recorded.items()
         if digest != expected
     ]
-    treatment = comparison_treatment(kind)
+    treatment = comparison_treatment(kind, reference=reference)
     mismatched, first = 0, None
     for planner in campaign.planners if treatment else ():
         for record in campaign.rows.get(planner, []):
@@ -2048,7 +2055,7 @@ def bind_comparison_arm(campaign: Campaign, kind: str) -> dict[str, Any]:
     if mismatched:
         blockers.append(
             _blocker(
-                "comparison_arm_mismatch",
+                mismatch,
                 comparison=kind,
                 source="episode_rows",
                 episodes=mismatched,
@@ -2058,7 +2065,7 @@ def bind_comparison_arm(campaign: Campaign, kind: str) -> dict[str, Any]:
     if blockers:
         raise AnalysisRefused(blockers)
     return {
-        "config_path": COMPARISON_CONFIG_PATTERN.format(kind),
+        "config_path": COMPARISON_CONFIG_PATTERN.format(arm),
         "config_sha256": expected,
         "treatment_fields": sorted(field for entry in treatment for field in entry["value"]),
     }
@@ -2237,10 +2244,14 @@ def analyze(  # noqa: PLR0913 - one keyword per CLI option
     Returns:
         The analysis payload written as ``analysis.json``.
     """
+    if (compare_root is None) != (comparison is None):
+        raise AnalysisRefused([_blocker("incomplete_comparison_arguments")])
     main = load_campaign(Path(campaign_root), seed_set_file=seed_set_file)
     main_integrity = check_integrity(
         main, expected_commit=expected_commit, expected_episodes=expected_episodes
     )
+    if comparison is not None:
+        main_integrity["arm_binding"] = bind_comparison_arm(main, comparison, reference=True)
     seed = _bootstrap_seed(main, bootstrap_seed)
     grid = _grid(main)
     reported, reported_grid, reported_integrity = main, grid, main_integrity
@@ -2324,8 +2335,6 @@ def analyze(  # noqa: PLR0913 - one keyword per CLI option
     }
     if replacement_inputs is not None:
         result["inputs"]["replacement"] = replacement_inputs
-    if (compare_root is None) != (comparison is None):
-        raise AnalysisRefused([_blocker("incomplete_comparison_arguments")])
     if compare_root is not None:
         other = load_campaign(Path(compare_root), seed_set_file=seed_set_file)
         other_integrity = check_integrity(

@@ -621,7 +621,7 @@ Added on 2026-12-11, before any outcome of these arms on the evaluation seeds ex
 development smoke on seeds outside the evaluation set checked only that both arms run and
 repeat exactly. Outcomes of other 0.2.0 configurations were seen before this amendment.
 
-In every 0.2.0 configuration so far, each pedestrian reacts to the robot. It predicts the
+In the main campaign and its arms, each pedestrian reacts to the robot. It predicts the
 time to collision from the positions and velocities of both bodies and steps aside or slows
 down when contact is less than 3 s away
 ([pedestrian clearance around the robot](../../docs/release/0.2.0/pedestrian_robot_avoidance.md)).
@@ -806,3 +806,126 @@ what changed.
 | “Its hybrids therefore differ from main by these four values,” | “Its hybrids therefore differ from main in three of the four distances,” |
 | “Two arms ask how much each planner's result depends on a clean, instant view of the world.” | “The two arms test errors in observed pedestrian positions and delays in applying commands.” |
 | “A flagged loss means the planner's `_main` result depends on clean or instant perception at this level; no flagged shift reads as no evidence of such a dependence, inconclusive about a small effect.” | “A flagged loss shows sensitivity to position noise in the noise arm or to command delay in the latency arm. Without a flagged shift, the evidence for a small effect is inconclusive.” |
+
+## Amendment 2026-12-12: wave 2 footway encounters
+
+Added on 12 December 2026, before any wave 2 outcome on the evaluation seeds existed. Two
+development checks preceded it, on public development seeds only: a calibration of all 12
+planners on seeds 1001 and 1002 with Goal on 1001 to 1010, and a Goal check of the retimed
+encounters on 1001 to 1010. They informed the settings and the error margins below and
+contribute no episodes. Outcomes of the main campaign and its arms were seen before this
+amendment. This section applies only to the [wave 2 campaign](paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_wave_2.yaml).
+
+**Question.** For each planner, how does switching on a scripted pedestrian encounter change
+the share of runs with pedestrian contact on the same footway route? The comparison is event
+minus control, separately for each planner and each of the five paired families. Read it
+together with success, timeouts and contact with fixed obstacles. A robot can avoid contact by
+never reaching the encounter.
+
+**Settings (maintainer decisions of 12 December).** The robot has the main drive in all 68
+scenarios, including reverse up to 0.50 m/s (F-12). The script starts or changes a pedestrian's
+motion. After that the pedestrian avoids the robot as in the main campaign, in both members of
+every pair and in the queue, clutter and approach scenarios. The two oncoming scenarios
+`wave_2_non_yielding_1p80` and `_2p50` keep avoidance off. That is the treatment of their
+family, and F-14 lists it as the only exception. The arrival rule is the main rule. The
+analysis checks both settings in every episode record and refuses the reading on any mismatch.
+
+**Design.** Five paired families (doorway entry, hidden corner, second crossing, leader stops,
+leader turns back) each have two widths (1.80 and 2.50 m) and three nominal headways (0.6, 1.0
+and 1.6 s). Each event scenario has one `__control` twin in the same run, identical except that
+the scripted action is off. Four further families (oncoming walker, queue departure, temporary
+blockage, directed approach) have one scenario per width and no control. With 12 planners and
+30 seeds this gives 10,800 matched pairs and 2,880 unpaired episodes, 24,480 in total. Several
+controls repeat the same inputs across headways, and width and headway also change actor speed
+or braking (see the [coverage note](../../docs/footway_scenario_coverage_v0_2_0.md)). The
+readings therefore describe these fixed settings, not isolated effects of width or headway.
+
+**Pairing and refusal.** `robot_sf/benchmark/wave_2_analysis.py` pairs each event episode with
+its twin on planner key, kinematics and seed, keeping the two hybrid keys apart. It refuses the
+reading, naming counts, planners and scenarios but no seed values, when:
+
+- the scenario grid is not exactly 30 pairs and eight unpaired scenarios, or a twin differs
+  from its event in anything except its name and the encounter switch;
+- any registered episode is missing, extra or duplicated, comes from another commit, or the
+  runner reports an invalid run, an unavailable planner, a fallback or a degraded record;
+- an event or control lacks its encounter record, the records disagree on family, headway or
+  switch, the two random variations differ, or a control fires;
+- an episode's recorded reverse limit or pedestrian avoidance differs from F-12 or F-14;
+- the step-zero report of `scripts/validation/check_step_zero_seed_pairing.py`, run on the wave 2
+  campaign file alone, is missing, covers other seeds or scenarios, or shows a twin whose
+  complete reset state (robot pose, goals, pedestrian positions, speeds and groups) or map and
+  route digests differ from its event;
+- a required outcome value is missing. A missing value never becomes zero;
+- the preview, the producer manifest, the episode inventory and the reset report do not all
+  record the SHA-256 of the same approved wave 2 campaign file, or one of them records none.
+  The approved file is the tracked one; a caller digest for another file is accepted only in
+  diagnostic mode.
+
+**Release and diagnostic readings.** The analysis runs in release mode unless the caller asks
+for `--mode diagnostic`. A release reading requires, independent of the package, the 12 planner
+keys and the seed policy of the tracked wave 2 file (named set `release_eval_0_2_0`, 30 seeds),
+an ordered seed list whose digest equals the approved digest the caller passes with
+`--approved-seed-sha256` (the form the runner records as `resolved_seeds_sha256`), and an
+episode inventory that holds each of the 24,480 registered keys exactly once. Any other package
+is refused. A diagnostic reading may cover a subset of planners or development seeds; its
+`analysis.json` records `analysis_mode: diagnostic` with a claim boundary, and its tables are
+titled as not release evidence.
+
+**Every assigned pair stays in.** Early stops, collisions before the trigger, timeouts and events
+that never fire stay in their pair. A planner can prevent a trigger by slowing down, so selecting
+fired events would select on the planner's own behaviour. For each planner and family report the
+assigned events, how many fired and how many did not, and the recorded response after the
+trigger (brake, evade, both or none). These counts are descriptive and never select episodes.
+
+**Outcomes.** Per episode, an indicator for pedestrian contact (`metrics.ped_collision_count > 0`,
+any walker, any time) is the primary outcome. Success, contact with a fixed obstacle or wall,
+timeout and near miss (`metrics.near_misses > 0`) are secondary. For each planner and family
+report both arm counts over the 180 assigned pairs, both rates, the event-only and control-only
+counts, and the mean paired difference. To form it, average the six settings within each seed,
+then average the 30 seed means. Positive means more of the outcome with the event. Report every
+increase in contact, however small. Time to goal is the median paired difference over pairs in
+which both runs succeed, with their count. For the unpaired families report absolute counts and
+rates per planner, with each width weighted one half.
+
+**Error margins.** Resample seeds jointly across planners, families, both twins and the unpaired
+scenarios: 120,000 draws of 30 seed positions with replacement from NumPy `default_rng` with the
+campaign's analysis seed. The first 10,000 draws give pointwise 95% percentile intervals. All
+draws give Bonferroni-adjusted intervals for the 60 primary differences (12 planners × 5
+families) at quantiles 0.05/120 and 1 − 0.05/120. A primary difference is flagged when it is at
+least one percentage point, its adjusted interval excludes zero and its seed means vary.
+Secondary outcomes and the unpaired families are descriptive. Mark zero-width intervals as
+degenerate. No flag means the data cannot show a difference, not that there is none.
+
+The development calibration ran before the retiming and the 0.20 m arrival rule. Its Goal
+runs on ten seeds give planning margins. At 30 seeds the
+projected pointwise half-width of a family difference in contact is about ±9.4 percentage points
+for doorway entry, ±4.9 for the hidden corner, ±4.4 for the second crossing and ±6.2 for the turn
+back. The stopping leader showed no variation, which gives no usable margin. The most variable
+single setting, the second crossing at 1.80 m and 0.6 s, projects ±22.6 points. Margins for the
+other planners can be larger: two seeds cannot size them. The grid stays at 30 seeds per scenario.
+A reading that needs ±10 points for every primary difference at once would need a new design
+before the freeze.
+
+**Learned planners.** Both PPO rows reuse existing weights and read as transfer to these routes:
+`ppo` runs `ppo_release_robot_b1002_last_20261001` and `guarded_ppo` runs
+`ppo_expert_br06_v3_15m_all_maps_randomized_20260304T075200`, with the SHA-256 values
+`764a7d88f5b608237641d973634899e05a67b25e65f8b1607cfca025459824bc` and
+`8367af109a27e8879ced0c8913f6eff26df7ec59c31ea88f9a297bb2c141eb09` pinned in
+`model/registry.yaml`. The retraining and replacement campaigns cover the 57 main
+scenarios only and replace no wave 2 row.
+
+**Turn-back at the short headway.** With avoidance on, the walker in the 0.6 s turn-back cells
+mostly slows instead of walking back, because the robot is close behind at the trigger. In the
+development check it walked back faster than 0.10 m/s in 10 of 20 Goal runs, against 20 of 20
+with avoidance off. These cells stay in their family as assigned. Read them as closer to a stop.
+
+**Limits.** Wave 2 estimates what changes when the script is switched on, on these fixed routes
+and under these simulation settings. It gives no real-world frequency, field safety rate or
+general ranking across waves. The clutter road edge is a virtual line beside a level strip
+without traffic. An observed response describes motion, not intent. No contact does not certify
+safety.
+
+**Correction to earlier wording.** In the pedestrian-yielding amendment, “In every 0.2.0
+configuration so far, each pedestrian reacts to the robot.” now reads “In the main campaign and
+its arms, each pedestrian reacts to the robot.” The two wave 2 oncoming scenarios are the
+exception.

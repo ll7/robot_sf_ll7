@@ -56,7 +56,7 @@ NORM_HORIZONS = (
     REPO_ROOT / "configs" / "benchmarks" / "horizon_schedules" / "release_v0_2_0_norm_width_v1.yaml"
 )
 
-ROBOT_RADIUS_M = 0.45
+ROBOT_RADIUS_M = 0.35
 PED_RADIUS_M = 0.28
 LATERAL_MARGIN_M = SPAWN_CLEARANCE_MARGIN_M
 

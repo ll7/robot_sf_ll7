@@ -28,7 +28,7 @@ scenarios:
     spawn_mode: markers
     interaction_role: constrained_passage
     issue: 10722
-    norm_width: {parent_scenario: classic_doorway_low_scaled_v1, clear_width_m: 1.8, clearance_ratio: 2.0,
+    norm_width: {parent_scenario: classic_doorway_low_scaled_v1, clear_width_m: 1.8, clearance_ratio: 2.5714,
       source: EFA clear footway width}
   seeds: [1001, 1002, 1003]
 - name: classic_doorway_medium_norm180_v1
@@ -57,7 +57,7 @@ scenarios:
     spawn_mode: markers
     interaction_role: constrained_passage
     issue: 10722
-    norm_width: {parent_scenario: classic_doorway_medium_scaled_v1, clear_width_m: 1.8, clearance_ratio: 2.0,
+    norm_width: {parent_scenario: classic_doorway_medium_scaled_v1, clear_width_m: 1.8, clearance_ratio: 2.5714,
       source: EFA clear footway width}
   seeds: [1001, 1002, 1003]
 - name: classic_doorway_high_norm180_v1
@@ -91,7 +91,7 @@ scenarios:
     spawn_mode: markers
     interaction_role: constrained_passage
     issue: 10722
-    norm_width: {parent_scenario: classic_doorway_high_scaled_v1, clear_width_m: 1.8, clearance_ratio: 2.0,
+    norm_width: {parent_scenario: classic_doorway_high_scaled_v1, clear_width_m: 1.8, clearance_ratio: 2.5714,
       source: EFA clear footway width}
   seeds: [1001, 1002, 1003]
 - name: classic_bottleneck_low_norm180_v1
@@ -115,7 +115,7 @@ scenarios:
     spawn_mode: markers
     interaction_role: constrained_passage
     issue: 10722
-    norm_width: {parent_scenario: classic_bottleneck_low_scaled_v1, clear_width_m: 1.8, clearance_ratio: 2.0,
+    norm_width: {parent_scenario: classic_bottleneck_low_scaled_v1, clear_width_m: 1.8, clearance_ratio: 2.5714,
       source: EFA clear footway width}
   seeds: [1001, 1002, 1003]
 - name: classic_bottleneck_medium_norm180_v1
@@ -140,7 +140,7 @@ scenarios:
     spawn_mode: markers
     interaction_role: constrained_passage
     issue: 10722
-    norm_width: {parent_scenario: classic_bottleneck_medium_scaled_v1, clear_width_m: 1.8, clearance_ratio: 2.0,
+    norm_width: {parent_scenario: classic_bottleneck_medium_scaled_v1, clear_width_m: 1.8, clearance_ratio: 2.5714,
       source: EFA clear footway width}
   seeds: [1001, 1002, 1003]
 - name: classic_bottleneck_high_norm180_v1
@@ -174,7 +174,7 @@ scenarios:
     spawn_mode: markers
     interaction_role: constrained_passage
     issue: 10722
-    norm_width: {parent_scenario: classic_bottleneck_high_scaled_v1, clear_width_m: 1.8, clearance_ratio: 2.0,
+    norm_width: {parent_scenario: classic_bottleneck_high_scaled_v1, clear_width_m: 1.8, clearance_ratio: 2.5714,
       source: EFA clear footway width}
   seeds: [1001, 1002, 1003]
 - name: francis2023_narrow_hallway_norm180_v1
@@ -197,7 +197,7 @@ scenarios:
     spawn_mode: markers
     interaction_role: constrained_passage
     issue: 10722
-    norm_width: {parent_scenario: francis2023_narrow_hallway_scaled_v1, clear_width_m: 1.8, clearance_ratio: 2.0,
+    norm_width: {parent_scenario: francis2023_narrow_hallway_scaled_v1, clear_width_m: 1.8, clearance_ratio: 2.5714,
       source: EFA clear footway width}
   seeds: [1001, 1002, 1003]
 - name: classic_doorway_low_norm122_v1
@@ -221,7 +221,7 @@ scenarios:
     spawn_mode: markers
     interaction_role: constrained_passage
     issue: 10722
-    norm_width: {parent_scenario: classic_doorway_low_scaled_v1, clear_width_m: 1.22, clearance_ratio: 1.3556,
+    norm_width: {parent_scenario: classic_doorway_low_scaled_v1, clear_width_m: 1.22, clearance_ratio: 1.7429,
       source: PROWAG minimum footway width}
   seeds: [1001, 1002, 1003]
 - name: classic_doorway_medium_norm122_v1
@@ -250,7 +250,7 @@ scenarios:
     spawn_mode: markers
     interaction_role: constrained_passage
     issue: 10722
-    norm_width: {parent_scenario: classic_doorway_medium_scaled_v1, clear_width_m: 1.22, clearance_ratio: 1.3556,
+    norm_width: {parent_scenario: classic_doorway_medium_scaled_v1, clear_width_m: 1.22, clearance_ratio: 1.7429,
       source: PROWAG minimum footway width}
   seeds: [1001, 1002, 1003]
 - name: classic_doorway_high_norm122_v1
@@ -284,7 +284,7 @@ scenarios:
     spawn_mode: markers
     interaction_role: constrained_passage
     issue: 10722
-    norm_width: {parent_scenario: classic_doorway_high_scaled_v1, clear_width_m: 1.22, clearance_ratio: 1.3556,
+    norm_width: {parent_scenario: classic_doorway_high_scaled_v1, clear_width_m: 1.22, clearance_ratio: 1.7429,
       source: PROWAG minimum footway width}
   seeds: [1001, 1002, 1003]
 - name: classic_bottleneck_low_norm122_v1
@@ -308,7 +308,7 @@ scenarios:
     spawn_mode: markers
     interaction_role: constrained_passage
     issue: 10722
-    norm_width: {parent_scenario: classic_bottleneck_low_scaled_v1, clear_width_m: 1.22, clearance_ratio: 1.3556,
+    norm_width: {parent_scenario: classic_bottleneck_low_scaled_v1, clear_width_m: 1.22, clearance_ratio: 1.7429,
       source: PROWAG minimum footway width}
   seeds: [1001, 1002, 1003]
 - name: classic_bottleneck_medium_norm122_v1
@@ -333,7 +333,7 @@ scenarios:
     spawn_mode: markers
     interaction_role: constrained_passage
     issue: 10722
-    norm_width: {parent_scenario: classic_bottleneck_medium_scaled_v1, clear_width_m: 1.22, clearance_ratio: 1.3556,
+    norm_width: {parent_scenario: classic_bottleneck_medium_scaled_v1, clear_width_m: 1.22, clearance_ratio: 1.7429,
       source: PROWAG minimum footway width}
   seeds: [1001, 1002, 1003]
 - name: classic_bottleneck_high_norm122_v1
@@ -367,7 +367,7 @@ scenarios:
     spawn_mode: markers
     interaction_role: constrained_passage
     issue: 10722
-    norm_width: {parent_scenario: classic_bottleneck_high_scaled_v1, clear_width_m: 1.22, clearance_ratio: 1.3556,
+    norm_width: {parent_scenario: classic_bottleneck_high_scaled_v1, clear_width_m: 1.22, clearance_ratio: 1.7429,
       source: PROWAG minimum footway width}
   seeds: [1001, 1002, 1003]
 - name: francis2023_narrow_hallway_norm122_v1
@@ -390,9 +390,9 @@ scenarios:
     spawn_mode: markers
     interaction_role: constrained_passage
     issue: 10722
-    norm_width: {parent_scenario: francis2023_narrow_hallway_scaled_v1, clear_width_m: 1.22, clearance_ratio: 1.3556,
+    norm_width: {parent_scenario: francis2023_narrow_hallway_scaled_v1, clear_width_m: 1.22, clearance_ratio: 1.7429,
       source: PROWAG minimum footway width}
   seeds: [1001, 1002, 1003]
 scenario_overrides:
   simulation_config: {obstacle_force_law: moussaid_2009_nearest_v1}
-  robot_config: {radius: 0.45, legacy_release_0_0_8: false, limited_reverse: true, max_reverse_speed: 0.5}
+  robot_config: {radius: 0.35, legacy_release_0_0_8: false, limited_reverse: true, max_reverse_speed: 0.5}

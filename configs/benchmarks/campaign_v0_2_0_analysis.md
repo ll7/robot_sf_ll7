@@ -248,7 +248,7 @@ reading above.
 **Why.** The narrowest task passages of the release matrix are wider than the clear widths
 that pedestrian design norms set for real footways and doors. The inherited cells keep
 openings of at least 3.30 m, and the width-scaled cells keep 1.96 m (doorways), 2.97 m
-(bottleneck necks) and 2.66 m (hallway), for a robot that is 0.90 m wide. Published clear
+(bottleneck necks) and 2.66 m (hallway), for a robot that is 0.70 m wide. Published clear
 widths are 0.90 m for a door (DIN 18040-1), 1.0 m past an obstacle (Inclusive Mobility),
 1.22 m for a minimum footway (PROWAG), 1.50 m for a corridor (DIN 18040-1), and 1.80 m clear
 and 2.50 m total for a footway (EFA).
@@ -260,22 +260,22 @@ derives them from the scaled cells: the two passage walls move symmetrically abo
 centreline; the robot route with its start and goal zones, and a pedestrian lane, move across
 the passage only where the body no longer fits with 0.10 m to each wall; every other setting
 is the parent's. Tests measure each passage at its registered width within 0.01 m and run the
-route-clearance preflight at the 0.45 m robot radius. The arm runs the `_main` roster and the
+route-clearance preflight at the 0.35 m robot radius. The arm runs the `_main` roster and the
 sealed evaluation seeds on these 14 cells:
 [`_norm_width`](paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_norm_width.yaml),
 14 × 12 × 30 = 5,040 episodes.
 
 **Width levels.** Three levels per scenario family: the scaled cells of `_main` (*scaled*),
-1.80 m and 1.22 m. The clearance ratio is the passage width divided by the 0.90 m robot
+1.80 m and 1.22 m. The clearance ratio is the passage width divided by the 0.70 m robot
 width:
 
 | Family | Scaled | 1.80 m | 1.22 m |
 | --- | ---: | ---: | ---: |
-| Doorway (low, medium, high) | 1.96 m, 2.18 | 2.00 | 1.36 |
-| Bottleneck (low, medium, high) | 2.97 m, 3.30 | 2.00 | 1.36 |
-| Narrow hallway | 2.66 m, 2.96 | 2.00 | 1.36 |
+| Doorway (low, medium, high) | 1.96 m, 2.80 | 2.57 | 1.74 |
+| Bottleneck (low, medium, high) | 2.97 m, 4.24 | 2.57 | 1.74 |
+| Narrow hallway | 2.66 m, 3.80 | 2.57 | 1.74 |
 
-Below a passage width of 1.46 m (0.90 m robot plus a 0.56 m pedestrian) the robot and a
+Below a passage width of 1.26 m (0.70 m robot plus a 0.56 m pedestrian) the robot and a
 pedestrian cannot pass each other inside the passage, so at 1.22 m one of them must wait
 outside it. In the 1.22 m hallway the corridor is the whole route and the walker walks to the
 robot's start zone, so there is no place to wait and no contact-free way past the
@@ -283,7 +283,7 @@ walker. Read that cell for how a planner fails, collision or timeout; inspect th
 of any success there before reading it.
 
 **Pairing.** Cells pair across levels by parent cell, planner and seed. Where the robot route
-moved (doorways and bottlenecks at both widths, hallway at 1.22 m) the start and goal differ
+moved (doorways at 1.22 m, bottlenecks at both widths, hallway at 1.22 m) the start and goal differ
 from the parent, so the pairs are seed-matched, not state-matched, as in the 0.0.8 plant
 comparison.
 
@@ -292,7 +292,7 @@ comparison.
 | Width level, per planner | Completion, collision and timeout rate of each planner at each of the three levels, equal-weighted over the seven cells of a level, and the paired differences 1.80 m − scaled, 1.22 m − scaled and 1.22 m − 1.80 m. Call a planner width-sensitive when its completion falls by at least two points, or its collision rate rises by at least one point, from scaled to 1.22 m and the interval excludes zero. |
 | Clearance ratio, per family | Each planner's completion at the three clearance ratios of a family, as a three-point curve with intervals. Read a family as width-limited for a planner when completion falls at both steps (scaled to 1.80 m, 1.80 m to 1.22 m) by at least two points; otherwise report the curve without a trend claim. Pool families only after the per-family curves are shown. |
 | Guard effect | `_main` has one guard contrast, `guarded_ppo` − `ppo`. Report its paired completion and collision difference at each width level. `_main` runs both hybrids with the hard guard on and has no guard-off hybrid arm, so the hybrid guard effect is not computed for this arm; the guard-off hybrid arms of RQ3 do not run these cells. |
-| Goal completion near the edge | The arm runs with the #10776 fix (amendment "goal completion near the rectangle edge" below): a route also completes within 0.25 m of its sampled target. Report per planner and level how many successes completed by that radius rather than by entering the rectangle, and, separately, the timeouts that ended within 1.5 m of the target outside the rectangle, which the fix does not remove when a planner stops farther away (the hybrid terminal-waypoint case, [#10779](https://github.com/ll7/robot_sf_ll7/issues/10779)). The goal rectangles keep their parents' size and orientation and move only sideways with the route, and the goal policies are the parents', so the sampling of target points along the route is the same at all three levels. |
+| Goal completion near the edge | The arm runs with the #10776 fix (amendment "goal completion near the rectangle edge" and the arrival-radius amendment below): a route also completes within 0.20 m of its sampled target. Report per planner and level how many successes completed by that radius rather than by entering the rectangle, and, separately, the timeouts that ended within 1.5 m of the target outside the rectangle, which the fix does not remove when a planner stops farther away (the hybrid terminal-waypoint case, [#10779](https://github.com/ll7/robot_sf_ll7/issues/10779)). The goal rectangles keep their parents' size and orientation and move only sideways with the route, and the goal policies are the parents', so the sampling of target points along the route is the same at all three levels. |
 
 Intervals, draws, analysis seed and thresholds are those of the comparisons section: paired
 95% percentile bootstrap over seed pairs, resampled jointly across planners and cells, 300
@@ -304,6 +304,12 @@ Development smoke, 2026-12-11: seeds 1001-1002, two cells per family
 `classic_bottleneck_low_norm180_v1`, `classic_bottleneck_high_norm122_v1` and both hallway
 cells), ORCA and the continuous hybrid; 24 episodes ran through the camera-ready runner and
 are not part of any reading.
+
+Revised on 2026-12-12, before any evaluation run of this arm: the arm follows the amendments
+on the 0.35 m robot radius and the 0.20 m arrival radius and copies `_main`'s final planner
+configurations. The passage widths are unchanged. Applied to the 0.35 m robot, the route rule
+above no longer moves the route in the 1.80 m doorways and moves every other moved route 0.10 m
+less. The development smoke above used the earlier geometry and the 0.45 m robot.
 
 ## Force from the robot to pedestrians
 
@@ -812,6 +818,7 @@ keys for the impassable doorway.
 | `_pred_cv` | Constant-velocity forecasts | Main, two predictive planners | Addendum | 3,420 | 60 |
 | `_ped_inattentive` | Pedestrians ignore the robot | Main | Addendum | 20,520 | 360 |
 | `_ped_late_reaction` | Pedestrians react 0.5 s late | Main | Addendum | 20,520 | 360 |
+| `_norm_width` | Passages 1.80 m and 1.22 m wide | Main, width-scaled cells | Addendum | 5,040 | 0 |
 | `_norm_set` | Sidewalk widths | Main | Separate protocol | 7,560 | 0 |
 | `_ppo_retrained` | Four policies | Main PPO | Addendum | 6,840 | 120 |
 | `_ppo_replacement` | Two selected-policy entries | Main PPO and guarded PPO | Replacement | 3,420 | 60 |

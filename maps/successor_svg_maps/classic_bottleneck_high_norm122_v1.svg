@@ -13,9 +13,9 @@
     <rect x="26.095201" y="1" width="12.904799" height="38" fill="#000000" inkscape:label="obstacle" />
   </g>
   <g inkscape:label="robot">
-    <rect x="19.68" y="30" width="0.4" height="2" fill="#ffdf00" inkscape:label="robot_spawn_zone" />
-    <rect x="19.68" y="2.5" width="0.4" height="2" fill="#ff6c00" inkscape:label="robot_goal_zone" />
-    <path d="M 19.88 29 L 19.88 3.5" stroke="#0300d5" stroke-width="0.3" fill="none" inkscape:label="robot_route_0_0" />
+    <rect x="19.58" y="30" width="0.4" height="2" fill="#ffdf00" inkscape:label="robot_spawn_zone" />
+    <rect x="19.58" y="2.5" width="0.4" height="2" fill="#ff6c00" inkscape:label="robot_goal_zone" />
+    <path d="M 19.78 29 L 19.78 3.5" stroke="#0300d5" stroke-width="0.3" fill="none" inkscape:label="robot_route_0_0" />
   </g>
   <g inkscape:label="single_pedestrians">
     <circle cx="20.17" cy="15" r="0.28" fill="#7fa7ff" stroke="#3a5edb" inkscape:label="single_ped_h1_start" />

@@ -116,14 +116,16 @@ def test_norm_cell_narrowest_passage_width(cell: str) -> None:
 
 
 def test_route_feasibility_preflight_at_robot_radius() -> None:
-    """The campaign route-clearance preflight passes every derived cell at radius 0.45 m."""
+    """The campaign route-clearance preflight passes every derived cell at radius 0.35 m."""
+    parent = yaml.safe_load(nw.PARENT_MATRIX.read_text(encoding="utf-8"))
+    assert parent["scenario_overrides"]["robot_config"]["radius"] == nw.ROBOT_RADIUS_M == 0.35
     scenarios = [dict(s) for s in load_scenarios(nw.NORM_MATRIX)]
     assert len(scenarios) == 14
-    assert {float(s["robot_config"]["radius"]) for s in scenarios} == {0.45}
+    assert {float(s["robot_config"]["radius"]) for s in scenarios} == {0.35}
     warnings = _build_route_clearance_warnings(scenarios)
     _assert_route_clearance_feasible(warnings)
     for warning in warnings:
-        assert warning["robot_radius_m"] == pytest.approx(0.45)
+        assert warning["robot_radius_m"] == pytest.approx(0.35)
         assert warning["min_clearance_margin_m"] >= 0.10 - 1e-6
 
 
@@ -136,16 +138,16 @@ def test_preflight_refuses_the_parent_route_in_the_narrowest_doorway(tmp_path: P
     scenarios = [dict(s) for s in load_scenarios(nw.NORM_MATRIX)]
     cell = next(s for s in scenarios if s["name"] == "classic_doorway_low_norm122_v1")
     text = (nw.NORM_MATRIX.parent / cell["map_file"]).read_text(encoding="utf-8")
-    assert 'd="M 31 13.83 L 8 13.83"' in text
+    assert 'd="M 31 13.73 L 8 13.73"' in text
     mutated = tmp_path / "doorway_parent_route.svg"
-    mutated.write_text(text.replace('d="M 31 13.83 L 8 13.83"', 'd="M 31 13.45 L 8 13.45"'))
+    mutated.write_text(text.replace('d="M 31 13.73 L 8 13.73"', 'd="M 31 13.45 L 8 13.45"'))
     with pytest.raises(RouteClearanceError):
         _assert_route_clearance_feasible(
             _build_route_clearance_warnings([{**cell, "map_file": str(mutated)}])
         )
     passage = nw.PASSAGE_MAPS["classic_doorway_low_scaled_v1.svg"]
-    assert nw.robot_lateral_offset(passage, 1.80, 13.45) == pytest.approx(0.09)
-    assert nw.robot_lateral_offset(passage, 1.22, 13.45) == pytest.approx(0.38)
+    assert nw.robot_lateral_offset(passage, 1.80, 13.45) == pytest.approx(0.0)
+    assert nw.robot_lateral_offset(passage, 1.22, 13.45) == pytest.approx(0.28)
 
 
 def test_norm_cells_differ_from_parents_only_in_geometry() -> None:
@@ -163,7 +165,7 @@ def test_norm_cells_differ_from_parents_only_in_geometry() -> None:
                 for key in ("start", "goal", "trajectory"):
                     ped.pop(key, None)
         assert derived == parent, name
-        assert meta["clearance_ratio"] == pytest.approx(meta["clear_width_m"] / 0.90, abs=1e-4)
+        assert meta["clearance_ratio"] == pytest.approx(meta["clear_width_m"] / 0.70, abs=1e-4)
 
 
 def test_matrix_wide_settings_equal_the_release_matrix() -> None:

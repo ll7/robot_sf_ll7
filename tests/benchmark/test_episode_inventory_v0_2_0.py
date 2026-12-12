@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 from copy import deepcopy
 from dataclasses import replace
 from hashlib import sha256
@@ -610,6 +612,32 @@ def _development_world(scenario, seed):
     row = _scenario_with_episode_seed_defaults(scenario, seed=seed)
     config = build_env_config(row, scenario_path=ROOT / "scoped_scenarios.json")
     return make_robot_env(config, seed=seed)
+
+
+@pytest.mark.parametrize("speed", [1.00, 1.30, 1.60])
+def test_radius_speed_grid_sets_effective_walking_speed(tmp_path, speed):
+    """The real grid inputs reach the pedestrian speed model after reset."""
+    manifests = tmp_path / "grid"
+    subprocess.run(
+        [
+            sys.executable,
+            "scripts/benchmark/prepare_radius_pedspeed_grid.py",
+            str(manifests),
+            "--smoke",
+        ],
+        cwd=ROOT,
+        check=True,
+    )
+    campaign = load_campaign_config(manifests / f"grid_v0_2_0_r0.45_v{speed:.2f}.yaml")
+    (scenario,) = _load_campaign_scenarios(campaign)
+    env = _development_world(scenario, seed=1001)
+    try:
+        env.reset(seed=1001)
+        peds = env.simulator.pysf_sim.peds
+        assert len(peds.desired_speeds) > 0
+        assert peds.desired_speeds == pytest.approx(speed)
+    finally:
+        env.close()
 
 
 @pytest.mark.parametrize("name", ["main", "speed_spread"])

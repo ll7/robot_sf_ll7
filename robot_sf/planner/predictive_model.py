@@ -24,6 +24,8 @@ if TYPE_CHECKING:
     import torch
     from torch import Tensor
 
+    from robot_sf.planner.interaction_residual import InteractionResidual
+
 
 @lru_cache(maxsize=32)
 def _log_unexpected_checkpoint_keys(signature: tuple[str, ...]) -> None:
@@ -205,7 +207,7 @@ def _init_classes() -> dict[str, Any]:  # noqa: C901
         map_location: str | torch.device = "cpu",
         expected_feature_schema_name: str | None = None,
         expected_input_dim: int | None = None,
-    ) -> tuple[PredictiveTrajectoryModel, dict[str, Any]]:
+    ) -> tuple[PredictiveTrajectoryModel | InteractionResidual, dict[str, Any]]:
         payload = torch.load(Path(path), map_location=map_location, weights_only=True)
         config_data = payload.get("config", {})
         config = PredictiveModelConfig(**config_data)
@@ -222,8 +224,15 @@ def _init_classes() -> dict[str, Any]:  # noqa: C901
                 "Predictive checkpoint input_dim mismatch: "
                 f"expected {int(expected_input_dim)}, got {int(config.input_dim)}"
             )
-        model = PredictiveTrajectoryModel(config)
         state_dict = payload["state_dict"]
+        if "interaction_residual_version" in payload:
+            from robot_sf.planner.interaction_residual import InteractionResidual  # noqa: PLC0415
+
+            if payload["interaction_residual_version"] != 1 or set(state_dict) != {"coefficients"}:
+                raise ValueError("Unsupported interaction residual checkpoint")
+            fitted = InteractionResidual(config, state_dict["coefficients"])
+            return fitted.eval(), payload
+        model = PredictiveTrajectoryModel(config)
         load_result = model.load_state_dict(state_dict, strict=False)
         if load_result.unexpected_keys:
             signature = tuple(sorted(load_result.unexpected_keys))

@@ -30,6 +30,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--early-stop-patience` and `--velocity-residual`, and the hard-case collector applies the
   map runner's episode-seed defaults, so a seed reproduces its route-crowd start states.
 
+* **0.2.0 perception-noise and latency arms.** `_obs_noise_010` is `_main` with 0.10 m Gaussian
+  noise on each tracked pedestrian position (`observation_visibility.tracking_noise_std_m`;
+  velocities stay exact); `_latency_200ms` is `_main` with a 200 ms control-to-actuation delay
+  (`simulation_config.action_latency_ms`, two 0.1 s steps). Both reuse existing switches and run
+  20,520 episodes each on the sealed seeds. The noise stream is derived from the episode seed, so
+  a rerun reproduces the trajectory bytes; a test runs each arm twice and compares the digests.
+  The analysis plan registers their paired reading in a dated amendment before any outcome.
 * **Norm-based sidewalk scenario set 0.2.0.** 21 new cells in which a delivery robot (0.70 m
   disc) meets pedestrians on footways whose passage widths come from published norms: 1.80 m
   and 2.50 m footways (oncoming and same-direction pedestrians), a side obstacle narrowing the
@@ -39,8 +46,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `configs/scenarios/sidewalk_norm_set_v0_2_0.yaml`; campaign `_norm_set` (12 release planners,
   7,560 episodes); design, sources and gates in `docs/scenario_norm_set_v0_2_0.md`. Existing
   scenarios are unchanged.
+* **Assumption register 0.2.0.** `configs/benchmarks/assumptions_register_v0_2_0.yaml` lists the
+  82 modelling assumptions of the 0.2.0 benchmark with value, unit, configuration key, source,
+  status and the campaign arms that vary them. `tests/benchmark/test_assumptions_register_v0_2_0.py`
+  fails when a configured value drifts from the register. Guide:
+  `docs/release/0.2.0/assumptions_register.md`. No behaviour change.
+
+### Changed
+
+* **Faster PPO training with unchanged results.** Training environments switch scenario on
+  every reset, and each switch re-parsed the default map pool's SVG. Parsed maps are now cached
+  per process by file path and content digest (`robot_sf/nav/map_config.py`, and the scenario
+  map loader in `robot_sf/training/scenario_loader.py`); every caller receives its own unpickled
+  copy, so no episode can change the map of the next one. `train_ppo.py` installs
+  `ContiguousDictRolloutBuffer` (`robot_sf/training/rollout_buffer.py`), which yields the same
+  minibatches as SB3's `DictRolloutBuffer` with fewer copies of the occupancy grid: one reused
+  observation store, no second flattened copy before the update, and minibatches gathered into
+  pinned memory or kept on the GPU when it has room. A fixed-seed 50k-step run of the release
+  recipe with in-process workers gives byte-identical rollouts and policy parameters (with
+  subprocess workers, the layout journal's cross-worker seed order already differs between two
+  runs of the same code). `ROBOT_SF_PPO_ROLLOUT_STORAGE=sb3` restores the stock buffer.
 
 ### Fixed
+
+* **PPO training replay (#10794).** Each subprocess now draws training layouts by worker
+  index and episode number. The same master seed assigns the same layouts regardless of
+  reset timing. This changes training trajectories. See [training layout seeds](docs/training/ppo_training_workflow.md#training-layout-seeds)
+  for replay settings and recovery of older journals.
 
 * **Goal completion near the goal-rectangle edge (#10776).** `goal_zone_entry_v1` also completes
   a route when the robot centre comes within 0.25 m of its sampled target point, the largest

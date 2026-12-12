@@ -14,6 +14,11 @@ changed:
   - classic_station_platform_medium           # p3 waits at (60, 5.5); horizon 650 -> 850
   - francis2023_join_group                    # h3 starts at (5.80, 13.39)
   - francis2023_narrow_doorway                # impassable probe map of 0.2.0
+  - classic_doorway_low                        # spawn clearance for the first pedestrian leg
+  - classic_doorway_medium                     # spawn clearance for the first pedestrian leg
+  - classic_doorway_high                       # spawn clearance for the first pedestrian leg
+  - classic_t_intersection_low                 # translated routes and wall clearance for the goal zone
+  - classic_t_intersection_medium              # translated routes and wall clearance for the goal zone
 time_budget_only:
   - classic_merging_low                       # horizon 600 -> 650
   - classic_merging_medium                    # horizon 600 -> 650
@@ -26,9 +31,6 @@ unchanged:
   - classic_cross_trap_high
   - classic_cross_trap_low
   - classic_cross_trap_medium
-  - classic_doorway_high
-  - classic_doorway_low
-  - classic_doorway_medium
   - classic_group_crossing_high
   - classic_group_crossing_low
   - classic_group_crossing_medium
@@ -36,8 +38,6 @@ unchanged:
   - classic_head_on_corridor_medium
   - classic_overtaking_low
   - classic_overtaking_medium
-  - classic_t_intersection_low
-  - classic_t_intersection_medium
   - classic_urban_crossing_medium
   - francis2023_accompanying_peer
   - francis2023_circular_crossing

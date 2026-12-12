@@ -71,7 +71,7 @@ planners:
   - key: social_force
     algo: social_force
     planner_group: core
-    algo_config: configs/algos/social_force_release_v0_0_8.yaml
+    algo_config: configs/algos/social_force_release_v0_2_0.yaml
     benchmark_profile: baseline-safe
 
   - key: orca
@@ -91,14 +91,14 @@ planners:
   - key: socnav_sampling
     algo: socnav_sampling
     planner_group: experimental
-    algo_config: configs/algos/socnav_sampling_release_v0_0_8.yaml
+    algo_config: configs/algos/socnav_sampling_release_v0_2_0.yaml
     benchmark_profile: experimental
     socnav_missing_prereq_policy: fail-fast
 
   - key: sacadrl
     algo: sacadrl
     planner_group: experimental
-    algo_config: configs/algos/socnav_release_v0_0_8.yaml
+    algo_config: configs/algos/socnav_release_v0_2_0.yaml
     benchmark_profile: experimental
     socnav_missing_prereq_policy: fail-fast
 
@@ -106,14 +106,14 @@ planners:
     algo: hybrid_rule_local_planner
     planner_group: experimental
     algo_config: >-
-      configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_s30_h600_release_0_2_0_uniform.yaml
+      configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_s30_h600_release_0_2_0_derived.yaml
     benchmark_profile: experimental
 
   - key: hybrid_rule_v4_fast_progress_static_escape_continuous
     algo: hybrid_rule_local_planner
     planner_group: experimental
     algo_config: >-
-      configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_continuous_s30_h600_release_0_2_0_uniform.yaml
+      configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_continuous_s30_h600_release_0_2_0_derived.yaml
     benchmark_profile: experimental
 
   - key: guarded_ppo

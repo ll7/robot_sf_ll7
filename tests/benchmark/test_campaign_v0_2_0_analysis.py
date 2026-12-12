@@ -1495,6 +1495,48 @@ def test_contact_classes_use_two_denominators_and_keep_missing_field_apart(
     assert "no_contact" not in entry["share_of_pedestrian_collision_episodes"]
 
 
+@pytest.mark.parametrize(
+    ("speed", "expected"),
+    [
+        (0.0, "<0.5"),
+        (0.49, "<0.5"),
+        (0.5, "[0.5, 1.0)"),
+        (0.99, "[0.5, 1.0)"),
+        (1.0, "[1.0, 1.5]"),
+        (1.5, "[1.0, 1.5]"),
+        (1.51, ">1.5"),
+        (None, "unknown_speed"),
+        (-0.1, "unknown_speed"),
+        (float("inf"), "unknown_speed"),
+        (True, "unknown_speed"),
+    ],
+)
+def test_contact_speed_uses_first_pedestrian_onset(speed: Any, expected: str) -> None:
+    """Use the first pedestrian's onset even if a later record has a usable speed."""
+    record = row("a", 1001, "collision")
+    first_pedestrian = {
+        "collision_partner_type": "pedestrian",
+        "collision_time": 0.2,
+        "relative_speed_at_contact": 9.0,
+    }
+    if speed is not None:
+        first_pedestrian["relative_speed_at_first_contact_m_s"] = speed
+    record["event_ledger"]["collision_events"] = [
+        {
+            "collision_partner_type": "wall",
+            "collision_time": 0.1,
+            "relative_speed_at_first_contact_m_s": 4.0,
+        },
+        first_pedestrian,
+        {
+            "collision_partner_type": "pedestrian",
+            "collision_time": 0.3,
+            "relative_speed_at_first_contact_m_s": 9.0,
+        },
+    ]
+    assert ana._first_pedestrian_contact_speed_bin(record) == expected
+
+
 def test_outputs_render_plant_groups_ppo_addendum_and_treated_reading(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1620,6 +1662,71 @@ def test_comparison_arm_reports_its_own_outcome_to_contact_sections(
     )
     paths = ana.write_outputs(result, tmp_path / "out")
     assert f"outcomes_{comparison}.png" in {path.name for path in paths}
+
+
+def test_contact_severity_is_written_per_planner_and_arm(tmp_path: Path) -> None:
+    """Report contact counts and shares, including unavailable speeds and zero contacts."""
+    measured = row("a", 1001, "collision")
+    measured["event_ledger"]["collision_events"] = [
+        {
+            "collision_partner_type": "pedestrian",
+            "collision_time": 0.2,
+            "relative_speed_at_first_contact_m_s": 0.5,
+        },
+    ]
+    legacy = row("a", 1002, "collision")
+    del legacy["event_ledger"]
+    wall = row("a", 1003, "collision", wall=True)
+    wall["event_ledger"]["collision_events"] = [
+        {
+            "collision_partner_type": "wall",
+            "collision_time": 0.2,
+            "relative_speed_at_first_contact_m_s": 3.0,
+        },
+    ]
+    no_pedestrian_contact = [row("a", 1001), row("a", 1002, "timeout"), wall]
+    main = write_campaign(
+        tmp_path / "main",
+        {"p": [measured, legacy, wall], "q": no_pedestrian_contact},
+        scenarios=["a"],
+    )
+    other = write_campaign(
+        tmp_path / "other",
+        {"p": no_pedestrian_contact, "q": [measured, legacy, wall]},
+        scenarios=["a"],
+    )
+    result = analyze(main, compare_root=other, comparison="legacy_planner_caps")
+    ana.write_outputs(result, tmp_path / "out")
+    payload = json.loads((tmp_path / "out" / "analysis.json").read_text())
+    main_planners = payload["contact_severity"]["planners"]
+    other_planners = payload["comparison_arm"]["contact_severity"]["planners"]
+    assert main_planners["p"] == other_planners["q"]
+    assert main_planners["q"] == other_planners["p"]
+    assert main_planners["p"]["first_pedestrian_contacts"] == 2
+    assert main_planners["p"]["counts"] == {
+        "<0.5": 0,
+        "[0.5, 1.0)": 1,
+        "[1.0, 1.5]": 0,
+        ">1.5": 0,
+        "unknown_speed": 1,
+    }
+    assert main_planners["p"]["share_of_first_pedestrian_contacts"] == {
+        "<0.5": 0.0,
+        "[0.5, 1.0)": 0.5,
+        "[1.0, 1.5]": 0.0,
+        ">1.5": 0.0,
+        "unknown_speed": 0.5,
+    }
+    assert main_planners["q"]["first_pedestrian_contacts"] == 0
+    assert set(main_planners["q"]["counts"].values()) == {0}
+    assert set(main_planners["q"]["share_of_first_pedestrian_contacts"].values()) == {None}
+    markdown = (tmp_path / "out" / "tables.md").read_text()
+    assert "| p | 0 | 1 | 0 | 0 | 1 | 2 |" in _section(
+        markdown, "Main arm: First-contact impact speed"
+    )
+    assert "| q | 0 | 1 | 0 | 0 | 1 | 2 |" in _section(
+        markdown, "legacy_planner_caps arm: First-contact impact speed"
+    )
 
 
 def test_evidence_failures_report_each_kind_with_explicit_zeros(tmp_path: Path) -> None:

@@ -195,7 +195,7 @@ def test_comparison_states_what_is_not_comparable(tmp_path: Path) -> None:
     completion = items["completion rule"]
     assert completion["release_0_0_8"] == "rectangle entry only"
     assert (
-        completion["release_0_2_0_P1"] == "rectangle entry or within 0.25 m of the sampled target"
+        completion["release_0_2_0_P1"] == "rectangle entry or within 0.20 m of the sampled target"
     )
     assert {"planner parameter policy", "seed set", "scenario world and time limits"} <= set(items)
     assert comparison["groups_without_0_0_8_counterpart"] == ["width_scaled_confinement"]

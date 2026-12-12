@@ -441,6 +441,8 @@ class SinglePedestrianRuntime:
     proximity_hold_released: bool = False
     proximity_hold_elapsed_s: float = 0.0
     hold_released_by: str | None = None
+    encounter_step: int = 0
+    encounter_onset: int | None = None
 
 
 @dataclass
@@ -582,7 +584,11 @@ class SinglePedestrianBehavior:
         if self._tick_wait(runtime):
             return
 
-        if self._tick_proximity_hold(runtime):
+        encounter = runtime.definition.metadata.get("approach_event")
+        if encounter is not None:
+            if self._tick_approach_event(runtime, encounter):
+                return
+        elif self._tick_proximity_hold(runtime):
             return
 
         current_target = runtime.trajectory[runtime.waypoint_index]
@@ -598,6 +604,127 @@ class SinglePedestrianBehavior:
             return
 
         self._advance_waypoint(runtime)
+
+    def _tick_approach_event(self, runtime: SinglePedestrianRuntime, event: dict) -> bool:
+        """Run one opt-in approach-triggered release, stop, or reversal.
+
+        Returns:
+            True while the event supplies the actor's current target.
+        """
+        # Reset clears the engagement and release latches for both gate types.
+        if not runtime.proximity_hold_engaged:
+            runtime.encounter_step = 0
+            runtime.encounter_onset = None
+        step = runtime.encounter_step
+        runtime.encounter_step += 1
+        if event["action"] == "release":
+            return self._tick_approach_release(runtime, event, step)
+
+        runtime.proximity_hold_engaged = True
+        if not runtime.proximity_hold_released:
+            robot_pose = self._resolve_robot_pose(runtime)
+            if robot_pose is None or not self._within_moving_event_gate(runtime, robot_pose, event):
+                return False
+            runtime.encounter_onset = step
+            runtime.proximity_hold_released = True
+            runtime.hold_released_by = "robot_proximity"
+            if event["action"] == "turn_back":
+                self.states.redirect(runtime.ped_id, runtime.definition.start)
+                return True
+        if event["action"] == "turn_back":
+            return True
+
+        return self._tick_approach_stop(runtime, event["stop_deceleration_m_s2"], step)
+
+    def _tick_approach_stop(
+        self, runtime: SinglePedestrianRuntime, stop_deceleration: float, step: int
+    ) -> bool:
+        """Apply finite braking until the end of the scripted dwell.
+
+        Returns:
+            True while the stop takes precedence over trajectory tracking.
+        """
+        onset = runtime.encounter_onset
+        walking_speed = runtime.definition.speed_m_s
+        if onset is None or walking_speed is None:
+            raise RuntimeError("The pedestrian stop requires an onset and a walking speed")
+        elapsed = (step - onset) * self.time_step_s
+        if elapsed >= 2.0 + walking_speed / stop_deceleration:
+            self.states.redirect(runtime.ped_id, runtime.trajectory[runtime.waypoint_index])
+            return False
+        velocity = self.states.ped_velocities[runtime.ped_id]
+        speed = float(np.linalg.norm(velocity))
+        next_speed = max(0.0, speed - stop_deceleration * self.time_step_s)
+        if next_speed == 0.0:
+            self._hold_position(runtime)
+        else:
+            # Keep the direction through deceleration. The backend's desired force
+            # continues to act, but the per-step cap limits its integrated speed.
+            pedestrians = self._pysf_peds
+            if pedestrians is None or pedestrians.max_speeds is None:
+                raise RuntimeError("The pedestrian stop requires a bound speed cap")
+            pedestrians.max_speeds[runtime.ped_id] = next_speed
+        return True
+
+    def _tick_approach_release(
+        self, runtime: SinglePedestrianRuntime, event: dict, step: int
+    ) -> bool:
+        """Hold for the existing proximity trigger, after the first walker clears.
+
+        Returns:
+            True while the actor is still held.
+        """
+        if runtime.proximity_hold_released:
+            return False
+        preceding_actor = event.get("preceding_actor")
+        if preceding_actor is not None:
+            _, preceding_y = self.states.pos_of(self._id_to_global[preceding_actor])
+            if preceding_y > event["clear_y"]:
+                runtime.proximity_hold_engaged = True
+                self._hold_position(runtime)
+                return True
+        holding = self._tick_proximity_hold(runtime)
+        if runtime.proximity_hold_released:
+            runtime.encounter_onset = step
+        return holding
+
+    def _within_moving_event_gate(
+        self, runtime: SinglePedestrianRuntime, pose: RobotPose, event: dict
+    ) -> bool:
+        """Check the planned-speed headway to a leader's projected position.
+
+        Returns:
+            True when the projected encounter is inside the headway.
+        """
+        (robot_x, robot_y), _ = pose
+        ped_x, ped_y = self.states.pos_of(runtime.ped_id)
+        walker_speed = max(0.0, float(self.states.ped_velocities[runtime.ped_id][0]))
+        headway = event["headway_s"]
+        if event["action"] == "stop":
+            # Distance the leader covers during finite braking, including short headways.
+            stop_time = min(headway, walker_speed / event["stop_deceleration_m_s2"])
+            travel = walker_speed * stop_time - event["stop_deceleration_m_s2"] * stop_time**2 / 2
+        else:
+            # A desired-velocity reversal with the walking model's nominal relaxation.
+            tau = 0.5
+            travel = walker_speed * (2 * tau * (1 - np.exp(-headway / tau)) - headway)
+        gate = event["contact_distance_m"] + event["planned_speed_m_s"] * headway - travel
+        return 0.0 < ped_x - robot_x <= gate and abs(ped_y - robot_y) <= event["contact_distance_m"]
+
+    def approach_event_observation(self) -> dict | None:
+        """Read the recorded trigger for the configured actor.
+
+        Returns:
+            Actor slot and event receipt, or None without a configured actor.
+        """
+        for runtime in self._runtimes:
+            if "approach_event" in runtime.definition.metadata:
+                return {
+                    "slot": runtime.ped_id,
+                    "step": runtime.encounter_onset,
+                    "reason": runtime.hold_released_by,
+                }
+        return None
 
     def _tick_start_delay(self, runtime: SinglePedestrianRuntime) -> bool:
         """Hold a pedestrian at its start until the configured release time.

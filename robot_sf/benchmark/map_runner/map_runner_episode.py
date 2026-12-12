@@ -186,6 +186,11 @@ from robot_sf.benchmark.safety.safety_wrapper_runtime import (
     runtime_config_from_mapping,
     summarize_safety_wrapper_trace,
 )
+from robot_sf.benchmark.scenario.footway_encounter import (
+    measure_encounter,
+    prepare_encounter,
+    validate_encounter_layout,
+)
 from robot_sf.benchmark.spawn_validity import build_spawn_validity
 from robot_sf.benchmark.synthetic_actuation import (
     SyntheticActuationController,
@@ -1552,9 +1557,10 @@ def _resolve_episode_run_context(  # noqa: PLR0913
             "safety_wrapper and cbf_safety_filter cannot both be enabled in #3948 first slice"
         )
     safety_wrapper_deadlock_monitor = make_deadlock_recovery_monitor(safety_wrapper_runtime)
+    runtime_scenario, encounter_variation = prepare_encounter(scenario, seed)
     if runtime_input_records is not None and _accepts_runtime_input_records(_build_env_config):
         config = _build_env_config(
-            scenario,
+            runtime_scenario,
             scenario_path=scenario_path,
             runtime_input_records=runtime_input_records,
         )
@@ -1562,7 +1568,12 @@ def _resolve_episode_run_context(  # noqa: PLR0913
         # Keep legacy monkeypatched builders usable. Their missing capture support
         # leaves the row's input identity unavailable, which downstream evidence
         # consumers already treat as unknown.
-        config = _build_env_config(scenario, scenario_path=scenario_path)
+        config = _build_env_config(runtime_scenario, scenario_path=scenario_path)
+    if encounter_variation is not None:
+        validate_encounter_layout(config, scenario["metadata"]["encounter"])
+        # This config belongs to this episode. The teardown captures the runtime
+        # witness before closing the environment, without changing its identity.
+        vars(config)["_footway_encounter"] = {"variation": encounter_variation, "observation": {}}
     max_steps = int(scenario.get("simulation_config", {}).get("max_episode_steps", 0) or 0)
     horizon_val = int(horizon) if horizon and horizon > 0 else max_steps
     if horizon_val <= 0:
@@ -3943,6 +3954,13 @@ def _teardown_step_loop(
     object to attach the runtime snapshot to, matching the pre-refactor
     finally-block behaviour.
     """
+    encounter = getattr(getattr(env, "config", None), "_footway_encounter", None)
+    if state is not None and encounter is not None:
+        for behavior in env.simulator.peds_behaviors:
+            read_event = getattr(behavior, "approach_event_observation", None)
+            if read_event is not None and (observation := read_event()) is not None:
+                encounter["observation"] = observation
+                break
     if callable(planner_stats):
         try:
             planner_stats_payload = planner_stats()
@@ -5924,6 +5942,23 @@ def _finalize_record_inner(  # noqa: PLR0913
             record_simulation_step_trace=record_simulation_step_trace,
         ),
     )
+    episode_metadata = cast("dict[str, Any]", algo_meta)
+    edge_y = ctx.scenario.get("metadata", {}).get("permitted_footway_edge_y_m")
+    if edge_y is not None:
+        episode_metadata["footway_edge_crossed"] = bool(
+            post_loop.robot_pos_arr[:, 1].min() - ctx.config.robot_config.radius < edge_y
+        )
+    encounter = getattr(ctx.config, "_footway_encounter", None)
+    if encounter is not None:
+        episode_metadata["encounter"] = measure_encounter(
+            ctx.scenario["metadata"]["encounter"],
+            encounter["observation"],
+            variation=encounter["variation"],
+            loop=loop_result,
+            metrics=post_loop.metrics_raw,
+            dt=float(ctx.config.sim_config.time_per_step_in_secs),
+            contact_distance=ctx.config.robot_config.radius + ctx.config.sim_config.ped_radius,
+        )
     return _finalize_metrics_and_assemble_record(
         ctx=ctx,
         loop_result=loop_result,

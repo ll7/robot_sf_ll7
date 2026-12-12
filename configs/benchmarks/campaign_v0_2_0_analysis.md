@@ -14,6 +14,7 @@ scenario and seed. The seed fixes the random inputs for pairing.
 | `_legacy_planner_caps` | 12 affected entries | 57 | 30 | 20,520 |
 | `_radius_030`, `_radius_040`, `_radius_045` | 12 each | 57 | 30 | 20,520 each (61,560) |
 | `_pred_cv` | 2 | 57 | 30 | 3,420 |
+| `_obs_noise_010`, `_latency_200ms` | 12 each | 57 | 30 | 20,520 each (41,040) |
 
 The inventory uses the release scenario matrix and its authored time budgets.
 The main roster comes from 0.0.8. Prediction Planner, Predictive MPPI, Risk DWA and Guarded
@@ -23,11 +24,14 @@ Learned planners first run with their existing weights to measure transfer to th
 
 **Hybrid roster (changed 2026-12-10 before any evaluation result was opened).**
 Hybrid v4 fast-progress static-escape and its continuous variant each use their
-frozen 0.0.8 default parameters in every scenario. The per-scenario clearance settings
-were written for a robot radius of 1.0 m and a pedestrian radius of 0.4 m. The roster
+frozen 0.0.8 defaults in every scenario. The per-scenario clearance settings were
+written for a robot radius of 1.0 m and a pedestrian radius of 0.4 m. The roster
 drops the two ORCA-v2 hybrids that switched settings or planners by scenario.
 The 0.0.8 plant comparison runs the same two uniform hybrid candidates as main to
-hold these planner settings fixed across plants.
+hold these planner settings fixed across plants (amended 2026-12-11, see the threshold
+amendment below).
+The [later arrival-radius amendment](#arrival-radius-amendment-2026-12-11) records the
+change to their stopping tolerance.
 
 After the world is frozen, retrain PPO on 0.2.0. Declare the selection metric before training
 and use only development seeds to select the best policy. Rerun only PPO and guarded PPO with
@@ -339,6 +343,25 @@ missing record, separate from an episode without pedestrian contact. These count
 diagnostic: they support no ranking claim, and the collision rate still counts every recorded
 contact.
 
+### Impact speed at first contact
+
+For each planner and campaign arm, report the speed of the first robot–pedestrian contact in
+each episode. Use the first pedestrian event in the time-ordered collision records. If several
+pedestrians make contact on that step, the record uses the nearest one. The recorded speed is
+the magnitude of the difference between the robot's and pedestrian's velocities during that
+simulation step.
+
+The descriptive bins are below 0.5 m/s, 0.5 to below 1.0 m/s, 1.0 through 1.5 m/s, and above
+1.5 m/s. The boundaries at 1.0 and 1.5 m/s use two speeds tested by
+[Paez-Granados and Billard (2022)](https://doi.org/10.1038/s41598-022-09349-9). The 0.5 m/s
+boundary gives more detail at low speeds. These bins describe speed alone. Injury risk also
+depends on factors such as robot mass and the part of the body struck.
+
+A contact with no usable speed enters `unknown_speed`, including older episodes that report a
+pedestrian collision without a collision record. In `analysis.json`, `contact_severity` shows
+counts and shares of all first pedestrian contacts, including contacts with unknown speed.
+With zero contacts, counts are zero and shares are `null`. The counts also appear in `tables.md`.
+
 ## Perfect perception
 
 Added on 2026-12-11, before any outcome of this arm existed. In `_main` each planner sees only
@@ -401,8 +424,9 @@ Predictive MPPI and Risk DWA; Goal, ORCA and PPO have no stopping tolerance. A s
 of 0.25 m to every edge was rejected because it cannot fit a rectangle 0.4 m wide. Gymnasium
 reset metadata records the rule in `success_definition.v2` with `target_tolerance_m: 0.25`.
 
-**Reruns.** The new rule can only end an episode earlier, and only when the robot passes within
-0.25 m of its target while outside the rectangle. Every scenario of both matrices admits such
+**Reruns.** With only the #10780 scoring change, the new rule can only end an episode earlier,
+and only when the robot passes within 0.25 m of its target while outside the rectangle.
+Every scenario of both matrices admits such
 targets for some seeds
 ([`check_issue_10776_goal_target_exposure.py`](../../scripts/validation/check_issue_10776_goal_target_exposure.py)),
 so no cell is unaffected and every cell is rerun. Each frozen campaign is rerun in full on the
@@ -439,12 +463,34 @@ because a reported completion difference can include a scoring-rule effect.
 
 **Rectangle-based diagnostics.** The shortest-path reference for `path_efficiency` and
 `time_to_goal_ideal_ratio` still ends at the rectangle. A completion outside the rectangle can
-end at most 0.25 m away in straight-line distance. If the travelled path and the straight
-segment from its endpoint to the sampled target lie in the reference free space, the rectangle
-reference can exceed the travelled length by at most 0.25 m. A stop outside the rectangle can
+end at most one arrival radius away in straight-line distance (0.25 m for #10780 alone and
+0.20 m under the [later amendment](#arrival-radius-amendment-2026-12-11)). If the travelled
+path and the straight segment from its endpoint to the sampled target lie in the reference
+free space, the rectangle reference can exceed the travelled length by at most that radius.
+A stop outside the rectangle can
 therefore yield `path_efficiency > 1` and set `path_efficiency_reference_violation`. The ideal
 time in `time_to_goal_ideal_ratio` also uses the rectangle distance, so the ratio describes
 performance against that reference. The 0.2.0 campaign and RQ3 analyses use other endpoints.
+
+## Arrival-radius amendment (2026-12-11)
+
+This amendment was made after evaluation outcomes were opened. For 0.2.0, a route completes
+when the robot centre enters the goal rectangle or comes within 0.20 m of its sampled target.
+Each planner with a stopping tolerance uses 0.20 m. For both hybrids this holds in the
+`…_release_0_2_0_derived.yaml` candidates that every arm on the 0.2.0 robot runs and in the
+`…_release_0_2_0_uniform*.yaml` candidates that `_legacy_plant` and the RQ3 runs keep.
+The 0.20 m value follows the Husky A200 `xy_goal_tolerance` setting. The previous 0.25 m planner
+tolerance has no recorded source.
+[Husky planner settings](https://github.com/husky/husky/blob/41e15d283a8d955938204e79554a875264417bb9/husky_navigation/config/planner.yaml#L23-L26) ·
+[Sidewalk design, §4](../../docs/scenario_norm_set_v0_2_0.md#4-goal-zones-and-arrival-radius)
+
+This amendment supersedes the 0.25 m arrival and stopping tolerances in the #10776 amendment
+above. Runs using the 0.20 m settings supply the primary 0.2.0 results.
+The lower planner tolerances can change behaviour within 0.25 m of a goal or, for Guarded PPO,
+an active waypoint, so an episode can continue and end differently, including in a collision.
+The [maintainer ruling on #10785](https://github.com/ll7/robot_sf_ll7/pull/10785#issuecomment-7633760171)
+is the authority for this amendment in `dev`. The author confirms or reverts the 0.20 m choice
+through domain approval on the final `dev` → `main` PR.
 
 ## Amendment 2026-12-11: robot radius 0.35 m and radius sensitivity series
 
@@ -496,6 +542,74 @@ They change only the training world and the policy ID. Selection and replacement
 "Retrained learned planners" unchanged, with new masters drawn from 100000–199999 and logged
 by each run. The weights trained at 0.45 m keep their recipes, which now name the
 `_radius_045` world they were trained in.
+
+## Amendment 2026-12-11: hybrid thresholds derived for the 0.35 m robot
+
+Both hybrids slow down or stop at set distances from people and walls. Four of these
+distances follow from the size and braking of the robot they were written for: the 0.0.8 robot
+with a 1.0 m radius, 0.4 m pedestrians and 1.0 m/s² braking. Following the maintainer's ruling of
+2026-12-11, they are recomputed with the same formulas for the 0.2.0 robot (0.35 m radius, 0.28 m
+pedestrians, 2.5 m/s² braking, one 0.1 s step of reaction), and no planner is tuned. A speed level
+must lie beyond the stopping distance of the speed allowed above it, `v × 0.1 s + v² / (2 × 2.5 m/s²)
++ 0.1 m`, rounded up to 0.05 m: the stop level stays 0.15 m (0.12 m for 0.15 m/s) and the slow
+level falls from 0.35 m to 0.25 m (0.23 m for 0.6 m/s). The moderate level keeps the 2.0 m
+centre distance of the older hybrid, so its gap between body surfaces rises from 0.6 m to
+2.0 − 0.35 − 0.28 = 1.37 m. The lowest wall distance at which the static escape aids may act is the
+robot radius, measured from the robot centre: 1.0 m becomes 0.35 m. With 1.0 m these aids could
+never act for a 0.35 m robot: they start only when the robot centre is no more than 0.28 m beyond the
+robot radius from a wall (its 0.05 m or 0.20 m safety margin plus at most 0.08 m). The same formulas return the frozen values for the 0.0.8 robot, so
+`_legacy_plant` keeps its candidates. Its hybrids therefore differ from main by these four values,
+as Prediction Planner, Predictive MPPI, Risk DWA and Guarded PPO already differ by plant-specific
+configurations. Every arm on the 0.2.0 robot runs the
+`hybrid_rule_v4_fast_progress_static_escape{,_continuous}_s30_h600_release_0_2_0_derived.yaml`
+candidates, and the radius arms keep the 0.35 m values so that only the robot changes; the RQ3 runs
+keep their pinned candidates. The other ten planners read robot radius, pedestrian radius and
+braking from the simulated world at run time. Their remaining distance and time limits have no
+recorded formula and stay unchanged. SocNav sampling's 1.6 m near-field distance was derived from
+the 0.0.8 sizes, but it only scales a pedestrian push that the release configuration switches off.
+Every planner runs at 0.35 m without retuning, so none uses the development-seed tuning budget
+(seeds 1001–1200, at most 20 configurations).
+No evaluation outcome was used; a development check on seeds 1001–1005 only confirmed that both
+hybrids run.
+`tests/benchmark/test_derived_planner_thresholds_v0_2_0.py` recomputes each value.
+
+## Amendment 2026-12-11: perception-noise and latency arms
+
+Added on 2026-12-11, before any outcome of these arms existed. Two arms ask how much each
+planner's result depends on a clean, instant view of the world. Each repeats `_main` with one
+setting changed and keeps the 12 planners, the 57 scenarios, the horizons and the 30 sealed
+evaluation seeds: 20,520 episodes per arm, 41,040 for the two. A test allows no other difference
+from `_main`. The values follow the maintainer ruling of 2026-12-11.
+
+**Perception noise, `_obs_noise_010`.** Every pedestrian position that the visibility model passes
+to the planner gets independent Gaussian noise with a standard deviation of 0.10 m on each axis
+(`observation_visibility.tracking_noise_std_m: 0.10`). A fresh draw is made at every decision
+step, so the error does not persist from one step to the next. A pedestrian kept in view by the
+0.5 s memory keeps its last noisy position. Pedestrian velocities in the observation stay exact:
+the arm changes only the position. The noise comes from its own random stream, derived from the
+episode seed and separate from the simulation's streams, so a rerun with the same seed repeats
+every draw and the simulated world starts from the same state as in `_main`. The register entry
+F-15 states `_main`'s zero noise; this arm differs from it in that value only.
+
+**Latency, `_latency_200ms`.** Each planner command reaches the robot 200 ms after the planner
+issues it (`simulation_config.action_latency_ms: 200.0`), which is two 0.1 s control steps. The
+robot holds still for the first two steps while the delay fills. For the differential-drive robot
+the delayed command is the planner's speed and turn-rate setpoint, converted to an acceleration at
+the step that applies it. The delay has no random part, and each episode records it in
+`action_latency`.
+
+**Registered reading.** Pair each planner's rows with its `_main` rows on identical scenario and
+seed keys; neither treatment changes the step-zero state, so every pair is state-matched. Report,
+per planner and arm, the paired difference arm minus `_main` in completion and collision rate
+(and pedestrian and wall collision and timeout) with the paired bootstrap intervals and the
+thresholds of the comparisons section: flag a completion or timeout shift of at least two
+percentage points and a collision shift of at least one point when its interval excludes zero,
+and report every collision increase with its interval. A flagged loss means the planner's `_main`
+result depends on clean or instant perception at this level; no flagged shift reads as no evidence
+of such a dependence, inconclusive about a small effect. The Goal planner reads no pedestrian, so
+its noise-arm rows must agree with `_main` in every pair; any difference marks a run or
+determinism fault and stops the reading of that arm. These rows are an addendum: `_main` stays
+the reported condition.
 
 ## Amendment 2026-12-11: constant-velocity predictor arm
 

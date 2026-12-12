@@ -134,7 +134,7 @@ def test_ordinary_map_loading_still_propagates_oserror(
     """The non-capture loader retains its established unreadable-map error behavior."""
     (tmp_path / "unreadable.svg").write_text("<svg />", encoding="utf-8")
 
-    def fail_parse(_svg_path: str) -> None:
+    def fail_parse(_svg_path: str, **_kwargs: object) -> None:
         raise PermissionError("fixture map is unreadable")
 
     monkeypatch.setattr("robot_sf.nav.svg_map_parser.convert_map", fail_parse)

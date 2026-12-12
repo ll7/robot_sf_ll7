@@ -85,6 +85,20 @@ def _setup_isolated_pytest_temproot() -> None:
 _setup_isolated_pytest_temproot()
 
 
+def _drop_host_bash_startup_hook() -> None:
+    """Keep a host Bash startup hook out of the shell scripts that tests run.
+
+    Bash sources the file named by ``BASH_ENV`` before every non-interactive script, so
+    a host hook that edits PATH or sources files under HOME would undo the PATH and HOME
+    a test chose for its child (for example a PATH without ``uv``). Tests that exercise a
+    hook set ``BASH_ENV`` explicitly in the child environment.
+    """
+    os.environ.pop("BASH_ENV", None)
+
+
+_drop_host_bash_startup_hook()
+
+
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     """Reap leaked nested pytest children and clean up process temproot."""
     del session, exitstatus

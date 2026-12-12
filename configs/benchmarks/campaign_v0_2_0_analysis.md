@@ -27,7 +27,8 @@ frozen 0.0.8 defaults in every scenario. The per-scenario clearance settings wer
 written for a robot radius of 1.0 m and a pedestrian radius of 0.4 m. The roster
 drops the two ORCA-v2 hybrids that switched settings or planners by scenario.
 The 0.0.8 plant comparison runs the same two uniform hybrid candidates as main to
-hold these planner settings fixed across plants.
+hold these planner settings fixed across plants (amended 2026-12-11, see the threshold
+amendment below).
 The [later arrival-radius amendment](#arrival-radius-amendment-2026-12-11) records the
 change to their stopping tolerance.
 
@@ -519,6 +520,36 @@ They change only the training world and the policy ID. Selection and replacement
 "Retrained learned planners" unchanged, with new masters drawn from 100000–199999 and logged
 by each run. The weights trained at 0.45 m keep their recipes, which now name the
 `_radius_045` world they were trained in.
+
+## Amendment 2026-12-11: hybrid thresholds derived for the 0.35 m robot
+
+Both hybrids slow down or stop at set distances from people and walls. Four of these
+distances follow from the size and braking of the robot they were written for: the 0.0.8 robot
+with a 1.0 m radius, 0.4 m pedestrians and 1.0 m/s² braking. Following the maintainer's ruling of
+2026-12-11, they are recomputed with the same formulas for the 0.2.0 robot (0.35 m radius, 0.28 m
+pedestrians, 2.5 m/s² braking, one 0.1 s step of reaction), and no planner is tuned. A speed level
+must lie beyond the stopping distance of the speed allowed above it, `v × 0.1 s + v² / (2 × 2.5 m/s²)
++ 0.1 m`, rounded up to 0.05 m: the stop level stays 0.15 m (0.12 m for 0.15 m/s) and the slow
+level falls from 0.35 m to 0.25 m (0.23 m for 0.6 m/s). The moderate level keeps the 2.0 m
+centre distance of the older hybrid, so its gap between body surfaces rises from 0.6 m to
+2.0 − 0.35 − 0.28 = 1.37 m. The lowest wall distance at which the static escape aids may act is the
+robot radius, measured from the robot centre: 1.0 m becomes 0.35 m. With 1.0 m these aids could
+never act for a 0.35 m robot: they start only when the robot centre is no more than 0.28 m beyond the
+robot radius from a wall (its 0.05 m or 0.20 m safety margin plus at most 0.08 m). The same formulas return the frozen values for the 0.0.8 robot, so
+`_legacy_plant` keeps its candidates. Its hybrids therefore differ from main by these four values,
+as Prediction Planner, Predictive MPPI, Risk DWA and Guarded PPO already differ by plant-specific
+configurations. Every arm on the 0.2.0 robot runs the
+`hybrid_rule_v4_fast_progress_static_escape{,_continuous}_s30_h600_release_0_2_0_derived.yaml`
+candidates, and the radius arms keep the 0.35 m values so that only the robot changes; the RQ3 runs
+keep their pinned candidates. The other ten planners read robot radius, pedestrian radius and
+braking from the simulated world at run time. Their remaining distance and time limits have no
+recorded formula and stay unchanged. SocNav sampling's 1.6 m near-field distance was derived from
+the 0.0.8 sizes, but it only scales a pedestrian push that the release configuration switches off.
+Every planner runs at 0.35 m without retuning, so none uses the development-seed tuning budget
+(seeds 1001–1200, at most 20 configurations).
+No evaluation outcome was used; a development check on seeds 1001–1005 only confirmed that both
+hybrids run.
+`tests/benchmark/test_derived_planner_thresholds_v0_2_0.py` recomputes each value.
 
 ## Amendment 2026-12-11: perception-noise and latency arms
 

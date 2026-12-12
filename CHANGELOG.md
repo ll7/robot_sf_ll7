@@ -31,7 +31,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fails when a configured value drifts from the register. Guide:
   `docs/release/0.2.0/assumptions_register.md`. No behaviour change.
 
+### Changed
+
+* **Faster PPO training with unchanged results.** Training environments switch scenario on
+  every reset, and each switch re-parsed the default map pool's SVG. Parsed maps are now cached
+  per process by file path and content digest (`robot_sf/nav/map_config.py`, and the scenario
+  map loader in `robot_sf/training/scenario_loader.py`); every caller receives its own unpickled
+  copy, so no episode can change the map of the next one. `train_ppo.py` installs
+  `ContiguousDictRolloutBuffer` (`robot_sf/training/rollout_buffer.py`), which yields the same
+  minibatches as SB3's `DictRolloutBuffer` with fewer copies of the occupancy grid: one reused
+  observation store, no second flattened copy before the update, and minibatches gathered into
+  pinned memory or kept on the GPU when it has room. A fixed-seed 50k-step run of the release
+  recipe with in-process workers gives byte-identical rollouts and policy parameters (with
+  subprocess workers, the layout journal's cross-worker seed order already differs between two
+  runs of the same code). `ROBOT_SF_PPO_ROLLOUT_STORAGE=sb3` restores the stock buffer.
+
 ### Fixed
+
+* **PPO training replay (#10794).** Each subprocess now draws training layouts by worker
+  index and episode number. The same master seed assigns the same layouts regardless of
+  reset timing. This changes training trajectories. See [training layout seeds](docs/training/ppo_training_workflow.md#training-layout-seeds)
+  for replay settings and recovery of older journals.
 
 * **Goal completion near the goal-rectangle edge (#10776).** `goal_zone_entry_v1` also completes
   a route when the robot centre comes within 0.25 m of its sampled target point, the largest

@@ -1257,11 +1257,13 @@ rows:
   assumption: RQ3 P1 retains a 0.80 m opening and the 0.0.8 plant uses 2.0 m. In the main series the impassable doorway probe has an opening narrower than the smallest robot diameter of the radius series, yet wide enough for the probe pedestrian.
   value: 0.58
   unit: m
-  source_only: true
+  set_in:
+  - file: configs/scenarios/classic_interactions_francis2023_foundation_v1.yaml
+    key: scenario_overrides_by_name.francis2023_narrow_doorway.infeasibility_probe.opening_width_m
   source:
     kind: convention
     citation: Smallest series radius 0.30 m plus the 0.28 m pedestrian radius (#10782, robot_sf/benchmark/scenario/doorway_probe.py)
-  status: provisional
+  status: decided
   varied_by: [legacy_plant, rq3_P1]
   foundation_register: F-18
-  note: Provisional until #10782 merges; the base branch probe is 0.80 m wide, derived for the 0.45 m radius. Not value-checked because #10782 computes the width instead of writing it as a literal.
+  note: Settled by #10782. The main-grid declaration in classic_interactions_francis2023_foundation_v1.yaml records the 0.58 m opening that doorway_probe.py derives as FOUNDATION_DOOR_WIDTH_M, and F-18 registers the same value. The RQ3 P1 binding keeps the 0.80 m opening derived for the 0.45 m radius.

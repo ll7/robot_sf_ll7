@@ -623,7 +623,7 @@ rows:
   sensitivity_values: [0.30, 0.40, 0.50]
   note: Report densities with their level of service in the release text.
 # Each density is defined once in the scenario matrix and reused by the other scenarios in its band.
-- id: A-83
+- id: A-84
   group: groups, density and spawning
   assumption: The dense arm sets this background density for Classic low scenarios and for Francis scenarios with 0.04 pedestrians/m² in main.
   value: 0.30
@@ -636,7 +636,7 @@ rows:
     citation: Within walkway level of service C by space per pedestrian (FHWA-RD-98-107, chapter 3, Table 4)
   status: decided
   varied_by: [density_high]
-- id: A-84
+- id: A-85
   group: groups, density and spawning
   assumption: The dense arm sets this background density for Classic medium scenarios and for Francis scenarios with 0.06 pedestrians/m² in main.
   value: 0.40
@@ -649,7 +649,7 @@ rows:
     citation: Within walkway level of service C by space per pedestrian (FHWA-RD-98-107, chapter 3, Table 4)
   status: decided
   varied_by: [density_high]
-- id: A-85
+- id: A-86
   group: groups, density and spawning
   assumption: The dense arm sets this background density for Classic high scenarios and for Francis scenarios with 0.08–0.21 pedestrians/m² in main.
   value: 0.50

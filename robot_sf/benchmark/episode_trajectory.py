@@ -9,6 +9,7 @@ from tempfile import NamedTemporaryFile
 from typing import Any
 
 from robot_sf.benchmark.analysis_trace import canonical_json, trace_artifact_sha256
+from robot_sf.benchmark.json_artifacts import json_artifact
 from robot_sf.benchmark.planner_inclusion import to_jsonable_payload
 
 TRAJECTORY_SCHEMA_VERSION = "episode-trajectory.v1"
@@ -157,7 +158,7 @@ def prepare_episode_trajectory(
         actor["heading"] = (
             initial_pedestrian_headings[slot] if initial_pedestrian_headings is not None else None
         )
-    trace = to_jsonable_payload(trace)
+    trace = to_jsonable_payload(json_artifact(trace))
     record.update(_predicate_columns(record, trace))
     record["_episode_trajectory_payload"] = trace
 
@@ -170,6 +171,14 @@ def write_episode_trajectory(record: dict[str, Any], output: Path) -> None:
     force_samples = record["algorithm_metadata"].pop("robot_force_samples", None)
     if force_samples is not None:
         trace["robot_force_samples"] = to_jsonable_payload(force_samples)
+        missing = record.get("nonfinite_values", {})
+        for pointer in list(missing):
+            if pointer.startswith("/algorithm_metadata/robot_force_samples/"):
+                trace.setdefault("nonfinite_values", {})[
+                    pointer.removeprefix("/algorithm_metadata")
+                ] = missing.pop(pointer)
+        if not missing:
+            record.pop("nonfinite_values", None)
     trace["artifact_sha256"] = trace_artifact_sha256(trace)
     record["provenance"]["artifact_sha256"] = trace["artifact_sha256"]
     compressed = gzip.compress(canonical_json(trace).encode("utf-8"), compresslevel=3, mtime=0)

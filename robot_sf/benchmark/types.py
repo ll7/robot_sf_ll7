@@ -266,6 +266,7 @@ class EpisodeRecordDict(TypedDict, total=False):
     scenario_params: dict[str, Any]
     runtime_input_records: list[dict[str, str]]
     selected_map_identity: dict[str, str | None]
+    nonfinite_values: dict[str, str]
     metrics: dict[str, Any]
     safety_predicates: dict[str, Any]
     public_requirement: dict[str, Any]

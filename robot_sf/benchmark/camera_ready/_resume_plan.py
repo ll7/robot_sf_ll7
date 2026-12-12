@@ -29,6 +29,7 @@ from robot_sf.benchmark.camera_ready._runtime_identity import (
     row_runtime_identity_errors,
 )
 from robot_sf.benchmark.camera_ready._util import _utc_now
+from robot_sf.benchmark.json_artifacts import json_artifact
 from robot_sf.benchmark.map_runner.map_runner_jsonl import repair_jsonl_tail
 from robot_sf.benchmark.utils import load_optional_json
 
@@ -441,5 +442,7 @@ def write_resume_plan(
         },
         **resume_plan_summary(verdicts),
     }
-    plan_path.write_text(json.dumps(payload, indent=2, sort_keys=False) + "\n", encoding="utf-8")
+    plan_path.write_text(
+        json.dumps(json_artifact(payload), indent=2, allow_nan=False) + "\n", encoding="utf-8"
+    )
     return plan_path

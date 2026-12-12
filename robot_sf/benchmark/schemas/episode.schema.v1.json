@@ -3,6 +3,21 @@
     "$id": "https://example.com/robot-sf/episode.schema.v1.json",
     "title": "RobotSF Benchmark Episode (v1)",
     "type": "object",
+    "$defs": {
+        "pairedEffectMetricValues": {
+            "type": ["object", "null"],
+            "properties": {
+                "min_predicted_separation_m": {
+                    "type": ["number", "null"],
+                    "description": "Predicted separation in metres. Null means no finite separation was available."
+                }
+            }
+        },
+        "corruptedSeparation": {
+            "type": ["number", "null"],
+            "description": "Minimum separation in metres under corrupted tracking. Null means there was no finite sample."
+        }
+    },
     "additionalProperties": true,
     "required": [
         "version",
@@ -134,10 +149,31 @@
             "minLength": 1,
             "description": "Version slug for the benchmark-track metadata contract."
         },
+        "nonfinite_values": {
+            "type": "object",
+            "description": "Reasons for numeric values represented as null. Each key is a JSON Pointer to the affected field.",
+            "propertyNames": {"pattern": "^/"},
+            "additionalProperties": {
+                "enum": [
+                    "undefined",
+                    "positive_infinity",
+                    "negative_infinity",
+                    "tracking_disabled_no_samples",
+                    "no_finite_separation_sample"
+                ]
+            }
+        },
+        "metric_values": {"$ref": "#/$defs/pairedEffectMetricValues"},
         "algorithm_metadata": {
             "type": "object",
             "description": "Metadata about the algorithm/policy used (name, config, status).",
             "properties": {
+                "tracking_precision": {
+                    "type": ["object", "null"],
+                    "properties": {
+                        "min_separation_corrupted_m": {"$ref": "#/$defs/corruptedSeparation"}
+                    }
+                },
                 "observation_digest": {
                     "type": "object",
                     "description": "Ordered policy-call input digest and effective SocNav visibility settings.",
@@ -517,6 +553,8 @@
             "type": "object",
             "minProperties": 1,
             "properties": {
+                "min_separation_corrupted_m": {"$ref": "#/$defs/corruptedSeparation"},
+                "metric_values": {"$ref": "#/$defs/pairedEffectMetricValues"},
                 "collisions": {
                     "type": [
                         "number",
@@ -1381,7 +1419,8 @@
                     "number",
                     "integer",
                     "boolean",
-                    "object"
+                    "object",
+                    "null"
                 ]
             }
         },

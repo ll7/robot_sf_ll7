@@ -40,6 +40,7 @@ from robot_sf.benchmark.interaction_exposure import (
     compute_interaction_exposure_fields,
     not_derivable_interaction_exposure,
 )
+from robot_sf.benchmark.json_artifacts import episode_json_record
 from robot_sf.benchmark.latency.latency_stress import (
     LatencyMeasurementHarness,
     LatencyStressProfile,
@@ -6419,7 +6420,7 @@ def run_map_episode(  # noqa: PLR0913
         runtime_input_records or [],
         scenario_id=ctx.scenario_id,
     )
-    return episode_record
+    return cast("EpisodeRecordDict", episode_json_record(episode_record))
 
 
 __all__ = ["run_map_episode"]

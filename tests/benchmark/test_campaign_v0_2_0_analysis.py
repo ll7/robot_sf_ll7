@@ -676,6 +676,23 @@ def test_outputs_include_json_markdown_and_figures(tmp_path: Path) -> None:
     assert loaded["multiplicity"]["correction"] == "none"
 
 
+def test_v6_writer_encodes_nested_unavailable_numbers(tmp_path: Path) -> None:
+    """A missing numeric value nested in a v6 section must survive a strict JSON round trip."""
+    root = write_campaign(tmp_path / "main", {"p": full_grid(["a"])}, scenarios=["a"])
+    result = analyze(root)
+    result["inputs"]["main"]["numeric_diagnostics"] = [np.float32("nan"), -np.inf, np.float64(0.25)]
+    output = tmp_path / "out"
+    ana.write_outputs(result, output)
+
+    loaded = json.loads((output / "analysis.json").read_text())
+    json.dumps(loaded, allow_nan=False)
+    assert loaded["inputs"]["main"]["numeric_diagnostics"] == [None, None, 0.25]
+    assert loaded["nonfinite_values"] == {
+        "/inputs/main/numeric_diagnostics/0": "undefined",
+        "/inputs/main/numeric_diagnostics/1": "negative_infinity",
+    }
+
+
 def test_cli_writes_refusal_and_exits_nonzero(tmp_path: Path) -> None:
     """The command line returns 2 and writes refusal.json when the head is wrong."""
     root = write_campaign(tmp_path / "c", {"p": full_grid(["a"])}, scenarios=["a"])

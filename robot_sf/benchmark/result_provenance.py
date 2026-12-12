@@ -30,6 +30,7 @@ import numpy as np
 
 from robot_sf._execution_context import build_execution_context, execution_context_digest
 from robot_sf._numerical_thread_env import THREAD_ENV_VARS as _THREAD_ENV_VARS
+from robot_sf.benchmark.json_artifacts import json_artifact
 from robot_sf.benchmark.utils import _config_hash, _git_hash_fallback
 
 if TYPE_CHECKING:
@@ -806,7 +807,7 @@ def write_result_provenance_manifest(path: Path, payload: Mapping[str, Any]) -> 
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
-        json.dumps(payload, indent=2, default=str, sort_keys=False) + "\n",
+        json.dumps(json_artifact(dict(payload)), indent=2, default=str, allow_nan=False) + "\n",
         encoding="utf-8",
     )
 

@@ -8,6 +8,7 @@ This module provides reusable logic for:
 
 from __future__ import annotations
 
+import gzip
 import json
 import math
 import mimetypes
@@ -27,6 +28,7 @@ import numpy as np
 
 from robot_sf.benchmark.aggregate import filter_evidence_eligible_records
 from robot_sf.benchmark.identity.hash_utils import sha256_file as _sha256_file
+from robot_sf.benchmark.json_artifacts import json_artifact
 from robot_sf.benchmark.metrics import snqi as _curvature_aware_snqi
 from robot_sf.benchmark.release_notes import NOTES_PATH, RECEIPT_NAME, is_release_0_0_8, notes_gate
 from robot_sf.benchmark.snqi_scalarization_sensitivity import (
@@ -1445,6 +1447,38 @@ For details on verification, see [release_artifact_badging.md](docs/release_arti
     return computed_badging, achieved_level
 
 
+def _validate_json_member(source: Path, relative: Path) -> None:
+    """Check that the exact JSON or JSONL bytes selected for copying are portable."""
+
+    def reject_constant(token: str) -> None:
+        raise ValueError(f"{token} is not a JSON number")
+
+    def parse_number(token: str) -> float:
+        value = float(token)
+        if not math.isfinite(value):
+            raise ValueError(f"{token} is outside the finite float range")
+        return value
+
+    compressed = relative.suffix.lower() == ".gz"
+    suffix = (relative.with_suffix("") if compressed else relative).suffix.lower()
+    if suffix not in {".json", ".jsonl"}:
+        return
+
+    open_member = gzip.open if compressed else open
+    line_number = None
+    try:
+        with open_member(source, "rt", encoding="utf-8") as member:
+            if suffix == ".json":
+                json.load(member, parse_constant=reject_constant, parse_float=parse_number)
+            else:
+                for line_number, line in enumerate(member, start=1):
+                    if line.strip():
+                        json.loads(line, parse_constant=reject_constant, parse_float=parse_number)
+    except (ValueError, OSError, EOFError) as exc:
+        location = f"{relative}:{line_number}" if line_number is not None else str(relative)
+        raise ValueError(f"Publication artifact {location} must be strict JSON: {exc}") from exc
+
+
 def export_publication_bundle(  # noqa: C901, PLR0912, PLR0913, PLR0915
     run_dir: Path,
     out_dir: Path,
@@ -1479,6 +1513,10 @@ def export_publication_bundle(  # noqa: C901, PLR0912, PLR0913, PLR0915
     release_metadata = _resolve_release_publication_metadata(run_root)
     if release_metadata is not None:
         _reject_run_local_release_metadata_paths(selected_files)
+        for source, relative in release_metadata.files.values():
+            _validate_json_member(source, relative)
+    for relative in selected_files:
+        _validate_json_member(run_root / relative, relative)
 
     target_name = bundle_name.strip() if bundle_name else f"{run_root.name}_publication_bundle"
     _validate_bundle_name(target_name)
@@ -1632,7 +1670,10 @@ def export_publication_bundle(  # noqa: C901, PLR0912, PLR0913, PLR0915
     manifest_payload["artifact_badging"] = computed_badging
 
     manifest_path = bundle_dir / "publication_manifest.json"
-    manifest_path.write_text(json.dumps(manifest_payload, indent=2) + "\n", encoding="utf-8")
+    manifest_path.write_text(
+        json.dumps(json_artifact(manifest_payload), indent=2, allow_nan=False) + "\n",
+        encoding="utf-8",
+    )
 
     with tarfile.open(archive_path, "w:gz") as handle:
         handle.add(bundle_dir, arcname=target_name)

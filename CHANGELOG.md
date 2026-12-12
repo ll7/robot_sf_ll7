@@ -18,7 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is never read as a model fallback. The
   `_pred_cv` campaign runs `_main`'s two predictive planners with only this key changed (3,420
   episodes); its reading is the 2026-12-11 amendment in `campaign_v0_2_0_analysis.md`
-  (`--comparison pred_cv`).
+  (`--comparison pred_cv`). The analysis refuses a `_pred_cv` run that lacks either planner or
+  any scenario and seed of `_main`'s grid for them.
 
 * **0.2.0 predictor retrain recipe.** `configs/training/predictive/predictor_v0_2_0_world_residual.yaml`
   (0.2.0 world `configs/scenarios/predictor_world_v0_2_0.yaml`, eight held-out scenario families,

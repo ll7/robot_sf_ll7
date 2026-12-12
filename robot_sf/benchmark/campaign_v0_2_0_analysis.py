@@ -120,6 +120,8 @@ COMPARISONS = (
     "ped_inattentive",
     "ped_late_reaction",
 )
+# Plan, amendment "constant-velocity predictor arm": _pred_cv is _main restricted to these planners.
+PRED_CV_PLANNERS = ("prediction_planner", "predictive_mppi")
 # Readings of comparisons whose delta is not "comparison run minus main" in plain words.
 _COMPARISON_READINGS = {
     "perfect_perception": (
@@ -1984,6 +1986,17 @@ def _check_sensitivity_pairs(
         raise AnalysisRefused([_blocker("goal_pair_mismatch", episodes=differences)])
 
 
+def _check_predictor_pairs(main: Campaign, other: Campaign) -> None:
+    """Require main's full grid for exactly the two predictive planners of ``_pred_cv``."""
+    reference = {key for key in _expected_keys(main) if key[0] in PRED_CV_PLANNERS}
+    if (
+        set(other.planners) != set(PRED_CV_PLANNERS)
+        or not set(PRED_CV_PLANNERS) <= set(main.planners)
+        or _expected_keys(other) != reference
+    ):
+        raise AnalysisRefused([_blocker("unpaired_comparison", detail="predictor grid differs")])
+
+
 def comparison_section(
     main: Campaign,
     main_grid: dict,
@@ -2004,6 +2017,8 @@ def comparison_section(
         raise AnalysisRefused([_blocker("unknown_comparison", comparison=kind)])
     if kind in (*RADIUS_COMPARISONS, *PERCEPTION_COMPARISONS, "latency_200ms", *YIELDING_READINGS):
         _check_sensitivity_pairs(main, other, main_grid, other_grid, kind)
+    if kind == "pred_cv":
+        _check_predictor_pairs(main, other)
     if kind == "ppo_retrained":
         return _ppo_retrained_section(main, main_grid, other, other_grid, seed=seed)
     planners, seeds = _paired_axes(main, other)

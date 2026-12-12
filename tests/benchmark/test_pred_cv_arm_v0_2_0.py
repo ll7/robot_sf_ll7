@@ -199,17 +199,45 @@ def test_pred_cv_comparison_pairs_the_two_planners_against_main(tmp_path: Path) 
     constant = [row(s, k) for s in ("a", "b") for k in SEEDS]
     main = write_campaign(
         tmp_path / "main",
-        {"prediction_planner": learned, "goal": constant},
+        {"prediction_planner": learned, "predictive_mppi": constant, "goal": constant},
         scenarios=["a", "b"],
     )
     other = write_campaign(
-        tmp_path / "other", {"prediction_planner": constant}, scenarios=["a", "b"]
+        tmp_path / "other",
+        {"prediction_planner": constant, "predictive_mppi": constant},
+        scenarios=["a", "b"],
     )
     comparison = analyze(main, compare_root=other, comparison="pred_cv")["comparison"]
     assert "pred_cv" in ana.COMPARISONS
     assert comparison["kind"] == "pred_cv"
-    assert comparison["paired_planners"] == ["prediction_planner"]
+    assert comparison["paired_planners"] == list(PREDICTIVE)
     assert "constant-velocity predictor minus learned predictor" in comparison["reading"]
     shift = comparison["planners"]["prediction_planner"]
     assert shift["completion"]["delta"] == pytest.approx(0.5)
     assert shift["collision"]["delta"] == pytest.approx(-0.5)
+
+
+@pytest.mark.parametrize(
+    ("arm_planners", "arm_scenarios"),
+    [
+        (("prediction_planner",), ("a", "b")),
+        (PREDICTIVE, ("a",)),
+    ],
+    ids=["planner_missing", "scenario_missing"],
+)
+def test_pred_cv_needs_the_full_grid_of_both_planners(
+    tmp_path: Path, arm_planners: tuple[str, ...], arm_scenarios: tuple[str, ...]
+) -> None:
+    """An arm run that lacks a predictive planner or part of main's grid is refused."""
+    assert ana.PRED_CV_PLANNERS == PREDICTIVE
+    grid = [row(s, k) for s in ("a", "b") for k in SEEDS]
+    main = write_campaign(
+        tmp_path / "main", dict.fromkeys((*PREDICTIVE, "goal"), grid), scenarios=["a", "b"]
+    )
+    arm_grid = [row(s, k) for s in arm_scenarios for k in SEEDS]
+    other = write_campaign(
+        tmp_path / "other", dict.fromkeys(arm_planners, arm_grid), scenarios=list(arm_scenarios)
+    )
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(main, compare_root=other, comparison="pred_cv")
+    assert {blocker["code"] for blocker in exc.value.blockers} == {"unpaired_comparison"}

@@ -751,6 +751,7 @@ keys for the impassable doorway.
 | `_legacy_plant` | Historical plant | Main on shared tasks | Rerun | 17,280 | 360 |
 | `_rq3_P1` | Guard and escape | RQ3 at 0.45 m | Historical rerun | 13,680 | 240 |
 | `_rq3_P0` | Guard and escape | P1 on shared tasks | Historical rerun | 12,000 | 0 |
+| `_rq3_P0r` | Guard and escape, radius only | P1 with the 1.0 m radius | Defined | 10,800 | 0 |
 | `_wave_2` | Further footways | Main | Separate wave | 24,480 | 0 |
 <!-- campaign-inventory:end -->
 

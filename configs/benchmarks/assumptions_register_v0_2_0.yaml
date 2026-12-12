@@ -99,6 +99,10 @@ arms:
     status: configured
     config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_latency_200ms.yaml
     varies: 200 ms actuation latency
+  pred_cv:
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_pred_cv.yaml
+    varies: constant-velocity pedestrian predictor in Prediction Planner and Predictive MPPI (no checkpoint)
 rows:
 # Pedestrian body and motion
 - id: A-01
@@ -863,6 +867,10 @@ rows:
     key: goal_tolerance
   - file: configs/algos/prediction_planner_release_v0_2_0.yaml
     key: goal_tolerance
+  - file: configs/algos/predictive_mppi_release_v0_2_0_pred_cv.yaml
+    key: goal_tolerance
+  - file: configs/algos/prediction_planner_release_v0_2_0_pred_cv.yaml
+    key: goal_tolerance
   source:
     kind: convention
     citation: Matches the arrival radius of A-52 (#10785)
@@ -1154,6 +1162,10 @@ rows:
     key: predictive_pedestrian_radius
   - file: configs/algos/prediction_planner_release_v0_2_0.yaml
     key: predictive_pedestrian_radius
+  - file: configs/algos/predictive_mppi_release_v0_2_0_pred_cv.yaml
+    key: predictive_pedestrian_radius
+  - file: configs/algos/prediction_planner_release_v0_2_0_pred_cv.yaml
+    key: predictive_pedestrian_radius
   source:
     kind: convention
     citation: Runtime binding (robot_sf/benchmark/map_runner_policies/map_runner_policy_resolution.py, _apply_world_pedestrian_radius)
@@ -1213,8 +1225,8 @@ rows:
     kind: convention
     citation: Model registry entries predictive_proxy_selected_v2_full and predictive_proxy_selected_v1 (model/registry.yaml)
   status: provisional
-  varied_by: []
-  note: Report both planners as transfer, like the existing PPO weights.
+  varied_by: [pred_cv]
+  note: "Report both planners as transfer, like the existing PPO weights. The pred_cv arm bypasses the checkpoint: its profiles configs/algos/prediction_planner_release_v0_2_0_pred_cv.yaml and configs/algos/predictive_mppi_release_v0_2_0_pred_cv.yaml set predictive_pedestrian_predictor: constant_velocity, so PredictionPlannerAdapter._predict_trajectories (robot_sf/planner/socnav_prediction.py) extrapolates each observed pedestrian velocity, _ensure_model loads no checkpoint, and predictive MPPI inherits this through _MPPIPredictor."
 - id: A-79
   group: planners
   assumption: Learned planners first run with weights trained before the 0.2.0 world; retrained weights replace them later.

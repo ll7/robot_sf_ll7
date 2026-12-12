@@ -118,5 +118,24 @@ def test_legacy_replay_preserves_rounding_after_partial_cache_prime(prime: str) 
     assert digest == "3567ab1c9e5036e8da0884cf021cfad831490b1f42b1e89755e7d456909a0e07"
 
 
+def test_legacy_sensor_replay_matches_after_cache_prime() -> None:
+    """Keep the released trajectory equal with an empty and a populated sensor cache."""
+    replay = (
+        "from tests.sim.test_pedestrian_robot_velocity import _legacy_release_digest; "
+        "print(_legacy_release_digest())"
+    )
+    with TemporaryDirectory() as cache_dir:
+        env = dict(
+            os.environ, NUMBA_CACHE_DIR=cache_dir, NUMBA_DEBUG_CACHE="0", PYTHONHASHSEED="1001"
+        )
+        cold, warm = [
+            subprocess.check_output(
+                [sys.executable, "-c", replay], env=env, text=True, timeout=120
+            ).strip()
+            for _ in range(2)
+        ]
+    assert warm == cold
+
+
 if __name__ == "__main__":
     print(json.dumps(_fixed_kernel_calls()))

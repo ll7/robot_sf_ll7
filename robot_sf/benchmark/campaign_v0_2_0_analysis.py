@@ -41,10 +41,14 @@ from robot_sf.benchmark.camera_ready._config import _sanitize_name
 from robot_sf.benchmark.camera_ready._util import _sha256_payload
 from robot_sf.benchmark.checkpoint_staging_receipt import _registry_checkpoint_sha256
 from robot_sf.benchmark.fallback_policy import summarize_benchmark_availability
+from robot_sf.benchmark.identity.foundation_register import (
+    FOUNDATION_REGISTER_SOURCE,
+    compare_episode,
+    load_register,
+)
 from robot_sf.benchmark.infeasible_probe_safe_failure import (
     PROBE_SCENARIO_IDS,
-    SAFE_FAILURE,
-    classify_probe_row,
+    safe_failure_summary,
 )
 from robot_sf.benchmark.map_runner.contact_attribution import REST_SPEED_M_S
 from robot_sf.benchmark.spawn_validity import record_has_invalid_spawn
@@ -101,7 +105,12 @@ PASSAGE_CELLS = (
     "classic_bottleneck_high_scaled_v1",
     "francis2023_narrow_hallway_scaled_v1",
 )
+RADIUS_COMPARISONS = ("radius_030", "radius_040", "radius_045")
+PERCEPTION_COMPARISONS = ("obs_noise_010", "perfect_perception")
 COMPARISONS = (
+    *RADIUS_COMPARISONS,
+    "obs_noise_010",
+    "latency_200ms",
     "speed_spread",
     "legacy_plant",
     "legacy_planner_caps",
@@ -109,6 +118,11 @@ COMPARISONS = (
     "perfect_perception",
     "ped_inattentive",
     "ped_late_reaction",
+)
+# Each paired input runs from its own campaign file. The analysis binds both inputs to their
+# campaign-file digests and to the values the foundation register declares for the treatment.
+COMPARISON_CONFIG_PATTERN = (
+    "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_{}.yaml"
 )
 # Plan, amendment "pedestrians that do not give way": readings of the two yielding arms.
 YIELDING_READINGS = {
@@ -201,6 +215,8 @@ class Campaign:
     rows: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     summaries: dict[str, dict[str, Any]] = field(default_factory=dict)
     inventory_keys: list[tuple[str, str, str, int]] | None = None
+    # Campaign-file digest the episode inventory records (the manifest keeps its own copy).
+    inventory_config_sha256: str | None = None
     seed_source: str = "manifest"
     # Run directory per planner key when rows come from another campaign (replacement run).
     arm_dirs: dict[str, Path] = field(default_factory=dict)
@@ -332,6 +348,7 @@ def load_campaign(root: Path, *, seed_set_file: Path | None = None) -> Campaign:
         campaign.inventory_keys = [
             (str(k[0]), str(k[1]), str(k[2]), int(k[3])) for k in inventory["episode_keys"]
         ]
+        campaign.inventory_config_sha256 = inventory.get("campaign_config_sha256")
     campaign.seeds, campaign.seed_source = resolve_seeds(
         manifest, campaign.inventory_keys, seed_set_file
     )
@@ -365,6 +382,18 @@ def _manifest_commit(manifest: dict[str, Any]) -> str:
 
 def _expected_keys(campaign: Campaign) -> set[tuple[str, str, str, int]]:
     if campaign.inventory_keys is not None:
+        # Check multiplicity before conversion to a set. A matching omission from
+        # the inventory and the raw rows must not shrink the probe denominator.
+        registered = Counter(k for k in campaign.inventory_keys if k[2] in PROBE_SCENARIO_IDS)
+        required = Counter(
+            (planner, campaign.kinematics, scenario, seed)
+            for planner in campaign.planners
+            for scenario in campaign.scenarios
+            if scenario in PROBE_SCENARIO_IDS
+            for seed in campaign.seeds
+        )
+        if registered != required:
+            raise AnalysisRefused([_blocker("invalid_probe_inventory")])
         return set(campaign.inventory_keys)
     return {
         (planner, campaign.kinematics, scenario, seed)
@@ -966,20 +995,25 @@ def probe_section(campaign: Campaign, grid: dict) -> dict[str, Any]:
         Class counts and the zero-contact stop share per planner.
     """
     probes = [s for s in campaign.scenarios if s in PROBE_SCENARIO_IDS]
+    registered = Counter(
+        key[0]
+        for key in _expected_keys(campaign)
+        if key[0] in campaign.planners and key[2] in PROBE_SCENARIO_IDS
+    )
     out = {}
     for planner in campaign.planners:
-        classes: Counter[str] = Counter()
-        for scenario in probes:
-            for values in grid[planner][scenario].values():
-                classes[classify_probe_row(values["row"])] += 1
-        total = sum(classes.values())
+        total = registered[planner]
+        rows = (v["row"] for s in probes for v in grid[planner][s].values())
+        summary = safe_failure_summary(rows, expected_rows=total)
+        if total and summary["status"] == "fail_admission":
+            raise AnalysisRefused([_blocker("unresolved_probe", arm=planner)])
         out[planner] = {
             "episodes": total,
-            "classes": dict(sorted(classes.items())),
-            "zero_contact_stop": classes[SAFE_FAILURE],
-            "zero_contact_stop_share": classes[SAFE_FAILURE] / total if total else None,
+            "classes": summary["class_counts"],
+            "zero_contact_stop": summary["safe_failure_episodes"],
+            "zero_contact_stop_share": summary["safe_failure_rate"],
         }
-    return {"scenarios": probes, "planners": out}
+    return {"scenarios": probes, "registered_episodes": sum(registered.values()), "planners": out}
 
 
 def passage_section(campaign: Campaign, grid: dict) -> dict[str, Any]:
@@ -1896,6 +1930,48 @@ def _ppo_retrained_section(
     return result
 
 
+def _paired_axes(main: Campaign, other: Campaign) -> tuple[list[str], list[int]]:
+    """Return shared planners and seeds in reference order, rejecting new keys."""
+    blockers = []
+    planners = [p for p in main.planners if p in other.planners]
+    if set(other.planners) - set(main.planners) or not planners:
+        blockers.append(_blocker("unpaired_comparison", detail="planners outside main"))
+    if set(other.seeds) - set(main.seeds) or not other.seeds:
+        blockers.append(_blocker("unpaired_comparison", detail="seeds outside main"))
+    seeds = [s for s in main.seeds if s in other.seeds]
+    if blockers:
+        raise AnalysisRefused(blockers)
+    return planners, seeds
+
+
+def _check_sensitivity_pairs(
+    main: Campaign, other: Campaign, main_grid: dict, other_grid: dict, kind: str
+) -> None:
+    """Require the full reference grid and verify Goal before averaging any pairs."""
+    if set(main.planners) != set(other.planners) or _expected_keys(main) != _expected_keys(other):
+        raise AnalysisRefused([_blocker("unpaired_comparison", detail="sensitivity grid differs")])
+    if kind not in PERCEPTION_COMPARISONS or "goal" not in main.planners:
+        return
+
+    def outcome(grid: dict, scenario: str, seed: int) -> tuple:
+        values = grid["goal"][scenario][seed]
+        row = values["row"]
+        return (
+            row["outcome"],
+            row["termination_reason"],
+            row.get("steps"),
+            *(values[r] for r in RATES),
+        )
+
+    differences = sum(
+        outcome(main_grid, scenario, seed) != outcome(other_grid, scenario, seed)
+        for scenario in main.scenarios
+        for seed in main.seeds
+    )
+    if differences:
+        raise AnalysisRefused([_blocker("goal_pair_mismatch", episodes=differences)])
+
+
 def comparison_section(
     main: Campaign,
     main_grid: dict,
@@ -1912,19 +1988,13 @@ def comparison_section(
     Returns:
         Per-planner shifts with intervals, flags and joint-success travel time.
     """
-    blockers = []
     if kind not in COMPARISONS:
         raise AnalysisRefused([_blocker("unknown_comparison", comparison=kind)])
+    if kind in (*RADIUS_COMPARISONS, *PERCEPTION_COMPARISONS, "latency_200ms", *YIELDING_READINGS):
+        _check_sensitivity_pairs(main, other, main_grid, other_grid, kind)
     if kind == "ppo_retrained":
         return _ppo_retrained_section(main, main_grid, other, other_grid, seed=seed)
-    planners = [p for p in main.planners if p in other.planners]
-    if set(other.planners) - set(main.planners) or not planners:
-        blockers.append(_blocker("unpaired_comparison", detail="planners outside main"))
-    if set(other.seeds) - set(main.seeds) or not other.seeds:
-        blockers.append(_blocker("unpaired_comparison", detail="seeds outside main"))
-    seeds = [s for s in main.seeds if s in other.seeds]
-    if blockers:
-        raise AnalysisRefused(blockers)
+    planners, seeds = _paired_axes(main, other)
     result: dict[str, Any] = {
         "kind": kind,
         "paired_planners": planners,
@@ -1960,10 +2030,11 @@ def comparison_section(
         result["occlusion_exposure"] = {
             planner: occlusion_exposure(main, main_grid, planner) for planner in planners
         }
-    if kind == "speed_spread":
+    if kind in (*RADIUS_COMPARISONS, "speed_spread"):
         result["ranking_reversals"] = ranking_reversals(
             main_grid, other_grid, planners, scenarios, seeds, seed=seed
         )
+    if kind == "speed_spread":
         listed = treated_scenarios()
         treated = [s for s in scenarios if s in set(listed)]
         result["treated_scenarios"] = {
@@ -1984,6 +2055,96 @@ def comparison_section(
             ),
         }
     return result
+
+
+# ---------------------------------------------------------------- comparison arm binding
+
+
+def comparison_config_path(kind: str) -> Path:
+    """Return the campaign file that defines comparison arm ``kind`` in this checkout."""
+    return _REPO_ROOT / COMPARISON_CONFIG_PATTERN.format(kind)
+
+
+def comparison_treatment(kind: str, *, reference: bool = False) -> list[dict[str, Any]]:
+    """Return the register values for the fields that change in comparison ``kind``.
+
+    Returns:
+        Each arm's treatment values or, for ``reference``, main's values for the same fields.
+        Empty when no treatment is registered.
+    """
+    entries = load_register(_REPO_ROOT / FOUNDATION_REGISTER_SOURCE)
+    treatment = []
+    for entry in entries:
+        changes = entry.get("comparisons", {}).get(kind)
+        if changes:
+            values = {field: entry["value"][field] for field in changes} if reference else changes
+            treatment.append({**entry, "value": values})
+    return treatment
+
+
+def bind_comparison_arm(
+    campaign: Campaign, kind: str, *, reference: bool = False
+) -> dict[str, Any]:
+    """Bind a paired input to its declared campaign and recorded treatment values.
+
+    The manifest and, when present, the episode inventory must record the SHA-256 of the
+    campaign file in this checkout. Every row must record the registered values for the
+    fields varied by ``kind``. With ``reference``, use the main campaign file and main values.
+
+    Returns:
+        The bound campaign-file digest and the fields checked in every row.
+
+    Raises:
+        AnalysisRefused: The input sources that disagree with the arm or reference.
+    """
+    arm = "main" if reference else kind
+    mismatch = "comparison_reference_mismatch" if reference else "comparison_arm_mismatch"
+    expected = _sha256(comparison_config_path(arm))
+    if expected is None:
+        raise AnalysisRefused([_blocker("unknown_comparison", comparison=kind)])
+    recorded = {
+        "manifest": (campaign.manifest.get("step_zero_inputs") or {}).get("campaign_config_sha256")
+    }
+    if campaign.inventory_keys is not None:
+        recorded["episode_inventory"] = campaign.inventory_config_sha256
+    blockers = [
+        _blocker(
+            mismatch,
+            comparison=kind,
+            source=source,
+            detail="no campaign_config_sha256 recorded"
+            if digest is None
+            else "campaign_config_sha256 differs from the expected campaign file",
+        )
+        for source, digest in recorded.items()
+        if digest != expected
+    ]
+    treatment = comparison_treatment(kind, reference=reference)
+    mismatched, first = 0, None
+    for planner in campaign.planners if treatment else ():
+        for record in campaign.rows.get(planner, []):
+            try:
+                compare_episode(treatment, record)
+            except ValueError as exc:
+                mismatched += 1
+                first = first or str(exc)
+    if mismatched:
+        blockers.append(
+            _blocker(
+                mismatch,
+                comparison=kind,
+                source="episode_rows",
+                episodes=mismatched,
+                detail=first,
+            )
+        )
+    if blockers:
+        raise AnalysisRefused(blockers)
+    return {
+        "config_path": COMPARISON_CONFIG_PATTERN.format(arm),
+        "config_sha256": expected,
+        "treatment_fields": sorted(field for entry in treatment for field in entry["value"]),
+    }
 
 
 # ---------------------------------------------------------------- PPO replacement run
@@ -2101,6 +2262,9 @@ def _old_weight_view(main: Campaign) -> Campaign:
     return dataclasses.replace(
         main,
         planners=planners,
+        inventory_keys=[key for key in main.inventory_keys if key[0] in planners]
+        if main.inventory_keys is not None
+        else None,
         rows={p: main.rows[p] for p in planners},
         summaries={p: main.summaries[p] for p in planners},
     )
@@ -2156,10 +2320,14 @@ def analyze(  # noqa: PLR0913 - one keyword per CLI option
     Returns:
         The analysis payload written as ``analysis.json``.
     """
+    if (compare_root is None) != (comparison is None):
+        raise AnalysisRefused([_blocker("incomplete_comparison_arguments")])
     main = load_campaign(Path(campaign_root), seed_set_file=seed_set_file)
     main_integrity = check_integrity(
         main, expected_commit=expected_commit, expected_episodes=expected_episodes
     )
+    if comparison is not None:
+        main_integrity["arm_binding"] = bind_comparison_arm(main, comparison, reference=True)
     seed = _bootstrap_seed(main, bootstrap_seed)
     grid = _grid(main)
     reported, reported_grid, reported_integrity = main, grid, main_integrity
@@ -2243,16 +2411,16 @@ def analyze(  # noqa: PLR0913 - one keyword per CLI option
     }
     if replacement_inputs is not None:
         result["inputs"]["replacement"] = replacement_inputs
-    if (compare_root is None) != (comparison is None):
-        raise AnalysisRefused([_blocker("incomplete_comparison_arguments")])
     if compare_root is not None:
         other = load_campaign(Path(compare_root), seed_set_file=seed_set_file)
         other_integrity = check_integrity(
             other, expected_commit=expected_commit, expected_episodes=compare_expected_episodes
         )
+        arm_binding = bind_comparison_arm(other, str(comparison))
         other_grid = _grid(other)
         result["inputs"]["comparison"] = {
             **other_integrity,
+            "arm_binding": arm_binding,
             "episodes": sum(len(r) for r in other.rows.values()),
             "planners": other.planners,
             "scenarios": len(other.scenarios),

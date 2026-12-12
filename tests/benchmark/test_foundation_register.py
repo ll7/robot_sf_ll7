@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -198,3 +199,183 @@ def test_metric_parameters_bind_comfort_definition(register_inputs, capsys) -> N
     )
     episode_path.write_text(json.dumps(row) + "\n", encoding="utf-8")
     assert main(["--register", str(register_path), "check", str(episode_path)]) == 0
+
+
+def _record_field(episode, field, value):
+    """Set a dotted episode field or, for ``{$absent: true}``, leave it unrecorded."""
+    target = episode
+    *parents, key = field.split(".")
+    for parent in parents:
+        target = target.setdefault(parent, {})
+    if value == {"$absent": True}:
+        target.pop(key, None)
+    else:
+        target[key] = value
+
+
+@pytest.mark.parametrize(
+    ("arm", "changes"),
+    [
+        *[
+            (
+                f"radius_{cm:03}",
+                {
+                    "scenario_params.effective_robot_plant.radius": cm / 100,
+                    "effective_physics.clearance_definition.robot_radius_m": cm / 100,
+                },
+            )
+            for cm in (30, 40, 45)
+        ],
+        ("perfect_perception", {"algorithm_metadata.observation_visibility.enabled": False}),
+        ("obs_noise_010", {"algorithm_metadata.observation_visibility.tracking_noise_std_m": 0.1}),
+        (
+            "legacy_planner_caps",
+            {"algorithm_metadata.planner_speed_profile.name": "legacy_planner_caps"},
+        ),
+        (
+            "latency_200ms",
+            {"action_latency.effective_steps": 2, "action_latency.effective_ms": 200.0},
+        ),
+        (
+            "speed_spread",
+            {
+                "effective_physics.pedestrian_speed_model.sd_m_s": 0.26,
+                "effective_physics.pedestrian_speed_model.foundation_speed_record.arm": "spread_truncnormal_v1",
+            },
+        ),
+        (
+            "ped_inattentive",
+            {
+                "effective_physics.release_design_parameters.pedestrian_robot_force_law.enabled": False
+            },
+        ),
+        (
+            "ped_late_reaction",
+            {
+                "effective_physics.release_design_parameters.pedestrian_robot_force_law.reaction_delay_s": 0.5
+            },
+        ),
+    ],
+)
+def test_arm_receipt_requires_only_the_declared_treatment(tmp_path, capsys, arm, changes):
+    """The reference digest survives the contrast, but a second change invalidates it."""
+    entries = load_register(Path(FOUNDATION_REGISTER_SOURCE))
+    row = {
+        "scenario_id": "francis2023_pedestrian_overtaking",
+        "effective_physics": {"schema_version": "effective-physics.v1"},
+        "action_latency": {"effective_steps": 0, "effective_ms": 0.0},
+    }
+    for entry in entries:
+        for field, value in (entry["value"] or {}).items():
+            if isinstance(value, dict) and "$by_scenario" in value:
+                cases = value["$by_scenario"]
+                if row["scenario_id"] not in cases and "default" not in cases:
+                    continue
+                value = cases.get(row["scenario_id"], cases.get("default"))
+            _record_field(row, field, value)
+    path = tmp_path / "episodes.jsonl"
+    path.write_text(json.dumps(row) + "\n")
+    assert main(["check", str(path)]) == 0
+    reference = json.loads(capsys.readouterr().out)
+    args = ["check", "--arm", arm, str(path)]
+    assert main(args) == 2
+    # A main row lacks a field that only the arm records, such as the reaction delay.
+    assert re.search("mismatch|missing episode field", capsys.readouterr().err)
+    for field, value in changes.items():
+        _record_field(row, field, value)
+    path.write_text(json.dumps(row) + "\n")
+    assert main(["check", str(path)]) == 2
+    assert "mismatch" in capsys.readouterr().err
+    assert main(args) == 0
+    receipt = json.loads(capsys.readouterr().out)
+    assert receipt["register_sha256"] == reference["register_sha256"]
+    assert receipt["arm"] == arm
+    assert receipt["changes"] == changes
+    _record_field(row, "scenario_params.effective_robot_plant.max_linear_speed", 1.67)
+    path.write_text(json.dumps(row) + "\n")
+    assert main(args) == 2
+    result = capsys.readouterr()
+    assert "F-09" in result.err and not result.out
+
+
+def test_probe_denominator_is_bound_to_the_campaign():
+    """The historical fourteen-planner count cannot describe a twelve-planner campaign."""
+    metric = FOUNDATION_PROBE["safe_failure_metric"]
+    assert isinstance(metric, dict)
+    assert metric["denominator"] == "all_registered_probe_episodes"
+
+
+@pytest.mark.parametrize(
+    ("arm", "scenario"),
+    [
+        ("legacy_plant", "francis2023_narrow_doorway"),
+        ("rq3_P1", "francis2023_narrow_doorway"),
+        ("rq3_P0", "francis2023_narrow_hallway_scaled_v1"),
+    ],
+)
+def test_historical_plant_receipt_preserves_its_geometry(tmp_path, capsys, arm, scenario):
+    """Use the Goal policy to witness the bound plant without any learned weights."""
+    from robot_sf.benchmark.camera_ready._config import _load_campaign_scenarios
+    from robot_sf.benchmark.map_runner.map_runner import _build_policy
+    from robot_sf.benchmark.map_runner.map_runner_episode import run_map_episode
+    from tests.benchmark.test_episode_inventory_v0_2_0 import ROOT, _development_campaign
+
+    scenes = _load_campaign_scenarios(_development_campaign(arm))
+    case = next(scene for scene in scenes if scene["name"] == scenario)
+    case["simulation_config"]["max_episode_steps"] = 2
+    case["telemetry"] = {"analysis_trace": "gzip"}
+    row = run_map_episode(
+        case,
+        1001,
+        horizon=None,
+        dt=0.1,
+        algo="goal",
+        record_forces=True,
+        snqi_weights=None,
+        snqi_baseline=None,
+        scenario_path=ROOT / "scoped_scenarios.json",
+        policy_builder=_build_policy,
+    )
+    path = tmp_path / "episodes.jsonl"
+    # The receipt uses only register fields, without the in-memory trajectory payload.
+    record: dict[str, Any] = dict(row)
+    evidence = {
+        key: record[key]
+        for key in (
+            "scenario_id",
+            "scenario_params",
+            "algorithm_metadata",
+            "effective_physics",
+            "metrics",
+            "metric_parameters",
+            "action_latency",
+        )
+    }
+    path.write_text(json.dumps(evidence) + "\n")
+    args = ["check", "--arm", arm, str(path)]
+    assert main(args) == 0
+    assert json.loads(capsys.readouterr().out)["arm"] == arm
+    if arm != "rq3_P1":
+        evidence["algorithm_metadata"]["planner_speed_profile"] = {"name": None}
+        path.write_text(json.dumps(evidence) + "\n")
+        assert main(args) == 2
+        assert "expected absent" in capsys.readouterr().err
+        del evidence["algorithm_metadata"]["planner_speed_profile"]
+    evidence["effective_physics"]["clearance_definition"]["robot_radius_m"] = 0.35
+    path.write_text(json.dumps(evidence) + "\n")
+    assert main(args) == 2
+    assert "F-11" in capsys.readouterr().err
+
+
+def test_malformed_comparison_cannot_issue_receipt(register_inputs, capsys):
+    """A comparison must be a mapping of named changes to existing register fields."""
+    register_path, episode_path, register = register_inputs
+    _write_rows(episode_path, 0.28)
+    register["entries"][0]["comparisons"] = ["radius_030"]
+    register_path.write_text(yaml.safe_dump(register))
+    assert (
+        main(["--register", str(register_path), "check", "--arm", "radius_030", str(episode_path)])
+        == 2
+    )
+    result = capsys.readouterr()
+    assert "invalid comparisons" in result.err and not result.out

@@ -55,3 +55,23 @@ def test_release_planner_arrival_tolerance(algo: str, profile: str | None) -> No
     assert CONFIG_BUILDERS[resolved_algo](config).goal_tolerance == 0.20
     if resolved_algo == "guarded_ppo":
         assert build_guarded_ppo_fallback(config).config.goal_tolerance == 0.20
+
+
+def test_release_sacadrl_goal_lookahead() -> None:
+    """The 0.2.0 campaign opts in and its inherited 0.0.8 profile keeps the default."""
+    campaign = ROOT / "configs/benchmarks" / f"{CAMPAIGN_STEM}_main.yaml"
+    planner = next(
+        planner
+        for planner in yaml.safe_load(campaign.read_text(encoding="utf-8"))["planners"]
+        if planner["algo"] == "sacadrl"
+    )
+    for path, expected in (
+        (planner["algo_config"], 5.0),
+        ("configs/algos/socnav_release_v0_0_8.yaml", None),
+    ):
+        algo, config = _resolve_policy_search_candidate_runtime(
+            default_algo="sacadrl", algo_config_path=str(ROOT / path), scenario={}, config_root=ROOT
+        )
+        assert algo == "sacadrl"
+        settings = _build_socnav_config(config)
+        assert getattr(settings, "goal_lookahead_m", None) == expected

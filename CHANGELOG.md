@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   20,520 episodes each on the sealed seeds. The noise stream is derived from the episode seed, so
   a rerun reproduces the trajectory bytes; a test runs each arm twice and compares the digests.
   The analysis plan registers their paired reading in a dated amendment before any outcome.
+* **0.2.0 crowd density comparison.** `_density_high` raises the starting density of background
+  pedestrians in 25 scenarios to test whether planner rankings change in denser crowds.
+  The other 32 scenarios keep their original populations. The
+  [analysis plan](configs/benchmarks/campaign_v0_2_0_analysis.md) gives the density levels and
+  the paired comparison with `_main`.
 * **Norm-based sidewalk scenario set 0.2.0.** 21 new cells in which a delivery robot (0.70 m
   disc) meets pedestrians on footways whose passage widths come from published norms: 1.80 m
   and 2.50 m footways (oncoming and same-direction pedestrians), a side obstacle narrowing the
@@ -26,7 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   7,560 episodes); design, sources and gates in `docs/scenario_norm_set_v0_2_0.md`. Existing
   scenarios are unchanged.
 * **Assumption register 0.2.0.** `configs/benchmarks/assumptions_register_v0_2_0.yaml` lists the
-  82 modelling assumptions of the 0.2.0 benchmark with value, unit, configuration key, source,
+  modelling assumptions of the 0.2.0 benchmark with value, unit, configuration key, source,
   status and the campaign arms that vary them. `tests/benchmark/test_assumptions_register_v0_2_0.py`
   fails when a configured value drifts from the register. Guide:
   `docs/release/0.2.0/assumptions_register.md`. No behaviour change.

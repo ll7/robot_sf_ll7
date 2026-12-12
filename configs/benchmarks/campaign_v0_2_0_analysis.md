@@ -10,6 +10,7 @@ scenario and seed. The seed fixes the random inputs for pairing.
 | --- | ---: | ---: | ---: | ---: |
 | `_main` | 12 | 57 | 30 | 20,520 |
 | `_speed_spread` | 12 | 57 | 30 | 20,520 |
+| `_density_high` | 12 | 57 | 30 | 20,520 |
 | `_legacy_plant` | 12 | 48 | 30 | 17,280 |
 | `_legacy_planner_caps` | 12 affected entries | 57 | 30 | 20,520 |
 | `_radius_030`, `_radius_040`, `_radius_045` | 12 each | 57 | 30 | 20,520 each (61,560) |
@@ -534,3 +535,20 @@ of such a dependence, inconclusive about a small effect. The Goal planner reads 
 its noise-arm rows must agree with `_main` in every pair; any difference marks a run or
 determinism fault and stops the reading of that arm. These rows are an addendum: `_main` stays
 the reported condition.
+
+## Amendment 2026-12-12 — denser pedestrian traffic
+
+We added `_density_high` after evaluation outcomes were opened to test whether denser crowds
+change the order of planners by completion rate. Only background pedestrian density changes.
+In the 25 scenarios with a background crowd, the Classic low, medium and high settings rise
+to 0.30, 0.40 and 0.50 pedestrians/m² respectively. The Francis scenarios use the same three
+levels for `_main` densities of 0.04, 0.06 and 0.08–0.21 respectively. Inverting the three densities
+gives 3.33 and 2.50 m² per walker at walkway level of service C and 2.00 m² at D
+([FHWA, Table 4](https://www.fhwa.dot.gov/publications/research/safety/pedbike/98107/section3.cfm)).
+The simulator uses `simulation_config.ped_density` to set the starting count. It multiplies
+density by the area of [3 m wide route strips](../../robot_sf/ped_npc/ped_population.py#L561)
+or [crowd zones](../../robot_sf/ped_npc/ped_population.py#L702) and rounds up. Local crowding can
+therefore differ from the target. For each planner, pair the 25 scenarios with `_main` by
+scenario and seed, allowing the starting crowds to differ. Report collision rates alongside
+completion and use the paired intervals and ranking reversal rule from the speed-spread
+comparison. The 32 scenarios with zero background density serve as unchanged controls.

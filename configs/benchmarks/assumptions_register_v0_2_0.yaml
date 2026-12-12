@@ -27,6 +27,10 @@ arms:
     status: configured
     config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_speed_spread.yaml
     varies: desired speeds of background walkers (truncated normal)
+  density_high:
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_density_high.yaml
+    varies: background pedestrian density on routes and in crowd zones
   legacy_plant:
     status: configured
     config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_legacy_plant.yaml
@@ -605,16 +609,59 @@ rows:
   varied_by: []
 - id: A-37
   group: groups, density and spawning
-  assumption: Crowd densities in the main matrix stay at or below this value; every cell is at level of service A or B of the Highway Capacity Manual walkway scale, so "high" density does not mean a dense crowd.
+  assumption: The highest background density in the main matrix occurs in francis2023_robot_crowding and falls in walkway level of service B.
   value: 0.21
   unit: pedestrians/m²
-  source_only: true
+  set_in:
+  - file: configs/scenarios/classic_interactions_francis2023_release_0_0_8_v1.yaml
+    key: scenario_overrides_by_name.francis2023_robot_crowding.simulation_config.ped_density
   source:
     kind: convention
     citation: Inherited difficulty ladder (0.02-0.12 in the Classic cells, 0.21 in francis2023_robot_crowding); Highway Capacity Manual 2000 walkway levels of service for comparison
   status: provisional
-  varied_by: []
+  varied_by: [density_high]
+  sensitivity_values: [0.30, 0.40, 0.50]
   note: Report densities with their level of service in the release text.
+# Each density is defined once in the scenario matrix and reused by the other scenarios in its band.
+- id: A-83
+  group: groups, density and spawning
+  assumption: The dense arm sets this background density for Classic low scenarios and for Francis scenarios with 0.04 pedestrians/m² in main.
+  value: 0.30
+  unit: pedestrians/m²
+  set_in:
+  - file: configs/scenarios/classic_interactions_francis2023_release_v0_2_0_density_high.yaml
+    key: scenario_overrides_by_name.classic_cross_trap_low.simulation_config.ped_density
+  source:
+    kind: convention
+    citation: Within walkway level of service C by space per pedestrian (FHWA-RD-98-107, chapter 3, Table 4)
+  status: decided
+  varied_by: [density_high]
+- id: A-84
+  group: groups, density and spawning
+  assumption: The dense arm sets this background density for Classic medium scenarios and for Francis scenarios with 0.06 pedestrians/m² in main.
+  value: 0.40
+  unit: pedestrians/m²
+  set_in:
+  - file: configs/scenarios/classic_interactions_francis2023_release_v0_2_0_density_high.yaml
+    key: scenario_overrides_by_name.classic_cross_trap_medium.simulation_config.ped_density
+  source:
+    kind: convention
+    citation: Within walkway level of service C by space per pedestrian (FHWA-RD-98-107, chapter 3, Table 4)
+  status: decided
+  varied_by: [density_high]
+- id: A-85
+  group: groups, density and spawning
+  assumption: The dense arm sets this background density for Classic high scenarios and for Francis scenarios with 0.08–0.21 pedestrians/m² in main.
+  value: 0.50
+  unit: pedestrians/m²
+  set_in:
+  - file: configs/scenarios/classic_interactions_francis2023_release_v0_2_0_density_high.yaml
+    key: scenario_overrides_by_name.classic_cross_trap_high.simulation_config.ped_density
+  source:
+    kind: convention
+    citation: Within walkway level of service D by space per pedestrian (FHWA-RD-98-107, chapter 3, Table 4)
+  status: decided
+  varied_by: [density_high]
 - id: A-38
   group: groups, density and spawning
   assumption: Route pedestrians spawn in clusters at a random offset along the route.

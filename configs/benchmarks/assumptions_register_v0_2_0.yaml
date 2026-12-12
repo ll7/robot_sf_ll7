@@ -60,16 +60,16 @@ arms:
     config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_norm_set.yaml
     varies: sidewalk cells with norm passage widths
   radius_030:
-    status: pending
-    pr: "#10782"
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_radius_030.yaml
     varies: robot radius 0.30 m
   radius_040:
-    status: pending
-    pr: "#10782"
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_radius_040.yaml
     varies: robot radius 0.40 m
   radius_045:
-    status: pending
-    pr: "#10782"
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_radius_045.yaml
     varies: robot radius 0.45 m
   norm_width:
     status: pending
@@ -80,8 +80,8 @@ arms:
     pr: "#10773"
     varies: RQ3 plant that changes only the robot radius
   wave_2:
-    status: pending
-    pr: "#10786"
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_wave_2.yaml
     varies: wave 2 footway encounters and matched controls
   obs_noise_010:
     status: configured
@@ -702,9 +702,6 @@ rows:
     key: scenario_overrides.robot_config.radius
   - file: robot_sf/common/robot_defaults.py
     key: DEFAULT_ROBOT_RADIUS
-  pending:
-    pr: "#10782"
-    current_value: 0.45
   source:
     kind: measurement
     citation: Half the 697 mm length of a Starship-class sidewalk delivery robot (697 × 569 mm, Science Museum Group collection record); maintainer ruling of 2026-12-11

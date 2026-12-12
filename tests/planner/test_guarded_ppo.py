@@ -906,6 +906,14 @@ def test_guarded_ppo_no_peds_and_stop_best_effort_branch() -> None:
     )
     assert command == (0.0, 0.0)
     assert decision == "stop_best_effort"
+    assert blocked_guard.diagnostics()["no_admissible_command_count"] == 1
+    blocked_guard.reset()
+    fresh_guard = GuardedPPOAdapter(
+        config=blocked_guard.config,
+        fallback_adapter=_FallbackAdapter((0.0, 1.0)),
+    )
+    assert blocked_guard.diagnostics() == fresh_guard.diagnostics()
+    assert blocked_guard.last_fallback_target_xy is None
 
 
 def test_guarded_ppo_config_rejects_nan_blend_weight() -> None:

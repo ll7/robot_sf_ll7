@@ -323,8 +323,9 @@ def test_publication_preserves_strict_provenance_manifest_bytes(tmp_path: Path) 
     [
         ("episodes.jsonl", b'{"ok":1}\n{"distance":Infinity}\n', "episodes.jsonl:2"),
         ("analysis.json", b'{"distance":NaN}\n', "analysis.json"),
-        ("trace.json.gz", gzip.compress(b'{"distance":-Infinity}'), "trace.json.gz"),
+        ("trace.json.gz", gzip.compress(b'{"distance":-Infinity}', mtime=0), "trace.json.gz"),
     ],
+    ids=["jsonl-infinity", "json-nan", "gzip-negative-infinity"],
 )
 def test_publication_rejects_nonfinite_members(
     tmp_path: Path, name: str, payload: bytes, location: str

@@ -4,33 +4,30 @@ includes:
 authored_pose_check: fail_closed_v1
 scenario_overrides_by_name:
   # Classic low and Francis 0.04 pedestrians/m².
-  classic_cross_trap_low: &lower_c
-    simulation_config: {ped_density: 0.30}
-  classic_doorway_low: *lower_c
-  classic_group_crossing_low: *lower_c
-  classic_head_on_corridor_low: *lower_c
-  classic_merging_low: *lower_c
-  classic_overtaking_low: *lower_c
-  classic_t_intersection_low: *lower_c
-  francis2023_parallel_traffic: *lower_c
+  classic_cross_trap_low: {simulation_config: {ped_density: 0.30}}
+  classic_doorway_low: {simulation_config: {ped_density: 0.30}}
+  classic_group_crossing_low: {simulation_config: {ped_density: 0.30}}
+  classic_head_on_corridor_low: {simulation_config: {ped_density: 0.30}}
+  classic_merging_low: {simulation_config: {ped_density: 0.30}}
+  classic_overtaking_low: {simulation_config: {ped_density: 0.30}}
+  classic_t_intersection_low: {simulation_config: {ped_density: 0.30}}
+  francis2023_parallel_traffic: {simulation_config: {ped_density: 0.30}}
   # Classic medium and Francis 0.06 pedestrians/m².
-  classic_cross_trap_medium: &upper_c
-    simulation_config: {ped_density: 0.40}
-  classic_doorway_medium: *upper_c
-  classic_group_crossing_medium: *upper_c
-  classic_head_on_corridor_medium: *upper_c
-  classic_merging_medium: *upper_c
-  classic_overtaking_medium: *upper_c
-  classic_station_platform_medium: *upper_c
-  classic_t_intersection_medium: *upper_c
-  classic_urban_crossing_medium: *upper_c
-  francis2023_circular_crossing: *upper_c
+  classic_cross_trap_medium: {simulation_config: {ped_density: 0.40}}
+  classic_doorway_medium: {simulation_config: {ped_density: 0.40}}
+  classic_group_crossing_medium: {simulation_config: {ped_density: 0.40}}
+  classic_head_on_corridor_medium: {simulation_config: {ped_density: 0.40}}
+  classic_merging_medium: {simulation_config: {ped_density: 0.40}}
+  classic_overtaking_medium: {simulation_config: {ped_density: 0.40}}
+  classic_station_platform_medium: {simulation_config: {ped_density: 0.40}}
+  classic_t_intersection_medium: {simulation_config: {ped_density: 0.40}}
+  classic_urban_crossing_medium: {simulation_config: {ped_density: 0.40}}
+  francis2023_circular_crossing: {simulation_config: {ped_density: 0.40}}
   # Classic high and Francis 0.08–0.21 pedestrians/m².
-  classic_cross_trap_high: &level_d
-    simulation_config: {ped_density: 0.50}
-  classic_doorway_high: *level_d
-  classic_group_crossing_high: *level_d
-  classic_realworld_double_bottleneck_high: *level_d
-  francis2023_crowd_navigation: *level_d
-  francis2023_perpendicular_traffic: *level_d
-  francis2023_robot_crowding: *level_d
+  classic_cross_trap_high: {simulation_config: {ped_density: 0.50}}
+  classic_doorway_high: {simulation_config: {ped_density: 0.50}}
+  classic_group_crossing_high: {simulation_config: {ped_density: 0.50}}
+  classic_realworld_double_bottleneck_high: {simulation_config: {ped_density: 0.50}}
+  francis2023_crowd_navigation: {simulation_config: {ped_density: 0.50}}
+  francis2023_perpendicular_traffic: {simulation_config: {ped_density: 0.50}}
+  francis2023_robot_crowding: {simulation_config: {ped_density: 0.50}}

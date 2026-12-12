@@ -1998,6 +1998,24 @@ def _check_predictor_pairs(main: Campaign, other: Campaign) -> None:
         raise AnalysisRefused([_blocker("unpaired_comparison", detail="predictor grid differs")])
 
 
+def _check_comparison_inputs(
+    main: Campaign, main_grid: dict, other: Campaign, other_grid: dict, kind: str
+) -> None:
+    """Refuse an unknown comparison and paired inputs that do not cover the required grid."""
+    if kind not in COMPARISONS:
+        raise AnalysisRefused([_blocker("unknown_comparison", comparison=kind)])
+    if kind in (
+        *RADIUS_COMPARISONS,
+        *PERCEPTION_COMPARISONS,
+        "latency_200ms",
+        *YIELDING_READINGS,
+        "density_high",
+    ):
+        _check_sensitivity_pairs(main, other, main_grid, other_grid, kind)
+    if kind == "pred_cv":
+        _check_predictor_pairs(main, other)
+
+
 def comparison_section(
     main: Campaign,
     main_grid: dict,
@@ -2014,18 +2032,7 @@ def comparison_section(
     Returns:
         Per-planner shifts with intervals, flags and joint-success travel time.
     """
-    if kind not in COMPARISONS:
-        raise AnalysisRefused([_blocker("unknown_comparison", comparison=kind)])
-    if kind in (
-        *RADIUS_COMPARISONS,
-        *PERCEPTION_COMPARISONS,
-        "latency_200ms",
-        *YIELDING_READINGS,
-        "density_high",
-    ):
-        _check_sensitivity_pairs(main, other, main_grid, other_grid, kind)
-    if kind == "pred_cv":
-        _check_predictor_pairs(main, other)
+    _check_comparison_inputs(main, main_grid, other, other_grid, kind)
     if kind == "ppo_retrained":
         return _ppo_retrained_section(main, main_grid, other, other_grid, seed=seed)
     planners, seeds = _paired_axes(main, other)

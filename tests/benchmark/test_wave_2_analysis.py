@@ -416,3 +416,28 @@ def test_bootstrap_weights_resample_seeds_jointly() -> None:
     weights = w2._draw_weights(3, seed=1001)
     assert weights.shape == (120_000, 3)
     assert np.all(weights.sum(axis=1) == 3)
+
+
+def test_pair_check_refuses_a_missing_twin_on_its_own(tmp_path: Path) -> None:
+    """Without the earlier integrity check, a missing control still refuses, not a KeyError."""
+
+    def drop_row_and_reset(arms, scenarios, report):
+        _drop(arms, scenarios, report)
+        name = "wave_2_side_entry_1p80_h10__control"
+        report["arms"]["main"]["rows"] = [
+            r
+            for r in report["arms"]["main"]["rows"]
+            if not (r["cell"] == name and r["seed"] == 1002 and r["planner"] == "goal")
+        ]
+
+    paths = build(tmp_path, edit=drop_row_and_reset)
+    campaign = ana.load_campaign(paths["root"])
+    design = w2.wave_2_design(SCENARIOS)
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        w2.check_pairs(
+            campaign,
+            design,
+            pairing_report=paths["pairing_report"],
+            register=ROOT / w2.REGISTER_PATH,
+        )
+    assert "missing_episodes" in refusal_codes(exc)

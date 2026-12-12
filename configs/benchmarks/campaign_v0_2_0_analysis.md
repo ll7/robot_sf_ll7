@@ -843,6 +843,11 @@ before the freeze.
 `model/registry.yaml`. The retraining and replacement campaigns cover the 57 main
 scenarios only and replace no wave 2 row.
 
+**Turn-back at the short headway.** With avoidance on, the walker in the 0.6 s turn-back cells
+mostly slows instead of walking back, because the robot is close behind at the trigger. In the
+development check it walked back faster than 0.10 m/s in 10 of 20 Goal runs, against 20 of 20
+with avoidance off. These cells stay in their family as assigned. Read them as closer to a stop.
+
 **Limits.** Wave 2 estimates what changes when the script is switched on, on these fixed routes
 and under these simulation settings. It gives no real-world frequency, field safety rate or
 general ranking across waves. The clutter road edge is a virtual line beside a level strip

@@ -127,7 +127,12 @@ Goal drives straight at full speed and so reaches each encounter as early as
 any planner can. With reverse and pedestrian avoidance as above, it was run on
 the development seeds 1001 to 1010 in all 68 cells. Every one of the 300 event
 runs fired, and no control fired. Each turn-back leader walked forward before
-the trigger. Each stopping leader on the 2.50 m footway at the short headway
+the trigger. At the 0.6 s headway the robot was only 1.25 to 1.45 m behind
+the walker at the trigger. There the walker's avoidance of the robot cancels
+most of the scripted reversal: it walked back faster than 0.10 m/s in 10 of 20
+runs, against 40 of 40 at the longer headways and 20 of 20 with avoidance
+switched off. That short-headway cell is therefore closer to a stop than to a
+turn. Each stopping leader on the 2.50 m footway at the short headway
 came to rest before contact. Each queue and blockage started moving while the
 robot was still behind the front walker, 4.5 to 7.5 m away.
 `tests/benchmark/test_footway_wave_2.py` repeats these retimed checks on the

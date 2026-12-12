@@ -333,6 +333,31 @@ def _rows_by_key(campaign: Campaign) -> dict[tuple[str, str, int], dict[str, Any
     }
 
 
+def _pair_problems(
+    event: dict[str, Any], control: dict[str, Any], pair: Pair, entries: list[dict[str, Any]]
+) -> list[str]:
+    """Name every problem of one event-control pair.
+
+    Returns:
+        Problem codes (empty for a verified pair).
+    """
+    problems = _receipt_problems(event, pair, event=True)
+    problems += _receipt_problems(control, pair, event=False)
+    if (
+        not problems
+        and event["algorithm_metadata"]["encounter"]["variation"]
+        != control["algorithm_metadata"]["encounter"]["variation"]
+    ):
+        problems.append("variation_mismatch")
+    assets = reset_assets_sha256(event.get("runtime_input_records"))
+    if assets is None or assets != reset_assets_sha256(control.get("runtime_input_records")):
+        problems.append("twin_asset_mismatch")
+    for record in (event, control):
+        problems += _setting_problems(record, entries)
+        problems += row_values(record)[1]
+    return problems
+
+
 def check_pairs(
     campaign: Campaign,
     design: Design,
@@ -354,28 +379,19 @@ def check_pairs(
     for planner in campaign.planners:
         for pair in design.pairs:
             for seed in campaign.seeds:
-                event = rows[planner, pair.event, seed]
-                control = rows[planner, pair.control, seed]
-                problems = _receipt_problems(event, pair, event=True)
-                problems += _receipt_problems(control, pair, event=False)
-                if (
-                    not problems
-                    and event["algorithm_metadata"]["encounter"]["variation"]
-                    != (control["algorithm_metadata"]["encounter"]["variation"])
-                ):
-                    problems.append("variation_mismatch")
-                assets = reset_assets_sha256(event.get("runtime_input_records"))
-                if assets is None or assets != reset_assets_sha256(
-                    control.get("runtime_input_records")
-                ):
-                    problems.append("twin_asset_mismatch")
-                for record in (event, control):
-                    problems += _setting_problems(record, entries)
-                    problems += row_values(record)[1]
+                event = rows.get((planner, pair.event, seed))
+                control = rows.get((planner, pair.control, seed))
+                if event is None or control is None:
+                    failures["missing_episodes", planner, pair.event] += 1
+                    continue
+                problems = _pair_problems(event, control, pair, entries)
                 failures.update((code, planner, pair.event) for code in problems)
         for _, _, scenario in design.unpaired:
             for seed in campaign.seeds:
-                record = rows[planner, scenario, seed]
+                record = rows.get((planner, scenario, seed))
+                if record is None:
+                    failures["missing_episodes", planner, scenario] += 1
+                    continue
                 problems = _setting_problems(record, entries) + row_values(record)[1]
                 failures.update((code, planner, scenario) for code in problems)
     failures.update(_check_twin_resets(campaign, design, pairing_report))

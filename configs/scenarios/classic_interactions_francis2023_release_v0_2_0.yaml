@@ -261,6 +261,11 @@ scenario_overrides:
     limited_reverse: true
     max_reverse_speed: 0.5
 scenario_overrides_by_name:
+  # The translated routes and the goal zone fit every robot radius in the release.
+  classic_t_intersection_low:
+    map_file: ../../maps/successor_svg_maps/issue_9762_classic_t_intersection_goal_zone_entry_v3.svg
+  classic_t_intersection_medium:
+    map_file: ../../maps/successor_svg_maps/issue_9762_classic_t_intersection_goal_zone_entry_v3.svg
   # Horizons raised to >= 1.5 x the free driving time at 1.67 m/s (or the cell's own lower
   # cap); scripts/validation/certify_issue_10673_horizons.py.
   classic_merging_low:

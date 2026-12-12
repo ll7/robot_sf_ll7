@@ -34,6 +34,7 @@ from dataclasses import dataclass, field, replace
 from math import atan2, ceil, cos, dist, isfinite, sin
 
 import numpy as np
+from shapely.geometry import LineString
 from shapely.geometry import Point as _ShapelyPoint
 from shapely.geometry import Polygon as _ShapelyPolygon
 from shapely.prepared import PreparedGeometry, prep
@@ -87,9 +88,10 @@ def _sample_points_near_anchor(
     rng_local,
     prepared_obstacles: list[PreparedGeometry],
     *,
+    clear_goal: Vec2D | None = None,
     capture: SpawnSamplerCapture | None = None,
 ) -> list[Vec2D]:
-    """Sample points near an anchor while avoiding obstacles.
+    """Sample clear points near the anchor, with a clear leg to the goal when given.
 
     Returns:
         list[Vec2D]: Sampled points near the anchor.
@@ -114,7 +116,10 @@ def _sample_points_near_anchor(
         y_offset = float(clip_spread(rng_local.normal(0.0, std_dev, (1,))[0]))
         pt = (anchor[0] + x_offset, anchor[1] + y_offset)
         attempts += 1
-        if prepared_obstacles and _point_in_any_obstacle(pt, prepared_obstacles):
+        if prepared_obstacles and (
+            _point_in_any_obstacle(pt, prepared_obstacles)
+            or (clear_goal is not None and _leg_hits_obstacle(pt, clear_goal, prepared_obstacles))
+        ):
             if capture is not None:
                 capture.obstacle_rejections += 1
             continue
@@ -123,6 +128,12 @@ def _sample_points_near_anchor(
             capture.accepted_samples += 1
 
     return samples
+
+
+def _leg_hits_obstacle(start: Vec2D, goal: Vec2D, obstacles: list[PreparedGeometry]) -> bool:
+    """Return whether the direct leg touches any blocked region."""
+    leg = _ShapelyPoint(start) if start == goal else LineString((start, goal))
+    return any(obstacle.intersects(leg) for obstacle in obstacles)
 
 
 @dataclass
@@ -275,7 +286,8 @@ def sample_route(
         route: A `GlobalRoute` object representing the route to sample from.
         num_samples: The number of points to sample along the route.
         sidewalk_width: The width of the sidewalk for constraining sample spread.
-        obstacle_polygons: Optional prepared or raw obstacle polygons to avoid spawning inside.
+        obstacle_polygons: Optional prepared or raw blocked regions. When the authored leg is
+            clear, the offset spawn must also have a clear straight leg to the next waypoint.
         offset: Optional fixed offset along the route length to anchor sampling.
         rng: Optional RNG for deterministic sampling; defaults to a fresh private generator.
         capture: Optional sampler-decision record; anchor retries are counted when provided.
@@ -312,12 +324,21 @@ def sample_route(
             anchor_attempts += 1
             continue
 
+        section_start, section_goal = route.sections[sec_id]
+        # Some existing routes intentionally meet walls. Apply the leg constraint on
+        # sections where the authored centreline already has the required clearance.
+        clear_goal = None
+        if prepared_obstacles and not _leg_hits_obstacle(
+            section_start, section_goal, prepared_obstacles
+        ):
+            clear_goal = section_goal
         samples = _sample_points_near_anchor(
             base_point,
             num_samples,
             sidewalk_width,
             rng_local,
             prepared_obstacles,
+            clear_goal=clear_goal,
             capture=capture,
         )
         if len(samples) == num_samples:

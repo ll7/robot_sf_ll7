@@ -798,7 +798,21 @@ reading, naming counts, planners and scenarios but no seed values, when:
   campaign file alone, is missing, covers other seeds or scenarios, or shows a twin whose
   complete reset state (robot pose, goals, pedestrian positions, speeds and groups) or map and
   route digests differ from its event;
-- a required outcome value is missing. A missing value never becomes zero.
+- a required outcome value is missing. A missing value never becomes zero;
+- the preview, the producer manifest, the episode inventory and the reset report do not all
+  record the SHA-256 of the same approved wave 2 campaign file, or one of them records none.
+  The approved file is the tracked one; a caller digest for another file is accepted only in
+  diagnostic mode.
+
+**Release and diagnostic readings.** The analysis runs in release mode unless the caller asks
+for `--mode diagnostic`. A release reading requires, independent of the package, the 12 planner
+keys and the seed policy of the tracked wave 2 file (named set `release_eval_0_2_0`, 30 seeds),
+an ordered seed list whose digest equals the approved digest the caller passes with
+`--approved-seed-sha256` (the form the runner records as `resolved_seeds_sha256`), and an
+episode inventory that holds each of the 24,480 registered keys exactly once. Any other package
+is refused. A diagnostic reading may cover a subset of planners or development seeds; its
+`analysis.json` records `analysis_mode: diagnostic` with a claim boundary, and its tables are
+titled as not release evidence.
 
 **Every assigned pair stays in.** Early stops, collisions before the trigger, timeouts and events
 that never fire stay in their pair. A planner can prevent a trigger by slowing down, so selecting

@@ -138,6 +138,9 @@ def build(tmp_path: Path, *, contact=None, fired=None, edit=None) -> dict[str, A
     manifest = json.loads((root / "campaign_manifest.json").read_text())
     manifest["step_zero_inputs"] = INPUTS
     (root / "campaign_manifest.json").write_text(json.dumps(manifest))
+    inventory = json.loads((root / "episode_inventory.json").read_text())
+    inventory["campaign_config_sha256"] = CONFIG_SHA
+    (root / "episode_inventory.json").write_text(json.dumps(inventory))
     preview = {
         "truncated": False,
         "config_path": str(w2.WAVE_2_CONFIG),
@@ -150,6 +153,8 @@ def build(tmp_path: Path, *, contact=None, fired=None, edit=None) -> dict[str, A
 
 
 def run(paths: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
+    """Analyse a small fixture; it is a diagnostic subset unless ``mode`` says otherwise."""
+    kwargs.setdefault("mode", "diagnostic")
     return w2.analyze_wave_2(
         paths["root"], expected_commit=SHA, pairing_report=paths["pairing_report"], **kwargs
     )
@@ -390,6 +395,8 @@ def test_cli_writes_tables_or_refusal(tmp_path: Path) -> None:
         str(paths["pairing_report"]),
         "--output-dir",
         str(out),
+        "--mode",
+        "diagnostic",
     ]
     assert w2.main(argv) == 0
     payload = json.loads((out / "analysis.json").read_text())
@@ -441,3 +448,228 @@ def test_pair_check_refuses_a_missing_twin_on_its_own(tmp_path: Path) -> None:
             register=ROOT / w2.REGISTER_PATH,
         )
     assert "missing_episodes" in refusal_codes(exc)
+
+
+# ---------------------------------------------------------------- input binding (review of #10813)
+
+
+def _cli_argv(paths: dict[str, Any], out: Path, *extra: str) -> list[str]:
+    return [
+        "--campaign-root",
+        str(paths["root"]),
+        "--expected-commit",
+        SHA,
+        "--pairing-report",
+        str(paths["pairing_report"]),
+        "--output-dir",
+        str(out),
+        *extra,
+    ]
+
+
+def _rebind(paths: dict[str, Any], source: str, digest: str) -> None:
+    """Record another campaign-file digest in one producer file, as a misbound package would."""
+    root = paths["root"]
+    if source == "campaign_manifest":
+        manifest = json.loads((root / "campaign_manifest.json").read_text())
+        manifest["step_zero_inputs"] = {**INPUTS, "campaign_config_sha256": digest}
+        (root / "campaign_manifest.json").write_text(json.dumps(manifest))
+    elif source == "episode_inventory":
+        inventory = json.loads((root / "episode_inventory.json").read_text())
+        inventory["campaign_config_sha256"] = digest
+        (root / "episode_inventory.json").write_text(json.dumps(inventory))
+    else:
+        report = json.loads(paths["pairing_report"].read_text())
+        report["arms"]["main"]["step_zero_inputs"] = {**INPUTS, "campaign_config_sha256": digest}
+        paths["pairing_report"].write_text(json.dumps(report))
+
+
+@pytest.mark.parametrize("mode", ["release", "diagnostic"])
+@pytest.mark.parametrize("source", ["campaign_manifest", "episode_inventory", "reset_report"])
+def test_every_producer_file_must_record_the_preview_config_digest(
+    tmp_path: Path, mode: str, source: str
+) -> None:
+    """The preview, manifest, inventory and reset report must name the same wave 2 file."""
+    paths = build(tmp_path)
+    _rebind(paths, source, "0" * 64)
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        run(paths, mode=mode, approved_seed_sha256="0" * 64)
+    assert refusal_codes(exc) == {"wave_2_config_mismatch"}
+    assert {b.get("source") for b in exc.value.blockers} == {source}
+
+
+@pytest.mark.parametrize("source", ["campaign_manifest", "episode_inventory", "reset_report"])
+def test_a_producer_file_without_a_config_digest_refuses(tmp_path: Path, source: str) -> None:
+    """A missing campaign-file digest cannot stand in for the approved one."""
+    paths = build(tmp_path)
+    _rebind(paths, source, None)
+    assert refused(paths) == {"wave_2_config_mismatch"}
+
+
+def test_cli_refuses_a_package_bound_to_another_config(tmp_path: Path) -> None:
+    """Review probe 2: manifest, inventory and reset report agree with each other, not the preview."""
+    paths = build(tmp_path)
+    for source in ("campaign_manifest", "episode_inventory", "reset_report"):
+        _rebind(paths, source, "e" * 64)
+    for mode in ("release", "diagnostic"):
+        out = tmp_path / f"out_{mode}"
+        assert w2.main(_cli_argv(paths, out, "--mode", mode)) == 2
+        assert not (out / "analysis.json").exists()
+        assert not (out / "tables.md").exists()
+        refusal = json.loads((out / "refusal.json").read_text())
+        assert {b["code"] for b in refusal["blockers"]} == {"wave_2_config_mismatch"}
+
+
+def test_cli_release_mode_refuses_a_development_subset(tmp_path: Path) -> None:
+    """Review probe 1: two planners and three seeds are no release package, by default."""
+    paths = build(tmp_path)
+    out = tmp_path / "out"
+    approved = ana._sha256_payload(SEEDS)
+    assert w2.main(_cli_argv(paths, out, "--approved-seed-sha256", approved)) == 2
+    assert not (out / "analysis.json").exists()
+    assert not (out / "tables.md").exists()
+    text = (out / "refusal.json").read_text()
+    codes = {b["code"] for b in json.loads(text)["blockers"]}
+    assert {
+        "unregistered_planners",
+        "seed_policy_mismatch",
+        "seed_count_mismatch",
+        "episode_registration_mismatch",
+    } <= codes
+    assert not any(str(seed) in text for seed in SEEDS)
+
+
+def test_release_mode_needs_an_approved_seed_digest(tmp_path: Path) -> None:
+    """The approved ordered seed digest comes from the caller, never from the package."""
+    assert "missing_approved_seed_digest" in refused(build(tmp_path), mode="release")
+
+
+def test_release_mode_binds_the_tracked_config_file(tmp_path: Path) -> None:
+    """A caller digest other than the tracked wave 2 file is a diagnostic input only."""
+    paths = build(tmp_path)
+    codes = refused(paths, mode="release", config_sha256="0" * 64, approved_seed_sha256="0" * 64)
+    assert codes == {"wave_2_config_mismatch"}
+
+
+def test_diagnostic_output_is_labelled(tmp_path: Path) -> None:
+    """A diagnostic subset says so in analysis.json and in the tables."""
+    paths = build(tmp_path)
+    out = tmp_path / "out"
+    assert w2.main(_cli_argv(paths, out, "--mode", "diagnostic")) == 0
+    payload = json.loads((out / "analysis.json").read_text())
+    assert payload["analysis_mode"] == "diagnostic"
+    assert "not release evidence" in payload["claim_boundary"]
+    assert payload["inputs"]["config_binding"] == {
+        "preview": CONFIG_SHA,
+        "campaign_manifest": CONFIG_SHA,
+        "episode_inventory": CONFIG_SHA,
+        "reset_report": CONFIG_SHA,
+    }
+    tables = (out / "tables.md").read_text()
+    assert tables.splitlines()[0] == "# Wave 2 footway analysis (DIAGNOSTIC, not release evidence)"
+
+
+# ---------------------------------------------------------------- release registration
+
+RELEASE_SEEDS = list(range(1001, 1031))  # development seeds standing in for the sealed set
+DESIGN = w2.wave_2_design(SCENARIOS)
+DESIGN_SCENARIOS = [s["name"] for s in SCENARIOS]
+
+
+def _release_campaign(**changes: Any) -> ana.Campaign:
+    """Return a registration-only campaign with the registered keys and no episode rows."""
+    registered = w2.registered_release_inputs()
+    seeds = changes.pop("seeds", RELEASE_SEEDS)
+    planners = changes.pop("planners", list(registered["planner_keys"]))
+    policy = {
+        "mode": registered["seed_policy"]["mode"],
+        "seed_set": registered["seed_policy"]["seed_set"],
+        "resolved_seeds_sha256": ana._sha256_payload(seeds),
+    }
+    policy.update(changes.pop("seed_policy", {}))
+    keys = [
+        (planner, "differential_drive", scenario, seed)
+        for planner in planners
+        for scenario in DESIGN_SCENARIOS
+        for seed in seeds
+    ]
+    campaign = ana.Campaign(
+        root=Path("unused"),
+        manifest={"seed_policy": policy, "kinematics_matrix": ["differential_drive"]},
+        planners=planners,
+        kinematics="differential_drive",
+        scenarios=list(DESIGN_SCENARIOS),
+        seeds=list(seeds),
+        inventory_keys=changes.pop("inventory_keys", keys),
+    )
+    assert not changes
+    return campaign
+
+
+def test_registered_release_inputs_come_from_the_tracked_wave_2_file() -> None:
+    """Twelve planner keys, the sealed named seed set of 30 and 24,480 episode keys."""
+    registered = w2.registered_release_inputs()
+    assert len(registered["planner_keys"]) == 12
+    assert registered["seed_policy"] == {
+        "mode": "seed-set",
+        "seed_set": "release_eval_0_2_0",
+        "expected_seed_set_size": 30,
+    }
+    assert registered["expected_episodes"] == 24_480
+
+
+def test_release_registration_accepts_the_registered_design() -> None:
+    """Twelve planners x 68 scenarios x 30 seeds in the approved order pass."""
+    approved = ana._sha256_payload(RELEASE_SEEDS)
+    summary = w2.check_release_registration(
+        _release_campaign(), DESIGN, approved_seed_sha256=approved
+    )
+    assert summary == {
+        "planners": 12,
+        "scenarios": 68,
+        "seed_set": "release_eval_0_2_0",
+        "seeds": 30,
+        "approved_seed_sha256": approved,
+        "episode_keys": 24_480,
+    }
+
+
+def _refused_registration(campaign: ana.Campaign, approved: str) -> set[str]:
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        w2.check_release_registration(campaign, DESIGN, approved_seed_sha256=approved)
+    text = json.dumps(exc.value.blockers)
+    assert not any(str(seed) in text for seed in RELEASE_SEEDS)
+    return refusal_codes(exc)
+
+
+def test_release_registration_refuses_another_seed_order() -> None:
+    """The same 30 seeds in another order do not match the approved ordered digest."""
+    approved = ana._sha256_payload(RELEASE_SEEDS)
+    reordered = _release_campaign(seeds=RELEASE_SEEDS[::-1])
+    assert _refused_registration(reordered, approved) == {"seed_digest_mismatch"}
+
+
+def test_release_registration_refuses_another_seed_set_name() -> None:
+    approved = ana._sha256_payload(RELEASE_SEEDS)
+    campaign = _release_campaign(seed_policy={"seed_set": "development"})
+    assert _refused_registration(campaign, approved) == {"seed_policy_mismatch"}
+
+
+def test_release_registration_refuses_a_missing_or_extra_planner() -> None:
+    approved = ana._sha256_payload(RELEASE_SEEDS)
+    registered = list(w2.registered_release_inputs()["planner_keys"])
+    fewer = _release_campaign(planners=registered[:-1])
+    assert "unregistered_planners" in _refused_registration(fewer, approved)
+    extra = _release_campaign(planners=[*registered, "ppo_v0_2_0"])
+    assert "unregistered_planners" in _refused_registration(extra, approved)
+
+
+def test_release_registration_refuses_an_incomplete_inventory() -> None:
+    """The inventory must hold every registered key once, not merely the right count."""
+    approved = ana._sha256_payload(RELEASE_SEEDS)
+    campaign = _release_campaign()
+    keys = list(campaign.inventory_keys or [])
+    campaign.inventory_keys = [*keys[:-1], keys[0]]
+    assert _refused_registration(campaign, approved) == {"episode_registration_mismatch"}
+    campaign.inventory_keys = None
+    assert _refused_registration(campaign, approved) == {"episode_registration_mismatch"}

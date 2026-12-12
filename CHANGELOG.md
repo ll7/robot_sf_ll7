@@ -53,7 +53,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reading in a dated amendment, and `scripts/benchmark/analyze_wave_2_v0_2_0.py`
   (`robot_sf/benchmark/wave_2_analysis.py`) pairs each event with its control on planner key
   and seed, keeps unfired events, and refuses the reading when any pair cannot be verified.
-  The main analysis refuses a wave 2 run.
+  The main analysis refuses a wave 2 run. The wave 2 analysis also refuses inputs whose
+  preview, manifest, episode inventory and reset report name different campaign files. By
+  default it reads only the registered release package: 12 planners, the named seed set in the
+  approved order (`--approved-seed-sha256`) and 24,480 episode keys. Subsets need
+  `--mode diagnostic`, which labels every output as not release evidence.
 * **Faster PPO training with unchanged results.** Training environments switch scenario on
   every reset, and each switch re-parsed the default map pool's SVG. Parsed maps are now cached
   per process by file path and content digest (`robot_sf/nav/map_config.py`, and the scenario

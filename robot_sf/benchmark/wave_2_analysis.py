@@ -11,6 +11,12 @@ Inputs: the campaign directory, its frozen commit and the step-zero report that
 alone (its ``main`` arm holds both twins). Outputs: ``analysis.json`` and ``tables.md``, or
 ``refusal.json`` with exit code 2. Refusals name counts, codes, planners and scenarios, never
 seed values.
+
+Every input must name the same wave 2 campaign file: the preview, the producer manifest, the
+episode inventory and the reset report each record its SHA-256. ``release`` mode (the default)
+also requires the registered planner keys, the registered seed policy, the approved ordered
+seed digest from the caller and all 24,480 registered episode keys. ``diagnostic`` mode reads a
+subset and labels every output as not release evidence.
 """
 
 from __future__ import annotations
@@ -25,6 +31,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+import yaml
 from loguru import logger
 
 from robot_sf.benchmark.campaign_v0_2_0_analysis import (
@@ -36,6 +43,7 @@ from robot_sf.benchmark.campaign_v0_2_0_analysis import (
     _finite,
     _index_pairing_arm,
     _read_json,
+    _sha256_payload,
     _state_key,
     check_integrity,
     load_campaign,
@@ -43,7 +51,7 @@ from robot_sf.benchmark.campaign_v0_2_0_analysis import (
 from robot_sf.benchmark.identity.foundation_register import compare_episode, load_register
 from robot_sf.benchmark.step_zero_provenance import reset_assets_sha256
 
-SCHEMA_VERSION = "wave-2-analysis.v1"
+SCHEMA_VERSION = "wave-2-analysis.v2"
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 PLAN_PATH = Path("configs/benchmarks/campaign_v0_2_0_analysis.md")
 WAVE_2_CONFIG = Path(
@@ -69,6 +77,22 @@ BOOTSTRAP_BATCH = 20_000
 CONFIDENCE = 0.95
 FLAG_THRESHOLD = 0.01
 PRIMARY_CONTRASTS = 60  # 12 planners x 5 paired families, fixed by the plan
+
+# Review of #10813: a release reading binds every input to the registered design; a subset
+# needs the explicit diagnostic mode and carries its label into every output.
+RELEASE_MODE = "release"
+DIAGNOSTIC_MODE = "diagnostic"
+MODES = (RELEASE_MODE, DIAGNOSTIC_MODE)
+CLAIM_BOUNDARY = {
+    RELEASE_MODE: "release reading: registered planner keys, seed policy, approved ordered seed "
+    "digest and every registered episode key checked",
+    DIAGNOSTIC_MODE: "diagnostic subset, not release evidence: planner keys, seed policy, seed "
+    "order and the registered episode keys were not checked against the wave 2 registration",
+}
+TABLE_TITLE = {
+    RELEASE_MODE: "# Wave 2 footway analysis",
+    DIAGNOSTIC_MODE: "# Wave 2 footway analysis (DIAGNOSTIC, not release evidence)",
+}
 
 
 @dataclass(frozen=True)
@@ -219,8 +243,81 @@ def wave_2_design(scenarios: list[dict[str, Any]]) -> Design:
     )
 
 
-def load_design(campaign: Campaign, *, config_sha256: str | None) -> tuple[Design, dict]:
-    """Read the resolved scenarios the runner previewed and bind them to the wave 2 file.
+def _reset_report_config_sha256(pairing_report: Path | None) -> str | None:
+    """Return the campaign-file digest the reset report's ``main`` arm records.
+
+    Raises:
+        AnalysisRefused: ``missing_pairing_report`` or ``unreadable_input``.
+    """
+    if pairing_report is None:
+        raise AnalysisRefused([_blocker("missing_pairing_report")])
+    blockers: list[dict[str, Any]] = []
+    payload = _read_json(Path(pairing_report), blockers)
+    if blockers:
+        raise AnalysisRefused(blockers)
+    arms = payload.get("arms") if isinstance(payload, dict) else None
+    main_arm = arms.get("main") if isinstance(arms, dict) else None
+    inputs = main_arm.get("step_zero_inputs") if isinstance(main_arm, dict) else None
+    return inputs.get("campaign_config_sha256") if isinstance(inputs, dict) else None
+
+
+def bind_config_digest(
+    campaign: Campaign,
+    preview: dict[str, Any],
+    *,
+    pairing_report: Path | None,
+    expected_sha: str | None,
+) -> dict[str, str]:
+    """Require the preview, manifest, inventory and reset report to name one wave 2 file.
+
+    Returns:
+        The digest each source records (all equal to ``expected_sha``).
+
+    Raises:
+        AnalysisRefused: ``wave_2_config_mismatch`` naming each disagreeing source, or
+            ``missing_pairing_report``.
+    """
+    recorded = {
+        "preview": preview.get("config_sha256"),
+        "campaign_manifest": (campaign.manifest.get("step_zero_inputs") or {}).get(
+            "campaign_config_sha256"
+        ),
+        "episode_inventory": (
+            campaign.inventory_config_sha256 if campaign.inventory_keys is not None else None
+        ),
+        "reset_report": _reset_report_config_sha256(pairing_report),
+    }
+    blockers = [
+        _blocker(
+            "wave_2_config_mismatch",
+            source=source,
+            detail="no campaign_config_sha256 recorded"
+            if digest is None
+            else "campaign_config_sha256 differs from the approved wave 2 file",
+        )
+        for source, digest in recorded.items()
+        if expected_sha is None or digest != expected_sha
+    ]
+    if preview.get("config_path") != str(WAVE_2_CONFIG):
+        blockers.append(
+            _blocker("wave_2_config_mismatch", source="preview", detail="other config_path")
+        )
+    if blockers:
+        raise AnalysisRefused(blockers)
+    return recorded
+
+
+def load_design(
+    campaign: Campaign,
+    *,
+    config_sha256: str | None,
+    pairing_report: Path | None = None,
+    mode: str = RELEASE_MODE,
+) -> tuple[Design, dict]:
+    """Read the resolved scenarios the runner previewed and bind every input to the wave 2 file.
+
+    Release mode binds the tracked file; a caller digest (``config_sha256``) other than the
+    tracked file's is accepted in diagnostic mode only.
 
     Returns:
         The design and the input binding for the output.
@@ -232,14 +329,167 @@ def load_design(campaign: Campaign, *, config_sha256: str | None) -> tuple[Desig
     preview = _read_json(campaign.root / "preflight" / "preview_scenarios.json", blockers) or {}
     if blockers:
         raise AnalysisRefused(blockers)
-    expected_sha = config_sha256 or _sha256(_REPO_ROOT / WAVE_2_CONFIG)
-    if preview.get("config_path") != str(WAVE_2_CONFIG) or preview.get("config_sha256") != (
-        expected_sha
-    ):
-        raise AnalysisRefused([_blocker("wave_2_config_mismatch")])
+    tracked_sha = _sha256(_REPO_ROOT / WAVE_2_CONFIG)
+    if mode == RELEASE_MODE and config_sha256 is not None and config_sha256 != tracked_sha:
+        raise AnalysisRefused(
+            [
+                _blocker(
+                    "wave_2_config_mismatch",
+                    source="caller",
+                    detail="release mode binds the tracked wave 2 file; another digest needs "
+                    "--mode diagnostic",
+                )
+            ]
+        )
+    expected_sha = config_sha256 or tracked_sha
+    recorded = bind_config_digest(
+        campaign, preview, pairing_report=pairing_report, expected_sha=expected_sha
+    )
     return wave_2_design(list(preview.get("scenarios") or [])), {
         "config_path": str(WAVE_2_CONFIG),
         "config_sha256": expected_sha,
+        "config_binding": recorded,
+    }
+
+
+def registered_release_inputs() -> dict[str, Any]:
+    """Return the planner keys, seed policy and episode count the tracked wave 2 file registers.
+
+    Returns:
+        ``planner_keys``, ``kinematics``, ``seed_policy`` (mode, seed set name and size) and
+        ``expected_episodes``.
+    """
+    payload = yaml.safe_load((_REPO_ROOT / WAVE_2_CONFIG).read_text(encoding="utf-8")) or {}
+    policy = payload.get("seed_policy") or {}
+    return {
+        "planner_keys": tuple(
+            str(planner["key"])
+            for planner in payload.get("planners") or []
+            if planner.get("enabled", True) is not False
+        ),
+        "kinematics": tuple(str(k) for k in payload.get("kinematics_matrix") or ()),
+        "seed_policy": {
+            "mode": policy.get("mode"),
+            "seed_set": policy.get("seed_set"),
+            "expected_seed_set_size": policy.get("expected_seed_set_size"),
+        },
+        "expected_episodes": (payload.get("episode_inventory") or {}).get("expected_count"),
+    }
+
+
+def _design_scenarios(design: Design) -> list[str]:
+    return [
+        *(name for pair in design.pairs for name in (pair.event, pair.control)),
+        *(name for _, _, name in design.unpaired),
+    ]
+
+
+def _release_seed_blockers(
+    campaign: Campaign, registered: dict[str, Any], approved_seed_sha256: str | None
+) -> list[dict[str, Any]]:
+    """Check the recorded seed policy, the seed count and the approved ordered seed digest.
+
+    Returns:
+        Blockers naming fields, counts and sources, never seed values.
+    """
+    blockers: list[dict[str, Any]] = []
+    policy = campaign.manifest.get("seed_policy") or {}
+    wrong = [f for f in ("mode", "seed_set") if policy.get(f) != registered[f]]
+    if "resolved_seeds" in policy:  # a strict named set records only the ordered digest
+        wrong.append("resolved_seeds")
+    if wrong:
+        blockers.append(_blocker("seed_policy_mismatch", fields=wrong))
+    size = registered["expected_seed_set_size"]
+    if len(campaign.seeds) != size or len(set(campaign.seeds)) != len(campaign.seeds):
+        blockers.append(_blocker("seed_count_mismatch", registered=size, found=len(campaign.seeds)))
+    if not approved_seed_sha256:
+        blockers.append(_blocker("missing_approved_seed_digest"))
+        return blockers
+    recorded = {
+        "campaign_manifest": policy.get("resolved_seeds_sha256"),
+        "resolved_seeds": _sha256_payload(list(campaign.seeds)),
+    }
+    blockers.extend(
+        _blocker("seed_digest_mismatch", source=source)
+        for source, digest in recorded.items()
+        if digest != approved_seed_sha256
+    )
+    return blockers
+
+
+def check_release_registration(
+    campaign: Campaign, design: Design, *, approved_seed_sha256: str | None
+) -> dict[str, Any]:
+    """Require the registered wave 2 planners, seeds and episode keys, independent of the package.
+
+    The planner keys, seed policy and episode count come from the tracked wave 2 file, the
+    ordered seed digest from the caller. The episode inventory must hold each registered key
+    (planner x kinematics x scenario x seed) exactly once.
+
+    Returns:
+        Counts and the approved seed digest for the output.
+
+    Raises:
+        AnalysisRefused: ``unregistered_planners``, ``unregistered_kinematics``,
+            ``scenario_set_mismatch``, ``seed_policy_mismatch``, ``seed_count_mismatch``,
+            ``missing_approved_seed_digest``, ``seed_digest_mismatch`` or
+            ``episode_registration_mismatch`` (no seed values).
+    """
+    registered = registered_release_inputs()
+    planners = list(registered["planner_keys"])
+    blockers: list[dict[str, Any]] = []
+    if Counter(campaign.planners) != Counter(planners):
+        blockers.append(
+            _blocker(
+                "unregistered_planners",
+                registered=len(planners),
+                found=len(campaign.planners),
+                missing=sorted(set(planners) - set(campaign.planners)),
+                unexpected=sorted(set(campaign.planners) - set(planners)),
+            )
+        )
+    if (campaign.kinematics,) != registered["kinematics"]:
+        blockers.append(_blocker("unregistered_kinematics", found=campaign.kinematics))
+    scenarios = _design_scenarios(design)
+    if Counter(campaign.scenarios) != Counter(scenarios):
+        blockers.append(
+            _blocker(
+                "scenario_set_mismatch", registered=len(scenarios), found=len(campaign.scenarios)
+            )
+        )
+    blockers += _release_seed_blockers(campaign, registered["seed_policy"], approved_seed_sha256)
+    expected_keys = Counter(
+        (planner, kinematics, scenario, seed)
+        for planner in planners
+        for kinematics in registered["kinematics"]
+        for scenario in scenarios
+        for seed in campaign.seeds
+    )
+    total = registered["expected_episodes"]
+    inventory = campaign.inventory_keys
+    if (
+        inventory is None
+        or len(inventory) != total
+        or sum(expected_keys.values()) != total
+        or Counter(inventory) != expected_keys
+    ):
+        blockers.append(
+            _blocker(
+                "episode_registration_mismatch",
+                source="episode_inventory",
+                registered=total,
+                found=None if inventory is None else len(inventory),
+            )
+        )
+    if blockers:
+        raise AnalysisRefused(blockers)
+    return {
+        "planners": len(planners),
+        "scenarios": len(scenarios),
+        "seed_set": registered["seed_policy"]["seed_set"],
+        "seeds": len(campaign.seeds),
+        "approved_seed_sha256": approved_seed_sha256,
+        "episode_keys": total,
     }
 
 
@@ -643,7 +893,7 @@ def _sha256(path: Path) -> str | None:
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
 
 
-def analyze_wave_2(
+def analyze_wave_2(  # noqa: PLR0913 - one keyword per CLI input
     campaign_root: Path,
     *,
     expected_commit: str,
@@ -652,29 +902,51 @@ def analyze_wave_2(
     register: Path | None = None,
     config_sha256: str | None = None,
     bootstrap_seed: int | None = None,
+    mode: str = RELEASE_MODE,
+    approved_seed_sha256: str | None = None,
 ) -> dict[str, Any]:
     """Run every check, then compute the wave 2 readings.
 
+    ``mode`` is ``release`` (the registered design only) or ``diagnostic`` (a labelled subset).
+    ``approved_seed_sha256`` is the approved ordered evaluation seed digest, in the form the
+    runner records as ``resolved_seeds_sha256``; release mode requires it.
+
     Returns:
         The analysis payload written as ``analysis.json``.
+
+    Raises:
+        AnalysisRefused: ``unknown_analysis_mode`` or any failed input check.
     """
+    if mode not in MODES:
+        raise AnalysisRefused([_blocker("unknown_analysis_mode", mode=str(mode))])
     campaign = load_campaign(Path(campaign_root), seed_set_file=seed_set_file)
-    design, binding = load_design(campaign, config_sha256=config_sha256)
-    expected_episodes = len(campaign.planners) * (2 * len(design.pairs) + len(design.unpaired))
+    design, binding = load_design(
+        campaign, config_sha256=config_sha256, pairing_report=pairing_report, mode=mode
+    )
+    registration = None
+    if mode == RELEASE_MODE:
+        registration = check_release_registration(
+            campaign, design, approved_seed_sha256=approved_seed_sha256
+        )
+        expected_episodes = registration["episode_keys"]
+    else:
+        per_seed = len(campaign.planners) * (2 * len(design.pairs) + len(design.unpaired))
+        expected_episodes = per_seed * len(campaign.seeds)
     integrity = check_integrity(
-        campaign,
-        expected_commit=expected_commit,
-        expected_episodes=expected_episodes * len(campaign.seeds),
+        campaign, expected_commit=expected_commit, expected_episodes=expected_episodes
     )
     register_path = Path(register) if register else _REPO_ROOT / REGISTER_PATH
     pairing = check_pairs(campaign, design, pairing_report=pairing_report, register=register_path)
     seed = _bootstrap_seed(campaign, bootstrap_seed)
     result = {
         "schema_version": SCHEMA_VERSION,
+        "analysis_mode": mode,
+        "claim_boundary": CLAIM_BOUNDARY[mode],
         "plan": {"path": str(PLAN_PATH), "sha256": _sha256(_REPO_ROOT / PLAN_PATH)},
         "inputs": {
             **integrity,
             **binding,
+            "registration": registration,
             "pairing": pairing,
             "planners": campaign.planners,
             "scenarios": len(campaign.scenarios),
@@ -709,8 +981,11 @@ def render_markdown(result: dict[str, Any]) -> str:
     Returns:
         Markdown text.
     """
+    mode = result.get("analysis_mode", RELEASE_MODE)
     lines = [
-        "# Wave 2 footway analysis",
+        TABLE_TITLE[mode],
+        "",
+        f"Mode: {mode}; {result.get('claim_boundary', CLAIM_BOUNDARY[mode])}.",
         "",
         f"Plan `{result['plan']['path']}` sha256 `{result['plan']['sha256']}`.",
         f"Verified pairs: {result['inputs']['pairing']['verified_pairs']}.",
@@ -765,7 +1040,22 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--config-sha256",
         default=None,
-        help="Digest of the frozen wave 2 campaign file (default: the tracked file).",
+        help="Digest of the frozen wave 2 campaign file (default: the tracked file). Release "
+        "mode accepts only the tracked file's digest.",
+    )
+    parser.add_argument(
+        "--mode",
+        choices=MODES,
+        default=RELEASE_MODE,
+        help="release (default): require the registered planners, seed policy, approved seed "
+        "order and all registered episode keys. diagnostic: read a subset; every output is "
+        "labelled as not release evidence.",
+    )
+    parser.add_argument(
+        "--approved-seed-sha256",
+        default=None,
+        help="Approved SHA-256 of the ordered evaluation seed list, in the form the runner "
+        "records as resolved_seeds_sha256. Required in release mode.",
     )
     parser.add_argument("--bootstrap-seed", type=int, default=None)
     parser.add_argument("--output-dir", type=Path, required=True)
@@ -789,6 +1079,8 @@ def main(argv: list[str] | None = None) -> int:
             register=args.register,
             config_sha256=args.config_sha256,
             bootstrap_seed=args.bootstrap_seed,
+            mode=args.mode,
+            approved_seed_sha256=args.approved_seed_sha256,
         )
     except AnalysisRefused as exc:
         payload: dict[str, Any] = {

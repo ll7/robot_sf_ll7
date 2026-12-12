@@ -14,6 +14,10 @@ Spec, fixed before any 0.2.0 RQ3 evaluation episode:
   route-infeasible cells (six width-scaled cells and the probe ``francis2023_narrow_doorway``).
   Plant contrasts and ``M`` use only groups complete in both plants; the width-scaled group is
   read under P1 only and its plant contrast is reported as structurally infeasible.
+- ``docs/benchmark/release_0_2_0_rq3_amendment_4.md`` (amendment 4): the optional radius-only
+  plant P0r (P1 with the 1.0 m legacy radius) with the readings ``radius_moderation`` (guard
+  effect P1 - P0r, read like ``M``) and ``radius_share`` (how much of ``M`` the radius alone
+  reproduces). Without P0r arms in the manifest the output is the amendment-3 result.
 - ``configs/benchmarks/releases/benchmark_data_release_0_2_0_rq3_ablation_bindings.yaml``:
   controllers, groups, the status (directional or descriptive) of each contrast, the cells P0
   excludes (``plant.P0.excluded_scenarios``) and the groups ``M`` covers
@@ -70,6 +74,7 @@ AMENDMENT_PATHS = (
     Path("docs/benchmark/release_0_2_0_rq3_controls_amendment.md"),
     Path("docs/benchmark/release_0_2_0_rq3_amendment_2.md"),
     Path("docs/benchmark/release_0_2_0_rq3_amendment_3.md"),
+    Path("docs/benchmark/release_0_2_0_rq3_amendment_4.md"),
 )
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -82,6 +87,9 @@ THRESHOLD_PP = 5.0
 ROUND_DIGITS = 9
 
 PLANTS = ("P0", "P1")
+# Amendment 4: the optional radius-only plant, P1 with the legacy robot radius.
+RADIUS_PLANT = "P0r"
+ALL_PLANTS = (*PLANTS, RADIUS_PLANT)
 ARMS = ("G0E0", "G0E1", "G1E0", "G1E1")
 OUTCOMES = (
     "collision_free_completion",
@@ -116,6 +124,19 @@ PLANT_CONTRASTS = (
     "plant_by_guard_by_escape_interaction",
 )
 READING_RULE_ORDER = ("holds", "reverses", "negligible", "inconclusive", "partial")
+# Amendment 4: the P0r terms are the amendment-2 plant terms with P0r in place of P0.
+RADIUS_CONTRASTS = {
+    "guard_main_plant_moderation": "guard_main_radius_moderation",
+    "plant_main": "radius_main",
+    "plant_by_escape_interaction": "radius_by_escape_interaction",
+    "plant_by_guard_by_escape_interaction": "radius_by_guard_by_escape_interaction",
+}
+RADIUS_SHARE_GROUP_STATUSES = (
+    "no_plant_moderation",
+    "radius_carries_it",
+    "other_plant_parts_matter",
+    "partial",
+)
 
 AMENDMENT_SILENT = (
     {
@@ -230,6 +251,9 @@ class Design:
     # Amendment 3: cells P0 does not run, and the groups M and the plant terms cover.
     p0_excluded: list[str]
     moderation_groups: list[str]
+    # Amendment 4: cells P0r does not run and the outcome of its two readings.
+    p0r_excluded: list[str]
+    radius_outcome: str
 
     def plants_of(self, group: str) -> tuple[str, ...]:
         """Return the plants whose rows cover every cell of ``group``."""
@@ -255,6 +279,11 @@ def load_design(repo_root: Path = _REPO_ROOT) -> Design:
     status["width_scaled_confinement_under_P0"] = plant_analysis[
         "width_scaled_confinement_under_P0"
     ]
+    radius_analysis = bindings["radius_analysis"]
+    status.update(radius_analysis["contrasts"])
+    status["width_scaled_confinement_under_P0r"] = radius_analysis[
+        "width_scaled_confinement_under_P0r"
+    ]
     sources = {
         str(BINDINGS_PATH): _sha256(bindings_path),
         str(bindings["groups"]["primary_source"]): _sha256(primary_path),
@@ -263,9 +292,14 @@ def load_design(repo_root: Path = _REPO_ROOT) -> Design:
         sources[str(amendment)] = _sha256(repo_root / amendment)
     p0_excluded = sorted(str(c) for c in bindings["plant"]["P0"].get("excluded_scenarios") or [])
     moderation_groups = [str(g) for g in plant_analysis["moderation_groups"]]
+    p0r_excluded = sorted(str(c) for c in bindings["plant"][RADIUS_PLANT]["excluded_scenarios"])
     for group in moderation_groups:
         if group not in groups or set(groups[group]) & set(p0_excluded):
             raise ValueError(f"moderation group {group!r} is not complete in both plants")
+        if set(groups[group]) & set(p0r_excluded):
+            raise ValueError(f"moderation group {group!r} is not complete under P0r")
+    if [str(g) for g in radius_analysis["groups"]] != moderation_groups:
+        raise ValueError("amendment 4 reads the radius on the moderation groups")
     if not {*CONFINEMENT_GROUPS, CONTROL_GROUP} <= set(moderation_groups):
         raise ValueError("moderation_groups must hold the confinement and control groups")
     return Design(
@@ -277,6 +311,8 @@ def load_design(repo_root: Path = _REPO_ROOT) -> Design:
         sources=sources,
         p0_excluded=p0_excluded,
         moderation_groups=moderation_groups,
+        p0r_excluded=p0r_excluded,
+        radius_outcome=str(radius_analysis["outcome"]),
     )
 
 
@@ -355,6 +391,53 @@ def directional_reading(
         "control_estimate_pp": float(control_estimate_pp),
         "groups": checks,
     }
+
+
+def radius_share_status(m: dict[str, Any], m_r: dict[str, Any], d: dict[str, Any]) -> str:
+    """Amendment 4: how much of one group's plant moderation the radius alone reproduces.
+
+    ``m`` is ``M = Gamma_P1 - Gamma_P0``, ``m_r`` is ``M_r = Gamma_P1 - Gamma_P0r`` and ``d`` is
+    the remainder ``D = M - M_r = Gamma_P0r - Gamma_P0``, each with ``estimate_pp`` and
+    ``ci95_pp``, on the moderation outcome. Rules in order: no qualifying positive ``M`` leaves
+    nothing to share; ``M_r`` qualifies positive and ``D`` lies strictly inside (-5, +5): the
+    radius carries it; ``M_r`` does not qualify positive and ``D`` qualifies positive: other
+    plant parts matter; anything else is partial.
+
+    Returns:
+        One of ``RADIUS_SHARE_GROUP_STATUSES``.
+    """
+
+    def qualifies(entry: dict[str, Any]) -> str | None:
+        low, high = (float(v) for v in entry["ci95_pp"])
+        return _qualifies(float(entry["estimate_pp"]), low, high)
+
+    if qualifies(m) != "positive":
+        return "no_plant_moderation"
+    d_low, d_high = (float(v) for v in d["ci95_pp"])
+    d_equivalent = d_low > -THRESHOLD_PP and d_high < THRESHOLD_PP
+    if qualifies(m_r) == "positive" and d_equivalent:
+        return "radius_carries_it"
+    if qualifies(m_r) != "positive" and qualifies(d) == "positive":
+        return "other_plant_parts_matter"
+    return "partial"
+
+
+def combine_radius_share(statuses: dict[str, str]) -> str:
+    """Amendment 4: one radius_share reading over the confinement groups.
+
+    Groups without a qualifying plant moderation do not vote. With no voting group the reading
+    is ``not_applicable``; when every voting group agrees on ``radius_carries_it`` or
+    ``other_plant_parts_matter`` that is the reading; otherwise it is ``partial``.
+
+    Returns:
+        ``radius_carries_it``, ``other_plant_parts_matter``, ``partial`` or ``not_applicable``.
+    """
+    votes = {s for s in statuses.values() if s != "no_plant_moderation"}
+    if not votes:
+        return "not_applicable"
+    if len(votes) == 1 and votes < {"radius_carries_it", "other_plant_parts_matter"}:
+        return votes.pop()
+    return "partial"
 
 
 # ---------------------------------------------------------------- loading
@@ -506,21 +589,29 @@ def _pairing_blockers(
     """
     blockers: list[dict[str, Any]] = []
     excluded = set(design.p0_excluded)
+    excluded_by_plant = {"P0": excluded, RADIUS_PLANT: set(design.p0r_excluded)}
     union = set().union(*(set(a.rows) for a in arms.values()))
-    expected = {"P1": union, "P0": {k for k in union if k[0] not in excluded}}
+    expected = {"P1": union}
+    expected.update(
+        {
+            plant: {k for k in union if k[0] not in cells}
+            for plant, cells in excluded_by_plant.items()
+        }
+    )
     for key, data in arms.items():
-        if key[1] == "P0":
-            present = sorted({s for s, _ in data.rows} & excluded)
+        if key[1] in excluded_by_plant:
+            present = sorted({s for s, _ in data.rows} & excluded_by_plant[key[1]])
             if present:
+                amendment = "Amendment 3" if key[1] == "P0" else "Amendment 4"
                 blockers.append(
                     _blocker(
-                        "excluded_cell_in_P0",
+                        f"excluded_cell_in_{key[1]}",
                         controller=key[0],
                         plant=key[1],
                         arm=key[2],
                         scenarios=present,
-                        detail="Amendment 3 excludes these route-infeasible cells from P0; "
-                        "rows for them contradict plant.P0.excluded_scenarios.",
+                        detail=f"{amendment} excludes these infeasible cells from {key[1]}; "
+                        f"rows for them contradict plant.{key[1]}.excluded_scenarios.",
                     )
                 )
         missing = len(expected[key[1]] - set(data.rows))
@@ -573,7 +664,7 @@ def load_arms(
         if key[0] not in design.controllers:
             blockers.append(_blocker("unbound_controller", controller=key[0]))
             continue
-        if key[1] not in PLANTS or key[2] not in ARMS:
+        if key[1] not in ALL_PLANTS or key[2] not in ARMS:
             blockers.append(_blocker("unknown_arm", plant=key[1], arm=key[2]))
             continue
         if key in arms:
@@ -584,10 +675,12 @@ def load_arms(
             arms[key] = data
     if not arms and not blockers:
         blockers.append(_blocker("no_arms"))
+    # Amendment 4: P0r is optional, but once one P0r arm is present every arm is required.
+    plants = ALL_PLANTS if any(key[1] == RADIUS_PLANT for key in arms) else PLANTS
     blockers += [
         _blocker("missing_arm", controller=controller, plant=plant, arm=arm)
         for controller in sorted({key[0] for key in arms}, key=design.controllers.index)
-        for plant in PLANTS
+        for plant in plants
         for arm in ARMS
         if (controller, plant, arm) not in arms
     ]
@@ -824,15 +917,19 @@ def _arm_counts(cube: np.ndarray, plants: tuple[str, ...]) -> dict[str, Any]:
     return out
 
 
-def _cube(arms, controller, scenarios, seeds, p0_excluded) -> np.ndarray:
-    """Return the outcome cube; P0 slots of the cells amendment 3 excludes stay NaN."""
+def _cube(arms, controller, scenarios, seeds, p0_excluded, pair=PLANTS) -> np.ndarray:
+    """Return the outcome cube; slots of the cells excluded from ``pair[0]`` stay NaN.
+
+    ``pair`` names the plants on the plant axis (low, high): (P0, P1) for amendments 2-3,
+    (P0r, P1) and (P0, P0r) for amendment 4. The plant terms are always ``pair[1] - pair[0]``.
+    """
     cube = np.full((len(seeds), len(scenarios), 2, 2, 2, len(OUTCOMES)), np.nan)
-    for p, plant in enumerate(PLANTS):
+    for p, plant in enumerate(pair):
         for g in (0, 1):
             for e in (0, 1):
                 values = arms[(controller, plant, f"G{g}E{e}")].values
                 for j, scenario in enumerate(scenarios):
-                    if plant == "P0" and scenario in p0_excluded:
+                    if plant == pair[0] and scenario in p0_excluded:
                         continue
                     for i, seed in enumerate(seeds):
                         row = values[(scenario, seed)]
@@ -1045,9 +1142,17 @@ def _controller_section(
         p0_cells = [c for c in additional if c not in excluded]
         if p0_cells:
             additional_counts.update(_arm_counts(cube[:, [index[c] for c in p0_cells]], ("P0",)))
+    if any(key[:2] == (controller, RADIUS_PLANT) for key in arms):
+        radius, radius_readings = _radius_section(
+            arms, controller, design, scenarios, seeds, draws, groups
+        )
+        readings.update(radius_readings)
+    else:
+        radius = None
     return {
         "status": dict(design.status),
         "readings": readings,
+        **({"radius": radius} if radius is not None else {}),
         "groups": groups,
         "cells": cells,
         "mechanism": mechanism,
@@ -1055,6 +1160,138 @@ def _controller_section(
         "trajectories": trajectories,
         "_private_trajectory_ids": private,
     }
+
+
+def _relabel(section: dict[str, Any]) -> dict[str, Any]:
+    """Name the low plant of a (P0r, P1) group section P0r and its terms after the radius.
+
+    Returns:
+        The section with ``P0`` keys renamed to ``P0r`` and the plant terms renamed.
+    """
+    out = dict(section)
+    out["plants"] = [RADIUS_PLANT if p == "P0" else p for p in section["plants"]]
+    for key in ("arm_counts", "arm_rates_pct", "contrasts"):
+        out[key] = {RADIUS_PLANT if p == "P0" else p: v for p, v in section[key].items()}
+    out["plant_contrasts"] = {
+        RADIUS_CONTRASTS[name]: value for name, value in section["plant_contrasts"].items()
+    }
+    return out
+
+
+def _radius_section(arms, controller, design, scenarios, seeds, draws, groups):
+    """Amendment 4: P0r against P1 and against P0 on the same seed-block draws.
+
+    Returns:
+        The descriptive P0r section (group terms, cells, mechanism, counts) and the two
+        registered readings, ``radius_moderation`` and ``radius_share``.
+    """
+    excluded = set(design.p0r_excluded)
+    index = {s: j for j, s in enumerate(scenarios)}
+    vs_p1 = _cube(arms, controller, scenarios, seeds, excluded, pair=(RADIUS_PLANT, "P1"))
+    outcome = design.radius_outcome
+    sections: dict[str, Any] = {}
+    remainder: dict[str, Any] = {}
+    for name, cells in design.groups.items():
+        if set(cells) & excluded:
+            sections[name] = {
+                "status": "structurally_infeasible",
+                "excluded_from_P0r": sorted(set(cells) & excluded),
+                "basis": "amendment 4: these cells fail the route-clearance or start-clearance "
+                "check with the 1.0 m radius; the group is read under P1 only.",
+            }
+            continue
+        columns = [index[c] for c in cells]
+        sections[name] = _relabel(_group_section(vs_p1[:, columns], draws))
+        if name in design.moderation_groups:
+            # D = Gamma_P0r - Gamma_P0, the moderation the radius alone leaves to the rest.
+            vs_p0 = _cube(arms, controller, cells, seeds, set(), pair=("P0", RADIUS_PLANT))
+            remainder[name] = _group_section(vs_p0, draws)["plant_contrasts"][
+                "guard_main_plant_moderation"
+            ][outcome]
+
+    def m_r(group: str) -> dict[str, Any]:
+        return sections[group]["plant_contrasts"]["guard_main_radius_moderation"][outcome]
+
+    def m(group: str) -> dict[str, Any]:
+        return groups[group]["plant_contrasts"]["guard_main_plant_moderation"][outcome]
+
+    moderation = directional_reading(
+        {g: m_r(g) for g in CONFINEMENT_GROUPS},
+        control_estimate_pp=m_r(CONTROL_GROUP)["estimate_pp"],
+    )
+    moderation.update(contrast="guard_main_radius_moderation", outcome=outcome, plant="P1 - P0r")
+    checks = {}
+    for g in CONFINEMENT_GROUPS:
+        status = radius_share_status(m(g), m_r(g), remainder[g])
+        checks[g] = {
+            "status": status,
+            "plant_moderation": m(g),
+            "radius_moderation": m_r(g),
+            # Descriptive: M_r / M, only where M qualifies positive (|M| >= 5).
+            "share_point": None
+            if status == "no_plant_moderation"
+            else _r(m_r(g)["estimate_pp"] / m(g)["estimate_pp"]),
+        }
+    share = {
+        "reading": combine_radius_share({g: c["status"] for g, c in checks.items()}),
+        "partial_limit": None,
+        "contrast": "radius_share_remainder",
+        "remainder": "D = M - M_r = guard main effect under P0r minus under P0",
+        "outcome": outcome,
+        "plant": "P0r - P0",
+        "threshold_pp": THRESHOLD_PP,
+        "equivalence_range_pp": [-THRESHOLD_PP, THRESHOLD_PP],
+        "rule_order": ["no_plant_moderation", *RADIUS_SHARE_GROUP_STATUSES[1:]],
+        "control_estimate_pp": remainder[CONTROL_GROUP]["estimate_pp"],
+        "groups": {g: remainder[g] for g in CONFINEMENT_GROUPS},
+        "group_checks": checks,
+    }
+    readings = {f"radius_moderation_{outcome}": moderation, f"radius_share_{outcome}": share}
+    infeasible_cell = {
+        "status": "structurally_infeasible",
+        "basis": "amendment 4: excluded from P0r; no P0r episodes.",
+    }
+    cells = {
+        scenario: dict(infeasible_cell)
+        if scenario in excluded
+        else {arm: _cell_rates(vs_p1, j, 0, arm) for arm in ARMS}
+        for j, scenario in enumerate(scenarios)
+    }
+    grouped = {c for cells_ in design.groups.values() for c in cells_}
+    mech_groups = {**design.groups, "additional_scenarios": sorted(set(scenarios) - grouped)}
+    mechanism = {
+        arm: {
+            group: _mechanism_summary(
+                [
+                    arms[(controller, RADIUS_PLANT, arm)].mechanism[(s, seed)]
+                    for s in cells_
+                    if s not in excluded
+                    for seed in seeds
+                ],
+                sorted(set(cells_) & excluded),
+            )
+            for group, cells_ in mech_groups.items()
+        }
+        for arm in ARMS
+    }
+    counted = {
+        group: {RADIUS_PLANT: s["arm_counts"][RADIUS_PLANT]}
+        for group, s in sections.items()
+        if "arm_counts" in s
+    }
+    run = [c for c in mech_groups["additional_scenarios"] if c not in excluded]
+    if run:
+        extra = _arm_counts(vs_p1[:, [index[c] for c in run]], ("P0",))
+        counted["additional_scenarios"] = {RADIUS_PLANT: extra["P0"]}
+    radius = {
+        "plant": RADIUS_PLANT,
+        "excluded_scenarios": sorted(excluded),
+        "groups": sections,
+        "arm_counts": counted,
+        "cells": cells,
+        "mechanism": mechanism,
+    }
+    return radius, readings
 
 
 def analyze(
@@ -1160,6 +1397,11 @@ def analyze_with_private(
             "groups": design.groups,
             "additional_scenarios": sorted(set(scenarios) - grouped),
             "p0_excluded_scenarios": list(design.p0_excluded),
+            "radius_plant": {
+                "plant": RADIUS_PLANT,
+                "present": any(a.plant == RADIUS_PLANT for a in arms.values()),
+                "excluded_scenarios": list(design.p0r_excluded),
+            },
             "moderation_groups": list(design.moderation_groups),
             "group_plants": {group: list(design.plants_of(group)) for group in design.groups},
             "outcomes": list(OUTCOMES),
@@ -1216,10 +1458,12 @@ def render_markdown(result: dict[str, Any]) -> str:
             "|---|---|---|---|---|",
         ]
         for name, reading in section["readings"].items():
-            groups = "; ".join(f"{g}: {_fmt(c)}" for g, c in reading["groups"].items())
+            # radius_share lists the remainder D = M - M_r per group (amendment 4).
+            mark = "D: " if reading.get("contrast") == "radius_share_remainder" else ""
+            groups = "; ".join(f"{g}: {mark}{_fmt(c)}" for g, c in reading["groups"].items())
             lines.append(
                 f"| `{name}` | **{reading['reading']}** | {reading['partial_limit'] or '-'} | "
-                f"{groups} | {reading['control_estimate_pp']:+.1f} |"
+                f"{groups} | {mark}{reading['control_estimate_pp']:+.1f} |"
             )
         lines += [
             "",
@@ -1262,6 +1506,7 @@ def render_markdown(result: dict[str, Any]) -> str:
             ]
         lines += _ceiling_lines(section)
         lines += _count_lines(section)
+        lines += _radius_lines(section)
         lines += [
             "",
             "Every other contrast, arm rate, cell rate, mechanism statistic and trajectory pick "
@@ -1289,6 +1534,54 @@ def _guard_arm_success(group: dict[str, Any], plant: str) -> tuple[float, float]
     return (pct("G0E0") + pct("G0E1")) / 2, (pct("G1E0") + pct("G1E1")) / 2
 
 
+def _radius_lines(section: dict[str, Any]) -> list[str]:
+    """Amendment 4: the P0r guard terms, the radius share per group and the P0r counts.
+
+    Returns:
+        No lines without P0r arms; otherwise a table per confinement group and a count table.
+    """
+    radius = section.get("radius")
+    if radius is None:
+        return []
+    share = next(r for n, r in section["readings"].items() if n.startswith("radius_share_"))
+    lines = [
+        "",
+        "### Radius-only plant P0r",
+        "",
+        f"P0r is P1 with the 1.0 m legacy robot radius (amendment 4). Radius share: "
+        f"**{share['reading']}**. M = guard effect P1 - P0, M_r = P1 - P0r, "
+        "D = M - M_r = P0r - P0, on " + share["outcome"] + ".",
+        "",
+        "| Group | M | M_r | D | M_r / M | Status |",
+        "|---|---|---|---|---|---|",
+    ]
+    for group, check in share["group_checks"].items():
+        ratio = "-" if check["share_point"] is None else f"{check['share_point']:.2f}"
+        lines.append(
+            f"| {group} | {_fmt(check['plant_moderation'])} | "
+            f"{_fmt(check['radius_moderation'])} | {_fmt(share['groups'][group])} | {ratio} | "
+            f"{check['status']} |"
+        )
+    lines += [
+        "",
+        "| Group | Arm | Episodes | Success | Timeout | Wall contact | Pedestrian contact |",
+        "|---|---|---:|---:|---:|---:|---:|",
+    ]
+    for group, by_plant in radius["arm_counts"].items():
+        for arm, c in by_plant[RADIUS_PLANT].items():
+            lines.append(
+                f"| {group} | {arm} | {c['episodes']} | {c['success']} | {c['timeout']} | "
+                f"{c['wall_contact']} | {c['pedestrian_contact']} |"
+            )
+    lines += [
+        "",
+        "Excluded from P0r (amendment 4): "
+        + ", ".join(f"`{c}`" for c in radius["excluded_scenarios"])
+        + ".",
+    ]
+    return lines
+
+
 def _ceiling_lines(section: dict[str, Any]) -> list[str]:
     """Name each negligible reading whose groups sit at the success ceiling (review 3).
 
@@ -1301,11 +1594,19 @@ def _ceiling_lines(section: dict[str, Any]) -> list[str]:
         if reading["reading"] != "negligible":
             continue
         plants = ("P1",) if reading["plant"] == "P1" else PLANTS
+        if reading["plant"] == f"P1 - {RADIUS_PLANT}":
+            plants = ("P1", RADIUS_PLANT)
+
+        def source(group: str, plant: str) -> dict[str, Any]:
+            if plant == RADIUS_PLANT:
+                return section["radius"]["groups"][group]
+            return section["groups"][group]
+
         at_ceiling = [
             group
             for group in reading["groups"]
             if all(
-                min(_guard_arm_success(section["groups"][group], plant)) >= CEILING_PCT
+                min(_guard_arm_success(source(group, plant), plant)) >= CEILING_PCT
                 for plant in plants
             )
         ]

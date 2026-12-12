@@ -39,6 +39,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   20,520 episodes each on the sealed seeds. The noise stream is derived from the episode seed, so
   a rerun reproduces the trajectory bytes; a test runs each arm twice and compares the digests.
   The analysis plan registers their paired reading in a dated amendment before any outcome.
+* **0.2.0 crowd density comparison.** `_density_high` raises the starting density of background
+  pedestrians in 25 scenarios to test whether planner rankings change in denser crowds.
+  The other 32 scenarios keep their original populations. The
+  [analysis plan](configs/benchmarks/campaign_v0_2_0_analysis.md) gives the density levels and
+  the paired comparison with `_main`. `--comparison density_high` pairs the 25 crowd scenarios
+  for the primary shifts and ranking reversals, reports the 32 zero-density scenarios as
+  controls, and refuses a run that lacks part of `_main`'s grid or comes from another campaign
+  file.
 * **0.2.0 pedestrian-yielding arms.** `_ped_inattentive` is `_main` with the pedestrian
   robot force off (`prf_config.is_active: false`), so pedestrians ignore the robot.
   `_ped_late_reaction` is `_main` with pedestrians reacting to the robot state of 0.5 s
@@ -60,7 +68,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   7,560 episodes); design, sources and gates in `docs/scenario_norm_set_v0_2_0.md`. Existing
   scenarios are unchanged.
 * **Assumption register 0.2.0.** `configs/benchmarks/assumptions_register_v0_2_0.yaml` lists the
-  82 modelling assumptions of the 0.2.0 benchmark with value, unit, configuration key, source,
+  modelling assumptions of the 0.2.0 benchmark with value, unit, configuration key, source,
   status and the campaign arms that vary them. `tests/benchmark/test_assumptions_register_v0_2_0.py`
   fails when a configured value drifts from the register. Guide:
   `docs/release/0.2.0/assumptions_register.md`. No behaviour change.
@@ -169,6 +177,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   plant contrast is reported as structurally infeasible. It refuses incomplete pairing
   (any other missing cell), `P0` rows for an excluded cell and a `null` mechanism block, and
   lists every point the amendments leave open in its output.
+* **0.2.0 RQ3 amendment 4, radius-only plant `P0r`.** `docs/benchmark/release_0_2_0_rq3_amendment_4.md`
+  registers `P0r`, the 0.2.0 plant `P1` with only the robot radius set to the legacy 1.0 m, with
+  the eight guard x escape arms of both hybrids on the 30 sealed evaluation seeds. The campaign
+  `..._rq3_P0r.yaml` runs 45 cells (10,800 episodes): the route-clearance preflight excludes the
+  seven cells of amendment 3 and the start-clearance check five Francis cells. The RQ3 analyzer
+  reads optional `P0r` arms and adds `radius_moderation_wall_contact_share` (guard effect
+  P1 - P0r) and `radius_share_wall_contact_share` (how much of the plant moderation the radius
+  alone reproduces); without `P0r` arms its output is unchanged.
+
 * **0.2.0 legacy-plant task groups.** `configs/benchmarks/campaign_v0_2_0_legacy_plant_task_groups.yaml`
   freezes the unchanged, time-budget-only and changed cells for
   `analyze_campaign_v0_2_0.py --comparison legacy_plant --task-groups`. A test re-derives the

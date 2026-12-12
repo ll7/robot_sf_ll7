@@ -11,6 +11,7 @@ scenario and seed. The seed fixes the random inputs for pairing.
 | --- | ---: | ---: | ---: | ---: |
 | `_main` | 12 | 57 | 30 | 20,520 |
 | `_speed_spread` | 12 | 57 | 30 | 20,520 |
+| `_density_high` | 12 | 57 | 30 | 20,520 |
 | `_legacy_plant` | 12 | 48 | 30 | 17,280 |
 | `_legacy_planner_caps` | 12 affected entries | 57 | 30 | 20,520 |
 | `_radius_030`, `_radius_040`, `_radius_045` | 12 each | 57 | 30 | 20,520 each (61,560) |
@@ -713,6 +714,23 @@ pillar rose from 26 of 30 to 30 of 30. A 3 m look-ahead gave the same results. T
 navigator keeps the waypoint order and the existing arrival rule.
 [SocNavBench, section 4.1](https://arxiv.org/abs/2103.00047)
 
+## Amendment 2026-12-12 — denser pedestrian traffic
+
+We added `_density_high` after evaluation outcomes were opened to test whether denser crowds
+change the order of planners by completion rate. Only background pedestrian density changes.
+In the 25 scenarios with a background crowd, the Classic low, medium and high settings rise
+to 0.30, 0.40 and 0.50 pedestrians/m² respectively. The Francis scenarios use the same three
+levels for `_main` densities of 0.04, 0.06 and 0.08–0.21 respectively. Inverting the three densities
+gives 3.33 and 2.50 m² per walker at walkway level of service C and 2.00 m² at D
+([FHWA, Table 4](https://www.fhwa.dot.gov/publications/research/safety/pedbike/98107/section3.cfm)).
+The simulator uses `simulation_config.ped_density` to set the starting count. It multiplies
+density by the area of [3 m wide route strips](../../robot_sf/ped_npc/ped_population.py#L561)
+or [crowd zones](../../robot_sf/ped_npc/ped_population.py#L702) and rounds up. Local crowding can
+therefore differ from the target. For each planner, pair the 25 scenarios with `_main` by
+scenario and seed, allowing the starting crowds to differ. Report collision rates alongside
+completion and use the paired intervals and ranking reversal rule from the speed-spread
+comparison. The 32 scenarios with zero background density serve as unchanged controls.
+
 ## Amendment 2026-12-12 — campaign inventory and interpretation
 
 These corrections were made **after evaluation outcomes were opened**. The first runs
@@ -746,6 +764,7 @@ keys for the impassable doorway.
 | --- | --- | --- | --- | ---: | ---: |
 | `_main` | Reference | Original 0.2.0 | Rerun | 20,520 | 360 |
 | `_speed_spread` | Walking speeds | Main | Rerun | 20,520 | 360 |
+| `_density_high` | Denser background crowds | Main | Addendum | 20,520 | 360 |
 | `_legacy_planner_caps` | Planner speed limits | Main | Rerun | 20,520 | 360 |
 | `_radius_030` | Radius 0.30 m | Main | Defined | 20,520 | 360 |
 | `_radius_040` | Radius 0.40 m | Main | Defined | 20,520 | 360 |
@@ -762,6 +781,7 @@ keys for the impassable doorway.
 | `_legacy_plant` | Historical plant | Main on shared tasks | Rerun | 17,280 | 360 |
 | `_rq3_P1` | Guard and escape | RQ3 at 0.45 m | Historical rerun | 13,680 | 240 |
 | `_rq3_P0` | Guard and escape | P1 on shared tasks | Historical rerun | 12,000 | 0 |
+| `_rq3_P0r` | Guard and escape, radius only | P1 with the 1.0 m radius | Defined | 10,800 | 0 |
 | `_wave_2` | Further footways | Main | Separate wave | 24,480 | 0 |
 <!-- campaign-inventory:end -->
 

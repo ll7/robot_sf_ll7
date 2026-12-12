@@ -14,6 +14,7 @@ import yaml
 
 from robot_sf.benchmark import campaign_v0_2_0_analysis as ana
 from robot_sf.benchmark.camera_ready._config import _load_campaign_scenarios
+from robot_sf.planner.guarded_ppo import build_guarded_ppo_fallback
 from robot_sf.training.scenario_loader import build_robot_config_from_scenario, load_scenarios
 from tests.benchmark.test_campaign_v0_2_0_analysis import (
     SEEDS,
@@ -23,6 +24,7 @@ from tests.benchmark.test_campaign_v0_2_0_analysis import (
     write_campaign,
 )
 from tests.benchmark.test_episode_inventory_v0_2_0 import _test_campaign
+from tests.benchmark.test_foundation_planner_pedestrian_radius import _load_test_campaign, _resolve
 
 pytestmark = pytest.mark.new_feature_no_base(
     reason="The parent has no pedestrian-yielding sensitivity arms."
@@ -88,6 +90,24 @@ def test_diff_check_refuses_any_other_change(suffix):
         changed = yaml.safe_load(yaml.safe_dump(arm))
         mutate(changed)
         assert not _differences(main, changed) <= allowed
+
+
+def _resolved_profiles(suffix):
+    campaign, scenarios = _load_test_campaign(ROOT / f"configs/benchmarks/{STEM}{suffix}.yaml")
+    scenario = next(case for case in scenarios if case["name"] == "francis2023_narrow_hallway")
+    return {planner.key: _resolve(planner, scenario) for planner in campaign.planners}
+
+
+@pytest.mark.parametrize("suffix", sorted(ARMS))
+def test_arm_resolved_planner_profiles_match_main(suffix):
+    """Use the episode resolver on every planner, including Guarded PPO's fallback."""
+    main = _resolved_profiles("_main")
+    arm = _resolved_profiles(suffix)
+    main_fallback = build_guarded_ppo_fallback(main["guarded_ppo"][1])
+    arm_fallback = build_guarded_ppo_fallback(arm["guarded_ppo"][1])
+    assert type(arm_fallback) is type(main_fallback)
+    assert arm_fallback.config == main_fallback.config
+    assert arm == main
 
 
 @pytest.mark.parametrize(

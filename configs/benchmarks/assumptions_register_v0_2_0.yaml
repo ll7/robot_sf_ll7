@@ -76,8 +76,8 @@ arms:
     config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_radius_045.yaml
     varies: robot radius 0.45 m
   norm_width:
-    status: pending
-    pr: "#10778"
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_norm_width.yaml
     varies: 1.80 m and 1.22 m passages in the width-scaled cells
   rq3_P0r:
     status: configured

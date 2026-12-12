@@ -64,6 +64,7 @@ RELEASE_CAMPAIGN_SIZES = {
     "latency_200ms": 57,
     "ped_inattentive": 57,
     "ped_late_reaction": 57,
+    "norm_width": 14,
 }
 LEGACY_STEM = "paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_0_8_candidate_authored"
 RETIRED_ADAPTIVE_HYBRIDS = {
@@ -135,6 +136,7 @@ def _test_campaign(tmp_path: Path, suffix: str, *, include_ordinary: bool = Fals
         ("_latency_200ms", MAIN_ROSTER, 57, 30, 20520),
         ("_ped_inattentive", MAIN_ROSTER, 57, 30, 20520),
         ("_ped_late_reaction", MAIN_ROSTER, 57, 30, 20520),
+        ("_norm_width", MAIN_ROSTER, 14, 30, 5040),
     ],
 )
 def test_config_generates_full_deterministic_inventory(

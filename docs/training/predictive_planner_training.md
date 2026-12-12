@@ -82,6 +82,52 @@ Runtime note:
 - It exits `2` when at least one gate fails (for example evaluation success-rate threshold),
   while still writing full diagnostics (`final_performance_summary.json/.md`).
 
+## Experimental interaction residual for the 0.2.0 world
+
+This predictor starts with constant velocity and adds a fitted displacement at each
+future step. Four vectors describe recovery toward walking speed, predicted close
+approaches to the robot and other walkers, and separation from neighbours. With
+`--history`, two more vectors describe small and large changes in velocity.
+
+Run the CPU recipe from the repository root with a new output file.
+
+```bash
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python -m scripts.training.fit_interaction_residual \
+  --workers 4 --history --output output/interaction.pt
+```
+
+Omit `--history` for the single-frame model. The default fit uses eight 0.1 s
+steps. Use `--horizon 20` to fit additional leads through 2 s. The recipe uses
+the first twelve development seeds and holds out eight complete scenario families.
+It applies the campaign's common robot speed limit to all training scenarios.
+The goal-seeking controller runs for at most 240 steps. The checkpoint records the
+split, input digests, valid target counts and any episodes excluded because the
+contact solver used its emergency correction.
+
+For a local trial, set these fields in a copy of either predictive planner's
+0.2.0 configuration. Keep the forecast variant disabled. For predictive MPPI,
+also set `rollout_dt` to `0.1` and `horizon_steps` to `8`.
+
+```yaml
+predictive_model_id: null
+predictive_checkpoint_path: output/interaction.pt
+predictive_feature_schema_name: predictive_ego_v1
+predictive_rollout_dt: 0.1
+predictive_horizon_steps: 8
+predictive_device: cpu
+```
+
+The history model expects one fresh observation every 0.1 s and a new or rebound
+planner per episode. It projects each walker one step backward using the observed
+velocity. Only a unique match within 0.1 mm contributes acceleration. Missing or
+ambiguous matches contribute zero. This relies on the simulator moving walkers
+with their updated velocity. Noise, occlusion and remembered tracks can break
+the match. Simulator identities serve only to align training targets.
+
+Compare both displacement errors against constant velocity on the same held-out
+observations before using a checkpoint. A forecast improvement alone does not
+establish better navigation or transfer to measured human tracks.
+
 ## Bounded GPU optimization smoke comparison
 
 For the one-fixture FP32/loader/AMP equivalence check from issue #7254, use the

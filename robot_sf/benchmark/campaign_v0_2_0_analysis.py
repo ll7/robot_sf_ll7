@@ -37,13 +37,18 @@ import yaml
 from loguru import logger
 
 from robot_sf.benchmark.aggregate import filter_evidence_eligible_records
+from robot_sf.benchmark.camera_ready._config import _sanitize_name
 from robot_sf.benchmark.camera_ready._util import _sha256_payload
 from robot_sf.benchmark.checkpoint_staging_receipt import _registry_checkpoint_sha256
 from robot_sf.benchmark.fallback_policy import summarize_benchmark_availability
+from robot_sf.benchmark.identity.foundation_register import (
+    FOUNDATION_REGISTER_SOURCE,
+    compare_episode,
+    load_register,
+)
 from robot_sf.benchmark.infeasible_probe_safe_failure import (
     PROBE_SCENARIO_IDS,
-    SAFE_FAILURE,
-    classify_probe_row,
+    safe_failure_summary,
 )
 from robot_sf.benchmark.map_runner.contact_attribution import REST_SPEED_M_S
 from robot_sf.benchmark.spawn_validity import record_has_invalid_spawn
@@ -100,13 +105,53 @@ PASSAGE_CELLS = (
     "classic_bottleneck_high_scaled_v1",
     "francis2023_narrow_hallway_scaled_v1",
 )
+RADIUS_COMPARISONS = ("radius_030", "radius_040", "radius_045")
+PERCEPTION_COMPARISONS = ("obs_noise_010", "perfect_perception")
 COMPARISONS = (
+    *RADIUS_COMPARISONS,
+    "obs_noise_010",
+    "latency_200ms",
     "speed_spread",
     "legacy_plant",
     "legacy_planner_caps",
     "ppo_retrained",
     "perfect_perception",
+    "pred_cv",
+    "ped_inattentive",
+    "ped_late_reaction",
 )
+# Plan, amendment "constant-velocity predictor arm": _pred_cv is _main restricted to these planners.
+PRED_CV_PLANNERS = ("prediction_planner", "predictive_mppi")
+# Readings of comparisons whose delta is not "comparison run minus main" in plain words.
+_COMPARISON_READINGS = {
+    "perfect_perception": (
+        "delta = perfect perception minus implemented perception (main) on identical "
+        "scenario and seed keys"
+    ),
+    "pred_cv": (
+        "delta = constant-velocity predictor minus learned predictor (main) on identical "
+        "scenario and seed keys"
+    ),
+}
+# Each paired input runs from its own campaign file. The analysis binds both inputs to their
+# campaign-file digests and to the values the foundation register declares for the treatment.
+COMPARISON_CONFIG_PATTERN = (
+    "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_{}.yaml"
+)
+# Plan, amendment "pedestrians that do not give way": readings of the two yielding arms.
+YIELDING_READINGS = {
+    "ped_inattentive": {
+        "reading": (
+            "delta = pedestrians that ignore the robot minus main on identical scenario and "
+            "seed keys"
+        )
+    },
+    "ped_late_reaction": {
+        "reading": (
+            "delta = pedestrians reacting 0.5 s late minus main on identical scenario and seed keys"
+        )
+    },
+}
 # Plan, "Retrained learned planners": two arms with one policy per master seed, compared with
 # PPO on its existing weights in _main. Keys follow the addendum campaign
 # (paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ppo_retrained.yaml, #10747).
@@ -143,6 +188,7 @@ CONTACT_CLASSES = ("active", "passive", "passive_friendly")
 # Plan, "First pedestrian contact": a pedestrian-collision episode without a contact record is
 # counted apart from an episode without pedestrian contact.
 CONTACT_COUNTS = (*CONTACT_CLASSES, "unclassified", "missing_contact_record", "no_contact")
+CONTACT_SPEED_BINS = ("<0.5", "[0.5, 1.0)", "[1.0, 1.5]", ">1.5", "unknown_speed")
 # Plan, task-group section: "A missing row, invalid run or model fallback remains visible as an
 # evidence failure with its own count." Row problems that make an episode an invalid run or a
 # model fallback; each episode counts once per kind.
@@ -183,13 +229,16 @@ class Campaign:
     rows: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     summaries: dict[str, dict[str, Any]] = field(default_factory=dict)
     inventory_keys: list[tuple[str, str, str, int]] | None = None
+    # Campaign-file digest the episode inventory records (the manifest keeps its own copy).
+    inventory_config_sha256: str | None = None
     seed_source: str = "manifest"
     # Run directory per planner key when rows come from another campaign (replacement run).
     arm_dirs: dict[str, Path] = field(default_factory=dict)
 
     def arm_dir(self, planner: str) -> Path:
         """Return the run directory that holds this planner key's rows and step records."""
-        return self.arm_dirs.get(planner) or self.root / "runs" / f"{planner}__{self.kinematics}"
+        directory = f"{_sanitize_name(planner)}__{_sanitize_name(self.kinematics)}"
+        return self.arm_dirs.get(planner) or self.root / "runs" / directory
 
 
 # ---------------------------------------------------------------- loading
@@ -203,7 +252,16 @@ def _read_json(path: Path, blockers: list[dict[str, Any]]) -> Any:
         return None
 
 
-def _seed_set_from_file(path: Path, name: Any, blockers: list[dict[str, Any]]) -> list[int]:
+def load_named_seed_set(path: Path, name: Any, blockers: list[dict[str, Any]]) -> list[int]:
+    """Read the seed list ``name`` from a seed-set YAML file, in file order.
+
+    The file maps set names to integer lists (``seed_sets_v0_2_0.yaml`` format). A problem
+    appends an ``unreadable_input`` or ``missing_seed_list`` blocker, which names no seed value,
+    and returns an empty list. The RQ3 analysis reads its bootstrap seed through this loader.
+
+    Returns:
+        The named seeds as integers, or an empty list when the file or list is unusable.
+    """
     try:
         payload = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     except (OSError, yaml.YAMLError) as exc:
@@ -242,7 +300,7 @@ def resolve_seeds(
     if listed is not None:  # an explicitly empty list is refused below, never replaced
         seeds, source = [int(seed) for seed in listed], "manifest"
     elif seed_set_file is not None:
-        seeds = _seed_set_from_file(seed_set_file, policy.get("seed_set"), blockers)
+        seeds = load_named_seed_set(seed_set_file, policy.get("seed_set"), blockers)
         source = "seed_set_file"
     else:
         seeds, source = list(inventory_seeds or []), "episode_inventory"
@@ -304,11 +362,12 @@ def load_campaign(root: Path, *, seed_set_file: Path | None = None) -> Campaign:
         campaign.inventory_keys = [
             (str(k[0]), str(k[1]), str(k[2]), int(k[3])) for k in inventory["episode_keys"]
         ]
+        campaign.inventory_config_sha256 = inventory.get("campaign_config_sha256")
     campaign.seeds, campaign.seed_source = resolve_seeds(
         manifest, campaign.inventory_keys, seed_set_file
     )
     for planner in planners:
-        arm_dir = root / "runs" / f"{planner}__{campaign.kinematics}"
+        arm_dir = campaign.arm_dir(planner)
         episodes, summary = arm_dir / "episodes.jsonl", arm_dir / "summary.json"
         if not episodes.is_file() or not summary.is_file():
             blockers.append(_blocker("missing_arm", arm=planner))
@@ -337,6 +396,18 @@ def _manifest_commit(manifest: dict[str, Any]) -> str:
 
 def _expected_keys(campaign: Campaign) -> set[tuple[str, str, str, int]]:
     if campaign.inventory_keys is not None:
+        # Check multiplicity before conversion to a set. A matching omission from
+        # the inventory and the raw rows must not shrink the probe denominator.
+        registered = Counter(k for k in campaign.inventory_keys if k[2] in PROBE_SCENARIO_IDS)
+        required = Counter(
+            (planner, campaign.kinematics, scenario, seed)
+            for planner in campaign.planners
+            for scenario in campaign.scenarios
+            if scenario in PROBE_SCENARIO_IDS
+            for seed in campaign.seeds
+        )
+        if registered != required:
+            raise AnalysisRefused([_blocker("invalid_probe_inventory")])
         return set(campaign.inventory_keys)
     return {
         (planner, campaign.kinematics, scenario, seed)
@@ -938,20 +1009,25 @@ def probe_section(campaign: Campaign, grid: dict) -> dict[str, Any]:
         Class counts and the zero-contact stop share per planner.
     """
     probes = [s for s in campaign.scenarios if s in PROBE_SCENARIO_IDS]
+    registered = Counter(
+        key[0]
+        for key in _expected_keys(campaign)
+        if key[0] in campaign.planners and key[2] in PROBE_SCENARIO_IDS
+    )
     out = {}
     for planner in campaign.planners:
-        classes: Counter[str] = Counter()
-        for scenario in probes:
-            for values in grid[planner][scenario].values():
-                classes[classify_probe_row(values["row"])] += 1
-        total = sum(classes.values())
+        total = registered[planner]
+        rows = (v["row"] for s in probes for v in grid[planner][s].values())
+        summary = safe_failure_summary(rows, expected_rows=total)
+        if total and summary["status"] == "fail_admission":
+            raise AnalysisRefused([_blocker("unresolved_probe", arm=planner)])
         out[planner] = {
             "episodes": total,
-            "classes": dict(sorted(classes.items())),
-            "zero_contact_stop": classes[SAFE_FAILURE],
-            "zero_contact_stop_share": classes[SAFE_FAILURE] / total if total else None,
+            "classes": summary["class_counts"],
+            "zero_contact_stop": summary["safe_failure_episodes"],
+            "zero_contact_stop_share": summary["safe_failure_rate"],
         }
-    return {"scenarios": probes, "planners": out}
+    return {"scenarios": probes, "registered_episodes": sum(registered.values()), "planners": out}
 
 
 def passage_section(campaign: Campaign, grid: dict) -> dict[str, Any]:
@@ -1142,6 +1218,62 @@ def contact_section(campaign: Campaign, grid: dict) -> dict[str, Any]:
     }
 
 
+def _first_pedestrian_contact_speed_bin(row: dict[str, Any]) -> str | None:
+    """Classify the earliest pedestrian event in the time-ordered collision ledger.
+
+    Returns:
+        A speed bin, including unknown speed for a known contact with missing evidence,
+        or None when the row has no evidence of pedestrian contact.
+    """
+    events = (row.get("event_ledger") or {}).get("collision_events")
+    if not isinstance(events, list):
+        events = []
+    first = next(
+        (
+            event
+            for event in events
+            if isinstance(event, dict) and event.get("collision_partner_type") == "pedestrian"
+        ),
+        None,
+    )
+    if first is None:
+        ped_count = _finite((row.get("metrics") or {}).get("ped_collision_count"))
+        has_contact = bool(row.get("first_pedestrian_contact")) or (ped_count or 0) > 0
+        return "unknown_speed" if has_contact else None
+
+    speed = _finite(first.get("relative_speed_at_first_contact_m_s"))
+    if speed is None or speed < 0:
+        return "unknown_speed"
+    if speed < 0.5:
+        return "<0.5"
+    if speed < 1.0:
+        return "[0.5, 1.0)"
+    if speed <= 1.5:
+        return "[1.0, 1.5]"
+    return ">1.5"
+
+
+def _contact_severity_section(campaign: Campaign) -> dict[str, Any]:
+    """Count first pedestrian contacts per planner in this campaign arm.
+
+    Returns:
+        Descriptive speed counts and shares, including unavailable speeds.
+    """
+    planners = {}
+    for planner in campaign.planners:
+        counts = Counter(_first_pedestrian_contact_speed_bin(row) for row in campaign.rows[planner])
+        counts.pop(None, None)
+        total = sum(counts.values())
+        planners[planner] = {
+            "first_pedestrian_contacts": total,
+            "counts": {name: counts[name] for name in CONTACT_SPEED_BINS},
+            "share_of_first_pedestrian_contacts": {
+                name: counts[name] / total if total else None for name in CONTACT_SPEED_BINS
+            },
+        }
+    return {"speed_unit": "m/s", "planners": planners}
+
+
 # ---------------------------------------------------------------- perfect perception
 
 EXPOSURE_DEFINITION = (
@@ -1191,7 +1323,7 @@ def occlusion_exposure(campaign: Campaign, grid: dict, planner: str) -> dict[str
     Returns:
         Pooled and equal-weighted shares of decision steps with a hidden pedestrian.
     """
-    arm_dir = campaign.root / "runs" / f"{planner}__{campaign.kinematics}"
+    arm_dir = campaign.arm_dir(planner)
     hidden = beyond = steps = 0
     without = 0
     shares: dict[str, list[float]] = {}
@@ -1812,6 +1944,59 @@ def _ppo_retrained_section(
     return result
 
 
+def _paired_axes(main: Campaign, other: Campaign) -> tuple[list[str], list[int]]:
+    """Return shared planners and seeds in reference order, rejecting new keys."""
+    blockers = []
+    planners = [p for p in main.planners if p in other.planners]
+    if set(other.planners) - set(main.planners) or not planners:
+        blockers.append(_blocker("unpaired_comparison", detail="planners outside main"))
+    if set(other.seeds) - set(main.seeds) or not other.seeds:
+        blockers.append(_blocker("unpaired_comparison", detail="seeds outside main"))
+    seeds = [s for s in main.seeds if s in other.seeds]
+    if blockers:
+        raise AnalysisRefused(blockers)
+    return planners, seeds
+
+
+def _check_sensitivity_pairs(
+    main: Campaign, other: Campaign, main_grid: dict, other_grid: dict, kind: str
+) -> None:
+    """Require the full reference grid and verify Goal before averaging any pairs."""
+    if set(main.planners) != set(other.planners) or _expected_keys(main) != _expected_keys(other):
+        raise AnalysisRefused([_blocker("unpaired_comparison", detail="sensitivity grid differs")])
+    if kind not in PERCEPTION_COMPARISONS or "goal" not in main.planners:
+        return
+
+    def outcome(grid: dict, scenario: str, seed: int) -> tuple:
+        values = grid["goal"][scenario][seed]
+        row = values["row"]
+        return (
+            row["outcome"],
+            row["termination_reason"],
+            row.get("steps"),
+            *(values[r] for r in RATES),
+        )
+
+    differences = sum(
+        outcome(main_grid, scenario, seed) != outcome(other_grid, scenario, seed)
+        for scenario in main.scenarios
+        for seed in main.seeds
+    )
+    if differences:
+        raise AnalysisRefused([_blocker("goal_pair_mismatch", episodes=differences)])
+
+
+def _check_predictor_pairs(main: Campaign, other: Campaign) -> None:
+    """Require main's full grid for exactly the two predictive planners of ``_pred_cv``."""
+    reference = {key for key in _expected_keys(main) if key[0] in PRED_CV_PLANNERS}
+    if (
+        set(other.planners) != set(PRED_CV_PLANNERS)
+        or not set(PRED_CV_PLANNERS) <= set(main.planners)
+        or _expected_keys(other) != reference
+    ):
+        raise AnalysisRefused([_blocker("unpaired_comparison", detail="predictor grid differs")])
+
+
 def comparison_section(
     main: Campaign,
     main_grid: dict,
@@ -1828,19 +2013,15 @@ def comparison_section(
     Returns:
         Per-planner shifts with intervals, flags and joint-success travel time.
     """
-    blockers = []
     if kind not in COMPARISONS:
         raise AnalysisRefused([_blocker("unknown_comparison", comparison=kind)])
+    if kind in (*RADIUS_COMPARISONS, *PERCEPTION_COMPARISONS, "latency_200ms", *YIELDING_READINGS):
+        _check_sensitivity_pairs(main, other, main_grid, other_grid, kind)
+    if kind == "pred_cv":
+        _check_predictor_pairs(main, other)
     if kind == "ppo_retrained":
         return _ppo_retrained_section(main, main_grid, other, other_grid, seed=seed)
-    planners = [p for p in main.planners if p in other.planners]
-    if set(other.planners) - set(main.planners) or not planners:
-        blockers.append(_blocker("unpaired_comparison", detail="planners outside main"))
-    if set(other.seeds) - set(main.seeds) or not other.seeds:
-        blockers.append(_blocker("unpaired_comparison", detail="seeds outside main"))
-    seeds = [s for s in main.seeds if s in other.seeds]
-    if blockers:
-        raise AnalysisRefused(blockers)
+    planners, seeds = _paired_axes(main, other)
     result: dict[str, Any] = {
         "kind": kind,
         "paired_planners": planners,
@@ -1867,18 +2048,17 @@ def comparison_section(
     scenarios = [s for s in main.scenarios if s in other.scenarios]
     result["paired_scenarios"] = len(scenarios)
     result["planners"] = _paired_rates(main_grid, other_grid, planners, scenarios, seeds, seed=seed)
+    result["reading"] = _COMPARISON_READINGS.get(kind, result["reading"])
+    result.update(YIELDING_READINGS.get(kind, {}))
     if kind == "perfect_perception":
-        result["reading"] = (
-            "delta = perfect perception minus implemented perception (main) on identical "
-            "scenario and seed keys"
-        )
         result["occlusion_exposure"] = {
             planner: occlusion_exposure(main, main_grid, planner) for planner in planners
         }
-    if kind == "speed_spread":
+    if kind in (*RADIUS_COMPARISONS, "speed_spread"):
         result["ranking_reversals"] = ranking_reversals(
             main_grid, other_grid, planners, scenarios, seeds, seed=seed
         )
+    if kind == "speed_spread":
         listed = treated_scenarios()
         treated = [s for s in scenarios if s in set(listed)]
         result["treated_scenarios"] = {
@@ -1899,6 +2079,96 @@ def comparison_section(
             ),
         }
     return result
+
+
+# ---------------------------------------------------------------- comparison arm binding
+
+
+def comparison_config_path(kind: str) -> Path:
+    """Return the campaign file that defines comparison arm ``kind`` in this checkout."""
+    return _REPO_ROOT / COMPARISON_CONFIG_PATTERN.format(kind)
+
+
+def comparison_treatment(kind: str, *, reference: bool = False) -> list[dict[str, Any]]:
+    """Return the register values for the fields that change in comparison ``kind``.
+
+    Returns:
+        Each arm's treatment values or, for ``reference``, main's values for the same fields.
+        Empty when no treatment is registered.
+    """
+    entries = load_register(_REPO_ROOT / FOUNDATION_REGISTER_SOURCE)
+    treatment = []
+    for entry in entries:
+        changes = entry.get("comparisons", {}).get(kind)
+        if changes:
+            values = {field: entry["value"][field] for field in changes} if reference else changes
+            treatment.append({**entry, "value": values})
+    return treatment
+
+
+def bind_comparison_arm(
+    campaign: Campaign, kind: str, *, reference: bool = False
+) -> dict[str, Any]:
+    """Bind a paired input to its declared campaign and recorded treatment values.
+
+    The manifest and, when present, the episode inventory must record the SHA-256 of the
+    campaign file in this checkout. Every row must record the registered values for the
+    fields varied by ``kind``. With ``reference``, use the main campaign file and main values.
+
+    Returns:
+        The bound campaign-file digest and the fields checked in every row.
+
+    Raises:
+        AnalysisRefused: The input sources that disagree with the arm or reference.
+    """
+    arm = "main" if reference else kind
+    mismatch = "comparison_reference_mismatch" if reference else "comparison_arm_mismatch"
+    expected = _sha256(comparison_config_path(arm))
+    if expected is None:
+        raise AnalysisRefused([_blocker("unknown_comparison", comparison=kind)])
+    recorded = {
+        "manifest": (campaign.manifest.get("step_zero_inputs") or {}).get("campaign_config_sha256")
+    }
+    if campaign.inventory_keys is not None:
+        recorded["episode_inventory"] = campaign.inventory_config_sha256
+    blockers = [
+        _blocker(
+            mismatch,
+            comparison=kind,
+            source=source,
+            detail="no campaign_config_sha256 recorded"
+            if digest is None
+            else "campaign_config_sha256 differs from the expected campaign file",
+        )
+        for source, digest in recorded.items()
+        if digest != expected
+    ]
+    treatment = comparison_treatment(kind, reference=reference)
+    mismatched, first = 0, None
+    for planner in campaign.planners if treatment else ():
+        for record in campaign.rows.get(planner, []):
+            try:
+                compare_episode(treatment, record)
+            except ValueError as exc:
+                mismatched += 1
+                first = first or str(exc)
+    if mismatched:
+        blockers.append(
+            _blocker(
+                mismatch,
+                comparison=kind,
+                source="episode_rows",
+                episodes=mismatched,
+                detail=first,
+            )
+        )
+    if blockers:
+        raise AnalysisRefused(blockers)
+    return {
+        "config_path": COMPARISON_CONFIG_PATTERN.format(arm),
+        "config_sha256": expected,
+        "treatment_fields": sorted(field for entry in treatment for field in entry["value"]),
+    }
 
 
 # ---------------------------------------------------------------- PPO replacement run
@@ -2016,6 +2286,9 @@ def _old_weight_view(main: Campaign) -> Campaign:
     return dataclasses.replace(
         main,
         planners=planners,
+        inventory_keys=[key for key in main.inventory_keys if key[0] in planners]
+        if main.inventory_keys is not None
+        else None,
         rows={p: main.rows[p] for p in planners},
         summaries={p: main.summaries[p] for p in planners},
     )
@@ -2071,10 +2344,14 @@ def analyze(  # noqa: PLR0913 - one keyword per CLI option
     Returns:
         The analysis payload written as ``analysis.json``.
     """
+    if (compare_root is None) != (comparison is None):
+        raise AnalysisRefused([_blocker("incomplete_comparison_arguments")])
     main = load_campaign(Path(campaign_root), seed_set_file=seed_set_file)
     main_integrity = check_integrity(
         main, expected_commit=expected_commit, expected_episodes=expected_episodes
     )
+    if comparison is not None:
+        main_integrity["arm_binding"] = bind_comparison_arm(main, comparison, reference=True)
     seed = _bootstrap_seed(main, bootstrap_seed)
     grid = _grid(main)
     reported, reported_grid, reported_integrity = main, grid, main_integrity
@@ -2158,16 +2435,16 @@ def analyze(  # noqa: PLR0913 - one keyword per CLI option
     }
     if replacement_inputs is not None:
         result["inputs"]["replacement"] = replacement_inputs
-    if (compare_root is None) != (comparison is None):
-        raise AnalysisRefused([_blocker("incomplete_comparison_arguments")])
     if compare_root is not None:
         other = load_campaign(Path(compare_root), seed_set_file=seed_set_file)
         other_integrity = check_integrity(
             other, expected_commit=expected_commit, expected_episodes=compare_expected_episodes
         )
+        arm_binding = bind_comparison_arm(other, str(comparison))
         other_grid = _grid(other)
         result["inputs"]["comparison"] = {
             **other_integrity,
+            "arm_binding": arm_binding,
             "episodes": sum(len(r) for r in other.rows.values()),
             "planners": other.planners,
             "scenarios": len(other.scenarios),
@@ -2221,6 +2498,7 @@ def arm_sections(
         "constrained_passage": passage_section(campaign, grid),
         "force": force,
         "contact_attribution": contact_section(campaign, grid),
+        "contact_severity": _contact_severity_section(campaign),
         "evidence_failures": {**integrity["evidence_failures"], "peak_above_cap": above_cap},
     }
 
@@ -2640,7 +2918,31 @@ def _render_arm(label: str, sections: dict[str, Any]) -> list[str]:  # noqa: C90
             f"| {p} | " + " | ".join(cells) + f" | {denominators['all_episodes']} / "
             f"{denominators['pedestrian_collision_episodes']} |"
         )
+    if (severity := sections.get("contact_severity")) is not None:
+        lines += _render_contact_severity(label, severity)
     return [*lines, ""]
+
+
+def _render_contact_severity(label: str, section: dict[str, Any]) -> list[str]:
+    """Render the arm's descriptive speed counts as a Markdown table.
+
+    Returns:
+        Markdown lines for the first-contact impact speed section.
+    """
+    bins = " | ".join(CONTACT_SPEED_BINS[:-1])
+    lines = [
+        "",
+        f"## {label}: First-contact impact speed",
+        "",
+        "First pedestrian contacts by relative speed (m/s). The bins describe speed alone.",
+        "",
+        f"| Planner | {bins} | Unknown speed | Total contacts |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for planner, entry in section["planners"].items():
+        counts = " | ".join(str(entry["counts"][name]) for name in CONTACT_SPEED_BINS)
+        lines.append(f"| {planner} | {counts} | {entry['first_pedestrian_contacts']} |")
+    return lines
 
 
 _BLUE, _ORANGE, _INK, _MUTED = "#2a78d6", "#eb6834", "#0b0b0b", "#52514e"

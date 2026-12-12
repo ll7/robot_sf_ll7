@@ -9,6 +9,7 @@ algo: hybrid_rule_local_planner
 allow_testing_algorithms: true
 base_config_path: configs/algos/hybrid_rule_v4_clearance_braking.yaml
 params:
+  goal_tolerance: 0.20
   goal_progress_weight: 4.5
   # Inherited 0.0.8 planner cap. The active drive can impose a lower limit.
   max_linear_speed: 2.0

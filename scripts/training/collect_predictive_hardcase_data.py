@@ -13,6 +13,7 @@ import numpy as np
 import yaml
 
 from robot_sf.benchmark.map_runner.map_runner import _build_env_config
+from robot_sf.benchmark.map_runner.map_runner_identity import _scenario_with_episode_seed_defaults
 from robot_sf.gym_env.environment_factory import make_robot_env
 from robot_sf.planner.obstacle_features import (
     PREDICTIVE_EGO_FEATURE_SCHEMA,
@@ -315,6 +316,19 @@ def _load_seed_manifest(path: Path) -> dict[str, list[int]]:
     return out
 
 
+def _episode_env_config(scenario: dict, *, seed: int, scenario_path: Path):
+    """Build the episode world as the map runner does, seed defaults included.
+
+    Without the map runner's seed defaults, route crowds draw their start states from an
+    unseeded generator, so the same seed would not reproduce the same training episode.
+
+    Returns:
+        The environment config for this scenario and seed.
+    """
+    seeded = _scenario_with_episode_seed_defaults(scenario, seed=int(seed))
+    return _build_env_config(seeded, scenario_path=scenario_path)
+
+
 def _obstacle_lines_for_env(env) -> list:
     """Return map-derived obstacle lines for an environment when available."""
     map_def = getattr(env, "map_def", None)
@@ -400,7 +414,7 @@ def main() -> int:  # noqa: C901
     obstacle_line_counts: list[int] = []
 
     for episode_index, (scenario, seed) in enumerate(selected):
-        config = _build_env_config(scenario, scenario_path=args.scenario_matrix)
+        config = _episode_env_config(scenario, seed=int(seed), scenario_path=args.scenario_matrix)
         # Supervised trajectories require fresh measurements.
         config.observation_visibility.memory_for_lost_pedestrians = False
         env = make_robot_env(config=config, seed=int(seed), debug=False)

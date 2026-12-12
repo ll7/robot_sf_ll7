@@ -388,7 +388,9 @@ def test_v4_decision_and_episode_metadata_record_speed_safety() -> None:
     )
     decision = planner.last_decision()
     assert decision["planner_variant"] == HYBRID_RULE_V4_CLEARANCE_BRAKING_VARIANT
-    assert decision["speed_safety"]["min_surface_clearance"] == pytest.approx(2.15)
+    assert decision["speed_safety"]["min_surface_clearance"] == pytest.approx(
+        3.0 - DifferentialDriveSettings().radius - PED_RADIUS
+    )
     diagnostics = planner.diagnostics()
     assert diagnostics["speed_safety"]["clearance_reference"] == "surface"
     assert diagnostics["speed_safety"]["drive_limits"]["max_linear_decel"] == pytest.approx(2.5)

@@ -251,9 +251,9 @@ scenario_overrides:
   simulation_config:
     obstacle_force_law: moussaid_2009_nearest_v1
   robot_config:
-    # F-09 (#10659): the environment uses a 0.45 m collision radius for every planner in
-    # all 57 cells. Expect fewer collisions and more successes for Goal and ORCA (#10676).
-    radius: 0.45
+    # F-09 (#10659), amended 2026-12-11: the environment uses a 0.35 m collision radius
+    # for every planner in all 57 cells, half the length of a Starship-class delivery robot.
+    radius: 0.35
     # Select the foundation robot once #10676 lands (that PR pins 0.0.8 includes to the
     # legacy robot); the key is ignored by loaders that predate it.
     legacy_release_0_0_8: false
@@ -261,6 +261,18 @@ scenario_overrides:
     limited_reverse: true
     max_reverse_speed: 0.5
 scenario_overrides_by_name:
+  # Side spawns must have a clear first leg through the doorway.
+  classic_doorway_low:
+    map_file: ../../maps/successor_svg_maps/issue_9762_classic_doorway_goal_zone_entry_v3.svg
+  classic_doorway_medium:
+    map_file: ../../maps/successor_svg_maps/issue_9762_classic_doorway_goal_zone_entry_v3.svg
+  classic_doorway_high:
+    map_file: ../../maps/successor_svg_maps/issue_9762_classic_doorway_goal_zone_entry_v3.svg
+  # The translated routes and the goal zone fit every robot radius in the release.
+  classic_t_intersection_low:
+    map_file: ../../maps/successor_svg_maps/issue_9762_classic_t_intersection_goal_zone_entry_v3.svg
+  classic_t_intersection_medium:
+    map_file: ../../maps/successor_svg_maps/issue_9762_classic_t_intersection_goal_zone_entry_v3.svg
   # Horizons raised to >= 1.5 x the free driving time at 1.67 m/s (or the cell's own lower
   # cap); scripts/validation/certify_issue_10673_horizons.py.
   classic_merging_low:

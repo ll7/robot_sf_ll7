@@ -14,13 +14,14 @@ about how any planner performs.
   wall point and stops pedestrians from overlapping one another. Pedestrians anticipate the robot's motion and keep clear of a robot that
   has stopped. Planners see pedestrians within 10 m in all directions, with walls and
   nearer pedestrians blocking the view.
-- **Robot model.** The robot is a 0.45 m disc with separate acceleration and braking
+- **Robot model.** The robot is a 0.35 m disc with separate acceleration and braking
   limits. It may reverse at up to 0.50 m/s. Planners read the robot's size and speed cap
   from the simulated world.
 - **Benchmark matrix and campaigns.** The 0.2.0 matrix keeps the 0.0.8 scenarios and adds
   new ones, including width-scaled doorway, bottleneck and hallway cells; the main
-  campaign covers 14 planners on 57 scenarios. Campaigns stream results, resume after an
-  interruption and can store a compressed trajectory for every episode.
+  campaign covers 12 planners on 57 scenarios. Its impassable doorway accounts for
+  360 episodes, one per planner and seed. Campaigns stream results, resume after
+  an interruption and can store a compressed trajectory for every episode.
 - **Metrics.** Comfort events count only the force from the robot to pedestrians. Each
   campaign row reports how the first pedestrian contact happened.
 - **Training.** PPO can be retrained on the 0.2.0 world, with an opt-in reward for the

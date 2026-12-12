@@ -6,6 +6,7 @@ import math
 from collections.abc import Iterator, Mapping
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from contextlib import contextmanager
+from copy import deepcopy
 from dataclasses import dataclass, field, fields
 from multiprocessing.context import (  # noqa: TC003 - runtime annotation resolution.
     BaseContext,
@@ -2615,13 +2616,15 @@ def _run_map_jobs_with_policy_cache(
     avoids reloading the checkpoint for every episode while ``run_map_episode``
     continues to call the policy reset hook with each episode seed.  Parallel
     execution deliberately keeps its process-local construction behavior.
+    Restore the policy's initial metadata between serial episodes so its
+    counters describe only the current rollout.
 
     Returns:
         The normal map-batch execution result.
     """
     circuit_breaker_threshold = normalize_circuit_breaker_threshold(circuit_breaker_threshold)
     policy_cache: dict[
-        tuple[str, str, str | None, str | None, bool], tuple[Any, dict[str, Any]]
+        tuple[str, str, str | None, str | None, bool], tuple[Any, dict[str, Any], dict[str, Any]]
     ] = {}
 
     def cached_policy_builder(
@@ -2644,20 +2647,27 @@ def _run_map_jobs_with_policy_cache(
             robot_command_mode,
             bool(adapter_impact_eval),
         )
-        if key not in policy_cache:
-            try:
-                policy_cache[key] = _build_policy(
-                    algo,
-                    algo_config,
-                    robot_kinematics=robot_kinematics,
-                    robot_command_mode=robot_command_mode,
-                    adapter_impact_eval=adapter_impact_eval,
-                )
-            except TypeError as exc:
-                if "unexpected keyword argument" not in str(exc):
-                    raise
-                policy_cache[key] = _build_policy(algo, algo_config)
-        return policy_cache[key]
+        if key in policy_cache:
+            policy, metadata, initial_metadata = policy_cache[key]
+            # The callable closes over this dict. Replace its nested counters
+            # without changing the dict identity or mutating previous rows.
+            metadata.clear()
+            metadata.update(deepcopy(initial_metadata))
+            return policy, metadata
+        try:
+            policy, metadata = _build_policy(
+                algo,
+                algo_config,
+                robot_kinematics=robot_kinematics,
+                robot_command_mode=robot_command_mode,
+                adapter_impact_eval=adapter_impact_eval,
+            )
+        except TypeError as exc:
+            if "unexpected keyword argument" not in str(exc):
+                raise
+            policy, metadata = _build_policy(algo, algo_config)
+        policy_cache[key] = (policy, metadata, deepcopy(metadata))
+        return policy, metadata
 
     def run_cached_map_episode(*args: Any, **kwargs: Any) -> EpisodeRecordDict:
         """Run one episode without closing the arm-owned cached policy.
@@ -2700,7 +2710,7 @@ def _run_map_jobs_with_policy_cache(
             resume_order=resume_order,
         )
     finally:
-        for policy, _metadata in policy_cache.values():
+        for policy, _metadata, _initial_metadata in policy_cache.values():
             close = getattr(policy, "_planner_close", None)
             if callable(close):
                 close()

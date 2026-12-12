@@ -25,6 +25,7 @@ import hashlib
 import importlib
 import json
 import os
+import random
 import shutil
 import sys
 import time
@@ -35,6 +36,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
+import numba
 import numpy as np
 import yaml
 from loguru import logger
@@ -58,7 +60,11 @@ from robot_sf.benchmark.imitation_manifest import (
 )
 from robot_sf.benchmark.map_runner.map_runner_env import build_env_config
 from robot_sf.benchmark.runtime_seed_guard import SEED_FIELDS
-from robot_sf.common.artifact_paths import get_artifact_category_path, get_imitation_report_dir
+from robot_sf.common.artifact_paths import (
+    get_artifact_category_path,
+    get_imitation_report_dir,
+    get_repository_root,
+)
 from robot_sf.feature_extractor import DynamicsExtractor
 from robot_sf.feature_extractors.attention_extractor import AttentionFeatureExtractor
 from robot_sf.feature_extractors.grid_socnav_extractor import GridSocNavExtractor
@@ -92,6 +98,7 @@ from robot_sf.training.layout_seed_journal import (
     refuse_explicit_layout_seed,
     require_training_layout_seed,
     training_child_seed,
+    training_stream_notes,
 )
 from robot_sf.training.multi_map_protocol import (
     DomainRandomization,
@@ -105,7 +112,9 @@ from robot_sf.training.ppo_campaign_world import (
     is_development_seed,
     load_campaign_world,
 )
+from robot_sf.training.ppo_checkpoint_selection import CheckpointSelectionError
 from robot_sf.training.ppo_policy import AsymmetricGridSocNavPolicy
+from robot_sf.training.rollout_buffer import install_contiguous_rollout_buffer
 from robot_sf.training.scenario_loader import (
     build_robot_config_from_scenario,
     load_scenarios,
@@ -916,6 +925,8 @@ def _load_evaluation_seed_manifest(  # noqa: C901
     """
     if path is None:
         return ()
+    if path.resolve().name == "seed_sets_v0_2_0.yaml":
+        raise CheckpointSelectionError("training cannot read the sealed evaluation list")
     if not path.is_file():
         raise ValueError(f"evaluation.evaluation_seed_manifest is not a regular file: {path}")
     try:
@@ -1045,6 +1056,17 @@ def load_expert_training_config(config_path: str | Path) -> ExpertTrainingConfig
         evaluation_raw.get("evaluation_seed_manifest"),
         field_name="evaluation.evaluation_seed_manifest",
     )
+    if data.get("campaign_world") is not None and evaluation_seed_manifest is not None:
+        # Validate the source before opening it. Checking the numbers afterwards would
+        # already have exposed the sealed evaluation list to the training process.
+        development = (
+            get_repository_root() / "configs/training/ppo/ppo_release_contract_dev_eval_seeds.yaml"
+        )
+        if evaluation_seed_manifest.resolve() != development:
+            raise CheckpointSelectionError(
+                "campaign_world requires the registered manifest of development seeds"
+            )
+        evaluation_seed_manifest = development
     evaluation_seeds = _load_evaluation_seed_manifest(
         evaluation_seed_manifest,
         training_seeds=training_seeds,
@@ -1310,6 +1332,12 @@ def _make_journaled_robot_env(
     return EpisodeSeedReceiptEnv(env, journal, scenario_name, draw)
 
 
+@numba.njit
+def _seed_compiled_noise(seed: int) -> None:
+    """Seed the worker thread used by the compiled lidar noise kernel."""
+    np.random.seed(seed)
+
+
 @dataclass(frozen=True)
 class _TrainingEnvFactory:
     """Picklable callable that builds one PPO training environment."""
@@ -1354,6 +1382,16 @@ class _TrainingEnvFactory:
 
     def __call__(self) -> Any:
         """Build one training environment instance."""
+        if self.layout_journal is not None and self.layout_journal.stride > 1:
+            # Spawned processes have private RNGs. The reset context restores these
+            # streams after using the episode seed for map and robot placement.
+            journal = self.layout_journal
+            worker_seed = int(
+                training_child_seed(journal.master, "worker", journal.worker).generate_state(1)[0]
+            )
+            random.seed(worker_seed)
+            np.random.seed(worker_seed)
+            _seed_compiled_noise(worker_seed)
         if self.scenario is not None:
             env_config = self._build_config(self.scenario)
             scenario_id = scenario_id_from_definition(self.scenario, index=0)
@@ -2779,6 +2817,11 @@ class _JournalVecMonitor(VecMonitor):
         return [None] * self.num_envs
 
 
+def _learner_seed(master: int) -> int:
+    """Return the master-derived learner seed shared by startup and PPO."""
+    return int(training_child_seed(master, "learner").generate_state(1)[0])
+
+
 def _resolve_training_worker_seeds(
     config: ExpertTrainingConfig,
     num_envs: int,
@@ -2799,14 +2842,20 @@ def _resolve_training_worker_seeds(
     if worker_mode not in {"dummy", "subproc"}:
         raise ValueError("the training layout journal requires dummy or subproc workers")
     journal_path = journal_path.resolve()
-    attempt = prepare_layout_journal(journal_path, master=master, run_id=run_id, resume=resume)
+    stride = num_envs if worker_mode == "subproc" else 1
+    attempt = prepare_layout_journal(
+        journal_path, master=master, run_id=run_id, resume=resume, stride=stride
+    )
     return (
-        int(training_child_seed(master, "learner").generate_state(1)[0]),
+        _learner_seed(master),
         [
             int(training_child_seed(master, "scenario", worker).generate_state(1)[0])
             for worker in range(num_envs)
         ],
-        [WorkerLayoutJournal(journal_path, master, worker, attempt) for worker in range(num_envs)],
+        [
+            WorkerLayoutJournal(journal_path, master, worker, attempt, stride)
+            for worker in range(num_envs)
+        ],
     )
 
 
@@ -2911,6 +2960,7 @@ def _init_training_model(
             policy_kwargs=policy_kwargs,
             **ppo_kwargs,
         )
+    install_contiguous_rollout_buffer(model)
     if delta_bounds is not None:
         _record_campaign_action_schema(model, vec_env, resuming=resolved_resume is not None)
     if isinstance(vec_env, _JournalVecMonitor):
@@ -3308,7 +3358,15 @@ def _write_episode_log(path: Path, records: Iterable[Mapping[str, object]]) -> N
 
 def _prepare_seed_state(config: ExpertTrainingConfig) -> None:
     """Apply training seed configuration and warn when randomness overrides it."""
-    if _randomize_seeds(config):
+    if config.training_master_seed is not None:
+        report = common.set_global_seed(
+            _learner_seed(config.training_master_seed), deterministic=True
+        )
+        if report.torch_deterministic is not True:
+            raise RuntimeError(
+                f"Journaled PPO requires deterministic torch algorithms: {report.notes}"
+            )
+    elif _randomize_seeds(config):
         if config.seeds:
             logger.warning("randomize_seeds enabled; ignoring provided seeds for training.")
     elif config.seeds:
@@ -3386,6 +3444,13 @@ def _build_training_notes(  # noqa: C901, PLR0912
     if config.training_seed_journal is not None:
         notes.append(f"training_master_seed={config.training_master_seed}")
         notes.append(f"training_seed_journal={config.training_seed_journal.name}")
+        if outputs.vec_env is not None:
+            count = outputs.vec_env.num_envs
+            notes.extend(
+                training_stream_notes(
+                    count if _resolve_worker_mode(config, count) == "subproc" else 1
+                )
+            )
     # Record the resolved reward profile so training artifacts are self-describing
     # (issue #4967). Pairs the human-readable name with any reward_kwargs weights.
     notes.append(f"reward_profile={_resolved_reward_name(config.env_factory_kwargs)}")

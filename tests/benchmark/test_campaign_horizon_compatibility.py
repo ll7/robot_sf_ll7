@@ -91,7 +91,7 @@ def test_unversioned_smoke_preserves_main_horizon_and_binds_current_plant():
     assert row["config_hash"] != "cfd4afbfb80f7d05"
     assert row["episode_id"] == compute_map_episode_id(current_params, 1001)
     legacy_params = dict(current_params)
-    assert legacy_params.pop("effective_robot_plant")["radius"] == 0.45
+    assert legacy_params.pop("effective_robot_plant")["radius"] == 0.35
     visibility = legacy_params.pop("observation_visibility_effective")
     assert visibility == row["algorithm_metadata"]["observation_digest"]["visibility"]
     assert _config_hash(legacy_params) == "cfd4afbfb80f7d05"

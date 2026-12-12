@@ -29,7 +29,6 @@ STEM = "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0
 PLAN = ROOT / "configs/benchmarks/campaign_v0_2_0_analysis.md"
 ALLOWED_DIFFERENCES = {
     ("name",),
-    ("episode_inventory", "expected_count"),
     ("scenario_overrides", "observation_visibility", "enabled"),
 }
 
@@ -53,12 +52,13 @@ def _differences(left: Any, right: Any, path: tuple = ()) -> set[tuple]:
 # ---------------------------------------------------------------- campaign config
 
 
-def test_perfect_perception_differs_from_main_only_in_name_count_and_visibility() -> None:
+def test_perfect_perception_differs_from_main_only_in_name_and_visibility() -> None:
     main, perfect = _load("_main"), _load("_perfect_perception")
-    assert _differences(main, perfect) <= ALLOWED_DIFFERENCES
+    assert _differences(main, perfect) == ALLOWED_DIFFERENCES
     assert perfect["name"].endswith("_perfect_perception")
     assert main["scenario_overrides"]["observation_visibility"]["enabled"] is True
     assert perfect["scenario_overrides"]["observation_visibility"]["enabled"] is False
+    assert perfect["scenario_overrides"]["robot_config"]["radius"] == 0.35
     assert (
         perfect["episode_inventory"]["expected_count"]
         == main["episode_inventory"]["expected_count"]
@@ -74,6 +74,7 @@ def test_diff_check_refuses_any_other_change() -> None:
         lambda c: c["planners"].pop(),
         lambda c: c["seed_policy"].update(take=10),
         lambda c: c["scenario_overrides"]["observation_visibility"].update(max_range_m=5.0),
+        lambda c: c["scenario_overrides"]["robot_config"].update(radius=0.45),
         lambda c: c.update(scenario_matrix="other.yaml"),
     ):
         changed = yaml.safe_load(yaml.safe_dump(main))

@@ -69,6 +69,14 @@ def test_every_release_manifest_campaign_digest_matches_disk(manifest_path: Path
     )
 
 
+def test_0_2_0_rehearsal_template_pins_the_scenario_matrix() -> None:
+    """The rehearsal template pins the matrix bytes used by release admission."""
+    template = ROOT / "configs/benchmarks/releases/benchmark_data_release_v0_2_0.template.yaml"
+    scenario = yaml.safe_load(template.read_text(encoding="utf-8"))["scenario"]
+    matrix_path = template.parent / scenario["matrix_path"]
+    assert sha256(matrix_path.read_bytes()).hexdigest() == scenario["matrix_sha256"]
+
+
 def _stress_manifest_payload() -> dict[str, object]:
     """Load an isolated mutable copy of the canonical diagnostic stress manifest."""
     payload = yaml.safe_load(STRESS_MANIFEST.read_text(encoding="utf-8"))

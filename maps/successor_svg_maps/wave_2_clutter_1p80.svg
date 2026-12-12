@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="34" height="3.8" viewBox="0 0 34 3.8"
+  xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape">
+  <g inkscape:label="obstacles">
+    <rect x="0" y="0" width="1" height="3.8" inkscape:label="obstacle" />
+    <rect x="33" y="0" width="1" height="3.8" inkscape:label="obstacle" />
+    <rect x="0" y="0" width="34" height="0.2" inkscape:label="obstacle" />
+    <rect x="0" y="2.8" width="34" height="1" inkscape:label="obstacle" />
+    <rect x="20" y="2.38" width="0.48" height="0.42" inkscape:label="obstacle" />
+    <rect x="21.05" y="2.35" width="0.85" height="0.45" inkscape:label="obstacle" />
+  </g>
+  <!-- The approach leaves room for the robot to pass the box corners. -->
+  <g inkscape:label="robot">
+    <rect x="4" y="1.35" width="1" height="0.8" inkscape:label="robot_spawn_zone" />
+    <rect x="28" y="1.35" width="1" height="0.8" inkscape:label="robot_goal_zone" />
+    <path d="M 4.5 1.75 L 28.5 1.75" fill="none" stroke="#0300d5" inkscape:label="robot_route_0_0" />
+  </g>
+  <g inkscape:label="single_pedestrians">
+    <circle cx="21.4" cy="1.9" r="0.28" inkscape:label="single_ped_obstruction_start" />
+    <circle cx="29" cy="1.4" r="0.28" inkscape:label="single_ped_obstruction_goal" />
+  </g>
+</svg>

@@ -1,13 +1,13 @@
 # RQ3 0.2.0 guard x escape x plant rerun (docs/benchmark/release_0_2_0_rq3_amendment_2.md).
 # Plant P0: the scenario_defaults (none) and scenario_overrides of the legacy plant campaign,
-# plus limited_reverse: false (amendment 2). Every other key except scenario_candidates (amendment 3)
-# equals the _main campaign.
+# plus limited_reverse: false (amendment 2). P0 uses the historical RQ3 matrix and
+# the registered scenario exclusions (amendment 3).
 # Amendment 3 (docs/benchmark/release_0_2_0_rq3_amendment_3.md): P0 runs the parent's scenarios
 # without the 7 whose routes fail the route-clearance preflight with the 1.0 m robot radius.
 # 2 controllers x 4 arms x 50 scenarios x 30 seeds of the sealed release_eval_0_2_0 set = 12,000 episodes.
 # Arms: G0/G1 = hard guard off/on, E0/E1 = escape switches off/frozen.
 name: paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_rq3_P0
-scenario_matrix: configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml
+scenario_matrix: configs/scenarios/classic_interactions_francis2023_rq3_v0_2_0.yaml
 protocol_version: 0.2.0
 scenario_horizons: configs/benchmarks/horizon_schedules/release_v0_2_0_authored_v1.yaml
 scenario_horizons_sha256: 486e1b5689febbbddbf5f426f004ccd62a281b67db7e5becb67665ce94cf9ed9

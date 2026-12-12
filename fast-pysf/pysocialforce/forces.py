@@ -224,7 +224,7 @@ class SocialForce:
         Args:
             config (SocialForceConfig): Configuration object for social force calculations.
             peds (PedState): Current state of all pedestrians in the simulation.
-            obstacle_config: Live wall law setting used to select the cache-aware kernel.
+            obstacle_config: Live wall law setting; selects the strict-math initialization.
         """
         self.config = config
         self.peds = peds
@@ -239,17 +239,15 @@ class SocialForce:
         ped_positions = self.peds.pos()
         ped_velocities = self.peds.vel()
         obstacle_config = self._obstacle_config
-        wall_law = getattr(obstacle_config, "law_version", None)
         frozen_replay = obstacle_config is not None and obstacle_config.contract_legacy_distance
         # The frozen plant keeps its social-force compilation order even during a wall-law rollback.
         if obstacle_config is not None and not frozen_replay:
             _initialize_strict_force_math()
-        if _release_gil_for_social_force.get():
-            kernel = _social_force_gil_releasing
-        elif wall_law in FOUNDATION_WALL_PAIRS and not frozen_replay:
-            kernel = _cached_social_force
-        else:
-            kernel = social_force
+        # Social force stays out of the disk cache: its rounding depends on what the process
+        # compiled before it, so a shared cache would let one workflow's order fix another's.
+        kernel = (
+            _social_force_gil_releasing if _release_gil_for_social_force.get() else social_force
+        )
         kernel_version = resolve_social_force_kernel_version(
             getattr(self.config, "kernel_version", None)
         )
@@ -329,9 +327,6 @@ def social_force(
     return forces
 
 
-# Only the Moussaid simulation path uses the disk cache. The legacy and direct
-# paths keep their original compilation order for the versioned force math.
-_cached_social_force = njit(fastmath=True, cache=True)(social_force.py_func)
 _social_force_gil_releasing = njit(fastmath=True, nogil=True)(social_force.py_func)
 
 

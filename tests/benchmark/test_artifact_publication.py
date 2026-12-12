@@ -342,6 +342,31 @@ def test_publication_rejects_nonfinite_members(
     assert source.read_bytes() == payload
 
 
+def test_nonfinite_member_cases_collect_identically_at_any_wall_clock() -> None:
+    """Parametrized cases must not depend on import time.
+
+    pytest-xdist aborts a session when workers collect different test IDs. Each worker
+    imports this module separately, so a case built from the current time (for example a
+    gzip header without a fixed ``mtime``) would give workers different IDs.
+    """
+    import importlib.util
+    import time
+    from unittest import mock
+
+    def load_marks(clock: float) -> list[tuple[Any, Any]]:
+        spec = importlib.util.spec_from_file_location(
+            f"_publication_collection_probe_{int(clock)}", Path(__file__)
+        )
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        with mock.patch.object(time, "time", return_value=clock):
+            spec.loader.exec_module(module)
+        marks = module.test_publication_rejects_nonfinite_members.pytestmark
+        return [(mark.args, mark.kwargs) for mark in marks if mark.name == "parametrize"]
+
+    assert load_marks(1_000_000_000.0) == load_marks(2_000_000_000.0)
+
+
 def test_list_publication_files_skips_symlink_targets(tmp_path: Path) -> None:
     """Symlinked files inside a run must be excluded from publication payloads."""
     run_dir = tmp_path / "run_symlink"

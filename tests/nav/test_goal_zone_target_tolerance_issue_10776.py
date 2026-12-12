@@ -85,6 +85,16 @@ def test_outside_rectangle_and_beyond_tolerance_does_not_complete() -> None:
     assert not navigator.reached_destination
 
 
+@pytest.mark.parametrize(("distance_m", "arrived"), [(0.22, False), (0.19, True)])
+def test_arrival_radius_outside_rectangle(distance_m: float, arrived: bool) -> None:
+    """Apply the 0.20 m arrival rule to a robot centre outside the goal rectangle."""
+    navigator = _navigator(NEAR_EDGE_TARGET)
+    position = (NEAR_EDGE_TARGET[0] - distance_m, ROUTE_Y)
+    assert position[0] < ENTRY_EDGE_X
+    navigator.update_position(position)
+    assert navigator.reached_destination is arrived
+
+
 def test_rectangle_entry_still_completes_far_from_target() -> None:
     """Entering the rectangle keeps completing the route, as before the fix."""
     navigator = _navigator((27.8, ROUTE_Y))

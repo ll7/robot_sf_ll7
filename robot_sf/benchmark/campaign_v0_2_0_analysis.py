@@ -37,6 +37,7 @@ import yaml
 from loguru import logger
 
 from robot_sf.benchmark.aggregate import filter_evidence_eligible_records
+from robot_sf.benchmark.camera_ready._config import _sanitize_name
 from robot_sf.benchmark.camera_ready._util import _sha256_payload
 from robot_sf.benchmark.checkpoint_staging_receipt import _registry_checkpoint_sha256
 from robot_sf.benchmark.fallback_policy import summarize_benchmark_availability
@@ -115,12 +116,28 @@ COMPARISONS = (
     "legacy_planner_caps",
     "ppo_retrained",
     "perfect_perception",
+    "ped_inattentive",
+    "ped_late_reaction",
 )
 # Each paired input runs from its own campaign file. The analysis binds both inputs to their
 # campaign-file digests and to the values the foundation register declares for the treatment.
 COMPARISON_CONFIG_PATTERN = (
     "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_{}.yaml"
 )
+# Plan, amendment "pedestrians that do not give way": readings of the two yielding arms.
+YIELDING_READINGS = {
+    "ped_inattentive": {
+        "reading": (
+            "delta = pedestrians that ignore the robot minus main on identical scenario and "
+            "seed keys"
+        )
+    },
+    "ped_late_reaction": {
+        "reading": (
+            "delta = pedestrians reacting 0.5 s late minus main on identical scenario and seed keys"
+        )
+    },
+}
 # Plan, "Retrained learned planners": two arms with one policy per master seed, compared with
 # PPO on its existing weights in _main. Keys follow the addendum campaign
 # (paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ppo_retrained.yaml, #10747).
@@ -206,7 +223,8 @@ class Campaign:
 
     def arm_dir(self, planner: str) -> Path:
         """Return the run directory that holds this planner key's rows and step records."""
-        return self.arm_dirs.get(planner) or self.root / "runs" / f"{planner}__{self.kinematics}"
+        directory = f"{_sanitize_name(planner)}__{_sanitize_name(self.kinematics)}"
+        return self.arm_dirs.get(planner) or self.root / "runs" / directory
 
 
 # ---------------------------------------------------------------- loading
@@ -335,7 +353,7 @@ def load_campaign(root: Path, *, seed_set_file: Path | None = None) -> Campaign:
         manifest, campaign.inventory_keys, seed_set_file
     )
     for planner in planners:
-        arm_dir = root / "runs" / f"{planner}__{campaign.kinematics}"
+        arm_dir = campaign.arm_dir(planner)
         episodes, summary = arm_dir / "episodes.jsonl", arm_dir / "summary.json"
         if not episodes.is_file() or not summary.is_file():
             blockers.append(_blocker("missing_arm", arm=planner))
@@ -1291,7 +1309,7 @@ def occlusion_exposure(campaign: Campaign, grid: dict, planner: str) -> dict[str
     Returns:
         Pooled and equal-weighted shares of decision steps with a hidden pedestrian.
     """
-    arm_dir = campaign.root / "runs" / f"{planner}__{campaign.kinematics}"
+    arm_dir = campaign.arm_dir(planner)
     hidden = beyond = steps = 0
     without = 0
     shares: dict[str, list[float]] = {}
@@ -2003,6 +2021,7 @@ def comparison_section(
     scenarios = [s for s in main.scenarios if s in other.scenarios]
     result["paired_scenarios"] = len(scenarios)
     result["planners"] = _paired_rates(main_grid, other_grid, planners, scenarios, seeds, seed=seed)
+    result.update(YIELDING_READINGS.get(kind, {}))
     if kind == "perfect_perception":
         result["reading"] = (
             "delta = perfect perception minus implemented perception (main) on identical "

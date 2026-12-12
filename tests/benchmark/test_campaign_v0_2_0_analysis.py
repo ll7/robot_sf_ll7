@@ -206,7 +206,7 @@ def write_campaign(
     (root / "reports" / "campaign_integrity.json").write_text(json.dumps({"status": "valid"}))
     runs = []
     for key, rows in arms.items():
-        arm_dir = root / "runs" / f"{key}__differential_drive"
+        arm_dir = root / "runs" / f"{key.lower()}__differential_drive"
         arm_dir.mkdir(parents=True)
         rows = [dict(r) for r in rows]
         for record in rows:
@@ -313,6 +313,17 @@ def write_inventory(root: Path, keys: list[list[str | int]]) -> None:
 
 
 # ---------------------------------------------------------------- statistics
+
+
+def test_rq3_arm_keeps_manifest_key_and_reads_lowercase_directory(tmp_path: Path) -> None:
+    """The runner lowercases the directory but retains the RQ3 key in the inventory."""
+    planner = "hybrid_rule_v4_fast_progress_static_escape_G0E0"
+    seeds = [1001, 1002]
+    rows = [row("a", seed, trace=[(MOVING, [0.5])]) for seed in seeds]
+    root = write_campaign(tmp_path / "c", {planner: rows}, scenarios=["a"], seeds=seeds)
+    result = analyze(root)
+    assert result["main"]["planners"][planner]["episodes"] == 2
+    assert result["force"]["planners"][planner]["missing_step_record"] == 0
 
 
 def test_equal_weight_rate_averages_seeds_then_scenarios(tmp_path: Path) -> None:

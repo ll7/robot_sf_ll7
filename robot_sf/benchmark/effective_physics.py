@@ -130,6 +130,13 @@ def capture_effective_physics(env: Any) -> dict[str, Any]:
             "response_multipliers": sim.pedestrian_response_multipliers.tolist()
             if sim.pedestrian_response_multipliers is not None
             else None,
+            # Recorded only when set, so records of the default model keep their bytes.
+            **(
+                {"reaction_delay_s": float(sim.config.pedestrian_robot_reaction_delay_s)}
+                if sim.config.pedestrian_robot_reaction_delay_s
+                else {}
+            ),
+            **({"line_of_sight": True} if sim.config.pedestrian_robot_line_of_sight else {}),
         },
         # No separate pedestrian-robot steering term exists in the active force
         # graph. Heading variants respond to total force; that is recorded separately.

@@ -15,6 +15,7 @@ from robot_sf.benchmark.identity.foundation_register import (
     FOUNDATION_REGISTER_OUTPUT,
     FOUNDATION_REGISTER_SOURCE,
     compare_episode,
+    comparison_entries,
     frozen_register_json,
     load_register,
 )
@@ -60,6 +61,11 @@ def main(argv: list[str] | None = None) -> int:
     materialize = commands.add_parser("materialize", help="Stage the campaign's canonical input.")
     materialize.add_argument("--output", type=Path, default=Path(FOUNDATION_REGISTER_OUTPUT))
     check = commands.add_parser("check", help="Compare the register with all supplied JSONL rows.")
+    check.add_argument(
+        "--arm",
+        default="main",
+        help="Registered comparison suffix, without the leading underscore.",
+    )
     check.add_argument("episodes", type=Path, nargs="+")
     args = parser.parse_args(argv)
     try:
@@ -70,11 +76,16 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError("staged output must differ from the register source")
             atomic_write_text(args.output, canonical)
         else:
+            treatment = {}
+            if args.arm != "main":
+                entries, changes = comparison_entries(entries, args.arm)
+                treatment = {"arm": args.arm, "changes": changes}
             episodes = _check_episodes(args.episodes, entries)
             print(
                 json.dumps(
                     {
                         "register_sha256": hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
+                        **treatment,
                         "episodes": episodes,
                         "mismatches": 0,
                     }

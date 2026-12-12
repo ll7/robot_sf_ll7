@@ -145,8 +145,8 @@ cells:
   change_in_0_2_0: "none"
 - scenario_id: francis2023_narrow_doorway
   legacy_0_0_8_id: francis2023_narrow_doorway
-  name: doorway_0p8m__oncoming_1__probe
-  change_in_0_2_0: "none here (probe entry owned by lane RAD045b / #10676)"
+  name: doorway_0p58m__oncoming_1__probe
+  change_in_0_2_0: "0.58 m impassable probe for the 0.30–0.45 m robot radius series (#10782)"
 - scenario_id: francis2023_entering_room
   legacy_0_0_8_id: francis2023_entering_room
   name: room_door_4m__enter__oncoming_1

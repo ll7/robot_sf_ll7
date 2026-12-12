@@ -10,11 +10,7 @@ import yaml
 from loguru import logger
 from shapely.geometry import LineString, Polygon
 
-from robot_sf.benchmark.scenario.doorway_probe import (
-    FOUNDATION_DOOR_WIDTH_M,
-    FOUNDATION_PROBE,
-    verified_main_grid_probe,
-)
+from robot_sf.benchmark.scenario.doorway_probe import verified_main_grid_probe
 from robot_sf.common.artifact_paths import get_repository_root
 from robot_sf.common.robot_defaults import require_robot_radius
 from robot_sf.errors import RobotSfError
@@ -289,14 +285,14 @@ def _build_route_clearance_warnings(
             "warning_threshold_m": float(margin_warn_threshold_m),
             "warning_scope": warning_scope,
         }
-        expected_margin = FOUNDATION_DOOR_WIDTH_M / 2.0 - robot_radius_m
-        if (
-            min_margin_m < 0.0
-            and math.isclose(min_margin_m, expected_margin, abs_tol=1e-6)
-            and scenario.get("infeasibility_probe") == FOUNDATION_PROBE
-            and verified_main_grid_probe(scenario, map_path, repository_root=get_repository_root())
+        if min_margin_m < 0.0 and verified_main_grid_probe(
+            scenario, map_path, repository_root=get_repository_root()
         ):
-            warning["declared_infeasibility_probe"] = True
+            expected_margin = (
+                scenario["infeasibility_probe"]["opening_width_m"] / 2 - robot_radius_m
+            )
+            if expected_margin < 0.0 and math.isclose(min_margin_m, expected_margin, abs_tol=1e-6):
+                warning["declared_infeasibility_probe"] = True
         certification = certifications.get(scenario_name)
         if certification is not None:
             warning.update(

@@ -1,11 +1,13 @@
 """Position-based and anticipatory robot forces for pedestrian Social Force simulations."""
 
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
-from math import exp, hypot, isfinite, sqrt
+from math import exp, hypot, isclose, isfinite, sqrt
 from typing import cast
 
 import numba
+import numba.extending
 import numpy as np
 from pysocialforce.contact import RULE as CONTACT_RULE
 from pysocialforce.contact import STOPPED_ROBOT_BRAKING_RULE
@@ -91,6 +93,102 @@ class PedRobotForceConfig:
     robot_radius: float = DEFAULT_ROBOT_RADIUS
     activation_threshold: float = 2.0
     force_multiplier: float = 10.0
+
+
+def reaction_delay_steps(delay_s: float, dt: float) -> int:
+    """Return the pedestrian reaction delay as a whole number of simulation steps.
+
+    Raises:
+        ValueError: When the delay is not a whole number of steps.
+    """
+    steps = round(delay_s / dt)
+    if not isclose(steps * dt, delay_s, rel_tol=0.0, abs_tol=1e-9):
+        raise ValueError(
+            f"pedestrian_robot_reaction_delay_s={delay_s} is not a whole number of "
+            f"{dt} s simulation steps"
+        )
+    return int(steps)
+
+
+class PerceivedRobotState:
+    """Robot position and velocity as pedestrians perceive them, ``delay_steps`` steps late.
+
+    The simulator calls ``record`` once per step after the robot has moved and ``clear``
+    at every reset. Until ``delay_steps`` steps of the episode have passed, pedestrians
+    perceive the first state of the episode. The state history holds no random draw, so
+    the delay is deterministic.
+    """
+
+    def __init__(
+        self,
+        get_robot_pos: Callable[[], Vec2D],
+        get_robot_velocity: Callable[[], Vec2D],
+        delay_steps: int,
+    ) -> None:
+        """Keep the last ``delay_steps + 1`` robot states.
+
+        Raises:
+            ValueError: When ``delay_steps`` is negative.
+        """
+        if delay_steps < 0:
+            raise ValueError("delay_steps must be >= 0")
+        self._get_robot_pos = get_robot_pos
+        self._get_robot_velocity = get_robot_velocity
+        self.delay_steps = delay_steps
+        self._history: deque[tuple[Vec2D, Vec2D]] = deque(maxlen=delay_steps + 1)
+
+    def clear(self) -> None:
+        """Forget the previous episode."""
+        self._history.clear()
+
+    def record(self) -> None:
+        """Store the current robot state; call once per simulation step."""
+        pos = self._get_robot_pos()
+        velocity = self._get_robot_velocity()
+        self._history.append(
+            ((float(pos[0]), float(pos[1])), (float(velocity[0]), float(velocity[1])))
+        )
+
+    def _oldest(self) -> tuple[Vec2D, Vec2D]:
+        if not self._history:
+            self.record()
+        return self._history[0]
+
+    def pos(self) -> Vec2D:
+        """Return the perceived robot position."""
+        return self._oldest()[0]
+
+    def velocity(self) -> Vec2D:
+        """Return the perceived robot velocity."""
+        return self._oldest()[1]
+
+
+@numba.njit(cache=True)
+def wall_hides_robot(
+    ped_positions: np.ndarray, robot_pos: np.ndarray, segments: np.ndarray
+) -> np.ndarray:
+    """Return, per pedestrian, whether a wall segment crosses the line to the robot centre.
+
+    ``segments`` holds rows ``(start_x, start_y, end_x, end_y)``. Only a proper crossing
+    hides the robot; touching a segment end or running along a segment does not.
+
+    Returns:
+        Boolean array of shape ``(num_peds,)``.
+    """
+    hidden = np.zeros(ped_positions.shape[0], dtype=np.bool_)
+    rx, ry = robot_pos[0], robot_pos[1]
+    for i in range(ped_positions.shape[0]):
+        px, py = ped_positions[i, 0], ped_positions[i, 1]
+        for j in range(segments.shape[0]):
+            ax, ay, bx, by = segments[j, 0], segments[j, 1], segments[j, 2], segments[j, 3]
+            side_p = (bx - ax) * (py - ay) - (by - ay) * (px - ax)
+            side_r = (bx - ax) * (ry - ay) - (by - ay) * (rx - ax)
+            side_a = (rx - px) * (ay - py) - (ry - py) * (ax - px)
+            side_b = (rx - px) * (by - py) - (ry - py) * (bx - px)
+            if side_p * side_r < 0.0 and side_a * side_b < 0.0:
+                hidden[i] = True
+                break
+    return hidden
 
 
 class PedRobotForce:

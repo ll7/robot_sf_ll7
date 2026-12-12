@@ -1,17 +1,19 @@
 # Binding amendments to the guard/escape addendum in #10681.
 # Resolve and verify these selections on the integrated campaign freeze before acquisition.
 parent:
-  campaign_config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
+  # The RQ3 registration predates the 0.35 m main plant and the 0.58 m doorway.
+  campaign_config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_radius_045.yaml
+  scenario_matrix: configs/scenarios/classic_interactions_francis2023_rq3_v0_2_0.yaml
   roster_source_commit: b2180fa8203fa0f43fb9d9aa5d0baf194b939a52
 controllers:
   - main_planner_key: hybrid_rule_v4_fast_progress_static_escape
     algo_config: >-
       configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_s30_h600_release_0_2_0_uniform.yaml
-    effective_config_sha256: 06cfc1dd8825a3a7ef0401489a004e7e2e9072247396d770b68477b0dd788a3d
+    effective_config_sha256: abd9570c32fc9eb950018bd2258904aa273c52bb153f0a338715b2edf5cbe587
   - main_planner_key: hybrid_rule_v4_fast_progress_static_escape_continuous
     algo_config: >-
       configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_continuous_s30_h600_release_0_2_0_uniform.yaml
-    effective_config_sha256: 569bd63d6c5f808bf00681d713ab93af0c0207930230fe94ca1a8007fe82cc4c
+    effective_config_sha256: 97be86785a9fef1603e778668986c0e2a2918389f92b8542f169425dbfa4aa61
 analysis:
   primary_metric: collision_free_completion
   # Apply these expectations separately to each controller.

@@ -4,11 +4,16 @@ from pathlib import Path
 
 import pytest
 
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
 from robot_sf.evidence.writers import write_json
 from scripts.validation.check_scenario_archetype_geometry import inspect_release_zones
 
+TANGENT_LANE_Y = 4.5 + DEFAULT_ROBOT_RADIUS + 0.4
 
-@pytest.mark.parametrize("lane_y, intersects", [(5.0, True), (5.35, True), (5.45, False)])
+
+@pytest.mark.parametrize(
+    "lane_y, intersects", [(5.0, True), (TANGENT_LANE_Y, True), (TANGENT_LANE_Y + 0.1, False)]
+)
 def test_robot_radius_detects_separated_centres_and_tangency(tmp_path, lane_y, intersects):
     manifest = tmp_path / "probe.yaml"
     write_json(
@@ -37,5 +42,5 @@ def test_robot_radius_detects_separated_centres_and_tangency(tmp_path, lane_y, i
         return
     hit = hits[0]
     assert hit["distance_m"] == pytest.approx(lane_y - 4.5)
-    assert hit["evidence"]["robot_radius_m"] == 0.45
+    assert hit["evidence"]["robot_radius_m"] == DEFAULT_ROBOT_RADIUS
     assert hit["evidence"]["ped_radius_m"] == 0.4

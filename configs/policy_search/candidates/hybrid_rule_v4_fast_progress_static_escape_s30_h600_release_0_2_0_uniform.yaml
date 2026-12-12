@@ -1,4 +1,4 @@
-# Use the frozen 0.0.8 default hybrid v4 parameters in every 0.2.0 scenario.
+# Use the frozen 0.0.8 defaults with the 0.2.0 arrival radius in every scenario.
 # The scenario-specific clearance settings were authored for a 1.0 m robot
 # radius and a 0.4 m pedestrian radius.
 name: hybrid_rule_v4_fast_progress_static_escape_s30_h600_release_0_2_0_uniform
@@ -6,6 +6,7 @@ algo: hybrid_rule_local_planner
 allow_testing_algorithms: true
 base_config_path: configs/algos/hybrid_rule_v4_clearance_braking.yaml
 params:
+  goal_tolerance: 0.20
   goal_progress_weight: 4.5
   # Inherited 0.0.8 planner cap. The active drive can impose a lower limit.
   max_linear_speed: 2.0
@@ -26,4 +27,4 @@ release_parameter_freeze:
   status: frozen
   implementation_family: hybrid_rule_v4_clearance_braking
   source_candidate_path: configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_s30_h600_release_0_0_8_frozen.yaml
-  effective_config_sha256: 06cfc1dd8825a3a7ef0401489a004e7e2e9072247396d770b68477b0dd788a3d
+  effective_config_sha256: abd9570c32fc9eb950018bd2258904aa273c52bb153f0a338715b2edf5cbe587

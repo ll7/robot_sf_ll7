@@ -34,8 +34,8 @@ def load_campaign_world(path: Path) -> tuple[CampaignConfig, list[Mapping[str, A
     Returns:
         The campaign configuration and its resolved scenes with seed fields removed.
     """
-    cfg = load_campaign_config(path)
-    resolved = _load_campaign_scenarios(replace(cfg, seed_policy=SeedPolicy()))
+    cfg = replace(load_campaign_config(path), seed_policy=SeedPolicy())
+    resolved = _load_campaign_scenarios(cfg)
     return cfg, [
         {key: value for key, value in scene.items() if key != "seeds"} for scene in resolved
     ]
@@ -104,7 +104,7 @@ class CampaignVelocityDelta(gym.ActionWrapper):
         )
 
 
-def is_development_seed(seed: int) -> bool:
+def is_development_seed(seed: object) -> bool:
     """Return whether the seed belongs to a permitted development band."""
     return type(seed) is int and (1001 <= seed <= 1200 or 4001 <= seed <= 4600)
 

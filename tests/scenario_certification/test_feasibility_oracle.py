@@ -21,6 +21,7 @@ from typing import Any
 
 import pytest
 
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
 from robot_sf.scenario_certification import feasibility_oracle
 from robot_sf.scenario_certification.feasibility_oracle import (
     BLOCKED,
@@ -768,7 +769,7 @@ def test_envelope_verdict_to_dict_round_trips_category() -> None:
 
 def test_default_envelope_radii_match_issue_nominal_and_reduced() -> None:
     """Default sweep uses the foundation radius and a smaller disc."""
-    assert DEFAULT_ENVELOPE_RADII_M == (0.45, 0.225)
+    assert DEFAULT_ENVELOPE_RADII_M == (DEFAULT_ROBOT_RADIUS, DEFAULT_ROBOT_RADIUS / 2)
 
 
 def test_issue_5574_report_selects_cells_and_scopes_nested_payloads(tmp_path: Path) -> None:

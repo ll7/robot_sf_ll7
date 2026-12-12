@@ -1,6 +1,7 @@
 """Acceptance tests for the robot-only anticipatory force profile."""
 
 import os
+import platform
 import subprocess
 import sys
 from hashlib import sha256
@@ -274,12 +275,46 @@ def _legacy_release_digest(*, foundation_rollback=False):
     ids=["0.0.8-release", "foundation-rollback"],
 )
 def test_legacy_release_trajectory_is_byte_identical(foundation_rollback, expected_digest):
-    """Replay the legacy force under both selectors in a fresh interpreter."""
+    """Replay the legacy force under both selectors in a fresh interpreter.
+
+    On the reference platform the bytes must equal the pinned digest. Elsewhere two fresh
+    interpreters must produce the same bytes, because the pinned value is not defined there.
+    """
     command = (
         "from tests.sim.test_pedestrian_robot_velocity import _legacy_release_digest; "
         f"print(_legacy_release_digest(foundation_rollback={foundation_rollback!r}))"
     )
-    digest = subprocess.check_output(
-        [sys.executable, "-c", command], text=True, env={**os.environ, "PYTHONHASHSEED": "1001"}
-    ).strip()
-    assert digest == expected_digest
+
+    def replay() -> str:
+        return subprocess.check_output(
+            [sys.executable, "-c", command],
+            text=True,
+            env={**os.environ, "PYTHONHASHSEED": "1001"},
+        ).strip()
+
+    digest = replay()
+    if _digest_is_pinned(sys.platform, platform.machine()):
+        assert digest == expected_digest
+    else:
+        assert digest == replay()
+
+
+def _digest_is_pinned(system: str, machine: str) -> bool:
+    """Return whether the pinned digests apply to this platform.
+
+    The digests were recorded on Linux x86-64, the platform of the frozen campaigns. The
+    pedestrian force kernels compile with ``fastmath=True`` (fast-pysf/pysocialforce/forces.py),
+    so their last bits depend on the code numba emits for the CPU: on one Linux x86-64 host,
+    ``NUMBA_CPU_NAME=generic`` alone changes both digests, and the macOS arm64 runners produce
+    other digests that agree across Python 3.11 and 3.13.
+    """
+    return system == "linux" and machine in {"x86_64", "AMD64"}
+
+
+@pytest.mark.parametrize(
+    ("system", "machine", "pinned"),
+    [("linux", "x86_64", True), ("darwin", "arm64", False), ("linux", "aarch64", False)],
+)
+def test_legacy_digest_is_pinned_only_on_the_reference_platform(system, machine, pinned):
+    """The pinned digests bind the reference build; other platforms check run-to-run identity."""
+    assert _digest_is_pinned(system, machine) is pinned

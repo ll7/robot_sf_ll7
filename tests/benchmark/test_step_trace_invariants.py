@@ -19,9 +19,11 @@ from robot_sf.benchmark.step_trace_invariants import (
     summarize,
     to_markdown,
 )
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
 from scripts.validation.check_step_trace_invariants import main as cli_main
 
 DT = 0.1
+DEFAULT_CONTACT_DISTANCE = DEFAULT_ROBOT_RADIUS + 0.4
 
 
 def _row(  # noqa: PLR0913
@@ -164,15 +166,15 @@ def _ped(pos: tuple[float, float], clearance: float) -> dict[str, Any]:
 
 def test_c_flags_clearance_mismatch_and_flagless_contact() -> None:
     pts = [(0.0, 0.0)] * 3
-    # At 0.65 m center distance, clearance is 0.65 - 0.45 - 0.4 = -0.20 m.
-    peds = [[_ped((0.65, 0.0), -0.2)], [_ped((0.65, 0.0), 0.9)], [_ped((0.65, 0.0), -0.2)]]
+    contact = (DEFAULT_CONTACT_DISTANCE - 0.2, 0.0)
+    peds = [[_ped(contact, -0.2)], [_ped(contact, 0.9)], [_ped(contact, -0.2)]]
     coll = [{"pedestrian": False, "obstacle": False, "robot": False}] * 3
     kinds = _kinds(_row(pts, peds=peds, collisions=coll), "c_clearance_contact")
     assert kinds == {"clearance_mismatch", "contact_without_flag"}
 
 
 def test_c_flags_collision_flag_without_contact() -> None:
-    peds = [[_ped((6.0, 0.0), 5.15)]]
+    peds = [[_ped((6.0, 0.0), 6.0 - DEFAULT_CONTACT_DISTANCE)]]
     coll = [{"pedestrian": True, "obstacle": False, "robot": False}]
     assert _kinds(_row([(0.0, 0.0)], peds=peds, collisions=coll), "c_clearance_contact") == {
         "flag_without_contact"
@@ -180,7 +182,10 @@ def test_c_flags_collision_flag_without_contact() -> None:
 
 
 def test_c_clean_when_contact_matches_flag() -> None:
-    peds = [[_ped((3.0, 0.0), 2.15)], [_ped((0.65, 0.0), -0.2)]]
+    peds = [
+        [_ped((3.0, 0.0), 3.0 - DEFAULT_CONTACT_DISTANCE)],
+        [_ped((DEFAULT_CONTACT_DISTANCE - 0.2, 0.0), -0.2)],
+    ]
     coll = [
         {"pedestrian": False, "obstacle": False, "robot": False},
         {"pedestrian": True, "obstacle": False, "robot": False},
@@ -272,7 +277,7 @@ def test_resolve_limits_reads_env_config() -> None:
     lim = resolve_limits(row)
     assert (lim.robot_radius, lim.ped_radius, lim.max_angular_speed) == (0.7, 0.3, 3.0)
     default = resolve_limits({})
-    assert (default.robot_radius, default.ped_radius) == (0.45, 0.4)
+    assert (default.robot_radius, default.ped_radius) == (DEFAULT_ROBOT_RADIUS, 0.4)
 
 
 def test_summary_markdown_and_cli(tmp_path) -> None:

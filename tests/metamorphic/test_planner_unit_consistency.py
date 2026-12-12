@@ -30,8 +30,9 @@ from robot_sf.benchmark.runner import (
 )
 from robot_sf.common.robot_defaults import LEGACY_0_0_8_ROBOT_RADIUS
 from robot_sf.planner.dwa import DWAPlannerConfig
+from robot_sf.planner.guarded_ppo import build_guarded_ppo_config
 from robot_sf.planner.hybrid_rule_local_planner import HybridRuleLocalPlannerConfig
-from robot_sf.planner.risk_dwa import RiskDWAPlannerConfig
+from robot_sf.planner.risk_dwa import RiskDWAPlannerConfig, build_risk_dwa_config
 from robot_sf.planner.socnav_base import SocNavPlannerConfig
 from robot_sf.robot.actuation_envelope import stopping_distance
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
@@ -364,7 +365,7 @@ KNOWN_VIOLATIONS: dict[str, dict[tuple[str, str, str], Any]] = {
         },
         ("linear_accel_exceeds_drive", _HYBRID_DEFAULTS, "actuation_max_linear_accel"): 2.0,
     },
-    # VV-7 geometry audit: planner robot-body radii smaller than the 0.45 m drive body.
+    # VV-7 geometry audit: planner robot-body radii smaller than the bound drive body.
     "#9750": {
         ("robot_radius_below_drive", "DWAPlannerConfig defaults", "robot_radius"): 0.25,
         ("robot_radius_below_drive", "configs/algos/dwa_classic.yaml", "robot_radius"): 0.25,
@@ -393,6 +394,14 @@ KNOWN_VIOLATIONS: dict[str, dict[tuple[str, str, str], Any]] = {
             _PREDICTION_PLANNER,
             "predictive_pedestrian_radius",
         ): (0.25),
+    },
+    # The fixed goal-approach distance exceeds ten body radii with the 0.35 m drive.
+    "#10782": {
+        (
+            "radius_unit_bound",
+            "SocNavPlannerConfig defaults",
+            "social_force_goal_approach_radius",
+        ): 4.0,
     },
 }
 
@@ -747,7 +756,7 @@ def test_0_0_8_release_resolves_versioned_physical_configs_for_all_arms() -> Non
 
 
 def test_foundation_campaign_resolves_world_bound_robot_geometry() -> None:
-    """The new presets inherit the frozen planner settings except for robot radius."""
+    """Release presets bind the world radius and set the release arrival radius."""
     roster = {entry["key"]: entry for entry in _load_yaml(FOUNDATION_CAMPAIGN)["planners"]}
     for arm, radius_field in VERSIONED_RADIUS_ARMS.items():
         path = f"configs/algos/{arm}_release_v0_2_0.yaml"
@@ -755,9 +764,14 @@ def test_foundation_campaign_resolves_world_bound_robot_geometry() -> None:
         historical = _load_yaml(f"configs/algos/{arm}_release_v0_0_8.yaml")
         assert historical.pop(radius_field) == LEGACY_0_0_8_ROBOT_RADIUS
         if arm == "guarded_ppo":
-            assert (
-                historical["fallback_risk_dwa"].pop("robot_radius_m") == LEGACY_0_0_8_ROBOT_RADIUS
-            )
+            fallback = historical["fallback_risk_dwa"]
+            assert build_guarded_ppo_config(historical).goal_tolerance == 0.25
+            assert build_risk_dwa_config(fallback).goal_tolerance == 0.25
+            assert fallback.pop("robot_radius_m") == LEGACY_0_0_8_ROBOT_RADIUS
+            fallback["goal_tolerance"] = 0.20
+        else:
+            assert historical["goal_tolerance"] == 0.25, arm
+        historical["goal_tolerance"] = 0.20
         assert _load_yaml(path) == historical
 
 

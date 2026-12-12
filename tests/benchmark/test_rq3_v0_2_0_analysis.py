@@ -501,10 +501,9 @@ def test_outputs_are_deterministic_and_name_silent_points(tmp_path: Path) -> Non
     payload = json.loads((out_a / "rq3_analysis.json").read_text())
     silent = {note["topic"] for note in payload["amendment_silent"]}
     assert {"bootstrap_seed", "plant_term_formulas", "trajectory_spread_measure"} <= silent
-    assert {note["topic"] for note in payload["not_computed"]} == {
-        "comparison_with_0_0_8",
-        "trajectory_rendering",
-    }
+    # The 0.0.8 comparison is computed now (#10762); the figures are a separate step.
+    assert {note["topic"] for note in payload["not_computed"]} == {"trajectory_rendering"}
+    assert payload["comparison_with_0_0_8"]["status"] == "descriptive"
     summary = (out_a / "rq3_summary.md").read_text()
     assert "Amendments silent" in summary
     assert "guard_primary_P1" in summary

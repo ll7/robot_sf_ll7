@@ -1,0 +1,1183 @@
+map_search_paths: [../../maps/successor_svg_maps]
+authored_pose_check: fail_closed_v1
+scenario_overrides:
+  simulation_config:
+    max_episode_steps: 400
+    ped_density: 0.0
+    ped_radius: 0.28
+    goal_completion_policy: goal_zone_entry_v1
+    social_force_kernel_version: wrapped_v2
+    robot_goal_sampling_policy: footprint_clearance_v1
+  robot_config:
+    radius: 0.35
+    max_linear_speed: 1.67
+  telemetry:
+    analysis_trace: gzip
+scenarios:
+- name: wave_2_side_entry_1p80_h06
+  map_file: ../../maps/successor_svg_maps/wave_2_entrance_1p80.svg
+  single_pedestrians:
+  - id: event
+    start: [14.0, 3.8]
+    goal: null
+    trajectory: [[14.0, 3.8], [14.0, 1.9], [14, 1.48]]
+    speed_m_s: 1.42
+    metadata: {preserve_authored_speed: true}
+    hold_until_robot_within_m: 3.0
+    hold_ref_point: [14.0, 1.9]
+    hold_timeout_s: 60.0
+  metadata:
+    footway_width_m: 1.8
+    encounter: {family: side_entry, actor: event, action: release, enabled: true, headway_s: 0.6, route_y: 1.9, conflict_x: 14.0,
+      cue_lead_s: 0.95}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_side_entry_1p80_h06__control
+  map_file: ../../maps/successor_svg_maps/wave_2_entrance_1p80.svg
+  single_pedestrians:
+  - id: event
+    start: [14.0, 3.8]
+    goal: null
+    trajectory: [[14.0, 3.8], [14.0, 1.9], [14, 1.48]]
+    speed_m_s: 1.42
+    metadata: {preserve_authored_speed: true}
+    role: wait
+  metadata:
+    footway_width_m: 1.8
+    encounter: {family: side_entry, actor: event, action: release, enabled: false, headway_s: 0.6, route_y: 1.9, conflict_x: 14.0,
+      cue_lead_s: 0.95}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_side_entry_1p80_h10
+  map_file: ../../maps/successor_svg_maps/wave_2_entrance_1p80.svg
+  single_pedestrians:
+  - id: event
+    start: [14.0, 3.8]
+    goal: null
+    trajectory: [[14.0, 3.8], [14.0, 1.9], [14, 1.48]]
+    speed_m_s: 1.42
+    metadata: {preserve_authored_speed: true}
+    hold_until_robot_within_m: 3.0
+    hold_ref_point: [14.0, 1.9]
+    hold_timeout_s: 60.0
+  metadata:
+    footway_width_m: 1.8
+    encounter: {family: side_entry, actor: event, action: release, enabled: true, headway_s: 1.0, route_y: 1.9, conflict_x: 14.0,
+      cue_lead_s: 1.25}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_side_entry_1p80_h10__control
+  map_file: ../../maps/successor_svg_maps/wave_2_entrance_1p80.svg
+  single_pedestrians:
+  - id: event
+    start: [14.0, 3.8]
+    goal: null
+    trajectory: [[14.0, 3.8], [14.0, 1.9], [14, 1.48]]
+    speed_m_s: 1.42
+    metadata: {preserve_authored_speed: true}
+    role: wait
+  metadata:
+    footway_width_m: 1.8
+    encounter: {family: side_entry, actor: event, action: release, enabled: false, headway_s: 1.0, route_y: 1.9, conflict_x: 14.0,
+      cue_lead_s: 1.25}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_side_entry_1p80_h16
+  map_file: ../../maps/successor_svg_maps/wave_2_entrance_1p80.svg
+  single_pedestrians:
+  - id: event
+    start: [14.0, 3.8]
+    goal: null
+    trajectory: [[14.0, 3.8], [14.0, 1.9], [14, 1.48]]
+    speed_m_s: 1.42
+    metadata: {preserve_authored_speed: true}
+    hold_until_robot_within_m: 3.0
+    hold_ref_point: [14.0, 1.9]
+    hold_timeout_s: 60.0
+  metadata:
+    footway_width_m: 1.8
+    encounter: {family: side_entry, actor: event, action: release, enabled: true, headway_s: 1.6, route_y: 1.9, conflict_x: 14.0,
+      cue_lead_s: 1.25}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_side_entry_1p80_h16__control
+  map_file: ../../maps/successor_svg_maps/wave_2_entrance_1p80.svg
+  single_pedestrians:
+  - id: event
+    start: [14.0, 3.8]
+    goal: null
+    trajectory: [[14.0, 3.8], [14.0, 1.9], [14, 1.48]]
+    speed_m_s: 1.42
+    metadata: {preserve_authored_speed: true}
+    role: wait
+  metadata:
+    footway_width_m: 1.8
+    encounter: {family: side_entry, actor: event, action: release, enabled: false, headway_s: 1.6, route_y: 1.9, conflict_x: 14.0,
+      cue_lead_s: 1.25}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_blind_corner_1p80_h06
+  map_file: ../../maps/successor_svg_maps/wave_2_corner_1p80.svg
+  single_pedestrians:
+  - id: event
+    start: [13.51, 3.48]
+    goal: null
+    trajectory: [[13.51, 3.48], [13.51, 1.9], [11.96, 1.9], [10.96, 1.4], [7.0, 1.4]]
+    speed_m_s: 1.42
+    metadata: {preserve_authored_speed: true}
+    hold_until_robot_within_m: 3.0
+    hold_ref_point: [13.51, 1.9]
+    hold_timeout_s: 60.0
+  metadata:
+    footway_width_m: 1.8
+    encounter: {family: blind_corner, actor: event, action: release, enabled: true, headway_s: 0.6, route_y: 1.9, conflict_x: 13.51,
+      cue_lead_s: 0.73}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_blind_corner_1p80_h06__control
+  map_file: ../../maps/successor_svg_maps/wave_2_corner_1p80.svg
+  single_pedestrians:
+  - id: event
+    start: [13.51, 3.48]
+    goal: null
+    trajectory: [[13.51, 3.48], [13.51, 1.9], [11.96, 1.9], [10.96, 1.4], [7.0, 1.4]]
+    speed_m_s: 1.42
+    metadata: {preserve_authored_speed: true}
+    role: wait
+  metadata:
+    footway_width_m: 1.8
+    encounter: {family: blind_corner, actor: event, action: release, enabled: false, headway_s: 0.6, route_y: 1.9, conflict_x: 13.51,
+      cue_lead_s: 0.73}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_blind_corner_1p80_h10
+  map_file: ../../maps/successor_svg_maps/wave_2_corner_1p80.svg
+  single_pedestrians:
+  - id: event
+    start: [13.51, 3.48]
+    goal: null
+    trajectory: [[13.51, 3.48], [13.51, 1.9], [11.96, 1.9], [10.96, 1.4], [7.0, 1.4]]
+    speed_m_s: 1.42
+    metadata: {preserve_authored_speed: true}
+    hold_until_robot_within_m: 3.0
+    hold_ref_point: [13.51, 1.9]
+    hold_timeout_s: 60.0
+  metadata:
+    footway_width_m: 1.8
+    encounter: {family: blind_corner, actor: event, action: release, enabled: true, headway_s: 1.0, route_y: 1.9, conflict_x: 13.51,
+      cue_lead_s: 1.03}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_blind_corner_1p80_h10__control
+  map_file: ../../maps/successor_svg_maps/wave_2_corner_1p80.svg
+  single_pedestrians:
+  - id: event
+    start: [13.51, 3.48]
+    goal: null
+    trajectory: [[13.51, 3.48], [13.51, 1.9], [11.96, 1.9], [10.96, 1.4], [7.0, 1.4]]
+    speed_m_s: 1.42
+    metadata: {preserve_authored_speed: true}
+    role: wait
+  metadata:
+    footway_width_m: 1.8
+    encounter: {family: blind_corner, actor: event, action: release, enabled: false, headway_s: 1.0, route_y: 1.9, conflict_x: 13.51,
+      cue_lead_s: 1.03}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_blind_corner_1p80_h16
+  map_file: ../../maps/successor_svg_maps/wave_2_corner_1p80.svg
+  single_pedestrians:
+  - id: event
+    start: [13.51, 3.48]
+    goal: null
+    trajectory: [[13.51, 3.48], [13.51, 1.9], [11.96, 1.9], [10.96, 1.4], [7.0, 1.4]]
+    speed_m_s: 1.42
+    metadata: {preserve_authored_speed: true}
+    hold_until_robot_within_m: 3.0
+    hold_ref_point: [13.51, 1.9]
+    hold_timeout_s: 60.0
+  metadata:
+    footway_width_m: 1.8
+    encounter: {family: blind_corner, actor: event, action: release, enabled: true, headway_s: 1.6, route_y: 1.9, conflict_x: 13.51,
+      cue_lead_s: 1.63}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_blind_corner_1p80_h16__control
+  map_file: ../../maps/successor_svg_maps/wave_2_corner_1p80.svg
+  single_pedestrians:
+  - id: event
+    start: [13.51, 3.48]
+    goal: null
+    trajectory: [[13.51, 3.48], [13.51, 1.9], [11.96, 1.9], [10.96, 1.4], [7.0, 1.4]]
+    speed_m_s: 1.42
+    metadata: {preserve_authored_speed: true}
+    role: wait
+  metadata:
+    footway_width_m: 1.8
+    encounter: {family: blind_corner, actor: event, action: release, enabled: false, headway_s: 1.6, route_y: 1.9, conflict_x: 13.51,
+      cue_lead_s: 1.63}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_lead_stop_1p80_h06
+  map_file: ../../maps/successor_svg_maps/norm_set_footway_1p80m_same_direction_1_v1.svg
+  single_pedestrians:
+  - id: h1
+    start: [8.5, 1.9]
+    goal: null
+    trajectory: [[31.0, 1.9]]
+    speed_m_s: 1.0
+    metadata: {preserve_authored_speed: true}
+  metadata:
+    footway_width_m: 1.8
+    encounter: {family: lead_stop, actor: h1, action: stop, enabled: true, headway_s: 0.6, stop_deceleration_m_s2: 3.0}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_lead_stop_1p80_h06__control
+  map_file: ../../maps/successor_svg_maps/norm_set_footway_1p80m_same_direction_1_v1.svg
+  single_pedestrians:
+  - id: h1
+    start: [8.5, 1.9]
+    goal: null
+    trajectory: [[31.0, 1.9]]
+    speed_m_s: 1.0
+    metadata: {preserve_authored_speed: true}
+  metadata:
+    footway_width_m: 1.8
+    encounter: {family: lead_stop, actor: h1, action: stop, enabled: false, headway_s: 0.6, stop_deceleration_m_s2: 3.0}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_lead_stop_1p80_h10
+  map_file: ../../maps/successor_svg_maps/norm_set_footway_1p80m_same_direction_1_v1.svg
+  single_pedestrians:
+  - id: h1
+    start: [8.5, 1.9]
+    goal: null
+    trajectory: [[31.0, 1.9]]
+    speed_m_s: 1.0
+    metadata: {preserve_authored_speed: true}
+  metadata:
+    footway_width_m: 1.8
+    encounter: {family: lead_stop, actor: h1, action: stop, enabled: true, headway_s: 1.0, stop_deceleration_m_s2: 3.0}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_lead_stop_1p80_h10__control
+  map_file: ../../maps/successor_svg_maps/norm_set_footway_1p80m_same_direction_1_v1.svg
+  single_pedestrians:
+  - id: h1
+    start: [8.5, 1.9]
+    goal: null
+    trajectory: [[31.0, 1.9]]
+    speed_m_s: 1.0
+    metadata: {preserve_authored_speed: true}
+  metadata:
+    footway_width_m: 1.8
+    encounter: {family: lead_stop, actor: h1, action: stop, enabled: false, headway_s: 1.0, stop_deceleration_m_s2: 3.0}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_lead_stop_1p80_h16
+  map_file: ../../maps/successor_svg_maps/norm_set_footway_1p80m_same_direction_1_v1.svg
+  single_pedestrians:
+  - id: h1
+    start: [8.5, 1.9]
+    goal: null
+    trajectory: [[31.0, 1.9]]
+    speed_m_s: 1.0
+    metadata: {preserve_authored_speed: true}
+  metadata:
+    footway_width_m: 1.8
+    encounter: {family: lead_stop, actor: h1, action: stop, enabled: true, headway_s: 1.6, stop_deceleration_m_s2: 3.0}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_lead_stop_1p80_h16__control
+  map_file: ../../maps/successor_svg_maps/norm_set_footway_1p80m_same_direction_1_v1.svg
+  single_pedestrians:
+  - id: h1
+    start: [8.5, 1.9]
+    goal: null
+    trajectory: [[31.0, 1.9]]
+    speed_m_s: 1.0
+    metadata: {preserve_authored_speed: true}
+  metadata:
+    footway_width_m: 1.8
+    encounter: {family: lead_stop, actor: h1, action: stop, enabled: false, headway_s: 1.6, stop_deceleration_m_s2: 3.0}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_delayed_second_1p80_h06
+  map_file: ../../maps/successor_svg_maps/wave_2_delayed_1p80.svg
+  single_pedestrians:
+  - id: first
+    start: [14, 3.23]
+    goal: null
+    trajectory: [[14, 1.4], [16.5, 1.4]]
+    speed_m_s: 1.5
+    metadata: {preserve_authored_speed: true}
+    start_delay_s: 0.2
+  - id: event
+    start: [14.0, 4.35]
+    goal: null
+    trajectory: [[14.0, 4.35], [14.0, 1.9], [14, 1.48]]
+    speed_m_s: 1.42
+    metadata: {preserve_authored_speed: true}
+    hold_until_robot_within_m: 3.0
+    hold_ref_point: [14.0, 1.9]
+    hold_timeout_s: 60.0
+  metadata:
+    footway_width_m: 1.8
+    encounter: {family: delayed_second, actor: event, action: release, enabled: true, headway_s: 0.6, preceding_actor: first, clear_y: 1.46,
+      route_y: 1.9, conflict_x: 14.0, cue_lead_s: 1.64}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_delayed_second_1p80_h06__control
+  map_file: ../../maps/successor_svg_maps/wave_2_delayed_1p80.svg
+  single_pedestrians:
+  - id: first
+    start: [14, 3.23]
+    goal: null
+    trajectory: [[14, 1.4], [16.5, 1.4]]
+    speed_m_s: 1.5
+    metadata: {preserve_authored_speed: true}
+    start_delay_s: 0.2
+  - id: event
+    start: [14.0, 4.35]
+    goal: null
+    trajectory: [[14.0, 4.35], [14.0, 1.9], [14, 1.48]]
+    speed_m_s: 1.42
+    metadata: {preserve_authored_speed: true}
+    role: wait
+  metadata:
+    footway_width_m: 1.8
+    encounter: {family: delayed_second, actor: event, action: release, enabled: false, headway_s: 0.6, preceding_actor: first,
+      clear_y: 1.46, route_y: 1.9, conflict_x: 14.0, cue_lead_s: 1.64}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_delayed_second_1p80_h10
+  map_file: ../../maps/successor_svg_maps/wave_2_delayed_1p80.svg
+  single_pedestrians:
+  - id: first
+    start: [14, 3.23]
+    goal: null
+    trajectory: [[14, 1.4], [16.5, 1.4]]
+    speed_m_s: 1.5
+    metadata: {preserve_authored_speed: true}
+    start_delay_s: 0.2
+  - id: event
+    start: [14.0, 4.35]
+    goal: null
+    trajectory: [[14.0, 4.35], [14.0, 1.9], [14, 1.48]]
+    speed_m_s: 1.42
+    metadata: {preserve_authored_speed: true}
+    hold_until_robot_within_m: 3.0
+    hold_ref_point: [14.0, 1.9]
+    hold_timeout_s: 60.0
+  metadata:
+    footway_width_m: 1.8
+    encounter: {family: delayed_second, actor: event, action: release, enabled: true, headway_s: 1.0, preceding_actor: first, clear_y: 1.46,
+      route_y: 1.9, conflict_x: 14.0, cue_lead_s: 1.82}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_delayed_second_1p80_h10__control
+  map_file: ../../maps/successor_svg_maps/wave_2_delayed_1p80.svg
+  single_pedestrians:
+  - id: first
+    start: [14, 3.23]
+    goal: null
+    trajectory: [[14, 1.4], [16.5, 1.4]]
+    speed_m_s: 1.5
+    metadata: {preserve_authored_speed: true}
+    start_delay_s: 0.2
+  - id: event
+    start: [14.0, 4.35]
+    goal: null
+    trajectory: [[14.0, 4.35], [14.0, 1.9], [14, 1.48]]
+    speed_m_s: 1.42
+    metadata: {preserve_authored_speed: true}
+    role: wait
+  metadata:
+    footway_width_m: 1.8
+    encounter: {family: delayed_second, actor: event, action: release, enabled: false, headway_s: 1.0, preceding_actor: first,
+      clear_y: 1.46, route_y: 1.9, conflict_x: 14.0, cue_lead_s: 1.82}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_delayed_second_1p80_h16
+  map_file: ../../maps/successor_svg_maps/wave_2_delayed_1p80.svg
+  single_pedestrians:
+  - id: first
+    start: [14, 3.23]
+    goal: null
+    trajectory: [[14, 1.4], [16.5, 1.4]]
+    speed_m_s: 1.5
+    metadata: {preserve_authored_speed: true}
+    start_delay_s: 0.2
+  - id: event
+    start: [14.0, 4.35]
+    goal: null
+    trajectory: [[14.0, 4.35], [14.0, 1.9], [14, 1.48]]
+    speed_m_s: 1.42
+    metadata: {preserve_authored_speed: true}
+    hold_until_robot_within_m: 3.0
+    hold_ref_point: [14.0, 1.9]
+    hold_timeout_s: 60.0
+  metadata:
+    footway_width_m: 1.8
+    encounter: {family: delayed_second, actor: event, action: release, enabled: true, headway_s: 1.6, preceding_actor: first, clear_y: 1.46,
+      route_y: 1.9, conflict_x: 14.0, cue_lead_s: 1.64}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_delayed_second_1p80_h16__control
+  map_file: ../../maps/successor_svg_maps/wave_2_delayed_1p80.svg
+  single_pedestrians:
+  - id: first
+    start: [14, 3.23]
+    goal: null
+    trajectory: [[14, 1.4], [16.5, 1.4]]
+    speed_m_s: 1.5
+    metadata: {preserve_authored_speed: true}
+    start_delay_s: 0.2
+  - id: event
+    start: [14.0, 4.35]
+    goal: null
+    trajectory: [[14.0, 4.35], [14.0, 1.9], [14, 1.48]]
+    speed_m_s: 1.42
+    metadata: {preserve_authored_speed: true}
+    role: wait
+  metadata:
+    footway_width_m: 1.8
+    encounter: {family: delayed_second, actor: event, action: release, enabled: false, headway_s: 1.6, preceding_actor: first,
+      clear_y: 1.46, route_y: 1.9, conflict_x: 14.0, cue_lead_s: 1.64}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_turn_back_1p80_h06
+  map_file: ../../maps/successor_svg_maps/norm_set_footway_1p80m_same_direction_1_v1.svg
+  single_pedestrians:
+  - id: h1
+    start: [8.5, 1.56]
+    goal: null
+    trajectory: [[9.65, 1.9], [31.0, 1.9]]
+    speed_m_s: 1.0
+    metadata: {preserve_authored_speed: true}
+  metadata:
+    footway_width_m: 1.8
+    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: true, headway_s: 0.6}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_turn_back_1p80_h06__control
+  map_file: ../../maps/successor_svg_maps/norm_set_footway_1p80m_same_direction_1_v1.svg
+  single_pedestrians:
+  - id: h1
+    start: [8.5, 1.56]
+    goal: null
+    trajectory: [[9.65, 1.9], [31.0, 1.9]]
+    speed_m_s: 1.0
+    metadata: {preserve_authored_speed: true}
+  metadata:
+    footway_width_m: 1.8
+    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: false, headway_s: 0.6}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_turn_back_1p80_h10
+  map_file: ../../maps/successor_svg_maps/norm_set_footway_1p80m_same_direction_1_v1.svg
+  single_pedestrians:
+  - id: h1
+    start: [8.5, 1.56]
+    goal: null
+    trajectory: [[9.65, 1.9], [31.0, 1.9]]
+    speed_m_s: 1.0
+    metadata: {preserve_authored_speed: true}
+  metadata:
+    footway_width_m: 1.8
+    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: true, headway_s: 1.0}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_turn_back_1p80_h10__control
+  map_file: ../../maps/successor_svg_maps/norm_set_footway_1p80m_same_direction_1_v1.svg
+  single_pedestrians:
+  - id: h1
+    start: [8.5, 1.56]
+    goal: null
+    trajectory: [[9.65, 1.9], [31.0, 1.9]]
+    speed_m_s: 1.0
+    metadata: {preserve_authored_speed: true}
+  metadata:
+    footway_width_m: 1.8
+    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: false, headway_s: 1.0}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_turn_back_1p80_h16
+  map_file: ../../maps/successor_svg_maps/norm_set_footway_1p80m_same_direction_1_v1.svg
+  single_pedestrians:
+  - id: h1
+    start: [9.0, 1.56]
+    goal: null
+    trajectory: [[10.15, 1.9], [31.0, 1.9]]
+    speed_m_s: 1.0
+    metadata: {preserve_authored_speed: true}
+  metadata:
+    footway_width_m: 1.8
+    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: true, headway_s: 1.6}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_turn_back_1p80_h16__control
+  map_file: ../../maps/successor_svg_maps/norm_set_footway_1p80m_same_direction_1_v1.svg
+  single_pedestrians:
+  - id: h1
+    start: [9.0, 1.56]
+    goal: null
+    trajectory: [[10.15, 1.9], [31.0, 1.9]]
+    speed_m_s: 1.0
+    metadata: {preserve_authored_speed: true}
+  metadata:
+    footway_width_m: 1.8
+    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: false, headway_s: 1.6}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_non_yielding_1p80
+  map_file: ../../maps/successor_svg_maps/norm_set_footway_1p80m_oncoming_1_v1.svg
+  single_pedestrians:
+  - id: h1
+  metadata:
+    footway_width_m: 1.8
+    family: non_yielding
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+# At both widths the queue starts far enough ahead for each walker to leave on schedule.
+- name: wave_2_queue_release_1p80
+  map_file: ../../maps/successor_svg_maps/norm_set_footway_1p80m_same_direction_3_v1.svg
+  single_pedestrians:
+  - id: h1
+    start: [20, 1.4]
+    goal: null
+    trajectory: [[29.0, 1.4]]
+    speed_m_s: 1.25
+    metadata: {preserve_authored_speed: true}
+    start_delay_s: 8.5
+  - id: h2
+    start: [21, 1.4]
+    goal: null
+    trajectory: [[29.5, 1.4]]
+    speed_m_s: 1.25
+    metadata: {preserve_authored_speed: true}
+    start_delay_s: 7.75
+  - id: h3
+    start: [22, 1.4]
+    goal: null
+    trajectory: [[30.0, 1.4]]
+    speed_m_s: 1.25
+    metadata: {preserve_authored_speed: true}
+    start_delay_s: 7.0
+  metadata:
+    footway_width_m: 1.8
+    family: queue_release
+  seeds: [4001, 4002]
+- name: wave_2_clutter_1p80
+  map_file: ../../maps/successor_svg_maps/wave_2_clutter_1p80.svg
+  single_pedestrians:
+  - id: obstruction
+    start: [21.4, 1.9]
+    goal: null
+    trajectory: [[26, 1.9], [29, 1.4]]
+    speed_m_s: 1.25
+    metadata: {preserve_authored_speed: true}
+    start_delay_s: 8.0
+  metadata:
+    footway_width_m: 1.8
+    family: clutter
+    permitted_footway_edge_y_m: 1.0
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_approach_1p80
+  map_file: ../../maps/successor_svg_maps/norm_set_footway_1p80m_same_direction_1_v1.svg
+  single_pedestrians:
+  - id: h1
+    start: [9.5, 1.4]
+    goal: null
+    trajectory: null
+    role: follow
+    role_target_id: robot:0
+    role_offset: [-0.8, 0.0]
+  metadata:
+    footway_width_m: 1.8
+    family: approach
+  seeds: [4001, 4002]
+- name: wave_2_side_entry_2p50_h06
+  map_file: ../../maps/successor_svg_maps/wave_2_entrance_2p50.svg
+  single_pedestrians:
+  - id: event
+    start: [14.0, 4.5]
+    goal: null
+    trajectory: [[14.0, 4.5], [14.0, 2.25], [14, 1.83]]
+    speed_m_s: 2.25
+    metadata: {preserve_authored_speed: true}
+    hold_until_robot_within_m: 3.0
+    hold_ref_point: [14.0, 2.25]
+    hold_timeout_s: 60.0
+  metadata:
+    footway_width_m: 2.5
+    encounter: {family: side_entry, actor: event, action: release, enabled: true, headway_s: 0.6, route_y: 2.25, conflict_x: 14.0,
+      cue_lead_s: 0.78}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_side_entry_2p50_h06__control
+  map_file: ../../maps/successor_svg_maps/wave_2_entrance_2p50.svg
+  single_pedestrians:
+  - id: event
+    start: [14.0, 4.5]
+    goal: null
+    trajectory: [[14.0, 4.5], [14.0, 2.25], [14, 1.83]]
+    speed_m_s: 2.25
+    metadata: {preserve_authored_speed: true}
+    role: wait
+  metadata:
+    footway_width_m: 2.5
+    encounter: {family: side_entry, actor: event, action: release, enabled: false, headway_s: 0.6, route_y: 2.25, conflict_x: 14.0,
+      cue_lead_s: 0.78}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_side_entry_2p50_h10
+  map_file: ../../maps/successor_svg_maps/wave_2_entrance_2p50.svg
+  single_pedestrians:
+  - id: event
+    start: [14.0, 4.5]
+    goal: null
+    trajectory: [[14.0, 4.5], [14.0, 2.25], [14, 1.83]]
+    speed_m_s: 1.6
+    metadata: {preserve_authored_speed: true}
+    hold_until_robot_within_m: 3.0
+    hold_ref_point: [14.0, 2.25]
+    hold_timeout_s: 60.0
+  metadata:
+    footway_width_m: 2.5
+    encounter: {family: side_entry, actor: event, action: release, enabled: true, headway_s: 1.0, route_y: 2.25, conflict_x: 14.0,
+      cue_lead_s: 1.18}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_side_entry_2p50_h10__control
+  map_file: ../../maps/successor_svg_maps/wave_2_entrance_2p50.svg
+  single_pedestrians:
+  - id: event
+    start: [14.0, 4.5]
+    goal: null
+    trajectory: [[14.0, 4.5], [14.0, 2.25], [14, 1.83]]
+    speed_m_s: 1.6
+    metadata: {preserve_authored_speed: true}
+    role: wait
+  metadata:
+    footway_width_m: 2.5
+    encounter: {family: side_entry, actor: event, action: release, enabled: false, headway_s: 1.0, route_y: 2.25, conflict_x: 14.0,
+      cue_lead_s: 1.18}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_side_entry_2p50_h16
+  map_file: ../../maps/successor_svg_maps/wave_2_entrance_2p50.svg
+  single_pedestrians:
+  - id: event
+    start: [14.0, 4.5]
+    goal: null
+    trajectory: [[14.0, 4.5], [14.0, 2.25], [14, 1.83]]
+    speed_m_s: 1.6
+    metadata: {preserve_authored_speed: true}
+    hold_until_robot_within_m: 3.0
+    hold_ref_point: [14.0, 2.25]
+    hold_timeout_s: 60.0
+  metadata:
+    footway_width_m: 2.5
+    encounter: {family: side_entry, actor: event, action: release, enabled: true, headway_s: 1.6, route_y: 2.25, conflict_x: 14.0,
+      cue_lead_s: 1.18}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_side_entry_2p50_h16__control
+  map_file: ../../maps/successor_svg_maps/wave_2_entrance_2p50.svg
+  single_pedestrians:
+  - id: event
+    start: [14.0, 4.5]
+    goal: null
+    trajectory: [[14.0, 4.5], [14.0, 2.25], [14, 1.83]]
+    speed_m_s: 1.6
+    metadata: {preserve_authored_speed: true}
+    role: wait
+  metadata:
+    footway_width_m: 2.5
+    encounter: {family: side_entry, actor: event, action: release, enabled: false, headway_s: 1.6, route_y: 2.25, conflict_x: 14.0,
+      cue_lead_s: 1.18}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_blind_corner_2p50_h06
+  map_file: ../../maps/successor_svg_maps/wave_2_corner_2p50.svg
+  single_pedestrians:
+  - id: event
+    start: [13.16, 4.18]
+    goal: null
+    trajectory: [[13.16, 4.18], [13.16, 2.25], [11.61, 2.25], [10.61, 1.4], [7.0, 1.4]]
+    speed_m_s: 2.25
+    metadata: {preserve_authored_speed: true}
+    hold_until_robot_within_m: 3.0
+    hold_ref_point: [13.16, 2.25]
+    hold_timeout_s: 60.0
+  metadata:
+    footway_width_m: 2.5
+    encounter: {family: blind_corner, actor: event, action: release, enabled: true, headway_s: 0.6, route_y: 2.25, conflict_x: 13.16,
+      cue_lead_s: 0.78}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_blind_corner_2p50_h06__control
+  map_file: ../../maps/successor_svg_maps/wave_2_corner_2p50.svg
+  single_pedestrians:
+  - id: event
+    start: [13.16, 4.18]
+    goal: null
+    trajectory: [[13.16, 4.18], [13.16, 2.25], [11.61, 2.25], [10.61, 1.4], [7.0, 1.4]]
+    speed_m_s: 2.25
+    metadata: {preserve_authored_speed: true}
+    role: wait
+  metadata:
+    footway_width_m: 2.5
+    encounter: {family: blind_corner, actor: event, action: release, enabled: false, headway_s: 0.6, route_y: 2.25, conflict_x: 13.16,
+      cue_lead_s: 0.78}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_blind_corner_2p50_h10
+  map_file: ../../maps/successor_svg_maps/wave_2_corner_2p50.svg
+  single_pedestrians:
+  - id: event
+    start: [13.16, 4.18]
+    goal: null
+    trajectory: [[13.16, 4.18], [13.16, 2.25], [11.61, 2.25], [10.61, 1.4], [7.0, 1.4]]
+    speed_m_s: 1.6
+    metadata: {preserve_authored_speed: true}
+    hold_until_robot_within_m: 3.0
+    hold_ref_point: [13.16, 2.25]
+    hold_timeout_s: 60.0
+  metadata:
+    footway_width_m: 2.5
+    encounter: {family: blind_corner, actor: event, action: release, enabled: true, headway_s: 1.0, route_y: 2.25, conflict_x: 13.16,
+      cue_lead_s: 0.98}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_blind_corner_2p50_h10__control
+  map_file: ../../maps/successor_svg_maps/wave_2_corner_2p50.svg
+  single_pedestrians:
+  - id: event
+    start: [13.16, 4.18]
+    goal: null
+    trajectory: [[13.16, 4.18], [13.16, 2.25], [11.61, 2.25], [10.61, 1.4], [7.0, 1.4]]
+    speed_m_s: 1.6
+    metadata: {preserve_authored_speed: true}
+    role: wait
+  metadata:
+    footway_width_m: 2.5
+    encounter: {family: blind_corner, actor: event, action: release, enabled: false, headway_s: 1.0, route_y: 2.25, conflict_x: 13.16,
+      cue_lead_s: 0.98}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_blind_corner_2p50_h16
+  map_file: ../../maps/successor_svg_maps/wave_2_corner_2p50.svg
+  single_pedestrians:
+  - id: event
+    start: [13.16, 4.18]
+    goal: null
+    trajectory: [[13.16, 4.18], [13.16, 2.25], [11.61, 2.25], [10.61, 1.4], [7.0, 1.4]]
+    speed_m_s: 1.6
+    metadata: {preserve_authored_speed: true}
+    hold_until_robot_within_m: 3.0
+    hold_ref_point: [13.16, 2.25]
+    hold_timeout_s: 60.0
+  metadata:
+    footway_width_m: 2.5
+    encounter: {family: blind_corner, actor: event, action: release, enabled: true, headway_s: 1.6, route_y: 2.25, conflict_x: 13.16,
+      cue_lead_s: 1.28}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_blind_corner_2p50_h16__control
+  map_file: ../../maps/successor_svg_maps/wave_2_corner_2p50.svg
+  single_pedestrians:
+  - id: event
+    start: [13.16, 4.18]
+    goal: null
+    trajectory: [[13.16, 4.18], [13.16, 2.25], [11.61, 2.25], [10.61, 1.4], [7.0, 1.4]]
+    speed_m_s: 1.6
+    metadata: {preserve_authored_speed: true}
+    role: wait
+  metadata:
+    footway_width_m: 2.5
+    encounter: {family: blind_corner, actor: event, action: release, enabled: false, headway_s: 1.6, route_y: 2.25, conflict_x: 13.16,
+      cue_lead_s: 1.28}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_lead_stop_2p50_h06
+  map_file: ../../maps/successor_svg_maps/norm_set_footway_2p50m_same_direction_1_v1.svg
+  single_pedestrians:
+  - id: h1
+    start: [8.5, 2.25]
+    goal: null
+    trajectory: [[31.0, 2.25]]
+    speed_m_s: 1.0
+    metadata: {preserve_authored_speed: true}
+  metadata:
+    footway_width_m: 2.5
+    encounter: {family: lead_stop, actor: h1, action: stop, enabled: true, headway_s: 0.6, stop_deceleration_m_s2: 2.5}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_lead_stop_2p50_h06__control
+  map_file: ../../maps/successor_svg_maps/norm_set_footway_2p50m_same_direction_1_v1.svg
+  single_pedestrians:
+  - id: h1
+    start: [8.5, 2.25]
+    goal: null
+    trajectory: [[31.0, 2.25]]
+    speed_m_s: 1.0
+    metadata: {preserve_authored_speed: true}
+  metadata:
+    footway_width_m: 2.5
+    encounter: {family: lead_stop, actor: h1, action: stop, enabled: false, headway_s: 0.6, stop_deceleration_m_s2: 2.5}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_lead_stop_2p50_h10
+  map_file: ../../maps/successor_svg_maps/norm_set_footway_2p50m_same_direction_1_v1.svg
+  single_pedestrians:
+  - id: h1
+    start: [8.5, 2.25]
+    goal: null
+    trajectory: [[31.0, 2.25]]
+    speed_m_s: 1.0
+    metadata: {preserve_authored_speed: true}
+  metadata:
+    footway_width_m: 2.5
+    encounter: {family: lead_stop, actor: h1, action: stop, enabled: true, headway_s: 1.0, stop_deceleration_m_s2: 1.5}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_lead_stop_2p50_h10__control
+  map_file: ../../maps/successor_svg_maps/norm_set_footway_2p50m_same_direction_1_v1.svg
+  single_pedestrians:
+  - id: h1
+    start: [8.5, 2.25]
+    goal: null
+    trajectory: [[31.0, 2.25]]
+    speed_m_s: 1.0
+    metadata: {preserve_authored_speed: true}
+  metadata:
+    footway_width_m: 2.5
+    encounter: {family: lead_stop, actor: h1, action: stop, enabled: false, headway_s: 1.0, stop_deceleration_m_s2: 1.5}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_lead_stop_2p50_h16
+  map_file: ../../maps/successor_svg_maps/norm_set_footway_2p50m_same_direction_1_v1.svg
+  single_pedestrians:
+  - id: h1
+    start: [8.5, 2.25]
+    goal: null
+    trajectory: [[31.0, 2.25]]
+    speed_m_s: 1.0
+    metadata: {preserve_authored_speed: true}
+  metadata:
+    footway_width_m: 2.5
+    encounter: {family: lead_stop, actor: h1, action: stop, enabled: true, headway_s: 1.6, stop_deceleration_m_s2: 1.5}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_lead_stop_2p50_h16__control
+  map_file: ../../maps/successor_svg_maps/norm_set_footway_2p50m_same_direction_1_v1.svg
+  single_pedestrians:
+  - id: h1
+    start: [8.5, 2.25]
+    goal: null
+    trajectory: [[31.0, 2.25]]
+    speed_m_s: 1.0
+    metadata: {preserve_authored_speed: true}
+  metadata:
+    footway_width_m: 2.5
+    encounter: {family: lead_stop, actor: h1, action: stop, enabled: false, headway_s: 1.6, stop_deceleration_m_s2: 1.5}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_delayed_second_2p50_h06
+  map_file: ../../maps/successor_svg_maps/wave_2_delayed_2p50.svg
+  single_pedestrians:
+  - id: first
+    start: [14, 3.93]
+    goal: null
+    trajectory: [[14, 1.4], [16.5, 1.4]]
+    speed_m_s: 1.5
+    metadata: {preserve_authored_speed: true}
+    start_delay_s: 0.75
+  - id: event
+    start: [14.0, 5.05]
+    goal: null
+    trajectory: [[14.0, 5.05], [14.0, 2.25], [14, 1.83]]
+    speed_m_s: 2.05
+    metadata: {preserve_authored_speed: true}
+    hold_until_robot_within_m: 3.0
+    hold_ref_point: [14.0, 2.25]
+    hold_timeout_s: 60.0
+  metadata:
+    footway_width_m: 2.5
+    encounter: {family: delayed_second, actor: event, action: release, enabled: true, headway_s: 0.6, preceding_actor: first, clear_y: 1.81,
+      route_y: 2.25, conflict_x: 14.0, cue_lead_s: 1.25}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_delayed_second_2p50_h06__control
+  map_file: ../../maps/successor_svg_maps/wave_2_delayed_2p50.svg
+  single_pedestrians:
+  - id: first
+    start: [14, 3.93]
+    goal: null
+    trajectory: [[14, 1.4], [16.5, 1.4]]
+    speed_m_s: 1.5
+    metadata: {preserve_authored_speed: true}
+    start_delay_s: 0.75
+  - id: event
+    start: [14.0, 5.05]
+    goal: null
+    trajectory: [[14.0, 5.05], [14.0, 2.25], [14, 1.83]]
+    speed_m_s: 2.05
+    metadata: {preserve_authored_speed: true}
+    role: wait
+  metadata:
+    footway_width_m: 2.5
+    encounter: {family: delayed_second, actor: event, action: release, enabled: false, headway_s: 0.6, preceding_actor: first,
+      clear_y: 1.81, route_y: 2.25, conflict_x: 14.0, cue_lead_s: 1.25}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_delayed_second_2p50_h10
+  map_file: ../../maps/successor_svg_maps/wave_2_delayed_2p50.svg
+  single_pedestrians:
+  - id: first
+    start: [14, 3.93]
+    goal: null
+    trajectory: [[14, 1.4], [16.5, 1.4]]
+    speed_m_s: 1.5
+    metadata: {preserve_authored_speed: true}
+    start_delay_s: 0.75
+  - id: event
+    start: [14.0, 5.05]
+    goal: null
+    trajectory: [[14.0, 5.05], [14.0, 2.25], [14, 1.83]]
+    speed_m_s: 1.6
+    metadata: {preserve_authored_speed: true}
+    hold_until_robot_within_m: 3.0
+    hold_ref_point: [14.0, 2.25]
+    hold_timeout_s: 60.0
+  metadata:
+    footway_width_m: 2.5
+    encounter: {family: delayed_second, actor: event, action: release, enabled: true, headway_s: 1.0, preceding_actor: first, clear_y: 1.81,
+      route_y: 2.25, conflict_x: 14.0, cue_lead_s: 1.6}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_delayed_second_2p50_h10__control
+  map_file: ../../maps/successor_svg_maps/wave_2_delayed_2p50.svg
+  single_pedestrians:
+  - id: first
+    start: [14, 3.93]
+    goal: null
+    trajectory: [[14, 1.4], [16.5, 1.4]]
+    speed_m_s: 1.5
+    metadata: {preserve_authored_speed: true}
+    start_delay_s: 0.75
+  - id: event
+    start: [14.0, 5.05]
+    goal: null
+    trajectory: [[14.0, 5.05], [14.0, 2.25], [14, 1.83]]
+    speed_m_s: 1.6
+    metadata: {preserve_authored_speed: true}
+    role: wait
+  metadata:
+    footway_width_m: 2.5
+    encounter: {family: delayed_second, actor: event, action: release, enabled: false, headway_s: 1.0, preceding_actor: first,
+      clear_y: 1.81, route_y: 2.25, conflict_x: 14.0, cue_lead_s: 1.6}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_delayed_second_2p50_h16
+  map_file: ../../maps/successor_svg_maps/wave_2_delayed_2p50.svg
+  single_pedestrians:
+  - id: first
+    start: [14, 3.93]
+    goal: null
+    trajectory: [[14, 1.4], [16.5, 1.4]]
+    speed_m_s: 1.5
+    metadata: {preserve_authored_speed: true}
+    start_delay_s: 0.75
+  - id: event
+    start: [14.0, 5.05]
+    goal: null
+    trajectory: [[14.0, 5.05], [14.0, 2.25], [14, 1.83]]
+    speed_m_s: 1.6
+    metadata: {preserve_authored_speed: true}
+    hold_until_robot_within_m: 3.0
+    hold_ref_point: [14.0, 2.25]
+    hold_timeout_s: 60.0
+  metadata:
+    footway_width_m: 2.5
+    encounter: {family: delayed_second, actor: event, action: release, enabled: true, headway_s: 1.6, preceding_actor: first, clear_y: 1.81,
+      route_y: 2.25, conflict_x: 14.0, cue_lead_s: 1.52}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_delayed_second_2p50_h16__control
+  map_file: ../../maps/successor_svg_maps/wave_2_delayed_2p50.svg
+  single_pedestrians:
+  - id: first
+    start: [14, 3.93]
+    goal: null
+    trajectory: [[14, 1.4], [16.5, 1.4]]
+    speed_m_s: 1.5
+    metadata: {preserve_authored_speed: true}
+    start_delay_s: 0.75
+  - id: event
+    start: [14.0, 5.05]
+    goal: null
+    trajectory: [[14.0, 5.05], [14.0, 2.25], [14, 1.83]]
+    speed_m_s: 1.6
+    metadata: {preserve_authored_speed: true}
+    role: wait
+  metadata:
+    footway_width_m: 2.5
+    encounter: {family: delayed_second, actor: event, action: release, enabled: false, headway_s: 1.6, preceding_actor: first,
+      clear_y: 1.81, route_y: 2.25, conflict_x: 14.0, cue_lead_s: 1.52}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_turn_back_2p50_h06
+  map_file: ../../maps/successor_svg_maps/norm_set_footway_2p50m_same_direction_1_v1.svg
+  single_pedestrians:
+  - id: h1
+    start: [8.5, 1.91]
+    goal: null
+    trajectory: [[9.65, 2.25], [31.0, 2.25]]
+    speed_m_s: 1.0
+    metadata: {preserve_authored_speed: true}
+  metadata:
+    footway_width_m: 2.5
+    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: true, headway_s: 0.6}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_turn_back_2p50_h06__control
+  map_file: ../../maps/successor_svg_maps/norm_set_footway_2p50m_same_direction_1_v1.svg
+  single_pedestrians:
+  - id: h1
+    start: [8.5, 1.91]
+    goal: null
+    trajectory: [[9.65, 2.25], [31.0, 2.25]]
+    speed_m_s: 1.0
+    metadata: {preserve_authored_speed: true}
+  metadata:
+    footway_width_m: 2.5
+    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: false, headway_s: 0.6}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_turn_back_2p50_h10
+  map_file: ../../maps/successor_svg_maps/norm_set_footway_2p50m_same_direction_1_v1.svg
+  single_pedestrians:
+  - id: h1
+    start: [8.5, 1.91]
+    goal: null
+    trajectory: [[9.65, 2.25], [31.0, 2.25]]
+    speed_m_s: 1.0
+    metadata: {preserve_authored_speed: true}
+  metadata:
+    footway_width_m: 2.5
+    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: true, headway_s: 1.0}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_turn_back_2p50_h10__control
+  map_file: ../../maps/successor_svg_maps/norm_set_footway_2p50m_same_direction_1_v1.svg
+  single_pedestrians:
+  - id: h1
+    start: [8.5, 1.91]
+    goal: null
+    trajectory: [[9.65, 2.25], [31.0, 2.25]]
+    speed_m_s: 1.0
+    metadata: {preserve_authored_speed: true}
+  metadata:
+    footway_width_m: 2.5
+    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: false, headway_s: 1.0}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_turn_back_2p50_h16
+  map_file: ../../maps/successor_svg_maps/norm_set_footway_2p50m_same_direction_1_v1.svg
+  single_pedestrians:
+  - id: h1
+    start: [9.0, 1.91]
+    goal: null
+    trajectory: [[10.15, 2.25], [31.0, 2.25]]
+    speed_m_s: 1.0
+    metadata: {preserve_authored_speed: true}
+  metadata:
+    footway_width_m: 2.5
+    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: true, headway_s: 1.6}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_turn_back_2p50_h16__control
+  map_file: ../../maps/successor_svg_maps/norm_set_footway_2p50m_same_direction_1_v1.svg
+  single_pedestrians:
+  - id: h1
+    start: [9.0, 1.91]
+    goal: null
+    trajectory: [[10.15, 2.25], [31.0, 2.25]]
+    speed_m_s: 1.0
+    metadata: {preserve_authored_speed: true}
+  metadata:
+    footway_width_m: 2.5
+    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: false, headway_s: 1.6}
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_non_yielding_2p50
+  map_file: ../../maps/successor_svg_maps/norm_set_footway_2p50m_oncoming_1_v1.svg
+  single_pedestrians:
+  - id: h1
+  metadata:
+    footway_width_m: 2.5
+    family: non_yielding
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_queue_release_2p50
+  map_file: ../../maps/successor_svg_maps/norm_set_footway_2p50m_same_direction_3_v1.svg
+  single_pedestrians:
+  - id: h1
+    start: [20, 1.4]
+    goal: null
+    trajectory: [[29.0, 1.4]]
+    speed_m_s: 1.25
+    metadata: {preserve_authored_speed: true}
+    start_delay_s: 8.5
+  - id: h2
+    start: [21, 1.4]
+    goal: null
+    trajectory: [[29.5, 1.4]]
+    speed_m_s: 1.25
+    metadata: {preserve_authored_speed: true}
+    start_delay_s: 7.75
+  - id: h3
+    start: [22, 1.4]
+    goal: null
+    trajectory: [[30.0, 1.4]]
+    speed_m_s: 1.25
+    metadata: {preserve_authored_speed: true}
+    start_delay_s: 7.0
+  metadata:
+    footway_width_m: 2.5
+    family: queue_release
+  seeds: [4001, 4002]
+- name: wave_2_clutter_2p50
+  map_file: ../../maps/successor_svg_maps/wave_2_clutter_2p50.svg
+  single_pedestrians:
+  - id: obstruction
+    start: [21.4, 2.25]
+    goal: null
+    trajectory: [[26, 2.25], [29, 1.4]]
+    speed_m_s: 1.25
+    metadata: {preserve_authored_speed: true}
+    start_delay_s: 8.0
+  metadata:
+    footway_width_m: 2.5
+    family: clutter
+    permitted_footway_edge_y_m: 1.0
+  seeds: [4001, 4002]
+  peds_have_robot_repulsion: false
+- name: wave_2_approach_2p50
+  map_file: ../../maps/successor_svg_maps/norm_set_footway_2p50m_same_direction_1_v1.svg
+  single_pedestrians:
+  - id: h1
+    start: [9.5, 1.4]
+    goal: null
+    trajectory: null
+    role: follow
+    role_target_id: robot:0
+    role_offset: [-0.8, 0.0]
+  metadata:
+    footway_width_m: 2.5
+    family: approach
+  seeds: [4001, 4002]

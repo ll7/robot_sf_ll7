@@ -11,7 +11,7 @@
       "robot_sf/benchmark/last_avoidable_replay.py": 2,
       "robot_sf/benchmark/learned_predictor_capability_inventory.py": 1,
       "robot_sf/benchmark/map_runner/map_runner.py": 2,
-      "robot_sf/benchmark/map_runner/map_runner_batch_runner.py": 3,
+      "robot_sf/benchmark/map_runner/map_runner_batch_runner.py": 2,
       "robot_sf/benchmark/map_runner/map_runner_env.py": 1,
       "robot_sf/benchmark/published_release_audit.py": 6,
       "robot_sf/benchmark/release_map_mirror.py": 2,
@@ -119,7 +119,7 @@
       "scripts/validation/verify_maps.py": 1,
       "scripts/validation/verify_sf_implementation.py": 4
     },
-    "total": 210
+    "total": 209
   },
   "description": "Broad exception handler baseline for benchmark/script surfaces. Run scripts/validation/check_broad_exceptions.py --write-baseline to refresh after intentionally removing or approving entries.",
   "entries": [
@@ -270,29 +270,22 @@
     {
       "col_offset": 12,
       "context": "_serial_execute_map_jobs",
-      "fingerprint": "01f69e1137753e35",
+      "fingerprint": "e0a62c0b6ff971cd",
       "handler": "Exception",
-      "lineno": 152,
+      "lineno": 163,
       "path": "robot_sf/benchmark/map_runner/map_runner_batch_runner.py",
-      "source": "except Exception as exc:  # pragma: no cover  # noqa: BLE001 - batch job isolation"
+      "review_reason": "Serial map batch isolation: one failing scenario/seed job is logged and counted toward the consecutive-failure stop instead of ending the batch; an OSError after the row write began re-raises so a torn append stays the last row for resume to repair. Rewritten by #10710 (streamed writes); its former noqa comment was unused under ruff and removed there.",
+      "source": "except Exception as exc:  # pragma: no cover"
     },
     {
       "col_offset": 12,
       "context": "_parallel_execute_map_jobs",
-      "fingerprint": "0a22b73eb6394887",
+      "fingerprint": "fa773572367b1138",
       "handler": "Exception",
-      "lineno": 265,
+      "lineno": 295,
       "path": "robot_sf/benchmark/map_runner/map_runner_batch_runner.py",
-      "source": "except Exception as exc:  # pragma: no cover  # noqa: BLE001 - batch job isolation"
-    },
-    {
-      "col_offset": 12,
-      "context": "_parallel_execute_map_jobs",
-      "fingerprint": "ab9595fac207bbb3",
-      "handler": "Exception",
-      "lineno": 285,
-      "path": "robot_sf/benchmark/map_runner/map_runner_batch_runner.py",
-      "source": "except Exception as exc:  # pragma: no cover  # noqa: BLE001 - fail-closed write path"
+      "review_reason": "Parallel map batch isolation and fail-closed write path in one handler (#10710 merged the former job-isolation and write-path handlers): a failing worker result is logged and recorded as a failed row; an OSError after the row write began re-raises so a torn append stays the last row for resume to repair.",
+      "source": "except Exception as exc:"
     },
     {
       "col_offset": 4,

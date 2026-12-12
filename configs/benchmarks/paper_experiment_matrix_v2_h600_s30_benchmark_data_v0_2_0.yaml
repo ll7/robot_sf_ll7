@@ -10,8 +10,8 @@ paper_profile_version: paper-matrix-v1
 scenario_matrix: configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml
 # Resolved-matrix identity for the register (issue #10673): the 12-hex value is the one the
 # release acceptance check compares; the SHA-256 covers the same normalised payload.
-expected_scenario_matrix_hash: ba3acb90eb08
-scenario_matrix_resolved_sha256: e432d36900b08cd59a49fdff485a0f3f39b14a059decbf6246118f5edd67d37e
+expected_scenario_matrix_hash: 5f946775cb38
+scenario_matrix_resolved_sha256: ab0116ebd88538b7e79846984d0d6fdc64bde3eda392e2fd85f952c6835d358c
 comparability_mapping: configs/benchmarks/alyassi_comparability_map_v2.yaml
 route_clearance_certifications: configs/benchmarks/route_clearance_certifications_v1.yaml
 
@@ -101,7 +101,7 @@ planners:
     algo: social_force
     planner_group: core
     # Issues #9724/#9764: resolution-independent planner and wrapped pair kernel.
-    algo_config: configs/algos/social_force_release_v0_0_8.yaml
+    algo_config: configs/algos/social_force_release_v0_2_0.yaml
     benchmark_profile: baseline-safe
 
   - key: orca
@@ -124,33 +124,33 @@ planners:
     algo: socnav_sampling
     planner_group: experimental
     # Issues #9727/#9746: bounded_v2 sampling heuristic (footprint sweep, speed cap).
-    algo_config: configs/algos/socnav_sampling_release_v0_0_8.yaml
+    algo_config: configs/algos/socnav_sampling_release_v0_2_0.yaml
     benchmark_profile: experimental
     socnav_missing_prereq_policy: fail-fast
 
   - key: sacadrl
     algo: sacadrl
     planner_group: experimental
-    algo_config: configs/algos/socnav_release_v0_0_8.yaml
+    algo_config: configs/algos/socnav_release_v0_2_0.yaml
     benchmark_profile: experimental
     socnav_missing_prereq_policy: fail-fast
 
   # Issue #9751: replaces 0.0.7 slot `hybrid_rule_v3_fast_progress_static_escape` (reported as
-  # `implementation replaced`). Uses the 0.2.0 uniform v4 candidate.
+  # `implementation replaced`). Uses the 0.2.0 derived v4 candidate.
   - key: hybrid_rule_v4_fast_progress_static_escape
     algo: hybrid_rule_local_planner
     planner_group: experimental
     algo_config: >-
-      configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_s30_h600_release_0_2_0_uniform.yaml
+      configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_s30_h600_release_0_2_0_derived.yaml
     benchmark_profile: experimental
 
   # Issue #9751: replaces 0.0.7 slot `hybrid_rule_v3_fast_progress_static_escape_continuous` (reported as
-  # `implementation replaced`). Uses the 0.2.0 uniform v4 candidate.
+  # `implementation replaced`). Uses the 0.2.0 derived v4 candidate.
   - key: hybrid_rule_v4_fast_progress_static_escape_continuous
     algo: hybrid_rule_local_planner
     planner_group: experimental
     algo_config: >-
-      configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_continuous_s30_h600_release_0_2_0_uniform.yaml
+      configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_continuous_s30_h600_release_0_2_0_derived.yaml
     benchmark_profile: experimental
 
   - key: guarded_ppo

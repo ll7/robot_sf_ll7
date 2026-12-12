@@ -1,9 +1,9 @@
 # RQ3 0.2.0 guard x escape x plant rerun (docs/benchmark/release_0_2_0_rq3_amendment_2.md).
-# Plant P1: every key except name, expected_count and planners equals the _main campaign.
+# Plant P1: the registered 0.45 m plant and historical doorway (see the RQ3 bindings).
 # 2 controllers x 4 arms x 57 scenarios x 30 seeds of the sealed release_eval_0_2_0 set = 13,680 episodes.
 # Arms: G0/G1 = hard guard off/on, E0/E1 = escape switches off/frozen.
 name: paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_rq3_P1
-scenario_matrix: configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml
+scenario_matrix: configs/scenarios/classic_interactions_francis2023_rq3_v0_2_0.yaml
 protocol_version: 0.2.0
 scenario_horizons: configs/benchmarks/horizon_schedules/release_v0_2_0_authored_v1.yaml
 scenario_horizons_sha256: 486e1b5689febbbddbf5f426f004ccd62a281b67db7e5becb67665ce94cf9ed9

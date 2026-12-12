@@ -6,12 +6,13 @@ import hashlib
 import json
 import math
 import os
+import pickle
 from collections.abc import Iterable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import yaml
 from loguru import logger
@@ -1746,10 +1747,13 @@ def _load_map_definition_with_digest(
             return None, None
         content_sha256 = hashlib.sha256(source_bytes).hexdigest()
         try:
-            definition = _load_map_definition_cached(str(path), geometry_contract, content_sha256)
+            snapshot = _load_map_definition_cached(str(path), geometry_contract, content_sha256)
         except _MapFileChangedDuringLoad:
             continue
-        return definition, content_sha256
+        if snapshot is None:
+            return None, content_sha256
+        # Every caller gets a private copy, so no episode can change the map of the next one.
+        return pickle.loads(snapshot), content_sha256
     logger.warning("Scenario map file changed repeatedly while loading: {}", path)
     return None, None
 
@@ -1763,14 +1767,33 @@ def _load_map_definition_cached(
     map_path: str,
     geometry_contract: str,
     content_sha256: str,
-) -> MapDefinition | None:
+) -> bytes | None:
     """Parse a map snapshot, caching by path, geometry contract, and source digest.
+
+    The cache holds the parsed map as pickled bytes, which cannot be changed in place;
+    ``_load_map_definition_with_digest`` unpickles a private copy for each caller.
 
     The cache size is set to 256 to accommodate all unique maps across typical
     multi-scenario SAC training runs. ``classic_interactions.yaml`` alone
     references 12 distinct SVG maps; the previous ``maxsize=8`` caused
     repeated cache evictions and redundant SVG parsing whenever more than
     8 unique maps were active in the same training session.
+
+    Returns:
+        bytes | None: Pickled map definition, or ``None`` when the format is unsupported.
+    """
+    definition = _parse_map_definition_snapshot(map_path, geometry_contract, content_sha256)
+    if definition is None:
+        return None
+    return pickle.dumps(definition, protocol=pickle.HIGHEST_PROTOCOL)
+
+
+def _parse_map_definition_snapshot(
+    map_path: str,
+    geometry_contract: str,
+    content_sha256: str,
+) -> MapDefinition | None:
+    """Parse one map file whose bytes must still match ``content_sha256``.
 
     Returns:
         MapDefinition | None: Parsed map definition for SVG maps, else ``None``.
@@ -1909,7 +1932,7 @@ def _certify_authored_pedestrian_starts(config: RobotSimulationConfig, *, scenar
             robot_radius=float(config.robot_config.radius),
             ped_radius=float(sim_config.ped_radius),
             population_desired_speed=float(population_speed),
-            arm=sim_config.pedestrian_speed_arm,
+            arm=cast("str", sim_config.pedestrian_speed_arm),
             population_desired_speed_std=sim_config.desired_speed_std,
         )
 
@@ -3089,6 +3112,7 @@ def _set_simulation_override_attr(
     elif attr in {
         "pedestrian_uncertainty_envelope_enabled",
         "reset_heading_toward_target",
+        "pedestrian_robot_line_of_sight",
         "oracle_force_trace_enabled",
         "sampler_capture_enabled",
     }:
@@ -3249,6 +3273,8 @@ _SIMULATION_OVERRIDE_ATTRS = (
     "pedestrian_model",
     "obstacle_force_law",
     "pedestrian_robot_force_law",
+    "pedestrian_robot_reaction_delay_s",
+    "pedestrian_robot_line_of_sight",
     "social_force_kernel_version",
     "ttc_predictive_force",
     "zanlungo_collision_prediction",

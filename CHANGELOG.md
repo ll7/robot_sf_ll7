@@ -22,8 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 * **0.2.0 predictor retrain recipe.** `configs/training/predictive/predictor_v0_2_0_world_residual.yaml`
   (0.2.0 world `configs/scenarios/predictor_world_v0_2_0.yaml`, eight held-out scenario families,
-  role seeds drawn from 100000-199999 under a logged master seed, residual head, early stopping,
-  constant-velocity gate), the step helper `scripts/training/predictor_v0_2_0_retrain.py` and the
+  role seeds drawn from 100000-199999 under a logged master seed and checked without reading any
+  evaluation or sealed seed list, residual head, early stopping, a constant-velocity gate that a
+  checkpoint passes only with both ADE and FDE strictly lower), the step helper `scripts/training/predictor_v0_2_0_retrain.py` and the
   clean-clone Slurm entry point `SLURM/predictor_v0_2_0_retrain.sbatch` (pinned commit, refuses
   dirty trees and reused run directories, writes a run record). The predictive model gains an
   optional residual head (`velocity_residual`, default off), the trainer `--val-dataset`,

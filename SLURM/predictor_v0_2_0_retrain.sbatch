@@ -14,7 +14,6 @@
 #     SLURM/predictor_v0_2_0_retrain.sbatch <repo-url> <40-hex commit> <new run dir>
 # Optional environment:
 #   MASTER_SEED            master seed in 100000-199999 (default: drawn and logged)
-#   FORBIDDEN_SEED_SETS    colon-separated sealed seed-set YAML files; any overlap refuses
 #   BASELINE_CHECKPOINTS   space-separated label=path checkpoints also scored on the test set
 #   UV                     uv executable (default: uv on PATH)
 #   UV_CACHE_DIR           uv cache (default: inside WORKDIR)
@@ -124,12 +123,8 @@ fi
 export MASTER_SEED
 record running
 
-split_args=(split --recipe "$RECIPE" --master-seed "$MASTER_SEED" --out "$RUN_DIR/split")
-IFS=':' read -r -a forbidden <<<"${FORBIDDEN_SEED_SETS:-}"
-for seed_set in "${forbidden[@]}"; do
-  [[ -n "$seed_set" ]] && split_args+=(--forbidden-seed-set "$seed_set")
-done
-"${STEP[@]}" "${split_args[@]}"
+# Training seeds come from the training band only; no evaluation or sealed list is read.
+"${STEP[@]}" split --recipe "$RECIPE" --master-seed "$MASTER_SEED" --out "$RUN_DIR/split"
 
 mkdir -- "$RUN_DIR/data" "$RUN_DIR/logs"
 PROCS="${SLURM_CPUS_PER_TASK:-8}"

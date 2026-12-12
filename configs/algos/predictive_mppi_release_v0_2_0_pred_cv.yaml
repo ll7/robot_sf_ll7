@@ -5,20 +5,20 @@
 # Training frames and command execution are spaced at 0.1 s (cef93136).
 # Predictive MPPI planner.
 goal_target_version: active_waypoint_v2
-# Uses the learned pedestrian predictor from the predictive planner, but scores
+# Uses the configured pedestrian predictor (constant velocity in this arm), but scores
 # short action sequences via CEM/MPPI instead of a one-step control lattice.
 allow_testing_algorithms: true
 
 predictive_model_id: predictive_proxy_selected_v1
-predictive_pedestrian_predictor: constant_velocity
 predictive_device: cpu
 predictive_max_agents: 16
 predictive_horizon_steps: 8
 predictive_rollout_dt: 0.1
+predictive_pedestrian_predictor: constant_velocity
 
 max_linear_speed: 1.5
 max_angular_speed: 1.0
-goal_tolerance: 0.25
+goal_tolerance: 0.20
 
 # The released predictor supports 8 x 0.1 s = 0.8 s; no extrapolation.
 horizon_steps: 8

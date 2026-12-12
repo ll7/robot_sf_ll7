@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 import sys
 from pathlib import Path
@@ -85,7 +86,7 @@ def test_role_seeds_are_disjoint_in_band_and_reproducible() -> None:
     assert first == retrain.draw_role_seeds(_recipe(), MASTER)
     assert first != retrain.draw_role_seeds(_recipe(), MASTER + 1)
     assert [len(first[role]) for role in retrain.ROLES] == [130, 20, 50]
-    retrain.check_seeds(first, forbidden=set())
+    retrain.check_seeds(first)
     every = [seed for role in retrain.ROLES for seed in first[role]]
     assert all(100000 <= seed <= 199999 for seed in every)
 
@@ -95,21 +96,37 @@ def test_master_seed_outside_the_band_is_refused() -> None:
         retrain.draw_role_seeds(_recipe(), 1001)
 
 
-def test_check_seeds_refuses_overlap_and_sealed_seeds() -> None:
+def test_check_seeds_refuses_overlap_and_seeds_outside_the_training_band() -> None:
+    """Synthetic values only: the split never reads an evaluation or sealed seed list."""
     seeds = retrain.draw_role_seeds(_recipe(), MASTER)
     with pytest.raises(ValueError, match="overlap"):
-        retrain.check_seeds({**seeds, "val": seeds["train"][:1]}, forbidden=set())
-    with pytest.raises(ValueError, match="sealed"):
-        retrain.check_seeds(seeds, forbidden={seeds["test"][0]})
-    with pytest.raises(ValueError):
-        retrain.check_seeds({**seeds, "test": [1001]}, forbidden=set())
+        retrain.check_seeds({**seeds, "val": seeds["train"][:1]})
+    for outside in (1001, 99_999, 200_000):
+        with pytest.raises(ValueError):
+            retrain.check_seeds({**seeds, "test": [outside]})
+
+
+def test_split_takes_no_seed_list_files() -> None:
+    """No training-side switch can hand the split a sealed seed list to read."""
+    assert "forbidden" not in inspect.signature(retrain.check_seeds).parameters
+    assert list(inspect.signature(retrain.write_split).parameters) == [
+        "recipe_path",
+        "master_seed",
+        "out",
+    ]
+    with pytest.raises(SystemExit):
+        retrain.build_parser().parse_args(
+            ["split", "--recipe", "r", "--master-seed", "1", "--out", "o"]
+            + ["--forbidden-seed-set", "sealed.yaml"]
+        )
+    sbatch = (ROOT / "SLURM/predictor_v0_2_0_retrain.sbatch").read_text(encoding="utf-8")
+    assert "FORBIDDEN_SEED_SETS" not in sbatch
+    assert "--forbidden-seed-set" not in sbatch
 
 
 def test_split_writes_manifests_and_logs_the_master_seed(tmp_path: Path) -> None:
-    forbidden = tmp_path / "sealed.yaml"
-    forbidden.write_text(yaml.safe_dump({"sealed": [99999]}), encoding="utf-8")
     out = tmp_path / "split"
-    summary = retrain.write_split(RECIPE, MASTER, out, [forbidden])
+    summary = retrain.write_split(RECIPE, MASTER, out)
     assert summary["master_seed"] == MASTER
     assert summary["episodes"] == {"train": 41 * 130, "val": 41 * 20, "test": 16 * 50}
     test_manifest_names = set()
@@ -120,15 +137,19 @@ def test_split_writes_manifests_and_logs_the_master_seed(tmp_path: Path) -> None
     assert test_manifest_names == set(summary["test_scenarios"])
     assert json.loads((out / "split_summary.json").read_text())["master_seed"] == MASTER
     with pytest.raises(FileExistsError):
-        retrain.write_split(RECIPE, MASTER, out, [])
+        retrain.write_split(RECIPE, MASTER, out)
 
 
-def test_split_refuses_a_sealed_seed_file_that_overlaps(tmp_path: Path) -> None:
+def test_split_refuses_a_bad_draw_before_writing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A drawn seed outside the training band (synthetic) stops the split before any write."""
     seeds = retrain.draw_role_seeds(_recipe(), MASTER)
-    sealed = tmp_path / "sealed.yaml"
-    sealed.write_text(yaml.safe_dump({"release": [seeds["val"][3]]}), encoding="utf-8")
-    with pytest.raises(ValueError, match="sealed"):
-        retrain.write_split(RECIPE, MASTER, tmp_path / "split", [sealed])
+    monkeypatch.setattr(
+        retrain, "draw_role_seeds", lambda *_: {**seeds, "val": [1001, *seeds["val"][1:]]}
+    )
+    with pytest.raises(ValueError, match="100000"):
+        retrain.write_split(RECIPE, MASTER, tmp_path / "split")
     assert not (tmp_path / "split").exists()
 
 
@@ -221,11 +242,46 @@ def test_evaluate_scores_constant_velocity_and_applies_the_gate(tmp_path: Path) 
     results = report["results"]
     assert results["residual"]["ade_m"] == pytest.approx(results["constant_velocity"]["ade_m"])
     assert results["absolute"]["ade_m"] > results["constant_velocity"]["ade_m"]
-    assert report["gate"]["passed"] is True
+    # A zero residual ties constant velocity exactly; a tie must not qualify.
+    assert report["gate"]["passed"] is False
+    assert "strictly below" in report["gate"]["rule"]
     failing = retrain.evaluate(
         _recipe(), data, {"absolute": tmp_path / "a.pt"}, candidate="absolute"
     )
     assert failing["gate"]["passed"] is False
+
+
+def test_gate_passes_only_when_both_errors_are_strictly_lower() -> None:
+    cv = {"ade_m": 0.30, "fde_m": 0.50, "points": 8, "final_points": 1}
+    assert retrain.gate_passes({**cv, "ade_m": 0.29, "fde_m": 0.49}, cv) is True
+    assert retrain.gate_passes(dict(cv), cv) is False
+    assert retrain.gate_passes({**cv, "ade_m": 0.29}, cv) is False
+    assert retrain.gate_passes({**cv, "fde_m": 0.49}, cv) is False
+    assert retrain.gate_passes({**cv, "ade_m": 0.29, "fde_m": 0.51}, cv) is False
+
+
+def test_gate_refuses_empty_data() -> None:
+    empty = {"ade_m": 0.0, "fde_m": 0.0, "points": 0, "final_points": 0}
+    cv = {"ade_m": 0.30, "fde_m": 0.50, "points": 8, "final_points": 1}
+    for candidate, baseline in ((empty, cv), (cv, empty), ({**cv, "final_points": 0}, cv)):
+        with pytest.raises(ValueError, match="no valid"):
+            retrain.gate_passes(candidate, baseline)
+
+
+def test_evaluate_refuses_a_dataset_without_valid_targets(tmp_path: Path) -> None:
+    data = _shard(tmp_path / "test.npz", 4, seed=5)
+    with np.load(data) as raw:
+        arrays = {key: raw[key] for key in raw.files}
+    arrays["target_mask"] = np.zeros_like(arrays["target_mask"])
+    empty = tmp_path / "empty.npz"
+    np.savez_compressed(empty, **arrays)
+    with pytest.raises(ValueError, match="no valid"):
+        retrain.evaluate(
+            _recipe(),
+            empty,
+            {"absolute": _checkpoint(tmp_path / "a.pt", residual=False)},
+            candidate="absolute",
+        )
 
 
 def test_draw_master_prints_a_band_seed(capsys: pytest.CaptureFixture[str]) -> None:

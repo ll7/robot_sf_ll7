@@ -106,37 +106,25 @@ def draw_role_seeds(recipe: dict[str, Any], master_seed: int) -> dict[str, list[
     return seeds
 
 
-def _forbidden_seeds(paths: list[Path]) -> set[int]:
-    """Collect seeds from sealed seed-set files (mapping name -> list of seeds).
+def check_seeds(seeds: dict[str, list[int]]) -> None:
+    """Refuse overlap between roles and any seed outside the training band.
 
-    Returns:
-        Every seed listed in the files.
+    The training band is disjoint from the development seeds and from every evaluation band
+    (campaign loading refuses an evaluation set that overlaps it), so no evaluation or sealed
+    seed list is read here.
     """
-    found: set[int] = set()
-    for path in paths:
-        payload = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
-        for value in payload.values() if isinstance(payload, dict) else ():
-            if isinstance(value, list):
-                found.update(int(seed) for seed in value)
-    return found
-
-
-def check_seeds(seeds: dict[str, list[int]], forbidden: set[int]) -> None:
-    """Refuse overlap between roles and any development, evaluation or sealed seed."""
     every = [seed for role in ROLES for seed in seeds[role]]
     if len(set(every)) != len(every):
         raise ValueError("seed roles overlap")
     for seed in every:
         require_training_layout_seed(seed)
         check_simulation_seed(seed, boundary="predictor retrain split")
-    blocked = set(every) & (set(DEVELOPMENT_SEEDS) | forbidden)
+    blocked = set(every) & set(DEVELOPMENT_SEEDS)
     if blocked:
-        raise ValueError(f"{len(blocked)} drawn seeds are development, evaluation or sealed seeds")
+        raise ValueError(f"{len(blocked)} drawn seeds are development seeds")
 
 
-def write_split(
-    recipe_path: Path, master_seed: int, out: Path, forbidden_files: list[Path]
-) -> dict[str, Any]:
+def write_split(recipe_path: Path, master_seed: int, out: Path) -> dict[str, Any]:
     """Write per-shard seed manifests and the split summary.
 
     Returns:
@@ -147,7 +135,7 @@ def write_split(
         raise FileExistsError(f"refusing to reuse split directory {out}")
     scenarios = family_split(recipe)
     seeds = draw_role_seeds(recipe, master_seed)
-    check_seeds(seeds, _forbidden_seeds(forbidden_files))
+    check_seeds(seeds)
     out.mkdir(parents=True)
     shards = recipe["collection"]["shards"]
     manifests: dict[str, list[str]] = {}
@@ -179,7 +167,6 @@ def write_split(
             for role in ROLES
         },
         "manifests": manifests,
-        "forbidden_seed_files": [str(path) for path in forbidden_files],
     }
     (out / "split_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     return summary
@@ -322,6 +309,29 @@ def _displacement_errors(
     }
 
 
+GATE_RULE = (
+    "candidate ADE and FDE both strictly below constant velocity; "
+    "a tie on either, or no valid target point, fails"
+)
+
+
+def gate_passes(candidate: dict[str, Any], baseline: dict[str, Any]) -> bool:
+    """Apply the acceptance gate: the candidate must beat constant velocity on both errors.
+
+    A tie on either error keeps constant velocity, the simpler predictor.
+
+    Returns:
+        Whether the candidate's ADE and FDE are both strictly lower.
+
+    Raises:
+        ValueError: Either result counts no valid target point or no final point.
+    """
+    for result in (candidate, baseline):
+        if int(result["points"]) <= 0 or int(result["final_points"]) <= 0:
+            raise ValueError("no valid target points to compare")
+    return bool(candidate["ade_m"] < baseline["ade_m"] and candidate["fde_m"] < baseline["fde_m"])
+
+
 def evaluate(
     recipe: dict[str, Any], dataset: Path, checkpoints: dict[str, Path], candidate: str
 ) -> dict[str, Any]:
@@ -363,7 +373,7 @@ def evaluate(
         raise ValueError(f"candidate {candidate!r} is not among the checkpoints")
     baseline = results["constant_velocity"]
     chosen = results[candidate]
-    passed = chosen["ade_m"] <= baseline["ade_m"] and chosen["fde_m"] <= baseline["fde_m"]
+    passed = gate_passes(chosen, baseline)
     return {
         "dataset": str(dataset),
         "dataset_sha256": _sha256(dataset),
@@ -371,8 +381,8 @@ def evaluate(
         "gate": {
             "candidate": candidate,
             "baseline": "constant_velocity",
-            "rule": "candidate ADE and FDE at or below constant velocity",
-            "passed": bool(passed),
+            "rule": GATE_RULE,
+            "passed": passed,
         },
     }
 
@@ -397,7 +407,6 @@ def build_parser() -> argparse.ArgumentParser:
     split.add_argument("--recipe", type=Path, required=True)
     split.add_argument("--master-seed", type=int, required=True)
     split.add_argument("--out", type=Path, required=True)
-    split.add_argument("--forbidden-seed-set", type=Path, action="append", default=[])
     collect = sub.add_parser("collect")
     collect.add_argument("--recipe", type=Path, required=True)
     collect.add_argument("--manifest", type=Path, required=True)
@@ -433,7 +442,7 @@ def main(argv: list[str] | None = None) -> int:
         print(lower + secrets.randbelow(upper - lower + 1))
         return 0
     if args.command == "split":
-        summary = write_split(args.recipe, args.master_seed, args.out, args.forbidden_seed_set)
+        summary = write_split(args.recipe, args.master_seed, args.out)
         print(json.dumps(summary["episodes"]))
         return 0
     if args.command == "collect":

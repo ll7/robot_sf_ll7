@@ -63,7 +63,9 @@ training:
   max_val_fde: 1.8
 
 # Gate, fixed before the run: pin the checkpoint only if its test ADE and FDE on the
-# held-out families are both at or below constant velocity on the same windows.
+# held-out families are both strictly below constant velocity on the same windows. A tie on
+# either keeps constant velocity, the simpler predictor; a test set without valid target
+# points is refused.
 acceptance:
   baseline: constant_velocity
   horizon_steps: 8

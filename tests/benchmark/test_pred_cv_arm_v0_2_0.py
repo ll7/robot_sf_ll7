@@ -6,6 +6,7 @@ predictor switched to constant velocity.
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,10 @@ import pytest
 import yaml
 
 from robot_sf.benchmark import campaign_v0_2_0_analysis as ana
+from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import (
+    _build_socnav_config,
+    _resolve_policy_search_candidate_runtime,
+)
 from robot_sf.planner.predictive_mppi import build_predictive_mppi_config
 from robot_sf.planner.socnav import PredictionPlannerAdapter, SocNavPlannerConfig
 from robot_sf.planner.socnav_base import _SOCNAV_CONFIG_INIT_KEYS
@@ -84,6 +89,38 @@ def test_pred_cv_algo_config_builds_a_constant_velocity_planner(planner: str) ->
     adapter = PredictionPlannerAdapter(socnav, allow_fallback=False)
     record = adapter.foresight_diagnostics()["pedestrian_predictor"]
     assert record["load_status"] == "not_required"
+
+
+def _resolved_planner(campaign: str, key: str) -> dict[str, Any]:
+    """Resolve one campaign entry the way the map runner does and flatten its config."""
+    entry = next(p for p in _load(campaign)["planners"] if p["key"] == key)
+    algo, raw = _resolve_policy_search_candidate_runtime(
+        default_algo=entry["algo"],
+        algo_config_path=str(ROOT / entry["algo_config"]),
+        scenario={},
+        config_root=ROOT,
+    )
+    if algo == "predictive_mppi":
+        built = build_predictive_mppi_config(raw)
+        socnav, flat = built.socnav, asdict(built)
+        flat.pop("socnav")
+    else:
+        socnav, flat = _build_socnav_config(raw), {}
+    flat.update({f"socnav.{k}": v for k, v in asdict(socnav).items()})
+    flat.update({f"socnav.{k}": getattr(socnav, k) for k in _SOCNAV_CONFIG_INIT_KEYS})
+    return {"algo": algo, **flat}
+
+
+@pytest.mark.parametrize("planner", PREDICTIVE)
+def test_pred_cv_resolved_planner_differs_from_main_only_in_the_predictor(planner: str) -> None:
+    """Every value the runner builds, not only the YAML keys, equals _main except the selector."""
+    main = _resolved_planner("_main", planner)
+    cv = _resolved_planner("_pred_cv", planner)
+    assert main["algo"] == cv["algo"] == planner
+    changed = {key for key in main.keys() | cv.keys() if main.get(key) != cv.get(key)}
+    assert changed == {f"socnav.{SELECTOR}"}
+    assert cv[f"socnav.{SELECTOR}"] == "constant_velocity"
+    assert cv["socnav.goal_tolerance"] == main["socnav.goal_tolerance"] == 0.20
 
 
 def test_algo_diff_check_refuses_any_other_change() -> None:

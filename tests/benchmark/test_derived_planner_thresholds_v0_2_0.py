@@ -18,6 +18,7 @@ import yaml
 from pysocialforce.config import FOUNDATION_PED_RADIUS_M
 
 from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import (
+    _resolve_policy_search_candidate_runtime,
     resolve_episode_policy_runtime,
 )
 from robot_sf.common import robot_defaults
@@ -243,6 +244,15 @@ def test_other_planners_bind_the_world_pedestrian_radius(key):
 
 def test_sampling_near_field_distance_stays_inert():
     """SocNav sampling's radius-derived near-field distance only scales a disabled term."""
-    config = _yaml(ROOT / _main_planner("socnav_sampling")["algo_config"])
+    entry = _main_planner("socnav_sampling")
+    # Resolve the profile as the runner does: the 0.2.0 release profile is a wrapper whose
+    # ``base_config_path`` holds the sampling settings.
+    algo, config = _resolve_policy_search_candidate_runtime(
+        default_algo=entry["algo"],
+        algo_config_path=str(ROOT / entry["algo_config"]),
+        scenario={},
+        config_root=ROOT,
+    )
+    assert algo == "socnav_sampling"
     assert config["sampling_repulsion_weight"] == 0.0
     assert "sampling_near_field_surface_distance" not in config

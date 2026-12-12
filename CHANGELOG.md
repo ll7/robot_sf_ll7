@@ -59,6 +59,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+* **PPO training replay (#10794).** Each subprocess now draws training layouts by worker
+  index and episode number. The same master seed assigns the same layouts regardless of
+  reset timing. This changes training trajectories. See [training layout seeds](docs/training/ppo_training_workflow.md#training-layout-seeds)
+  for replay settings and recovery of older journals.
+
 * **Goal completion near the goal-rectangle edge (#10776).** `goal_zone_entry_v1` also completes
   a route when the robot centre comes within 0.25 m of its sampled target point, the largest
   configured stopping tolerance in the 0.2.0 roster. Before, a planner that stopped at its goal

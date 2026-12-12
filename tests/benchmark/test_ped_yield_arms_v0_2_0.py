@@ -18,8 +18,11 @@ from robot_sf.planner.guarded_ppo import build_guarded_ppo_fallback
 from robot_sf.training.scenario_loader import build_robot_config_from_scenario, load_scenarios
 from tests.benchmark.test_campaign_v0_2_0_analysis import (
     SEEDS,
+    _radius_runs,
     analyze,
+    bind_arm,
     full_grid,
+    refusal_codes,
     row,
     write_campaign,
 )
@@ -176,6 +179,30 @@ def test_arm_is_a_registered_paired_comparison(tmp_path, kind):
     shift = comparison["planners"]["p"]
     assert shift["completion"]["delta"] == pytest.approx(-0.5)
     assert shift["collision"]["delta"] == pytest.approx(0.5)
+
+
+@pytest.mark.parametrize("kind", ["ped_inattentive", "ped_late_reaction"])
+def test_arm_rows_must_record_the_registered_treatment(tmp_path, kind):
+    """A run whose rows record main's pedestrian response cannot pass as the arm."""
+    assert ana.comparison_treatment(kind)
+    main, other = _radius_runs(tmp_path, kind)
+    assert analyze(main, compare_root=other, comparison=kind, bind=False)["comparison"]
+    bind_arm(other, kind, reference_for=kind)
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(main, compare_root=other, comparison=kind, bind=False)
+    assert refusal_codes(exc) == {"comparison_arm_mismatch"}
+    assert {b["source"] for b in exc.value.blockers} == {"episode_rows"}
+
+
+@pytest.mark.parametrize("kind", ["ped_inattentive", "ped_late_reaction"])
+def test_arm_needs_the_full_reference_grid(tmp_path, kind):
+    """An arm run that lacks a planner of main is refused instead of pairing a subset."""
+    grid = full_grid(["a"])
+    main = write_campaign(tmp_path / "main", {"x": grid, "y": grid}, scenarios=["a"])
+    other = write_campaign(tmp_path / "arm", {"x": grid}, scenarios=["a"])
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(main, compare_root=other, comparison=kind)
+    assert refusal_codes(exc) == {"unpaired_comparison"}
 
 
 # ---------------------------------------------------------------- per-row physics record

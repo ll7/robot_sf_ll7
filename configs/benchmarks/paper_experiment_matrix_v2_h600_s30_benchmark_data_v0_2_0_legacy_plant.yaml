@@ -1,7 +1,7 @@
 # Read campaign_v0_2_0_analysis.md before preparing the run.
-# The 0.0.8 plant runs the same uniform hybrid candidates as 0.2.0 main.
+# The 0.0.8 plant keeps the original hybrid distances. Main changes three of the four.
 name: paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_legacy_plant
-scenario_matrix: configs/scenarios/classic_interactions_francis2023_release_0_0_8_v1.yaml
+scenario_matrix: configs/scenarios/classic_interactions_francis2023_legacy_plant_v0_2_0.yaml
 protocol_version: 0.2.0
 seed_policy:
   mode: seed-set
@@ -12,6 +12,8 @@ workers: 40
 arm_isolation: subprocess
 dt: 0.1
 record_forces: true
+telemetry:
+  analysis_trace: gzip
 resume: true
 stop_on_failure: true
 checkpoint_provenance_enforcement: error

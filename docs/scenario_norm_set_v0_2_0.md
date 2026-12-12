@@ -200,9 +200,8 @@ G4 and G5 are tests in `tests/benchmark/test_norm_set_cells.py`. G1-G3 run throu
 ## 6. Campaign
 
 `configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_norm_set.yaml`
-is `_main` with only these changes: name, scenario matrix, horizon schedule with its digest,
-expected count, and the robot radius 0.35 m (the 0.70 m disc of the maintainer ruling; `_main`
-still carries 0.45 m until the radius lane lands). It keeps the 12 release planners and the
+changes the name, scenario matrix, horizon schedule with its digest and expected count
+relative to `_main`. Both campaigns use a robot radius of 0.35 m, the 12 release planners and the
 same sealed seed-set reference (`release_eval_0_2_0`, 30 seeds). Expected count:
 21 cells x 12 planners x 30 seeds = **7,560** episodes.
 

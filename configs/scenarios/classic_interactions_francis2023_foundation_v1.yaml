@@ -15,3 +15,5 @@ scenario_overrides_by_name:
       opening_width_m: 0.58
       robot_diameter_m: 0.60
       required_width_with_margin_m: 0.80
+      safe_failure_metric:
+        denominator: all_registered_probe_episodes

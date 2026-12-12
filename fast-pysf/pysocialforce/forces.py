@@ -16,6 +16,7 @@ import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from functools import cache
 from math import atan2, exp
 from typing import Any, Protocol
 
@@ -237,6 +238,8 @@ class SocialForce:
         """
         ped_positions = self.peds.pos()
         ped_velocities = self.peds.vel()
+        if self._obstacle_config is not None:
+            _initialize_strict_force_math()
         if _release_gil_for_social_force.get():
             kernel = _social_force_gil_releasing
         else:
@@ -325,6 +328,12 @@ def social_force(
 # paths keep their original compilation order for the versioned force math.
 _cached_social_force = njit(fastmath=True, cache=True)(social_force.py_func)
 _social_force_gil_releasing = njit(fastmath=True, nogil=True)(social_force.py_func)
+
+
+@cache
+def _initialize_strict_force_math() -> None:
+    """Keep the original strict square available when direction kernels load from disk."""
+    vec_len_2d(0.0, 0.0)
 
 
 @njit(fastmath=True)
@@ -1578,8 +1587,7 @@ def vec_len_2d(vec_x: float, vec_y: float) -> float:
     return (vec_x**2 + vec_y**2) ** 0.5
 
 
-# Keep the strict square compilation in each process for the frozen legacy replay.
-@njit(nogil=True)
+@njit(nogil=True, cache=True)
 def normalize(vecs: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Normalize an (n, 2) array of vectors.
 
@@ -1602,7 +1610,7 @@ def normalize(vecs: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return unit_vecs, vec_lengths
 
 
-@njit(nogil=True)
+@njit(nogil=True, cache=True)
 def desired_directions(state: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Compute desired directions and distances for each pedestrian.
 

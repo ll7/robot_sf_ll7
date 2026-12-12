@@ -20,7 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pedestrians in 25 scenarios to test whether planner rankings change in denser crowds.
   The other 32 scenarios keep their original populations. The
   [analysis plan](configs/benchmarks/campaign_v0_2_0_analysis.md) gives the density levels and
-  the paired comparison with `_main`.
+  the paired comparison with `_main`. `--comparison density_high` pairs the 25 crowd scenarios
+  for the primary shifts and ranking reversals, reports the 32 zero-density scenarios as
+  controls, and refuses a run that lacks part of `_main`'s grid or comes from another campaign
+  file.
 * **0.2.0 pedestrian-yielding arms.** `_ped_inattentive` is `_main` with the pedestrian
   robot force off (`prf_config.is_active: false`), so pedestrians ignore the robot.
   `_ped_late_reaction` is `_main` with pedestrians reacting to the robot state of 0.5 s

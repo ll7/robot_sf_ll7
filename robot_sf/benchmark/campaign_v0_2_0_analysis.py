@@ -118,6 +118,7 @@ COMPARISONS = (
     "perfect_perception",
     "ped_inattentive",
     "ped_late_reaction",
+    "density_high",
 )
 # Each paired input runs from its own campaign file. The analysis binds both inputs to their
 # campaign-file digests and to the values the foundation register declares for the treatment.
@@ -1990,7 +1991,13 @@ def comparison_section(
     """
     if kind not in COMPARISONS:
         raise AnalysisRefused([_blocker("unknown_comparison", comparison=kind)])
-    if kind in (*RADIUS_COMPARISONS, *PERCEPTION_COMPARISONS, "latency_200ms", *YIELDING_READINGS):
+    if kind in (
+        *RADIUS_COMPARISONS,
+        *PERCEPTION_COMPARISONS,
+        "latency_200ms",
+        *YIELDING_READINGS,
+        "density_high",
+    ):
         _check_sensitivity_pairs(main, other, main_grid, other_grid, kind)
     if kind == "ppo_retrained":
         return _ppo_retrained_section(main, main_grid, other, other_grid, seed=seed)
@@ -2019,6 +2026,11 @@ def comparison_section(
     if set(other.scenarios) - set(main.scenarios):
         raise AnalysisRefused([_blocker("unpaired_comparison", detail="scenarios outside main")])
     scenarios = [s for s in main.scenarios if s in other.scenarios]
+    if kind == "density_high":
+        result.update(
+            _density_high_section(main_grid, other_grid, planners, scenarios, seeds, seed=seed)
+        )
+        return result
     result["paired_scenarios"] = len(scenarios)
     result["planners"] = _paired_rates(main_grid, other_grid, planners, scenarios, seeds, seed=seed)
     result.update(YIELDING_READINGS.get(kind, {}))
@@ -2055,6 +2067,67 @@ def comparison_section(
             ),
         }
     return result
+
+
+def density_treated_scenarios() -> list[str]:
+    """Return the scenarios whose background density the dense arm raises.
+
+    Plan, amendment "denser pedestrian traffic": the dense scenario matrix overrides exactly
+    the 25 scenarios with a background crowd; the others keep zero density as controls.
+
+    Returns:
+        Scenario names in matrix order.
+    """
+    campaign = yaml.safe_load(comparison_config_path("density_high").read_text(encoding="utf-8"))
+    matrix = yaml.safe_load((_REPO_ROOT / campaign["scenario_matrix"]).read_text(encoding="utf-8"))
+    return list(matrix["scenario_overrides_by_name"])
+
+
+def _density_high_section(
+    main_grid: dict,
+    other_grid: dict,
+    planners: list[str],
+    scenarios: list[str],
+    seeds: list[int],
+    *,
+    seed: int,
+) -> dict[str, Any]:
+    """Pair the crowd scenarios for the primary reading; report the zero-density controls.
+
+    Returns:
+        Primary shifts and ranking reversals over the crowd scenarios and control shifts.
+
+    Raises:
+        AnalysisRefused: The paired run holds no scenario with a background crowd.
+    """
+    listed = set(density_treated_scenarios())
+    treated = [s for s in scenarios if s in listed]
+    controls = [s for s in scenarios if s not in listed]
+    if not treated:
+        raise AnalysisRefused(
+            [_blocker("unpaired_comparison", detail="no scenario with a background crowd")]
+        )
+    return {
+        "reading": (
+            "delta = denser background crowds minus main on identical scenario and seed keys, "
+            "over the scenarios with a background crowd; starting crowds differ by design"
+        ),
+        "scenario_scope": "scenarios with a background crowd",
+        "paired_scenarios": len(treated),
+        "planners": _paired_rates(main_grid, other_grid, planners, treated, seeds, seed=seed),
+        "ranking_reversals": ranking_reversals(
+            main_grid, other_grid, planners, treated, seeds, seed=seed
+        ),
+        "controls": {
+            "reading": "zero background density in both runs; no shift is expected",
+            "scenarios": controls,
+            "planners": (
+                _paired_rates(main_grid, other_grid, planners, controls, seeds, seed=seed)
+                if controls
+                else None
+            ),
+        },
+    }
 
 
 # ---------------------------------------------------------------- comparison arm binding
@@ -2629,8 +2702,16 @@ def _render_comparison(comparison: dict[str, Any]) -> list[str]:  # noqa: C901
         if comparison.get("new_in_0_2_0"):
             lines.append(f"- 0.2.0-only scenarios: {', '.join(comparison['new_in_0_2_0'])}")
         return lines
-    lines += _shift_table("all paired scenarios", comparison["planners"])
+    lines += _shift_table(
+        comparison.get("scenario_scope", "all paired scenarios"), comparison["planners"]
+    )
     lines += _render_reversals(comparison.get("ranking_reversals", []))
+    controls = comparison.get("controls")
+    if controls and controls["planners"]:
+        lines += _shift_table(
+            f"{len(controls['scenarios'])} control scenarios without a background crowd",
+            controls["planners"],
+        )
     exposure = comparison.get("occlusion_exposure")
     if exposure:
         lines += [

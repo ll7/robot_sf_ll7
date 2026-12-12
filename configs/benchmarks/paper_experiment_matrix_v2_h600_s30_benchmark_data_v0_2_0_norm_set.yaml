@@ -1,6 +1,6 @@
-# Norm-based sidewalk scenario set (docs/scenario_norm_set_v0_2_0.md). A copy of _main;
-# only name, scenario matrix, horizon schedule with its digest, expected count and the
-# robot radius (0.35 m, the 0.70 m disc of the 2026-12-11 ruling) differ.
+# Norm-based sidewalk scenario set (docs/scenario_norm_set_v0_2_0.md).
+# Only the name, matrix, horizon schedule with its digest and expected count
+# differ from main. Both use a 0.35 m robot radius.
 name: paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_norm_set
 scenario_matrix: configs/scenarios/sidewalk_norm_set_v0_2_0.yaml
 protocol_version: 0.2.0

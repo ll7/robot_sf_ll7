@@ -43,10 +43,17 @@ ASSET_RECORDS = [{"role": "map_file", "parser": "svg", "sha256": MAP_SHA}]
 ASSET_SHA = hashlib.sha256(f'[["map_file","svg","","{MAP_SHA}"]]'.encode()).hexdigest()
 
 
+def _arm_config_sha256(arm: str) -> str:
+    """Return the digest a run of ``arm`` records: its registered campaign file, if any."""
+    if arm == "main" or arm in ana.COMPARISONS:
+        return hashlib.sha256(ana.comparison_config_path(arm).read_bytes()).hexdigest()
+    return hashlib.sha256(arm.encode()).hexdigest()
+
+
 def _plant_inputs(arm: str, planners: tuple[str, ...]) -> dict[str, Any]:
     """Represent the distinct input identity of each synthetic plant comparison arm."""
     return {
-        "campaign_config_sha256": hashlib.sha256(arm.encode()).hexdigest(),
+        "campaign_config_sha256": _arm_config_sha256(arm),
         "scenario_sources_sha256": "7" * 64,
         "planner_config_sha256": dict.fromkeys(planners),
     }
@@ -199,7 +206,7 @@ def write_campaign(
     (root / "reports" / "campaign_integrity.json").write_text(json.dumps({"status": "valid"}))
     runs = []
     for key, rows in arms.items():
-        arm_dir = root / "runs" / f"{key}__differential_drive"
+        arm_dir = root / "runs" / f"{key.lower()}__differential_drive"
         arm_dir.mkdir(parents=True)
         rows = [dict(r) for r in rows]
         for record in rows:
@@ -227,8 +234,63 @@ def full_grid(scenarios: list[str], seeds: list[int] = SEEDS, **kwargs: Any) -> 
     return [row(s, k, **kwargs) for s in scenarios for k in seeds]
 
 
-def analyze(root: Path, **kwargs: Any) -> dict[str, Any]:
-    """Run the analysis with the fixture commit."""
+def _set_field(record: dict[str, Any], field: str, value: Any) -> None:
+    """Set or, for ``{$absent: true}``, remove a dotted episode field."""
+    *parents, leaf = field.split(".")
+    for part in parents:
+        record = record.setdefault(part, {})
+    if value == {"$absent": True}:
+        record.pop(leaf, None)
+    else:
+        record[leaf] = value
+
+
+def bind_arm(
+    root: Path, arm: str, *, treatment_of: str | None = None, reference_for: str | None = None
+) -> Path:
+    """Record an arm's campaign-file digest and registered treatment as the runner does.
+
+    ``treatment_of`` writes another arm's values. ``reference_for`` writes main's values for
+    the fields that comparison varies.
+    """
+    digest = _arm_config_sha256(arm)
+    manifest_path = root / "campaign_manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["step_zero_inputs"] = {
+        **manifest.get("step_zero_inputs", {}),
+        "campaign_config_sha256": digest,
+    }
+    manifest_path.write_text(json.dumps(manifest))
+    inventory_path = root / "episode_inventory.json"
+    if inventory_path.exists():
+        inventory = json.loads(inventory_path.read_text())
+        inventory_path.write_text(json.dumps({**inventory, "campaign_config_sha256": digest}))
+    treatment = ana.comparison_treatment(
+        reference_for or treatment_of or arm, reference=reference_for is not None
+    )
+    for episodes in root.glob("runs/*/episodes.jsonl"):
+        records = [json.loads(line) for line in episodes.read_text().splitlines() if line]
+        for record in records:
+            record.setdefault("effective_physics", {})["schema_version"] = "effective-physics.v1"
+            for entry in treatment:
+                for field, value in entry["value"].items():
+                    if isinstance(value, dict) and "$by_scenario" in value:
+                        cases = value["$by_scenario"]
+                        value = cases.get(record["scenario_id"], cases.get("default"))
+                    _set_field(record, field, value)
+        episodes.write_text("".join(json.dumps(r) + "\n" for r in records))
+    return root
+
+
+def analyze(root: Path, *, bind: bool = True, **kwargs: Any) -> dict[str, Any]:
+    """Run the analysis with the fixture commit.
+
+    Paired runs are first bound to their respective campaign files and values.
+    """
+    kind = kwargs.get("comparison")
+    if bind and kwargs.get("compare_root") is not None and kind:
+        bind_arm(root, "main", reference_for=kind)
+        bind_arm(Path(kwargs["compare_root"]), kind)
     return ana.analyze(root, expected_commit=SHA, **kwargs)
 
 
@@ -251,6 +313,17 @@ def write_inventory(root: Path, keys: list[list[str | int]]) -> None:
 
 
 # ---------------------------------------------------------------- statistics
+
+
+def test_rq3_arm_keeps_manifest_key_and_reads_lowercase_directory(tmp_path: Path) -> None:
+    """The runner lowercases the directory but retains the RQ3 key in the inventory."""
+    planner = "hybrid_rule_v4_fast_progress_static_escape_G0E0"
+    seeds = [1001, 1002]
+    rows = [row("a", seed, trace=[(MOVING, [0.5])]) for seed in seeds]
+    root = write_campaign(tmp_path / "c", {planner: rows}, scenarios=["a"], seeds=seeds)
+    result = analyze(root)
+    assert result["main"]["planners"][planner]["episodes"] == 2
+    assert result["force"]["planners"][planner]["missing_step_record"] == 0
 
 
 def test_equal_weight_rate_averages_seeds_then_scenarios(tmp_path: Path) -> None:
@@ -1272,6 +1345,10 @@ def test_legacy_plant_pairing_checks_the_inputs_used_by_each_arm(
         manifest_path.write_text(
             json.dumps({**prepared["manifest_payload"], **json.loads(manifest_path.read_text())})
         )
+        inventory_path = output / "episode_inventory.json"
+        inventory = json.loads(inventory_path.read_text())
+        inventory["campaign_config_sha256"] = hashlib.sha256(config.read_bytes()).hexdigest()
+        inventory_path.write_text(json.dumps(inventory))
         configs[arm], outputs[arm] = config, output
 
     if substitution == "campaign":
@@ -1308,11 +1385,21 @@ def test_legacy_plant_pairing_checks_the_inputs_used_by_each_arm(
         "task_groups": groups,
         "pairing_report": report,
     }
+    # These temporary campaign files stand in for the registered arm file; the arm binding then
+    # checks the digest the real preflight recorded. They declare no register treatment.
+    monkeypatch.setattr(ana, "comparison_config_path", lambda kind: tmp_path / f"{kind}.yaml")
+    monkeypatch.setattr(ana, "comparison_treatment", lambda kind, *, reference=False: [])
     if substitution is None:
-        assert analyze(outputs["main"], **args)["comparison"]["regrouping"]["state_matched"] == 1
+        result = analyze(outputs["main"], bind=False, **args)
+        assert result["comparison"]["regrouping"]["state_matched"] == 1
+        binding = result["inputs"]["comparison"]["arm_binding"]
+        assert (
+            binding["config_sha256"]
+            == hashlib.sha256((tmp_path / "legacy_plant.yaml").read_bytes()).hexdigest()
+        )
     else:
         with pytest.raises(ana.AnalysisRefused) as exc:
-            analyze(outputs["main"], **args)
+            analyze(outputs["main"], bind=False, **args)
         assert refusal_codes(exc) == {"pairing_report_mismatch"}
         assert "1001" not in json.dumps(exc.value.blockers)
 
@@ -2116,3 +2203,207 @@ def test_cli_replacement_root_writes_substitution_or_refuses(tmp_path: Path) -> 
     assert ana.main([*args, "--model-registry", str(bad)]) == 2
     codes = {b["code"] for b in json.loads((refused / "refusal.json").read_text())["blockers"]}
     assert codes == {"replacement_checkpoint_mismatch"}
+
+
+@pytest.mark.parametrize(
+    "kind", ["radius_030", "radius_040", "radius_045", "obs_noise_010", "latency_200ms"]
+)
+def test_sensitivity_pairs_and_radius_rankings(tmp_path: Path, kind: str) -> None:
+    """A complete switch of outcomes gives a point interval and reverses the order."""
+    success = full_grid(["a"])
+    timeout = full_grid(["a"], outcome="timeout")
+    main = write_campaign(tmp_path / "main", {"x": success, "y": timeout}, scenarios=["a"])
+    other = write_campaign(tmp_path / "arm", {"x": timeout, "y": success}, scenarios=["a"])
+    result = analyze(main, compare_root=other, comparison=kind)["comparison"]
+    shift = result["planners"]["x"]
+    assert shift["completion"]["ci95"] == [-1.0, -1.0]
+    assert shift["timeout"]["delta"] == 1.0
+    assert shift["timeout"]["flag"]
+    if kind.startswith("radius_"):
+        [pair] = result["ranking_reversals"]
+        assert pair["pair"] == ["x", "y"]
+        assert pair["reversal"]
+    else:
+        assert "ranking_reversals" not in result
+
+
+@pytest.mark.parametrize("kind", ["perfect_perception", "obs_noise_010", "latency_200ms"])
+def test_goal_pair_differences_cannot_cancel(tmp_path: Path, kind: str) -> None:
+    """Swapping two Goal outcomes preserves the mean but violates perception invariance."""
+    first, second, third = SEEDS
+    left = [row("a", first), row("a", second, "timeout"), row("a", third)]
+    right = [row("a", first, "timeout"), row("a", second), row("a", third)]
+    main = write_campaign(tmp_path / "main", {"goal": left}, scenarios=["a"])
+    other = write_campaign(tmp_path / "arm", {"goal": right}, scenarios=["a"])
+    if kind == "latency_200ms":
+        result = analyze(main, compare_root=other, comparison=kind)["comparison"]
+        assert result["planners"]["goal"]["completion"]["delta"] == 0
+        return
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(main, compare_root=other, comparison=kind)
+    assert refusal_codes(exc) == {"goal_pair_mismatch"}
+    assert exc.value.blockers[0]["episodes"] == 2
+    assert str(first) not in str(exc.value.blockers)
+
+
+def test_perception_cannot_drop_goal_pairs(tmp_path: Path) -> None:
+    main = write_campaign(tmp_path / "main", {"goal": full_grid(["a", "b"])}, scenarios=["a", "b"])
+    other = write_campaign(tmp_path / "arm", {"goal": full_grid(["a"])}, scenarios=["a"])
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(main, compare_root=other, comparison="perfect_perception")
+    assert refusal_codes(exc) == {"unpaired_comparison"}
+
+
+@pytest.mark.parametrize("fault", ["duplicate", "missing"])
+def test_probe_registration_cannot_shrink_or_repeat(tmp_path: Path, fault: str) -> None:
+    """A repeated inventory key or a matching omission in rows and inventory must fail."""
+    rows = full_grid(["a"]) + full_grid([PROBE], outcome="timeout")
+    if fault == "missing":
+        rows.pop()
+    root = write_campaign(tmp_path / "main", {"p": rows}, scenarios=["a", PROBE])
+    keys = [["p", "differential_drive", r["scenario_id"], r["seed"]] for r in rows]
+    if fault == "duplicate":
+        keys.append(keys[-1])
+    write_inventory(root, keys)
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(root)
+    assert "invalid_probe_inventory" in refusal_codes(exc)
+
+
+def test_main_probe_uses_its_360_inventory_keys(tmp_path: Path) -> None:
+    seeds = list(range(1001, 1031))
+    rows = full_grid(["a"], seeds) + full_grid([PROBE], seeds, outcome="timeout")
+    root = write_campaign(
+        tmp_path / "main", {f"p{i}": rows for i in range(12)}, scenarios=["a", PROBE], seeds=seeds
+    )
+    probe = analyze(root)["probe"]
+    assert probe["registered_episodes"] == 360
+    assert all(p["zero_contact_stop"] == p["episodes"] == 30 for p in probe["planners"].values())
+
+
+# ---------------------------------------------------------------- comparison arm binding
+
+
+def _radius_runs(tmp_path: Path, arm: str) -> tuple[Path, Path]:
+    """Return main and a run of ``arm`` whose rows switch the two planners' outcomes."""
+    success, timeout = full_grid(["a"]), full_grid(["a"], outcome="timeout")
+    main = write_campaign(tmp_path / "main", {"x": success, "y": timeout}, scenarios=["a"])
+    other = write_campaign(tmp_path / "arm", {"x": timeout, "y": success}, scenarios=["a"])
+    return bind_arm(main, "main", reference_for=arm), bind_arm(other, arm)
+
+
+def _cli(main: Path, other: Path, comparison: str, out: Path) -> int:
+    return ana.main(
+        [
+            "--campaign-root",
+            str(main),
+            "--expected-commit",
+            SHA,
+            "--compare-root",
+            str(other),
+            "--comparison",
+            comparison,
+            "--output-dir",
+            str(out),
+        ]
+    )
+
+
+def test_cli_refuses_a_run_under_another_arm_label(tmp_path: Path) -> None:
+    """A 0.45 m run passed as radius_030 writes a refusal instead of a 0.30 m report."""
+    main, other = _radius_runs(tmp_path, "radius_045")
+    out = tmp_path / "wrong"
+    assert _cli(main, other, "radius_030", out) == 2
+    assert not (out / "analysis.json").exists()
+    assert not (out / "tables.md").exists()
+    blockers = json.loads((out / "refusal.json").read_text())["blockers"]
+    assert {b["code"] for b in blockers} == {"comparison_arm_mismatch"}
+    assert {b["source"] for b in blockers} == {"manifest", "episode_inventory", "episode_rows"}
+    assert not any(str(seed) in json.dumps(blockers) for seed in SEEDS)
+    right = tmp_path / "right"
+    assert _cli(main, other, "radius_045", right) == 0
+    result = json.loads((right / "analysis.json").read_text())
+    binding = result["inputs"]["comparison"]["arm_binding"]
+    assert binding["config_sha256"] == _arm_config_sha256("radius_045")
+    assert "scenario_params.effective_robot_plant.radius" in binding["treatment_fields"]
+
+
+@pytest.mark.parametrize("reference_arm", ["radius_040", "main"])
+def test_cli_refuses_a_swapped_comparison_reference(tmp_path: Path, reference_arm: str) -> None:
+    """The reference must identify main and record its 0.35 m radius in both fields."""
+    success, timeout = full_grid(["a"]), full_grid(["a"], outcome="timeout")
+    other = bind_arm(
+        write_campaign(tmp_path / "other", {"x": timeout, "y": success}, scenarios=["a"]),
+        "radius_045",
+    )
+    for record in [*success, *timeout]:
+        _set_field(record, "scenario_params.effective_robot_plant.radius", 0.35)
+        _set_field(record, "effective_physics.clearance_definition.robot_radius_m", 0.35)
+    # Give the genuine reference the opposite outcomes from both radius runs.
+    main = bind_arm(
+        write_campaign(tmp_path / "reference", {"x": success, "y": timeout}, scenarios=["a"]),
+        "main",
+    )
+    swapped = bind_arm(
+        write_campaign(tmp_path / "swapped", {"x": timeout, "y": success}, scenarios=["a"]),
+        reference_arm,
+        treatment_of="radius_040",
+    )
+    out = tmp_path / "wrong"
+    assert _cli(swapped, other, "radius_045", out) == 2
+    assert {path.name for path in out.iterdir()} == {"refusal.json"}
+    blockers = json.loads((out / "refusal.json").read_text())["blockers"]
+    assert {blocker["code"] for blocker in blockers} == {"comparison_reference_mismatch"}
+    sources = {"episode_rows"}
+    if reference_arm == "radius_040":
+        sources.update(("manifest", "episode_inventory"))
+    assert {blocker["source"] for blocker in blockers} == sources
+
+    right = tmp_path / "right"
+    assert _cli(main, other, "radius_045", right) == 0
+    result = json.loads((right / "analysis.json").read_text())
+    assert result["inputs"]["main"]["arm_binding"]["config_sha256"] == _arm_config_sha256("main")
+    assert result["comparison"]["planners"]["x"]["completion"]["delta"] == -1.0
+    [pair] = result["comparison"]["ranking_reversals"]
+    assert pair["reversal"]
+
+
+@pytest.mark.parametrize("defect", ["missing_digest", "inventory_digest", "row_treatment"])
+def test_comparison_arm_needs_its_digest_and_recorded_treatment(
+    tmp_path: Path, defect: str
+) -> None:
+    """Each recorded identity of the analyzed run must name the selected arm."""
+    main, other = _radius_runs(tmp_path, "radius_045")
+    if defect == "missing_digest":
+        manifest_path = other / "campaign_manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        del manifest["step_zero_inputs"]
+        manifest_path.write_text(json.dumps(manifest))
+    elif defect == "inventory_digest":
+        inventory_path = other / "episode_inventory.json"
+        inventory = json.loads(inventory_path.read_text())
+        inventory["campaign_config_sha256"] = _arm_config_sha256("radius_030")
+        inventory_path.write_text(json.dumps(inventory))
+    else:
+        bind_arm(other, "radius_045", treatment_of="radius_030")
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(main, compare_root=other, comparison="radius_045", bind=False)
+    assert refusal_codes(exc) == {"comparison_arm_mismatch"}
+    sources = {b["source"] for b in exc.value.blockers}
+    expected = {
+        "missing_digest": {"manifest"},
+        "inventory_digest": {"episode_inventory"},
+        "row_treatment": {"episode_rows"},
+    }[defect]
+    assert sources == expected
+    if defect == "row_treatment":
+        assert exc.value.blockers[0]["episodes"] == 2 * len(SEEDS)
+
+
+def test_arm_without_register_treatment_is_bound_by_its_digest(tmp_path: Path) -> None:
+    """The retrained-PPO addendum has no register treatment; its campaign digest binds it."""
+    assert ana.comparison_treatment("ppo_retrained") == []
+    main, other = _radius_runs(tmp_path, "radius_045")
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(main, compare_root=other, comparison="ppo_retrained", bind=False)
+    assert {b["source"] for b in exc.value.blockers} == {"manifest", "episode_inventory"}

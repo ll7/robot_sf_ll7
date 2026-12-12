@@ -435,3 +435,28 @@ def test_source_only_rows_skip_the_value_check(drift_root) -> None:
     """Rows without a configuration key are not resolved."""
     row = {"id": "A-01", "value": 1.0, "source_only": True}
     assert value_mismatches({"rows": [row]}, drift_root) == []
+
+
+def test_historical_rq3_exceptions(register):
+    """The controller and geometry choices in the RQ3 binding predate the main revisions."""
+    variants = {row["id"]: set(row["varied_by"]) for row in register["rows"]}
+    assert "rq3_P1" in variants["A-43"]
+    assert {"rq3_P0", "rq3_P1"} <= variants["A-75"]
+    assert "rq3_P1" in variants["A-82"]
+    assert "norm_set" not in variants["A-43"]
+
+
+def test_doorway_opening_follows_the_resolved_declaration(register) -> None:
+    """A-82 is settled since #10782 and checked against the main-grid doorway declaration."""
+    [row] = [r for r in register["rows"] if r["id"] == "A-82"]
+    declaration = {
+        "file": "configs/scenarios/classic_interactions_francis2023_foundation_v1.yaml",
+        "key": "scenario_overrides_by_name.francis2023_narrow_doorway"
+        ".infeasibility_probe.opening_width_m",
+    }
+    assert row["status"] == "decided"
+    assert not row.get("source_only")
+    assert row["set_in"] == [declaration]
+    assert "provisional" not in row["note"].lower()
+    assert value_mismatches({"rows": [row]}, ROOT) == []
+    assert value_mismatches({"rows": [{**row, "value": 0.80}]}, ROOT)

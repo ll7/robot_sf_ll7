@@ -61,6 +61,8 @@ RELEASE_CAMPAIGN_SIZES = {
     "pred_cv": 57,
     "obs_noise_010": 57,
     "latency_200ms": 57,
+    "ped_inattentive": 57,
+    "ped_late_reaction": 57,
 }
 LEGACY_STEM = "paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_0_8_candidate_authored"
 RETIRED_ADAPTIVE_HYBRIDS = {
@@ -129,6 +131,8 @@ def _test_campaign(tmp_path: Path, suffix: str, *, include_ordinary: bool = Fals
         ("_pred_cv", PREDICTIVE_ROSTER, 57, 30, 3420),
         ("_obs_noise_010", MAIN_ROSTER, 57, 30, 20520),
         ("_latency_200ms", MAIN_ROSTER, 57, 30, 20520),
+        ("_ped_inattentive", MAIN_ROSTER, 57, 30, 20520),
+        ("_ped_late_reaction", MAIN_ROSTER, 57, 30, 20520),
     ],
 )
 def test_config_generates_full_deterministic_inventory(
@@ -234,13 +238,13 @@ def test_native_loader_applies_main_plant_and_shared_spread_seeds(tmp_path):
     assert spread.execution_blocker is None
 
 
-def test_trajectory_recording_is_declared_for_main_only():
-    """The main arm opts into the gzip recorder supplied by #10683."""
+def test_moving_impulse_arms_record_trajectories():
+    """The moving impulse split needs the same per-step data in each comparison."""
     main = yaml.safe_load((BENCHMARKS / f"{STEM}_main.yaml").read_text())
     assert main["telemetry"]["analysis_trace"] == "gzip"
     for arm in ("speed_spread", "legacy_plant", "legacy_planner_caps"):
         comparison = yaml.safe_load((BENCHMARKS / f"{STEM}_{arm}.yaml").read_text())
-        assert "telemetry" not in comparison
+        assert comparison.get("telemetry") == main["telemetry"], arm
 
 
 def test_legacy_caps_use_main_inputs_and_legacy_profile(tmp_path):
@@ -778,3 +782,63 @@ def test_native_loader_applies_each_radius_arm(tmp_path, suffix, radius):
     """Each radius sensitivity arm reaches the loaded scenes with its own robot radius."""
     (case,) = _load_campaign_scenarios(_test_campaign(tmp_path, suffix))
     assert case["robot_config"]["radius"] == pytest.approx(radius)
+
+
+def test_plan_accounts_for_every_campaign_inventory(tmp_path, monkeypatch):
+    """Build the complete grid with public seeds and check both published denominators."""
+    from robot_sf.benchmark.camera_ready import _config
+    from robot_sf.benchmark.camera_ready._config_types import SeedPolicy
+    from robot_sf.benchmark.identity.foundation_register import frozen_register_json, load_register
+
+    def deny_seed_set(*args, **kwargs):
+        pytest.fail("definition review requested a private seed set")
+
+    monkeypatch.setattr(_config, "_load_seed_sets", deny_seed_set)
+    register = tmp_path / "register.yaml"
+    register.write_text(
+        frozen_register_json(load_register(BENCHMARKS / "releases/foundation_register_v0_2_0.yaml"))
+    )
+    arms = yaml.safe_load((BENCHMARKS / "assumptions_register_v0_2_0.yaml").read_text())["arms"]
+    plan = (BENCHMARKS / "campaign_v0_2_0_analysis.md").read_text()
+    table = plan.partition("<!-- campaign-inventory:start -->")[2].partition(
+        "<!-- campaign-inventory:end -->"
+    )[0]
+    entries = [line.strip("|").split("|") for line in table.splitlines() if line.startswith("| `_")]
+    names = [entry[0].strip().strip("`")[1:] for entry in entries]
+    sources = {
+        path.stem.removeprefix(f"{STEM}_"): path for path in BENCHMARKS.glob(f"{STEM}_*.yaml")
+    }
+    assert sorted(names) == sorted(sources)
+    seeds = tuple(range(1001, 1031))
+    for name, entry in zip(names, entries, strict=True):
+        arm = arms[name]
+        if arm["status"] == "configured":
+            assert ROOT / arm["config"] == sources[name]
+        else:
+            assert arm["status"] == "pending"
+        cfg = load_campaign_config(sources[name])
+        assert cfg.seed_policy.expected_seed_set_size == len(seeds)
+        assert cfg.seed_policy.seed_set == "release_eval_0_2_0"
+        assert not cfg.seed_policy.seeds
+        assert cfg.episode_inventory is not None
+        cfg = replace(
+            cfg,
+            seed_policy=SeedPolicy(mode="fixed-list", seeds=seeds),
+            episode_inventory=replace(cfg.episode_inventory, register_path=register),
+        )
+        scenarios = _load_campaign_scenarios(cfg)
+        assert validate_scenario_list(scenarios) == [], name
+        inventory = build_inventory(cfg, scenarios)
+        keys = inventory["episode_keys"]
+        assert keys == build_inventory(cfg, list(reversed(scenarios)))["episode_keys"]
+        assert len(keys) == int(entry[-2].replace(",", "")), name
+        assert sum(k[2] == "francis2023_narrow_doorway" for k in keys) == int(entry[-1]), name
+
+
+@pytest.mark.parametrize("arm", ["main", "rq3_P1", "legacy_plant"])
+def test_probe_declaration_uses_registered_keys(arm):
+    """All three geometries use the campaign inventory, including the legacy rerun."""
+    scenes = _load_campaign_scenarios(_development_campaign(arm))
+    probe = next(s for s in scenes if s["name"] == "francis2023_narrow_doorway")
+    metric = probe["infeasibility_probe"]["safe_failure_metric"]
+    assert metric["denominator"] == "all_registered_probe_episodes"

@@ -44,10 +44,30 @@ notes, and other metadata are outside the projection.
 uv run python scripts/tools/check_foundation_register.py check "$episode_jsonl"
 ```
 
-Pass every arm's raw `episodes.jsonl` to check a campaign. The command writes a
-JSON receipt to standard output only after every supplied episode matches every
-concrete value and every pending entry is resolved. It exits 2 on a mismatch,
-missing field, empty input, or pending entry. The register records scope notes
-for decisions that apply outside an individual episode. A development manifest
-contains the expected digest before episodes run. Use the comparator's receipt
-to establish runtime agreement.
+For main, pass all planner files from that campaign together. This checks the
+recorded plant and observation settings. Use the same expectations for the norm
+set, the PPO addenda and wave 2, which change the tasks or roster. Their own
+inventories establish which episodes belong in each campaign.
+
+For a comparison that changes the plant or observations, supply the campaign
+suffix without the initial underscore. For example, the noise comparison uses
+
+```bash
+uv run python scripts/tools/check_foundation_register.py check --arm obs_noise_010 "$episode_jsonl"
+```
+
+The register lists the changes under each affected entry. The three radius
+comparisons change both recorded radii. The speed spread changes both the speed
+distribution and its recorded name. Planner caps, perfect perception, position
+noise and command delay each have their own expected settings. The delay must
+agree in steps and milliseconds. In the inattentive-pedestrian arm the record shows
+the robot force switched off. The late-reaction arm records the 0.5 s reaction
+delay, a field that main records must not contain. Use `legacy_plant`, `rq3_P0` or `rq3_P1` for the
+historical comparisons. A field marked `$absent` must be missing from that record.
+A field present with a null value fails that requirement.
+
+Keep the receipt with the inventory. It records the shared reference digest and,
+for a comparison, the arm and its explicit changes. The digest alone covers only
+the projection described above. Every other concrete field must still agree.
+An unknown comparison, a mismatch, a missing required field, empty input or a
+pending entry stops the command with exit code 2 and no receipt.

@@ -100,6 +100,9 @@ def _validate_entry(entry: dict[str, Any]) -> None:
         not isinstance(scope, str) or not scope.strip() or values is not None or pending is not None
     ):
         raise ValueError(f"{entry_id}: scope notes cannot also declare values or pending checks")
+    comparisons = entry.get("comparisons", {})
+    if not isinstance(comparisons, dict) or (comparisons and values is None):
+        raise ValueError(f"{entry_id}: invalid comparisons")
     if values is None:
         if pending is None and (scope is None or kind in FROZEN_KINDS):
             raise ValueError(f"{entry_id}: missing value without a pending dependency")
@@ -107,13 +110,23 @@ def _validate_entry(entry: dict[str, Any]) -> None:
     if not isinstance(values, dict) or not values:
         raise ValueError(f"{entry_id}: value must map episode field paths to expected values")
     _validate_episode_values(entry_id, values)
+    for arm, changes in comparisons.items():
+        if (
+            not arm.strip()
+            or arm == "main"
+            or not changes
+            or not isinstance(changes, dict)
+            or changes.keys() - values.keys()
+        ):
+            raise ValueError(f"{entry_id}: invalid comparison fields for {arm}")
+        _validate_episode_values(entry_id, changes)
 
 
 def _validate_episode_values(entry_id: str, values: dict[str, Any]) -> None:
     """Validate field paths and optional per-scenario expectations."""
     for field, expected in values.items():
         if not re.fullmatch(
-            r"(?:effective_physics|algorithm_metadata|metric_parameters|metrics|outcome|scenario_params)"
+            r"(?:action_latency|effective_physics|algorithm_metadata|metric_parameters|metrics|outcome|scenario_params)"
             r"(?:\.[\w-]+)+",
             field,
         ):
@@ -144,6 +157,28 @@ def frozen_register_json(entries: list[dict[str, Any]]) -> str:
     return canonical_dumps(triples)
 
 
+def comparison_entries(
+    entries: list[dict[str, Any]], arm: str
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Apply the registered treatment without modifying the shared reference.
+
+    Returns:
+        The complete expectations for this comparison and the fields to retain in its receipt.
+    """
+    expected = []
+    changes = {}
+    for entry in entries:
+        treatment = entry.get("comparisons", {}).get(arm)
+        if treatment:
+            changes.update(treatment)
+            expected.append({**entry, "value": {**entry["value"], **treatment}})
+        else:
+            expected.append(entry)
+    if not changes:
+        raise ValueError(f"no registered foundation comparison for {arm}")
+    return expected, changes
+
+
 def compare_episode(entries: list[dict[str, Any]], episode: Any) -> None:
     """Require every concrete register value to match the effective episode value."""
     if not isinstance(episode, dict) or not isinstance(episode.get("effective_physics"), dict):
@@ -162,13 +197,22 @@ def compare_episode(entries: list[dict[str, Any]], episode: Any) -> None:
                 expected = cases.get(scenario_id, cases.get("default", _MISSING))
                 if expected is _MISSING:
                     continue
-            observed = _episode_field(episode, field)
-            if observed is _MISSING:
-                raise ValueError(f"{entry['id']}: missing episode field {field}")
-            if canonical_dumps(observed) != canonical_dumps(expected):
-                raise ValueError(
-                    f"{entry['id']}: {field} mismatch (expected {expected!r}, recorded {observed!r})"
-                )
+            _compare_field(episode, entry["id"], field, expected)
+
+
+def _compare_field(episode: dict[str, Any], entry_id: str, field: str, expected: Any) -> None:
+    """Distinguish a required omission in a historical record from a JSON null."""
+    observed = _episode_field(episode, field)
+    if expected == {"$absent": True}:
+        if observed is not _MISSING:
+            raise ValueError(f"{entry_id}: {field} mismatch (expected absent)")
+        return
+    if observed is _MISSING:
+        raise ValueError(f"{entry_id}: missing episode field {field}")
+    if canonical_dumps(observed) != canonical_dumps(expected):
+        raise ValueError(
+            f"{entry_id}: {field} mismatch (expected {expected!r}, recorded {observed!r})"
+        )
 
 
 def _episode_field(episode: dict[str, Any], field: str) -> Any:

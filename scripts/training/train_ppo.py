@@ -58,7 +58,11 @@ from robot_sf.benchmark.imitation_manifest import (
 )
 from robot_sf.benchmark.map_runner.map_runner_env import build_env_config
 from robot_sf.benchmark.runtime_seed_guard import SEED_FIELDS
-from robot_sf.common.artifact_paths import get_artifact_category_path, get_imitation_report_dir
+from robot_sf.common.artifact_paths import (
+    get_artifact_category_path,
+    get_imitation_report_dir,
+    get_repository_root,
+)
 from robot_sf.feature_extractor import DynamicsExtractor
 from robot_sf.feature_extractors.attention_extractor import AttentionFeatureExtractor
 from robot_sf.feature_extractors.grid_socnav_extractor import GridSocNavExtractor
@@ -105,6 +109,7 @@ from robot_sf.training.ppo_campaign_world import (
     is_development_seed,
     load_campaign_world,
 )
+from robot_sf.training.ppo_checkpoint_selection import CheckpointSelectionError
 from robot_sf.training.ppo_policy import AsymmetricGridSocNavPolicy
 from robot_sf.training.rollout_buffer import install_contiguous_rollout_buffer
 from robot_sf.training.scenario_loader import (
@@ -917,6 +922,8 @@ def _load_evaluation_seed_manifest(  # noqa: C901
     """
     if path is None:
         return ()
+    if path.resolve().name == "seed_sets_v0_2_0.yaml":
+        raise CheckpointSelectionError("training cannot read the sealed evaluation list")
     if not path.is_file():
         raise ValueError(f"evaluation.evaluation_seed_manifest is not a regular file: {path}")
     try:
@@ -1046,6 +1053,17 @@ def load_expert_training_config(config_path: str | Path) -> ExpertTrainingConfig
         evaluation_raw.get("evaluation_seed_manifest"),
         field_name="evaluation.evaluation_seed_manifest",
     )
+    if data.get("campaign_world") is not None and evaluation_seed_manifest is not None:
+        # Validate the source before opening it. Checking the numbers afterwards would
+        # already have exposed the sealed evaluation list to the training process.
+        development = (
+            get_repository_root() / "configs/training/ppo/ppo_release_contract_dev_eval_seeds.yaml"
+        )
+        if evaluation_seed_manifest.resolve() != development:
+            raise CheckpointSelectionError(
+                "campaign_world requires the registered manifest of development seeds"
+            )
+        evaluation_seed_manifest = development
     evaluation_seeds = _load_evaluation_seed_manifest(
         evaluation_seed_manifest,
         training_seeds=training_seeds,

@@ -2009,3 +2009,79 @@ def test_cli_replacement_root_writes_substitution_or_refuses(tmp_path: Path) -> 
     assert ana.main([*args, "--model-registry", str(bad)]) == 2
     codes = {b["code"] for b in json.loads((refused / "refusal.json").read_text())["blockers"]}
     assert codes == {"replacement_checkpoint_mismatch"}
+
+
+@pytest.mark.parametrize(
+    "kind", ["radius_030", "radius_040", "radius_045", "obs_noise_010", "latency_200ms"]
+)
+def test_sensitivity_pairs_and_radius_rankings(tmp_path: Path, kind: str) -> None:
+    """A complete switch of outcomes gives a point interval and reverses the order."""
+    success = full_grid(["a"])
+    timeout = full_grid(["a"], outcome="timeout")
+    main = write_campaign(tmp_path / "main", {"x": success, "y": timeout}, scenarios=["a"])
+    other = write_campaign(tmp_path / "arm", {"x": timeout, "y": success}, scenarios=["a"])
+    result = analyze(main, compare_root=other, comparison=kind)["comparison"]
+    shift = result["planners"]["x"]
+    assert shift["completion"]["ci95"] == [-1.0, -1.0]
+    assert shift["timeout"]["delta"] == 1.0
+    assert shift["timeout"]["flag"]
+    if kind.startswith("radius_"):
+        [pair] = result["ranking_reversals"]
+        assert pair["pair"] == ["x", "y"]
+        assert pair["reversal"]
+    else:
+        assert "ranking_reversals" not in result
+
+
+@pytest.mark.parametrize("kind", ["perfect_perception", "obs_noise_010", "latency_200ms"])
+def test_goal_pair_differences_cannot_cancel(tmp_path: Path, kind: str) -> None:
+    """Swapping two Goal outcomes preserves the mean but violates perception invariance."""
+    first, second, third = SEEDS
+    left = [row("a", first), row("a", second, "timeout"), row("a", third)]
+    right = [row("a", first, "timeout"), row("a", second), row("a", third)]
+    main = write_campaign(tmp_path / "main", {"goal": left}, scenarios=["a"])
+    other = write_campaign(tmp_path / "arm", {"goal": right}, scenarios=["a"])
+    if kind == "latency_200ms":
+        result = analyze(main, compare_root=other, comparison=kind)["comparison"]
+        assert result["planners"]["goal"]["completion"]["delta"] == 0
+        return
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(main, compare_root=other, comparison=kind)
+    assert refusal_codes(exc) == {"goal_pair_mismatch"}
+    assert exc.value.blockers[0]["episodes"] == 2
+    assert str(first) not in str(exc.value.blockers)
+
+
+def test_perception_cannot_drop_goal_pairs(tmp_path: Path) -> None:
+    main = write_campaign(tmp_path / "main", {"goal": full_grid(["a", "b"])}, scenarios=["a", "b"])
+    other = write_campaign(tmp_path / "arm", {"goal": full_grid(["a"])}, scenarios=["a"])
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(main, compare_root=other, comparison="perfect_perception")
+    assert refusal_codes(exc) == {"unpaired_comparison"}
+
+
+@pytest.mark.parametrize("fault", ["duplicate", "missing"])
+def test_probe_registration_cannot_shrink_or_repeat(tmp_path: Path, fault: str) -> None:
+    """A repeated inventory key or a matching omission in rows and inventory must fail."""
+    rows = full_grid(["a"]) + full_grid([PROBE], outcome="timeout")
+    if fault == "missing":
+        rows.pop()
+    root = write_campaign(tmp_path / "main", {"p": rows}, scenarios=["a", PROBE])
+    keys = [["p", "differential_drive", r["scenario_id"], r["seed"]] for r in rows]
+    if fault == "duplicate":
+        keys.append(keys[-1])
+    write_inventory(root, keys)
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(root)
+    assert "invalid_probe_inventory" in refusal_codes(exc)
+
+
+def test_main_probe_uses_its_360_inventory_keys(tmp_path: Path) -> None:
+    seeds = list(range(1001, 1031))
+    rows = full_grid(["a"], seeds) + full_grid([PROBE], seeds, outcome="timeout")
+    root = write_campaign(
+        tmp_path / "main", {f"p{i}": rows for i in range(12)}, scenarios=["a", PROBE], seeds=seeds
+    )
+    probe = analyze(root)["probe"]
+    assert probe["registered_episodes"] == 360
+    assert all(p["zero_contact_stop"] == p["episodes"] == 30 for p in probe["planners"].values())

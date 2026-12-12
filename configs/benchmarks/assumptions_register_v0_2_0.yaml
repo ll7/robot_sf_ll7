@@ -54,7 +54,7 @@ arms:
   rq3_P1:
     status: configured
     config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_rq3_P1.yaml
-    varies: RQ3 guard and escape arms on the 0.2.0 plant (world settings equal to main)
+    varies: RQ3 guard and escape arms with the historical 0.45 m robot radius, 0.80 m doorway and pinned controllers
   norm_set:
     status: configured
     config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_norm_set.yaml
@@ -709,9 +709,9 @@ rows:
     kind: measurement
     citation: Half the 697 mm length of a Starship-class sidewalk delivery robot (697 × 569 mm, Science Museum Group collection record); maintainer ruling of 2026-12-11
   status: decided
-  varied_by: [radius_030, radius_040, radius_045, legacy_plant, rq3_P0, rq3_P0r]
+  varied_by: [radius_030, radius_040, radius_045, legacy_plant, rq3_P0, rq3_P0r, rq3_P1]
   foundation_register: F-11
-  note: Values derived at 0.45 m (the frozen 0.0.8-plant task groups, the avoidance sweep of A-24 and A-25) need a re-check at 0.35 m.
+  note: RQ3 P1 retains its registered 0.45 m radius. Values derived at 0.45 m (the frozen 0.0.8-plant task groups, the avoidance sweep of A-24 and A-25) need a re-check at 0.35 m.
 - id: A-44
   group: robot plant
   assumption: The robot footprint is a disc, not a box.
@@ -1171,9 +1171,9 @@ rows:
     kind: convention
     citation: Roster decision of 2026-12-10 and threshold amendment of 2026-12-11, configs/benchmarks/campaign_v0_2_0_analysis.md
   status: decided
-  varied_by: [legacy_planner_caps, legacy_plant]
+  varied_by: [legacy_planner_caps, legacy_plant, rq3_P0, rq3_P1]
   foundation_register: F-23
-  note: The planner-caps arm varies speed limits only. The derived values (stop 0.15 m, slow 0.25 m, moderate 1.37 m surface gap, escape floor 0.35 m) sit in the _derived hybrid candidates and tests/benchmark/test_derived_planner_thresholds_v0_2_0.py recomputes them; the 0.0.8 plant arm keeps the frozen values, which the same formulas give for that plant.
+  note: The planner-caps arm varies speed limits only. The derived values (stop 0.15 m, slow 0.25 m, moderate 1.37 m surface gap, escape floor 0.35 m) sit in the _derived hybrid candidates and tests/benchmark/test_derived_planner_thresholds_v0_2_0.py recomputes them. Stop stays at 0.15 m. The other three change, including the escape floor inferred from the old radius. The 0.0.8 plant keeps the original values and both RQ3 plants keep their pinned controllers.
 - id: A-76
   group: planners
   assumption: ORCA adds this margin around static obstacles and stationary pedestrians.
@@ -1254,7 +1254,7 @@ rows:
   varied_by: []
 - id: A-82
   group: environment geometry
-  assumption: The impassable doorway probe has an opening narrower than the smallest robot diameter of the radius series, yet wide enough for the probe pedestrian.
+  assumption: RQ3 P1 retains a 0.80 m opening and the 0.0.8 plant uses 2.0 m. In the main series the impassable doorway probe has an opening narrower than the smallest robot diameter of the radius series, yet wide enough for the probe pedestrian.
   value: 0.58
   unit: m
   source_only: true
@@ -1262,6 +1262,6 @@ rows:
     kind: convention
     citation: Smallest series radius 0.30 m plus the 0.28 m pedestrian radius (#10782, robot_sf/benchmark/scenario/doorway_probe.py)
   status: provisional
-  varied_by: []
+  varied_by: [legacy_plant, rq3_P1]
   foundation_register: F-18
   note: Provisional until #10782 merges; the base branch probe is 0.80 m wide, derived for the 0.45 m radius. Not value-checked because #10782 computes the width instead of writing it as a literal.

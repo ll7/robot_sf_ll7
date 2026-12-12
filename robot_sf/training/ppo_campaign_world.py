@@ -34,8 +34,8 @@ def load_campaign_world(path: Path) -> tuple[CampaignConfig, list[Mapping[str, A
     Returns:
         The campaign configuration and its resolved scenes with seed fields removed.
     """
-    cfg = load_campaign_config(path)
-    resolved = _load_campaign_scenarios(replace(cfg, seed_policy=SeedPolicy()))
+    cfg = replace(load_campaign_config(path), seed_policy=SeedPolicy())
+    resolved = _load_campaign_scenarios(cfg)
     return cfg, [
         {key: value for key, value in scene.items() if key != "seeds"} for scene in resolved
     ]

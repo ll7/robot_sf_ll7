@@ -412,3 +412,12 @@ def test_source_only_rows_skip_the_value_check(drift_root) -> None:
     """Rows without a configuration key are not resolved."""
     row = {"id": "A-01", "value": 1.0, "source_only": True}
     assert value_mismatches({"rows": [row]}, drift_root) == []
+
+
+def test_historical_rq3_exceptions(register):
+    """The controller and geometry choices in the RQ3 binding predate the main revisions."""
+    variants = {row["id"]: set(row["varied_by"]) for row in register["rows"]}
+    assert "rq3_P1" in variants["A-43"]
+    assert {"rq3_P0", "rq3_P1"} <= variants["A-75"]
+    assert "rq3_P1" in variants["A-82"]
+    assert "norm_set" not in variants["A-43"]

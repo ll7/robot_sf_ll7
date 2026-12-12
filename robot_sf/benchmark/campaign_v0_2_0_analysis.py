@@ -42,8 +42,7 @@ from robot_sf.benchmark.checkpoint_staging_receipt import _registry_checkpoint_s
 from robot_sf.benchmark.fallback_policy import summarize_benchmark_availability
 from robot_sf.benchmark.infeasible_probe_safe_failure import (
     PROBE_SCENARIO_IDS,
-    SAFE_FAILURE,
-    classify_probe_row,
+    safe_failure_summary,
 )
 from robot_sf.benchmark.map_runner.contact_attribution import REST_SPEED_M_S
 from robot_sf.benchmark.spawn_validity import record_has_invalid_spawn
@@ -100,7 +99,12 @@ PASSAGE_CELLS = (
     "classic_bottleneck_high_scaled_v1",
     "francis2023_narrow_hallway_scaled_v1",
 )
+RADIUS_COMPARISONS = ("radius_030", "radius_040", "radius_045")
+PERCEPTION_COMPARISONS = ("obs_noise_010", "perfect_perception")
 COMPARISONS = (
+    *RADIUS_COMPARISONS,
+    "obs_noise_010",
+    "latency_200ms",
     "speed_spread",
     "legacy_plant",
     "legacy_planner_caps",
@@ -346,6 +350,18 @@ def _manifest_commit(manifest: dict[str, Any]) -> str:
 
 def _expected_keys(campaign: Campaign) -> set[tuple[str, str, str, int]]:
     if campaign.inventory_keys is not None:
+        # Check multiplicity before conversion to a set. A matching omission from
+        # the inventory and the raw rows must not shrink the probe denominator.
+        registered = Counter(k for k in campaign.inventory_keys if k[2] in PROBE_SCENARIO_IDS)
+        required = Counter(
+            (planner, campaign.kinematics, scenario, seed)
+            for planner in campaign.planners
+            for scenario in campaign.scenarios
+            if scenario in PROBE_SCENARIO_IDS
+            for seed in campaign.seeds
+        )
+        if registered != required:
+            raise AnalysisRefused([_blocker("invalid_probe_inventory")])
         return set(campaign.inventory_keys)
     return {
         (planner, campaign.kinematics, scenario, seed)
@@ -947,20 +963,25 @@ def probe_section(campaign: Campaign, grid: dict) -> dict[str, Any]:
         Class counts and the zero-contact stop share per planner.
     """
     probes = [s for s in campaign.scenarios if s in PROBE_SCENARIO_IDS]
+    registered = Counter(
+        key[0]
+        for key in _expected_keys(campaign)
+        if key[0] in campaign.planners and key[2] in PROBE_SCENARIO_IDS
+    )
     out = {}
     for planner in campaign.planners:
-        classes: Counter[str] = Counter()
-        for scenario in probes:
-            for values in grid[planner][scenario].values():
-                classes[classify_probe_row(values["row"])] += 1
-        total = sum(classes.values())
+        total = registered[planner]
+        rows = (v["row"] for s in probes for v in grid[planner][s].values())
+        summary = safe_failure_summary(rows, expected_rows=total)
+        if total and summary["status"] == "fail_admission":
+            raise AnalysisRefused([_blocker("unresolved_probe", arm=planner)])
         out[planner] = {
             "episodes": total,
-            "classes": dict(sorted(classes.items())),
-            "zero_contact_stop": classes[SAFE_FAILURE],
-            "zero_contact_stop_share": classes[SAFE_FAILURE] / total if total else None,
+            "classes": summary["class_counts"],
+            "zero_contact_stop": summary["safe_failure_episodes"],
+            "zero_contact_stop_share": summary["safe_failure_rate"],
         }
-    return {"scenarios": probes, "planners": out}
+    return {"scenarios": probes, "registered_episodes": sum(registered.values()), "planners": out}
 
 
 def passage_section(campaign: Campaign, grid: dict) -> dict[str, Any]:
@@ -1821,6 +1842,48 @@ def _ppo_retrained_section(
     return result
 
 
+def _paired_axes(main: Campaign, other: Campaign) -> tuple[list[str], list[int]]:
+    """Return shared planners and seeds in reference order, rejecting new keys."""
+    blockers = []
+    planners = [p for p in main.planners if p in other.planners]
+    if set(other.planners) - set(main.planners) or not planners:
+        blockers.append(_blocker("unpaired_comparison", detail="planners outside main"))
+    if set(other.seeds) - set(main.seeds) or not other.seeds:
+        blockers.append(_blocker("unpaired_comparison", detail="seeds outside main"))
+    seeds = [s for s in main.seeds if s in other.seeds]
+    if blockers:
+        raise AnalysisRefused(blockers)
+    return planners, seeds
+
+
+def _check_sensitivity_pairs(
+    main: Campaign, other: Campaign, main_grid: dict, other_grid: dict, kind: str
+) -> None:
+    """Require the full reference grid and verify Goal before averaging any pairs."""
+    if set(main.planners) != set(other.planners) or _expected_keys(main) != _expected_keys(other):
+        raise AnalysisRefused([_blocker("unpaired_comparison", detail="sensitivity grid differs")])
+    if kind not in PERCEPTION_COMPARISONS or "goal" not in main.planners:
+        return
+
+    def outcome(grid: dict, scenario: str, seed: int) -> tuple:
+        values = grid["goal"][scenario][seed]
+        row = values["row"]
+        return (
+            row["outcome"],
+            row["termination_reason"],
+            row.get("steps"),
+            *(values[r] for r in RATES),
+        )
+
+    differences = sum(
+        outcome(main_grid, scenario, seed) != outcome(other_grid, scenario, seed)
+        for scenario in main.scenarios
+        for seed in main.seeds
+    )
+    if differences:
+        raise AnalysisRefused([_blocker("goal_pair_mismatch", episodes=differences)])
+
+
 def comparison_section(
     main: Campaign,
     main_grid: dict,
@@ -1837,19 +1900,13 @@ def comparison_section(
     Returns:
         Per-planner shifts with intervals, flags and joint-success travel time.
     """
-    blockers = []
     if kind not in COMPARISONS:
         raise AnalysisRefused([_blocker("unknown_comparison", comparison=kind)])
+    if kind in (*RADIUS_COMPARISONS, *PERCEPTION_COMPARISONS, "latency_200ms"):
+        _check_sensitivity_pairs(main, other, main_grid, other_grid, kind)
     if kind == "ppo_retrained":
         return _ppo_retrained_section(main, main_grid, other, other_grid, seed=seed)
-    planners = [p for p in main.planners if p in other.planners]
-    if set(other.planners) - set(main.planners) or not planners:
-        blockers.append(_blocker("unpaired_comparison", detail="planners outside main"))
-    if set(other.seeds) - set(main.seeds) or not other.seeds:
-        blockers.append(_blocker("unpaired_comparison", detail="seeds outside main"))
-    seeds = [s for s in main.seeds if s in other.seeds]
-    if blockers:
-        raise AnalysisRefused(blockers)
+    planners, seeds = _paired_axes(main, other)
     result: dict[str, Any] = {
         "kind": kind,
         "paired_planners": planners,
@@ -1884,10 +1941,11 @@ def comparison_section(
         result["occlusion_exposure"] = {
             planner: occlusion_exposure(main, main_grid, planner) for planner in planners
         }
-    if kind == "speed_spread":
+    if kind in (*RADIUS_COMPARISONS, "speed_spread"):
         result["ranking_reversals"] = ranking_reversals(
             main_grid, other_grid, planners, scenarios, seeds, seed=seed
         )
+    if kind == "speed_spread":
         listed = treated_scenarios()
         treated = [s for s in scenarios if s in set(listed)]
         result["treated_scenarios"] = {
@@ -2025,6 +2083,9 @@ def _old_weight_view(main: Campaign) -> Campaign:
     return dataclasses.replace(
         main,
         planners=planners,
+        inventory_keys=[key for key in main.inventory_keys if key[0] in planners]
+        if main.inventory_keys is not None
+        else None,
         rows={p: main.rows[p] for p in planners},
         summaries={p: main.summaries[p] for p in planners},
     )

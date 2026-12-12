@@ -1,11 +1,11 @@
 """Safe-failure metric for infeasible-by-design probe scenarios (issue #9974).
 
-The 2.0 m doorway probe is proven infeasible for the 2.0 m robot, so the desired
+The registered doorway blocks the robot for each supported plant. The desired
 outcome of every episode is a timeout with no robot-attributable contact. This
 module computes the declared ``safe_failure_metric`` from episode rows:
 
     numerator:   timeout_without_robot_attributable_contact
-    denominator: every probe episode row (the declaration says 420)
+    denominator: all probe keys in the campaign inventory
     unresolved:  any row whose class cannot be established fails admission
 
 Robot-attributable contact reuses the existing attribution and adds none:
@@ -40,7 +40,6 @@ if TYPE_CHECKING:
 from robot_sf.benchmark.termination_reason import TERMINATION_REASONS, outcome_contradictions
 
 PROBE_SCENARIO_IDS = frozenset({"francis2023_narrow_doorway"})
-DECLARED_PROBE_EPISODES = 420
 TIMEOUT_TERMINATIONS = frozenset({"max_steps", "truncated"})
 ROBOT_FORCE_DESCRIPTIVE_KEYS = (
     "robot_force_impulse_total",
@@ -202,10 +201,11 @@ def _summarize(
 
 
 def safe_failure_summary(
-    rows: Iterable[Mapping[str, Any]], *, expected_rows: int = DECLARED_PROBE_EPISODES
+    rows: Iterable[Mapping[str, Any]], *, expected_rows: int
 ) -> dict[str, Any]:
     """Compute the declared safe-failure rate over probe episode rows.
 
+    Supply the registered count after checking the exact episode keys.
     Status is ``computed`` only when every row is resolved and the row count
     equals ``expected_rows``; ``defect`` when computed but a probe episode
     succeeded; otherwise ``fail_admission``.

@@ -197,15 +197,14 @@ def test_horizons_meet_the_release_rule() -> None:
 
 
 def test_campaign_differs_from_main_only_in_registered_keys() -> None:
-    """_norm_set is _main except name, matrix, horizons + digest, count and robot radius."""
+    """_norm_set is _main except name, matrix, horizons + digest, and count."""
     main = yaml.safe_load(MAIN.read_text(encoding="utf-8"))
     norm = yaml.safe_load(NORM_SET.read_text(encoding="utf-8"))
     for key in ("name", "scenario_matrix", "scenario_horizons", "scenario_horizons_sha256"):
         assert norm.pop(key) != main.pop(key)
     assert norm["episode_inventory"].pop("expected_count") == 7560
     main["episode_inventory"].pop("expected_count")
-    assert norm["scenario_overrides"]["robot_config"].pop("radius") == 0.35
-    main["scenario_overrides"]["robot_config"].pop("radius")
+    assert norm["scenario_overrides"]["robot_config"]["radius"] == 0.35
     assert norm == main
     assert len(norm["planners"]) == 12
     assert norm["seed_policy"]["seed_set"] == "release_eval_0_2_0"

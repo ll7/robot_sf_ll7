@@ -6420,7 +6420,7 @@ def run_map_episode(  # noqa: PLR0913
         runtime_input_records or [],
         scenario_id=ctx.scenario_id,
     )
-    return cast("EpisodeRecordDict", episode_json_record(episode_record))
+    return cast("EpisodeRecordDict", episode_json_record(dict(episode_record)))
 
 
 __all__ = ["run_map_episode"]

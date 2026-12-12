@@ -136,21 +136,21 @@ planners:
     socnav_missing_prereq_policy: fail-fast
 
   # Issue #9751: replaces 0.0.7 slot `hybrid_rule_v3_fast_progress_static_escape` (reported as
-  # `implementation replaced`). Uses the 0.2.0 uniform v4 candidate.
+  # `implementation replaced`). Uses the 0.2.0 derived v4 candidate.
   - key: hybrid_rule_v4_fast_progress_static_escape
     algo: hybrid_rule_local_planner
     planner_group: experimental
     algo_config: >-
-      configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_s30_h600_release_0_2_0_uniform.yaml
+      configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_s30_h600_release_0_2_0_derived.yaml
     benchmark_profile: experimental
 
   # Issue #9751: replaces 0.0.7 slot `hybrid_rule_v3_fast_progress_static_escape_continuous` (reported as
-  # `implementation replaced`). Uses the 0.2.0 uniform v4 candidate.
+  # `implementation replaced`). Uses the 0.2.0 derived v4 candidate.
   - key: hybrid_rule_v4_fast_progress_static_escape_continuous
     algo: hybrid_rule_local_planner
     planner_group: experimental
     algo_config: >-
-      configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_continuous_s30_h600_release_0_2_0_uniform.yaml
+      configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_continuous_s30_h600_release_0_2_0_derived.yaml
     benchmark_profile: experimental
 
   - key: guarded_ppo

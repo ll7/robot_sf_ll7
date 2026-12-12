@@ -1,6 +1,7 @@
 # Robot SF 0.2.0 campaign analysis
 
-This plan fixes the comparisons before the first episode. Robot SF tests navigation
+The original plan fixed the comparisons before the first episode. Later amendments
+record what was already known. Robot SF tests navigation
 planners in simulated pedestrian traffic. Here an episode is one planner attempt on one
 scenario and seed. The seed fixes the random inputs for pairing.
 
@@ -14,6 +15,7 @@ scenario and seed. The seed fixes the random inputs for pairing.
 | `_legacy_planner_caps` | 12 affected entries | 57 | 30 | 20,520 |
 | `_radius_030`, `_radius_040`, `_radius_045` | 12 each | 57 | 30 | 20,520 each (61,560) |
 | `_obs_noise_010`, `_latency_200ms` | 12 each | 57 | 30 | 20,520 each (41,040) |
+| `_ped_inattentive`, `_ped_late_reaction` | 12 each | 57 | 30 | 20,520 each (41,040) |
 
 The inventory uses the release scenario matrix and its authored time budgets.
 The main roster comes from 0.0.8. Prediction Planner, Predictive MPPI, Risk DWA and Guarded
@@ -45,9 +47,9 @@ Moussaïd et al. (2009, §4(a)). The spread arm uses `pedestrian_speed_arm: spre
 on the same 30 evaluation seeds as the main run. Background pedestrians in crowds and on
 routes draw from a normal distribution with mean 1.30 m/s and standard deviation 0.26 m/s
 (Weidmann, 1993, §3.3). The named stream is derived from the episode seed and redraws outside
-[0.65, 1.95] m/s, the campaign bounds at ±2.5 standard deviations. Actors whose
-motion defines the encounter keep their authored speed in both arms, or the uniform
-1.30 m/s when the scenario gives no explicit speed.
+[0.65, 1.95] m/s, the campaign bounds at ±2.5 standard deviations. Encounter actors
+keep their authored or uniform speed except in the pillar corridor and crossing plaza,
+where actors without a speed or role draw a speed from the spread distribution.
 [Moussaïd et al. 2009](https://pmc.ncbi.nlm.nih.gov/articles/PMC2839952/) ·
 [Weidmann 1993, §3.3](https://doi.org/10.3929/ethz-b-000242008) ·
 [Maintainer ruling](https://github.com/ll7/robot_sf_ll7/pull/10709#issuecomment-7525553560) ·
@@ -307,8 +309,9 @@ Select the candidate with the most successes. If other candidates come within fi
 it, select the one among them with the fewest collisions; a remaining tie goes to more successes,
 then to the earlier training step. This gives one selected policy per master seed: two per arm and
 four in total. The same rule, applied to the four selected policies, chooses the weights that
-replace the old weights as described under inputs above. The frozen evaluation seeds stay sealed
-until all four runs have a selected policy.
+replace the old weights as described under inputs above. The original round required the
+evaluation seeds to stay sealed until all four policies were selected. Every retraining round
+uses only development seeds for selection.
 
 Run all four selected policies as simple PPO on the `_main` configuration with the frozen
 evaluation seeds. An arm's value on a measure is the mean of its two policies. Its master-seed
@@ -557,7 +560,7 @@ centre distance of the older hybrid, so its gap between body surfaces rises from
 robot radius, measured from the robot centre: 1.0 m becomes 0.35 m. With 1.0 m these aids could
 never act for a 0.35 m robot: they start only when the robot centre is no more than 0.28 m beyond the
 robot radius from a wall (its 0.05 m or 0.20 m safety margin plus at most 0.08 m). The same formulas return the frozen values for the 0.0.8 robot, so
-`_legacy_plant` keeps its candidates. Its hybrids therefore differ from main by these four values,
+`_legacy_plant` keeps its candidates. Its hybrids therefore differ from main in three of the four distances,
 as Prediction Planner, Predictive MPPI, Risk DWA and Guarded PPO already differ by plant-specific
 configurations. Every arm on the 0.2.0 robot runs the
 `hybrid_rule_v4_fast_progress_static_escape{,_continuous}_s30_h600_release_0_2_0_derived.yaml`
@@ -574,8 +577,8 @@ hybrids run.
 
 ## Amendment 2026-12-11: perception-noise and latency arms
 
-Added on 2026-12-11, before any outcome of these arms existed. Two arms ask how much each
-planner's result depends on a clean, instant view of the world. Each repeats `_main` with one
+Added on 2026-12-11, before any outcome of these arms existed. The two arms test errors in observed
+pedestrian positions and delays in applying commands. Each repeats `_main` with one
 setting changed and keeps the 12 planners, the 57 scenarios, the horizons and the 30 sealed
 evaluation seeds: 20,520 episodes per arm, 41,040 for the two. A test allows no other difference
 from `_main`. The values follow the maintainer ruling of 2026-12-11.
@@ -603,12 +606,65 @@ per planner and arm, the paired difference arm minus `_main` in completion and c
 (and pedestrian and wall collision and timeout) with the paired bootstrap intervals and the
 thresholds of the comparisons section: flag a completion or timeout shift of at least two
 percentage points and a collision shift of at least one point when its interval excludes zero,
-and report every collision increase with its interval. A flagged loss means the planner's `_main`
-result depends on clean or instant perception at this level; no flagged shift reads as no evidence
-of such a dependence, inconclusive about a small effect. The Goal planner reads no pedestrian, so
+and report every collision increase with its interval. A flagged loss shows sensitivity to position noise
+in the noise arm or to command delay in the latency arm. Without a flagged shift, the evidence
+for a small effect is inconclusive. The Goal planner reads no pedestrian, so
 its noise-arm rows must agree with `_main` in every pair; any difference marks a run or
 determinism fault and stops the reading of that arm. These rows are an addendum: `_main` stays
 the reported condition.
+
+## Amendment 2026-12-11: pedestrians that do not give way
+
+Added on 2026-12-11, before any outcome of these arms on the evaluation seeds existed. A
+development smoke on seeds outside the evaluation set checked only that both arms run and
+repeat exactly. Outcomes of other 0.2.0 configurations were seen before this amendment.
+
+In every 0.2.0 configuration so far, each pedestrian reacts to the robot. It predicts the
+time to collision from the positions and velocities of both bodies and steps aside or slows
+down when contact is less than 3 s away
+([pedestrian clearance around the robot](../../docs/release/0.2.0/pedestrian_robot_avoidance.md)).
+It perceives the robot at once and through walls. A planner that relies on pedestrians
+giving way can therefore look better than it would among people who do not notice the
+robot. Two arms measure how much of each planner's result depends on that yielding:
+
+- `_ped_inattentive` repeats `_main` with the robot force switched off
+  (`prf_config.is_active: false`). Pedestrians then ignore the robot: they neither steer
+  around it nor brake for it when it stands still. Their goals, walls and the forces
+  between pedestrians stay as in `_main`, and body contact still counts as a collision.
+- `_ped_late_reaction` repeats `_main` with pedestrians reacting to the position and
+  velocity the robot had 0.5 s earlier (`pedestrian_robot_reaction_delay_s: 0.5`, five
+  0.1 s steps). During the first 0.5 s of an episode they react to the robot's starting
+  state. Braking for a robot at rest still uses its current position. The 0.5 s is a
+  sensitivity value, not a measured reaction time.
+
+The arm delays the reaction instead of shortening its range because the time-to-collision
+force has no distance range: it starts when contact is predicted within 3 s, and the
+loader refuses a range setting for this force. Shortening the 3 s horizon would change the
+force model itself and need a value without a source. The delay leaves the force unchanged
+and shifts only the robot state that pedestrians react to.
+
+Each arm keeps the 12 planners, the 57 scenarios, the 30 sealed evaluation seeds and the
+registered count: 20,520 episodes per arm, 41,040 for both. A test allows no other
+difference from `_main`. Neither setting acts before the first planner action, so every
+pair is state-matched by construction.
+
+Pair each planner's rows with its `_main` rows on identical scenario and seed keys. Report,
+per planner, the paired difference arm minus `_main` in completion, collision (pedestrian
+and wall) and timeout rate, with the paired bootstrap intervals and thresholds of the
+comparisons section. The analysis reads the arms with `--comparison ped_inattentive` and
+`--comparison ped_late_reaction`.
+
+| Result row | Default reading |
+| --- | --- |
+| Collision higher or completion lower in the arm, flagged | The planner's `_main` result depends on pedestrians giving way. Report the shift next to its `_main` result. |
+| No flagged shift | The data show no meaningful dependence on yielding for this planner; say so as inconclusive about a small effect. |
+| Collision lower or completion higher in the arm, flagged | Report it as observed; do not explain it without a trace inspection. |
+| Goal planner | It ignores pedestrians, so its shift shows how many collisions the pedestrians' own avoidance prevents. Read the other planners' shifts against it. |
+
+These rows form an addendum: `_main` stays the reported condition, and these arms change
+neither the rows nor the readings of the other comparisons. The setting
+`pedestrian_robot_line_of_sight` (default off) removes the robot force for a pedestrian
+whose straight line to the robot centre crosses a wall. No arm uses it.
 
 ## Amendment 2026-12-12: a nearer route target for `sacadrl`
 
@@ -620,3 +676,87 @@ and the width-scaled hallway, and completions in the corridor with an off-centre
 pillar rose from 26 of 30 to 30 of 30. A 3 m look-ahead gave the same results. The
 navigator keeps the waypoint order and the existing arrival rule.
 [SocNavBench, section 4.1](https://arxiv.org/abs/2103.00047)
+
+## Amendment 2026-12-12 — campaign inventory and interpretation
+
+These corrections were made **after evaluation outcomes were opened**. The first runs
+with the 0.45 m robot had already exposed the missed completions at the edge of the
+goal rectangle. Keep those runs and the recorded deviation alongside the corrected reruns.
+
+**When the choices were made.** On 10 December the revised roster, pairing rules and
+policy selection were set before the first evaluation results. On 11 December the
+goal correction extended rectangle entry to include the target tolerance. The radius
+series replaced the single 0.45 m reference with a 0.35 m reference and three comparisons.
+The 0.45 m results were already known when the readings for the other radii were set.
+Perfect perception, position noise and command delay were each specified before results
+from that arm existed. Their timing claims apply only to those comparisons.
+
+The 11 December threshold decision replaced the uniform 0.0.8 settings in the main
+hybrids. Of four distances recomputed, the stop level stayed at 0.15 m after rounding.
+The slow level, moderate gap and static escape floor changed. Setting the floor to the
+robot radius was an inference from the old setting. The development runs checked that
+the hybrids worked. They did not select thresholds. The radius series keeps these
+settings fixed. The older plant and the guard and escape study (RQ3) retain their
+own controllers.
+
+**Current inventory.** This table supersedes the opening list for run preparation.
+Each row names one campaign file by suffix. The parent gives the reference for that
+comparison. Counts describe scheduled combinations, including reruns and replacements
+that must stay separate. Each campaign uses 30 seeds. The final column counts the registered
+keys for the impassable doorway.
+
+<!-- campaign-inventory:start -->
+| Suffix | Scope | Parent | Status | Episodes | Probe |
+| --- | --- | --- | --- | ---: | ---: |
+| `_main` | Reference | Original 0.2.0 | Rerun | 20,520 | 360 |
+| `_speed_spread` | Walking speeds | Main | Rerun | 20,520 | 360 |
+| `_legacy_planner_caps` | Planner speed limits | Main | Rerun | 20,520 | 360 |
+| `_radius_030` | Radius 0.30 m | Main | Defined | 20,520 | 360 |
+| `_radius_040` | Radius 0.40 m | Main | Defined | 20,520 | 360 |
+| `_radius_045` | Radius 0.45 m | Main | Defined | 20,520 | 360 |
+| `_obs_noise_010` | Position noise | Main | Defined | 20,520 | 360 |
+| `_latency_200ms` | Command delay | Main | Defined | 20,520 | 360 |
+| `_perfect_perception` | Visibility | Main | Addendum | 20,520 | 360 |
+| `_ped_inattentive` | Pedestrians ignore the robot | Main | Addendum | 20,520 | 360 |
+| `_ped_late_reaction` | Pedestrians react 0.5 s late | Main | Addendum | 20,520 | 360 |
+| `_norm_set` | Sidewalk widths | Main | Separate protocol | 7,560 | 0 |
+| `_ppo_retrained` | Four policies | Main PPO | Addendum | 6,840 | 120 |
+| `_ppo_replacement` | Two selected-policy entries | Main PPO and guarded PPO | Replacement | 3,420 | 60 |
+| `_legacy_plant` | Historical plant | Main on shared tasks | Rerun | 17,280 | 360 |
+| `_rq3_P1` | Guard and escape | RQ3 at 0.45 m | Historical rerun | 13,680 | 240 |
+| `_rq3_P0` | Guard and escape | P1 on shared tasks | Historical rerun | 12,000 | 0 |
+| `_wave_2` | Further footways | Main | Separate wave | 24,480 | 0 |
+<!-- campaign-inventory:end -->
+
+The norm set shares the main radius. RQ3 P1 retains its 0.80 m opening and P0 excludes
+the probe. Count each registered probe key once. The historical 420 applies only to
+the original 14-planner roster. Missing or repeated keys stop analysis.
+
+**Recording and checks.** Record compressed trajectories for the spread, planner-cap
+and historical plant comparisons as for main. Without a per-step speed record, the
+moving impulse cannot be recovered from total impulse. Keep the shared register digest
+and the [comparison receipt](../../docs/release/0.2.0/foundation_identity.md) together.
+The receipt checks each declared change and the remaining reference values.
+
+Use each radius suffix without its leading underscore as the comparison name. Compare
+each with main using the paired intervals and ranking rule above. Check Goal outcomes
+pair by pair for position noise and perfect perception. Opposite changes can cancel
+in a mean. A command delay can change even Goal's motion while its view remains current.
+
+**Seed custody.** The 0.35 m round reuses a campaign whose earlier outcomes have been
+seen. Keep the evaluation list outside definition review, training and policy selection.
+Use the public development list for selection. If overlap needs checking, give the
+proposed training split to the evaluation custodian and return only the decision.
+Private run preparation, pairing and authorized analysis retain the evaluation list.
+
+**Corrections to earlier wording.** The following replacements preserve the record of
+what changed.
+
+| Earlier wording | Corrected wording |
+| --- | --- |
+| “This plan fixes the comparisons before the first episode.” | “The original plan fixed the comparisons before the first episode. Later amendments record what was already known.” |
+| “Actors whose motion defines the encounter keep their authored speed in both arms, or the uniform 1.30 m/s when the scenario gives no explicit speed.” | “Encounter actors keep their authored or uniform speed except in the pillar corridor and crossing plaza, where actors without a speed or role draw a speed from the spread distribution.” |
+| “The frozen evaluation seeds stay sealed until all four runs have a selected policy.” | “The original round required the evaluation seeds to stay sealed until all four policies were selected. Every retraining round uses only development seeds for selection.” |
+| “Its hybrids therefore differ from main by these four values,” | “Its hybrids therefore differ from main in three of the four distances,” |
+| “Two arms ask how much each planner's result depends on a clean, instant view of the world.” | “The two arms test errors in observed pedestrian positions and delays in applying commands.” |
+| “A flagged loss means the planner's `_main` result depends on clean or instant perception at this level; no flagged shift reads as no evidence of such a dependence, inconclusive about a small effect.” | “A flagged loss shows sensitivity to position noise in the noise arm or to command delay in the latency arm. Without a flagged shift, the evidence for a small effect is inconclusive.” |

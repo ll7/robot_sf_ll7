@@ -139,3 +139,48 @@ def test_training_journal_refuses_evaluation_seed_overlap(tmp_path):
     ):
         train_ppo.run_expert_training(recipe, dry_run=True)
     assert not recipe.training_seed_journal.exists()
+
+
+def test_campaign_training_denies_sealed_manifest_before_read(tmp_path, monkeypatch):
+    """Neither a recipe override nor an alias may open the private evaluation list."""
+    sealed = tmp_path / "seed_sets_v0_2_0.yaml"
+    sealed.touch()
+    alias = tmp_path / "ppo_release_contract_dev_eval_seeds.yaml"
+    alias.symlink_to(sealed)
+    original_open = Path.open
+
+    def deny_private_read(path, *args, **kwargs):
+        if path.resolve() == sealed or path.name == sealed.name:
+            pytest.fail("training opened the evaluation list")
+        return original_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", deny_private_read)
+    recipe = train_ppo.load_expert_training_config(RECIPE)
+    assert recipe.campaign_world is not None
+    world, scenes = train_ppo.load_campaign_world(recipe.campaign_world)
+    assert scenes and all("seeds" not in scene for scene in scenes)
+    for supplied in (sealed, alias):
+        override = tmp_path / "training.yaml"
+        override.write_text(
+            f"base_config: {RECIPE}\nevaluation:\n  evaluation_seed_manifest: {supplied}\n"
+        )
+        with pytest.raises(ValueError, match="development seeds"):
+            train_ppo.load_expert_training_config(override)
+    assert world.seed_policy.seed_set is None
+    assert not world.seed_policy.seeds
+
+
+def test_sealed_list_cannot_be_passed_as_a_standalone_training_panel(tmp_path, monkeypatch):
+    """Dropping campaign_world from a recipe must not reopen the sealed manifest."""
+    sealed = tmp_path / "seed_sets_v0_2_0.yaml"
+    sealed.touch()
+    alias = tmp_path / "panel.yaml"
+    alias.symlink_to(sealed)
+
+    def deny_read(*args, **kwargs):
+        pytest.fail("training opened the evaluation list")
+
+    monkeypatch.setattr(Path, "read_text", deny_read)
+    for supplied in (sealed, alias):
+        with pytest.raises(ValueError, match="sealed"):
+            train_ppo._load_evaluation_seed_manifest(supplied, training_seeds=())

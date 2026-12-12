@@ -36,6 +36,16 @@ _LEGACY_PROBE: _ProbeDeclaration = {
         "unresolved_rows": "fail_admission",
     },
 }
+_REGISTERED_METRIC = {
+    "numerator": "timeout_without_robot_attributable_contact",
+    "denominator": "all_registered_probe_episodes",
+    "unresolved_rows": "fail_admission",
+}
+# The legacy plant rerun keeps the 0.0.8 geometry with the current roster.
+_LEGACY_RERUN_PROBE = {
+    **_LEGACY_PROBE,
+    "safe_failure_metric": _REGISTERED_METRIC,
+}
 # #10676 left the 0.90 m robot disc 0.05 m of overlap per side. For the 0.30-0.45 m radius
 # series the opening must block the smallest disc (< 0.60 m) and still pass the authored-pose
 # gate for the probe pedestrian (0.28 m body radius to each wall, >= 0.56 m). The 0.05 m rule
@@ -46,6 +56,7 @@ _SMALLEST_BLOCKED_DIAMETER_M = round(2.0 * min(RADIUS_SENSITIVITY_SERIES_M), 6)
 FOUNDATION_DOOR_WIDTH_M = round(min(RADIUS_SENSITIVITY_SERIES_M) + PROBE_PEDESTRIAN_RADIUS_M, 6)
 FOUNDATION_PROBE: _ProbeDeclaration = {
     **_LEGACY_PROBE,
+    "safe_failure_metric": _REGISTERED_METRIC,
     "map_sha256": "0f2bcdde91b81326e3fc5e6732935c387e35f9a10cc8eb2db051e02272c80612",
     "opening_width_m": FOUNDATION_DOOR_WIDTH_M,
     # The smallest robot disc the declaration covers; every larger disc is blocked too.
@@ -54,6 +65,7 @@ FOUNDATION_PROBE: _ProbeDeclaration = {
 }
 _RQ3_PROBE: _ProbeDeclaration = {
     **_LEGACY_PROBE,
+    "safe_failure_metric": _REGISTERED_METRIC,
     "map_sha256": "ec98c9dd6bea4c394a7e22139877bab2f59a27ec6cceef9fe815ed47decde108",
     "opening_width_m": 0.80,
     "robot_diameter_m": 0.90,
@@ -85,6 +97,7 @@ def verified_main_grid_probe(
     for relative_map, expected in (
         (_FOUNDATION_MAP, FOUNDATION_PROBE),
         (_RQ3_MAP, _RQ3_PROBE),
+        (_LEGACY_MAP, _LEGACY_RERUN_PROBE),
         (_LEGACY_MAP, _LEGACY_PROBE),
     ):
         if resolved == repo / relative_map and scenario.get("infeasibility_probe") == expected:

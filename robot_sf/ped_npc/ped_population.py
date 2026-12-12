@@ -281,13 +281,14 @@ def sample_route(
     """
     Samples points along a given route within the bounds of a sidewalk.
     Offsets anchor the sample along the route length before lateral spread is applied.
+    A pedestrian route label ending in ``_clear_spawn_leg`` requires a clear
+    straight line from each spawn to the next waypoint.
 
     Args:
         route: A `GlobalRoute` object representing the route to sample from.
         num_samples: The number of points to sample along the route.
         sidewalk_width: The width of the sidewalk for constraining sample spread.
-        obstacle_polygons: Optional prepared or raw blocked regions. When the authored leg is
-            clear, the offset spawn must also have a clear straight leg to the next waypoint.
+        obstacle_polygons: Optional prepared or raw blocked regions.
         offset: Optional fixed offset along the route length to anchor sampling.
         rng: Optional RNG for deterministic sampling; defaults to a fresh private generator.
         capture: Optional sampler-decision record; anchor retries are counted when provided.
@@ -313,6 +314,7 @@ def sample_route(
         sampled_offset = float(np.clip(offset, 0.0, route.total_length))
 
     prepared_obstacles = prepare_obstacle_polygons(obstacle_polygons or [])
+    require_clear_leg = (route.source_label or "").endswith("_clear_spawn_leg")
     anchor_attempts = 0
     max_anchor_attempts = 5
     base_point, sec_id = _route_point_at_offset(route, sampled_offset)
@@ -324,21 +326,13 @@ def sample_route(
             anchor_attempts += 1
             continue
 
-        section_start, section_goal = route.sections[sec_id]
-        # Some existing routes intentionally meet walls. Apply the leg constraint on
-        # sections where the authored centreline already has the required clearance.
-        clear_goal = None
-        if prepared_obstacles and not _leg_hits_obstacle(
-            section_start, section_goal, prepared_obstacles
-        ):
-            clear_goal = section_goal
         samples = _sample_points_near_anchor(
             base_point,
             num_samples,
             sidewalk_width,
             rng_local,
             prepared_obstacles,
-            clear_goal=clear_goal,
+            clear_goal=route.sections[sec_id][1] if require_clear_leg else None,
             capture=capture,
         )
         if len(samples) == num_samples:

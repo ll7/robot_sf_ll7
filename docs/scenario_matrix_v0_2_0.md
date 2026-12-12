@@ -150,6 +150,8 @@ failures as planner outcomes as well as counting the successful passages.
 
 | Cell | Change | Source |
 | --- | --- | --- |
+| `classic_doorway_low`, `classic_doorway_medium`, `classic_doorway_high` | The doorway map requires each pedestrian spawn to have a clear straight leg to its first waypoint. The route label ends in `_clear_spawn_leg` to select this sampling rule. | #10805 |
+| `classic_t_intersection_low`, `classic_t_intersection_medium` | Both routes use the coordinates shown in the drawing. The entire robot goal zone clears the wall margin at all four radii. | #10805 |
 | `classic_realworld_double_bottleneck_high` | Pedestrian lanes moved into the openings, as in the 0.1.0 authoring file (0.0.8 walked them along y = 9.0 to 10.5 into the posts), with its route crowd at density 0.08. Re-authored here: lanes at y = 13.70 / 14.46 and 15.54 / 16.30, 0.76 m apart (0.56 m body plus 0.20 m) and 0.70 m inside the post corners; waypoints at both mouths of each opening, because walkers pushed off the 0.1.0 lanes pinned on a post face in a pedestrian-only run; l-lane starts moved 3.0-3.5 m forward, at least 3.5 m from the robot spawn zone. | GOALLOS, SPAWNAUDIT, #10673 |
 | `classic_station_platform_medium` | p3 waits at (60, 5.5) instead of inside the stair block at (60, 8.0); horizon 650 -> 850 steps. | 0.1.0 authoring (`90c4052b6`); horizon rule |
 | `classic_bottleneck_low` | Marked as an empty control using the inherited 0.0.8 map and no pedestrians. | F-20 (#10643), maintainer decision on #10689 |

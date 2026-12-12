@@ -22,7 +22,7 @@ matrix:
   dt: 0.1
 scenario:
   matrix_path: ../../scenarios/classic_interactions_francis2023_release_v0_2_0.yaml
-  matrix_sha256: daf9000f95a9ce00d3c4bd3a026e90fdd6887c5841c6a72219a412e6fd0373f2
+  matrix_sha256: 484e019111e8d8805b1c6075aa9490dc904ed92df269da56a5128677534989f5
 seed_policy:
   mode: fixed-list
   seeds: [1001]

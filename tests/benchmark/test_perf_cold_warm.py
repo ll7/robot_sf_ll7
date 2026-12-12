@@ -430,7 +430,7 @@ def test_measure_cold_subprocess_real_child(monkeypatch: pytest.MonkeyPatch) -> 
     sample = perf_cold_warm._measure_cold_subprocess(
         scenario_config=Path("configs/scenarios/archetypes/classic_cross_trap.yaml"),
         scenario_name="classic_cross_trap_low",
-        seed=perf_cold_warm.parse_args([]).seed,
+        seed=1001,
         episode_steps=1,
     )
 

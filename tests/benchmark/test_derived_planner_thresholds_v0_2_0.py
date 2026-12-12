@@ -38,6 +38,7 @@ MAIN_PLANT_ARMS = (
     "",
     "_main",
     "_speed_spread",
+    "_density_high",
     "_legacy_planner_caps",
     "_perfect_perception",
     "_norm_set",

@@ -53,6 +53,7 @@ STEM = "paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0"
 RELEASE_CAMPAIGN_SIZES = {
     "main": 57,
     "speed_spread": 57,
+    "density_high": 57,
     "legacy_plant": 48,
     "legacy_planner_caps": 57,
     "radius_030": 57,
@@ -122,6 +123,7 @@ def _test_campaign(tmp_path: Path, suffix: str, *, include_ordinary: bool = Fals
     [
         ("_main", MAIN_ROSTER, 57, 30, 20520),
         ("_speed_spread", MAIN_ROSTER, 57, 30, 20520),
+        ("_density_high", MAIN_ROSTER, 57, 30, 20520),
         ("_legacy_plant", MAIN_ROSTER, 48, 30, 17280),
         ("_legacy_planner_caps", MAIN_ROSTER, 57, 30, 20520),
         ("_norm_set", MAIN_ROSTER, 21, 30, 7560),
@@ -236,6 +238,40 @@ def test_native_loader_applies_main_plant_and_shared_spread_seeds(tmp_path):
     assert main_case["observation_visibility"]["fov_degrees"] == 360.0
     assert main_case["simulation_config"]["obstacle_force_law"] == "moussaid_2009_nearest_v1"
     assert spread.execution_blocker is None
+
+
+def test_density_high_changes_only_background_density():
+    """Keep the main campaign and every expanded scenario fixed apart from spawn density."""
+    main = yaml.safe_load((BENCHMARKS / f"{STEM}_main.yaml").read_text())
+    dense = yaml.safe_load((BENCHMARKS / f"{STEM}_density_high.yaml").read_text())
+    assert dense == {
+        **main,
+        "name": f"{STEM}_density_high",
+        "scenario_matrix": main["scenario_matrix"].removesuffix(".yaml") + "_density_high.yaml",
+    }
+    matrix = yaml.safe_load((ROOT / dense["scenario_matrix"]).read_text())
+    assert matrix["includes"] == [Path(main["scenario_matrix"]).name]
+    assert matrix["authored_pose_check"] == "fail_closed_v1"
+
+    reference = _load_campaign_scenarios(_development_campaign("main"))
+    treatment = _load_campaign_scenarios(_development_campaign("density_high"))
+    assert sum(row["simulation_config"]["ped_density"] > 0 for row in reference) == 25
+    classic = {"low": 0.30, "medium": 0.40, "high": 0.50}
+    francis = {0.04: 0.30, 0.06: 0.40, 0.08: 0.50, 0.10: 0.50, 0.21: 0.50}
+    for original, changed in zip(reference, treatment, strict=True):
+        simulation = original["simulation_config"]
+        density = simulation["ped_density"]
+        if density == 0:
+            assert changed == original
+            continue
+        if original["name"].startswith("classic_"):
+            target = classic[original["metadata"]["density"]]
+        else:
+            target = francis[density]
+        assert changed == {
+            **original,
+            "simulation_config": {**simulation, "ped_density": target},
+        }, original["name"]
 
 
 def test_moving_impulse_arms_record_trajectories():

@@ -1,4 +1,4 @@
-"""Pre-0.0.8 schedules preserve main's actual scenario and episode bytes."""
+"""Check historical schedules, row fields and episode identity against the main oracle."""
 
 import hashlib
 import json
@@ -101,8 +101,22 @@ def test_historical_scheduled_episode_matches_main_row_contract(protocol, name):
     # Check the real stop first so the timeout case exposes the label regression.
     assert row["steps"] == expected["steps"]
     assert row["termination_reason"] == expected["termination_reason"]
-    # Check every legacy field while allowing the diagnostic on contact rows.
-    additive_fields = ["metric_schema_version", "effective_physics", "release_design_parameters"]
+    # The current row adds reasons for distances that the old encoder represented as infinity.
+    additive_fields = [
+        "metric_schema_version",
+        "effective_physics",
+        "release_design_parameters",
+        "nonfinite_values",
+    ]
+    assert row["metrics"]["min_separation_corrupted_m"] is None
+    assert row["algorithm_metadata"]["tracking_precision"]["min_separation_corrupted_m"] is None
+    assert row["nonfinite_values"] == {
+        "/metrics/min_separation_corrupted_m": "tracking_disabled_no_samples",
+        "/algorithm_metadata/tracking_precision/min_separation_corrupted_m": (
+            "tracking_disabled_no_samples"
+        ),
+    }
+    json.dumps(row, allow_nan=False)
     if "first_pedestrian_contact" in row:
         assert row["outcome"]["collision_event"] is True
         additive_fields.append("first_pedestrian_contact")

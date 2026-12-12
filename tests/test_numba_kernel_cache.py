@@ -1,0 +1,88 @@
+"""Check that fresh processes can reuse the simulator's compiled kernels."""
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import numpy as np
+from pysocialforce.contact import _project
+from pysocialforce.forces import all_moussaid_wall_forces, social_force
+
+from robot_sf.sensor.range_sensor import raycast
+
+
+def _fixed_kernel_calls() -> dict:
+    """Run fixed force, contact and sensor inputs.
+
+    Returns:
+        Kernel outputs and the number of disk cache hits for each kernel.
+    """
+    positions = np.array([[0.0, 0.0], [1.0, 0.0]])
+    velocity = np.zeros_like(positions)
+    walls = np.array([[2.0, -1.0, 2.0, 1.0, 0.0, 0.0]])
+    force = social_force(positions, velocity, 2.0, 2, 3, 2.0, 0.35, True)
+    wall_force = np.zeros_like(positions)
+    evaluated = all_moussaid_wall_forces(wall_force, positions, walls, 2.0)
+
+    proposal = np.array([[0.5, 0.0], [-0.5, 0.0]])
+    status = _project(
+        positions,
+        proposal,
+        np.ones(2),
+        walls,
+        0.25,
+        0.125,
+        np.zeros(2, dtype=bool),
+        (np.empty((3, 2), dtype=np.int64), np.empty((3, 2)), np.empty(3), np.zeros((2, 3))),
+        3,
+        (np.array([[0, 1]]), np.arange(2)),
+        (np.array([[0.0, 2.0, 4.0]]), np.empty((0, 4)), velocity),
+    )
+    ranges = raycast(
+        (0.0, 0.0),
+        walls[:, :4],
+        8.0,
+        np.empty((0, 2)),
+        0.25,
+        np.array([0.0]),
+        enemy_pos=None,
+        enemy_radius=0.0,
+        other_robot_circles=None,
+    )
+    kernels = (social_force, all_moussaid_wall_forces, _project, raycast)
+    return {
+        "outputs": {
+            "contact_status": status,
+            "velocity": proposal.tolist(),
+            "ranges": ranges.tolist(),
+            "social_force": force.tobytes().hex(),
+            "wall_evaluated": evaluated,
+            "wall_force": wall_force.tobytes().hex(),
+        },
+        "hits": {kernel.__name__: sum(kernel.stats.cache_hits.values()) for kernel in kernels},
+    }
+
+
+def test_simulation_kernels_reuse_disk_cache() -> None:
+    """Cold and fresh cache-hit processes produce the same force, contact and range outputs."""
+    command = [sys.executable, str(Path(__file__).resolve())]
+    with TemporaryDirectory() as cache_dir:
+        env = dict(os.environ, NUMBA_CACHE_DIR=cache_dir, NUMBA_DEBUG_CACHE="0")
+        cold, warm = [
+            json.loads(subprocess.check_output(command, env=env, text=True, timeout=120))
+            for _ in range(2)
+        ]
+
+    assert warm["outputs"] == cold["outputs"]
+    assert warm["outputs"]["ranges"] == [2.0]
+    assert warm["outputs"]["contact_status"] == [False, 0]
+    assert warm["outputs"]["velocity"] == [[0.5, 0.0], [-0.5, 0.0]]
+    assert cold["hits"] == dict.fromkeys(cold["hits"], 0)
+    assert warm["hits"] == dict.fromkeys(cold["hits"], 1)
+
+
+if __name__ == "__main__":
+    print(json.dumps(_fixed_kernel_calls()))

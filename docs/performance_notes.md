@@ -44,6 +44,27 @@ From `dev_guide.md` expected ranges:
 
 ## Performance Validation
 
+### Reusing compiled simulation code across workers
+
+Numba saves compiled pedestrian force, contact, collision and range-sensor
+kernels to disk. A fresh training or evaluation worker can load that code when
+it first sees the same argument types. Numba selects its normal cache location
+unless `NUMBA_CACHE_DIR` is set before Python starts.
+
+On a cluster, point `NUMBA_CACHE_DIR` at a private, writable directory shared by
+the workers in the job. With an empty cache, run representative resets and
+steps in one process before starting the parallel run. For PPO, use a short
+run of the same recipe with `num_envs: 1`. Include the scenario types and
+sensor modes used by the job so the warm-up sees their argument types.
+Workers launched together against an empty cache can independently compile
+the same kernel.
+
+Use a new directory when the checkout or software environment changes. Numba
+checks the CPU features and the source of each cached function, but changes to
+helpers in a different file may require a new cache. If workers share the
+directory over a network, the filesystem must support atomic file replacement.
+See [Numba's caching notes](https://numba.readthedocs.io/en/stable/developer/caching.html).
+
 ### Smoke Test Suite
 Location: `scripts/validation/performance_smoke_test.py`
 
@@ -283,7 +304,8 @@ DISPLAY= MPLBACKEND=Agg SDL_VIDEODRIVER=dummy \
    headless cold starts. Pygame/SDL is no longer imported by
    `make_robot_env(debug=False)` after #1290; it is still initialized on explicit
    rendering, image-observation, occupancy-grid rendering, or video paths.
-2. **FastPysf compilation**: JIT overhead on first use  
+2. **FastPysf compilation**: a cache miss adds compilation time when a worker first sees
+   an argument type. See [cache setup](#reusing-compiled-simulation-code-across-workers).
 3. **Large episode JSON**: Serialization cost grows with trajectory length
 4. **File I/O**: JSONL append becomes slow with very large files
 5. **Map definition cache eviction** (fixed in #806): prior `maxsize=8` caused

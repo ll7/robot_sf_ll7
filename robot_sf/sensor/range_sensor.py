@@ -200,7 +200,7 @@ class LidarScannerSettings:
         return cls()
 
 
-@numba.njit(fastmath=True, nogil=True)
+@numba.njit(fastmath=True, nogil=True, cache=True)
 def raycast_pedestrians(
     out_ranges: np.ndarray,
     scanner_pos: Vec2D,
@@ -232,7 +232,7 @@ def raycast_pedestrians(
     raycast_circles(out_ranges, scanner_pos, max_scan_range, circles, ray_angles)
 
 
-@numba.njit(fastmath=True, nogil=True)
+@numba.njit(fastmath=True, nogil=True, cache=True)
 def raycast_circles(
     out_ranges: np.ndarray,
     scanner_pos: Vec2D,
@@ -279,7 +279,7 @@ def raycast_circles(
         out_ranges[i] = best_range
 
 
-@numba.njit(fastmath=True, nogil=True)
+@numba.njit(fastmath=True, nogil=True, cache=True)
 def raycast_obstacles(
     out_ranges: np.ndarray,
     scanner_pos: Vec2D,
@@ -309,6 +309,7 @@ def raycast_obstacles(
 
 
 @numba.njit(  # pragma: no cover - exercised via caller; not line-traceable.
+    cache=True,
     fastmath=True,
     nogil=True,
 )
@@ -564,7 +565,7 @@ def lidar_batch_context(
             _LIDAR_BATCH_CONTEXT.binding = previous
 
 
-@numba.njit(nogil=True)
+@numba.njit(nogil=True, cache=True)
 def raycast(  # noqa: PLR0913
     scanner_pos: Vec2D,
     obstacles: np.ndarray,
@@ -653,7 +654,7 @@ def _dynamic_objects_to_circle_array(occ: ContinuousOccupancy) -> np.ndarray | N
     return np.array(rows, dtype=np.float64)
 
 
-@numba.njit(fastmath=True, nogil=True)
+@numba.njit(fastmath=True, nogil=True, cache=True)
 def range_postprocessing(
     out_ranges: np.ndarray, scan_noise: np.ndarray, max_scan_dist: float
 ) -> None:

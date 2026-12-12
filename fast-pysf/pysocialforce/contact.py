@@ -540,7 +540,7 @@ def _pair_sweeps(velocity, caps, fixed, indices, normals, gap_rates, count, targ
                 _cap(velocity, j, caps)
 
 
-@njit(nogil=True)
+@njit(nogil=True, cache=True)
 def _project(  # noqa: PLR0912, PLR0913
     xy, velocity, caps, walls, radius, dt, fixed, buffers, passes, broad_phase, obstacle_geometry
 ):

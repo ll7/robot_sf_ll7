@@ -7,7 +7,7 @@ import numba
 from robot_sf.common.types import Vec2D
 
 
-@numba.njit(fastmath=True)
+@numba.njit(fastmath=True, cache=True)
 def euclid_dist(vec_1: Vec2D, vec_2: Vec2D) -> float:
     """
     Compute the Euclidean distance between two 2D vectors.

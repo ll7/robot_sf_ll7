@@ -246,7 +246,7 @@ class SocialForce:
         return forces * self.config.factor
 
 
-@njit(fastmath=True)
+@njit(fastmath=True, cache=True)
 def social_force(
     ped_positions: np.ndarray,
     ped_velocities: np.ndarray,
@@ -309,6 +309,8 @@ def social_force(
     return forces
 
 
+# This dispatcher shares the original function's cache key. Its different
+# GIL setting needs its own compilation.
 _social_force_gil_releasing = njit(fastmath=True, nogil=True)(social_force.py_func)
 
 
@@ -674,7 +676,7 @@ def moussaid_wall_force(dx: float, dy: float, amplitude: float) -> tuple[float, 
     return amplitude * (dx / distance), amplitude * (dy / distance)
 
 
-@njit(nogil=True)
+@njit(nogil=True, cache=True)
 def all_moussaid_wall_forces(
     out_forces: np.ndarray, positions: np.ndarray, obstacles: np.ndarray, amplitude: float
 ) -> bool:
@@ -1411,7 +1413,7 @@ class GroupRepulsiveForce:
         return forces * self.config.factor
 
 
-@njit(fastmath=True, nogil=True)
+@njit(fastmath=True, nogil=True, cache=True)
 def group_repulsive_force(member_pos: np.ndarray, threshold: float) -> np.ndarray:
     """Compute intra-group repulsive forces for one pedestrian group.
 
@@ -1487,7 +1489,7 @@ class GroupGazeForceAlt:
         return forces * self.config.factor
 
 
-@njit(fastmath=True, nogil=True)
+@njit(fastmath=True, nogil=True, cache=True)
 def group_gaze_force(
     member_pos: np.ndarray, member_directions: np.ndarray, member_dist: np.ndarray
 ) -> np.ndarray:
@@ -1563,7 +1565,7 @@ def vec_len_2d(vec_x: float, vec_y: float) -> float:
     return (vec_x**2 + vec_y**2) ** 0.5
 
 
-@njit(nogil=True)
+@njit(nogil=True, cache=True)
 def normalize(vecs: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Normalize an (n, 2) array of vectors.
 
@@ -1586,7 +1588,7 @@ def normalize(vecs: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return unit_vecs, vec_lengths
 
 
-@njit(nogil=True)
+@njit(nogil=True, cache=True)
 def desired_directions(state: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Compute desired directions and distances for each pedestrian.
 
@@ -1632,7 +1634,7 @@ def each_diff(vecs: np.ndarray, keepdims=False) -> np.ndarray:
     return diff
 
 
-@njit(nogil=True)
+@njit(nogil=True, cache=True)
 def centroid(vecs: np.ndarray) -> tuple[float, float]:
     """
     Compute the centroid of a set of points in 2D space.

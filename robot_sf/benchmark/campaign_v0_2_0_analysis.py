@@ -40,6 +40,11 @@ from robot_sf.benchmark.aggregate import filter_evidence_eligible_records
 from robot_sf.benchmark.camera_ready._util import _sha256_payload
 from robot_sf.benchmark.checkpoint_staging_receipt import _registry_checkpoint_sha256
 from robot_sf.benchmark.fallback_policy import summarize_benchmark_availability
+from robot_sf.benchmark.identity.foundation_register import (
+    FOUNDATION_REGISTER_SOURCE,
+    compare_episode,
+    load_register,
+)
 from robot_sf.benchmark.infeasible_probe_safe_failure import (
     PROBE_SCENARIO_IDS,
     safe_failure_summary,
@@ -110,6 +115,11 @@ COMPARISONS = (
     "legacy_planner_caps",
     "ppo_retrained",
     "perfect_perception",
+)
+# Each comparison arm runs from its own campaign file. The analysis binds the --comparison label
+# to that file's digest and to the treatment the foundation register declares for the arm.
+COMPARISON_CONFIG_PATTERN = (
+    "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_{}.yaml"
 )
 # Plan, "Retrained learned planners": two arms with one policy per master seed, compared with
 # PPO on its existing weights in _main. Keys follow the addendum campaign
@@ -187,6 +197,8 @@ class Campaign:
     rows: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     summaries: dict[str, dict[str, Any]] = field(default_factory=dict)
     inventory_keys: list[tuple[str, str, str, int]] | None = None
+    # Campaign-file digest the episode inventory records (the manifest keeps its own copy).
+    inventory_config_sha256: str | None = None
     seed_source: str = "manifest"
     # Run directory per planner key when rows come from another campaign (replacement run).
     arm_dirs: dict[str, Path] = field(default_factory=dict)
@@ -317,6 +329,7 @@ def load_campaign(root: Path, *, seed_set_file: Path | None = None) -> Campaign:
         campaign.inventory_keys = [
             (str(k[0]), str(k[1]), str(k[2]), int(k[3])) for k in inventory["episode_keys"]
         ]
+        campaign.inventory_config_sha256 = inventory.get("campaign_config_sha256")
     campaign.seeds, campaign.seed_source = resolve_seeds(
         manifest, campaign.inventory_keys, seed_set_file
     )
@@ -1968,6 +1981,89 @@ def comparison_section(
     return result
 
 
+# ---------------------------------------------------------------- comparison arm binding
+
+
+def comparison_config_path(kind: str) -> Path:
+    """Return the campaign file that defines comparison arm ``kind`` in this checkout."""
+    return _REPO_ROOT / COMPARISON_CONFIG_PATTERN.format(kind)
+
+
+def comparison_treatment(kind: str) -> list[dict[str, Any]]:
+    """Return the register entries that change for ``kind``, holding only the changed values.
+
+    Returns:
+        Entries whose ``value`` is the arm's registered treatment; empty when none is registered.
+    """
+    entries = load_register(_REPO_ROOT / FOUNDATION_REGISTER_SOURCE)
+    return [
+        {**entry, "value": entry["comparisons"][kind]}
+        for entry in entries
+        if kind in entry.get("comparisons", {})
+    ]
+
+
+def bind_comparison_arm(campaign: Campaign, kind: str) -> dict[str, Any]:
+    """Refuse a comparison run whose recorded inputs belong to a campaign other than ``kind``.
+
+    The manifest and, when present, the episode inventory must record the SHA-256 of the
+    arm's campaign file in this checkout, and every row must record the arm's registered
+    treatment values. The analysis runs this before computing any comparison result.
+
+    Returns:
+        The bound campaign-file digest and the treatment fields checked in every row.
+
+    Raises:
+        AnalysisRefused: ``comparison_arm_mismatch`` naming the input that disagrees.
+    """
+    expected = _sha256(comparison_config_path(kind))
+    if expected is None:
+        raise AnalysisRefused([_blocker("unknown_comparison", comparison=kind)])
+    recorded = {
+        "manifest": (campaign.manifest.get("step_zero_inputs") or {}).get("campaign_config_sha256")
+    }
+    if campaign.inventory_keys is not None:
+        recorded["episode_inventory"] = campaign.inventory_config_sha256
+    blockers = [
+        _blocker(
+            "comparison_arm_mismatch",
+            comparison=kind,
+            source=source,
+            detail="no campaign_config_sha256 recorded"
+            if digest is None
+            else "campaign_config_sha256 differs from the arm's campaign file",
+        )
+        for source, digest in recorded.items()
+        if digest != expected
+    ]
+    treatment = comparison_treatment(kind)
+    mismatched, first = 0, None
+    for planner in campaign.planners if treatment else ():
+        for record in campaign.rows.get(planner, []):
+            try:
+                compare_episode(treatment, record)
+            except ValueError as exc:
+                mismatched += 1
+                first = first or str(exc)
+    if mismatched:
+        blockers.append(
+            _blocker(
+                "comparison_arm_mismatch",
+                comparison=kind,
+                source="episode_rows",
+                episodes=mismatched,
+                detail=first,
+            )
+        )
+    if blockers:
+        raise AnalysisRefused(blockers)
+    return {
+        "config_path": COMPARISON_CONFIG_PATTERN.format(kind),
+        "config_sha256": expected,
+        "treatment_fields": sorted(field for entry in treatment for field in entry["value"]),
+    }
+
+
 # ---------------------------------------------------------------- PPO replacement run
 
 
@@ -2235,9 +2331,11 @@ def analyze(  # noqa: PLR0913 - one keyword per CLI option
         other_integrity = check_integrity(
             other, expected_commit=expected_commit, expected_episodes=compare_expected_episodes
         )
+        arm_binding = bind_comparison_arm(other, str(comparison))
         other_grid = _grid(other)
         result["inputs"]["comparison"] = {
             **other_integrity,
+            "arm_binding": arm_binding,
             "episodes": sum(len(r) for r in other.rows.values()),
             "planners": other.planners,
             "scenarios": len(other.scenarios),

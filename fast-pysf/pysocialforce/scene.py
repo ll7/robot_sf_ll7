@@ -172,6 +172,15 @@ class PedState:
         # (``max_speeds``) from the spawn speed (issue #4972). When ``None`` the
         # legacy ``max_speed_multiplier * initial_speed`` derivation is used.
         self._explicit_desired_speeds: np.ndarray | None = None
+        # A separate per-pedestrian cap (foundation speed model, #10526). When set,
+        # ``desired_speeds`` drives the goal force and ``max_speeds`` only caps
+        # the velocity. When ``None`` one array does both jobs, as in 0.0.8.
+        self._explicit_speed_caps: np.ndarray | None = None
+        # Set by robot_sf: the per-pedestrian speed record of the 0.2.0 model (None in
+        # 0.0.8), the rows of authored actors and the desired-speed sampler receipt.
+        self.speed_model_record: dict | None = None
+        self.authored_rows: tuple[int, ...] = ()
+        self.effective_desired_speed_parameters: dict = {}
         self.last_step_diagnostics: PedestrianStepDiagnostics | None = None
         self.update(state, groups)
         # After the initial state is cached, optionally sample a decoupled
@@ -227,7 +236,54 @@ class PedState:
         if not np.all(np.isfinite(speeds)) or np.any(speeds < 0):
             raise ValueError("desired_speeds must be finite and non-negative")
         self._explicit_desired_speeds = speeds
+        self._explicit_speed_caps = None
         self._refresh_max_speeds()
+
+    def assign_speed_model(self, desired_speeds: np.ndarray, speed_caps: np.ndarray) -> None:
+        """Assign a desired speed and a separate speed cap to every pedestrian.
+
+        The desired speed ``v0`` drives the goal force; the cap ``v_max`` only
+        limits the realized velocity, as in Helbing and Molnar (1995), Eqs. (11)
+        and (12). Unlike :meth:`assign_desired_speeds`, the two arrays stay
+        separate, so a pedestrian slowed by an interaction can catch up above
+        its desired speed (issue #10526).
+
+        Args:
+            desired_speeds: Desired speeds ``v0`` in m/s, one per pedestrian.
+            speed_caps: Speed caps ``v_max`` in m/s, one per pedestrian, each at
+                least the matching desired speed.
+        """
+        desired = np.array(desired_speeds, dtype=float, copy=True)
+        caps = np.array(speed_caps, dtype=float, copy=True)
+        for name, values in (("desired_speeds", desired), ("speed_caps", caps)):
+            if values.ndim != 1 or values.shape[0] != self.size():
+                raise ValueError(
+                    f"{name} must be a 1D array with one entry per pedestrian "
+                    f"(got shape {values.shape} for {self.size()} pedestrians)"
+                )
+            if not np.all(np.isfinite(values)) or np.any(values < 0):
+                raise ValueError(f"{name} must be finite and non-negative")
+        if np.any(caps < desired):
+            raise ValueError("speed_caps must not be below desired_speeds")
+        self._explicit_desired_speeds = desired
+        self._explicit_speed_caps = caps
+        self._refresh_max_speeds()
+
+    @property
+    def desired_speeds(self) -> np.ndarray | None:
+        """Return the goal-force speeds ``v0``.
+
+        Without a separate cap this is the ``max_speeds`` array itself, so the
+        0.0.8 path computes the goal force from exactly the same values.
+        """
+        if self._explicit_speed_caps is not None:
+            return self._explicit_desired_speeds
+        return self.max_speeds
+
+    @property
+    def speed_caps_separate(self) -> bool:
+        """Return whether the desired speed and the speed cap are separate arrays."""
+        return self._explicit_speed_caps is not None
 
     def clear_desired_speeds(self) -> None:
         """Restore the legacy spawn-coupled desired-speed derivation.
@@ -236,11 +292,14 @@ class PedState:
         ``max_speed_multiplier * initial_speed`` (issue #4972).
         """
         self._explicit_desired_speeds = None
+        self._explicit_speed_caps = None
         self._refresh_max_speeds()
 
     def _refresh_max_speeds(self) -> None:
-        """Refresh the goal-driving cap from explicit or legacy desired speeds."""
-        if self._explicit_desired_speeds is not None:
+        """Refresh the speed cap from a separate cap, explicit or legacy desired speeds."""
+        if self._explicit_speed_caps is not None:
+            self.max_speeds = self._explicit_speed_caps.copy()
+        elif self._explicit_desired_speeds is not None:
             self.max_speeds = self._explicit_desired_speeds.copy()
         else:
             self.max_speeds = self.max_speed_multiplier * self.initial_speeds

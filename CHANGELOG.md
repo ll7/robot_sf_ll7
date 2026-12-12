@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+* **0.2.0 pedestrian speed model (#10526, #10640, #10644).** Each pedestrian now has a
+  desired speed, a speed cap and an initial speed as three separate values. The foundation
+  wall profile selects the model (`pedestrian_speed_model: foundation_v0_cap_v1`): ordinary
+  walkers want 1.3 m/s; a scripted actor's authored `speed_m_s` is its desired speed; the
+  cap is 1.3 x the pedestrian's own desired speed (Helbing and Molnár 1995, Sec. IV); walkers
+  start at their desired speed toward their first target and waiting actors start at rest.
+  The hidden `max_speed_multiplier` (1.3) no longer turns a spawn or authored speed into the
+  desired speed and the cap under this model; the frozen 0.0.8 path keeps it and replays byte
+  for byte. The spread side arm (`pedestrian_speed_arm: spread_normal_v1`) draws each desired
+  speed from N(1.30, 0.20) m/s clipped to [0.8, 1.8] m/s from its own named stream, so starts
+  and goals match the uniform arm; each episode stores every draw and cap. Under the model,
+  authored starts are never moved: a start inside the robot start clearance fails the
+  scenario at load and names the scenario and actor. Values and sources:
+  `docs/release/0.2.0/pedestrian_speed_model.md`.
+
 * **0.1.0 prediction-planner default (#10181).** Binding a differential-drive environment
   selects native-motion prediction; binding static geometry also makes the
   `native_motion_static_footprint_v2` swept-footprint veto always on, with no opt-in flag.

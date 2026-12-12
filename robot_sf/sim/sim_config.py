@@ -1,6 +1,7 @@
 """Configuration dataclasses for simulator timing and pedestrian behavior."""
 
 from dataclasses import InitVar, asdict, dataclass, field, fields, replace
+from enum import StrEnum
 from math import ceil, isfinite, pi
 from typing import Any
 
@@ -30,10 +31,24 @@ from robot_sf.sim.pedestrian_model_variants import (
     HSFM_ZANLUNGO_COLLISION_PREDICTION_V1,
     normalize_pedestrian_model,
 )
+from robot_sf.sim.pedestrian_speed_model import (
+    FOUNDATION_SPEED_MODEL,
+    LEGACY_SPEED_MODEL,
+    PEDESTRIAN_SPEED_ARMS,
+    PEDESTRIAN_SPEED_MODELS,
+    UNIFORM_SPEED_ARM,
+)
 from robot_sf.sim.pedestrian_speed_tiers import (
     desired_speed_params_for_tier,
     normalize_ped_speed_tier,
 )
+
+
+class _InferredPedestrianSpeedModel(StrEnum):
+    """Keep the origin when dataclasses.replace passes a resolved InitVar back in."""
+
+    LEGACY_DEFAULT = LEGACY_SPEED_MODEL
+    FOUNDATION_WALL = FOUNDATION_SPEED_MODEL
 
 
 def _restore_nested_config(value: Any, config_type: type[Any]) -> Any:
@@ -471,7 +486,19 @@ class SimulationSettings:
     group_allocation_mode: InitVar[str] = field(default="legacy", kw_only=True)
     """Group law: legacy (default) or opt-in exact_small_crowd_v1."""
 
-    def __setattr__(self, name: str, value: Any) -> None:
+    pedestrian_speed_model: InitVar[str | None] = field(default=None, kw_only=True)
+    """Pedestrian speed model (#10526). ``legacy_spawn_coupled_v1`` (default) keeps the
+    0.0.8 coupling: desired speed = cap = ``peds_speed_mult`` x spawn speed.
+    ``foundation_v0_cap_v1`` gives every pedestrian a desired speed, a cap of 1.3 x that
+    speed and an initial speed as separate values; authored ``speed_m_s`` is the desired
+    speed. The foundation wall profile selects the foundation model."""
+
+    pedestrian_speed_arm: InitVar[str | None] = field(default=None, kw_only=True)
+    """Ordinary-walker desired speeds under the foundation model: ``uniform_v1``
+    (default, every walker at ``desired_speed_mean``) or ``spread_normal_v1``
+    (one N(1.30, 0.20) m/s draw per pedestrian, clipped to [0.8, 1.8] m/s)."""
+
+    def __setattr__(self, name: str, value: Any) -> None:  # noqa: C901
         """Resolve law assignments immediately and retain selector provenance."""
         if name == "obstacle_force_law":
             resolved, mode = resolve_obstacle_force_law_with_mode(value)
@@ -481,6 +508,22 @@ class SimulationSettings:
                 object.__setattr__(self, "ped_radius", FOUNDATION_PED_RADIUS_M)
                 object.__setattr__(self, "desired_speed_mean", FOUNDATION_DESIRED_SPEED_M_S)
                 object.__setattr__(self, "desired_speed_std", FOUNDATION_WALL_PAIRS[resolved][1])
+            return
+        if name == "pedestrian_speed_model":
+            if value is None or isinstance(value, _InferredPedestrianSpeedModel):
+                return
+            if value not in PEDESTRIAN_SPEED_MODELS:
+                supported = ", ".join(sorted(PEDESTRIAN_SPEED_MODELS))
+                raise ValueError(f"pedestrian_speed_model must be one of: {supported}")
+            object.__setattr__(self, "_pedestrian_speed_model", value)
+            return
+        if name == "pedestrian_speed_arm":
+            if value is None:
+                return
+            if value not in PEDESTRIAN_SPEED_ARMS:
+                supported = ", ".join(sorted(PEDESTRIAN_SPEED_ARMS))
+                raise ValueError(f"pedestrian_speed_arm must be one of: {supported}")
+            object.__setattr__(self, "_pedestrian_speed_arm", value)
             return
         if name == "social_force_kernel_version":
             resolved, mode = resolve_social_force_kernel_version_with_mode(value)
@@ -499,7 +542,7 @@ class SimulationSettings:
             return
         object.__setattr__(self, name, value)
 
-    def __getattribute__(self, name: str) -> Any:
+    def __getattribute__(self, name: str) -> Any:  # noqa: C901
         """Expose the runtime selector without adding a default key to legacy config hashes.
 
         Returns:
@@ -520,6 +563,18 @@ class SimulationSettings:
                 return object.__getattribute__(self, "_episode_step_limit")
             except AttributeError:
                 return None
+        if name == "pedestrian_speed_model":
+            explicit_model = getattr(self, "_pedestrian_speed_model", None)
+            if explicit_model is not None:
+                return explicit_model
+            if getattr(self, "obstacle_force_law", None) in FOUNDATION_WALL_PAIRS:
+                return _InferredPedestrianSpeedModel.FOUNDATION_WALL
+            return _InferredPedestrianSpeedModel.LEGACY_DEFAULT
+        if name == "pedestrian_speed_arm":
+            try:
+                return object.__getattribute__(self, "_pedestrian_speed_arm")
+            except AttributeError:
+                return UNIFORM_SPEED_ARM
         return object.__getattribute__(self, name)
 
     def _config_hash_overrides(self) -> dict[str, Any]:
@@ -535,6 +590,10 @@ class SimulationSettings:
             overrides["group_allocation_mode"] = self.group_allocation_mode
         if self.episode_step_limit is not None:
             overrides["episode_step_limit"] = self.episode_step_limit
+        if self.pedestrian_speed_model != LEGACY_SPEED_MODEL:
+            overrides["pedestrian_speed_model"] = str(self.pedestrian_speed_model)
+        if self.pedestrian_speed_arm != UNIFORM_SPEED_ARM:
+            overrides["pedestrian_speed_arm"] = self.pedestrian_speed_arm
         return overrides
 
     def to_dict(self) -> dict[str, Any]:
@@ -545,6 +604,13 @@ class SimulationSettings:
         """
         payload = asdict(self)
         payload.update(self._config_hash_overrides())
+        # The wall law alone serializes an inferred choice. The hash still uses
+        # the effective model so the identity of existing configurations is stable.
+        explicit_model = getattr(self, "_pedestrian_speed_model", None)
+        if explicit_model is None:
+            payload.pop("pedestrian_speed_model", None)
+        else:
+            payload["pedestrian_speed_model"] = explicit_model
         return payload
 
     __hash__ = None
@@ -645,6 +711,10 @@ class SimulationSettings:
             self.episode_step_limit = init_vars[1]
         if len(init_vars) > 2:
             self.group_allocation_mode = init_vars[2]
+        if len(init_vars) > 3:
+            self.pedestrian_speed_model = init_vars[3]
+        if len(init_vars) > 4:
+            self.pedestrian_speed_arm = init_vars[4]
         # Check that the simulation time is positive
         if self.sim_time_in_secs <= 0:
             raise ValueError("Simulation length for episodes mustn't be negative or zero!")

@@ -185,7 +185,7 @@ class DesiredForce:
         # For pedestrians further than the goal threshold from their goal,
         # calculate the force based on the desired speed and current velocity
         force[dist > goal_threshold] = (
-            direction * self.peds.max_speeds.reshape((-1, 1)) - vel.reshape((-1, 2))
+            direction * self.peds.desired_speeds.reshape((-1, 1)) - vel.reshape((-1, 2))
         )[dist > goal_threshold, :]
 
         # For pedestrians within the goal threshold, apply a braking force

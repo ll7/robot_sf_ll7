@@ -278,13 +278,19 @@ Set `training_master_seed` to the run's declared master and
 from the YAML file. For the frozen 0.2.0 recipe, the launch command above supplies
 both settings. The journal and startup log record the master and run ID.
 
-The master gives the learner, each worker's scenario sampler, and each layout
-pass separate streams. NumPy derives each stream's starting state from the master
-and its position in the stream tree. Each pass shuffles
-the entire 100000–199999 inventory. Workers take the next seed from the same
-pass. After the last seed is reserved, the next request opens `layout/pass-2` and
-records the new order. A seed can recur across passes. Worker timing can change
-which worker gets a given seed. The receipts record the actual assignments.
+The master gives the learner, each worker's scenario sampler and each layout
+pass separate random streams. A pass is a shuffle of all seeds from 100000
+through 199999. The journal stores each shuffle so a draw can be checked later.
+
+With subprocess workers, the worker index and its own episode number determine
+the position in those shuffles. Both start at zero. For example, with four
+workers, worker 2 takes positions 2, 6, 10 and so on, even if it resets first.
+The training record gives the number of workers as `training_layout_stride`
+and the calculation as `training_seed_derivation`. Dividing the position by
+100000 gives the pass number and the remainder gives the index within the pass.
+A worker with shorter episodes can enter the next pass while another is still
+in the previous one. A seed can recur across passes, never within one pass.
+In-process workers keep their fixed reset order.
 
 The journal owns all training layout seeds in this mode. Omit `seeds`,
 `scenario_sampling.episode_seed_pool`, explicit simulator seeds, and
@@ -298,10 +304,12 @@ lock errors, use faster persistent storage with the same locking guarantees or
 reduce the worker count.
 
 To resume, pass `--resume-from` with the checkpoint and reuse the original
-`--run-id`, master, and journal. Preserve the journal through the last write of
-the previous attempt. The trainer continues after the last committed draw even
-when that draw happened after the checkpoint. A missing journal or mismatched
-run ID or master stops the launch.
+`--run-id`, master, journal, worker mode and worker count. Preserve the journal
+through the last write of the previous attempt. Each subprocess continues after
+its last committed draw, even when that draw happened after the checkpoint.
+The first resume of an older journal upgrades it in place. The new streams
+start one position past the last global draw (`run.stream_start`, zero for a
+fresh journal). Keep a copy before upgrading if you need to run the old code.
 
 If the run crashes before its first checkpoint, start a new run with a fresh
 `--run-id` and journal path. Keep the previous journal as the record of that
@@ -311,6 +319,25 @@ The journal's `draws` table records the pass, draw number, worker, attempt,
 scenario and seed before the simulator uses it. Rows with `reset_ok = 1` confirm a
 successful reset. A crash or failed reset can leave an unconfirmed reservation.
 Those reservations still count toward the pass.
+
+### Replaying a training run
+
+Start with a fresh journal and the same master. Use the same commit, recipe,
+resolved worker count, machine, device and library versions. Resuming a checkpoint
+preserves the draw history but does not restore an episode in progress.
+
+For repeatable numerical results, set these variables before starting each run.
+They fix the thread counts and the workspace used by CUDA matrix operations.
+
+```bash
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 NUMBA_NUM_THREADS=1
+export CUBLAS_WORKSPACE_CONFIG=:4096:8
+```
+
+Journaled training requests deterministic PyTorch algorithms and disables
+cuDNN autotuning. A GPU operation without a deterministic implementation can
+stop training. Keep the same device for both runs. CPU and GPU results can
+differ.
 
 ## Evaluation Cadence
 

@@ -189,6 +189,9 @@ entries:
       rq3_P1:
         scenario_params.effective_robot_plant.radius: 0.45
         effective_physics.clearance_definition.robot_radius_m: 0.45
+      rq3_P0r:
+        scenario_params.effective_robot_plant.radius: 1.0
+        effective_physics.clearance_definition.robot_radius_m: 1.0
       legacy_plant:
         effective_physics.clearance_definition.robot_radius_m: 1.0
         scenario_params.effective_robot_plant.radius: {$absent: true}

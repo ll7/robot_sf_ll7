@@ -62,9 +62,10 @@ distribution and its recorded name. Planner caps, perfect perception, position
 noise and command delay each have their own expected settings. The delay must
 agree in steps and milliseconds. In the inattentive-pedestrian arm the record shows
 the robot force switched off. The late-reaction arm records the 0.5 s reaction
-delay, a field that main records must not contain. Use `legacy_plant`, `rq3_P0` or `rq3_P1` for the
-historical comparisons. A field marked `$absent` must be missing from that record.
-A field present with a null value fails that requirement.
+delay, a field that main records must not contain. Use `legacy_plant`, `rq3_P0`,
+`rq3_P0r` or `rq3_P1` for the historical comparisons. A field marked `$absent`
+must be missing from that record. A field present with a null value fails that
+requirement.
 
 Keep the receipt with the inventory. It records the shared reference digest and,
 for a comparison, the arm and its explicit changes. The digest alone covers only

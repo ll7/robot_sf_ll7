@@ -311,6 +311,7 @@ def test_probe_denominator_is_bound_to_the_campaign():
         ("legacy_plant", "francis2023_narrow_doorway"),
         ("rq3_P1", "francis2023_narrow_doorway"),
         ("rq3_P0", "francis2023_narrow_hallway_scaled_v1"),
+        ("rq3_P0r", "francis2023_narrow_hallway_scaled_v1"),
     ],
 )
 def test_historical_plant_receipt_preserves_its_geometry(tmp_path, capsys, arm, scenario):
@@ -353,9 +354,17 @@ def test_historical_plant_receipt_preserves_its_geometry(tmp_path, capsys, arm, 
     }
     path.write_text(json.dumps(evidence) + "\n")
     args = ["check", "--arm", arm, str(path)]
-    assert main(args) == 0
-    assert json.loads(capsys.readouterr().out)["arm"] == arm
-    if arm != "rq3_P1":
+    status = main(args)
+    result = capsys.readouterr()
+    assert status == 0, result.err
+    receipt = json.loads(result.out)
+    assert receipt["arm"] == arm
+    if arm == "rq3_P0r":
+        assert receipt["changes"] == {
+            "scenario_params.effective_robot_plant.radius": 1.0,
+            "effective_physics.clearance_definition.robot_radius_m": 1.0,
+        }
+    if arm in {"legacy_plant", "rq3_P0"}:
         evidence["algorithm_metadata"]["planner_speed_profile"] = {"name": None}
         path.write_text(json.dumps(evidence) + "\n")
         assert main(args) == 2
@@ -364,7 +373,9 @@ def test_historical_plant_receipt_preserves_its_geometry(tmp_path, capsys, arm, 
     evidence["effective_physics"]["clearance_definition"]["robot_radius_m"] = 0.35
     path.write_text(json.dumps(evidence) + "\n")
     assert main(args) == 2
-    assert "F-11" in capsys.readouterr().err
+    result = capsys.readouterr()
+    assert "F-11: effective_physics.clearance_definition.robot_radius_m mismatch" in result.err
+    assert not result.out
 
 
 def test_malformed_comparison_cannot_issue_receipt(register_inputs, capsys):

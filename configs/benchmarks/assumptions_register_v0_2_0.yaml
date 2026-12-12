@@ -1276,9 +1276,9 @@ rows:
     kind: convention
     citation: Roster decision of 2026-12-10 and threshold amendment of 2026-12-11, configs/benchmarks/campaign_v0_2_0_analysis.md
   status: decided
-  varied_by: [legacy_planner_caps, legacy_plant, rq3_P0, rq3_P1]
+  varied_by: [legacy_planner_caps, legacy_plant, rq3_P0, rq3_P0r, rq3_P1]
   foundation_register: F-23
-  note: The planner-caps arm varies speed limits only. The derived values (stop 0.15 m, slow 0.25 m, moderate 1.37 m surface gap, escape floor 0.35 m) sit in the _derived hybrid candidates and tests/benchmark/test_derived_planner_thresholds_v0_2_0.py recomputes them. Stop stays at 0.15 m. The other three change, including the escape floor inferred from the old radius. The 0.0.8 plant keeps the original values and both RQ3 plants keep their pinned controllers.
+  note: The planner-caps arm varies speed limits only. The derived values (stop 0.15 m, slow 0.25 m, moderate 1.37 m surface gap, escape floor 0.35 m) sit in the _derived hybrid candidates and tests/benchmark/test_derived_planner_thresholds_v0_2_0.py recomputes them. Stop stays at 0.15 m. The other three change, including the escape floor inferred from the old radius. The 0.0.8 plant keeps the original values and all three RQ3 plants keep their pinned controllers.
 - id: A-76
   group: planners
   assumption: ORCA adds this margin around static obstacles and stationary pedestrians.

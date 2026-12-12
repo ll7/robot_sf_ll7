@@ -21,6 +21,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The other 32 scenarios keep their original populations. The
   [analysis plan](configs/benchmarks/campaign_v0_2_0_analysis.md) gives the density levels and
   the paired comparison with `_main`.
+* **0.2.0 pedestrian-yielding arms.** `_ped_inattentive` is `_main` with the pedestrian
+  robot force off (`prf_config.is_active: false`), so pedestrians ignore the robot.
+  `_ped_late_reaction` is `_main` with pedestrians reacting to the robot state of 0.5 s
+  earlier (new setting `pedestrian_robot_reaction_delay_s`, a whole number of steps, default
+  0.0). Each arm has 12 planners, 57 scenarios and the 30 sealed seeds (20,520 episodes);
+  a test allows no other difference from `_main`. The analysis plan registers the reading
+  before any outcome, and `analyze_campaign_v0_2_0.py --comparison ped_inattentive` or
+  `ped_late_reaction` reports it. A further setting, `pedestrian_robot_line_of_sight`
+  (default off, used by no arm), removes the robot force for a pedestrian whose line to the
+  robot centre crosses a wall. With both settings at their defaults the simulation and its
+  configuration identity are unchanged.
 * **Norm-based sidewalk scenario set 0.2.0.** 21 new cells in which a delivery robot (0.70 m
   disc) meets pedestrians on footways whose passage widths come from published norms: 1.80 m
   and 2.50 m footways (oncoming and same-direction pedestrians), a side obstacle narrowing the
@@ -52,6 +63,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   runs of the same code). `ROBOT_SF_PPO_ROLLOUT_STORAGE=sb3` restores the stock buffer.
 
 ### Fixed
+
+* **PPO training replay (#10794).** Each subprocess now draws training layouts by worker
+  index and episode number. The same master seed assigns the same layouts regardless of
+  reset timing. This changes training trajectories. See [training layout seeds](docs/training/ppo_training_workflow.md#training-layout-seeds)
+  for replay settings and recovery of older journals.
 
 * **Goal completion near the goal-rectangle edge (#10776).** `goal_zone_entry_v1` also completes
   a route when the robot centre comes within 0.25 m of its sampled target point, the largest

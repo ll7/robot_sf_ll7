@@ -69,7 +69,7 @@ planners:
   - key: social_force
     algo: social_force
     planner_group: core
-    algo_config: configs/algos/social_force_release_v0_0_8.yaml
+    algo_config: configs/algos/social_force_release_v0_2_0.yaml
     benchmark_profile: baseline-safe
 
   - key: orca
@@ -89,14 +89,14 @@ planners:
   - key: socnav_sampling
     algo: socnav_sampling
     planner_group: experimental
-    algo_config: configs/algos/socnav_sampling_release_v0_0_8.yaml
+    algo_config: configs/algos/socnav_sampling_release_v0_2_0.yaml
     benchmark_profile: experimental
     socnav_missing_prereq_policy: fail-fast
 
   - key: sacadrl
     algo: sacadrl
     planner_group: experimental
-    algo_config: configs/algos/socnav_release_v0_0_8.yaml
+    algo_config: configs/algos/socnav_release_v0_2_0.yaml
     benchmark_profile: experimental
     socnav_missing_prereq_policy: fail-fast
 

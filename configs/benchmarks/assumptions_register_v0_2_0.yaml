@@ -64,16 +64,16 @@ arms:
     config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_norm_set.yaml
     varies: sidewalk cells with norm passage widths
   radius_030:
-    status: pending
-    pr: "#10782"
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_radius_030.yaml
     varies: robot radius 0.30 m
   radius_040:
-    status: pending
-    pr: "#10782"
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_radius_040.yaml
     varies: robot radius 0.40 m
   radius_045:
-    status: pending
-    pr: "#10782"
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_radius_045.yaml
     varies: robot radius 0.45 m
   norm_width:
     status: pending
@@ -84,13 +84,21 @@ arms:
     pr: "#10773"
     varies: RQ3 plant that changes only the robot radius
   wave_2:
-    status: pending
-    pr: "#10786"
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_wave_2.yaml
     varies: wave 2 footway encounters and matched controls
   obs_noise_010:
     status: configured
     config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_obs_noise_010.yaml
     varies: 0.10 m tracking noise on pedestrian positions (velocities stay exact)
+  ped_inattentive:
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ped_inattentive.yaml
+    varies: pedestrians ignore the robot (robot force off)
+  ped_late_reaction:
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ped_late_reaction.yaml
+    varies: pedestrians react to the robot state of 0.5 s earlier
   latency_200ms:
     status: configured
     config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_latency_200ms.yaml
@@ -400,7 +408,7 @@ rows:
     kind: paper
     citation: Karamouzas, Skinner and Guy (2014), Phys. Rev. Lett. 113, supplementary Eq. S2
   status: decided
-  varied_by: [legacy_plant, rq3_P0]
+  varied_by: [legacy_plant, rq3_P0, ped_inattentive]
   foundation_register: F-14
 - id: A-22
   group: pedestrian response to the robot
@@ -414,7 +422,7 @@ rows:
     kind: paper
     citation: Karamouzas, Skinner and Guy (2014), Phys. Rev. Lett. 113
   status: decided
-  varied_by: [legacy_plant, rq3_P0]
+  varied_by: [legacy_plant, rq3_P0, ped_inattentive]
   foundation_register: F-14
 - id: A-23
   group: pedestrian response to the robot
@@ -428,7 +436,7 @@ rows:
     kind: paper
     citation: Karamouzas, Skinner and Guy (2014), Phys. Rev. Lett. 113
   status: decided
-  varied_by: [legacy_plant, rq3_P0]
+  varied_by: [legacy_plant, rq3_P0, ped_inattentive]
   foundation_register: F-14
 - id: A-24
   group: pedestrian response to the robot
@@ -442,7 +450,7 @@ rows:
     kind: measurement
     citation: 33-start head-on clearance sweep, docs/release/0.2.0/pedestrian_robot_avoidance.md
   status: provisional
-  varied_by: [legacy_plant, rq3_P0]
+  varied_by: [legacy_plant, rq3_P0, ped_inattentive]
   foundation_register: F-14
   note: The sweep ran at the robot radius then in force (0.45 m); re-run it at the 0.35 m radius of A-43.
 - id: A-25
@@ -457,7 +465,7 @@ rows:
     kind: measurement
     citation: Head-on and tangent probes, docs/release/0.2.0/pedestrian_robot_avoidance.md
   status: provisional
-  varied_by: [legacy_plant, rq3_P0]
+  varied_by: [legacy_plant, rq3_P0, ped_inattentive]
   foundation_register: F-14
   note: Probed at the 0.45 m radius; re-check at 0.35 m together with A-24.
 - id: A-26
@@ -472,7 +480,7 @@ rows:
     kind: convention
     citation: Author choice; Johansson, Helbing and Shukla (2007), arXiv 0810.4587, fit a rear weight of 0.11 ± 0.07 (best fit 0.06)
   status: decided
-  varied_by: [legacy_plant, rq3_P0]
+  varied_by: [legacy_plant, rq3_P0, ped_inattentive]
   foundation_register: F-14
 - id: A-27
   group: pedestrian response to the robot
@@ -486,7 +494,7 @@ rows:
     kind: paper
     citation: Parisi, Negri and Bruno (2016), Table II, mean abrupt-stop deceleration
   status: decided
-  varied_by: [legacy_plant, rq3_P0]
+  varied_by: [legacy_plant, rq3_P0, ped_inattentive]
   foundation_register: F-14
 - id: A-28
   group: pedestrian response to the robot
@@ -510,10 +518,10 @@ rows:
   source_only: true
   source:
     kind: convention
-    citation: Implicit in the force law (robot_sf/ped_npc/ped_robot_force.py)
+    citation: Force law (robot_sf/ped_npc/ped_robot_force.py) with SimulationSettings.pedestrian_robot_reaction_delay_s at 0.0 and pedestrian_robot_line_of_sight off (robot_sf/sim/sim_config.py)
   status: provisional
-  varied_by: []
-  note: State this as a scope limit in the release text.
+  varied_by: [ped_inattentive, ped_late_reaction]
+  note: State this as a scope limit in the release text. The late-reaction arm sets the delay to 0.5 s; the line-of-sight setting, which lets walls hide the robot, is used by no arm.
 # Groups, density and spawning
 - id: A-30
   group: groups, density and spawning
@@ -792,9 +800,6 @@ rows:
     key: scenario_overrides.robot_config.radius
   - file: robot_sf/common/robot_defaults.py
     key: DEFAULT_ROBOT_RADIUS
-  pending:
-    pr: "#10782"
-    current_value: 0.45
   source:
     kind: measurement
     citation: Half the 697 mm length of a Starship-class sidewalk delivery robot (697 × 569 mm, Science Museum Group collection record); maintainer ruling of 2026-12-11
@@ -930,15 +935,12 @@ rows:
   set_in:
   - file: robot_sf/nav/navigation.py
     key: GOAL_ZONE_TARGET_TOLERANCE_M
-  pending:
-    pr: "#10785"
-    current_value: 0.25
   source:
     kind: measurement
     citation: Clearpath Husky navigation goal tolerance (husky_navigation planner configuration)
   status: provisional
   varied_by: []
-  note: Provisional until #10785 merges; the base branch completes within 0.25 m (#10776).
+  note: "Accepted for dev by the TIER ruling on #10785 (https://github.com/ll7/robot_sf_ll7/pull/10785#issuecomment-7633760171); the author confirms or reverts 0.20 m on the final dev-to-main pull request."
 - id: A-53
   group: robot plant
   assumption: Planners with a stopping tolerance stop within the arrival radius.
@@ -951,14 +953,12 @@ rows:
     key: goal_tolerance
   - file: configs/algos/prediction_planner_release_v0_2_0.yaml
     key: goal_tolerance
-  pending:
-    pr: "#10785"
-    current_value: 0.25
   source:
     kind: convention
     citation: Matches the arrival radius of A-52 (#10785)
   status: provisional
   varied_by: []
+  note: "Accepted for dev by the TIER ruling on #10785 (https://github.com/ll7/robot_sf_ll7/pull/10785#issuecomment-7633760171); the author confirms or reverts 0.20 m on the final dev-to-main pull request."
 - id: A-54
   group: robot plant
   assumption: A command takes effect this many steps after the planner issues it.
@@ -1355,3 +1355,14 @@ rows:
   varied_by: []
   foundation_register: F-18
   note: Provisional until #10782 merges; the base branch probe is 0.80 m wide, derived for the 0.45 m radius. Not value-checked because #10782 computes the width instead of writing it as a literal.
+- id: A-83
+  group: outcomes and metrics
+  assumption: An episode ends on the first step that detects a robot–pedestrian collision.
+  value: first detected pedestrian collision
+  unit: none
+  source_only: true
+  source:
+    kind: convention
+    citation: RobotState.is_terminal (robot_sf/robot/robot_state.py) and the map runner's episode loop (robot_sf/benchmark/map_runner/map_runner_episode.py).
+  status: decided
+  varied_by: []

@@ -17,6 +17,7 @@ obs_mode: dict
 action_space: unicycle
 v_max: 2.0
 omega_max: 1.0
+goal_tolerance: 0.20
 fallback_to_goal: true
 
 guard_rollout_dt: 0.1
@@ -28,6 +29,7 @@ guard_hard_obstacle_clearance: 0.30
 guard_min_ttc: 0.70
 
 fallback_risk_dwa:
+  goal_tolerance: 0.20
   goal_target_version: active_waypoint_v2
   max_linear_speed: 0.9
   max_angular_speed: 1.0

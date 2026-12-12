@@ -37,6 +37,7 @@ import yaml
 from loguru import logger
 
 from robot_sf.benchmark.aggregate import filter_evidence_eligible_records
+from robot_sf.benchmark.camera_ready._config import _sanitize_name
 from robot_sf.benchmark.camera_ready._util import _sha256_payload
 from robot_sf.benchmark.checkpoint_staging_receipt import _registry_checkpoint_sha256
 from robot_sf.benchmark.fallback_policy import summarize_benchmark_availability
@@ -106,7 +107,23 @@ COMPARISONS = (
     "legacy_planner_caps",
     "ppo_retrained",
     "perfect_perception",
+    "ped_inattentive",
+    "ped_late_reaction",
 )
+# Plan, amendment "pedestrians that do not give way": readings of the two yielding arms.
+YIELDING_READINGS = {
+    "ped_inattentive": {
+        "reading": (
+            "delta = pedestrians that ignore the robot minus main on identical scenario and "
+            "seed keys"
+        )
+    },
+    "ped_late_reaction": {
+        "reading": (
+            "delta = pedestrians reacting 0.5 s late minus main on identical scenario and seed keys"
+        )
+    },
+}
 # Plan, "Retrained learned planners": two arms with one policy per master seed, compared with
 # PPO on its existing weights in _main. Keys follow the addendum campaign
 # (paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ppo_retrained.yaml, #10747).
@@ -143,6 +160,7 @@ CONTACT_CLASSES = ("active", "passive", "passive_friendly")
 # Plan, "First pedestrian contact": a pedestrian-collision episode without a contact record is
 # counted apart from an episode without pedestrian contact.
 CONTACT_COUNTS = (*CONTACT_CLASSES, "unclassified", "missing_contact_record", "no_contact")
+CONTACT_SPEED_BINS = ("<0.5", "[0.5, 1.0)", "[1.0, 1.5]", ">1.5", "unknown_speed")
 # Plan, task-group section: "A missing row, invalid run or model fallback remains visible as an
 # evidence failure with its own count." Row problems that make an episode an invalid run or a
 # model fallback; each episode counts once per kind.
@@ -189,7 +207,8 @@ class Campaign:
 
     def arm_dir(self, planner: str) -> Path:
         """Return the run directory that holds this planner key's rows and step records."""
-        return self.arm_dirs.get(planner) or self.root / "runs" / f"{planner}__{self.kinematics}"
+        directory = f"{_sanitize_name(planner)}__{_sanitize_name(self.kinematics)}"
+        return self.arm_dirs.get(planner) or self.root / "runs" / directory
 
 
 # ---------------------------------------------------------------- loading
@@ -317,7 +336,7 @@ def load_campaign(root: Path, *, seed_set_file: Path | None = None) -> Campaign:
         manifest, campaign.inventory_keys, seed_set_file
     )
     for planner in planners:
-        arm_dir = root / "runs" / f"{planner}__{campaign.kinematics}"
+        arm_dir = campaign.arm_dir(planner)
         episodes, summary = arm_dir / "episodes.jsonl", arm_dir / "summary.json"
         if not episodes.is_file() or not summary.is_file():
             blockers.append(_blocker("missing_arm", arm=planner))
@@ -1151,6 +1170,62 @@ def contact_section(campaign: Campaign, grid: dict) -> dict[str, Any]:
     }
 
 
+def _first_pedestrian_contact_speed_bin(row: dict[str, Any]) -> str | None:
+    """Classify the earliest pedestrian event in the time-ordered collision ledger.
+
+    Returns:
+        A speed bin, including unknown speed for a known contact with missing evidence,
+        or None when the row has no evidence of pedestrian contact.
+    """
+    events = (row.get("event_ledger") or {}).get("collision_events")
+    if not isinstance(events, list):
+        events = []
+    first = next(
+        (
+            event
+            for event in events
+            if isinstance(event, dict) and event.get("collision_partner_type") == "pedestrian"
+        ),
+        None,
+    )
+    if first is None:
+        ped_count = _finite((row.get("metrics") or {}).get("ped_collision_count"))
+        has_contact = bool(row.get("first_pedestrian_contact")) or (ped_count or 0) > 0
+        return "unknown_speed" if has_contact else None
+
+    speed = _finite(first.get("relative_speed_at_first_contact_m_s"))
+    if speed is None or speed < 0:
+        return "unknown_speed"
+    if speed < 0.5:
+        return "<0.5"
+    if speed < 1.0:
+        return "[0.5, 1.0)"
+    if speed <= 1.5:
+        return "[1.0, 1.5]"
+    return ">1.5"
+
+
+def _contact_severity_section(campaign: Campaign) -> dict[str, Any]:
+    """Count first pedestrian contacts per planner in this campaign arm.
+
+    Returns:
+        Descriptive speed counts and shares, including unavailable speeds.
+    """
+    planners = {}
+    for planner in campaign.planners:
+        counts = Counter(_first_pedestrian_contact_speed_bin(row) for row in campaign.rows[planner])
+        counts.pop(None, None)
+        total = sum(counts.values())
+        planners[planner] = {
+            "first_pedestrian_contacts": total,
+            "counts": {name: counts[name] for name in CONTACT_SPEED_BINS},
+            "share_of_first_pedestrian_contacts": {
+                name: counts[name] / total if total else None for name in CONTACT_SPEED_BINS
+            },
+        }
+    return {"speed_unit": "m/s", "planners": planners}
+
+
 # ---------------------------------------------------------------- perfect perception
 
 EXPOSURE_DEFINITION = (
@@ -1200,7 +1275,7 @@ def occlusion_exposure(campaign: Campaign, grid: dict, planner: str) -> dict[str
     Returns:
         Pooled and equal-weighted shares of decision steps with a hidden pedestrian.
     """
-    arm_dir = campaign.root / "runs" / f"{planner}__{campaign.kinematics}"
+    arm_dir = campaign.arm_dir(planner)
     hidden = beyond = steps = 0
     without = 0
     shares: dict[str, list[float]] = {}
@@ -1876,6 +1951,7 @@ def comparison_section(
     scenarios = [s for s in main.scenarios if s in other.scenarios]
     result["paired_scenarios"] = len(scenarios)
     result["planners"] = _paired_rates(main_grid, other_grid, planners, scenarios, seeds, seed=seed)
+    result.update(YIELDING_READINGS.get(kind, {}))
     if kind == "perfect_perception":
         result["reading"] = (
             "delta = perfect perception minus implemented perception (main) on identical "
@@ -2230,6 +2306,7 @@ def arm_sections(
         "constrained_passage": passage_section(campaign, grid),
         "force": force,
         "contact_attribution": contact_section(campaign, grid),
+        "contact_severity": _contact_severity_section(campaign),
         "evidence_failures": {**integrity["evidence_failures"], "peak_above_cap": above_cap},
     }
 
@@ -2649,7 +2726,31 @@ def _render_arm(label: str, sections: dict[str, Any]) -> list[str]:  # noqa: C90
             f"| {p} | " + " | ".join(cells) + f" | {denominators['all_episodes']} / "
             f"{denominators['pedestrian_collision_episodes']} |"
         )
+    if (severity := sections.get("contact_severity")) is not None:
+        lines += _render_contact_severity(label, severity)
     return [*lines, ""]
+
+
+def _render_contact_severity(label: str, section: dict[str, Any]) -> list[str]:
+    """Render the arm's descriptive speed counts as a Markdown table.
+
+    Returns:
+        Markdown lines for the first-contact impact speed section.
+    """
+    bins = " | ".join(CONTACT_SPEED_BINS[:-1])
+    lines = [
+        "",
+        f"## {label}: First-contact impact speed",
+        "",
+        "First pedestrian contacts by relative speed (m/s). The bins describe speed alone.",
+        "",
+        f"| Planner | {bins} | Unknown speed | Total contacts |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for planner, entry in section["planners"].items():
+        counts = " | ".join(str(entry["counts"][name]) for name in CONTACT_SPEED_BINS)
+        lines.append(f"| {planner} | {counts} | {entry['first_pedestrian_contacts']} |")
+    return lines
 
 
 _BLUE, _ORANGE, _INK, _MUTED = "#2a78d6", "#eb6834", "#0b0b0b", "#52514e"

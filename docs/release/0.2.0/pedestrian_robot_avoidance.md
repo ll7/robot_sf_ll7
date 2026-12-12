@@ -46,3 +46,16 @@ key-sorted UTF-8 JSON (`ensure_ascii=False`) changed from
 `ac21a510322d6b9358f2226468466f1dc705c11ec2afa9f246f0753319dff6b9`
 to `4bf4dfb19baf3734445e0161104b1553852bbcccddc8a66eb3a4c58af8e5443f`.
 [Force profile](../../dev/foundation_pedestrian_robot_profile.md)
+
+## Reaction delay and line of sight
+
+By default a pedestrian reacts to the current robot position and velocity, and it does so
+through walls. Two settings change what the pedestrian perceives, not the force law.
+`pedestrian_robot_reaction_delay_s` makes the force read the robot state of that many
+seconds earlier, a whole number of simulation steps; during the first steps of an episode
+the pedestrian reacts to the robot's starting state. `pedestrian_robot_line_of_sight`
+removes the force for a pedestrian whose straight line to the robot centre crosses a wall.
+Braking for a robot at rest and collision checks still use the current robot. The per-row
+force record names either setting only when it is set. The `_ped_late_reaction` arm of the
+[campaign analysis plan](../../../configs/benchmarks/campaign_v0_2_0_analysis.md) uses a
+0.5 s delay; no arm uses line of sight.

@@ -11,7 +11,7 @@ latest_main_base_commit: "{{latest_main_base_commit}}"
 planning_base_sha: "{{latest_main_base_commit}}"
 
 canonical_campaign_config: ../paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
-campaign_config_sha256: 34c61ce7087579497cdca1e522ba2986b40bdb95c02edaaa7605a6a536e214e6
+campaign_config_sha256: 60a63c875e937f5f5db0f73a4d235192b1add98ef354db60816b64e4c8782b0c
 matrix:
   planner_arms: 12
   scenarios: 57
@@ -22,7 +22,7 @@ matrix:
   dt: 0.1
 scenario:
   matrix_path: ../../scenarios/classic_interactions_francis2023_release_v0_2_0.yaml
-  matrix_sha256: daf9000f95a9ce00d3c4bd3a026e90fdd6887c5841c6a72219a412e6fd0373f2
+  matrix_sha256: 484e019111e8d8805b1c6075aa9490dc904ed92df269da56a5128677534989f5
 seed_policy:
   mode: fixed-list
   seeds: [1001]

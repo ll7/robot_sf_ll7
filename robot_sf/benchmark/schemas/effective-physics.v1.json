@@ -321,6 +321,13 @@
                 "minimum": 0
               }
             },
+            "reaction_delay_s": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "line_of_sight": {
+              "const": true
+            },
             "ttc_register": {
               "type": "object",
               "required": [

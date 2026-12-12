@@ -291,8 +291,20 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
         )
         self._obstacle_feature_extractor.precompute(self._bound_obstacle_lines)
 
+    @property
+    def fitted_interaction_dt(self) -> float | None:
+        """Return the required sampling period for a fitted interaction model."""
+        return getattr(self._model, "interaction_dt", None)
+
+    def reset_prediction_history(self) -> None:
+        """Start a new episode without observations from an earlier rollout."""
+        history = getattr(self._model, "motion_history", None)
+        if history is not None:
+            history.previous = None
+
     def bind_env(self, env: Any) -> None:
         """Bind static map obstacle geometry from a live Robot SF environment."""
+        self.reset_prediction_history()
         declared = getattr(self, "_declared_robot_radius", self.config.predictive_robot_radius)
         self._declared_robot_radius = declared
         radius = bind_robot_radius(env, declared)
@@ -427,6 +439,11 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
             expected_feature_schema_name=str(self.config.predictive_feature_schema_name),
         )
         self._validate_runtime_feature_schema(_payload.get("feature_schema"))
+        if "interaction_residual_version" in _payload and (
+            self.config.predictive_rollout_dt != model.interaction_dt
+            or self.config.predictive_horizon_steps > model.config.horizon_steps
+        ):
+            raise ValueError("Interaction residual requires 0.1 s steps within its fitted horizon")
         model.to(self._device)
         model.eval()
         return model
@@ -558,6 +575,13 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
                 end = min(expected_dim, base_feature_dim + extractor.feature_dim)
                 state[:count, base_feature_dim:end] = obstacle_rows[:, : end - base_feature_dim]
             mask[:count] = 1.0
+        history = getattr(model, "motion_history", None)
+        if history is not None:
+            acceleration = np.zeros((max_agents, 2), dtype=np.float32)
+            acceleration[:count] = history.update(
+                ped_positions[:count], ped_velocities_ego[:count], robot_heading
+            )
+            state = np.concatenate((state, acceleration), axis=1)
         return state, mask, robot_pos, robot_heading
 
     def _constant_velocity_prediction(self, state: np.ndarray, mask: np.ndarray) -> np.ndarray:

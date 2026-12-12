@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 from copy import deepcopy
 from dataclasses import replace
+from math import hypot
 from pathlib import Path
 
 import numpy as np
@@ -44,7 +45,7 @@ def scenarios():
     """Load the scenarios with release overrides, before dispatch."""
     assert CAMPAIGN.is_file(), "Wave 2 campaign config is missing"
     campaign = load_campaign_config(CAMPAIGN, repository_root=ROOT)
-    dev = replace(campaign, seed_policy=SeedPolicy(mode="fixed-list", seeds=(4001, 4002)))
+    dev = replace(campaign, seed_policy=SeedPolicy(mode="fixed-list", seeds=(1001, 1002)))
     loaded, _ = _load_campaign_scenarios_with_sources(dev, repository_root=ROOT)
     return {entry["name"]: entry for entry in loaded}
 
@@ -75,18 +76,18 @@ def test_release_matrix_loads_and_pairs_every_headway(scenarios):
         ]
         for row in event_rows:
             twin = scenarios[f"{row['name']}__control"]
-            assert twin["metadata"]["encounter"] == row["metadata"]["encounter"] | {
-                "enabled": False
-            }
-            assert twin["map_file"] == row["map_file"]
-            assert twin["seeds"] == row["seeds"]
-            shared_fields = ("id", "start", "trajectory", "speed_m_s", "start_delay_s")
-            assert [
-                [actor.get(field) for field in shared_fields]
-                for actor in twin["single_pedestrians"]
-            ] == [
-                [actor.get(field) for field in shared_fields] for actor in row["single_pedestrians"]
-            ]
+            expected = deepcopy(row)
+            expected["name"] = twin["name"]
+            encounter = expected["metadata"]["encounter"]
+            encounter["enabled"] = False
+            if encounter["action"] == "release":
+                actor = next(
+                    ped for ped in expected["single_pedestrians"] if ped["id"] == encounter["actor"]
+                )
+                for field in ("hold_until_robot_within_m", "hold_ref_point", "hold_timeout_s"):
+                    del actor[field]
+                actor["role"] = "wait"
+            assert twin == expected
 
 
 def test_full_wave_2_inventory_uses_all_planners_and_cells(scenarios):
@@ -128,7 +129,7 @@ def test_declared_closure_refuses_route_preflight():
 
 def run_episode(row, seed, planner="goal"):
     """Run one development episode with the ordinary map episode runner."""
-    assert 4001 <= seed <= 4600
+    assert 1001 <= seed <= 1010
     return _run_map_episode(
         row,
         seed,
@@ -146,8 +147,8 @@ def run_episode(row, seed, planner="goal"):
 def test_door_event_and_control_are_written(scenarios, tmp_path):
     """The runner records the actual trigger and keeps paired seed variation identical."""
     name = "wave_2_side_entry_1p80_h10"
-    event = run_episode(scenarios[name], 4001)
-    control = run_episode(scenarios[f"{name}__control"], 4001)
+    event = run_episode(scenarios[name], 1001)
+    control = run_episode(scenarios[f"{name}__control"], 1001)
     first = event["algorithm_metadata"]["encounter"]
     twin = control["algorithm_metadata"]["encounter"]
     assert first["trigger_fired"] is True
@@ -166,7 +167,7 @@ def test_door_event_and_control_are_written(scenarios, tmp_path):
         end_y = trace["steps"][-1]["pedestrians"][0]["position"][1]
         assert (start_y - end_y > 0.5) == moved
     assert first["variation"] == twin["variation"]
-    second_seed = run_episode(scenarios[name], 4002)["algorithm_metadata"]["encounter"]
+    second_seed = run_episode(scenarios[name], 1002)["algorithm_metadata"]["encounter"]
     assert all(first["variation"][k] != second_seed["variation"][k] for k in first["variation"])
     for row, receipt in ((event, first), (control, twin)):
         assert receipt["minimum_distance_m"] == row["metrics"]["min_distance"]
@@ -199,7 +200,7 @@ def test_response_uses_speed_and_lateral_motion(speed, lateral, response):
 )
 def test_moving_event_changes_velocity_gradually(scenarios, scenario_name, final_velocity):
     """The stop and reversal change motion over several frames after the event."""
-    row = run_episode(scenarios[scenario_name], 4001)
+    row = run_episode(scenarios[scenario_name], 1001)
     metadata = row["algorithm_metadata"]
     trigger = metadata["encounter"]["trigger_step"]
     assert trigger is not None
@@ -207,6 +208,50 @@ def test_moving_event_changes_velocity_gradually(scenarios, scenario_name, final
     velocity = [frame["pedestrians"][0]["velocity"][0] for frame in trace]
     assert 0.0 < velocity[trigger] < velocity[trigger - 1]
     assert min(velocity[trigger + 1 :]) <= final_velocity + 1e-8
+
+
+@pytest.mark.parametrize("width", ["1p80", "2p50"])
+def test_long_headway_turn_back_has_forward_motion_before_trigger(scenarios, width):
+    """Both turn-back layouts show the actor walking forward before the trigger."""
+    name = f"wave_2_turn_back_{width}_h16"
+    event = run_episode(scenarios[name], 1001)["algorithm_metadata"]
+    trigger = event["encounter"]["trigger_step"]
+    assert trigger is not None and trigger > 0
+    frames = event["simulation_step_trace"]["steps"]
+    assert frames[trigger - 1]["pedestrians"][0]["velocity"][0] > 0.0
+    assert min(frame["pedestrians"][0]["velocity"][0] for frame in frames[trigger:]) < 0.0
+    control = run_episode(scenarios[f"{name}__control"], 1001)["algorithm_metadata"]
+    assert control["encounter"]["trigger_step"] is None
+    assert event["simulation_step_trace"]["reset"] == control["simulation_step_trace"]["reset"]
+
+
+def test_short_headway_leader_stops_by_contact(scenarios):
+    """The faster braking still starts with forward motion and reaches rest by contact."""
+    row = run_episode(scenarios["wave_2_lead_stop_2p50_h06"], 1009)
+    metadata = row["algorithm_metadata"]
+    trigger = metadata["encounter"]["trigger_step"]
+    frames = metadata["simulation_step_trace"]["steps"]
+    contact = next(frame for frame in frames if frame["collision"]["pedestrian"])
+    assert trigger is not None and trigger > 0
+    assert frames[trigger - 1]["pedestrians"][0]["velocity"][0] > 0.0
+    assert hypot(*contact["pedestrians"][0]["velocity"]) <= 0.01
+
+
+@pytest.mark.parametrize("family", ["queue_release", "clutter"])
+@pytest.mark.parametrize("width", ["1p80", "2p50"])
+def test_goal_observes_timed_releases(scenarios, family, width):
+    """Goal sees each actor leave on schedule and passes the approach without a wall hit."""
+    scenario = scenarios[f"wave_2_{family}_{width}"]
+    row = run_episode(scenario, 1001 if family == "queue_release" else 1003)
+    trace = row["algorithm_metadata"]["simulation_step_trace"]
+    frames = trace["steps"]
+    assert not any(frame["collision"]["obstacle"] for frame in frames)
+    for slot, ped in enumerate(scenario["single_pedestrians"]):
+        start = trace["reset"]["pedestrians"][slot]["position"]
+        moved = next(
+            (f["time_s"] for f in frames if f["pedestrians"][slot]["position"] != start), None
+        )
+        assert moved == pytest.approx(ped["start_delay_s"], abs=0.1)
 
 
 @pytest.mark.parametrize(
@@ -230,4 +275,4 @@ def test_encounter_refuses_unauthored_layout(
     row = deepcopy(scenarios[name])
     row["single_pedestrians"][actor_index][field] = value
     with pytest.raises(ValueError, match=expected_message):
-        run_episode(row, 4001)
+        run_episode(row, 1001)

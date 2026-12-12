@@ -506,9 +506,9 @@ scenarios:
   map_file: ../../maps/successor_svg_maps/norm_set_footway_1p80m_same_direction_1_v1.svg
   single_pedestrians:
   - id: h1
-    start: [8.5, 1.56]
+    start: [9.0, 1.56]
     goal: null
-    trajectory: [[9.65, 1.9], [31.0, 1.9]]
+    trajectory: [[10.15, 1.9], [31.0, 1.9]]
     speed_m_s: 1.0
     metadata: {preserve_authored_speed: true}
   metadata:
@@ -520,9 +520,9 @@ scenarios:
   map_file: ../../maps/successor_svg_maps/norm_set_footway_1p80m_same_direction_1_v1.svg
   single_pedestrians:
   - id: h1
-    start: [8.5, 1.56]
+    start: [9.0, 1.56]
     goal: null
-    trajectory: [[9.65, 1.9], [31.0, 1.9]]
+    trajectory: [[10.15, 1.9], [31.0, 1.9]]
     speed_m_s: 1.0
     metadata: {preserve_authored_speed: true}
   metadata:
@@ -539,25 +539,26 @@ scenarios:
     family: non_yielding
   seeds: [4001, 4002]
   peds_have_robot_repulsion: false
+# At both widths the queue starts far enough ahead for each walker to leave on schedule.
 - name: wave_2_queue_release_1p80
   map_file: ../../maps/successor_svg_maps/norm_set_footway_1p80m_same_direction_3_v1.svg
   single_pedestrians:
   - id: h1
-    start: [10, 1.4]
+    start: [20, 1.4]
     goal: null
     trajectory: [[29.0, 1.4]]
     speed_m_s: 1.25
     metadata: {preserve_authored_speed: true}
     start_delay_s: 8.5
   - id: h2
-    start: [11, 1.4]
+    start: [21, 1.4]
     goal: null
     trajectory: [[29.5, 1.4]]
     speed_m_s: 1.25
     metadata: {preserve_authored_speed: true}
     start_delay_s: 7.75
   - id: h3
-    start: [12, 1.4]
+    start: [22, 1.4]
     goal: null
     trajectory: [[30.0, 1.4]]
     speed_m_s: 1.25
@@ -571,9 +572,9 @@ scenarios:
   map_file: ../../maps/successor_svg_maps/wave_2_clutter_1p80.svg
   single_pedestrians:
   - id: obstruction
-    start: [12.4, 1.9]
+    start: [21.4, 1.9]
     goal: null
-    trajectory: [[18, 1.9], [20, 1.4]]
+    trajectory: [[26, 1.9], [29, 1.4]]
     speed_m_s: 1.25
     metadata: {preserve_authored_speed: true}
     start_delay_s: 8.0
@@ -812,7 +813,7 @@ scenarios:
     metadata: {preserve_authored_speed: true}
   metadata:
     footway_width_m: 2.5
-    encounter: {family: lead_stop, actor: h1, action: stop, enabled: true, headway_s: 0.6, stop_deceleration_m_s2: 1.5}
+    encounter: {family: lead_stop, actor: h1, action: stop, enabled: true, headway_s: 0.6, stop_deceleration_m_s2: 2.5}
   seeds: [4001, 4002]
   peds_have_robot_repulsion: false
 - name: wave_2_lead_stop_2p50_h06__control
@@ -826,7 +827,7 @@ scenarios:
     metadata: {preserve_authored_speed: true}
   metadata:
     footway_width_m: 2.5
-    encounter: {family: lead_stop, actor: h1, action: stop, enabled: false, headway_s: 0.6, stop_deceleration_m_s2: 1.5}
+    encounter: {family: lead_stop, actor: h1, action: stop, enabled: false, headway_s: 0.6, stop_deceleration_m_s2: 2.5}
   seeds: [4001, 4002]
   peds_have_robot_repulsion: false
 - name: wave_2_lead_stop_2p50_h10
@@ -1089,9 +1090,9 @@ scenarios:
   map_file: ../../maps/successor_svg_maps/norm_set_footway_2p50m_same_direction_1_v1.svg
   single_pedestrians:
   - id: h1
-    start: [8.5, 1.91]
+    start: [9.0, 1.91]
     goal: null
-    trajectory: [[9.65, 2.25], [31.0, 2.25]]
+    trajectory: [[10.15, 2.25], [31.0, 2.25]]
     speed_m_s: 1.0
     metadata: {preserve_authored_speed: true}
   metadata:
@@ -1103,9 +1104,9 @@ scenarios:
   map_file: ../../maps/successor_svg_maps/norm_set_footway_2p50m_same_direction_1_v1.svg
   single_pedestrians:
   - id: h1
-    start: [8.5, 1.91]
+    start: [9.0, 1.91]
     goal: null
-    trajectory: [[9.65, 2.25], [31.0, 2.25]]
+    trajectory: [[10.15, 2.25], [31.0, 2.25]]
     speed_m_s: 1.0
     metadata: {preserve_authored_speed: true}
   metadata:
@@ -1126,21 +1127,21 @@ scenarios:
   map_file: ../../maps/successor_svg_maps/norm_set_footway_2p50m_same_direction_3_v1.svg
   single_pedestrians:
   - id: h1
-    start: [10, 1.4]
+    start: [20, 1.4]
     goal: null
     trajectory: [[29.0, 1.4]]
     speed_m_s: 1.25
     metadata: {preserve_authored_speed: true}
     start_delay_s: 8.5
   - id: h2
-    start: [11, 1.4]
+    start: [21, 1.4]
     goal: null
     trajectory: [[29.5, 1.4]]
     speed_m_s: 1.25
     metadata: {preserve_authored_speed: true}
     start_delay_s: 7.75
   - id: h3
-    start: [12, 1.4]
+    start: [22, 1.4]
     goal: null
     trajectory: [[30.0, 1.4]]
     speed_m_s: 1.25
@@ -1154,9 +1155,9 @@ scenarios:
   map_file: ../../maps/successor_svg_maps/wave_2_clutter_2p50.svg
   single_pedestrians:
   - id: obstruction
-    start: [12.4, 2.25]
+    start: [21.4, 2.25]
     goal: null
-    trajectory: [[18, 2.25], [20, 1.4]]
+    trajectory: [[26, 2.25], [29, 1.4]]
     speed_m_s: 1.25
     metadata: {preserve_authored_speed: true}
     start_delay_s: 8.0

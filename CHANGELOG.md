@@ -9,6 +9,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+* **Constant-velocity pedestrian predictor and the 0.2.0 `_pred_cv` arm.** The prediction
+  planner and predictive MPPI take `predictive_pedestrian_predictor: constant_velocity`, which
+  extrapolates each pedestrian's observed velocity instead of loading the learned checkpoint.
+  The default `learned_checkpoint` leaves config hashes and behaviour unchanged. Episode
+  metadata records a configured constant-velocity predictor under `pedestrian_predictor`
+  (`load_status: not_required`), apart from the `foresight_prediction` model-load block, so it
+  is never read as a model fallback. The
+  `_pred_cv` campaign runs `_main`'s two predictive planners with only this key changed (3,420
+  episodes); its reading is the 2026-12-11 amendment in `campaign_v0_2_0_analysis.md`
+  (`--comparison pred_cv`). The analysis refuses a `_pred_cv` run that lacks either planner or
+  any scenario and seed of `_main`'s grid for them.
+
+* **0.2.0 predictor retrain recipe.** `configs/training/predictive/predictor_v0_2_0_world_residual.yaml`
+  (0.2.0 world `configs/scenarios/predictor_world_v0_2_0.yaml`, eight held-out scenario families,
+  role seeds drawn from 100000-199999 under a logged master seed and checked without reading any
+  evaluation or sealed seed list, residual head, early stopping, a constant-velocity gate that a
+  checkpoint passes only with both ADE and FDE strictly lower), the step helper `scripts/training/predictor_v0_2_0_retrain.py` and the
+  clean-clone Slurm entry point `SLURM/predictor_v0_2_0_retrain.sbatch` (pinned commit, refuses
+  dirty trees and reused run directories, writes a run record). The predictive model gains an
+  optional residual head (`velocity_residual`, default off), the trainer `--val-dataset`,
+  `--early-stop-patience` and `--velocity-residual`, and the hard-case collector applies the
+  map runner's episode-seed defaults, so a seed reproduces its route-crowd start states.
+
 * **0.2.0 perception-noise and latency arms.** `_obs_noise_010` is `_main` with 0.10 m Gaussian
   noise on each tracked pedestrian position (`observation_visibility.tracking_noise_std_m`;
   velocities stay exact); `_latency_200ms` is `_main` with a 200 ms control-to-actuation delay

@@ -1383,3 +1383,16 @@ rows:
     citation: RobotState.is_terminal (robot_sf/robot/robot_state.py) and the map runner's episode loop (robot_sf/benchmark/map_runner/map_runner_episode.py).
   status: decided
   varied_by: []
+- id: A-87
+  group: planners
+  assumption: The sacadrl checkpoint looks up to 5 m ahead on the incoming route segment.
+  value: 5.0
+  unit: m
+  set_in:
+  - file: configs/algos/socnav_release_v0_2_0.yaml
+    key: params.goal_lookahead_m
+  source:
+    kind: measurement
+    citation: Development corridor comparisons (2026-12-12 amendment in configs/benchmarks/campaign_v0_2_0_analysis.md).
+  status: decided
+  varied_by: []

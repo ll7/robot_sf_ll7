@@ -703,6 +703,17 @@ evaluation without valid target points is refused (`gate_passes` in
 of this arm existed: the two configurations now copy `_main`'s final ones, the retrain gate
 refuses ties and empty test data, and the no-shift case reads as inconclusive.
 
+## Amendment 2026-12-12: a nearer route target for `sacadrl`
+
+The 0.2.0 `sacadrl` planner gives its learned model a target up to 5 m ahead on the
+route segment leading to the active waypoint. Some development routes gave the model
+a waypoint 22 m away. SocNavBench uses local targets about 4–7 m ahead. In paired
+development runs, wall contacts fell from 60 to zero across the empty 2.50 m corridor
+and the width-scaled hallway, and completions in the corridor with an off-centre
+pillar rose from 26 of 30 to 30 of 30. A 3 m look-ahead gave the same results. The
+navigator keeps the waypoint order and the existing arrival rule.
+[SocNavBench, section 4.1](https://arxiv.org/abs/2103.00047)
+
 ## Amendment 2026-12-12 — denser pedestrian traffic
 
 We added `_density_high` after evaluation outcomes were opened to test whether denser crowds

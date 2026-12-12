@@ -85,7 +85,7 @@ AUDITED_UNIT_FIELDS = frozenset(
     desired_dynamic_clearance desired_static_clearance dt dynamic_window_dt emergency_clearance
     first_step_obstacle_clearance first_step_ped_clearance
     forecast_variant_dt_s forecast_variant_horizons_s forecast_variant_risk_distance_m
-    freezing_speed_threshold global_route_probe_waypoint_distance goal_far_distance
+    freezing_speed_threshold global_route_probe_waypoint_distance goal_far_distance goal_lookahead_m
     goal_posterior_crossing_lateral_margin goal_posterior_near_distance
     goal_posterior_turn_rate goal_posterior_yield_speed goal_tolerance
     guard_first_step_ped_clearance guard_hard_obstacle_clearance guard_hard_ped_clearance
@@ -492,6 +492,8 @@ def _all_values() -> tuple[tuple[str, dict[str, Any]], ...]:
     for arm in VERSIONED_RADIUS_ARMS:
         path = f"configs/algos/{arm}_release_v0_2_0.yaml"
         result.append((path, dict(_number_leaves(_load_yaml(path)))))
+    sacadrl_profile = "configs/algos/socnav_release_v0_2_0.yaml"
+    result.append((sacadrl_profile, dict(_number_leaves(_load_yaml(sacadrl_profile)))))
     result.append((HYBRID_V4_BASE, dict(_number_leaves(_load_yaml(HYBRID_V4_BASE)))))
     for cls in (
         HybridRuleLocalPlannerConfig,
@@ -802,13 +804,13 @@ def test_representative_planner_physical_field_inventory_and_ranges() -> None:
                 continue
             seen.add(name)
             assert name in AUDITED_UNIT_FIELDS, f"unclassified unit-bearing field: {source}.{key}"
-            if value is None and name in ROBOT_RADIUS_FIELDS:
-                # The adapter's environment binding owns this geometry.
+            if value is None and (name in ROBOT_RADIUS_FIELDS or name == "goal_lookahead_m"):
+                # The environment owns unset radii, and the checkpoint look-ahead is opt-in.
                 continue
             numbers = tuple(_numbers(value))
             assert numbers, f"missing numeric physical value: {source}.{key}"
             assert all(math.isfinite(number) for number in numbers), (source, key, numbers)
-            if name == "step_timeout_sec":
+            if name in {"step_timeout_sec", "goal_lookahead_m"}:
                 assert all(number > 0 for number in numbers), (source, key, numbers)
             if name not in ZERO_OR_NEGATIVE_ALLOWED:
                 assert all(number >= 0 for number in numbers), (source, key, numbers)

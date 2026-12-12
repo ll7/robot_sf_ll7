@@ -393,6 +393,7 @@ class SocNavPlannerConfig:
     sacadrl_pref_speed: float = 1.0
     sacadrl_max_other_agents: int = 3
     sacadrl_sorting_method: str = "closest_first"
+    goal_lookahead_m: float | None = field(default=None, kw_only=True)
     predictive_model_id: str = _PREDICTIVE_MODEL_ID
     predictive_checkpoint_path: str | None = None
     predictive_device: str = "cpu"
@@ -709,6 +710,8 @@ class SocNavPlannerConfig:
             Standard dataclass fields plus behavior-changing opt-in selectors.
         """
         payload = asdict(self)
+        if self.goal_lookahead_m is None:
+            payload.pop("goal_lookahead_m")
         payload.update(self._config_hash_overrides())
         return payload
 

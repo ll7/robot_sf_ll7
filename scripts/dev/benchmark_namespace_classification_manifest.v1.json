@@ -348,6 +348,7 @@
     "validation_utils.py",
     "version_utils.py",
     "visualization.py",
+    "wave_2_analysis.py",
     "zenodo_publisher.py"
   ]
 }

@@ -58,6 +58,8 @@ RELEASE_CAMPAIGN_SIZES = {
     "radius_030": 57,
     "radius_040": 57,
     "radius_045": 57,
+    "obs_noise_010": 57,
+    "latency_200ms": 57,
     "ped_inattentive": 57,
     "ped_late_reaction": 57,
 }
@@ -123,6 +125,8 @@ def _test_campaign(tmp_path: Path, suffix: str, *, include_ordinary: bool = Fals
         ("_radius_030", MAIN_ROSTER, 57, 30, 20520),
         ("_radius_040", MAIN_ROSTER, 57, 30, 20520),
         ("_radius_045", MAIN_ROSTER, 57, 30, 20520),
+        ("_obs_noise_010", MAIN_ROSTER, 57, 30, 20520),
+        ("_latency_200ms", MAIN_ROSTER, 57, 30, 20520),
         ("_ped_inattentive", MAIN_ROSTER, 57, 30, 20520),
         ("_ped_late_reaction", MAIN_ROSTER, 57, 30, 20520),
     ],
@@ -139,8 +143,11 @@ def test_config_generates_full_deterministic_inventory(
         for planner in cfg.planners
         if planner.algo == "hybrid_rule_local_planner"
     }
+    # The 0.2.0 plant runs thresholds derived for it; the 0.0.8 plant keeps the frozen
+    # values, which the same formulas give for that plant (test_derived_planner_thresholds_v0_2_0).
+    variant = "uniform" if suffix == "_legacy_plant" else "derived"
     assert hybrid_paths == {
-        key: f"{key}_s30_h600_release_0_2_0_uniform.yaml" for key in UNIFORM_HYBRIDS
+        key: f"{key}_s30_h600_release_0_2_0_{variant}.yaml" for key in UNIFORM_HYBRIDS
     }
     for key in hybrid_paths:
         _assert_uniform_hybrid_freeze(key)

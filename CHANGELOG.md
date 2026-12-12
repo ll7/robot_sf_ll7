@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+* **0.2.0 perception-noise and latency arms.** `_obs_noise_010` is `_main` with 0.10 m Gaussian
+  noise on each tracked pedestrian position (`observation_visibility.tracking_noise_std_m`;
+  velocities stay exact); `_latency_200ms` is `_main` with a 200 ms control-to-actuation delay
+  (`simulation_config.action_latency_ms`, two 0.1 s steps). Both reuse existing switches and run
+  20,520 episodes each on the sealed seeds. The noise stream is derived from the episode seed, so
+  a rerun reproduces the trajectory bytes; a test runs each arm twice and compares the digests.
+  The analysis plan registers their paired reading in a dated amendment before any outcome.
 * **0.2.0 pedestrian-yielding arms.** `_ped_inattentive` is `_main` with the pedestrian
   robot force off (`prf_config.is_active: false`), so pedestrians ignore the robot.
   `_ped_late_reaction` is `_main` with pedestrians reacting to the robot state of 0.5 s
@@ -34,6 +41,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   status and the campaign arms that vary them. `tests/benchmark/test_assumptions_register_v0_2_0.py`
   fails when a configured value drifts from the register. Guide:
   `docs/release/0.2.0/assumptions_register.md`. No behaviour change.
+
+### Changed
+
+* **Faster PPO training with unchanged results.** Training environments switch scenario on
+  every reset, and each switch re-parsed the default map pool's SVG. Parsed maps are now cached
+  per process by file path and content digest (`robot_sf/nav/map_config.py`, and the scenario
+  map loader in `robot_sf/training/scenario_loader.py`); every caller receives its own unpickled
+  copy, so no episode can change the map of the next one. `train_ppo.py` installs
+  `ContiguousDictRolloutBuffer` (`robot_sf/training/rollout_buffer.py`), which yields the same
+  minibatches as SB3's `DictRolloutBuffer` with fewer copies of the occupancy grid: one reused
+  observation store, no second flattened copy before the update, and minibatches gathered into
+  pinned memory or kept on the GPU when it has room. A fixed-seed 50k-step run of the release
+  recipe with in-process workers gives byte-identical rollouts and policy parameters (with
+  subprocess workers, the layout journal's cross-worker seed order already differs between two
+  runs of the same code). `ROBOT_SF_PPO_ROLLOUT_STORAGE=sb3` restores the stock buffer.
 
 ### Fixed
 

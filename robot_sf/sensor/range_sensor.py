@@ -16,6 +16,7 @@ from threading import Barrier, BrokenBarrierError, Lock, local
 import numba
 import numpy as np
 from gymnasium import spaces
+from pysocialforce.kernel_cache import DISK_CACHE
 
 from robot_sf.common.geometry import euclid_dist
 from robot_sf.common.types import Circle2D, Line2D, Range, RobotPose, Vec2D
@@ -200,7 +201,7 @@ class LidarScannerSettings:
         return cls()
 
 
-@numba.njit(fastmath=True, nogil=True, cache=True)
+@numba.njit(fastmath=True, nogil=True, cache=DISK_CACHE)
 def raycast_pedestrians(
     out_ranges: np.ndarray,
     scanner_pos: Vec2D,
@@ -232,7 +233,7 @@ def raycast_pedestrians(
     raycast_circles(out_ranges, scanner_pos, max_scan_range, circles, ray_angles)
 
 
-@numba.njit(fastmath=True, nogil=True, cache=True)
+@numba.njit(fastmath=True, nogil=True, cache=DISK_CACHE)
 def raycast_circles(
     out_ranges: np.ndarray,
     scanner_pos: Vec2D,
@@ -279,7 +280,7 @@ def raycast_circles(
         out_ranges[i] = best_range
 
 
-@numba.njit(fastmath=True, nogil=True, cache=True)
+@numba.njit(fastmath=True, nogil=True, cache=DISK_CACHE)
 def raycast_obstacles(
     out_ranges: np.ndarray,
     scanner_pos: Vec2D,
@@ -309,7 +310,7 @@ def raycast_obstacles(
 
 
 @numba.njit(  # pragma: no cover - exercised via caller; not line-traceable.
-    cache=True,
+    cache=DISK_CACHE,
     fastmath=True,
     nogil=True,
 )
@@ -565,7 +566,7 @@ def lidar_batch_context(
             _LIDAR_BATCH_CONTEXT.binding = previous
 
 
-@numba.njit(nogil=True, cache=True)
+@numba.njit(nogil=True, cache=DISK_CACHE)
 def raycast(  # noqa: PLR0913
     scanner_pos: Vec2D,
     obstacles: np.ndarray,
@@ -654,7 +655,7 @@ def _dynamic_objects_to_circle_array(occ: ContinuousOccupancy) -> np.ndarray | N
     return np.array(rows, dtype=np.float64)
 
 
-@numba.njit(fastmath=True, nogil=True, cache=True)
+@numba.njit(fastmath=True, nogil=True, cache=DISK_CACHE)
 def range_postprocessing(
     out_ranges: np.ndarray, scan_noise: np.ndarray, max_scan_dist: float
 ) -> None:

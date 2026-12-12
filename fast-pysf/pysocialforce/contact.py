@@ -9,6 +9,7 @@ from numba import njit
 from scipy import spatial
 
 from pysocialforce.config import FOUNDATION_PED_RADIUS_M, FOUNDATION_WALL_PAIRS
+from pysocialforce.kernel_cache import DISK_CACHE
 
 # The installed typing namespace omits this public compiled extension export.
 cKDTree = cast("Any", spatial).cKDTree
@@ -540,7 +541,7 @@ def _pair_sweeps(velocity, caps, fixed, indices, normals, gap_rates, count, targ
                 _cap(velocity, j, caps)
 
 
-@njit(nogil=True, cache=True)
+@njit(nogil=True, cache=DISK_CACHE)
 def _project(  # noqa: PLR0912, PLR0913
     xy, velocity, caps, walls, radius, dt, fixed, buffers, passes, broad_phase, obstacle_geometry
 ):

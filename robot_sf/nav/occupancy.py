@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 import numba
 import numpy as np
 from loguru import logger
+from pysocialforce.kernel_cache import DISK_CACHE
 
 from robot_sf.common.geometry import euclid_dist
 from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
@@ -34,7 +35,7 @@ _DEGENERATE_SEGMENT_EPS = 1e-12
 
 @numba.njit(  # pragma: no cover - exercised via callers; not line-traceable.
     fastmath=True,
-    cache=True,
+    cache=DISK_CACHE,
 )
 def is_circle_circle_intersection(c_1: Circle2D, c_2: Circle2D) -> bool:
     """
@@ -74,7 +75,7 @@ def is_circle_circle_intersection(c_1: Circle2D, c_2: Circle2D) -> bool:
 
 @numba.njit(  # pragma: no cover - exercised via callers; not line-traceable.
     fastmath=True,
-    cache=True,
+    cache=DISK_CACHE,
 )
 def _circle_collides_any_points(
     center_x: float,
@@ -98,7 +99,7 @@ def _circle_collides_any_points(
 
 @numba.njit(  # pragma: no cover - exercised via callers; not line-traceable.
     fastmath=True,
-    cache=True,
+    cache=DISK_CACHE,
 )
 def is_circle_line_intersection(circle: Circle2D, segment: Line2D) -> bool:
     """Simple vector math implementation using quadratic solution formula.
@@ -142,7 +143,7 @@ def is_circle_line_intersection(circle: Circle2D, segment: Line2D) -> bool:
 
 @numba.njit(  # pragma: no cover - exercised via callers; not line-traceable.
     fastmath=True,
-    cache=True,
+    cache=DISK_CACHE,
 )
 def _circle_collides_any_flat_segments(
     c_x: float,

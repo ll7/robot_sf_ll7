@@ -12,9 +12,29 @@ from tempfile import TemporaryDirectory
 import numpy as np
 import pytest
 from pysocialforce.contact import _project
-from pysocialforce.forces import all_moussaid_wall_forces, social_force
+from pysocialforce.forces import _cached_social_force, all_moussaid_wall_forces
 
 from robot_sf.sensor.range_sensor import raycast
+
+DISK_CACHE_SWITCH = "ROBOT_SF_NUMBA_DISK_CACHE"
+# Base 301aaa748 (no disk cache) produced these 16-step rollouts on the reference platform.
+FOUNDATION_ENV_BASE_DIGEST = "083cc18af484c9f4cac917f20810c711ef5f2bd9090616331868f47cd5b353b9"
+FOUNDATION_SIMULATOR_BASE_DIGEST = (
+    "c626b68a667b9ad7ac47569d8c7a274075556b40bd15ac2f78ab232d1080495b"
+)
+
+
+def _cache_env(cache_dir: str, *, disk_cache: bool) -> dict[str, str]:
+    """Return a subprocess environment with a private Numba cache directory.
+
+    Returns:
+        Environment with the disk-cache switch set or removed.
+    """
+    env = dict(os.environ, NUMBA_CACHE_DIR=cache_dir, NUMBA_DEBUG_CACHE="0", PYTHONHASHSEED="1001")
+    env.pop(DISK_CACHE_SWITCH, None)
+    if disk_cache:
+        env[DISK_CACHE_SWITCH] = "1"
+    return env
 
 
 def _fixed_kernel_calls() -> dict:
@@ -26,7 +46,7 @@ def _fixed_kernel_calls() -> dict:
     positions = np.array([[0.0, 0.0], [1.0, 0.0]])
     velocity = np.zeros_like(positions)
     walls = np.array([[2.0, -1.0, 2.0, 1.0, 0.0, 0.0]])
-    force = social_force(positions, velocity, 2.0, 2, 3, 2.0, 0.35, True)
+    force = _cached_social_force(positions, velocity, 2.0, 2, 3, 2.0, 0.35, True)
     wall_force = np.zeros_like(positions)
     evaluated = all_moussaid_wall_forces(wall_force, positions, walls, 2.0)
 
@@ -55,8 +75,7 @@ def _fixed_kernel_calls() -> dict:
         enemy_radius=0.0,
         other_robot_circles=None,
     )
-    # Social force compiles per process; see test_foundation_rollouts_do_not_depend_on_cache_writer.
-    kernels = (all_moussaid_wall_forces, _project, raycast)
+    kernels = (_cached_social_force, all_moussaid_wall_forces, _project, raycast)
     return {
         "outputs": {
             "contact_status": status,
@@ -74,7 +93,7 @@ def test_simulation_kernels_reuse_disk_cache() -> None:
     """Cold and fresh cache-hit processes produce the same force, contact and range outputs."""
     command = [sys.executable, str(Path(__file__).resolve())]
     with TemporaryDirectory() as cache_dir:
-        env = dict(os.environ, NUMBA_CACHE_DIR=cache_dir, NUMBA_DEBUG_CACHE="0")
+        env = _cache_env(cache_dir, disk_cache=True)
         cold, warm = [
             json.loads(subprocess.check_output(command, env=env, text=True, timeout=120))
             for _ in range(2)
@@ -104,7 +123,7 @@ def test_simulation_kernels_reuse_disk_cache() -> None:
 def test_legacy_replay_preserves_rounding_after_partial_cache_prime(prime: str) -> None:
     """Preserve the frozen wall replay after other processes have run force kernels."""
     with TemporaryDirectory() as cache_dir:
-        env = dict(os.environ, NUMBA_CACHE_DIR=cache_dir, NUMBA_DEBUG_CACHE="0")
+        env = _cache_env(cache_dir, disk_cache=True)
         subprocess.run(
             [sys.executable, "-c", f"import numpy as np; {prime}"],
             env=env,
@@ -121,17 +140,30 @@ def test_legacy_replay_preserves_rounding_after_partial_cache_prime(prime: str) 
     assert digest == "3567ab1c9e5036e8da0884cf021cfad831490b1f42b1e89755e7d456909a0e07"
 
 
-@pytest.mark.parametrize("foundation_rollback", [False, True], ids=["0.0.8", "foundation-rollback"])
-def test_legacy_sensor_replay_matches_after_cache_prime(foundation_rollback: bool) -> None:
-    """Keep the released trajectory equal with an empty and a populated sensor cache."""
+@pytest.mark.parametrize(
+    ("foundation_rollback", "expected_digest"),
+    [
+        (False, "f9b0eb37a1656ec5c3b408fa1b7db494243170591a7ca75f7bbbfdb13f47738c"),
+        (True, "1659974410dd11b18ea24c887c05b217e1b937f22b005b5f6fce87197c5dd50e"),
+    ],
+    ids=["0.0.8", "foundation-rollback"],
+)
+def test_legacy_sensor_replay_matches_after_cache_prime(
+    foundation_rollback: bool, expected_digest: str
+) -> None:
+    """Keep the released trajectory equal with an empty and a populated sensor cache.
+
+    On the reference platform both runs must equal the digests pinned in
+    ``test_legacy_release_trajectory_is_byte_identical``.
+    """
+    from tests.sim.test_pedestrian_robot_velocity import _digest_is_pinned
+
     replay = (
         "from tests.sim.test_pedestrian_robot_velocity import _legacy_release_digest; "
         f"print(_legacy_release_digest(foundation_rollback={foundation_rollback!r}))"
     )
     with TemporaryDirectory() as cache_dir:
-        env = dict(
-            os.environ, NUMBA_CACHE_DIR=cache_dir, NUMBA_DEBUG_CACHE="0", PYTHONHASHSEED="1001"
-        )
+        env = _cache_env(cache_dir, disk_cache=True)
         cold, warm = [
             subprocess.check_output(
                 [sys.executable, "-c", replay], env=env, text=True, timeout=120
@@ -139,6 +171,8 @@ def test_legacy_sensor_replay_matches_after_cache_prime(foundation_rollback: boo
             for _ in range(2)
         ]
     assert warm == cold
+    if _digest_is_pinned(sys.platform, platform.machine()):
+        assert cold == expected_digest
 
 
 def _foundation_env_digest(steps: int = 16) -> str:
@@ -197,35 +231,63 @@ def _foundation_simulator_digest(steps: int = 16) -> str:
     return digest.hexdigest()
 
 
-def test_foundation_rollouts_do_not_depend_on_cache_writer() -> None:
-    """A cache written by one 0.2.0 workflow leaves the other workflow's bytes unchanged.
+def _rollout(name: str, cache_dir: str, *, disk_cache: bool) -> str:
+    """Run one rollout helper in a fresh interpreter.
 
-    The benchmark environment and a direct simulation compile the force kernels in different
-    orders. Each order must keep its own rounding when the other one wrote the shared cache.
+    Returns:
+        The helper's digest.
     """
+    command = f"from tests.test_numba_kernel_cache import {name}; print({name}())"
+    return subprocess.check_output(
+        [sys.executable, "-c", command],
+        env=_cache_env(cache_dir, disk_cache=disk_cache),
+        text=True,
+        timeout=300,
+    ).strip()
+
+
+def _assert_base_digests(env_digest: str, simulator_digest: str) -> None:
     from tests.sim.test_pedestrian_robot_velocity import _digest_is_pinned
 
-    def rollout(name: str, cache_dir: str) -> str:
-        env = dict(
-            os.environ, NUMBA_CACHE_DIR=cache_dir, NUMBA_DEBUG_CACHE="0", PYTHONHASHSEED="1001"
-        )
-        command = f"from tests.test_numba_kernel_cache import {name}; print({name}())"
-        return subprocess.check_output(
-            [sys.executable, "-c", command], env=env, text=True, timeout=300
-        ).strip()
-
-    with TemporaryDirectory() as env_cache, TemporaryDirectory() as sim_cache:
-        env_cold = rollout("_foundation_env_digest", env_cache)
-        sim_cold = rollout("_foundation_simulator_digest", sim_cache)
-        env_after_sim = rollout("_foundation_env_digest", sim_cache)
-        sim_after_env = rollout("_foundation_simulator_digest", env_cache)
-
-    assert env_after_sim == env_cold
-    assert sim_after_env == sim_cold
     if _digest_is_pinned(sys.platform, platform.machine()):
-        # Base 301aaa748 (before disk caching) produced these bytes on the reference platform.
-        assert env_cold == "083cc18af484c9f4cac917f20810c711ef5f2bd9090616331868f47cd5b353b9"
-        assert sim_cold == "c626b68a667b9ad7ac47569d8c7a274075556b40bd15ac2f78ab232d1080495b"
+        assert env_digest == FOUNDATION_ENV_BASE_DIGEST
+        assert simulator_digest == FOUNDATION_SIMULATOR_BASE_DIGEST
+
+
+def test_default_runs_share_no_compiled_kernels_between_workflows() -> None:
+    """Without the switch, 0.2.0 rollouts keep base bytes whatever ran before them.
+
+    The benchmark environment and a direct simulation compile the force kernels in different
+    orders, and compiled rounding depends on that order. Neither may write simulation kernels
+    to the shared cache, so each one reproduces its own bytes after the other has run.
+    """
+    with TemporaryDirectory() as shared:
+        env_first = _rollout("_foundation_env_digest", shared, disk_cache=False)
+        simulator_after_env = _rollout("_foundation_simulator_digest", shared, disk_cache=False)
+        env_after_simulator = _rollout("_foundation_env_digest", shared, disk_cache=False)
+        written = sorted(path.name for path in Path(shared).rglob("*.nbi"))
+
+    assert env_after_simulator == env_first
+    _assert_base_digests(env_first, simulator_after_env)
+    # Only the kernel that the base already cached may appear.
+    assert all(name.startswith("ped_robot_force.ttc_robot_force-") for name in written)
+
+
+@pytest.mark.parametrize(
+    "helper",
+    ["_foundation_env_digest", "_foundation_simulator_digest"],
+    ids=["benchmark-environment", "direct-simulator"],
+)
+def test_opt_in_cache_reproduces_its_own_workflow(helper: str) -> None:
+    """With the switch, a workflow reading its own cache reproduces its empty-cache bytes."""
+    with TemporaryDirectory() as private:
+        cold = _rollout(helper, private, disk_cache=True)
+        warm = _rollout(helper, private, disk_cache=True)
+    assert warm == cold
+    if helper == "_foundation_env_digest":
+        _assert_base_digests(cold, FOUNDATION_SIMULATOR_BASE_DIGEST)
+    else:
+        _assert_base_digests(FOUNDATION_ENV_BASE_DIGEST, cold)
 
 
 if __name__ == "__main__":

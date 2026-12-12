@@ -33,7 +33,7 @@ def write_validated_to_handle(
     if "_episode_trajectory_payload" in record:
         write_episode_trajectory(record, Path(handle.name))
     validate_episode(record, schema)
-    handle.write(json.dumps(record, sort_keys=True) + "\n")
+    handle.write(json.dumps(record, sort_keys=True, allow_nan=False) + "\n")
 
 
 def repair_jsonl_tail(path: Path) -> None:

@@ -79,6 +79,7 @@ from robot_sf.benchmark.circuit_breaker import (  # noqa: F401 - compatibility e
 )
 from robot_sf.benchmark.constants import EPISODE_SCHEMA_VERSION
 from robot_sf.benchmark.event_ledger import validate_record_event_ledger
+from robot_sf.benchmark.json_artifacts import episode_json_record
 from robot_sf.benchmark.local_model_artifacts import validate_no_local_model_artifacts
 from robot_sf.benchmark.manifest import load_manifest, save_manifest
 from robot_sf.benchmark.metrics import EpisodeData, compute_all_metrics, post_process_metrics
@@ -2606,7 +2607,7 @@ def run_episode(  # noqa: PLR0913, PLR0915 - admission precedes existing episode
             planner_decision_samples_ns
         )
         record["planner_decision_step_durations_ns"] = planner_decision_samples_ns
-    return record
+    return episode_json_record(record)
 
 
 def validate_and_write(
@@ -2624,7 +2625,7 @@ def validate_and_write(
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with out_path.open("a", encoding="utf-8") as f:
-        f.write(json.dumps(record, sort_keys=True) + "\n")
+        f.write(json.dumps(record, sort_keys=True, allow_nan=False) + "\n")
 
 
 __all__ = [
@@ -2693,7 +2694,7 @@ def _write_validated_record(out_path: Path, schema: dict[str, Any], rec: dict[st
         raise ValueError("Episode integrity contradictions detected: " + "; ".join(violations))
     validate_episode(rec, schema)
     with out_path.open("a", encoding="utf-8") as f:
-        f.write(json.dumps(rec, sort_keys=True) + "\n")
+        f.write(json.dumps(rec, sort_keys=True, allow_nan=False) + "\n")
 
 
 _error_signature = error_signature

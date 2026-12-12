@@ -43,6 +43,7 @@ from robot_sf.benchmark.checkpoint_staging_receipt import (
     validate_checkpoint_staging_receipt,
 )
 from robot_sf.benchmark.identity.hash_utils import sha256_file
+from robot_sf.benchmark.json_artifacts import json_artifact
 from robot_sf.benchmark.orca_preflight import OrcaRvo2PreflightError, check_orca_rvo2_preflight
 from robot_sf.benchmark.release_acceptance import (
     validate_development_rehearsal_acceptance,
@@ -192,7 +193,9 @@ def _read_json(path: Path) -> dict[str, Any]:
 def _write_json(path: Path, payload: dict[str, Any]) -> None:
     """Write a JSON object to disk."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    path.write_text(
+        json.dumps(json_artifact(payload), indent=2, allow_nan=False) + "\n", encoding="utf-8"
+    )
 
 
 def _public_campaign_result(run_payload: dict[str, Any]) -> dict[str, Any]:

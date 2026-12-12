@@ -50,6 +50,7 @@ from robot_sf.benchmark.infeasible_probe_safe_failure import (
     PROBE_SCENARIO_IDS,
     safe_failure_summary,
 )
+from robot_sf.benchmark.json_artifacts import json_artifact
 from robot_sf.benchmark.map_runner.contact_attribution import REST_SPEED_M_S
 from robot_sf.benchmark.spawn_validity import record_has_invalid_spawn
 from robot_sf.benchmark.step_zero_provenance import reset_assets_sha256
@@ -3178,9 +3179,10 @@ def write_outputs(result: dict[str, Any], out_dir: Path) -> list[Path]:
     figures = write_figures(result, out_dir)
     result["figures"] = [path.name for path in figures]
     json_path = out_dir / "analysis.json"
-    json_path.write_text(json.dumps(result, indent=2, sort_keys=True, default=_clean) + "\n")
+    encoded = json_artifact(result)
+    json_path.write_text(json.dumps(encoded, indent=2, sort_keys=True, allow_nan=False) + "\n")
     md_path = out_dir / "tables.md"
-    md_path.write_text(render_markdown(result), encoding="utf-8")
+    md_path.write_text(render_markdown(encoded), encoding="utf-8")
     return [json_path, md_path, *figures]
 
 
@@ -3291,7 +3293,9 @@ def main(argv: list[str] | None = None) -> int:
         }
         if exc.evidence_failures is not None:
             payload["evidence_failures"] = exc.evidence_failures
-        (args.output_dir / "refusal.json").write_text(json.dumps(payload, indent=2) + "\n")
+        (args.output_dir / "refusal.json").write_text(
+            json.dumps(json_artifact(payload), indent=2, allow_nan=False) + "\n"
+        )
         logger.error("{}", exc)
         return 2
     for path in write_outputs(result, args.output_dir):

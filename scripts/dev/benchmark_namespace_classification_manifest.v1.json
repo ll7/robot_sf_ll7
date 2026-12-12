@@ -128,6 +128,7 @@
     "issue_6412_real_reexport.py",
     "issue_6814_trace_reexport.py",
     "issue_6971_safety_wrapper_preregistration.py",
+    "json_artifacts.py",
     "last_avoidable_fixtures.py",
     "last_avoidable_replay.py",
     "latency",

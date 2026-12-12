@@ -292,3 +292,44 @@ def test_environment_action_carries_acceleration_kind_and_units(
         action = step["controls"]["environment_action"]
         assert action["kind"] == "acceleration"
         assert action["units"] == {"linear_velocity": "m/s^2", "angular_velocity": "rad/s^2"}
+
+
+@pytest.mark.parametrize(
+    ("row_reasons", "remaining"),
+    [
+        (
+            {
+                "/algorithm_metadata/robot_force_samples/1/fx": "positive_infinity",
+                "/metrics/min_separation_corrupted_m": "tracking_disabled_no_samples",
+            },
+            {"/metrics/min_separation_corrupted_m": "tracking_disabled_no_samples"},
+        ),
+        ({"/algorithm_metadata/robot_force_samples/1/fx": "positive_infinity"}, None),
+    ],
+    ids=["row-keeps-other-reasons", "row-map-removed-when-empty"],
+)
+def test_force_sample_reasons_move_from_row_to_trajectory(
+    tmp_path: Path, row_reasons: dict[str, str], remaining: dict[str, str] | None
+) -> None:
+    """Reasons for unavailable force samples travel with the samples into the sidecar."""
+    from robot_sf.benchmark.analysis_trace import trace_artifact_sha256
+    from robot_sf.benchmark.episode_trajectory import write_episode_trajectory
+
+    record = {
+        "algorithm_metadata": {"robot_force_samples": [{"fx": 0.5}, {"fx": None}]},
+        "nonfinite_values": dict(row_reasons),
+        "provenance": {},
+        "_episode_trajectory_payload": {"schema_version": "test"},
+    }
+    output = tmp_path / "episodes.jsonl"
+
+    write_episode_trajectory(record, output)
+
+    sidecar = output.parent / record["episode_trajectory"]["path"]
+    trace = json.loads(gzip.decompress(sidecar.read_bytes()))
+    assert trace["robot_force_samples"] == [{"fx": 0.5}, {"fx": None}]
+    assert trace["nonfinite_values"] == {"/robot_force_samples/1/fx": "positive_infinity"}
+    assert trace["artifact_sha256"] == trace_artifact_sha256(trace)
+    assert record["provenance"]["artifact_sha256"] == trace["artifact_sha256"]
+    assert record.get("nonfinite_values") == remaining
+    assert "robot_force_samples" not in record["algorithm_metadata"]

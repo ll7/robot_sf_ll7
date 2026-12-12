@@ -675,10 +675,10 @@ class TestRunMapEpisodeCharacterization:
         assert profile["comfort_force_definition"] == "recorded_robot_pedestrian_force_magnitude"
         output_path = tmp_path / "episodes.jsonl"
         validate_and_write(record, "robot_sf/benchmark/schemas/episode.schema.v1.json", output_path)
-        # The golden bytes include algorithm_metadata.hybrid_mechanism: null for non-hybrid rows.
+        # The golden bytes include null separation and its reason when tracking is disabled.
         assert (
             hashlib.sha256(output_path.read_bytes()).hexdigest()
-            == "537f895070782008b2e8f173433807ecf8799fda257a24aa02abd1d4eb7b2f47"
+            == "851e1b5ccbb6e6f709894ec7efe510154e0696b7cbeec07bc2aa50df568b3094"
         )
 
     def test_episode_record_has_required_top_level_keys(

@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from robot_sf.benchmark.identity.hash_utils import sha256_file
+from robot_sf.benchmark.json_artifacts import episode_json_record
 from robot_sf.common.atomic_io import atomic_write_json, atomic_write_text
 
 if TYPE_CHECKING:
@@ -137,8 +138,12 @@ def retain_arm_identity(
         }
         if "campaign_episode_identity" in row and row["campaign_episode_identity"] != identity:
             raise ValueError("Retained episode identity differs from the current registration")
+        row.update(episode_json_record(row))
         row["campaign_episode_identity"] = identity
-    atomic_write_text(episodes_path, "".join(json.dumps(row) + "\n" for row in rows))
+    atomic_write_text(
+        episodes_path,
+        "".join(json.dumps(row, allow_nan=False) + "\n" for row in rows),
+    )
     return expected
 
 

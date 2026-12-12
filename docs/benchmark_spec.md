@@ -430,6 +430,30 @@ Each episode record is schema-validated against
   for threshold provenance and reproducibility
 * Git/config hashes for reproducibility
 
+### Unavailable numbers in JSON
+
+Episode rows, campaign manifests and the 0.2.0 analysis (schema v6) use standard JSON. A number
+that cannot be represented as a finite value is written as `null`. The top-level
+`nonfinite_values` object records the reason at each converted field. Its keys are JSON
+Pointers, which locate a value by listing its keys and array indices from the document root.
+For example, `/metrics/min_separation_corrupted_m` points to the minimum separation in the
+metrics block. An existing `null` can still have a field-specific meaning, such as a statistic
+with no eligible episodes.
+
+- `tracking_disabled_no_samples` means tracking precision was off, so the episode recorded
+  no corrupted separation. The reason applies to both the metrics and the observation summary.
+- `no_finite_separation_sample` means the input contained no finite distance. This includes
+  predicted separation in an episode without pedestrians, in both copies of `metric_values`.
+  It also covers episodes with tracking enabled but no finite corrupted separation.
+- `undefined`, `positive_infinity` and `negative_infinity` identify other non-finite numeric
+  results. If a field uses positive infinity for an unbounded interval, its reason preserves
+  that distinction.
+
+Readers use the finite values as before and treat unavailable measurements as missing.
+Readers of historical rows can still encounter `Infinity` or `NaN` at these locations.
+Publication archives preserve the bytes of their inputs, including trajectory files. Rebuild
+any input containing these legacy tokens before exporting a new archive.
+
 ### Optional planner decision timing
 
 Add this block to a camera-ready campaign YAML to record planner timings.

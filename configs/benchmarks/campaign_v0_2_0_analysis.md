@@ -456,7 +456,9 @@ performance against that reference. The 0.2.0 campaign and RQ3 analyses use othe
 
 This amendment was made after evaluation outcomes were opened. For 0.2.0, a route completes
 when the robot centre enters the goal rectangle or comes within 0.20 m of its sampled target.
-Each planner with a stopping tolerance, including both uniform hybrids, uses 0.20 m.
+Each planner with a stopping tolerance uses 0.20 m. For both hybrids this holds in the
+`…_release_0_2_0_derived.yaml` candidates that every arm on the 0.2.0 robot runs and in the
+`…_release_0_2_0_uniform*.yaml` candidates that `_legacy_plant` and the RQ3 runs keep.
 The 0.20 m value follows the Husky A200 `xy_goal_tolerance` setting. The previous 0.25 m planner
 tolerance has no recorded source.
 [Husky planner settings](https://github.com/husky/husky/blob/41e15d283a8d955938204e79554a875264417bb9/husky_navigation/config/planner.yaml#L23-L26) ·

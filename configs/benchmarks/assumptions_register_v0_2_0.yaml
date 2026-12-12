@@ -1257,3 +1257,14 @@ rows:
   varied_by: []
   foundation_register: F-18
   note: Provisional until #10782 merges; the base branch probe is 0.80 m wide, derived for the 0.45 m radius. Not value-checked because #10782 computes the width instead of writing it as a literal.
+- id: A-83
+  group: outcomes and metrics
+  assumption: An episode ends on the first step that detects a robot–pedestrian collision.
+  value: first detected pedestrian collision
+  unit: none
+  source_only: true
+  source:
+    kind: convention
+    citation: RobotState.is_terminal (robot_sf/robot/robot_state.py) and the map runner's episode loop (robot_sf/benchmark/map_runner/map_runner_episode.py).
+  status: decided
+  varied_by: []

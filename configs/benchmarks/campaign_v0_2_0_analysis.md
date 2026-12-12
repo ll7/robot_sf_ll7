@@ -342,6 +342,25 @@ missing record, separate from an episode without pedestrian contact. These count
 diagnostic: they support no ranking claim, and the collision rate still counts every recorded
 contact.
 
+### Impact speed at first contact
+
+For each planner and campaign arm, report the speed of the first robot–pedestrian contact in
+each episode. Use the first pedestrian event in the time-ordered collision records. If several
+pedestrians make contact on that step, the record uses the nearest one. The recorded speed is
+the magnitude of the difference between the robot's and pedestrian's velocities during that
+simulation step.
+
+The descriptive bins are below 0.5 m/s, 0.5 to below 1.0 m/s, 1.0 through 1.5 m/s, and above
+1.5 m/s. The boundaries at 1.0 and 1.5 m/s use two speeds tested by
+[Paez-Granados and Billard (2022)](https://doi.org/10.1038/s41598-022-09349-9). The 0.5 m/s
+boundary gives more detail at low speeds. These bins describe speed alone. Injury risk also
+depends on factors such as robot mass and the part of the body struck.
+
+A contact with no usable speed enters `unknown_speed`, including older episodes that report a
+pedestrian collision without a collision record. In `analysis.json`, `contact_severity` shows
+counts and shares of all first pedestrian contacts, including contacts with unknown speed.
+With zero contacts, counts are zero and shares are `null`. The counts also appear in `tables.md`.
+
 ## Perfect perception
 
 Added on 2026-12-11, before any outcome of this arm existed. In `_main` each planner sees only

@@ -118,11 +118,12 @@ def test_legacy_replay_preserves_rounding_after_partial_cache_prime(prime: str) 
     assert digest == "3567ab1c9e5036e8da0884cf021cfad831490b1f42b1e89755e7d456909a0e07"
 
 
-def test_legacy_sensor_replay_matches_after_cache_prime() -> None:
+@pytest.mark.parametrize("foundation_rollback", [False, True], ids=["0.0.8", "foundation-rollback"])
+def test_legacy_sensor_replay_matches_after_cache_prime(foundation_rollback: bool) -> None:
     """Keep the released trajectory equal with an empty and a populated sensor cache."""
     replay = (
         "from tests.sim.test_pedestrian_robot_velocity import _legacy_release_digest; "
-        "print(_legacy_release_digest())"
+        f"print(_legacy_release_digest(foundation_rollback={foundation_rollback!r}))"
     )
     with TemporaryDirectory() as cache_dir:
         env = dict(

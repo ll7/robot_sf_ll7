@@ -699,12 +699,6 @@ def lidar_ray_offsets(num_rays: int, visual_angle_portion: float) -> np.ndarray:
     return angles
 
 
-@lru_cache(maxsize=1)
-def _initialize_range_math() -> None:
-    """Keep the original fast-math square available when a scan loads from disk."""
-    circle_line_intersection_distance(((1.0, 0.0), 0.25), (0.0, 0.0), (1.0, 0.0))
-
-
 def _lidar_ray_scan_impl(
     pose: RobotPose,
     occ: ContinuousOccupancy,
@@ -792,7 +786,6 @@ def _lidar_ray_scan_impl(
                 ray_angles_out,
             )
     range_postprocessing(ranges, scan_noise, scan_dist)
-    _initialize_range_math()
     return ranges, ray_angles_out
 
 

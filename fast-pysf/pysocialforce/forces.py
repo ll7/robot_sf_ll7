@@ -238,13 +238,18 @@ class SocialForce:
         """
         ped_positions = self.peds.pos()
         ped_velocities = self.peds.vel()
-        if self._obstacle_config is not None:
+        obstacle_config = self._obstacle_config
+        wall_law = getattr(obstacle_config, "law_version", None)
+        frozen_replay = obstacle_config is not None and obstacle_config.contract_legacy_distance
+        # The frozen plant keeps its social-force compilation order even during a wall-law rollback.
+        if obstacle_config is not None and not frozen_replay:
             _initialize_strict_force_math()
         if _release_gil_for_social_force.get():
             kernel = _social_force_gil_releasing
+        elif wall_law in FOUNDATION_WALL_PAIRS and not frozen_replay:
+            kernel = _cached_social_force
         else:
-            wall_law = getattr(self._obstacle_config, "law_version", None)
-            kernel = _cached_social_force if wall_law in FOUNDATION_WALL_PAIRS else social_force
+            kernel = social_force
         kernel_version = resolve_social_force_kernel_version(
             getattr(self.config, "kernel_version", None)
         )

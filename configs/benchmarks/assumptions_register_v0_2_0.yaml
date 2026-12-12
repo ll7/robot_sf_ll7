@@ -1163,17 +1163,17 @@ rows:
   note: The value has no effect at run time but misleads readers of the files; correct or comment it.
 - id: A-75
   group: planners
-  assumption: Planner clearance and speed settings keep their 0.0.8 tuning, made for a 1.0 m robot and 0.4 m pedestrians.
-  value: frozen 0.0.8 settings
+  assumption: Planner clearance and speed settings keep their 0.0.8 tuning, made for a 1.0 m robot and 0.4 m pedestrians, except four hybrid distances recomputed for the 0.35 m robot.
+  value: frozen 0.0.8 settings; hybrid stop, slow and moderate levels and static escape floor derived for the 0.35 m robot
   unit: none
   source_only: true
   source:
     kind: convention
-    citation: Roster decision of 2026-12-10, configs/benchmarks/campaign_v0_2_0_analysis.md
+    citation: Roster decision of 2026-12-10 and threshold amendment of 2026-12-11, configs/benchmarks/campaign_v0_2_0_analysis.md
   status: decided
-  varied_by: [legacy_planner_caps]
+  varied_by: [legacy_planner_caps, legacy_plant]
   foundation_register: F-23
-  note: The planner-caps arm varies speed limits only.
+  note: The planner-caps arm varies speed limits only. The derived values (stop 0.15 m, slow 0.25 m, moderate 1.37 m surface gap, escape floor 0.35 m) sit in the _derived hybrid candidates and tests/benchmark/test_derived_planner_thresholds_v0_2_0.py recomputes them; the 0.0.8 plant arm keeps the frozen values, which the same formulas give for that plant.
 - id: A-76
   group: planners
   assumption: ORCA adds this margin around static obstacles and stationary pedestrians.

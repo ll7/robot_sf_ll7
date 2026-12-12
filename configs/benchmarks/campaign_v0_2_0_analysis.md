@@ -14,6 +14,7 @@ scenario and seed. The seed fixes the random inputs for pairing.
 | `_legacy_planner_caps` | 12 affected entries | 57 | 30 | 20,520 |
 | `_radius_030`, `_radius_040`, `_radius_045` | 12 each | 57 | 30 | 20,520 each (61,560) |
 | `_obs_noise_010`, `_latency_200ms` | 12 each | 57 | 30 | 20,520 each (41,040) |
+| `_ped_inattentive`, `_ped_late_reaction` | 12 each | 57 | 30 | 20,520 each (41,040) |
 
 The inventory uses the release scenario matrix and its authored time budgets.
 The main roster comes from 0.0.8. Prediction Planner, Predictive MPPI, Risk DWA and Guarded
@@ -609,3 +610,56 @@ of such a dependence, inconclusive about a small effect. The Goal planner reads 
 its noise-arm rows must agree with `_main` in every pair; any difference marks a run or
 determinism fault and stops the reading of that arm. These rows are an addendum: `_main` stays
 the reported condition.
+
+## Amendment 2026-12-11: pedestrians that do not give way
+
+Added on 2026-12-11, before any outcome of these arms on the evaluation seeds existed. A
+development smoke on seeds outside the evaluation set checked only that both arms run and
+repeat exactly. Outcomes of other 0.2.0 configurations were seen before this amendment.
+
+In every 0.2.0 configuration so far, each pedestrian reacts to the robot. It predicts the
+time to collision from the positions and velocities of both bodies and steps aside or slows
+down when contact is less than 3 s away
+([pedestrian clearance around the robot](../../docs/release/0.2.0/pedestrian_robot_avoidance.md)).
+It perceives the robot at once and through walls. A planner that relies on pedestrians
+giving way can therefore look better than it would among people who do not notice the
+robot. Two arms measure how much of each planner's result depends on that yielding:
+
+- `_ped_inattentive` repeats `_main` with the robot force switched off
+  (`prf_config.is_active: false`). Pedestrians then ignore the robot: they neither steer
+  around it nor brake for it when it stands still. Their goals, walls and the forces
+  between pedestrians stay as in `_main`, and body contact still counts as a collision.
+- `_ped_late_reaction` repeats `_main` with pedestrians reacting to the position and
+  velocity the robot had 0.5 s earlier (`pedestrian_robot_reaction_delay_s: 0.5`, five
+  0.1 s steps). During the first 0.5 s of an episode they react to the robot's starting
+  state. Braking for a robot at rest still uses its current position. The 0.5 s is a
+  sensitivity value, not a measured reaction time.
+
+The arm delays the reaction instead of shortening its range because the time-to-collision
+force has no distance range: it starts when contact is predicted within 3 s, and the
+loader refuses a range setting for this force. Shortening the 3 s horizon would change the
+force model itself and need a value without a source. The delay leaves the force unchanged
+and shifts only the robot state that pedestrians react to.
+
+Each arm keeps the 12 planners, the 57 scenarios, the 30 sealed evaluation seeds and the
+registered count: 20,520 episodes per arm, 41,040 for both. A test allows no other
+difference from `_main`. Neither setting acts before the first planner action, so every
+pair is state-matched by construction.
+
+Pair each planner's rows with its `_main` rows on identical scenario and seed keys. Report,
+per planner, the paired difference arm minus `_main` in completion, collision (pedestrian
+and wall) and timeout rate, with the paired bootstrap intervals and thresholds of the
+comparisons section. The analysis reads the arms with `--comparison ped_inattentive` and
+`--comparison ped_late_reaction`.
+
+| Result row | Default reading |
+| --- | --- |
+| Collision higher or completion lower in the arm, flagged | The planner's `_main` result depends on pedestrians giving way. Report the shift next to its `_main` result. |
+| No flagged shift | The data show no meaningful dependence on yielding for this planner; say so as inconclusive about a small effect. |
+| Collision lower or completion higher in the arm, flagged | Report it as observed; do not explain it without a trace inspection. |
+| Goal planner | It ignores pedestrians, so its shift shows how many collisions the pedestrians' own avoidance prevents. Read the other planners' shifts against it. |
+
+These rows form an addendum: `_main` stays the reported condition, and these arms change
+neither the rows nor the readings of the other comparisons. The setting
+`pedestrian_robot_line_of_sight` (default off) removes the robot force for a pedestrian
+whose straight line to the robot centre crosses a wall. No arm uses it.

@@ -16,6 +16,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   20,520 episodes each on the sealed seeds. The noise stream is derived from the episode seed, so
   a rerun reproduces the trajectory bytes; a test runs each arm twice and compares the digests.
   The analysis plan registers their paired reading in a dated amendment before any outcome.
+* **0.2.0 pedestrian-yielding arms.** `_ped_inattentive` is `_main` with the pedestrian
+  robot force off (`prf_config.is_active: false`), so pedestrians ignore the robot.
+  `_ped_late_reaction` is `_main` with pedestrians reacting to the robot state of 0.5 s
+  earlier (new setting `pedestrian_robot_reaction_delay_s`, a whole number of steps, default
+  0.0). Each arm has 12 planners, 57 scenarios and the 30 sealed seeds (20,520 episodes);
+  a test allows no other difference from `_main`. The analysis plan registers the reading
+  before any outcome, and `analyze_campaign_v0_2_0.py --comparison ped_inattentive` or
+  `ped_late_reaction` reports it. A further setting, `pedestrian_robot_line_of_sight`
+  (default off, used by no arm), removes the robot force for a pedestrian whose line to the
+  robot centre crosses a wall. With both settings at their defaults the simulation and its
+  configuration identity are unchanged.
 * **Norm-based sidewalk scenario set 0.2.0.** 21 new cells in which a delivery robot (0.70 m
   disc) meets pedestrians on footways whose passage widths come from published norms: 1.80 m
   and 2.50 m footways (oncoming and same-direction pedestrians), a side obstacle narrowing the

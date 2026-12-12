@@ -87,6 +87,14 @@ arms:
     status: configured
     config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_obs_noise_010.yaml
     varies: 0.10 m tracking noise on pedestrian positions (velocities stay exact)
+  ped_inattentive:
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ped_inattentive.yaml
+    varies: pedestrians ignore the robot (robot force off)
+  ped_late_reaction:
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ped_late_reaction.yaml
+    varies: pedestrians react to the robot state of 0.5 s earlier
   latency_200ms:
     status: configured
     config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_latency_200ms.yaml
@@ -396,7 +404,7 @@ rows:
     kind: paper
     citation: Karamouzas, Skinner and Guy (2014), Phys. Rev. Lett. 113, supplementary Eq. S2
   status: decided
-  varied_by: [legacy_plant, rq3_P0]
+  varied_by: [legacy_plant, rq3_P0, ped_inattentive]
   foundation_register: F-14
 - id: A-22
   group: pedestrian response to the robot
@@ -410,7 +418,7 @@ rows:
     kind: paper
     citation: Karamouzas, Skinner and Guy (2014), Phys. Rev. Lett. 113
   status: decided
-  varied_by: [legacy_plant, rq3_P0]
+  varied_by: [legacy_plant, rq3_P0, ped_inattentive]
   foundation_register: F-14
 - id: A-23
   group: pedestrian response to the robot
@@ -424,7 +432,7 @@ rows:
     kind: paper
     citation: Karamouzas, Skinner and Guy (2014), Phys. Rev. Lett. 113
   status: decided
-  varied_by: [legacy_plant, rq3_P0]
+  varied_by: [legacy_plant, rq3_P0, ped_inattentive]
   foundation_register: F-14
 - id: A-24
   group: pedestrian response to the robot
@@ -438,7 +446,7 @@ rows:
     kind: measurement
     citation: 33-start head-on clearance sweep, docs/release/0.2.0/pedestrian_robot_avoidance.md
   status: provisional
-  varied_by: [legacy_plant, rq3_P0]
+  varied_by: [legacy_plant, rq3_P0, ped_inattentive]
   foundation_register: F-14
   note: The sweep ran at the robot radius then in force (0.45 m); re-run it at the 0.35 m radius of A-43.
 - id: A-25
@@ -453,7 +461,7 @@ rows:
     kind: measurement
     citation: Head-on and tangent probes, docs/release/0.2.0/pedestrian_robot_avoidance.md
   status: provisional
-  varied_by: [legacy_plant, rq3_P0]
+  varied_by: [legacy_plant, rq3_P0, ped_inattentive]
   foundation_register: F-14
   note: Probed at the 0.45 m radius; re-check at 0.35 m together with A-24.
 - id: A-26
@@ -468,7 +476,7 @@ rows:
     kind: convention
     citation: Author choice; Johansson, Helbing and Shukla (2007), arXiv 0810.4587, fit a rear weight of 0.11 ± 0.07 (best fit 0.06)
   status: decided
-  varied_by: [legacy_plant, rq3_P0]
+  varied_by: [legacy_plant, rq3_P0, ped_inattentive]
   foundation_register: F-14
 - id: A-27
   group: pedestrian response to the robot
@@ -482,7 +490,7 @@ rows:
     kind: paper
     citation: Parisi, Negri and Bruno (2016), Table II, mean abrupt-stop deceleration
   status: decided
-  varied_by: [legacy_plant, rq3_P0]
+  varied_by: [legacy_plant, rq3_P0, ped_inattentive]
   foundation_register: F-14
 - id: A-28
   group: pedestrian response to the robot
@@ -506,10 +514,10 @@ rows:
   source_only: true
   source:
     kind: convention
-    citation: Implicit in the force law (robot_sf/ped_npc/ped_robot_force.py)
+    citation: Force law (robot_sf/ped_npc/ped_robot_force.py) with SimulationSettings.pedestrian_robot_reaction_delay_s at 0.0 and pedestrian_robot_line_of_sight off (robot_sf/sim/sim_config.py)
   status: provisional
-  varied_by: []
-  note: State this as a scope limit in the release text.
+  varied_by: [ped_inattentive, ped_late_reaction]
+  note: State this as a scope limit in the release text. The late-reaction arm sets the delay to 0.5 s; the line-of-sight setting, which lets walls hide the robot, is used by no arm.
 # Groups, density and spawning
 - id: A-30
   group: groups, density and spawning

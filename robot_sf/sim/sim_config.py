@@ -270,6 +270,34 @@ def _pedestrian_model_alignment_torque_config(
     return alignment_config
 
 
+#: Pedestrian perception of the robot, in the declaration order of their init variables.
+_ROBOT_PERCEPTION_SETTINGS = (
+    "pedestrian_robot_reaction_delay_s",
+    "pedestrian_robot_line_of_sight",
+)
+
+
+def _checked_robot_perception_setting(name: str, value: Any) -> float | bool:
+    """Validate one pedestrian perception setting.
+
+    Returns:
+        The delay as a float or the line-of-sight flag.
+
+    Raises:
+        TypeError: For a non-number delay or a non-bool line-of-sight flag.
+        ValueError: For a negative or non-finite delay.
+    """
+    if name == "pedestrian_robot_line_of_sight":
+        if type(value) is not bool:
+            raise TypeError("pedestrian_robot_line_of_sight must be bool")
+        return value
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise TypeError("pedestrian_robot_reaction_delay_s must be a number")
+    if not isfinite(float(value)) or value < 0:
+        raise ValueError("pedestrian_robot_reaction_delay_s must be finite and >= 0")
+    return float(value)
+
+
 @dataclass(eq=False)
 class SimulationSettings:
     """
@@ -512,7 +540,7 @@ class SimulationSettings:
     reset_heading_toward_target: InitVar[bool] = field(default=False, kw_only=True)
     """Opt in to facing the active waypoint at reset. False keeps the 0.0.8 heading."""
 
-    def __setattr__(self, name: str, value: Any) -> None:  # noqa: C901
+    def __setattr__(self, name: str, value: Any) -> None:  # noqa: C901, PLR0912
         """Resolve law assignments immediately and retain selector provenance."""
         if name == "pedestrian_robot_force_law":
             if value is not None and (
@@ -521,6 +549,9 @@ class SimulationSettings:
             ):
                 raise ValueError(f"unknown pedestrian_robot_force_law: {value!r}")
             object.__setattr__(self, "_pedestrian_robot_force_law", value)
+            return
+        if name in _ROBOT_PERCEPTION_SETTINGS:
+            object.__setattr__(self, name, _checked_robot_perception_setting(name, value))
             return
         if name == "obstacle_force_law":
             resolved, mode = resolve_obstacle_force_law_with_mode(value)
@@ -604,6 +635,21 @@ class SimulationSettings:
     pedestrian_robot_force_law: InitVar[str | None] = field(default=None, kw_only=True)
     """Robot response override. The foundation wall profile selects TTC by default."""
 
+    pedestrian_robot_reaction_delay_s: InitVar[float] = field(default=0.0, kw_only=True)
+    """Age (s) of the robot state that pedestrians react to; a whole number of steps.
+
+    0.0 (default) uses the current robot state. A positive delay makes the robot force
+    read the robot position and velocity that many seconds earlier, starting from the
+    first state of the episode. Body contact still uses the current robot.
+    """
+
+    pedestrian_robot_line_of_sight: InitVar[bool] = field(default=False, kw_only=True)
+    """Whether a wall between a pedestrian and the robot centre removes the robot force.
+
+    False (default) keeps the earlier model, in which pedestrians react to the robot
+    through walls. Body contact still uses the current robot.
+    """
+
     @property
     def resolved_pedestrian_robot_force_law(self) -> str:
         """Return the chosen law, with historical defaults for non-foundation runs."""
@@ -634,6 +680,10 @@ class SimulationSettings:
             overrides["pedestrian_speed_arm"] = self.pedestrian_speed_arm
         if self.reset_heading_toward_target:
             overrides["reset_heading_toward_target"] = True
+        if self.pedestrian_robot_reaction_delay_s != 0.0:
+            overrides["pedestrian_robot_reaction_delay_s"] = self.pedestrian_robot_reaction_delay_s
+        if self.pedestrian_robot_line_of_sight:
+            overrides["pedestrian_robot_line_of_sight"] = True
         return overrides
 
     def to_dict(self) -> dict[str, Any]:
@@ -756,6 +806,9 @@ class SimulationSettings:
             self.pedestrian_speed_arm = init_vars[5]
         if len(init_vars) > 6:
             self.reset_heading_toward_target = init_vars[6]
+        # Index 7, the robot force law, is applied after the nested force configs.
+        for name, value in zip(_ROBOT_PERCEPTION_SETTINGS, init_vars[8:], strict=False):
+            setattr(self, name, value)
         if type(self.reset_heading_toward_target) is not bool:
             raise TypeError("reset_heading_toward_target must be bool")
 

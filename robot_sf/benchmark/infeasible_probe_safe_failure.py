@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import math
 from collections import Counter
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypedDict
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -153,13 +153,21 @@ def classify_probe_row(  # noqa: C901 - explicit fail-closed admission branches
     return OTHER_TERMINATION
 
 
-def robot_force_descriptive(rows: Iterable[Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
+class _ForceStats(TypedDict):
+    """Probe force counts are defined even when no finite maximum exists."""
+
+    rows_with_value: int
+    rows_above_zero: int
+    max: float | None
+
+
+def robot_force_descriptive(rows: Iterable[Mapping[str, Any]]) -> dict[str, _ForceStats]:
     """Describe the robot-force values per key without classifying anything.
 
     Returns:
         Per key: rows carrying a finite value, rows with a value above zero, and the maximum.
     """
-    stats = {
+    stats: dict[str, _ForceStats] = {
         key: {"rows_with_value": 0, "rows_above_zero": 0, "max": None}
         for key in ROBOT_FORCE_DESCRIPTIVE_KEYS
     }
@@ -178,7 +186,7 @@ def robot_force_descriptive(rows: Iterable[Mapping[str, Any]]) -> dict[str, dict
 
 
 def _summarize(
-    classes: Counter[str], expected_rows: int, force: dict[str, dict[str, Any]]
+    classes: Counter[str], expected_rows: int, force: dict[str, _ForceStats]
 ) -> dict[str, Any]:
     total = sum(classes.values())
     if classes[UNRESOLVED] or total != expected_rows or total == 0:

@@ -50,6 +50,8 @@ Numba saves compiled pedestrian force, contact, collision and range-sensor
 kernels to disk. A fresh training or evaluation worker can load that code when
 it first sees the same argument types. Numba selects its normal cache location
 unless `NUMBA_CACHE_DIR` is set before Python starts.
+The legacy social-force kernel and the direction helpers keep their
+per-process compilation to preserve the rounding of released replays.
 
 On a cluster, point `NUMBA_CACHE_DIR` at a private, writable directory shared by
 the workers in the job. With an empty cache, run representative resets and

@@ -101,7 +101,9 @@ def make_forces(sim: ForceContext, config: SimulatorConfig) -> list[forces.Force
     enable_group = config.scene_config.enable_group
     force_list = [
         forces.DesiredForce(config.desired_force_config, sim.peds),
-        forces.SocialForce(config.social_force_config, sim.peds),
+        forces.SocialForce(
+            config.social_force_config, sim.peds, obstacle_config=config.obstacle_force_config
+        ),
         forces.ObstacleForce(config.obstacle_force_config, sim),
     ]
     group_forces = [

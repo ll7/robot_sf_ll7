@@ -209,15 +209,25 @@ class SocialForce:
     :return:  nx2 ndarray the calculated force
     """
 
-    def __init__(self, config: SocialForceConfig, peds: PedState):
+    _obstacle_config: ObstacleForceConfig | None = None
+
+    def __init__(
+        self,
+        config: SocialForceConfig,
+        peds: PedState,
+        *,
+        obstacle_config: ObstacleForceConfig | None = None,
+    ):
         """Initialize the SocialForce instance.
 
         Args:
             config (SocialForceConfig): Configuration object for social force calculations.
             peds (PedState): Current state of all pedestrians in the simulation.
+            obstacle_config: Live wall law setting used to select the cache-aware kernel.
         """
         self.config = config
         self.peds = peds
+        self._obstacle_config = obstacle_config
 
     def __call__(self) -> np.ndarray:
         """Calculate the social force for each pedestrian.
@@ -227,9 +237,11 @@ class SocialForce:
         """
         ped_positions = self.peds.pos()
         ped_velocities = self.peds.vel()
-        kernel = (
-            _social_force_gil_releasing if _release_gil_for_social_force.get() else social_force
-        )
+        if _release_gil_for_social_force.get():
+            kernel = _social_force_gil_releasing
+        else:
+            wall_law = getattr(self._obstacle_config, "law_version", None)
+            kernel = _cached_social_force if wall_law in FOUNDATION_WALL_PAIRS else social_force
         kernel_version = resolve_social_force_kernel_version(
             getattr(self.config, "kernel_version", None)
         )
@@ -246,7 +258,7 @@ class SocialForce:
         return forces * self.config.factor
 
 
-@njit(fastmath=True, cache=True)
+@njit(fastmath=True)
 def social_force(
     ped_positions: np.ndarray,
     ped_velocities: np.ndarray,
@@ -309,8 +321,9 @@ def social_force(
     return forces
 
 
-# This dispatcher shares the original function's cache key. Its different
-# GIL setting needs its own compilation.
+# Only the Moussaid simulation path uses the disk cache. The legacy and direct
+# paths keep their original compilation order for the versioned force math.
+_cached_social_force = njit(fastmath=True, cache=True)(social_force.py_func)
 _social_force_gil_releasing = njit(fastmath=True, nogil=True)(social_force.py_func)
 
 
@@ -1565,7 +1578,8 @@ def vec_len_2d(vec_x: float, vec_y: float) -> float:
     return (vec_x**2 + vec_y**2) ** 0.5
 
 
-@njit(nogil=True, cache=True)
+# Keep the strict square compilation in each process for the frozen legacy replay.
+@njit(nogil=True)
 def normalize(vecs: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Normalize an (n, 2) array of vectors.
 
@@ -1588,7 +1602,7 @@ def normalize(vecs: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return unit_vecs, vec_lengths
 
 
-@njit(nogil=True, cache=True)
+@njit(nogil=True)
 def desired_directions(state: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Compute desired directions and distances for each pedestrian.
 

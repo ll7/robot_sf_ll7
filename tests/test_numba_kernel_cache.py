@@ -8,8 +8,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import numpy as np
+import pytest
 from pysocialforce.contact import _project
-from pysocialforce.forces import all_moussaid_wall_forces, social_force
+from pysocialforce.forces import _cached_social_force, all_moussaid_wall_forces
 
 from robot_sf.sensor.range_sensor import raycast
 
@@ -23,7 +24,7 @@ def _fixed_kernel_calls() -> dict:
     positions = np.array([[0.0, 0.0], [1.0, 0.0]])
     velocity = np.zeros_like(positions)
     walls = np.array([[2.0, -1.0, 2.0, 1.0, 0.0, 0.0]])
-    force = social_force(positions, velocity, 2.0, 2, 3, 2.0, 0.35, True)
+    force = _cached_social_force(positions, velocity, 2.0, 2, 3, 2.0, 0.35, True)
     wall_force = np.zeros_like(positions)
     evaluated = all_moussaid_wall_forces(wall_force, positions, walls, 2.0)
 
@@ -52,7 +53,7 @@ def _fixed_kernel_calls() -> dict:
         enemy_radius=0.0,
         other_robot_circles=None,
     )
-    kernels = (social_force, all_moussaid_wall_forces, _project, raycast)
+    kernels = (_cached_social_force, all_moussaid_wall_forces, _project, raycast)
     return {
         "outputs": {
             "contact_status": status,
@@ -82,6 +83,39 @@ def test_simulation_kernels_reuse_disk_cache() -> None:
     assert warm["outputs"]["velocity"] == [[0.5, 0.0], [-0.5, 0.0]]
     assert cold["hits"] == dict.fromkeys(cold["hits"], 0)
     assert warm["hits"] == dict.fromkeys(cold["hits"], 1)
+
+
+@pytest.mark.parametrize(
+    "prime",
+    [
+        "from pysocialforce.forces import normalize; normalize(np.array([[11., 0.], [10., 0.]]))",
+        "from pysocialforce.config import SimulatorConfig; "
+        "from pysocialforce.forces import social_force; "
+        "cfg = SimulatorConfig().social_force_config; "
+        "state = np.array([[-3, 0, 1, 0, 8, 0, .5], [-2, 1., 1, 0, 8, 1., .5]]); "
+        "social_force(state[:, :2], state[:, 2:4], cfg.activation_threshold, cfg.n, "
+        "cfg.n_prime, cfg.lambda_importance, cfg.gamma, True)",
+    ],
+    ids=["normalization-only", "direct-social-force"],
+)
+def test_legacy_replay_preserves_rounding_after_partial_cache_prime(prime: str) -> None:
+    """Preserve the frozen wall replay after other processes have run force kernels."""
+    with TemporaryDirectory() as cache_dir:
+        env = dict(os.environ, NUMBA_CACHE_DIR=cache_dir, NUMBA_DEBUG_CACHE="0")
+        subprocess.run(
+            [sys.executable, "-c", f"import numpy as np; {prime}"],
+            env=env,
+            check=True,
+            timeout=120,
+        )
+        replay = (
+            "from tests.test_wall_point_exponential_law import _legacy_wall_state_digest; "
+            "print(_legacy_wall_state_digest())"
+        )
+        digest = subprocess.check_output(
+            [sys.executable, "-c", replay], env=env, text=True, timeout=120
+        ).strip()
+    assert digest == "3567ab1c9e5036e8da0884cf021cfad831490b1f42b1e89755e7d456909a0e07"
 
 
 if __name__ == "__main__":

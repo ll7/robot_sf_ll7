@@ -16,6 +16,7 @@ import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from functools import cache
 from math import atan2, exp
 from typing import Any, Protocol
 
@@ -45,6 +46,7 @@ from pysocialforce.config import (
     resolve_social_force_kernel_version,
 )
 from pysocialforce.contact import VelocityProjection
+from pysocialforce.kernel_cache import DISK_CACHE
 from pysocialforce.logging import logger
 from pysocialforce.scene import Line2D, PedState, Point2D
 
@@ -209,15 +211,25 @@ class SocialForce:
     :return:  nx2 ndarray the calculated force
     """
 
-    def __init__(self, config: SocialForceConfig, peds: PedState):
+    _obstacle_config: ObstacleForceConfig | None = None
+
+    def __init__(
+        self,
+        config: SocialForceConfig,
+        peds: PedState,
+        *,
+        obstacle_config: ObstacleForceConfig | None = None,
+    ):
         """Initialize the SocialForce instance.
 
         Args:
             config (SocialForceConfig): Configuration object for social force calculations.
             peds (PedState): Current state of all pedestrians in the simulation.
+            obstacle_config: Live wall law setting used to select the cache-aware kernel.
         """
         self.config = config
         self.peds = peds
+        self._obstacle_config = obstacle_config
 
     def __call__(self) -> np.ndarray:
         """Calculate the social force for each pedestrian.
@@ -227,9 +239,18 @@ class SocialForce:
         """
         ped_positions = self.peds.pos()
         ped_velocities = self.peds.vel()
-        kernel = (
-            _social_force_gil_releasing if _release_gil_for_social_force.get() else social_force
-        )
+        obstacle_config = self._obstacle_config
+        wall_law = getattr(obstacle_config, "law_version", None)
+        frozen_replay = obstacle_config is not None and obstacle_config.contract_legacy_distance
+        # The frozen plant keeps its social-force compilation order even during a wall-law rollback.
+        if DISK_CACHE and obstacle_config is not None and not frozen_replay:
+            _initialize_strict_force_math()
+        if _release_gil_for_social_force.get():
+            kernel = _social_force_gil_releasing
+        elif DISK_CACHE and wall_law in FOUNDATION_WALL_PAIRS and not frozen_replay:
+            kernel = _cached_social_force
+        else:
+            kernel = social_force
         kernel_version = resolve_social_force_kernel_version(
             getattr(self.config, "kernel_version", None)
         )
@@ -309,7 +330,16 @@ def social_force(
     return forces
 
 
+# With the opt-in disk cache, only the Moussaid simulation path uses this dispatcher.
+# The legacy and direct paths keep their original compilation order for the force math.
+_cached_social_force = njit(fastmath=True, cache=DISK_CACHE)(social_force.py_func)
 _social_force_gil_releasing = njit(fastmath=True, nogil=True)(social_force.py_func)
+
+
+@cache
+def _initialize_strict_force_math() -> None:
+    """Keep the original strict square available when direction kernels load from disk."""
+    vec_len_2d(0.0, 0.0)
 
 
 @njit(fastmath=True)
@@ -674,7 +704,7 @@ def moussaid_wall_force(dx: float, dy: float, amplitude: float) -> tuple[float, 
     return amplitude * (dx / distance), amplitude * (dy / distance)
 
 
-@njit(nogil=True)
+@njit(nogil=True, cache=DISK_CACHE)
 def all_moussaid_wall_forces(
     out_forces: np.ndarray, positions: np.ndarray, obstacles: np.ndarray, amplitude: float
 ) -> bool:
@@ -1411,7 +1441,7 @@ class GroupRepulsiveForce:
         return forces * self.config.factor
 
 
-@njit(fastmath=True, nogil=True)
+@njit(fastmath=True, nogil=True, cache=DISK_CACHE)
 def group_repulsive_force(member_pos: np.ndarray, threshold: float) -> np.ndarray:
     """Compute intra-group repulsive forces for one pedestrian group.
 
@@ -1487,7 +1517,7 @@ class GroupGazeForceAlt:
         return forces * self.config.factor
 
 
-@njit(fastmath=True, nogil=True)
+@njit(fastmath=True, nogil=True, cache=DISK_CACHE)
 def group_gaze_force(
     member_pos: np.ndarray, member_directions: np.ndarray, member_dist: np.ndarray
 ) -> np.ndarray:
@@ -1563,7 +1593,7 @@ def vec_len_2d(vec_x: float, vec_y: float) -> float:
     return (vec_x**2 + vec_y**2) ** 0.5
 
 
-@njit(nogil=True)
+@njit(nogil=True, cache=DISK_CACHE)
 def normalize(vecs: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Normalize an (n, 2) array of vectors.
 
@@ -1586,7 +1616,7 @@ def normalize(vecs: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return unit_vecs, vec_lengths
 
 
-@njit(nogil=True)
+@njit(nogil=True, cache=DISK_CACHE)
 def desired_directions(state: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Compute desired directions and distances for each pedestrian.
 
@@ -1632,7 +1662,7 @@ def each_diff(vecs: np.ndarray, keepdims=False) -> np.ndarray:
     return diff
 
 
-@njit(nogil=True)
+@njit(nogil=True, cache=DISK_CACHE)
 def centroid(vecs: np.ndarray) -> tuple[float, float]:
     """
     Compute the centroid of a set of points in 2D space.

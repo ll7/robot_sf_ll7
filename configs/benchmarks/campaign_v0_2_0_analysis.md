@@ -613,9 +613,10 @@ the reported condition.
 ## Amendment 2026-12-12: a nearer route target for `sacadrl`
 
 The 0.2.0 `sacadrl` planner gives its learned model a target up to 5 m ahead on the
-route segment leading to the active waypoint. Long routes had supplied a target
-as far as 22 m away, beyond the distances used in training. In paired development
-runs, wall contacts fell from 60 to zero across the empty 2.50 m corridor and the
-width-scaled hallway, and completions in the corridor with an off-centre pillar
-rose from 26 of 30 to 30 of 30. A 3 m look-ahead gave the same results. The navigator
-keeps the waypoint order and the existing arrival rule.
+route segment leading to the active waypoint. Some development routes gave the model
+a waypoint 22 m away. SocNavBench uses local targets about 4–7 m ahead. In paired
+development runs, wall contacts fell from 60 to zero across the empty 2.50 m corridor
+and the width-scaled hallway, and completions in the corridor with an off-centre
+pillar rose from 26 of 30 to 30 of 30. A 3 m look-ahead gave the same results. The
+navigator keeps the waypoint order and the existing arrival rule.
+[SocNavBench, section 4.1](https://arxiv.org/abs/2103.00047)

@@ -1990,7 +1990,7 @@ def comparison_section(
     """
     if kind not in COMPARISONS:
         raise AnalysisRefused([_blocker("unknown_comparison", comparison=kind)])
-    if kind in (*RADIUS_COMPARISONS, *PERCEPTION_COMPARISONS, "latency_200ms"):
+    if kind in (*RADIUS_COMPARISONS, *PERCEPTION_COMPARISONS, "latency_200ms", *YIELDING_READINGS):
         _check_sensitivity_pairs(main, other, main_grid, other_grid, kind)
     if kind == "ppo_retrained":
         return _ppo_retrained_section(main, main_grid, other, other_grid, seed=seed)

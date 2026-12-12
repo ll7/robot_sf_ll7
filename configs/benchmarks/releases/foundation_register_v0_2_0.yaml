@@ -276,6 +276,7 @@ entries:
       effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.heading_weight.lambda: 0.0
       effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.heading_weight.speed_threshold_m_s: 0.1
       effective_physics.release_design_parameters.pedestrian_robot_steering_enabled: false
+      effective_physics.release_design_parameters.pedestrian_robot_force_law.reaction_delay_s: {$absent: true}
     comparisons:
       legacy_plant:
         effective_physics.release_design_parameters.pedestrian_robot_force_law.identity: inverse_cubic_center_distance_v1
@@ -309,6 +310,10 @@ entries:
         effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.robot_rest_speed_m_s: {$absent: true}
         effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.heading_weight.lambda: {$absent: true}
         effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.heading_weight.speed_threshold_m_s: {$absent: true}
+      ped_inattentive:
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.enabled: false
+      ped_late_reaction:
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.reaction_delay_s: 0.5
     note: "Relative velocity and the sum of the radii plus a 0.06 m clearance margin determine time to contact. A 30 s head-on clearance sweep at the 0.1 s step set the 2.9 m/s² acceleration cap, and head-on and tangent probes set the margin. The author chose zero weight directly behind the pedestrian. A robot slower than 0.05 m/s counts as at rest, the same speed at which collision attribution calls a contact passive (ROBOT_REST_SPEED_M_S, one constant). Around a robot at rest, the contact projection limits each pedestrian's approach speed so that it can stop within 2.5 m/s², the mean abrupt-stop deceleration in Parisi, Negri and Bruno (2016). Moving-versus-stopped robot collision attribution is opt-in and is outside the 0.2.0 main binding."
   - id: F-15
     kind: plant-rule

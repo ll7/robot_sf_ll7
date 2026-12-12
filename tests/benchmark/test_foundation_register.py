@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -201,11 +202,15 @@ def test_metric_parameters_bind_comfort_definition(register_inputs, capsys) -> N
 
 
 def _record_field(episode, field, value):
+    """Set a dotted episode field or, for ``{$absent: true}``, leave it unrecorded."""
     target = episode
     *parents, key = field.split(".")
     for parent in parents:
         target = target.setdefault(parent, {})
-    target[key] = value
+    if value == {"$absent": True}:
+        target.pop(key, None)
+    else:
+        target[key] = value
 
 
 @pytest.mark.parametrize(
@@ -238,6 +243,18 @@ def _record_field(episode, field, value):
                 "effective_physics.pedestrian_speed_model.foundation_speed_record.arm": "spread_truncnormal_v1",
             },
         ),
+        (
+            "ped_inattentive",
+            {
+                "effective_physics.release_design_parameters.pedestrian_robot_force_law.enabled": False
+            },
+        ),
+        (
+            "ped_late_reaction",
+            {
+                "effective_physics.release_design_parameters.pedestrian_robot_force_law.reaction_delay_s": 0.5
+            },
+        ),
     ],
 )
 def test_arm_receipt_requires_only_the_declared_treatment(tmp_path, capsys, arm, changes):
@@ -262,7 +279,8 @@ def test_arm_receipt_requires_only_the_declared_treatment(tmp_path, capsys, arm,
     reference = json.loads(capsys.readouterr().out)
     args = ["check", "--arm", arm, str(path)]
     assert main(args) == 2
-    assert "mismatch" in capsys.readouterr().err
+    # A main row lacks a field that only the arm records, such as the reaction delay.
+    assert re.search("mismatch|missing episode field", capsys.readouterr().err)
     for field, value in changes.items():
         _record_field(row, field, value)
     path.write_text(json.dumps(row) + "\n")

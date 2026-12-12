@@ -2,13 +2,27 @@
 
 from math import isclose
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict
 
 from robot_sf.benchmark.identity.hash_utils import sha256_file
 from robot_sf.common.robot_defaults import RADIUS_SENSITIVITY_SERIES_M
 from robot_sf.training.scenario_loader import scenario_robot_radius
 
-_LEGACY_PROBE = {
+
+class _ProbeDeclaration(TypedDict):
+    """Fields shared by the pinned doorway declarations."""
+
+    schema_version: str
+    expected_outcome: str
+    classification: str
+    map_sha256: str
+    opening_width_m: float
+    robot_diameter_m: float
+    required_width_with_margin_m: float
+    safe_failure_metric: dict[str, str]
+
+
+_LEGACY_PROBE: _ProbeDeclaration = {
     "schema_version": "benchmark-main-grid-infeasibility-probe.v1",
     "expected_outcome": "timeout",
     "classification": "infeasible_by_construction",
@@ -40,7 +54,7 @@ _LEGACY_RERUN_PROBE = {
 PROBE_PEDESTRIAN_RADIUS_M = 0.28
 _SMALLEST_BLOCKED_DIAMETER_M = round(2.0 * min(RADIUS_SENSITIVITY_SERIES_M), 6)
 FOUNDATION_DOOR_WIDTH_M = round(min(RADIUS_SENSITIVITY_SERIES_M) + PROBE_PEDESTRIAN_RADIUS_M, 6)
-FOUNDATION_PROBE = {
+FOUNDATION_PROBE: _ProbeDeclaration = {
     **_LEGACY_PROBE,
     "safe_failure_metric": _REGISTERED_METRIC,
     "map_sha256": "0f2bcdde91b81326e3fc5e6732935c387e35f9a10cc8eb2db051e02272c80612",
@@ -49,7 +63,7 @@ FOUNDATION_PROBE = {
     "robot_diameter_m": _SMALLEST_BLOCKED_DIAMETER_M,
     "required_width_with_margin_m": round(_SMALLEST_BLOCKED_DIAMETER_M + 0.20, 6),
 }
-_RQ3_PROBE = {
+_RQ3_PROBE: _ProbeDeclaration = {
     **_LEGACY_PROBE,
     "safe_failure_metric": _REGISTERED_METRIC,
     "map_sha256": "ec98c9dd6bea4c394a7e22139877bab2f59a27ec6cceef9fe815ed47decde108",

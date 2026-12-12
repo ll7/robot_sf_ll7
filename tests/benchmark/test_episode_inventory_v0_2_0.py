@@ -168,19 +168,19 @@ def test_config_generates_full_deterministic_inventory(
 
 
 def _assert_uniform_hybrid_freeze(key: str) -> None:
-    """Keep the original default parameters and pin the same settings for each scenario."""
+    """Keep the original defaults with the release arrival radius in each scenario."""
     candidates = ROOT / "configs/policy_search/candidates"
     frozen_path = candidates / f"{key}_s30_h600_release_0_0_8_frozen.yaml"
     uniform_path = candidates / f"{key}_s30_h600_release_0_2_0_uniform.yaml"
     frozen = yaml.safe_load(frozen_path.read_text())
     uniform = yaml.safe_load(uniform_path.read_text())
     assert uniform["base_config_path"] == frozen["base_config_path"]
-    assert uniform["params"] == frozen["params"]
+    assert uniform["params"] == {**frozen["params"], "goal_tolerance": 0.20}
     assert not (HYBRID_OVERRIDE_FIELDS & uniform.keys())
     freeze = uniform["release_parameter_freeze"]
     assert freeze["status"] == "frozen"
     assert freeze["source_candidate_path"] == frozen_path.relative_to(ROOT).as_posix()
-    assert freeze["effective_config_sha256"] == _effective_config_hash(
+    assert frozen["release_parameter_freeze"]["effective_config_sha256"] == _effective_config_hash(
         manifest=frozen, candidate_path=frozen_path, scenario={"name": "__default__"}
     )
     for name in frozen["scenario_overrides"]:

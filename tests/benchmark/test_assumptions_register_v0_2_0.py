@@ -286,6 +286,29 @@ def test_configured_values_match_the_register(register) -> None:
     assert not problems, "\n".join(problems)
 
 
+ARRIVAL_RADIUS_TIER_RULING = (
+    "https://github.com/ll7/robot_sf_ll7/pull/10785#issuecomment-7633760171"
+)
+
+
+@pytest.mark.parametrize("rid", ["A-52", "A-53"])
+def test_arrival_radius_rows_describe_the_value_in_force(register, rid) -> None:
+    """The 0.20 m arrival radius is configured, so its rows no longer wait on #10785.
+
+    The value check accepts a pending row's earlier value too, so a stale pending block
+    would let the register say the base completes within 0.25 m. The rows stay
+    provisional under the TIER ruling until the author confirms 0.20 m on the final
+    dev-to-main pull request.
+    """
+    row = next(row for row in register["rows"] if row["id"] == rid)
+    assert "pending" not in row
+    assert row["status"] == "provisional"
+    assert same_value(row["value"], 0.20)
+    text = f"{row['source']['citation']} {row.get('note', '')}"
+    assert "0.25" not in text
+    assert ARRIVAL_RADIUS_TIER_RULING in text
+
+
 def test_varied_arms_are_declared(register) -> None:
     """Every arm a row names is declared; configured arms point at an existing campaign."""
     arms = register["arms"]

@@ -363,8 +363,8 @@ class SimulationSettings:
 
     ``None`` preserves map/default resolution to the historical
     ``waypoint_radius_v1`` policy.  ``goal_zone_entry_v1`` must be selected
-    explicitly for rectangle-entry completion; it also completes within 0.25 m of
-    the sampled target point (issue #10776).
+    explicitly for completion by rectangle entry or arrival within
+    ``GOAL_ZONE_TARGET_TOLERANCE_M`` of the sampled target point.
     """
 
     robot_goal_sampling_policy: str | None = None

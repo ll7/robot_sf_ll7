@@ -60,16 +60,16 @@ arms:
     config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_norm_set.yaml
     varies: sidewalk cells with norm passage widths
   radius_030:
-    status: pending
-    pr: "#10782"
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_radius_030.yaml
     varies: robot radius 0.30 m
   radius_040:
-    status: pending
-    pr: "#10782"
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_radius_040.yaml
     varies: robot radius 0.40 m
   radius_045:
-    status: pending
-    pr: "#10782"
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_radius_045.yaml
     varies: robot radius 0.45 m
   norm_width:
     status: pending
@@ -80,8 +80,8 @@ arms:
     pr: "#10773"
     varies: RQ3 plant that changes only the robot radius
   wave_2:
-    status: pending
-    pr: "#10786"
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_wave_2.yaml
     varies: wave 2 footway encounters and matched controls
   obs_noise_010:
     status: configured
@@ -702,9 +702,6 @@ rows:
     key: scenario_overrides.robot_config.radius
   - file: robot_sf/common/robot_defaults.py
     key: DEFAULT_ROBOT_RADIUS
-  pending:
-    pr: "#10782"
-    current_value: 0.45
   source:
     kind: measurement
     citation: Half the 697 mm length of a Starship-class sidewalk delivery robot (697 × 569 mm, Science Museum Group collection record); maintainer ruling of 2026-12-11
@@ -840,15 +837,12 @@ rows:
   set_in:
   - file: robot_sf/nav/navigation.py
     key: GOAL_ZONE_TARGET_TOLERANCE_M
-  pending:
-    pr: "#10785"
-    current_value: 0.25
   source:
     kind: measurement
     citation: Clearpath Husky navigation goal tolerance (husky_navigation planner configuration)
   status: provisional
   varied_by: []
-  note: Provisional until #10785 merges; the base branch completes within 0.25 m (#10776).
+  note: "Accepted for dev by the TIER ruling on #10785 (https://github.com/ll7/robot_sf_ll7/pull/10785#issuecomment-7633760171); the author confirms or reverts 0.20 m on the final dev-to-main pull request."
 - id: A-53
   group: robot plant
   assumption: Planners with a stopping tolerance stop within the arrival radius.
@@ -861,14 +855,12 @@ rows:
     key: goal_tolerance
   - file: configs/algos/prediction_planner_release_v0_2_0.yaml
     key: goal_tolerance
-  pending:
-    pr: "#10785"
-    current_value: 0.25
   source:
     kind: convention
     citation: Matches the arrival radius of A-52 (#10785)
   status: provisional
   varied_by: []
+  note: "Accepted for dev by the TIER ruling on #10785 (https://github.com/ll7/robot_sf_ll7/pull/10785#issuecomment-7633760171); the author confirms or reverts 0.20 m on the final dev-to-main pull request."
 - id: A-54
   group: robot plant
   assumption: A command takes effect this many steps after the planner issues it.
@@ -1267,3 +1259,14 @@ rows:
   varied_by: [legacy_plant, rq3_P1]
   foundation_register: F-18
   note: Settled by #10782. The main-grid declaration in classic_interactions_francis2023_foundation_v1.yaml records the 0.58 m opening that doorway_probe.py derives as FOUNDATION_DOOR_WIDTH_M, and F-18 registers the same value. The RQ3 P1 binding keeps the 0.80 m opening derived for the 0.45 m radius.
+- id: A-83
+  group: outcomes and metrics
+  assumption: An episode ends on the first step that detects a robot–pedestrian collision.
+  value: first detected pedestrian collision
+  unit: none
+  source_only: true
+  source:
+    kind: convention
+    citation: RobotState.is_terminal (robot_sf/robot/robot_state.py) and the map runner's episode loop (robot_sf/benchmark/map_runner/map_runner_episode.py).
+  status: decided
+  varied_by: []

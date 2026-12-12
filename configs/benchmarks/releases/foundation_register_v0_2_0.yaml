@@ -436,7 +436,14 @@ entries:
     name: Scenario and planner roster
     value: null
     scope: "The #10680 main campaign binds 12 planner arms to the 57-scenario release matrix: the 50 scenarios of #10689 and the seven width-scaled confinement cells of #10726. The threshold amendment of 2026-12-11 supersedes the original defaults below for main and its radius series. Four distances were recomputed and three changed. The 0.0.8 plant and the RQ3 controllers keep their original bindings."
-    note: The 2026-12-10 roster decision keeps hybrid v4 fast-progress static-escape and its continuous variant on both plants. Each uses its frozen 0.0.8 default in every scenario. The per-scenario clearance settings were written for a 1.0 m robot radius and a 0.4 m pedestrian radius. The two scenario-adaptive ORCA-v2 hybrids are excluded from the 0.2.0 rosters.
+    note: >-
+      The 2026-12-10 roster decision keeps hybrid v4 fast-progress static-escape and its continuous
+      variant on both plants, using their frozen 0.0.8 defaults in every scenario. The per-scenario
+      clearance settings were written for a 1.0 m robot radius and a 0.4 m pedestrian radius.
+      The two scenario-adaptive ORCA-v2 hybrids are excluded from the 0.2.0 rosters.
+      After evaluation outcomes were opened, the 2026-12-11 arrival-radius amendment in
+      campaign_v0_2_0_analysis.md set the stopping tolerance of both hybrids to 0.20 m, in their
+      uniform candidates and in the derived candidates that the 0.2.0 robot arms run.
   - id: F-24
     kind: roster
     name: Learned planners

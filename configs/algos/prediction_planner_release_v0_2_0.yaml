@@ -21,7 +21,7 @@ predictive_rollout_dt: 0.1
 # Motion limits.
 max_linear_speed: 1.6
 max_angular_speed: 1.0
-goal_tolerance: 0.25
+goal_tolerance: 0.20
 
 # Objective terms.
 predictive_goal_weight: 6.0

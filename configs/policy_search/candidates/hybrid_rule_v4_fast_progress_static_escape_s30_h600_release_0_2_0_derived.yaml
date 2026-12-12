@@ -6,11 +6,13 @@
 #   moderate level  = 2.0 m social centre distance - robot radius - pedestrian radius;
 #   escape floor    = robot radius (centre distance at wall contact).
 # tests/benchmark/test_derived_planner_thresholds_v0_2_0.py recomputes each value.
+# goal_tolerance is the 0.2.0 arrival radius (plan, arrival-radius amendment).
 name: hybrid_rule_v4_fast_progress_static_escape_s30_h600_release_0_2_0_derived
 algo: hybrid_rule_local_planner
 allow_testing_algorithms: true
 base_config_path: configs/algos/hybrid_rule_v4_clearance_braking.yaml
 params:
+  goal_tolerance: 0.20
   goal_progress_weight: 4.5
   # Inherited 0.0.8 planner cap. The active drive can impose a lower limit.
   max_linear_speed: 2.0
@@ -38,4 +40,4 @@ release_parameter_freeze:
   status: frozen
   implementation_family: hybrid_rule_v4_clearance_braking
   source_candidate_path: configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_s30_h600_release_0_2_0_uniform.yaml
-  effective_config_sha256: 92afa788da74f77a3a10e6d254d7e6b9d0631d29f4f31eb29f39b050fc421798
+  effective_config_sha256: edaa2f7f97e4c8a63149cf77ec85a15ef6a7b7eafda7b78e4e7296830a9135b7

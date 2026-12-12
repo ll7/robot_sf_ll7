@@ -784,3 +784,5 @@ def test_release_all_rejected_commands_report_least_bad_recovery_and_reset_flag(
     assert planner.diagnostics()["no_admissible_command_count"] == 2
     planner.plan(_observation(goal=(0.0, 0.0)))
     assert planner.diagnostics()["no_admissible_command"] is False
+    planner.reset()
+    assert planner.diagnostics() == RiskDWAPlannerAdapter(planner.config).diagnostics()

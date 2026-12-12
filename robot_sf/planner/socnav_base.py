@@ -59,13 +59,27 @@ _SOCNAV_CONFIG_INIT_KEYS = frozenset(
         "sampling_repulsion_weight",
         "predictive_occupancy_version",
         "predictive_heading_lattice_version",
+        "predictive_pedestrian_predictor",
         *_ORCA_CONFIG_INIT_KEYS,
     }
 )
 
+# Pedestrian predictor of the prediction planner and predictive MPPI. The default loads the
+# learned checkpoint; ``constant_velocity`` extrapolates each pedestrian's observed velocity.
+PREDICTIVE_PREDICTOR_LEARNED = "learned_checkpoint"
+PREDICTIVE_PREDICTOR_CONSTANT_VELOCITY = "constant_velocity"
+
 _PREDICTIVE_SCORING_VERSIONS = {
     "predictive_occupancy_version": frozenset({"pedestrians_v1"}),
     "predictive_heading_lattice_version": frozenset({"per_step_v1", "horizon_scaled_v2"}),
+    "predictive_pedestrian_predictor": frozenset(
+        {PREDICTIVE_PREDICTOR_LEARNED, PREDICTIVE_PREDICTOR_CONSTANT_VELOCITY}
+    ),
+}
+_PREDICTIVE_SELECTOR_DEFAULTS = {
+    "predictive_occupancy_version": "pedestrians_v1",
+    "predictive_heading_lattice_version": "per_step_v1",
+    "predictive_pedestrian_predictor": PREDICTIVE_PREDICTOR_LEARNED,
 }
 
 _SOCNAV_PRIVATE_SELECTORS = frozenset(_PREDICTIVE_SCORING_VERSIONS) | {"sampling_repulsion_weight"}
@@ -513,6 +527,10 @@ class SocNavPlannerConfig:
     # Omission disables braking and keeps the historical serialized identity.
     orca_stationary_braking: InitVar[bool | None] = field(default=None, kw_only=True)
     orca_pedestrian_radius_m: InitVar[float | None] = field(default=None, kw_only=True)
+    # The learned default keeps the historical config identity; only the opt-in is hashed.
+    predictive_pedestrian_predictor: InitVar[str] = field(
+        default=PREDICTIVE_PREDICTOR_LEARNED, kw_only=True
+    )
     # Pedestrians whose surface distance (centre distance minus robot and
     # pedestrian radius) is at most this value keep the full, uncapped legacy
     # repulsion.  1.6 m equals a 3.0 m centre distance at the release radii
@@ -617,7 +635,9 @@ class SocNavPlannerConfig:
                 self.orca_stationary_share,
                 self.orca_stationary_braking,
                 self.orca_pedestrian_radius_m,
-            ) = init_vars[5:]
+            ) = init_vars[5:9]
+        if len(init_vars) > 9:
+            self.predictive_pedestrian_predictor = init_vars[9]
 
     def __getattribute__(self, name: str) -> Any:
         """Expose the resolved kernel selector without serializing its default.
@@ -640,11 +660,11 @@ class SocNavPlannerConfig:
                 return object.__getattribute__(self, "_sampling_repulsion_weight")
             except AttributeError:
                 return None
-        if name in {"predictive_occupancy_version", "predictive_heading_lattice_version"}:
+        if name in _PREDICTIVE_SELECTOR_DEFAULTS:
             try:
                 return object.__getattribute__(self, "_" + name)
             except AttributeError:
-                return "pedestrians_v1" if name == "predictive_occupancy_version" else "per_step_v1"
+                return _PREDICTIVE_SELECTOR_DEFAULTS[name]
         return object.__getattribute__(self, name)
 
     def _config_hash_overrides(self) -> dict[str, Any]:
@@ -666,6 +686,8 @@ class SocNavPlannerConfig:
             overrides["predictive_heading_lattice_version"] = (
                 self.predictive_heading_lattice_version
             )
+        if self.predictive_pedestrian_predictor != PREDICTIVE_PREDICTOR_LEARNED:
+            overrides["predictive_pedestrian_predictor"] = self.predictive_pedestrian_predictor
         overrides.update(self._orca_config_overrides())
         return overrides
 

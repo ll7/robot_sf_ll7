@@ -116,9 +116,23 @@ COMPARISONS = (
     "legacy_planner_caps",
     "ppo_retrained",
     "perfect_perception",
+    "pred_cv",
     "ped_inattentive",
     "ped_late_reaction",
 )
+# Plan, amendment "constant-velocity predictor arm": _pred_cv is _main restricted to these planners.
+PRED_CV_PLANNERS = ("prediction_planner", "predictive_mppi")
+# Readings of comparisons whose delta is not "comparison run minus main" in plain words.
+_COMPARISON_READINGS = {
+    "perfect_perception": (
+        "delta = perfect perception minus implemented perception (main) on identical "
+        "scenario and seed keys"
+    ),
+    "pred_cv": (
+        "delta = constant-velocity predictor minus learned predictor (main) on identical "
+        "scenario and seed keys"
+    ),
+}
 # Each paired input runs from its own campaign file. The analysis binds both inputs to their
 # campaign-file digests and to the values the foundation register declares for the treatment.
 COMPARISON_CONFIG_PATTERN = (
@@ -1972,6 +1986,17 @@ def _check_sensitivity_pairs(
         raise AnalysisRefused([_blocker("goal_pair_mismatch", episodes=differences)])
 
 
+def _check_predictor_pairs(main: Campaign, other: Campaign) -> None:
+    """Require main's full grid for exactly the two predictive planners of ``_pred_cv``."""
+    reference = {key for key in _expected_keys(main) if key[0] in PRED_CV_PLANNERS}
+    if (
+        set(other.planners) != set(PRED_CV_PLANNERS)
+        or not set(PRED_CV_PLANNERS) <= set(main.planners)
+        or _expected_keys(other) != reference
+    ):
+        raise AnalysisRefused([_blocker("unpaired_comparison", detail="predictor grid differs")])
+
+
 def comparison_section(
     main: Campaign,
     main_grid: dict,
@@ -1992,6 +2017,8 @@ def comparison_section(
         raise AnalysisRefused([_blocker("unknown_comparison", comparison=kind)])
     if kind in (*RADIUS_COMPARISONS, *PERCEPTION_COMPARISONS, "latency_200ms", *YIELDING_READINGS):
         _check_sensitivity_pairs(main, other, main_grid, other_grid, kind)
+    if kind == "pred_cv":
+        _check_predictor_pairs(main, other)
     if kind == "ppo_retrained":
         return _ppo_retrained_section(main, main_grid, other, other_grid, seed=seed)
     planners, seeds = _paired_axes(main, other)
@@ -2021,12 +2048,9 @@ def comparison_section(
     scenarios = [s for s in main.scenarios if s in other.scenarios]
     result["paired_scenarios"] = len(scenarios)
     result["planners"] = _paired_rates(main_grid, other_grid, planners, scenarios, seeds, seed=seed)
+    result["reading"] = _COMPARISON_READINGS.get(kind, result["reading"])
     result.update(YIELDING_READINGS.get(kind, {}))
     if kind == "perfect_perception":
-        result["reading"] = (
-            "delta = perfect perception minus implemented perception (main) on identical "
-            "scenario and seed keys"
-        )
         result["occlusion_exposure"] = {
             planner: occlusion_exposure(main, main_grid, planner) for planner in planners
         }

@@ -14,6 +14,7 @@ scenario and seed. The seed fixes the random inputs for pairing.
 | `_legacy_plant` | 12 | 48 | 30 | 17,280 |
 | `_legacy_planner_caps` | 12 affected entries | 57 | 30 | 20,520 |
 | `_radius_030`, `_radius_040`, `_radius_045` | 12 each | 57 | 30 | 20,520 each (61,560) |
+| `_pred_cv` | 2 | 57 | 30 | 3,420 |
 | `_obs_noise_010`, `_latency_200ms` | 12 each | 57 | 30 | 20,520 each (41,040) |
 | `_ped_inattentive`, `_ped_late_reaction` | 12 each | 57 | 30 | 20,520 each (41,040) |
 
@@ -666,6 +667,41 @@ neither the rows nor the readings of the other comparisons. The setting
 `pedestrian_robot_line_of_sight` (default off) removes the robot force for a pedestrian
 whose straight line to the robot centre crosses a wall. No arm uses it.
 
+## Amendment 2026-12-11: constant-velocity predictor arm
+
+Prediction Planner and Predictive MPPI forecast pedestrians with learned checkpoints trained in
+the 0.0.8 world (pedestrian radius 0.4 m, robot radius 1.0 m) on data from a collector that
+rotated pedestrian velocities twice, a defect fixed in `da0d2c9ea` without retraining. In a
+development measurement on held-out scenario families (development seeds only; not benchmark
+evidence), simply extrapolating each pedestrian's current velocity predicted the positions
+0.8 s ahead more accurately than these checkpoints and than every retrained variant so far.
+The `_pred_cv` arm therefore runs `_main` restricted to these two planners, each with only
+`predictive_pedestrian_predictor: constant_velocity` added to its final 0.2.0 configuration: the
+planner extrapolates at constant velocity over the same 8 × 0.1 s horizon and loads no
+checkpoint. Everything else equals `_main`, including the 0.20 m stopping tolerance: 2 planners ×
+57 scenarios × 30 sealed seeds = 3,420 episodes; a test builds both planners as the runner does
+and allows no other difference. Results of the 0.2.0 campaigns with the
+learned predictors were seen before this amendment was written, but its reading is fixed
+before any outcome of this arm exists. Pair each planner's rows with its `_main` rows on
+identical scenario and seed keys and report constant velocity minus learned predictor in
+completion, collision and timeout rate, with the intervals and thresholds of the comparisons
+section (`--comparison pred_cv`). For each planner, a flagged completion gain or collision
+decrease without a flagged loss in the other measure is evidence for constant velocity; a flagged
+completion loss or collision increase without a flagged gain is evidence for the learned
+predictor; flagged shifts in opposite directions are reported as a trade-off. No flagged shift is
+no evidence of a difference and, as in the comparisons section, inconclusive about a small effect;
+it does not show that the two predictors perform alike. The arm is an ablation: `_main` keeps the
+learned predictors as its reported condition whatever the arm shows, and changing a default is a
+separate, dated decision. If that decision is taken without a flagged difference, choosing
+constant velocity, which needs no checkpoint, is a preference for the simpler predictor under
+uncertainty, not a finding of equal performance. A retrained checkpoint takes the place of the
+learned predictor in this reading only after its ADE and FDE on the held-out families are both
+strictly lower than those of constant velocity; a tie on either does not qualify, and an
+evaluation without valid target points is refused (`gate_passes` in
+`scripts/training/predictor_v0_2_0_retrain.py`). Revised on 2026-12-12, still before any outcome
+of this arm existed: the two configurations now copy `_main`'s final ones, the retrain gate
+refuses ties and empty test data, and the no-shift case reads as inconclusive.
+
 ## Amendment 2026-12-12: a nearer route target for `sacadrl`
 
 The 0.2.0 `sacadrl` planner gives its learned model a target up to 5 m ahead on the
@@ -717,6 +753,7 @@ keys for the impassable doorway.
 | `_obs_noise_010` | Position noise | Main | Defined | 20,520 | 360 |
 | `_latency_200ms` | Command delay | Main | Defined | 20,520 | 360 |
 | `_perfect_perception` | Visibility | Main | Addendum | 20,520 | 360 |
+| `_pred_cv` | Constant-velocity forecasts | Main, two predictive planners | Addendum | 3,420 | 60 |
 | `_ped_inattentive` | Pedestrians ignore the robot | Main | Addendum | 20,520 | 360 |
 | `_ped_late_reaction` | Pedestrians react 0.5 s late | Main | Addendum | 20,520 | 360 |
 | `_norm_set` | Sidewalk widths | Main | Separate protocol | 7,560 | 0 |

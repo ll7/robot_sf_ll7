@@ -210,10 +210,16 @@ class GuardedPPOAdapter(OccupancyAwarePlannerMixin):
         self._drive_settings = DifferentialDriveSettings()
         self.fallback_adapter = fallback_adapter or RiskDWAPlannerAdapter()
         self.prior_adapter = prior_adapter
+        self._reset_guard_episode_diagnostics()
+
+    def _reset_guard_episode_diagnostics(self) -> None:
+        """Clear counters and the latest guard decision state for a new episode."""
         self._last_action_adaptation: dict[str, Any] | None = None
         self._recovery_command_count = 0
         self._no_admissible_command_count = 0
         self._no_admissible_command = False
+        self._recovery_kind: str | None = None
+        self.last_fallback_target_xy = None
 
     def _child_adapters(self) -> tuple[_CommandPlanner, ...]:
         """Return configured child planners that may own episode-local state."""
@@ -240,7 +246,8 @@ class GuardedPPOAdapter(OccupancyAwarePlannerMixin):
                 bind_env(env)
 
     def reset(self, *, seed: int | None = None) -> None:
-        """Reset child planner state between benchmark episodes."""
+        """Reset guard diagnostics and child planner state for a new episode."""
+        self._reset_guard_episode_diagnostics()
         for adapter in self._child_adapters():
             reset = getattr(adapter, "reset", None)
             if not callable(reset):

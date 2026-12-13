@@ -86,3 +86,13 @@ def test_perturbations_are_independent_and_preserve_padding_and_frames():
         np.testing.assert_array_equal(obs[key], value)
         np.testing.assert_array_equal(noop[key], value)
         assert not np.shares_memory(noop[key], obs[key])
+
+
+def test_episode_config_binds_route_sampling_to_development_seed():
+    """A comparison must use the same route-sampling seed as the map runner."""
+    from scripts.analysis.ppo_v4_diagnosis import episode_config, experiment_scenarios
+
+    matrix, dt, scenes = experiment_scenarios()
+    scene = next(scene for scene in scenes if scene["name"] == "classic_doorway_high")
+    config = episode_config(matrix, dt, scene, 1001)
+    assert config.sim_config.route_spawn_seed == 1001

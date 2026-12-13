@@ -21,10 +21,14 @@ from loguru import logger
 from robot_sf.baselines.ppo import CAMPAIGN_DELTA_SCHEMA, PPOPlanner
 from robot_sf.benchmark.camera_ready._config import _apply_scenario_horizon_schedule
 from robot_sf.benchmark.map_runner.map_runner_env import build_env_config
+from robot_sf.benchmark.map_runner.map_runner_identity import _scenario_with_episode_seed_defaults
 from robot_sf.benchmark.map_runner.map_runner_observations import normalize_map_observation
 from robot_sf.benchmark.map_runner_policies.map_runner_actions import policy_command_to_env_action
 from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import (
     _apply_world_pedestrian_radius,
+)
+from robot_sf.benchmark.map_runner_policies.planner_speed_profile import (
+    resolve_planner_speed_profile,
 )
 from robot_sf.gym_env.environment_factory import make_robot_env
 from robot_sf.models import get_registry_entry, resolve_model_path, sha256_of_file
@@ -447,13 +451,22 @@ def episode_outcome(row, success, terminated, exhausted):
     return None
 
 
-def roll_episode(planner, matrix, dt, scene, seed, arm, guard_config):
-    """Run one arm from a fresh reset, ending at first contact or route completion."""
-    config = build_env_config({**scene, "seeds": [seed]}, scenario_path=matrix)
+def episode_config(matrix, dt, scene, seed):
+    """Build the environment at the selected episode budget."""
+    seed = development_seed(str(seed))
+    runtime_scene = _scenario_with_episode_seed_defaults({**scene, "seeds": [seed]}, seed=seed)
+    config = build_env_config(runtime_scene, scenario_path=matrix)
     steps = int(scene["simulation_config"]["max_episode_steps"])
     config.sim_config.time_per_step_in_secs = dt
     config.sim_config.episode_step_limit = steps
     config.sim_config.sim_time_in_secs = steps * dt
+    return config
+
+
+def roll_episode(planner, matrix, dt, scene, seed, arm, guard_config):
+    """Run one arm from a fresh reset, ending at first contact or route completion."""
+    config = episode_config(matrix, dt, scene, seed)
+    steps = config.sim_config.episode_step_limit
     env = make_robot_env(config=config, seed=seed, debug=False)
     guard = None
     try:
@@ -461,14 +474,18 @@ def roll_episode(planner, matrix, dt, scene, seed, arm, guard_config):
         robot = env.simulator.robots[0]
         planner.bind_env(env)
         planner.reset(seed=seed)
+        algo = "guarded_ppo" if arm.startswith("guard") else "ppo"
+        bound_config, _ = resolve_planner_speed_profile(
+            algo, guard_config, env=env, profile=scene["planner_speed_profile"]
+        )
         projection = bind_projection_to_plant(
             resolve_benchmark_kinematics_model(
-                robot_kinematics="differential_drive", command_limits=guard_config
+                robot_kinematics="differential_drive", command_limits=bound_config
             ),
             plant_reverse_cap(robot.config),
         )
-        if arm.startswith("guard"):
-            guard = make_guard(guard_config, scene, env, seed, escape=arm == "guard_escape")
+        if algo == "guarded_ppo":
+            guard = make_guard(bound_config, scene, env, seed, escape=arm == "guard_escape")
         segments = np.asarray(list(env.simulator.iter_obstacle_segments()), dtype=float)
         if segments.ndim != 3 or segments.shape[1:] != (2, 2) or not np.isfinite(segments).all():
             raise ValueError("Missing or invalid simulator wall geometry")

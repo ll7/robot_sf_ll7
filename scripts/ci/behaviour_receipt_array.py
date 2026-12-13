@@ -302,13 +302,16 @@ def _index_summaries(
 
 
 def _deterministic_digest(raw: dict) -> str:
-    # Exclude only the runner's wall-clock instrumentation. Simulation timestamps,
-    # selected actions, controller diagnostics and outcome fields stay in the comparison.
+    # Exclude measured wall and CPU time. Keep simulation timestamps, actions,
+    # controller diagnostics and outcomes in the comparison.
     payload = {
         key: value
         for key, value in raw.items()
         if key
         not in {
+            "planner_decision_cpu_step_durations_ns",
+            "planner_decision_step_durations_ns",
+            "planner_decision_timing",
             "timestamps",
             "wall_time_sec",
             "timing",

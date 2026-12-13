@@ -654,6 +654,9 @@ def test_preflight_compares_controller_traces_at_two_worker_counts(
         records = [json.loads(line) for line in raw.read_text().splitlines()]
         for row in records:
             row["wall_time_sec"] = workers / 3
+            row["planner_decision_step_durations_ns"] = [workers * 1000]
+            row["planner_decision_cpu_step_durations_ns"] = [workers * 800]
+            row["planner_decision_timing"] = {"mean_ms": workers / 1000}
         if workers == 2 and trace_change:
             trace = records[0]["algorithm_metadata"]["simulation_step_trace"]
             trace["steps"][0]["planner"]["selected_action"]["linear_velocity"] = 2.0

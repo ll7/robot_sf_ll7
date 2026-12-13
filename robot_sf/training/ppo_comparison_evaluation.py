@@ -36,7 +36,7 @@ from robot_sf.training.ppo_comparison_env import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
 _V4_A_SHA = "35fcda37ae4e920c1b05bf860727cc4b05782a091a0a63140fd2dc6925109e69"
 _DEV_SEEDS = tuple(range(1011, 1021))
@@ -201,7 +201,9 @@ class ComparisonEpisodePolicy:
             "guard": self.guard.diagnostics() if self.guard else {},
         }
 
-    def build(self, algo: str, config: dict[str, Any], **_kwargs: Any):
+    def build(
+        self, algo: str, config: dict[str, Any], **_kwargs: Any
+    ) -> tuple[Callable[[dict[str, Any]], tuple[float, float]], dict[str, Any]]:
         """Supply the benchmark runner with the bound callable and runtime hooks.
 
         Returns:

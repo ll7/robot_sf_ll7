@@ -50,6 +50,8 @@ from robot_sf.training.seed_receipts import EpisodeSeedReceiptEnv
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
+    from robot_sf.benchmark.camera_ready._config_types import CampaignConfig
+
 _WORKERS = 16
 _ROLLOUT_STEPS = 2048
 _BUDGET = 76 * _WORKERS * _ROLLOUT_STEPS
@@ -82,7 +84,7 @@ def load_comparison_recipe(path: Path) -> ComparisonRecipe:
     )
 
 
-def load_comparison_campaign(arm: str):
+def load_comparison_campaign(arm: str) -> tuple[CampaignConfig, list[Mapping[str, Any]]]:
     """Read a campaign's world and omit its evaluation seed policy.
 
     Returns:

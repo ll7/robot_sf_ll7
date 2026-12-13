@@ -70,6 +70,31 @@ def test_exact_wall_distances_follow_heading_and_keep_map_bounds():
     assert rays((0.2, 0.0), np.pi)[:, 0] == pytest.approx((0.02, 1.0, -0.015))
 
 
+@pytest.mark.parametrize(
+    ("position", "north", "south"),
+    [
+        pytest.param((5.0, 1.0), (0.4, 1.0, 0.365), (0.1, 1.0, 0.065), id="north-far"),
+        pytest.param((5.0, 4.0), (0.1, 1.0, 0.065), (0.4, 1.0, 0.365), id="south-far"),
+    ],
+)
+def test_wall_distances_ignore_boundaries_behind_vertical_rays(position, north, south):
+    """Opposite north and south rays see their own walls in an asymmetric rectangle."""
+    from robot_sf.feature_extractors.map_wall_distances import MapWallDistances
+
+    geometry = SimpleNamespace(
+        obstacles=[],
+        bounds=[
+            (0.0, 20.0, 0.0, 0.0),
+            (20.0, 20.0, 0.0, 5.0),
+            (20.0, 0.0, 5.0, 5.0),
+            (0.0, 0.0, 5.0, 0.0),
+        ],
+    )
+    rays = MapWallDistances(cast("MapDefinition", geometry), robot_radius=0.35)
+    wall = rays(position, 0.0)
+    np.testing.assert_allclose(wall[:, [36, 108]].T, [north, south])
+
+
 def test_wall_encoder_keeps_same_capacity_when_input_is_constant():
     """The optional observation keeps the grid branch and uses circular angle neighbors."""
     encoder = getattr(grid_socnav_extractor, "GridSocNavWallExtractor", None)

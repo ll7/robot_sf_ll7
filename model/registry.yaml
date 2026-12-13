@@ -1133,11 +1133,12 @@ models:
     changes.
   - 'Model card: model/cards/ppo_release_robot_0_0_8.md.'
 - model_id: ppo_release_contract_b_v0_2_0_selected_a
-  display_name: PPO retrained on the frozen 0.2.0 world, v3_a policy, selected on development seeds
+  display_name: PPO retrained on the 0.35 m 0.2.0 world, v3_a policy, selected on development seeds
   local_path: output/model_cache/ppo_release_contract_b_v0_2_0_selected_a/ppo_release_contract_b_v0_2_0_selected_a-model.zip
-  sha256: 9d2227efa7ad05b36ac9fa91f033273994aac089493bec64f079a66495fa6b00
-  config_path: configs/training/ppo/expert_ppo_release_contract_b_v0_2_0.yaml
-  commit: ''
+  sha256: 1521e95c810d685ff3e27cd03f4e11e4299d06a967676de2c07668e3a9846489
+  size_bytes: 169486680
+  config_path: configs/training/ppo/expert_ppo_release_contract_b_v0_2_0_radius_035.yaml
+  commit: 852c310f4f5ca7c21fb7e11745c42e87919aae55
   local_only: true
   action_semantics: velocity_delta
   action_schema: campaign_velocity_delta_v1
@@ -1173,15 +1174,16 @@ models:
     privileged_input_status: none
   notes:
   - 'Policy v3_a of campaign_v0_2_0_analysis.md "Retrained learned planners"; reward route_completion_v3.'
-  - 'select_ppo_retrain_checkpoint.py stages the selected checkpoint at local_path and records its SHA-256;
-    pin sha256 before evaluation and record commit and a public release pointer before publication.'
+  - 'Stage the pinned checkpoint at local_path before running preflight.'
+  - 'Record a public release pointer before publication.'
   - 'Runs in the ppo_retrained addendum campaign; the _main campaign keeps its transfer weights.'
 - model_id: ppo_release_contract_b_v0_2_0_selected_b
-  display_name: PPO retrained on the frozen 0.2.0 world, v3_b policy, selected on development seeds
+  display_name: PPO retrained on the 0.35 m 0.2.0 world, v3_b policy, selected on development seeds
   local_path: output/model_cache/ppo_release_contract_b_v0_2_0_selected_b/ppo_release_contract_b_v0_2_0_selected_b-model.zip
-  sha256: a27292ecd2f0044e5e581c5700595e33c5df7143e6ce2ed56fbf42c6ad46f6fe
-  config_path: configs/training/ppo/expert_ppo_release_contract_b_v0_2_0.yaml
-  commit: ''
+  sha256: d8d33b53512bb8fdb63b5b18771b5320e784403a062119b0b80897978abcd64a
+  size_bytes: 169486595
+  config_path: configs/training/ppo/expert_ppo_release_contract_b_v0_2_0_radius_035.yaml
+  commit: 852c310f4f5ca7c21fb7e11745c42e87919aae55
   local_only: true
   action_semantics: velocity_delta
   action_schema: campaign_velocity_delta_v1
@@ -1217,15 +1219,16 @@ models:
     privileged_input_status: none
   notes:
   - 'Policy v3_b of campaign_v0_2_0_analysis.md "Retrained learned planners"; reward route_completion_v3.'
-  - 'select_ppo_retrain_checkpoint.py stages the selected checkpoint at local_path and records its SHA-256;
-    pin sha256 before evaluation and record commit and a public release pointer before publication.'
+  - 'Stage the pinned checkpoint at local_path before running preflight.'
+  - 'Record a public release pointer before publication.'
   - 'Runs in the ppo_retrained addendum campaign; the _main campaign keeps its transfer weights.'
 - model_id: ppo_release_contract_b_v0_2_0_impulse_selected_a
-  display_name: PPO retrained on the frozen 0.2.0 world, v4_a policy, selected on development seeds
+  display_name: PPO retrained on the 0.35 m 0.2.0 world, v4_a policy, selected on development seeds
   local_path: output/model_cache/ppo_release_contract_b_v0_2_0_impulse_selected_a/ppo_release_contract_b_v0_2_0_impulse_selected_a-model.zip
-  sha256: 34a3915019410355351aa8c3861da8fb1e3af9a213acc0bf35bd46d22ad33f5e
-  config_path: configs/training/ppo/expert_ppo_release_contract_b_v0_2_0_impulse.yaml
-  commit: ''
+  sha256: 35fcda37ae4e920c1b05bf860727cc4b05782a091a0a63140fd2dc6925109e69
+  size_bytes: 169486751
+  config_path: configs/training/ppo/expert_ppo_release_contract_b_v0_2_0_impulse_radius_035.yaml
+  commit: 852c310f4f5ca7c21fb7e11745c42e87919aae55
   local_only: true
   action_semantics: velocity_delta
   action_schema: campaign_velocity_delta_v1
@@ -1261,15 +1264,16 @@ models:
     privileged_input_status: none
   notes:
   - 'Policy v4_a of campaign_v0_2_0_analysis.md "Retrained learned planners"; reward route_completion_v4 (impulse comfort cost).'
-  - 'select_ppo_retrain_checkpoint.py stages the selected checkpoint at local_path and records its SHA-256;
-    pin sha256 before evaluation and record commit and a public release pointer before publication.'
+  - 'Stage the pinned checkpoint at local_path before running preflight.'
+  - 'Record a public release pointer before publication.'
   - 'Runs in the ppo_retrained addendum campaign; the _main campaign keeps its transfer weights.'
 - model_id: ppo_release_contract_b_v0_2_0_impulse_selected_b
-  display_name: PPO retrained on the frozen 0.2.0 world, v4_b policy, selected on development seeds
+  display_name: PPO retrained on the 0.35 m 0.2.0 world, v4_b policy, selected on development seeds
   local_path: output/model_cache/ppo_release_contract_b_v0_2_0_impulse_selected_b/ppo_release_contract_b_v0_2_0_impulse_selected_b-model.zip
-  sha256: 986e36a1a18b8e24c0a421333b7ce7be7b4c46538e71916e9d4c074a3152bb05
-  config_path: configs/training/ppo/expert_ppo_release_contract_b_v0_2_0_impulse.yaml
-  commit: ''
+  sha256: f72b19a18aa887e2467f9e480e283fac925f46757e2439eb133fe5ade02444ab
+  size_bytes: 169486663
+  config_path: configs/training/ppo/expert_ppo_release_contract_b_v0_2_0_impulse_radius_035.yaml
+  commit: 852c310f4f5ca7c21fb7e11745c42e87919aae55
   local_only: true
   action_semantics: velocity_delta
   action_schema: campaign_velocity_delta_v1
@@ -1305,15 +1309,16 @@ models:
     privileged_input_status: none
   notes:
   - 'Policy v4_b of campaign_v0_2_0_analysis.md "Retrained learned planners"; reward route_completion_v4 (impulse comfort cost).'
-  - 'select_ppo_retrain_checkpoint.py stages the selected checkpoint at local_path and records its SHA-256;
-    pin sha256 before evaluation and record commit and a public release pointer before publication.'
+  - 'Stage the pinned checkpoint at local_path before running preflight.'
+  - 'Record a public release pointer before publication.'
   - 'Runs in the ppo_retrained addendum campaign; the _main campaign keeps its transfer weights.'
 - model_id: ppo_release_contract_b_v0_2_0_replacement
-  display_name: PPO retrained on the frozen 0.2.0 world, replacement weights chosen among the four selected policies
+  display_name: PPO retrained on the 0.35 m 0.2.0 world, replacement weights chosen among the four selected policies
   local_path: output/model_cache/ppo_release_contract_b_v0_2_0_replacement/ppo_release_contract_b_v0_2_0_replacement-model.zip
-  sha256: 34a3915019410355351aa8c3861da8fb1e3af9a213acc0bf35bd46d22ad33f5e
-  config_path: configs/training/ppo/expert_ppo_release_contract_b_v0_2_0_impulse.yaml
-  commit: ''
+  sha256: 35fcda37ae4e920c1b05bf860727cc4b05782a091a0a63140fd2dc6925109e69
+  size_bytes: 169486751
+  config_path: configs/training/ppo/expert_ppo_release_contract_b_v0_2_0_impulse_radius_035.yaml
+  commit: 852c310f4f5ca7c21fb7e11745c42e87919aae55
   local_only: true
   action_semantics: velocity_delta
   action_schema: campaign_velocity_delta_v1
@@ -1349,6 +1354,6 @@ models:
     privileged_input_status: none
   notes:
   - 'Replacement weights of campaign_v0_2_0_analysis.md "Retrained learned planners": the selection rule applied to the four selected policies.'
-  - 'select_ppo_retrain_checkpoint.py replacement --stage-model-id stages the winning checkpoint at local_path; before evaluation
-    set config_path to the winning arm recipe and pin sha256; record commit and a public release pointer before publication.'
+  - 'Stage the pinned checkpoint at local_path before running preflight.'
+  - 'Record a public release pointer before publication.'
   - 'Runs as ppo_v0_2_0 and guarded_ppo_v0_2_0 in the ppo_replacement campaign; the _main campaign keeps its transfer weights.'

@@ -256,6 +256,47 @@ def _declared_registry_sha256(entry: dict[str, Any]) -> str | None:
     return None
 
 
+def _check_local_registry_checkpoint(
+    reference: ArmCheckpointReference,
+    entry: dict[str, Any],
+    path: Path,
+    *,
+    staged: bool,
+) -> ArmCheckpointResolution:
+    """Compare local-only checkpoints with their registry pins.
+
+    Returns:
+        The resolution, including the observed hash if the checkpoint passes.
+    """
+    expected_size = entry.get("size_bytes") if entry.get("local_only") else None
+    if expected_size is not None and (observed_size := path.stat().st_size) != expected_size:
+        return ArmCheckpointResolution(
+            reference=reference,
+            resolvable=False,
+            status="size_mismatch",
+            detail=f"checkpoint size mismatch: expected {expected_size} bytes, got {observed_size}",
+        )
+    observed_sha256 = sha256_file(path)
+    if entry.get("local_only") and ("sha256" in entry or expected_size is not None):
+        expected_sha256 = str(entry.get("sha256", "")).strip().lower()
+        if expected_sha256 != observed_sha256:
+            return ArmCheckpointResolution(
+                reference=reference,
+                resolvable=False,
+                status="sha256_mismatch",
+                detail=f"checkpoint SHA-256 mismatch: expected {expected_sha256}, got {observed_sha256}",
+            )
+    return ArmCheckpointResolution(
+        reference=reference,
+        resolvable=True,
+        status="staged" if staged else "present_local",
+        detail=f"checkpoint available at {path}",
+        resolved_path=path,
+        checkpoint_sha256=observed_sha256,
+        hash_source="computed_file",
+    )
+
+
 def _resolve_model_id_reference_cheap(
     reference: ArmCheckpointReference,
     *,
@@ -263,8 +304,8 @@ def _resolve_model_id_reference_cheap(
 ) -> ArmCheckpointResolution:
     """Check a ``model_id`` reference without touching the network.
 
-    A checkpoint is accepted when the registry entry's ``local_path`` exists, or when the entry is
-    not ``local_only`` and declares a durable remote source ``resolve_model_path`` could stage.
+    A local checkpoint must exist and satisfy any pins on its local-only entry. A remote-backed
+    entry can also be resolved if it declares a durable remote source.
 
     Returns:
         ArmCheckpointResolution: The cheap-mode resolution outcome.
@@ -284,15 +325,7 @@ def _resolve_model_id_reference_cheap(
         if not resolved.is_absolute():
             resolved = (Path.cwd() / resolved).resolve()
         if resolved.is_file():
-            return ArmCheckpointResolution(
-                reference=reference,
-                resolvable=True,
-                status="present_local",
-                detail=f"registry local_path present at {resolved}",
-                resolved_path=resolved,
-                checkpoint_sha256=sha256_file(resolved),
-                hash_source="computed_file",
-            )
+            return _check_local_registry_checkpoint(reference, entry, resolved, staged=False)
     if bool(entry.get("local_only")):
         return ArmCheckpointResolution(
             reference=reference,
@@ -340,6 +373,7 @@ def _resolve_model_id_reference_staged(
         ArmCheckpointResolution: ``resolvable`` True only when the checkpoint materializes on disk.
     """
     try:
+        entry = get_registry_entry(reference.value, registry_path)
         path = resolve_model_path(
             reference.value,
             registry_path=registry_path,
@@ -360,15 +394,7 @@ def _resolve_model_id_reference_staged(
             status="stage_missing",
             detail=f"model_id '{reference.value}' resolved to {path} but no checkpoint file is present",
         )
-    return ArmCheckpointResolution(
-        reference=reference,
-        resolvable=True,
-        status="staged",
-        detail=f"model_id '{reference.value}' staged and verified at {path}",
-        resolved_path=path,
-        checkpoint_sha256=sha256_file(path),
-        hash_source="computed_file",
-    )
+    return _check_local_registry_checkpoint(reference, entry, path, staged=True)
 
 
 def resolve_arm_checkpoint(

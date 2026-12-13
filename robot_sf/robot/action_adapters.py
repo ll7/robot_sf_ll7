@@ -16,7 +16,7 @@ import numpy as np
 
 from robot_sf.common.math_utils import clip_scalar
 from robot_sf.common.math_utils import wrap_angle_pi as _wrap_angle
-from robot_sf.robot.differential_drive import DifferentialDriveSettings
+from robot_sf.robot.differential_drive import DifferentialDriveSettings, integrate_drive_velocity
 
 if TYPE_CHECKING:
     from robot_sf.common.types import RobotPose
@@ -102,6 +102,44 @@ def ppo_delta_to_velocity_target(
     if speed.size != 2 or not np.all(np.isfinite(speed)):
         raise ValueError("velocity_delta requires finite current robot_speed (v, omega)")
     return np.clip(speed + action, [0.0, -max_angular_speed], [max_linear_speed, max_angular_speed])
+
+
+def reachable_velocity_target(
+    action: np.ndarray | tuple[float, float],
+    current_speed: np.ndarray | tuple[float, float],
+    dt: float,
+    *,
+    drive: DifferentialDriveSettings,
+) -> np.ndarray:
+    """Map a signed normalized action into the next-step reachable speed interval.
+
+    Zero holds the current speed. Each sign interpolates toward the corresponding
+    bound, using the plant's braking and acceleration phases at a reversal.
+
+    Returns:
+        Linear and angular velocity targets after one drive step.
+    """
+    command, speed = np.asarray(action, dtype=float), np.asarray(current_speed, dtype=float)
+    if command.shape != (2,) or speed.shape != (2,) or not np.isfinite([command, speed]).all():
+        raise ValueError("reachable command requires finite action and speed pairs")
+    if not isfinite(dt) or dt <= 0.0:
+        raise ValueError("timestep must be finite and positive")
+    command = np.clip(command, -1.0, 1.0)
+    direction = np.sign(command)
+    linear_limit = max(drive.max_linear_accel, drive.max_linear_decel)
+    linear_endpoint = integrate_drive_velocity(
+        speed[0],
+        direction[0] * linear_limit,
+        dt,
+        accel_limit=drive.max_linear_accel,
+        brake_limit=drive.max_linear_decel,
+    )
+    endpoint = np.clip(
+        [linear_endpoint, speed[1] + direction[1] * drive.max_angular_accel * dt],
+        [drive.min_linear_speed, -drive.max_angular_speed],
+        [drive.max_linear_speed, drive.max_angular_speed],
+    )
+    return speed + np.abs(command) * (endpoint - speed)
 
 
 def unicycle_velocity_target_to_acceleration(

@@ -152,11 +152,11 @@ class ComparisonEpisodePolicy:
         relative = obs["pedestrians_positions"][:count]
         approaching = np.sum(relative * obs["pedestrians_velocities"][:count], axis=1) < 0
         close = np.linalg.norm(relative, axis=1) < 3
-        return {
-            key
-            for key, active in (("wall", wall), ("pedestrian", np.any(approaching & close)))
-            if active
-        }
+        visible = np.asarray(
+            self.env.state.sensors.current_pedestrian_visibility[:count], dtype=bool
+        )
+        pedestrian = np.any(visible & approaching & close)
+        return {key for key, active in (("wall", wall), ("pedestrian", pedestrian)) if active}
 
     def __call__(self, raw: dict[str, Any]) -> tuple[float, float]:
         """Return the candidate or baseline target, optionally passed through the guard."""

@@ -364,6 +364,11 @@ class _FlatteningObservationWrapper:
         """
         self.wrapped_adapter = wrapped_adapter
 
+    @property
+    def current_pedestrian_visibility(self) -> tuple[bool, ...]:
+        """Return visibility flags in the unchanged pedestrian row order."""
+        return self.wrapped_adapter.current_pedestrian_visibility
+
     def reset_cache(self) -> None:
         """Delegate to wrapped adapter."""
         return self.wrapped_adapter.reset_cache()

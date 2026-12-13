@@ -1,25 +1,39 @@
 """Check the complete comparison inventory and its actual simulator wiring."""
 
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 import pytest
 
+from robot_sf.gym_env.robot_env import _FlatteningObservationWrapper
+from robot_sf.gym_env.unified_config import ObservationVisibilitySettings, RobotSimulationConfig
+from robot_sf.nav.map_config import Obstacle
 from robot_sf.nav.occupancy_grid import GridConfig
+from robot_sf.robot.differential_drive import DifferentialDriveSettings
+from robot_sf.sensor.socnav_observation import SocNavObservationFusion
 from robot_sf.training import ppo_campaign_world
 from robot_sf.training.layout_seed_journal import WorkerLayoutJournal, prepare_layout_journal
 from robot_sf.training.ppo_comparison import (
+    ComparisonPPO,
     _make_episode,
     comparison_inventory,
     initial_worker_scenes,
     load_comparison_campaign,
     load_comparison_recipe,
 )
-from robot_sf.training.ppo_comparison_env import build_comparison_world, comparison_reward
+from robot_sf.training.ppo_comparison_env import (
+    GRID_VERSION,
+    build_comparison_world,
+    comparison_reward,
+    comparison_scene,
+)
+from robot_sf.training.ppo_comparison_evaluation import ComparisonEpisodePolicy
 
 if TYPE_CHECKING:
     from robot_sf.gym_env.robot_env import RobotEnv
+    from robot_sf.sim.simulator import Simulator
 
 _CONFIG = Path("configs/training/ppo/comparison")
 
@@ -129,10 +143,88 @@ def test_training_episode_executes_wave_trigger_with_body_radius(tmp_path, enabl
         env.close()
 
 
+@pytest.mark.parametrize("arm", ["main", "wave_2"])
+@pytest.mark.parametrize("candidate", [False, True], ids=["v4_a", "candidate"])
+def test_braking_uses_only_currently_visible_pedestrians(
+    arm: str, candidate: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An occluded track can reach v4 A without counting as a braking opportunity."""
+    _, scenes = load_comparison_campaign(arm)
+    scene = scenes[0]
+    variant = comparison_scene(scene) if candidate else scene
+    config = RobotSimulationConfig()
+    config.observation_visibility = ObservationVisibilitySettings(
+        **variant["observation_visibility"]
+    )
+    config.sim_config.time_per_step_in_secs = 0.1
+    config.robot_config = DifferentialDriveSettings()
+    monkeypatch.setattr(
+        config, "grid_config", SimpleNamespace(pedestrian_observation_version=GRID_VERSION)
+    )
+    robot = SimpleNamespace(
+        pose=((0.0, 0.0), 0.0),
+        current_speed=np.array([0.3, 0.0], dtype=np.float32),
+        config=config.robot_config,
+    )
+    sim = SimpleNamespace(
+        ped_pos=np.array([[4.0, 3.0], [2.4, 1.0]], dtype=np.float32),
+        ped_vel=np.array([[0.0, 0.0], [-0.3, 0.0]], dtype=np.float32),
+        robots=[robot],
+        goal_pos=[np.array([5.0, 0.0], dtype=np.float32)],
+        next_goal_pos=[None],
+        map_def=SimpleNamespace(
+            width=10.0,
+            height=10.0,
+            obstacles=[Obstacle([(1.5, -0.2), (1.7, -0.2), (1.7, 0.2), (1.5, 0.2)])],
+        ),
+        config=config.sim_config,
+        iter_obstacle_segments=lambda: iter([((1.5, -0.2), (1.5, 0.2))]),
+    )
+    fusion = SocNavObservationFusion(cast("Simulator", sim), config, max_pedestrians=4)
+    sensors = _FlatteningObservationWrapper(fusion)
+    env = SimpleNamespace(config=config, simulator=sim, state=SimpleNamespace(sensors=sensors))
+    env.unwrapped = env
+    seen_counts = []
+
+    def candidate_stop(obs: dict[str, Any], *, deterministic: bool) -> tuple[np.ndarray, None]:
+        assert deterministic
+        seen_counts.append(int(obs["pedestrians_count"].item()))
+        return np.array([-0.3, 0.0], dtype=np.float32), None
+
+    def reference_stop(obs: dict[str, Any]) -> dict[str, float]:
+        seen_counts.append(int(obs["pedestrians_count"].item()))
+        return {"v": 0.0, "omega": 0.0}
+
+    model: ComparisonPPO | ppo_campaign_world.CampaignPPOPlanner
+    if candidate:
+        model = ComparisonPPO.__new__(ComparisonPPO)
+        model.comparison_recipe = {"walls": False, "reachable": False}
+        monkeypatch.setattr(model, "predict", candidate_stop)
+    else:
+        planner_type = ppo_campaign_world.CampaignPPOPlanner
+        model = planner_type.__new__(planner_type)
+        monkeypatch.setattr(model, "bind_env", lambda _: None)
+        monkeypatch.setattr(model, "step", reference_stop)
+
+    policy = ComparisonEpisodePolicy(model, scene, guarded=False)
+    policy.bind(env, {})
+    assert sensors.next_obs()["pedestrians_count"].item() == 2
+    for y, detected in [(0.0, False), (1.0, True)]:
+        robot.current_speed[0] = 0.3
+        sim.ped_pos[1, 1] = y
+        obs = sensors.next_obs()
+        obs["occupancy_grid"] = np.zeros((3, 160, 160), dtype=np.float32)
+        assert policy(obs)[0] == pytest.approx(0.0)
+        assert seen_counts[-1] == (1 if candidate and not detected else 2)
+        robot.current_speed[0] = 0.1
+        stats = policy.stats()
+        assert stats["braking_opportunities"] == (["pedestrian"] if detected else [])
+        assert stats["first_brake_steps"] == ({"pedestrian": 2} if detected else {})
+
+
 def test_candidate_rows_identify_the_candidate_instead_of_the_v4_baseline(tmp_path, monkeypatch):
     """Keep the guard settings while recording the identity of the checkpoint that ran."""
     from robot_sf.training import ppo_comparison_evaluation as evaluation
-    from robot_sf.training.ppo_comparison import ComparisonPPO
 
     model = ComparisonPPO.__new__(ComparisonPPO)
     model.comparison_recipe = {"walls": True, "reachable": True, "master": 192996}

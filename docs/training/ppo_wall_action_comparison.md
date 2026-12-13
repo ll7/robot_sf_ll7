@@ -47,10 +47,9 @@ Apply the following rules to each of the two training masters. Goal and timeout 
 
 For development, rank the variants that pass the first four rows for both masters by mean guarded goal gain, then mean wall-contact reduction, then lowest array index. Report the two main effects as paired differences and the interaction as the difference between the two wall effects. If no variant passes, report the failure cases and stop before spending more compute. Release evaluation then applies the same first four rows on the sealed final campaign and the transfer rule on the norm set. Report paired 95% intervals by resampling evaluation seeds jointly across scenes, with 300 repetitions. A goal gain in the final campaign also requires a positive lower bound. Keep the two trained policies' results separate. The adversarial weakness search starts only after a model passes, in a separate experiment.
 
-
 ### Development execution
 
-Run `robot_sf.training.ppo_comparison_evaluation` once per checkpoint, matrix and guard mode. The evaluator writes benchmark episode records, a matched-start digest and the braking evidence. Pass the original v4 A archive through `--v4-a` for the reference. The evaluator checks its registered SHA-256. An optional `--scene` limits a CPU preflight. Use the complete matrix for selection.
+Run `robot_sf.training.ppo_comparison_evaluation` once per checkpoint, matrix and guard mode. The evaluator writes benchmark episode records, checkpoint and matched-start digests, and the braking evidence. Pass the original v4 A archive through `--v4-a` for the reference. The evaluator checks its registered SHA-256. An optional `--scene` limits a CPU preflight. Use the complete matrix for selection.
 
 ```bash
 .venv/bin/python -m robot_sf.training.ppo_comparison_evaluation \

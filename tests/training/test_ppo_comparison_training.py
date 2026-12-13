@@ -121,3 +121,35 @@ def test_training_episode_executes_wave_trigger_with_body_radius(tmp_path, enabl
         assert env.unwrapped._last_grid_ped_radii.tolist() == pytest.approx([0.28])
     finally:
         env.close()
+
+
+def test_candidate_rows_identify_the_candidate_instead_of_the_v4_baseline(tmp_path, monkeypatch):
+    """Keep the guard settings while recording the identity of the checkpoint that ran."""
+    from robot_sf.training import ppo_comparison_evaluation as evaluation
+    from robot_sf.training.ppo_comparison import ComparisonPPO
+
+    model = ComparisonPPO.__new__(ComparisonPPO)
+    model.comparison_recipe = {"walls": True, "reachable": True, "master": 192996}
+    model.comparison_observation_schema = "comparison_ego_v2"
+    model.campaign_action_schema = "comparison_reachable_v1"
+    monkeypatch.setattr(evaluation, "_DEV_SEEDS", (1011,))
+    monkeypatch.setattr(
+        evaluation,
+        "load_comparison_campaign",
+        lambda _: (
+            type("Campaign", (), {"horizon": 1, "dt": 0.1, "record_forces": False})(),
+            [{"name": "fixture", "observation_visibility": {}}],
+        ),
+    )
+
+    def run_episode(_scene, _seed, **kwargs):
+        assert "model_id" not in kwargs["algo_config"]
+        _, meta = kwargs["policy_builder"](kwargs["algo"], kwargs["algo_config"])
+        assert meta["comparison_checkpoint_sha256"] == "a" * 64
+        assert meta["comparison_action_schema"] == "comparison_reachable_v1"
+        return meta
+
+    monkeypatch.setattr(evaluation, "_run_map_episode", run_episode)
+    evaluation.evaluate_development(
+        model, tmp_path / "episode.jsonl", arm="main", guarded=True, checkpoint_sha256="a" * 64
+    )

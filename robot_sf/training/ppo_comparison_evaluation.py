@@ -49,14 +49,15 @@ def _checkpoint_hash(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def _load_candidate(path: Path) -> ComparisonPPO:
+def _load_candidate(path: Path) -> tuple[ComparisonPPO, str]:
     """Load only a finished checkpoint bound to the comparison contract.
 
     Returns:
-        The deterministic evaluation model on CPU.
+        The deterministic evaluation model on CPU and its verified file digest.
     """
     receipt = json.loads((path.parent / "complete.json").read_text(encoding="utf-8"))
-    if path.name != "final.zip" or receipt["checkpoint_sha256"] != _checkpoint_hash(path):
+    checksum = _checkpoint_hash(path)
+    if path.name != "final.zip" or receipt["checkpoint_sha256"] != checksum:
         raise ValueError("candidate checkpoint does not match the final training receipt")
     model = ComparisonPPO.load(path, device="cpu")
     if (
@@ -66,19 +67,25 @@ def _load_candidate(path: Path) -> ComparisonPPO:
         or model.campaign_action_schema != ACTION_SCHEMAS[model.comparison_recipe["reachable"]]
     ):
         raise ValueError("candidate checkpoint has a different training or inference contract")
-    return model
+    return model, checksum
 
 
 class ComparisonEpisodePolicy:
     """Run inference and collect braking evidence outside the learning signal."""
 
     def __init__(
-        self, model: ComparisonPPO | CampaignPPOPlanner, scene: Mapping[str, Any], *, guarded: bool
+        self,
+        model: ComparisonPPO | CampaignPPOPlanner,
+        scene: Mapping[str, Any],
+        *,
+        guarded: bool,
+        checkpoint_sha256: str | None = None,
     ):
         """Keep the typed checkpoint, scene and optional guard mode for this episode."""
         self.model = model
         self.scene = scene
         self.guarded = guarded
+        self.checkpoint_sha256 = checkpoint_sha256
         self.guard: GuardedPPOAdapter | None = None
         self.input: ComparisonControllerInput | None = None
         self.env: Any = None
@@ -209,7 +216,18 @@ class ComparisonEpisodePolicy:
             _planner_reset=self.reset,
             _planner_stats=self.stats,
         )
-        return policy, {"algorithm": algo, "status": "ok"}
+        metadata = {
+            "algorithm": algo,
+            "status": "ok",
+            "comparison_checkpoint_sha256": self.checkpoint_sha256,
+        }
+        if isinstance(self.model, ComparisonPPO):
+            metadata.update(
+                comparison_recipe=self.model.comparison_recipe,
+                comparison_action_schema=self.model.campaign_action_schema,
+                comparison_observation_schema=self.model.comparison_observation_schema,
+            )
+        return policy, metadata
 
 
 def _pair_signature(env: Any, _obs: Any) -> dict[str, str]:
@@ -231,6 +249,7 @@ def evaluate_development(
     arm: str,
     guarded: bool,
     scenario_name: str | None = None,
+    checkpoint_sha256: str | None = None,
 ) -> None:
     """Write benchmark episode rows for the fixed, public development seed block."""
     if arm not in ("main", "wave_2"):
@@ -242,11 +261,15 @@ def evaluate_development(
     guard_config = yaml.safe_load((get_repository_root() / _GUARD).read_text(encoding="utf-8"))
     guard_config["fallback_to_goal"] = False
     candidate = isinstance(model, ComparisonPPO)
+    if candidate:
+        guard_config.pop("model_id", None)
     mode = "guarded_ppo" if guarded else "ppo"
     with output.open("x", encoding="utf-8") as file:
         for scene in selected:
             for seed in _DEV_SEEDS:
-                policy = ComparisonEpisodePolicy(model, scene, guarded=guarded)
+                policy = ComparisonEpisodePolicy(
+                    model, scene, guarded=guarded, checkpoint_sha256=checkpoint_sha256
+                )
                 result = _run_map_episode(
                     comparison_scene(scene) if candidate else dict(scene),
                     seed,
@@ -282,10 +305,16 @@ def main(argv: Sequence[str] | None = None) -> None:
         if _checkpoint_hash(args.v4_a) != _V4_A_SHA:
             raise ValueError("baseline checkpoint does not match the registered v4 A digest")
         model = CampaignPPOPlanner(args.v4_a)
+        checksum = _V4_A_SHA
     else:
-        model = _load_candidate(args.candidate)
+        model, checksum = _load_candidate(args.candidate)
     evaluate_development(
-        model, args.output, arm=args.arm, guarded=args.guarded, scenario_name=args.scene
+        model,
+        args.output,
+        arm=args.arm,
+        guarded=args.guarded,
+        scenario_name=args.scene,
+        checkpoint_sha256=checksum,
     )
 
 

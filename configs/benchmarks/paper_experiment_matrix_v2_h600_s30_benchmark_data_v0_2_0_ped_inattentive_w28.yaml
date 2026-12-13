@@ -5,8 +5,8 @@
 name: paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ped_inattentive
 scenario_matrix: configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml
 protocol_version: 0.2.0
-scenario_horizons: configs/benchmarks/horizon_schedules/release_v0_2_0_authored_v1.yaml
-scenario_horizons_sha256: 486e1b5689febbbddbf5f426f004ccd62a281b67db7e5becb67665ce94cf9ed9
+scenario_horizons: configs/benchmarks/horizon_schedules/release_v0_2_0_main_free_travel_v1.yaml
+scenario_horizons_sha256: d2750f9711c68b2cf700636b6fa9da3f86fbf3b9143c0b41ea4f146187c97cd5
 seed_policy:
   mode: seed-set
   seed_set: release_eval_0_2_0

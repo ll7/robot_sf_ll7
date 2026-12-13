@@ -2,8 +2,8 @@
 name: paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_wave_2
 scenario_matrix: configs/scenarios/footway_wave_2_v0_2_0.yaml
 protocol_version: 0.2.0
-scenario_horizons: configs/benchmarks/horizon_schedules/release_v0_2_0_wave_2_v1.yaml
-scenario_horizons_sha256: 940e1eb400a2ae1410e9ff0865eabdf0b995365ea224fb5d765c81199349125d
+scenario_horizons: configs/benchmarks/horizon_schedules/release_v0_2_0_wave_2_free_travel_v1.yaml
+scenario_horizons_sha256: 0dee190ed530b51f9dfe0b5162099042e1fa937ceeea611688c112bd3c523151
 seed_policy:
   mode: seed-set
   seed_set: release_eval_0_2_0

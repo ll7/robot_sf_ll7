@@ -4,8 +4,8 @@
 name: paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_norm_set
 scenario_matrix: configs/scenarios/sidewalk_norm_set_v0_2_0.yaml
 protocol_version: 0.2.0
-scenario_horizons: configs/benchmarks/horizon_schedules/release_v0_2_0_norm_set_v1.yaml
-scenario_horizons_sha256: 3b66fc02564db9e34cf11fa85073d6600249a6de17dfcf0ed8deff5c3045f7b8
+scenario_horizons: configs/benchmarks/horizon_schedules/release_v0_2_0_norm_set_free_travel_v1.yaml
+scenario_horizons_sha256: d0be206a18960d2e501c2dd03571d99bff8f9a6fe2c98553fd3d5a904757cacc
 seed_policy:
   mode: seed-set
   seed_set: release_eval_0_2_0

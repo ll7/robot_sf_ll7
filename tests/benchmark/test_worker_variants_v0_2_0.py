@@ -56,28 +56,32 @@ def _episode_keys(cfg: CampaignConfig, seed_sets_path: Path) -> list[list[str | 
 
 @pytest.mark.parametrize("arm", WAVE_ARMS)
 def test_28_worker_config_changes_only_workers(arm: str, tmp_path: Path) -> None:
-    """Check the file bytes, loaded settings, and expected episode keys of a pair."""
+    """Check the time-limit table, settings, and episode keys of a worker pair."""
     source = BENCHMARKS / f"{PREFIX}{arm}.yaml"
     sibling = source.with_stem(f"{source.stem}_w28")
     assert sibling.is_file(), f"Missing worker variant {sibling.name}"
-    assert sibling.read_bytes() == WORKERS_40.sub(b"workers: 28", source.read_bytes(), count=1), (
-        f"{sibling.name} must change only the workers line"
-    )
 
     original = load_campaign_config(source)
     variant = load_campaign_config(sibling)
+    assert original.scenario_horizons_path is not None, f"{source.name} needs a time-limit table"
+    assert variant.scenario_horizons_path == original.scenario_horizons_path, (
+        f"{sibling.name} must use its source's time-limit table"
+    )
     assert original.workers == 40
     assert variant.workers == 28
     assert all(planner.workers_override is None for planner in variant.planners)
-    assert (
-        replace(
-            variant,
-            workers=original.workers,
-            source_config_path=original.source_config_path,
-            source_config_sha256=original.source_config_sha256,
-        )
-        == original
+    comparable_variant = replace(
+        variant,
+        workers=original.workers,
+        source_config_path=original.source_config_path,
+        source_config_sha256=original.source_config_sha256,
     )
+    if comparable_variant != original:
+        pytest.fail(f"{sibling.name} must preserve all non-worker settings", pytrace=False)
+
+    expected_bytes = WORKERS_40.sub(b"workers: 28", source.read_bytes(), count=1)
+    if sibling.read_bytes() != expected_bytes:
+        pytest.fail(f"{sibling.name} must change only the workers line", pytrace=False)
 
     policy = original.seed_policy
     assert policy.expected_seed_set_size is not None

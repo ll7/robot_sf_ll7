@@ -558,7 +558,7 @@ def _representative_rollout_observation(
         "pedestrians": {
             "positions": [[0.9, ped_a_y], [1.1, ped_b_y]],
             "velocities": [[0.0, -ped_speed], [0.0, ped_speed]],
-            "radii": [0.25, 0.25],
+            "radius": [0.25],
             "count": [2],
         },
         "dt": [dt],

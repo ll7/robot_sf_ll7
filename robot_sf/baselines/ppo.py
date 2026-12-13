@@ -697,7 +697,11 @@ class PPOPlanner:
         ):
             key = f"{prefix}{field}"
             space = spaces.get(key)
-            if getattr(space, "shape", None) != (slots, *row_shape) or obs.get(key) is None:
+            if (
+                space is None
+                or getattr(space, "shape", None) != (slots, *row_shape)
+                or obs.get(key) is None
+            ):
                 continue
             values = np.asarray(obs[key], dtype=space.dtype)
             if values.shape == (0,):

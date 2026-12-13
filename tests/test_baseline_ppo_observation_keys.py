@@ -59,7 +59,7 @@ def test_ppo_dict_obs_keeps_nearest_pedestrians(nested: bool) -> None:
     """The policy receives one aligned row per retained pedestrian."""
     slots = 64
     active = 75
-    ped_space = {
+    ped_space: dict[str, gym_spaces.Space] = {
         "positions": _box((slots, 2)),
         "velocities": _box((slots, 2)),
         "track_id": gym_spaces.Box(-1, 100, shape=(slots,), dtype=np.int64),

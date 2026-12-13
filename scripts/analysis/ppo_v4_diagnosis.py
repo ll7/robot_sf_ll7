@@ -571,13 +571,13 @@ def run_batch(pool, out, matrix, dt, scenes, seeds):
     }
     walls = moving = 0
     for future in as_completed(pending):
-        try:
-            name, seed, (near_wall, moving_pedestrian) = future.result()
-        except Exception as exc:
+        failure = future.exception()
+        if failure is not None:
             for job in pending:
                 job.cancel()
             name, seed = pending[future]
-            raise RuntimeError(f"Unresolved pair {name}, development seed {seed}") from exc
+            raise RuntimeError(f"Unresolved pair {name}, development seed {seed}") from failure
+        name, seed, (near_wall, moving_pedestrian) = future.result()
         print(f"Completed {name}, development seed {seed}", flush=True)
         walls += near_wall
         moving += moving_pedestrian

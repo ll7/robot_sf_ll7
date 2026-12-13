@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import json
 import sys
+from itertools import combinations
+from math import dist
 from typing import TYPE_CHECKING, Any
 
 import pytest
 import yaml
 
+from robot_sf.benchmark.campaign_v0_2_0_analysis import comparison_config_path
 from robot_sf.gym_env.robot_env import RobotEnv
 from scripts.validation import check_step_zero_seed_pairing as pairing
 
@@ -72,6 +75,72 @@ def test_main_cli_captures_real_reset_and_reports_mismatch(
     assert len({row["geometry_sha256"] for row in arm["rows"]}) == 1 + shift_seed
     if shift_seed:
         assert "robot_pose" in arm["mismatches"][0]["fields"]
+
+
+@pytest.mark.parametrize(
+    ("comparison_case", "expected_exit"),
+    [
+        ("identical", 0),
+        ("treatment-difference", 0),
+        ("planner-disagreement", 1),
+        ("reset-error", 1),
+        ("missing-cell", 1),
+        ("input-error", 1),
+    ],
+)
+def test_cli_gates_comparison_arm_pairing(
+    campaign_file: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    comparison_case: str,
+    expected_exit: int,
+) -> None:
+    """Require complete, internally paired comparisons while permitting treatment differences."""
+    comparison = tmp_path / "comparison.yaml"
+    payload = yaml.safe_load(campaign_file.read_text(encoding="utf-8"))
+    payload["dt"] = 0.1  # Identify the comparison in the stubbed reset.
+    if comparison_case == "missing-cell":
+        payload["scenario_matrix"] = "configs/scenarios/single/francis2023_intersection_wait.yaml"
+    if comparison_case != "input-error":
+        comparison.write_text(yaml.safe_dump(payload), encoding="utf-8")
+
+    def capture(
+        arm: pairing.CampaignArm, _cell: str, _seed: int, planner: Any
+    ) -> tuple[dict, None]:
+        x = 0
+        if arm.dt == 0.1:
+            if comparison_case == "reset-error":
+                raise ValueError("comparison reset failed")
+            if comparison_case == "treatment-difference" or (
+                comparison_case == "planner-disagreement" and planner.key == "social_force"
+            ):
+                x = 1
+        return {"robot_pose": [x, 0, 0], "pedestrian_positions_xy_m": [[2, 3]]}, None
+
+    out = tmp_path / "report.json"
+    monkeypatch.setattr(pairing, "_capture", capture)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "pairing",
+            "--config",
+            str(campaign_file),
+            "--arm",
+            f"comparison={comparison}",
+            "--seeds",
+            "1001",
+            "--out",
+            str(out),
+        ],
+    )
+    exit_code = pairing.main()
+    arms = json.loads(out.read_text(encoding="utf-8"))["arms"]
+    assert arms["main"]["status"] == "paired"
+    assert arms["comparison"]["status"] == (
+        "paired" if comparison_case == "identical" else "unpaired"
+    )
+    assert exit_code == expected_exit
 
 
 @pytest.mark.parametrize(
@@ -241,3 +310,16 @@ def test_seed_set_file_refuses_missing_name_or_mixed_seed_sources(
     monkeypatch.setattr(sys, "argv", [*argv, *extra, "--out", str(tmp_path / "r.json")])
     with pytest.raises(SystemExit):
         pairing.main()
+
+
+def test_dense_bottleneck_reset_keeps_full_crowd_across_planners() -> None:
+    """A crowded development start must fit all walkers with no overlapping bodies."""
+    arm = pairing._load_arm(comparison_config_path("density_high"))
+    cell = "classic_realworld_double_bottleneck_high"
+    planners = {planner.key: planner for planner in arm.planners}
+    first, _ = pairing._capture(arm, cell, 1020, planners["goal"])
+    second, _ = pairing._capture(arm, cell, 1020, planners["social_force"])
+    assert first == second
+    positions = first["pedestrian_positions_xy_m"]
+    assert len(positions) == 146
+    assert all(dist(a, b) >= 0.56 for a, b in combinations(positions, 2))

@@ -12,8 +12,9 @@ It saves every captured state with SHA-256 digests of the full state, its geomet
 and the map and route inputs consumed at reset. Compare all fields exactly within
 each arm. Across arms, compare each planner with its main counterpart when present,
 or the first main planner otherwise. Only --spread-exclude can omit a field across
-arms, and it applies to desired or initial speeds in the speed_spread arm. An unavailable
-reset or missing cell leaves its arm unpaired. Main-arm failures exit 1.
+arms, and it applies to desired or initial speeds in the speed_spread arm. Reported
+input errors, reset errors, missing cells, or within-arm mismatches in any arm cause
+exit 1. Cross-arm differences alone are reported without failing the gate.
 """
 
 from __future__ import annotations
@@ -451,7 +452,16 @@ def main() -> int:
         args.out,
         {"step": 0, "cells": cells, "seeds": args.seeds, "seed_source": seed_source, "arms": arms},
     )
-    return int(arms["main"]["status"] != "paired")
+    # Differences against main can be intentional treatment effects.
+    return int(
+        any(
+            result.get("error")
+            or result["reset_errors"]
+            or result["missing_cells"]
+            or any(row.get("reference_arm", name) == name for row in result["mismatches"])
+            for name, result in arms.items()
+        )
+    )
 
 
 if __name__ == "__main__":

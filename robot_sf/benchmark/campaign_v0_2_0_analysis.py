@@ -2399,6 +2399,7 @@ def _bootstrap_seed(campaign: Campaign, override: int | None) -> int:
 
 
 WAVE_2_CONFIG_NAME = "paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_wave_2.yaml"
+WAVE_2_W28_CONFIG_NAME = f"{Path(WAVE_2_CONFIG_NAME).stem}_w28.yaml"
 
 
 def _refuse_wave_2(root: Path) -> None:
@@ -2409,7 +2410,10 @@ def _refuse_wave_2(root: Path) -> None:
     """
     blockers: list[dict[str, Any]] = []
     preview = _read_json(root / "preflight" / "preview_scenarios.json", blockers) or {}
-    if Path(str(preview.get("config_path") or "")).name == WAVE_2_CONFIG_NAME:
+    if Path(str(preview.get("config_path") or "")).name in {
+        WAVE_2_CONFIG_NAME,
+        WAVE_2_W28_CONFIG_NAME,
+    }:
         raise AnalysisRefused([_blocker("wave_2_needs_paired_analysis")])
 
 

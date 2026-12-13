@@ -374,9 +374,16 @@ def test_missing_or_foreign_inputs_refuse(tmp_path: Path) -> None:
     assert refused(paths) == {"pairing_report_mismatch"}
 
 
-def test_main_analysis_refuses_a_wave_2_campaign(tmp_path: Path) -> None:
+@pytest.mark.parametrize("suffix", ["", "_w28"], ids=["registered", "w28"])
+def test_main_analysis_refuses_a_wave_2_campaign(tmp_path: Path, suffix: str) -> None:
     """A wave 2 run cannot fall through to the unpaired main tables."""
     paths = build(tmp_path)
+    config = w2.WAVE_2_CONFIG.with_stem(f"{w2.WAVE_2_CONFIG.stem}{suffix}")
+    assert (ROOT / config).is_file()
+    preview_path = paths["root"] / "preflight" / "preview_scenarios.json"
+    preview = json.loads(preview_path.read_text())
+    preview["config_path"] = str(config)
+    preview_path.write_text(json.dumps(preview))
     with pytest.raises(ana.AnalysisRefused) as exc:
         ana.analyze(paths["root"], expected_commit=SHA)
     assert refusal_codes(exc) == {"wave_2_needs_paired_analysis"}

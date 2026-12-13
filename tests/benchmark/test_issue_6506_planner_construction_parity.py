@@ -401,6 +401,7 @@ def test_external_mpc_adapter_forwards_mpc_observation_format() -> None:
     obs = {
         "robot": {"heading": [0.0], "position": [0.0, 0.0]},
         "goal": {"current": [1.0, 0.0]},
+        "pedestrians": {"count": [0], "radius": [0.28]},
         "obstacles": [{"x": 1.0, "y": 2.0}],
     }
 
@@ -416,8 +417,12 @@ def test_external_mpc_adapter_converts_holonomic_action() -> None:
     stub = _RecordingMpcPlanner({"vx": 1.0, "vy": 0.0})
     adapter = _external_mpc_adapter(stub)
 
-    assert adapter.plan({"robot": {"heading": [0.0]}}) == (1.0, 0.0)
-    assert adapter.plan({"robot": {"heading": [math.pi / 2]}}) == (1.0, -1.0)
+    no_pedestrians = {"count": [0], "radius": [0.28]}
+    assert adapter.plan({"robot": {"heading": [0.0]}, "pedestrians": no_pedestrians}) == (1.0, 0.0)
+    assert adapter.plan({"robot": {"heading": [math.pi / 2]}, "pedestrians": no_pedestrians}) == (
+        1.0,
+        -1.0,
+    )
 
 
 def test_external_mpc_adapter_rejects_non_dict_action() -> None:
@@ -433,7 +438,7 @@ def test_external_mpc_adapter_rejects_non_dict_action() -> None:
 
     adapter = _external_mpc_adapter(InvalidPlanner())
     with pytest.raises(TypeError, match="StubExternalMPC"):
-        adapter.plan({"robot": {"heading": [0.0]}})
+        adapter.plan({"robot": {"heading": [0.0]}, "pedestrians": {"count": [0], "radius": [0.28]}})
 
 
 class _StubStepRunner:

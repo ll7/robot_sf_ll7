@@ -117,17 +117,12 @@ def test_replacement_inventory_matches_main_cells_for_two_arms(tmp_path):
 def test_replacement_preflight_checks_staged_checkpoint_hash_and_size(tmp_path, monkeypatch, stage):
     cfg = load_campaign_config(RUN)
     monkeypatch.chdir(tmp_path)
-    registry_path = tmp_path / "registry.yaml"
-    payload = _raw(ROOT / "model/registry.yaml")
-    entry = next(entry for entry in payload["models"] if entry["model_id"] == MODEL_ID)
-    weights = b"v4_b"
-    entry.update(sha256=hashlib.sha256(weights).hexdigest(), size_bytes=len(weights))
-    registry_path.write_text(yaml.safe_dump(payload), encoding="utf-8")
+    registry_path = _registry_for_weights(tmp_path, b"v4_b")
     with pytest.raises(CampaignCheckpointPreflightError, match="local.only"):
         check_campaign_arm_checkpoints_preflight(
             cfg, registry_path=registry_path, fail_closed_implicit=True, stage=stage
         )
-    _stage(tmp_path, weights)
+    _stage(tmp_path)
     report = check_campaign_arm_checkpoints_preflight(
         cfg, registry_path=registry_path, fail_closed_implicit=True, stage=stage
     )
@@ -190,6 +185,15 @@ def _stage(tmp_path: Path, content: bytes = b"v4_b") -> None:
     target.write_bytes(content)
 
 
+def _registry_for_weights(tmp_path: Path, weights: bytes) -> Path:
+    payload = _raw(ROOT / "model/registry.yaml")
+    entry = next(entry for entry in payload["models"] if entry["model_id"] == MODEL_ID)
+    entry.update(sha256=hashlib.sha256(weights).hexdigest(), size_bytes=len(weights))
+    registry_path = tmp_path / "registry.yaml"
+    registry_path.write_text(yaml.safe_dump(payload), encoding="utf-8")
+    return registry_path
+
+
 def _decide(selection, out: Path, *extra: str) -> int:
     args = ["replacement", "--output", str(out), *extra]
     for path in selection:
@@ -229,7 +233,7 @@ def _preflight_report(tmp_path: Path) -> Path:
     from scripts.benchmark import preflight_campaign_checkpoints as preflight
 
     report = tmp_path / "replacement_preflight.json"
-    args = ["--config", str(RUN), "--registry-path", str(ROOT / "model/registry.yaml")]
+    args = ["--config", str(RUN), "--registry-path", str(_registry_for_weights(tmp_path, b"v4_b"))]
     assert preflight.main([*args, "--report-path", str(report)]) == 0
     return report
 
@@ -275,16 +279,21 @@ def test_verify_replacement_fails_closed(tmp_path, monkeypatch, selection, capsy
     monkeypatch.chdir(tmp_path)
     out = tmp_path / "selection" / "replacement.json"
     assert _decide(selection, out) == 0
-    _stage(tmp_path, b"other" if tamper == "checkpoint" else b"v4_b")
+    _stage(tmp_path)
     report = _preflight_report(tmp_path)
     if tamper == "digests":
         digests = out.parent / cli.DIGESTS_NAME
         payload = json.loads(digests.read_text())
         payload["record_sha256"]["v3_a"] = "0" * 64
         digests.write_text(json.dumps(payload))
-    elif tamper == "missing_arm":
+    else:
         payload = json.loads(report.read_text())
-        payload["arms"] = [a for a in payload["arms"] if a["planner_key"] != "guarded_ppo_v0_2_0"]
+        if tamper == "checkpoint":
+            payload["arms"][0]["checkpoint_sha256"] = hashlib.sha256(b"other").hexdigest()
+        else:
+            payload["arms"] = [
+                a for a in payload["arms"] if a["planner_key"] != "guarded_ppo_v0_2_0"
+            ]
         report.write_text(json.dumps(payload))
     assert _verify(tmp_path, out, report) == 2
     assert error in capsys.readouterr().err

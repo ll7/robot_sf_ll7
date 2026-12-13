@@ -22,7 +22,6 @@ from robot_sf.baselines.ppo import CAMPAIGN_DELTA_SCHEMA, PPOPlanner
 from robot_sf.benchmark.camera_ready._config import _apply_scenario_horizon_schedule
 from robot_sf.benchmark.map_runner.map_runner_env import build_env_config
 from robot_sf.benchmark.map_runner.map_runner_identity import _scenario_with_episode_seed_defaults
-from robot_sf.benchmark.map_runner.map_runner_observations import normalize_map_observation
 from robot_sf.benchmark.map_runner_policies.map_runner_actions import policy_command_to_env_action
 from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import (
     _apply_world_pedestrian_radius,
@@ -393,7 +392,7 @@ def episode_step(env, planner, guard, arm, raw, segments, step, *, projection):
         mean, model.action_space, planner, robot, dt, observed_speed=obs["robot_speed"]
     )
     if step == 0 and input_obs is obs:
-        actual = planner.step(normalize_map_observation(raw))
+        actual = planner.step(raw)
         if not np.allclose([actual["v"], actual["omega"]], stages.target, rtol=0, atol=EPS):
             raise ValueError("Measured target disagrees with the standard PPO adapter")
     context = {
@@ -415,7 +414,7 @@ def episode_step(env, planner, guard, arm, raw, segments, step, *, projection):
         )
     selected = stages.target
     if guard is not None:
-        decision = guard.choose_command_decision(normalize_map_observation(raw), selected)
+        decision = guard.choose_command_decision(raw, selected)
         selected = decision.filtered_action
         row["guard"] = {
             "decision": decision.decision_label,

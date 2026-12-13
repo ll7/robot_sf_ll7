@@ -12,8 +12,8 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Any
 
+    from robot_sf.common.types import Rect, Vec2D
     from robot_sf.nav.global_route import GlobalRoute
-    from robot_sf.nav.nav_types import Rect, Vec2D
 
 FREE_TRAVEL_TIME_STATUS = "free_travel_time"
 REFERENCE_SPEED_M_S = 1.67
@@ -52,8 +52,8 @@ def free_travel_time_seconds(scenario: Mapping[str, Any], *, matrix_path: Path) 
     return route_m / min(REFERENCE_SPEED_M_S, cap)
 
 
-def free_travel_budget_steps(free_seconds: float, dt: float) -> int:
+def free_travel_budget_steps(free_seconds: float, dt: float | None) -> int:
     """Return the first whole simulator step at or after the episode time limit."""
-    if not isfinite(dt) or dt <= 0:
+    if dt is None or not isfinite(dt) or dt <= 0:
         raise ValueError(f"Invalid simulator step duration: {dt}")
     return ceil(max(3.0 * free_seconds, free_seconds + 45.0) / dt)

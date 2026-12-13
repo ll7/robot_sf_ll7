@@ -11,7 +11,7 @@ import os
 import re
 import subprocess
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -2855,7 +2855,7 @@ def resolve_release_horizon_budgets(manifest: Any, cfg: Any) -> dict[str, int]:
 
 
 def _validate_authored_release_budgets(
-    authored: list[Mapping[str, Any]], schedule: dict[str, dict[str, Any]]
+    authored: Sequence[Mapping[str, Any]], schedule: dict[str, dict[str, Any]]
 ) -> dict[str, int]:
     """Compare independently loaded source budgets with the bound schedule.
 

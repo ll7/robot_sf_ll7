@@ -111,10 +111,10 @@ def extract_ppo_pedestrians(
         )
     ped_vel = ped_vel[:ped_count]
 
-    ped_radius_source = _default_if_none(pedestrians.get("radius"), [0.35])
-    ped_radius_raw = np.asarray(ped_radius_source, dtype=float).reshape(-1)
-    ped_radius = float(ped_radius_raw[0]) if ped_radius_raw.size else 0.35
-    return ped_pos, ped_vel, ped_radius
+    radius = np.asarray(pedestrians.get("radius"), dtype=float).reshape(-1)
+    if radius.size != 1 or not np.isfinite(radius[0]) or radius[0] <= 0.0:
+        raise ValueError("PPO observation requires a positive, finite pedestrians.radius")
+    return ped_pos, ped_vel, float(radius[0])
 
 
 def extract_ppo_dt(obs: dict[str, Any]) -> float:

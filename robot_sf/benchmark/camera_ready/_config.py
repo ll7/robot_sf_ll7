@@ -1965,7 +1965,7 @@ def _parse_scenario_options(payload: dict[str, Any]) -> dict[str, dict[str, Any]
         Scenario defaults and overrides with validated values.
     """
     scenario_options = {}
-    allowed = {"robot_config", "simulation_config", "observation_visibility"}
+    allowed = {"robot_config", "simulation_config", "observation_visibility", "occupancy_grid"}
     for key in ("scenario_defaults", "scenario_overrides"):
         sections = payload.get(key, {})
         if not isinstance(sections, dict):

@@ -88,7 +88,7 @@ entries:
           $by_scenario: {default: 0.4, francis2023_narrow_hallway_scaled_v1: 0.28}
         effective_physics.radius_roles.placement_m:
           $by_scenario: {default: 0.4, francis2023_narrow_hallway_scaled_v1: 0.28}
-    note: The four 0.28 m roles follow the ANSUR II derivation in D-004. The occupancy grid still uses the inherited 0.35 m fallback for pedestrian circles (#10633). The episode's radius-convention label depends on whether the grid contains any pedestrians. F-03 covers the planner copies.
+    note: The four 0.28 m roles follow the ANSUR II derivation in D-004. The frozen 0.2.0 wave runs draw pedestrians at 0.35 m in grid v1. Grid v2 draws them at the configured body radius. The episode's radius-convention label compares the grid radii with the other recorded roles. F-03 covers the planner binding.
   - id: F-06
     kind: plant-rule
     name: Pedestrian force and wall geometry fixes
@@ -458,7 +458,7 @@ entries:
     kind: roster
     name: Learned planners
     value: null
-    scope: The main campaign evaluates the existing weights for transfer. The analysis plan calls for a later PPO-only rerun with new arm IDs and development-only selection, replacing the transfer rows in the reported results.
+    scope: The main campaign evaluates the existing weights for transfer. The analysis plan calls for a later PPO-only rerun with new arm IDs and development-only selection, replacing the transfer rows in the reported results. The frozen waves and the selected retrained PPO policies use grid v1, which draws pedestrians at 0.35 m.
   - id: F-25
     kind: protocol
     name: Seeds, traces and model weight hashes

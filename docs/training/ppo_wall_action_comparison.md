@@ -77,7 +77,7 @@ sbatch --parsable --job-name=ppo-wall-action --array=0-7%2 \
   --wrap='set -eu
     test "$(git -C "$CHECKOUT" rev-parse --verify HEAD)" = "$EXPECTED_SHA"
     cd "$CHECKOUT"
-    export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+    export LOGURU_LEVEL=INFO OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
     output="$RESULTS_ROOT/${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}"
     scratch=$(mktemp -d "${SLURM_TMPDIR:-/tmp}/ppo-comparison-${SLURM_JOB_ID}.XXXXXX")
     cleanup() {

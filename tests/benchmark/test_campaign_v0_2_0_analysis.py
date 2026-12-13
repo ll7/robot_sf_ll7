@@ -45,8 +45,9 @@ ASSET_SHA = hashlib.sha256(f'[["map_file","svg","","{MAP_SHA}"]]'.encode()).hexd
 
 def _arm_config_sha256(arm: str) -> str:
     """Return the digest a run of ``arm`` records: its registered campaign file, if any."""
-    if arm == "main" or arm in ana.COMPARISONS:
-        return hashlib.sha256(ana.comparison_config_path(arm).read_bytes()).hexdigest()
+    path = ana.comparison_config_path(arm)
+    if path.is_file():
+        return hashlib.sha256(path.read_bytes()).hexdigest()
     return hashlib.sha256(arm.encode()).hexdigest()
 
 
@@ -2223,7 +2224,16 @@ def test_cli_replacement_root_writes_substitution_or_refuses(tmp_path: Path) -> 
 
 
 @pytest.mark.parametrize(
-    "kind", ["radius_030", "radius_040", "radius_045", "obs_noise_010", "latency_200ms"]
+    "kind",
+    [
+        "radius_030",
+        "radius_040",
+        "radius_045",
+        "ped_radius_025",
+        "ped_radius_030",
+        "obs_noise_010",
+        "latency_200ms",
+    ],
 )
 def test_sensitivity_pairs_and_radius_rankings(tmp_path: Path, kind: str) -> None:
     """A complete switch of outcomes gives a point interval and reverses the order."""
@@ -2236,7 +2246,7 @@ def test_sensitivity_pairs_and_radius_rankings(tmp_path: Path, kind: str) -> Non
     assert shift["completion"]["ci95"] == [-1.0, -1.0]
     assert shift["timeout"]["delta"] == 1.0
     assert shift["timeout"]["flag"]
-    if kind.startswith("radius_"):
+    if kind.startswith(("radius_", "ped_radius_")):
         [pair] = result["ranking_reversals"]
         assert pair["pair"] == ["x", "y"]
         assert pair["reversal"]
@@ -2324,6 +2334,28 @@ def _cli(main: Path, other: Path, comparison: str, out: Path) -> int:
             str(out),
         ]
     )
+
+
+@pytest.mark.parametrize("arm", ["ped_radius_025", "ped_radius_030"])
+def test_pedestrian_radius_analysis_binds_worker_variant(tmp_path: Path, arm: str) -> None:
+    """A worker variant keeps its own digest and the parent arm's treatment."""
+    main, other = _radius_runs(tmp_path, arm)
+    bind_arm(other, f"{arm}_w28", treatment_of=arm)
+    out = tmp_path / "tables"
+    assert _cli(main, other, arm, out) == 0
+    result = json.loads((out / "analysis.json").read_text())
+    binding = result["inputs"]["comparison"]["arm_binding"]
+    assert binding["config_sha256"] == _arm_config_sha256(f"{arm}_w28")
+    assert binding["treatment_fields"] == [
+        f"effective_physics.radius_roles.{role}"
+        for role in ("force_kernel_m", "metric_m", "physical_contact_m", "placement_m")
+    ]
+
+    inventory_path = other / "episode_inventory.json"
+    inventory = json.loads(inventory_path.read_text())
+    inventory["campaign_config_sha256"] = _arm_config_sha256(arm)
+    inventory_path.write_text(json.dumps(inventory))
+    assert _cli(main, other, arm, tmp_path / "mismatched") == 2
 
 
 def test_cli_refuses_a_run_under_another_arm_label(tmp_path: Path) -> None:

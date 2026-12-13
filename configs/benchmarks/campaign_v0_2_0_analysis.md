@@ -15,6 +15,7 @@ scenario and seed. The seed fixes the random inputs for pairing.
 | `_legacy_plant` | 12 | 48 | 30 | 17,280 |
 | `_legacy_planner_caps` | 12 affected entries | 57 | 30 | 20,520 |
 | `_radius_030`, `_radius_040`, `_radius_045` | 12 each | 57 | 30 | 20,520 each (61,560) |
+| `_ped_radius_025`, `_ped_radius_030` | 12 each | 57 | 30 | 20,520 each (41,040) |
 | `_pred_cv` | 2 | 57 | 30 | 3,420 |
 | `_obs_noise_010`, `_latency_200ms` | 12 each | 57 | 30 | 20,520 each (41,040) |
 | `_ped_inattentive`, `_ped_late_reaction` | 12 each | 57 | 30 | 20,520 each (41,040) |
@@ -826,6 +827,20 @@ the hybrids worked. They did not select thresholds. The radius series keeps thes
 settings fixed. The older plant and the guard and escape study (RQ3) retain their
 own controllers.
 
+**Pedestrian body radius.** D-004 sets a nominal radius of 0.28 m and a sensitivity range
+from 0.25 to 0.30 m. The two arms use the ends of that range with the same robot, scenarios,
+time limits, planners and seed policy as main. The simulator uses the configured radius for
+contact, pedestrian forces, clearance metrics and placement. The planner observation reports
+the body radius as a number. The grid that existing PPO weights read still draws pedestrians
+at 0.35 m, as in main. The Moussaïd wall force still uses distance from the pedestrian centre
+to the wall with the same amplitude and decay.
+
+Compare each arm with main on matched scenario and seed keys at each planner. Use the same
+outcomes, thresholds and ranking-reversal rule as for the robot radius series. The impassable
+doorway remains in the run inventory. Its 0.58 m opening is narrower than the 0.60 m diameter
+in the larger pedestrian arm, so do not explain its outcome by robot geometry alone. The 28-worker
+files change execution capacity only and represent the same comparisons.
+
 **Current inventory.** This table supersedes the opening list for run preparation.
 Each row names one campaign file by suffix. The parent gives the reference for that
 comparison. Counts describe scheduled combinations, including reruns and replacements
@@ -842,6 +857,8 @@ keys for the impassable doorway.
 | `_radius_030` | Radius 0.30 m | Main | Defined | 20,520 | 360 |
 | `_radius_040` | Radius 0.40 m | Main | Defined | 20,520 | 360 |
 | `_radius_045` | Radius 0.45 m | Main | Defined | 20,520 | 360 |
+| `_ped_radius_025` | Pedestrian body radius 0.25 m | Main | Defined | 20,520 | 360 |
+| `_ped_radius_030` | Pedestrian body radius 0.30 m | Main | Defined | 20,520 | 360 |
 | `_obs_noise_010` | Position noise | Main | Defined | 20,520 | 360 |
 | `_latency_200ms` | Command delay | Main | Defined | 20,520 | 360 |
 | `_perfect_perception` | Visibility | Main | Addendum | 20,520 | 360 |

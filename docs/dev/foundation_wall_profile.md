@@ -22,7 +22,10 @@ pedestrian's desired speed, speed cap (1.3 x the desired speed) and initial spee
 are separate values, and a scripted actor's `speed_m_s` is its desired speed. See
 `docs/release/0.2.0/pedestrian_speed_model.md`.
 
-The candidate uses radius 0.28 m for spawning, pedestrian forces and contact.
+The candidate uses a nominal radius of 0.28 m for spawning, pedestrian forces and contact.
+To vary the body radius in a campaign, set `scenario_overrides.simulation_config.ped_radius`.
+The scenario loader applies this value after the wall profile supplies its defaults. The simulator
+uses the same radius for contact and forces and records it in the wall profile metadata.
 D-008 `projection_v2` corrects each capped velocity before integration, with
 three passes and an emergency solve. It excludes the robot and preserves
 held pedestrians. Generated starts clear other pedestrians and static geometry.

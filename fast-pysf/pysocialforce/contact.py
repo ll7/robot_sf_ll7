@@ -8,7 +8,7 @@ import numpy as np
 from numba import njit
 from scipy import spatial
 
-from pysocialforce.config import FOUNDATION_PED_RADIUS_M, FOUNDATION_WALL_PAIRS
+from pysocialforce.config import FOUNDATION_WALL_PAIRS
 from pysocialforce.kernel_cache import DISK_CACHE
 
 # The installed typing namespace omits this public compiled extension export.
@@ -728,8 +728,10 @@ def install_projection(sim):
     radius = getattr(sim.config, "pedestrian_contact_radius_m", sim.peds.agent_radius)
     if not np.isfinite(radius) or radius <= 0:
         raise ValueError("contact requires a positive finite body radius")
-    if foundation_wall and (radius != FOUNDATION_PED_RADIUS_M or sim.peds.agent_radius != radius):
-        raise ValueError("the Moussaid wall profile requires a shared 0.28 m radius")
+    if foundation_wall and sim.peds.agent_radius != radius:
+        raise ValueError(
+            "the Moussaid wall profile requires the same body radius for contact and forces"
+        )
     sim.peds.velocity_projector = VelocityProjection(sim, passes)
     reset_projection(sim)
 

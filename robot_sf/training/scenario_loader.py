@@ -3263,7 +3263,6 @@ _SIMULATION_OVERRIDE_ATTRS = (
     "pedestrian_integration_scheme",
     "oracle_force_trace_enabled",
     "sampler_capture_enabled",
-    "ped_radius",
     "pedestrian_uncertainty_envelope_enabled",
     "pedestrian_uncertainty_alpha_mps",
     "goal_radius",
@@ -3272,6 +3271,8 @@ _SIMULATION_OVERRIDE_ATTRS = (
     "reset_heading_toward_target",
     "pedestrian_model",
     "obstacle_force_law",
+    # The wall profile supplies the nominal radius before any explicit radius override.
+    "ped_radius",
     "pedestrian_robot_force_law",
     "pedestrian_robot_reaction_delay_s",
     "pedestrian_robot_line_of_sight",

@@ -542,8 +542,6 @@ class PPOPlanner:
         velocities = np.asarray(
             [agent.get("velocity", [0.0, 0.0]) for agent in obs.agents], dtype=np.float32
         ).reshape(-1, 2)
-        positions = self._pad_agent_observation(positions, "pedestrians_positions")
-        velocities = self._pad_agent_observation(velocities, "pedestrians_velocities")
         radius = float(obs.agents[0].get("radius", 0.35)) if obs.agents else 0.35
 
         return {
@@ -557,26 +555,6 @@ class PPOPlanner:
             },
             "sim": {"timestep": np.array([obs.dt], dtype=np.float32)},
         }
-
-    def _pad_agent_observation(self, values: np.ndarray, key: str) -> np.ndarray:
-        """Pad variable-length runner agent arrays to a declared model shape.
-
-        Returns:
-            Agent array with the model-declared row count when available.
-        """
-        if self._model is None:
-            return values
-        spaces = getattr(getattr(self._model, "observation_space", None), "spaces", None)
-        target_space = spaces.get(key) if isinstance(spaces, dict) else None
-        target_shape = getattr(target_space, "shape", None)
-        if target_shape is None or tuple(target_shape) == tuple(values.shape):
-            return values
-        if len(target_shape) != 2 or target_shape[1] != 2:
-            return values
-        padded = np.zeros(tuple(target_shape), dtype=np.float32)
-        rows = min(padded.shape[0], values.shape[0])
-        padded[:rows] = values[:rows]
-        return padded
 
     # --- Helpers -------------------------------------------------------
     def _predict_action(self, model_obs: np.ndarray | dict[str, np.ndarray]) -> np.ndarray | None:
@@ -654,7 +632,84 @@ class PPOPlanner:
                 source_obs.update(
                     {key: value for key, value in payload.items() if key in missing_predictive}
                 )
-        return source_obs
+        return self._fit_pedestrian_observation(source_obs, spaces)
+
+    @classmethod
+    def _fit_pedestrian_observation(
+        cls, obs: dict[str, Any], spaces: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Fit pedestrian arrays in either a flat or a nested Dict space.
+
+        Returns:
+            Policy input with pedestrian rows fitted to the checkpoint slots.
+        """
+        robot_position = obs.get("robot_position")
+        if robot_position is None and isinstance(obs.get("robot"), dict):
+            robot_position = obs["robot"].get("position")
+        fitted = cls._fit_pedestrian_rows(obs, spaces, robot_position, prefix="pedestrians_")
+        pedestrians = obs.get("pedestrians")
+        ped_spaces = getattr(spaces.get("pedestrians"), "spaces", None)
+        if isinstance(pedestrians, dict) and isinstance(ped_spaces, dict):
+            block = cls._fit_pedestrian_rows(pedestrians, ped_spaces, robot_position, prefix="")
+            if block is not pedestrians:
+                fitted = {**fitted, "pedestrians": block}
+        return fitted
+
+    @staticmethod
+    def _fit_pedestrian_rows(
+        obs: dict[str, Any], spaces: dict[str, Any], robot_position: Any, *, prefix: str
+    ) -> dict[str, Any]:
+        """Use the training sensor's nearest-first selection and padding for resized rows.
+
+        Returns:
+            A fitted copy when the pedestrian row count differs from the declared size.
+        """
+        positions_key = f"{prefix}positions"
+        target = spaces.get(positions_key, spaces.get(f"{prefix}velocities"))
+        shape = getattr(target, "shape", None)
+        if shape is None or len(shape) != 2 or shape[1] != 2 or obs.get(positions_key) is None:
+            return obs
+        positions = np.asarray(obs[positions_key])
+        if positions.shape == (0,):
+            positions = positions.reshape(0, 2)
+        if positions.ndim != 2 or positions.shape[1] != 2 or positions.shape == shape:
+            return obs
+
+        slots = shape[0]
+        rows = len(positions)
+        count_key = f"{prefix}count"
+        count = obs.get(count_key)
+        # A larger sensor buffer can already include padding. Only rank its active rows.
+        active = rows if count is None else int(np.clip(np.asarray(count).item(), 0, rows))
+        keep = min(active, slots)
+        order: slice | np.ndarray = slice(keep)
+        if active > slots:
+            robot_xy = np.asarray(robot_position, dtype=np.float32).reshape(2)
+            active_positions = np.asarray(positions[:active], dtype=np.float32)
+            distances = np.linalg.norm(active_positions - robot_xy, axis=1)
+            order = np.argsort(distances)[:slots]
+
+        fitted = dict(obs)
+        for field, row_shape, padding in (
+            ("positions", (2,), 0),
+            ("velocities", (2,), 0),
+            ("track_id", (), -1),
+        ):
+            key = f"{prefix}{field}"
+            space = spaces.get(key)
+            if getattr(space, "shape", None) != (slots, *row_shape) or obs.get(key) is None:
+                continue
+            values = np.asarray(obs[key], dtype=space.dtype)
+            if values.shape == (0,):
+                values = values.reshape(0, *row_shape)
+            if values.shape != (rows, *row_shape):
+                continue
+            buffer = np.full(space.shape, padding, dtype=space.dtype)
+            buffer[:keep] = values[order]
+            fitted[key] = buffer
+        if count_key in spaces:
+            fitted[count_key] = np.array([keep], dtype=np.float32)
+        return fitted
 
     @staticmethod
     def _flatten_nested_observation(obs: dict[str, Any]) -> dict[str, Any]:
@@ -879,6 +934,7 @@ class PPOPlanner:
         runtime_space = self._runtime_observation_space
         if isinstance(runtime_space, gym_spaces.Dict):
             try:
+                obs = self._fit_pedestrian_observation(obs, runtime_space.spaces)
                 flat_obs = np.asarray(flatten(runtime_space, obs), dtype=model_space.dtype)
             except (KeyError, TypeError, ValueError) as exc:
                 raise ValueError(

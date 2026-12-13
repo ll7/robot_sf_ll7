@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from robot_sf.models import load_registry
 from robot_sf.training.ppo_checkpoint_selection import (
     Candidate,
     CheckpointSelectionError,
@@ -517,6 +518,19 @@ def _preflight_report(tmp_path) -> Path:
     from scripts.benchmark import preflight_campaign_checkpoints as preflight
 
     report = tmp_path / "preflight.json"
+    entries = load_registry(cli.REPO_ROOT / "model/registry.yaml")
+    models = []
+    for arm, (_planner, model_id) in cli.ADDENDUM_ARMS.items():
+        weights = arm.encode()
+        models.append(
+            {
+                **entries[model_id],
+                "sha256": hashlib.sha256(weights).hexdigest(),
+                "size_bytes": len(weights),
+            }
+        )
+    registry_path = tmp_path / "registry.yaml"
+    registry_path.write_text(json.dumps({"models": models}), encoding="utf-8")
     addendum = (
         cli.REPO_ROOT / "configs/benchmarks/"
         "paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ppo_retrained.yaml"
@@ -527,7 +541,7 @@ def _preflight_report(tmp_path) -> Path:
                 "--config",
                 str(addendum),
                 "--registry-path",
-                str(cli.REPO_ROOT / "model/registry.yaml"),
+                str(registry_path),
                 "--report-path",
                 str(report),
             ]
@@ -580,12 +594,14 @@ def test_verify_staged_fails_closed_on_mismatch(
 ):
     digests = _staged_selection(tmp_path, monkeypatch, replacement_records)
     paths = list(replacement_records.values())
-    if tamper == "checkpoint":
-        # Another checkpoint at the registry path after selection, e.g. a stale copy.
-        _planner, model_id = cli.ADDENDUM_ARMS["v4_b"]
-        Path("output/model_cache", model_id, f"{model_id}-model.zip").write_bytes(b"other")
     report = _preflight_report(tmp_path)
-    if tamper == "record":
+    if tamper == "checkpoint":
+        payload = json.loads(report.read_text())
+        planner, _model_id = cli.ADDENDUM_ARMS["v4_b"]
+        row = next(arm for arm in payload["arms"] if arm["planner_key"] == planner)
+        row["checkpoint_sha256"] = hashlib.sha256(b"other").hexdigest()
+        report.write_text(json.dumps(payload))
+    elif tamper == "record":
         record = json.loads(paths[0].read_text())
         record["selected"]["eval_step"] = 200
         paths[0].write_text(json.dumps(record))

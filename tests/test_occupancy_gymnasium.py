@@ -326,24 +326,28 @@ class TestVariableGridConfigObservation:
 class TestEnvironmentResetWithGrid:
     """Test T038: Environment reset with occupancy observation."""
 
-    def test_reset_and_step_accept_explicit_pedestrian_radii(self):
-        """Verify the grid pipeline preserves simulator-provided pedestrian radii."""
+    def test_grid_v2_uses_the_configured_radius_on_reset_and_step(self):
+        """Use a different body size to catch a fixed 0.28 m transcription."""
         grid_config = _make_grid_config(width_m=6.0, height_m=6.0, resolution=0.2)
+        grid_config.pedestrian_observation_version = "v2"
         config = RobotSimulationConfig(
             use_occupancy_grid=True,
             grid_config=grid_config,
             include_grid_in_observation=True,
         )
+        config.sim_config.ped_radius = 0.25
 
-        env = make_robot_env(config=config, seed=42)
+        env = make_robot_env(config=config, seed=1001)
         try:
-            env.simulator.ped_radii = np.full(env.simulator.ped_pos.shape[0], 0.25)
-
-            reset_obs, _info = env.reset(seed=42)
+            reset_obs, _info = env.reset(seed=1001)
             assert "occupancy_grid" in reset_obs
+            assert env._last_grid_ped_radii.size > 0
+            assert env._last_grid_ped_radii == pytest.approx(0.25)
 
-            step_obs, *_ = env.step(env.action_space.sample())
+            step_obs, *_ = env.step(np.zeros(env.action_space.shape, dtype=np.float32))
             assert "occupancy_grid" in step_obs
+            assert env._last_grid_ped_radii.size > 0
+            assert env._last_grid_ped_radii == pytest.approx(0.25)
         finally:
             env.close()
 
@@ -645,7 +649,6 @@ def test_socnav_grid_uses_published_detections_on_reset_and_step(monkeypatch) ->
         simulator_class = type(env.simulator)
         monkeypatch.setattr(simulator_class, "ped_pos", property(pedestrian_behind_robot))
         monkeypatch.setattr(simulator_class, "ped_vel", property(lambda _: np.zeros((1, 2))))
-        monkeypatch.setattr(env.simulator, "ped_radii", np.array([0.35]), raising=False)
         monkeypatch.setattr(env.simulator, "step_once", lambda _actions: None)
 
         initial, _ = env.reset(seed=1001)

@@ -6,8 +6,8 @@
 name: paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_norm_width
 scenario_matrix: configs/scenarios/classic_interactions_francis2023_release_v0_2_0_norm_width.yaml
 protocol_version: 0.2.0
-scenario_horizons: configs/benchmarks/horizon_schedules/release_v0_2_0_norm_width_v1.yaml
-scenario_horizons_sha256: baaeb11bbef8d2f3ccd5eb7c8f50e9f96308bf4d9cf0ccffb595e79970bbe8d6
+scenario_horizons: configs/benchmarks/horizon_schedules/release_v0_2_0_norm_width_free_travel_v1.yaml
+scenario_horizons_sha256: c4bc44259de0e02f49d2fd1261175dd24a054250c7d2c02049b0a290ad942542
 seed_policy:
   mode: seed-set
   seed_set: release_eval_0_2_0

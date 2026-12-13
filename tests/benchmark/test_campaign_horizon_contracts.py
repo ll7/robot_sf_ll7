@@ -111,6 +111,31 @@ def test_d084_selected_release_schedules_overtaking_at_600():
     assert context.horizon_val == context.config.sim_config.max_sim_steps == 600
 
 
+@pytest.mark.parametrize(
+    ("campaign", "name", "steps"),
+    [
+        ("main", "francis2023_entering_elevator", 517),
+        ("main", "classic_station_platform_medium", 1625),
+        ("main", "francis2023_narrow_doorway", 588),
+        ("wave_2", "wave_2_approach_1p80", 594),
+    ],
+)
+def test_foundation_campaign_binds_free_travel_time_limit(campaign, name, steps):
+    """Round the scenario budget up to the first whole simulator step."""
+    config_path = ROOT / (
+        f"configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_{campaign}.yaml"
+    )
+    cfg = load_campaign_config(config_path)
+    cfg = replace(cfg, seed_policy=replace(cfg.seed_policy, mode="fixed-list", seeds=(1001,)))
+    scenario = next(
+        scenario
+        for scenario in _load_campaign_scenarios(cfg, repository_root=ROOT)
+        if scenario["name"] == name
+    )
+    context = _scheduled_context(scenario, cfg.dt)
+    assert context.horizon_val == context.config.sim_config.max_sim_steps == steps
+
+
 def test_real_release_0_0_8_template_preserves_authored_budgets():
     """All 48 real release scenarios use the explicitly pinned authored schedule."""
     from collections import Counter

@@ -333,7 +333,8 @@ def test_every_campaign_config_is_a_declared_arm(register) -> None:
     """A new 0.2.0 campaign configuration must be added to the register's arms.
 
     A pending arm stands for the file its pull request adds, named after the arm, so the
-    merge order of this register and that pull request does not matter.
+    merge order of this register and that pull request does not matter. Worker variants
+    share the declaration of their original campaign.
     """
     configured = {
         arm["config"] for arm in register["arms"].values() if arm["status"] == "configured"
@@ -344,7 +345,7 @@ def test_every_campaign_config_is_a_declared_arm(register) -> None:
         if arm["status"] == "pending"
     }
     campaigns = {
-        str(path.relative_to(ROOT))
+        str(path.with_stem(path.stem.removesuffix("_w28")).relative_to(ROOT))
         for path in (ROOT / "configs/benchmarks").glob(f"{CAMPAIGN_PREFIX}*.yaml")
     }
     assert campaigns <= configured, sorted(campaigns - configured)

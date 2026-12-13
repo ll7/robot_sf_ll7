@@ -576,6 +576,58 @@ def test_diagnostic_output_is_labelled(tmp_path: Path) -> None:
     assert tables.splitlines()[0] == "# Wave 2 footway analysis (DIAGNOSTIC, not release evidence)"
 
 
+@pytest.fixture
+def worker_variant_package(tmp_path: Path) -> tuple[dict[str, Any], str, str]:
+    """Bind the synthetic producer records to the tracked 28-worker config bytes."""
+    paths = build(tmp_path)
+    config = w2.WAVE_2_CONFIG.with_stem(f"{w2.WAVE_2_CONFIG.stem}_w28")
+    digest = hashlib.sha256((ROOT / config).read_bytes()).hexdigest()
+    preview_path = paths["root"] / "preflight" / "preview_scenarios.json"
+    preview = json.loads(preview_path.read_text())
+    preview.update(config_path=str(config), config_sha256=digest)
+    preview_path.write_text(json.dumps(preview))
+    for source in ("campaign_manifest", "episode_inventory", "reset_report"):
+        _rebind(paths, source, digest)
+    return paths, str(config), digest
+
+
+def test_28_worker_package_has_a_paired_diagnostic_reading(
+    worker_variant_package: tuple[dict[str, Any], str, str],
+) -> None:
+    """The paired reading records the variant's config identity and diagnostic status."""
+    paths, config, digest = worker_variant_package
+    result = run(paths, mode="diagnostic")
+    assert result["analysis_mode"] == "diagnostic"
+    assert result["inputs"]["config_path"] == config
+    assert result["inputs"]["config_sha256"] == digest
+    assert result["inputs"]["config_binding"] == dict.fromkeys(
+        ("preview", "campaign_manifest", "episode_inventory", "reset_report"), digest
+    )
+    assert result["inputs"]["pairing"]["verified_pairs"] == 180
+
+    _rebind(paths, "reset_report", CONFIG_SHA)
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        run(paths, mode="diagnostic")
+    assert refusal_codes(exc) == {"wave_2_config_mismatch"}
+    assert {blocker["source"] for blocker in exc.value.blockers} == {"reset_report"}
+
+
+def test_28_worker_package_cannot_bind_to_release(
+    worker_variant_package: tuple[dict[str, Any], str, str],
+) -> None:
+    """Release binds all producers to the registered 40-worker file."""
+    paths, _, _ = worker_variant_package
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        run(paths, mode="release", approved_seed_sha256=ana._sha256_payload(SEEDS))
+    assert refusal_codes(exc) == {"wave_2_config_mismatch"}
+    assert {blocker["source"] for blocker in exc.value.blockers} == {
+        "preview",
+        "campaign_manifest",
+        "episode_inventory",
+        "reset_report",
+    }
+
+
 # ---------------------------------------------------------------- release registration
 
 RELEASE_SEEDS = list(range(1001, 1031))  # development seeds standing in for the sealed set

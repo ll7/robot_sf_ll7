@@ -272,6 +272,22 @@ duplicate, fallback, or differing rows cause a nonzero exit. For a campaign-spec
 Use `--benchmark-profile`, `--observation-mode`, `--horizon`, and `--workers` to match the
 execution settings under test.
 
+**Foundation 28-worker launches**
+
+When using the [per-arm Slurm template](../SLURM/submit_release_campaign_arm.sh) on a
+32-CPU A30 node, pass `--cpus-per-task=32` to `sbatch` to override the eight-CPU default.
+At job start, verify that `SLURM_CPUS_PER_TASK` and the job's CPU affinity both give the arm
+32 CPUs. The template sets `OMP_NUM_THREADS`, `MKL_NUM_THREADS`, and `OPENBLAS_NUM_THREADS`
+to `1`. Confirm those settings in the arm process and check active worker and launcher CPU
+use on the first arm. The 28 single-threaded workers leave four CPU slots for the launcher,
+arm process, and other work.
+
+Use the [registered 40-worker config](../configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_wave_2.yaml)
+for the 24,480-episode Wave 2 release. The [28-worker Wave 2 config](../configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_wave_2_w28.yaml)
+is for development diagnostics. Generate the reset report from that same config and run
+[`analyze_wave_2_v0_2_0.py`](../scripts/benchmark/analyze_wave_2_v0_2_0.py) with
+`--mode diagnostic` so that event and control episodes are paired.
+
 ## What Counts As Comparable vs Non-Comparable
 
 Comparable:

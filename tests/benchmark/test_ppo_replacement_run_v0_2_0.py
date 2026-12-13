@@ -81,19 +81,10 @@ def test_replacement_registry_entry_matches_the_selected_policies():
     assert (
         Path(entry["local_path"]) == Path("output/model_cache") / MODEL_ID / f"{MODEL_ID}-model.zip"
     )
-    # Pinned after selection: the replacement carries the hash and recipe of one selected policy.
-    pinned = {
-        entries[model_id]["sha256"]: entries[model_id]["config_path"]
-        for model_id in (
-            "ppo_release_contract_b_v0_2_0_selected_a",
-            "ppo_release_contract_b_v0_2_0_selected_b",
-            "ppo_release_contract_b_v0_2_0_impulse_selected_a",
-            "ppo_release_contract_b_v0_2_0_impulse_selected_b",
-        )
-    }
-    assert len(pinned) == 4
-    assert all(len(digest) == 64 for digest in pinned)
-    assert pinned[entry["sha256"]] == entry["config_path"]
+    winner = entries["ppo_release_contract_b_v0_2_0_impulse_selected_a"]
+    for key in ("sha256", "size_bytes", "config_path", "commit"):
+        assert entry[key] == winner[key]
+    assert entry["local_only"] is True
 
 
 def _development(path: Path):
@@ -122,23 +113,37 @@ def test_replacement_inventory_matches_main_cells_for_two_arms(tmp_path):
     }
 
 
-def test_replacement_checkpoint_passes_preflight_once_staged(tmp_path, monkeypatch):
+@pytest.mark.parametrize("stage", [False, True])
+def test_replacement_preflight_checks_staged_checkpoint_hash_and_size(tmp_path, monkeypatch, stage):
     cfg = load_campaign_config(RUN)
     monkeypatch.chdir(tmp_path)
-    with pytest.raises(CampaignCheckpointPreflightError, match="local_only_missing"):
+    registry_path = tmp_path / "registry.yaml"
+    payload = _raw(ROOT / "model/registry.yaml")
+    entry = next(entry for entry in payload["models"] if entry["model_id"] == MODEL_ID)
+    weights = b"v4_b"
+    entry.update(sha256=hashlib.sha256(weights).hexdigest(), size_bytes=len(weights))
+    registry_path.write_text(yaml.safe_dump(payload), encoding="utf-8")
+    with pytest.raises(CampaignCheckpointPreflightError, match="local.only"):
         check_campaign_arm_checkpoints_preflight(
-            cfg, registry_path=ROOT / "model/registry.yaml", fail_closed_implicit=True
+            cfg, registry_path=registry_path, fail_closed_implicit=True, stage=stage
         )
-    _stage(tmp_path)
+    _stage(tmp_path, weights)
     report = check_campaign_arm_checkpoints_preflight(
-        cfg, registry_path=ROOT / "model/registry.yaml", fail_closed_implicit=True
+        cfg, registry_path=registry_path, fail_closed_implicit=True, stage=stage
     )
     assert report["submit_safe"]
     assert {arm["planner_key"] for arm in report["arms"]} == set(ARMS)
     for arm in report["arms"]:
         assert arm["model_id"] == MODEL_ID
-        assert arm["status"] == "present_local"
+        assert arm["status"] == ("staged" if stage else "present_local")
         assert arm["hash_source"] == "computed_file"
+    for content, diagnostic in [(b"v4_a", "SHA-256 mismatch"), (b"wrong size", "size mismatch")]:
+        _stage(tmp_path, content)
+        with pytest.raises(CampaignCheckpointPreflightError, match=diagnostic) as exc:
+            check_campaign_arm_checkpoints_preflight(
+                cfg, registry_path=registry_path, fail_closed_implicit=True, stage=stage
+            )
+        assert set(exc.value.arms) == set(ARMS)
 
 
 @pytest.fixture

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import replace
 from pathlib import Path
 
@@ -30,19 +31,37 @@ ADDENDUM = BENCHMARKS / f"{STEM}_ppo_retrained.yaml"
 ARMS = {
     "ppo_retrained_v3_a": (
         "ppo_release_contract_b_v0_2_0_selected_a",
-        "configs/training/ppo/expert_ppo_release_contract_b_v0_2_0.yaml",
+        "configs/training/ppo/expert_ppo_release_contract_b_v0_2_0_radius_035.yaml",
     ),
     "ppo_retrained_v3_b": (
         "ppo_release_contract_b_v0_2_0_selected_b",
-        "configs/training/ppo/expert_ppo_release_contract_b_v0_2_0.yaml",
+        "configs/training/ppo/expert_ppo_release_contract_b_v0_2_0_radius_035.yaml",
     ),
     "ppo_retrained_v4_a": (
         "ppo_release_contract_b_v0_2_0_impulse_selected_a",
-        "configs/training/ppo/expert_ppo_release_contract_b_v0_2_0_impulse.yaml",
+        "configs/training/ppo/expert_ppo_release_contract_b_v0_2_0_impulse_radius_035.yaml",
     ),
     "ppo_retrained_v4_b": (
         "ppo_release_contract_b_v0_2_0_impulse_selected_b",
-        "configs/training/ppo/expert_ppo_release_contract_b_v0_2_0_impulse.yaml",
+        "configs/training/ppo/expert_ppo_release_contract_b_v0_2_0_impulse_radius_035.yaml",
+    ),
+}
+SELECTED_CHECKPOINTS = {
+    "ppo_retrained_v3_a": (
+        "1521e95c810d685ff3e27cd03f4e11e4299d06a967676de2c07668e3a9846489",
+        169486680,
+    ),
+    "ppo_retrained_v3_b": (
+        "d8d33b53512bb8fdb63b5b18771b5320e784403a062119b0b80897978abcd64a",
+        169486595,
+    ),
+    "ppo_retrained_v4_a": (
+        "35fcda37ae4e920c1b05bf860727cc4b05782a091a0a63140fd2dc6925109e69",
+        169486751,
+    ),
+    "ppo_retrained_v4_b": (
+        "f72b19a18aa887e2467f9e480e283fac925f46757e2439eb133fe5ade02444ab",
+        169486663,
     ),
 }
 
@@ -73,6 +92,8 @@ def test_addendum_arms_mirror_the_transfer_ppo_arm():
         assert algo == {**main_algo, "model_id": model_id}
         entry = registry.load_registry(ROOT / "model/registry.yaml")[model_id]
         assert entry["config_path"] == recipe
+        assert (entry["sha256"], entry["size_bytes"]) == SELECTED_CHECKPOINTS[arm["key"]]
+        assert entry["local_only"] is True
         assert entry["action_semantics"] == "velocity_delta"
         assert entry["action_schema"] == CAMPAIGN_DELTA_SCHEMA
         assert registry.validate_registry_entry_benchmark_promotion(entry) == []
@@ -106,22 +127,40 @@ def test_addendum_inventory_matches_main_cells_for_four_policies(tmp_path):
     }
 
 
-def test_addendum_checkpoints_pass_preflight_once_staged(tmp_path, monkeypatch):
+@pytest.mark.parametrize("stage", [False, True])
+def test_addendum_preflight_checks_staged_checkpoint_hash(tmp_path, monkeypatch, stage):
     cfg = load_campaign_config(ADDENDUM)
     monkeypatch.chdir(tmp_path)
-    with pytest.raises(CampaignCheckpointPreflightError, match="local_only_missing"):
+    registry_path = tmp_path / "registry.yaml"
+    payload = _raw(ROOT / "model/registry.yaml")
+    selected_ids = {model_id for model_id, _ in ARMS.values()}
+    for entry in payload["models"]:
+        if entry["model_id"] in selected_ids:
+            expected = entry["model_id"].encode()
+            entry["sha256"] = hashlib.sha256(expected).hexdigest()
+            entry["size_bytes"] = len(expected)
+    registry_path.write_text(yaml.safe_dump(payload), encoding="utf-8")
+    with pytest.raises(CampaignCheckpointPreflightError, match="local.only"):
         check_campaign_arm_checkpoints_preflight(
-            cfg, registry_path=ROOT / "model/registry.yaml", fail_closed_implicit=True
+            cfg, registry_path=registry_path, fail_closed_implicit=True, stage=stage
         )
     for model_id, _recipe in ARMS.values():
         source = tmp_path / f"{model_id}.zip"
         source.write_bytes(model_id.encode())
         stage_selected_checkpoint(source, model_id=model_id, cache_root=Path("output/model_cache"))
     report = check_campaign_arm_checkpoints_preflight(
-        cfg, registry_path=ROOT / "model/registry.yaml", fail_closed_implicit=True
+        cfg, registry_path=registry_path, fail_closed_implicit=True, stage=stage
     )
     assert report["submit_safe"]
     assert {arm["planner_key"] for arm in report["arms"]} == set(ARMS)
     for arm in report["arms"]:
-        assert arm["status"] == "present_local"
+        assert arm["status"] == ("staged" if stage else "present_local")
         assert arm["hash_source"] == "computed_file"
+    model_id = ARMS["ppo_retrained_v3_a"][0]
+    target = Path("output/model_cache") / model_id / f"{model_id}-model.zip"
+    target.write_bytes(b"x" * len(model_id))
+    with pytest.raises(CampaignCheckpointPreflightError, match="SHA-256 mismatch") as exc:
+        check_campaign_arm_checkpoints_preflight(
+            cfg, registry_path=registry_path, fail_closed_implicit=True, stage=stage
+        )
+    assert exc.value.arms == ("ppo_retrained_v3_a",)

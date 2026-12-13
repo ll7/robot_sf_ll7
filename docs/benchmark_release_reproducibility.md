@@ -283,10 +283,15 @@ use on the first arm. The 28 single-threaded workers leave four CPU slots for th
 arm process, and other work.
 
 Use the [registered 40-worker config](../configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_wave_2.yaml)
-for the 24,480-episode Wave 2 release. The [28-worker Wave 2 config](../configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_wave_2_w28.yaml)
-is for development diagnostics. Generate the reset report from that same config and run
-[`analyze_wave_2_v0_2_0.py`](../scripts/benchmark/analyze_wave_2_v0_2_0.py) with
-`--mode diagnostic` so that event and control episodes are paired.
+for the 24,480-episode Wave 2 release.
+
+The [28-worker Wave 2 config](../configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_wave_2_w28.yaml)
+requires the sealed evaluation seed set. Keep this config out of development launches.
+For 28-worker diagnostics, use an existing package whose production and diagnostic use were
+explicitly authorized. The preview, producer manifest, episode inventory, and reset report must
+all bind to the same 28-worker config SHA-256. Pass the package's reset report with
+`--pairing-report` and run [`analyze_wave_2_v0_2_0.py`](../scripts/benchmark/analyze_wave_2_v0_2_0.py)
+with `--mode diagnostic` to pair event and control episodes. This flag applies only to analysis.
 
 ## What Counts As Comparable vs Non-Comparable
 

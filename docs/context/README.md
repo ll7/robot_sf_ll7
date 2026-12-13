@@ -1539,6 +1539,8 @@ parser-smoke validation for `maps/svg_maps/socnavbench/socnavbench_eth.svg`.
 
 ## Training Notes
 
+* [PPO wall-distance and reachable-command comparison](../training/ppo_wall_action_comparison.md)
+  defines the run recipes, development selection, transfer test and Slurm handoff.
 * [Issue #749 BC-Preinitialized PPO Launch Packet](issue_749_bc_preinit_ppo_launch_packet.md)
   defines the config-first launch path and artifact boundary for the deferred BC warm-start PPO
   challenger experiment.

@@ -1,6 +1,7 @@
 """Known map intersections and drive endpoints for the PPO comparison."""
 
 from types import SimpleNamespace
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 import pytest
@@ -10,6 +11,9 @@ from torch import nn
 from robot_sf.feature_extractors import grid_socnav_extractor
 from robot_sf.robot import action_adapters
 from robot_sf.robot.differential_drive import DifferentialDriveMotion, DifferentialDriveSettings
+
+if TYPE_CHECKING:
+    from robot_sf.nav.map_config import MapDefinition
 
 
 @pytest.mark.parametrize(
@@ -41,9 +45,10 @@ def test_reachable_target_executes_in_one_drive_step(speed, action, target):
     requested_accel = action_adapters.unicycle_velocity_target_to_acceleration(
         actual, speed, 0.1, drive=drive
     )
-    assert DifferentialDriveMotion(drive)._robot_velocity(speed, requested_accel, 0.1) == (
-        pytest.approx(target)
-    )
+    plant_command = float(requested_accel[0]), float(requested_accel[1])
+    assert DifferentialDriveMotion(drive)._robot_velocity(
+        speed, plant_command, 0.1
+    ) == pytest.approx(target)
 
 
 def test_exact_wall_distances_follow_heading_and_keep_map_bounds():
@@ -55,7 +60,7 @@ def test_exact_wall_distances_follow_heading_and_keep_map_bounds():
         obstacles=[SimpleNamespace(lines=[(1.0, 3.0, -1.0, 1.0)])],
         bounds=[(0.0, 0.0, -4.0, 4.0)],
     )
-    rays = MapWallDistances(geometry, robot_radius=0.35)
+    rays = MapWallDistances(cast("MapDefinition", geometry), robot_radius=0.35)
     wall = rays((1.0, 0.0), 0.0)
     assert wall.shape == (3, 144)
     assert wall[:, 0] == pytest.approx((0.1, 1.0, 0.065))

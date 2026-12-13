@@ -126,13 +126,14 @@ def reachable_velocity_target(
         raise ValueError("timestep must be finite and positive")
     command = np.clip(command, -1.0, 1.0)
     direction = np.sign(command)
-    linear_limit = max(drive.max_linear_accel, drive.max_linear_decel)
+    brake_limit = drive.max_linear_decel or drive.max_linear_accel
+    linear_limit = max(drive.max_linear_accel, brake_limit)
     linear_endpoint = integrate_drive_velocity(
         speed[0],
         direction[0] * linear_limit,
         dt,
         accel_limit=drive.max_linear_accel,
-        brake_limit=drive.max_linear_decel,
+        brake_limit=brake_limit,
     )
     endpoint = np.clip(
         [linear_endpoint, speed[1] + direction[1] * drive.max_angular_accel * dt],

@@ -1,6 +1,7 @@
 """Check the complete comparison inventory and its actual simulator wiring."""
 
 from pathlib import Path
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 import pytest
@@ -16,6 +17,9 @@ from robot_sf.training.ppo_comparison import (
     load_comparison_recipe,
 )
 from robot_sf.training.ppo_comparison_env import build_comparison_world, comparison_reward
+
+if TYPE_CHECKING:
+    from robot_sf.gym_env.robot_env import RobotEnv
 
 _CONFIG = Path("configs/training/ppo/comparison")
 
@@ -69,7 +73,7 @@ def test_training_world_requests_grid_body_radius_and_wave_event():
     actor = next(iter(config.map_pool.map_defs.values())).single_pedestrians[0]
     assert actor.id == contract["actor"]
     assert "approach_event" in actor.metadata
-    assert config.grid_config.pedestrian_observation_version == "v2"
+    assert getattr(config.grid_config, "pedestrian_observation_version", None) == "v2"
 
 
 def test_comparison_policy_reward_cannot_see_hidden_near_miss_data():
@@ -106,10 +110,11 @@ def test_training_episode_executes_wave_trigger_with_body_radius(tmp_path, enabl
     try:
         obs, _ = env.reset()
         assert env.observation_space.contains(obs)
+        base = cast("RobotEnv", env.unwrapped)
         trigger = None
         for _ in range(130):
             obs, _, terminated, truncated, _ = env.step(np.array([1.0, 0.0], dtype=np.float32))
-            for behavior in env.unwrapped.simulator.peds_behaviors:
+            for behavior in base.simulator.peds_behaviors:
                 read_event = getattr(behavior, "approach_event_observation", None)
                 if read_event is not None and (event := read_event()) and event["step"] is not None:
                     trigger = event
@@ -117,8 +122,9 @@ def test_training_episode_executes_wave_trigger_with_body_radius(tmp_path, enabl
                 break
         assert (trigger is not None) is enabled
         if enabled:
+            assert trigger is not None
             assert trigger["reason"] == "robot_proximity"
-        assert env.unwrapped._last_grid_ped_radii.tolist() == pytest.approx([0.28])
+        assert base._last_grid_ped_radii.tolist() == pytest.approx([0.28])
     finally:
         env.close()
 

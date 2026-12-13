@@ -292,6 +292,7 @@
     "scenario_schema.py",
     "scenario_staging.py",
     "scenario_thumbnails.py",
+    "scenario_time_budget.py",
     "schema_loader.py",
     "schema_reference.py",
     "schema_validator.py",

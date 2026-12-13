@@ -211,14 +211,16 @@ def test_campaign_differs_from_main_only_in_registered_keys() -> None:
 
 
 def test_campaign_paths_and_digest_resolve() -> None:
-    """Matrix and horizon schedule exist; the pinned digest matches the schedule bytes."""
+    """The campaign pins the generated free-travel schedule for its scenario matrix."""
     import hashlib
+
+    from scripts.tools.generate_authored_horizon_schedule import free_travel_schedule_bytes
 
     norm = yaml.safe_load(NORM_SET.read_text(encoding="utf-8"))
     assert (REPO / norm["scenario_matrix"]).resolve() == ns.NORM_SET_MATRIX
-    horizons = REPO / norm["scenario_horizons"]
-    assert horizons.resolve() == ns.NORM_SET_HORIZONS
-    assert hashlib.sha256(horizons.read_bytes()).hexdigest() == norm["scenario_horizons_sha256"]
+    schedule = (REPO / norm["scenario_horizons"]).read_bytes()
+    assert schedule == free_travel_schedule_bytes(NORM_SET, repository_root=REPO)
+    assert hashlib.sha256(schedule).hexdigest() == norm["scenario_horizons_sha256"]
 
 
 def test_campaign_expected_count_is_cells_times_planners_times_seeds() -> None:

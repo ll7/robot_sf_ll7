@@ -216,13 +216,19 @@ def _flat(payload: dict, prefix: str = "") -> dict[str, object]:
 
 
 def test_campaign_differs_from_main_only_in_name_count_and_scenario_list() -> None:
+    from hashlib import sha256
+
+    from scripts.tools.generate_authored_horizon_schedule import free_travel_schedule_bytes
+
     main, norm = _flat(_campaign(MAIN)), _flat(_campaign(NORM))
     assert set(main) == set(norm)
     changed = {key for key in main if main[key] != norm[key]}
     assert changed == ALLOWED_DIFF
     assert norm["name"] == "paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_norm_width"
     assert (REPO / str(norm["scenario_matrix"])) == nw.NORM_MATRIX
-    assert (REPO / str(norm["scenario_horizons"])) == nw.NORM_HORIZONS
+    schedule = (REPO / str(norm["scenario_horizons"])).read_bytes()
+    assert schedule == free_travel_schedule_bytes(NORM, repository_root=REPO)
+    assert sha256(schedule).hexdigest() == norm["scenario_horizons_sha256"]
 
 
 def test_campaign_diff_test_catches_a_changed_planner_key() -> None:

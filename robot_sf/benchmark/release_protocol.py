@@ -11,7 +11,7 @@ import os
 import re
 import subprocess
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -37,6 +37,11 @@ from robot_sf.benchmark.release_parameter_freeze import unfrozen_planner_config_
 from robot_sf.benchmark.release_tag_identity import (
     HISTORICAL_RELEASE_TAG,
     check_canonical_source_tag,
+)
+from robot_sf.benchmark.scenario_time_budget import (
+    FREE_TRAVEL_TIME_STATUS,
+    free_travel_budget_steps,
+    free_travel_time_seconds,
 )
 from robot_sf.benchmark.seed_bands import EVAL_SEEDS_0_0_8, RETIRED_EVAL_SEEDS_0_0_7
 from robot_sf.benchmark.zenodo_publisher import ZenodoPublisherError, load_dataset_metadata
@@ -2802,10 +2807,10 @@ def _validate_v02_contract(  # noqa: C901, PLR0912
 
 
 def resolve_release_horizon_budgets(manifest: Any, cfg: Any) -> dict[str, int]:
-    """Validate independent manifest/campaign pins against authored scenario budgets.
+    """Validate independent manifest/campaign pins against scenario budget sources.
 
     Returns:
-        Per producer scenario identifier budget; no environment is constructed.
+        Per producer scenario identifier budget, without running any episodes.
     """
     schedule_path = getattr(manifest, "scenario_horizons_path", None)
     digest = getattr(manifest, "scenario_horizons_sha256", None)
@@ -2830,12 +2835,27 @@ def resolve_release_horizon_budgets(manifest: Any, cfg: Any) -> dict[str, int]:
     ):
         raise ValueError("scheduled release cannot carry planner horizon overrides")
     schedule = _load_scenario_horizon_schedule(Path(schedule_path))
-    authored = load_scenarios(cfg.scenario_matrix_path, base_dir=cfg.scenario_matrix_path.parent)
+    matrix_path = cfg.scenario_matrix_path
+    authored = load_scenarios(matrix_path, base_dir=matrix_path.parent)
+    if getattr(manifest, "benchmark_protocol_version", None) == _FOUNDATION_PROTOCOL and all(
+        entry["status"] == FREE_TRAVEL_TIME_STATUS for entry in schedule.values()
+    ):
+        authored = [
+            {
+                **scenario,
+                "simulation_config": {
+                    "max_episode_steps": free_travel_budget_steps(
+                        free_travel_time_seconds(scenario, matrix_path=matrix_path), cfg.dt
+                    )
+                },
+            }
+            for scenario in authored
+        ]
     return _validate_authored_release_budgets(authored, schedule)
 
 
 def _validate_authored_release_budgets(
-    authored: list[Mapping[str, Any]], schedule: dict[str, dict[str, Any]]
+    authored: Sequence[Mapping[str, Any]], schedule: dict[str, dict[str, Any]]
 ) -> dict[str, int]:
     """Compare independently loaded source budgets with the bound schedule.
 

@@ -12,7 +12,7 @@ CONFIG_PREFIX = (
 
 
 def test_comparison_resolves_world_and_planner_inputs(capsys):
-    """The blind corner uses the authored budgets and the live plant's forward cap."""
+    """The blind corner uses the shared time limit and each plant's drive settings."""
     assert (
         main(
             [
@@ -37,7 +37,7 @@ def test_comparison_resolves_world_and_planner_inputs(capsys):
     def values(key):
         return tuple(json.loads(cell) for cell in table[key])
 
-    assert values("simulator.horizon_steps") == (400, 450)
+    assert values("simulator.horizon_steps") == (803, 803)
     assert values("robot_drive.radius") == (1.0, 0.35)
     assert values("robot_drive.min_linear_speed") == (0.0, -0.5)
     assert values("sensing.visibility.enabled") == (False, True)

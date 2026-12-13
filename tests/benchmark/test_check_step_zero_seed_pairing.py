@@ -78,6 +78,72 @@ def test_main_cli_captures_real_reset_and_reports_mismatch(
 
 
 @pytest.mark.parametrize(
+    ("comparison_case", "expected_exit"),
+    [
+        ("identical", 0),
+        ("treatment-difference", 0),
+        ("planner-disagreement", 1),
+        ("reset-error", 1),
+        ("missing-cell", 1),
+        ("input-error", 1),
+    ],
+)
+def test_cli_gates_comparison_arm_pairing(
+    campaign_file: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    comparison_case: str,
+    expected_exit: int,
+) -> None:
+    """Require complete, internally paired comparisons while permitting treatment differences."""
+    comparison = tmp_path / "comparison.yaml"
+    payload = yaml.safe_load(campaign_file.read_text(encoding="utf-8"))
+    payload["dt"] = 0.1  # Identify the comparison in the stubbed reset.
+    if comparison_case == "missing-cell":
+        payload["scenario_matrix"] = "configs/scenarios/single/francis2023_intersection_wait.yaml"
+    if comparison_case != "input-error":
+        comparison.write_text(yaml.safe_dump(payload), encoding="utf-8")
+
+    def capture(
+        arm: pairing.CampaignArm, _cell: str, _seed: int, planner: Any
+    ) -> tuple[dict, None]:
+        x = 0
+        if arm.dt == 0.1:
+            if comparison_case == "reset-error":
+                raise ValueError("comparison reset failed")
+            if comparison_case == "treatment-difference" or (
+                comparison_case == "planner-disagreement" and planner.key == "social_force"
+            ):
+                x = 1
+        return {"robot_pose": [x, 0, 0], "pedestrian_positions_xy_m": [[2, 3]]}, None
+
+    out = tmp_path / "report.json"
+    monkeypatch.setattr(pairing, "_capture", capture)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "pairing",
+            "--config",
+            str(campaign_file),
+            "--arm",
+            f"comparison={comparison}",
+            "--seeds",
+            "1001",
+            "--out",
+            str(out),
+        ],
+    )
+    exit_code = pairing.main()
+    arms = json.loads(out.read_text(encoding="utf-8"))["arms"]
+    assert arms["main"]["status"] == "paired"
+    assert arms["comparison"]["status"] == (
+        "paired" if comparison_case == "identical" else "unpaired"
+    )
+    assert exit_code == expected_exit
+
+
+@pytest.mark.parametrize(
     ("change", "expected"),
     [
         (None, []),

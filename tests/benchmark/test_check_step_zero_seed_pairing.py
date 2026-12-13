@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import json
 import sys
+from itertools import combinations
+from math import dist
 from typing import TYPE_CHECKING, Any
 
 import pytest
 import yaml
 
+from robot_sf.benchmark.campaign_v0_2_0_analysis import comparison_config_path
 from robot_sf.gym_env.robot_env import RobotEnv
 from scripts.validation import check_step_zero_seed_pairing as pairing
 
@@ -241,3 +244,16 @@ def test_seed_set_file_refuses_missing_name_or_mixed_seed_sources(
     monkeypatch.setattr(sys, "argv", [*argv, *extra, "--out", str(tmp_path / "r.json")])
     with pytest.raises(SystemExit):
         pairing.main()
+
+
+def test_dense_bottleneck_reset_keeps_full_crowd_across_planners() -> None:
+    """A crowded development start must fit all walkers with no overlapping bodies."""
+    arm = pairing._load_arm(comparison_config_path("density_high"))
+    cell = "classic_realworld_double_bottleneck_high"
+    planners = {planner.key: planner for planner in arm.planners}
+    first, _ = pairing._capture(arm, cell, 1020, planners["goal"])
+    second, _ = pairing._capture(arm, cell, 1020, planners["social_force"])
+    assert first == second
+    positions = first["pedestrian_positions_xy_m"]
+    assert len(positions) == 146
+    assert all(dist(a, b) >= 0.56 for a, b in combinations(positions, 2))

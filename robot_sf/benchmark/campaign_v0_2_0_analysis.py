@@ -2500,8 +2500,9 @@ def analyze(  # noqa: PLR0913 - one keyword per CLI option
         }
         _recheck_aggregated(replacement_grid, replacement_integrity, replacement_inputs)
         old = _old_weight_view(main)
+        statement: dict[str, Any]
         if old.planners:
-            substitution = {
+            statement = {
                 "statement": (
                     "The reported main sections use the replacement-run rows under the reported "
                     "keys; the old-weight rows of _main stand in their own sections."
@@ -2520,7 +2521,7 @@ def analyze(  # noqa: PLR0913 - one keyword per CLI option
             }
         else:
             # Plan amendment 2026-12-14: the 0.2.0 waves run no old-weight PPO.
-            substitution = {
+            statement = {
                 "statement": (
                     "The reported main sections add the replacement-run rows under the reported "
                     "keys; _main has no rows under these keys (plan amendment 2026-12-14)."
@@ -2530,7 +2531,8 @@ def analyze(  # noqa: PLR0913 - one keyword per CLI option
                     "hold no ppo or guarded_ppo arm."
                 ),
             }
-        substitution |= {
+        substitution = {
+            **statement,
             "arms": arms,
             "pairing": "scenario and seed position; main and replacement share both lists",
         }

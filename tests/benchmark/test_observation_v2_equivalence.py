@@ -34,9 +34,9 @@ _MAIN = Path(
     "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml"
 )
 _SCHEMA = "robot_sf/benchmark/schemas/episode.schema.v1.json"
-# 0.2.0 world radius (main matrix simulation_config.ped_radius). The batch preflight binds it
-# only after #10828; the episode itself binds the same value from the scenario.
+# 0.2.0 world radius (main matrix simulation_config.ped_radius).
 _WORLD_PED_RADIUS_M = 0.28
+_GUARDED_PPO_PRESET = "configs/algos/guarded_ppo_release_v0_2_0.yaml"
 _HORIZON_STEPS = 80
 
 
@@ -91,23 +91,30 @@ def test_ppo_comparison_tensor_is_identical_under_v1_and_v2(scene_name: str, see
 
 
 def _arm(key: str, tmp_path: Path) -> dict[str, Any]:
-    """Return a main-matrix arm, binding the world radius for the guarded PPO preflight.
+    """Return a main-matrix arm, or the guarded PPO preset that left that matrix with #10830.
 
     Returns:
         dict[str, Any]: The arm entry with a usable ``algo_config`` path.
     """
-    arm = dict(next(p for p in yaml.safe_load(_MAIN.read_text())["planners"] if p["key"] == key))
-    if key == "guarded_ppo":
-        config = yaml.safe_load(Path(arm["algo_config"]).read_text(encoding="utf-8"))
-        try:
-            resolve_model_path(config["model_id"], allow_download=False)
-        except FileNotFoundError as exc:  # registry: not cached and downloads disabled
-            pytest.skip(f"guarded PPO checkpoint unavailable offline: {exc}")
-        config["guard_pedestrian_radius_m"] = _WORLD_PED_RADIUS_M
-        path = tmp_path / "guarded_ppo.yaml"
-        path.write_text(yaml.safe_dump(config), encoding="utf-8")
-        arm["algo_config"] = str(path)
-    return arm
+    if key != "guarded_ppo":
+        return dict(
+            next(p for p in yaml.safe_load(_MAIN.read_text())["planners"] if p["key"] == key)
+        )
+    config = yaml.safe_load(Path(_GUARDED_PPO_PRESET).read_text(encoding="utf-8"))
+    try:
+        resolve_model_path(config["model_id"], allow_download=False)
+    except FileNotFoundError as exc:  # registry: not cached and downloads disabled
+        pytest.skip(f"guarded PPO checkpoint unavailable offline: {exc}")
+    # The batch preflight binds the world radius only after #10828; the episode binds the same.
+    config["guard_pedestrian_radius_m"] = _WORLD_PED_RADIUS_M
+    path = tmp_path / "guarded_ppo.yaml"
+    path.write_text(yaml.safe_dump(config), encoding="utf-8")
+    return {
+        "key": key,
+        "algo": "guarded_ppo",
+        "algo_config": str(path),
+        "benchmark_profile": "experimental",
+    }
 
 
 def _run(arm: dict[str, Any], scene: Mapping[str, Any], seed: int, version: str, out: Path) -> dict:

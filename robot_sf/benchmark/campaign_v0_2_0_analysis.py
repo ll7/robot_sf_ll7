@@ -14,7 +14,9 @@ for each arm from its own rows, plus the paired shifts when a comparison arm is 
 With ``--replacement-root`` the reported main sections take PPO and guarded PPO from the
 replacement run (plan, inputs section): its ``ppo_v0_2_0`` and ``guarded_ppo_v0_2_0`` rows stand
 under the keys ``ppo`` and ``guarded_ppo``, and the old-weight rows of ``_main`` get their own
-labelled sections.
+labelled sections. Since the plan amendment of 2026-12-14 the 0.2.0 waves run no old-weight PPO;
+for such a ``_main`` the replacement rows are added under those keys and no old-weight section
+exists.
 """
 
 from __future__ import annotations
@@ -117,21 +119,14 @@ COMPARISONS = (
     "legacy_planner_caps",
     "ppo_retrained",
     "perfect_perception",
-    "pred_cv",
     "ped_inattentive",
     "ped_late_reaction",
     "density_high",
 )
-# Plan, amendment "constant-velocity predictor arm": _pred_cv is _main restricted to these planners.
-PRED_CV_PLANNERS = ("prediction_planner", "predictive_mppi")
 # Readings of comparisons whose delta is not "comparison run minus main" in plain words.
 _COMPARISON_READINGS = {
     "perfect_perception": (
         "delta = perfect perception minus implemented perception (main) on identical "
-        "scenario and seed keys"
-    ),
-    "pred_cv": (
-        "delta = constant-velocity predictor minus learned predictor (main) on identical "
         "scenario and seed keys"
     ),
 }
@@ -155,7 +150,8 @@ YIELDING_READINGS = {
     },
 }
 # Plan, "Retrained learned planners": two arms with one policy per master seed, compared with
-# PPO on its existing weights in _main. Keys follow the addendum campaign
+# PPO on its existing weights in _main when _main still has it (not since the 2026-12-14
+# amendment, which leaves old-weight PPO out of the 0.2.0 waves). Keys follow the addendum campaign
 # (paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ppo_retrained.yaml, #10747).
 PPO_TRANSFER_KEY = "ppo"
 PPO_RETRAINED_ARMS = {
@@ -1868,8 +1864,6 @@ def _ppo_retrained_section(
         blockers.append(
             _blocker("unpaired_comparison", detail="planners differ from the four policies")
         )
-    if PPO_TRANSFER_KEY not in main.planners:
-        blockers.append(_blocker("unpaired_comparison", detail="main lacks transfer PPO"))
     if set(other.scenarios) != set(main.scenarios) or set(other.seeds) != set(main.seeds):
         blockers.append(_blocker("unpaired_comparison", detail="scenarios or seeds differ"))
     if blockers:
@@ -1878,26 +1872,36 @@ def _ppo_retrained_section(
     attach_step_splits(other, other_grid)
     _attach_moving_impulse(main_grid)
     _attach_moving_impulse(other_grid)
-    view = dict.fromkeys(expected, main_grid[PPO_TRANSFER_KEY])
-    transfer = _paired_rates(view, other_grid, expected, scenarios, seeds, seed=seed)
-    for entry in transfer.values():
-        entry["reading"] = _transfer_reading(entry)
+    retrained_vs_transfer: dict[str, Any] = {
+        "reference_planner": PPO_TRANSFER_KEY,
+        "reference_weights": "existing (old) weights of ppo in _main, also under replacement",
+        "reading_rule": (
+            "read collision alongside completion; a completion gain with a flagged collision "
+            "increase is not an improvement"
+        ),
+    }
+    if PPO_TRANSFER_KEY in main.planners:
+        view = dict.fromkeys(expected, main_grid[PPO_TRANSFER_KEY])
+        transfer = _paired_rates(view, other_grid, expected, scenarios, seeds, seed=seed)
+        for entry in transfer.values():
+            entry["reading"] = _transfer_reading(entry)
+        retrained_vs_transfer["planners"] = transfer
+        reading = "delta = retrained policy minus PPO with its existing weights in main"
+    else:
+        # Plan amendment 2026-12-14: the 0.2.0 waves run no old-weight PPO.
+        retrained_vs_transfer["status"] = "not_available"
+        retrained_vs_transfer["reason"] = (
+            "main has no old-weight PPO (plan amendment 2026-12-14), so no transfer reference"
+        )
+        reading = "delta = v4 arm mean minus v3 arm mean; main has no old-weight PPO"
     result: dict[str, Any] = {
         "kind": "ppo_retrained",
         "paired_planners": expected,
         "paired_seeds": len(seeds),
         "paired_scenarios": len(scenarios),
-        "reading": "delta = retrained policy minus PPO with its existing weights in main",
+        "reading": reading,
         "arms": {arm: list(keys) for arm, keys in PPO_RETRAINED_ARMS.items()},
-        "retrained_vs_transfer": {
-            "reference_planner": PPO_TRANSFER_KEY,
-            "reference_weights": "existing (old) weights of ppo in _main, also under replacement",
-            "reading_rule": (
-                "read collision alongside completion; a completion gain with a flagged collision "
-                "increase is not an improvement"
-            ),
-            "planners": transfer,
-        },
+        "retrained_vs_transfer": retrained_vs_transfer,
     }
     position = {key: i for i, key in enumerate(expected)}
     arm_index = {arm: [position[k] for k in keys] for arm, keys in PPO_RETRAINED_ARMS.items()}
@@ -1988,17 +1992,6 @@ def _check_sensitivity_pairs(
         raise AnalysisRefused([_blocker("goal_pair_mismatch", episodes=differences)])
 
 
-def _check_predictor_pairs(main: Campaign, other: Campaign) -> None:
-    """Require main's full grid for exactly the two predictive planners of ``_pred_cv``."""
-    reference = {key for key in _expected_keys(main) if key[0] in PRED_CV_PLANNERS}
-    if (
-        set(other.planners) != set(PRED_CV_PLANNERS)
-        or not set(PRED_CV_PLANNERS) <= set(main.planners)
-        or _expected_keys(other) != reference
-    ):
-        raise AnalysisRefused([_blocker("unpaired_comparison", detail="predictor grid differs")])
-
-
 def _check_comparison_inputs(
     main: Campaign, main_grid: dict, other: Campaign, other_grid: dict, kind: str
 ) -> None:
@@ -2013,8 +2006,6 @@ def _check_comparison_inputs(
         "density_high",
     ):
         _check_sensitivity_pairs(main, other, main_grid, other_grid, kind)
-    if kind == "pred_cv":
-        _check_predictor_pairs(main, other)
 
 
 def comparison_section(
@@ -2308,8 +2299,10 @@ def check_replacement(
                 observed=sorted(replacement.planners),
             )
         )
+    # Main holds both old-weight arms (replaced) or, since the plan amendment of 2026-12-14,
+    # neither (added).
     absent = [key for key in REPLACEMENT_KEYS if key not in main.planners]
-    if absent:
+    if absent and len(absent) != len(REPLACEMENT_KEYS):
         blockers.append(_blocker("replacement_planners_differ", main_lacks=absent))
     if replacement.scenarios != main.scenarios or replacement.seeds != main.seeds:
         blockers.append(
@@ -2361,11 +2354,29 @@ def substitute_replacement(main: Campaign, replacement: Campaign) -> Campaign:
     """
     rows, summaries = dict(main.rows), dict(main.summaries)
     arm_dirs = dict(main.arm_dirs)
+    planners = list(main.planners)
+    inventory_keys = list(main.inventory_keys) if main.inventory_keys is not None else None
     for reported, key in REPLACEMENT_KEYS.items():
         rows[reported] = replacement.rows[key]
         summaries[reported] = replacement.summaries[key]
         arm_dirs[reported] = replacement.arm_dir(key)
-    return dataclasses.replace(main, rows=rows, summaries=summaries, arm_dirs=arm_dirs)
+        if reported not in planners:
+            # Added arm (main without old-weight rows): register its keys under the reported key.
+            planners.append(reported)
+            if inventory_keys is not None:
+                inventory_keys += [
+                    (reported, main.kinematics, scenario, seed)
+                    for scenario in main.scenarios
+                    for seed in main.seeds
+                ]
+    return dataclasses.replace(
+        main,
+        planners=planners,
+        inventory_keys=inventory_keys,
+        rows=rows,
+        summaries=summaries,
+        arm_dirs=arm_dirs,
+    )
 
 
 def _old_weight_view(main: Campaign) -> Campaign:
@@ -2488,25 +2499,40 @@ def analyze(  # noqa: PLR0913 - one keyword per CLI option
             "model_registry_sha256": _sha256(registry_path),
         }
         _recheck_aggregated(replacement_grid, replacement_integrity, replacement_inputs)
-        substitution = {
-            "statement": (
-                "The reported main sections use the replacement-run rows under the reported "
-                "keys; the old-weight rows of _main stand in their own sections."
-            ),
+        old = _old_weight_view(main)
+        if old.planners:
+            substitution = {
+                "statement": (
+                    "The reported main sections use the replacement-run rows under the reported "
+                    "keys; the old-weight rows of _main stand in their own sections."
+                ),
+                "paired_comparisons": (
+                    "Paired comparisons pair each condition run with _main's own rows, so their "
+                    "ppo and guarded_ppo rows keep the old weights; the ppo_retrained addendum "
+                    "compares with ppo on its existing weights, as the plan declares."
+                ),
+            }
+            old_weight = {
+                "planners": old.planners,
+                **arm_sections(
+                    old, {p: grid[p] for p in old.planners}, seed=seed, integrity=main_integrity
+                ),
+            }
+        else:
+            # Plan amendment 2026-12-14: the 0.2.0 waves run no old-weight PPO.
+            substitution = {
+                "statement": (
+                    "The reported main sections add the replacement-run rows under the reported "
+                    "keys; _main has no rows under these keys (plan amendment 2026-12-14)."
+                ),
+                "paired_comparisons": (
+                    "Paired comparisons pair each condition run with _main's own rows, which "
+                    "hold no ppo or guarded_ppo arm."
+                ),
+            }
+        substitution |= {
             "arms": arms,
             "pairing": "scenario and seed position; main and replacement share both lists",
-            "paired_comparisons": (
-                "Paired comparisons pair each condition run with _main's own rows, so their "
-                "ppo and guarded_ppo rows keep the old weights; the ppo_retrained addendum "
-                "compares with ppo on its existing weights, as the plan declares."
-            ),
-        }
-        old = _old_weight_view(main)
-        old_weight = {
-            "planners": old.planners,
-            **arm_sections(
-                old, {p: grid[p] for p in old.planners}, seed=seed, integrity=main_integrity
-            ),
         }
     result: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
@@ -2698,12 +2724,15 @@ def _render_comparison(comparison: dict[str, Any]) -> list[str]:  # noqa: C901
     lines = ["", f"## Paired comparison: {comparison['kind']}", "", comparison["reading"], ""]
     if comparison["kind"] == "ppo_retrained":
         transfer = comparison["retrained_vs_transfer"]
-        lines += _shift_table(
-            "Retrained vs transfer (each policy minus PPO with existing weights)",
-            transfer["planners"],
-        )
-        lines += [f"Default reading ({transfer['reading_rule']}):", ""]
-        lines += [f"- {p}: {entry['reading']}" for p, entry in transfer["planners"].items()]
+        if "planners" in transfer:
+            lines += _shift_table(
+                "Retrained vs transfer (each policy minus PPO with existing weights)",
+                transfer["planners"],
+            )
+            lines += [f"Default reading ({transfer['reading_rule']}):", ""]
+            lines += [f"- {p}: {entry['reading']}" for p, entry in transfer["planners"].items()]
+        else:
+            lines += [f"Retrained vs transfer: not available; {transfer['reason']}.", ""]
         lines += [
             "",
             "### v4 vs v3 (arm means; spread = |policy a − policy b| within an arm)",
@@ -3262,7 +3291,8 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=None,
         help="Replacement-run campaign (ppo_v0_2_0, guarded_ppo_v0_2_0); its rows replace "
-        "ppo and guarded_ppo of main in the reported results.",
+        "ppo and guarded_ppo of main in the reported results, or are added under those keys "
+        "when main has none.",
     )
     parser.add_argument(
         "--replacement-expected-commit",

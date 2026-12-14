@@ -919,7 +919,7 @@ def test_refuses_missing_arm(tmp_path: Path) -> None:
 
 
 def test_refuses_wrong_expected_episode_count(tmp_path: Path) -> None:
-    """The registered size (20,520 for main) must match the grid."""
+    """The registered size (17,100 for main) must match the grid."""
     root = write_campaign(tmp_path / "c", {"p": full_grid(["a"])}, scenarios=["a"])
     with pytest.raises(ana.AnalysisRefused) as exc:
         analyze(root, expected_episodes=20520)
@@ -1552,21 +1552,39 @@ def test_ppo_retrained_difference_within_spread_is_no_evidence(tmp_path: Path) -
     assert v4v3["completion"]["reading"] == "no_evidence"
 
 
-@pytest.mark.parametrize("problem", ["extra_key", "no_transfer"])
-def test_ppo_retrained_refuses_other_planner_keys_or_missing_transfer(
-    tmp_path: Path, problem: str
-) -> None:
-    """(C) The addendum must hold exactly the four declared policies and main must hold PPO."""
-    seeds = SEEDS
-    main_key = "orca" if problem == "no_transfer" else "ppo"
-    main = write_campaign(tmp_path / "main", {main_key: full_grid(["a"])}, scenarios=["a"])
+def test_ppo_retrained_refuses_other_planner_keys(tmp_path: Path) -> None:
+    """(C) The addendum must hold exactly the four declared policies."""
+    main = write_campaign(tmp_path / "main", {"ppo": full_grid(["a"])}, scenarios=["a"])
     arms = {key: full_grid(["a"]) for keys in ana.PPO_RETRAINED_ARMS.values() for key in keys}
-    if problem == "extra_key":
-        arms["ppo_retrained_v5_a"] = full_grid(["a"], seeds)
+    arms["ppo_retrained_v5_a"] = full_grid(["a"], SEEDS)
     other = write_campaign(tmp_path / "ppo", arms, scenarios=["a"])
     with pytest.raises(ana.AnalysisRefused) as exc:
         analyze(main, compare_root=other, comparison="ppo_retrained")
     assert "unpaired_comparison" in refusal_codes(exc)
+
+
+def test_ppo_retrained_without_old_weight_ppo_reports_v4_vs_v3_only(tmp_path: Path) -> None:
+    """Since 2026-12-14 the 0.2.0 waves run no old-weight PPO; the transfer row is not available."""
+    scen, seeds = ["a", "b"], list(range(1001, 1011))
+    main = write_campaign(
+        tmp_path / "main", {"orca": full_grid(scen, seeds)}, scenarios=scen, seeds=seeds
+    )
+    arms = {
+        key: full_grid(scen, seeds, outcome="timeout" if arm == "v3" else "success")
+        for arm, keys in ana.PPO_RETRAINED_ARMS.items()
+        for key in keys
+    }
+    other = write_campaign(tmp_path / "ppo", arms, scenarios=scen, seeds=seeds)
+    result = analyze(main, compare_root=other, comparison="ppo_retrained")
+    comparison = result["comparison"]
+    transfer = comparison["retrained_vs_transfer"]
+    assert transfer["status"] == "not_available"
+    assert "no old-weight PPO" in transfer["reason"]
+    assert "planners" not in transfer
+    assert comparison["v4_vs_v3"]["completion"]["delta"] == pytest.approx(1.0)
+    tables = ana.render_markdown(result)
+    assert "Retrained vs transfer: not available" in tables
+    assert "v4 vs v3" in tables
 
 
 def test_contact_classes_use_two_denominators_and_keep_missing_field_apart(
@@ -2002,14 +2020,12 @@ def _replacement_setup(
     scenarios: list[str] | None = None,
     seeds: list[int] = SEEDS,
     readiness: str = "native",
+    old_weight_keys: tuple[str, ...] = ("ppo", "guarded_ppo"),
 ) -> tuple[Path, Path]:
     """Main with old-weight PPO arms that time out; the replacement arms complete or collide."""
     scen = ["a", PROBE]
-    main_arms = {
-        "ppo": full_grid(scen, outcome="timeout"),
-        "guarded_ppo": full_grid(scen, outcome="timeout"),
-        "orca": full_grid(scen),
-    }
+    main_arms = {key: full_grid(scen, outcome="timeout") for key in old_weight_keys}
+    main_arms["orca"] = full_grid(scen)
     for rows in main_arms.values():
         for record in rows:
             record["algo"] = "ppo"  # shared field must never decide the arm
@@ -2029,12 +2045,12 @@ def _replacement_setup(
 
 
 def test_replacement_constants_match_the_replacement_and_main_configs() -> None:
-    """The reported keys exist in _main and map to the replacement arms and registry entry."""
+    """The reported keys map to the replacement arms; since 2026-12-14 _main has neither key."""
     root = get_repository_root() / "configs" / "benchmarks"
     stem = "paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0"
     main = yaml.safe_load((root / f"{stem}_main.yaml").read_text())
     repl = yaml.safe_load((root / f"{stem}_ppo_replacement.yaml").read_text())
-    assert set(ana.REPLACEMENT_KEYS) <= {p["key"] for p in main["planners"]}
+    assert not set(ana.REPLACEMENT_KEYS) & {p["key"] for p in main["planners"]}
     assert [p["key"] for p in repl["planners"]] == list(ana.REPLACEMENT_KEYS.values())
     for planner in repl["planners"]:
         algo = yaml.safe_load((get_repository_root() / planner["algo_config"]).read_text())
@@ -2068,6 +2084,35 @@ def test_replacement_rows_replace_old_weights_under_the_reported_keys(tmp_path: 
     assert "Substitution:" in tables
     assert REPLACEMENT_SHA in tables
     assert "## Old-weight PPO arms (transfer, not in the reported results): Outcomes" in tables
+
+
+def test_replacement_rows_are_added_when_main_has_no_old_weight_rows(tmp_path: Path) -> None:
+    """Since 2026-12-14 _main runs no old-weight PPO: the replacement rows join the report."""
+    main, repl = _replacement_setup(tmp_path, old_weight_keys=())
+    result = analyze(main, replacement_root=repl, model_registry=_registry(tmp_path / "r.yaml"))
+    planners = result["main"]["planners"]
+    assert set(planners) == {"ppo", "guarded_ppo", "orca"}
+    assert planners["ppo"]["completion_ranking_basis"]["value"] == pytest.approx(1.0)
+    assert planners["guarded_ppo"]["collision"]["value"] == pytest.approx(1.0)
+    assert result["old_weight"] is None
+    assert result["substitution"]["arms"]["ppo"]["rows_from"] == "ppo_v0_2_0"
+    assert "old-weight" not in result["substitution"]["statement"]
+    tables = ana.render_markdown(result)
+    assert "Old-weight PPO arms" not in tables
+
+
+def test_replacement_refuses_main_with_one_old_weight_arm(tmp_path: Path) -> None:
+    """Main must hold both old-weight arms or neither."""
+    main, repl = _replacement_setup(tmp_path, old_weight_keys=("ppo",))
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        analyze(main, replacement_root=repl, model_registry=_registry(tmp_path / "r.yaml"))
+    assert "replacement_planners_differ" in refusal_codes(exc)
+
+
+def test_constant_velocity_arm_is_no_longer_a_comparison() -> None:
+    """The 2026-12-14 amendment withdrew _pred_cv: every roster uses constant velocity."""
+    assert "pred_cv" not in ana.COMPARISONS
+    assert not hasattr(ana, "PRED_CV_PLANNERS")
 
 
 def test_replacement_force_split_reads_the_replacement_step_records(tmp_path: Path) -> None:

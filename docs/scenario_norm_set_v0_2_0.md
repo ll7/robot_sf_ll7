@@ -201,9 +201,10 @@ G4 and G5 are tests in `tests/benchmark/test_norm_set_cells.py`. G1-G3 run throu
 
 `configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_norm_set.yaml`
 changes the name, scenario matrix, horizon schedule with its digest and expected count
-relative to `_main`. Both campaigns use a robot radius of 0.35 m, the 12 release planners and the
+relative to `_main`. Both campaigns use a robot radius of 0.35 m, the 10 release planners and the
 same sealed seed-set reference (`release_eval_0_2_0`, 30 seeds). Expected count:
-21 cells x 12 planners x 30 seeds = **7,560** episodes.
+21 cells x 10 planners x 30 seeds = **6,300** episodes. (Until 2026-12-14 the roster had 12
+planners; the analysis-plan amendment of that date left out old-weight PPO and guarded PPO.)
 
 ## Corrections before the first episode
 

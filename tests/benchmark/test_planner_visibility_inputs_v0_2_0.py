@@ -220,7 +220,7 @@ def test_without_the_visibility_model_the_observation_holds_every_pedestrian() -
 
 
 def test_main_campaign_roster_is_covered() -> None:
-    assert len(MAIN_PLANNERS) == 12
+    assert len(MAIN_PLANNERS) == 10
     assert _main_campaign()["scenario_overrides"]["observation_visibility"]["enabled"] is True
 
 

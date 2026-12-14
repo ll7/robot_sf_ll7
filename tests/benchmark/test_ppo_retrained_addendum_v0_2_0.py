@@ -66,6 +66,28 @@ SELECTED_CHECKPOINTS = {
 }
 
 
+# The old-weight entries _main carried until the 2026-12-14 roster decision, which left models
+# trained for another world out of the 0.2.0 waves. The PPO path keeps their settings and swaps
+# only the weights, so the entries stay pinned here.
+OLD_WEIGHT_ARMS = {
+    "ppo": {
+        "key": "ppo",
+        "algo": "ppo",
+        "planner_group": "experimental",
+        "algo_config": "configs/baselines/ppo_release_robot_0_0_8_cpu.yaml",
+        "benchmark_profile": "experimental",
+        "adapter_impact_eval": True,
+    },
+    "guarded_ppo": {
+        "key": "guarded_ppo",
+        "algo": "guarded_ppo",
+        "planner_group": "experimental",
+        "algo_config": "configs/algos/guarded_ppo_release_v0_2_0.yaml",
+        "benchmark_profile": "experimental",
+    },
+}
+
+
 def _raw(path: Path) -> dict:
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
@@ -80,7 +102,7 @@ def test_addendum_copies_every_main_setting_except_its_arms():
 
 
 def test_addendum_arms_mirror_the_transfer_ppo_arm():
-    main_ppo = next(arm for arm in _raw(MAIN)["planners"] if arm["key"] == "ppo")
+    main_ppo = OLD_WEIGHT_ARMS["ppo"]
     main_algo = _raw(ROOT / main_ppo["algo_config"])
     arms = _raw(ADDENDUM)["planners"]
     assert [arm["key"] for arm in arms] == list(ARMS)

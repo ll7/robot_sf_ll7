@@ -259,7 +259,7 @@ def test_flag_needs_the_adjusted_interval_and_seed_variation(tmp_path: Path) -> 
     contact_entry = entry["pedestrian_contact"]
     assert contact_entry["difference"] == pytest.approx(2 / 3)
     assert contact_entry["seed_means_vary"] is True
-    assert contact_entry["ci95_adjusted_60"][0] == pytest.approx(0.0)
+    assert contact_entry["ci95_adjusted"][0] == pytest.approx(0.0)
     assert contact_entry["flag"] is False
 
 
@@ -668,13 +668,13 @@ def _release_campaign(**changes: Any) -> ana.Campaign:
 def test_registered_release_inputs_come_from_the_tracked_wave_2_file() -> None:
     """Twelve planner keys, the sealed named seed set of 30 and 24,480 episode keys."""
     registered = w2.registered_release_inputs()
-    assert len(registered["planner_keys"]) == 12
+    assert len(registered["planner_keys"]) == 10
     assert registered["seed_policy"] == {
         "mode": "seed-set",
         "seed_set": "release_eval_0_2_0",
         "expected_seed_set_size": 30,
     }
-    assert registered["expected_episodes"] == 24_480
+    assert registered["expected_episodes"] == 20_400
 
 
 def test_release_registration_accepts_the_registered_design() -> None:
@@ -684,12 +684,12 @@ def test_release_registration_accepts_the_registered_design() -> None:
         _release_campaign(), DESIGN, approved_seed_sha256=approved
     )
     assert summary == {
-        "planners": 12,
+        "planners": 10,
         "scenarios": 68,
         "seed_set": "release_eval_0_2_0",
         "seeds": 30,
         "approved_seed_sha256": approved,
-        "episode_keys": 24_480,
+        "episode_keys": 20_400,
     }
 
 

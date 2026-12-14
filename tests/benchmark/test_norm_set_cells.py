@@ -202,11 +202,11 @@ def test_campaign_differs_from_main_only_in_registered_keys() -> None:
     norm = yaml.safe_load(NORM_SET.read_text(encoding="utf-8"))
     for key in ("name", "scenario_matrix", "scenario_horizons", "scenario_horizons_sha256"):
         assert norm.pop(key) != main.pop(key)
-    assert norm["episode_inventory"].pop("expected_count") == 7560
+    assert norm["episode_inventory"].pop("expected_count") == 6300
     main["episode_inventory"].pop("expected_count")
     assert norm["scenario_overrides"]["robot_config"]["radius"] == 0.35
     assert norm == main
-    assert len(norm["planners"]) == 12
+    assert len(norm["planners"]) == 10
     assert norm["seed_policy"]["seed_set"] == "release_eval_0_2_0"
 
 
@@ -224,12 +224,12 @@ def test_campaign_paths_and_digest_resolve() -> None:
 
 
 def test_campaign_expected_count_is_cells_times_planners_times_seeds() -> None:
-    """7,560 = 21 cells x 12 planners x 30 seeds."""
+    """6,300 = 21 cells x 10 planners x 30 seeds."""
     norm = yaml.safe_load(NORM_SET.read_text(encoding="utf-8"))
     count = (
         len(CELL_NAMES) * len(norm["planners"]) * int(norm["seed_policy"]["expected_seed_set_size"])
     )
-    assert count == norm["episode_inventory"]["expected_count"] == 7560
+    assert count == norm["episode_inventory"]["expected_count"] == 6300
 
 
 def _render_into(tmp_path: Path) -> Path:

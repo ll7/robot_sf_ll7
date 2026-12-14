@@ -14,7 +14,6 @@ from typing import Any
 
 import numpy as np
 import pytest
-import yaml
 
 from robot_sf.benchmark import campaign_v0_2_0_analysis as ana
 from robot_sf.benchmark import wave_2_analysis as w2
@@ -695,21 +694,6 @@ def test_release_mode_refuses_a_caller_digest_other_than_the_previewed_file(
                 mode="release",
             )
         assert {blocker["source"] for blocker in exc.value.blockers} == {"caller"}
-
-
-def test_28_worker_file_differs_from_the_registered_file_only_in_workers() -> None:
-    """The 28-worker file changes execution capacity only, so release mode may bind it."""
-    registered = yaml.safe_load((ROOT / w2.WAVE_2_CONFIG).read_text(encoding="utf-8"))
-    variant = yaml.safe_load((ROOT / w2.WAVE_2_W28_CONFIG).read_text(encoding="utf-8"))
-    assert (registered["workers"], variant["workers"]) == (40, 28)
-    assert {k: v for k, v in registered.items() if k != "workers"} == {
-        k: v for k, v in variant.items() if k != "workers"
-    }
-    registered_lines = (ROOT / w2.WAVE_2_CONFIG).read_text(encoding="utf-8").splitlines()
-    variant_lines = (ROOT / w2.WAVE_2_W28_CONFIG).read_text(encoding="utf-8").splitlines()
-    assert len(registered_lines) == len(variant_lines)
-    changed = [(a, b) for a, b in zip(registered_lines, variant_lines, strict=True) if a != b]
-    assert changed == [("workers: 40", "workers: 28")]
 
 
 # ---------------------------------------------------------------- release registration

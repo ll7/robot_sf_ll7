@@ -287,7 +287,7 @@ The 20,400-episode Wave 2 release runs from the
 or, on a 32-CPU node, from the
 [28-worker Wave 2 config](../configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_wave_2_w28.yaml).
 The two files differ only in `workers`, so the 28-worker file changes execution capacity, not the
-episodes or their results; a test in `tests/benchmark/test_wave_2_analysis.py` fails if they ever
+episodes or their results; `tests/benchmark/test_worker_variants_v0_2_0.py` fails if they ever
 differ in anything else. Both use the sealed evaluation seed set, so keep both out of development
 launches.
 
@@ -297,7 +297,8 @@ episode inventory, and reset report must all record that file's SHA-256; a packa
 and the approved seed digest with `--approved-seed-sha256`, and run
 [`analyze_wave_2_v0_2_0.py`](../scripts/benchmark/analyze_wave_2_v0_2_0.py) in its default release
 mode to pair event and control episodes. `--mode diagnostic` reads a subset and labels every
-output as not release evidence; it applies only to analysis.
+output as not release evidence; it applies only to analysis. Read a 28-worker package in
+diagnostic mode only when its production and diagnostic use were explicitly authorized.
 
 ## What Counts As Comparable vs Non-Comparable
 

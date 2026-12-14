@@ -721,12 +721,13 @@ compares the verified per-episode component evidence, simulation trace, outcome,
 and planner decision trace, including the shield's selected evaluation and controller
 diagnostics. The comparison excludes `finished_at_utc` and `total_runtime` within
 each shield decision. Guarded PPO's adapter counters must account for the full
-episode's decisions. For the frozen single-worker runner, the verifier checks the
-increment since the previous episode in the same shard and policy configuration.
-It checks episode-local counts directly for parallel workers. A runner or audit failure also blocks the
-dependent array. The underlying source and checkpoint must support both suites. For
-example, the published baseline has recorded width-checkpoint and worker
-determinism failures in [#10323](https://github.com/ll7/robot_sf_ll7/issues/10323).
+episode's decisions. The verifier checks each episode's own counts at either
+worker count. On the frozen 0.0.8 source with one worker, it checks the increment
+since the previous episode in the same shard and policy configuration. A runner
+or audit failure also blocks the dependent array. The source and checkpoint
+must support both suites. For example, the published baseline has recorded
+width-checkpoint and worker determinism failures in
+[#10323](https://github.com/ll7/robot_sf_ll7/issues/10323).
 
 The array takes up to six tasks at a time, each with 40 CPUs, one numerical
 thread per worker, and a four-hour limit. Each task covers one suite and arm

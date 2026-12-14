@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import datetime
+from multiprocessing import get_all_start_methods, get_context
 from pathlib import Path
 from shutil import copyfile
 from types import SimpleNamespace
@@ -26,10 +27,11 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
-from robot_sf.benchmark.map_runner import map_runner_episode
+from robot_sf.benchmark.map_runner import map_runner, map_runner_episode
 from robot_sf.benchmark.map_runner.map_runner import _build_policy, run_map_batch
 from robot_sf.benchmark.map_runner.map_runner_episode import run_map_episode
 from robot_sf.benchmark.runner import validate_and_write
+from robot_sf.benchmark.seed_bands import DEV_SEEDS
 from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
 from robot_sf.common.types import Rect
 from robot_sf.nav.global_route import GlobalRoute
@@ -290,6 +292,79 @@ class TestBuildPolicyCharacterization:
 # ---------------------------------------------------------------------------
 # run_map_episode characterization: episode-loop output structure
 # ---------------------------------------------------------------------------
+
+
+@pytest.mark.skipif("fork" not in get_all_start_methods(), reason="worker inherits test policy")
+@pytest.mark.parametrize(
+    ("algo", "extra_blocks"),
+    [
+        pytest.param("ppo", ("adapter_impact",), id="ppo"),
+        pytest.param("sac", ("adapter_impact",), id="sac"),
+        pytest.param(
+            "guarded_ppo",
+            ("adapter_impact", "guard_stats", "residual_clipping_stats"),
+            id="guarded",
+        ),
+        pytest.param("goal", (), id="goal"),
+    ],
+)
+def test_episode_counters_match_fresh_worker(tmp_path, monkeypatch, algo, extra_blocks):
+    """The second cached episode reports the same counters as a fresh worker."""
+
+    class FixedPolicy:
+        def __init__(self, config, *, seed):
+            self.config = config
+
+        def step(self, _obs):
+            return {"v": 0.1, "omega": 0.0}
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(map_runner, "PPOPlanner", FixedPolicy)
+    monkeypatch.setattr(map_runner, "SACPlanner", FixedPolicy)
+    config = tmp_path / "policy.yaml"
+    config.write_text("{}\n", encoding="utf-8")
+    scenario = {
+        "name": "classic_bottleneck_high",
+        "map_file": "maps/svg_maps/classic_bottleneck_high.svg",
+        "simulation_config": {"max_episode_steps": 3, "ped_density": 0.0},
+        "seeds": list(DEV_SEEDS[:2]),
+    }
+    episode_rows = []
+    for workers in (1, 2):
+        output = tmp_path / f"episodes-{workers}.jsonl"
+        result = run_map_batch(
+            [scenario],
+            output,
+            "robot_sf/benchmark/schemas/episode.schema.v1.json",
+            algo=algo,
+            algo_config_path=str(config),
+            horizon=3,
+            benchmark_profile="experimental",
+            resume=False,
+            adapter_impact_eval=True,
+            workers=workers,
+            multiprocessing_context=get_context("fork"),
+        )
+        assert result["written"] == 2
+        episode_rows.append(
+            [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
+        )
+
+    serial_row, parallel_row = (rows[1] for rows in episode_rows)
+    assert serial_row["seed"] == parallel_row["seed"]
+    serial_meta = serial_row["algorithm_metadata"]
+    parallel_meta = parallel_row["algorithm_metadata"]
+    assert parallel_meta["kinematics_feasibility"]["commands_evaluated"] == 3
+    if extra_blocks:
+        impact = parallel_meta["adapter_impact"]
+        assert impact["native_steps"] + impact["adapted_steps"] == 3
+    keys = ("kinematics_feasibility", *extra_blocks)
+    assert {key: serial_meta[key] for key in keys} == {key: parallel_meta[key] for key in keys}
+    if algo == "guarded_ppo":
+        for key in ("decision_count", "decision_counts", "intervention_count", "override_count"):
+            assert serial_meta["shield_stats"][key] == parallel_meta["shield_stats"][key], key
 
 
 @pytest.mark.parametrize(

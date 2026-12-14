@@ -24,6 +24,9 @@ import pytest
 import yaml
 
 from robot_sf.benchmark.map_runner.map_runner_env import build_env_config
+from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import (
+    resolve_episode_policy_runtime,
+)
 from robot_sf.benchmark.release_parameter_freeze import ARM_SLOTS_0_0_7_TO_0_0_8
 from robot_sf.benchmark.runner import (
     load_scenario_matrix,
@@ -759,22 +762,42 @@ def test_0_0_8_release_resolves_versioned_physical_configs_for_all_arms() -> Non
 
 def test_foundation_campaign_resolves_world_bound_robot_geometry() -> None:
     """Release presets bind the world radius and set the release arrival radius."""
-    roster = {entry["key"]: entry for entry in _load_yaml(FOUNDATION_CAMPAIGN)["planners"]}
-    for arm, radius_field in VERSIONED_RADIUS_ARMS.items():
+    campaign = _load_yaml(FOUNDATION_CAMPAIGN)
+    roster = {entry["key"]: entry for entry in campaign["planners"]}
+    scenario = campaign["scenario_overrides"]
+    pedestrian_radius = scenario["simulation_config"]["ped_radius"]
+    pedestrian_fields = {
+        "prediction_planner": "predictive_pedestrian_radius",
+        "predictive_mppi": "predictive_pedestrian_radius",
+        "guarded_ppo": "guard_pedestrian_radius_m",
+        "risk_dwa": "pedestrian_radius_m",
+    }
+    for arm, robot_field in VERSIONED_RADIUS_ARMS.items():
         path = f"configs/algos/{arm}_release_v0_2_0.yaml"
         assert roster[arm]["algo_config"] == path
         historical = _load_yaml(f"configs/algos/{arm}_release_v0_0_8.yaml")
-        assert historical.pop(radius_field) == LEGACY_0_0_8_ROBOT_RADIUS
+        assert historical.pop(robot_field) == LEGACY_0_0_8_ROBOT_RADIUS
         if arm == "guarded_ppo":
             fallback = historical["fallback_risk_dwa"]
             assert build_guarded_ppo_config(historical).goal_tolerance == 0.25
             assert build_risk_dwa_config(fallback).goal_tolerance == 0.25
             assert fallback.pop("robot_radius_m") == LEGACY_0_0_8_ROBOT_RADIUS
             fallback["goal_tolerance"] = 0.20
+            fallback["pedestrian_radius_m"] = pedestrian_radius
         else:
             assert historical["goal_tolerance"] == 0.25, arm
         historical["goal_tolerance"] = 0.20
-        assert _load_yaml(path) == historical
+        historical[pedestrian_fields[arm]] = pedestrian_radius
+
+        algo, resolved = resolve_episode_policy_runtime(
+            default_algo=roster[arm]["algo"],
+            algo_config_path=str(ROOT / path),
+            scenario=scenario,
+            seed=1001,
+            config_root=ROOT,
+        )
+        assert algo == arm
+        assert resolved == historical
 
 
 def test_0_0_8_release_resolves_physical_geometry_for_all_scenarios() -> None:

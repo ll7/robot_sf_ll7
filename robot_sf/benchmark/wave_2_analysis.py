@@ -35,6 +35,7 @@ import yaml
 from loguru import logger
 
 from robot_sf.benchmark.campaign_v0_2_0_analysis import (
+    WAVE_2_W28_CONFIG_NAME,
     AnalysisRefused,
     Campaign,
     _blocker,
@@ -57,6 +58,7 @@ PLAN_PATH = Path("configs/benchmarks/campaign_v0_2_0_analysis.md")
 WAVE_2_CONFIG = Path(
     "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_wave_2.yaml"
 )
+WAVE_2_W28_CONFIG = WAVE_2_CONFIG.with_name(WAVE_2_W28_CONFIG_NAME)
 REGISTER_PATH = Path("configs/benchmarks/releases/foundation_register_v0_2_0.yaml")
 # Plan amendment 2026-12-12: the decided drive (F-12) and pedestrian response (F-14).
 REGISTER_ENTRIES = ("F-12", "F-14")
@@ -267,6 +269,7 @@ def bind_config_digest(
     *,
     pairing_report: Path | None,
     expected_sha: str | None,
+    config_path: Path = WAVE_2_CONFIG,
 ) -> dict[str, str]:
     """Require the preview, manifest, inventory and reset report to name one wave 2 file.
 
@@ -298,7 +301,7 @@ def bind_config_digest(
         for source, digest in recorded.items()
         if expected_sha is None or digest != expected_sha
     ]
-    if preview.get("config_path") != str(WAVE_2_CONFIG):
+    if preview.get("config_path") != str(config_path):
         blockers.append(
             _blocker("wave_2_config_mismatch", source="preview", detail="other config_path")
         )
@@ -316,8 +319,8 @@ def load_design(
 ) -> tuple[Design, dict]:
     """Read the resolved scenarios the runner previewed and bind every input to the wave 2 file.
 
-    Release mode binds the tracked file; a caller digest (``config_sha256``) other than the
-    tracked file's is accepted in diagnostic mode only.
+    Release mode binds the registered 40-worker file. Diagnostic mode also accepts the tracked
+    28-worker path. A caller digest (``config_sha256``) can override the default in diagnostic mode.
 
     Returns:
         The design and the input binding for the output.
@@ -329,7 +332,10 @@ def load_design(
     preview = _read_json(campaign.root / "preflight" / "preview_scenarios.json", blockers) or {}
     if blockers:
         raise AnalysisRefused(blockers)
-    tracked_sha = _sha256(_REPO_ROOT / WAVE_2_CONFIG)
+    config_path = WAVE_2_CONFIG
+    if mode == DIAGNOSTIC_MODE and preview.get("config_path") == str(WAVE_2_W28_CONFIG):
+        config_path = WAVE_2_W28_CONFIG
+    tracked_sha = _sha256(_REPO_ROOT / config_path)
     if mode == RELEASE_MODE and config_sha256 is not None and config_sha256 != tracked_sha:
         raise AnalysisRefused(
             [
@@ -343,10 +349,14 @@ def load_design(
         )
     expected_sha = config_sha256 or tracked_sha
     recorded = bind_config_digest(
-        campaign, preview, pairing_report=pairing_report, expected_sha=expected_sha
+        campaign,
+        preview,
+        pairing_report=pairing_report,
+        expected_sha=expected_sha,
+        config_path=config_path,
     )
     return wave_2_design(list(preview.get("scenarios") or [])), {
-        "config_path": str(WAVE_2_CONFIG),
+        "config_path": str(config_path),
         "config_sha256": expected_sha,
         "config_binding": recorded,
     }
@@ -1040,8 +1050,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--config-sha256",
         default=None,
-        help="Digest of the frozen wave 2 campaign file (default: the tracked file). Release "
-        "mode accepts only the tracked file's digest.",
+        help="Digest of the frozen wave 2 campaign file (default: the tracked file for the "
+        "previewed path). Release mode requires the registered 40-worker file.",
     )
     parser.add_argument(
         "--mode",

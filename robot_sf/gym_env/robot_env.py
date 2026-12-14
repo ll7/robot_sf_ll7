@@ -109,6 +109,10 @@ __all__ = [
 ]
 
 
+# The grid v1 radius is part of the existing PPO input contract.
+_LEGACY_GRID_PEDESTRIAN_RADIUS_M = 0.35
+
+
 # Helper to compute a stable, short hash for env_config
 # Placed near imports for reuse and clarity
 def _hash_payload_without_default_goal_policy(value: Any) -> Any:
@@ -123,6 +127,7 @@ def _hash_payload_without_default_goal_policy(value: Any) -> Any:
             for key, item in value.items()
             if not (
                 key == "pedestrian_seed"
+                or (key == "pedestrian_observation_version" and item == "v1")
                 or (key == "ppo_action_semantics" and item == "acceleration")
                 or (key == "groups" and item is None)
                 or (
@@ -777,6 +782,11 @@ class RobotEnv(BaseEnv):
         )
         if env_config.use_occupancy_grid and env_config.grid_config is not None:
             grid = OccupancyGrid(config=env_config.grid_config)
+            if grid.config.pedestrian_observation_version == "v1":
+                logger.debug(
+                    "Occupancy grid v1 uses the frozen pedestrian radius of {} m",
+                    _LEGACY_GRID_PEDESTRIAN_RADIUS_M,
+                )
             logger.debug(
                 "Occupancy grid initialized (observe={observe}, visualize={visualize}): shape={shape}, resolution={resolution:.3f}m",
                 observe=self.include_grid_in_observation,
@@ -1487,10 +1497,12 @@ class RobotEnv(BaseEnv):
         if self.occupancy_grid is None:
             return
 
-        radii = getattr(self.simulator, "ped_radii", None)
-        ped_radii = (
-            np.full(len(ped_positions), 0.35) if radii is None else np.asarray(radii, dtype=float)
+        radius = (
+            _LEGACY_GRID_PEDESTRIAN_RADIUS_M
+            if self.occupancy_grid.config.pedestrian_observation_version == "v1"
+            else self.config.sim_config.ped_radius
         )
+        ped_radii = np.full(len(ped_positions), radius, dtype=float)
         self._last_grid_ped_radii = ped_radii.copy()
         sensors = self.state.sensors
         if (

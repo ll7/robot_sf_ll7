@@ -907,3 +907,5 @@ The checkpoint-bound PPO velocity-delta adapter and shared release plant limitat
 
 - [Released PPO wall probe, five dev seeds](evidence/ppo_wall_probe_dev_20261012/README.md):
   corrected absolute-target signature holds on 5/5 dev seeds (all 20 sampled targets at 2 m/s); diagnostic only.
+- [PPO v4 A development diagnosis](../training/ppo_training_workflow.md#diagnose-v4-a-before-training)
+  records matched command stages, input changes and outcomes before training.

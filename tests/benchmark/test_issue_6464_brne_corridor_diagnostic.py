@@ -205,6 +205,7 @@ def test_obs_to_brne_format_reconstructs_world_velocity() -> None:
                 "positions": [[4.0, 5.0]],
                 "velocities": [[0.0, -1.0]],
                 "count": [1],
+                "radius": [0.28],
             },
             "sim": {"timestep": 0.1},
             "obstacles": [{"kind": "corridor_boundary"}],

@@ -11,12 +11,14 @@ import pytest
 pytest.importorskip("torch")
 
 from robot_sf.benchmark.map_runner.map_runner import _build_policy
+from robot_sf.benchmark.map_runner.map_runner_observations import obs_to_ppo_format
 from robot_sf.training.diffusion_policy import (
     DIAGNOSTIC_PACKET_SCHEMA_VERSION,
     MULTIMODAL_PROBE_SCHEMA_VERSION,
     REPRESENTATIVE_ROLLOUT_SCHEMA_VERSION,
     SMOKE_MANIFEST_SCHEMA_VERSION,
     DiffusionPolicyTrainingSmokeConfig,
+    _representative_rollout_observation,
     build_diagnostic_packet,
     build_multimodal_probe,
     build_representative_rollout,
@@ -40,7 +42,7 @@ def _map_runner_obs() -> dict[str, object]:
         "pedestrians": {
             "positions": [[0.7, 0.1], [1.1, -0.2]],
             "velocities": [[-0.1, 0.0], [0.0, 0.1]],
-            "radii": [0.25, 0.25],
+            "radius": [0.25],
             "count": [2],
         },
         "dt": [0.1],
@@ -252,6 +254,15 @@ def test_multimodal_probe_records_fixed_conflict_modes(tmp_path) -> None:
     assert probe["distinct_core_mode_count"] >= 2
     assert packet["acceptance_status"]["multimodal_action_probe"] is True
     assert "multimodal_action_probe" not in {item["id"] for item in packet["remaining_blockers"]}
+
+
+def test_representative_rollout_passes_pedestrian_radius_through_observation_bridge() -> None:
+    """Both synthetic pedestrians reach the planner with the crossing's body radius."""
+    observation = _representative_rollout_observation(0, 0.0, 0.0, 0.0, 0.1)
+
+    planner_observation = obs_to_ppo_format(observation)
+
+    assert [agent["radius"] for agent in planner_observation["agents"]] == [0.25, 0.25]
 
 
 def test_representative_rollout_records_checkpoint_backed_trajectory(tmp_path) -> None:

@@ -41,7 +41,6 @@ fallback_risk_dwa:
   ttc_weight: 0.35
   progress_escape_enabled: false
   clearance_model: surface_v2
-  pedestrian_radius_m: 0.4
   hard_obstacle_clearance: 0.30
   dynamic_window_version: drive_limited_v2
   dynamic_window_dt: 0.1
@@ -51,4 +50,3 @@ fallback_risk_dwa:
 
 # Release geometry: guard thresholds are free-surface clearances.
 guard_clearance_model: surface_v2
-guard_pedestrian_radius_m: 0.4

@@ -374,9 +374,16 @@ def test_missing_or_foreign_inputs_refuse(tmp_path: Path) -> None:
     assert refused(paths) == {"pairing_report_mismatch"}
 
 
-def test_main_analysis_refuses_a_wave_2_campaign(tmp_path: Path) -> None:
+@pytest.mark.parametrize("suffix", ["", "_w28"], ids=["registered", "w28"])
+def test_main_analysis_refuses_a_wave_2_campaign(tmp_path: Path, suffix: str) -> None:
     """A wave 2 run cannot fall through to the unpaired main tables."""
     paths = build(tmp_path)
+    config = w2.WAVE_2_CONFIG.with_stem(f"{w2.WAVE_2_CONFIG.stem}{suffix}")
+    assert (ROOT / config).is_file()
+    preview_path = paths["root"] / "preflight" / "preview_scenarios.json"
+    preview = json.loads(preview_path.read_text())
+    preview["config_path"] = str(config)
+    preview_path.write_text(json.dumps(preview))
     with pytest.raises(ana.AnalysisRefused) as exc:
         ana.analyze(paths["root"], expected_commit=SHA)
     assert refusal_codes(exc) == {"wave_2_needs_paired_analysis"}
@@ -567,6 +574,58 @@ def test_diagnostic_output_is_labelled(tmp_path: Path) -> None:
     }
     tables = (out / "tables.md").read_text()
     assert tables.splitlines()[0] == "# Wave 2 footway analysis (DIAGNOSTIC, not release evidence)"
+
+
+@pytest.fixture
+def worker_variant_package(tmp_path: Path) -> tuple[dict[str, Any], str, str]:
+    """Bind the synthetic producer records to the tracked 28-worker config bytes."""
+    paths = build(tmp_path)
+    config = w2.WAVE_2_CONFIG.with_stem(f"{w2.WAVE_2_CONFIG.stem}_w28")
+    digest = hashlib.sha256((ROOT / config).read_bytes()).hexdigest()
+    preview_path = paths["root"] / "preflight" / "preview_scenarios.json"
+    preview = json.loads(preview_path.read_text())
+    preview.update(config_path=str(config), config_sha256=digest)
+    preview_path.write_text(json.dumps(preview))
+    for source in ("campaign_manifest", "episode_inventory", "reset_report"):
+        _rebind(paths, source, digest)
+    return paths, str(config), digest
+
+
+def test_28_worker_package_has_a_paired_diagnostic_reading(
+    worker_variant_package: tuple[dict[str, Any], str, str],
+) -> None:
+    """The paired reading records the variant's config identity and diagnostic status."""
+    paths, config, digest = worker_variant_package
+    result = run(paths, mode="diagnostic")
+    assert result["analysis_mode"] == "diagnostic"
+    assert result["inputs"]["config_path"] == config
+    assert result["inputs"]["config_sha256"] == digest
+    assert result["inputs"]["config_binding"] == dict.fromkeys(
+        ("preview", "campaign_manifest", "episode_inventory", "reset_report"), digest
+    )
+    assert result["inputs"]["pairing"]["verified_pairs"] == 180
+
+    _rebind(paths, "reset_report", CONFIG_SHA)
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        run(paths, mode="diagnostic")
+    assert refusal_codes(exc) == {"wave_2_config_mismatch"}
+    assert {blocker["source"] for blocker in exc.value.blockers} == {"reset_report"}
+
+
+def test_28_worker_package_cannot_bind_to_release(
+    worker_variant_package: tuple[dict[str, Any], str, str],
+) -> None:
+    """Release binds all producers to the registered 40-worker file."""
+    paths, _, _ = worker_variant_package
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        run(paths, mode="release", approved_seed_sha256=ana._sha256_payload(SEEDS))
+    assert refusal_codes(exc) == {"wave_2_config_mismatch"}
+    assert {blocker["source"] for blocker in exc.value.blockers} == {
+        "preview",
+        "campaign_manifest",
+        "episode_inventory",
+        "reset_report",
+    }
 
 
 # ---------------------------------------------------------------- release registration

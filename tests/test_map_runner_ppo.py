@@ -427,8 +427,8 @@ def test_obs_to_ppo_format_handles_malformed_flat_ped_arrays():
     assert formatted["agents"] == []
 
 
-def test_obs_to_ppo_format_tolerates_explicit_null_fields():
-    """Explicit null observation fields should fall back to safe defaults."""
+def test_obs_to_ppo_format_tolerates_null_optional_fields():
+    """Optional fields may be null when the required pedestrian radius is supplied."""
     obs = _sample_obs()
     obs["robot"] = {
         "position": None,
@@ -442,7 +442,7 @@ def test_obs_to_ppo_format_tolerates_explicit_null_fields():
         "positions": None,
         "velocities": None,
         "count": None,
-        "radius": None,
+        "radius": [0.28],
     }
 
     formatted = map_runner._obs_to_ppo_format(obs)

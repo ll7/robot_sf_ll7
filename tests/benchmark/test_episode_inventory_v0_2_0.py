@@ -844,7 +844,9 @@ def test_plan_accounts_for_every_campaign_inventory(tmp_path, monkeypatch):
     entries = [line.strip("|").split("|") for line in table.splitlines() if line.startswith("| `_")]
     names = [entry[0].strip().strip("`")[1:] for entry in entries]
     sources = {
-        path.stem.removeprefix(f"{STEM}_"): path for path in BENCHMARKS.glob(f"{STEM}_*.yaml")
+        path.stem.removeprefix(f"{STEM}_"): path
+        for path in BENCHMARKS.glob(f"{STEM}_*.yaml")
+        if not path.stem.endswith("_w28")
     }
     assert sorted(names) == sorted(sources)
     seeds = tuple(range(1001, 1031))

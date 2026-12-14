@@ -11,6 +11,7 @@ from robot_sf.sensor.socnav_pedestrian_frame import (
     PEDESTRIAN_LIST_V2_MARKER,
     PEDESTRIAN_LIST_VERSION_FIELD,
     robot_to_world_rows,
+    world_to_robot_rows,
 )
 
 
@@ -96,8 +97,18 @@ def pedestrians_in_robot_frame(obs: dict[str, Any]) -> bool:
     return True
 
 
-def _rows_to_world(positions: Any, count: Any, robot_position: Any, heading: Any) -> np.ndarray:
+def _rows_to_world(
+    positions: Any,
+    count: Any,
+    robot_position: Any,
+    heading: Any,
+    world_rows: np.ndarray | None,
+) -> np.ndarray:
     """Return a copy of the padded position block with its live rows in world coordinates.
+
+    ``world_rows`` are the producer's own world rows for this observation. They are used
+    only when rotating them reproduces every published robot-frame row bit for bit;
+    otherwise the rows are inverted in float64.
 
     Returns:
         np.ndarray: float32 rows; padded rows stay zero.
@@ -107,19 +118,31 @@ def _rows_to_world(positions: Any, count: Any, robot_position: Any, heading: Any
     live = int(np.asarray(count, dtype=float).reshape(-1)[0])
     live = max(0, min(live, rows.shape[0]))
     angle = float(np.asarray(heading, dtype=np.float32).reshape(-1)[0])
+    if world_rows is not None:
+        candidate = np.asarray(world_rows, dtype=np.float32).reshape(-1, 2)
+        if candidate.shape[0] == live and np.array_equal(
+            world_to_robot_rows(candidate, robot_position, angle), rows[:live]
+        ):
+            rows[:live] = candidate
+            return block
     rows[:live] = robot_to_world_rows(rows[:live], robot_position, angle)
     return block
 
 
-def pedestrians_to_world_frame(obs: Any) -> Any:
+def pedestrians_to_world_frame(obs: Any, *, world_rows: np.ndarray | None = None) -> Any:
     """Return an observation-v2 payload in the historical v1 layout; pass others through.
 
     World-frame consumers (the planner adapters, observation noise, tracking
     precision and visibility trace labels in the map runner) keep reading v1.
-    The conversion inverts the producer's rotation in float64 from the published
-    robot position and heading and drops the version leaf, so keys, shapes and
-    dtypes equal v1. A world coordinate can differ from its v1 value by one
-    float32 rounding step.
+    The version leaf is dropped, so keys, shapes and dtypes equal v1.
+
+    Pass the producer's world rows for this observation (the environment's
+    ``state.sensors.current_world_pedestrian_positions``) to get the v1 values
+    bit for bit; they are accepted only if rotating them reproduces the published
+    rows exactly. Without them the rotation is inverted in float64 from the
+    published robot position and heading. That inverse cannot always be exact:
+    float32 robot-frame rows can merge neighbouring world values, so a world
+    coordinate can then differ from its v1 value by one float32 rounding step.
 
     Returns:
         The same object for v1 or non-SocNav payloads; otherwise a shallow copy
@@ -135,6 +158,7 @@ def pedestrians_to_world_frame(obs: Any) -> Any:
             obs["pedestrians_count"],
             obs["robot_position"],
             obs["robot_heading"],
+            world_rows,
         )
     nested = converted.get("pedestrians")
     if isinstance(nested, dict) and PEDESTRIAN_LIST_VERSION_FIELD in nested:
@@ -146,7 +170,11 @@ def pedestrians_to_world_frame(obs: Any) -> Any:
         else:
             robot = obs["robot"]
             pedestrians["positions"] = _rows_to_world(
-                nested["positions"], nested["count"], robot["position"], robot["heading"]
+                nested["positions"],
+                nested["count"],
+                robot["position"],
+                robot["heading"],
+                world_rows,
             )
         converted["pedestrians"] = pedestrians
     return converted

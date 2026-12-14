@@ -2488,7 +2488,7 @@ def _prepare_episode_env(
     obs, _ = env.reset(seed=int(seed))
     # Every reader in this loop (noise, tracking precision, trace labels, adapters) is
     # world-frame; observation v2 enters it in the v1 layout.
-    obs = pedestrians_to_world_frame(obs)
+    obs = _observation_in_v1_layout(env, obs)
     instantiated_count: int | None = None
     if expected_population_size is not None:
         if scenario is None:
@@ -2529,6 +2529,17 @@ def _prepare_episode_env(
             }
     _reset_episode_planner(env, seed, planner_bind_env, planner_reset)
     return obs
+
+
+def _observation_in_v1_layout(env: Any, obs: Any) -> Any:
+    """Convert an observation-v2 payload to the v1 layout with the producer's exact world rows.
+
+    Returns:
+        The observation every reader of the episode loop receives.
+    """
+    sensors = getattr(getattr(env, "state", None), "sensors", None)
+    world_rows = getattr(sensors, "current_world_pedestrian_positions", None)
+    return pedestrians_to_world_frame(obs, world_rows=world_rows)
 
 
 def _reset_episode_planner(env: Any, seed: int, bind_env: Any, reset: Any) -> None:
@@ -3118,7 +3129,7 @@ def _step_convert_and_execute(
     if slc.active_harness is not None:
         slc.active_harness.end_cycle()
     obs, reward, terminated, truncated, info = env.step(action)
-    obs = pedestrians_to_world_frame(obs)
+    obs = _observation_in_v1_layout(env, obs)
     state.obs = obs
     return (
         obs,

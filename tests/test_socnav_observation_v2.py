@@ -195,3 +195,32 @@ def test_map_runner_default_is_v2_on_the_0_2_0_world_only(
     config = RobotSimulationConfig(observation_mode=mode)
     assert apply_map_runner_socnav_observation_version(config, scenario) == expected
     assert config.socnav_observation_version == expected
+
+
+@pytest.mark.parametrize("heading", [0.7, -2.9])
+def test_back_converter_uses_the_producer_world_rows_bit_for_bit(heading: float) -> None:
+    """The map runner passes the producer's world rows, so its readers get v1 exactly."""
+    v1 = _flat_obs("v1", heading)
+    config = RobotSimulationConfig(socnav_observation_version="v2")
+    sensors = _FlatteningObservationWrapper(
+        SocNavObservationFusion(simulator=_simulator(heading), env_config=config, max_pedestrians=3)
+    )
+    v2 = sensors.next_obs()
+
+    exact = pedestrians_to_world_frame(v2, world_rows=sensors.current_world_pedestrian_positions)
+
+    np.testing.assert_array_equal(exact["pedestrians_positions"], v1["pedestrians_positions"])
+
+
+def test_back_converter_ignores_world_rows_that_do_not_match_the_observation() -> None:
+    """Stale or foreign world rows fall back to the float64 inverse instead of leaking in."""
+    v1 = _flat_obs("v1")
+    v2 = _flat_obs("v2")
+    stale = np.array([[9.0, 9.0], [1.0, 1.0]], dtype=np.float32)
+
+    back = pedestrians_to_world_frame(v2, world_rows=stale)
+
+    np.testing.assert_allclose(
+        back["pedestrians_positions"], v1["pedestrians_positions"], atol=1e-6
+    )
+    assert not np.array_equal(back["pedestrians_positions"][:2], stale)

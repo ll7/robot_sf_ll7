@@ -151,12 +151,13 @@ def _run(arm: dict[str, Any], scene: Mapping[str, Any], seed: int, version: str,
 def test_map_runner_trajectories_are_identical_under_v1_and_v2(
     arm_key: str, tmp_path: Path
 ) -> None:
-    """The back-converter gives each adapter the v1 observation, so the trace is bit-identical."""
+    """The loop hands each adapter the v1 observation, so input and trace are bit-identical."""
     _, scenes = load_campaign_world(_MAIN)
-    scene = _scene(scenes, "classic_doorway_medium")
+    # On this scene and seed a float64-only inverse made ORCA diverge at step 36.
+    scene = _scene(scenes, "corridor_8m_pillar_offset_1p2m__oncoming_3")
     arm = _arm(arm_key, tmp_path)
 
-    rows = {v: _run(arm, scene, 1001, v, tmp_path / f"{v}.jsonl") for v in ("v1", "v2")}
+    rows = {v: _run(arm, scene, 1153, v, tmp_path / f"{v}.jsonl") for v in ("v1", "v2")}
 
     for version, row in rows.items():
         assert row["algorithm_metadata"]["socnav_observation"] == {
@@ -167,3 +168,7 @@ def test_map_runner_trajectories_are_identical_under_v1_and_v2(
     assert len(traces[0]) > 0
     assert traces[0] == traces[1]
     assert rows["v1"]["metrics"] == rows["v2"]["metrics"]
+    # The policy received the same bytes under both versions.
+    digests = [r["algorithm_metadata"]["observation_digest"] for r in rows.values()]
+    assert digests[0]["steps"] > 0
+    assert digests[0]["sha256"] == digests[1]["sha256"]

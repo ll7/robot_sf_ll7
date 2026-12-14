@@ -376,6 +376,11 @@ class _FlatteningObservationWrapper:
         """Return visibility flags in the unchanged pedestrian row order."""
         return self.wrapped_adapter.current_pedestrian_visibility
 
+    @property
+    def current_world_pedestrian_positions(self) -> np.ndarray:
+        """Return the latest presented pedestrian rows in world coordinates."""
+        return self.wrapped_adapter.current_world_pedestrian_positions
+
     def reset_cache(self) -> None:
         """Delegate to wrapped adapter."""
         return self.wrapped_adapter.reset_cache()
@@ -1519,7 +1524,7 @@ class RobotEnv(BaseEnv):
             indices = np.asarray(sensors.wrapped_adapter.current_source_indices, dtype=np.intp)
             # Observation v2 publishes robot-frame rows; the raster needs the world rows.
             ped_positions = (
-                sensors.wrapped_adapter.current_world_pedestrian_positions
+                sensors.current_world_pedestrian_positions
                 if FLAT_PEDESTRIAN_LIST_VERSION_KEY in obs
                 else obs["pedestrians_positions"]
             )[: indices.size]

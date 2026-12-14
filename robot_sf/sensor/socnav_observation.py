@@ -330,6 +330,7 @@ class SocNavObservationFusion:
     _tracking_noise_rng: np.random.Generator | None = field(init=False, default=None, repr=False)
     _velocity_noise_rng: np.random.Generator | None = field(init=False, default=None, repr=False)
     _current_source_indices: tuple[int, ...] = field(init=False, default=(), repr=False)
+    _current_pedestrian_visibility: tuple[bool, ...] = field(init=False, default=(), repr=False)
     _buf_ped_track_ids: np.ndarray | None = field(init=False, default=None, repr=False)
     _current_tracking_result: PedestrianTrackingResult | None = field(
         init=False, default=None, repr=False
@@ -382,6 +383,7 @@ class SocNavObservationFusion:
         self._tracking_noise_rng = None
         self._velocity_noise_rng = None
         self._current_source_indices = ()
+        self._current_pedestrian_visibility = ()
         self._tracking_step_index = 0
         self._current_tracking_result = None
         if self._pedestrian_tracker is not None:
@@ -407,6 +409,15 @@ class SocNavObservationFusion:
         supervision. It is not part of the planner observation.
         """
         return self._current_source_indices
+
+    @property
+    def current_pedestrian_visibility(self) -> tuple[bool, ...]:
+        """Return current visibility for each unpadded row of the latest observation.
+
+        Remembered rows carry a false flag. The flags are available as telemetry
+        outside the planner observation schema.
+        """
+        return self._current_pedestrian_visibility
 
     def _position_cap(self) -> np.ndarray:
         """Return cached map position cap, refreshing when map_def identity or dimensions change.
@@ -923,9 +934,9 @@ class SocNavObservationFusion:
 
         ped_positions = ped_positions[: self.max_pedestrians]
         ped_velocities = ped_velocities[: self.max_pedestrians]
-        self._current_source_indices = tuple(
-            int(index) for index in source_indices[: self.max_pedestrians]
-        )
+        source_indices = source_indices[: self.max_pedestrians]
+        self._current_source_indices = tuple(int(index) for index in source_indices)
+        self._current_pedestrian_visibility = tuple(map(bool, visibility_mask[source_indices]))
         if ped_track_ids is not None:
             ped_track_ids = ped_track_ids[: self.max_pedestrians]
         return ped_positions, ped_velocities, ped_track_ids

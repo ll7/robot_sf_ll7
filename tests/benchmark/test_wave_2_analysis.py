@@ -14,6 +14,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+import yaml
 
 from robot_sf.benchmark import campaign_v0_2_0_analysis as ana
 from robot_sf.benchmark import wave_2_analysis as w2
@@ -612,13 +613,59 @@ def test_28_worker_package_has_a_paired_diagnostic_reading(
     assert {blocker["source"] for blocker in exc.value.blockers} == {"reset_report"}
 
 
-def test_28_worker_package_cannot_bind_to_release(
+def _release_binding(paths: dict[str, Any]) -> tuple[w2.Design, dict]:
+    campaign = ana.load_campaign(paths["root"])
+    return w2.load_design(
+        campaign, config_sha256=None, pairing_report=paths["pairing_report"], mode="release"
+    )
+
+
+def test_28_worker_package_binds_in_release_mode(
     worker_variant_package: tuple[dict[str, Any], str, str],
 ) -> None:
-    """Release binds all producers to the registered 40-worker file."""
+    """A package that names the 28-worker file in all four sources binds to it in release mode."""
+    paths, config, digest = worker_variant_package
+    assert config == str(w2.WAVE_2_W28_CONFIG)
+    design, binding = _release_binding(paths)
+    assert binding == {
+        "config_path": config,
+        "config_sha256": digest,
+        "config_binding": dict.fromkeys(
+            ("preview", "campaign_manifest", "episode_inventory", "reset_report"), digest
+        ),
+    }
+    assert len(design.pairs) == 30
+    # The full release reading refuses this development subset for its registration only.
+    codes = refused(paths, mode="release", approved_seed_sha256=ana._sha256_payload(SEEDS))
+    assert "wave_2_config_mismatch" not in codes
+    assert "unregistered_planners" in codes
+
+
+@pytest.mark.parametrize("source", ["campaign_manifest", "episode_inventory", "reset_report"])
+def test_release_mode_refuses_a_mixed_40_and_28_worker_binding(
+    worker_variant_package: tuple[dict[str, Any], str, str], source: str
+) -> None:
+    """One producer file bound to the 40-worker file breaks a 28-worker release binding."""
     paths, _, _ = worker_variant_package
+    _rebind(paths, source, CONFIG_SHA)
     with pytest.raises(ana.AnalysisRefused) as exc:
-        run(paths, mode="release", approved_seed_sha256=ana._sha256_payload(SEEDS))
+        _release_binding(paths)
+    assert refusal_codes(exc) == {"wave_2_config_mismatch"}
+    assert {blocker["source"] for blocker in exc.value.blockers} == {source}
+
+
+def test_release_mode_refuses_a_preview_that_names_one_file_with_the_others_digest(
+    worker_variant_package: tuple[dict[str, Any], str, str],
+) -> None:
+    """The preview path picks the file; every digest, the preview's own included, must match it."""
+    paths, _, digest = worker_variant_package
+    assert digest != CONFIG_SHA
+    preview_path = paths["root"] / "preflight" / "preview_scenarios.json"
+    preview = json.loads(preview_path.read_text())
+    preview["config_path"] = str(w2.WAVE_2_CONFIG)
+    preview_path.write_text(json.dumps(preview))
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        _release_binding(paths)
     assert refusal_codes(exc) == {"wave_2_config_mismatch"}
     assert {blocker["source"] for blocker in exc.value.blockers} == {
         "preview",
@@ -626,6 +673,43 @@ def test_28_worker_package_cannot_bind_to_release(
         "episode_inventory",
         "reset_report",
     }
+    preview.update(config_path=str(w2.WAVE_2_W28_CONFIG), config_sha256=CONFIG_SHA)
+    preview_path.write_text(json.dumps(preview))
+    with pytest.raises(ana.AnalysisRefused) as exc:
+        _release_binding(paths)
+    assert {blocker["source"] for blocker in exc.value.blockers} == {"preview"}
+
+
+def test_release_mode_refuses_a_caller_digest_other_than_the_previewed_file(
+    worker_variant_package: tuple[dict[str, Any], str, str],
+) -> None:
+    """A 28-worker package does not open release mode to the 40-worker or any other digest."""
+    paths, _, _ = worker_variant_package
+    campaign = ana.load_campaign(paths["root"])
+    for other in (CONFIG_SHA, "0" * 64):
+        with pytest.raises(ana.AnalysisRefused) as exc:
+            w2.load_design(
+                campaign,
+                config_sha256=other,
+                pairing_report=paths["pairing_report"],
+                mode="release",
+            )
+        assert {blocker["source"] for blocker in exc.value.blockers} == {"caller"}
+
+
+def test_28_worker_file_differs_from_the_registered_file_only_in_workers() -> None:
+    """The 28-worker file changes execution capacity only, so release mode may bind it."""
+    registered = yaml.safe_load((ROOT / w2.WAVE_2_CONFIG).read_text(encoding="utf-8"))
+    variant = yaml.safe_load((ROOT / w2.WAVE_2_W28_CONFIG).read_text(encoding="utf-8"))
+    assert (registered["workers"], variant["workers"]) == (40, 28)
+    assert {k: v for k, v in registered.items() if k != "workers"} == {
+        k: v for k, v in variant.items() if k != "workers"
+    }
+    registered_lines = (ROOT / w2.WAVE_2_CONFIG).read_text(encoding="utf-8").splitlines()
+    variant_lines = (ROOT / w2.WAVE_2_W28_CONFIG).read_text(encoding="utf-8").splitlines()
+    assert len(registered_lines) == len(variant_lines)
+    changed = [(a, b) for a, b in zip(registered_lines, variant_lines, strict=True) if a != b]
+    assert changed == [("workers: 40", "workers: 28")]
 
 
 # ---------------------------------------------------------------- release registration

@@ -120,6 +120,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+* **Wave 2 release analysis of a 28-worker package.** Release mode now binds the tracked
+  28-worker Wave 2 file when the package's preview names it, so the Wave 2 release can run on
+  32-CPU nodes. Before, only diagnostic mode accepted that file, and release mode refused a fully
+  bound 28-worker package as a config mismatch. The two files differ only in `workers`, and a
+  test keeps it so. A package that mixes the two files, or any other digest, is still refused.
+
 * **PPO training replay (#10794).** Each subprocess now draws training layouts by worker
   index and episode number. The same master seed assigns the same layouts regardless of
   reset timing. This changes training trajectories. See [training layout seeds](docs/training/ppo_training_workflow.md#training-layout-seeds)

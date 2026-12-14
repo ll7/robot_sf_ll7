@@ -774,12 +774,10 @@ def test_foundation_campaign_resolves_world_bound_robot_geometry() -> None:
     }
     for arm, robot_field in VERSIONED_RADIUS_ARMS.items():
         path = f"configs/algos/{arm}_release_v0_2_0.yaml"
-        # Plan amendment 2026-12-14: the roster runs the constant-velocity profiles of the
-        # predictive planners and no guarded PPO; the learned presets are still checked here.
+        # Plan amendment 2026-12-14: the roster runs no guarded PPO, and the predictive planners
+        # run their learned presets with the predictor retrained on the 0.2.0 world.
         if arm == "guarded_ppo":
             assert arm not in roster
-        elif arm in {"prediction_planner", "predictive_mppi"}:
-            assert roster[arm]["algo_config"] == path.replace(".yaml", "_pred_cv.yaml")
         else:
             assert roster[arm]["algo_config"] == path
         historical = _load_yaml(f"configs/algos/{arm}_release_v0_0_8.yaml")

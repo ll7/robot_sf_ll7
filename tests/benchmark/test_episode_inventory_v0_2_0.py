@@ -620,10 +620,14 @@ def test_release_campaign_checkpoints_resolve_after_staging(name, tmp_path, monk
     local = check_campaign_arm_checkpoints_preflight(
         cfg, registry_path=registry_path, fail_closed_implicit=True
     )
-    # Only SA-CADRL's literature network is staged: the wave rosters carry no old-weight PPO, and
-    # the predictive planners use the constant-velocity predictor without a checkpoint.
-    assert {arm["planner_key"] for arm in local["arms"]} == {"sacadrl"} & {
+    # The wave rosters carry no old-weight PPO. SA-CADRL's literature network is staged, and in
+    # every arm except the historical plant the predictive planners stage the retrained predictor.
+    predictive = set() if name == "legacy_plant" else {"prediction_planner", "predictive_mppi"}
+    assert {arm["planner_key"] for arm in local["arms"]} == ({"sacadrl"} | predictive) & {
         planner.key for planner in cfg.planners
+    }
+    assert {arm["model_id"] for arm in local["arms"] if arm["planner_key"] in predictive} <= {
+        "predictive_v0_2_0_world_all57_v1"
     }
     for downloaded, resolved in zip(staged["arms"], local["arms"], strict=True):
         assert resolved["status"] == "present_local", resolved

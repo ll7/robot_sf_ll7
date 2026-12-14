@@ -27,8 +27,8 @@ about how any planner performs.
 - **Training.** PPO can be retrained on the 0.2.0 world, with an opt-in reward for the
   force the robot applies to pedestrians. The 0.2.0 campaigns leave out models trained for
   another world: PPO and guarded PPO with their old weights do not run, and the two
-  predictive planners forecast pedestrians at constant velocity. Retrained models come as
-  separate campaigns.
+  predictive planners forecast pedestrians with a predictor retrained on the 0.2.0 world.
+  Retrained PPO comes as separate campaigns.
 - **Fixes.** Scenario validation, checkpoint staging and campaign resume were repaired
   for the 0.2.0 campaigns, along with many smaller fixes.
 

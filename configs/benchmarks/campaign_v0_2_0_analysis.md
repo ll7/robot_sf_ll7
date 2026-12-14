@@ -1121,3 +1121,35 @@ unchanged.
 - A replacement run adds its rows under `ppo` and `guarded_ppo` when `_main` has no old-weight
   rows; there is then no old-weight table.
 - Wave 2 adjusts its intervals for 50 primary differences (10 planners × 5 families).
+
+## Amendment 2026-12-14: the final waves use the retrained predictor
+
+Maintainer decision of 14 December 2026, written before any final-wave episode. The pedestrian
+predictor retrained on the 0.2.0 world, `predictive_v0_2_0_world_all57_v1`, passed the gate of
+the seed-holdout amendment: its ADE and FDE were strictly lower than those of constant velocity on
+the recipe test set and on development seeds 1151–1200. Prediction Planner and Predictive MPPI
+now use it in the final waves. This replaces the predictor bullet of the amendment "no learned
+models trained for another world"; its other bullets stay. The predictor is a model trained for
+the 0.2.0 world, so it is not a model "trained for another world".
+
+- **Which campaigns.** `_main`, `_speed_spread`, `_density_high`, `_legacy_planner_caps`, the
+  robot radius arms, the pedestrian radius arms, `_obs_noise_010`, `_latency_200ms`,
+  `_perfect_perception`, `_ped_inattentive`, `_ped_late_reaction`, `_norm_width`, `_norm_set` and
+  `_wave_2`, each with its 28-worker twin where one exists. They name
+  `prediction_planner_release_v0_2_0.yaml` and `predictive_mppi_release_v0_2_0.yaml`. These
+  profiles differ from the constant-velocity profiles only in the predictor: they name the model
+  and omit the constant-velocity selector. Every arm read against `_main` keeps the same two
+  profiles as `_main`, so a paired difference never mixes a predictor change with the arm's
+  treatment.
+- **Which keep constant velocity.** The matrix-certification base config without a suffix, which
+  runs development seeds, and `_legacy_plant`, which is parked. A probe run from a commit before
+  this amendment also used constant velocity. Its rows are not pooled with final-wave rows.
+- **Staging.** The campaign checkpoint preflight now stages the predictor from its public
+  release `models-predictor-v0-2-0-all57-2026-12-14` and checks its SHA-256 before the first
+  episode.
+
+**Readings.** The comparisons, thresholds and counts above are unchanged. Every final-wave
+result for the two predictive planners describes the retrained predictor. The final waves hold
+no constant-velocity arm (`_pred_cv` stays withdrawn), so the reopen condition of the
+seed-holdout amendment has no wave comparison to read. The gate result is the evidence for this
+choice.

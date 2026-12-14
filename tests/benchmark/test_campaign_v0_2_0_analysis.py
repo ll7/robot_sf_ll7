@@ -2153,7 +2153,7 @@ def test_replacement_refuses_main_with_one_old_weight_arm(tmp_path: Path) -> Non
 
 
 def test_constant_velocity_arm_is_no_longer_a_comparison() -> None:
-    """The 2026-12-14 amendment withdrew _pred_cv: every roster uses constant velocity."""
+    """The 2026-12-14 amendment withdrew _pred_cv; it stays withdrawn."""
     assert "pred_cv" not in ana.COMPARISONS
     assert not hasattr(ana, "PRED_CV_PLANNERS")
 

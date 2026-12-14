@@ -16,6 +16,9 @@ import numpy as np
 import pytest
 import yaml
 
+from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import (
+    resolve_episode_policy_runtime,
+)
 from robot_sf.common.math_utils import wrap_angle_pi
 from robot_sf.gym_env.environment_factory import make_robot_env
 from robot_sf.planner.guarded_ppo import (
@@ -173,13 +176,17 @@ def test_release_dynamic_window_binds_plant_limits_after_reset(algo, campaign, l
         f"{campaign}.yaml"
     )
     campaign_config = yaml.safe_load(campaign_path.read_text(encoding="utf-8"))
-    env_config = build_robot_config_from_scenario(
-        {"robot_config": campaign_config["scenario_overrides"]["robot_config"]},
-        scenario_path=campaign_path,
-    )
+    overrides = campaign_config["scenario_overrides"]
+    scenario = {key: overrides[key] for key in ("robot_config", "simulation_config")}
+    env_config = build_robot_config_from_scenario(scenario, scenario_path=campaign_path)
     spec = next(row for row in campaign_config["planners"] if row["key"] == algo)
-    algo_path = root / spec["algo_config"]
-    algo_config = yaml.safe_load(algo_path.read_text(encoding="utf-8"))
+    _, algo_config = resolve_episode_policy_runtime(
+        default_algo=algo,
+        algo_config_path=str(root / spec["algo_config"]),
+        scenario=scenario,
+        seed=1001,
+        config_root=root,
+    )
     if algo == "guarded_ppo":
         dwa = build_guarded_ppo_fallback(algo_config)
         planner = GuardedPPOAdapter(build_guarded_ppo_config(algo_config), fallback_adapter=dwa)
@@ -191,6 +198,10 @@ def test_release_dynamic_window_binds_plant_limits_after_reset(algo, campaign, l
     try:
         env.reset(seed=1001)
         planner.bind_env(env)
+        if algo == "guarded_ppo" and campaign == "main":
+            world_radius = env.simulator.config.ped_radius
+            assert planner.config.pedestrian_radius_m == pytest.approx(world_radius)
+            assert dwa.config.pedestrian_radius_m == pytest.approx(world_radius)
         drive = env.simulator.robots[0].config
         assert (drive.max_linear_decel, drive.max_angular_accel) == limits
         assert (dwa.config.max_linear_decel, dwa.config.max_angular_accel) == limits

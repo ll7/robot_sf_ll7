@@ -1847,7 +1847,7 @@ def test_build_policy_sicnav_wires_external_mpc_adapter(
         {
             "robot": {"position": [0.0, 0.0], "heading": [0.0]},
             "goal": {"current": [1.0, 0.0]},
-            "pedestrians": {},
+            "pedestrians": {"count": [0], "radius": [0.28]},
             "sim": {"timestep": 0.1},
         }
     )
@@ -1893,7 +1893,7 @@ def test_build_policy_dr_mpc_wires_external_mpc_adapter(
         {
             "robot": {"position": [0.0, 0.0], "heading": [0.0]},
             "goal": {"current": [1.0, 0.0]},
-            "pedestrians": {},
+            "pedestrians": {"count": [0], "radius": [0.28]},
             "sim": {"timestep": 0.1},
         }
     )

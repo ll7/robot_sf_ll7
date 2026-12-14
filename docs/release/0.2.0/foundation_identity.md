@@ -47,7 +47,10 @@ uv run python scripts/tools/check_foundation_register.py check "$episode_jsonl"
 For main, pass all planner files from that campaign together. This checks the
 recorded plant and observation settings. Use the same expectations for the norm
 set, the PPO addenda and wave 2, which change the tasks or roster. Their own
-inventories establish which episodes belong in each campaign.
+inventories establish which episodes belong in each campaign. Both frozen
+0.2.0 waves use grid v1, which draws pedestrians at 0.35 m. Field
+`effective_physics.radius_roles.occupancy_grid.radii_m` records the grid radii,
+with an empty list when the simulator has no pedestrians.
 
 For a comparison that changes the plant or observations, supply the campaign
 suffix without the initial underscore. For example, the noise comparison uses

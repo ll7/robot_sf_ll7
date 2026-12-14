@@ -361,6 +361,12 @@ Declared on 2026-12-10, before any retraining run started. This section fixes ho
 PPO policies are chosen and compared. It adds an addendum to the results and leaves the main
 comparisons, their thresholds and their default readings unchanged.
 
+The selected v3 and v4 policies were trained with grid v1, which draws pedestrians with a
+0.35 m radius. The retrained and replacement comparisons use that same grid. For a future
+retrain with the pedestrian body radius in the grid, set
+`scenario_overrides.occupancy_grid.observation_version: v2` in the campaign used for both
+training and evaluation.
+
 Two arms retrain simple PPO on the frozen 0.2.0 world. Each arm trains twice, once per master
 seed. A master seed is the single number from which a run derives all of its random training
 streams. The masters were drawn at random from 100000–199999, and each run records its master in
@@ -912,6 +918,11 @@ what changed.
 | “A flagged loss means the planner's `_main` result depends on clean or instant perception at this level; no flagged shift reads as no evidence of such a dependence, inconclusive about a small effect.” | “A flagged loss shows sensitivity to position noise in the noise arm or to command delay in the latency arm. Without a flagged shift, the evidence for a small effect is inconclusive.” |
 
 ## Amendment 2026-12-12: wave 2 footway encounters
+
+Grid v1 draws pedestrians with a radius of 0.35 m in both frozen 0.2.0 waves.
+The main wave 1 world and the wave 2 world use a body radius of 0.28 m for
+contact, forces, placement, metrics and the pedestrian list. The legacy RQ3
+comparison has its own body sizes in the foundation register.
 
 Added on 12 December 2026, before any wave 2 outcome on the evaluation seeds existed. Two
 development checks preceded it, on public development seeds only: a calibration of all 12

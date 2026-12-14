@@ -344,14 +344,46 @@ def _init_classes() -> dict[str, Any]:  # noqa: C901
 
             return th.cat(parts, dim=1)
 
+    class GridSocNavWallExtractor(BaseFeaturesExtractor):
+        """Extend the existing grid encoder with a circular wall-distance branch."""
+
+        def __init__(self, observation_space: spaces.Dict, **grid_kwargs: Any) -> None:
+            """Keep every angular bin after mixing neighboring rays."""
+            from robot_sf.feature_extractors.map_wall_distances import (  # noqa: PLC0415
+                WALL_DISTANCE_KEY,
+                WALL_DISTANCE_SHAPE,
+            )
+
+            space = dict(observation_space.spaces)
+            if space.pop(WALL_DISTANCE_KEY).shape != WALL_DISTANCE_SHAPE:
+                raise ValueError("wall distance encoder requires three channels of 144 rays")
+            grid = GridSocNavExtractor(type(observation_space)(space), **grid_kwargs)
+            channels, rays = WALL_DISTANCE_SHAPE
+            hidden_channels = 8
+            super().__init__(
+                observation_space, features_dim=grid.features_dim + rays * hidden_channels
+            )
+            self.wall_key = WALL_DISTANCE_KEY
+            self.grid = grid
+            self.wall = nn.Sequential(
+                nn.Conv1d(channels, hidden_channels, 5, padding=2, padding_mode="circular"),
+                nn.ReLU(),
+                nn.Flatten(),
+            )
+
+        def forward(self, obs: dict) -> th.Tensor:
+            """Return grid, navigation and direction-preserving wall features."""
+            return th.cat((self.grid(obs), self.wall(obs[self.wall_key])), dim=1)
+
     return {
         "PedestrianAttentionHead": PedestrianAttentionHead,
         "GridSocNavExtractor": GridSocNavExtractor,
+        "GridSocNavWallExtractor": GridSocNavWallExtractor,
     }
 
 
 _cache: dict[str, Any] | None = None
-_LAZY_NAMES = {"PedestrianAttentionHead", "GridSocNavExtractor"}
+_LAZY_NAMES = {"PedestrianAttentionHead", "GridSocNavExtractor", "GridSocNavWallExtractor"}
 
 
 def __getattr__(name: str) -> Any:

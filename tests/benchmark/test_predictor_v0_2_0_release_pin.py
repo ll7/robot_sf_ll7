@@ -108,6 +108,7 @@ def test_fresh_checkout_resolves_the_predictor_from_its_public_release(
         target.write_bytes(b"")
 
     monkeypatch.setattr(model_registry, "_stream_download_url", _fake_download)
+    monkeypatch.delenv("ROBOT_SF_DISABLE_MODEL_DOWNLOADS", raising=False)
     monkeypatch.chdir(tmp_path)  # no staged checkpoint at local_path here
     resolved = model_registry.resolve_model_path(
         MODEL_ID, registry_path=ROOT / "model/registry.yaml", cache_dir=tmp_path / "cache"

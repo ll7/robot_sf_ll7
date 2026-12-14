@@ -16,6 +16,7 @@ from pysocialforce.config import (
     FOUNDATION_WALL_DEFAULT,
     SURFACE_DISTANCE_UNIT_NORMAL_V2,
     ObstacleForceConfig,
+    SimulatorConfig,
 )
 from pysocialforce.forces import ObstacleForce
 
@@ -35,6 +36,7 @@ from robot_sf.sim.sim_config import SimulationSettings
 from robot_sf.sim.simulator import (
     Simulator,
     _compute_pedestrian_response_multipliers,
+    _configure_foundation_wall,
     init_ped_simulators,
     init_simulators,
 )
@@ -201,6 +203,29 @@ def test_simulator_wires_opt_in_obstacle_force_law_to_fast_pysf() -> None:
         SURFACE_DISTANCE_UNIT_NORMAL_V2
     )
     assert simulator.obstacle_force_law_metadata()["law_version"] == SURFACE_DISTANCE_UNIT_NORMAL_V2
+
+
+@pytest.mark.parametrize("radius", [0.0, -0.25, float("nan"), float("inf")])
+def test_foundation_wall_rejects_nonpositive_or_nonfinite_body_radius(radius: float) -> None:
+    """The wall profile refuses an invalid radius even after its defaults were applied."""
+    config = SimulationSettings(obstacle_force_law=FOUNDATION_WALL_DEFAULT)
+    config.ped_radius = radius
+
+    with pytest.raises(ValueError, match="requires a positive, finite pedestrian radius"):
+        _configure_foundation_wall(SimulatorConfig(), config, add_ego_state=False)
+
+
+@pytest.mark.parametrize("speed_setting", ["desired_speed_mean", "desired_speed_std"])
+def test_foundation_wall_rejects_incompatible_speed_at_valid_body_radius(
+    speed_setting: str,
+) -> None:
+    """A valid sensitivity radius still requires the selected profile's speed settings."""
+    config = SimulationSettings(obstacle_force_law=FOUNDATION_WALL_DEFAULT)
+    config.ped_radius = 0.30
+    setattr(config, speed_setting, 0.5)
+
+    with pytest.raises(ValueError, match="^desired speed must match the selected Moussaid profile"):
+        _configure_foundation_wall(SimulatorConfig(), config, add_ego_state=False)
 
 
 def test_simulator_metadata_fallback_reports_disabled_obstacle_forces() -> None:

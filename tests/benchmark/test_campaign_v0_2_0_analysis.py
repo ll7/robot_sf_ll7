@@ -9,6 +9,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -924,6 +925,20 @@ def test_refuses_wrong_expected_episode_count(tmp_path: Path) -> None:
     with pytest.raises(ana.AnalysisRefused) as exc:
         analyze(root, expected_episodes=20520)
     assert "episode_count_mismatch" in refusal_codes(exc)
+
+
+def test_script_example_uses_the_registered_main_count() -> None:
+    """The copyable script example must name the main campaign's registered size."""
+    repo = get_repository_root()
+    script = (repo / "scripts/benchmark/analyze_campaign_v0_2_0.py").read_text(encoding="utf-8")
+    examples = re.findall(r"--expected-episodes (\d+)", script)
+    main_config = repo / (
+        "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml"
+    )
+    registered = yaml.safe_load(main_config.read_text(encoding="utf-8"))["episode_inventory"][
+        "expected_count"
+    ]
+    assert examples == [str(registered)]
 
 
 @pytest.mark.parametrize("campaign_role", ["main", "comparison"])

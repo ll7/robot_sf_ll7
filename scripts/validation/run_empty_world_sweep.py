@@ -191,10 +191,43 @@ def _write_authored_horizon_schedule(
     payload["scenario_horizons_sha256"] = hashlib.sha256(schedule_out.read_bytes()).hexdigest()
 
 
+def _legacy_world_ped_radius(scenarios: list[dict[str, Any]]) -> float:
+    """Return the one pedestrian radius that the width worlds use.
+
+    Returns:
+        The authored ``simulation_config.ped_radius``, or the world default when none is authored.
+
+    Raises:
+        RuntimeError: When the selected scenarios use different radii.
+    """
+    from robot_sf.sim.sim_config import SimulationSettings
+
+    radii = {
+        float(
+            (item.get("simulation_config") or {}).get("ped_radius", SimulationSettings.ped_radius)
+        )
+        for item in scenarios
+    }
+    if len(radii) != 1:
+        raise RuntimeError(f"width scenarios use different pedestrian radii {sorted(radii)}")
+    return radii.pop()
+
+
 def _select_sweep_planners(
-    planners: list[dict[str, Any]], *, arms: list[str] | None, suite: str, repo_root: Path
+    planners: list[dict[str, Any]],
+    *,
+    arms: list[str] | None,
+    suite: str,
+    repo_root: Path,
+    scenarios: list[dict[str, Any]] | None = None,
+    out_dir: Path | None = None,
 ) -> list[dict[str, Any]]:
     """Select arms and bind incompatible width planners to the release campaign configs.
+
+    The 0.2.0 release presets carry no pedestrian radius: the benchmark binds it from a 0.2.0
+    world. The width worlds are legacy, so the benchmark binds nothing there. With ``scenarios``
+    and ``out_dir`` the sweep writes a copy of each release preset that carries the width world's
+    radius, and the campaign uses that copy.
 
     Returns:
         Planner entries to write to the derived campaign.
@@ -209,6 +242,8 @@ def _select_sweep_planners(
 
     campaign = repo_root / FOUNDATION_MAIN_CAMPAIGN
     keys = {"prediction_planner", "predictive_mppi"}
+    # Only the radius-less 0.2.0 presets need the world radius; older sources declare their own.
+    world_radius = _legacy_world_ped_radius(scenarios) if campaign.is_file() and scenarios else None
     if not campaign.is_file():
         # Older sources accept the width prediction planner's declared robot radius.
         campaign = repo_root / SUITES["main"]
@@ -225,6 +260,14 @@ def _select_sweep_planners(
     }
     for planner in selected:
         planner["algo_config"] = release_configs[planner["key"]]
+        if world_radius is None or out_dir is None:
+            continue
+        preset = yaml.safe_load((repo_root / planner["algo_config"]).read_text(encoding="utf-8"))
+        # Both presets name the world radius in this field (map_runner_policy_resolution).
+        preset["predictive_pedestrian_radius"] = world_radius
+        derived = out_dir / f"algo_{planner['key']}_width_world_radius.yaml"
+        derived.write_text(yaml.safe_dump(preset, sort_keys=False), "utf-8")
+        planner["algo_config"] = str(derived)
     return planners
 
 
@@ -307,7 +350,12 @@ def build_derived_inputs(  # noqa: C901
     payload.update(paper_facing=False, snqi_weights=None, snqi_baseline=None)
     payload["record_simulation_step_trace"] = bool(step_trace)
     payload["planners"] = _select_sweep_planners(
-        payload["planners"], arms=arms, suite=suite, repo_root=repo_root
+        payload["planners"],
+        arms=arms,
+        suite=suite,
+        repo_root=repo_root,
+        scenarios=scenarios,
+        out_dir=out_dir,
     )
     cfg_out = out_dir / f"campaign_{suite}_empty_world.yaml"
     cfg_out.write_text(yaml.safe_dump(payload, sort_keys=False), "utf-8")

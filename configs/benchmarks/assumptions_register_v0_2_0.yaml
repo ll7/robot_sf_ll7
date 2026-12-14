@@ -1361,24 +1361,20 @@ rows:
   varied_by: [legacy_planner_caps]
 - id: A-78
   group: planners
-  assumption: Prediction Planner and Predictive MPPI forecast pedestrians at constant velocity in every 0.2.0 wave; the learned predictor trained for the 0.0.8 world is not used.
-  value: constant_velocity
+  assumption: Prediction Planner and Predictive MPPI forecast pedestrians with the predictor retrained on the 0.2.0 world in the final 0.2.0 waves; the matrix-certification base config and the historical plant keep constant velocity.
+  value: predictive_v0_2_0_world_all57_v1
   unit: none
   set_in:
-  - file: configs/algos/prediction_planner_release_v0_2_0_pred_cv.yaml
-    key: predictive_pedestrian_predictor
-  - file: configs/algos/predictive_mppi_release_v0_2_0_pred_cv.yaml
-    key: predictive_pedestrian_predictor
-  - file: configs/algos/prediction_planner_release_v0_2_0_legacy_plant.yaml
-    key: predictive_pedestrian_predictor
-  - file: configs/algos/predictive_mppi_release_v0_2_0_legacy_plant.yaml
-    key: predictive_pedestrian_predictor
+  - file: configs/algos/prediction_planner_release_v0_2_0.yaml
+    key: predictive_model_id
+  - file: configs/algos/predictive_mppi_release_v0_2_0.yaml
+    key: predictive_model_id
   source:
     kind: convention
-    citation: Maintainer decision 2026-12-14, analysis plan amendment "no learned models trained for another world" (configs/benchmarks/campaign_v0_2_0_analysis.md)
+    citation: Maintainer decision 2026-12-14, analysis plan amendment "the final waves use the retrained predictor" (configs/benchmarks/campaign_v0_2_0_analysis.md)
   status: decided
   varied_by: []
-  note: "The profiles declare no predictive_model_id, so the campaign checkpoint preflight stages no predictor checkpoint; PredictionPlannerAdapter._predict_trajectories (robot_sf/planner/socnav_prediction.py) extrapolates each observed pedestrian velocity, _ensure_model loads no checkpoint, and predictive MPPI inherits this through _MPPIPredictor. The former pred_cv arm is withdrawn because it would repeat _main. A retrained 0.2.0 predictor may come later as its own campaign."
+  note: "The model passed the seed-holdout gate of the analysis plan (ADE and FDE strictly below constant velocity on the recipe test set and on development seeds). The campaign checkpoint preflight stages it from the public release models-predictor-v0-2-0-all57-2026-12-14. The base config and _legacy_plant run the _pred_cv and _legacy_plant profiles, which set predictive_pedestrian_predictor: constant_velocity and name no model. The former pred_cv arm stays withdrawn."
 - id: A-79
   group: planners
   assumption: The 0.2.0 waves run no PPO or guarded PPO with weights trained before the 0.2.0 world; retrained weights run later as separate campaigns.

@@ -2,8 +2,9 @@
 
 Maintainer decision 2026-12-14: the wave-1 and wave-2 campaigns leave out every planner whose
 learned model was trained for another world. PPO and guarded PPO with their 0.0.8/0.1.x weights
-leave the rosters; the two predictive planners stay with the constant-velocity pedestrian
-predictor instead of the learned predictor. Retrained models come as separate campaigns.
+leave the rosters. The two predictive planners run the pedestrian predictor retrained on the
+0.2.0 world in the final waves; the matrix-certification base config and the historical plant keep
+the constant-velocity predictor.
 """
 
 from __future__ import annotations
@@ -43,6 +44,9 @@ PREDICTIVE = ("prediction_planner", "predictive_mppi")
 # SA-CADRL runs the published GA3C-CADRL network as a literature baseline; robot_sf never
 # trained it for any world, so the decision does not cover it.
 LITERATURE_MODELS = {("sacadrl", "ga3c_cadrl_iros18")}
+# The pedestrian predictor retrained on the 0.2.0 world (#10835) is the only robot_sf model left.
+RETRAINED_0_2_0_MODELS = {(key, "predictive_v0_2_0_world_all57_v1") for key in PREDICTIVE}
+CONSTANT_VELOCITY_CONFIGS = [BENCHMARKS / f"{STEM}.yaml", BENCHMARKS / f"{STEM}_legacy_plant.yaml"]
 
 
 def _ids(paths: list[Path]) -> list[str]:
@@ -66,9 +70,10 @@ def test_wave_roster_has_no_old_weight_ppo(path: Path) -> None:
 
 @pytest.mark.parametrize("path", WAVE_CONFIGS, ids=_ids(WAVE_CONFIGS))
 def test_wave_roster_loads_no_model_trained_for_another_world(path: Path) -> None:
-    """The campaign checkpoint preflight finds only the literature SA-CADRL network."""
+    """The preflight finds only SA-CADRL's literature network and the retrained 0.2.0 predictor."""
     references = iter_campaign_arm_checkpoint_references(load_campaign_config(path))
-    assert {(ref.planner_key, ref.value) for ref in references} <= LITERATURE_MODELS
+    found = {(ref.planner_key, ref.value) for ref in references}
+    assert found <= LITERATURE_MODELS | RETRAINED_0_2_0_MODELS
 
 
 def _resolved_socnav(entry: dict) -> object:
@@ -85,8 +90,10 @@ def _resolved_socnav(entry: dict) -> object:
     return _build_socnav_config(raw)
 
 
-@pytest.mark.parametrize("path", WAVE_CONFIGS, ids=_ids(WAVE_CONFIGS))
-def test_wave_predictive_planners_use_the_constant_velocity_predictor(path: Path) -> None:
+@pytest.mark.parametrize("path", CONSTANT_VELOCITY_CONFIGS, ids=_ids(CONSTANT_VELOCITY_CONFIGS))
+def test_certification_and_historical_plant_use_the_constant_velocity_predictor(
+    path: Path,
+) -> None:
     entries = [p for p in yaml.safe_load(path.read_text())["planners"] if p["key"] in PREDICTIVE]
     for entry in entries:
         socnav = _resolved_socnav(entry)
@@ -98,5 +105,5 @@ def test_wave_predictive_planners_use_the_constant_velocity_predictor(path: Path
 
 
 def test_constant_velocity_arm_is_no_longer_a_separate_campaign() -> None:
-    """With the predictor switched in every roster, _pred_cv would repeat _main's two planners."""
+    """The withdrawn _pred_cv arm stays withdrawn (#10830)."""
     assert not list(BENCHMARKS.glob(f"{STEM}_pred_cv*.yaml"))

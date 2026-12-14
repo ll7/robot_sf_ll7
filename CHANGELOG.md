@@ -100,6 +100,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+* **Final 0.2.0 waves use the retrained pedestrian predictor.** The prediction planner and
+  predictive MPPI in `_main`, every arm read against it, `_norm_set`, `_norm_width` and `_wave_2`
+  (with their `*_w28` twins, 32 campaign files) run `prediction_planner_release_v0_2_0.yaml` and
+  `predictive_mppi_release_v0_2_0.yaml`, which name `predictive_v0_2_0_world_all57_v1`; the
+  campaign checkpoint preflight stages it from its public release. Only the two `algo_config`
+  lines change in each file; planner keys and episode counts stay. The matrix-certification base
+  config and `_legacy_plant` keep constant velocity. Plan amendment "the final waves use the
+  retrained predictor" in `campaign_v0_2_0_analysis.md`; register row A-78 and F-24 follow.
+
 * **0.2.0 waves without models trained for another world.** Following the maintainer decision
   of 2026-12-14, every wave 1 and wave 2 campaign file (including the `*_w28` twins) drops the
   planner keys `ppo` and `guarded_ppo`, whose weights come from the 0.0.8 and 0.1.x worlds. The

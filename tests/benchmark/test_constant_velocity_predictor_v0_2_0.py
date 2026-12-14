@@ -1,9 +1,10 @@
 """Constant-velocity pedestrian predictor of the 0.2.0 predictive planners.
 
-Plan amendment 2026-12-14: every 0.2.0 wave runs Prediction Planner and Predictive MPPI with the
-constant-velocity predictor, because the learned predictor was trained for another world. The
-reference profiles are the former ``_pred_cv`` profiles without a model id; the ``_pred_cv``
-comparison arm is withdrawn because it would repeat ``_main``.
+Plan amendment 2026-12-14: the reference profiles are the former ``_pred_cv`` profiles without a
+model id; the ``_pred_cv`` comparison arm is withdrawn because it would repeat ``_main``. The final
+waves run the learned profiles with the predictor retrained on the 0.2.0 world
+(test_wave_retrained_predictor_v0_2_0.py); the matrix-certification base config and the historical
+plant keep constant velocity.
 """
 
 from __future__ import annotations
@@ -137,7 +138,7 @@ def test_algo_diff_check_refuses_any_other_change() -> None:
         assert _differences(learned, changed) != {(SELECTOR,), (MODEL_ID,)}
 
 
-@pytest.mark.parametrize("suffix", ["_main", "_main_w28", "_wave_2", "_legacy_plant"])
+@pytest.mark.parametrize("suffix", ["", "_legacy_plant"])
 def test_campaigns_run_the_constant_velocity_profiles(suffix: str) -> None:
     entries = {p["key"]: p for p in _yaml(ROOT / f"{STEM}{suffix}.yaml")["planners"]}
     variant = "_legacy_plant" if suffix == "_legacy_plant" else "_pred_cv"

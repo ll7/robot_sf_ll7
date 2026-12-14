@@ -15,7 +15,7 @@ planning_base_sha: "{{latest_main_base_commit}}"
 #   ../paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ped_radius_030.yaml
 # Each has a 28-worker variant. See ../campaign_v0_2_0_analysis.md for pairing.
 canonical_campaign_config: ../paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
-campaign_config_sha256: ba3445f47bbdfd55120acbb975e6bfed92941f744d82a0d4e42740dfeb90dbff
+campaign_config_sha256: 5a7a7fae1188bb9c0bba73eb6ecf2d08b782240bd837875c6ed22f5ebf436d00
 matrix:
   planner_arms: 10
   scenarios: 57

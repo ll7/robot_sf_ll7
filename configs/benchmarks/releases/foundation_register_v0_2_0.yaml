@@ -513,7 +513,7 @@ entries:
     kind: roster
     name: Learned planners
     value: null
-    scope: The 0.2.0 waves run no learned model trained for another world (maintainer decision 2026-12-14). PPO and guarded PPO with old weights are left out, and the predictive planners use the constant-velocity predictor. Retrained PPO runs later as separate campaigns with new arm IDs and development-only selection. The selected retrained PPO policies use grid v1, which draws pedestrians at 0.35 m.
+    scope: The 0.2.0 waves run no learned model trained for another world (maintainer decision 2026-12-14). PPO and guarded PPO with old weights are left out. The predictive planners use the pedestrian predictor retrained on the 0.2.0 world (analysis plan amendment of 2026-12-14). Retrained PPO runs later as separate campaigns with new arm IDs and development-only selection. The selected retrained PPO policies use grid v1, which draws pedestrians at 0.35 m.
   - id: F-25
     kind: protocol
     name: Seeds, traces and model weight hashes

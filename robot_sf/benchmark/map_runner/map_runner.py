@@ -794,8 +794,12 @@ def _preflight_policy(  # noqa: C901, PLR0915
     benchmark_profile: str,
     missing_prereq_policy: str,
     robot_kinematics: str | None = None,
+    world_scenario: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Preflight planner initialization and apply SocNav prereq policy.
+
+    ``world_scenario`` supplies the world pedestrian radius that each episode binds into
+    the planner config. The returned config stays unbound; episodes bind it per scenario.
 
     Returns:
         tuple[dict[str, Any], dict[str, Any]]: Effective policy config and
@@ -906,8 +910,19 @@ def _preflight_policy(  # noqa: C901, PLR0915
             "; ".join(details) if details else "contract warning",
         )
 
+    def _bind_world_radius(cfg: dict[str, Any]) -> dict[str, Any]:
+        """Bind the world pedestrian radius as the episode does, then require it.
+
+        Returns:
+            dict[str, Any]: Planner config used only to build the preflight planner.
+        """
+        bound = _policy_resolution._apply_world_pedestrian_radius(algo, cfg, world_scenario or {})
+        _policy_resolution.require_bound_pedestrian_radius(algo, bound)
+        return bound
+
+    build_config = _bind_world_radius(effective_algo_config)
     try:
-        planner_meta = _build_and_close(effective_algo_config)
+        planner_meta = _build_and_close(build_config)
         metadata_issue = _preflight_metadata_issue(planner_meta)
         if metadata_issue is not None:
             logger.warning("{}", metadata_issue)
@@ -941,7 +956,7 @@ def _preflight_policy(  # noqa: C901, PLR0915
             fallback_cfg = dict(effective_algo_config)
             fallback_cfg["allow_fallback"] = True
             try:
-                _build_and_close(fallback_cfg)
+                _build_and_close(_bind_world_radius(fallback_cfg))
                 logger.warning(
                     "SocNav preflight failed for '{}'; continuing with allow_fallback=True.",
                     algo,
@@ -3166,6 +3181,7 @@ def _run_preflight_pipeline(ctx: _BatchContext) -> None:
         benchmark_profile=ctx.benchmark_profile,
         missing_prereq_policy=ctx.socnav_missing_prereq_policy,
         robot_kinematics=ctx.kinematics_tag,
+        world_scenario=ctx.filtered[0] if ctx.filtered else None,
     )
     if ctx.algo.strip().lower() == "prediction_planner":
         ctx.algo_contract.update(_prediction_planner_metadata_overrides(ctx.policy_cfg))

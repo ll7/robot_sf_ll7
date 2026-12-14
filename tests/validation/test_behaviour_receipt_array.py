@@ -628,12 +628,12 @@ def test_array_task_pins_native_threads_and_preserves_sweep_arguments(tmp_path, 
     )
 
 
-@pytest.mark.parametrize("trace_change", [False, True])
+@pytest.mark.parametrize("change", ["clock", "command", "counter"])
 def test_preflight_compares_controller_traces_at_two_worker_counts(
     tmp_path,
     monkeypatch,
     capsys,
-    trace_change,
+    change,
 ):
     run, _, _ = _array(tmp_path, monkeypatch)
     (run / "preflight.json").unlink()
@@ -657,16 +657,18 @@ def test_preflight_compares_controller_traces_at_two_worker_counts(
             row["planner_decision_step_durations_ns"] = [workers * 1000]
             row["planner_decision_cpu_step_durations_ns"] = [workers * 800]
             row["planner_decision_timing"] = {"mean_ms": workers / 1000}
-        if workers == 2 and trace_change:
+        if workers == 2 and change == "command":
             trace = records[0]["algorithm_metadata"]["simulation_step_trace"]
             trace["steps"][0]["planner"]["selected_action"]["linear_velocity"] = 2.0
+        if workers == 2 and change == "counter":
+            records[0]["algorithm_metadata"]["kinematics_feasibility"] = {"commands_evaluated": 2}
         raw.write_text("".join(json.dumps(row) + "\n" for row in records))
 
     monkeypatch.setattr(array, "_run_sweep", fixture_sweep)
     monkeypatch.setenv("SLURM_JOB_ID", "41")
     monkeypatch.setenv("SLURM_CPUS_PER_TASK", "2")
     command = ["preflight", "--run-dir", str(run), "--checkout", str(tmp_path)]
-    if trace_change:
+    if change != "clock":
         with pytest.raises(SystemExit) as exc:
             array.main(command)
         assert exc.value.code == 1
@@ -814,21 +816,26 @@ def test_composite_preflight_compares_shield_diagnostics(tmp_path, monkeypatch, 
 
 
 @pytest.mark.parametrize(
-    ("workers", "counter_multiplier", "accepted"),
+    ("workers", "legacy_source", "counter_multiplier", "accepted"),
     [
-        pytest.param(1, 1, False, id="cached_stale"),
-        pytest.param(1, 2, True, id="cached_delta"),
-        pytest.param(2, 2, False, id="parallel_overcount"),
-        pytest.param(2, 1, True, id="parallel_local"),
+        pytest.param(1, True, 1, False, id="legacy_wrong_delta"),
+        pytest.param(1, True, 2, True, id="legacy_serial_delta"),
+        pytest.param(1, False, 2, False, id="serial_overcount"),
+        pytest.param(1, False, 1, True, id="serial_local"),
+        pytest.param(2, True, 2, False, id="parallel_overcount"),
+        pytest.param(2, True, 1, True, id="parallel_local"),
     ],
 )
 def test_composite_requires_episode_recording_counts(
-    tmp_path, workers, counter_multiplier, accepted
+    tmp_path, workers, legacy_source, counter_multiplier, accepted
 ):
     first, manifest, declaration = _retained_composite()
     second, _, _ = _retained_composite()
     second["seed"] = first["seed"] + 1
+    if not legacy_source:
+        manifest["git"]["commit"] = "a" * 40
     for row in (first, second):
+        row["git_hash"] = manifest["git"]["commit"]
         row["scenario_params"] = {"algo_config_hash": "a" * 16}
     impact = second["algorithm_metadata"]["adapter_impact"]
     for field in ("native_steps", "adapted_steps"):

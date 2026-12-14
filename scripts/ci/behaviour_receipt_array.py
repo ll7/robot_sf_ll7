@@ -32,6 +32,9 @@ PLAN_VERSION = "behaviour-receipt-array.v1"
 SECONDS_PER_EPISODE = {"predictive_mppi": 124, "prediction_planner": 15}
 KINEMATICS = "differential_drive"
 PREFLIGHT_WORKERS = (1, 2)
+# The published 0.0.8 writer predates the episode reset. Its Guarded PPO
+# preflight rows can only be verified from the increments in serial order.
+LEGACY_GUARDED_PPO_COUNTER_SOURCE = "373dbfde4f39667cf9e8732dabe7df5118bdeab1"
 THREAD_LIMITS = (
     "OMP_NUM_THREADS",
     "OPENBLAS_NUM_THREADS",
@@ -243,9 +246,9 @@ def _verified_rows(
         shard.scenarios,
         composition=composition,
     )
-    # The frozen serial Guarded PPO writer caches the configured policy for the
-    # shard and emits rows in execution order. Parallel jobs build a fresh policy.
-    cached_counters = composition is not None and workers == 1
+    cached_counters = (
+        composition is not None and workers == 1 and source_sha == LEGACY_GUARDED_PPO_COUNTER_SOURCE
+    )
     counter_start = (0, 0)
     cache_config = None
     for raw in _jsonl(campaign / raw_file):

@@ -33,6 +33,11 @@ from robot_sf.nav.occupancy_grid import GridChannel, GridConfig, OccupancyGrid, 
 class TestGridInitialization:
     """T001: Test grid initialization with various configurations."""
 
+    def test_grid_config_rejects_unsupported_pedestrian_observation_version(self):
+        """Reject unknown versions before choosing a pedestrian radius."""
+        with pytest.raises(ValueError, match="pedestrian_observation_version must be v1 or v2"):
+            GridConfig(pedestrian_observation_version="v3")
+
     def test_simple_grid_creation(self, simple_grid_config):
         """Test creating a simple grid."""
         grid = OccupancyGrid(config=simple_grid_config)

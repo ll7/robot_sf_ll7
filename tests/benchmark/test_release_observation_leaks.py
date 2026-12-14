@@ -80,7 +80,6 @@ def scene(monkeypatch, tmp_path):
             setup.setattr(Simulator, "ped_vel", raw_velocity)
             reset(simulator)
         simulator.robots[0].reset_state(ORIGIN)
-        simulator.ped_radii = np.full(len(state.positions), 0.28)
 
     def build_config(scenario, **_kwargs):
         return RobotSimulationConfig(

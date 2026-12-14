@@ -28,6 +28,9 @@ from robot_sf.benchmark.map_runner.map_runner import build_map_policy
 from robot_sf.benchmark.map_runner_policies.map_runner_actions import (
     policy_command_to_env_action,
 )
+from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import (
+    resolve_episode_policy_runtime,
+)
 from robot_sf.gym_env.environment_factory import make_robot_env
 from robot_sf.gym_env.unified_config import ObservationVisibilitySettings
 from robot_sf.nav.global_route import GlobalRoute
@@ -37,7 +40,6 @@ from tests.metamorphic.planner_arms import (
     MAP_SIZE,
     _bounds,
     identity,
-    resolve_release_algo_config,
     robot_env_config,
 )
 
@@ -162,7 +164,17 @@ def _missing_checkpoint(algo_config: dict[str, Any]) -> str | None:
 
 
 def _bound_policy(planner: dict[str, Any], env: Any, log: list[str]):
-    algo, algo_config = resolve_release_algo_config(planner["algo"], planner.get("algo_config"))
+    profile = planner.get("algo_config")
+    algo, algo_config = resolve_episode_policy_runtime(
+        default_algo=planner["algo"],
+        algo_config_path=str(ROOT / profile) if profile else None,
+        scenario={
+            "robot_config": {"legacy_release_0_0_8": False},
+            "simulation_config": {"ped_radius": env.env_config.sim_config.ped_radius},
+        },
+        seed=SEED,
+        config_root=ROOT,
+    )
     missing = _missing_checkpoint(algo_config)
     if missing:
         pytest.skip(missing)

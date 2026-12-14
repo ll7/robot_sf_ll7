@@ -8,6 +8,7 @@ import yaml
 from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import (
     _build_socnav_config,
     _resolve_policy_search_candidate_runtime,
+    resolve_episode_policy_runtime,
 )
 from robot_sf.planner.guarded_ppo import build_guarded_ppo_config, build_guarded_ppo_fallback
 from robot_sf.planner.hybrid_rule_local_planner import build_hybrid_rule_local_planner_config
@@ -34,19 +35,25 @@ def _roster_profiles() -> list:
     for campaign in sorted((ROOT / "configs/benchmarks").glob(f"{CAMPAIGN_STEM}*.yaml")):
         if campaign.stem.endswith("_frozen"):
             continue
-        for planner in yaml.safe_load(campaign.read_text(encoding="utf-8"))["planners"]:
+        config = yaml.safe_load(campaign.read_text(encoding="utf-8"))
+        scenario = config.get("scenario_overrides", {})
+        for planner in config["planners"]:
             profile = planner.get("algo_config")
-            roster[planner["algo"], profile] = planner["key"]
-    return [pytest.param(algo, profile, id=key) for (algo, profile), key in roster.items()]
+            roster[planner["algo"], profile] = (planner["key"], scenario)
+    return [
+        pytest.param(algo, profile, scenario, id=key)
+        for (algo, profile), (key, scenario) in roster.items()
+    ]
 
 
-@pytest.mark.parametrize(("algo", "profile"), _roster_profiles())
-def test_release_planner_arrival_tolerance(algo: str, profile: str | None) -> None:
+@pytest.mark.parametrize(("algo", "profile", "scenario"), _roster_profiles())
+def test_release_planner_arrival_tolerance(algo: str, profile: str | None, scenario: dict) -> None:
     """The configured planner and its fallback must keep going until 0.20 m."""
-    resolved_algo, config = _resolve_policy_search_candidate_runtime(
+    resolved_algo, config = resolve_episode_policy_runtime(
         default_algo=algo,
         algo_config_path=str(ROOT / profile) if profile else None,
-        scenario={},
+        scenario=scenario,
+        seed=1001,
         config_root=ROOT,
     )
     if resolved_algo in {"goal", "orca", "ppo"}:

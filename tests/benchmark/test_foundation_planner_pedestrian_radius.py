@@ -5,16 +5,20 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
+import yaml
 
 from robot_sf.benchmark.camera_ready._config import _load_campaign_scenarios, load_campaign_config
 from robot_sf.benchmark.camera_ready._config_types import SeedPolicy
 from robot_sf.benchmark.map_runner.map_runner import _run_map_episode
+from robot_sf.benchmark.map_runner.map_runner_env import build_env_config
 from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import (
     _build_socnav_config,
     _resolve_policy_search_candidate_runtime,
     resolve_episode_policy_runtime,
 )
+from robot_sf.gym_env.environment_factory import make_robot_env
 from robot_sf.planner import socnav_sampling_v2
 from robot_sf.planner.guarded_ppo import build_guarded_ppo_config, build_guarded_ppo_fallback
 from robot_sf.planner.hybrid_rule_local_planner import (
@@ -28,6 +32,7 @@ from robot_sf.planner.socnav import (
     SACADRLPlannerAdapter,
     SamplingPlannerAdapter,
 )
+from robot_sf.training.ppo_campaign_world import load_campaign_world
 from robot_sf.training.scenario_loader import (
     FROZEN_ROBOT_PLANT_SOURCE,
     build_robot_config_from_scenario,
@@ -145,6 +150,56 @@ def test_foundation_planners_use_world_pedestrian_radius(arm, monkeypatch):
             )
             for radius in radii:
                 assert radius == pytest.approx(0.28), (scenario["name"], planner.key, algo)
+
+
+def test_grid_v2_uses_the_world_pedestrian_radius(tmp_path):
+    """Use the same campaign switches for PPO training and benchmark observations."""
+    main = CAMPAIGNS / f"{STEM}_v0_2_0_main.yaml"
+    _, frozen_scenarios = _load_test_campaign(main)
+    candidate = yaml.safe_load(main.read_text(encoding="utf-8"))
+    candidate["scenario_overrides"]["occupancy_grid"] = {"observation_version": "v2"}
+    candidate_path = tmp_path / main.name
+    candidate_path.write_text(yaml.safe_dump(candidate), encoding="utf-8")
+    _, retrain_scenarios = load_campaign_world(candidate_path)
+
+    grids = []
+    for scenarios, grid_radius in ((frozen_scenarios, 0.35), (retrain_scenarios, 0.28)):
+        scenario = next(row for row in scenarios if row["name"] == "francis2023_leave_group")
+        config = build_env_config(scenario, scenario_path=SCOPED_SCENARIO_PATH)
+        env = make_robot_env(config=config, seed=1001, debug=False)
+        try:
+            observation, _ = env.reset(seed=1001)
+            assert env.simulator.config.ped_radius == pytest.approx(0.28)
+            assert observation["pedestrians_radius"][0] == pytest.approx(0.28)
+            assert env._last_grid_ped_radii.size > 0
+            assert env._last_grid_ped_radii == pytest.approx(grid_radius)
+            grids.append(observation["occupancy_grid"].copy())
+        finally:
+            env.close()
+
+    np.testing.assert_array_equal(grids[0][0], grids[1][0])
+    assert np.count_nonzero(grids[1][1]) < np.count_nonzero(grids[0][1])
+
+
+def test_current_release_planner_presets_do_not_declare_a_second_body_radius():
+    """Reject body size copies in the current-world release presets, including fallback configs."""
+    keys = {
+        "guard_pedestrian_radius_m",
+        "pedestrian_radius_m",
+        "predictive_pedestrian_radius",
+        "orca_pedestrian_radius_m",
+        "social_force_ped_v3_default_ped_radius",
+    }
+    declarations = []
+    for path in sorted((ROOT / "configs/algos").glob("*_release_v0_2_0*.yaml")):
+        if path.stem.endswith("_legacy_plant"):
+            continue
+        config = yaml.safe_load(path.read_text(encoding="utf-8"))
+        for section in (config, config.get("fallback_risk_dwa", {})):
+            declarations.extend(
+                (path.name, key, section[key]) for key in sorted(keys & section.keys())
+            )
+    assert not declarations
 
 
 def _run_radius_override_episode(algo, scenario, config, *, horizon=None, **kwargs):

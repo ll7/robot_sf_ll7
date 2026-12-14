@@ -342,12 +342,14 @@ def test_episode_counters_match_fresh_worker(tmp_path, monkeypatch, algo, extra_
             algo_config_path=str(config),
             horizon=3,
             benchmark_profile="experimental",
+            # The PPO stub uses the vector adapter, which needs the pedestrian radius.
+            observation_mode="socnav_state" if algo in {"ppo", "guarded_ppo"} else None,
             resume=False,
             adapter_impact_eval=True,
             workers=workers,
             multiprocessing_context=get_context("fork"),
         )
-        assert result["written"] == 2
+        assert result["written"] == 2, result["failures"]
         episode_rows.append(
             [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
         )

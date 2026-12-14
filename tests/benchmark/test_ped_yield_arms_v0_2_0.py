@@ -14,7 +14,6 @@ import yaml
 
 from robot_sf.benchmark import campaign_v0_2_0_analysis as ana
 from robot_sf.benchmark.camera_ready._config import _load_campaign_scenarios
-from robot_sf.planner.guarded_ppo import build_guarded_ppo_fallback
 from robot_sf.training.scenario_loader import build_robot_config_from_scenario, load_scenarios
 from tests.benchmark.test_campaign_v0_2_0_analysis import (
     SEEDS,
@@ -75,7 +74,7 @@ def test_arm_differs_from_main_only_in_name_and_one_setting(suffix):
         node = node[key]
     assert node == value
     assert arm["episode_inventory"] == main["episode_inventory"]
-    assert arm["episode_inventory"]["expected_count"] == 20520
+    assert arm["episode_inventory"]["expected_count"] == 17100
 
 
 @pytest.mark.parametrize("suffix", sorted(ARMS))
@@ -103,13 +102,9 @@ def _resolved_profiles(suffix):
 
 @pytest.mark.parametrize("suffix", sorted(ARMS))
 def test_arm_resolved_planner_profiles_match_main(suffix):
-    """Use the episode resolver on every planner, including Guarded PPO's fallback."""
+    """Use the episode resolver on every planner of the roster."""
     main = _resolved_profiles("_main")
     arm = _resolved_profiles(suffix)
-    main_fallback = build_guarded_ppo_fallback(main["guarded_ppo"][1])
-    arm_fallback = build_guarded_ppo_fallback(arm["guarded_ppo"][1])
-    assert type(arm_fallback) is type(main_fallback)
-    assert arm_fallback.config == main_fallback.config
     assert arm == main
 
 
@@ -152,8 +147,8 @@ def test_plan_registers_both_arms_before_any_outcome():
         "_ped_inattentive",
         "_ped_late_reaction",
         "0.5 s",
-        "20,520",
-        "41,040",
+        "17,100",
+        "34,200",
         "before any outcome",
         "--comparison ped_inattentive",
         "--comparison ped_late_reaction",

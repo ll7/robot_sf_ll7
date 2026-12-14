@@ -283,7 +283,7 @@ use on the first arm. The 28 single-threaded workers leave four CPU slots for th
 arm process, and other work.
 
 Use the [registered 40-worker config](../configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_wave_2.yaml)
-for the 24,480-episode Wave 2 release.
+for the 20,400-episode Wave 2 release.
 
 The [28-worker Wave 2 config](../configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_wave_2_w28.yaml)
 requires the sealed evaluation seed set. Keep this config out of development launches.

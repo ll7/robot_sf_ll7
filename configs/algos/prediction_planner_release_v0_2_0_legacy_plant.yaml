@@ -1,17 +1,15 @@
 # 0.2.0 arrival radius with the legacy plant's planner geometry.
+# Constant-velocity pedestrian predictor, as in the 0.2.0 wave reference
+# prediction_planner_release_v0_2_0_pred_cv.yaml (maintainer decision 2026-12-14): no model id
+# is declared, so no learned checkpoint is staged or loaded.
 # Training frames and command execution are spaced at 0.1 s (cef93136).
-# Uses registry model_id so the checkpoint path is resolved via model/registry.yaml.
 # This candidate binds planner limits and body radii to the differential-drive robot.
 #
-# Recommended artifact prerequisites:
-# - model_id entry exists in model/registry.yaml
-# - resolved checkpoint exists locally (or is downloadable via registry metadata)
-#
-predictive_model_id: predictive_proxy_selected_v2_full
 predictive_device: cpu
 predictive_max_agents: 16
 predictive_horizon_steps: 8
 predictive_rollout_dt: 0.1
+predictive_pedestrian_predictor: constant_velocity
 
 # Motion limits.
 max_linear_speed: 1.6

@@ -17,8 +17,8 @@ Example:
         --approved-seed-sha256 <approved ordered seed digest> \
         --output-dir output/benchmarks/camera_ready/<campaign_id>/reports/wave_2_analysis
 
-The default ``--mode release`` reads only the registered package (12 planners, the approved
-ordered seed list, 24,480 episode keys). ``--mode diagnostic`` reads a subset, such as a
+The default ``--mode release`` reads only the registered package (10 planners, the approved
+ordered seed list, 20,400 episode keys). ``--mode diagnostic`` reads a subset, such as a
 development smoke run, and labels every output as not release evidence.
 
 Exit codes: 0 analysis written, 2 refused (see refusal.json in the output directory).

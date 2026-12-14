@@ -242,10 +242,10 @@ def test_campaign_diff_test_catches_a_changed_planner_key() -> None:
 def test_campaign_expected_count_is_cells_times_planners_times_seeds() -> None:
     norm = _campaign(NORM)
     planners = norm["planners"]
-    assert len(planners) == 12
+    assert len(planners) == 10
     assert [p["key"] for p in planners] == [p["key"] for p in _campaign(MAIN)["planners"]]
     assert norm["seed_policy"]["expected_seed_set_size"] == 30
-    assert norm["episode_inventory"]["expected_count"] == 14 * 12 * 30 == 5040
+    assert norm["episode_inventory"]["expected_count"] == 14 * 10 * 30 == 4200
 
 
 def test_campaign_config_resolves_the_fourteen_cells() -> None:

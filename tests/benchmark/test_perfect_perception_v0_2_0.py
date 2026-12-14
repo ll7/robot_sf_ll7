@@ -63,7 +63,7 @@ def test_perfect_perception_differs_from_main_only_in_name_and_visibility() -> N
         perfect["episode_inventory"]["expected_count"]
         == main["episode_inventory"]["expected_count"]
     )
-    assert len(perfect["planners"]) == 12
+    assert len(perfect["planners"]) == 10
     assert perfect["seed_policy"] == main["seed_policy"]
     assert "take" not in perfect["seed_policy"]
 

@@ -55,11 +55,12 @@ and downstream tooling.
 | `robot.radius` | `(1,)` | Robot radius |
 | `goal.current` | `(2,)` | Current goal position |
 | `goal.next` | `(2,)` | Next goal position (or zeros if none) |
-| `pedestrians.positions` | `(max_pedestrians, 2)` | Pedestrian positions, sorted by distance |
+| `pedestrians.positions` | `(max_pedestrians, 2)` | Pedestrian positions, sorted by distance; world frame under observation v1, robot frame under v2 (see below) |
 | `pedestrians.velocities` | `(max_pedestrians, 2)` | Ped velocities in robot frame |
 | `pedestrians.radius` | `(1,)` | Ped radius |
 | `pedestrians.count` | `(1,)` | Count of visible pedestrians |
 | `pedestrians.track_id` | `(max_pedestrians,)` | Optional episode-local observation-derived IDs; `-1` means padded or unavailable |
+| `pedestrians.observation_version` | `(1,)` | Observation v2 only: the constant `2.0`, marking a pedestrian list in the robot frame |
 | `map.size` | `(2,)` | Declared map width and height in meters |
 | `sim.timestep` | `(1,)` | Simulation step duration in seconds |
 
@@ -75,6 +76,39 @@ when disabled, so existing observations and learned checkpoints keep their origi
 - `robot.position`, `goal.current`, `goal.next`, and `robot.velocity_xy` are expressed in the
   global/world frame.
 - `pedestrians.velocities` are rotated into the robot ego frame.
+- `pedestrians.positions` depend on the observation version (next section).
+
+### Observation Versions (`RobotSimulationConfig.socnav_observation_version`)
+
+The robot frame has its origin at the published `robot.position`, its x axis along the
+published `robot.heading` and its y axis to the robot's left.
+
+| Version | `pedestrians.positions` | `pedestrians.velocities` | Extra leaf |
+| --- | --- | --- | --- |
+| `v1` (default) | world frame, clipped per axis to the position bound | robot frame | none; the historical layout |
+| `v2` | robot frame: `(p - robot.position)` rotated by `-robot.heading`; padded rows stay zero | robot frame (unchanged) | `pedestrians.observation_version = [2.0]` |
+
+Under v2 the whole pedestrian list is in one frame (issue #9752). The position bound becomes
+symmetric, `+/- hypot(cap_x, cap_y)`, because robot-frame rows can be negative. The producer
+rotates the clipped world rows with the published float32 position and heading, using the float32
+rotation of the PPO comparison wrapper, so a v2 row equals the row that wrapper computes from v1.
+The environment's occupancy grid keeps reading the world rows, so the grid is identical under
+both versions. `SOCIAL_GRAPH` mode requires v1.
+
+Selecting the version:
+
+- `RobotSimulationConfig` and `build_env_config` default to v1. A scenario key
+  `socnav_observation_version: v1|v2` selects it explicitly.
+- The map runner (`apply_map_runner_socnav_observation_version`) uses v2 on the 0.2.0 world
+  (`robot_config.legacy_release_0_0_8: false`) when the scenario has no explicit key, and v1
+  on older worlds so earlier releases reproduce. Its episode loop passes every observation
+  through `pedestrians_to_world_frame` before observation noise, tracking precision, trace
+  labels and the planner adapter read it, so adapters keep the v1 layout. That conversion runs in
+  float64; a world coordinate may differ from its v1 value by one float32 rounding step. Each
+  episode row records `algorithm_metadata.socnav_observation` with the producer version and the
+  frame the policy received.
+- The PPO comparison wrapper (`robot_sf/training/ppo_comparison_env.py`) trains on v2 and takes
+  the robot-frame rows as they are; its policy input (`comparison_ego_v2`) is unchanged.
 - `robot.heading` is always present, including for holonomic robots.
 - In holonomic `vx_vy` mode, heading is *not* independently actuated. When the robot is moving,
   heading aligns with the current world-frame velocity direction. With zero translational velocity,
@@ -107,10 +141,11 @@ array shape in the observation payload.
 | `robot_radius` | `robot.radius` | `(1,)` | m | Robot radius. |
 | `goal_current` | `goal.current` | `(2,)` | world/map XY, m | Current goal position, clipped per axis to `[0, max(50 m, corresponding map dimension)]`. |
 | `goal_next` | `goal.next` | `(2,)` | world/map XY, m | Next goal position clipped to the same per-axis representable bound, or zero when no next goal is available. |
-| `pedestrians_positions` | `pedestrians.positions` | `(max_pedestrians, 2)` | world/map XY, m | Visible pedestrian positions clipped to the same per-axis representable bound, sorted and padded with zero rows. |
+| `pedestrians_positions` | `pedestrians.positions` | `(max_pedestrians, 2)` | world/map XY, m (v1); robot-frame XY, m (v2) | Visible pedestrian positions clipped to the same per-axis representable bound, sorted and padded with zero rows; v2 rotates the live rows into the robot frame. |
 | `pedestrians_velocities` | `pedestrians.velocities` | `(max_pedestrians, 2)` | robot-ego XY, m/s | Source world velocities rotated by negative robot heading only; robot translational velocity is not subtracted. Padded rows are zero. |
 | `pedestrians_radius` | `pedestrians.radius` | `(1,)` | m | Shared pedestrian radius used by the observation contract. |
 | `pedestrians_count` | `pedestrians.count` | `(1,)` | dimensionless count | Number of visible, presented pedestrian rows before padding. |
+| `pedestrians_observation_version` | `pedestrians.observation_version` | `(1,)` | version | v2 only: `2.0`. Absent under v1. |
 | `map_size` | `map.size` | `(2,)` | world/map extent XY, m | Declared map width and height. |
 | `sim_timestep` | `sim.timestep` | `(1,)` | s | Simulation step duration. |
 
@@ -129,7 +164,7 @@ The producer may expose additional opt-in leaves (for example, observation-deriv
 `pedestrians_track_id` or `route_waypoints`); those are outside this standard field set and
 must retain their own explicit contract. This table is a producer-to-flat-adapter
 characterization slice for issue #9786. It does not certify the downstream planner
-consumers or resolve issue #9752.
+consumers. Issue #9752 is addressed by observation v2 (section above).
 
 ### Optional Occupancy-Grid Leaves
 

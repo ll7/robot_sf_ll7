@@ -6,6 +6,13 @@ from typing import Any
 
 import numpy as np
 
+from robot_sf.sensor.socnav_pedestrian_frame import (
+    FLAT_PEDESTRIAN_LIST_VERSION_KEY,
+    PEDESTRIAN_LIST_V2_MARKER,
+    PEDESTRIAN_LIST_VERSION_FIELD,
+    robot_to_world_rows,
+)
+
 
 def _default_if_none(value: Any, default: Any) -> Any:
     """Return ``default`` when a parsed observation field is explicitly null."""
@@ -21,13 +28,17 @@ def normalize_map_observation(obs: dict[str, Any]) -> dict[str, Any]:
 
     Flat-observation frame contract (issue #9752; the single place it is
     documented — producer: ``SocNavObservationFusion.next_obs``):
-    ``robot_position``/``pedestrians_positions``/``goal_current`` are world-frame
-    meters; ``robot_heading`` is the world-frame CCW yaw in radians;
+    ``robot_position``/``goal_current`` are world-frame meters;
+    ``robot_heading`` is the world-frame CCW yaw in radians;
     ``pedestrians_velocities`` are **robot-ego-frame** meters per second
-    (world velocities rotated by ``-heading``). Radii, speeds, counts, and
-    timesteps are frame-free scalars. This bridge copies values unchanged and
-    performs no frame conversion: every consumer must convert ego velocities
-    to its working frame (see ``_ego_velocity_to_world`` in the hybrid planner).
+    (world velocities rotated by ``-heading``). ``pedestrians_positions`` are
+    world-frame meters under observation v1 and robot-frame meters under
+    observation v2, which also carries ``pedestrians_observation_version == 2``.
+    Radii, speeds, counts, and timesteps are frame-free scalars. This bridge
+    copies values unchanged and performs no frame conversion: every consumer
+    must convert ego velocities to its working frame (see
+    ``_ego_velocity_to_world`` in the hybrid planner), and world-frame consumers
+    receive v2 observations through :func:`pedestrians_to_world_frame`.
 
     Returns:
         dict[str, Any]: Original payload with flattened fields mirrored into nested blocks.
@@ -56,11 +67,89 @@ def normalize_map_observation(obs: dict[str, Any]) -> dict[str, Any]:
                 "velocities": obs.get("pedestrians_velocities"),
                 "radius": obs.get("pedestrians_radius"),
                 "count": obs.get("pedestrians_count"),
+                **(
+                    {PEDESTRIAN_LIST_VERSION_FIELD: obs[FLAT_PEDESTRIAN_LIST_VERSION_KEY]}
+                    if FLAT_PEDESTRIAN_LIST_VERSION_KEY in obs
+                    else {}
+                ),
             },
             "sim": {"timestep": obs.get("sim_timestep", obs.get("dt"))},
         }
     )
     return normalized
+
+
+def pedestrians_in_robot_frame(obs: dict[str, Any]) -> bool:
+    """Return whether a SocNav observation carries the observation-v2 pedestrian list.
+
+    Returns:
+        bool: True when the pedestrian positions are in the robot frame.
+    """
+    marker = obs.get(FLAT_PEDESTRIAN_LIST_VERSION_KEY)
+    if marker is None and isinstance(obs.get("pedestrians"), dict):
+        marker = obs["pedestrians"].get(PEDESTRIAN_LIST_VERSION_FIELD)
+    if marker is None:
+        return False
+    values = np.asarray(marker, dtype=float).reshape(-1)
+    if values.size != 1 or values[0] != PEDESTRIAN_LIST_V2_MARKER:
+        raise ValueError(f"unsupported pedestrian list version marker: {marker!r}")
+    return True
+
+
+def _rows_to_world(positions: Any, count: Any, robot_position: Any, heading: Any) -> np.ndarray:
+    """Return a copy of the padded position block with its live rows in world coordinates.
+
+    Returns:
+        np.ndarray: float32 rows; padded rows stay zero.
+    """
+    block = np.array(positions, dtype=np.float32, copy=True)
+    rows = block.reshape(-1, 2)
+    live = int(np.asarray(count, dtype=float).reshape(-1)[0])
+    live = max(0, min(live, rows.shape[0]))
+    angle = float(np.asarray(heading, dtype=np.float32).reshape(-1)[0])
+    rows[:live] = robot_to_world_rows(rows[:live], robot_position, angle)
+    return block
+
+
+def pedestrians_to_world_frame(obs: Any) -> Any:
+    """Return an observation-v2 payload in the historical v1 layout; pass others through.
+
+    World-frame consumers (the planner adapters, observation noise, tracking
+    precision and visibility trace labels in the map runner) keep reading v1.
+    The conversion inverts the producer's rotation in float64 from the published
+    robot position and heading and drops the version leaf, so keys, shapes and
+    dtypes equal v1. A world coordinate can differ from its v1 value by one
+    float32 rounding step.
+
+    Returns:
+        The same object for v1 or non-SocNav payloads; otherwise a shallow copy
+        with world-frame pedestrian positions.
+    """
+    if not isinstance(obs, dict) or not pedestrians_in_robot_frame(obs):
+        return obs
+    converted = dict(obs)
+    if FLAT_PEDESTRIAN_LIST_VERSION_KEY in converted:
+        converted.pop(FLAT_PEDESTRIAN_LIST_VERSION_KEY)
+        converted["pedestrians_positions"] = _rows_to_world(
+            obs["pedestrians_positions"],
+            obs["pedestrians_count"],
+            obs["robot_position"],
+            obs["robot_heading"],
+        )
+    nested = converted.get("pedestrians")
+    if isinstance(nested, dict) and PEDESTRIAN_LIST_VERSION_FIELD in nested:
+        pedestrians = dict(nested)
+        pedestrians.pop(PEDESTRIAN_LIST_VERSION_FIELD)
+        if FLAT_PEDESTRIAN_LIST_VERSION_KEY in obs:
+            # A normalized flat payload mirrors the same rows; reuse the converted block.
+            pedestrians["positions"] = converted["pedestrians_positions"]
+        else:
+            robot = obs["robot"]
+            pedestrians["positions"] = _rows_to_world(
+                nested["positions"], nested["count"], robot["position"], robot["heading"]
+            )
+        converted["pedestrians"] = pedestrians
+    return converted
 
 
 def normalize_xy_rows(values: Any) -> np.ndarray:

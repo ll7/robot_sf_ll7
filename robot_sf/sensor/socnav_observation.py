@@ -30,6 +30,13 @@ from robot_sf.sensor.pedestrian_tracking import (
     PedestrianTrackingResult,
     TrackStatus,
 )
+from robot_sf.sensor.socnav_pedestrian_frame import (
+    PEDESTRIAN_LIST_V2_MARKER,
+    PEDESTRIAN_LIST_VERSION_FIELD,
+    SOCNAV_OBSERVATION_V2,
+    validate_socnav_observation_version,
+    world_to_robot_rows,
+)
 from robot_sf.sim.simulator import Simulator
 
 DEFAULT_MAX_PEDS = 64
@@ -162,6 +169,18 @@ def _map_position_cap(map_def: Any) -> np.ndarray:
     )
 
 
+def _uses_robot_frame_pedestrians(env_config: Any) -> bool:
+    """Return whether the config selects observation v2 (pedestrian list in the robot frame).
+
+    Returns:
+        bool: True for v2, False for the historical v1 layout.
+    """
+    version = validate_socnav_observation_version(
+        getattr(env_config, "socnav_observation_version", "v1")
+    )
+    return version == SOCNAV_OBSERVATION_V2
+
+
 def socnav_observation_space(
     map_def: MapDefinition,
     env_config: RobotSimulationConfig,
@@ -186,8 +205,16 @@ def socnav_observation_space(
     speed_bounds = np.array([max_speed, max_speed], dtype=np.float32)
     radius_bounds = np.array([0.0], dtype=np.float32)
 
-    ped_positions_high = np.broadcast_to(pos_high, (max_pedestrians, 2)).astype(np.float32)
-    ped_positions_low = np.broadcast_to(pos_low, (max_pedestrians, 2)).astype(np.float32)
+    robot_frame_pedestrians = _uses_robot_frame_pedestrians(env_config)
+    if robot_frame_pedestrians:
+        # Any two points inside the position cap are at most this far apart.
+        reach = np.float32(np.hypot(float(pos_cap[0]), float(pos_cap[1])))
+        ped_pos_low_row = np.array([-reach, -reach], dtype=np.float32)
+        ped_pos_high_row = np.array([reach, reach], dtype=np.float32)
+    else:
+        ped_pos_low_row, ped_pos_high_row = pos_low, pos_high
+    ped_positions_high = np.broadcast_to(ped_pos_high_row, (max_pedestrians, 2)).astype(np.float32)
+    ped_positions_low = np.broadcast_to(ped_pos_low_row, (max_pedestrians, 2)).astype(np.float32)
     ped_vel_low = np.broadcast_to(-speed_bounds, (max_pedestrians, 2)).astype(np.float32)
     ped_vel_high = np.broadcast_to(speed_bounds, (max_pedestrians, 2)).astype(np.float32)
     ped_track_id_low = np.full((max_pedestrians,), -1, dtype=np.int64)
@@ -265,6 +292,17 @@ def socnav_observation_space(
                             )
                         }
                         if include_track_ids
+                        else {}
+                    ),
+                    **(
+                        {
+                            PEDESTRIAN_LIST_VERSION_FIELD: spaces.Box(
+                                low=np.array([PEDESTRIAN_LIST_V2_MARKER], dtype=np.float32),
+                                high=np.array([PEDESTRIAN_LIST_V2_MARKER], dtype=np.float32),
+                                dtype=np.float32,
+                            )
+                        }
+                        if robot_frame_pedestrians
                         else {}
                     ),
                 },
@@ -368,6 +406,7 @@ class SocNavObservationFusion:
         self._cache_position_cap_width: float | None = None
         self._cache_position_cap_height: float | None = None
         self._lost_pedestrian_memory: dict[int, tuple[np.ndarray, np.ndarray, int]] = {}
+        self._current_world_pedestrian_positions = np.zeros((0, 2), dtype=np.float32)
 
     def reset_cache(self) -> None:
         """Reset internal caches to match the SensorFusion interface."""
@@ -1067,7 +1106,38 @@ class SocNavObservationFusion:
             },
         }
         self._attach_optional_observations(obs, position_cap)
+        self._current_world_pedestrian_positions = obs["pedestrians"]["positions"][
+            : int(obs["pedestrians"]["count"][0])
+        ].copy()
+        if _uses_robot_frame_pedestrians(self.env_config):
+            self._express_pedestrians_in_robot_frame(obs)
         return obs
+
+    @property
+    def current_world_pedestrian_positions(self) -> np.ndarray:
+        """Return the presented pedestrian rows of the latest observation in world coordinates.
+
+        Equals the published rows under v1. Under v2 the environment's occupancy grid reads
+        this copy so its raster stays identical to v1.
+        """
+        return self._current_world_pedestrian_positions
+
+    def _express_pedestrians_in_robot_frame(self, obs: dict[str, Any]) -> None:
+        """Rewrite the published pedestrian positions in the robot frame (observation v2).
+
+        Runs after every world-frame reader inside the producer (clipping, predictive
+        foresight). The origin and heading are the published robot leaves, so a consumer
+        can invert the transform from the observation alone. Padded rows stay zero.
+        """
+        pedestrians = obs["pedestrians"]
+        positions = pedestrians["positions"]
+        count = int(pedestrians["count"][0])
+        robot = obs["robot"]
+        heading = float(np.asarray(robot["heading"]).item())
+        positions[:count] = world_to_robot_rows(positions[:count], robot["position"], heading)
+        pedestrians[PEDESTRIAN_LIST_VERSION_FIELD] = np.array(
+            [PEDESTRIAN_LIST_V2_MARKER], dtype=np.float32
+        )
 
     def _attach_optional_observations(self, obs: dict[str, Any], position_cap: np.ndarray) -> None:
         """Attach optional observation fields (route_waypoints, predictive) to obs dict."""

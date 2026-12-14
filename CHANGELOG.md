@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+* **Observation v2: the SocNav pedestrian list in the robot frame (#9752).**
+  `RobotSimulationConfig.socnav_observation_version: v2` publishes `pedestrians.positions` in
+  the robot frame (velocities already were) and adds the leaf `pedestrians.observation_version
+  = 2`. v1 stays the default and keeps its layout. The map runner uses v2 on the 0.2.0 world
+  (`robot_config.legacy_release_0_0_8: false`) and v1 on older worlds; a scenario key
+  `socnav_observation_version` overrides both. Its episode loop converts v2 back to the v1
+  layout before noise, tracking precision, trace labels and planner adapters read it, so no
+  adapter changes. Episode rows record `algorithm_metadata.socnav_observation`. The PPO
+  comparison trains on v2 and takes the robot-frame rows as they are; its `comparison_ego_v2`
+  input tensor is unchanged. Contract: `docs/dev/observation_contract.md`.
+
 * **Constant-velocity pedestrian predictor and the 0.2.0 `_pred_cv` arm.** The prediction
   planner and predictive MPPI take `predictive_pedestrian_predictor: constant_velocity`, which
   extrapolates each pedestrian's observed velocity instead of loading the learned checkpoint.

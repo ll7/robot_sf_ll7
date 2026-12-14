@@ -69,6 +69,7 @@ from robot_sf.sensor.socnav_observation import (
     SocNavObservationFusion,
     socnav_observation_space,
 )
+from robot_sf.sensor.socnav_pedestrian_frame import FLAT_PEDESTRIAN_LIST_VERSION_KEY
 from robot_sf.sim.simulator import (
     init_simulators,  # noqa: F401 (retained for backwards compatibility; may be removed later)
 )
@@ -128,6 +129,7 @@ def _hash_payload_without_default_goal_policy(value: Any) -> Any:
             if not (
                 key == "pedestrian_seed"
                 or (key == "pedestrian_observation_version" and item == "v1")
+                or (key == "socnav_observation_version" and item == "v1")
                 or (key == "ppo_action_semantics" and item == "acceleration")
                 or (key == "groups" and item is None)
                 or (
@@ -999,6 +1001,9 @@ class RobotEnv(BaseEnv):
             raise ValueError("SOCIAL_GRAPH does not support asymmetric critic observations")
         if getattr(env_config, "predictive_foresight_enabled", False):
             raise ValueError("SOCIAL_GRAPH does not support predictive foresight observations")
+        if getattr(env_config, "socnav_observation_version", "v1") != "v1":
+            # The graph builder reads world-frame pedestrian positions.
+            raise ValueError("SOCIAL_GRAPH requires socnav_observation_version v1")
 
         ped_count = getattr(self.simulator, "ped_pos", np.zeros((0, 2))).shape[0]
         max_peds = getattr(env_config.sim_config, "max_total_pedestrians", None)
@@ -1512,7 +1517,12 @@ class RobotEnv(BaseEnv):
         ):
             # The flat SocNav payload is padded. Indices align its live rows with radii.
             indices = np.asarray(sensors.wrapped_adapter.current_source_indices, dtype=np.intp)
-            ped_positions = obs["pedestrians_positions"][: indices.size]
+            # Observation v2 publishes robot-frame rows; the raster needs the world rows.
+            ped_positions = (
+                sensors.wrapped_adapter.current_world_pedestrian_positions
+                if FLAT_PEDESTRIAN_LIST_VERSION_KEY in obs
+                else obs["pedestrians_positions"]
+            )[: indices.size]
             ped_radii = ped_radii[indices]
 
         obstacles, obstacle_polygons = self._get_static_grid_obstacles()

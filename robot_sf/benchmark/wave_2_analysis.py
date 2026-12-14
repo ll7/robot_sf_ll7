@@ -319,8 +319,10 @@ def load_design(
 ) -> tuple[Design, dict]:
     """Read the resolved scenarios the runner previewed and bind every input to the wave 2 file.
 
-    Release mode binds the registered 40-worker file. Diagnostic mode also accepts the tracked
-    28-worker path. A caller digest (``config_sha256``) can override the default in diagnostic mode.
+    Both modes bind the registered 40-worker file, or the tracked 28-worker file when the preview
+    names it. The two files differ only in ``workers``, so the 28-worker file changes execution
+    capacity, not the design. Release mode refuses any caller digest (``config_sha256``) other
+    than the bound file's; diagnostic mode lets a caller digest override it.
 
     Returns:
         The design and the input binding for the output.
@@ -333,7 +335,7 @@ def load_design(
     if blockers:
         raise AnalysisRefused(blockers)
     config_path = WAVE_2_CONFIG
-    if mode == DIAGNOSTIC_MODE and preview.get("config_path") == str(WAVE_2_W28_CONFIG):
+    if preview.get("config_path") == str(WAVE_2_W28_CONFIG):
         config_path = WAVE_2_W28_CONFIG
     tracked_sha = _sha256(_REPO_ROOT / config_path)
     if mode == RELEASE_MODE and config_sha256 is not None and config_sha256 != tracked_sha:
@@ -1051,7 +1053,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--config-sha256",
         default=None,
         help="Digest of the frozen wave 2 campaign file (default: the tracked file for the "
-        "previewed path). Release mode requires the registered 40-worker file.",
+        "previewed path). Release mode requires the tracked file's digest: the registered "
+        "40-worker file or its 28-worker twin.",
     )
     parser.add_argument(
         "--mode",

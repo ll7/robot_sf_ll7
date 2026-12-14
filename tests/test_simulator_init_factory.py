@@ -11,7 +11,12 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import numpy as np
-from pysocialforce.config import SURFACE_DISTANCE_UNIT_NORMAL_V2, ObstacleForceConfig
+import pytest
+from pysocialforce.config import (
+    FOUNDATION_WALL_DEFAULT,
+    SURFACE_DISTANCE_UNIT_NORMAL_V2,
+    ObstacleForceConfig,
+)
 from pysocialforce.forces import ObstacleForce
 
 from robot_sf.common.types import Line2D, Rect
@@ -209,6 +214,26 @@ def test_simulator_metadata_fallback_reports_disabled_obstacle_forces() -> None:
     assert metadata["site"] == "fast_pysf"
     assert metadata["enabled"] is False
     assert metadata["applied"] is False
+
+
+@pytest.mark.parametrize(
+    ("config_fields", "expected_radius"),
+    [
+        pytest.param({}, 0.28, id="legacy-config"),
+        pytest.param({"ped_radius": 0.30}, 0.30, id="configured-radius"),
+    ],
+)
+def test_simulator_metadata_fallback_reports_foundation_body_radius(
+    config_fields: dict[str, float], expected_radius: float
+) -> None:
+    """Foundation wall metadata preserves the configured radius or uses the legacy default."""
+    simulator = object.__new__(Simulator)
+    simulator.config = SimpleNamespace(obstacle_force_law=FOUNDATION_WALL_DEFAULT, **config_fields)
+    simulator.pysf_sim = SimpleNamespace(forces=())
+
+    metadata = simulator.obstacle_force_law_metadata()
+
+    assert metadata["parameters"]["body_radius_m"] == expected_radius
 
 
 def test_simulator_metadata_fallback_reports_obstacle_application_state() -> None:

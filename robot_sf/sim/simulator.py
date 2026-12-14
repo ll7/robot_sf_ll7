@@ -36,6 +36,7 @@ from pysocialforce.config import (
     FOUNDATION_DESIRED_SPEED_M_S,
     FOUNDATION_GROUP_REPULSION_THRESHOLD_M,
     FOUNDATION_PED_INTERACTION_AMPLITUDE_M_S2,
+    FOUNDATION_PED_RADIUS_M,
     FOUNDATION_WALL_PAIRS,
     obstacle_force_law_metadata,
     social_force_kernel_metadata,
@@ -1224,7 +1225,7 @@ class Simulator:
             return obstacle_force_law_metadata(
                 getattr(self.config, "obstacle_force_law", None),
                 site="fast_pysf",
-                body_radius_m=float(self.config.ped_radius),
+                body_radius_m=float(getattr(self.config, "ped_radius", FOUNDATION_PED_RADIUS_M)),
                 geometry_convention="map_line_endpoints_orthogonal_vector",
                 radius_convention="threshold_plus_agent_radius_sigma",
                 enabled=enabled,

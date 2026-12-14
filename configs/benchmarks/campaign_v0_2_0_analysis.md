@@ -836,10 +836,12 @@ at 0.35 m, as in main. The Moussaïd wall force still uses distance from the ped
 to the wall with the same amplitude and decay.
 
 Compare each arm with main on matched scenario and seed keys at each planner. Use the same
-outcomes, thresholds and ranking-reversal rule as for the robot radius series. The impassable
-doorway remains in the run inventory. Its 0.58 m opening is narrower than the 0.60 m diameter
-in the larger pedestrian arm, so do not explain its outcome by robot geometry alone. The 28-worker
-files change execution capacity only and represent the same comparisons.
+outcomes, thresholds and ranking-reversal rule as for the robot radius series. Keep the 0.58 m
+doorway in the run inventory as the F-18 robot infeasibility probe. The authored pedestrian leg
+has 0.29 m of wall clearance, so the authored-pose diagnostic rejects it at 0.30 m body radius.
+The 0.60 m pedestrian diameter also exceeds the opening. Interpret outcomes for that arm with
+both the robot and pedestrian constraints in view. The 28-worker files change execution capacity
+only and represent the same comparisons.
 
 **Current inventory.** This table supersedes the opening list for run preparation.
 Each row names one campaign file by suffix. The parent gives the reference for that

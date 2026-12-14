@@ -133,7 +133,9 @@ rows:
   status: decided
   varied_by: [ped_radius_025, ped_radius_030, legacy_plant, rq3_P0]
   foundation_register: F-05
-  note: D-004 names a 0.25-0.30 m sensitivity range; no 0.2.0 arm runs it. The occupancy grid still draws pedestrians at the inherited 0.35 m (F-05).
+  note: >-
+    The D-004 arms ped_radius_025 and ped_radius_030 use 0.25 m and 0.30 m body radii.
+    The frozen 0.2.0 wave runs draw pedestrians at 0.35 m in grid v1 (F-05).
 - id: A-02
   group: pedestrian body and motion
   assumption: Ordinary walkers want to walk at this speed.

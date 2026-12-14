@@ -361,3 +361,23 @@ configs that rely on `frequency_episodes` alone.
 At startup, the canonical trainer logs the resolved run-critical settings needed for provenance:
 policy id, config path, scenario config, total timesteps, reward profile, requested and resolved
 `num_envs`, worker mode, seed randomization, resume source, and scenario-sampling keys.
+
+## Diagnose v4 A before training
+
+Stage the v4 A ZIP in the local path given in the model registry. From the repository root,
+run the paired diagnostic on CPU.
+
+```bash
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMBA_NUM_THREADS=1 \
+  scripts/dev/run_worktree_shared_venv.sh --profile training -- \
+  uv run --extra training python -m scripts.analysis.ppo_v4_diagnosis \
+  --workers 4 --out output/ppo_v4_diagnosis
+```
+
+The script verifies the registered weights before loading them. It runs the twelve selected
+scenarios on development seeds 1001–1004 and adds seeds 1005–1008 once if fewer than 20
+reference episodes include a near wall or fewer than 20 include a nearby moving pedestrian.
+Each compressed trace contains one matched start across six arms. The reference trace also
+records predictions made on copies of the input before each action. Compare like scenarios
+and starts across arms, and report the narrow-doorway safety probe on its own. These traces
+describe this checkpoint on these starts. They provide no estimate of a training effect.

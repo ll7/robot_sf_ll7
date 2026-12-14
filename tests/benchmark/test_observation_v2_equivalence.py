@@ -101,7 +101,7 @@ def _arm(key: str, tmp_path: Path) -> dict[str, Any]:
         config = yaml.safe_load(Path(arm["algo_config"]).read_text(encoding="utf-8"))
         try:
             resolve_model_path(config["model_id"], allow_download=False)
-        except Exception as exc:
+        except FileNotFoundError as exc:  # registry: not cached and downloads disabled
             pytest.skip(f"guarded PPO checkpoint unavailable offline: {exc}")
         config["guard_pedestrian_radius_m"] = _WORLD_PED_RADIUS_M
         path = tmp_path / "guarded_ppo.yaml"

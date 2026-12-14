@@ -87,9 +87,7 @@ def _resolved_socnav(entry: dict) -> object:
 
 @pytest.mark.parametrize("path", WAVE_CONFIGS, ids=_ids(WAVE_CONFIGS))
 def test_wave_predictive_planners_use_the_constant_velocity_predictor(path: Path) -> None:
-    entries = [
-        p for p in yaml.safe_load(path.read_text())["planners"] if p["key"] in PREDICTIVE
-    ]
+    entries = [p for p in yaml.safe_load(path.read_text())["planners"] if p["key"] in PREDICTIVE]
     for entry in entries:
         socnav = _resolved_socnav(entry)
         assert socnav.predictive_pedestrian_predictor == "constant_velocity", entry["key"]

@@ -1,15 +1,15 @@
-# Constant-velocity arm (_pred_cv): predictive_mppi_release_v0_2_0.yaml with only the
-# pedestrian predictor changed. The planner extrapolates each pedestrian's observed
-# velocity over the same 8 x 0.1 s horizon. The model id stays declared so the arm
-# stages the same inputs as _main; this predictor never loads it.
+# 0.2.0 wave reference for predictive_mppi (maintainer decision 2026-12-14). The planner
+# predicts each pedestrian at constant velocity: it extrapolates the observed velocity over
+# 8 x 0.1 s. The learned predictor of predictive_mppi_release_v0_2_0.yaml was trained for
+# another world, so this file declares no model id and no checkpoint is staged or loaded.
+# All other values equal predictive_mppi_release_v0_2_0.yaml (a test keeps them equal).
 # Training frames and command execution are spaced at 0.1 s (cef93136).
 # Predictive MPPI planner.
 goal_target_version: active_waypoint_v2
-# Uses the configured pedestrian predictor (constant velocity in this arm), but scores
+# Uses the constant-velocity pedestrian predictor, but scores
 # short action sequences via CEM/MPPI instead of a one-step control lattice.
 allow_testing_algorithms: true
 
-predictive_model_id: predictive_proxy_selected_v1
 predictive_device: cpu
 predictive_max_agents: 16
 predictive_horizon_steps: 8

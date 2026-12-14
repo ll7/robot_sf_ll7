@@ -98,3 +98,15 @@ sbatch --parsable --job-name=ppo-wall-action --array=0-7%2 \
 ```
 
 Record the array job ID, SHA, recipes, both training masters and durable results root in the submit receipt. Retain the logs, layout journals, coverage, metrics, and checkpoints. Use `sacct` to distinguish a failed allocation or time limit from model performance. Compare only verified complete runs.
+
+## Full-length training of the selected variant
+
+After development selection, train the selected variant once per training master to about 15 million transitions. The recipes in `configs/training/ppo/comparison/full_15m/` repeat each short recipe and add `transitions: 15007744`. This is 458 complete updates of 16 × 2,048 steps, the smallest whole number of updates above 15 million. A budget that is not a whole number of updates is refused. All other settings stay as in the short runs.
+
+```bash
+.venv/bin/python -m robot_sf.training.ppo_comparison --device cuda \
+  --recipe configs/training/ppo/comparison/full_15m/run_6.yaml \
+  --checkpoint-updates 30 --output "$RUN_DIR"
+```
+
+With `--checkpoint-updates 30` the run saves a checkpoint and its coverage every 983,040 transitions. The short runs also save at this step. A stopped run continues with the same command plus `--resume`. The resume starts from the newest checkpoint whose coverage file exists. It refuses a finished run or a changed recipe, budget or contract. The resumed attempt draws its learner and scenario order from new seed streams keyed by the attempt. It continues the layout journal, writes `resume_<attempt>.json`, and logs to `metrics_attempt_<attempt>/`. The evaluator accepts a final checkpoint at the budget its recipe records.

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass
 from functools import partial
@@ -54,33 +55,78 @@ if TYPE_CHECKING:
 
 _WORKERS = 16
 _ROLLOUT_STEPS = 2048
-_BUDGET = 76 * _WORKERS * _ROLLOUT_STEPS
-_CHECKPOINT_INTERVAL = 15 * _WORKERS * _ROLLOUT_STEPS
+_UPDATE = _WORKERS * _ROLLOUT_STEPS
+_BUDGET = 76 * _UPDATE
+_CHECKPOINT_UPDATES = 15
+_RECIPE_KEYS = {"walls", "reachable", "master"}
 _CAMPAIGN_PREFIX = "paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_"
 
 
 @dataclass(frozen=True)
 class ComparisonRecipe:
-    """The two experiment factors and the paired training master for one run."""
+    """The two experiment factors, the paired training master and an optional longer budget."""
 
     walls: bool
     reachable: bool
     master: int
+    transitions: int | None = None
+
+    @property
+    def budget(self) -> int:
+        """Return the planned transitions; recipes without a budget keep the frozen short run."""
+        return _BUDGET if self.transitions is None else self.transitions
+
+    def record(self) -> dict[str, Any]:
+        """Return the recipe as stored in receipts and checkpoints.
+
+        Returns:
+            The recipe fields; a recipe without a budget keeps the original three-field form.
+        """
+        data = asdict(self)
+        if self.transitions is None:
+            data.pop("transitions")
+        return data
+
+
+def recipe_budget(recipe: Mapping[str, Any]) -> int:
+    """Return the planned transitions of a stored recipe record.
+
+    Returns:
+        The recorded budget, or the frozen short budget when the record has none.
+    """
+    return int(recipe.get("transitions", _BUDGET))
 
 
 def load_comparison_recipe(path: Path) -> ComparisonRecipe:
-    """Read a run recipe, validating both selectors and the master seed.
+    """Read a run recipe, validating both selectors, the master seed and an optional budget.
 
     Returns:
-        The three values that vary across the frozen run matrix.
+        The values that vary across runs of the frozen comparison.
     """
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    if not isinstance(data, dict) or set(data) != {"walls", "reachable", "master"}:
-        raise ValueError("a comparison recipe requires walls, reachable and master")
+    if not isinstance(data, dict) or not _RECIPE_KEYS <= set(data) <= _RECIPE_KEYS | {
+        "transitions"
+    }:
+        raise ValueError(
+            "a comparison recipe requires walls, reachable and master and may set transitions"
+        )
     if not isinstance(data["walls"], bool) or not isinstance(data["reachable"], bool):
         raise ValueError("walls and reachable must be booleans")
+    transitions = data.get("transitions")
+    if transitions is not None and (
+        isinstance(transitions, bool)
+        or not isinstance(transitions, int)
+        or transitions <= 0
+        or transitions % _UPDATE
+    ):
+        raise ValueError(
+            f"transitions must be a positive multiple of one complete update ({_UPDATE})"
+        )
     return ComparisonRecipe(
-        data["walls"], data["reachable"], require_training_layout_seed(data["master"])
+        data["walls"],
+        data["reachable"],
+        require_training_layout_seed(data["master"]),
+        transitions,
     )
 
 
@@ -208,14 +254,20 @@ def initial_worker_scenes(
 class ComparisonSampler(ScenarioSampler):
     """Start every scenario once before sampling by family weight."""
 
-    def __init__(self, inventory: ComparisonInventory, *, journal: WorkerLayoutJournal, seed: int):
-        """Use a disjoint initial shard and the regular weighted sampler thereafter."""
+    def __init__(
+        self,
+        inventory: ComparisonInventory,
+        *,
+        journal: WorkerLayoutJournal,
+        seed: int,
+        cover_first: bool = True,
+    ):
+        """Use a disjoint initial shard, unless a resumed run already covered every scene."""
         super().__init__(inventory.scenes, weights=inventory.weights, seed=seed)
-        self._initial = iter(
-            initial_worker_scenes(
-                inventory, master=journal.master, worker=journal.worker, stride=journal.stride
-            )
+        initial = initial_worker_scenes(
+            inventory, master=journal.master, worker=journal.worker, stride=journal.stride
         )
+        self._initial = iter(initial if cover_first else ())
 
     def sample(self) -> tuple[Mapping[str, Any], str]:
         """Return the next cover-first scene or use weighted random sampling.
@@ -232,15 +284,22 @@ def _make_worker(
     recipe: ComparisonRecipe,
     journal: WorkerLayoutJournal,
     delta_bounds: tuple[float, float],
+    cover_first: bool = True,
 ) -> ScenarioSwitchingEnv:
     """Give each process a deterministic scenario sampler and journal stream.
+
+    A resumed attempt draws its scenario order from a stream keyed by the attempt, so it does
+    not replay the order the run already used.
 
     Returns:
         The existing scenario-switching environment for one rollout worker.
     """
-    seed = int(training_child_seed(recipe.master, "scenario", journal.worker).generate_state(1)[0])
+    index = (journal.worker,) if journal.attempt == 0 else (journal.worker, journal.attempt)
+    seed = int(training_child_seed(recipe.master, "scenario", *index).generate_state(1)[0])
     return ScenarioSwitchingEnv(
-        scenario_sampler=ComparisonSampler(inventory, journal=journal, seed=seed),
+        scenario_sampler=ComparisonSampler(
+            inventory, journal=journal, seed=seed, cover_first=cover_first
+        ),
         scenario_path=campaign_scenario_path(),
         config_builder=dict,
         env_factory=partial(
@@ -253,12 +312,24 @@ def _make_worker(
 class ComparisonProgress(BaseCallback):
     """Persist actual scene transitions and fixed checkpoints after completed updates."""
 
-    def __init__(self, output: Path):
-        """Start a scene-keyed coverage count for this run."""
+    def __init__(
+        self,
+        output: Path,
+        *,
+        interval: int = _CHECKPOINT_UPDATES * _UPDATE,
+        coverage: Mapping[str, Any] | None = None,
+        start: int = 0,
+    ):
+        """Start or continue a scene-keyed coverage count for this run."""
         super().__init__()
         self.output = output
-        self.transitions: Counter[str] = Counter()
+        self.interval = interval
+        self.start = start
+        coverage = coverage or {"transitions": {}, "end_reasons": {}}
+        self.transitions: Counter[str] = Counter(coverage["transitions"])
         self.end_reasons: dict[str, Counter[str]] = defaultdict(Counter)
+        for name, reasons in coverage["end_reasons"].items():
+            self.end_reasons[name].update(reasons)
 
     def _on_step(self) -> bool:
         """Count each sampled environment's real transition and ending flags.
@@ -277,8 +348,12 @@ class ComparisonProgress(BaseCallback):
 
     def _on_rollout_start(self) -> None:
         """Save the policy updated by the preceding rollout at fixed intervals."""
-        if self.num_timesteps and self.num_timesteps % _CHECKPOINT_INTERVAL == 0:
-            self.model.save(self.output / f"step_{self.num_timesteps}.zip")
+        steps = self.num_timesteps
+        if steps and steps != self.start and steps % self.interval == 0:
+            # Publish the checkpoint before its coverage; resume needs both.
+            partial = self.output / f"step_{steps}.partial.zip"
+            self.model.save(partial)
+            partial.replace(self.output / f"step_{steps}.zip")
             self._write_coverage()
 
     def _on_training_end(self) -> None:
@@ -291,6 +366,34 @@ class ComparisonProgress(BaseCallback):
             self.output / f"coverage_{self.num_timesteps}.json",
             {"transitions": self.transitions, "end_reasons": self.end_reasons},
         )
+
+
+def latest_checkpoint(output: Path) -> int:
+    """Return the newest step whose checkpoint and coverage were both published.
+
+    Returns:
+        The transition count of the newest resumable checkpoint.
+    """
+    steps = [
+        int(match.group(1))
+        for path in output.glob("step_*.zip")
+        if (match := re.fullmatch(r"step_(\d+)\.zip", path.name))
+        and (output / f"coverage_{match.group(1)}.json").is_file()
+    ]
+    if not steps:
+        raise FileNotFoundError(
+            "no resumable checkpoint; rerun the recipe from scratch in a fresh directory"
+        )
+    return max(steps)
+
+
+def _comparable(receipt: Mapping[str, Any]) -> dict[str, Any]:
+    """Drop the fields a resumed attempt may change.
+
+    Returns:
+        The receipt fields that must match the original run.
+    """
+    return {key: value for key, value in receipt.items() if key != "device"}
 
 
 def _write_json(path: Path, payload: dict[str, Any]) -> None:
@@ -335,38 +438,122 @@ def _new_model(env: VecMonitor, *, device: str) -> ComparisonPPO:
     )
 
 
-def train_comparison(recipe_path: Path, output: Path, *, device: str) -> None:
-    """Run one fresh 76-update training and publish the one eligible checkpoint."""
+def _prepare_output(
+    output: Path,
+    recipe: ComparisonRecipe,
+    run_id: str,
+    receipt: dict[str, Any],
+    *,
+    resume: bool,
+) -> tuple[int, int, dict[str, Any] | None, int]:
+    """Create a fresh run directory or verify a stopped run before it continues.
+
+    Returns:
+        The journal attempt, the resumed transition count, its coverage and the learner seed.
+    """
+    journal_path = output / "layouts.sqlite3"
+    learner = int(receipt["learner_seed"])
+    if not resume:
+        output.mkdir(parents=True, exist_ok=False)
+        attempt = prepare_layout_journal(
+            journal_path, master=recipe.master, run_id=run_id, resume=False, stride=_WORKERS
+        )
+        _write_json(output / "resolved_run.json", receipt)
+        return attempt, 0, None, learner
+    if (output / "complete.json").exists():
+        raise RuntimeError("the run is already complete")
+    stored = json.loads((output / "resolved_run.json").read_text(encoding="utf-8"))
+    if _comparable(stored) != _comparable(receipt):
+        raise ValueError("resume requires the original recipe, budget and training contract")
+    start = latest_checkpoint(output)
+    coverage = json.loads((output / f"coverage_{start}.json").read_text(encoding="utf-8"))
+    attempt = prepare_layout_journal(
+        journal_path, master=recipe.master, run_id=run_id, resume=True, stride=_WORKERS
+    )
+    # The resumed learner draws from a new stream instead of replaying the first attempt's.
+    learner = int(training_child_seed(recipe.master, "learner", attempt).generate_state(1)[0])
+    _write_json(
+        output / f"resume_{attempt}.json",
+        {
+            "attempt": attempt,
+            "from_transitions": start,
+            "device": receipt["device"],
+            "learner_seed": learner,
+        },
+    )
+    return attempt, start, coverage, learner
+
+
+def _load_or_create_model(
+    env: VecMonitor, output: Path, recipe: ComparisonRecipe, *, start: int, device: str
+) -> ComparisonPPO:
+    """Build fresh weights, or load the resumed checkpoint and check its contract.
+
+    Returns:
+        The model that continues or starts the run.
+    """
+    if not start:
+        model = _new_model(env, device=device)
+        model.comparison_recipe = recipe.record()
+        model.comparison_observation_schema = OBSERVATION_VERSION
+        model.campaign_action_schema = ACTION_SCHEMAS[recipe.reachable]
+        return model
+    model = ComparisonPPO.load(output / f"step_{start}.zip", env=env, device=device)
+    if (
+        model.num_timesteps != start
+        or model.comparison_recipe != recipe.record()
+        or model.comparison_observation_schema != OBSERVATION_VERSION
+        or model.campaign_action_schema != ACTION_SCHEMAS[recipe.reachable]
+    ):
+        raise ValueError("the resume checkpoint has a different training contract")
+    return model
+
+
+def train_comparison(
+    recipe_path: Path,
+    output: Path,
+    *,
+    device: str,
+    checkpoint_updates: int = _CHECKPOINT_UPDATES,
+    resume: bool = False,
+) -> None:
+    """Run one training to its recipe budget and publish the one eligible checkpoint.
+
+    With ``resume`` the run continues from its newest published checkpoint in ``output``.
+    """
     if not hasattr(GridConfig, "pedestrian_observation_version"):
         raise RuntimeError("PPO comparison requires the benchmark pedestrian grid v2")
     if device == "cuda" and not torch.cuda.is_available():
         raise RuntimeError("no CUDA device is available for this comparison run")
+    if checkpoint_updates < 1:
+        raise ValueError("checkpoint interval must be at least one update")
     recipe = load_comparison_recipe(recipe_path)
+    budget = recipe.budget
     inventory = comparison_inventory()
     delta_bounds = campaign_delta_bounds(inventory.scenes)
     output = output.resolve()
-    output.mkdir(parents=True, exist_ok=False)
     journal_path = output / "layouts.sqlite3"
-    attempt = prepare_layout_journal(
-        journal_path, master=recipe.master, run_id=recipe_path.stem, resume=False, stride=_WORKERS
-    )
     learner = int(training_child_seed(recipe.master, "learner").generate_state(1)[0])
     receipt = {
-        "recipe": asdict(recipe),
+        "recipe": recipe.record(),
         "recipe_sha256": hashlib.sha256(recipe_path.read_bytes()).hexdigest(),
         "observation_schema": OBSERVATION_VERSION,
         "action_schema": ACTION_SCHEMAS[recipe.reachable],
         "learner_seed": learner,
         "seed_streams": training_stream_notes(_WORKERS),
         "workers": _WORKERS,
-        "planned_transitions": _BUDGET,
+        "planned_transitions": budget,
+        "checkpoint_interval_transitions": checkpoint_updates * _UPDATE,
         "weighted_start_probabilities": inventory.weights,
         "initial_sampling": "shuffled full inventory partitioned across workers",
         "sb3_version": stable_baselines3.__version__,
         "torch_version": str(torch.__version__),
         "device": device,
     }
-    _write_json(output / "resolved_run.json", receipt)
+    attempt, start, coverage, learner = _prepare_output(
+        output, recipe, recipe_path.stem, receipt, resume=resume
+    )
+    cover_first = coverage is None or set(coverage["transitions"]) != set(inventory.weights)
     env = VecMonitor(
         SubprocVecEnv(
             [
@@ -376,6 +563,7 @@ def train_comparison(recipe_path: Path, output: Path, *, device: str) -> None:
                     recipe,
                     WorkerLayoutJournal(journal_path, recipe.master, worker, attempt, _WORKERS),
                     delta_bounds,
+                    cover_first,
                 )
                 for worker in range(_WORKERS)
             ],
@@ -384,14 +572,17 @@ def train_comparison(recipe_path: Path, output: Path, *, device: str) -> None:
     )
     try:
         set_random_seed(learner, using_cuda=device == "cuda")
-        model = _new_model(env, device=device)
-        model.comparison_recipe = asdict(recipe)
-        model.comparison_observation_schema = OBSERVATION_VERSION
-        model.campaign_action_schema = ACTION_SCHEMAS[recipe.reachable]
-        model.set_logger(configure(str(output / "metrics"), ["stdout", "csv", "tensorboard"]))
-        progress = ComparisonProgress(output)
-        model.learn(total_timesteps=_BUDGET, callback=progress)
-        if model.num_timesteps != _BUDGET or sum(progress.transitions.values()) != _BUDGET:
+        model = _load_or_create_model(env, output, recipe, start=start, device=device)
+        # A resumed attempt logs to its own folder; the CSV writer would replace the history.
+        metrics = output / ("metrics" if attempt == 0 else f"metrics_attempt_{attempt}")
+        model.set_logger(configure(str(metrics), ["stdout", "csv", "tensorboard"]))
+        progress = ComparisonProgress(
+            output, interval=checkpoint_updates * _UPDATE, coverage=coverage, start=start
+        )
+        model.learn(
+            total_timesteps=budget - start, callback=progress, reset_num_timesteps=not resume
+        )
+        if model.num_timesteps != budget or sum(progress.transitions.values()) != budget:
             raise RuntimeError("the PPO and environment transition counts must match the budget")
         if set(progress.transitions) != set(inventory.weights):
             raise RuntimeError("the run did not visit every training scenario")
@@ -399,9 +590,15 @@ def train_comparison(recipe_path: Path, output: Path, *, device: str) -> None:
         model.save(final)
         with final.open("rb") as stream:
             checksum = hashlib.file_digest(stream, "sha256").hexdigest()
+        resumed = {"resume_attempts": attempt} if attempt else {}
         _write_json(
             output / "complete.json",
-            {**receipt, "transitions": model.num_timesteps, "checkpoint_sha256": checksum},
+            {
+                **receipt,
+                **resumed,
+                "transitions": model.num_timesteps,
+                "checkpoint_sha256": checksum,
+            },
         )
     finally:
         env.close()
@@ -413,8 +610,25 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--recipe", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--device", choices=("cpu", "cuda"), required=True)
+    parser.add_argument(
+        "--checkpoint-updates",
+        type=int,
+        default=_CHECKPOINT_UPDATES,
+        help="Save a resumable checkpoint after this many complete updates",
+    )
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Continue the run in --output from its newest checkpoint",
+    )
     args = parser.parse_args(argv)
-    train_comparison(args.recipe, args.output, device=args.device)
+    train_comparison(
+        args.recipe,
+        args.output,
+        device=args.device,
+        checkpoint_updates=args.checkpoint_updates,
+        resume=args.resume,
+    )
 
 
 if __name__ == "__main__":

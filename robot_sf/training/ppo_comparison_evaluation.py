@@ -26,7 +26,11 @@ from robot_sf.planner.guarded_ppo import (
     build_guarded_ppo_fallback,
 )
 from robot_sf.training.ppo_campaign_world import CampaignPPOPlanner, campaign_scenario_path
-from robot_sf.training.ppo_comparison import _BUDGET, ComparisonPPO, load_comparison_campaign
+from robot_sf.training.ppo_comparison import (
+    ComparisonPPO,
+    load_comparison_campaign,
+    recipe_budget,
+)
 from robot_sf.training.ppo_comparison_env import (
     ACTION_SCHEMAS,
     GRID_VERSION,
@@ -61,7 +65,7 @@ def _load_candidate(path: Path) -> tuple[ComparisonPPO, str]:
         raise ValueError("candidate checkpoint does not match the final training receipt")
     model = ComparisonPPO.load(path, device="cpu")
     if (
-        model.num_timesteps != _BUDGET
+        model.num_timesteps != recipe_budget(receipt["recipe"])
         or model.comparison_recipe != receipt["recipe"]
         or model.comparison_observation_schema != OBSERVATION_VERSION
         or model.campaign_action_schema != ACTION_SCHEMAS[model.comparison_recipe["reachable"]]

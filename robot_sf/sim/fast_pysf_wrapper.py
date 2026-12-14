@@ -143,6 +143,7 @@ class FastPysfWrapper:
         return pf_forces.obstacle_force_law_metadata(
             law_version,
             site="fast_pysf_wrapper",
+            body_radius_m=agent_radius,
             geometry_convention=(
                 "all_nearby_distinct_surface_points"
                 if law_version == BODY_EDGE_EXPONENTIAL_V3_MULTI_SEGMENT

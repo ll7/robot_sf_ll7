@@ -56,6 +56,8 @@ RELEASE_CAMPAIGN_SIZES = {
     "density_high": 57,
     "legacy_plant": 48,
     "legacy_planner_caps": 57,
+    "ped_radius_025": 57,
+    "ped_radius_030": 57,
     "radius_030": 57,
     "radius_040": 57,
     "radius_045": 57,
@@ -128,6 +130,8 @@ def _test_campaign(tmp_path: Path, suffix: str, *, include_ordinary: bool = Fals
         ("_legacy_plant", MAIN_ROSTER, 48, 30, 17280),
         ("_legacy_planner_caps", MAIN_ROSTER, 57, 30, 20520),
         ("_norm_set", MAIN_ROSTER, 21, 30, 7560),
+        ("_ped_radius_025", MAIN_ROSTER, 57, 30, 20520),
+        ("_ped_radius_030", MAIN_ROSTER, 57, 30, 20520),
         ("_radius_030", MAIN_ROSTER, 57, 30, 20520),
         ("_radius_040", MAIN_ROSTER, 57, 30, 20520),
         ("_radius_045", MAIN_ROSTER, 57, 30, 20520),
@@ -820,6 +824,65 @@ def test_native_loader_applies_each_radius_arm(tmp_path, suffix, radius):
     """Each radius sensitivity arm reaches the loaded scenes with its own robot radius."""
     (case,) = _load_campaign_scenarios(_test_campaign(tmp_path, suffix))
     assert case["robot_config"]["radius"] == pytest.approx(radius)
+
+
+@pytest.mark.parametrize(("arm", "radius"), [("ped_radius_025", 0.25), ("ped_radius_030", 0.30)])
+def test_pedestrian_radius_arm_reaches_world(arm, radius, monkeypatch):
+    """The loaded arm changes just the body radius and uses it throughout the world."""
+    from robot_sf.benchmark.effective_physics import capture_effective_physics
+    from robot_sf.benchmark.map_runner.map_runner_env import build_env_config
+    from robot_sf.sim import simulator
+
+    main_config = load_campaign_config(BENCHMARKS / f"{STEM}_main.yaml")
+    arm_config = load_campaign_config(BENCHMARKS / f"{STEM}_{arm}.yaml")
+    assert arm_config.episode_inventory.expected_count == 57 * 12 * 30
+    assert len(arm_config.planners) == 12
+    assert arm_config.seed_policy == main_config.seed_policy
+    assert arm_config.seed_policy.expected_seed_set_size == 30
+
+    main = yaml.safe_load((BENCHMARKS / f"{STEM}_main.yaml").read_text())
+    main["name"] = f"{STEM}_{arm}"
+    main["scenario_overrides"]["simulation_config"]["ped_radius"] = radius
+    path = BENCHMARKS / f"{STEM}_{arm}.yaml"
+    assert yaml.safe_load(path.read_text()) == main
+    twin = path.with_stem(f"{path.stem}_w28")
+    assert twin.read_bytes() == path.read_bytes().replace(b"\nworkers: 40\n", b"\nworkers: 28\n")
+    assert load_campaign_config(twin).workers == 28
+
+    scenarios = _load_campaign_scenarios(_development_campaign(arm))
+    nominal_scenarios = _load_campaign_scenarios(_development_campaign("main"))
+    assert len(scenarios) == len(nominal_scenarios) == 57
+    for scenario, nominal in zip(scenarios, nominal_scenarios, strict=True):
+        nominal["simulation_config"]["ped_radius"] = radius
+        assert scenario == nominal
+        config = build_env_config(scenario, scenario_path=ROOT / "scoped_scenarios.json")
+        assert config.sim_config.ped_radius == pytest.approx(radius), scenario["name"]
+
+    placement_radii = []
+    populate = simulator.populate_simulation
+
+    def capture_placement(*args, **kwargs):
+        placement_radii.append(kwargs["ped_radius"])
+        return populate(*args, **kwargs)
+
+    monkeypatch.setattr(simulator, "populate_simulation", capture_placement)
+    scenario = next(
+        row for row in scenarios if row["name"] == "classic_realworld_double_bottleneck_high"
+    )
+    env = _development_world(scenario, seed=1001)
+    try:
+        observation, _ = env.reset(seed=1001)
+        physics = capture_effective_physics(env)
+        roles = physics["radius_roles"]
+        for role in ("physical_contact_m", "force_kernel_m", "metric_m", "placement_m"):
+            assert roles[role] == pytest.approx(radius), role
+        assert placement_radii
+        assert placement_radii == pytest.approx([radius] * len(placement_radii))
+        assert observation["pedestrians_radius"][0] == pytest.approx(radius)
+        wall = physics["release_design_parameters"]["wall_force_law"]
+        assert wall["parameters"]["body_radius_m"] == pytest.approx(radius)
+    finally:
+        env.close()
 
 
 def test_plan_accounts_for_every_campaign_inventory(tmp_path, monkeypatch):

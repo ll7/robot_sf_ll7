@@ -202,6 +202,7 @@ class Simulator_v2:
         return obstacle_force_law_metadata(
             getattr(self.config.obstacle_force_config, "law_version", None),
             site="fast_pysf",
+            body_radius_m=float(self.peds.agent_radius),
             geometry_convention="map_line_endpoints_orthogonal_vector",
             radius_convention="threshold_plus_agent_radius_sigma",
             enabled=False,
@@ -341,6 +342,7 @@ class Simulator:
         return obstacle_force_law_metadata(
             getattr(self.config.obstacle_force_config, "law_version", None),
             site="fast_pysf",
+            body_radius_m=float(self.peds.agent_radius),
             geometry_convention="map_line_endpoints_orthogonal_vector",
             radius_convention="threshold_plus_agent_radius_sigma",
             enabled=False,

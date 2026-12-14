@@ -583,6 +583,7 @@ class ObstacleForce:
         return obstacle_force_law_metadata(
             getattr(self.config, "law_version", None),
             site="fast_pysf",
+            body_radius_m=agent_radius,
             geometry_convention=geometry_convention,
             radius_convention=radius_convention,
             enabled=enabled,

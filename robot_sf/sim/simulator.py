@@ -710,12 +710,13 @@ def _configure_foundation_wall(pysf_config, config, *, add_ego_state: bool) -> b
         raise ValueError("the Moussaid wall profile requires the social-force integrator")
     if add_ego_state:
         raise ValueError("the Moussaid wall profile requires a robot-controlled environment")
+    if not np.isfinite(config.ped_radius) or config.ped_radius <= 0:
+        raise ValueError("the Moussaid wall profile requires a positive, finite pedestrian radius")
     if (
-        config.ped_radius != FOUNDATION_PED_RADIUS_M
-        or config.desired_speed_mean != FOUNDATION_DESIRED_SPEED_M_S
+        config.desired_speed_mean != FOUNDATION_DESIRED_SPEED_M_S
         or config.desired_speed_std != wall_profile[1]
     ):
-        raise ValueError("radius and desired speed must match the selected Moussaid profile")
+        raise ValueError("desired speed must match the selected Moussaid profile")
     pysf_config.scene_config.agent_radius = config.ped_radius
     pysf_config.social_force_config.factor = FOUNDATION_PED_INTERACTION_AMPLITUDE_M_S2
     pysf_config.group_repulsive_force_config.threshold = FOUNDATION_GROUP_REPULSION_THRESHOLD_M
@@ -806,6 +807,7 @@ def _build_pysf_simulation(  # noqa: C901, PLR0913
     check_simulation_seed(response_law_seed, boundary="pedestrian response seeding")
     # Independent streams never inspect or mutate NumPy's process-global RNG.
     streams = np.random.SeedSequence(_pedestrian_stream_seed(config)).spawn(4)
+    ped_radius = config.ped_radius
     config = replace(
         config,
         route_spawn_seed=config.route_spawn_seed
@@ -821,6 +823,8 @@ def _build_pysf_simulation(  # noqa: C901, PLR0913
         if config.desired_speed_seed is not None
         else int(streams[3].generate_state(1)[0]),
     )
+    # Reapplying the wall selector during copying installs its nominal radius.
+    config.ped_radius = ped_radius
     response_law_seed = config.response_law_seed
     pysf_config = PySFSimConfig()
     pysf_config.scene_config.dt_secs = config.time_per_step_in_secs
@@ -1221,6 +1225,7 @@ class Simulator:
             return obstacle_force_law_metadata(
                 getattr(self.config, "obstacle_force_law", None),
                 site="fast_pysf",
+                body_radius_m=float(getattr(self.config, "ped_radius", FOUNDATION_PED_RADIUS_M)),
                 geometry_convention="map_line_endpoints_orthogonal_vector",
                 radius_convention="threshold_plus_agent_radius_sigma",
                 enabled=enabled,

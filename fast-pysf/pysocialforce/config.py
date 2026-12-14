@@ -329,6 +329,7 @@ def obstacle_force_law_metadata(  # noqa: PLR0913
     applied: bool | None = None,
     resolution_mode: str | None = None,
     parameters: Mapping[str, Any] | None = None,
+    body_radius_m: float = FOUNDATION_PED_RADIUS_M,
     source_commit: str | None = None,
     config_hash: str | None = None,
 ) -> dict[str, Any]:
@@ -349,6 +350,7 @@ def obstacle_force_law_metadata(  # noqa: PLR0913
             inferred from ``law_version``.
         parameters: JSON-safe numerical parameters that affect this site's force.
             The payload receives a deterministic SHA-256 hash alongside the values.
+        body_radius_m: Configured pedestrian body radius for the foundation profile.
         source_commit: Optional source commit associated with the runtime record.
         config_hash: Optional complete configuration hash associated with the record.
 
@@ -389,7 +391,7 @@ def obstacle_force_law_metadata(  # noqa: PLR0913
         parameters = {
             "amplitude_m_s2": amplitude,
             "decay_m": FOUNDATION_WALL_DECAY_M,
-            "body_radius_m": FOUNDATION_PED_RADIUS_M,
+            "body_radius_m": body_radius_m,
             "desired_speed_mean_m_s": FOUNDATION_DESIRED_SPEED_M_S,
             "desired_speed_sd_m_s": speed_sd,
         }

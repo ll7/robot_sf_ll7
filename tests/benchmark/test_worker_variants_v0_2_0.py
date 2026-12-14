@@ -21,6 +21,8 @@ WAVE_ARMS = (
     "radius_030",
     "radius_040",
     "radius_045",
+    "ped_radius_025",
+    "ped_radius_030",
     "obs_noise_010",
     "latency_200ms",
     "perfect_perception",

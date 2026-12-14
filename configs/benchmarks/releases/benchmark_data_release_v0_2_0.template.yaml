@@ -10,6 +10,10 @@ release_tag: "{{release_tag}}"
 latest_main_base_commit: "{{latest_main_base_commit}}"
 planning_base_sha: "{{latest_main_base_commit}}"
 
+# Wave 1 pedestrian-radius comparisons, defined separately from this main rehearsal:
+#   ../paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ped_radius_025.yaml
+#   ../paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ped_radius_030.yaml
+# Each has a 28-worker variant. See ../campaign_v0_2_0_analysis.md for pairing.
 canonical_campaign_config: ../paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
 campaign_config_sha256: 612f57997cf0ec9c646536c9d305b5362519a7d41ad8079dc5944cfe50ea4315
 matrix:

@@ -79,6 +79,16 @@ entries:
       effective_physics.radius_roles.placement_m: 0.28
       effective_physics.radius_roles.occupancy_grid.geometry: circles
     comparisons:
+      ped_radius_025:
+        effective_physics.radius_roles.physical_contact_m: 0.25
+        effective_physics.radius_roles.force_kernel_m: 0.25
+        effective_physics.radius_roles.metric_m: 0.25
+        effective_physics.radius_roles.placement_m: 0.25
+      ped_radius_030:
+        effective_physics.radius_roles.physical_contact_m: 0.30
+        effective_physics.radius_roles.force_kernel_m: 0.30
+        effective_physics.radius_roles.metric_m: 0.30
+        effective_physics.radius_roles.placement_m: 0.30
       legacy_plant:
         effective_physics.radius_roles.physical_contact_m: 0.4
         effective_physics.radius_roles.force_kernel_m: 0.35

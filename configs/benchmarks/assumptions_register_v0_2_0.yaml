@@ -63,6 +63,14 @@ arms:
     status: configured
     config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_norm_set.yaml
     varies: sidewalk cells with norm passage widths
+  ped_radius_025:
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ped_radius_025.yaml
+    varies: pedestrian body radius 0.25 m (D-004)
+  ped_radius_030:
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ped_radius_030.yaml
+    varies: pedestrian body radius 0.30 m (D-004)
   radius_030:
     status: configured
     config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_radius_030.yaml
@@ -125,9 +133,12 @@ rows:
     kind: measurement
     citation: "ANSUR II bideltoid breadth (men 51.04 cm, P95 56.7 cm), decision D-004 in docs/release/0.1.0/decisions.md; Helbing, Farkas and Vicsek (2000), Nature 407, body diameters 0.5-0.7 m"
   status: decided
-  varied_by: [legacy_plant, rq3_P0]
+  varied_by: [ped_radius_025, ped_radius_030, legacy_plant, rq3_P0]
   foundation_register: F-05
-  note: D-004 names a 0.25-0.30 m sensitivity range; no 0.2.0 arm runs it. The frozen 0.2.0 wave runs draw pedestrians at 0.35 m in grid v1 (F-05). Grid v2 uses the body radius.
+  note: >-
+    The D-004 arms ped_radius_025 and ped_radius_030 use 0.25 m and 0.30 m body radii.
+    The frozen 0.2.0 wave runs draw pedestrians at 0.35 m in grid v1 (F-05).
+    Grid v2 uses the body radius.
 - id: A-02
   group: pedestrian body and motion
   assumption: Ordinary walkers want to walk at this speed.

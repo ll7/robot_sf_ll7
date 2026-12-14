@@ -106,7 +106,7 @@ PASSAGE_CELLS = (
     "classic_bottleneck_high_scaled_v1",
     "francis2023_narrow_hallway_scaled_v1",
 )
-RADIUS_COMPARISONS = ("radius_030", "radius_040", "radius_045")
+RADIUS_COMPARISONS = ("radius_030", "radius_040", "radius_045", "ped_radius_025", "ped_radius_030")
 PERCEPTION_COMPARISONS = ("obs_noise_010", "perfect_perception")
 COMPARISONS = (
     *RADIUS_COMPARISONS,
@@ -2193,8 +2193,8 @@ def bind_comparison_arm(
     """Bind a paired input to its declared campaign and recorded treatment values.
 
     The manifest and, when present, the episode inventory must record the SHA-256 of the
-    campaign file in this checkout. Every row must record the registered values for the
-    fields varied by ``kind``. With ``reference``, use the main campaign file and main values.
+    campaign file or its worker variant in this checkout. Every row must record the registered
+    values for the fields varied by ``kind``. With ``reference``, bind to main and its values.
 
     Returns:
         The bound campaign-file digest and the fields checked in every row.
@@ -2204,12 +2204,18 @@ def bind_comparison_arm(
     """
     arm = "main" if reference else kind
     mismatch = "comparison_reference_mismatch" if reference else "comparison_arm_mismatch"
-    expected = _sha256(comparison_config_path(arm))
+    path = comparison_config_path(arm)
+    expected = _sha256(path)
     if expected is None:
         raise AnalysisRefused([_blocker("unknown_comparison", comparison=kind)])
     recorded = {
         "manifest": (campaign.manifest.get("step_zero_inputs") or {}).get("campaign_config_sha256")
     }
+    twin = path.with_stem(f"{path.stem}_w28")
+    twin_digest = _sha256(twin)
+    if twin_digest is not None and recorded["manifest"] == twin_digest:
+        # Keep the manifest and inventory bound to one exact file.
+        arm, expected = f"{arm}_w28", twin_digest
     if campaign.inventory_keys is not None:
         recorded["episode_inventory"] = campaign.inventory_config_sha256
     blockers = [

@@ -142,7 +142,9 @@ rows:
     key: FOUNDATION_WALKER_DESIRED_SPEED_M_S
   source:
     kind: paper
-    citation: Moussaïd et al. (2009), Proc. R. Soc. B 276, §4(a)
+    citation: >-
+      Supported by Moussaïd et al. (2009), doi:10.1098/rspb.2009.0405, Fig. 1b. The mean desired
+      speed in free walking was 1.29 ± 0.19 m/s. The benchmark rounds the mean to 1.30 m/s.
   status: decided
   varied_by: [speed_spread, legacy_plant, rq3_P0]
   foundation_register: F-04
@@ -214,7 +216,10 @@ rows:
     key: scenario_overrides_by_name.francis2023_robot_overtaking.single_pedestrians[id=h1].speed_m_s
   source:
     kind: convention
-    citation: Carries the effective 0.3 × 1.3 m/s of release 0.0.8 (decision 16, #10687)
+    citation: >-
+      Bounded comparison. The scripted speed comes from release 0.0.8 (0.3 × 1.3 m/s, decision 16,
+      #10687). Langlois et al. (1997), doi:10.2105/AJPH.87.3.393, pp. 394–395, Table 2, report 0.38 ±
+      0.18 m/s over 2.4 m from rest among older adults who reported difficulty crossing streets.
   status: open
   varied_by: []
   foundation_register: F-17
@@ -231,7 +236,10 @@ rows:
     key: SceneConfig.tau
   source:
     kind: convention
-    citation: Inherited pysocialforce default; Helbing and Molnár (1995) and Moussaïd et al. (2009) are candidate citations, not yet checked
+    citation: >-
+      The study supports the inherited pysocialforce value of 0.5 s as an approximation. Moussaïd et
+      al. (2009), doi:10.1098/rspb.2009.0405, Fig. 1b, fitted a velocity relaxation time of 0.54 ±
+      0.05 s in free walking.
   status: provisional
   varied_by: []
 - id: A-09
@@ -427,7 +435,9 @@ rows:
     key: TTC_DECAY_TIME_S
   source:
     kind: paper
-    citation: Karamouzas, Skinner and Guy (2014), Phys. Rev. Lett. 113
+    citation: >-
+      Supported by Karamouzas, Skinner and Guy (2014), doi:10.1103/PhysRevLett.113.238701, Fig. 2 and
+      Eq. (2). The estimated interaction decay time for pedestrian pairs is about 3 s.
   status: decided
   varied_by: [legacy_plant, rq3_P0, ped_inattentive, wave_2]
   foundation_register: F-14
@@ -441,7 +451,10 @@ rows:
     key: TTC_HORIZON_S
   source:
     kind: paper
-    citation: Karamouzas, Skinner and Guy (2014), Phys. Rev. Lett. 113
+    citation: >-
+      The 3 s cutoff is a modelling choice in robot_sf/ped_npc/ped_robot_force.py (TTC_HORIZON_S).
+      Karamouzas, Skinner and Guy (2014), doi:10.1103/PhysRevLett.113.238701, Eq. (2), describe the
+      decay in A-22. The benchmark ignores predictions beyond 3 s.
   status: decided
   varied_by: [legacy_plant, rq3_P0, ped_inattentive, wave_2]
   foundation_register: F-14
@@ -485,7 +498,10 @@ rows:
     key: TTC_REAR_WEIGHT
   source:
     kind: convention
-    citation: Author choice; Johansson, Helbing and Shukla (2007), arXiv 0810.4587, fit a rear weight of 0.11 ± 0.07 (best fit 0.06)
+    citation: >-
+      Zero rear weight is a modelling choice. For pedestrian pairs, Johansson et al. (2007),
+      doi:10.1142/S0219525907001355, arXiv:0810.4587v1, Eq. (5) and Table 1, Elliptical II, fit a
+      rear weight of 0.06 ± 0.04. Equation (5) gives a side weight of (1 + 0.06) / 2 = 0.53.
   status: decided
   varied_by: [legacy_plant, rq3_P0, ped_inattentive, wave_2]
   foundation_register: F-14
@@ -525,7 +541,11 @@ rows:
   source_only: true
   source:
     kind: convention
-    citation: Force law (robot_sf/ped_npc/ped_robot_force.py) with SimulationSettings.pedestrian_robot_reaction_delay_s at 0.0 and pedestrian_robot_line_of_sight off (robot_sf/sim/sim_config.py)
+    citation: >-
+      Using the current robot state without a line-of-sight test is a modelling choice
+      (robot_sf/ped_npc/ped_robot_force.py and robot_sf/sim/sim_config.py). Tavana et al. (2024),
+      doi:10.1016/j.tbs.2023.100659, abstract, report a mean response time of 0.48 s for people
+      walking in single file. The 0.5 s delay in ped_late_reaction tests sensitivity only.
   status: provisional
   varied_by: [ped_inattentive, ped_late_reaction]
   note: State this as a scope limit in the release text. The late-reaction arm sets the delay to 0.5 s; the line-of-sight setting, which lets walls hide the robot, is used by no arm.
@@ -540,7 +560,10 @@ rows:
     key: PedSpawnConfig.group_size_decay
   source:
     kind: convention
-    citation: Inherited default; Moussaïd et al. (2010), PLoS ONE 5(4) e10047, is a candidate comparison, not yet checked
+    citation: >-
+      The inherited weights of 1, 0.3 and 0.09 for groups of one, two and three are a modelling
+      choice. Moussaïd et al. (2010), doi:10.1371/journal.pone.0010047, Fig. 1, show that both
+      samples include larger groups and that the observed proportions differ from the model.
   status: provisional
   varied_by: []
 - id: A-31
@@ -553,7 +576,9 @@ rows:
     key: SimulationSettings.max_peds_per_group
   source:
     kind: convention
-    citation: Inherited default
+    citation: >-
+      The inherited cap of three is a modelling choice. Both samples in Moussaïd et al. (2010),
+      doi:10.1371/journal.pone.0010047, Fig. 1, include larger groups.
   status: provisional
   varied_by: []
 - id: A-32
@@ -809,7 +834,12 @@ rows:
     key: DEFAULT_ROBOT_RADIUS
   source:
     kind: measurement
-    citation: Half the 697 mm length of a Starship-class sidewalk delivery robot (697 × 569 mm, Science Museum Group collection record); maintainer ruling of 2026-12-11
+    citation: >-
+      The 0.35 m radius is a modelling choice. Starship Technologies,
+      https://starshipdeliveries.com/industry/, Technical Specifications, accessed 2026-12-13, lists
+      outer dimensions of 697 × 569 mm. The maintainer ruling of 2026-12-11 rounds half the length to
+      0.35 m. A disc centred on that rectangle needs a radius of about 0.44988 m to cover all four
+      corners.
   status: decided
   varied_by: [radius_030, radius_040, radius_045, legacy_plant, rq3_P0, rq3_P0r, rq3_P1]
   foundation_register: F-11
@@ -838,7 +868,11 @@ rows:
     key: ROBOT_SPEED_CAP_M_S
   source:
     kind: convention
-    citation: Operating assumption in docs/experiments/10675-orca/results.md (#10675); 1.67 m/s is 6 km/h. No external source is cited in the repository yet
+    citation: >-
+      Supported as a rounded maximum. Starship Technologies,
+      https://starshipdeliveries.com/industry/, Technical Specifications, accessed 2026-12-13, lists
+      6 km/h without specifying load or surface. The benchmark uses the rounded 1.67 m/s as its
+      default cap (docs/experiments/10675-orca/results.md, #10675).
   status: provisional
   varied_by: [legacy_plant, rq3_P0]
   foundation_register: F-09
@@ -984,7 +1018,10 @@ rows:
     key: scenario_overrides.simulation_config.action_latency_steps
   source:
     kind: convention
-    citation: Declared modelling assumption, docs/release/0.2.0/recording.md
+    citation: >-
+      Zero command delay is a modelling choice (docs/release/0.2.0/recording.md). Dekhterman et al.
+      (2024), doi:10.1002/rob.22287, §4.4 before Table 11, report a mean of 68 ms from command
+      recognition to wheel response on a Jackal. The 200 ms delay tests sensitivity only.
   status: decided
   varied_by: [latency_200ms]
   note: A one-step development profile exists (configs/scenarios/sets/foundation_recording_latency_one_step_v1.yaml); the latency_200ms arm sets action_latency_ms to 200.
@@ -997,7 +1034,11 @@ rows:
   source_only: true
   source:
     kind: convention
-    citation: Observation pipeline (docs/benchmark_observation_visibility.md)
+    citation: >-
+      Bounded comparison. The planner uses the current step
+      (docs/benchmark_observation_visibility.md). Amodeo et al. (2025),
+      doi:10.3389/frobt.2025.1671673, §5.1 and Table 4, report 13.99 ms per output in replay. This
+      throughput measure leaves the time from acquisition to a usable list of pedestrians unknown.
   status: open
   varied_by: []
   note: No arm varies perception delay; issue #10541 covers observation noise and delay.
@@ -1011,7 +1052,12 @@ rows:
     key: scenario_overrides.observation_visibility.tracking_noise_std_m
   source:
     kind: convention
-    citation: Ideal tracker chosen on purpose (#10663, docs/benchmark_observation_visibility.md)
+    citation: >-
+      Exact visible positions are a modelling choice (#10663,
+      docs/benchmark_observation_visibility.md). The obs_noise_010 arm tests sensitivity only. It
+      adds Gaussian noise with a standard deviation of 0.10 m per axis. Leigh et al. (2015),
+      doi:10.1109/ICRA.2015.7139259, Table III, report a different quantity, a mean radial error of
+      0.09 m on matched outdoor tracks.
   status: decided
   varied_by: [obs_noise_010]
   foundation_register: F-15
@@ -1026,7 +1072,10 @@ rows:
     key: ObservationVisibilitySettings.tracking_noise_std_mps
   source:
     kind: convention
-    citation: Ideal tracker chosen on purpose (#10663)
+    citation: >-
+      Exact velocities are a modelling choice (#10663). Mertz et al. (2013), doi:10.1002/rob.21430,
+      Table V, report standard deviations of 0.046–0.081 m/s in five vehicle-based runs at much
+      longer detection distances.
   status: decided
   varied_by: []
   note: No arm varies velocity noise; the obs_noise_010 arm perturbs positions only.
@@ -1160,7 +1209,10 @@ rows:
     key: NEAR_MISS_DIST
   source:
     kind: convention
-    citation: Inherited threshold
+    citation: >-
+      The inherited 0.50 m threshold for surface clearance is a modelling choice. Neggers et al.
+      (2022), doi:10.3389/frobt.2022.915972, §§2.2.1–2.3, report comfort ratings at imposed
+      distances. Their 0.50 m condition measures the distance between centres.
   status: provisional
   varied_by: []
   foundation_register: F-22

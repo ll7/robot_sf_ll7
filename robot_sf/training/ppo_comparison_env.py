@@ -12,6 +12,7 @@ from robot_sf.benchmark.map_runner.map_runner_identity import _scenario_with_epi
 from robot_sf.benchmark.map_runner.map_runner_observations import (
     extract_ppo_pedestrians,
     normalize_map_observation,
+    pedestrians_in_robot_frame,
 )
 from robot_sf.benchmark.scenario.footway_encounter import (
     prepare_encounter,
@@ -87,6 +88,9 @@ def build_comparison_world(scene: Mapping[str, Any], seed: int) -> RobotSimulati
     config.sim_config.sim_time_in_secs = steps * dt
     config.include_goal_next_valid = True
     config.sim_config.pedestrian_seed = seed
+    # Observation v2 publishes the pedestrian list in the robot frame; the policy
+    # input below is the same tensor as under v1 (comparison_ego_v2 unchanged).
+    config.socnav_observation_version = "v2"
     return config
 
 
@@ -169,7 +173,11 @@ class ComparisonControllerInput:
         count = min(len(ped_pos), _SLOTS)
         positions = np.zeros((_SLOTS, 2), dtype=np.float32)
         velocities = np.zeros_like(positions)
-        positions[:count] = (ped_pos[:count] - position) @ world_to_ego
+        if pedestrians_in_robot_frame(obs):
+            # Observation v2 already applied this rotation with the same float32 matrix.
+            positions[:count] = ped_pos[:count]
+        else:
+            positions[:count] = (ped_pos[:count] - position) @ world_to_ego
         velocities[:count] = ped_vel[:count] - np.asarray([speed[0], 0.0])
         grid = np.asarray(obs["occupancy_grid"], dtype=np.float32)
         return {

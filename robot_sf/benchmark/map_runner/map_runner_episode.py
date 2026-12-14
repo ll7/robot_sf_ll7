@@ -51,6 +51,9 @@ from robot_sf.benchmark.map_runner.map_runner_env import (
     apply_active_observation_mode_to_env_config as _apply_active_observation_mode_to_env_config,
 )
 from robot_sf.benchmark.map_runner.map_runner_env import (
+    apply_map_runner_socnav_observation_version,
+)
+from robot_sf.benchmark.map_runner.map_runner_env import (
     apply_policy_env_observation_overrides as _apply_policy_env_observation_overrides,
 )
 from robot_sf.benchmark.map_runner.map_runner_env import build_env_config as _build_env_config
@@ -75,6 +78,9 @@ from robot_sf.benchmark.map_runner.map_runner_native_command import (
 )
 from robot_sf.benchmark.map_runner.map_runner_observations import (
     normalize_xy_rows as _normalize_xy_rows,
+)
+from robot_sf.benchmark.map_runner.map_runner_observations import (
+    pedestrians_to_world_frame,
 )
 from robot_sf.benchmark.map_runner.map_runner_static_deadlock import (
     static_deadlock_trace_fields as _static_deadlock_trace_fields,
@@ -1952,6 +1958,7 @@ def _prepare_policy_and_observation_contract(  # noqa: PLR0913
         active_observation_mode=active_observation_mode,
     )
     _apply_policy_env_observation_overrides(config, policy_cfg)
+    socnav_observation_version = apply_map_runner_socnav_observation_version(config, scenario)
     _validate_sensor_fusion_adapter_config(
         algo=algo,
         active_observation_mode=active_observation_mode,
@@ -2045,6 +2052,11 @@ def _prepare_policy_and_observation_contract(  # noqa: PLR0913
         if visibility_settings is not None and active_observation_mode != "sensor_fusion_state"
         else None
     )
+    # Observation v2 reaches the policy through pedestrians_to_world_frame (v1 layout).
+    algo_meta["socnav_observation"] = {
+        "version": socnav_observation_version,
+        "policy_input_pedestrian_position_frame": "world",
+    }
     policy_fn, algo_meta["observation_digest"] = record_policy_observations(
         policy_fn, visibility=visibility
     )
@@ -2474,6 +2486,9 @@ def _prepare_episode_env(
     """
     check_simulation_seed(seed, boundary="map reset")
     obs, _ = env.reset(seed=int(seed))
+    # Every reader in this loop (noise, tracking precision, trace labels, adapters) is
+    # world-frame; observation v2 enters it in the v1 layout.
+    obs = _observation_in_v1_layout(env, obs)
     instantiated_count: int | None = None
     if expected_population_size is not None:
         if scenario is None:
@@ -2514,6 +2529,17 @@ def _prepare_episode_env(
             }
     _reset_episode_planner(env, seed, planner_bind_env, planner_reset)
     return obs
+
+
+def _observation_in_v1_layout(env: Any, obs: Any) -> Any:
+    """Convert an observation-v2 payload to the v1 layout with the producer's exact world rows.
+
+    Returns:
+        The observation every reader of the episode loop receives.
+    """
+    sensors = getattr(getattr(env, "state", None), "sensors", None)
+    world_rows = getattr(sensors, "current_world_pedestrian_positions", None)
+    return pedestrians_to_world_frame(obs, world_rows=world_rows)
 
 
 def _reset_episode_planner(env: Any, seed: int, bind_env: Any, reset: Any) -> None:
@@ -3103,6 +3129,7 @@ def _step_convert_and_execute(
     if slc.active_harness is not None:
         slc.active_harness.end_cycle()
     obs, reward, terminated, truncated, info = env.step(action)
+    obs = _observation_in_v1_layout(env, obs)
     state.obs = obs
     return (
         obs,

@@ -11,6 +11,14 @@ candidate. Candidate arms point to their own files under `configs/policy_search/
 Source symbols and focused test anchors below were checked against this PR candidate. They provide
 implementation-integrity evidence only.
 
+## Observation v2 (later change)
+
+This note audits observation v1. Observation v2 publishes `pedestrians_positions` in the robot
+frame as well and marks the list with `pedestrians_observation_version = 2`. The map runner
+converts v2 back to the v1 layout before any adapter reads it, so the crosswalk below still
+describes what each adapter receives. See `docs/dev/observation_contract.md`, section
+"Observation Versions".
+
 ## Producer contract
 
 `SocNavObservationFusion.next_obs` emits the nested SOCNAV observation; its flat wrapper preserves

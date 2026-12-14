@@ -287,6 +287,9 @@ class RobotSimulationConfig(BaseSimulationConfig):
     # Route waypoint observation for DWA global-route probe (flag-gated, default OFF)
     include_route_waypoints: bool = field(default=False)
     include_goal_next_valid: bool = field(default=False)
+    # SocNav observation layout: v1 publishes pedestrian positions in world coordinates
+    # (historical); v2 publishes the whole pedestrian list in the robot frame (#9752).
+    socnav_observation_version: str = field(default="v1")
 
     def __post_init__(self):
         """Validate robot-specific configuration.
@@ -307,6 +310,11 @@ class RobotSimulationConfig(BaseSimulationConfig):
         self._validate_rollover_proxy()
         self._validate_forecast_variant()
         self._validate_predictive_foresight()
+        if self.socnav_observation_version not in ("v1", "v2"):
+            raise ValueError(
+                "socnav_observation_version must be 'v1' or 'v2'; "
+                f"got {self.socnav_observation_version!r}"
+            )
 
     def _validate_rollover_proxy(self) -> None:
         """Validate opt-in rollover proxy reward settings."""

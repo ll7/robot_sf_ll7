@@ -3,15 +3,17 @@
 Subcommands (run from the repository root):
 
 * ``draw-master``: draw a master seed from the training band and print it.
-* ``split``: family-disjoint, seed-disjoint seed manifests from the recipe and a master seed.
+* ``split``: seed-disjoint seed manifests from the recipe and a master seed; the test role
+  holds out whole scenario families (``family_holdout``) or only seeds (``seed_holdout``).
 * ``collect``: run the predictive collector on one manifest with the recipe's settings.
 * ``merge``: concatenate collector shards of one role; refuses mixed metadata.
 * ``train``: run the predictor trainer with the recipe's settings and the validation file.
 * ``evaluate``: ADE/FDE of checkpoints and constant velocity on the held-out test set, and
   the recipe's acceptance gate.
 
-The recipe is ``configs/training/predictive/predictor_v0_2_0_world_residual.yaml``; the
-Slurm entry point is ``SLURM/predictor_v0_2_0_retrain.sbatch``.
+The recipes are ``configs/training/predictive/predictor_v0_2_0_world_residual.yaml``
+(family holdout) and ``configs/training/predictive/predictor_v0_2_0_world_all57.yaml`` (seed
+holdout); the Slurm entry point is ``SLURM/predictor_v0_2_0_retrain.sbatch``.
 """
 
 from __future__ import annotations
@@ -38,6 +40,9 @@ from robot_sf.training.scenario_loader import load_scenarios
 
 RECIPE_SCHEMA = "predictor_retrain_recipe.v1"
 ROLES = ("train", "val", "test")
+FAMILY_HOLDOUT = "family_holdout"
+SEED_HOLDOUT = "seed_holdout"
+TEST_SPLITS = (FAMILY_HOLDOUT, SEED_HOLDOUT)
 DEVELOPMENT_SEEDS = range(1001, 1201)
 COLLECTOR = Path("scripts/training/collect_predictive_hardcase_data.py")
 TRAINER = Path("scripts/training/train_predictive_planner.py")
@@ -57,7 +62,23 @@ def load_recipe(path: Path) -> dict[str, Any]:
         raise ValueError(f"seed band must be the training band {TRAINING_LAYOUT_RANGE}")
     if set(recipe["seeds"]["per_scenario"]) != set(ROLES):
         raise ValueError(f"seed counts must name exactly the roles {ROLES}")
+    mode = split_mode(recipe)
+    if mode not in TEST_SPLITS:
+        raise ValueError(f"test_split must be one of {TEST_SPLITS}, not {mode!r}")
+    if mode == FAMILY_HOLDOUT and not recipe.get("heldout_families"):
+        raise ValueError("a family_holdout recipe must name its heldout_families")
+    if mode == SEED_HOLDOUT and "heldout_families" in recipe:
+        raise ValueError("a seed_holdout recipe holds out no families; drop heldout_families")
     return recipe
+
+
+def split_mode(recipe: dict[str, Any]) -> str:
+    """Return the recipe's test split; recipes without the key hold out whole families.
+
+    Returns:
+        ``family_holdout`` or ``seed_holdout`` (or the unchecked value of the key).
+    """
+    return str(recipe.get("test_split", FAMILY_HOLDOUT))
 
 
 def _sha256(path: Path) -> str:
@@ -66,6 +87,10 @@ def _sha256(path: Path) -> str:
 
 def family_split(recipe: dict[str, Any]) -> dict[str, list[str]]:
     """Return scenario names per role family set: ``fit`` (train and val) and ``test``.
+
+    Under ``family_holdout`` the two sets are disjoint whole families. Under ``seed_holdout``
+    both are every scenario of the world; the roles then differ only in their seeds, which
+    ``check_seeds`` keeps disjoint.
 
     Returns:
         Mapping with sorted scenario names for ``fit`` and ``test``.
@@ -76,6 +101,9 @@ def family_split(recipe: dict[str, Any]) -> dict[str, list[str]]:
         if not archetype:
             raise ValueError(f"scenario {scenario.get('name')} has no metadata.archetype")
         families[str(archetype)].append(str(scenario["name"]))
+    if split_mode(recipe) == SEED_HOLDOUT:
+        every = sorted(n for names in families.values() for n in names)
+        return {"fit": every, "test": list(every)}
     heldout = set(recipe["heldout_families"])
     missing = heldout - set(families)
     if missing:
@@ -158,7 +186,8 @@ def write_split(recipe_path: Path, master_seed: int, out: Path) -> dict[str, Any
         "world_sha256": _sha256(Path(recipe["world"])),
         "master_seed": int(master_seed),
         "seed_band": list(TRAINING_LAYOUT_RANGE),
-        "heldout_families": sorted(recipe["heldout_families"]),
+        "test_split": split_mode(recipe),
+        "heldout_families": sorted(recipe.get("heldout_families", [])),
         "fit_scenarios": scenarios["fit"],
         "test_scenarios": scenarios["test"],
         "seeds": seeds,

@@ -89,7 +89,7 @@ planners:
   - key: prediction_planner
     algo: prediction_planner
     planner_group: experimental
-    algo_config: configs/algos/prediction_planner_release_v0_2_0.yaml
+    algo_config: configs/algos/prediction_planner_release_v0_2_0_pred_cv.yaml
     benchmark_profile: experimental
 
   - key: goal
@@ -111,15 +111,6 @@ planners:
     algo_config: configs/algos/orca_release_v0_0_8.yaml
     socnav_missing_prereq_policy: fail-fast
 
-  - key: ppo
-    algo: ppo
-    planner_group: experimental
-    # CPU inference is the established parallel-matrix profile. GPU-backed
-    # model loading in forked workers failed closed on two cluster hosts.
-    algo_config: configs/baselines/ppo_release_robot_0_0_8_cpu.yaml
-    benchmark_profile: experimental
-    adapter_impact_eval: true
-
   - key: socnav_sampling
     algo: socnav_sampling
     planner_group: experimental
@@ -137,6 +128,7 @@ planners:
 
   # Issue #9751: replaces 0.0.7 slot `hybrid_rule_v3_fast_progress_static_escape` (reported as
   # `implementation replaced`). Uses the 0.2.0 derived v4 candidate.
+
   - key: hybrid_rule_v4_fast_progress_static_escape
     algo: hybrid_rule_local_planner
     planner_group: experimental
@@ -146,6 +138,7 @@ planners:
 
   # Issue #9751: replaces 0.0.7 slot `hybrid_rule_v3_fast_progress_static_escape_continuous` (reported as
   # `implementation replaced`). Uses the 0.2.0 derived v4 candidate.
+
   - key: hybrid_rule_v4_fast_progress_static_escape_continuous
     algo: hybrid_rule_local_planner
     planner_group: experimental
@@ -153,16 +146,10 @@ planners:
       configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_continuous_s30_h600_release_0_2_0_derived.yaml
     benchmark_profile: experimental
 
-  - key: guarded_ppo
-    algo: guarded_ppo
-    planner_group: experimental
-    algo_config: configs/algos/guarded_ppo_release_v0_2_0.yaml
-    benchmark_profile: experimental
-
   - key: predictive_mppi
     algo: predictive_mppi
     planner_group: experimental
-    algo_config: configs/algos/predictive_mppi_release_v0_2_0.yaml
+    algo_config: configs/algos/predictive_mppi_release_v0_2_0_pred_cv.yaml
     benchmark_profile: experimental
 
   - key: risk_dwa

@@ -30,6 +30,7 @@ from robot_sf.benchmark.policy_search_manifest import (
 )
 from robot_sf.benchmark.release_parameter_freeze import assert_release_parameters_frozen
 from robot_sf.common.artifact_paths import get_repository_root
+from robot_sf.planner.clearance_geometry import SURFACE_CLEARANCE_V2
 from robot_sf.planner.hybrid_rule_local_planner import (
     HybridRuleLocalPlannerAdapter,
     build_hybrid_rule_local_planner_config,
@@ -88,6 +89,13 @@ _PLANNER_PEDESTRIAN_RADIUS_FIELDS = {
     "orca": "orca_pedestrian_radius_m",
     "social_force": "social_force_ped_v3_default_ped_radius",
     "sf": "social_force_ped_v3_default_ped_radius",
+}
+# Config keys that select surface clearance, which needs the pedestrian radius above.
+_SURFACE_CLEARANCE_SELECTORS = {
+    "guarded_ppo": ("guard_clearance_model",),
+    "risk_dwa": ("clearance_model",),
+    "prediction_planner": ("predictive_clearance_model",),
+    "predictive_mppi": ("clearance_model", "predictive_clearance_model"),
 }
 
 
@@ -237,6 +245,40 @@ def _apply_world_pedestrian_radius(
         fallback_config["pedestrian_radius_m"] = float(radius)
         resolved["fallback_risk_dwa"] = fallback_config
     return resolved
+
+
+def require_bound_pedestrian_radius(algo: str, config: dict[str, Any]) -> None:
+    """Refuse surface clearance when no pedestrian radius reached the planner config.
+
+    The 0.2.0 release presets carry no pedestrian radius; the benchmark binds the world's
+    ``simulation_config.ped_radius`` per scenario. Without that binding the builders fall
+    back to a default radius (or 0.0 for the Guarded PPO guard).
+
+    Raises:
+        ValueError: When a surface-clearance slot of the planner lacks its radius field.
+    """
+    algo = algo.strip().lower()
+    field = _PLANNER_PEDESTRIAN_RADIUS_FIELDS.get(algo)
+    slots: list[tuple[str, str, dict[str, Any]]] = []
+    if field is not None and any(
+        config.get(selector) == SURFACE_CLEARANCE_V2
+        for selector in _SURFACE_CLEARANCE_SELECTORS.get(algo, ())
+    ):
+        slots.append((field, field, config))
+    fallback = config.get(_RISK_DWA_FALLBACK)
+    if (
+        _uses_guarded_risk_dwa_fallback(algo, config)
+        and isinstance(fallback, dict)
+        and fallback.get("clearance_model") == SURFACE_CLEARANCE_V2
+    ):
+        slots.append((f"{_RISK_DWA_FALLBACK}.pedestrian_radius_m", "pedestrian_radius_m", fallback))
+    missing = [label for label, key, section in slots if section.get(key) is None]
+    if missing:
+        raise ValueError(
+            f"Planner {algo!r} selects surface_v2 clearance but has no pedestrian radius for "
+            f"{', '.join(missing)}. The benchmark binds it from a 0.2.0 scenario's "
+            "simulation_config.ped_radius; none was bound."
+        )
 
 
 def _apply_scenario_uncertainty_envelope_config(

@@ -774,7 +774,14 @@ def test_foundation_campaign_resolves_world_bound_robot_geometry() -> None:
     }
     for arm, robot_field in VERSIONED_RADIUS_ARMS.items():
         path = f"configs/algos/{arm}_release_v0_2_0.yaml"
-        assert roster[arm]["algo_config"] == path
+        # Plan amendment 2026-12-14: the roster runs the constant-velocity profiles of the
+        # predictive planners and no guarded PPO; the learned presets are still checked here.
+        if arm == "guarded_ppo":
+            assert arm not in roster
+        elif arm in {"prediction_planner", "predictive_mppi"}:
+            assert roster[arm]["algo_config"] == path.replace(".yaml", "_pred_cv.yaml")
+        else:
+            assert roster[arm]["algo_config"] == path
         historical = _load_yaml(f"configs/algos/{arm}_release_v0_0_8.yaml")
         assert historical.pop(robot_field) == LEGACY_0_0_8_ROBOT_RADIUS
         if arm == "guarded_ppo":
@@ -790,7 +797,7 @@ def test_foundation_campaign_resolves_world_bound_robot_geometry() -> None:
         historical[pedestrian_fields[arm]] = pedestrian_radius
 
         algo, resolved = resolve_episode_policy_runtime(
-            default_algo=roster[arm]["algo"],
+            default_algo=arm,
             algo_config_path=str(ROOT / path),
             scenario=scenario,
             seed=1001,

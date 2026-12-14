@@ -37,6 +37,26 @@ RUN = BENCHMARKS / f"{STEM}_ppo_replacement.yaml"
 MODEL_ID = cli.REPLACEMENT_MODEL_ID
 # Replacement key -> the _main arm whose settings it keeps.
 ARMS = {"ppo_v0_2_0": "ppo", "guarded_ppo_v0_2_0": "guarded_ppo"}
+# The old-weight entries _main carried until the 2026-12-14 roster decision, which left models
+# trained for another world out of the 0.2.0 waves. The PPO path keeps their settings and swaps
+# only the weights, so the entries stay pinned here.
+OLD_WEIGHT_ARMS = {
+    "ppo": {
+        "key": "ppo",
+        "algo": "ppo",
+        "planner_group": "experimental",
+        "algo_config": "configs/baselines/ppo_release_robot_0_0_8_cpu.yaml",
+        "benchmark_profile": "experimental",
+        "adapter_impact_eval": True,
+    },
+    "guarded_ppo": {
+        "key": "guarded_ppo",
+        "algo": "guarded_ppo",
+        "planner_group": "experimental",
+        "algo_config": "configs/algos/guarded_ppo_release_v0_2_0.yaml",
+        "benchmark_profile": "experimental",
+    },
+}
 
 
 def _raw(path: Path) -> dict:
@@ -44,7 +64,7 @@ def _raw(path: Path) -> dict:
 
 
 def _main_arm(key: str) -> dict:
-    return next(arm for arm in _raw(MAIN)["planners"] if arm["key"] == key)
+    return OLD_WEIGHT_ARMS[key]
 
 
 def test_replacement_run_copies_every_main_setting_except_its_arms():

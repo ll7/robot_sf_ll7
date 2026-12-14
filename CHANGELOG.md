@@ -19,7 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `_pred_cv` campaign runs `_main`'s two predictive planners with only this key changed (3,420
   episodes); its reading is the 2026-12-11 amendment in `campaign_v0_2_0_analysis.md`
   (`--comparison pred_cv`). The analysis refuses a `_pred_cv` run that lacks either planner or
-  any scenario and seed of `_main`'s grid for them.
+  any scenario and seed of `_main`'s grid for them. (The arm was withdrawn on 2026-12-14 when
+  every 0.2.0 roster switched to this predictor; see "Changed".)
 
 * **0.2.0 predictor retrain recipe.** `configs/training/predictive/predictor_v0_2_0_world_residual.yaml`
   (0.2.0 world `configs/scenarios/predictor_world_v0_2_0.yaml`, eight held-out scenario families,
@@ -86,6 +87,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `docs/release/0.2.0/assumptions_register.md`. No behaviour change.
 
 ### Changed
+
+* **0.2.0 waves without models trained for another world.** Following the maintainer decision
+  of 2026-12-14, every wave 1 and wave 2 campaign file (including the `*_w28` twins) drops the
+  planner keys `ppo` and `guarded_ppo`, whose weights come from the 0.0.8 and 0.1.x worlds. The
+  prediction planner and predictive MPPI stay and run the constant-velocity predictor profiles
+  (`*_release_v0_2_0_pred_cv.yaml`, now without a model id, so no predictor checkpoint is
+  staged); `_legacy_plant` sets the same predictor in its own profiles. Each roster has 10
+  planners: `_main` and its arms on the main scenarios 17,100 episodes, `_legacy_plant` 14,400,
+  `_norm_set` 6,300, `_norm_width` 4,200 and `_wave_2` 20,400. The `_pred_cv` arm and the
+  `pred_cv` comparison are withdrawn because they would repeat `_main`. The PPO addendum and
+  replacement campaigns are unchanged; their analysis now reports v4 − v3 without the transfer
+  row and adds replacement rows when `_main` has no old-weight PPO. Wave 2 adjusts its intervals
+  for 50 primary differences (10 planners × 5 families). A test checks that no wave roster stages
+  a learned model other than SA-CADRL's published network. Retrained models come as separate
+  campaigns.
 
 * **0.2.0 wave 2 footway drive, pedestrian response and paired reading.** All 68 wave 2
   scenarios now use the main drive with reverse up to 0.5 m/s. After its scripted start, a

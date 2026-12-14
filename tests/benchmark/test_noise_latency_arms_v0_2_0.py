@@ -87,7 +87,7 @@ def test_diff_check_refuses_a_second_change():
 def test_arm_resolves_to_the_effective_setting(tmp_path, suffix):
     """The loaded scenes carry 0.10 m noise, or a 200 ms delay of two 0.1 s steps."""
     cfg = _test_campaign(tmp_path, suffix)
-    assert cfg.episode_inventory.expected_count == 20520
+    assert cfg.episode_inventory.expected_count == 17100
     scenario = {
         "name": "case",
         "map_file": str(ROOT / "maps/svg_maps/classic_crossing.svg"),
@@ -218,7 +218,7 @@ def test_plan_registers_both_arms_in_a_dated_amendment():
     heading = "## Amendment 2026-12-11: perception-noise and latency arms"
     assert heading in text
     section = text.split(heading, 1)[1].split("\n## ", 1)[0]
-    for needle in ("_obs_noise_010", "_latency_200ms", "0.10 m", "200 ms", "20,520"):
+    for needle in ("_obs_noise_010", "_latency_200ms", "0.10 m", "200 ms", "17,100"):
         assert needle in section, needle
     table = text.split("## Inputs and episode inventory", 1)[1].split("\n## ", 1)[0]
     assert "`_obs_noise_010`, `_latency_200ms`" in table

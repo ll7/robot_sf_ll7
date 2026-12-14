@@ -9,22 +9,22 @@ scenario and seed. The seed fixes the random inputs for pairing.
 
 | Configuration suffix | Planners | Scenarios | Seeds | Episodes |
 | --- | ---: | ---: | ---: | ---: |
-| `_main` | 12 | 57 | 30 | 20,520 |
-| `_speed_spread` | 12 | 57 | 30 | 20,520 |
-| `_density_high` | 12 | 57 | 30 | 20,520 |
-| `_legacy_plant` | 12 | 48 | 30 | 17,280 |
-| `_legacy_planner_caps` | 12 affected entries | 57 | 30 | 20,520 |
-| `_radius_030`, `_radius_040`, `_radius_045` | 12 each | 57 | 30 | 20,520 each (61,560) |
-| `_ped_radius_025`, `_ped_radius_030` | 12 each | 57 | 30 | 20,520 each (41,040) |
-| `_pred_cv` | 2 | 57 | 30 | 3,420 |
-| `_obs_noise_010`, `_latency_200ms` | 12 each | 57 | 30 | 20,520 each (41,040) |
-| `_ped_inattentive`, `_ped_late_reaction` | 12 each | 57 | 30 | 20,520 each (41,040) |
-| `_norm_width` (amendment below) | 12 | 14 | 30 | 5,040 |
+| `_main` | 10 | 57 | 30 | 17,100 |
+| `_speed_spread` | 10 | 57 | 30 | 17,100 |
+| `_density_high` | 10 | 57 | 30 | 17,100 |
+| `_legacy_plant` | 10 | 48 | 30 | 14,400 |
+| `_legacy_planner_caps` | 10 affected entries | 57 | 30 | 17,100 |
+| `_radius_030`, `_radius_040`, `_radius_045` | 10 each | 57 | 30 | 17,100 each (51,300) |
+| `_ped_radius_025`, `_ped_radius_030` | 10 each | 57 | 30 | 17,100 each (34,200) |
+| `_obs_noise_010`, `_latency_200ms` | 10 each | 57 | 30 | 17,100 each (34,200) |
+| `_ped_inattentive`, `_ped_late_reaction` | 10 each | 57 | 30 | 17,100 each (34,200) |
+| `_norm_width` (amendment below) | 10 | 14 | 30 | 4,200 |
 
 The inventory uses the release scenario matrix and its authored time budgets.
-The main roster comes from 0.0.8. Prediction Planner, Predictive MPPI, Risk DWA and Guarded
-PPO use 0.2.0 copies of their configurations that bind the robot radius from the world.
-Learned planners first run with their existing weights to measure transfer to the new world.
+The main roster comes from 0.0.8. Prediction Planner, Predictive MPPI and Risk DWA use 0.2.0
+copies of their configurations that bind the robot radius from the world. Since the
+[amendment of 2026-12-14](#amendment-2026-12-14-no-learned-models-trained-for-another-world) the
+roster has 10 planners: it runs no learned model trained for another simulated world.
 [#10673](https://github.com/ll7/robot_sf_ll7/issues/10673)
 
 **Hybrid roster (changed 2026-12-10 before any evaluation result was opened).**
@@ -42,7 +42,8 @@ After the world is frozen, retrain PPO on 0.2.0. Declare the selection metric be
 and use only development seeds to select the best policy. Rerun only PPO and guarded PPO with
 those weights under `ppo_v0_2_0` and `guarded_ppo_v0_2_0`. These runs replace the old-weight PPO
 and guarded PPO runs in the reported results. Keep the old-weight runs in their own labelled table
-in the release records.
+in the release records. (Since 2026-12-14 `_main` has no old-weight PPO runs, so these runs are
+added instead; see the amendment of that date.)
 [Maintainer ruling](https://github.com/ll7/robot_sf_ll7/pull/10709#issuecomment-7525553560) ·
 [#10629 F-24](https://github.com/ll7/robot_sf_ll7/issues/10629)
 
@@ -265,7 +266,7 @@ is the parent's. Tests measure each passage at its registered width within 0.01 
 route-clearance preflight at the 0.35 m robot radius. The arm runs the `_main` roster and the
 sealed evaluation seeds on these 14 cells:
 [`_norm_width`](paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_norm_width.yaml),
-14 × 12 × 30 = 5,040 episodes.
+14 × 10 × 30 = 4,200 episodes.
 
 **Width levels.** Three levels per scenario family: the scaled cells of `_main` (*scaled*),
 1.80 m and 1.22 m. The clearance ratio is the passage width divided by the 0.70 m robot
@@ -293,7 +294,7 @@ comparison.
 | --- | --- |
 | Width level, per planner | Completion, collision and timeout rate of each planner at each of the three levels, equal-weighted over the seven cells of a level, and the paired differences 1.80 m − scaled, 1.22 m − scaled and 1.22 m − 1.80 m. Call a planner width-sensitive when its completion falls by at least two points, or its collision rate rises by at least one point, from scaled to 1.22 m and the interval excludes zero. |
 | Clearance ratio, per family | Each planner's completion at the three clearance ratios of a family, as a three-point curve with intervals. Read a family as width-limited for a planner when completion falls at both steps (scaled to 1.80 m, 1.80 m to 1.22 m) by at least two points; otherwise report the curve without a trend claim. Pool families only after the per-family curves are shown. |
-| Guard effect | `_main` has one guard contrast, `guarded_ppo` − `ppo`. Report its paired completion and collision difference at each width level. `_main` runs both hybrids with the hard guard on and has no guard-off hybrid arm, so the hybrid guard effect is not computed for this arm; the guard-off hybrid arms of RQ3 do not run these cells. |
+| Guard effect | Not computed since 2026-12-14: `_main` no longer runs `ppo` and `guarded_ppo`, its only guard contrast. `_main` runs both hybrids with the hard guard on and has no guard-off hybrid arm, so the hybrid guard effect is not computed for this arm; the guard-off hybrid arms of RQ3 do not run these cells. |
 | Goal completion near the edge | The arm runs with the #10776 fix (amendment "goal completion near the rectangle edge" and the arrival-radius amendment below): a route also completes within 0.20 m of its sampled target. Report per planner and level how many successes completed by that radius rather than by entering the rectangle, and, separately, the timeouts that ended within 1.5 m of the target outside the rectangle, which the fix does not remove when a planner stops farther away (the hybrid terminal-waypoint case, [#10779](https://github.com/ll7/robot_sf_ll7/issues/10779)). The goal rectangles keep their parents' size and orientation and move only sideways with the route, and the goal policies are the parents', so the sampling of target points along the route is the same at all three levels. |
 
 Intervals, draws, analysis seed and thresholds are those of the comparisons section: paired
@@ -402,7 +403,7 @@ far two trainings of the same recipe land apart. Two paired comparisons use thes
 
 | Result row | Comparison and default reading |
 | --- | --- |
-| Retrained vs transfer | Each of the four selected policies against PPO with its existing weights in `_main`. Read collision rate alongside completion. A completion gain with a flagged collision increase is not an improvement. |
+| Retrained vs transfer | Each of the four selected policies against PPO with its existing weights in `_main`. Read collision rate alongside completion. A completion gain with a flagged collision increase is not an improvement. Since 2026-12-14 `_main` has no old-weight PPO, so the analysis reports this row as not available. |
 | v4 vs v3 | The difference v4 − v3 of the arm values for completion, collision and force impulse (the primary force measure above), each with its interval and next to the master-seed spread of both arms. Read a difference as an effect of the reward only if it exceeds the larger of the two spreads; for completion and collision it must also meet the thresholds of the comparisons section. Otherwise read it as no evidence that the comfort cost changes outcomes. |
 
 The analysis reads the addendum run with `--comparison ppo_retrained`. Its planner keys are
@@ -452,8 +453,8 @@ Added on 2026-12-11, before any outcome of this arm existed. In `_main` each pla
 the pedestrians that the visibility model lets through: those within 10 m that no wall and no
 nearer pedestrian hides, plus a pedestrian lost from view for at most 0.5 s. The `_perfect_perception`
 arm repeats `_main` with only that model switched off, so every planner sees every pedestrian.
-Everything else stays the same: the 12 planners, the 57 scenarios, the 30 sealed evaluation
-seeds and the registered count of 20,520 episodes. The 0.0.8 plant comparison changes the
+Everything else stays the same: the 10 planners, the 57 scenarios, the 30 sealed evaluation
+seeds and the registered count of 17,100 episodes. The 0.0.8 plant comparison changes the
 perception together with the plant; this arm isolates the perception.
 
 Pair each planner's rows with its `_main` rows on identical scenario and seed keys. Switching
@@ -518,10 +519,10 @@ same sealed seeds with the fixed code:
 
 | Campaign | Episodes rerun |
 | --- | ---: |
-| `_main` | 20,520 |
-| `_legacy_plant` | 17,280 |
-| `_speed_spread` | 20,520 |
-| `_legacy_planner_caps` | 20,520 |
+| `_main` | 17,100 |
+| `_legacy_plant` | 14,400 |
+| `_speed_spread` | 17,100 |
+| `_legacy_planner_caps` | 17,100 |
 | `_rq3_P1` | 13,680 |
 | `_rq3_P0` | 12,000 |
 | `_ppo_replacement`, `_ppo_retrained` (not yet run) | 3,420 and 6,840 |
@@ -592,8 +593,8 @@ readings are fixed here, before any run at the other radii.
 
 **Radius sensitivity series.** Three arms rerun `_main` with only the robot radius changed:
 `_radius_030` (0.30 m), `_radius_040` (0.40 m) and `_radius_045` (0.45 m). Each has the same
-scenario list, planners, horizons and seed-set file as `_main`: 12 planners × 57 scenarios ×
-30 seeds = 20,520 episodes per arm, 61,560 for the three. A test allows no other difference
+scenario list, planners, horizons and seed-set file as `_main`: 10 planners × 57 scenarios ×
+30 seeds = 17,100 episodes per arm, 51,300 for the three. A test allows no other difference
 from `_main`. The series replaces any comparison with the 1.0 m plant of 0.0.8 in the thesis.
 The scenario geometry is the same in every arm. The width-scaled cells keep the openings
 they were scaled for with the 0.45 m robot, so they leave more room at smaller radii.
@@ -616,8 +617,7 @@ Then ask whether the planner order on completion changes across radius, with the
 ranking-reversal rule of the speed-spread row: a reversal needs an adjacent planner pair
 whose order switches with a completion gap of at least two points at both radii and both
 paired gap intervals excluding zero. Read collision rate alongside completion for every
-planner. PPO and guarded PPO run in each arm with the weights `_main` carries, so their
-rows read as transfer across radius, labelled as such.
+planner. PPO and guarded PPO do not run in these arms (amendment of 2026-12-14).
 
 **Learned planners.** PPO and the inner guarded PPO policy are retrained at 0.35 m with the
 recipes [`expert_ppo_release_contract_b_v0_2_0_radius_035.yaml`](../training/ppo/expert_ppo_release_contract_b_v0_2_0_radius_035.yaml)
@@ -643,11 +643,11 @@ robot radius, measured from the robot centre: 1.0 m becomes 0.35 m. With 1.0 m t
 never act for a 0.35 m robot: they start only when the robot centre is no more than 0.28 m beyond the
 robot radius from a wall (its 0.05 m or 0.20 m safety margin plus at most 0.08 m). The same formulas return the frozen values for the 0.0.8 robot, so
 `_legacy_plant` keeps its candidates. Its hybrids therefore differ from main in three of the four distances,
-as Prediction Planner, Predictive MPPI, Risk DWA and Guarded PPO already differ by plant-specific
+as Prediction Planner, Predictive MPPI and Risk DWA already differ by plant-specific
 configurations. Every arm on the 0.2.0 robot runs the
 `hybrid_rule_v4_fast_progress_static_escape{,_continuous}_s30_h600_release_0_2_0_derived.yaml`
 candidates, and the radius arms keep the 0.35 m values so that only the robot changes; the RQ3 runs
-keep their pinned candidates. The other ten planners read robot radius, pedestrian radius and
+keep their pinned candidates. The other eight planners read robot radius, pedestrian radius and
 braking from the simulated world at run time. Their remaining distance and time limits have no
 recorded formula and stay unchanged. SocNav sampling's 1.6 m near-field distance was derived from
 the 0.0.8 sizes, but it only scales a pedestrian push that the release configuration switches off.
@@ -661,8 +661,8 @@ hybrids run.
 
 Added on 2026-12-11, before any outcome of these arms existed. The two arms test errors in observed
 pedestrian positions and delays in applying commands. Each repeats `_main` with one
-setting changed and keeps the 12 planners, the 57 scenarios, the horizons and the 30 sealed
-evaluation seeds: 20,520 episodes per arm, 41,040 for the two. A test allows no other difference
+setting changed and keeps the 10 planners, the 57 scenarios, the horizons and the 30 sealed
+evaluation seeds: 17,100 episodes per arm, 34,200 for the two. A test allows no other difference
 from `_main`. The values follow the maintainer ruling of 2026-12-11.
 
 **Perception noise, `_obs_noise_010`.** Every pedestrian position that the visibility model passes
@@ -725,8 +725,8 @@ loader refuses a range setting for this force. Shortening the 3 s horizon would 
 force model itself and need a value without a source. The delay leaves the force unchanged
 and shifts only the robot state that pedestrians react to.
 
-Each arm keeps the 12 planners, the 57 scenarios, the 30 sealed evaluation seeds and the
-registered count: 20,520 episodes per arm, 41,040 for both. A test allows no other
+Each arm keeps the 10 planners, the 57 scenarios, the 30 sealed evaluation seeds and the
+registered count: 17,100 episodes per arm, 34,200 for both. A test allows no other
 difference from `_main`. Neither setting acts before the first planner action, so every
 pair is state-matched by construction.
 
@@ -749,6 +749,9 @@ neither the rows nor the readings of the other comparisons. The setting
 whose straight line to the robot centre crosses a wall. No arm uses it.
 
 ## Amendment 2026-12-11: constant-velocity predictor arm
+
+Withdrawn on 2026-12-14: every roster now uses the constant-velocity predictor, so the arm would
+repeat `_main` (see the amendment of that date). The text below records the original arm.
 
 Prediction Planner and Predictive MPPI forecast pedestrians with learned checkpoints trained in
 the 0.0.8 world (pedestrian radius 0.4 m, robot radius 1.0 m) on data from a collector that
@@ -890,30 +893,29 @@ keys for the impassable doorway.
 <!-- campaign-inventory:start -->
 | Suffix | Scope | Parent | Status | Episodes | Probe |
 | --- | --- | --- | --- | ---: | ---: |
-| `_main` | Reference | Original 0.2.0 | Rerun | 20,520 | 360 |
-| `_speed_spread` | Walking speeds | Main | Rerun | 20,520 | 360 |
-| `_density_high` | Denser background crowds | Main | Addendum | 20,520 | 360 |
-| `_legacy_planner_caps` | Planner speed limits | Main | Rerun | 20,520 | 360 |
-| `_radius_030` | Radius 0.30 m | Main | Defined | 20,520 | 360 |
-| `_radius_040` | Radius 0.40 m | Main | Defined | 20,520 | 360 |
-| `_radius_045` | Radius 0.45 m | Main | Defined | 20,520 | 360 |
-| `_ped_radius_025` | Pedestrian body radius 0.25 m | Main | Defined | 20,520 | 360 |
-| `_ped_radius_030` | Pedestrian body radius 0.30 m | Main | Defined | 20,520 | 360 |
-| `_obs_noise_010` | Position noise | Main | Defined | 20,520 | 360 |
-| `_latency_200ms` | Command delay | Main | Defined | 20,520 | 360 |
-| `_perfect_perception` | Visibility | Main | Addendum | 20,520 | 360 |
-| `_pred_cv` | Constant-velocity forecasts | Main, two predictive planners | Addendum | 3,420 | 60 |
-| `_ped_inattentive` | Pedestrians ignore the robot | Main | Addendum | 20,520 | 360 |
-| `_ped_late_reaction` | Pedestrians react 0.5 s late | Main | Addendum | 20,520 | 360 |
-| `_norm_width` | Passages 1.80 m and 1.22 m wide | Main, width-scaled cells | Addendum | 5,040 | 0 |
-| `_norm_set` | Sidewalk widths | Main | Separate protocol | 7,560 | 0 |
-| `_ppo_retrained` | Four policies | Main PPO | Addendum | 6,840 | 120 |
-| `_ppo_replacement` | Two selected-policy entries | Main PPO and guarded PPO | Replacement | 3,420 | 60 |
-| `_legacy_plant` | Historical plant | Main on shared tasks | Rerun | 17,280 | 360 |
+| `_main` | Reference | Original 0.2.0 | Rerun | 17,100 | 300 |
+| `_speed_spread` | Walking speeds | Main | Rerun | 17,100 | 300 |
+| `_density_high` | Denser background crowds | Main | Addendum | 17,100 | 300 |
+| `_legacy_planner_caps` | Planner speed limits | Main | Rerun | 17,100 | 300 |
+| `_radius_030` | Radius 0.30 m | Main | Defined | 17,100 | 300 |
+| `_radius_040` | Radius 0.40 m | Main | Defined | 17,100 | 300 |
+| `_radius_045` | Radius 0.45 m | Main | Defined | 17,100 | 300 |
+| `_ped_radius_025` | Pedestrian body radius 0.25 m | Main | Defined | 17,100 | 300 |
+| `_ped_radius_030` | Pedestrian body radius 0.30 m | Main | Defined | 17,100 | 300 |
+| `_obs_noise_010` | Position noise | Main | Defined | 17,100 | 300 |
+| `_latency_200ms` | Command delay | Main | Defined | 17,100 | 300 |
+| `_perfect_perception` | Visibility | Main | Addendum | 17,100 | 300 |
+| `_ped_inattentive` | Pedestrians ignore the robot | Main | Addendum | 17,100 | 300 |
+| `_ped_late_reaction` | Pedestrians react 0.5 s late | Main | Addendum | 17,100 | 300 |
+| `_norm_width` | Passages 1.80 m and 1.22 m wide | Main, width-scaled cells | Addendum | 4,200 | 0 |
+| `_norm_set` | Sidewalk widths | Main | Separate protocol | 6,300 | 0 |
+| `_ppo_retrained` | Four policies | Main cells | Addendum | 6,840 | 120 |
+| `_ppo_replacement` | Two selected-policy entries | Main cells | Addition | 3,420 | 60 |
+| `_legacy_plant` | Historical plant | Main on shared tasks | Rerun | 14,400 | 300 |
 | `_rq3_P1` | Guard and escape | RQ3 at 0.45 m | Historical rerun | 13,680 | 240 |
 | `_rq3_P0` | Guard and escape | P1 on shared tasks | Historical rerun | 12,000 | 0 |
 | `_rq3_P0r` | Guard and escape, radius only | P1 with the 1.0 m radius | Defined | 10,800 | 0 |
-| `_wave_2` | Further footways | Main | Separate wave | 24,480 | 0 |
+| `_wave_2` | Further footways | Main | Separate wave | 20,400 | 0 |
 <!-- campaign-inventory:end -->
 
 The norm set shares the main radius. RQ3 P1 retains its 0.80 m opening and P0 excludes
@@ -981,8 +983,8 @@ analysis checks both settings in every episode record and refuses the reading on
 leader turns back) each have two widths (1.80 and 2.50 m) and three nominal headways (0.6, 1.0
 and 1.6 s). Each event scenario has one `__control` twin in the same run, identical except that
 the scripted action is off. Four further families (oncoming walker, queue departure, temporary
-blockage, directed approach) have one scenario per width and no control. With 12 planners and
-30 seeds this gives 10,800 matched pairs and 2,880 unpaired episodes, 24,480 in total. Several
+blockage, directed approach) have one scenario per width and no control. With 10 planners and
+30 seeds this gives 9,000 matched pairs and 2,400 unpaired episodes, 20,400 in total. Several
 controls repeat the same inputs across headways, and width and headway also change actor speed
 or braking (see the [coverage note](../../docs/footway_scenario_coverage_v0_2_0.md)). The
 readings therefore describe these fixed settings, not isolated effects of width or headway.
@@ -1009,11 +1011,11 @@ reading, naming counts, planners and scenarios but no seed values, when:
   diagnostic mode.
 
 **Release and diagnostic readings.** The analysis runs in release mode unless the caller asks
-for `--mode diagnostic`. A release reading requires, independent of the package, the 12 planner
+for `--mode diagnostic`. A release reading requires, independent of the package, the 10 planner
 keys and the seed policy of the tracked wave 2 file (named set `release_eval_0_2_0`, 30 seeds),
 an ordered seed list whose digest equals the approved digest the caller passes with
 `--approved-seed-sha256` (the form the runner records as `resolved_seeds_sha256`), and an
-episode inventory that holds each of the 24,480 registered keys exactly once. Any other package
+episode inventory that holds each of the 20,400 registered keys exactly once. Any other package
 is refused. A diagnostic reading may cover a subset of planners or development seeds; its
 `analysis.json` records `analysis_mode: diagnostic` with a claim boundary, and its tables are
 titled as not release evidence.
@@ -1037,8 +1039,8 @@ rates per planner, with each width weighted one half.
 **Error margins.** Resample seeds jointly across planners, families, both twins and the unpaired
 scenarios: 120,000 draws of 30 seed positions with replacement from NumPy `default_rng` with the
 campaign's analysis seed. The first 10,000 draws give pointwise 95% percentile intervals. All
-draws give Bonferroni-adjusted intervals for the 60 primary differences (12 planners × 5
-families) at quantiles 0.05/120 and 1 − 0.05/120. A primary difference is flagged when it is at
+draws give Bonferroni-adjusted intervals for the 50 primary differences (10 planners × 5
+families) at quantiles 0.05/100 and 1 − 0.05/100. A primary difference is flagged when it is at
 least one percentage point, its adjusted interval excludes zero and its seed means vary.
 Secondary outcomes and the unpaired families are descriptive. Mark zero-width intervals as
 degenerate. No flag means the data cannot show a difference, not that there is none.
@@ -1053,13 +1055,9 @@ other planners can be larger: two seeds cannot size them. The grid stays at 30 s
 A reading that needs ±10 points for every primary difference at once would need a new design
 before the freeze.
 
-**Learned planners.** Both PPO rows reuse existing weights and read as transfer to these routes:
-`ppo` runs `ppo_release_robot_b1002_last_20261001` and `guarded_ppo` runs
-`ppo_expert_br06_v3_15m_all_maps_randomized_20260304T075200`, with the SHA-256 values
-`764a7d88f5b608237641d973634899e05a67b25e65f8b1607cfca025459824bc` and
-`8367af109a27e8879ced0c8913f6eff26df7ec59c31ea88f9a297bb2c141eb09` pinned in
-`model/registry.yaml`. The retraining and replacement campaigns cover the 57 main
-scenarios only and replace no wave 2 row.
+**Learned planners.** Wave 2 runs no PPO arm: the amendment of 2026-12-14 left the old-weight
+PPO and guarded PPO out of every wave. The retraining and replacement campaigns cover the 57
+main scenarios only and add no wave 2 row.
 
 **Turn-back at the short headway.** With avoidance on, the walker in the 0.6 s turn-back cells
 mostly slows instead of walking back, because the robot is close behind at the trigger. In the
@@ -1076,3 +1074,43 @@ safety.
 configuration so far, each pedestrian reacts to the robot.” now reads “In the main campaign and
 its arms, each pedestrian reacts to the robot.” The two wave 2 oncoming scenarios are the
 exception.
+
+## Amendment 2026-12-14: no learned models trained for another world
+
+Maintainer decision of 14 December 2026. The wave 1 and wave 2 campaigns leave out every learned
+model that was trained for another simulated world. Retrained models come later as their own
+campaigns on the same evaluation seeds.
+
+- **PPO and guarded PPO.** Their weights were trained in the 0.0.8 and 0.1.x worlds. The keys
+  `ppo` and `guarded_ppo` leave every wave campaign file, including the 28-worker twins, so each
+  roster has 10 planners. The separate PPO path (`_ppo_retrained`, `_ppo_replacement`) is
+  unchanged and runs later.
+- **Prediction Planner and Predictive MPPI.** Both stay, with the constant-velocity pedestrian
+  predictor of the 2026-12-11 amendment instead of the learned checkpoints, which were trained in
+  the 0.0.8 world on data from a collector that rotated pedestrian velocities twice. They run
+  `prediction_planner_release_v0_2_0_pred_cv.yaml` and `predictive_mppi_release_v0_2_0_pred_cv.yaml`.
+  These files no longer name a model, so no predictor checkpoint is staged or loaded;
+  `_legacy_plant` sets the same predictor in its own two files. This is the separate, dated
+  decision that the constant-velocity amendment reserved. It prefers the predictor that needs no
+  checkpoint; it does not find that the two predictors perform alike. A retrained 0.2.0
+  predictor may come later as its own campaign.
+- **`_pred_cv` withdrawn.** With the predictor switched in `_main`, the arm would repeat
+  `_main`'s two predictive planners on the same keys. Its campaign files and the `pred_cv`
+  comparison are removed.
+- **SA-CADRL.** The decision names PPO, guarded PPO and the learned predictor. SA-CADRL, which
+  runs the published GA3C-CADRL network, is not covered by it and stays.
+
+**Counts.** 10 planners × 57 scenarios × 30 seeds = 17,100 episodes for `_main` and for each arm
+on the main scenarios; `_legacy_plant` 14,400, `_norm_set` 6,300, `_norm_width` 4,200 and
+`_wave_2` 20,400. Each robot-radius probe holds 300 registered keys. The tables and counts above
+were updated with this amendment; the episode counts inside the RQ3 and PPO campaigns are
+unchanged.
+
+**Readings that change.**
+
+- The norm-width guard effect is not computed, because `_main` has no guard contrast left.
+- The retrained-PPO addendum reports v4 − v3 as declared. Its retrained-vs-transfer row needs
+  old-weight PPO in `_main` and is reported as not available.
+- A replacement run adds its rows under `ppo` and `guarded_ppo` when `_main` has no old-weight
+  rows; there is then no old-weight table.
+- Wave 2 adjusts its intervals for 50 primary differences (10 planners × 5 families).

@@ -61,7 +61,6 @@ RELEASE_CAMPAIGN_SIZES = {
     "radius_030": 57,
     "radius_040": 57,
     "radius_045": 57,
-    "pred_cv": 57,
     "obs_noise_010": 57,
     "latency_200ms": 57,
     "ped_inattentive": 57,
@@ -77,12 +76,16 @@ UNIFORM_HYBRIDS = {
     "hybrid_rule_v4_fast_progress_static_escape",
     "hybrid_rule_v4_fast_progress_static_escape_continuous",
 }
-MAIN_ROSTER = {
-    arm["key"]
-    for arm in yaml.safe_load((BENCHMARKS / f"{LEGACY_STEM}.yaml").read_text())["planners"]
-} - RETIRED_ADAPTIVE_HYBRIDS
-# The constant-velocity arm runs only the two planners whose predictor it changes.
-PREDICTIVE_ROSTER = {"prediction_planner", "predictive_mppi"}
+# PPO and guarded PPO with weights trained for another world are left out of every 0.2.0 wave
+# (maintainer decision 2026-12-14); retrained weights run as separate campaigns.
+MAIN_ROSTER = (
+    {
+        arm["key"]
+        for arm in yaml.safe_load((BENCHMARKS / f"{LEGACY_STEM}.yaml").read_text())["planners"]
+    }
+    - RETIRED_ADAPTIVE_HYBRIDS
+    - {"ppo", "guarded_ppo"}
+)
 HYBRID_OVERRIDE_FIELDS = {
     "scenario_overrides",
     "scenario_algo_overrides",
@@ -124,23 +127,22 @@ def _test_campaign(tmp_path: Path, suffix: str, *, include_ordinary: bool = Fals
 @pytest.mark.parametrize(
     ("suffix", "roster", "scenarios", "seed_count", "expected"),
     [
-        ("_main", MAIN_ROSTER, 57, 30, 20520),
-        ("_speed_spread", MAIN_ROSTER, 57, 30, 20520),
-        ("_density_high", MAIN_ROSTER, 57, 30, 20520),
-        ("_legacy_plant", MAIN_ROSTER, 48, 30, 17280),
-        ("_legacy_planner_caps", MAIN_ROSTER, 57, 30, 20520),
-        ("_norm_set", MAIN_ROSTER, 21, 30, 7560),
-        ("_ped_radius_025", MAIN_ROSTER, 57, 30, 20520),
-        ("_ped_radius_030", MAIN_ROSTER, 57, 30, 20520),
-        ("_radius_030", MAIN_ROSTER, 57, 30, 20520),
-        ("_radius_040", MAIN_ROSTER, 57, 30, 20520),
-        ("_radius_045", MAIN_ROSTER, 57, 30, 20520),
-        ("_pred_cv", PREDICTIVE_ROSTER, 57, 30, 3420),
-        ("_obs_noise_010", MAIN_ROSTER, 57, 30, 20520),
-        ("_latency_200ms", MAIN_ROSTER, 57, 30, 20520),
-        ("_ped_inattentive", MAIN_ROSTER, 57, 30, 20520),
-        ("_ped_late_reaction", MAIN_ROSTER, 57, 30, 20520),
-        ("_norm_width", MAIN_ROSTER, 14, 30, 5040),
+        ("_main", MAIN_ROSTER, 57, 30, 17100),
+        ("_speed_spread", MAIN_ROSTER, 57, 30, 17100),
+        ("_density_high", MAIN_ROSTER, 57, 30, 17100),
+        ("_legacy_plant", MAIN_ROSTER, 48, 30, 14400),
+        ("_legacy_planner_caps", MAIN_ROSTER, 57, 30, 17100),
+        ("_norm_set", MAIN_ROSTER, 21, 30, 6300),
+        ("_ped_radius_025", MAIN_ROSTER, 57, 30, 17100),
+        ("_ped_radius_030", MAIN_ROSTER, 57, 30, 17100),
+        ("_radius_030", MAIN_ROSTER, 57, 30, 17100),
+        ("_radius_040", MAIN_ROSTER, 57, 30, 17100),
+        ("_radius_045", MAIN_ROSTER, 57, 30, 17100),
+        ("_obs_noise_010", MAIN_ROSTER, 57, 30, 17100),
+        ("_latency_200ms", MAIN_ROSTER, 57, 30, 17100),
+        ("_ped_inattentive", MAIN_ROSTER, 57, 30, 17100),
+        ("_ped_late_reaction", MAIN_ROSTER, 57, 30, 17100),
+        ("_norm_width", MAIN_ROSTER, 14, 30, 4200),
     ],
 )
 def test_config_generates_full_deterministic_inventory(
@@ -618,13 +620,11 @@ def test_release_campaign_checkpoints_resolve_after_staging(name, tmp_path, monk
     local = check_campaign_arm_checkpoints_preflight(
         cfg, registry_path=registry_path, fail_closed_implicit=True
     )
-    assert {arm["planner_key"] for arm in local["arms"]} == {
-        "guarded_ppo",
-        "ppo",
-        "prediction_planner",
-        "predictive_mppi",
-        "sacadrl",
-    } & {planner.key for planner in cfg.planners}
+    # Only SA-CADRL's literature network is staged: the wave rosters carry no old-weight PPO, and
+    # the predictive planners use the constant-velocity predictor without a checkpoint.
+    assert {arm["planner_key"] for arm in local["arms"]} == {"sacadrl"} & {
+        planner.key for planner in cfg.planners
+    }
     for downloaded, resolved in zip(staged["arms"], local["arms"], strict=True):
         assert resolved["status"] == "present_local", resolved
         assert resolved["hash_source"] == "computed_file"
@@ -835,8 +835,8 @@ def test_pedestrian_radius_arm_reaches_world(arm, radius, monkeypatch):
 
     main_config = load_campaign_config(BENCHMARKS / f"{STEM}_main.yaml")
     arm_config = load_campaign_config(BENCHMARKS / f"{STEM}_{arm}.yaml")
-    assert arm_config.episode_inventory.expected_count == 57 * 12 * 30
-    assert len(arm_config.planners) == 12
+    assert arm_config.episode_inventory.expected_count == 57 * 10 * 30
+    assert len(arm_config.planners) == 10
     assert arm_config.seed_policy == main_config.seed_policy
     assert arm_config.seed_policy.expected_seed_set_size == 30
 

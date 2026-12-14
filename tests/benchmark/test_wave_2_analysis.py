@@ -666,7 +666,7 @@ def _release_campaign(**changes: Any) -> ana.Campaign:
 
 
 def test_registered_release_inputs_come_from_the_tracked_wave_2_file() -> None:
-    """Twelve planner keys, the sealed named seed set of 30 and 24,480 episode keys."""
+    """Ten planner keys, the sealed named seed set of 30 and 20,400 episode keys."""
     registered = w2.registered_release_inputs()
     assert len(registered["planner_keys"]) == 10
     assert registered["seed_policy"] == {
@@ -678,7 +678,7 @@ def test_registered_release_inputs_come_from_the_tracked_wave_2_file() -> None:
 
 
 def test_release_registration_accepts_the_registered_design() -> None:
-    """Twelve planners x 68 scenarios x 30 seeds in the approved order pass."""
+    """Ten planners x 68 scenarios x 30 seeds in the approved order pass."""
     approved = ana._sha256_payload(RELEASE_SEEDS)
     summary = w2.check_release_registration(
         _release_campaign(), DESIGN, approved_seed_sha256=approved

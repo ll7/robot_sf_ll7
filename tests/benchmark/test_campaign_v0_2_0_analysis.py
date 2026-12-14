@@ -1602,6 +1602,34 @@ def test_ppo_retrained_without_old_weight_ppo_reports_v4_vs_v3_only(tmp_path: Pa
     assert "v4 vs v3" in tables
 
 
+def test_ppo_retrained_cli_without_old_weight_ppo_exports_v4_vs_v3(tmp_path: Path) -> None:
+    """The CLI skips the unavailable transfer figure and still writes the v4 - v3 outputs."""
+    scen, seeds = ["a", "b"], list(range(1001, 1011))
+    main = write_campaign(
+        tmp_path / "main", {"orca": full_grid(scen, seeds)}, scenarios=scen, seeds=seeds
+    )
+    arms = {
+        key: full_grid(scen, seeds, outcome="timeout" if arm == "v3" else "success")
+        for arm, keys in ana.PPO_RETRAINED_ARMS.items()
+        for key in keys
+    }
+    other = write_campaign(tmp_path / "ppo", arms, scenarios=scen, seeds=seeds)
+    bind_arm(main, "main", reference_for="ppo_retrained")
+    bind_arm(other, "ppo_retrained")
+    out = tmp_path / "out"
+    assert _cli(main, other, "ppo_retrained", out) == 0
+    result = json.loads((out / "analysis.json").read_text())
+    comparison = result["comparison"]
+    assert comparison["retrained_vs_transfer"]["status"] == "not_available"
+    assert comparison["v4_vs_v3"]["completion"]["delta"] == pytest.approx(1.0)
+    assert "paired_shifts.png" not in result["figures"]
+    assert not (out / "paired_shifts.png").exists()
+    assert all((out / name).exists() for name in result["figures"])
+    tables = (out / "tables.md").read_text()
+    assert "Retrained vs transfer: not available" in tables
+    assert "v4 vs v3" in tables
+
+
 def test_contact_classes_use_two_denominators_and_keep_missing_field_apart(
     tmp_path: Path,
 ) -> None:

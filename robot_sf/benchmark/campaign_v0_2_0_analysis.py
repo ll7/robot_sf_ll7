@@ -3109,10 +3109,11 @@ def _figure_shifts(comparison: dict[str, Any]) -> dict[str, Any]:
 
     Returns:
         Shifts by planner: the four retrained policies against transfer PPO, the unchanged
-        plant group, or all paired scenarios.
+        plant group, or all paired scenarios. Empty when main has no old-weight PPO, so the
+        PPO addendum has no transfer shifts to draw.
     """
     if "retrained_vs_transfer" in comparison:
-        return comparison["retrained_vs_transfer"]["planners"]
+        return comparison["retrained_vs_transfer"].get("planners", {})
     if "groups" in comparison:
         return comparison["groups"]["unchanged"]["planners"]
     return comparison["planners"]
@@ -3197,11 +3198,11 @@ def _shift_figure(plt: Any, comparison: dict[str, Any] | None, out_dir: Path) ->
     """Draw the paired completion and collision shifts of a comparison.
 
     Returns:
-        The figure path, or nothing without a comparison.
+        The figure path, or nothing without a comparison or without shifts to draw.
     """
     paths: list[Path] = []
-    if comparison:
-        by_planner = _figure_shifts(comparison)
+    by_planner = _figure_shifts(comparison) if comparison else {}
+    if comparison and by_planner:
         names = list(by_planner)
         yy = np.arange(len(names))[::-1]
         fig, axes = plt.subplots(1, 2, figsize=(9, 0.4 * len(names) + 1.6), sharey=True)

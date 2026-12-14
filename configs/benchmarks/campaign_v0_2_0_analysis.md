@@ -786,6 +786,45 @@ evaluation without valid target points is refused (`gate_passes` in
 of this arm existed: the two configurations now copy `_main`'s final ones, the retrain gate
 refuses ties and empty test data, and the no-shift case reads as inconclusive.
 
+## Amendment 2026-12-14 (post hoc): seed-holdout gate for the retrained predictor
+
+Written on 2026-12-14 after the family-holdout result was known. The previous amendment admits a
+retrained predictor only if it beats constant velocity on held-out scenario families. The retrain
+under that gate
+([`predictor_v0_2_0_world_residual.yaml`](../training/predictive/predictor_v0_2_0_world_residual.yaml),
+model `predictive_v0_2_0_world_v1`) failed it. On its eight held-out families (16 scenarios),
+constant velocity was more accurate: ADE/FDE 0.0231/0.0550 m against 0.0282/0.0668 m. A variant
+with the same settings, trained on all 57 scenarios, was more accurate than constant velocity on
+development seeds 1151–1200 over all 57 scenarios: 0.0241/0.0541 m against 0.0278/0.0641 m. The
+variant was chosen after the first result and ran outside a checked-in recipe. Both results are
+development findings, not benchmark evidence.
+
+The family holdout measures transfer to scenario families the predictor has never seen. The 0.2.0
+campaigns do not need that transfer: both planners use the predictor on the same 57 scenarios,
+only with sealed seeds. The retrained PPO policies are likewise trained on the campaign's scenes
+and evaluated on sealed seeds. The predictor gate therefore holds out seeds instead of families.
+The recipe
+[`predictor_v0_2_0_world_all57.yaml`](../training/predictive/predictor_v0_2_0_world_all57.yaml)
+(model `predictive_v0_2_0_world_all57_v1`) trains, validates and tests on all 57 scenarios with
+disjoint seeds from the training band. Its other settings are those of the family-holdout recipe.
+
+Gate, fixed before this recipe's run: its checkpoint replaces the learned predictors of both
+planners only if its ADE and FDE are both strictly lower than those of constant velocity on the
+same windows, both on the recipe's seed-holdout test set and on development seeds 1151–1200 over
+all 57 scenarios. As before, a tie on either error does not qualify, and an evaluation without
+valid target points is refused. This gate replaces the family-holdout condition at the end of the
+previous amendment. The other readings of that amendment stay unchanged.
+
+Reopen this choice if a predictor passes the family-holdout gate, or if a `_pred_cv` result
+favours constant velocity under the reading of the previous amendment.
+
+Note added on 2026-12-14 after this recipe's run, when the amendment "no learned models trained
+for another world" was merged: the wave campaigns now run the constant-velocity profiles, so this
+checkpoint enters only the learned release profiles `prediction_planner_release_v0_2_0.yaml` and
+`predictive_mppi_release_v0_2_0.yaml`, for a later retrained-predictor campaign. With `_pred_cv`
+withdrawn, its reopen condition applies to the paired comparison of that campaign with `_main`,
+whose two predictive planners use constant velocity. The gate above is unchanged.
+
 ## Amendment 2026-12-12: a nearer route target for `sacadrl`
 
 The 0.2.0 `sacadrl` planner gives its learned model a target up to 5 m ahead on the

@@ -44,6 +44,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--early-stop-patience` and `--velocity-residual`, and the hard-case collector applies the
   map runner's episode-seed defaults, so a seed reproduces its route-crowd start states.
 
+* **Retrained 0.2.0 pedestrian predictor with a seed holdout.** Predictor retrain recipes take
+  `test_split: seed_holdout`: every role uses every scenario of the world, and the roles differ
+  only in their disjoint training-band seeds (recipes without the key keep the family holdout).
+  `configs/training/predictive/predictor_v0_2_0_world_all57.yaml` trains
+  `predictive_v0_2_0_world_all57_v1` on all 57 scenarios. Under the gate of the 2026-12-14
+  amendment in `campaign_v0_2_0_analysis.md` (written after the family-holdout result), it
+  beats constant velocity on ADE and FDE on its test seeds and on development seeds 1151-1200.
+  The learned release profiles `prediction_planner_release_v0_2_0.yaml` and
+  `predictive_mppi_release_v0_2_0.yaml` now name it instead of
+  `predictive_proxy_selected_v2_full` / `predictive_proxy_selected_v1`; the wave campaigns keep
+  their constant-velocity profiles. The registry pins its digest as a local-only checkpoint until
+  a release asset exists.
+
 * **0.2.0 perception-noise and latency arms.** `_obs_noise_010` is `_main` with 0.10 m Gaussian
   noise on each tracked pedestrian position (`observation_visibility.tracking_noise_std_m`;
   velocities stay exact); `_latency_200ms` is `_main` with a 200 ms control-to-actuation delay

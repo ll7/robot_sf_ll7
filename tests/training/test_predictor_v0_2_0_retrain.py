@@ -25,6 +25,7 @@ pytestmark = pytest.mark.new_feature_no_base(reason="The parent has no 0.2.0 pre
 
 ROOT = Path(__file__).resolve().parents[2]
 RECIPE = Path("configs/training/predictive/predictor_v0_2_0_world_residual.yaml")
+ALL57 = Path("configs/training/predictive/predictor_v0_2_0_world_all57.yaml")
 MAIN = (
     ROOT / "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml"
 )
@@ -75,6 +76,80 @@ def test_recipe_rejects_another_seed_band(tmp_path: Path) -> None:
     path = tmp_path / "recipe.yaml"
     path.write_text(yaml.safe_dump(recipe), encoding="utf-8")
     with pytest.raises(ValueError, match="training band"):
+        retrain.load_recipe(path)
+
+
+def test_family_holdout_is_the_default_split_mode() -> None:
+    recipe = _recipe()
+    assert "test_split" not in recipe
+    assert retrain.split_mode(recipe) == retrain.FAMILY_HOLDOUT
+
+
+# ---------------------------------------------------------------- seed-holdout recipe
+
+
+def test_all57_recipe_differs_from_the_family_recipe_only_in_id_and_split() -> None:
+    family = yaml.safe_load(RECIPE.read_text(encoding="utf-8"))
+    seed = yaml.safe_load(ALL57.read_text(encoding="utf-8"))
+    assert seed["model_id"] == "predictive_v0_2_0_world_all57_v1" != family["model_id"]
+    assert seed["test_split"] == retrain.SEED_HOLDOUT
+    assert "heldout_families" not in seed
+    strip = ("model_id", "test_split", "heldout_families")
+    assert {k: v for k, v in seed.items() if k not in strip} == {
+        k: v for k, v in family.items() if k not in strip
+    }
+    assert retrain.split_mode(retrain.load_recipe(ALL57)) == retrain.SEED_HOLDOUT
+
+
+def test_seed_holdout_tests_every_scenario_of_the_world() -> None:
+    split = retrain.family_split(retrain.load_recipe(ALL57))
+    assert len(split["fit"]) == 57
+    assert split["test"] == split["fit"]
+    assert split["fit"] == sorted(
+        retrain.family_split(_recipe())["fit"] + retrain.family_split(_recipe())["test"]
+    )
+
+
+def test_seed_holdout_split_keeps_role_seeds_disjoint(tmp_path: Path) -> None:
+    out = tmp_path / "split"
+    summary = retrain.write_split(ALL57, MASTER, out)
+    assert summary["test_split"] == retrain.SEED_HOLDOUT
+    assert summary["heldout_families"] == []
+    assert summary["episodes"] == {"train": 57 * 130, "val": 57 * 20, "test": 57 * 50}
+    assert summary["test_scenarios"] == summary["fit_scenarios"]
+    roles = {role: set(summary["seeds"][role]) for role in retrain.ROLES}
+    assert not roles["test"] & (roles["train"] | roles["val"])
+    assert not roles["train"] & roles["val"]
+    for role in retrain.ROLES:
+        covered: set[str] = set()
+        for name in summary["manifests"][role]:
+            mapping = yaml.safe_load((out / name).read_text(encoding="utf-8"))
+            covered |= set(mapping)
+            assert all(seeds == summary["seeds"][role] for seeds in mapping.values())
+        assert covered == set(summary["fit_scenarios"])
+
+
+def test_family_split_summary_records_its_mode(tmp_path: Path) -> None:
+    summary = retrain.write_split(RECIPE, MASTER, tmp_path / "split")
+    assert summary["test_split"] == retrain.FAMILY_HOLDOUT
+    assert len(summary["heldout_families"]) == 8
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"test_split": "scenario_holdout"}, "test_split must be one of"),
+        ({"test_split": "seed_holdout"}, "holds out no families"),
+        ({"heldout_families": []}, "must name its heldout_families"),
+    ],
+)
+def test_recipe_refuses_an_inconsistent_split_mode(
+    tmp_path: Path, change: dict, message: str
+) -> None:
+    recipe = {**yaml.safe_load(RECIPE.read_text(encoding="utf-8")), **change}
+    path = tmp_path / "recipe.yaml"
+    path.write_text(yaml.safe_dump(recipe), encoding="utf-8")
+    with pytest.raises(ValueError, match=message):
         retrain.load_recipe(path)
 
 

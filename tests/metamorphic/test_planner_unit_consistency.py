@@ -795,6 +795,10 @@ def test_foundation_campaign_resolves_world_bound_robot_geometry() -> None:
             assert historical["goal_tolerance"] == 0.25, arm
         historical["goal_tolerance"] = 0.20
         historical[pedestrian_fields[arm]] = pedestrian_radius
+        if arm in {"prediction_planner", "predictive_mppi"}:
+            # Plan amendment 2026-12-14 (post hoc): the learned presets use the predictor
+            # retrained on the 0.2.0 world instead of the 0.0.8 checkpoints.
+            historical["predictive_model_id"] = "predictive_v0_2_0_world_all57_v1"
 
         algo, resolved = resolve_episode_policy_runtime(
             default_algo=arm,

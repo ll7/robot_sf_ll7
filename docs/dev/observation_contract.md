@@ -103,10 +103,13 @@ Selecting the version:
   (`robot_config.legacy_release_0_0_8: false`) when the scenario has no explicit key, and v1
   on older worlds so earlier releases reproduce. Its episode loop passes every observation
   through `pedestrians_to_world_frame` before observation noise, tracking precision, trace
-  labels and the planner adapter read it, so adapters keep the v1 layout. That conversion runs in
-  float64; a world coordinate may differ from its v1 value by one float32 rounding step. Each
-  episode row records `algorithm_metadata.socnav_observation` with the producer version and the
-  frame the policy received.
+  labels and the planner adapter read it, so adapters keep the v1 layout. The loop passes the
+  producer's world rows for the same observation and uses them when rotating them reproduces
+  every published row bit for bit, so adapters receive exactly the v1 values. Without those rows
+  the function inverts the rotation in float64; that inverse can land one float32 step away from
+  the v1 value, because neighbouring world values can share one float32 robot-frame row, and such
+  steps changed some trajectories. Each episode row records `algorithm_metadata.socnav_observation`
+  with the producer version and the frame the policy received.
 - The PPO comparison wrapper (`robot_sf/training/ppo_comparison_env.py`) trains on v2 and takes
   the robot-frame rows as they are; its policy input (`comparison_ego_v2`) is unchanged.
 - `robot.heading` is always present, including for holonomic robots.

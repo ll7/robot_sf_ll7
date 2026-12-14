@@ -173,8 +173,8 @@ A control or a run without a cue has response `none`.
 ## Campaign size
 
 The [wave 2 campaign][campaign] has 60 paired encounter cells plus eight
-additional dynamic cells. Its inventory is **68 × 12 planners × 30 seeds =
-24,480 episodes**. The blocked fixture is outside this inventory.
+additional dynamic cells. Its inventory is **68 × 10 planners × 30 seeds =
+20,400 episodes**. The blocked fixture is outside this inventory.
 
 **Unmeasured estimate.** At the rate budgeted for the main 0.2.0 campaign in
 [its run plan][main-rate] (433.5 CPU hours over 40,320 episodes from an earlier

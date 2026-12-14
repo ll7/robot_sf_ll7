@@ -179,7 +179,15 @@ def test_release_dynamic_window_binds_plant_limits_after_reset(algo, campaign, l
     overrides = campaign_config["scenario_overrides"]
     scenario = {key: overrides[key] for key in ("robot_config", "simulation_config")}
     env_config = build_robot_config_from_scenario(scenario, scenario_path=campaign_path)
-    spec = next(row for row in campaign_config["planners"] if row["key"] == algo)
+    # The waves left guarded PPO out on 2026-12-14; its release presets stay for the PPO path.
+    guarded_presets = {
+        "main": "configs/algos/guarded_ppo_release_v0_2_0.yaml",
+        "legacy_plant": "configs/algos/guarded_ppo_release_v0_2_0_legacy_plant.yaml",
+    }
+    spec = next(
+        (row for row in campaign_config["planners"] if row["key"] == algo),
+        {"algo_config": guarded_presets[campaign]} if algo == "guarded_ppo" else None,
+    )
     _, algo_config = resolve_episode_policy_runtime(
         default_algo=algo,
         algo_config_path=str(root / spec["algo_config"]),

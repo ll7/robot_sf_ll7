@@ -143,6 +143,50 @@ def test_derived_inputs_do_not_need_the_plant_marker_of_a_newer_loader(tmp_path,
     assert older == current
 
 
+@pytest.mark.parametrize("arm", ["prediction_planner", "predictive_mppi"])
+def test_width_sweep_binds_the_legacy_world_radius_into_the_release_presets(
+    tmp_path: Path, arm: str
+) -> None:
+    """The radius-less 0.2.0 presets get the width world's radius; the guard stays strict."""
+    import yaml
+
+    from robot_sf.benchmark.camera_ready_campaign import load_campaign_config
+    from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import (
+        require_bound_pedestrian_radius,
+    )
+    from robot_sf.sim.sim_config import SimulationSettings
+
+    cfg_path, scenarios = sweep.build_derived_inputs(
+        "width",
+        seeds=[1001],
+        arms=[arm],
+        scenarios_filter=None,
+        workers=1,
+        out_dir=tmp_path,
+        step_trace=False,
+    )
+    # The width worlds are legacy and author no radius, so the world uses the default.
+    assert all("ped_radius" not in (item.get("simulation_config") or {}) for item in scenarios)
+    (planner,) = load_campaign_config(cfg_path).planners
+    derived = yaml.safe_load(Path(planner.algo_config_path).read_text(encoding="utf-8"))
+    require_bound_pedestrian_radius(arm, derived)
+    assert derived["predictive_pedestrian_radius"] == SimulationSettings.ped_radius
+
+    preset_path = next(
+        entry["algo_config"]
+        for entry in yaml.safe_load((REPO_ROOT / sweep.FOUNDATION_MAIN_CAMPAIGN).read_text())[
+            "planners"
+        ]
+        if entry["key"] == arm
+    )
+    preset = yaml.safe_load((REPO_ROOT / preset_path).read_text(encoding="utf-8"))
+    assert {
+        key: value for key, value in derived.items() if key != "predictive_pedestrian_radius"
+    } == preset
+    with pytest.raises(ValueError, match="no pedestrian radius"):
+        require_bound_pedestrian_radius(arm, preset)
+
+
 @pytest.mark.slow  # Runs the real planners, including the registered model checkpoints.
 @pytest.mark.parametrize(
     ("suite", "scenario"),

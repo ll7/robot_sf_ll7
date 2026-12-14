@@ -213,7 +213,6 @@ WORLD_PEDESTRIAN_RADIUS_FIELDS = {
     "prediction_planner": ("predictive_pedestrian_radius",),
     "predictive_mppi": ("predictive_pedestrian_radius",),
     "risk_dwa": ("pedestrian_radius_m",),
-    "guarded_ppo": ("guard_pedestrian_radius_m", "fallback_risk_dwa.pedestrian_radius_m"),
     "orca": ("orca_pedestrian_radius_m",),
     "social_force": ("social_force_ped_v3_default_ped_radius",),
 }

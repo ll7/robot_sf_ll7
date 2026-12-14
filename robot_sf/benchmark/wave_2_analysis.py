@@ -15,7 +15,7 @@ seed values.
 Every input must name the same wave 2 campaign file: the preview, the producer manifest, the
 episode inventory and the reset report each record its SHA-256. ``release`` mode (the default)
 also requires the registered planner keys, the registered seed policy, the approved ordered
-seed digest from the caller and all 24,480 registered episode keys. ``diagnostic`` mode reads a
+seed digest from the caller and all 20,400 registered episode keys. ``diagnostic`` mode reads a
 subset and labels every output as not release evidence.
 """
 
@@ -78,7 +78,7 @@ POINTWISE_DRAWS = 10_000
 BOOTSTRAP_BATCH = 20_000
 CONFIDENCE = 0.95
 FLAG_THRESHOLD = 0.01
-PRIMARY_CONTRASTS = 60  # 12 planners x 5 paired families, fixed by the plan
+PRIMARY_CONTRASTS = 50  # 10 planners x 5 paired families, fixed by the plan (amended 2026-12-14)
 
 # Review of #10813: a release reading binds every input to the registered design; a subset
 # needs the explicit diagnostic mode and carries its label into every output.
@@ -743,7 +743,7 @@ def _draw_weights(n_seeds: int, *, seed: int) -> np.ndarray:
 
 
 def _intervals(seed_means: np.ndarray, weights: np.ndarray) -> dict[str, Any]:
-    """Pointwise and 60-way adjusted percentile intervals of the mean of seed means.
+    """Pointwise and PRIMARY_CONTRASTS-way adjusted percentile intervals of the mean of seed means.
 
     Returns:
         Both intervals and whether they are degenerate.
@@ -754,7 +754,7 @@ def _intervals(seed_means: np.ndarray, weights: np.ndarray) -> dict[str, Any]:
     adjusted = np.quantile(stats, [alpha, 1 - alpha])
     return {
         "ci95": [_clean(float(pointwise[0])), _clean(float(pointwise[1]))],
-        "ci95_adjusted_60": [_clean(float(adjusted[0])), _clean(float(adjusted[1]))],
+        "ci95_adjusted": [_clean(float(adjusted[0])), _clean(float(adjusted[1]))],
         "degenerate": bool(np.isclose(pointwise[0], pointwise[1])),
     }
 
@@ -789,7 +789,7 @@ def _paired_family(
         }
         if outcome == "pedestrian_contact":
             entry["seed_means_vary"] = bool(np.ptp(seed_means) > 0)
-            low, high = entry["ci95_adjusted_60"]
+            low, high = entry["ci95_adjusted"]
             entry["flag"] = (
                 abs(entry["difference"]) >= FLAG_THRESHOLD - 1e-12
                 and entry["seed_means_vary"]
@@ -849,7 +849,7 @@ def _unpaired_family(
             "count": int(cube.sum()),
             "rate": _clean(float(seed_means.mean())),
             "by_width": {s: int(cube[i].sum()) for i, s in enumerate(scenarios)},
-            **{k: v for k, v in _intervals(seed_means, weights).items() if k != "ci95_adjusted_60"},
+            **{k: v for k, v in _intervals(seed_means, weights).items() if k != "ci95_adjusted"},
         }
     times = [values[key]["time_to_goal_s"] for key in values if values[key]["time_to_goal_s"]]
     out["time_to_goal"] = {
@@ -1002,7 +1002,7 @@ def render_markdown(result: dict[str, Any]) -> str:
         "",
         "## Pedestrian contact, event minus control (primary)",
         "",
-        "| Planner | Family | Event | Control | Difference | 95% interval | Adjusted (60) |"
+        f"| Planner | Family | Event | Control | Difference | 95% interval | Adjusted ({PRIMARY_CONTRASTS}) |"
         " Flag | Fired / assigned |",
         "|---|---|---:|---:|---:|---|---|---|---:|",
     ]
@@ -1013,7 +1013,7 @@ def render_markdown(result: dict[str, Any]) -> str:
                 f"| {planner} | {family} | {contact['event_count']}/{entry['assigned_pairs']} | "
                 f"{contact['control_count']}/{entry['assigned_pairs']} | "
                 f"{_fmt(contact['difference'])} | {contact['ci95']} | "
-                f"{contact['ci95_adjusted_60']} | {'yes' if contact['flag'] else 'no'} | "
+                f"{contact['ci95_adjusted']} | {'yes' if contact['flag'] else 'no'} | "
                 f"{entry['trigger']['fired']}/{entry['trigger']['assigned_events']} |"
             )
     lines += [

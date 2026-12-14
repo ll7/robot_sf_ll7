@@ -111,10 +111,6 @@ arms:
     status: configured
     config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_latency_200ms.yaml
     varies: 200 ms actuation latency
-  pred_cv:
-    status: configured
-    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_pred_cv.yaml
-    varies: constant-velocity pedestrian predictor in Prediction Planner and Predictive MPPI (no checkpoint)
 rows:
 # Pedestrian body and motion
 - id: A-01
@@ -1365,29 +1361,37 @@ rows:
   varied_by: [legacy_planner_caps]
 - id: A-78
   group: planners
-  assumption: Prediction Planner and Predictive MPPI use a pedestrian predictor trained before the 0.2.0 pedestrian speed model.
-  value: transfer
+  assumption: Prediction Planner and Predictive MPPI forecast pedestrians at constant velocity in every 0.2.0 wave; the learned predictor trained for the 0.0.8 world is not used.
+  value: constant_velocity
   unit: none
-  source_only: true
+  set_in:
+  - file: configs/algos/prediction_planner_release_v0_2_0_pred_cv.yaml
+    key: predictive_pedestrian_predictor
+  - file: configs/algos/predictive_mppi_release_v0_2_0_pred_cv.yaml
+    key: predictive_pedestrian_predictor
+  - file: configs/algos/prediction_planner_release_v0_2_0_legacy_plant.yaml
+    key: predictive_pedestrian_predictor
+  - file: configs/algos/predictive_mppi_release_v0_2_0_legacy_plant.yaml
+    key: predictive_pedestrian_predictor
   source:
     kind: convention
-    citation: Model registry entries predictive_proxy_selected_v2_full and predictive_proxy_selected_v1 (model/registry.yaml)
-  status: provisional
-  varied_by: [pred_cv]
-  note: "Report both planners as transfer, like the existing PPO weights. The pred_cv arm bypasses the checkpoint: its profiles configs/algos/prediction_planner_release_v0_2_0_pred_cv.yaml and configs/algos/predictive_mppi_release_v0_2_0_pred_cv.yaml set predictive_pedestrian_predictor: constant_velocity, so PredictionPlannerAdapter._predict_trajectories (robot_sf/planner/socnav_prediction.py) extrapolates each observed pedestrian velocity, _ensure_model loads no checkpoint, and predictive MPPI inherits this through _MPPIPredictor."
+    citation: Maintainer decision 2026-12-14, analysis plan amendment "no learned models trained for another world" (configs/benchmarks/campaign_v0_2_0_analysis.md)
+  status: decided
+  varied_by: []
+  note: "The profiles declare no predictive_model_id, so the campaign checkpoint preflight stages no predictor checkpoint; PredictionPlannerAdapter._predict_trajectories (robot_sf/planner/socnav_prediction.py) extrapolates each observed pedestrian velocity, _ensure_model loads no checkpoint, and predictive MPPI inherits this through _MPPIPredictor. The former pred_cv arm is withdrawn because it would repeat _main. A retrained 0.2.0 predictor may come later as its own campaign."
 - id: A-79
   group: planners
-  assumption: Learned planners first run with weights trained before the 0.2.0 world; retrained weights replace them later.
-  value: transfer
+  assumption: The 0.2.0 waves run no PPO or guarded PPO with weights trained before the 0.2.0 world; retrained weights run later as separate campaigns.
+  value: excluded
   unit: none
   source_only: true
   source:
     kind: convention
-    citation: Analysis plan, "Retrained learned planners" (configs/benchmarks/campaign_v0_2_0_analysis.md)
+    citation: Maintainer decision 2026-12-14, analysis plan amendment "no learned models trained for another world"; "Retrained learned planners" (configs/benchmarks/campaign_v0_2_0_analysis.md)
   status: decided
   varied_by: [ppo_retrained, ppo_replacement]
   foundation_register: F-24
-  note: The frozen waves and the selected retrained PPO policies use grid v1, which draws pedestrians at 0.35 m.
+  note: The selected retrained PPO policies use grid v1, which draws pedestrians at 0.35 m.
 - id: A-80
   group: planners
   assumption: The robot keeps its 0.0.8 heading at reset instead of facing its target.

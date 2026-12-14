@@ -1,16 +1,19 @@
 # 0.2.0 arrival radius with the legacy plant's planner geometry.
+# Constant-velocity pedestrian predictor, as in the 0.2.0 wave reference
+# predictive_mppi_release_v0_2_0_pred_cv.yaml (maintainer decision 2026-12-14): no model id
+# is declared, so no learned checkpoint is staged or loaded.
 # Training frames and command execution are spaced at 0.1 s (cef93136).
 # Predictive MPPI planner.
 goal_target_version: active_waypoint_v2
-# Uses the learned pedestrian predictor from the predictive planner, but scores
+# Uses the constant-velocity pedestrian predictor, but scores
 # short action sequences via CEM/MPPI instead of a one-step control lattice.
 allow_testing_algorithms: true
 
-predictive_model_id: predictive_proxy_selected_v1
 predictive_device: cpu
 predictive_max_agents: 16
 predictive_horizon_steps: 8
 predictive_rollout_dt: 0.1
+predictive_pedestrian_predictor: constant_velocity
 
 max_linear_speed: 1.5
 max_angular_speed: 1.0

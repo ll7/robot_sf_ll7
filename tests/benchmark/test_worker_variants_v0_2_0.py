@@ -26,7 +26,6 @@ WAVE_ARMS = (
     "obs_noise_010",
     "latency_200ms",
     "perfect_perception",
-    "pred_cv",
     "ped_inattentive",
     "ped_late_reaction",
     "norm_set",

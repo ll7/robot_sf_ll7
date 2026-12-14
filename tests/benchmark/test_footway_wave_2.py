@@ -56,9 +56,9 @@ def test_release_matrix_loads_and_pairs_every_headway(scenarios):
     schedule = ROOT / campaign["scenario_horizons"]
     assert hashlib.sha256(schedule.read_bytes()).hexdigest() == campaign["scenario_horizons_sha256"]
     assert set(scenarios) == yaml.safe_load(schedule.read_text())["scenarios"].keys()
-    assert len(campaign["planners"]) == 12
+    assert len(campaign["planners"]) == 10
     assert campaign["seed_policy"]["expected_seed_set_size"] == 30
-    assert campaign["episode_inventory"]["expected_count"] == len(scenarios) * 12 * 30
+    assert campaign["episode_inventory"]["expected_count"] == len(scenarios) * 10 * 30
     for family in TRIGGER_FAMILIES:
         event_rows = [
             row
@@ -99,7 +99,7 @@ def test_full_wave_2_inventory_uses_all_planners_and_cells(scenarios):
     )
     rows = [dict(row, seeds=list(range(4001, 4031))) for row in scenarios.values()]
     keys = build_inventory(inventory_cfg, rows)["episode_keys"]
-    assert len(keys) == 24480
+    assert len(keys) == 20400
     assert {key[2] for key in keys} == set(scenarios)
     assert {key[0] for key in keys} == {planner.key for planner in cfg.planners}
     assert sorted({key[3] for key in keys}) == list(range(4001, 4031))

@@ -27,11 +27,10 @@ ALGOS = ROOT / "configs/algos"
 RECIPE = "configs/training/predictive/predictor_v0_2_0_world_all57.yaml"
 MODEL_ID = "predictive_v0_2_0_world_all57_v1"
 A1_DEFECTIVE = {"predictive_proxy_selected_v2_full", "predictive_proxy_selected_v1"}
+# The learned release profiles; the constant-velocity wave profiles name no model.
 PROFILES = (
     "prediction_planner_release_v0_2_0.yaml",
-    "prediction_planner_release_v0_2_0_pred_cv.yaml",
     "predictive_mppi_release_v0_2_0.yaml",
-    "predictive_mppi_release_v0_2_0_pred_cv.yaml",
 )
 
 
@@ -86,7 +85,7 @@ def test_no_release_profile_keeps_an_a1_defective_predictor() -> None:
         assert _yaml(ALGOS / profile)["predictive_model_id"] not in A1_DEFECTIVE
 
 
-@pytest.mark.parametrize("profile", PROFILES[::2])
+@pytest.mark.parametrize("profile", PROFILES)
 def test_staged_checkpoint_matches_the_pin_and_loads(profile: str) -> None:
     """Runs where the checkpoint is staged at local_path; skipped elsewhere."""
     entry = get_registry_entry(MODEL_ID)

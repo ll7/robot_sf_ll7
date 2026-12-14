@@ -40,9 +40,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `predictive_v0_2_0_world_all57_v1` on all 57 scenarios. Under the gate of the 2026-12-14
   amendment in `campaign_v0_2_0_analysis.md` (written after the family-holdout result), it
   beats constant velocity on ADE and FDE on its test seeds and on development seeds 1151-1200.
-  `prediction_planner_release_v0_2_0.yaml`, `predictive_mppi_release_v0_2_0.yaml` and their
-  `_pred_cv` twins now name it instead of `predictive_proxy_selected_v2_full` /
-  `predictive_proxy_selected_v1`. The registry pins its digest as a local-only checkpoint until
+  The learned release profiles `prediction_planner_release_v0_2_0.yaml` and
+  `predictive_mppi_release_v0_2_0.yaml` now name it instead of
+  `predictive_proxy_selected_v2_full` / `predictive_proxy_selected_v1`; the wave campaigns keep
+  their constant-velocity profiles. The registry pins its digest as a local-only checkpoint until
   a release asset exists.
 
 * **0.2.0 perception-noise and latency arms.** `_obs_noise_010` is `_main` with 0.10 m Gaussian

@@ -818,6 +818,13 @@ previous amendment. The other readings of that amendment stay unchanged.
 Reopen this choice if a predictor passes the family-holdout gate, or if a `_pred_cv` result
 favours constant velocity under the reading of the previous amendment.
 
+Note added on 2026-12-14 after this recipe's run, when the amendment "no learned models trained
+for another world" was merged: the wave campaigns now run the constant-velocity profiles, so this
+checkpoint enters only the learned release profiles `prediction_planner_release_v0_2_0.yaml` and
+`predictive_mppi_release_v0_2_0.yaml`, for a later retrained-predictor campaign. With `_pred_cv`
+withdrawn, its reopen condition applies to the paired comparison of that campaign with `_main`,
+whose two predictive planners use constant velocity. The gate above is unchanged.
+
 ## Amendment 2026-12-12: a nearer route target for `sacadrl`
 
 The 0.2.0 `sacadrl` planner gives its learned model a target up to 5 m ahead on the

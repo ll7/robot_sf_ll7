@@ -7,7 +7,9 @@ claim_boundary: >-
 
 tracked_scopes:
   - id: maps
-    globs: ["maps/**"]
+    globs:
+      - "maps/**"
+      - "configs/scenarios/single/issue_10521_uncertain_crossing_dev_v1.svg"
     release_relevant: true
   - id: fast-pysf-maps
     globs: ["fast-pysf/maps/**"]
@@ -192,7 +194,9 @@ rows:
 
   - id: project-svg-maps
     scope: maps
-    globs: ["maps/svg_maps/*.svg"]
+    globs:
+      - "maps/svg_maps/*.svg"
+      - "configs/scenarios/single/issue_10521_uncertain_crossing_dev_v1.svg"
     exclude_globs: ["maps/svg_maps/map3_1350_buildings_inkscape.svg"]
     status: project-authored
     source: "Robot SF project-authored SVG scenario/map definitions."

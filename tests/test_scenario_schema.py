@@ -3,19 +3,17 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 import yaml
 
 from robot_sf.benchmark.cli import cli_main
+from robot_sf.benchmark.runner import load_scenario_matrix
 from robot_sf.benchmark.scenario.scenario_schema import (
     SCHEMA_FILE,
     load_scenario_schema,
     validate_scenario_list,
 )
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 def test_scenario_schema_file_uses_canonical_schemas_directory():
@@ -43,6 +41,17 @@ def test_validate_scenario_list_success():
     ]
     errs = validate_scenario_list(scenarios)
     assert errs == []
+
+
+def test_release_v0_2_0_matrix_passes_benchmark_schema_validation() -> None:
+    """The benchmark admits all 50 release cells with their authored speed overrides."""
+    matrix = (
+        Path(__file__).resolve().parents[1]
+        / "configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml"
+    )
+    scenarios = load_scenario_matrix(matrix)
+    assert len(scenarios) == 50
+    assert validate_scenario_list(scenarios) == []
 
 
 def test_validate_scenario_list_errors():

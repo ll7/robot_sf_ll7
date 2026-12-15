@@ -1,5 +1,5 @@
 # Predictor data v2 for the 0.2.0 world: the pedestrian predictor of the prediction planner
-# and predictive MPPI, trained on the scenes, robot drivers and perception it meets in use.
+# and predictive CEM, trained on the scenes, robot drivers and perception it meets in use.
 # Consumed by scripts/training/predictor_v0_2_0_retrain.py; run with
 # SLURM/predictor_v0_2_0_retrain.sbatch and RECIPE set to this file. Gate and reading:
 # configs/benchmarks/campaign_v0_2_0_analysis.md, amendment 2026-12-15 "predictor data v2".

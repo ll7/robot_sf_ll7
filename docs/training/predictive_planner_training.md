@@ -105,7 +105,7 @@ split, input digests, valid target counts and any episodes excluded because the
 contact solver used its emergency correction.
 
 For a local trial, set these fields in a copy of either predictive planner's
-0.2.0 configuration. Keep the forecast variant disabled. For predictive MPPI,
+0.2.0 configuration. Keep the forecast variant disabled. For predictive CEM,
 also set `rollout_dt` to `0.1` and `horizon_steps` to `8`.
 
 ```yaml

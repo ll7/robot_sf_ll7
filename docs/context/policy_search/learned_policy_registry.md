@@ -113,7 +113,7 @@ adapter-only proof are useful planning evidence, but they are not benchmark evid
 | `orca_residual_guarded_ppo_v0` | `residual_policy` | `staged` | `launch_packet` | `smoke_only` | Runtime residual surface exists, but learned residual training/checkpoint lineage is pending and fallback/degraded rows remain caveats. |
 | `learned_risk_model_v1` | `auxiliary_risk` | `staged` | `launch_packet` | `not_benchmark_evidence` | Pre-SLURM launch packet only; hard guards remain authoritative and learned risk may only add auxiliary candidate cost. |
 | `predictive_planner_v1` | `predictive_model` | `implemented` | `comparison_available` | `comparison_available` | Uses a learned pedestrian predictor inside a planner stack; evidence applies to the configured predictive planner, not a general learned local policy. |
-| `predictive_mppi` | `predictive_model` | `implemented` | `comparison_available` | `comparison_available` | Learned prediction informs MPPI-style rollout scoring; integration depends on predictive model/config provenance. |
+| `predictive_cem` | `predictive_model` | `implemented` | `comparison_available` | `comparison_available` | The cross-entropy method (CEM) scores action sequences using pedestrian forecasts and refits the sampling distribution to the best sequences. |
 | `lidar_ppo_mlp_gate_v1` | `lidar_policy` | `adapter_needed` | `proposal` | `blocked` | Planned LiDAR learned-policy smoke from Issues #1615/#1662; not available on `main` until launch-packet work lands and smoke training runs. |
 | `tentabot_value_scorer_v0` | `external_learned_policy` | `staged` | `smoke_and_nominal_diagnostic` | `not_benchmark_evidence` | Clean-room Robot SF scorer spike is executable, but the hand-authored recovery lane is stopped after Issues #1832, #1877, and #1908: scalar and trace-rule changes did not preserve the Issue #1832 collision baseline when reducing low-progress timeouts. Keep only as diagnostic baseline unless a separate learned-value-estimator contract is opened. |
 | `tentabot_value_scorer_v1_static_gated` | `external_learned_policy` | `staged` | `smoke_and_nominal_diagnostic` | `not_benchmark_evidence` | Clean-room v1 static-gate lane is stopped: nominal sanity stayed at 4/18 success while collisions rose to 2/18 and near misses to 4/18. Do not extend this hand static-gate mechanism. |
@@ -237,9 +237,9 @@ adapter-only proof are useful planning evidence, but they are not benchmark evid
   - `configs/training/learned_risk_model_issue_1395_launch_packet.yaml`
   - `scripts/validation/validate_learned_risk_launch_packet.py`
 
-### `predictive_planner_v1` And `predictive_mppi`
+### `predictive_planner_v1` And `predictive_cem`
 
-- `paper_or_source`: internal predictive planner and predictive MPPI configs.
+- `paper_or_source`: internal predictive planner and predictive CEM configs.
 - `upstream_implementation`: local planner stack.
 - `license`: local repository.
 - `observation_schema`: predictive planner features, obstacle features, and model/config metadata.

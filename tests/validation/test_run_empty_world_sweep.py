@@ -143,7 +143,7 @@ def test_derived_inputs_do_not_need_the_plant_marker_of_a_newer_loader(tmp_path,
     assert older == current
 
 
-@pytest.mark.parametrize("arm", ["prediction_planner", "predictive_mppi"])
+@pytest.mark.parametrize("arm", ["prediction_planner", "predictive_cem"])
 def test_width_sweep_binds_the_legacy_world_radius_into_the_release_presets(
     tmp_path: Path, arm: str
 ) -> None:

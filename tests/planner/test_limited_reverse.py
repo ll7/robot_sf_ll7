@@ -174,20 +174,20 @@ def test_orca_reverse_hysteresis_does_not_chatter_at_ninety_degrees():
 
 @pytest.mark.parametrize(
     ("kind", "aware"),
-    [("risk_dwa", True), ("predictive_mppi", True), ("hybrid_v3", False), ("sampling", False)],
+    [("risk_dwa", True), ("predictive_cem", True), ("hybrid_v3", False), ("sampling", False)],
 )
 def test_non_reverse_aware_adapter_warns_once_with_its_name(kind, aware):
     from loguru import logger
 
     from robot_sf.benchmark.map_runner_policies.map_runner_policy_common import build_adapter_policy
-    from robot_sf.planner.predictive_mppi import PredictiveMPPIAdapter, PredictiveMPPIConfig
+    from robot_sf.planner.predictive_cem import PredictiveCEMAdapter, PredictiveCEMConfig
     from robot_sf.planner.risk_dwa import RiskDWAPlannerAdapter
     from robot_sf.planner.socnav import SamplingPlannerAdapter
 
     adapter = {
         "risk_dwa": RiskDWAPlannerAdapter,
-        "predictive_mppi": lambda: PredictiveMPPIAdapter(
-            PredictiveMPPIConfig(socnav=SocNavPlannerConfig(), random_seed=1001),
+        "predictive_cem": lambda: PredictiveCEMAdapter(
+            PredictiveCEMConfig(socnav=SocNavPlannerConfig()),
             allow_fallback=True,
         ),
         "hybrid_v3": lambda: HybridRuleLocalPlannerAdapter(
@@ -215,7 +215,7 @@ def test_non_reverse_aware_adapter_warns_once_with_its_name(kind, aware):
         logger.remove(sink)
     warnings = [message for message in messages if "not reverse-aware" in message]
     if aware:
-        # RiskDWA and predictive MPPI sample the plant's reverse range (#10675).
+        # RiskDWA and predictive CEM sample the plant's reverse range (#10675).
         assert not warnings
         return
     assert len(warnings) == 1

@@ -8,9 +8,9 @@ import pytest
 import yaml
 
 from robot_sf.planner.guarded_ppo import GuardedPPOAdapter, build_guarded_ppo_config
-from robot_sf.planner.predictive_mppi import PredictiveMPPIAdapter, build_predictive_mppi_config
+from robot_sf.planner.predictive_cem import PredictiveCEMAdapter, build_predictive_cem_config
 from robot_sf.planner.risk_dwa import RiskDWAPlannerAdapter, build_risk_dwa_config
-from tests.planner.test_predictive_mppi_planner import _StubPredictor
+from tests.planner.test_predictive_cem_planner import _StubPredictor
 from tests.planner.test_risk_dwa import _observation
 
 ROOT = Path(__file__).parents[2]
@@ -109,9 +109,9 @@ def test_infeasible_escape_is_selectable_above_the_slow_speed_trigger():
     assert guard.diagnostics()["recovery_kind"] == "progress_escape"
 
 
-def test_mppi_infeasible_escape_beats_zero_with_real_clearance_costs():
-    """MPPI must retain an improving escape when every cost is invalid."""
-    cfg = build_predictive_mppi_config(
+def test_cem_infeasible_escape_beats_zero_with_real_clearance_costs():
+    """CEM must retain an improving escape when every cost is invalid."""
+    cfg = build_predictive_cem_config(
         {
             "random_seed": 1001,
             "sample_count": 8,
@@ -125,7 +125,7 @@ def test_mppi_infeasible_escape_beats_zero_with_real_clearance_costs():
             "predictive_pedestrian_radius": 0.4,
         }
     )
-    planner = PredictiveMPPIAdapter(cfg, allow_fallback=True)
+    planner = PredictiveCEMAdapter(cfg, allow_fallback=True)
     future = np.array([[[-1.6 + 1.04 * k * 0.1, 0.21] for k in range(1, 9)]])
     planner._predictor = _StubPredictor(future, anchor=(0.0, 0.0))
     obs = _observation(

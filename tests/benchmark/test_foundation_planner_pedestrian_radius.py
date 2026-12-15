@@ -25,7 +25,7 @@ from robot_sf.planner.hybrid_rule_local_planner import (
     HybridRuleLocalPlannerAdapter,
     build_hybrid_rule_local_planner_config,
 )
-from robot_sf.planner.predictive_mppi import build_predictive_mppi_config
+from robot_sf.planner.predictive_cem import build_predictive_cem_config
 from robot_sf.planner.risk_dwa import build_risk_dwa_config
 from robot_sf.planner.socnav import (
     ORCAPlannerAdapter,
@@ -97,8 +97,8 @@ def _planning_radii(algo: str, config: dict, observation: dict) -> tuple[float, 
     """Read radius inputs used by the selected planners and fallback paths."""
     if algo == "prediction_planner":
         return (_build_socnav_config(config).predictive_pedestrian_radius,)
-    if algo == "predictive_mppi":
-        return (build_predictive_mppi_config(config).socnav.predictive_pedestrian_radius,)
+    if algo == "predictive_cem":
+        return (build_predictive_cem_config(config).socnav.predictive_pedestrian_radius,)
     if algo == "risk_dwa":
         return (build_risk_dwa_config(config).pedestrian_radius_m,)
     if algo == "guarded_ppo":

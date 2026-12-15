@@ -91,7 +91,7 @@ sensor-fusion mode and are absent from this roster.
 | `hybrid_rule_v4_fast_progress_static_escape` | Hybrid SocNav input [hybrid_rule_local_planner.py:640](../robot_sf/planner/hybrid_rule_local_planner.py#L640) | Static geometry [hybrid_rule_local_planner.py:572](../robot_sf/planner/hybrid_rule_local_planner.py#L572) |
 | `hybrid_rule_v4_fast_progress_static_escape_continuous` | Hybrid SocNav input [hybrid_rule_local_planner.py:640](../robot_sf/planner/hybrid_rule_local_planner.py#L640) | Static geometry [hybrid_rule_local_planner.py:572](../robot_sf/planner/hybrid_rule_local_planner.py#L572) |
 | `guarded_ppo` | PPO dictionary plus SocNav rows in the action guard [map_runner.py:1655](../robot_sf/benchmark/map_runner/map_runner.py#L1655), [guarded_ppo.py:349](../robot_sf/planner/guarded_ppo.py#L349) | Checkpoint grid and static wall context |
-| `predictive_mppi` | SocNav rows build the forecast input [predictive_mppi.py:227](../robot_sf/planner/predictive_mppi.py#L227) | Static geometry [predictive_mppi.py:129](../robot_sf/planner/predictive_mppi.py#L129) |
+| `predictive_cem` | SocNav rows build the forecast input [predictive_cem.py:227](../robot_sf/planner/predictive_cem.py#L227) | Static geometry [predictive_cem.py:129](../robot_sf/planner/predictive_cem.py#L129) |
 | `risk_dwa` | SocNav rows drive rollout and pedestrian clearance checks [risk_dwa.py:176](../robot_sf/planner/risk_dwa.py#L176) | Static geometry [risk_dwa.py:148](../robot_sf/planner/risk_dwa.py#L148) |
 
 The unfiltered pedestrian grid was the bypass on the audited paths that use it. The optional

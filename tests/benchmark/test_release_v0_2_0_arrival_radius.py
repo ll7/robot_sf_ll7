@@ -12,7 +12,7 @@ from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import 
 )
 from robot_sf.planner.guarded_ppo import build_guarded_ppo_config, build_guarded_ppo_fallback
 from robot_sf.planner.hybrid_rule_local_planner import build_hybrid_rule_local_planner_config
-from robot_sf.planner.predictive_mppi import build_predictive_mppi_config
+from robot_sf.planner.predictive_cem import build_predictive_cem_config
 from robot_sf.planner.risk_dwa import build_risk_dwa_config
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -21,7 +21,7 @@ CONFIG_BUILDERS = {
     "guarded_ppo": build_guarded_ppo_config,
     "hybrid_rule_local_planner": build_hybrid_rule_local_planner_config,
     "prediction_planner": _build_socnav_config,
-    "predictive_mppi": build_predictive_mppi_config,
+    "predictive_cem": build_predictive_cem_config,
     "risk_dwa": build_risk_dwa_config,
     "sacadrl": _build_socnav_config,
     "social_force": _build_socnav_config,

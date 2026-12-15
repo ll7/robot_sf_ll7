@@ -1,5 +1,5 @@
 # Retrain of the pedestrian predictor for the 0.2.0 world with a seed holdout over all 57
-# scenarios (prediction planner and predictive MPPI). Consumed by
+# scenarios (prediction planner and predictive CEM). Consumed by
 # scripts/training/predictor_v0_2_0_retrain.py; run with SLURM/predictor_v0_2_0_retrain.sbatch
 # and RECIPE set to this file. Paths are relative to the repository root.
 #

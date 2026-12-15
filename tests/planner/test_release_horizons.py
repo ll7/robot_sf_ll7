@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 import yaml
 
-from robot_sf.planner.predictive_mppi import PredictiveMPPIAdapter, build_predictive_mppi_config
+from robot_sf.planner.predictive_cem import PredictiveCEMAdapter, build_predictive_cem_config
 from robot_sf.planner.socnav import PredictionPlannerAdapter
 
 ROOT = Path(__file__).parents[2] / "configs/algos"
@@ -57,14 +57,14 @@ def checkpoint_window(request):
     """Load the actual release model without fallback, then obtain its capped window."""
     arm = request.param
     payload = yaml.safe_load((ROOT / f"{arm}_release_v0_0_8.yaml").read_text())
-    config = build_predictive_mppi_config(payload)
+    config = build_predictive_cem_config(payload)
     observation = {
         "robot": {"position": [0.0, 0.0], "heading": [0.0], "speed": [0.0]},
         "goal": {"current": [5.0, 0.0], "next": [5.0, 0.0]},
         "pedestrians": {"positions": [[0.5, 12.0]], "velocities": [[0.0, -12.0]], "count": [1]},
     }
     if arm == "predictive_mppi":
-        planner = PredictiveMPPIAdapter(config, allow_fallback=False)
+        planner = PredictiveCEMAdapter(config, allow_fallback=False)
         future, mask, steps = planner._predict_future(observation)
         predictor = planner._predictor
         dt = planner.config.rollout_dt

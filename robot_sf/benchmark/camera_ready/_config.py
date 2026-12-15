@@ -18,6 +18,7 @@ from typing import Any
 
 import yaml
 
+from robot_sf.benchmark.algorithm_readiness import has_predictive_alias_collision
 from robot_sf.benchmark.analysis_trace import normalize_telemetry_profile
 from robot_sf.benchmark.camera_ready._config_types import (
     _AMV_DIMENSIONS,
@@ -1305,6 +1306,8 @@ def _parse_planner_specs(
                 safety_wrapper=_parse_safety_wrapper(entry.get("safety_wrapper"), planner_key=key),
             ),
         )
+    if has_predictive_alias_collision(p.key for p in planner_specs if p.enabled):
+        raise ValueError("duplicate predictive_cem planner in campaign")
     return planner_specs
 
 

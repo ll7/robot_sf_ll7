@@ -1,7 +1,8 @@
-"""Tests for predictive MPPI planner wiring and deterministic behavior."""
+"""Tests for predictive CEM planner wiring and deterministic behavior."""
 
 from __future__ import annotations
 
+from itertools import pairwise
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -9,9 +10,9 @@ import numpy as np
 import pytest
 import yaml
 
-from robot_sf.planner.predictive_mppi import (
-    PredictiveMPPIAdapter,
-    build_predictive_mppi_config,
+from robot_sf.planner.predictive_cem import (
+    PredictiveCEMAdapter,
+    build_predictive_cem_config,
 )
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
 
@@ -25,7 +26,7 @@ def _obs(
     ped_positions=None,
     ped_velocities=None,
 ) -> dict[str, object]:
-    """Build the compact observation payload consumed by predictive MPPI tests."""
+    """Build the compact observation payload consumed by predictive CEM tests."""
     ped_positions = [] if ped_positions is None else ped_positions
     ped_velocities = [] if ped_velocities is None else ped_velocities
     return {
@@ -49,7 +50,7 @@ def _obs(
 
 
 class _StubPredictor:
-    """Predictor test double exposing the subset used by the MPPI adapter."""
+    """Predictor test double exposing the subset used by the CEM adapter."""
 
     def __init__(
         self,
@@ -126,9 +127,9 @@ class _StubPredictor:
         return self.anchor
 
 
-def test_predictive_mppi_exposes_nested_predictor_provenance() -> None:
+def test_predictive_cem_exposes_nested_predictor_provenance() -> None:
     """Campaign metadata can prove that the nested learned predictor loaded."""
-    planner = PredictiveMPPIAdapter(build_predictive_mppi_config({}), allow_fallback=True)
+    planner = PredictiveCEMAdapter(build_predictive_cem_config({}), allow_fallback=True)
 
     class _DiagnosticPredictor:
         def foresight_diagnostics(self) -> dict[str, object]:
@@ -150,11 +151,11 @@ def test_predictive_mppi_exposes_nested_predictor_provenance() -> None:
     assert planner.foresight_degraded() is False
 
 
-def test_predictive_mppi_is_deterministic_for_fixed_seed() -> None:
+def test_predictive_cem_is_deterministic_for_fixed_seed() -> None:
     """Two planners with identical seed and predictor should return same action."""
-    cfg = build_predictive_mppi_config({"random_seed": 7, "sample_count": 24, "iterations": 2})
-    planner_a = PredictiveMPPIAdapter(cfg, allow_fallback=True)
-    planner_b = PredictiveMPPIAdapter(cfg, allow_fallback=True)
+    cfg = build_predictive_cem_config({"sample_count": 24, "iterations": 2})
+    planner_a = PredictiveCEMAdapter(cfg, allow_fallback=True)
+    planner_b = PredictiveCEMAdapter(cfg, allow_fallback=True)
     future = np.zeros((2, 8, 2), dtype=np.float32)
     future[0, :, :] = np.array([0.9, 0.2], dtype=np.float32)
     future[1, :, :] = np.array([1.1, -0.2], dtype=np.float32)
@@ -165,12 +166,12 @@ def test_predictive_mppi_is_deterministic_for_fixed_seed() -> None:
 
 
 @pytest.mark.parametrize("allow_backwards", [False, True], ids=["forward-only", "reverse-enabled"])
-def test_predictive_mppi_plans_with_tiny_forward_acceleration(allow_backwards: bool) -> None:
+def test_predictive_cem_plans_with_tiny_forward_acceleration(allow_backwards: bool) -> None:
     """Forward commands remain viable even when a reverse stop would be impractical."""
-    config = build_predictive_mppi_config(
+    config = build_predictive_cem_config(
         {"clearance_model": "surface_v2", "rollout_dt": 0.1, "sample_count": 8, "iterations": 1}
     )
-    planner = PredictiveMPPIAdapter(config)
+    planner = PredictiveCEMAdapter(config)
     planner._predictor = _StubPredictor(np.zeros((0, 8, 2), dtype=np.float32))
     settings = DifferentialDriveSettings(
         allow_backwards=allow_backwards, max_linear_accel=1e-310, max_linear_decel=1.0
@@ -187,9 +188,9 @@ def test_predictive_mppi_plans_with_tiny_forward_acceleration(allow_backwards: b
     assert abs(command[1]) <= settings.max_angular_speed
 
 
-def test_predictive_mppi_reverse_command_matches_scalar_drive(monkeypatch) -> None:
+def test_predictive_cem_reverse_command_matches_scalar_drive(monkeypatch) -> None:
     """Unequal drive limits preserve the scalar command when backing near a wall."""
-    config = build_predictive_mppi_config(
+    config = build_predictive_cem_config(
         {"clearance_model": "surface_v2", "rollout_dt": 0.1, "sample_count": 16, "iterations": 2}
     )
     settings = DifferentialDriveSettings(
@@ -199,8 +200,8 @@ def test_predictive_mppi_reverse_command_matches_scalar_drive(monkeypatch) -> No
         simulator=SimpleNamespace(robots=[SimpleNamespace(config=settings)]),
         _get_static_grid_obstacles=lambda: ([[(-0.65, -2.0), (-0.65, 2.0)]], []),
     )
-    candidate = PredictiveMPPIAdapter(config)
-    reference = PredictiveMPPIAdapter(config)
+    candidate = PredictiveCEMAdapter(config)
+    reference = PredictiveCEMAdapter(config)
     for planner in (candidate, reference):
         planner._predictor = _StubPredictor(np.zeros((0, 8, 2), dtype=np.float32))
         planner.bind_env(env)
@@ -217,14 +218,14 @@ def test_predictive_mppi_reverse_command_matches_scalar_drive(monkeypatch) -> No
     assert candidate.plan(observation) == reference.plan(observation)
 
 
-def test_predictive_mppi_caches_absent_grid_payload_and_accepts_full_elite_fraction(
+def test_predictive_cem_caches_absent_grid_payload_and_accepts_full_elite_fraction(
     monkeypatch,
 ) -> None:
-    """Predictive MPPI should cache a missing grid and keep full-elite configs valid."""
-    cfg = build_predictive_mppi_config(
+    """Predictive CEM should cache a missing grid and keep full-elite configs valid."""
+    cfg = build_predictive_cem_config(
         {"sample_count": 8, "elite_fraction": 1.0, "iterations": 1, "horizon_steps": 4}
     )
-    planner = PredictiveMPPIAdapter(cfg, allow_fallback=True)
+    planner = PredictiveCEMAdapter(cfg, allow_fallback=True)
     planner._predictor = _StubPredictor(np.zeros((0, 4, 2), dtype=np.float32))
     calls = 0
 
@@ -241,22 +242,22 @@ def test_predictive_mppi_caches_absent_grid_payload_and_accepts_full_elite_fract
     assert abs(angular) <= planner.config.max_angular_speed
 
 
-def test_predictive_mppi_stops_at_goal() -> None:
+def test_predictive_cem_stops_at_goal() -> None:
     """Planner should stop immediately when already within goal tolerance."""
-    cfg = build_predictive_mppi_config({"goal_tolerance": 0.3})
-    planner = PredictiveMPPIAdapter(cfg, allow_fallback=True)
+    cfg = build_predictive_cem_config({"goal_tolerance": 0.3})
+    planner = PredictiveCEMAdapter(cfg, allow_fallback=True)
     planner._predictor = _StubPredictor(np.zeros((0, 8, 2), dtype=np.float32))
     assert planner.plan(_obs(goal=(0.1, 0.0))) == (0.0, 0.0)
 
 
-def test_predictive_mppi_goal_target_versions_follow_route_contract() -> None:
-    """MPPI's optimizer tracks the current stage, including a final zero sentinel."""
-    legacy = PredictiveMPPIAdapter(
-        build_predictive_mppi_config({"sample_count": 8, "iterations": 1, "horizon_steps": 4}),
+def test_predictive_cem_goal_target_versions_follow_route_contract() -> None:
+    """CEM's optimizer tracks the current stage, including a final zero sentinel."""
+    legacy = PredictiveCEMAdapter(
+        build_predictive_cem_config({"sample_count": 8, "iterations": 1, "horizon_steps": 4}),
         allow_fallback=True,
     )
-    corrected = PredictiveMPPIAdapter(
-        build_predictive_mppi_config(
+    corrected = PredictiveCEMAdapter(
+        build_predictive_cem_config(
             {
                 "goal_target_version": "active_waypoint_v2",
                 "sample_count": 8,
@@ -293,9 +294,9 @@ def test_predictive_mppi_goal_target_versions_follow_route_contract() -> None:
         "pedestrians_velocities": np.zeros((0, 2)),
         "pedestrians_count": np.asarray([0]),
     }
-    flat_legacy = PredictiveMPPIAdapter(build_predictive_mppi_config({}), allow_fallback=True)
-    flat_corrected = PredictiveMPPIAdapter(
-        build_predictive_mppi_config({"goal_target_version": "active_waypoint_v2"}),
+    flat_legacy = PredictiveCEMAdapter(build_predictive_cem_config({}), allow_fallback=True)
+    flat_corrected = PredictiveCEMAdapter(
+        build_predictive_cem_config({"goal_target_version": "active_waypoint_v2"}),
         allow_fallback=True,
     )
     np.testing.assert_array_equal(flat_legacy._extract_state(flat_final)[3], [0.0, 0.0])
@@ -307,7 +308,7 @@ def test_predictive_mppi_goal_target_versions_follow_route_contract() -> None:
     assert legacy.plan(at_stage)[0] > 0.0
 
 
-def test_predictive_mppi_v2_config_changes_only_route_selector() -> None:
+def test_predictive_cem_v2_config_changes_only_route_selector() -> None:
     """The new YAML binds the correction without mutating historical settings."""
     legacy_path = Path("configs/algos/predictive_mppi_camera_ready.yaml")
     corrected_path = Path("configs/algos/predictive_mppi_camera_ready_goal_v2.yaml")
@@ -315,18 +316,18 @@ def test_predictive_mppi_v2_config_changes_only_route_selector() -> None:
     corrected = yaml.safe_load(corrected_path.read_text())
     assert corrected.pop("goal_target_version") == "active_waypoint_v2"
     assert corrected == legacy
-    assert build_predictive_mppi_config(legacy).goal_target_version == "legacy_next_goal_v1"
+    assert build_predictive_cem_config(legacy).goal_target_version == "legacy_next_goal_v1"
 
 
-def test_predictive_mppi_goal_target_version_fails_closed() -> None:
+def test_predictive_cem_goal_target_version_fails_closed() -> None:
     """An unknown release selector cannot silently fall back to historical behavior."""
     with pytest.raises(ValueError, match="Unsupported goal_target_version"):
-        build_predictive_mppi_config({"goal_target_version": "unknown"})
+        build_predictive_cem_config({"goal_target_version": "unknown"})
 
 
-def test_predictive_mppi_falls_back_to_stop_for_immediate_conflict() -> None:
+def test_predictive_cem_falls_back_to_stop_for_immediate_conflict() -> None:
     """Unsafe immediate sequences should be rejected in favor of stop."""
-    cfg = build_predictive_mppi_config(
+    cfg = build_predictive_cem_config(
         {
             "random_seed": 7,
             "sample_count": 24,
@@ -335,7 +336,7 @@ def test_predictive_mppi_falls_back_to_stop_for_immediate_conflict() -> None:
             "first_step_ped_clearance": 0.7,
         }
     )
-    planner = PredictiveMPPIAdapter(cfg, allow_fallback=True)
+    planner = PredictiveCEMAdapter(cfg, allow_fallback=True)
     future = np.zeros((1, 8, 2), dtype=np.float32)
     future[0, :, :] = np.array([0.35, 0.0], dtype=np.float32)
     planner._predictor = _StubPredictor(future, anchor=(0.4, 0.0))
@@ -344,10 +345,10 @@ def test_predictive_mppi_falls_back_to_stop_for_immediate_conflict() -> None:
     assert abs(angular) <= cfg.max_angular_speed
 
 
-def test_predictive_mppi_prefers_obstacle_channel_for_clearance(monkeypatch) -> None:
+def test_predictive_cem_prefers_obstacle_channel_for_clearance(monkeypatch) -> None:
     """Obstacle clearance should use the obstacles channel before combined occupancy."""
-    cfg = build_predictive_mppi_config({"obstacle_threshold": 0.5})
-    planner = PredictiveMPPIAdapter(cfg, allow_fallback=True)
+    cfg = build_predictive_cem_config({"obstacle_threshold": 0.5})
+    planner = PredictiveCEMAdapter(cfg, allow_fallback=True)
     planner._predictor = _StubPredictor(np.zeros((0, 8, 2), dtype=np.float32))
 
     grid = np.zeros((2, 5, 5), dtype=float)
@@ -360,24 +361,24 @@ def test_predictive_mppi_prefers_obstacle_channel_for_clearance(monkeypatch) -> 
     assert clearance == float("inf")
 
 
-def test_predictive_mppi_obstacle_clearance_requires_observation_without_grid_payload() -> None:
+def test_predictive_cem_obstacle_clearance_requires_observation_without_grid_payload() -> None:
     """Malformed clearance calls fail explicitly when no payload source is supplied."""
-    cfg = build_predictive_mppi_config({"sample_count": 8, "iterations": 1})
-    planner = PredictiveMPPIAdapter(cfg, allow_fallback=True)
+    cfg = build_predictive_cem_config({"sample_count": 8, "iterations": 1})
+    planner = PredictiveCEMAdapter(cfg, allow_fallback=True)
 
     with pytest.raises(
         ValueError,
         match=(
-            "Predictive MPPI obstacle clearance requires observation when grid_payload is absent"
+            "Predictive CEM obstacle clearance requires observation when grid_payload is absent"
         ),
     ):
         planner._min_obstacle_clearance(np.zeros(2, dtype=float))
 
 
-def test_predictive_mppi_obstacle_clearance_accepts_grid_without_observation(monkeypatch) -> None:
+def test_predictive_cem_obstacle_clearance_accepts_grid_without_observation(monkeypatch) -> None:
     """A supplied grid payload remains sufficient without an observation mapping."""
-    cfg = build_predictive_mppi_config({"obstacle_threshold": 0.5})
-    planner = PredictiveMPPIAdapter(cfg, allow_fallback=True)
+    cfg = build_predictive_cem_config({"obstacle_threshold": 0.5})
+    planner = PredictiveCEMAdapter(cfg, allow_fallback=True)
 
     grid = np.zeros((2, 5, 5), dtype=float)
     grid[0, 2, 2] = 1.0
@@ -391,9 +392,9 @@ def test_predictive_mppi_obstacle_clearance_accepts_grid_without_observation(mon
     assert clearance == float("inf")
 
 
-def test_build_predictive_mppi_config_preserves_root_and_predictive_fields() -> None:
-    """Builder should preserve both MPPI-root and predictive-root configuration values."""
-    cfg = build_predictive_mppi_config(
+def test_build_predictive_cem_config_preserves_root_and_predictive_fields() -> None:
+    """Builder should preserve both CEM-root and predictive-root configuration values."""
+    cfg = build_predictive_cem_config(
         {
             "random_seed": 13,
             "sample_count": 88,
@@ -427,22 +428,22 @@ def test_build_predictive_mppi_config_preserves_root_and_predictive_fields() -> 
         ("orca_pedestrian_radius_m", "0.28"),
     ],
 )
-def test_build_predictive_mppi_config_rejects_mistyped_orca_selectors(
+def test_build_predictive_cem_config_rejects_mistyped_orca_selectors(
     selector: str, value: object
 ) -> None:
     """The input mapping respects the shared config constructor's selector types."""
     with pytest.raises(TypeError, match=selector):
-        build_predictive_mppi_config({selector: value})
+        build_predictive_cem_config({selector: value})
 
 
-def test_predictive_mppi_batch_cost_parity_against_scalar() -> None:
+def test_predictive_cem_batch_cost_parity_against_scalar() -> None:
     """Batched sequence rollout must match scalar costs within float tolerance."""
-    from robot_sf.planner.predictive_mppi import PredictiveMPPIAdapter
+    from robot_sf.planner.predictive_cem import PredictiveCEMAdapter
 
-    cfg = build_predictive_mppi_config(
+    cfg = build_predictive_cem_config(
         {"random_seed": 42, "sample_count": 16, "iterations": 1, "horizon_steps": 6}
     )
-    planner = PredictiveMPPIAdapter(cfg, allow_fallback=True)
+    planner = PredictiveCEMAdapter(cfg, allow_fallback=True)
     future = np.zeros((3, 8, 2), dtype=np.float32)
     future[0, :, :] = np.array([1.0, 0.3], dtype=np.float32)
     future[1, :, :] = np.array([1.3, -0.1], dtype=np.float32)
@@ -596,9 +597,9 @@ def test_mppi_social_batch_empty_pedestrians() -> None:
     assert np.all(np.isfinite(costs))
 
 
-def test_surface_v2_mppi_rejects_center_distance_that_overlaps_bodies() -> None:
-    """Scalar and batched MPPI gates consume the same surface separation."""
-    config = build_predictive_mppi_config(
+def test_surface_v2_cem_rejects_center_distance_that_overlaps_bodies() -> None:
+    """Scalar and batched CEM gates consume the same surface separation."""
+    config = build_predictive_cem_config(
         {
             "clearance_model": "surface_v2",
             "predictive_clearance_model": "surface_v2",
@@ -611,7 +612,7 @@ def test_surface_v2_mppi_rejects_center_distance_that_overlaps_bodies() -> None:
             "iterations": 1,
         }
     )
-    planner = PredictiveMPPIAdapter(config, allow_fallback=True)
+    planner = PredictiveCEMAdapter(config, allow_fallback=True)
     planner._predictor = _StubPredictor(np.asarray([[[2.0, 0.0]]], dtype=float))
     sequence = np.zeros((1, 2), dtype=float)
     scalar_cost = planner._sequence_rollout(
@@ -641,10 +642,10 @@ def test_surface_v2_mppi_rejects_center_distance_that_overlaps_bodies() -> None:
     assert costs[0] >= config.invalid_sequence_cost
 
 
-def test_surface_v2_mppi_requires_positive_body_radii() -> None:
-    """The MPPI surface mode rejects absent radii instead of treating points as bodies."""
+def test_surface_v2_cem_requires_positive_body_radii() -> None:
+    """The CEM surface mode rejects absent radii instead of treating points as bodies."""
     with pytest.raises(ValueError, match="robot_radius must be finite and positive"):
-        build_predictive_mppi_config(
+        build_predictive_cem_config(
             {
                 "predictive_clearance_model": "surface_v2",
                 "predictive_robot_radius": 0.0,
@@ -674,3 +675,104 @@ def test_prediction_planner_surface_clearance_subtracts_both_body_radii_once() -
         valid_dists=np.asarray([[2.0]], dtype=float),
     )
     assert clearance == pytest.approx(0.6)
+
+
+def test_cem_runner_and_inventory():
+    """The shipped roster must reach the sampling adapter and register one arm."""
+    from robot_sf.benchmark.camera_ready.episode_inventory import build_inventory
+    from robot_sf.benchmark.map_runner.map_runner import build_map_policy
+
+    campaign = next(Path("configs/benchmarks").glob("*benchmark_data_v0_2_0_main.yaml"))
+    data = yaml.safe_load(campaign.read_text())
+    rows = [row for row in data["planners"] if row["algo"] == "predictive_cem"]
+    assert [row["key"] for row in rows] == ["predictive_cem"]
+    _, meta = build_map_policy(
+        "predictive_cem", {"allow_testing_algorithms": True, "allow_fallback": True}
+    )
+    assert meta["planner_kinematics"]["adapter_name"] == "PredictiveCEMAdapter"
+    cfg = SimpleNamespace(
+        name="sample",
+        source_config_sha256="",
+        scenario_matrix_path=campaign,
+        episode_inventory=SimpleNamespace(expected_count=1, register_path=campaign),
+        planners=[SimpleNamespace(key=rows[0]["key"], enabled=True)],
+        kinematics_matrix=data["kinematics_matrix"],
+    )
+    scenarios = [{"name": "sample", "seeds": [None]}]
+    assert build_inventory(cfg, scenarios)["episode_keys"] == [
+        ["predictive_cem", "differential_drive", "sample", None]
+    ]
+    legacy = SimpleNamespace(key="predictive_mppi", enabled=True)
+    cfg.planners = [legacy]
+    assert build_inventory(cfg, scenarios)["episode_keys"][0][0] == legacy.key
+    _, historical = build_map_policy(
+        legacy.key, {"allow_testing_algorithms": True, "allow_fallback": True}
+    )
+    assert historical["canonical_algorithm"] == "predictive_cem"
+    assert historical["algorithm"] == legacy.key
+    cfg.planners.append(SimpleNamespace(key="predictive_cem", enabled=True))
+    cfg.episode_inventory.expected_count = 2
+    with pytest.raises(ValueError, match="duplicate"):
+        build_inventory(cfg, scenarios)
+
+
+def _fixed_search(module, scale, scores):
+    planner = module.PredictiveCEMAdapter(
+        module.build_predictive_cem_config(
+            {
+                "sample_count": 8,
+                "iterations": 4,
+                "elite_fraction": 0.25,
+                "progress_escape_enabled": False,
+            }
+        ),
+        allow_fallback=True,
+    )
+    planner._predictor = _StubPredictor(np.zeros((0, 8, 2)))
+    planner._rng = SimpleNamespace(
+        normal=lambda *args, size: np.broadcast_to(
+            np.array([0.0, -0.3, -0.2, 0.1, 0.2, -0.45, 0.45, 0.4])[:, None, None], size
+        )
+    )
+    batches = []
+
+    def rank(batch, **kwargs):
+        batches.append(batch.copy())
+        return scale * np.array([7, 4, 3, 5, 6, 1, 0, 2]) + 1
+
+    planner._batch_sequence_rollout = rank
+    planner._sequence_rollout = lambda *args, **kwargs: next(scores)
+    return planner.plan(_obs()), batches, planner.config
+
+
+def test_cem_elite_fit_and_legacy_replay():
+    """Probe each next distribution with known noise, including both variance floors."""
+    from robot_sf.planner import predictive_cem as current
+    from robot_sf.planner import predictive_mppi as legacy
+
+    old = SimpleNamespace(
+        PredictiveCEMAdapter=legacy.PredictiveMPPIAdapter,
+        build_predictive_cem_config=legacy.build_predictive_mppi_config,
+    )
+    action, batches, cfg = _fixed_search(old, 1, iter([20, 1, 2, 3]))
+    assert len(batches) == 4
+    for previous, following in pairwise(batches):
+        a, b = previous[6], previous[5]
+        mean = (a + b) / 2
+        std = np.maximum(abs(a - b) / 2, [cfg.min_linear_std, cfg.min_angular_std])
+        np.testing.assert_allclose(following[0], mean)
+        np.testing.assert_allclose(following[-1], mean + 0.4 * std)
+    for scale in (1, 2):
+        result, replay, _ = _fixed_search(current, scale, iter([20, 1, 2, 3]))
+        assert result == action
+        np.testing.assert_array_equal(replay, batches)
+
+
+@pytest.mark.parametrize(
+    ("scores", "expected"), [([20, 3, 1, 2], (0.3, 0.0)), ([20, 3, 2, 1], (0.0, 0.0))]
+)
+def test_cem_final_arbitration(scores, expected):
+    """The final constant-action comparison can select the anchor or stop."""
+    from robot_sf.planner import predictive_cem
+
+    assert _fixed_search(predictive_cem, 1, iter(scores))[0] == expected

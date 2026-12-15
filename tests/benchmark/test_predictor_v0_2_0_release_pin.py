@@ -17,7 +17,7 @@ import yaml
 
 from robot_sf.models import registry as model_registry
 from robot_sf.models.registry import get_registry_entry
-from robot_sf.planner.predictive_mppi import build_predictive_mppi_config
+from robot_sf.planner.predictive_cem import build_predictive_cem_config
 from robot_sf.planner.socnav import PredictionPlannerAdapter, SocNavPlannerConfig
 from robot_sf.planner.socnav_base import _SOCNAV_CONFIG_INIT_KEYS
 
@@ -34,7 +34,7 @@ A1_DEFECTIVE = {"predictive_proxy_selected_v2_full", "predictive_proxy_selected_
 # The learned release profiles; the constant-velocity wave profiles name no model.
 PROFILES = (
     "prediction_planner_release_v0_2_0.yaml",
-    "predictive_mppi_release_v0_2_0.yaml",
+    "predictive_cem_release_v0_2_0.yaml",
 )
 
 
@@ -49,8 +49,8 @@ def _yaml(path: Path) -> dict[str, Any]:
 
 def _socnav(profile: str):
     raw = _yaml(ALGOS / profile)
-    if profile.startswith("predictive_mppi"):
-        return build_predictive_mppi_config(raw).socnav
+    if profile.startswith("predictive_cem"):
+        return build_predictive_cem_config(raw).socnav
     allowed = set(SocNavPlannerConfig.__dataclass_fields__) | _SOCNAV_CONFIG_INIT_KEYS
     return SocNavPlannerConfig(**{key: value for key, value in raw.items() if key in allowed})
 

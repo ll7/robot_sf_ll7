@@ -34,6 +34,7 @@ import numpy as np
 import yaml
 from loguru import logger
 
+from robot_sf.benchmark.algorithm_readiness import predictive_planner_key
 from robot_sf.benchmark.campaign_v0_2_0_analysis import (
     WAVE_2_W28_CONFIG_NAME,
     AnalysisRefused,
@@ -450,7 +451,7 @@ def check_release_registration(
     registered = registered_release_inputs()
     planners = list(registered["planner_keys"])
     blockers: list[dict[str, Any]] = []
-    if Counter(campaign.planners) != Counter(planners):
+    if Counter(map(predictive_planner_key, campaign.planners)) != Counter(planners):
         blockers.append(
             _blocker(
                 "unregistered_planners",
@@ -472,7 +473,7 @@ def check_release_registration(
     blockers += _release_seed_blockers(campaign, registered["seed_policy"], approved_seed_sha256)
     expected_keys = Counter(
         (planner, kinematics, scenario, seed)
-        for planner in planners
+        for planner in campaign.planners
         for kinematics in registered["kinematics"]
         for scenario in scenarios
         for seed in campaign.seeds

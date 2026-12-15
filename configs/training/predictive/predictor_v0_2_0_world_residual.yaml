@@ -1,5 +1,5 @@
 # Full retrain of the pedestrian predictor for the 0.2.0 world (prediction planner and
-# predictive MPPI). Consumed by scripts/training/predictor_v0_2_0_retrain.py; submitted with
+# predictive CEM). Consumed by scripts/training/predictor_v0_2_0_retrain.py; submitted with
 # SLURM/predictor_v0_2_0_retrain.sbatch. Paths are relative to the repository root.
 #
 # Practice: train on ground-truth tracks of the target simulator; hold out whole scenario

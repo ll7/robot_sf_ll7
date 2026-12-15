@@ -1052,7 +1052,7 @@ _LEGACY_FAST_FILES = {
     "test_doctor.py",
     "test_cli_doctor.py",
     "test_post_execution_release_doctor.py",
-    # Checkpoint provenance and Predictive MPPI adapter tests are deterministic
+    # Checkpoint provenance and Predictive CEM adapter tests are deterministic
     # contract coverage for release-smoke producer changes; keep them in the
     # exact-head changed-coverage shards.
     "test_checkpoint_provenance_issue_4970.py",
@@ -1087,7 +1087,7 @@ _LEGACY_FAST_FILES = {
     "test_release_resolved_identity.py",
     "test_release_resume_admission.py",
     "test_runtime_smoke_admission.py",
-    "test_predictive_mppi_planner.py",
+    "test_predictive_cem_planner.py",
     "test_s30_h600_runtime_smoke_contract.py",
     "test_submit_release_single_node_contract.py",
     "test_trace_dossier_package.py",

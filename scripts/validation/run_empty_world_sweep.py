@@ -232,34 +232,39 @@ def _select_sweep_planners(
     Returns:
         Planner entries to write to the derived campaign.
     """
+    from robot_sf.benchmark.algorithm_readiness import predictive_planner_key
+
     if arms:
-        missing = set(arms) - {planner["key"] for planner in planners}
+        requested = {predictive_planner_key(arm) for arm in arms}
+        missing = requested - {predictive_planner_key(planner["key"]) for planner in planners}
         if missing:
             raise RuntimeError(f"unknown arms {sorted(missing)}")
-        planners = [planner for planner in planners if planner["key"] in arms]
+        planners = [
+            planner for planner in planners if predictive_planner_key(planner["key"]) in requested
+        ]
     if suite != "width":
         return planners
 
     campaign = repo_root / FOUNDATION_MAIN_CAMPAIGN
-    keys = {"prediction_planner", "predictive_mppi"}
+    keys = {"prediction_planner", "predictive_cem"}
     # Only the radius-less 0.2.0 presets need the world radius; older sources declare their own.
     world_radius = _legacy_world_ped_radius(scenarios) if campaign.is_file() and scenarios else None
     if not campaign.is_file():
         # Older sources accept the width prediction planner's declared robot radius.
         campaign = repo_root / SUITES["main"]
-        keys = {"predictive_mppi"}
-    selected = [planner for planner in planners if planner["key"] in keys]
+        keys = {"predictive_cem"}
+    selected = [planner for planner in planners if predictive_planner_key(planner["key"]) in keys]
     if not selected:
         return planners
 
     release_planners = yaml.safe_load(campaign.read_text(encoding="utf-8"))["planners"]
     release_configs = {
-        planner["key"]: planner["algo_config"]
+        predictive_planner_key(planner["key"]): planner["algo_config"]
         for planner in release_planners
-        if planner["key"] in keys
+        if predictive_planner_key(planner["key"]) in keys
     }
     for planner in selected:
-        planner["algo_config"] = release_configs[planner["key"]]
+        planner["algo_config"] = release_configs[predictive_planner_key(planner["key"])]
         if world_radius is None or out_dir is None:
             continue
         preset = yaml.safe_load((repo_root / planner["algo_config"]).read_text(encoding="utf-8"))

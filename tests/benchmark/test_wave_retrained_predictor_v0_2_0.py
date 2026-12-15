@@ -1,7 +1,7 @@
 """The final 0.2.0 waves run the two predictive planners with the retrained predictor.
 
 Maintainer decision 2026-12-14: the pedestrian predictor is retrained on the 0.2.0 world
-(``predictive_v0_2_0_world_all57_v1``, #10835) and Prediction Planner and Predictive MPPI use it
+(``predictive_v0_2_0_world_all57_v1``, #10835) and Prediction Planner and Predictive CEM use it
 in the final waves. Every wave arm is read against ``_main`` on matched keys, so each arm and its
 28-worker twin names the same two learned release profiles. The matrix-certification base config,
 the parked historical plant and the constant-velocity reference addenda ``_main_cvref`` and
@@ -19,7 +19,7 @@ from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import 
     _build_socnav_config,
     _resolve_policy_search_candidate_runtime,
 )
-from robot_sf.planner.predictive_mppi import build_predictive_mppi_config
+from robot_sf.planner.predictive_cem import build_predictive_cem_config
 from robot_sf.planner.socnav_base import PREDICTIVE_PREDICTOR_LEARNED
 
 pytestmark = pytest.mark.new_feature_no_base(
@@ -29,7 +29,7 @@ pytestmark = pytest.mark.new_feature_no_base(
 ROOT = Path(__file__).resolve().parents[2]
 BENCHMARKS = ROOT / "configs/benchmarks"
 STEM = "paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0"
-PREDICTIVE = ("prediction_planner", "predictive_mppi")
+PREDICTIVE = ("prediction_planner", "predictive_cem")
 RETRAINED_MODEL_ID = "predictive_v0_2_0_world_all57_v1"
 # Wave 1 (main and every arm read against it), the norm set and wave 2.
 WAVE_ARMS = (
@@ -80,8 +80,8 @@ def _resolved_socnav(entry: dict) -> object:
         config_root=ROOT,
     )
     assert algo == entry["key"]
-    if algo == "predictive_mppi":
-        return build_predictive_mppi_config(raw).socnav
+    if algo == "predictive_cem":
+        return build_predictive_cem_config(raw).socnav
     return _build_socnav_config(raw)
 
 

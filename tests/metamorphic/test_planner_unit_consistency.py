@@ -55,14 +55,16 @@ HYBRID_V3 = ROOT / "configs/algos/hybrid_rule_v3_static_margin0_waypoint2.yaml"
 FOUNDATION_CAMPAIGN = (
     "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml"
 )
+LEGACY_KEYS = {"predictive_cem": "predictive_mppi"}
 VERSIONED_RADIUS_ARMS = {
     "prediction_planner": "predictive_robot_radius",
-    "predictive_mppi": "predictive_robot_radius",
+    "predictive_cem": "predictive_robot_radius",
     "guarded_ppo": "guard_robot_radius_m",
     "risk_dwa": "robot_radius_m",
 }
 FROZEN_RADIUS_CONFIGS = {
-    f"configs/algos/{arm}_release_v0_0_8.yaml" for arm in VERSIONED_RADIUS_ARMS
+    f"configs/algos/{LEGACY_KEYS.get(arm, arm)}_release_v0_0_8.yaml"
+    for arm in VERSIONED_RADIUS_ARMS
 }
 DRIVE = DifferentialDriveSettings()
 SIM = SimulationSettings()
@@ -723,7 +725,7 @@ def _assert_reference_and_learned_arm_configs(
     assert ppo["predictive_foresight_enabled"] is False
 
 
-def _assert_guard_mppi_and_dwa_configs(resolved: dict[str, tuple[str, dict[str, Any]]]) -> None:
+def _assert_guard_cem_and_dwa_configs(resolved: dict[str, tuple[str, dict[str, Any]]]) -> None:
     """Check physical geometry, command-based guard cadence, and checkpoint grid."""
     guarded = resolved["guarded_ppo"][1]
     assert guarded["guard_clearance_model"] == "surface_v2"
@@ -733,15 +735,15 @@ def _assert_guard_mppi_and_dwa_configs(resolved: dict[str, tuple[str, dict[str, 
     assert guarded["guard_rollout_dt"] == pytest.approx(SIM.time_per_step_in_secs)
     assert guarded["fallback_risk_dwa"]["goal_target_version"] == "active_waypoint_v2"
 
-    mppi = resolved["predictive_mppi"][1]
-    assert mppi["clearance_model"] == "surface_v2"
-    assert mppi["predictive_clearance_model"] == "surface_v2"
-    assert mppi["predictive_robot_radius"] == LEGACY_0_0_8_ROBOT_RADIUS
-    assert mppi["predictive_pedestrian_radius"] == pytest.approx(SIM.ped_radius)
-    assert mppi["max_angular_speed"] == pytest.approx(DRIVE.max_angular_speed)
-    assert mppi["rollout_dt"] == pytest.approx(0.1)
-    assert mppi["predictive_rollout_dt"] == pytest.approx(0.1)
-    assert mppi["goal_target_version"] == "active_waypoint_v2"
+    cem = resolved["predictive_mppi"][1]
+    assert cem["clearance_model"] == "surface_v2"
+    assert cem["predictive_clearance_model"] == "surface_v2"
+    assert cem["predictive_robot_radius"] == LEGACY_0_0_8_ROBOT_RADIUS
+    assert cem["predictive_pedestrian_radius"] == pytest.approx(SIM.ped_radius)
+    assert cem["max_angular_speed"] == pytest.approx(DRIVE.max_angular_speed)
+    assert cem["rollout_dt"] == pytest.approx(0.1)
+    assert cem["predictive_rollout_dt"] == pytest.approx(0.1)
+    assert cem["goal_target_version"] == "active_waypoint_v2"
 
     dwa = resolved["risk_dwa"][1]
     assert dwa["clearance_model"] == "surface_v2"
@@ -757,7 +759,7 @@ def test_0_0_8_release_resolves_versioned_physical_configs_for_all_arms() -> Non
     entries, resolved = _resolved_0_0_8_release_configs()
     _assert_prediction_and_social_force_configs(entries, resolved)
     _assert_reference_and_learned_arm_configs(resolved)
-    _assert_guard_mppi_and_dwa_configs(resolved)
+    _assert_guard_cem_and_dwa_configs(resolved)
 
 
 def test_foundation_campaign_resolves_world_bound_robot_geometry() -> None:
@@ -768,7 +770,7 @@ def test_foundation_campaign_resolves_world_bound_robot_geometry() -> None:
     pedestrian_radius = scenario["simulation_config"]["ped_radius"]
     pedestrian_fields = {
         "prediction_planner": "predictive_pedestrian_radius",
-        "predictive_mppi": "predictive_pedestrian_radius",
+        "predictive_cem": "predictive_pedestrian_radius",
         "guarded_ppo": "guard_pedestrian_radius_m",
         "risk_dwa": "pedestrian_radius_m",
     }
@@ -780,7 +782,7 @@ def test_foundation_campaign_resolves_world_bound_robot_geometry() -> None:
             assert arm not in roster
         else:
             assert roster[arm]["algo_config"] == path
-        historical = _load_yaml(f"configs/algos/{arm}_release_v0_0_8.yaml")
+        historical = _load_yaml(f"configs/algos/{LEGACY_KEYS.get(arm, arm)}_release_v0_0_8.yaml")
         assert historical.pop(robot_field) == LEGACY_0_0_8_ROBOT_RADIUS
         if arm == "guarded_ppo":
             fallback = historical["fallback_risk_dwa"]
@@ -793,7 +795,7 @@ def test_foundation_campaign_resolves_world_bound_robot_geometry() -> None:
             assert historical["goal_tolerance"] == 0.25, arm
         historical["goal_tolerance"] = 0.20
         historical[pedestrian_fields[arm]] = pedestrian_radius
-        if arm in {"prediction_planner", "predictive_mppi"}:
+        if arm in {"prediction_planner", "predictive_cem"}:
             # Plan amendment 2026-12-14 (post hoc): the learned presets use the predictor
             # retrained on the 0.2.0 world instead of the 0.0.8 checkpoints.
             historical["predictive_model_id"] = "predictive_v0_2_0_world_all57_v1"

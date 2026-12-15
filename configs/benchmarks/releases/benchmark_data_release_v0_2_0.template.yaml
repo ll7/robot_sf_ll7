@@ -15,7 +15,7 @@ planning_base_sha: "{{latest_main_base_commit}}"
 #   ../paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_ped_radius_030.yaml
 # Each has a 28-worker variant. See ../campaign_v0_2_0_analysis.md for pairing.
 canonical_campaign_config: ../paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
-campaign_config_sha256: 5a7a7fae1188bb9c0bba73eb6ecf2d08b782240bd837875c6ed22f5ebf436d00
+campaign_config_sha256: aee91c6164233258294e6de73401eb48e7f60ac734fd4be29c379fe7bdeeec5c
 matrix:
   planner_arms: 10
   scenarios: 57
@@ -56,7 +56,7 @@ planners:
   - sacadrl
   - hybrid_rule_v4_fast_progress_static_escape
   - hybrid_rule_v4_fast_progress_static_escape_continuous
-  - predictive_mppi
+  - predictive_cem
   - risk_dwa
   groups:
     prediction_planner: experimental
@@ -67,7 +67,7 @@ planners:
     sacadrl: experimental
     hybrid_rule_v4_fast_progress_static_escape: experimental
     hybrid_rule_v4_fast_progress_static_escape_continuous: experimental
-    predictive_mppi: experimental
+    predictive_cem: experimental
     risk_dwa: experimental
 kinematics:
   matrix: [differential_drive]

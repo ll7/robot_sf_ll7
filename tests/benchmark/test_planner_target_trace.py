@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from robot_sf.benchmark.map_runner.map_runner_episode import _planner_target_xy_from_stats
-from robot_sf.planner.predictive_mppi import PredictiveMPPIAdapter, build_predictive_mppi_config
+from robot_sf.planner.predictive_cem import PredictiveCEMAdapter, build_predictive_cem_config
 from robot_sf.planner.risk_dwa import RiskDWAPlannerAdapter, RiskDWAPlannerConfig
 
 
@@ -102,10 +102,10 @@ def test_risk_dwa_target_matches_selector_for_sentinel_next() -> None:
     assert planner.diagnostics()["planner_target_xy"] == [float(selected[0]), float(selected[1])]
 
 
-def test_predictive_mppi_records_selector_output() -> None:
-    """Predictive MPPI diagnostics carry exactly the target its selector chose."""
-    planner = PredictiveMPPIAdapter(
-        build_predictive_mppi_config({"goal_tolerance": 0.3}), allow_fallback=True
+def test_predictive_cem_records_selector_output() -> None:
+    """Predictive CEM diagnostics carry exactly the target its selector chose."""
+    planner = PredictiveCEMAdapter(
+        build_predictive_cem_config({"goal_tolerance": 0.3}), allow_fallback=True
     )
     assert planner.diagnostics()["planner_target_xy"] is None
     obs = _obs((5.0, 5.0), (5.1, 5.0), (5.1, 5.0))

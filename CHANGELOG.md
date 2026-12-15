@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 * **Constant-velocity reference addenda for the final 0.2.0 waves.** `_main_cvref` (3,420
   episodes) and `_wave_2_cvref` (4,080) run `_main` and `_wave_2` restricted to Prediction
-  Planner and Predictive MPPI with the committed constant-velocity profiles
+  Planner and Predictive CEM with the committed constant-velocity profiles
   (`*_release_v0_2_0_pred_cv.yaml`), each with a 28-worker twin. Everything else equals the
   parent file; `tests/benchmark/test_cv_reference_addenda_v0_2_0.py` checks the YAML, the
   resolved episode keys and the absence of a predictor checkpoint. The analysis plan registers
@@ -51,7 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   input tensor is unchanged. Contract: `docs/dev/observation_contract.md`.
 
 * **Constant-velocity pedestrian predictor and the 0.2.0 `_pred_cv` arm.** The prediction
-  planner and predictive MPPI take `predictive_pedestrian_predictor: constant_velocity`, which
+  planner and predictive CEM take `predictive_pedestrian_predictor: constant_velocity`, which
   extrapolates each pedestrian's observed velocity instead of loading the learned checkpoint.
   The default `learned_checkpoint` leaves config hashes and behaviour unchanged. Episode
   metadata records a configured constant-velocity predictor under `pedestrian_predictor`
@@ -82,7 +82,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   amendment in `campaign_v0_2_0_analysis.md` (written after the family-holdout result), it
   beats constant velocity on ADE and FDE on its test seeds and on development seeds 1151-1200.
   The learned release profiles `prediction_planner_release_v0_2_0.yaml` and
-  `predictive_mppi_release_v0_2_0.yaml` now name it instead of
+  `predictive_cem_release_v0_2_0.yaml` now name it instead of
   `predictive_proxy_selected_v2_full` / `predictive_proxy_selected_v1`; the wave campaigns keep
   their constant-velocity profiles. The registry pins its digest as a local-only checkpoint until
   a release asset exists.
@@ -130,10 +130,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+* **Predictive CEM.** The 0.2.0 campaigns use `predictive_cem`. The cross-entropy method
+  (CEM) refits the sampling distribution to the lowest-cost action sequences. Historical
+  imports and recorded planner keys remain readable. The sampling rule is unchanged.
 * **Final 0.2.0 waves use the retrained pedestrian predictor.** The prediction planner and
-  predictive MPPI in `_main`, every arm read against it, `_norm_set`, `_norm_width` and `_wave_2`
+  predictive CEM in `_main`, every arm read against it, `_norm_set`, `_norm_width` and `_wave_2`
   (with their `*_w28` twins, 32 campaign files) run `prediction_planner_release_v0_2_0.yaml` and
-  `predictive_mppi_release_v0_2_0.yaml`, which name `predictive_v0_2_0_world_all57_v1`; the
+  `predictive_cem_release_v0_2_0.yaml`, which name `predictive_v0_2_0_world_all57_v1`; the
   campaign checkpoint preflight stages it from its public release. Only the two `algo_config`
   lines change in each file; planner keys and episode counts stay. The matrix-certification base
   config and `_legacy_plant` keep constant velocity. Plan amendment "the final waves use the
@@ -142,7 +145,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * **0.2.0 waves without models trained for another world.** Following the maintainer decision
   of 2026-12-14, every wave 1 and wave 2 campaign file (including the `*_w28` twins) drops the
   planner keys `ppo` and `guarded_ppo`, whose weights come from the 0.0.8 and 0.1.x worlds. The
-  prediction planner and predictive MPPI stay and run the constant-velocity predictor profiles
+  prediction planner and predictive CEM stay and run the constant-velocity predictor profiles
   (`*_release_v0_2_0_pred_cv.yaml`, now without a model id, so no predictor checkpoint is
   staged); `_legacy_plant` sets the same predictor in its own profiles. Each roster has 10
   planners: `_main` and its arms on the main scenarios 17,100 episodes, `_legacy_plant` 14,400,
@@ -184,7 +187,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 * **Constant-velocity predictive arms need no weight hash.** `staged_weight_hashes` refused
-  Prediction Planner and Predictive MPPI without a measured checkpoint hash even when their
+  Prediction Planner and Predictive CEM without a measured checkpoint hash even when their
   profile selects the constant-velocity predictor and loads no checkpoint, so any campaign that
   ran these profiles with an episode inventory stopped before its first episode. Such an arm now
   records no weight hash; every other learned arm without a measured hash stays refused.

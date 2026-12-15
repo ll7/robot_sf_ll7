@@ -22,7 +22,7 @@ scenario and seed. The seed fixes the random inputs for pairing.
 | `_main_cvref` (amendment below) | 2 | 57 | 30 | 3,420 |
 
 The inventory uses the release scenario matrix and its authored time budgets.
-The main roster comes from 0.0.8. Prediction Planner, Predictive MPPI and Risk DWA use 0.2.0
+The main roster comes from 0.0.8. Prediction Planner, Predictive CEM and Risk DWA use 0.2.0
 copies of their configurations that bind the robot radius from the world. Since the
 [amendment of 2026-12-14](#amendment-2026-12-14-no-learned-models-trained-for-another-world) the
 roster has 10 planners: it runs no learned model trained for another simulated world.
@@ -506,7 +506,7 @@ a timeout although the robot reached its target. The width-scaled cells, whose r
 target point; entering the rectangle still completes it. The same 0.25 m applies to every
 planner. It is the largest configured stopping tolerance in the 0.2.0 roster: `goal_tolerance`
 of Prediction Planner, Social Force, SocNav sampling, SA-CADRL, both hybrids, Guarded PPO,
-Predictive MPPI and Risk DWA; Goal, ORCA and PPO have no stopping tolerance. A sampling margin
+Predictive CEM and Risk DWA; Goal, ORCA and PPO have no stopping tolerance. A sampling margin
 of 0.25 m to every edge was rejected because it cannot fit a rectangle 0.4 m wide. Gymnasium
 reset metadata records the rule in `success_definition.v2` with `target_tolerance_m: 0.25`.
 
@@ -644,7 +644,7 @@ robot radius, measured from the robot centre: 1.0 m becomes 0.35 m. With 1.0 m t
 never act for a 0.35 m robot: they start only when the robot centre is no more than 0.28 m beyond the
 robot radius from a wall (its 0.05 m or 0.20 m safety margin plus at most 0.08 m). The same formulas return the frozen values for the 0.0.8 robot, so
 `_legacy_plant` keeps its candidates. Its hybrids therefore differ from main in three of the four distances,
-as Prediction Planner, Predictive MPPI and Risk DWA already differ by plant-specific
+as Prediction Planner, Predictive CEM and Risk DWA already differ by plant-specific
 configurations. Every arm on the 0.2.0 robot runs the
 `hybrid_rule_v4_fast_progress_static_escape{,_continuous}_s30_h600_release_0_2_0_derived.yaml`
 candidates, and the radius arms keep the 0.35 m values so that only the robot changes; the RQ3 runs
@@ -754,7 +754,7 @@ whose straight line to the robot centre crosses a wall. No arm uses it.
 Withdrawn on 2026-12-14: every roster now uses the constant-velocity predictor, so the arm would
 repeat `_main` (see the amendment of that date). The text below records the original arm.
 
-Prediction Planner and Predictive MPPI forecast pedestrians with learned checkpoints trained in
+Prediction Planner and Predictive CEM forecast pedestrians with learned checkpoints trained in
 the 0.0.8 world (pedestrian radius 0.4 m, robot radius 1.0 m) on data from a collector that
 rotated pedestrian velocities twice, a defect fixed in `da0d2c9ea` without retraining. In a
 development measurement on held-out scenario families (development seeds only; not benchmark
@@ -822,7 +822,7 @@ favours constant velocity under the reading of the previous amendment.
 Note added on 2026-12-14 after this recipe's run, when the amendment "no learned models trained
 for another world" was merged: the wave campaigns now run the constant-velocity profiles, so this
 checkpoint enters only the learned release profiles `prediction_planner_release_v0_2_0.yaml` and
-`predictive_mppi_release_v0_2_0.yaml`, for a later retrained-predictor campaign. With `_pred_cv`
+`predictive_cem_release_v0_2_0.yaml`, for a later retrained-predictor campaign. With `_pred_cv`
 withdrawn, its reopen condition applies to the paired comparison of that campaign with `_main`,
 whose two predictive planners use constant velocity. The gate above is unchanged.
 
@@ -1095,10 +1095,10 @@ campaigns on the same evaluation seeds.
   `ppo` and `guarded_ppo` leave every wave campaign file, including the 28-worker twins, so each
   roster has 10 planners. The separate PPO path (`_ppo_retrained`, `_ppo_replacement`) is
   unchanged and runs later.
-- **Prediction Planner and Predictive MPPI.** Both stay, with the constant-velocity pedestrian
+- **Prediction Planner and Predictive CEM.** Both stay, with the constant-velocity pedestrian
   predictor of the 2026-12-11 amendment instead of the learned checkpoints, which were trained in
   the 0.0.8 world on data from a collector that rotated pedestrian velocities twice. They run
-  `prediction_planner_release_v0_2_0_pred_cv.yaml` and `predictive_mppi_release_v0_2_0_pred_cv.yaml`.
+  `prediction_planner_release_v0_2_0_pred_cv.yaml` and `predictive_cem_release_v0_2_0_pred_cv.yaml`.
   These files no longer name a model, so no predictor checkpoint is staged or loaded;
   `_legacy_plant` sets the same predictor in its own two files. This is the separate, dated
   decision that the constant-velocity amendment reserved. It prefers the predictor that needs no
@@ -1130,7 +1130,7 @@ unchanged.
 Maintainer decision of 14 December 2026, written before any final-wave episode. The pedestrian
 predictor retrained on the 0.2.0 world, `predictive_v0_2_0_world_all57_v1`, passed the gate of
 the seed-holdout amendment: its ADE and FDE were strictly lower than those of constant velocity on
-the recipe test set and on development seeds 1151–1200. Prediction Planner and Predictive MPPI
+the recipe test set and on the development panel. Prediction Planner and Predictive CEM
 now use it in the final waves. This replaces the predictor bullet of the amendment "no learned
 models trained for another world"; its other bullets stay. The predictor is a model trained for
 the 0.2.0 world, so it is not a model "trained for another world".
@@ -1139,7 +1139,7 @@ the 0.2.0 world, so it is not a model "trained for another world".
   robot radius arms, the pedestrian radius arms, `_obs_noise_010`, `_latency_200ms`,
   `_perfect_perception`, `_ped_inattentive`, `_ped_late_reaction`, `_norm_width`, `_norm_set` and
   `_wave_2`, each with its 28-worker twin where one exists. They name
-  `prediction_planner_release_v0_2_0.yaml` and `predictive_mppi_release_v0_2_0.yaml`. These
+  `prediction_planner_release_v0_2_0.yaml` and `predictive_cem_release_v0_2_0.yaml`. These
   profiles differ from the constant-velocity profiles only in the predictor: they name the model
   and omit the constant-velocity selector. Every arm read against `_main` keeps the same two
   profiles as `_main`, so a paired difference never mixes a predictor change with the arm's
@@ -1244,9 +1244,9 @@ therefore need a reference: the same two planners with constant velocity, under 
 conditions. The withdrawn `_pred_cv` arm provided this when `_main` ran the learned checkpoints
 of 0.0.8; the two addenda below provide it for the retrained predictor.
 
-- **`_main_cvref`** runs `_main` restricted to Prediction Planner and Predictive MPPI, each with
+- **`_main_cvref`** runs `_main` restricted to Prediction Planner and Predictive CEM, each with
   its constant-velocity profile (`prediction_planner_release_v0_2_0_pred_cv.yaml`,
-  `predictive_mppi_release_v0_2_0_pred_cv.yaml`) instead of the profile that names the
+  `predictive_cem_release_v0_2_0_pred_cv.yaml`) instead of the profile that names the
   retrained predictor: 2 planners × 57 scenarios × 30 sealed seeds = 3,420 episodes.
 - **`_wave_2_cvref`** does the same for `_wave_2`: 2 planners × 68 scenarios × 30 sealed seeds
   = 4,080 episodes.

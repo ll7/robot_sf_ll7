@@ -64,7 +64,7 @@ _SOCNAV_CONFIG_INIT_KEYS = frozenset(
     }
 )
 
-# Pedestrian predictor of the prediction planner and predictive MPPI. The default loads the
+# Pedestrian predictor of the prediction planner and predictive CEM. The default loads the
 # learned checkpoint; ``constant_velocity`` extrapolates each pedestrian's observed velocity.
 PREDICTIVE_PREDICTOR_LEARNED = "learned_checkpoint"
 PREDICTIVE_PREDICTOR_CONSTANT_VELOCITY = "constant_velocity"

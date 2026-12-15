@@ -1,7 +1,7 @@
 """Constant-velocity reference addenda of the final 0.2.0 waves.
 
 Plan amendment 2026-12-15: ``_main_cvref`` and ``_wave_2_cvref`` run their parent wave file
-restricted to Prediction Planner and Predictive MPPI, each with the constant-velocity profile
+restricted to Prediction Planner and Predictive CEM, each with the constant-velocity profile
 instead of the profile that names the retrained predictor. These tests keep the comparison like
 for like: each addendum (and its 28-worker twin) equals its parent in every key except the
 campaign name, the planner list, the predictor profile of the two kept planners and the episode
@@ -34,7 +34,7 @@ ROOT = Path(__file__).resolve().parents[2]
 BENCHMARKS = ROOT / "configs/benchmarks"
 STEM = "paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0"
 PLAN = BENCHMARKS / "campaign_v0_2_0_analysis.md"
-PREDICTIVE = ("prediction_planner", "predictive_mppi")
+PREDICTIVE = ("prediction_planner", "predictive_cem")
 # (parent suffix, addendum suffix, scenarios in the parent matrix)
 ADDENDA = [
     ("_main", "_main_cvref", 57),
@@ -198,12 +198,12 @@ def test_main_cvref_pairs_the_two_planners_against_main(tmp_path: Path) -> None:
     constant = [row(s, k) for s in ("a", "b") for k in SEEDS]
     main = write_campaign(
         tmp_path / "main",
-        {"prediction_planner": learned, "predictive_mppi": constant, "goal": constant},
+        {"prediction_planner": learned, "predictive_cem": constant, "goal": constant},
         scenarios=["a", "b"],
     )
     other = write_campaign(
         tmp_path / "other",
-        {"prediction_planner": constant, "predictive_mppi": constant},
+        {"prediction_planner": constant, "predictive_cem": constant},
         scenarios=["a", "b"],
     )
     comparison = analyze(main, compare_root=other, comparison="main_cvref")["comparison"]

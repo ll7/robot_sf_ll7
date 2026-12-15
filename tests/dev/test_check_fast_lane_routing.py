@@ -209,7 +209,7 @@ def test_release_checkpoint_producer_tests_are_registered_in_fast_lane() -> None
         for path in (
             "tests/benchmark/test_checkpoint_provenance_issue_4970.py",
             "tests/benchmark/test_post_execution_release_doctor.py",
-            "tests/planner/test_predictive_mppi_planner.py",
+            "tests/planner/test_predictive_cem_planner.py",
             "tests/benchmark/test_runtime_smoke_admission.py",
         )
     )

@@ -1,8 +1,8 @@
 # Training frames and command execution are spaced at 0.1 s (cef93136).
-# Predictive MPPI planner.
+# Predictive CEM planner.
 goal_target_version: active_waypoint_v2
 # Uses the learned pedestrian predictor from the predictive planner, but scores
-# short action sequences via CEM/MPPI instead of a one-step control lattice.
+# short action sequences via CEM instead of a one-step control lattice.
 allow_testing_algorithms: true
 
 predictive_model_id: predictive_v0_2_0_world_all57_v1

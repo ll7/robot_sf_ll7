@@ -731,7 +731,7 @@ width-checkpoint and worker determinism failures in
 
 The array takes up to six tasks at a time, each with 40 CPUs, one numerical
 thread per worker, and a four-hour limit. Each task covers one suite and arm
-over an assigned scenario group. Main predictive MPPI is split into four
+over an assigned scenario group. Main predictive CEM is split into four
 groups of 12 scenarios. The rest of the matrix uses one task per suite and arm,
 for 31 tasks per side. At the pinned costs in #10323, six available allocations
 give an estimated **36–45 minutes per side for the array**, with the longest
@@ -857,7 +857,7 @@ For a bounded tooling cost comparison, run
 1001–1030, measures reference/current loading, checks identical serialized outputs
 and preserves compressed inputs/results. It executes no simulator episodes and
 emits no receipt. The [recorded cost diagnostics](../../tests/analysis/fixtures/valgate_cost_20261012/README.md)
-distinguish loader timing from the incomplete MPPI acquisition profile. The full
+distinguish loader timing from the incomplete CEM acquisition profile. The full
 gate's roster, seeds, horizons, controller traces, audits and independent refute
 requirements are unchanged.
 

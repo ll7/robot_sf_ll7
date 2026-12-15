@@ -114,11 +114,11 @@ arms:
   main_cvref:
     status: configured
     config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main_cvref.yaml
-    varies: constant-velocity pedestrian predictor in Prediction Planner and Predictive MPPI (no checkpoint); _main restricted to these two planners
+    varies: constant-velocity pedestrian predictor in Prediction Planner and Predictive CEM (no checkpoint); _main restricted to these two planners
   wave_2_cvref:
     status: configured
     config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_wave_2_cvref.yaml
-    varies: constant-velocity pedestrian predictor in Prediction Planner and Predictive MPPI (no checkpoint); _wave_2 restricted to these two planners
+    varies: constant-velocity pedestrian predictor in Prediction Planner and Predictive CEM (no checkpoint); _wave_2 restricted to these two planners
 rows:
 # Pedestrian body and motion
 - id: A-01
@@ -1007,11 +1007,11 @@ rows:
   set_in:
   - file: configs/algos/risk_dwa_release_v0_2_0.yaml
     key: goal_tolerance
-  - file: configs/algos/predictive_mppi_release_v0_2_0.yaml
+  - file: configs/algos/predictive_cem_release_v0_2_0.yaml
     key: goal_tolerance
   - file: configs/algos/prediction_planner_release_v0_2_0.yaml
     key: goal_tolerance
-  - file: configs/algos/predictive_mppi_release_v0_2_0_pred_cv.yaml
+  - file: configs/algos/predictive_cem_release_v0_2_0_pred_cv.yaml
     key: goal_tolerance
   - file: configs/algos/prediction_planner_release_v0_2_0_pred_cv.yaml
     key: goal_tolerance
@@ -1369,13 +1369,13 @@ rows:
   varied_by: [legacy_planner_caps]
 - id: A-78
   group: planners
-  assumption: Prediction Planner and Predictive MPPI forecast pedestrians with the predictor retrained on the 0.2.0 world in the final 0.2.0 waves; the matrix-certification base config and the historical plant keep constant velocity.
+  assumption: Prediction Planner and Predictive CEM forecast pedestrians with the predictor retrained on the 0.2.0 world in the final 0.2.0 waves; the matrix-certification base config and the historical plant keep constant velocity.
   value: predictive_v0_2_0_world_all57_v1
   unit: none
   set_in:
   - file: configs/algos/prediction_planner_release_v0_2_0.yaml
     key: predictive_model_id
-  - file: configs/algos/predictive_mppi_release_v0_2_0.yaml
+  - file: configs/algos/predictive_cem_release_v0_2_0.yaml
     key: predictive_model_id
   source:
     kind: convention

@@ -90,11 +90,11 @@ def test_batched_drive_preserves_native_odometry_and_stop(
     ],
     ids=["symmetric", "forward-asymmetric", "reverse-asymmetric", "foundation-default"],
 )
-def test_mppi_batch_preserves_world_coast_clearance(speed, settings):
-    from robot_sf.planner.predictive_mppi import PredictiveMPPIAdapter, build_predictive_mppi_config
+def test_cem_batch_preserves_world_coast_clearance(speed, settings):
+    from robot_sf.planner.predictive_cem import PredictiveCEMAdapter, build_predictive_cem_config
 
-    config = build_predictive_mppi_config({"clearance_model": "surface_v2"})
-    planner = PredictiveMPPIAdapter(config)
+    config = build_predictive_cem_config({"clearance_model": "surface_v2"})
+    planner = PredictiveCEMAdapter(config)
     planner.bind_env(
         SimpleNamespace(
             simulator=SimpleNamespace(

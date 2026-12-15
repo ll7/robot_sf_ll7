@@ -5,6 +5,8 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING
 
+from robot_sf.benchmark.algorithm_readiness import predictive_planner_key
+
 if TYPE_CHECKING:
     from typing import Any
 
@@ -25,7 +27,7 @@ _RELEASE_ALGORITHMS = frozenset(
         "hybrid_rule_local_planner",
         "orca",
         "prediction_planner",
-        "predictive_mppi",
+        "predictive_cem",
         "risk_dwa",
         "socnav_sampling",
     }
@@ -42,7 +44,7 @@ def resolve_planner_speed_profile(
     """
     if profile not in (PLANT_BOUND, LEGACY_PLANNER_CAPS):
         raise ValueError(f"Unknown planner speed profile: {profile!r}")
-    if algo not in _RELEASE_ALGORITHMS:
+    if predictive_planner_key(algo) not in _RELEASE_ALGORITHMS:
         raise ValueError(f"Planner speed profiles do not support {algo!r}")
     robots = getattr(getattr(env, "simulator", None), "robots", ())
     drive = getattr(robots[0], "config", None) if robots else None

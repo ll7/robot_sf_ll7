@@ -351,6 +351,7 @@
     "version_utils.py",
     "visualization.py",
     "wave_2_analysis.py",
+    "worker_invariance.py",
     "zenodo_publisher.py"
   ]
 }

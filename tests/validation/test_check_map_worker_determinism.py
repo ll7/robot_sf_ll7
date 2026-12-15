@@ -111,6 +111,7 @@ def test_accepts_rows_with_only_wall_clock_differences(run_preflight, capsys) ->
         }
         row["wall_time_sec"] = 2.0
         row["timing"]["steps_per_second"] = 0.5
+        row["planner_decision_step_durations_ns"] = [42]
 
     assert run_preflight(serial_rows, parallel_rows) == 0
     assert f"{len(serial_rows)} episode rows match at 1 and 2 workers." in capsys.readouterr().out

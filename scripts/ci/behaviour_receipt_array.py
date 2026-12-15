@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from robot_sf.benchmark.worker_invariance import invariant_view  # noqa: E402
 from scripts.ci import behaviour_receipt as gate  # noqa: E402
 from scripts.ci import make_behaviour_receipt as producer  # noqa: E402
 
@@ -305,22 +306,7 @@ def _index_summaries(
 
 
 def _deterministic_digest(raw: dict) -> str:
-    # Exclude measured wall and CPU time. Keep simulation timestamps, actions,
-    # controller diagnostics and outcomes in the comparison.
-    payload = {
-        key: value
-        for key, value in raw.items()
-        if key
-        not in {
-            "planner_decision_cpu_step_durations_ns",
-            "planner_decision_step_durations_ns",
-            "planner_decision_timing",
-            "timestamps",
-            "wall_time_sec",
-            "timing",
-        }
-    }
-    return producer._canonical_digest(payload)
+    return producer._canonical_digest(invariant_view(raw))
 
 
 def _composite_deterministic_digest(raw: dict, evidence: dict) -> str:

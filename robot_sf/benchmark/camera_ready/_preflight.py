@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -405,6 +406,10 @@ def _build_preflight_validate_payload(  # noqa: PLR0913
         },
         "planner_count": len([planner for planner in cfg.planners if planner.enabled]),
         "workers": cfg.workers,
+        "workers_source": cfg.workers_source,
+        "cpus_available": len(os.sched_getaffinity(0))
+        if hasattr(os, "sched_getaffinity")
+        else os.cpu_count(),
         "horizon": cfg.horizon,
         "dt": cfg.dt,
         "resume": cfg.resume,
@@ -1041,6 +1046,9 @@ def _build_manifest_planner_entries(
                 "not_available" if planner.availability_gate == "dependency_gated" else "ok"
             ),
             "observation_mode": planner.observation_mode,
+            "workers": cfg.workers
+            if planner.workers_override is None
+            else planner.workers_override,
             "enabled": planner.enabled,
             "tuning": _tuning_effort_block(planner),
             "checkpoint_provenance": _checkpoint_provenance_block(

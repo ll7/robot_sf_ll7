@@ -124,6 +124,14 @@ def _jsonable_repo_relative(value: Any) -> Any:
     return value
 
 
+def _remove_execution_workers(payload: dict[str, Any]) -> None:
+    # Pool size belongs to the execution record. Keep the source file digest intact.
+    payload.pop("workers", None)
+    payload.pop("workers_source", None)
+    for planner in payload.get("planners", ()):
+        planner.pop("workers_override", None)
+
+
 def _config_hash_payload(cfg: Any) -> dict[str, Any]:
     """Return the JSON-ready configuration payload used for campaign hashes.
 
@@ -132,6 +140,7 @@ def _config_hash_payload(cfg: Any) -> dict[str, Any]:
     """
     spec = getattr(cfg, "snqi_v2_spec", None)
     payload = asdict(replace(cfg, snqi_v2_spec=None)) if spec is not None else asdict(cfg)
+    _remove_execution_workers(payload)
     if payload.get("numerical_mode") is None:
         payload.pop("numerical_mode", None)
     payload.pop("snqi_v2_spec", None)

@@ -48,6 +48,9 @@ _ORCA_CONFIG_INIT_KEYS = frozenset(
     {
         "orca_velocity_conversion",
         "orca_stationary_share",
+        "orca_moving_buffer",
+        "orca_moving_share",
+        "orca_drive_check",
         "orca_stationary_braking",
         "orca_pedestrian_radius_m",
     }
@@ -531,6 +534,10 @@ class SocNavPlannerConfig:
     predictive_pedestrian_predictor: InitVar[str] = field(
         default=PREDICTIVE_PREDICTOR_LEARNED, kw_only=True
     )
+    # Explicit opt-ins keep historical planner identities and commands reproducible.
+    orca_moving_buffer: InitVar[float | None] = field(default=None, kw_only=True)
+    orca_moving_share: InitVar[float | None] = field(default=None, kw_only=True)
+    orca_drive_check: InitVar[bool | None] = field(default=None, kw_only=True)
     # Pedestrians whose surface distance (centre distance minus robot and
     # pedestrian radius) is at most this value keep the full, uncapped legacy
     # repulsion.  1.6 m equals a 3.0 m centre distance at the release radii
@@ -638,6 +645,10 @@ class SocNavPlannerConfig:
             ) = init_vars[5:9]
         if len(init_vars) > 9:
             self.predictive_pedestrian_predictor = init_vars[9]
+        if len(init_vars) > 10:
+            self.orca_moving_buffer, self.orca_moving_share, self.orca_drive_check = init_vars[
+                10:13
+            ]
 
     def __getattribute__(self, name: str) -> Any:
         """Expose the resolved kernel selector without serializing its default.

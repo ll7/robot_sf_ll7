@@ -1327,7 +1327,7 @@ rows:
   note: The frozen wave presets supplied 0.40 m to some planners. The runner used the body radius in A-01. The 0.35 m grid v1 radius in F-05 was independent of this binding.
 - id: A-75
   group: planners
-  assumption: Planner clearance and speed settings keep their 0.0.8 tuning, made for a 1.0 m robot and 0.4 m pedestrians, except four hybrid distances recomputed for the 0.35 m robot.
+  assumption: Planner clearance and speed settings keep their 0.0.8 tuning, made for a 1.0 m robot and 0.4 m pedestrians, except the four hybrid distances recomputed for the 0.35 m robot and the bounded adapted ORCA comparison.
   value: frozen 0.0.8 settings; hybrid stop, slow and moderate levels and static escape floor derived for the 0.35 m robot
   unit: none
   source_only: true
@@ -1337,7 +1337,7 @@ rows:
   status: decided
   varied_by: [legacy_planner_caps, legacy_plant, rq3_P0, rq3_P0r, rq3_P1]
   foundation_register: F-23
-  note: The planner-caps arm varies speed limits only. The derived values (stop 0.15 m, slow 0.25 m, moderate 1.37 m surface gap, escape floor 0.35 m) sit in the _derived hybrid candidates and tests/benchmark/test_derived_planner_thresholds_v0_2_0.py recomputes them. Stop stays at 0.15 m. The other three change, including the escape floor inferred from the old radius. The 0.0.8 plant keeps the original values and all three RQ3 plants keep their pinned controllers.
+  note: The 2026-12-15 adapted ORCA protocol in docs/experiments/10675-orca/results.md varies the moving buffer, moving share and stationary braking only. The planner-caps arm varies speed limits only. The derived values (stop 0.15 m, slow 0.25 m, moderate 1.37 m surface gap, escape floor 0.35 m) sit in the _derived hybrid candidates and tests/benchmark/test_derived_planner_thresholds_v0_2_0.py recomputes them. Stop stays at 0.15 m. The other three change, including the escape floor inferred from the old radius. The 0.0.8 plant keeps the original values and all three RQ3 plants keep their pinned controllers.
 - id: A-76
   group: planners
   assumption: ORCA adds this margin around static obstacles and stationary pedestrians.
@@ -1353,7 +1353,7 @@ rows:
     citation: Inherited from #10657 (docs/experiments/10675-orca/results.md)
   status: provisional
   varied_by: []
-  note: The ORCA selection in #10675 kept this value; no source or measurement is recorded for it.
+  note: The ORCA selection in #10675 kept this engineering margin. Adapted ORCA uses it once for grid obstacles and standing people, including the stopping-distance calculation. The separate moving buffer does not change body contact.
 - id: A-77
   group: planners
   assumption: SA-CADRL's configured preferred speed; the plant-bound profile raises it to the plant cap.

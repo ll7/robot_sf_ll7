@@ -177,6 +177,7 @@ def test_unbound_brake_and_live_stationary_clearance():
     obs = _scene((0.75, 0.0), (0.0, 0.0))
     assert _turn(adapter, obs) == (0.0, 0.0)
     assert adapter.diagnostics()["drive_infeasible"] == 1
+    assert adapter.diagnostics()["drive_unchecked"] == 1
     adapter.bind_env(_drive())
     assert adapter._stationary_forward_speed_limit(np.zeros(2), 0.0, obs) == pytest.approx(0.0)
 
@@ -206,7 +207,7 @@ def test_foundation_reset_uses_checked_native_preset(monkeypatch):
         return command
 
     monkeypatch.setattr(ORCAPlannerAdapter, "plan", capture)
-    _run_map_episode(
+    episode = _run_map_episode(
         scenario,
         1001,
         horizon=1,
@@ -221,10 +222,15 @@ def test_foundation_reset_uses_checked_native_preset(monkeypatch):
     (adapter,) = seen
     config = adapter.config.to_dict()
     assert config.get("orca_drive_check") is True
+    # The runner owns the signed action range. The adapter owns the forward selector.
+    assert episode["algorithm_metadata"]["config"]["allow_backwards"] is preset.pop(
+        "allow_backwards"
+    )
     assert all(config[key] == value for key, value in preset.items())
     assert config["orca_pedestrian_radius_m"] == pytest.approx(0.28)
     assert adapter._rvo2_sim is not None and not adapter._allow_fallback
     assert adapter.diagnostics()["drive_checked"] == 1
+    assert adapter.diagnostics()["drive_unchecked"] == 0
 
 
 def test_sweep_rejects_wall_reached_only_during_braking(monkeypatch):
@@ -255,3 +261,33 @@ def test_invalid_adaptation_is_rejected(key, value):
     """Malformed settings must fail before the first command."""
     with pytest.raises(ValueError, match=key):
         _adapter(**{key: value})
+
+
+def test_realized_turn_obeys_native_line_and_acceleration():
+    """A speed along the current heading can violate a feasible planar velocity."""
+    adapter = _adapter()
+    env = _drive()
+    adapter.bind_env(env)
+    obs = _scene((1.45, 0.0), (0.0, -0.2))
+    command = adapter.plan(obs)
+    action = policy_command_to_env_action(env=env, config=env.config, command=command)
+    robot = env.simulator.robots[0]
+    robot.apply_action(action, 0.1)
+    assert robot.current_speed == pytest.approx(command)
+    assert adapter.diagnostics()["drive_infeasible"] == 0
+    x, y, dx, dy = adapter._rvo2_sim.getAgentORCALine(0, 0)
+    # Full responsibility doubles the native offset from (0.4, 0).
+    heading = robot.pose[1]
+    vx, vy = command[0] * np.array([np.cos(heading), np.sin(heading)])
+    offset = dx * (vy - 2 * y) - dy * (vx - (2 * x - 0.4))
+    assert offset >= -1.01e-6
+
+
+def test_checked_preset_cannot_silently_fall_back(monkeypatch):
+    """The diagnostic Python solver cannot supply a release command."""
+    from robot_sf.planner import socnav
+
+    adapter = ORCAPlannerAdapter(_adapter().config, allow_fallback=True)
+    monkeypatch.setattr(socnav, "rvo2", None)
+    with pytest.raises(RuntimeError, match="rvo2 is required"):
+        adapter.plan(_scene())

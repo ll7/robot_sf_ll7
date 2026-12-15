@@ -1,5 +1,55 @@
 # ORCA development results for 0.2.0
 
+## Adapted ORCA development protocol, 2026-12-15
+
+The original experiment below compared settings for standing people and
+reverse driving. The crossing contacts in #10851 motivate a separate test.
+A walking pedestrian may contribute less than half of the motion needed to
+avoid contact. Even when the planar velocity clears the pedestrian, a robot
+that must turn first may enter the pedestrian's path.
+
+The foundation preset currently identifies the **untuned development control**
+with zero moving buffer, half share and stationary braking off. Selection
+and confirmation on the corrected scenarios and pedestrian response are
+pending. The original results below do not establish how this adapter performs.
+
+Native RVO2 constructs the velocity constraints. Adapted ORCA moves each
+agent's constraint by its assigned share of the correction from the robot's
+current velocity. Grid walls retain priority and their original offsets.
+The robot uses the observed pedestrian velocity through its next command
+and a simulated stop. It projects queued setpoints first, then checks reachable
+turns and forward speeds against the constraints and swept clearances.
+It chooses the closest sampled velocity, preferring less turn on ties.
+At rest it can turn to align. When no sample passes, it records infeasibility
+and brakes as hard as the drive allows. This is a bounded search with
+constant-velocity observations and carries no collision-free guarantee.
+
+### Paired comparison
+
+Use the main runner, its horizons, perception and speed profile for every
+setting. Keep the standing share at 0.5 and the grid and standing margin at
+0.12 m. Cross moving buffers of 0, 0.06 and 0.12 m with moving shares of
+0.5 and 1.0 and stationary braking off and on. Compare all 12 settings
+with the original adapter on the same resets. Report the single-factor
+differences from the untuned control.
+
+On development starts 1001–1030, weight the 56 feasible scenes equally
+and count every terminal outcome. Keep settings within two percentage
+points of the original adapter's completion rate or better. Choose once
+by lowest collision rate, then higher completion, smaller buffer, smaller
+share and finally braking on. Stop if none qualify. Keep the impassable
+doorway as a separate refusal probe.
+
+Confirm only that choice against the original adapter on 1031–1060.
+Require the same completion floor, strictly fewer collision episodes,
+no increase in wall collisions, no false doorway success and no unchecked
+commands. Check all keys and resets, exclude fallback execution and repeat
+the first and last start of each scene and setting to verify replay.
+Report contact speeds, moving and stopped contacts, infeasible commands and
+timeouts. A failed confirmation ends the comparison.
+
+## Original experiment
+
 All eight factorial settings completed 120 of 120 routes without contact or
 timeout. The registered tie-breaks select a 0.5 avoidance share, no extra
 braking and a 0.28 m planner radius. Minimum observed clearance varied between
@@ -12,10 +62,10 @@ impassable doorway. Clearance fell from 0.3010 m to 0.0004 m on the development
 seeds and from 0.3250 m to 0.0013 m on the transfer seeds. The registered
 no-regression rule selects forward-only.
 
-## Release settings
+### Original release settings
 
-The ORCA binding for 0.2.0 is
-[`configs/algos/orca_release_v0_2_0.yaml`](../../../configs/algos/orca_release_v0_2_0.yaml).
+The [foundation preset](../../../configs/algos/orca_release_v0_2_0.yaml)
+at `01109351c` defines the original comparator.
 Its signed action range supports switching to `reverse_capable` when the bound
 plant permits reverse. The conversion tracks a planar ORCA velocity using
 bounded differential-drive commands. It picks the shorter rear-aligned turn

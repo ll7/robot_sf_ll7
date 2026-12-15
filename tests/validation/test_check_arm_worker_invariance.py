@@ -125,3 +125,19 @@ def test_replay_preserves_launcher_thread_limits(monkeypatch):
 
     monkeypatch.setattr(check.subprocess, "run", worker)
     check._run({})
+
+
+def test_subprocess_failure_keeps_receipt_advisory(tmp_path, monkeypatch):
+    from subprocess import CalledProcessError
+
+    from scripts.validation import check_arm_worker_invariance as check
+
+    _prepare_arm(tmp_path, "match")
+
+    def fail(*args, **kwargs):
+        raise CalledProcessError(1, "command")
+
+    monkeypatch.setattr(check.subprocess, "run", fail)
+    assert check.main([str(tmp_path)]) == 0
+    receipt = json.loads((tmp_path / "worker_invariance.json").read_text())
+    assert receipt["arms"]["goal"] == {"status": "error", "reason": "CalledProcessError"}

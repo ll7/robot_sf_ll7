@@ -99,7 +99,16 @@ def main(argv: list[str] | None = None) -> int:
     for arm in sorted((root / "runs").glob("*/")):
         try:
             result = _compare(arm)
-        except Exception as exc:  # noqa: BLE001 - record errors without exposing run inputs
+        except (
+            OSError,
+            ValueError,
+            LookupError,
+            TypeError,
+            AttributeError,
+            RuntimeError,
+            subprocess.SubprocessError,
+        ) as exc:
+            # Error messages can contain run inputs. Only record the category.
             result = {"status": "error", "reason": type(exc).__name__}
         arms[arm.name] = result
     statuses = {result["status"] for result in arms.values()}

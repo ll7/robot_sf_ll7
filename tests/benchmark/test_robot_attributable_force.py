@@ -104,6 +104,21 @@ def test_posthoc_configs_opt_in_to_recomputation_with_estimate_provenance():
     assert data.robot_ped_forces is None
 
 
+def test_velocity_aware_force_requires_recorded_samples():
+    """Keep the position-only estimator from supplying velocity-aware force values."""
+    data = _data([[[2.0, 0.0]]])
+    data.robot_force_config = {**CFG, "prf_law": "karamouzas_2014_ttc_v1"}
+    data.social_force_config = asdict(SocialForceConfig())
+
+    with pytest.raises(ValueError, match="velocity-aware robot force metrics require recorded"):
+        robot_force_metrics(data)
+
+    data.robot_ped_forces = np.array([[[0.4, 0.0]]])
+    result = robot_force_metrics(data)
+    assert result["robot_force_impulse_total"] == pytest.approx(0.04)
+    assert result["robot_force_metadata"]["prf_law"] == "karamouzas_2014_ttc_v1"
+
+
 @pytest.mark.parametrize("missing", ["robot", "social"])
 def test_posthoc_requires_both_explicit_configs(missing):
     data = _data([[[2.0, 0.0]]])
@@ -374,3 +389,48 @@ def test_dev_force_samples_live_outside_metrics(record_trace):
     assert ("robot_force_samples" in row["algorithm_metadata"]) is record_trace
     if record_trace:
         assert len(row["algorithm_metadata"]["robot_force_samples"]) == row["steps"]
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_ttc_episode_records_only_applicable_force_parameters(enabled):
+    """Keep inverse-cubic calibration out of TTC episode and physics witnesses."""
+    from pathlib import Path
+
+    from robot_sf.benchmark.map_runner.map_runner import _run_map_episode
+    from robot_sf.training.scenario_loader import load_scenarios
+
+    path = Path("configs/scenarios/canary_corridor.yaml")
+    scenario = load_scenarios(path)[0]
+    scenario["simulation_config"].update(
+        obstacle_force_law="moussaid_2009_nearest_v1", prf_config={"is_active": enabled}
+    )
+    row = _run_map_episode(
+        scenario,
+        1001,
+        horizon=4,
+        dt=0.1,
+        record_forces=True,
+        snqi_weights=None,
+        snqi_baseline=None,
+        algo="goal",
+        scenario_path=path,
+    )
+
+    metadata = row["metrics"]["robot_force_metadata"]
+    law = row["release_design_parameters"]["pedestrian_robot_force_law"]
+    assert metadata["prf_law"] == law["identity"] == "karamouzas_2014_ttc_v1"
+    assert metadata["prf_active"] is law["enabled"] is enabled
+    assert "prf_multiplier" not in metadata
+    assert "prf_activation_m" not in metadata
+    assert law["parameters"] == (
+        [{"is_active": True, "robot_radius": metadata["prf_robot_radius_m"]}] if enabled else []
+    )
+    register = law["ttc_register"]
+    assert register["horizon_s"] == 3.0
+    assert register["max_acceleration_m_s2"] == 2.5
+    assert "10.1103/PhysRevE.94.022318" in register["cap_source"]
+    assert "DesiredForceConfig.relaxation_time" in register["cap_source"]
+    heading = register["heading_weight"]
+    assert heading["lambda"] == 0.0
+    assert heading["speed_threshold_m_s"] == 0.1
+    assert "1309.1609" in heading["source"]

@@ -203,6 +203,8 @@ def recompute_robot_ped_forces(data: EpisodeData, cfg: dict[str, Any]) -> np.nda
     Returns:
         Acceleration vectors with shape (T, K, 2).
     """
+    if cfg.get("prf_law", "inverse_cubic_center_distance_v1") != "inverse_cubic_center_distance_v1":
+        raise ValueError("velocity-aware robot force metrics require recorded simulator forces")
     delta = np.asarray(data.peds_pos) - np.asarray(data.robot_pos)[:, None, :]
     out = np.zeros_like(delta, dtype=float)
     finite = np.isfinite(delta).all(axis=-1)

@@ -132,6 +132,7 @@ class AlgoMeta(TypedDict, total=False):
     tracking_precision: dict[str, Any]
     ammv_feasibility: dict[str, Any]
     planner_runtime: dict[str, Any]
+    planner_speed_profile: dict[str, str | float]
     foresight_prediction: dict[str, Any]
     planner_decision_trace: PlannerDecisionTrace
     topology_guided_episode: dict[str, Any]

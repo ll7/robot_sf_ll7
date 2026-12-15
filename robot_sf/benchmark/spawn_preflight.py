@@ -91,19 +91,112 @@ def _load_matrix(matrix: Path) -> list[dict[str, Any]]:
     return [dict(row) for row in load_scenarios(matrix)]
 
 
-def _static_map_warnings(simulator: Any) -> list[dict[str, Any]]:
-    """Report pedestrian route waypoints inside padded robot spawn zones or route waypoints.
+def _zone_polygon(zone: Any) -> Polygon:
+    """Return the polygon of a three-corner map rectangle."""
+    a, b, c = zone
+    return Polygon((a, b, c, (a[0] + c[0] - b[0], a[1] + c[1] - b[1])))
+
+
+def _pedestrian_sources(world: Any) -> dict[str, Polygon]:
+    """Return authored areas and synthetic route-only respawn anchors."""
+    sources = {f"zone_{i}": _zone_polygon(zone) for i, zone in enumerate(world.ped_spawn_zones)}
+    for route in world.ped_routes:
+        sources[f"zone_{route.spawn_id}"] = _zone_polygon(route.spawn_zone)
+    for i, zone in enumerate(world.ped_crowded_zones):
+        sources[f"crowd_{i}"] = _zone_polygon(zone)
+    return sources
+
+
+def _scripted_targets(actor: Any, event: dict[str, Any]) -> list[tuple[str, Any]]:
+    """Return possible final targets, excluding temporary waits and moving references."""
+    if actor.role in {"follow", "accompany", "join", "wait"}:
+        return []
+    target = actor.trajectory[-1] if actor.trajectory else actor.goal
+    if target is None:
+        return []
+    if actor.metadata.get("approach_event", {}).get("action") == "turn_back" or (
+        event.get("enabled")
+        and event.get("action") == "turn_back"
+        and event.get("actor") == actor.id
+    ):
+        return [("conditional_end", target), ("return", actor.start)]
+    return [("end", target)]
+
+
+def goal_area_warnings(
+    world: Any, settings: Any, metadata: dict[str, Any] | None = None
+) -> list[dict[str, Any]]:
+    """Report source, point, terminal and thin-goal screens on a resolved scenario.
+
+    Distances are to the closed goal region. A route walker respawns at its source.
+    Only single pedestrians can remain at their final scripted target. A hit calls
+    for inspection of the trajectory and does not change preflight status.
 
     Returns:
-        One warning mapping per offending pedestrian waypoint.
+        One finding per subject and nearby robot goal.
+    """
+    warnings = []
+    event = (metadata or {}).get("encounter", {})
+    active = settings.peds_per_area_m2 > 0
+    if settings.population_size is not None:
+        active = settings.population_size > len(world.single_pedestrians)
+    for index, zone in enumerate(world.robot_goal_zones):
+        goal = _zone_polygon(zone)
+        short_side = min(dist(zone[0], zone[1]), dist(zone[1], zone[2]))
+        if short_side < 0.70:
+            warnings.append(
+                {
+                    "kind": "thin_goal",
+                    "subject": f"goal_{index}",
+                    "goal": index,
+                    "width_m": short_side,
+                }
+            )
+        for subject, area in _pedestrian_sources(world).items():
+            gap = goal.distance(area)
+            if gap <= 1.0:
+                kind = "repeated_source" if active else "inactive_source"
+                warnings.append(
+                    {"kind": kind, "subject": subject, "goal": index, "distance_m": gap}
+                )
+        for actor in world.single_pedestrians:
+            gap = goal.distance(Point(actor.start))
+            if gap <= 1.0:
+                warnings.append(
+                    {
+                        "kind": "start",
+                        "subject": f"start_{actor.id}",
+                        "goal": index,
+                        "distance_m": gap,
+                    }
+                )
+            for kind, target in _scripted_targets(actor, event):
+                gap = goal.distance(Point(target))
+                if gap <= 4.0:
+                    prefix = "return" if kind == "return" else "end"
+                    warnings.append(
+                        {
+                            "kind": kind,
+                            "subject": f"{prefix}_{actor.id}",
+                            "goal": index,
+                            "distance_m": gap,
+                        }
+                    )
+    return warnings
+
+
+def _static_map_warnings(simulator: Any) -> list[dict[str, Any]]:
+    """Report pedestrian conflicts around the robot spawn, route and arrival.
+
+    Returns:
+        Route and goal-area warnings for this map.
     """
     map_def = simulator.map_def
     robot_radius = max(float(robot.config.radius) for robot in simulator.robots)
     padding = robot_radius + float(simulator.config.ped_radius)
     spawn_zones = []
-    for a, b, c in map_def.robot_spawn_zones:
-        d = (a[0] + c[0] - b[0], a[1] + c[1] - b[1])
-        spawn_zones.append(Polygon((a, b, c, d)).buffer(padding))
+    for zone in map_def.robot_spawn_zones:
+        spawn_zones.append(_zone_polygon(zone).buffer(padding))
     robot_waypoints = [wp for route in map_def.robot_routes for wp in route.waypoints]
     warnings: list[dict[str, Any]] = []
     for route_index, route in enumerate(map_def.ped_routes):
@@ -129,6 +222,7 @@ def _static_map_warnings(simulator: Any) -> list[dict[str, Any]]:
                         "robot_waypoint": [float(near[0][0]), float(near[0][1])],
                     }
                 )
+    warnings.extend(goal_area_warnings(map_def, simulator.config))
     return warnings
 
 

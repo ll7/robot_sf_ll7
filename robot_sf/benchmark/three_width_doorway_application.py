@@ -40,7 +40,7 @@ from robot_sf.benchmark.narrow_doorway_radius_audit import (
     derive_doorway_geometry,
     envelope_clearance_margin_m,
 )
-from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
+from robot_sf.common.robot_defaults import LEGACY_0_0_8_ROBOT_RADIUS
 from robot_sf.evidence.writers import write_json
 from robot_sf.scenario_certification.feasibility_oracle import (
     FeasibilityOracleConfig,
@@ -247,10 +247,10 @@ def _validate_application_envelope(envelope: Any) -> tuple[float, float]:
     nominal_radius = _finite_float(
         envelope.get("nominal_radius_m"), field="envelope.nominal_radius_m", minimum=_TOLERANCE_M
     )
-    if nominal_radius != float(DEFAULT_ROBOT_RADIUS):
+    if nominal_radius != LEGACY_0_0_8_ROBOT_RADIUS:
         raise ValueError(
-            "envelope.nominal_radius_m must equal the authoritative "
-            f"DEFAULT_ROBOT_RADIUS ({DEFAULT_ROBOT_RADIUS})"
+            "envelope.nominal_radius_m must equal the frozen 0.0.8 "
+            f"robot radius ({LEGACY_0_0_8_ROBOT_RADIUS})"
         )
     reduced_radius = _finite_float(
         envelope.get("reduced_probe_radius_m"),

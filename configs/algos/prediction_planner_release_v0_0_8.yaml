@@ -41,7 +41,6 @@ predictive_hard_clearance_weight: 3.0
 # Clearance model.
 predictive_safe_distance: 0.35
 predictive_near_distance: 0.7
-predictive_robot_radius: 1.0
 predictive_pedestrian_radius: 0.4
 predictive_clearance_model: surface_v2
 predictive_speed_clearance_gain: 0.6

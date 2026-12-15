@@ -42,7 +42,10 @@ def test_guard_stop_forecasts_recorded_native_contact(row):
     """All ten late stop commands still coast into the retained wall/corner."""
     guard = release("guarded_ppo")
     obs = recorded_observation(guard, row)
-    drive = DifferentialDriveRobot(DifferentialDriveSettings())
+    # Match the drive used to capture the expected post-step pose.
+    drive = DifferentialDriveRobot(
+        DifferentialDriveSettings(radius=1.0, max_angular_accel=1.0, max_linear_decel=1.0)
+    )
     drive.reset_state((tuple(row["position"]), row["heading"]))
     drive.state.velocity = (row["speed"], row["angular"])
     drive.state.wheel_speeds = drive.movement._resulting_wheel_speeds(drive.current_speed)

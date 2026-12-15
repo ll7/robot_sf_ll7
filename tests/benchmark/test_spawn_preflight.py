@@ -400,6 +400,9 @@ def test_known_unsafe_sampled_goals_stay_blocked_on_dev_seeds() -> None:
         if row["name"] == "classic_t_intersection_low"
     )
     unsafe_seeds = (1009, 1011, 1023, 1027, 1030)
+    # The sampled-goal defect was recorded with the frozen footprint.
+    scenario = dict(scenario)
+    scenario.setdefault("robot_config", {})["legacy_release_0_0_8"] = True
     result = spawn_preflight._check_release_scenario(
         (scenario, str(matrix), unsafe_seeds, 0.1, 20, 0.1, False)
     )
@@ -457,6 +460,7 @@ def _reset_free_release_geometry(name: str):
     scenario = next(
         dict(row) for row in spawn_preflight._load_matrix(matrix) if row["name"] == name
     )
+    scenario.setdefault("robot_config", {})["legacy_release_0_0_8"] = True
     config = spawn_preflight.build_env_config(scenario, scenario_path=matrix)
     assert len(config.map_pool.map_defs) == 1
     map_def = next(iter(config.map_pool.map_defs.values()))

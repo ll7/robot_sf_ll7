@@ -75,7 +75,7 @@ def test_collision_and_near_miss_boundary_classification():
     eps = 1e-6
     # Robot fixed at origin
     robot_pos = np.zeros((3, 2), dtype=float)
-    radii_sum = 1.0 + 0.4
+    radii_sum = 0.45 + 0.4
     # Single pedestrian positioned to yield the desired distances each step
     ped_positions = np.array(
         [

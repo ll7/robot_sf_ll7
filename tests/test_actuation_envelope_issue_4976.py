@@ -76,10 +76,10 @@ def test_bicycle_default_braking_equals_acceleration() -> None:
     assert settings.max_decel == 2.0
 
 
-def test_diff_drive_default_braking_equals_acceleration() -> None:
-    """Default differential braking authority equals forward acceleration (legacy)."""
+def test_diff_drive_braking_default_is_independent_of_acceleration() -> None:
+    """The foundation braking limit stays fixed when acceleration changes."""
     settings = DifferentialDriveSettings(max_linear_accel=0.4)
-    assert settings.max_linear_decel == 0.4
+    assert settings.max_linear_decel == 2.5
 
 
 def test_new_braking_fields_preserve_existing_positional_settings_order() -> None:
@@ -92,11 +92,11 @@ def test_new_braking_fields_preserve_existing_positional_settings_order() -> Non
     assert bicycle.max_decel == pytest.approx(0.4)
     assert differential.allow_backwards is True
     assert differential.max_angular_accel == pytest.approx(0.3)
-    assert differential.max_linear_decel == pytest.approx(0.4)
+    assert differential.max_linear_decel == pytest.approx(2.5)
 
 
-def test_diff_drive_default_action_space_unchanged() -> None:
-    """Without explicit braking, the action-space low bound stays symmetric."""
+def test_diff_drive_default_action_space_has_independent_braking() -> None:
+    """The action-space lower bound uses the default braking limit."""
     robot = DifferentialDriveRobot(
         DifferentialDriveSettings(
             max_linear_speed=3.0,
@@ -105,8 +105,7 @@ def test_diff_drive_default_action_space_unchanged() -> None:
             max_angular_accel=0.3,
         )
     )
-    # Legacy symmetric bound: low == -high.
-    assert tuple(robot.action_space.low) == pytest.approx((-0.4, -0.3))
+    assert tuple(robot.action_space.low) == pytest.approx((-2.5, -0.3))
 
 
 # ---------------------------------------------------------------------------
@@ -294,17 +293,17 @@ def test_bicycle_envelope_surfaces_in_run_metadata() -> None:
     assert envelope["stopping_distance_envelope_m"] == pytest.approx(2.25)
 
 
-def test_default_envelope_is_symmetric_and_not_distinct() -> None:
-    """Default braking (== acceleration) is recorded as not distinct from accel."""
+def test_default_envelope_records_separate_braking_limit() -> None:
+    """The manifest records the separate foundation brake limit."""
     config = SimpleNamespace(
         robot_config=DifferentialDriveSettings(max_linear_speed=2.0, max_linear_accel=0.5)
     )
     block = metric_affecting_run_config(config)
     envelope = block["actuation_envelope"]
-    assert envelope["braking_distinct_from_accel"] is False
-    assert envelope["max_braking_decel_m_s2"] == pytest.approx(0.5)
-    # v=2, a=0.5 -> d = 4 / 1 = 4 m
-    assert envelope["stopping_distance_envelope_m"] == pytest.approx(4.0)
+    assert envelope["braking_distinct_from_accel"] is True
+    assert envelope["max_braking_decel_m_s2"] == pytest.approx(2.5)
+    # v=2, a=2.5 -> d = 4 / 5 = 0.8 m.
+    assert envelope["stopping_distance_envelope_m"] == pytest.approx(0.8)
 
 
 def test_envelope_block_is_json_serializable() -> None:

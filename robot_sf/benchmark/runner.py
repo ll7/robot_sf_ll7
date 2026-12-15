@@ -108,6 +108,7 @@ from robot_sf.benchmark.utils import (
     validate_episode_success_integrity,
 )
 from robot_sf.common.optional_import import try_import
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS, require_robot_radius
 from robot_sf.common.seed import set_global_seed
 from robot_sf.planner.protocol import BaselineStepToLocalAdapter, normalize_planner_diagnostics
 from robot_sf.robot.dynamics import RobotDynamicsState, UnicycleDynamics
@@ -138,7 +139,7 @@ def run_map_batch(*args: Any, **kwargs: Any) -> Any:
     return _run_map_batch(*args, **kwargs)
 
 
-DEFAULT_BENCHMARK_ROBOT_RADIUS_M = 0.3
+DEFAULT_BENCHMARK_ROBOT_RADIUS_M = DEFAULT_ROBOT_RADIUS
 DEFAULT_BENCHMARK_PED_RADIUS_M = 0.35
 
 # These messages identify failures at the planner worker boundary. Preserve
@@ -278,9 +279,8 @@ def _scenario_robot_radius_m(scenario_params: dict[str, Any]) -> float:
         _nested_value(scenario_params, "robot_config", "robot_radius"),
         _nested_value(scenario_params, "robot", "radius"),
     ):
-        radius = _positive_float_or_default(value, float("nan"))
-        if np.isfinite(radius):
-            return radius
+        if value is not None:
+            return require_robot_radius(value)
     return DEFAULT_BENCHMARK_ROBOT_RADIUS_M
 
 

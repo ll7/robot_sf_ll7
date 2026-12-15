@@ -1571,11 +1571,10 @@ def test_pinned_runtime_rebinds_real_scenario_for_arm_horizon(
         payload["planners"][0]["horizon"] = budget
         # A fixed-budget arm may shorten a declared scenario, but may not silently extend it.
         # Keep real bottleneck geometry; this explicit fixture authors a 700-step limit.
-        from robot_sf.training.scenario_loader import load_scenarios
-
-        authored = [dict(s) for s in load_scenarios(source / payload["scenario_matrix"])]
-        for item in authored:
-            item["simulation_config"]["max_episode_steps"] = 700
+        authored = {
+            "include": Path(payload["scenario_matrix"]).name,
+            "scenario_overrides": {"simulation_config": {"max_episode_steps": 700}},
+        }
         fixture_matrix = source / "configs/scenarios/arm_budgets.yaml"
         write_text(fixture_matrix, "# AI-GENERATED / NEEDS-REVIEW\n" + yaml.safe_dump(authored))
         payload["scenario_matrix"] = "configs/scenarios/arm_budgets.yaml"
@@ -1648,9 +1647,12 @@ def test_pinned_runtime_rebinds_real_scenario_for_arm_horizon(
     scoped_hash = next(
         item["hash"] for item in resolved["scoped_hashes"] if item["planner"] == "goal"
     )
-    assert scoped_hash == _config_hash(runner_scenarios)
     # Static recorded-row reconstruction only; the worker does not step a planner.
     from robot_sf.benchmark.map_runner import map_runner_identity
+
+    assert scoped_hash == _config_hash(
+        [map_runner_identity.authored_plant_identity(row) for row in runner_scenarios]
+    )
 
     # Match the canonical producer envelope; the row slot binds dev seed 1001.
     params = _scenario_identity_payload(
@@ -1888,16 +1890,34 @@ root = Path.cwd()
 sys.path[:0] = [str(root), str(root / 'fast-pysf')]
 from robot_sf.benchmark.camera_ready import _config
 from robot_sf.benchmark.map_runner_policies import map_runner_policy_resolution as policies
+from robot_sf.training.scenario_loader import (
+    FROZEN_ROBOT_PLANT_SOURCE, has_verified_frozen_robot_plant, load_scenarios,
+)
 scenario = json.loads(sys.argv[2])
 planner_config = json.loads(sys.argv[3])
 original_parse = policies._parse_algo_config
+
+def load_archived_projection(cfg, *, repository_root):
+    # The captured projection predates the loader's plant binding. Resolve that
+    # binding from the pinned matrix before passing the projection to the worker.
+    source_rows = load_scenarios(cfg.scenario_matrix_path, base_dir=repository_root)
+    verified = next(row for row in source_rows if row['name'] == scenario['name'])
+    assert has_verified_frozen_robot_plant(verified)
+    return [{
+        **scenario,
+        FROZEN_ROBOT_PLANT_SOURCE: verified[FROZEN_ROBOT_PLANT_SOURCE],
+        'robot_config': {
+            **scenario['robot_config'],
+            'legacy_release_0_0_8': verified['robot_config']['legacy_release_0_0_8'],
+        },
+    }]
 
 def parse_config(path):
     if path and Path(path).name == 'guarded_ppo_release_v0_0_8.yaml':
         return planner_config
     return original_parse(path)
 
-with patch.object(_config, '_load_campaign_scenarios', return_value=[scenario]), patch.object(
+with patch.object(_config, '_load_campaign_scenarios', side_effect=load_archived_projection), patch.object(
     policies, '_parse_algo_config', side_effect=parse_config
 ):
     runpy.run_path(sys.argv[1], run_name='__main__')
@@ -1926,6 +1946,7 @@ with patch.object(_config, '_load_campaign_scenarios', return_value=[scenario]),
         )
         assert result.returncode == 0, result.stderr
         runtime = {tuple(r.pop("slot")): r for r in json.loads(result.stdout)["rows"]}
+        assert runtime[slot]["scenario_config_hash"] == row["config_hash"]
         # Freeze-era PPO adds action_semantics to typed metadata. Hydrate that
         # independent captured projection rather than imposing current defaults
         # on historical rows; the payload hash remains the worker's result.

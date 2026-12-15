@@ -31,7 +31,7 @@ def _run_episode(scenario_name: str, seed: int, config: Path, tmp_path: Path) ->
     assert scenarios, scenario_name
     out_path = tmp_path / f"{config.stem}_{scenario_name}_{seed}.jsonl"
     run_map_batch(
-        [dict(scenarios[0], seeds=[seed])],
+        [dict(scenarios[0], seeds=[seed], robot_config={"legacy_release_0_0_8": True})],
         out_path,
         EPISODE_SCHEMA,
         scenario_path=SCENARIO_MATRIX,

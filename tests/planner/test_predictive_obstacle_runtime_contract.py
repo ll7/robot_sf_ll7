@@ -186,7 +186,13 @@ def test_prediction_planner_adapter_uses_bound_map_obstacle_rows() -> None:
         obstacles=[Obstacle([(0.0, 0.0), (2.0, 0.0), (2.0, 0.5), (0.0, 0.5)])],
         bounds=[],
     )
-    adapter.bind_env(SimpleNamespace(map_def=map_def, simulator=SimpleNamespace(map_def=map_def)))
+    adapter.bind_env(
+        SimpleNamespace(
+            config=SimpleNamespace(robot_config=SimpleNamespace(radius=0.45)),
+            map_def=map_def,
+            simulator=SimpleNamespace(map_def=map_def),
+        )
+    )
 
     state, mask, _robot_pos, _robot_heading = adapter._build_model_input(
         {

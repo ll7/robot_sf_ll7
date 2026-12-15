@@ -67,7 +67,7 @@ def _fast_head_on_episode(dt: float = 0.1) -> EpisodeData:
     robot_pos = np.zeros((n, 2))
     robot_pos[:, 0] = np.arange(n) * 0.5  # 0.0 .. 2.5 m, v ~5 m/s
     peds_pos = np.zeros((n, 1, 2))
-    peds_pos[:, 0, 0] = 5.0 - np.arange(n) * 0.5  # 5.0 .. 2.5 m, v ~ -5 m/s
+    peds_pos[:, 0, 0] = 5.4 - np.arange(n) * 0.5  # 5.4 .. 2.9 m, v ~ -5 m/s
     return _make_episode(robot_pos, peds_pos, dt=dt)
 
 
@@ -220,9 +220,8 @@ def test_canonical_near_misses_metric_unchanged():
     n = 4
     robot_pos = np.zeros((n, 2))
     peds_pos = np.zeros((n, 1, 2))
-    # Pedestrian sits 1.6 m away: clearance 1.6 - (1.0 + 0.4) = 0.2 m, inside
-    # [0, D_NEAR) so the canonical distance metric fires.
-    peds_pos[:, 0, 0] = 1.6
+    # Clearance is 0.2 m, inside [0, D_NEAR).
+    peds_pos[:, 0, 0] = 1.05
     data = _make_episode(robot_pos, peds_pos)
 
     before = metrics_mod.near_misses(data)

@@ -69,7 +69,7 @@ def prepare() -> None:
 
     from robot_sf.benchmark.map_runner.map_runner_env import build_env_config
     from robot_sf.robot.differential_drive import DifferentialDriveSettings
-    from robot_sf.training.scenario_loader import load_scenarios
+    from robot_sf.training.scenario_loader import FROZEN_ROBOT_PLANT_SOURCE, load_scenarios
 
     logger.remove()
     payload = yaml.safe_load((ROOT / RELEASE).read_text())
@@ -89,6 +89,8 @@ def prepare() -> None:
         env = build_env_config(s, scenario_path=matrix)
         if not isinstance(env.robot_config, DifferentialDriveSettings):
             raise ValueError("The diagnostic contract requires differential drive")
+        # Derived YAML keeps the plant settings but does not inherit frozen input provenance.
+        s.pop(FROZEN_ROBOT_PLANT_SOURCE, None)
         map_file = Path(s["map_file"])
         if not map_file.is_absolute():
             map_file = next(

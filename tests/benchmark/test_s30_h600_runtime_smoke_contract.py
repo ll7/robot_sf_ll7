@@ -24,6 +24,10 @@ from robot_sf.benchmark.release_protocol import load_release_manifest, validate_
 from robot_sf.benchmark.runtime_smoke_admission import RUNTIME_SMOKE_PLANNER_KEYS
 from robot_sf.benchmark.seed_bands import EVAL_SEEDS_0_0_8
 from robot_sf.benchmark.spawn_preflight import _release_manifest_inputs, run_manifest_preflight
+from robot_sf.training.scenario_loader import (
+    FROZEN_ROBOT_PLANT_SOURCE,
+    has_verified_frozen_robot_plant,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SOURCE_CONFIG_PATH = (
@@ -612,12 +616,17 @@ def test_calibration_smoke_and_template_match_inputs_and_frozen_v4_slots() -> No
                 )
         for name, scenario in scenarios[index].items():
             reference = scenarios[2][name]
+            assert has_verified_frozen_robot_plant(scenario)
+            assert has_verified_frozen_robot_plant(reference)
             left_scenario = dict(scenario)
             right_scenario = dict(reference)
             left_scenario.pop("seeds", None)
             right_scenario.pop("seeds", None)
             expected_scenario_differences = set()
-            actual_scenario_differences = _diff_paths(left_scenario, right_scenario)
+            # Compare resolved scenario inputs independently of the source manifest digest.
+            actual_scenario_differences = _diff_paths(left_scenario, right_scenario) - {
+                FROZEN_ROBOT_PLANT_SOURCE
+            }
             if actual_scenario_differences != expected_scenario_differences:
                 mismatches.append(
                     f"{label}.{name}.scenario: {actual_scenario_differences} "

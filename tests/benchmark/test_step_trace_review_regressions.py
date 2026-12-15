@@ -164,7 +164,7 @@ def test_initial_yaw_acceleration_is_checked(runtime_row):
     violations, _ = check_episode(row, enabled=["b_drive_limits"])
     yaw_accel = [v for v in violations if v.kind == "yaw_accel"]
     assert yaw_accel and yaw_accel[0].step_start == 0
-    assert yaw_accel[0].detail["limit"] == 1.0
+    assert yaw_accel[0].detail["limit"] == 3.2
 
 
 def test_new_v2_trace_can_have_complete_coverage():

@@ -89,10 +89,10 @@ def _single_ped_episode(ped_offset: float, *, t: int = 1) -> EpisodeData:
 @pytest.mark.parametrize(
     ("ped_offset", "exp_human_coll", "exp_near", "exp_min_dist", "exp_min_clearance"),
     [
-        # clearance = offset - 1.4
-        (1.0, 1.0, 0.0, 1.0, -0.4),  # overlap -> collision
-        (1.5, 0.0, 1.0, 1.5, 0.1),  # 0 <= clearance < 0.5 -> near miss
-        (2.0, 0.0, 0.0, 2.0, 0.6),  # clearance >= 0.5 -> neither
+        # clearance = offset - (0.45 + 0.4)
+        (0.45, 1.0, 0.0, 0.45, -0.4),  # overlap -> collision
+        (0.95, 0.0, 1.0, 0.95, 0.1),  # 0 <= clearance < 0.5 -> near miss
+        (1.45, 0.0, 0.0, 1.45, 0.6),  # clearance >= 0.5 -> neither
     ],
 )
 def test_clearance_based_collision_and_near_miss_table(

@@ -59,7 +59,7 @@ def test_bicycle_over_limit_steering_clipped_negative():
 
 
 def test_default_bicycle_identity_and_opt_in_creep():
-    """Default bytes retain main's hash; the real env hash binds enabled creep."""
+    """Default bytes use the foundation radius and the env hash binds enabled creep."""
     from dataclasses import asdict
     from types import SimpleNamespace
 
@@ -68,11 +68,11 @@ def test_default_bicycle_identity_and_opt_in_creep():
 
     default = BicycleDriveSettings()
     off = RobotSimulationConfig(robot_config=default)
-    # Main's seven-field payload, independently fixed here. The complete env
+    # The seven-field payload, independently fixed here. The complete env
     # hash includes its map path, so a literal hash from another lane is not portable.
     main_payload = asdict(off)
     main_payload["robot_config"] = {
-        "radius": 1.0,
+        "radius": 0.45,
         "wheelbase": 1.0,
         "max_steer": 0.78,
         "max_velocity": 3.0,

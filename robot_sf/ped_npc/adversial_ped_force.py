@@ -14,6 +14,7 @@ import numpy as np
 from pysocialforce.scene import PedState
 
 from robot_sf.common.geometry import euclid_dist
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
 from robot_sf.common.types import RobotPose, Vec2D
 
 MIN_ATTRACTION_DISTANCE_M = 1.0
@@ -43,7 +44,7 @@ class AdversarialPedForceConfig:
 
     is_active: bool = False
     relaxation_time: float = 0.5
-    robot_radius: float = 1.0
+    robot_radius: float = DEFAULT_ROBOT_RADIUS
     activation_threshold: float = 50.0
     force_multiplier: float = 4.0
     offset: float = 3.0

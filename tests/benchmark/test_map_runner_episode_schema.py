@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -226,6 +227,7 @@ def test_run_map_episode_record_carries_native_blocks(
         (),
         {
             "sim_config": type("SC", (), {"max_sim_steps": 600, "time_per_step_in_secs": 0.1})(),
+            "robot_config": SimpleNamespace(radius=0.4),
             "map_id": "episode-schema-smoke",
         },
     )()

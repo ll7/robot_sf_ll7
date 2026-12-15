@@ -8,7 +8,7 @@ from robot_sf.evidence.writers import write_json
 from scripts.validation.check_scenario_archetype_geometry import inspect_release_zones
 
 
-@pytest.mark.parametrize("lane_y, intersects", [(5.0, True), (5.9, True), (6.0, False)])
+@pytest.mark.parametrize("lane_y, intersects", [(5.0, True), (5.35, True), (5.45, False)])
 def test_robot_radius_detects_separated_centres_and_tangency(tmp_path, lane_y, intersects):
     manifest = tmp_path / "probe.yaml"
     write_json(
@@ -37,5 +37,5 @@ def test_robot_radius_detects_separated_centres_and_tangency(tmp_path, lane_y, i
         return
     hit = hits[0]
     assert hit["distance_m"] == pytest.approx(lane_y - 4.5)
-    assert hit["evidence"]["robot_radius_m"] == 1.0
+    assert hit["evidence"]["robot_radius_m"] == 0.45
     assert hit["evidence"]["ped_radius_m"] == 0.4

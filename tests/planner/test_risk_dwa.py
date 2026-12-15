@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -20,6 +21,7 @@ from robot_sf.planner.risk_dwa import (
     RiskDWAPlannerConfig,
     build_risk_dwa_config,
 )
+from robot_sf.robot.differential_drive import DifferentialDriveSettings
 
 
 def _observation(
@@ -113,7 +115,10 @@ def test_release_risk_dwa_horizon_scoring_sees_pedestrian_crossing_at_one_second
     assert 1.7 - 1.4 < release.safe_distance  # t=1.0 s
 
     def score(config: RiskDWAPlannerConfig) -> float:
-        return RiskDWAPlannerAdapter(config)._rollout_score(
+        planner = RiskDWAPlannerAdapter(config)
+        plant = DifferentialDriveSettings(radius=1.0)
+        planner.bind_env(SimpleNamespace(config=SimpleNamespace(robot_config=plant)))
+        return planner._rollout_score(
             robot_pos=robot_pos,
             heading=heading,
             goal=goal,
@@ -650,6 +655,8 @@ def test_release_all_rejected_commands_report_least_bad_recovery_and_reset_flag(
     """An overlapping obstacle rejects every candidate; move away while respecting the window."""
     release_path = Path(__file__).parents[2] / "configs/algos/risk_dwa_release_v0_0_8.yaml"
     planner = RiskDWAPlannerAdapter(build_risk_dwa_config(yaml.safe_load(release_path.read_text())))
+    plant = DifferentialDriveSettings(radius=1.0)
+    planner.bind_env(SimpleNamespace(config=SimpleNamespace(robot_config=plant)))
     observation = _observation(robot=(1.1, 1.1), speed=0.7, goal=(5.0, 1.1))
     observation["robot"]["angular_velocity"] = np.asarray([0.4])
     grid = np.zeros((1, 20, 20))

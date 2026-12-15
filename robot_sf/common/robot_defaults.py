@@ -1,48 +1,51 @@
-"""Central default values for robot configuration.
+"""Default collision geometry and differential-drive limits."""
 
-This module provides the authoritative default robot radius used across
-the codebase. All robot-radius defaults should reference this constant
-to ensure consistency and make future changes easier.
+from math import isclose, isfinite
+from typing import Any
 
-IMPORTANT: The robot_radius default currently diverges across modules
-for historical reasons. Any change that would alter computed benchmark
-metrics is deferred per issue #4856. This module documents the current
-state and provides the authoritative value.
-
-Current State:
-    Authoritative default: DEFAULT_ROBOT_RADIUS = 1.0 (meters)
-    Used by:
-        - DifferentialDriveSettings.radius (robot_sf/robot/differential_drive.py)
-        - BicycleDriveSettings.radius (robot_sf/robot/bicycle_drive.py)
-        - HolonomicDriveSettings.radius (robot_sf/robot/holonomic_drive.py)
-        - StepSNQIProxy._DEFAULT_ROBOT_RADIUS (robot_sf/gym_env/snqi_proxy.py)
-
-    Divergent defaults (metric-affecting changes deferred):
-        - GridConfig.robot_radius = 0.3 (robot_sf/nav/occupancy_grid.py)
-          Reason: Historical; affects grid rasterization visualization.
-        - base_env planner setup fallback = 0.4 (robot_sf/gym_env/base_env.py)
-          Reason: Historical; affects planner clearance margins.
-
-To align all defaults to the authoritative value, propose a separate issue
-after 2026-07-18 with benchmark impact analysis.
-"""
-
-from __future__ import annotations
-
-# Authoritative default robot radius in meters.
-# This is the collision radius used by physics and metrics computations.
-DEFAULT_ROBOT_RADIUS: float = 1.0
+DEFAULT_ROBOT_RADIUS: float = 0.45
+LEGACY_0_0_8_ROBOT_RADIUS: float = 1.0
+DEFAULT_MAX_ANGULAR_SPEED: float = 1.0
+DEFAULT_MAX_ANGULAR_ACCEL: float = 3.2
+DEFAULT_MAX_LINEAR_ACCEL: float = 1.0
+DEFAULT_MAX_LINEAR_DECEL: float = 2.5
 
 
 def get_default_robot_radius() -> float:
-    """Return the authoritative default robot radius in meters.
+    """Return the default robot collision radius in metres."""
+    return DEFAULT_ROBOT_RADIUS
+
+
+def require_robot_radius(value: Any) -> float:
+    """Return a configured finite, positive robot radius or raise ValueError."""
+    message = "Robot radius is missing or invalid. Configure a finite positive radius."
+    if isinstance(value, bool):
+        raise ValueError(message)
+    try:
+        radius = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(message) from exc
+    if not isfinite(radius) or radius <= 0.0:
+        raise ValueError(message)
+    return radius
+
+
+def bind_robot_radius(env: Any, declared_radius: float | None = None) -> float:
+    """Read the environment footprint and reject a conflicting planner setting.
 
     Returns:
-        float: Default robot radius (1.0 meters).
-
-    Example:
-        >>> from robot_sf.common.robot_defaults import get_default_robot_radius
-        >>> radius = get_default_robot_radius()
-        >>> assert radius == 1.0
+        The bound robot radius in metres.
     """
-    return DEFAULT_ROBOT_RADIUS
+    config = getattr(env, "env_config", None) or getattr(env, "config", None)
+    robot_config = getattr(config, "robot_config", None)
+    if robot_config is None:
+        robots = getattr(getattr(env, "simulator", None), "robots", ())
+        robot_config = getattr(robots[0], "config", None) if robots else None
+    radius = require_robot_radius(getattr(robot_config, "radius", None))
+    if declared_radius is not None and not isclose(
+        require_robot_radius(declared_radius), radius, rel_tol=1e-7
+    ):
+        raise ValueError(
+            f"Planner robot radius {declared_radius} differs from environment {radius}"
+        )
+    return radius

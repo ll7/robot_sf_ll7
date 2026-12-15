@@ -561,7 +561,7 @@ def test_guarded_ppo_propagates_child_adapter_lifecycle_hooks() -> None:
     fallback = _LifecycleAdapter((0.0, 1.0))
     prior = _LifecycleAdapter((0.1, -0.5))
     guard = GuardedPPOAdapter(fallback_adapter=fallback, prior_adapter=prior)
-    env = object()
+    env = SimpleNamespace(config=SimpleNamespace(robot_config=DifferentialDriveSettings()))
 
     guard.bind_env(env)
     guard.reset(seed=7)
@@ -1128,6 +1128,8 @@ def test_surface_v2_guard_uses_body_to_body_clearance() -> None:
             first_step_ped_clearance=0.72,
         )
     )
+    # Keep the drive that defines the numerical rollout oracle below.
+    guard._drive_settings = DifferentialDriveSettings(radius=1.0, max_linear_decel=1.0)
     unsafe = guard._evaluate_command(
         _obs(ped_positions=[(1.7, 0.0)], ped_velocities=[(0.0, 0.0)]),
         (0.0, 0.0),
@@ -1157,6 +1159,8 @@ def test_surface_v2_guard_reports_ttc_from_rollout_start() -> None:
             first_step_ped_clearance=0.0,
         )
     )
+    # Keep the drive that defines the numerical rollout oracle below.
+    guard._drive_settings = DifferentialDriveSettings(radius=1.0, max_linear_decel=1.0)
     result = guard._evaluate_command(
         _obs(ped_positions=[(3.0, 0.0)], ped_velocities=[(-1.0, 0.0)]),
         (0.0, 0.0),
@@ -1204,6 +1208,8 @@ def test_guard_checks_pedestrians_until_braking_finishes():
             clearance_model="surface_v2", robot_radius_m=1.0, pedestrian_radius_m=0.4, min_ttc=0.0
         )
     )
+    # Keep the drive that defines the numerical rollout oracle below.
+    guard._drive_settings = DifferentialDriveSettings(radius=1.0, max_linear_decel=1.0)
     observation = _adapter_residual_observation(speed=2.0, pedestrian=(3.9, 0.0))
     result = guard._evaluate_command(observation, (0.0, 0.0))
     assert result["min_ped_clear"] == pytest.approx(0.5)
@@ -1559,6 +1565,8 @@ def test_guard_compares_best_effort_commands_on_the_same_braking_clock():
         ),
         fallback_adapter=_FallbackAdapter((0.55, 0.0)),
     )
+    # Keep the drive that defines the numerical rollout oracle below.
+    guard._drive_settings = DifferentialDriveSettings(radius=1.0, max_linear_decel=1.0)
     observation = _adapter_residual_observation(speed=0.5)
     observation["pedestrians"]["positions"] = np.array([[-2.4, 0.0], [1.6, 0.0]])
     observation["pedestrians"]["velocities"] = np.array([[1.2, 0.0], [0.4, 0.0]])

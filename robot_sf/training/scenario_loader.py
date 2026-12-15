@@ -16,6 +16,12 @@ from typing import TYPE_CHECKING, Any
 import yaml
 from loguru import logger
 
+from robot_sf.common.robot_defaults import (
+    DEFAULT_ROBOT_RADIUS,
+    LEGACY_0_0_8_ROBOT_RADIUS,
+    require_robot_radius,
+)
+
 if TYPE_CHECKING:
     from robot_sf.gym_env.unified_config import RobotSimulationConfig
     from robot_sf.nav.global_route import GlobalRoute
@@ -198,7 +204,65 @@ def _load_scenario_manifest(
         scenarios = data
     else:  # pragma: no cover - malformed input handled by caller
         raise ValueError(f"Scenario config must contain a 'scenarios' list: {source}")
+    _reject_authored_frozen_plant_source(data, scenarios, source=source)
     return scenarios, includes, local_map_search_paths
+
+
+FROZEN_ROBOT_PLANT_SOURCE = "_frozen_robot_plant_source_sha256"
+_FROZEN_0_0_8_MATRICES = {
+    "classic_interactions_francis2023_release_0_0_8_v1.yaml": (
+        "af4e9a7a22f9d5f373eb4a3323984e0de6d79edd4263f1c023e9efddff2fd25f"
+    ),
+    "francis2023_narrow_doorway_three_width_release_0_0_8_v1.yaml": (
+        "9de1d058c6a9145f76c84be63787d5c704be1db288b47fd9c1d31f3f56367778"
+    ),
+    "francis2023_blind_corner_release_0_0_8_v1.yaml": (
+        "a08ca72f273ebd7532d9a22f1650112133c20606d5a7bc9f31535563b8ce7785"
+    ),
+}
+
+
+def _reject_authored_frozen_plant_source(data: Any, scenarios: list[Any], *, source: Path) -> None:
+    """Reserve the verified plant provenance field for the scenario loader."""
+    entries = list(scenarios)
+    if isinstance(data, Mapping):
+        entries.append(data.get("scenario_overrides"))
+        by_name = data.get("scenario_overrides_by_name")
+        if isinstance(by_name, Mapping):
+            entries.extend(by_name.values())
+    if any(isinstance(entry, Mapping) and FROZEN_ROBOT_PLANT_SOURCE in entry for entry in entries):
+        raise ValueError(f"{FROZEN_ROBOT_PLANT_SOURCE} is reserved for verified inputs: {source}")
+
+
+def has_verified_frozen_robot_plant(scenario: Mapping[str, Any]) -> bool:
+    """Return whether the loader bound the legacy selector from pinned manifest bytes."""
+    overrides = scenario.get("robot_config")
+    return (
+        isinstance(overrides, Mapping)
+        and overrides.get("legacy_release_0_0_8") is True
+        and scenario.get(FROZEN_ROBOT_PLANT_SOURCE) in _FROZEN_0_0_8_MATRICES.values()
+    )
+
+
+def _bind_frozen_scenario_plant(
+    data: Mapping[str, Any], frozen_digest: str | None, content_sha256: str | None
+) -> Mapping[str, Any]:
+    """Bind the legacy plant to the published bytes, including in a detached source tree.
+
+    Returns:
+        The manifest with the historical plant override when its digest matches.
+    """
+    if frozen_digest is not None and content_sha256 == frozen_digest:
+        return _deep_merge_mapping(
+            {
+                "scenario_overrides": {
+                    FROZEN_ROBOT_PLANT_SOURCE: content_sha256,
+                    "robot_config": {"legacy_release_0_0_8": True},
+                }
+            },
+            data,
+        )
+    return data
 
 
 _SCENARIO_MANIFEST_KEYS = frozenset(
@@ -443,9 +507,10 @@ def _load_scenarios_recursive(
         raise ValueError(f"Scenario include cycle detected at '{resolved}'.")
     visited.add(resolved)
     try:
+        frozen_digest = _FROZEN_0_0_8_MATRICES.get(resolved.name)
         data, content_sha256 = _load_yaml_for_scenario_expansion(
             resolved,
-            capture_digest=source_sink is not None,
+            capture_digest=source_sink is not None or frozen_digest is not None,
         )
         if source_sink is not None:
             source_sink.append(
@@ -495,6 +560,7 @@ def _load_scenarios_recursive(
             )
         )
         if isinstance(data, Mapping):
+            data = _bind_frozen_scenario_plant(data, frozen_digest, content_sha256)
             combined = _apply_scenario_selection(
                 combined,
                 data=data,
@@ -1732,7 +1798,12 @@ def build_robot_config_from_scenario(
     config.sim_config.obstacle_force_law = {}
     consumed_inputs: list[dict[str, str]] | None = [] if runtime_input_records is not None else None
     _apply_simulation_overrides(config, scenario.get("simulation_config", {}))
-    _apply_robot_overrides(config, scenario.get("robot_config", {}))
+    config.sim_config.frozen_wall_distance = has_verified_frozen_robot_plant(scenario)
+    robot_overrides = scenario.get("robot_config") or {}
+    _apply_robot_overrides(config, robot_overrides)
+    if robot_overrides.get("legacy_release_0_0_8") is True:
+        config.sim_config.prf_config.robot_radius = LEGACY_0_0_8_ROBOT_RADIUS
+        config.sim_config.apf_config.robot_radius = LEGACY_0_0_8_ROBOT_RADIUS
     _apply_observation_visibility_overrides(
         config,
         scenario.get("observation_visibility"),
@@ -2021,6 +2092,19 @@ def _reverse_robot_settings(overrides: Mapping[str, Any]) -> dict[str, Any]:
     return kwargs
 
 
+def scenario_robot_radius(overrides: Mapping[str, Any]) -> float:
+    """Resolve the radius while constructing a scenario's robot configuration.
+
+    Returns:
+        The scenario robot radius in metres.
+    """
+    if "radius" in overrides:
+        return require_robot_radius(overrides["radius"])
+    if overrides.get("legacy_release_0_0_8") is True:
+        return LEGACY_0_0_8_ROBOT_RADIUS
+    return DEFAULT_ROBOT_RADIUS
+
+
 def _differential_robot_settings(overrides: Mapping[str, Any]) -> DifferentialDriveSettings:
     """Build differential-drive settings from scenario overrides.
 
@@ -2029,9 +2113,10 @@ def _differential_robot_settings(overrides: Mapping[str, Any]) -> DifferentialDr
     """
     from robot_sf.robot.differential_drive import DifferentialDriveSettings  # noqa: PLC0415
 
-    kwargs: dict[str, Any] = {}
-    if "radius" in overrides:
-        kwargs["radius"] = _coerce_non_negative_float(overrides["radius"], field_name="radius")
+    kwargs: dict[str, Any] = {"radius": scenario_robot_radius(overrides)}
+    if overrides.get("legacy_release_0_0_8") is True:
+        kwargs.update(max_angular_speed=1.0, max_angular_accel=1.0, max_linear_accel=1.0)
+        kwargs["max_linear_decel"] = None
     if "max_linear_speed" in overrides:
         kwargs["max_linear_speed"] = _coerce_finite_float(
             overrides["max_linear_speed"], field_name="max_linear_speed"
@@ -2078,8 +2163,8 @@ def _bicycle_robot_settings(overrides: Mapping[str, Any]) -> BicycleDriveSetting
     from robot_sf.robot.bicycle_drive import BicycleDriveSettings  # noqa: PLC0415
 
     kwargs: dict[str, Any] = {}
-    if "radius" in overrides:
-        kwargs["radius"] = _coerce_non_negative_float(overrides["radius"], field_name="radius")
+    if "radius" in overrides or overrides.get("legacy_release_0_0_8") is True:
+        kwargs["radius"] = scenario_robot_radius(overrides)
     if "wheelbase" in overrides:
         kwargs["wheelbase"] = _coerce_finite_float(overrides["wheelbase"], field_name="wheelbase")
     if "max_steer" in overrides:
@@ -2114,8 +2199,8 @@ def _holonomic_robot_settings(overrides: Mapping[str, Any]) -> HolonomicDriveSet
     from robot_sf.robot.holonomic_drive import HolonomicDriveSettings  # noqa: PLC0415
 
     kwargs: dict[str, Any] = {}
-    if "radius" in overrides:
-        kwargs["radius"] = _coerce_non_negative_float(overrides["radius"], field_name="radius")
+    if "radius" in overrides or overrides.get("legacy_release_0_0_8") is True:
+        kwargs["radius"] = scenario_robot_radius(overrides)
     if "max_speed" in overrides:
         kwargs["max_speed"] = _coerce_finite_float(overrides["max_speed"], field_name="max_speed")
     if "max_angular_speed" in overrides:
@@ -2142,17 +2227,25 @@ def _apply_robot_overrides(
         )
         config.sim_config.action_latency_ms = latency_s * 1000.0
         config.sim_config._validate_action_latency_config()
+    config.robot_config = scenario_robot_settings(overrides)
+
+
+def scenario_robot_settings(
+    overrides: Mapping[str, Any],
+) -> DifferentialDriveSettings | BicycleDriveSettings | HolonomicDriveSettings:
+    """Resolve effective robot settings for runtime construction and identity.
+
+    Returns:
+        Configured settings for the selected kinematic model.
+    """
     raw_type = str(overrides.get("type", overrides.get("model", "differential_drive"))).strip()
     robot_type = _robot_type_alias(raw_type)
     if robot_type == "differential_drive":
-        config.robot_config = _differential_robot_settings(overrides)
-        return
+        return _differential_robot_settings(overrides)
     if robot_type == "bicycle_drive":
-        config.robot_config = _bicycle_robot_settings(overrides)
-        return
+        return _bicycle_robot_settings(overrides)
     if robot_type == "holonomic":
-        config.robot_config = _holonomic_robot_settings(overrides)
-        return
+        return _holonomic_robot_settings(overrides)
     raise ValueError(
         "robot_config.type must be one of 'differential_drive', 'bicycle_drive', or 'holonomic'."
     )

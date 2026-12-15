@@ -767,8 +767,8 @@ def test_envelope_verdict_to_dict_round_trips_category() -> None:
 
 
 def test_default_envelope_radii_match_issue_nominal_and_reduced() -> None:
-    """Default envelope radii are the 1.0 m nominal and 0.5 m reduced probe from the issue."""
-    assert DEFAULT_ENVELOPE_RADII_M == (1.0, 0.5)
+    """Default sweep uses the foundation radius and a smaller disc."""
+    assert DEFAULT_ENVELOPE_RADII_M == (0.45, 0.225)
 
 
 def test_issue_5574_report_selects_cells_and_scopes_nested_payloads(tmp_path: Path) -> None:

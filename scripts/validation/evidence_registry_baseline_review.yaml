@@ -18,6 +18,16 @@ latest_reconciliation_issue: 9645
 latest_reviewed_date: 2026-09-28
 latest_reviewed_by: Codex autonomous lead; exact packet checksums and combined-tree inventory verified; no maintainer sign-off is claimed.
 evidence_tree_refresh_addenda:
+  - issue: 10659
+    reviewed_date: 2026-12-07
+    finding_delta: none
+    disposition: remediate
+    decision: >-
+      The two #10064 provenance records now resolve the frozen Risk DWA and Guarded PPO
+      configurations from exact copies of their producer blobs. The two copies and their
+      review sidecars add four files. The original source digests and episode outcomes
+      are unchanged. The regenerated registry has the same 492 findings across 104 files.
+      This is a source custody review for the plant migration.
   - issue: 10112
     reviewed_date: 2026-10-03
     finding_delta: four diagnostic config-locator bookkeeping findings

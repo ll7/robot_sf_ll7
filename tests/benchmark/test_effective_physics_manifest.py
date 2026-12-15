@@ -112,7 +112,7 @@ def test_changed_live_config_reaches_final_campaign_manifest(tmp_path):
     assert params["pedestrian_speed_mean_m_s"] == 1.3
     assert params["pedestrian_speed_sd_m_s"] == 0.2
     assert params["pedestrian_speed_cap_m_s"] == 3.0
-    assert params["pedestrian_robot_force_activation_range_m"] == 3.35
+    assert params["pedestrian_robot_force_activation_range_m"] == pytest.approx(2.80)
     assert params["pedestrian_robot_steering_enabled"] is False
     assert params["ttc_definition"]["geometry"] == "center_based"
     assert len(params) == 15

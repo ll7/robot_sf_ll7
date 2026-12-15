@@ -75,6 +75,8 @@ def checkpoint_window(request):
         steps = planner._effective_rollout_steps(future_peds=future, mask=mask)
         predictor = planner
         dt = planner.config.predictive_rollout_dt
+    # The crossing oracle uses the historical 1.0 m / 0.4 m bodies.
+    predictor.config.predictive_robot_radius = 1.0
     assert predictor._model is not None  # Never accept the constant-velocity fallback.
     assert future.shape[1] == 8  # Both registry-pinned decoder artifacts have eight outputs.
     assert int(np.count_nonzero(mask)) == 1

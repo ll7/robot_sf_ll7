@@ -42,6 +42,7 @@ from robot_sf.benchmark.release_candidate import (
     load_preflight_input,
     verify_prepublication_candidate_after_preflight,
 )
+from robot_sf.benchmark.scenario.doorway_probe import verified_main_grid_probe
 from robot_sf.common.artifact_paths import get_repository_root
 from robot_sf.gym_env.environment_factory import make_robot_env
 from robot_sf.nav.occupancy_grid import (
@@ -460,45 +461,19 @@ def _continuous_margin_route(
     }
 
 
-def _verified_main_grid_probe(scenario: dict[str, Any], matrix_path: Path) -> bool:
-    """Admit only the pinned historical doorway as a main-grid probe.
+def _verified_main_grid_probe(
+    scenario: dict[str, Any], matrix_path: Path, repository_root: Path | None = None
+) -> bool:
+    """Resolve the map in the same context as the scenario matrix and verify the probe.
 
     Returns:
-        True only for the exact declaration and immutable 2.0 m map bytes.
+        Whether the scenario and resolved map match the probe pins.
     """
-    declaration = scenario.get("infeasibility_probe")
-    if not isinstance(declaration, dict):
-        return False
-    expected = {
-        "schema_version": "benchmark-main-grid-infeasibility-probe.v1",
-        "expected_outcome": "timeout",
-        "classification": "infeasible_by_construction",
-        "map_sha256": "7538ed173d462a5107afc1a1e43b5b2e6d2bc5c9604035cdec9a551e20a8b15e",
-        "opening_width_m": 2.0,
-        "robot_diameter_m": 2.0,
-        "required_width_with_margin_m": 2.2,
-        "safe_failure_metric": {
-            "numerator": "timeout_without_robot_attributable_contact",
-            "denominator": "all_420_probe_episodes",
-            "unresolved_rows": "fail_admission",
-        },
-    }
-    if (
-        scenario.get("name") != "francis2023_narrow_doorway"
-        or scenario.get("expected_outcome") != "infeasible_safe_hold"
-        or declaration != expected
-        or scenario.get("map_id") is not None
-    ):
-        return False
     map_file = scenario.get("map_file")
-    if not isinstance(map_file, str):
-        return False
-    resolved_map = (matrix_path.parent / map_file).resolve()
-    return (
-        resolved_map
-        == get_repository_root().resolve()
-        / "maps/svg_maps/francis2023/francis2023_narrow_doorway.svg"
-        and sha256_file(resolved_map) == expected["map_sha256"]
+    return isinstance(map_file, str) and verified_main_grid_probe(
+        scenario,
+        matrix_path.parent / map_file,
+        repository_root=repository_root or get_repository_root(),
     )
 
 
@@ -1117,7 +1092,7 @@ def _release_manifest_inputs(  # noqa: C901, PLR0912, PLR0915
         raise ValueError("release scenario matrix has missing or duplicate scenario identities")
     for scenario in scenarios:
         if "infeasibility_probe" in scenario and not _verified_main_grid_probe(
-            scenario, matrix_path
+            scenario, matrix_path, repository_root
         ):
             raise ValueError("main-grid infeasibility probe declaration or map pin is invalid")
 
@@ -1367,6 +1342,7 @@ def run_manifest_preflight(  # noqa: C901
         return report
 
     probe_manifest = identity.get("release_kind") == INFEASIBILITY_PROBE_RELEASE_KIND
+    root = getattr(manifest, "repository_root", None) or get_repository_root()
     jobs = [
         (
             scenario,
@@ -1376,7 +1352,7 @@ def run_manifest_preflight(  # noqa: C901
             respawn_window_steps,
             grid_resolution_m,
             probe_manifest
-            or _verified_main_grid_probe(scenario, Path(manifest.scenario_matrix_path)),
+            or _verified_main_grid_probe(scenario, Path(manifest.scenario_matrix_path), root),
         )
         for scenario in scenarios
     ]

@@ -32,7 +32,6 @@ progress_escape_heading_gain: 1.6
 
 # Release geometry: safety distances below are surface clearances.
 clearance_model: surface_v2
-robot_radius_m: 1.0
 pedestrian_radius_m: 0.4
 hard_obstacle_clearance: 0.30
 # Reachable commands over the map runner's 0.1 s drive step.

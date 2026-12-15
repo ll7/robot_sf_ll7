@@ -9,6 +9,7 @@ from typing import Any
 import numpy as np
 from loguru import logger
 
+from robot_sf.common.robot_defaults import require_robot_radius
 from robot_sf.models import resolve_model_path
 from robot_sf.planner import socnav as _socnav
 
@@ -482,7 +483,7 @@ class SACADRLPlannerAdapter(SamplingPlannerAdapter):
         robot_state, goal_state, ped_state = self._socnav_fields(observation)
         robot_pos = np.asarray(robot_state["position"], dtype=float)
         robot_heading = float(np.asarray(robot_state["heading"], dtype=float)[0])
-        robot_radius = float(np.asarray(robot_state.get("radius", [0.3]), dtype=float)[0])
+        robot_radius = require_robot_radius(np.asarray(robot_state.get("radius")).item())
 
         goal = np.asarray(goal_state["current"], dtype=float)
         dist_to_goal, ref_prll, ref_orth, heading_ego_frame = self._compute_goal_frame(

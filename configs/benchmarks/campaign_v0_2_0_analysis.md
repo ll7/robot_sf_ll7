@@ -1196,3 +1196,25 @@ perceived pedestrians, and their targets include pedestrians that later become h
 where the new model is more accurate than the all57 model shows what the new data contribute
 there. A group where it is less accurate is a cost of the change and is reported as such. These
 are development findings, not benchmark evidence.
+
+Note added on 2026-12-15 after this recipe's run (pinned commit `92c306860`, master seed
+106589). **The gate failed**, so `predictive_v0_2_0_world_all57_v1` stays and no registry entry
+or profile was added. The new model beat constant velocity in all five groups on the test set
+(2,500 episodes). On the development seeds (6,250 episodes) it failed in one group: main scenes,
+where its ADE was 0.02741 m against 0.02737 m for constant velocity. Its FDE there was lower
+(0.0598 against 0.0614 m). ADE/FDE in metres over 8 × 0.1 s:
+
+| Development seeds 1151–1200 | new | constant velocity | all57 model |
+|---|---|---|---|
+| all windows | 0.0227 / 0.0495 | 0.0280 / 0.0633 | 0.0342 / 0.0765 |
+| main scenes | 0.0274 / 0.0598 | 0.0274 / 0.0614 | 0.0312 / 0.0688 |
+| wave-2 scenes | 0.0116 / 0.0256 | 0.0294 / 0.0678 | 0.0411 / 0.0944 |
+| goal-driven | 0.0212 / 0.0463 | 0.0302 / 0.0690 | 0.0333 / 0.0749 |
+| ORCA-driven | 0.0235 / 0.0514 | 0.0266 / 0.0599 | 0.0347 / 0.0775 |
+
+On these windows, which hold only perceived pedestrians, the all57 model was less accurate than
+constant velocity in every group, on both sets. On windows of its own recipe (all pedestrians
+visible, development seeds 1151–1160) it was more accurate than constant velocity, as at its
+gate, and the new model was less accurate. Each model thus beats constant velocity only on the
+kind of data it was trained on. Whether the final waves keep the all57 model is left to the
+author, as this amendment states.

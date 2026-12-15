@@ -1,7 +1,8 @@
-"""Tests for the empty-world sweep seed guard and pedestrian removal (#9978)."""
+"""Tests for the empty-world sweep inputs and execution."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -109,3 +110,44 @@ def test_width_diagnostic_does_not_inherit_historical_snqi_anchors(tmp_path):
     source = yaml.safe_load((REPO_ROOT / sweep.SUITES["width"]).read_text())
     assert source["snqi_weights"] is not None
     assert source["snqi_baseline"] is not None
+
+
+@pytest.mark.slow  # Runs the real planners, including the registered model checkpoints.
+@pytest.mark.parametrize(
+    ("suite", "scenario"),
+    [("main", "classic_bottleneck_low"), ("width", "francis2023_narrow_doorway_width_2p20")],
+)
+def test_sweep_planner_configs_pass_first_step_validation(
+    tmp_path: Path, suite: str, scenario: str
+) -> None:
+    """Every configured planner must complete a real step with its sweep settings."""
+    from robot_sf.benchmark.camera_ready_campaign import load_campaign_config, run_campaign
+
+    path, scenarios = sweep.build_derived_inputs(
+        suite,
+        seeds=[1001],
+        arms=None,
+        scenarios_filter=[scenario],
+        workers=1,
+        out_dir=tmp_path,
+        step_trace=True,
+    )
+    cfg = replace(
+        load_campaign_config(path),
+        horizon=1,
+        scenario_horizons_path=None,
+        scenario_horizons_sha256=None,
+    )
+    result = run_campaign(
+        cfg, output_root=tmp_path, skip_publication_bundle=True, arm_isolation="in_process"
+    )
+    root = Path(result["campaign_root"])
+    rows, axes = sweep.reconcile_execution(
+        cfg, scenarios, sweep.load_rows(root), root, result, step_trace=True
+    )
+    assert axes["complete"], [
+        (row["_sweep_arm"], row.get("_sweep_execution_error"))
+        for row in rows
+        if row["_sweep_execution_status"] != "written"
+    ]
+    assert all(row["steps"] == 1 for row in rows)

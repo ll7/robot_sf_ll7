@@ -13,6 +13,10 @@ allow_testing_algorithms: true
 base_config_path: configs/algos/hybrid_rule_v4_clearance_braking.yaml
 params:
   goal_tolerance: 0.20
+  # The origin can be a real waypoint. Ask the sensor whether a successor exists.
+  env_overrides:
+    include_goal_next_valid: true
+  goal_next_validity_enabled: true
   goal_progress_weight: 4.5
   # Inherited 0.0.8 planner cap. The active drive can impose a lower limit.
   max_linear_speed: 2.0
@@ -40,4 +44,4 @@ release_parameter_freeze:
   status: frozen
   implementation_family: hybrid_rule_v4_clearance_braking
   source_candidate_path: configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_s30_h600_release_0_2_0_uniform.yaml
-  effective_config_sha256: edaa2f7f97e4c8a63149cf77ec85a15ef6a7b7eafda7b78e4e7296830a9135b7
+  effective_config_sha256: 1df43b904995329d45251cceb5e13c4decd040e291a90ddcae16c16f92362a24

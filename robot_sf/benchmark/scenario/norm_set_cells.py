@@ -355,7 +355,7 @@ def render_cell(cell: Cell) -> dict[str, Any]:
         if ped["delay"]:
             entry["start_delay_s"] = ped["delay"]
         single.append(entry)
-    return {
+    scenario: dict[str, Any] = {
         "name": cell.name,
         "map_file": MAP_REF_PREFIX + map_name(cell),
         "simulation_config": {
@@ -384,6 +384,12 @@ def render_cell(cell: Cell) -> dict[str, Any]:
         },
         "seeds": [1001, 1002, 1003],
     }
+    if cell.flow == "same_direction":
+        scenario["metadata"]["goal_area"] = {
+            f"end_{ped['id']}": "The walker continues beyond the far edge of the robot goal."
+            for ped in single
+        }
+    return scenario
 
 
 def _round(value: float) -> float:

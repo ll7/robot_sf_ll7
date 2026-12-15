@@ -53,4 +53,5 @@ def test_all_exports_present() -> None:
         "CURVATURE_MIN_DISPLACEMENT_M",
         "EPISODE_SCHEMA_VERSION",
         "NEAR_MISS_DIST",
+        "REVERSE_SPEED_EPS_M_S",
     }

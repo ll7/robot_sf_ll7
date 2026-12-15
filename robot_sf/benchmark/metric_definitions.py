@@ -197,8 +197,11 @@ def snqi_v2_source_definitions() -> dict[str, Any]:
         "curvature_mean": {
             "formula": "sum abs wrapped consecutive displacement turns / max(counted path length, CURVATURE_LENGTH_FLOOR_M)",
             "units": "rad/m",
-            "alignment": "positions including reset pose when supplied; bridge stops",
+            "alignment": "positions including reset pose when supplied; bridge stops; "
+            "a displacement driven by negative recorded plant speed is turned by pi "
+            "(travel direction), so a forward/reverse change on one line adds no turn",
             "thresholds": {
+                "reverse_speed_eps_m_s": constants.REVERSE_SPEED_EPS_M_S,
                 "minimum_displacement_m": constants.CURVATURE_MIN_DISPLACEMENT_M,
                 "length_floor_m": constants.CURVATURE_LENGTH_FLOOR_M,
             },

@@ -142,8 +142,8 @@ def test_hybrid_release_thresholds_match_the_formula(key):
 
 
 @pytest.mark.parametrize("key", HYBRIDS)
-def test_hybrid_derived_candidate_changes_only_physical_thresholds(key):
-    """No other parameter moves: the derived candidate is the frozen one plus the formulas."""
+def test_hybrid_derived_candidate_changes_only_thresholds_and_successor_validity(key):
+    """Keep the uniform controller pinned and limit the derived changes to the agreed set."""
     uniform_path = CANDIDATES / f"{key}_s30_h600_release_0_2_0_uniform.yaml"
     derived_path = CANDIDATES / f"{key}_s30_h600_release_0_2_0_derived.yaml"
     uniform, derived = _yaml(uniform_path), _yaml(derived_path)
@@ -154,7 +154,9 @@ def test_hybrid_derived_candidate_changes_only_physical_thresholds(key):
         for name in uniform["params"].keys() | derived["params"].keys()
         if uniform["params"].get(name) != derived["params"].get(name)
     }
-    assert changed <= DERIVED_KEYS
+    assert derived["params"]["env_overrides"] == {"include_goal_next_valid": True}
+    assert derived["params"]["goal_next_validity_enabled"] is True
+    assert changed - DERIVED_KEYS == {"env_overrides", "goal_next_validity_enabled"}
     assert {name: derived["params"][name] for name in DERIVED_KEYS - changed} == {
         name: _hybrid_base().get(name, uniform["params"].get(name))
         for name in DERIVED_KEYS - changed

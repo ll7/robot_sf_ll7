@@ -1,0 +1,88 @@
+# Predictor data v2 for the 0.2.0 world: the pedestrian predictor of the prediction planner
+# and predictive MPPI, trained on the scenes, robot drivers and perception it meets in use.
+# Consumed by scripts/training/predictor_v0_2_0_retrain.py; run with
+# SLURM/predictor_v0_2_0_retrain.sbatch and RECIPE set to this file. Gate and reading:
+# configs/benchmarks/campaign_v0_2_0_analysis.md, amendment 2026-12-15 "predictor data v2".
+#
+# Practice: train a model on the input distribution it is deployed on (here the 125 scenes the
+# PPO comparison trains on, with benchmark perception and benchmark robot drivers), keep seeds
+# disjoint across roles, validate on whole episodes, report ADE/FDE at the horizon the planner
+# consumes against constant velocity, and report each data stratum (source, driver) separately.
+# Differs from predictor_v0_2_0_world_all57.yaml in the scenes (world), the drivers, the
+# perception of the inputs and the seed counts; the model and training settings are copied.
+# Skipped: a learned or ego-conditioned input schema (the planners consume the legacy
+# four-feature input), more drivers than goal and ORCA (one simple and one interactive
+# benchmark planner already span the robot behaviour the predictor sees), and a family holdout
+# (see the all57 recipe).
+schema_version: predictor_retrain_recipe.v1
+model_id: predictive_v0_2_0_world_v2
+
+# The 57 main and 68 wave-2 scenes, resolved by comparison_inventory() in
+# robot_sf/training/ppo_comparison.py from the two campaign files. The inventory refuses a
+# scene whose perception differs from range 10 m with static and dynamic occlusion.
+world: ppo_comparison_inventory
+
+# Every role uses every scene; train, val and test differ only in their episode seeds.
+test_split: seed_holdout
+
+# Episode seeds are drawn without replacement from the training band under one master seed,
+# which the run draws from the same band and logs. Development (1001-1200) and evaluation
+# seeds are never drawn. Counts: a rehearsal on all 125 scenes (two episodes each, one per
+# driver) measured 151.6 windows per episode, so 50/8/20 episodes per scene give about
+# 947k/152k/379k windows, the volume of the all57 run (940k/145k/361k windows, measured
+# peak training RSS 10.2 GB); this keeps the retrain within 16 GB on one host.
+seeds:
+  band: [100000, 199999]
+  per_scenario:
+    train: 50  # seed-holdout: setup-only (episodes per scenario, not a seed)
+    val: 8
+    test: 20
+
+# Each episode runs in the benchmark episode runner with one driver, drawn per scene and role
+# under the master seed in the fixed shares below (decided before the run): `goal`, the
+# benchmark goal planner (the collector's goal-seeking rule) at max_speed, and `orca`, the ORCA
+# entry of the scene's campaign. The episode runs to the campaign horizon. Inputs are the
+# pedestrians the robot perceives under the campaign perception, with memory for lost
+# pedestrians off. Targets are the simulator positions of the same pedestrians 1-8 steps
+# later, masked when the pedestrian has left the simulation. Future paths and hidden states
+# that only the simulator knows (class 3 information) are not allowed as a planner input. Here
+# they are training labels only: the trained predictor receives the perceived pedestrians at
+# run time and never reads simulator truth, so the planners using it gain no class 3 input.
+collection:
+  drivers:
+    goal: 0.5
+    orca: 0.5
+  max_agents: 24
+  horizon_steps: 8
+  max_speed: 1.2
+  shards:
+    train: 32
+    val: 8
+    test: 8
+
+training:
+  # Residual head: predicts only the deviation from constant velocity.
+  velocity_residual: true
+  residual_dt: 0.1
+  hidden_dim: 192
+  message_passing_steps: 3
+  batch_size: 128  # seed-holdout: setup-only (minibatch size)
+  lr: 0.0002
+  weight_decay: 0.00001
+  max_epochs: 220
+  early_stop_patience: 20
+  max_val_ade: 1.0
+  max_val_fde: 1.8
+
+# Gate, fixed before the run (amendment 2026-12-15): the checkpoint qualifies only if its ADE
+# and FDE are both strictly below constant velocity on the same windows in every gate group,
+# on this recipe's test set and on development seeds 1151-1200 over all 125 scenes (drivers
+# drawn as above). A tie on either error, or a group without valid target points, fails. The
+# source-by-driver cells are reported, not gated. compare_with is scored on the same sets.
+acceptance:
+  baseline: constant_velocity
+  horizon_steps: 8
+  dt: 0.1
+  development_seeds: [1151, 1200]
+  gate_groups: [overall, source=main, source=wave_2, driver=goal, driver=orca]
+  compare_with: predictive_v0_2_0_world_all57_v1

@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+* **Predictor data v2: the predictor learns from the scenes, drivers and perception it is used
+  with.** `configs/training/predictive/predictor_v0_2_0_world_v2.yaml` (model
+  `predictive_v0_2_0_world_v2`) collects on the 125 scenes of the PPO comparison inventory
+  (`comparison_inventory()`, 57 main and 68 wave-2), in the benchmark episode runner. Each
+  episode is driven by the goal planner or the campaign's ORCA planner, 50/50 per scene and role
+  under the master seed. The collector (`--scenes ppo_comparison_inventory`) records each
+  episode's scene, source, seed and driver per sample (`episode`, `episodes_json`). Inputs are
+  the pedestrians the robot perceives under the campaign perception, without memory for lost
+  pedestrians. Targets are the simulator positions of the same pedestrians, masked once they
+  leave the simulation (`simulator_episode_ids`; labels only). `predictor_v0_2_0_retrain.py`
+  gains `dev-split` (development seeds 1001-1200 only), merges episode tables and gates per
+  group (all, main, wave 2, goal, ORCA). The Slurm entry point also evaluates the development
+  seeds a recipe names. Gate and decision rule: amendment 2026-12-15 in
+  `campaign_v0_2_0_analysis.md`. The `--scenario-matrix` path and the earlier recipes are
+  unchanged.
+
 * **Observation v2: the SocNav pedestrian list in the robot frame (#9752).**
   `RobotSimulationConfig.socnav_observation_version: v2` publishes `pedestrians.positions` in
   the robot frame (velocities already were) and adds the leaf `pedestrians.observation_version

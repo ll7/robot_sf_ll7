@@ -1153,3 +1153,46 @@ result for the two predictive planners describes the retrained predictor. The fi
 no constant-velocity arm (`_pred_cv` stays withdrawn), so the reopen condition of the
 seed-holdout amendment has no wave comparison to read. The gate result is the evidence for this
 choice.
+
+## Amendment 2026-12-15: predictor data v2 (scenes, drivers, perception)
+
+Written on 15 December 2026, before the run of the recipe below. The retrained predictor
+`predictive_v0_2_0_world_all57_v1` learned from data that differ from its use in three ways.
+It saw only the 57 main scenes, while the PPO comparison trains on the 57 main and 68 wave-2
+scenes. A goal-seeking rule drove the robot, while in use the planner itself drives. And its
+world kept observation visibility off, so it saw every pedestrian; in the campaigns a planner
+sees only the pedestrians within 10 m that walls and other people do not hide. The recipe
+[`predictor_v0_2_0_world_v2.yaml`](../training/predictive/predictor_v0_2_0_world_v2.yaml)
+(model `predictive_v0_2_0_world_v2`) aligns the training data with that use:
+
+- **Scenes.** The 125 scenes of `comparison_inventory()` in
+  `robot_sf/training/ppo_comparison.py`, with a seed holdout as for the all57 recipe.
+- **Drivers.** Each episode runs in the benchmark episode runner, driven either by the goal
+  planner or by the campaign's ORCA planner. The share is 50/50 per scene and role, drawn
+  under the run's master seed and recorded per episode.
+- **Inputs and targets.** The inputs are the pedestrians the robot perceives under the campaign
+  perception, without the memory for lost pedestrians. The targets are the true positions of
+  the same pedestrians 1–8 steps later. They are training labels only; the trained predictor
+  never reads simulator truth when a planner uses it.
+
+**Gate, fixed before the run.** The checkpoint passes only if its ADE and FDE are both strictly
+lower than those of constant velocity on the same windows in each of five groups: all windows,
+main scenes, wave-2 scenes, goal-driven episodes and ORCA-driven episodes. This must hold on the
+recipe's seed-holdout test set and on development seeds 1151–1200 over all 125 scenes, with
+drivers drawn as in training. A tie on either error fails, and so does a group without valid
+target points. The four cells of source by driver are reported but not gated. The all57 model
+is scored on the same windows.
+
+**Decision rule.** If the gate passes and the new model's overall ADE and FDE are both strictly
+lower than those of the all57 model on both sets, the new model gets the registry entry
+`predictive_v0_2_0_world_v2` and its own pair of planner profiles. If the gate fails, the all57
+model stays. Either way, no final-wave campaign file and no `*_release_v0_2_0` profile changes.
+The final waves are frozen and running with the all57 model; switching them would discard those
+runs, which is an author decision. Its evidence is the new-minus-all57 difference per source
+and driver.
+
+**Readings.** The errors are not comparable with the all57 gate table: the windows now hold only
+perceived pedestrians, and their targets include pedestrians that later become hidden. A group
+where the new model is more accurate than the all57 model shows what the new data contribute
+there. A group where it is less accurate is a cost of the change and is reported as such. These
+are development findings, not benchmark evidence.

@@ -2107,3 +2107,16 @@ def load_campaign_config(path: Path, *, repository_root: Path | None = None) -> 
             }
         )
     return cfg
+
+
+def with_execution_workers(cfg: CampaignConfig, workers: int) -> CampaignConfig:
+    """Apply one pool size across the campaign while retaining source provenance.
+
+    Returns:
+        A copy with the requested pool size and its origin recorded.
+    """
+    if type(workers) is not int or workers < 1:
+        raise ValueError("Execution workers must be a positive integer")
+    if any(planner.workers_override is not None for planner in cfg.planners):
+        raise ValueError("Execution workers conflict with planner worker overrides")
+    return replace(cfg, workers=workers, workers_source="override")

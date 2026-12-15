@@ -790,6 +790,9 @@ class TestScopedScenarioParity:
             )
 
         handoff = json.loads(captured_input["json"])
+        saved = (tmp_path / "arm_params.json").read_text(encoding="utf-8")
+        assert saved == captured_input["json"]
+        assert _SubprocessArmParams(**json.loads(saved)).workers == run.effective_workers
         scoped_path = handoff["scoped_scenarios_path"]
         assert isinstance(scoped_path, str)
         assert json.loads(Path(scoped_path).read_text(encoding="utf-8")) == self.SCOPED

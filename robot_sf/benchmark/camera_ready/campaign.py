@@ -1473,6 +1473,7 @@ def _execute_subprocess_arm(
         run=run,
         scoped_scenarios_path=scoped_scenarios_path,
     )
+    (run.planner_dir / "arm_params.json").write_text(arm_params_json, encoding="utf-8")
     proc = subprocess.run(
         [sys.executable, "-m", "robot_sf.benchmark.camera_ready.resource_lifecycle"],
         input=arm_params_json,

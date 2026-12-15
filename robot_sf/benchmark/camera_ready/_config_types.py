@@ -271,3 +271,4 @@ class CampaignConfig:
     scenario_defaults: dict[str, Any] = field(default_factory=dict)
     scenario_overrides: dict[str, Any] = field(default_factory=dict)
     execution_blocker: str | None = None
+    workers_source: str = "config"

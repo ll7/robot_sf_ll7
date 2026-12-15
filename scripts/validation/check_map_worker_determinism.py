@@ -21,6 +21,7 @@ from robot_sf.benchmark.fallback_policy import algorithm_metadata_runtime_marker
 from robot_sf.benchmark.map_runner.map_runner import run_map_batch  # noqa: E402
 from robot_sf.benchmark.runner import load_scenario_matrix  # noqa: E402
 from robot_sf.benchmark.seed_bands import DEV_SEEDS  # noqa: E402
+from robot_sf.benchmark.worker_invariance import invariant_view  # noqa: E402
 
 
 class WorkerCheckError(RuntimeError):
@@ -30,16 +31,6 @@ class WorkerCheckError(RuntimeError):
 def _canonical(value: Any) -> bytes:
     """Encode a JSON value without rounding numbers or depending on object key order."""
     return json.dumps(value, sort_keys=True, separators=(",", ":")).encode("utf-8")
-
-
-def _without_wall_clock(row: dict[str, Any]) -> dict[str, Any]:
-    """Ignore the recorded UTC endpoints, real elapsed time, and derived throughput."""
-    data = copy.deepcopy(row)
-    for key in ("start", "end"):
-        data.get("timestamps", {}).pop(key, None)
-    data.pop("wall_time_sec", None)
-    data.get("timing", {}).pop("steps_per_second", None)
-    return data
 
 
 def _run(
@@ -86,7 +77,7 @@ def _run(
             ):
                 message = f"The batch with {workers} workers emitted an invalid episode row."
                 raise WorkerCheckError(message)
-            rows[identity] = _without_wall_clock(row)
+            rows[identity] = invariant_view(row)
     if rows.keys() != expected:
         message = f"The batch with {workers} workers emitted unexpected episode identities."
         raise WorkerCheckError(message)

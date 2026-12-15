@@ -42,7 +42,7 @@ _REGISTERED_METRIC = {
     "unresolved_rows": "fail_admission",
 }
 # The legacy plant rerun keeps the 0.0.8 geometry with the current roster.
-_LEGACY_RERUN_PROBE = {
+_LEGACY_RERUN_PROBE: _ProbeDeclaration = {
     **_LEGACY_PROBE,
     "safe_failure_metric": _REGISTERED_METRIC,
 }

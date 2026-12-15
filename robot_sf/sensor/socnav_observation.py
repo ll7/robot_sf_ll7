@@ -324,6 +324,7 @@ class SocNavObservationFusion:
     _last_heading: float | None = None
     _pedestrian_tracker: PedestrianTracker | None = field(init=False, default=None, repr=False)
     _tracking_step_index: int = field(init=False, default=0, repr=False)
+    _tracking_noise_rng: np.random.Generator | None = field(init=False, default=None, repr=False)
     _current_source_indices: tuple[int, ...] = field(init=False, default=(), repr=False)
     _buf_ped_track_ids: np.ndarray | None = field(init=False, default=None, repr=False)
     _current_tracking_result: PedestrianTrackingResult | None = field(
@@ -374,6 +375,7 @@ class SocNavObservationFusion:
         self._cache_position_cap_width = None
         self._cache_position_cap_height = None
         self._lost_pedestrian_memory.clear()
+        self._tracking_noise_rng = None
         self._current_source_indices = ()
         self._tracking_step_index = 0
         self._current_tracking_result = None
@@ -396,8 +398,8 @@ class SocNavObservationFusion:
     def current_source_indices(self) -> tuple[int, ...]:
         """Simulator-source indices aligned to the latest public pedestrian rows.
 
-        This private oracle-side channel is intended for offline supervision only;
-        it does not change planner observations or turn tracker estimates into truth.
+        This internal mapping aligns pedestrian radii for the grid and supports offline
+        supervision. It is not part of the planner observation.
         """
         return self._current_source_indices
 
@@ -863,6 +865,19 @@ class SocNavObservationFusion:
             robot_pos=robot_pos,
             robot_heading=heading,
         )
+        settings = getattr(self.env_config, "observation_visibility", None)
+        noise_std = float(getattr(settings, "tracking_noise_std_m", 0.0))
+        if bool(getattr(settings, "enabled", False)) and noise_std > 0.0:
+            if self._tracking_noise_rng is None:
+                # A separate stream keeps localization error independent of simulator draws.
+                seed = getattr(self.simulator.config, "pedestrian_seed", None)
+                stream = np.random.SeedSequence(seed, spawn_key=(self.robot_index, 0x4F4253))
+                self._tracking_noise_rng = np.random.default_rng(stream)
+            ped_positions = ped_positions.copy()
+            visible_count = int(np.count_nonzero(visibility_mask))
+            ped_positions[visibility_mask] += self._tracking_noise_rng.normal(
+                scale=noise_std, size=(visible_count, 2)
+            )
         source_track_ids, tracking_result = self._update_pedestrian_tracking(
             ped_positions=ped_positions,
             ped_velocities=ped_velocities,

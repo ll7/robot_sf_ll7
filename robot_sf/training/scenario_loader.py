@@ -17,7 +17,7 @@ import yaml
 from loguru import logger
 
 if TYPE_CHECKING:
-    from robot_sf.gym_env.unified_config import RobotSimulationConfig
+    from robot_sf.gym_env.unified_config import ObservationVisibilitySettings, RobotSimulationConfig
     from robot_sf.nav.global_route import GlobalRoute
     from robot_sf.nav.map_config import (
         MapDefinition,
@@ -1898,91 +1898,62 @@ def _apply_observation_visibility_overrides(
     config: RobotSimulationConfig,
     overrides: Mapping[str, Any] | None,
 ) -> None:
-    """Apply optional planner-facing visibility limits from scenario YAML."""
+    """Apply planner-facing visibility limits from scenario YAML."""
+    config.observation_visibility = resolve_observation_visibility(
+        overrides, defaults=config.observation_visibility
+    )
+
+
+def resolve_observation_visibility(
+    overrides: Mapping[str, Any] | None,
+    *,
+    defaults: ObservationVisibilitySettings | None = None,
+) -> ObservationVisibilitySettings:
+    """Resolve partial scenario overrides against the shared SocNav defaults.
+
+    Returns:
+        Validated settings shared by runtime observation generation and resume identity.
+    """
+    from robot_sf.gym_env.unified_config import ObservationVisibilitySettings  # noqa: PLC0415
+
+    defaults = defaults if defaults is not None else ObservationVisibilitySettings()
     if overrides is None:
-        return
+        return defaults
     if not isinstance(overrides, Mapping):
         raise ValueError("observation_visibility must be a mapping.")
-    allowed = {
-        "enabled",
+    boolean_fields = {"enabled", "static_occlusion", "dynamic_occlusion", "include_track_ids"}
+    allowed = boolean_fields | {
         "fov_degrees",
         "max_range_m",
-        "static_occlusion",
-        "dynamic_occlusion",
+        "tracking_noise_std_m",
         "ordering_tie_break",
-        "include_track_ids",
         "tracking_config",
     }
     unknown = sorted(set(overrides) - allowed)
     if unknown:
         raise ValueError(f"observation_visibility contains unknown keys: {', '.join(unknown)}.")
 
-    enabled = (
-        _coerce_bool(overrides["enabled"], field_name="observation_visibility.enabled")
-        if "enabled" in overrides
-        else True
-    )
-    fov_degrees = (
-        _coerce_positive_float(
-            overrides["fov_degrees"],
-            field_name="observation_visibility.fov_degrees",
+    values = dict(overrides)
+    for key in boolean_fields & values.keys():
+        values[key] = _coerce_bool(values[key], field_name=f"observation_visibility.{key}")
+    if "fov_degrees" in values:
+        values["fov_degrees"] = _coerce_positive_float(
+            values["fov_degrees"], field_name="observation_visibility.fov_degrees"
         )
-        if "fov_degrees" in overrides
-        else 360.0
-    )
-    if fov_degrees > 360.0:
-        raise ValueError("observation_visibility.fov_degrees must be <= 360.")
-    max_range_m = None
-    if "max_range_m" in overrides and overrides["max_range_m"] is not None:
-        max_range_m = _coerce_positive_float(
-            overrides["max_range_m"],
-            field_name="observation_visibility.max_range_m",
+    if values.get("max_range_m") is not None:
+        values["max_range_m"] = _coerce_positive_float(
+            values["max_range_m"], field_name="observation_visibility.max_range_m"
         )
-    static_occlusion = (
-        _coerce_bool(
-            overrides["static_occlusion"],
-            field_name="observation_visibility.static_occlusion",
+    if "tracking_noise_std_m" in values:
+        values["tracking_noise_std_m"] = _coerce_non_negative_float(
+            values["tracking_noise_std_m"], field_name="observation_visibility.tracking_noise_std_m"
         )
-        if "static_occlusion" in overrides
-        else False
-    )
-    dynamic_occlusion = (
-        _coerce_bool(
-            overrides["dynamic_occlusion"],
-            field_name="observation_visibility.dynamic_occlusion",
-        )
-        if "dynamic_occlusion" in overrides
-        else False
-    )
-    ordering_tie_break = overrides.get("ordering_tie_break", "legacy")
-    if not isinstance(ordering_tie_break, str):
+    if "ordering_tie_break" in values and not isinstance(values["ordering_tie_break"], str):
         raise ValueError("observation_visibility.ordering_tie_break must be a string.")
-    ordering_tie_break = ordering_tie_break.strip().lower()
-    if ordering_tie_break not in {"legacy", "stable"}:
-        raise ValueError("observation_visibility.ordering_tie_break must be 'legacy' or 'stable'.")
-    include_track_ids = (
-        _coerce_bool(
-            overrides["include_track_ids"],
-            field_name="observation_visibility.include_track_ids",
-        )
-        if "include_track_ids" in overrides
-        else False
-    )
-    tracking_config = overrides.get("tracking_config")
-    if tracking_config is not None and not isinstance(tracking_config, Mapping):
-        raise ValueError("observation_visibility.tracking_config must be a mapping.")
-    from robot_sf.gym_env.unified_config import ObservationVisibilitySettings  # noqa: PLC0415
-
-    config.observation_visibility = ObservationVisibilitySettings(
-        enabled=enabled,
-        fov_degrees=fov_degrees,
-        max_range_m=max_range_m,
-        static_occlusion=static_occlusion,
-        dynamic_occlusion=dynamic_occlusion,
-        ordering_tie_break=ordering_tie_break,
-        include_track_ids=include_track_ids,
-        tracking_config=None if tracking_config is None else dict(tracking_config),
-    )
+    try:
+        return replace(defaults, **values)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"observation_visibility.{exc}") from exc
 
 
 def _robot_type_alias(raw: str) -> str:

@@ -95,13 +95,13 @@ def sync_pedestrian_obstacle_force_alias(
 
 @dataclass
 class ObservationVisibilitySettings:
-    """Opt-in geometric visibility limits for planner-facing observations."""
+    """Geometric visibility and synthetic measurement settings for SocNav observations."""
 
-    enabled: bool = False
-    fov_degrees: float = 360.0
-    max_range_m: float | None = None
-    static_occlusion: bool = False
-    dynamic_occlusion: bool = False
+    enabled: bool = True
+    fov_degrees: float = 270.0
+    max_range_m: float | None = 10.0
+    static_occlusion: bool = True
+    dynamic_occlusion: bool = True
     tracking_noise_std_m: float = 0.0
     memory_for_lost_pedestrians: bool = False
     lost_pedestrian_memory_horizon_s: float = 0.0
@@ -110,7 +110,15 @@ class ObservationVisibilitySettings:
     tracking_config: dict[str, Any] | None = None
 
     def __post_init__(self) -> None:
-        """Validate opt-in SocNav ordering and observation-derived identity settings."""
+        """Validate geometric limits and observation-derived identity settings."""
+        if not 0.0 < self.fov_degrees <= 360.0:
+            raise ValueError("fov_degrees must be <= 360 and positive")
+        if self.max_range_m is not None and (
+            not math.isfinite(self.max_range_m) or self.max_range_m <= 0.0
+        ):
+            raise ValueError("max_range_m must be finite and positive")
+        if not math.isfinite(self.tracking_noise_std_m) or self.tracking_noise_std_m < 0:
+            raise ValueError("tracking_noise_std_m must be finite and non-negative")
         ordering = str(self.ordering_tie_break).strip().lower()
         if ordering not in {"legacy", "stable"}:
             raise ValueError("ordering_tie_break must be 'legacy' or 'stable'")
@@ -139,6 +147,19 @@ class ObservationVisibilitySettings:
                 None if self.tracking_config is None else dict(self.tracking_config)
             ),
         }
+
+    def effective_metadata(self) -> dict[str, Any]:
+        """Return the contract in use, including effective values for the control."""
+        metadata = self.to_metadata()
+        if not self.enabled:
+            metadata.update(
+                fov_degrees=360.0,
+                max_range_m=None,
+                static_occlusion=False,
+                dynamic_occlusion=False,
+                tracking_noise_std_m=0.0,
+            )
+        return metadata
 
 
 @dataclass

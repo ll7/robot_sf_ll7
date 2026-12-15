@@ -24,12 +24,7 @@ def test_training_factory_keeps_construct_and_reset_seeds_in_pool(monkeypatch):
         seen.append(kwargs["seed"])
         return Dummy()
 
-    from robot_sf.training.scenario_sampling import ScenarioSwitchingEnv
-
-    monkeypatch.setattr(
-        "scripts.training.train_ppo.ScenarioSwitchingEnv",
-        lambda **kwargs: ScenarioSwitchingEnv(env_factory=factory, **kwargs),
-    )
+    monkeypatch.setattr("scripts.training.train_ppo.make_robot_env", factory)
     monkeypatch.setattr(
         "scripts.training.train_ppo.build_robot_config_from_scenario", lambda *a, **k: object()
     )

@@ -529,8 +529,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if todo_fields:
         print(f"\n{len(todo_fields)} field(s) contain TODO placeholders - edit before registering:")
-        for field in todo_fields:
-            print(f"  - {field}")
+        for todo_field in todo_fields:
+            print(f"  - {todo_field}")
 
     if not args.skip_validation:
         print()

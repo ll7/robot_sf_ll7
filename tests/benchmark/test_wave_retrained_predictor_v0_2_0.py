@@ -3,8 +3,9 @@
 Maintainer decision 2026-12-14: the pedestrian predictor is retrained on the 0.2.0 world
 (``predictive_v0_2_0_world_all57_v1``, #10835) and Prediction Planner and Predictive MPPI use it
 in the final waves. Every wave arm is read against ``_main`` on matched keys, so each arm and its
-28-worker twin names the same two learned release profiles. Only the matrix-certification base
-config and the parked historical plant keep the constant-velocity predictor.
+28-worker twin names the same two learned release profiles. The matrix-certification base config,
+the parked historical plant and the constant-velocity reference addenda ``_main_cvref`` and
+``_wave_2_cvref`` (plan amendment 2026-12-15) keep the constant-velocity predictor.
 """
 
 from __future__ import annotations

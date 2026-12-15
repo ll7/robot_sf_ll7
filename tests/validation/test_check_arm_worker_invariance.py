@@ -7,10 +7,7 @@ from pathlib import Path
 import pytest
 
 from robot_sf.benchmark.camera_ready.resource_lifecycle import _serialize_subprocess_arm_params
-from robot_sf.benchmark.seed_bands import (
-    DEV_SEEDS,
-    HELD_OUT_SEEDS,
-)  # seed-holdout: synthetic-fixture
+from robot_sf.benchmark.seed_bands import DEV_SEEDS
 from tests.benchmark.test_camera_ready_subprocess_isolation import _make_arm_params
 
 
@@ -19,7 +16,9 @@ def _prepare_arm(tmp_path, case):
     arm.mkdir(parents=True)
     cohort = list(DEV_SEEDS[:2])
     if case == "evaluation":
-        cohort[-1] = min(HELD_OUT_SEEDS)  # seed-holdout: synthetic-fixture
+        # Model an evaluation input outside the development bands without
+        # reading a protected inventory, even in a simulated run.
+        cohort[-1] = 0
     if case == "empty-cohort":
         cohort.clear()
     scene = {"name": "crossing", "seeds": cohort, "world": {"radius": 0.4}}

@@ -1,0 +1,7 @@
+{
+  "artifact_path": "docs/context/evidence/hardcase_positive_control/followup/packet/window_replay_1.jsonl.provenance.json",
+  "artifact_sha256": "b7f860db6d9b4d4c7d7391bc87eb45c72346832cc52d1fc34be1cc17b378fafe",
+  "preserved_exact_bytes": true,
+  "review_marker": "AI-GENERATED NEEDS-REVIEW",
+  "schema_version": "evidence-review-marker.v1"
+}

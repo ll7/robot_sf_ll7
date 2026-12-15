@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from importlib import resources
 from typing import TYPE_CHECKING, Any
@@ -77,6 +78,31 @@ def _write_export(viewer_dir: Path, scene: dict[str, Any]) -> None:
     for asset in ("index.html", "viewer.js"):
         with resources.as_file(package.joinpath(asset)) as asset_path:
             shutil.copyfile(asset_path, viewer_dir / asset)
+    # viewer.js imports this component; without it the module graph never loads.
+    components = viewer_dir / "components" / "presentation_scene"
+    components.mkdir(parents=True, exist_ok=True)
+    with resources.as_file(
+        package.joinpath("components/presentation_scene/presentation_scene.js")
+    ) as asset_path:
+        shutil.copyfile(asset_path, components / "presentation_scene.js")
+
+
+def test_fixture_export_includes_viewer_relative_imports(tmp_path: Path) -> None:
+    """The fixture export ships every relative module that viewer.js imports.
+
+    A missing module stops the ES-module graph before first render, so the
+    browser fidelity tests would time out instead of checking the HUD.
+    """
+    viewer_dir = tmp_path / "viewer"
+    _write_export(viewer_dir, {"frames": []})
+
+    viewer_js = (viewer_dir / "viewer.js").read_text(encoding="utf-8")
+    relative_imports = re.findall(
+        r"""^import[^;]*?from\s+["'](\.{1,2}/[^"']+)["']""", viewer_js, re.M
+    )
+    assert relative_imports, "expected viewer.js to import at least one relative module"
+    missing = [spec for spec in relative_imports if not (viewer_dir / spec).resolve().is_file()]
+    assert not missing, f"fixture export lacks viewer.js imports: {missing}"
 
 
 def _require_chromium() -> str:

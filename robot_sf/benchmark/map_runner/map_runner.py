@@ -30,6 +30,7 @@ from robot_sf.benchmark.algorithm_metadata import (
 )
 from robot_sf.benchmark.algorithm_readiness import (
     BenchmarkProfile,
+    predictive_planner_key,
     require_algorithm_allowed,
 )
 from robot_sf.benchmark.analysis_trace import (
@@ -281,9 +282,9 @@ from robot_sf.planner.nmpc_social import (  # noqa: F401 - registry re-export.
     NMPCSocialPlannerAdapter,
     build_nmpc_social_config,
 )
-from robot_sf.planner.predictive_mppi import (
-    PredictiveMPPIAdapter,
-    build_predictive_mppi_config,
+from robot_sf.planner.predictive_cem import (
+    PredictiveCEMAdapter,
+    build_predictive_cem_config,
 )
 from robot_sf.planner.protocol import (
     DIAGNOSTICS_UNAVAILABLE_KEY,
@@ -1137,7 +1138,7 @@ _POLICY_BUILDERS: dict[str, _policy_builder_registry.PolicyBuilder] = {
 }
 
 
-def _build_predictive_mppi_policy(
+def _build_predictive_cem_policy(
     algo_key: str,
     algo_config: dict[str, Any],
     *,
@@ -1145,14 +1146,14 @@ def _build_predictive_mppi_policy(
     robot_kinematics: str | None,
     normalized_robot_command_mode: str | None,
 ) -> tuple[Callable[[dict[str, Any]], tuple[float, float]], dict[str, Any]]:
-    """Build the PredictiveMPPI adapter policy and enriched metadata.
+    """Build the PredictiveCEM adapter policy and enriched metadata.
 
     Returns:
         tuple[Callable, dict[str, Any]]: Policy callable and enriched metadata.
     """
     allow_fallback = bool(algo_config.get("allow_fallback", False))
-    adapter = PredictiveMPPIAdapter(
-        config=build_predictive_mppi_config(algo_config),
+    adapter = PredictiveCEMAdapter(
+        config=build_predictive_cem_config(algo_config),
         allow_fallback=allow_fallback,
     )
     meta.update(
@@ -1166,7 +1167,7 @@ def _build_predictive_mppi_policy(
         algo=algo_key,
         metadata=meta,
         execution_mode="adapter",
-        adapter_name="PredictiveMPPIAdapter",
+        adapter_name="PredictiveCEMAdapter",
         robot_kinematics=robot_kinematics,
     )
     _init_feasibility_metadata(meta)
@@ -2314,8 +2315,8 @@ def _build_policy(  # noqa: C901
             normalized_robot_command_mode=normalized_robot_command_mode,
         )
 
-    if algo_key == "predictive_mppi":
-        return _build_predictive_mppi_policy(
+    if predictive_planner_key(algo_key) == "predictive_cem":
+        return _build_predictive_cem_policy(
             algo_key,
             algo_config,
             meta=meta,

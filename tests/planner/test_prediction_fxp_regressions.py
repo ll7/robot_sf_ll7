@@ -8,7 +8,7 @@ import pytest
 import yaml
 
 from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import _build_socnav_config
-from robot_sf.planner.predictive_mppi import PredictiveMPPIAdapter, build_predictive_mppi_config
+from robot_sf.planner.predictive_cem import PredictiveCEMAdapter, build_predictive_cem_config
 from robot_sf.planner.socnav_prediction import PredictionPlannerAdapter
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
 from scripts.training import collect_predictive_hardcase_data, collect_predictive_planner_data
@@ -167,18 +167,18 @@ def test_release_heading_lattice_keeps_every_heading_distinct(near, planner_name
         assert sorted(rates)[1] == pytest.approx(-0.523599 / 0.8, abs=1e-7)
 
 
-def test_mppi_rejects_24_steps_from_eight_step_forecast():
+def test_cem_rejects_24_steps_from_eight_step_forecast():
     """Configured 2.4s horizon cannot silently become 0.8s."""
-    planner = PredictiveMPPIAdapter(
-        build_predictive_mppi_config({"horizon_steps": 24}), allow_fallback=True
+    planner = PredictiveCEMAdapter(
+        build_predictive_cem_config({"horizon_steps": 24}), allow_fallback=True
     )
     with pytest.raises(ValueError, match="horizon_steps=24.*8"):
         planner._predict_future(observation())
 
 
-def test_mppi_preserves_requested_shorter_horizon():
+def test_cem_preserves_requested_shorter_horizon():
     """A supported 4-step request is not expanded to all 8 model outputs."""
-    planner = PredictiveMPPIAdapter(
-        build_predictive_mppi_config({"horizon_steps": 4}), allow_fallback=True
+    planner = PredictiveCEMAdapter(
+        build_predictive_cem_config({"horizon_steps": 4}), allow_fallback=True
     )
     assert planner._predict_future(observation())[2] == 4

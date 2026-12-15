@@ -11,8 +11,8 @@ from robot_sf.planner.obstacle_features import (
     PREDICTIVE_EGO_MOTION_PRODUCER_RUNTIME,
     predictive_feature_schema_metadata,
 )
+from robot_sf.planner.predictive_cem import PredictiveCEMAdapter, PredictiveCEMConfig
 from robot_sf.planner.predictive_model import load_predictive_checkpoint
-from robot_sf.planner.predictive_mppi import PredictiveMPPIAdapter, PredictiveMPPIConfig
 from robot_sf.planner.socnav import PredictionPlannerAdapter, SocNavPlannerConfig
 
 pytestmark = pytest.mark.new_feature_no_base(
@@ -61,16 +61,16 @@ def _predict(adapter, obs):
     return adapter._predict_trajectories(state, mask)
 
 
-@pytest.mark.parametrize("mppi", [False, True])
-def test_velocity_change_follows_the_walker_across_sort_and_turn(tmp_path, mppi):
+@pytest.mark.parametrize("cem", [False, True])
+def test_velocity_change_follows_the_walker_across_sort_and_turn(tmp_path, cem):
     weights = torch.zeros(8, 6)
     weights[:, 4:] = 0.1
     config = _config(tmp_path, weights)
-    if mppi:
-        mppi_adapter = PredictiveMPPIAdapter(PredictiveMPPIConfig(socnav=config, rollout_dt=0.1))
+    if cem:
+        cem_adapter = PredictiveCEMAdapter(PredictiveCEMConfig(socnav=config, rollout_dt=0.1))
 
         def predict(obs):
-            return mppi_adapter._predict_future(obs)[0]
+            return cem_adapter._predict_future(obs)[0]
     else:
         adapter = PredictionPlannerAdapter(config)
 
@@ -117,7 +117,7 @@ def test_wrong_time_grid_is_rejected_by_both_planners(tmp_path):
     config = _config(tmp_path, torch.zeros(8, 4))
     obs = _obs([[0, 0]], [[1, 0]])
     with pytest.raises(ValueError, match="rollout_dt"):
-        PredictiveMPPIAdapter(PredictiveMPPIConfig(socnav=config, rollout_dt=0.2))._predict_future(
+        PredictiveCEMAdapter(PredictiveCEMConfig(socnav=config, rollout_dt=0.2))._predict_future(
             obs
         )
     config.predictive_rollout_dt = 0.2
@@ -154,14 +154,14 @@ def test_requested_horizon_cannot_exceed_fitted_leads(tmp_path):
         _predict(PredictionPlannerAdapter(config), _obs([[1, 0]], [[1, 0]]))
 
 
-def test_mppi_anchor_reuses_the_same_frame_acceleration(tmp_path):
-    """MPPI asks for the forecast twice, once for scoring and once for its anchor."""
+def test_cem_anchor_reuses_the_same_frame_acceleration(tmp_path):
+    """CEM asks for the forecast twice, once for scoring and once for its anchor."""
     weights = torch.zeros(8, 6)
     weights[:, 4:] = 0.1
     config = _config(tmp_path, weights)
-    mppi = PredictiveMPPIAdapter(PredictiveMPPIConfig(socnav=config, rollout_dt=0.1))
-    mppi._predict_future(_obs([[1, 0]], [[0.5, 0]]))
+    cem = PredictiveCEMAdapter(PredictiveCEMConfig(socnav=config, rollout_dt=0.1))
+    cem._predict_future(_obs([[1, 0]], [[0.5, 0]]))
     current = _obs([[1.1, 0]], [[1, 0]])
-    forecast = mppi._predict_future(current)[0]
+    forecast = cem._predict_future(current)[0]
     np.testing.assert_allclose(forecast[0, -1], [2.4, 0], atol=1e-6)
-    np.testing.assert_allclose(_predict(mppi._predictor, current), forecast)
+    np.testing.assert_allclose(_predict(cem._predictor, current), forecast)

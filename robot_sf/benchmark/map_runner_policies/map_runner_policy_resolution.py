@@ -15,6 +15,7 @@ from typing import Any
 
 import yaml
 
+from robot_sf.benchmark.algorithm_readiness import predictive_planner_key
 from robot_sf.benchmark.local_model_artifacts import validate_no_local_model_artifacts
 from robot_sf.benchmark.map_runner.map_runner_trace import _scenario_id
 from robot_sf.benchmark.map_runner_policies.planner_speed_profile import LEGACY_PLANNER_CAPS
@@ -83,7 +84,7 @@ _RISK_DWA_FALLBACK = "fallback_risk_dwa"
 
 _PLANNER_PEDESTRIAN_RADIUS_FIELDS = {
     "prediction_planner": "predictive_pedestrian_radius",
-    "predictive_mppi": "predictive_pedestrian_radius",
+    "predictive_cem": "predictive_pedestrian_radius",
     "risk_dwa": "pedestrian_radius_m",
     "guarded_ppo": "guard_pedestrian_radius_m",
     "orca": "orca_pedestrian_radius_m",
@@ -95,7 +96,7 @@ _SURFACE_CLEARANCE_SELECTORS = {
     "guarded_ppo": ("guard_clearance_model",),
     "risk_dwa": ("clearance_model",),
     "prediction_planner": ("predictive_clearance_model",),
-    "predictive_mppi": ("clearance_model", "predictive_clearance_model"),
+    "predictive_cem": ("clearance_model", "predictive_clearance_model"),
 }
 
 
@@ -128,7 +129,7 @@ def _radius_override_fields(
     Returns:
         Target field, source and containing mapping for each supplied override.
     """
-    algo = algo.strip().lower()
+    algo = predictive_planner_key(algo.strip().lower())
     entries = []
     if _RADIUS_OVERRIDE in config:
         field = _PLANNER_PEDESTRIAN_RADIUS_FIELDS.get(algo)
@@ -233,7 +234,7 @@ def _apply_world_pedestrian_radius(
             "World radius binding requires a positive, finite simulation_config.ped_radius"
         )
 
-    algo = algo.strip().lower()
+    algo = predictive_planner_key(algo.strip().lower())
     field = _PLANNER_PEDESTRIAN_RADIUS_FIELDS.get(algo)
     if field is None:
         return algo_config
@@ -257,7 +258,7 @@ def require_bound_pedestrian_radius(algo: str, config: dict[str, Any]) -> None:
     Raises:
         ValueError: When a surface-clearance slot of the planner lacks its radius field.
     """
-    algo = algo.strip().lower()
+    algo = predictive_planner_key(algo.strip().lower())
     field = _PLANNER_PEDESTRIAN_RADIUS_FIELDS.get(algo)
     slots: list[tuple[str, str, dict[str, Any]]] = []
     if field is not None and any(

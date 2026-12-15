@@ -85,7 +85,7 @@ Adapters that only dropped reverse in our conversion now offer the bound plant's
 reverse range (#10675). Each reads the plant's lower speed bound through
 `plant_reverse_speed` and caps reverse by that bound and by its own forward cap;
 a forward-only plant keeps every historical command. RiskDWA lowers the dynamic
-window below zero and mirrors its speed samples. Predictive MPPI samples speed
+window below zero and mirrors its speed samples. Predictive CEM samples speed
 in [-reverse cap, speed cap]. The prediction planner mirrors its lattice speeds,
 and the occupancy path of a reverse candidate now runs behind the robot. Social
 force v2 drives the signed along-heading component of its force. SocNav sampling

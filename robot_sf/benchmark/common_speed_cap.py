@@ -15,6 +15,7 @@ from typing import Any, cast
 
 import yaml
 
+from robot_sf.benchmark.algorithm_readiness import predictive_planner_key
 from robot_sf.benchmark.camera_ready._config import _load_campaign_scenarios, load_campaign_config
 from robot_sf.benchmark.camera_ready._run_state import _resolve_path as _resolve_campaign_path
 from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import (
@@ -36,7 +37,7 @@ _SUPPORTED = frozenset(
         "sacadrl",
         "hybrid_rule_local_planner",
         "guarded_ppo",
-        "predictive_mppi",
+        "predictive_cem",
         "risk_dwa",
     }
 )
@@ -81,7 +82,7 @@ def _limit_speed_overrides(config: dict[str, Any], section: str, cap: float) -> 
 
 def _limit_config(algo: str, original: dict[str, Any], cap: float) -> dict[str, Any]:  # noqa: C901, PLR0912
     """Return a treated copy of a flat or hybrid planner configuration."""
-    if algo not in _SUPPORTED:
+    if predictive_planner_key(algo) not in _SUPPORTED:
         raise ValueError(f"Common speed ceiling does not support planner {algo!r}")
     result = copy.deepcopy(original)
     if algo == "hybrid_rule_local_planner":
@@ -292,7 +293,7 @@ def materialize_common_speed_cap(config_path: Path, output_dir: Path, cap: float
     cfg = load_campaign_config(config_path)
     if cfg.kinematics_matrix != ("differential_drive",):
         raise ValueError("Common speed treatment requires differential-drive campaigns")
-    if any(p.algo not in _SUPPORTED for p in cfg.planners if p.enabled):
+    if any(predictive_planner_key(p.algo) not in _SUPPORTED for p in cfg.planners if p.enabled):
         raise ValueError("Common speed treatment has an unsupported planner")
     raw_noise = source.get("observation_noise")
     observation_noise_path = (

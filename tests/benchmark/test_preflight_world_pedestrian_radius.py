@@ -130,7 +130,7 @@ def test_batch_preflight_builds_planner_with_world_pedestrian_radius(
             "prediction_planner_release_v0_2_0.yaml",
             "predictive_pedestrian_radius",
         ),
-        ("predictive_mppi", "predictive_mppi_release_v0_2_0.yaml", "predictive_pedestrian_radius"),
+        ("predictive_cem", "predictive_cem_release_v0_2_0.yaml", "predictive_pedestrian_radius"),
     ],
 )
 def test_preflight_refuses_surface_clearance_without_a_bound_radius(

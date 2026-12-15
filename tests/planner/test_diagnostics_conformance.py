@@ -28,7 +28,7 @@ import pytest
     [
         ("robot_sf/planner/risk_dwa.py", "RiskDWAPlannerAdapter", "plan"),
         ("robot_sf/planner/mppi_social.py", "MPPISocialPlannerAdapter", "plan"),
-        ("robot_sf/planner/predictive_mppi.py", "PredictiveMPPIAdapter", "plan"),
+        ("robot_sf/planner/predictive_cem.py", "PredictiveCEMAdapter", "plan"),
         ("robot_sf/planner/safety_barrier.py", "SafetyBarrierPlannerAdapter", "plan"),
         ("robot_sf/planner/stream_gap.py", "StreamGapPlannerAdapter", "plan"),
         ("robot_sf/planner/guarded_ppo.py", "GuardedPPOAdapter", "_violated_constraints"),
@@ -76,7 +76,7 @@ def test_diagnostics_insertion_did_not_drop_preceding_return(
         ("robot_sf.planner.guarded_ppo", "GuardedPPOAdapter"),
         ("robot_sf.planner.learned_policy_adapter", "DummyLearnedLocalPolicyAdapter"),
         ("robot_sf.planner.mppi_social", "MPPISocialPlannerAdapter"),
-        ("robot_sf.planner.predictive_mppi", "PredictiveMPPIAdapter"),
+        ("robot_sf.planner.predictive_cem", "PredictiveCEMAdapter"),
         ("robot_sf.planner.risk_dwa", "RiskDWAPlannerAdapter"),
         ("robot_sf.planner.safety_barrier", "SafetyBarrierPlannerAdapter"),
         ("robot_sf.planner.socnav", "PredictionPlannerAdapter"),
@@ -108,7 +108,7 @@ def test_protocol_member_diagnostics_payload(module_name: str, cls_name: str) ->
 
     # These adapters now report decision state initialized by their constructors.
     # Compare this minimal protocol fixture with real, unstepped constructor state.
-    if cls_name in {"GuardedPPOAdapter", "PredictiveMPPIAdapter", "RiskDWAPlannerAdapter"}:
+    if cls_name in {"GuardedPPOAdapter", "PredictiveCEMAdapter", "RiskDWAPlannerAdapter"}:
         planner._no_admissible_command = False
         planner._no_admissible_command_count = 0
         planner._recovery_command_count = 0
@@ -119,11 +119,11 @@ def test_protocol_member_diagnostics_payload(module_name: str, cls_name: str) ->
         else:
             planner._recovery_command = False
 
-        if cls_name == "PredictiveMPPIAdapter":
-            from robot_sf.planner.predictive_mppi import PredictiveMPPIConfig
+        if cls_name == "PredictiveCEMAdapter":
+            from robot_sf.planner.predictive_cem import PredictiveCEMConfig
             from robot_sf.planner.socnav import SocNavPlannerConfig
 
-            constructed = cls(PredictiveMPPIConfig(socnav=SocNavPlannerConfig(), random_seed=1001))
+            constructed = cls(PredictiveCEMConfig(socnav=SocNavPlannerConfig()))
         else:
             constructed = cls()
         if cls_name == "RiskDWAPlannerAdapter":

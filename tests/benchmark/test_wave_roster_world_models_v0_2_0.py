@@ -22,7 +22,7 @@ from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import 
     _build_socnav_config,
     _resolve_policy_search_candidate_runtime,
 )
-from robot_sf.planner.predictive_mppi import build_predictive_mppi_config
+from robot_sf.planner.predictive_cem import build_predictive_cem_config
 from robot_sf.planner.socnav import PredictionPlannerAdapter
 
 pytestmark = pytest.mark.new_feature_no_base(
@@ -40,7 +40,7 @@ WAVE_CONFIGS = sorted(
     if path.stem not in PPO_PATH and "planners" in yaml.safe_load(path.read_text())
 )
 OLD_WORLD_PLANNERS = {"ppo", "guarded_ppo"}
-PREDICTIVE = ("prediction_planner", "predictive_mppi")
+PREDICTIVE = ("prediction_planner", "predictive_cem")
 # SA-CADRL runs the published GA3C-CADRL network as a literature baseline; robot_sf never
 # trained it for any world, so the decision does not cover it.
 LITERATURE_MODELS = {("sacadrl", "ga3c_cadrl_iros18")}
@@ -85,8 +85,8 @@ def _resolved_socnav(entry: dict) -> object:
         config_root=ROOT,
     )
     assert algo == entry["key"]
-    if algo == "predictive_mppi":
-        return build_predictive_mppi_config(raw).socnav
+    if algo == "predictive_cem":
+        return build_predictive_cem_config(raw).socnav
     return _build_socnav_config(raw)
 
 

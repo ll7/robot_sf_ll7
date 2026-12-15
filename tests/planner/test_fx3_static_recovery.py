@@ -16,7 +16,7 @@ from robot_sf.gym_env.robot_env import RobotEnv
 from robot_sf.nav.occupancy_grid import GridChannel, GridConfig, OccupancyGrid
 from robot_sf.nav.svg_map_parser import convert_map
 from robot_sf.planner.guarded_ppo import GuardedPPOAdapter, build_guarded_ppo_config
-from robot_sf.planner.predictive_mppi import PredictiveMPPIAdapter, build_predictive_mppi_config
+from robot_sf.planner.predictive_cem import PredictiveCEMAdapter, build_predictive_cem_config
 from robot_sf.planner.risk_dwa import RiskDWAPlannerAdapter, build_risk_dwa_config
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
 
@@ -35,7 +35,7 @@ POSES = [
 
 @pytest.fixture(params=ARMS)
 def planner(request):
-    """Keep the actual release configuration, including the registered MPPI model."""
+    """Keep the actual release configuration, including the registered CEM model."""
     arm = request.param
     config = yaml.safe_load((ROOT / f"configs/algos/{arm}_release_v0_0_8.yaml").read_text())
     if arm == "risk_dwa":
@@ -44,7 +44,7 @@ def planner(request):
         fallback = RiskDWAPlannerAdapter(build_risk_dwa_config(config["fallback_risk_dwa"]))
         adapter = GuardedPPOAdapter(build_guarded_ppo_config(config), fallback_adapter=fallback)
     else:
-        adapter = PredictiveMPPIAdapter(build_predictive_mppi_config(config), allow_fallback=False)
+        adapter = PredictiveCEMAdapter(build_predictive_cem_config(config), allow_fallback=False)
         assert adapter._predictor._ensure_model() is not None
     return arm, adapter
 
@@ -104,7 +104,7 @@ def observation(adapter, map_path, position, heading=0.0, phase=0.0, goal=None):
 
 
 def admissible(arm, adapter, obs, command):
-    """Exercise the production rollout, including the actual learned MPPI forecast."""
+    """Exercise the production rollout, including the actual learned CEM forecast."""
     pos = np.asarray(obs["robot"]["position"])
     heading = obs["robot"]["heading"][0]
     goal = np.asarray(obs["goal"]["current"])
@@ -186,7 +186,7 @@ def test_real_corridor_widths_preserve_body_and_margin(planner, tmp_path):
                 clearance = adapter._min_obstacle_clearance(np.array([10.0, 10.0]), observation=obs)
                 assert clearance == pytest.approx(width / 2 - 1, abs=1e-7)
                 # A bound at-rest turn preserves positive clearance, including
-                # the MPPI first-step dead band. Neither arm may admit contact.
+                # the CEM first-step dead band. Neither arm may admit contact.
                 assert admissible(arm, adapter, obs, (0, 0.1)) == (width >= 2.6)
                 if arm == "predictive_mppi" and width == 2.7:
                     # Just inside the hard margin, retain monotone recovery.
@@ -200,12 +200,12 @@ def test_real_corridor_widths_preserve_body_and_margin(planner, tmp_path):
 
 @pytest.mark.parametrize("arm", ["risk_dwa", "predictive_mppi"])
 def test_below_margin_recovery_turns_but_rejects_decreasing_clearance(arm):
-    """Use the actual MPPI corner stall: rotation is feasible, forward is unsafe."""
+    """Use the actual CEM corner stall: rotation is feasible, forward is unsafe."""
     config = yaml.safe_load((ROOT / f"configs/algos/{arm}_release_v0_0_8.yaml").read_text())
     adapter = (
         RiskDWAPlannerAdapter(build_risk_dwa_config(config))
         if arm == "risk_dwa"
-        else PredictiveMPPIAdapter(build_predictive_mppi_config(config), allow_fallback=False)
+        else PredictiveCEMAdapter(build_predictive_cem_config(config), allow_fallback=False)
     )
     pos = [21.960488, 22.388717]
     obs = observation(

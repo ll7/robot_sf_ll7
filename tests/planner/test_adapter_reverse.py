@@ -24,7 +24,7 @@ import yaml
 
 from robot_sf.benchmark.map_runner.map_runner import _build_socnav_config
 from robot_sf.planner.classic_planner_adapter import PlannerActionAdapter
-from robot_sf.planner.predictive_mppi import PredictiveMPPIAdapter, build_predictive_mppi_config
+from robot_sf.planner.predictive_cem import PredictiveCEMAdapter, build_predictive_cem_config
 from robot_sf.planner.risk_dwa import RiskDWAPlannerAdapter, build_risk_dwa_config
 from robot_sf.planner.socnav_base import SamplingPlannerAdapter
 from robot_sf.planner.socnav_prediction import PredictionPlannerAdapter
@@ -152,9 +152,9 @@ class _ConstantVelocityPredictor(PredictionPlannerAdapter):
         return self._constant_velocity_prediction(state, mask)
 
 
-def _mppi() -> PredictiveMPPIAdapter:
-    cfg = build_predictive_mppi_config(_release("predictive_mppi_release_v0_0_8.yaml"))
-    adapter = PredictiveMPPIAdapter(cfg, allow_fallback=True)
+def _cem() -> PredictiveCEMAdapter:
+    cfg = build_predictive_cem_config(_release("predictive_mppi_release_v0_0_8.yaml"))
+    adapter = PredictiveCEMAdapter(cfg, allow_fallback=True)
     predictor = _ConstantVelocityPredictor(config=cfg.socnav, allow_fallback=True)
     adapter._predictor = predictor
     return adapter
@@ -165,7 +165,7 @@ PLANNERS = {
     "social_force": _social_force,
     "socnav_sampling": _sampling,
     "prediction_planner": _prediction,
-    "predictive_mppi": _mppi,
+    "predictive_mppi": _cem,
 }
 
 

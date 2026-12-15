@@ -78,14 +78,10 @@ UNIFORM_HYBRIDS = {
 }
 # PPO and guarded PPO with weights trained for another world are left out of every 0.2.0 wave
 # (maintainer decision 2026-12-14); retrained weights run as separate campaigns.
-MAIN_ROSTER = (
-    {
-        arm["key"]
-        for arm in yaml.safe_load((BENCHMARKS / f"{LEGACY_STEM}.yaml").read_text())["planners"]
-    }
-    - RETIRED_ADAPTIVE_HYBRIDS
-    - {"ppo", "guarded_ppo"}
-)
+MAIN_ROSTER = {
+    arm["key"]
+    for arm in yaml.safe_load((BENCHMARKS / f"{LEGACY_STEM}.yaml").read_text())["planners"]
+} - RETIRED_ADAPTIVE_HYBRIDS - {"ppo", "guarded_ppo", "predictive_mppi"} | {"predictive_cem"}
 HYBRID_OVERRIDE_FIELDS = {
     "scenario_overrides",
     "scenario_algo_overrides",
@@ -489,7 +485,7 @@ def test_checkpoint_identity_requires_hash_measured_from_staged_bytes():
         staged_weight_hashes([planner])
 
 
-@pytest.mark.parametrize("planner", ["prediction_planner", "predictive_mppi"])
+@pytest.mark.parametrize("planner", ["prediction_planner", "predictive_cem"])
 def test_constant_velocity_profile_needs_no_weight_hash(planner):
     """A predictive arm on its constant-velocity profile loads no checkpoint (amendment 2026-12-15)."""
     arm = {
@@ -513,7 +509,7 @@ def test_constant_velocity_profile_needs_no_weight_hash(planner):
     ],
     ids=["learned_profile", "missing_profile", "no_profile"],
 )
-@pytest.mark.parametrize("planner", ["prediction_planner", "predictive_mppi"])
+@pytest.mark.parametrize("planner", ["prediction_planner", "predictive_cem"])
 def test_predictive_arm_without_weights_is_refused_unless_constant_velocity(
     planner, algo_config_path
 ):
@@ -675,7 +671,7 @@ def test_release_campaign_checkpoints_resolve_after_staging(name, tmp_path, monk
     )
     # The wave rosters carry no old-weight PPO. SA-CADRL's literature network is staged, and in
     # every arm except the historical plant the predictive planners stage the retrained predictor.
-    predictive = set() if name == "legacy_plant" else {"prediction_planner", "predictive_mppi"}
+    predictive = set() if name == "legacy_plant" else {"prediction_planner", "predictive_cem"}
     assert {arm["planner_key"] for arm in local["arms"]} == ({"sacadrl"} | predictive) & {
         planner.key for planner in cfg.planners
     }

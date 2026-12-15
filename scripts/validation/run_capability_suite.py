@@ -19,6 +19,7 @@ import yaml
 from loguru import logger
 from shapely.geometry import LineString
 
+from robot_sf.benchmark.algorithm_readiness import predictive_planner_key
 from robot_sf.benchmark.classic_interactions_loader import iter_episode_seeds, load_classic_matrix
 from robot_sf.benchmark.fallback_policy import algorithm_metadata_runtime_marker
 from robot_sf.benchmark.map_runner.map_runner import run_map_batch
@@ -210,9 +211,11 @@ def _scenario_batches(
     planners: list[dict[str, Any]], scenarios: list[dict[str, Any]]
 ) -> Iterator[tuple[dict[str, Any], dict[str, Any]]]:
     # Start the measured CPU bottleneck early and schedule its seeds independently.
-    for planner in sorted(planners, key=lambda row: row["algo"] != "predictive_mppi"):
+    for planner in sorted(
+        planners, key=lambda row: predictive_planner_key(row["algo"]) != "predictive_cem"
+    ):
         for scenario in scenarios:
-            if planner["algo"] == "predictive_mppi":
+            if predictive_planner_key(planner["algo"]) == "predictive_cem":
                 for seed in iter_episode_seeds(scenario):
                     yield planner, {**scenario, "seeds": [seed]}
             else:

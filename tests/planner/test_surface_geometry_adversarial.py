@@ -5,7 +5,7 @@ import pytest
 
 from robot_sf.planner.goal_target import ACTIVE_WAYPOINT_V2, select_goal_target
 from robot_sf.planner.guarded_ppo import GuardedPPOAdapter, build_guarded_ppo_config
-from robot_sf.planner.predictive_mppi import PredictiveMPPIAdapter, build_predictive_mppi_config
+from robot_sf.planner.predictive_cem import PredictiveCEMAdapter, build_predictive_cem_config
 from robot_sf.planner.risk_dwa import RiskDWAPlannerAdapter, build_risk_dwa_config
 
 
@@ -27,7 +27,7 @@ def test_active_waypoint_boundary(robot, current, next_waypoint):
     np.testing.assert_array_equal(actual, current)
 
 
-@pytest.mark.parametrize("arm", ["risk_dwa", "predictive_mppi", "guarded_ppo"])
+@pytest.mark.parametrize("arm", ["risk_dwa", "predictive_cem", "guarded_ppo"])
 def test_surface_guard_sees_cell_inside_1_3_m_safety_boundary(arm):
     # Default 0.1 m grid. Cell 13 columns away begins 1.25 m from robot;
     # with a 1.0 m body, physical clearance is 0.25 m, below 0.30 m guard.
@@ -45,9 +45,9 @@ def test_surface_guard_sees_cell_inside_1_3_m_safety_boundary(arm):
                 }
             )
         )
-    elif arm == "predictive_mppi":
-        planner = PredictiveMPPIAdapter(
-            build_predictive_mppi_config(
+    elif arm == "predictive_cem":
+        planner = PredictiveCEMAdapter(
+            build_predictive_cem_config(
                 {
                     "clearance_model": "surface_v2",
                     "predictive_clearance_model": "surface_v2",
@@ -72,7 +72,7 @@ def test_surface_guard_sees_cell_inside_1_3_m_safety_boundary(arm):
     assert actual == pytest.approx(0.25)
 
 
-@pytest.mark.parametrize("arm", ["risk_dwa", "predictive_mppi", "guarded_ppo"])
+@pytest.mark.parametrize("arm", ["risk_dwa", "predictive_cem", "guarded_ppo"])
 def test_release_grid_clearance_uses_true_robot_position_inside_cell(arm):
     # Map runner uses 0.2 m occupancy cells. The robot is near the top-right
     # edge of cell (12,12); the obstacle occupies cell (19,14).
@@ -97,9 +97,9 @@ def test_release_grid_clearance_uses_true_robot_position_inside_cell(arm):
                 }
             )
         )
-    elif arm == "predictive_mppi":
-        planner = PredictiveMPPIAdapter(
-            build_predictive_mppi_config(
+    elif arm == "predictive_cem":
+        planner = PredictiveCEMAdapter(
+            build_predictive_cem_config(
                 {
                     "clearance_model": "surface_v2",
                     "predictive_clearance_model": "surface_v2",
@@ -126,16 +126,16 @@ def test_release_grid_clearance_uses_true_robot_position_inside_cell(arm):
     assert actual == pytest.approx(hand_distance)
 
 
-@pytest.mark.parametrize("arm", ["risk_dwa", "predictive_mppi", "guarded_ppo"])
+@pytest.mark.parametrize("arm", ["risk_dwa", "predictive_cem", "guarded_ppo"])
 def test_grid_upper_edge_is_clamped_and_outside_is_occupied_characterization(arm):
     """Pin the existing discontinuity; this characterization claims no boundary repair."""
     if arm == "risk_dwa":
         planner = RiskDWAPlannerAdapter(
             build_risk_dwa_config({"clearance_model": "surface_v2", "robot_radius_m": 1.0})
         )
-    elif arm == "predictive_mppi":
-        planner = PredictiveMPPIAdapter(
-            build_predictive_mppi_config(
+    elif arm == "predictive_cem":
+        planner = PredictiveCEMAdapter(
+            build_predictive_cem_config(
                 {
                     "clearance_model": "surface_v2",
                     "predictive_robot_radius": 1.0,

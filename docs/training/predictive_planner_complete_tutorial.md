@@ -309,7 +309,7 @@ turn limit, preserving distinct headings rather than saturating each one separat
 This changes robot controls only; it never extends the pedestrian forecast.
 
 Both released learned predictors emit eight steps at 0.1 s, giving 0.8 s of forecast.
-Predictive MPPI rejects a requested `horizon_steps` outside the returned model horizon;
+Predictive CEM rejects a requested `horizon_steps` outside the returned model horizon;
 it does not cap requests or repeat the final forecast to invent a longer horizon. The
 0.0.8 configs disable horizon boosting because those models have no additional steps.
 
@@ -537,7 +537,7 @@ In this repo, those ideas became:
      can step over one-cell wall outlines, and action scoring probes along
      `heading + omega * 0.1` rather than the candidate rollout path.
      Effective wall avoidance needs a separately designed and validated method;
-     this PR does not supply one. MPPI's separate static checks are a different path.
+     this PR does not supply one. CEM's separate static checks are a different path.
 4. Reimplementation tractability:
    - prioritized deterministic benchmark integration, reproducible scripts, and explicit quality gates.
 

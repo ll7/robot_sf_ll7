@@ -12,6 +12,10 @@ from typing import TYPE_CHECKING, Any
 
 import yaml
 
+from robot_sf.benchmark.algorithm_readiness import (
+    has_predictive_alias_collision,
+    predictive_planner_key,
+)
 from robot_sf.benchmark.identity.hash_utils import sha256_file
 from robot_sf.benchmark.json_artifacts import episode_json_record
 from robot_sf.common.atomic_io import atomic_write_json, atomic_write_text
@@ -25,10 +29,10 @@ if TYPE_CHECKING:
 
 EpisodeKey = tuple[str, str, str, int]
 INVENTORY_FILENAME = "episode_inventory.json"
-_LEARNED_ALGORITHMS = {"ppo", "guarded_ppo", "sacadrl", "prediction_planner", "predictive_mppi"}
-# Prediction Planner and Predictive MPPI load no weights when their profile selects the
+_LEARNED_ALGORITHMS = {"ppo", "guarded_ppo", "sacadrl", "prediction_planner", "predictive_cem"}
+# Prediction Planner and Predictive CEM load no weights when their profile selects the
 # constant-velocity pedestrian predictor (plan amendments 2026-12-11 and 2026-12-15).
-_PREDICTIVE_ALGORITHMS = {"prediction_planner", "predictive_mppi"}
+_PREDICTIVE_ALGORITHMS = {"prediction_planner", "predictive_cem"}
 _PREDICTOR_SELECTOR = "predictive_pedestrian_predictor"
 _REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 
@@ -38,9 +42,10 @@ def build_inventory(cfg: CampaignConfig, scenarios: list[dict[str, Any]]) -> dic
     spec = cfg.episode_inventory
     if spec is None:
         raise ValueError("Campaign has no episode_inventory declaration")
-    arms = product(
-        (planner.key for planner in cfg.planners if planner.enabled), cfg.kinematics_matrix
-    )
+    planners = [planner.key for planner in cfg.planners if planner.enabled]
+    if has_predictive_alias_collision(planners):
+        raise ValueError("duplicate predictive_cem planner in inventory")
+    arms = product(planners, cfg.kinematics_matrix)
     cells = [(scenario["name"], seed) for scenario in scenarios for seed in scenario["seeds"]]
     keys = sorted((*arm, *cell) for arm, cell in product(arms, cells))
     check_keys(keys, keys)
@@ -90,7 +95,8 @@ def staged_weight_hashes(planners: list[dict[str, Any]]) -> dict[str, str | None
         key = planner["key"]
         refs = planner["checkpoint_provenance"]["references"]
         if not refs and (
-            planner["algo"] not in _LEARNED_ALGORITHMS or _selects_constant_velocity(planner)
+            predictive_planner_key(planner["algo"]) not in _LEARNED_ALGORITHMS
+            or _selects_constant_velocity(planner)
         ):
             hashes[key] = None
             continue
@@ -112,7 +118,7 @@ def _selects_constant_velocity(planner: dict[str, Any]) -> bool:
     weight hash. Any other learned arm without a measured hash stays refused.
     """
     raw_path = planner.get("algo_config_path")
-    if planner["algo"] not in _PREDICTIVE_ALGORITHMS or not raw_path:
+    if predictive_planner_key(planner["algo"]) not in _PREDICTIVE_ALGORITHMS or not raw_path:
         return False
     path = Path(str(raw_path))
     if not path.is_absolute():

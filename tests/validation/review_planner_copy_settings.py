@@ -10,6 +10,8 @@ from typing import TYPE_CHECKING, Any
 
 import yaml
 
+from robot_sf.benchmark.algorithm_readiness import predictive_planner_key
+
 if TYPE_CHECKING:
     from robot_sf.gym_env.unified_config import RobotSimulationConfig
 
@@ -116,7 +118,11 @@ def _copies(node: Any, algo: str, prefix: str = ""):
     for key, value in _mapping(node, "planner config").items():
         field = f"{prefix}.{key}" if prefix else key
         setting = _FIELDS.get(key)
-        if algo == "predictive_mppi" and key == "horizon_steps" and not prefix:
+        if (
+            predictive_planner_key(algo) == "predictive_cem"
+            and key == "horizon_steps"
+            and not prefix
+        ):
             setting = "forecast_horizon_steps"
         if setting:
             yield field, setting, _number(value, field)

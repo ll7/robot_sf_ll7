@@ -56,7 +56,7 @@ planners:
   - sacadrl
   - hybrid_rule_v4_fast_progress_static_escape
   - hybrid_rule_v4_fast_progress_static_escape_continuous
-  - predictive_mppi
+  - predictive_cem
   - risk_dwa
   groups:
     prediction_planner: experimental
@@ -67,7 +67,7 @@ planners:
     sacadrl: experimental
     hybrid_rule_v4_fast_progress_static_escape: experimental
     hybrid_rule_v4_fast_progress_static_escape_continuous: experimental
-    predictive_mppi: experimental
+    predictive_cem: experimental
     risk_dwa: experimental
 kinematics:
   matrix: [differential_drive]

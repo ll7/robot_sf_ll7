@@ -1,4 +1,4 @@
-"""Constant-velocity pedestrian predictor for the prediction planner and predictive MPPI.
+"""Constant-velocity pedestrian predictor for the prediction planner and predictive CEM.
 
 ``predictive_pedestrian_predictor: constant_velocity`` replaces the learned checkpoint with the
 planner's own constant-velocity rollout. The learned checkpoint is then never loaded, and the
@@ -21,7 +21,7 @@ from robot_sf.benchmark.map_runner.map_runner import _build_socnav_config as run
 from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import (
     _build_socnav_config as policy_socnav_config,
 )
-from robot_sf.planner.predictive_mppi import PredictiveMPPIAdapter, build_predictive_mppi_config
+from robot_sf.planner.predictive_cem import PredictiveCEMAdapter, build_predictive_cem_config
 from robot_sf.planner.socnav import PredictionPlannerAdapter, SocNavPlannerConfig
 
 pytestmark = pytest.mark.new_feature_no_base(
@@ -210,14 +210,14 @@ def test_learned_default_still_loads_the_checkpoint(monkeypatch: pytest.MonkeyPa
     assert calls == ["build"]
 
 
-# ---------------------------------------------------------------- predictive MPPI
+# ---------------------------------------------------------------- predictive CEM
 
 
-def test_predictive_mppi_uses_the_constant_velocity_predictor(
+def test_predictive_cem_uses_the_constant_velocity_predictor(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _forbid_model_load(monkeypatch)
-    config = build_predictive_mppi_config(
+    config = build_predictive_cem_config(
         {
             "predictive_model_id": UNRESOLVABLE_MODEL_ID,
             "predictive_pedestrian_predictor": CV,
@@ -227,7 +227,7 @@ def test_predictive_mppi_uses_the_constant_velocity_predictor(
             "rollout_dt": 0.1,
         }
     )
-    adapter = PredictiveMPPIAdapter(config, allow_fallback=False)
+    adapter = PredictiveCEMAdapter(config, allow_fallback=False)
     future, mask, steps = adapter._predict_future(_observation(0.3))
     state, _mask, _pos, _heading = adapter._predictor._build_model_input(_observation(0.3))
     taus = 0.1 * np.arange(1, 9, dtype=np.float32)

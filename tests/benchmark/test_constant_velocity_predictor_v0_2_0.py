@@ -20,7 +20,7 @@ from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import 
     _build_socnav_config,
     _resolve_policy_search_candidate_runtime,
 )
-from robot_sf.planner.predictive_mppi import build_predictive_mppi_config
+from robot_sf.planner.predictive_cem import build_predictive_cem_config
 from robot_sf.planner.socnav import PredictionPlannerAdapter, SocNavPlannerConfig
 from robot_sf.planner.socnav_base import _SOCNAV_CONFIG_INIT_KEYS
 
@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parents[2]
 STEM = "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0"
 ALGOS = ROOT / "configs/algos"
 PLAN = ROOT / "configs/benchmarks/campaign_v0_2_0_analysis.md"
-PREDICTIVE = ("prediction_planner", "predictive_mppi")
+PREDICTIVE = ("prediction_planner", "predictive_cem")
 SELECTOR = "predictive_pedestrian_predictor"
 MODEL_ID = "predictive_model_id"
 # The legacy plant keeps its own body radii; everything else equals the 0.2.0 reference.
@@ -83,8 +83,8 @@ def test_legacy_plant_profile_is_the_reference_with_the_legacy_radii(planner: st
 def test_reference_builds_a_constant_velocity_planner(planner: str) -> None:
     """The YAML key reaches the planner through the runtime config builders."""
     raw = _yaml(ALGOS / f"{planner}_release_v0_2_0_pred_cv.yaml")
-    if planner == "predictive_mppi":
-        socnav = build_predictive_mppi_config(raw).socnav
+    if planner == "predictive_cem":
+        socnav = build_predictive_cem_config(raw).socnav
     else:
         socnav = _socnav_config(raw)
     assert socnav.predictive_pedestrian_predictor == "constant_velocity"
@@ -98,8 +98,8 @@ def _resolved(algo_config: Path, planner: str) -> dict[str, Any]:
     algo, raw = _resolve_policy_search_candidate_runtime(
         default_algo=planner, algo_config_path=str(algo_config), scenario={}, config_root=ROOT
     )
-    if algo == "predictive_mppi":
-        built = build_predictive_mppi_config(raw)
+    if algo == "predictive_cem":
+        built = build_predictive_cem_config(raw)
         socnav, flat = built.socnav, asdict(built)
         flat.pop("socnav")
     else:

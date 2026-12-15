@@ -30,7 +30,7 @@ Implemented but experimental families today:
 
 - `guarded_ppo`
 - `prediction_planner`
-- testing-only planners such as `predictive_mppi`, `risk_dwa`, `mppi_social`,
+- testing-only planners such as `predictive_cem`, `risk_dwa`, `mppi_social`,
   `hybrid_portfolio`, `stream_gap`, and `gap_prediction`
 - legacy/model-sensitive adapters such as `sacadrl` and `socnav_sampling`
 

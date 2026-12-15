@@ -44,7 +44,7 @@ class MotionHistory:
             self.previous = positions.copy(), world_velocity, np.zeros_like(world_velocity)
             return np.zeros_like(velocities)
         old_position, old_velocity, old_acceleration = self.previous
-        # MPPI scores the frame and then asks the prediction planner for an anchor.
+        # CEM scores the frame and then asks the prediction planner for an anchor.
         if np.array_equal(old_position, positions) and np.array_equal(old_velocity, world_velocity):
             return old_acceleration @ rotation
         back = positions - DT * world_velocity

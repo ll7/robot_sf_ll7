@@ -231,10 +231,10 @@ the run); every one of its 2,520 episodes has the same outcome and step count as
 run. G1 ran on the same maps with the robot held still (210 episodes). G4 and G5 are the tests named in
 Section 5; they pass for all 21 cells. Counts per planner are completions out of 10 seeds.
 Planner keys: goal, sf social_force, orca, ppo, sns socnav_sampling, sac sacadrl, pred
-prediction_planner, hyb and hybc the two hybrid v4 arms, gppo guarded_ppo, mppi
-predictive_mppi, rdwa risk_dwa.
+prediction_planner, hyb and hybc the two hybrid v4 arms, gppo guarded_ppo, cem
+predictive_cem, rdwa risk_dwa.
 
-| Cell | G1 | G2 | G3 | goal | sf | orca | ppo | sns | sac | pred | hyb | hybc | gppo | mppi | rdwa |
+| Cell | G1 | G2 | G3 | goal | sf | orca | ppo | sns | sac | pred | hyb | hybc | gppo | cem | rdwa |
 | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `norm_building_door_0p90m__oncoming_1` | 10/10 | 2/10 **fail** | 0 pass | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 0 | 0 | 0 | 0 |
 | `norm_building_door_0p90m__oncoming_2` | 10/10 | 2/10 **fail** | 1 **fail** | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 0 | 0 | 0 | 0 |
@@ -272,7 +272,7 @@ predictive_mppi, rdwa risk_dwa.
   settings) separates the passage from the encounter. The passage alone is passable for
   some planners: `goal` and `sacadrl` complete 5/5 and `prediction_planner` 4/5 at both
   widths, `social_force` and `socnav_sampling` 3/5 at 1.22 m. ORCA, both hybrid v4 arms,
-  `guarded_ppo`, `predictive_mppi` and `risk_dwa` complete none even without a walker; they
+  `guarded_ppo`, `predictive_cem` and `risk_dwa` complete none even without a walker; they
   stop in front of the gap (ORCA, seed 1003 of the pilot: still at x = 14.9 m when the
   episode ends, long after the walker has passed). With the walker, the planners that can
   pass the gap meet the walker in it and neither side yields: the scripted walker does not

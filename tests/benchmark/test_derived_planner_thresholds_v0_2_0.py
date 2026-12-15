@@ -211,7 +211,7 @@ def _main_planner(key: str) -> dict[str, Any]:
 # configured 0.4 m pedestrian radii are fallbacks for the 0.0.8 plant only.
 WORLD_PEDESTRIAN_RADIUS_FIELDS = {
     "prediction_planner": ("predictive_pedestrian_radius",),
-    "predictive_mppi": ("predictive_pedestrian_radius",),
+    "predictive_cem": ("predictive_pedestrian_radius",),
     "risk_dwa": ("pedestrian_radius_m",),
     "orca": ("orca_pedestrian_radius_m",),
     "social_force": ("social_force_ped_v3_default_ped_radius",),

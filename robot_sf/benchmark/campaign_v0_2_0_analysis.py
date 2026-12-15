@@ -39,6 +39,10 @@ import yaml
 from loguru import logger
 
 from robot_sf.benchmark.aggregate import filter_evidence_eligible_records
+from robot_sf.benchmark.algorithm_readiness import (
+    has_predictive_alias_collision,
+    predictive_planner_key,
+)
 from robot_sf.benchmark.camera_ready._config import _sanitize_name
 from robot_sf.benchmark.camera_ready._util import _sha256_payload
 from robot_sf.benchmark.checkpoint_staging_receipt import _registry_checkpoint_sha256
@@ -126,7 +130,7 @@ COMPARISONS = (
 )
 # Plan, amendment "constant-velocity reference addenda": _main_cvref is _main restricted to these
 # planners, each with the constant-velocity predictor instead of the retrained one.
-CV_REFERENCE_PLANNERS = ("prediction_planner", "predictive_mppi")
+CV_REFERENCE_PLANNERS = ("prediction_planner", "predictive_cem")
 # Readings of comparisons whose delta is not "comparison run minus main" in plain words.
 _COMPARISON_READINGS = {
     "perfect_perception": (
@@ -333,6 +337,13 @@ def resolve_seeds(
     return seeds, source
 
 
+def _planner_alias_blockers(planners: list[str]) -> list[dict[str, Any]]:
+    """Return a blocker when one sampling planner appears under both names."""
+    if has_predictive_alias_collision(planners):
+        return [_blocker("duplicate_planner", planner="predictive_cem")]
+    return []
+
+
 def load_campaign(root: Path, *, seed_set_file: Path | None = None) -> Campaign:
     """Read a campaign directory; refuse when a required file, arm or seed list is missing.
 
@@ -352,6 +363,7 @@ def load_campaign(root: Path, *, seed_set_file: Path | None = None) -> Campaign:
     planners = [
         str(p["key"]) for p in manifest.get("planners", []) if p.get("enabled", True) is not False
     ]
+    blockers.extend(_planner_alias_blockers(planners))
     campaign = Campaign(
         root=root,
         manifest=manifest,
@@ -2002,10 +2014,14 @@ def _check_sensitivity_pairs(
 
 def _check_predictor_pairs(main: Campaign, other: Campaign) -> None:
     """Require main's full grid for exactly the two predictive planners of ``_main_cvref``."""
-    reference = {key for key in _expected_keys(main) if key[0] in CV_REFERENCE_PLANNERS}
+    reference = {
+        key
+        for key in _expected_keys(main)
+        if predictive_planner_key(key[0]) in CV_REFERENCE_PLANNERS
+    }
     if (
-        set(other.planners) != set(CV_REFERENCE_PLANNERS)
-        or not set(CV_REFERENCE_PLANNERS) <= set(main.planners)
+        set(map(predictive_planner_key, other.planners)) != set(CV_REFERENCE_PLANNERS)
+        or not set(CV_REFERENCE_PLANNERS) <= set(map(predictive_planner_key, main.planners))
         or _expected_keys(other) != reference
     ):
         raise AnalysisRefused([_blocker("unpaired_comparison", detail="predictor grid differs")])

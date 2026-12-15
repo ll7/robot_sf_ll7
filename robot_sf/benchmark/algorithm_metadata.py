@@ -80,7 +80,7 @@ _BASELINE_CATEGORY_BY_CANONICAL: dict[str, str] = {
     "sicnav": "classical",
     "dr_mpc": "learning",
     "prediction_planner": "learning",
-    "predictive_mppi": "learning",
+    "predictive_cem": "learning",
     "risk_dwa": "classical",
     "risk_surface_dwa": "classical",
     "taga_group_avoidance": "diagnostic",
@@ -164,7 +164,7 @@ _POLICY_SEMANTICS_BY_CANONICAL: dict[str, str] = {
     "socnav_sampling": "heuristic_sampling_adapter",
     "sacadrl": "learned_value_adapter",
     "prediction_planner": "predictive_model_based_adapter",
-    "predictive_mppi": "predictive_sequence_optimizer",
+    "predictive_cem": "predictive_sequence_optimizer",
     "risk_dwa": "risk_aware_dynamic_window",
     "risk_surface_dwa": "deterministic_local_risk_surface_dwa",
     "taga_group_avoidance": "diagnostic_taga_like_group_avoidance_wrapper",
@@ -319,11 +319,11 @@ _OBSERVATION_SPEC_BY_CANONICAL: dict[str, dict[str, Any]] = {
         "inputs": ("robot_state", "goal", "pedestrians", "history"),
         "notes": "Predictive planner consumes structured SocNav state plus short history features.",
     },
-    "predictive_mppi": {
+    "predictive_cem": {
         "default_mode": "socnav_state",
         "supported_modes": ("socnav_state",),
         "inputs": ("robot_state", "goal", "pedestrians", "prediction_model"),
-        "notes": "Predictive MPPI consumes SocNav state and learned prediction features.",
+        "notes": "Predictive CEM consumes SocNav state and learned prediction features.",
     },
     "prediction_mpc": {
         "default_mode": "socnav_state",
@@ -723,12 +723,12 @@ _KINEMATICS_PROFILE_BY_CANONICAL: dict[str, dict[str, Any]] = {
         "default_execution_mode": "adapter",
         "default_adapter_name": "PredictionPlannerAdapter",
     },
-    "predictive_mppi": {
+    "predictive_cem": {
         "planner_command_space": "unicycle_vw",
         "supports_native_commands": False,
         "supports_adapter_commands": True,
         "default_execution_mode": "adapter",
-        "default_adapter_name": "PredictiveMPPIAdapter",
+        "default_adapter_name": "PredictiveCEMAdapter",
     },
     "risk_dwa": {
         "planner_command_space": "unicycle_vw",

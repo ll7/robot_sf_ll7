@@ -12,8 +12,8 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "dev" / "codeql_sarif_upload_retry.sh"
 WORKFLOW = ROOT / ".github" / "workflows" / "codeql.yml"
-CODEQL_ACTION = "github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934"
-UPLOAD_ACTION = "github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934"
+CODEQL_ACTION = "github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3"
+UPLOAD_ACTION = "github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3"
 
 
 def _run_helper(

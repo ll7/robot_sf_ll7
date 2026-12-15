@@ -674,3 +674,96 @@ def test_prediction_planner_surface_clearance_subtracts_both_body_radii_once() -
         valid_dists=np.asarray([[2.0]], dtype=float),
     )
     assert clearance == pytest.approx(0.6)
+
+
+def test_cem_runner_and_inventory():
+    """The shipped roster must reach the sampling adapter and register one arm."""
+    from robot_sf.benchmark.camera_ready.episode_inventory import build_inventory
+    from robot_sf.benchmark.map_runner.map_runner import build_map_policy
+
+    campaign = next(Path("configs/benchmarks").glob("*benchmark_data_v0_2_0_main.yaml"))
+    data = yaml.safe_load(campaign.read_text())
+    rows = [row for row in data["planners"] if row["algo"] == "predictive_cem"]
+    assert [row["key"] for row in rows] == ["predictive_cem"]
+    _, meta = build_map_policy(
+        "predictive_cem", {"allow_testing_algorithms": True, "allow_fallback": True}
+    )
+    assert meta["adapter_name"] == "PredictiveCEMAdapter"
+    cfg = SimpleNamespace(
+        name="sample",
+        source_config_sha256="",
+        scenario_matrix_path=campaign,
+        episode_inventory=SimpleNamespace(expected_count=1, register_path=campaign),
+        planners=[SimpleNamespace(key=rows[0]["key"], enabled=True)],
+        kinematics_matrix=data["kinematics_matrix"],
+    )
+    scenarios = [{"name": "sample", "seeds": [None]}]
+    assert build_inventory(cfg, scenarios)["episode_keys"] == [
+        ["predictive_cem", "differential_drive", "sample", None]
+    ]
+    cfg.planners.append(SimpleNamespace(key="predictive_mppi", enabled=True))
+    cfg.episode_inventory.expected_count = 2
+    with pytest.raises(ValueError, match="duplicate"):
+        build_inventory(cfg, scenarios)
+
+
+def _fixed_search(module, scale, scores):
+    planner = module.PredictiveCEMAdapter(
+        module.build_predictive_cem_config(
+            {
+                "sample_count": 8,
+                "iterations": 4,
+                "elite_fraction": 0.25,
+                "progress_escape_enabled": False,
+            }
+        ),
+        allow_fallback=True,
+    )
+    planner._predictor = _StubPredictor(np.zeros((0, 8, 2)))
+    planner._rng = SimpleNamespace(
+        normal=lambda *args, size: np.broadcast_to(
+            np.linspace(-0.4, 0.4, size[0])[:, None, None], size
+        )
+    )
+    batches = []
+
+    def rank(batch, **kwargs):
+        batches.append(batch.copy())
+        return scale * np.array([7, 4, 3, 5, 6, 1, 0, 2]) + 1
+
+    planner._batch_sequence_rollout = rank
+    planner._sequence_rollout = lambda *args, **kwargs: next(scores)
+    return planner.plan(_obs()), batches, planner.config
+
+
+def test_cem_elite_fit_and_legacy_replay():
+    """Probe each next distribution with known noise, including both variance floors."""
+    from robot_sf.planner import predictive_mppi as legacy
+    from robot_sf.planner import predictive_cem as current
+
+    old = SimpleNamespace(
+        PredictiveCEMAdapter=legacy.PredictiveMPPIAdapter,
+        build_predictive_cem_config=legacy.build_predictive_mppi_config,
+    )
+    action, batches, cfg = _fixed_search(old, 1, iter([20, 1, 2, 3]))
+    assert len(batches) == 4
+    for previous, following in zip(batches[:-1], batches[1:], strict=True):
+        a, b = previous[6], previous[5]
+        mean = (a + b) / 2
+        std = np.maximum(abs(a - b) / 2, [cfg.min_linear_std, cfg.min_angular_std])
+        np.testing.assert_allclose(following[0], mean)
+        np.testing.assert_allclose(following[-1], mean + 0.4 * std)
+    for scale in (1, 2):
+        result, replay, _ = _fixed_search(current, scale, iter([20, 1, 2, 3]))
+        assert result == action
+        np.testing.assert_array_equal(replay, batches)
+
+
+@pytest.mark.parametrize(
+    ("scores", "expected"), [([20, 3, 1, 2], (0.3, 0.0)), ([20, 3, 2, 1], (0.0, 0.0))]
+)
+def test_cem_final_arbitration(scores, expected):
+    """The final constant-action comparison can select the anchor or stop."""
+    from robot_sf.planner import predictive_cem
+
+    assert _fixed_search(predictive_cem, 1, iter(scores))[0] == expected

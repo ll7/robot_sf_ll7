@@ -32,6 +32,8 @@ WAVE_ARMS = (
     "rq3_P1",
     "rq3_P0",
     "wave_2",
+    "main_cvref",
+    "wave_2_cvref",
 )
 
 

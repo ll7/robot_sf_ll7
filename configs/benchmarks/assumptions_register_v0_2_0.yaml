@@ -111,6 +111,14 @@ arms:
     status: configured
     config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_latency_200ms.yaml
     varies: 200 ms actuation latency
+  main_cvref:
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main_cvref.yaml
+    varies: constant-velocity pedestrian predictor in Prediction Planner and Predictive MPPI (no checkpoint); _main restricted to these two planners
+  wave_2_cvref:
+    status: configured
+    config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_wave_2_cvref.yaml
+    varies: constant-velocity pedestrian predictor in Prediction Planner and Predictive MPPI (no checkpoint); _wave_2 restricted to these two planners
 rows:
 # Pedestrian body and motion
 - id: A-01
@@ -1373,8 +1381,8 @@ rows:
     kind: convention
     citation: Maintainer decision 2026-12-14, analysis plan amendment "the final waves use the retrained predictor" (configs/benchmarks/campaign_v0_2_0_analysis.md)
   status: decided
-  varied_by: []
-  note: "The model passed the seed-holdout gate of the analysis plan (ADE and FDE strictly below constant velocity on the recipe test set and on development seeds). The campaign checkpoint preflight stages it from the public release models-predictor-v0-2-0-all57-2026-12-14. The base config and _legacy_plant run the _pred_cv and _legacy_plant profiles, which set predictive_pedestrian_predictor: constant_velocity and name no model. The former pred_cv arm stays withdrawn."
+  varied_by: [main_cvref, wave_2_cvref]
+  note: "The model passed the seed-holdout gate of the analysis plan (ADE and FDE strictly below constant velocity on the recipe test set and on development seeds). The campaign checkpoint preflight stages it from the public release models-predictor-v0-2-0-all57-2026-12-14. The base config and _legacy_plant run the _pred_cv and _legacy_plant profiles, which set predictive_pedestrian_predictor: constant_velocity and name no model. The former pred_cv arm stays withdrawn. The reference addenda _main_cvref and _wave_2_cvref (plan amendment 2026-12-15) run the _pred_cv profiles on the keys of _main and _wave_2 for these two planners."
 - id: A-79
   group: planners
   assumption: The 0.2.0 waves run no PPO or guarded PPO with weights trained before the 0.2.0 world; retrained weights run later as separate campaigns.

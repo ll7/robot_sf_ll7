@@ -1212,9 +1212,21 @@ where its ADE was 0.02741 m against 0.02737 m for constant velocity. Its FDE the
 | goal-driven | 0.0212 / 0.0463 | 0.0302 / 0.0690 | 0.0333 / 0.0749 |
 | ORCA-driven | 0.0235 / 0.0514 | 0.0266 / 0.0599 | 0.0347 / 0.0775 |
 
-On these windows, which hold only perceived pedestrians, the all57 model was less accurate than
-constant velocity in every group, on both sets. On windows of its own recipe (all pedestrians
-visible, development seeds 1151–1160) it was more accurate than constant velocity, as at its
-gate, and the new model was less accurate. Each model thus beats constant velocity only on the
-kind of data it was trained on. Whether the final waves keep the all57 model is left to the
+On these windows the all57 model was less accurate than constant velocity in every group, on both
+sets. On windows of its own recipe's collector (development seeds 1151–1160) it was more
+accurate than constant velocity (0.0237/0.0521 m against 0.0283/0.0649 m), as at its gate, and
+the new model was less accurate (0.0358/0.0805 m). Each model thus beats constant velocity only
+on the windows of its own collector path. The target definition does not explain this: on main
+scenes driven by the goal planner in the benchmark episode runner (development seeds
+1151–1155), the all57 model was less accurate than constant velocity both with simulator-truth
+targets and with targets limited to pedestrians still perceived later (0.0245 against 0.0238 m
+ADE). The cause lies between the recipe collector's own episode loop and the benchmark episode
+runner and is not identified here. Whether the final waves keep the all57 model is left to the
 author, as this amendment states.
+
+Correction to the first paragraph of this amendment: the all57 recipe's world did not keep
+observation visibility off. `predictor_world_v0_2_0.yaml` sets no `observation_visibility`, so
+the defaults apply: range 10 m with static and dynamic occlusion, the same contract as the
+campaigns, with memory for lost pedestrians switched off by the collector. Its inputs were
+therefore perceived pedestrians as well. Its targets differed: only pedestrians the robot still
+perceived 1–8 steps later.

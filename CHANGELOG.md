@@ -24,7 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   seeds a recipe names. Gate and decision rule: amendment 2026-12-15 in
   `campaign_v0_2_0_analysis.md`. The `--scenario-matrix` path and the earlier recipes are
   unchanged. The recipe's run failed the gate in one group (main scenes, development seeds), so
-  no model is registered and the release profiles keep `predictive_v0_2_0_world_all57_v1`.
+  no model is registered and the release profiles keep `predictive_v0_2_0_world_all57_v1`. On
+  the benchmark runner's windows that model is less accurate than constant velocity; the
+  amendment's post-run note records this and corrects its premise about the all57 world's
+  perception (visibility was on by default there too).
 
 * **Observation v2: the SocNav pedestrian list in the robot frame (#9752).**
   `RobotSimulationConfig.socnav_observation_version: v2` publishes `pedestrians.positions` in

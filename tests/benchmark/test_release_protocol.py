@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import re
 from hashlib import sha256
 from pathlib import Path
 
@@ -41,9 +42,27 @@ STRESS_MANIFEST = Path(
     ids=lambda path: path.name,
 )
 def test_every_release_manifest_campaign_digest_matches_disk(manifest_path: Path) -> None:
-    """Concrete and template release manifests must pin their actual campaign bytes."""
+    """Verify each campaign pin or the 0.2.0 mint's explicit missing-input refusal."""
     payload = yaml.safe_load(manifest_path.read_text(encoding="utf-8"))
     campaign_path = manifest_path.parent / payload["canonical_campaign_config"]
+    if (
+        manifest_path
+        == ROOT / "configs/benchmarks/releases/benchmark_data_release_v0_2_0.template.yaml"
+        and not campaign_path.exists()
+    ):
+        # Until #10680 lands, run the real template admission against the absent campaign.
+        # Once present, the same test verifies the checked-out bytes below.
+        assert campaign_path.resolve() == (
+            ROOT
+            / "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml"
+        )
+        assert payload["release_kind"] == "development_rehearsal"
+        assert re.fullmatch(r"[a-f0-9]{64}", payload["campaign_config_sha256"])
+        with pytest.raises(FileNotFoundError, match="canonical_campaign_config not found"):
+            release_protocol._identity_template_payload(
+                manifest_path, repository_root=ROOT, development_rehearsal=True
+            )
+        return
     actual = sha256(campaign_path.read_bytes()).hexdigest()
     assert actual == payload["campaign_config_sha256"], (
         f"{manifest_path}: campaign_config_sha256 does not match {campaign_path}: {actual}"

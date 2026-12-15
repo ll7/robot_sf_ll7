@@ -1,6 +1,6 @@
 {
   "artifact_path": "docs/context/evidence/issue_5303_search_promotion_powered_preregistration/contract_frozen.json",
-  "artifact_sha256": "3bc9936fb838b8ece68bfff7d8dc42e8a425e59ce12f58bda6c0a2767ef3d819",
+  "artifact_sha256": "a40c58b9272be30ed2b43a810ae29e73e4c4fe49a830e79f95797ea6d3a4d179",
   "preserved_exact_bytes": true,
   "review_marker": "AI-GENERATED NEEDS-REVIEW",
   "schema_version": "evidence-review-marker.v1"

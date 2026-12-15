@@ -49,7 +49,7 @@ not a release episode.
 
 | Roster arm (0.0.7 or v4 replacement) | Actual config identity and resolved settings | Reference and observed deviation/classification | Unit oracle |
 |---|---|---|---|
-| `prediction_planner` | `configs/algos/prediction_planner_camera_ready.yaml`, SHA-256 `a5f3775110b7c1351e183016afe8a17348a66d35088eeb6ff55a182dc924a481`; speed `1.6`, angular `1.2`, rollout `0.2 s`, configured radii `0.25/0.25 m`. | Repository-defined predictor/scoring adapter; no external planner equivalence is asserted. Center-distance scoring plus `0.25/0.25 m` radii misstates the `1.0/0.4 m` bodies (**correctness**); angular cap exceeds the drive bound (**correctness**). Successor selects surface-distance clearance and the drive angular limit. | [`test_prediction_planner_surface_clearance_subtracts_both_body_radii_once`](../../tests/planner/test_predictive_mppi_planner.py) |
+| `prediction_planner` | `configs/algos/prediction_planner_camera_ready.yaml`, SHA-256 `a5f3775110b7c1351e183016afe8a17348a66d35088eeb6ff55a182dc924a481`; speed `1.6`, angular `1.2`, rollout `0.2 s`, configured radii `0.25/0.25 m`. | Repository-defined predictor/scoring adapter; no external planner equivalence is asserted. Center-distance scoring plus `0.25/0.25 m` radii misstates the `1.0/0.4 m` bodies (**correctness**); angular cap exceeds the drive bound (**correctness**). Successor selects surface-distance clearance and the drive angular limit. | [`test_prediction_planner_surface_clearance_subtracts_both_body_radii_once`](../../tests/planner/test_predictive_cem_planner.py) |
 | `goal` | No `algo_config` in the resolved campaign; built-in `goal` alias to `simple_policy`. | Direct goal-seeking control is the declared naive comparator, not a collision-avoidance method. No footprint-aware avoidance claim is made; this is a comparator limitation, not a deviation from a collision-avoidance reference. Commands remain subject to environment speed/acceleration limits. | [`test_runner_goal_alias_executes_like_simple_policy`](../../tests/test_runner_smoke.py) |
 | `social_force` | `configs/algos/social_force_terminal_goal_v1.yaml`, SHA-256 `bcd785fff7753dd31bcb899b1bab0cfec8d0c706b053ff28cd2988ca58761afb`; only `terminal_goal_v1` is explicit; wall, pedestrian, and command selectors otherwise resolve to legacy. Resolved planner speed cap is `3.0 m/s`. | Helbing–Molnár social force, pedestrian interaction Eqs. 8–12 ([paper](https://doi.org/10.1103/PhysRevE.51.4282)). Historical wall force sums raster cells and changes with grid resolution; historical pedestrian force evaluates center distance and ignores both body radii; legacy force-to-command mapping can exceed desired speed (**correctness**, #9724, #9758). Successor selects `resolution_independent_v2`, `surface_v3`, and the separately versioned wrapped angular kernel (#9764). | [`test_straight_wall_yields_one_exponential_term`](../../tests/test_issue_9724_social_force_resolution_independent.py), [`test_obstacle_force_is_invariant_when_grid_resolution_is_halved`](../../tests/test_issue_9724_social_force_resolution_independent.py), [`test_v3_brakes_for_close_head_on_pedestrian`](../../tests/planner/test_socnav_ped_surface_v3.py) |
 | `orca` | No historical `algo_config`; defaults include speed `3.0 m/s`. The 0.0.8 template binds `configs/algos/socnav_release_v0_0_8.yaml` with `2.0/1.0` speed/turn caps. | ORCA reciprocal velocity-obstacle half-plane method ([paper, §4](https://doi.org/10.1007/978-3-642-19457-3_1)). The historical command cap exceeds the drive limit (**correctness**). Observation radii remain the geometry input; flat-observation velocity conversion is tracked by #9752. | [`test_orca_release_command_clips_three_metre_preference_to_drive_bound`](../../tests/planner/test_release_action_bounds.py) |
@@ -61,7 +61,7 @@ not a release episode.
 | `hybrid_rule_v4_fast_progress_static_escape` | [`hybrid_rule_v4_fast_progress_static_escape_s30_h600_release_0_0_8_frozen.yaml`](../../configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_s30_h600_release_0_0_8_frozen.yaml), SHA-256 `1329d3934decb0bf50a803071af69b99e3f12e534083fc3d82e20d4706c76811`; same v4 base, `2.0 m/s` cap, observation body radii, drive-bound rollout. | Frozen v4 fast-progress replacement keeps its escape policy while evaluating candidate motion against the drive and physical clearance. | [`test_v4_rollout_follows_drive_braking_limit`](../../tests/planner/test_hybrid_rule_v4_clearance_braking.py) |
 | `hybrid_rule_v4_fast_progress_static_escape_continuous` | [`hybrid_rule_v4_fast_progress_static_escape_continuous_s30_h600_release_0_0_8_frozen.yaml`](../../configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_continuous_s30_h600_release_0_0_8_frozen.yaml), SHA-256 `044931a38f31a7b7c01ba8a750a1d34a79a58200309806e538761a94eff94888`; same v4 base plus hard-safety margin `0.2 m`, continuous static check and corridor subgoals. | Frozen v4 continuous replacement has explicit corridor behavior and exact obstacle geometry checks; these remain variant-specific behavior. | [`test_v4_braking_check_rejects_unstoppable_candidate`](../../tests/planner/test_hybrid_rule_v4_clearance_braking.py) |
 | `guarded_ppo` | `configs/algos/guarded_ppo_camera_ready_cpu.yaml`, SHA-256 `69f273f311590009a344f3a88592cb19f54524d252f469ab5fc66f7cf2c9e772`; PPO caps `2.0/1.0`, guard and fallback rollout `0.2 s`; fallback DWA caps `0.9/1.2`. No explicit clearance model/radii. | Repository-defined safety wrapper around the trained PPO policy and DWA fallback. Fallback angular cap exceeds the drive bound, the guard uses center-distance clearance, and rollout cadence is `0.2 s` (**correctness**). Successor explicitly selects surface clearance with `1.0/0.4 m` radii and `0.1 s` rollouts. | [`test_guarded_ppo_uses_fallback_when_ppo_is_unsafe`](../../tests/planner/test_guarded_ppo.py), [`test_surface_v2_guard_uses_body_to_body_clearance`](../../tests/planner/test_guarded_ppo.py) |
-| `predictive_mppi` | `configs/algos/predictive_mppi_camera_ready.yaml`, SHA-256 `5213a9e44c74cb79f78466d414645f6ca233d761e8fa5b77e5cfc3161ed94adb`; speed `1.5`, angular `1.3`, rollout `0.2 s`; nested predictor radii default to `0.3/0.3 m`, center-distance model. | Model predictive path integral control ([paper](https://doi.org/10.2514/1.G001921)). Body clearance and TTC are center-based or use undersized predictor radii, and angular limit exceeds the drive limit (**correctness**). Successor uses surface clearance and explicit `1.0/0.4 m` radii. | [`test_surface_v2_mppi_rejects_center_distance_that_overlaps_bodies`](../../tests/planner/test_predictive_mppi_planner.py) |
+| `predictive_mppi` | `configs/algos/predictive_mppi_camera_ready.yaml`, SHA-256 `5213a9e44c74cb79f78466d414645f6ca233d761e8fa5b77e5cfc3161ed94adb`; speed `1.5`, angular `1.3`, rollout `0.2 s`; nested predictor radii default to `0.3/0.3 m`, center-distance model. | The cross-entropy method (CEM) refits the sampling distribution to the best action sequences. Body clearance and TTC are center-based or use undersized predictor radii, and angular limit exceeds the drive limit (**correctness**). Successor uses surface clearance and explicit `1.0/0.4 m` radii. | [`test_surface_v2_cem_rejects_center_distance_that_overlaps_bodies`](../../tests/planner/test_predictive_cem_planner.py) |
 | `risk_dwa` | `configs/algos/risk_dwa_camera_ready.yaml`, SHA-256 `1351439539ed02334891f6a1ef6ac652745791b1b830a5f8616850fbd5ccb37c`; speed `1.2`, angular `1.2`, rollout `0.2 s`; center-distance model and default radii `0/0 m`. | Dynamic Window Approach ([paper](https://doi.org/10.1109/100.580977)). Angular limit exceeds the drive limit; center-distance pedestrian/occupied-cell margins and closest-approach TTC do not express physical contact (**correctness**, tracked by #9750). Successor uses circle-contact TTC, continuous-point occupied-square clearance, explicit `1.0/0.4 m` radii and a one-step drive-limited dynamic window. | [`test_release_dynamic_window_scores_only_next_step_reachable_commands`](../../tests/planner/test_risk_dwa.py), [`test_release_risk_dwa_horizon_scoring_sees_pedestrian_crossing_at_one_second`](../../tests/planner/test_risk_dwa.py) |
 
 ## Versioned successor disposition
@@ -81,8 +81,8 @@ at `1.0 m/s²` linear acceleration/braking and `1.0 rad/s²` angular acceleratio
 The historical fixed lattice remains `fixed_v1` by default. The guarded PPO
 fallback selects the same versioned window. Risk-DWA and Guarded PPO keep their
 historical durations by doubling step counts at `0.1 s`. Checkpoint-backed
-prediction and MPPI now use the source-proven training cadence: eight forecast
-steps at `0.1 s`, giving `0.8 s`. MPPI requests 24 optimizer steps at `0.1 s`,
+prediction and CEM now use the source-proven training cadence: eight forecast
+steps at `0.1 s`, giving `0.8 s`. CEM requests 24 optimizer steps at `0.1 s`,
 retaining the pre-FX2 `604794af` optimizer contract (24 × 0.1 s requested),
 but `_predict_future` caps execution to the eight available decoder outputs.
 Extending or interpolating forecasts beyond the learned window would invent
@@ -136,7 +136,7 @@ The eight decoder targets therefore represent `0.8 s`. The checkpoint payloads
 lack an embedded duration; the source collection contract, rather than the old
 `0.2 s` inference default, supplies its provenance. No checkpoint bytes change.
 
-Risk-DWA, Guarded PPO and predictive MPPI bind static polygons and wall/boundary
+Risk-DWA, Guarded PPO and predictive CEM bind static polygons and wall/boundary
 segments through the existing benchmark `bind_env` hook after each reset.
 The source is `RobotEnv._get_static_grid_obstacles()`, exactly the geometry used
 for occupancy-grid generation, including compound polygon holes. No pedestrian,
@@ -152,10 +152,10 @@ Unbound standalone/grid-only observations retain the conservative occupied-squar
 fallback. The grid-edge characterization above applies to that fallback, not to
 an exact bound map: the bound map's physical wall segments define its boundary.
 
-For a positive current obstacle clearance below `0.3 m`, Risk-DWA and MPPI admit
+For a positive current obstacle clearance below `0.3 m`, Risk-DWA and CEM admit
 only rollouts with strictly positive clearance that never falls below the current
 clearance. At-rest rotation qualifies for a circular body. Otherwise the full
-hard margin applies. MPPI retains `0.35 m` first-step padding when the current state meets it.
+hard margin applies. CEM retains `0.35 m` first-step padding when the current state meets it.
 With bound exact geometry and a supported native drive, a state already below
 that padding instead requires strictly positive, nondecreasing first-step
 clearance. The independent `0.30 m` whole-rollout hard gate remains intact;
@@ -164,7 +164,7 @@ This avoids the TDIAG2 `0.30–0.35 m` dead band without lowering either thresho
 centered `2.6 m` corridor can retain its hard margin rather than demanding an
 unreachable instantaneous clearance increase. At an exactly `2.7 m` corridor the first-step threshold is a floating
 point boundary, conservatively rejected if rounded below `0.35 m`.
-MPPI explicitly scores a zero-speed recovery turn because continuous CEM samples
+CEM explicitly scores a zero-speed recovery turn because continuous CEM samples
 almost never contain one, and chooses it over a stationary recovery winner.
 The forward progress escape still goes through the same hard constraints.
 
@@ -174,7 +174,7 @@ nonzero recovery turn to stasis. A penetrating fallback cannot be selected in
 surface mode. Per-plan no-admissible flags/counts and recovery counts are exposed
 in runtime diagnostics and step traces, including Guarded PPO's fallback details.
 [`test_fx3_static_recovery.py`](../../tests/planner/test_fx3_static_recovery.py)
-uses real release configs, registered MPPI checkpoint bytes, production SVG
+uses real release configs, registered CEM checkpoint bytes, production SVG
 parsing/rasterization, TDIAG coordinates, three headings and three grid phases.
 The width controls procedurally vary the named wall faces in the real corridor
 map to 1.9/2.0/2.6/2.7 m and include penetrating poses; no tracked fixture is
@@ -185,7 +185,7 @@ evidence, not release admission. The earlier class labels were superseded by TDI
 native-drive shield correction described below.
 
 The 0.0.8 release template binds these corrections through new config files for the predictor, Guarded
-PPO, MPPI, RiskDWA, SocialForce, SocNav/ORCA/SACADRL, and bounded SocNav sampling. The PPO learned
+PPO, CEM, RiskDWA, SocialForce, SocNav/ORCA/SACADRL, and bounded SocNav sampling. The PPO learned
 feature cadence remains `0.2 s` to preserve the registered checkpoint input contract while the
 environment control step remains `0.1 s`. The four hybrid v4 slots remain bound to the frozen
 #9748/#9751 configs from #9972. The obsolete v3 diagnostic twins are not used.
@@ -211,7 +211,7 @@ uses FX4's native velocity-to-acceleration conversion, wheel initialization,
 trapezoidal odometry and midpoint heading for PPO, fallback and stop. Native
 limits remain `2.0 m/s`, no reverse and the bound accel/decel/yaw authority.
 The stop forecast includes residual translation and the full terminal braking
-coast, including when stopping exceeds the configured rollout horizon. MPPI's
+coast, including when stopping exceeds the configured rollout horizon. CEM's
 bound surface-clearance rollouts reuse the same native implementation in nominal
 states as well as recovery. Legacy center-distance dynamics remain replayable.
 The braking tail checks static geometry; the pedestrian prediction horizon and
@@ -239,11 +239,10 @@ TDIAG2 classified 54 empty-world failures at sweep head `2e6f8171`, checked agai
 - **a (six):** the Francis narrow doorway is exactly `2.0 m`, equal to the body's
   diameter, and smaller than the `2.6 m` required for two-sided hard margins.
   Refusal is correct; widening the map or shrinking radius/margins changes the comparison.
-- **c (six):** cross-trap/doorway MPPI stasis has admissible commands. Bounded
+- **c (six):** cross-trap/doorway CEM stasis has admissible commands. Bounded
   local search and re-evaluation of a sampled winner's first action as a constant
   sequence can favor stop near corners. Candidate ledgers were not retained, so
-  no unique scoring defect is proven. This arbitration is a repository method
-  deviation if claiming textbook MPPI equivalence; no such equivalence is established.
+  no unique scoring defect is proven. The planner compares constant commands after the CEM search.
 - **d recovery (three):** cross-trap seed 1001 at all densities admits in-place
   recovery turns, but the direct target-bearing turn approaches zero yaw at
   `(12.788823,17.725279,2.125855)`. Positive forward motion initially reduces

@@ -448,7 +448,7 @@ scenarios:
     metadata: {preserve_authored_speed: true}
   metadata:
     goal_area:
-      end_h1: Without a reversal the actor continues 2 m beyond the goal. A reversal returns to the start.
+      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
     footway_width_m: 1.8
     encounter: {family: turn_back, actor: h1, action: turn_back, enabled: true, headway_s: 0.6}
   seeds: [4001, 4002]
@@ -463,7 +463,7 @@ scenarios:
     metadata: {preserve_authored_speed: true}
   metadata:
     goal_area:
-      end_h1: The forward target is 2 m beyond the goal.
+      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
     footway_width_m: 1.8
     encounter: {family: turn_back, actor: h1, action: turn_back, enabled: false, headway_s: 0.6}
   seeds: [4001, 4002]
@@ -478,7 +478,7 @@ scenarios:
     metadata: {preserve_authored_speed: true}
   metadata:
     goal_area:
-      end_h1: Without a reversal the actor continues 2 m beyond the goal. A reversal returns to the start.
+      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
     footway_width_m: 1.8
     encounter: {family: turn_back, actor: h1, action: turn_back, enabled: true, headway_s: 1.0}
   seeds: [4001, 4002]
@@ -493,7 +493,7 @@ scenarios:
     metadata: {preserve_authored_speed: true}
   metadata:
     goal_area:
-      end_h1: The forward target is 2 m beyond the goal.
+      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
     footway_width_m: 1.8
     encounter: {family: turn_back, actor: h1, action: turn_back, enabled: false, headway_s: 1.0}
   seeds: [4001, 4002]
@@ -508,7 +508,7 @@ scenarios:
     metadata: {preserve_authored_speed: true}
   metadata:
     goal_area:
-      end_h1: Without a reversal the actor continues 2 m beyond the goal. A reversal returns to the start.
+      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
     footway_width_m: 1.8
     encounter: {family: turn_back, actor: h1, action: turn_back, enabled: true, headway_s: 1.6}
   seeds: [4001, 4002]
@@ -523,7 +523,7 @@ scenarios:
     metadata: {preserve_authored_speed: true}
   metadata:
     goal_area:
-      end_h1: The forward target is 2 m beyond the goal.
+      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
     footway_width_m: 1.8
     encounter: {family: turn_back, actor: h1, action: turn_back, enabled: false, headway_s: 1.6}
   seeds: [4001, 4002]
@@ -1032,7 +1032,7 @@ scenarios:
     metadata: {preserve_authored_speed: true}
   metadata:
     goal_area:
-      end_h1: Without a reversal the actor continues 2 m beyond the goal. A reversal returns to the start.
+      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
     footway_width_m: 2.5
     encounter: {family: turn_back, actor: h1, action: turn_back, enabled: true, headway_s: 0.6}
   seeds: [4001, 4002]
@@ -1047,7 +1047,7 @@ scenarios:
     metadata: {preserve_authored_speed: true}
   metadata:
     goal_area:
-      end_h1: The forward target is 2 m beyond the goal.
+      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
     footway_width_m: 2.5
     encounter: {family: turn_back, actor: h1, action: turn_back, enabled: false, headway_s: 0.6}
   seeds: [4001, 4002]
@@ -1062,7 +1062,7 @@ scenarios:
     metadata: {preserve_authored_speed: true}
   metadata:
     goal_area:
-      end_h1: Without a reversal the actor continues 2 m beyond the goal. A reversal returns to the start.
+      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
     footway_width_m: 2.5
     encounter: {family: turn_back, actor: h1, action: turn_back, enabled: true, headway_s: 1.0}
   seeds: [4001, 4002]
@@ -1077,7 +1077,7 @@ scenarios:
     metadata: {preserve_authored_speed: true}
   metadata:
     goal_area:
-      end_h1: The forward target is 2 m beyond the goal.
+      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
     footway_width_m: 2.5
     encounter: {family: turn_back, actor: h1, action: turn_back, enabled: false, headway_s: 1.0}
   seeds: [4001, 4002]
@@ -1092,7 +1092,7 @@ scenarios:
     metadata: {preserve_authored_speed: true}
   metadata:
     goal_area:
-      end_h1: Without a reversal the actor continues 2 m beyond the goal. A reversal returns to the start.
+      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
     footway_width_m: 2.5
     encounter: {family: turn_back, actor: h1, action: turn_back, enabled: true, headway_s: 1.6}
   seeds: [4001, 4002]
@@ -1107,7 +1107,7 @@ scenarios:
     metadata: {preserve_authored_speed: true}
   metadata:
     goal_area:
-      end_h1: The forward target is 2 m beyond the goal.
+      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
     footway_width_m: 2.5
     encounter: {family: turn_back, actor: h1, action: turn_back, enabled: false, headway_s: 1.6}
   seeds: [4001, 4002]

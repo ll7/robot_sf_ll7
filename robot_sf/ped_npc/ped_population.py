@@ -535,20 +535,6 @@ class RoutePointsGenerator:
         return spawn_pos, route_id, sec_id
 
 
-def _initial_strip(route: GlobalRoute) -> tuple[GlobalRoute, int]:
-    """Exclude an opt-in entry or exit apron from initial density and placement.
-
-    Returns:
-        The sampled strip and its first section index on the full walking route.
-    """
-    label = route.source_label or ""
-    if label.endswith("_entry_apron"):
-        return replace(route, waypoints=route.waypoints[1:]), 1
-    if label.endswith("_exit_apron"):
-        return replace(route, waypoints=route.waypoints[:-1]), 0
-    return route, 0
-
-
 def populate_ped_routes(
     config: PedSpawnConfig,
     routes: list[GlobalRoute],
@@ -578,9 +564,9 @@ def populate_ped_routes(
     """
     if not routes:
         return np.zeros((0, 6)), [], {}, []
-    strips, first_sections = zip(*(_initial_strip(route) for route in routes), strict=True)
+    # Initialize a route points generator with the provided routes and sidewalk width
     proportional_spawn_gen = RoutePointsGenerator(
-        list(strips),
+        routes,
         config.sidewalk_width,
         obstacle_polygons=obstacle_polygons,
     )
@@ -612,7 +598,7 @@ def populate_ped_routes(
         ped_offset = 0
         for route_id in sorted(route_to_groups):
             group_indices = route_to_groups[route_id]
-            route = strips[route_id]
+            route = routes[route_id]
             ordered_indices = sorted(group_indices)
             spacing = route.total_length / max(len(ordered_indices), 1)
             jitter_range = spacing * float(config.route_spawn_jitter_frac)
@@ -636,13 +622,14 @@ def populate_ped_routes(
                     capture=capture,
                 )
                 group_goal = route.sections[sec_id][1]
-                initial_sections.append(sec_id + first_sections[route_id])
-                route_assignments[len(groups) - 1] = routes[route_id]
+                initial_sections.append(sec_id)
+                route_assignments[len(groups) - 1] = route
 
                 centroid = np.mean(spawn_points, axis=0)
                 rot = atan2(group_goal[1] - centroid[1], group_goal[0] - centroid[0])
+                velocity = np.array([cos(rot), sin(rot)]) * config.initial_speed
                 ped_states[ped_ids, 0:2] = spawn_points
-                ped_states[ped_ids, 2:4] = np.array([cos(rot), sin(rot)]) * config.initial_speed
+                ped_states[ped_ids, 2:4] = velocity
                 ped_states[ped_ids, 4:6] = group_goal
     else:
         for num_peds_in_group in _allocated_group_sizes(config, total_num_peds):
@@ -658,7 +645,6 @@ def populate_ped_routes(
                 num_peds_in_group, rng=config.rng, capture=capture
             )
             # Determine group's goal point from the selected route and section
-            sec_id += first_sections[route_id]
             group_goal = routes[route_id].sections[sec_id][1]
             # Record initial section ID for this group
             initial_sections.append(sec_id)
@@ -667,8 +653,9 @@ def populate_ped_routes(
 
             centroid = np.mean(spawn_points, axis=0)
             rot = atan2(group_goal[1] - centroid[1], group_goal[0] - centroid[0])
+            velocity = np.array([cos(rot), sin(rot)]) * config.initial_speed
             ped_states[ped_ids, 0:2] = spawn_points
-            ped_states[ped_ids, 2:4] = np.array([cos(rot), sin(rot)]) * config.initial_speed
+            ped_states[ped_ids, 2:4] = velocity
             ped_states[ped_ids, 4:6] = group_goal
 
             num_unassigned_peds -= num_peds_in_group

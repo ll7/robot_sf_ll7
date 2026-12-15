@@ -157,6 +157,7 @@ def test_apron_does_not_add_walkers_or_seed_clusters_in_the_goal(density, count,
     )
     states, groups, routes, sections = populate_ped_routes(spawn, world.ped_routes)
     # Two 46 m strips at 3 m width, rounded up after applying the density.
+    assert [route.total_length for route in world.ped_routes] == [46, 46]
     assert len(states) == count
     goal = preflight._zone_polygon(world.robot_goal_zones[0])
     assert min(goal.distance(Point(p)) for p in states[:, :2]) > 1

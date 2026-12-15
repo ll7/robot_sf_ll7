@@ -39,26 +39,26 @@
   </g>
 
   <g inkscape:label="pedestrians">
-    <rect x="3" y="11" width="4" height="8" fill="#23ff00" inkscape:label="ped_spawn_zone_0" />
-    <rect x="58" y="11.5" width="4" height="8" fill="#107400" inkscape:label="ped_goal_zone_0" />
+    <rect x="8.75" y="11" width="4" height="8" fill="#23ff00" inkscape:label="ped_spawn_zone_0" />
+    <rect x="57.25" y="17.75" width="4" height="2.75" fill="#107400" inkscape:label="ped_goal_zone_0" />
 
-    <rect x="58" y="11.5" width="4" height="8" fill="#23ff00" inkscape:label="ped_spawn_zone_1" />
-    <rect x="3" y="11" width="4" height="8" fill="#107400" inkscape:label="ped_goal_zone_1" />
+    <rect x="57.25" y="17.75" width="4" height="2.75" fill="#23ff00" inkscape:label="ped_spawn_zone_1" />
+    <rect x="8.75" y="11" width="4" height="8" fill="#107400" inkscape:label="ped_goal_zone_1" />
 
-    <!-- The final 10 m of the 46 m sampling strip skirt the arrival zone.
-         The 6.5 m apron connects to the respawn area without adding walkers. -->
+    <!-- Both 46 m routes keep the original density through the openings.
+         The 7.5 m diagonal leads around the robot goal to the outer lane. -->
     <path
-      d="M 7 15 L 17 15 L 23 15 L 37 15 L 43 15 L 49 19.5 L 51.5 19.5 L 58 19.5"
+      d="M 12.75 15 L 17 15 L 23 15 L 37 15 L 43 15 L 49 19.5 L 57.25 19.5"
       stroke="#c40202"
       stroke-width="0.4"
       fill="none"
-      inkscape:label="ped_route_0_0_exit_apron" />
+      inkscape:label="ped_route_0_0" />
     <path
-      d="M 58 19.5 L 51.5 19.5 L 49 19.5 L 43 15 L 37 15 L 23 15 L 17 15 L 7 15"
+      d="M 57.25 19.5 L 49 19.5 L 43 15 L 37 15 L 23 15 L 17 15 L 12.75 15"
       stroke="#c40202"
       stroke-width="0.4"
       fill="none"
-      inkscape:label="ped_route_1_1_entry_apron" />
+      inkscape:label="ped_route_1_1" />
   </g>
 
   <g inkscape:label="single_pedestrians">

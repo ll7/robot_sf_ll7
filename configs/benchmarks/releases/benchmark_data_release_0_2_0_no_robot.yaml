@@ -1,0 +1,44 @@
+# Additive planning input for the 0.2.0 campaign. The launch binds this to the frozen parent.
+kind: release_campaign_addendum
+status: awaiting_parent_and_runtime
+release: '0.2.0'
+name: benchmark_data_release_0_2_0_no_robot
+parent:
+  issue: 10648
+  campaign_config: null
+  inherit:
+    - scenario_matrix
+    - scenario_horizons
+    - scenario_horizons_sha256
+    - seed_policy
+    - dt
+    - kinematics_matrix
+  scenario_selection: all
+  require_same_seed_blocks: true
+  allowed_evaluation_seed_range: [4001, 4600]
+arm:
+  key: no_robot
+  robot_after_paired_reset: absent
+  planner: null
+  pedestrian_model: same_as_parent
+  end: authored_scenario_horizon
+  runtime_reference: docs/context/guard_crossing_pedestrians/tools/xped_run.py
+pairing:
+  match_on: [scenario, seed, pedestrian_id]
+  require_matching_initial_pedestrians: true
+  require_matching_pedestrian_inputs: true
+  require_matching_non_robot_rng: true
+  robot_present_after_success: removed
+  robot_present_after_failure: stopped
+analysis:
+  time_field: first_completion_of_authored_pedestrian_route
+  eligible_pedestrians: finish_without_robot_by_authored_scenario_horizon
+  delay: robot_present_restricted_time_minus_no_robot_time
+  missing_robot_present_finish: use_authored_scenario_horizon
+  no_eligible_pedestrians: undefined
+  companion_metrics: [control_eligible_share, blocked_share]
+  weight: equal_scenarios_then_seeds
+  resample: paired_seed_blocks
+  replicates: 10000
+  bootstrap_seed: first_declared_evaluation_seed
+  interval: pointwise_percentile_95

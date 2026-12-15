@@ -132,12 +132,17 @@ def extract_ppo_dt(obs: dict[str, Any]) -> float:
     return float(dt_raw[0]) if dt_raw.size else 0.1
 
 
-def obs_to_ppo_format(obs: dict[str, Any]) -> dict[str, Any]:
+def obs_to_ppo_format(obs: dict[str, Any], *, native_dict: bool = False) -> dict[str, Any]:
     """Convert map-runner observations into the PPO baseline observation contract.
+
+    Native Dict checkpoints receive the source observation, including the optional
+    ``goal_next_valid`` or ``goal.next_valid`` leaf. The compact bridge serves vector policies.
 
     Returns:
         Mapping compatible with ``robot_sf.baselines.ppo.PPOPlanner.step``.
     """
+    if native_dict:
+        return obs
     obs = normalize_map_observation(obs)
     robot = obs.get("robot", {}) if isinstance(obs.get("robot"), dict) else {}
     goal = obs.get("goal", {}) if isinstance(obs.get("goal"), dict) else {}

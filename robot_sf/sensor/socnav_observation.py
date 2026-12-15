@@ -38,6 +38,12 @@ DEFAULT_MAX_PEDS = 64
 SOCNAV_POSITION_CAP_M = 50.0
 """Global cap for SocNav position-like observations to keep bounds consistent."""
 
+SOCNAV_GOAL_NEXT_VALID_SCHEMA = "socnav_goal_next_valid.v1"
+"""PPO observation schema requiring the explicit next-waypoint validity bit."""
+
+GOAL_NEXT_VALID_KEY = "goal_next_valid"
+"""Flat name of the nested SocNav leaf ``goal.next_valid``."""
+
 MAX_ROUTE_WAYPOINTS = 32
 """Maximum number of route waypoints exposed in the structured observation.
 
@@ -157,6 +163,24 @@ def _map_position_cap(map_def: Any) -> np.ndarray:
         ],
         dtype=np.float32,
     )
+
+
+def require_goal_next_valid_space(observation_space: spaces.Space | None) -> None:
+    """Require the float32 shape-(1,) validity leaf in a flat or nested Dict."""
+    validity_space = None
+    if isinstance(observation_space, spaces.Dict):
+        validity_space = observation_space.spaces.get(GOAL_NEXT_VALID_KEY)
+        goal_space = observation_space.spaces.get("goal")
+        if validity_space is None and isinstance(goal_space, spaces.Dict):
+            validity_space = goal_space.spaces.get("next_valid")
+    if (
+        not isinstance(validity_space, spaces.Box)
+        or validity_space.shape != (1,)
+        or validity_space.dtype != np.float32
+        or validity_space.low[0] != 0
+        or validity_space.high[0] != 1
+    ):
+        raise ValueError(f"{GOAL_NEXT_VALID_KEY} requires a float32 Box(0, 1, shape=(1,))")
 
 
 def socnav_observation_space(
@@ -950,9 +974,11 @@ class SocNavObservationFusion:
 
         goal = np.asarray(self.simulator.goal_pos[self.robot_index], dtype=np.float32)
         next_goal = self.simulator.next_goal_pos[self.robot_index]
+        # A real waypoint at the origin has the same coordinates as the placeholder.
+        has_next_goal = next_goal is not None
         next_goal_arr = (
             np.asarray(next_goal, dtype=np.float32)
-            if next_goal is not None
+            if has_next_goal
             else np.zeros(2, dtype=np.float32)
         )
 
@@ -997,7 +1023,7 @@ class SocNavObservationFusion:
                 "current": goal_clipped,
                 "next": next_goal_clipped,
                 **(
-                    {"next_valid": np.array([next_goal is not None], dtype=np.float32)}
+                    {"next_valid": np.array([has_next_goal], dtype=np.float32)}
                     if getattr(self.env_config, "include_goal_next_valid", False)
                     else {}
                 ),

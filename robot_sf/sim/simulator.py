@@ -151,6 +151,17 @@ from robot_sf.sim.pedestrian_model_variants import (
     ttc_predictive_repulsion,
     zanlungo_collision_prediction_repulsion,
 )
+from robot_sf.sim.pedestrian_speed_model import (
+    FOUNDATION_SPEED_MODEL,
+    FOUNDATION_WALKER_DESIRED_SPEED_M_S,
+    UNIFORM_SPEED_ARM,
+    AuthoredSpawnClearanceError,
+    PedestrianSpeedAssignment,
+    apply_initial_velocities,
+    assign_foundation_speeds,
+    authored_speed_cap,
+    nominal_speed_cap,
+)
 from robot_sf.sim.pedestrian_speed_tiers import sample_desired_pedestrian_speeds
 
 PYSF_TAU_INDEX = 6
@@ -181,6 +192,9 @@ def _spawn_reaction_buffer(speed_m_s: float) -> float:
     current speed, whichever is larger. Desired-speed settings and archetypes can
     make that larger than the construction allowance. These distinct inputs keep
     the broad spawn-zone reservation separate from the stronger live-pose guard.
+    That describes the frozen 0.0.8 path. The foundation speed model (#10526) uses
+    the nominal walker cap (1.3 x the population desired speed) for every generated
+    spawn in both speed arms and never moves authored starts (#10644).
     """
     return SPAWN_CLEARANCE_MARGIN_M + SPAWN_REACTION_TIME_S * speed_m_s
 
@@ -392,6 +406,93 @@ def _compute_pedestrian_response_multipliers(
     return multipliers
 
 
+def _foundation_population_speed(config: SimulationSettings) -> float:
+    """Return the ordinary-walker desired speed of the foundation speed model (m/s)."""
+    if config.desired_speed_mean is None:
+        return FOUNDATION_WALKER_DESIRED_SPEED_M_S
+    return float(config.desired_speed_mean)
+
+
+def _resolve_speed_model_scope(
+    config: SimulationSettings, *, foundation_wall: bool, add_ego_state: bool
+) -> bool:
+    """Return whether the foundation speed model applies; refuse undefined combinations.
+
+    Returns:
+        True for the foundation speed model, False for the frozen 0.0.8 coupling.
+
+    Raises:
+        ValueError: For the wall profile without the model, the spread arm without the
+            model, or settings whose speeds would bypass the three-value model.
+    """
+    foundation_speeds = config.pedestrian_speed_model == FOUNDATION_SPEED_MODEL
+    if foundation_wall and not foundation_speeds:
+        raise ValueError("the foundation wall profile requires the foundation speed model")
+    if not foundation_speeds:
+        if config.pedestrian_speed_arm != UNIFORM_SPEED_ARM:
+            raise ValueError(
+                "pedestrian_speed_arm requires pedestrian_speed_model foundation_v0_cap_v1"
+            )
+        return False
+    _check_foundation_speed_scope(config, add_ego_state=add_ego_state)
+    return True
+
+
+def _check_foundation_speed_scope(config: SimulationSettings, *, add_ego_state: bool) -> None:
+    """Refuse settings the foundation speed model does not define (#10526).
+
+    Raises:
+        ValueError: For a non-social-force integrator, an ego pedestrian or archetype
+            speed factors, whose speeds would silently bypass the three-value model.
+    """
+    if config.pedestrian_model != SOCIAL_FORCE_DEFAULT:
+        raise ValueError("the foundation pedestrian speed model requires the social-force model")
+    if add_ego_state:
+        raise ValueError("the foundation pedestrian speed model requires a robot environment")
+    if config.archetype_composition:
+        raise ValueError("the foundation pedestrian speed model does not support archetype speeds")
+
+
+def _assign_foundation_speeds(
+    pysf_state: PedestrianStates,
+    config: SimulationSettings,
+    map_def: MapDefinition,
+) -> tuple[PedestrianSpeedAssignment, dict[str, Any], int]:
+    """Resolve the three speed values and write the initial velocities into the state.
+
+    Returns:
+        The assignment, the distribution receipt and the first scripted row.
+    """
+    desired_speed_seed = config.desired_speed_seed
+    if desired_speed_seed is None:
+        raise ValueError("the foundation speed model requires a resolved desired-speed seed")
+    states = pysf_state.pysf_states()
+    singles = list(map_def.single_pedestrians or ())
+    single_offset = states.shape[0] - len(singles)
+    sampling_metadata: dict[str, Any] = {}
+    population_speeds = None
+    if config.desired_speed_std:
+        # A configured spread (for example the Moussaid 2010 wall pair) keeps its sampler.
+        population_speeds = sample_desired_pedestrian_speeds(
+            states.shape[0],
+            mean=_foundation_population_speed(config),
+            std=config.desired_speed_std,
+            seed=config.desired_speed_seed,
+            sampling_metadata=sampling_metadata,
+        )
+    assignment = assign_foundation_speeds(
+        num_peds=states.shape[0],
+        single_offset=single_offset,
+        single_pedestrians=singles,
+        population_desired_speed=_foundation_population_speed(config),
+        population_desired_speeds=population_speeds,
+        arm=str(config.pedestrian_speed_arm),
+        desired_speed_seed=desired_speed_seed,
+    )
+    initial_speeds = apply_initial_velocities(states, assignment, single_offset=single_offset)
+    return replace(assignment, initial_speeds=initial_speeds), sampling_metadata, single_offset
+
+
 def _pedestrian_stream_seed(config: SimulationSettings) -> int | None:
     """Use episode identity, or an explicit feature seed when no episode seed exists.
 
@@ -584,7 +685,17 @@ def _build_pysf_simulation(  # noqa: C901, PLR0913
         config, "social_force_kernel_version", None
     )
     foundation_wall = _configure_foundation_wall(pysf_config, config, add_ego_state=add_ego_state)
+    foundation_speeds = _resolve_speed_model_scope(
+        config, foundation_wall=foundation_wall, add_ego_state=add_ego_state
+    )
     _apply_ped_desired_speed_config(pysf_config, config)
+    # Speed behind the clearance reserve of generated spawns. The foundation model uses
+    # the nominal walker cap in both arms, so spread draws never move a generated start.
+    reserve_speed = (
+        nominal_speed_cap(_foundation_population_speed(config))
+        if foundation_speeds
+        else PedSpawnConfig.initial_speed * config.peds_speed_mult
+    )
     spawn_config = PedSpawnConfig(
         config.peds_per_area_m2,
         config.max_peds_per_group,
@@ -623,9 +734,7 @@ def _build_pysf_simulation(  # noqa: C901, PLR0913
         ),
         sampler_capture=sampler_capture,
         # Nominal construction speed; the live-pose guard below uses population caps.
-        robot_reaction_buffer=_spawn_reaction_buffer(
-            spawn_config.initial_speed * config.peds_speed_mult
-        ),
+        robot_reaction_buffer=_spawn_reaction_buffer(reserve_speed),
     )
     if foundation_wall:
         positions = [tuple(point) for point in pysf_state.ped_positions.tolist()]
@@ -637,6 +746,8 @@ def _build_pysf_simulation(  # noqa: C901, PLR0913
     for behavior in peds_behaviors:
         if isinstance(behavior, SinglePedestrianBehavior):
             behavior.set_robot_pose_provider(robot_pose_provider)
+            if foundation_speeds:
+                behavior.initialize_trajectory_targets()
         elif isinstance(behavior, FollowRouteBehavior):
             if foundation_wall:
                 behavior.bind_contact_spawn_clearance(pysf_state, config.ped_radius)
@@ -646,8 +757,14 @@ def _build_pysf_simulation(  # noqa: C901, PLR0913
                     robot_pose_provider,
                     max_robot_radius
                     + float(config.ped_radius)
-                    + _spawn_reaction_buffer(spawn_config.initial_speed * config.peds_speed_mult),
+                    + _spawn_reaction_buffer(reserve_speed),
                 )
+
+    speed_assignment = None
+    if foundation_speeds:
+        speed_assignment, speed_sampling, single_offset = _assign_foundation_speeds(
+            pysf_state, config, map_def
+        )
 
     if include_response_law_multipliers:
         num_peds = pysf_state.pysf_states().shape[0]
@@ -672,11 +789,20 @@ def _build_pysf_simulation(  # noqa: C901, PLR0913
         ),
     )
     pysf_sim.peds.max_speed_multiplier = config.peds_speed_mult
-    _enforce_ped_desired_speeds(pysf_sim.peds, config)
+    if speed_assignment is None:
+        _enforce_ped_desired_speeds(pysf_sim.peds, config)
+        pysf_sim.peds.speed_model_record = None
+        pysf_sim.peds.authored_rows = ()
+    else:
+        # Desired speed, cap and initial speed are separate; no x1.3 multiplier (#10526).
+        pysf_sim.peds.assign_speed_model(
+            speed_assignment.desired_speeds, speed_assignment.speed_caps
+        )
+        pysf_sim.peds.effective_desired_speed_parameters = speed_sampling
+        pysf_sim.peds.speed_model_record = speed_assignment.record()
+        pysf_sim.peds.authored_rows = tuple(range(single_offset, pysf_sim.peds.size()))
     for behavior in peds_behaviors:
         if isinstance(behavior, SinglePedestrianBehavior):
-            if foundation_wall:
-                behavior.apply_authored_speed_caps(pysf_sim.peds, config.peds_speed_mult)
             behavior.bind_pysf_peds(pysf_sim.peds)
 
     return pysf_sim, pysf_state, groups, peds_behaviors, pedestrian_response_multipliers
@@ -1283,9 +1409,14 @@ class Simulator:
             None,
         )
         desired_config = getattr(desired_force, "config", None)
-        max_speeds = getattr(self.pysf_sim.peds, "max_speeds", None)
+        # The goal-force speed: the cap array itself in 0.0.8, v0 with a separate cap.
+        preferred_speeds = getattr(self.pysf_sim.peds, "desired_speeds", None)
+        if preferred_speeds is None:
+            preferred_speeds = getattr(self.pysf_sim.peds, "max_speeds", None)
         preferred_speed = (
-            None if max_speeds is None else float(np.asarray(max_speeds, dtype=float)[row])
+            None
+            if preferred_speeds is None
+            else float(np.asarray(preferred_speeds, dtype=float)[row])
         )
         dynamics = DynamicsParameters(
             preferred_speed_mps=preferred_speed,
@@ -1962,7 +2093,7 @@ class Simulator:
                 robot.reset_state((waypoints[0], nav.initial_orientation))
         self._enforce_reset_spawn_clearance()
 
-    def _enforce_reset_spawn_clearance(self) -> None:
+    def _enforce_reset_spawn_clearance(self) -> None:  # noqa: C901
         """Keep pedestrians a reaction buffer from the actual sampled robot start.
 
         Pedestrians are placed at construction, before any robot start is sampled, so a
@@ -1990,12 +2121,27 @@ class Simulator:
             ((float(r.pose[0][0]), float(r.pose[0][1])), float(r.config.radius))
             for r in self.robots
         ]
-        reaction_buffer = _spawn_reaction_buffer(
-            max(
-                float(np.max(self.pysf_sim.peds.max_speeds)),
-                float(np.linalg.norm(self.ped_vel, axis=1).max()),
+        speed_record = getattr(self.pysf_sim.peds, "speed_model_record", None)
+        authored_rows = frozenset(getattr(self.pysf_sim.peds, "authored_rows", ()))
+        if speed_record is None:
+            reaction_buffer = _spawn_reaction_buffer(
+                max(
+                    float(np.max(self.pysf_sim.peds.max_speeds)),
+                    float(np.linalg.norm(self.ped_vel, axis=1).max()),
+                )
             )
-        )
+        else:
+            # Generated rows use the nominal walker cap in both arms (#10526); authored
+            # rows are checked against a bound on their cap and never moved (#10644).
+            nominal_cap = nominal_speed_cap(speed_record["population_desired_speed_m_s"])
+            reaction_buffer = _spawn_reaction_buffer(nominal_cap)
+            self._fail_on_authored_start_violation(
+                robots,
+                ped_xy,
+                ped_radius,
+                authored_rows,
+                speed_record["population_desired_speed_m_s"],
+            )
         self._set_route_reaction_clearance(
             max(radius for _, radius in robots) + ped_radius + reaction_buffer
         )
@@ -2006,14 +2152,19 @@ class Simulator:
                 robot_xy, robot_radius + reaction_buffer, ped_xy, ped_radius
             )
             overlapping_rows.update(footprint.overlapping_rows)
+        if speed_record is not None:
+            overlapping_rows.difference_update(authored_rows)
         if not overlapping_rows:
             self.last_spawn_relocation = None
             return
         states = self.pysf_state.pysf_states()
-        # One second at the walking speed cap, plus the existing 0.1 m margin.
-        reaction_clearance = SPAWN_REACTION_TIME_S * np.maximum(
-            np.linalg.norm(states[:, 2:4], axis=1), self.pysf_sim.peds.max_speeds
-        )
+        if speed_record is None:
+            # One second at the walking speed cap, plus the existing 0.1 m margin.
+            reaction_clearance = SPAWN_REACTION_TIME_S * np.maximum(
+                np.linalg.norm(states[:, 2:4], axis=1), self.pysf_sim.peds.max_speeds
+            )
+        else:
+            reaction_clearance = np.full(states.shape[0], SPAWN_REACTION_TIME_S * nominal_cap)
         report = relocate_overlapping_pedestrians(
             ped_xy,
             ped_radius,
@@ -2049,6 +2200,49 @@ class Simulator:
                 "point was found (issue #9725).",
                 rows=report.unresolved,
             )
+
+    def _fail_on_authored_start_violation(
+        self,
+        robots: list[tuple[tuple[float, float], float]],
+        ped_xy: list[tuple[float, float]],
+        ped_radius: float,
+        authored_rows: frozenset[int],
+        population_desired_speed: float,
+    ) -> None:
+        """Raise instead of moving an authored start that is too close to the robot (#10644).
+
+        It uses the same cap as the load certificate (``authored_speed_cap``), which does
+        not depend on the seed. The scenario loader certifies every
+        authored start against the whole robot start region, so this only fires when a
+        simulator is built without that loader or the robot starts outside the region.
+
+        Raises:
+            AuthoredSpawnClearanceError: Naming the actor, its distance and the requirement.
+        """
+        if not authored_rows:
+            return
+        singles = list(self.map_def.single_pedestrians or ())
+        first = min(authored_rows)
+        for row in sorted(authored_rows):
+            ped = singles[row - first]
+            actor = ped.id
+            cap, _source = authored_speed_cap(
+                ped,
+                population_desired_speed,
+                arm=self.config.pedestrian_speed_arm,
+                population_desired_speed_std=self.config.desired_speed_std,
+            )
+            for robot_xy, robot_radius in robots:
+                required = robot_radius + ped_radius + _spawn_reaction_buffer(cap)
+                distance = float(
+                    np.hypot(ped_xy[row][0] - robot_xy[0], ped_xy[row][1] - robot_xy[1])
+                )
+                if distance < required:
+                    raise AuthoredSpawnClearanceError(
+                        f"authored pedestrian {actor!r} starts {distance:.2f} m from the robot "
+                        f"start {robot_xy}, needs {required:.2f} m; authored starts are never "
+                        "moved (#10644). Move the authored start or the robot spawn zone."
+                    )
 
     def _set_route_reaction_clearance(self, exclusion_radius: float) -> None:
         """Keep route respawns off the current robot pose by the reset reaction buffer."""

@@ -442,6 +442,47 @@
             "type": "number",
             "minimum": 0
           }
+        },
+        "foundation_speed_record": {
+          "type": "object",
+          "required": [
+            "model",
+            "arm",
+            "population_desired_speed_m_s",
+            "speed_cap_factor",
+            "spread_stream",
+            "per_agent_desired_speeds_m_s",
+            "per_agent_speed_caps_m_s",
+            "per_agent_initial_speeds_m_s",
+            "per_agent_speed_sources",
+            "per_agent_spread_draws_m_s"
+          ],
+          "properties": {
+            "model": {"const": "foundation_v0_cap_v1"},
+            "arm": {"enum": ["uniform_v1", "spread_normal_v1"]},
+            "population_desired_speed_m_s": {"type": "number", "exclusiveMinimum": 0},
+            "speed_cap_factor": {"type": "number", "minimum": 1},
+            "spread_stream": {"type": ["string", "null"]},
+            "per_agent_desired_speeds_m_s": {"type": "array", "items": {"type": "number", "minimum": 0}},
+            "per_agent_speed_caps_m_s": {"type": "array", "items": {"type": "number", "minimum": 0}},
+            "per_agent_initial_speeds_m_s": {"type": "array", "items": {"type": "number", "minimum": 0}},
+            "per_agent_speed_sources": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "population_uniform",
+                  "population_distribution",
+                  "spread_draw",
+                  "authored_speed_m_s"
+                ]
+              }
+            },
+            "per_agent_spread_draws_m_s": {
+              "type": ["array", "null"],
+              "items": {"type": "number", "minimum": 0}
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false

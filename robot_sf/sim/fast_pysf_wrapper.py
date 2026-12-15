@@ -278,10 +278,16 @@ class FastPysfWrapper:
         return desired_forces * float(self.sim.config.desired_force_config.factor)
 
     def _mean_pedestrian_max_speed(self) -> float:
-        """Return the finite positive pedestrian max-speed mean used for desired force."""
+        """Return the finite positive mean desired speed used for the desired force.
+
+        In 0.0.8 the desired speed and the speed cap are one array; with a separate
+        cap (#10526) the goal force uses the desired speed, not the cap.
+        """
         max_speed = 1.0
         try:
-            speeds = np.asarray(self.sim.peds.max_speeds, dtype=float)
+            peds = self.sim.peds
+            desired = getattr(peds, "desired_speeds", None)
+            speeds = np.asarray(peds.max_speeds if desired is None else desired, dtype=float)
             if speeds.size > 0:
                 finite = np.isfinite(speeds) & (speeds > 0)
                 if np.any(finite):

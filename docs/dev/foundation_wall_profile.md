@@ -16,10 +16,11 @@ The 2009 pair uses 3 m/s² and constant 1.3 m/s desired speed. The 2010 pair use
 p. 2757 after Eq. 4.2](https://doi.org/10.1098/rspb.2009.0405) · [Moussaïd et
 al. 2010, p. 6, Model and Simulation Design](https://doi.org/10.1371/journal.pone.0010047)
 
-The `desired_speed_mean` and `desired_speed_std` fields set the effective speed for
-ordinary walkers. A scripted actor with a `speed_m_s` of 1.3 and the legacy
-1.3 spawn multiplier has a cap of 1.69 m/s. In direct fixtures,
-`PedState.assign_desired_speeds` takes effective speeds in m/s.
+The `desired_speed_mean` and `desired_speed_std` fields set the desired speed of
+ordinary walkers. The profile also selects the foundation speed model: each
+pedestrian's desired speed, speed cap (1.3 x the desired speed) and initial speed
+are separate values, and a scripted actor's `speed_m_s` is its desired speed. See
+`docs/release/0.2.0/pedestrian_speed_model.md`.
 
 The candidate uses radius 0.28 m for spawning, pedestrian forces and contact.
 D-008 `projection_v2` corrects each capped velocity before integration, with

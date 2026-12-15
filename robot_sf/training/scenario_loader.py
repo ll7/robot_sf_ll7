@@ -1758,7 +1758,41 @@ def build_robot_config_from_scenario(
         _remove_pedestrian_actors_for_diagnostic_variant(config)
     if runtime_input_records is not None and consumed_inputs is not None:
         runtime_input_records.extend(consumed_inputs)
+    _certify_authored_pedestrian_starts(config, scenario_id=_scenario_runtime_identity(scenario))
     return config
+
+
+def _certify_authored_pedestrian_starts(config: RobotSimulationConfig, *, scenario_id: str) -> None:
+    """Fail the scenario at load when an authored start violates robot clearance (#10644).
+
+    Only the foundation speed model never moves authored starts; the frozen 0.0.8 path
+    keeps its reset guard, so this check applies to the foundation model only.
+    """
+    from robot_sf.sim.pedestrian_speed_model import (  # noqa: PLC0415
+        FOUNDATION_SPEED_MODEL,
+        FOUNDATION_WALKER_DESIRED_SPEED_M_S,
+        certify_authored_spawn_clearance,
+    )
+
+    sim_config = config.sim_config
+    if sim_config.pedestrian_speed_model != FOUNDATION_SPEED_MODEL:
+        return
+    map_defs = getattr(getattr(config, "map_pool", None), "map_defs", None) or {}
+    population_speed = (
+        sim_config.desired_speed_mean
+        if sim_config.desired_speed_mean is not None
+        else FOUNDATION_WALKER_DESIRED_SPEED_M_S
+    )
+    for map_def in map_defs.values():
+        certify_authored_spawn_clearance(
+            map_def,
+            scenario_id=scenario_id,
+            robot_radius=float(config.robot_config.radius),
+            ped_radius=float(sim_config.ped_radius),
+            population_desired_speed=float(population_speed),
+            arm=sim_config.pedestrian_speed_arm,
+            population_desired_speed_std=sim_config.desired_speed_std,
+        )
 
 
 def _remove_pedestrian_actors_for_diagnostic_variant(
@@ -3040,6 +3074,9 @@ _SIMULATION_OVERRIDE_ATTRS = (
     "population_size",
     "non_reactive_response_multiplier",
     "hesitating_response_multiplier",
+    # After obstacle_force_law, so an explicit selector wins over the wall profile's.
+    "pedestrian_speed_model",
+    "pedestrian_speed_arm",
 )
 
 

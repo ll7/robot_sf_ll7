@@ -440,6 +440,7 @@ class SinglePedestrianBehavior:
     _id_to_global: dict[str, int] = field(init=False, default_factory=dict)
     _warned_missing_targets: set[int] = field(init=False, default_factory=set)
     _initial_group_ids: dict[int, int] = field(init=False, default_factory=dict)
+    _initial_waypoint_indices: dict[int, int] = field(init=False, default_factory=dict)
     _leave_group_ids: dict[int, int] = field(init=False, default_factory=dict)
     _pysf_peds: "PedState | None" = field(init=False, default=None, repr=False)
     _start_delay_max_speeds: dict[int, float] = field(
@@ -473,19 +474,21 @@ class SinglePedestrianBehavior:
         """Set or update the robot pose provider callback."""
         self.robot_pose_provider = provider
 
-    def apply_authored_speed_caps(self, peds: "PedState", multiplier: float) -> None:
-        """Keep authored actor speeds when a crowd distribution supplies ordinary walkers."""
-        max_speeds = peds.max_speeds
-        initial_speeds = peds.initial_speeds
-        if max_speeds is None or initial_speeds is None:
-            raise ValueError("PySocialForce pedestrian state must expose initialized speeds")
-        speeds = max_speeds.copy()
+    def initialize_trajectory_targets(self) -> None:
+        """For foundation-speed walkers, skip start waypoints without a wait or hold."""
         for runtime in self._runtimes:
-            speed = runtime.definition.speed_m_s
-            if speed is not None:
-                speeds[runtime.ped_id] = float(speed) * multiplier
-                initial_speeds[runtime.ped_id] = float(speed)
-        peds.assign_desired_speeds(speeds)
+            if runtime.start_delay_remaining_s > 0.0 or runtime.definition.role == "wait":
+                continue
+            for target in runtime.trajectory[runtime.waypoint_index : -1]:
+                index = runtime.waypoint_index
+                if (
+                    dist(runtime.definition.start, target) > 1e-12
+                    or index in runtime.pending_waits
+                    or index == runtime.hold_waypoint_index
+                ):
+                    break
+                self._advance_waypoint(runtime)
+            self._initial_waypoint_indices[runtime.ped_id] = runtime.waypoint_index
 
     def bind_pysf_peds(self, peds: "PedState") -> None:
         """Bind PySocialForce state for per-pedestrian start-delay speed caps.
@@ -536,7 +539,7 @@ class SinglePedestrianBehavior:
         for runtime in self._runtimes:
             if self._pysf_peds is not None:
                 self._pysf_peds.contact_held_indices.discard(runtime.ped_id)
-            runtime.waypoint_index = 0
+            runtime.waypoint_index = self._initial_waypoint_indices.get(runtime.ped_id, 0)
             runtime.pending_waits = {
                 rule.waypoint_index: rule.wait_s for rule in runtime.definition.wait_at or []
             }

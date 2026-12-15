@@ -205,6 +205,21 @@ rows:
       - maps/registry.yaml
       - LICENSE
 
+  - id: doorway-passage-length-maps
+    scope: maps
+    globs: ["maps/experiment_svg_maps/doorway_passage_length/*.svg"]
+    status: project-authored
+    source: "Robot SF doorway goal-zone-entry successor SVG."
+    source_revision_or_access_date: "Benchmark release 0.0.8 source, 373dbfde4f39667cf9e8732dabe7df5118bdeab1."
+    license_or_rights: "Project-authored geometry under the repository license."
+    attribution: "Robot SF project authors."
+    checksum_policy: "The study manifest records SHA-256 for each variant."
+    modification_status: "Changes the two interior wall rectangles' position and thickness."
+    evidence:
+      - maps/successor_svg_maps/issue_9762_classic_doorway_goal_zone_entry_v2.svg
+      - docs/analysis/doorway_passage_length/manifest.json
+      - LICENSE
+
   - id: successor-svg-maps
     scope: maps
     globs: ["maps/successor_svg_maps/*.svg"]

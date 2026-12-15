@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+* **Constant-velocity reference addenda for the final 0.2.0 waves.** `_main_cvref` (3,420
+  episodes) and `_wave_2_cvref` (4,080) run `_main` and `_wave_2` restricted to Prediction
+  Planner and Predictive MPPI with the committed constant-velocity profiles
+  (`*_release_v0_2_0_pred_cv.yaml`), each with a 28-worker twin. Everything else equals the
+  parent file; `tests/benchmark/test_cv_reference_addenda_v0_2_0.py` checks the YAML, the
+  resolved episode keys and the absence of a predictor checkpoint. The analysis plan registers
+  the reading (amendment 2026-12-15) and `analyze_campaign_v0_2_0.py --comparison main_cvref`
+  pairs the addendum with `_main`. The final-wave files and the learned release profiles are
+  unchanged.
+
 * **Predictor data v2: the predictor learns from the scenes, drivers and perception it is used
   with.** `configs/training/predictive/predictor_v0_2_0_world_v2.yaml` (model
   `predictive_v0_2_0_world_v2`) collects on the 125 scenes of the PPO comparison inventory
@@ -172,6 +182,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   runs of the same code). `ROBOT_SF_PPO_ROLLOUT_STORAGE=sb3` restores the stock buffer.
 
 ### Fixed
+
+* **Constant-velocity predictive arms need no weight hash.** `staged_weight_hashes` refused
+  Prediction Planner and Predictive MPPI without a measured checkpoint hash even when their
+  profile selects the constant-velocity predictor and loads no checkpoint, so any campaign that
+  ran these profiles with an episode inventory stopped before its first episode. Such an arm now
+  records no weight hash; every other learned arm without a measured hash stays refused.
 
 * **Wave 2 release analysis of a 28-worker package.** Release mode now binds the tracked
   28-worker Wave 2 file when the package's preview names it, so the Wave 2 release can run on

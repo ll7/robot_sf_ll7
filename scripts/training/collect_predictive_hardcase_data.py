@@ -133,6 +133,29 @@ def _goal_policy(obs: dict, max_speed: float) -> np.ndarray:
     return np.array([v, omega], dtype=np.float32)
 
 
+def _goal_env_action(env: Any, config: Any, obs: dict, *, max_speed: float) -> np.ndarray:
+    """Drive the goal policy through the env's native action, as the benchmark runner does.
+
+    The goal policy returns a unicycle velocity command; the differential drive of the 0.2.0
+    world takes accelerations. Passed raw, the command is read as accelerations and the robot
+    runs at its plant cap and weaves, unlike any planner the predictor serves.
+
+    Returns:
+        The action for ``env.step``.
+    """
+    from robot_sf.benchmark.map_runner_policies.map_runner_actions import (
+        policy_command_to_env_action,
+    )
+
+    linear, angular = _goal_policy(obs, max_speed=max_speed)
+    return np.asarray(
+        policy_command_to_env_action(
+            env=env, config=config, command=(float(linear), float(angular))
+        ),
+        dtype=np.float32,
+    )
+
+
 def _extract_frame(obs: dict, max_agents: int, *, ped_ids: tuple[str, ...] | None = None) -> Frame:
     """Convert observation payload to a compact frame container."""
     robot, goal, peds = _extract_socnav_blocks(obs)
@@ -704,7 +727,7 @@ def _collect_scenario_matrix(args: argparse.Namespace) -> _Collected:
                         ped_ids=observation_episode_ids(env, episode_id=episode_id),
                     )
                 )
-                action = _goal_policy(obs, max_speed=float(args.max_speed))
+                action = _goal_env_action(env, config, obs, max_speed=float(args.max_speed))
                 obs, _reward, terminated, truncated, _info = env.step(action)
                 if terminated or truncated:
                     break

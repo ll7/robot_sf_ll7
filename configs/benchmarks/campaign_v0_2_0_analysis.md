@@ -19,6 +19,7 @@ scenario and seed. The seed fixes the random inputs for pairing.
 | `_obs_noise_010`, `_latency_200ms` | 10 each | 57 | 30 | 17,100 each (34,200) |
 | `_ped_inattentive`, `_ped_late_reaction` | 10 each | 57 | 30 | 17,100 each (34,200) |
 | `_norm_width` (amendment below) | 10 | 14 | 30 | 4,200 |
+| `_main_cvref` (amendment below) | 2 | 57 | 30 | 3,420 |
 
 The inventory uses the release scenario matrix and its authored time budgets.
 The main roster comes from 0.0.8. Prediction Planner, Predictive MPPI and Risk DWA use 0.2.0
@@ -923,6 +924,8 @@ keys for the impassable doorway.
 | `_rq3_P0` | Guard and escape | P1 on shared tasks | Historical rerun | 12,000 | 0 |
 | `_rq3_P0r` | Guard and escape, radius only | P1 with the 1.0 m radius | Defined | 10,800 | 0 |
 | `_wave_2` | Further footways | Main | Separate wave | 20,400 | 0 |
+| `_main_cvref` | Constant-velocity predictor, two predictive planners | Main | Addendum | 3,420 | 60 |
+| `_wave_2_cvref` | Constant-velocity predictor, two predictive planners | Wave 2 | Addendum | 4,080 | 0 |
 <!-- campaign-inventory:end -->
 
 The norm set shares the main radius. RQ3 P1 retains its 0.80 m opening and P0 excludes
@@ -1230,3 +1233,52 @@ the defaults apply: range 10 m with static and dynamic occlusion, the same contr
 campaigns, with memory for lost pedestrians switched off by the collector. Its inputs were
 therefore perceived pedestrians as well. Its targets differed: only pedestrians the robot still
 perceived 1–8 steps later.
+
+## Amendment 2026-12-15: constant-velocity reference addenda
+
+Written on 15 December 2026, before any episode of the two addenda below exists. The final waves
+keep the retrained predictor `predictive_v0_2_0_world_all57_v1` (maintainer decision of 15
+December). The previous amendment found that on windows from the benchmark episode runner this
+model was less accurate than constant velocity in every group. Its results in the final waves
+therefore need a reference: the same two planners with constant velocity, under the same
+conditions. The withdrawn `_pred_cv` arm provided this when `_main` ran the learned checkpoints
+of 0.0.8; the two addenda below provide it for the retrained predictor.
+
+- **`_main_cvref`** runs `_main` restricted to Prediction Planner and Predictive MPPI, each with
+  its constant-velocity profile (`prediction_planner_release_v0_2_0_pred_cv.yaml`,
+  `predictive_mppi_release_v0_2_0_pred_cv.yaml`) instead of the profile that names the
+  retrained predictor: 2 planners × 57 scenarios × 30 sealed seeds = 3,420 episodes.
+- **`_wave_2_cvref`** does the same for `_wave_2`: 2 planners × 68 scenarios × 30 sealed seeds
+  = 4,080 episodes.
+
+Each has a 28-worker twin that differs only in `workers`. Everything else equals the parent file:
+scenario matrix, time limits, seed set, overrides, recording and run settings. The two profiles
+differ from the learned ones only in the predictor selector and the model id; a test checks both
+the campaign files and the resolved planner settings. The addenda change neither the rows nor
+the readings of the final waves.
+
+**Reading of `_main_cvref`.** Pair each planner's rows with its `_main` rows on identical
+scenario and seed keys and report constant velocity minus retrained predictor in completion,
+collision and timeout rate, with the intervals and thresholds of the comparisons section
+(`--comparison main_cvref`). For each planner, a flagged completion gain or collision decrease
+without a flagged loss in the other measure is evidence for constant velocity; a flagged
+completion loss or collision increase without a flagged gain is evidence for the retrained
+predictor; flagged shifts in opposite directions are reported as a trade-off. No flagged shift
+is no evidence of a difference and inconclusive about a small effect; it does not show that the
+two predictors perform alike.
+
+**Reading of `_wave_2_cvref`.** Pair each planner's rows with its `_wave_2` rows on identical
+scenario and seed keys. The primary outcome is pedestrian contact as defined in the wave 2
+amendment. Report constant velocity minus retrained predictor per planner over all 68 scenarios
+with equal weight, using the intervals of the comparisons section, and flag a contact shift of
+at least one percentage point whose interval excludes zero. Success and timeout are secondary
+and use the two-point threshold. Per family, report the same difference and, next to it, the
+event-minus-control difference of the wave 2 amendment for each predictor; these family rows are
+descriptive. The default readings are those of `_main_cvref`, with pedestrian contact in place
+of collision. The wave 2 release analysis requires its 10 planner keys, so this reading needs
+its own entry point; it is added before the wave 2 analysis runs and follows this text.
+
+**What the addenda decide.** They are a reference, not a selection: the final waves keep the
+retrained predictor as their reported condition whatever the addenda show, and changing it is a
+separate, dated decision. `_main_cvref` is the paired comparison with `_main` that the reopen
+condition of the seed-holdout amendment names.

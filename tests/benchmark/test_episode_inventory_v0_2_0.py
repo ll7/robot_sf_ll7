@@ -489,6 +489,59 @@ def test_checkpoint_identity_requires_hash_measured_from_staged_bytes():
         staged_weight_hashes([planner])
 
 
+@pytest.mark.parametrize("planner", ["prediction_planner", "predictive_mppi"])
+def test_constant_velocity_profile_needs_no_weight_hash(planner):
+    """A predictive arm on its constant-velocity profile loads no checkpoint (amendment 2026-12-15)."""
+    arm = {
+        "key": planner,
+        "algo": planner,
+        "enabled": True,
+        "algo_config_path": f"configs/algos/{planner}_release_v0_2_0_pred_cv.yaml",
+        "checkpoint_provenance": {"references": []},
+    }
+    assert staged_weight_hashes([arm]) == {planner: None}
+    absolute = {**arm, "algo_config_path": str(ROOT / arm["algo_config_path"])}
+    assert staged_weight_hashes([absolute]) == {planner: None}
+
+
+@pytest.mark.parametrize(
+    "algo_config_path",
+    [
+        "configs/algos/{planner}_release_v0_2_0.yaml",
+        "configs/algos/{planner}_does_not_exist.yaml",
+        None,
+    ],
+    ids=["learned_profile", "missing_profile", "no_profile"],
+)
+@pytest.mark.parametrize("planner", ["prediction_planner", "predictive_mppi"])
+def test_predictive_arm_without_weights_is_refused_unless_constant_velocity(
+    planner, algo_config_path
+):
+    """Without the constant-velocity selector a predictive arm still needs a measured hash."""
+    arm = {
+        "key": planner,
+        "algo": planner,
+        "enabled": True,
+        "algo_config_path": algo_config_path and algo_config_path.format(planner=planner),
+        "checkpoint_provenance": {"references": []},
+    }
+    with pytest.raises(ValueError, match="locally measured"):
+        staged_weight_hashes([arm])
+
+
+def test_constant_velocity_selector_does_not_exempt_other_learned_algorithms():
+    """Only the two predictive planners read the selector; PPO without weights stays refused."""
+    arm = {
+        "key": "ppo",
+        "algo": "ppo",
+        "enabled": True,
+        "algo_config_path": "configs/algos/prediction_planner_release_v0_2_0_pred_cv.yaml",
+        "checkpoint_provenance": {"references": []},
+    }
+    with pytest.raises(ValueError, match="locally measured"):
+        staged_weight_hashes([arm])
+
+
 @pytest.mark.parametrize("failure", ["exception", "incorrect_count", None])
 def test_completed_arm_resume_checks_preregistered_aggregation(tmp_path, failure):
     """A complete arm still has to aggregate every registered input row."""

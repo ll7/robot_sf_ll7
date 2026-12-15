@@ -122,11 +122,19 @@ COMPARISONS = (
     "ped_inattentive",
     "ped_late_reaction",
     "density_high",
+    "main_cvref",
 )
+# Plan, amendment "constant-velocity reference addenda": _main_cvref is _main restricted to these
+# planners, each with the constant-velocity predictor instead of the retrained one.
+CV_REFERENCE_PLANNERS = ("prediction_planner", "predictive_mppi")
 # Readings of comparisons whose delta is not "comparison run minus main" in plain words.
 _COMPARISON_READINGS = {
     "perfect_perception": (
         "delta = perfect perception minus implemented perception (main) on identical "
+        "scenario and seed keys"
+    ),
+    "main_cvref": (
+        "delta = constant-velocity predictor minus retrained predictor (main) on identical "
         "scenario and seed keys"
     ),
 }
@@ -1992,6 +2000,17 @@ def _check_sensitivity_pairs(
         raise AnalysisRefused([_blocker("goal_pair_mismatch", episodes=differences)])
 
 
+def _check_predictor_pairs(main: Campaign, other: Campaign) -> None:
+    """Require main's full grid for exactly the two predictive planners of ``_main_cvref``."""
+    reference = {key for key in _expected_keys(main) if key[0] in CV_REFERENCE_PLANNERS}
+    if (
+        set(other.planners) != set(CV_REFERENCE_PLANNERS)
+        or not set(CV_REFERENCE_PLANNERS) <= set(main.planners)
+        or _expected_keys(other) != reference
+    ):
+        raise AnalysisRefused([_blocker("unpaired_comparison", detail="predictor grid differs")])
+
+
 def _check_comparison_inputs(
     main: Campaign, main_grid: dict, other: Campaign, other_grid: dict, kind: str
 ) -> None:
@@ -2006,6 +2025,8 @@ def _check_comparison_inputs(
         "density_high",
     ):
         _check_sensitivity_pairs(main, other, main_grid, other_grid, kind)
+    if kind == "main_cvref":
+        _check_predictor_pairs(main, other)
 
 
 def comparison_section(

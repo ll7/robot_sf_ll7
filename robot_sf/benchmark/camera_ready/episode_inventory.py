@@ -10,9 +10,12 @@ from itertools import product
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import yaml
+
 from robot_sf.benchmark.identity.hash_utils import sha256_file
 from robot_sf.benchmark.json_artifacts import episode_json_record
 from robot_sf.common.atomic_io import atomic_write_json, atomic_write_text
+from robot_sf.planner.socnav_base import PREDICTIVE_PREDICTOR_CONSTANT_VELOCITY
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -23,6 +26,11 @@ if TYPE_CHECKING:
 EpisodeKey = tuple[str, str, str, int]
 INVENTORY_FILENAME = "episode_inventory.json"
 _LEARNED_ALGORITHMS = {"ppo", "guarded_ppo", "sacadrl", "prediction_planner", "predictive_mppi"}
+# Prediction Planner and Predictive MPPI load no weights when their profile selects the
+# constant-velocity pedestrian predictor (plan amendments 2026-12-11 and 2026-12-15).
+_PREDICTIVE_ALGORITHMS = {"prediction_planner", "predictive_mppi"}
+_PREDICTOR_SELECTOR = "predictive_pedestrian_predictor"
+_REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 
 
 def build_inventory(cfg: CampaignConfig, scenarios: list[dict[str, Any]]) -> dict[str, Any]:
@@ -81,7 +89,9 @@ def staged_weight_hashes(planners: list[dict[str, Any]]) -> dict[str, str | None
             continue
         key = planner["key"]
         refs = planner["checkpoint_provenance"]["references"]
-        if not refs and planner["algo"] not in _LEARNED_ALGORITHMS:
+        if not refs and (
+            planner["algo"] not in _LEARNED_ALGORITHMS or _selects_constant_velocity(planner)
+        ):
             hashes[key] = None
             continue
         digests = {ref.get("checkpoint_sha256") for ref in refs}
@@ -93,6 +103,28 @@ def staged_weight_hashes(planners: list[dict[str, Any]]) -> dict[str, str | None
             raise ValueError(f"Episode identity needs a locally measured weight SHA-256 for {key}")
         hashes[key] = next(iter(digests))
     return hashes
+
+
+def _selects_constant_velocity(planner: dict[str, Any]) -> bool:
+    """Return True for a predictive arm whose profile selects the constant-velocity predictor.
+
+    Such an arm extrapolates observed pedestrian velocities and loads no checkpoint, so it has no
+    weight hash. Any other learned arm without a measured hash stays refused.
+    """
+    raw_path = planner.get("algo_config_path")
+    if planner["algo"] not in _PREDICTIVE_ALGORITHMS or not raw_path:
+        return False
+    path = Path(str(raw_path))
+    if not path.is_absolute():
+        path = _REPOSITORY_ROOT / path
+    try:
+        profile = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError):
+        return False
+    return (
+        isinstance(profile, dict)
+        and profile.get(_PREDICTOR_SELECTOR) == PREDICTIVE_PREDICTOR_CONSTANT_VELOCITY
+    )
 
 
 def _is_sha256(value: object) -> bool:

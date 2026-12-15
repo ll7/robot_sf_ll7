@@ -3,8 +3,9 @@
 Maintainer decision 2026-12-14: the pedestrian predictor is retrained on the 0.2.0 world
 (``predictive_v0_2_0_world_all57_v1``, #10835) and Prediction Planner and Predictive MPPI use it
 in the final waves. Every wave arm is read against ``_main`` on matched keys, so each arm and its
-28-worker twin names the same two learned release profiles. Only the matrix-certification base
-config and the parked historical plant keep the constant-velocity predictor.
+28-worker twin names the same two learned release profiles. The matrix-certification base config,
+the parked historical plant and the constant-velocity reference addenda ``_main_cvref`` and
+``_wave_2_cvref`` (plan amendment 2026-12-15) keep the constant-velocity predictor.
 """
 
 from __future__ import annotations
@@ -58,6 +59,11 @@ FINAL_WAVE = tuple(
 )
 # Matrix-certification base config (development seeds) and the parked historical plant.
 CONSTANT_VELOCITY = {"": "_pred_cv", "_legacy_plant": "_legacy_plant"}
+# Constant-velocity reference addenda of _main and _wave_2 (plan amendment 2026-12-15); their
+# like-for-like check is test_cv_reference_addenda_v0_2_0.py.
+CV_REFERENCE_ADDENDA = dict.fromkeys(
+    ("_main_cvref", "_main_cvref_w28", "_wave_2_cvref", "_wave_2_cvref_w28"), "_pred_cv"
+)
 
 
 def _planners(suffix: str) -> dict[str, dict]:
@@ -91,7 +97,7 @@ def test_every_campaign_with_a_predictive_planner_is_classified() -> None:
         planners = yaml.safe_load(path.read_text(encoding="utf-8")).get("planners", [])
         if {entry["key"] for entry in planners} & set(PREDICTIVE):
             found.add(path.stem.removeprefix(STEM))
-    assert found == set(FINAL_WAVE) | set(CONSTANT_VELOCITY)
+    assert found == set(FINAL_WAVE) | set(CONSTANT_VELOCITY) | set(CV_REFERENCE_ADDENDA)
 
 
 @pytest.mark.parametrize("suffix", FINAL_WAVE)
@@ -109,11 +115,11 @@ def test_final_wave_resolves_the_retrained_predictor(suffix: str) -> None:
         assert socnav.predictive_model_id == RETRAINED_MODEL_ID, planner
 
 
-@pytest.mark.parametrize("suffix", sorted(CONSTANT_VELOCITY))
-def test_certification_and_historical_plant_keep_constant_velocity(suffix: str) -> None:
+@pytest.mark.parametrize("suffix", sorted(CONSTANT_VELOCITY | CV_REFERENCE_ADDENDA))
+def test_certification_plant_and_reference_addenda_keep_constant_velocity(suffix: str) -> None:
     entries = _planners(suffix)
     for planner in PREDICTIVE:
-        variant = CONSTANT_VELOCITY[suffix]
+        variant = (CONSTANT_VELOCITY | CV_REFERENCE_ADDENDA)[suffix]
         assert entries[planner]["algo_config"] == (
             f"configs/algos/{planner}_release_v0_2_0{variant}.yaml"
         )

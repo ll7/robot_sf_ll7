@@ -6,8 +6,10 @@
 # families, seed band, collection, residual head, early stopping, constant-velocity gate).
 # Steps: clone -> checkout pinned commit -> refuse a dirty tree -> sync the job-owned
 # environment -> draw or accept a master seed -> split -> collect (one process per shard)
-# -> merge -> train (GPU) -> evaluate on the held-out families. Datasets, checkpoint and
-# reports go to RUN_DIR on durable storage; the clone and caches live in a job-owned WORKDIR.
+# -> merge -> train (GPU) -> evaluate on the held-out test set -> for a recipe that names
+# acceptance.development_seeds, collect and evaluate those development seeds as well.
+# Datasets, checkpoint and reports go to RUN_DIR on durable storage; the clone and caches
+# live in a job-owned WORKDIR.
 #
 # Usage:
 #   sbatch --output=/durable/results/%j-predictor-v0-2-0.out \
@@ -15,6 +17,7 @@
 # Optional environment:
 #   MASTER_SEED            master seed in 100000-199999 (default: drawn and logged)
 #   BASELINE_CHECKPOINTS   space-separated label=path checkpoints also scored on the test set
+#                          (and on the development seeds)
 #   UV                     uv executable (default: uv on PATH)
 #   UV_CACHE_DIR           uv cache (default: inside WORKDIR)
 #   RECIPE                 recipe path inside the clone (default below; a smoke recipe may
@@ -128,12 +131,16 @@ record running
 
 mkdir -- "$RUN_DIR/data" "$RUN_DIR/logs"
 PROCS="${SLURM_CPUS_PER_TASK:-8}"
-find "$RUN_DIR/split" -name '*_shard*.yaml' -print0 | sort -z |
-  xargs -0 -P "$PROCS" -I{} sh -c '
-    name=$(basename "$1" .yaml)
-    "$2" scripts/training/predictor_v0_2_0_retrain.py collect --recipe "$3" \
-      --manifest "$1" --output "$4/data/$name.npz" > "$4/logs/$name.log" 2>&1
-  ' _ {} "$PY" "$RECIPE" "$RUN_DIR"
+collect_shards() {
+  # collect_shards <manifest dir> <data dir>: one collector process per shard manifest.
+  find "$1" -name '*_shard*.yaml' -print0 | sort -z |
+    xargs -0 -P "$PROCS" -I{} sh -c '
+      name=$(basename "$1" .yaml)
+      "$2" scripts/training/predictor_v0_2_0_retrain.py collect --recipe "$3" \
+        --manifest "$1" --output "$4/$name.npz" > "$5/logs/$name.log" 2>&1
+    ' _ {} "$PY" "$RECIPE" "$2" "$RUN_DIR"
+}
+collect_shards "$RUN_DIR/split" "$RUN_DIR/data"
 
 for role in train val test; do
   "${STEP[@]}" merge --out "$RUN_DIR/data/$role.npz" "$RUN_DIR/data/${role}"_shard*.npz
@@ -143,20 +150,37 @@ done
   --val "$RUN_DIR/data/val.npz" --output-dir "$RUN_DIR/training" --seed "$MASTER_SEED" \
   > "$RUN_DIR/logs/train.log" 2>&1
 
-eval_args=(evaluate --recipe "$RECIPE" --dataset "$RUN_DIR/data/test.npz"
-  --checkpoint "new=$RUN_DIR/training/predictive_model.pt" --candidate new
-  --out "$RUN_DIR/test_evaluation.json")
-for spec in ${BASELINE_CHECKPOINTS:-}; do
-  eval_args+=(--checkpoint "$spec")
-done
-"${STEP[@]}" "${eval_args[@]}"
+evaluate_on() {
+  # evaluate_on <dataset> <report>: the new checkpoint and any baselines, gate per group.
+  local args=(evaluate --recipe "$RECIPE" --dataset "$1"
+    --checkpoint "new=$RUN_DIR/training/predictive_model.pt" --candidate new --out "$2")
+  local spec
+  for spec in ${BASELINE_CHECKPOINTS:-}; do
+    args+=(--checkpoint "$spec")
+  done
+  "${STEP[@]}" "${args[@]}"
+}
+evaluate_on "$RUN_DIR/data/test.npz" "$RUN_DIR/test_evaluation.json"
+
+# Development seeds (1001-1200 only, as the recipe names them), same drivers and gate groups.
+DEV_FILES=()
+if "$PY" -c 'import sys, yaml
+sys.exit(0 if (yaml.safe_load(open(sys.argv[1])).get("acceptance") or {}).get("development_seeds") else 1)' "$RECIPE"; then
+  "${STEP[@]}" dev-split --recipe "$RECIPE" --master-seed "$MASTER_SEED" --out "$RUN_DIR/dev_split"
+  mkdir -- "$RUN_DIR/dev_data"
+  collect_shards "$RUN_DIR/dev_split" "$RUN_DIR/dev_data"
+  "${STEP[@]}" merge --out "$RUN_DIR/dev_data/dev.npz" "$RUN_DIR/dev_data"/dev_shard*.npz
+  evaluate_on "$RUN_DIR/dev_data/dev.npz" "$RUN_DIR/dev_evaluation.json"
+  DEV_FILES=(dev_split/dev_split_summary.json dev_data/dev.npz dev_evaluation.json)
+fi
 
 for required in split/split_summary.json data/train.npz data/val.npz data/test.npz \
-  training/predictive_model.pt training/training_summary.json test_evaluation.json; do
+  training/predictive_model.pt training/training_summary.json test_evaluation.json \
+  "${DEV_FILES[@]}"; do
   [[ -s "$RUN_DIR/$required" ]] || { record incomplete; echo "Missing $required" >&2; exit 1; }
 done
 (cd "$RUN_DIR" && sha256sum split/split_summary.json data/*.npz training/predictive_model.pt \
-  training/training_summary.json test_evaluation.json > SHA256SUMS)
+  training/training_summary.json test_evaluation.json "${DEV_FILES[@]}" > SHA256SUMS)
 RESULTS_VERIFIED=1
 record complete
-echo "Run complete: $RUN_DIR (gate in test_evaluation.json)"
+echo "Run complete: $RUN_DIR (gate in test_evaluation.json and, if run, dev_evaluation.json)"

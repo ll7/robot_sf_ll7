@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import ast
 import io
+import json
 import re
 import subprocess
 import sys
@@ -133,7 +134,24 @@ EPISODE_CALL = re.compile(
     r"\b(?:run_episode|run_map_episode|execute_episode)\s*\(|\.\s*(?:step|reset)\s*\(",
 )
 YAML_RANGE_BOUND = re.compile(r"^\s*(?:-\s*)?(?:min|max|low|high)\s*:", re.I)
-CLI_SEED = re.compile(r"(?<![\w-])--seeds?(?:\s+|=)")
+YAML_SEED_KEY = re.compile(
+    r"(?:\w+_)?(?:seeds?|seed_(?:list|set|range|schedule|base|pool|values))", re.I
+)
+YAML_SEED_BOUNDS = (
+    ("min", "max"),
+    ("low", "high"),
+    ("start", "stop"),
+    ("start", "end"),
+    ("lower", "upper"),
+    ("first", "last"),
+)
+YAML_SEED_MEMBERS = frozenset({"value", "values", "range", "bounds"}).union(*YAML_SEED_BOUNDS)
+YAML_SEED_BANKS = frozenset({"seed_sets", "seeds_by_split"})
+CLI_SEED = re.compile(r"(?<![\w-])--seed(?P<multiple>s)?(?:\s+|=)")
+CLI_SEED_ARGUMENTS = re.compile(
+    rf"[\s,\[\]'\"]*(?P<first>{PYTHON_INT_LITERAL})(?![\w.])"
+    rf"(?:[\s,\[\]'\"]+{PYTHON_INT_LITERAL}(?![\w.]))*"
+)
 SEED_PARAM = re.compile(r"(?i)\bparametrize\s*\(\s*['\"][^'\"]*\bseed\b")
 SEED_CONSTANT = re.compile(r"(?i)\b(?:DEFAULT|TEST|PILOT|DIAGNOSTIC|EVAL)_SEEDS?\s*=")
 HUNK = re.compile(r"@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
@@ -578,12 +596,27 @@ def _environment_seed_continuation(text: str, before: list[str], after: list[str
     return False
 
 
+def _seed_inventory(path: str) -> bool:
+    """Identify seed files whose sets can have arbitrary keys."""
+    if not path.startswith("configs/") or not path.endswith((".yaml", ".yml")):
+        return False
+    stem = Path(path).stem
+    return (
+        bool(re.fullmatch(r"(?:dev_)?seed_(?:set|list).*", stem))
+        or (
+            path.startswith("configs/training/predictive/") and stem.endswith("_base_seed_manifest")
+        )
+        or bool(re.fullmatch(r"(?:training_)?predictive_hard_seeds_v\d+", stem))
+        or (Path(path).parent.as_posix() == "configs/policy_search" and stem.endswith("_seeds"))
+    )
+
+
 def _seed_context(path: str, text: str, before: list[str], after: list[str]) -> bool:
     if CLI_SEED.search(text):
         return True
     # Every value in a seed inventory is a seed, irrespective of the set name
     # or whether YAML uses a flow list or a block list.
-    if path.startswith("configs/") and re.fullmatch(r"seed_(?:set|list).*\.ya?ml", Path(path).name):
+    if _seed_inventory(path):
         return True
     if path.startswith("docs/") or _non_episode_seed(path, text, before, after):
         return False
@@ -812,10 +845,23 @@ def _unchanged_yaml_indirection(source: str, base: str) -> set[tuple[int, int, s
     return unchanged
 
 
+def _embedded_command_has_holdout(value: object) -> bool:
+    """Scan only the numeric arguments belonging to a seed flag in YAML text."""
+    if not isinstance(value, str):
+        return False
+    for flag in CLI_SEED.finditer(value):
+        match = CLI_SEED_ARGUMENTS.match(value, flag.end())
+        if match:
+            args = match[0] if flag["multiple"] else match["first"]
+            if SEED.search(_normalize_integer_spellings(args)):
+                return True
+    return False
+
+
 def _yaml_semantic_findings(  # noqa: C901 - graph traversal, range checks and source exemptions
     path: str, source: str
 ) -> list[Finding]:
-    """Inspect every resolved scalar and range, independent of seed-key spelling."""
+    """Inspect resolved YAML seed bindings and embedded seed arguments."""
     lines = source.splitlines()
     marked = _marked_block_lines(lines, path)
     findings: dict[int, Finding] = {}
@@ -830,9 +876,11 @@ def _yaml_semantic_findings(  # noqa: C901 - graph traversal, range checks and s
         findings[number] = Finding(path, number, lines[number - 1].strip())
 
     def numbers(node):
+        if not isinstance(node, yaml.ScalarNode):
+            return set()
         resolved = loader.construct_object(node, deep=True)
         values = [resolved]
-        if isinstance(node, yaml.ScalarNode) and node.tag in (
+        if node.tag in (
             "tag:yaml.org,2002:int",
             "tag:yaml.org,2002:float",
         ):
@@ -860,58 +908,63 @@ def _yaml_semantic_findings(  # noqa: C901 - graph traversal, range checks and s
             for bounds in product(*options)
         )
 
-    def visit(node, seen):  # noqa: C901 - handle scalar, mapping and sequence nodes
-        if id(node) in seen:
+    def visit(node, seen, *, seed_context=False, bank=False):  # noqa: C901
+        # A YAML alias can first appear in an ordinary field and later feed a seed.
+        identity = (id(node), seed_context, bank)
+        if identity in seen:
             return
-        seen.add(id(node))
-        resolved = loader.construct_object(node, deep=True)
+        seen.add(identity)
         if isinstance(node, yaml.ScalarNode):
-            adjacent = {
-                int(number.to_integral_value(rounding=rounding))
+            if exempt(node):
+                return
+            # Some consumers coerce fractional boundaries by rounding or truncating.
+            if seed_context and any(
+                number.to_integral_value(rounding=rounding) in HELD_OUT_SEEDS
                 for number in numbers(node)
                 for rounding in (ROUND_FLOOR, ROUND_CEILING)
-            }
-            # Fractions are not seeds, but consumers may round or truncate them.
-            if not exempt(node) and adjacent & HELD_OUT_SEEDS:
+            ):
+                report(node)
+            elif _embedded_command_has_holdout(loader.construct_object(node)):
                 report(node)
             return
         if isinstance(node, yaml.MappingNode):
             value_nodes = {loader.construct_object(key): value for key, value in node.value}
-            if len(value_nodes) == 2 and overlaps(value_nodes.values()):
-                if not all(exempt(value) for _, value in node.value):
-                    report(node)
-            for lower, upper in (
-                ("min", "max"),
-                ("low", "high"),
-                ("start", "stop"),
-                ("start", "end"),
-            ):
-                if (
-                    lower in resolved
-                    and upper in resolved
-                    and overlaps((value_nodes[lower], value_nodes[upper]))
-                ):
-                    bounds = [value for key, value in node.value if key.value in (lower, upper)]
-                    if not all(exempt(value) for value in bounds):
+            if seed_context:
+                for lower, upper in YAML_SEED_BOUNDS:
+                    if lower not in value_nodes or upper not in value_nodes:
+                        continue
+                    bounds = (value_nodes[lower], value_nodes[upper])
+                    if not all(exempt(value) for value in bounds) and overlaps(bounds):
                         report(node)
-            children = [child for pair in node.value for child in pair]
+            for key, value in value_nodes.items():
+                label = str(key).lower()
+                visit(
+                    value,
+                    seen,
+                    seed_context=(
+                        bank
+                        or bool(YAML_SEED_KEY.fullmatch(label))
+                        or (seed_context and label in YAML_SEED_MEMBERS)
+                    ),
+                    bank=label in YAML_SEED_BANKS,
+                )
         else:
             if (
-                len(resolved) == 2
+                (seed_context or bank)
+                and len(node.value) == 2
                 and overlaps(node.value)
                 and not all(exempt(value) for value in node.value)
             ):
                 report(node)
-            children = node.value
-        for child in children:
-            visit(child, seen)
+            for child in node.value:
+                visit(child, seen, seed_context=seed_context or bank)
 
     try:
         while loader.check_data():
             node = loader.get_node()
             # Construct the complete graph first; SafeLoader resolves aliases and merges.
             loader.construct_document(node)
-            visit(node, set())
+            visit(node, set(), bank=_seed_inventory(path))
     finally:
         loader.dispose()
     return list(findings.values())
@@ -951,7 +1004,39 @@ def _diff_file_context(root: Path, path: str) -> tuple[list[str], set[int]]:
     return lines, _marked_block_lines(lines, path)
 
 
-def _reference_finding(path: str, number: int, content: str) -> Finding | None:
+def _hash_inventory_path_reference(path: str, content: str, lines: list[str]) -> bool:
+    """Recognize only path keys in the static preservation fingerprint inventory."""
+    if path != "tests/fixtures/active_config_seed_exclusions.json":
+        return False
+    key = re.fullmatch(r'  ("(?:[^"\\]|\\.)*"): \{', content)
+    if key is None:
+        return False
+    try:
+        inventory = json.loads("\n".join(lines))
+        name = json.loads(key.group(1))
+    except (ValueError, TypeError):
+        return False
+    if not isinstance(inventory, dict) or not inventory:
+        return False
+    for entry in inventory.values():
+        if (
+            not isinstance(entry, dict)
+            or not {"sha256", "reason"} <= set(entry)
+            or not set(entry) <= {"sha256", "reason", "annotation"}
+            or not isinstance(entry["sha256"], str)
+            or re.fullmatch(r"[0-9a-f]{64}", entry["sha256"]) is None
+            or not isinstance(entry["reason"], str)
+            or not entry["reason"].strip()
+            or (
+                "annotation" in entry
+                and (not isinstance(entry["annotation"], str) or not entry["annotation"].strip())
+            )
+        ):
+            return False
+    return name in inventory and name.startswith(("configs/", "scripts/"))
+
+
+def _reference_finding(path: str, number: int, content: str, lines: list[str]) -> Finding | None:
     """Report misplaced markers and unreviewed named release-seed consumers."""
     if _eligible(path) and _misplaced_release_marker(path, content):
         return Finding(
@@ -959,7 +1044,9 @@ def _reference_finding(path: str, number: int, content: str) -> Finding | None:
             number,
             f"{content.strip()}  [release-evaluation marker outside release manifests]",
         )
-    if _unallowlisted_sealed_reference(path, content):
+    if _unallowlisted_sealed_reference(path, content) and not _hash_inventory_path_reference(
+        path, content, lines
+    ):
         return Finding(path, number, content.strip())
     return None
 
@@ -974,11 +1061,13 @@ def check_diff(diff: str, root: Path, *, base_ref: str | None = None) -> list[Fi
     file_lines: list[str] = []
     environment_seed_lines: set[int] = set()
     episode_seed_lines: set[int] = set()
+    complete_yaml = False
     for row in diff.splitlines():
         if row.startswith("+++ b/"):
             path = row[6:]
             file_lines, marked_block_lines = _diff_file_context(root, path)
             findings.extend(_yaml_file_findings(path, root, base_ref))
+            complete_yaml = path.endswith((".yaml", ".yml")) and (root / path).is_file()
             environment_seed_lines = (
                 _literal_environment_seed_lines(file_lines) if path.endswith(".py") else set()
             )
@@ -997,11 +1086,12 @@ def check_diff(diff: str, root: Path, *, base_ref: str | None = None) -> list[Fi
             episode_seed = line_number in episode_seed_lines or (
                 not file_lines and _episode_range_context(content, before, [], root)
             )
-            reference = _reference_finding(path, line_number, content)
+            reference = _reference_finding(path, line_number, content, file_lines)
             if reference is not None:
                 findings.append(reference)
             elif (
                 _eligible(path)
+                and not complete_yaml
                 and path not in RELEASE_CONFIGS
                 and line_number not in marked_block_lines
                 and not _line_marker_exempts(path, content)

@@ -4,6 +4,7 @@
 
 import ast
 import difflib
+import json
 import subprocess
 from pathlib import Path
 
@@ -103,13 +104,13 @@ def test_yaml_seed_range_forms_fail(tmp_path: Path, added: str) -> None:
     )
 
 
-def test_unrelated_yaml_range_below_seed_sibling_is_checked(tmp_path: Path) -> None:
+def test_unrelated_yaml_range_below_seed_sibling_passes(tmp_path: Path) -> None:
     path = "configs/adversarial/pilot.yaml"
-    file = tmp_path / path
-    file.parent.mkdir(parents=True)
-    file.write_text("scenario_seed:\n  min: 1001\nstart_x:\n  min: 123\n")
-    diff = f"diff --git a/{path} b/{path}\n+++ b/{path}\n@@ -3,0 +4 @@\n+  min: 123\n"
-    assert [(f.line, f.text) for f in check_diff(diff, tmp_path)] == [(4, "min: 123")]
+    bound = min(seed_bands.HELD_OUT_SEEDS)
+    source = f"scenario_seed:\n  min: 1001\nstart_x:\n  min: {bound}\n"
+    _write(tmp_path, path, source)
+    diff = f"diff --git a/{path} b/{path}\n+++ b/{path}\n@@ -3,0 +4 @@\n+  min: {bound}\n"
+    assert check_diff(diff, tmp_path) == []
 
 
 def test_named_seed_list_fails(tmp_path: Path) -> None:
@@ -497,6 +498,84 @@ def _file_diff(path: str, content: str) -> str:
     return "\n".join(rows) + "\n"
 
 
+@pytest.mark.parametrize(
+    "setting",
+    [
+        "max_steps: {dimension}",
+        "evaluation: {{horizon: {dimension}, batch_size: 128}}",
+        "model: {{seed: 1001, hidden_dim: {dimension}}}",
+        "model: {{hidden_dims: [64, {dimension}]}}",
+        "variables: {{start_x: {{min: 0, max: 256}}}}",
+        "command: 'run-sweep --seed 1001 --max-steps {dimension}'",
+    ],
+)
+def test_complete_yaml_ignores_ordinary_dimensions(tmp_path, setting):
+    path = "configs/benchmarks/pilot.yaml"
+    source = setting.format(dimension=min(seed_bands.HELD_OUT_SEEDS)) + "\n"
+    _write(tmp_path, path, source)
+    assert check_diff(_file_diff(path, source), tmp_path) == []
+
+
+@pytest.mark.parametrize(
+    "layout", ["run: {base_seed: 1101, repeats: 30}", "run:\n  base_seed: 1101\n  repeats: 30"]
+)
+def test_complete_yaml_does_not_treat_base_seed_and_repeat_as_bounds(tmp_path, layout):
+    path = "configs/benchmarks/classic_benchmark_freeze.example.yaml"
+    source = layout + "\n"
+    _write(tmp_path, path, source)
+    assert check_diff(_file_diff(path, source), tmp_path) == []
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [
+        "variables: {{scenario_seed: {{min: {low}, max: {high}}}}}",
+        "base_seed: {seed:#x}",
+        "seeds_by_split: {{train: [1001, {seed}]}}",
+        "command: 'run-sweep --seeds={seed},1001 --max-steps 256'",
+    ],
+)
+def test_complete_yaml_still_checks_seed_transports(tmp_path, setting):
+    path = "configs/benchmarks/pilot.yaml"
+    seeds = seed_bands.HELD_OUT_SEEDS
+    source = setting.format(seed=min(seeds), low=min(seeds) - 1, high=min(seeds) + 1) + "\n"
+    _write(tmp_path, path, source)
+    assert check_diff(_file_diff(path, source), tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("path", "config"),
+    [
+        (
+            "configs/training/ppo/dev_delta_recovery_15m.yaml",
+            "scenario_sampling:\n  episode_seed_pool: [{seed}, 1001]\n",
+        ),
+        (
+            "configs/policy_search/candidates/planner_selector_v2_diagnostic.yaml",
+            "params:\n  selector:\n    hard_seed_values: [{seed}, 1001]\n",
+        ),
+        (
+            "configs/training/predictive/dev_predictive_same_seed_issue_1427_base_seed_manifest.yaml",
+            "classic_bottleneck_low: [{seed}, 100100]\n",
+        ),
+        (
+            "configs/training/predictive/training_predictive_hard_seeds_v1.yaml",
+            "classic_bottleneck_low: [{seed}, 100100]\n",
+        ),
+        (
+            "configs/policy_search/nominal_sanity_seeds.yaml",
+            "classic_bottleneck_low: [{seed}, 1031]\n",
+        ),
+    ],
+)
+def test_complete_yaml_checks_seed_lists_used_by_active_launchers(tmp_path, path, config):
+    source = config.format(seed=min(seed_bands.HELD_OUT_SEEDS))
+    _write(tmp_path, path, source)
+    assert [finding.line for finding in check_diff(_file_diff(path, source), tmp_path)] == [
+        len(source.splitlines())
+    ]
+
+
 def _write(root: Path, path: str, content: str) -> None:
     file = root / path
     file.parent.mkdir(parents=True, exist_ok=True)
@@ -629,7 +708,6 @@ def test_new_sealed_names_require_explicit_allowlist(tmp_path, reference, path):
     "added",
     [
         "seeds: [50_036]",
-        "env.reset(seed=0xC374)",
         "seeds:\n  - 50_036",
         "seeds:\n  - 0xC374",
         "scenario_seed: {min: 50030, max: 50040}",
@@ -647,11 +725,10 @@ def test_literal_spellings_and_enclosing_yaml_bounds_fail(tmp_path, added):
 
 def test_added_yaml_bound_uses_unchanged_sibling(tmp_path):
     path = "configs/adversarial/new_pilot.yaml"
-    target = tmp_path / path
-    target.parent.mkdir(parents=True)
-    target.write_text("scenario_seed:\n  min: 50030\n  max: 50040\n")
-    diff = f"+++ b/{path}\n@@ -3 +3 @@\n-  max: 50035\n+  max: 50040\n"
-    assert {f.line for f in check_diff(diff, tmp_path)} == {2, 3}
+    low, high = min(seed_bands.HELD_OUT_SEEDS) - 1, max(seed_bands.HELD_OUT_SEEDS) + 1
+    _write(tmp_path, path, f"scenario_seed:\n  min: {low}\n  max: {high}\n")
+    diff = f"+++ b/{path}\n@@ -3 +3 @@\n-  max: {low}\n+  max: {high}\n"
+    assert [finding.line for finding in check_diff(diff, tmp_path)] == [2]
 
 
 @pytest.mark.parametrize(
@@ -986,6 +1063,80 @@ def test_imported_runner_alias_binding(tmp_path, import_line, consumer):
 # seed-holdout: synthetic-fixture begin
 
 
+def _preservation_inventory(tmp_path, entry):
+    path = "tests/fixtures/active_config_seed_exclusions.json"
+    payload = {"configs/benchmarks/seed_sets_0_0_8.yaml": entry}
+    text = json.dumps(payload, indent=2)
+    target = tmp_path / path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text)
+    return path, text
+
+
+def test_preservation_hash_inventory_path_is_metadata(tmp_path):
+    """A fingerprint key names a recorded file, not an executable seed transport."""
+    path, text = _preservation_inventory(
+        tmp_path, {"sha256": "a" * 64, "reason": "immutable historical source"}
+    )
+    assert not check_diff(_diff(path, text), tmp_path)
+
+
+@pytest.mark.parametrize("extra", [{"seed": 123}, {"command": "run --seed 123"}])
+def test_preservation_inventory_rejects_executable_fields(tmp_path, extra):
+    """A path-key exception cannot hide seed/command payloads in the registry."""
+    path, text = _preservation_inventory(
+        tmp_path, {"sha256": "a" * 64, "reason": "immutable source", **extra}
+    )
+    assert check_diff(_diff(path, text), tmp_path)
+
+
+def test_preservation_inventory_reason_rejects_executable_seed(tmp_path):
+    """Only path keys are metadata; embedded seed commands remain guarded."""
+    path, text = _preservation_inventory(tmp_path, {"sha256": "a" * 64, "reason": "run --seed 123"})
+    assert check_diff(_diff(path, text), tmp_path)
+
+
+def test_preservation_inventory_invalid_fingerprint_is_not_exempt(tmp_path):
+    """Malformed fingerprints cannot provide a release-reference exception."""
+    path, text = _preservation_inventory(
+        tmp_path, {"sha256": "not-a-hash", "reason": "immutable source"}
+    )
+    assert check_diff(_diff(path, text), tmp_path)
+
+
+def test_other_inventory_path_does_not_gain_exception(tmp_path):
+    """The exception is specific to the source-preservation inventory's schema."""
+    _, text = _preservation_inventory(tmp_path, {"sha256": "a" * 64, "reason": "immutable source"})
+    assert check_diff(_diff("tests/fixtures/other_registry.json", text), tmp_path)
+
+
+# seed-holdout: synthetic-fixture end
+
+
+def test_real_preservation_inventory_path_is_metadata():
+    """CI's real inventory, including its legacy annotation, remains inert metadata."""
+    root = Path(__file__).resolve().parents[2]
+    path = "tests/fixtures/active_config_seed_exclusions.json"
+    lines = (root / path).read_text().splitlines()
+    number = next(
+        i for i, line in enumerate(lines, 1) if '"configs/benchmarks/seed_sets_0_0_8.yaml"' in line
+    )
+    diff = (
+        f"diff --git a/{path} b/{path}\n+++ b/{path}\n"
+        f"@@ -0,0 +{number},1 @@\n+{lines[number - 1]}\n"
+    )
+    assert not check_diff(diff, root)
+
+
+def test_preservation_inventory_structured_annotation_is_not_exempt(tmp_path):
+    """An optional text annotation cannot become an executable nested payload."""
+    path, text = _preservation_inventory(
+        tmp_path,
+        {"sha256": "a" * 64, "reason": "immutable source", "annotation": {"command": "run"}},
+    )
+    assert check_diff(_diff(path, text), tmp_path)
+
+
 def versions(mode, lo, hi):
     bounds = f"b: &b {{min: {lo}, max: {hi}}}\n"
     dev = "d: &d {min: 1001, max: 1003}\n"
@@ -1092,22 +1243,22 @@ def test_yaml_indirection_lookalikes_are_plain_text(tmp_path, source):
 @pytest.mark.parametrize(
     "shape",
     [
-        "value: '{seed}'",
-        "value: '{seed}.0'",
-        "value: {seed}.0",
-        "value:\n  - '{seed}'",
-        "value: ['{low}', '{high}']",
-        "value: {{start: '{low}', stop: '{high}'}}",
-        "value: {{min: '{low}', max: '{high}'}}",
-        "value: {{low: '{low}', high: '{high}'}}",
-        "value: {{start: '{low}', end: '{high}'}}",
-        "value: {{lower: '{low}', upper: '{high}'}}",
-        "value: {{first: '{low}', last: '{high}'}}",
-        "value: ['{low}.5', '{high}.5']",
-        "value: {{min: {low}.5, max: {high}.5}}",
+        "scenario_seed: '{seed}'",
+        "scenario_seed: '{seed}.0'",
+        "scenario_seed: {seed}.0",
+        "scenario_seed:\n  - '{seed}'",
+        "scenario_seed: ['{low}', '{high}']",
+        "scenario_seed: {{start: '{low}', stop: '{high}'}}",
+        "scenario_seed: {{min: '{low}', max: '{high}'}}",
+        "scenario_seed: {{low: '{low}', high: '{high}'}}",
+        "scenario_seed: {{start: '{low}', end: '{high}'}}",
+        "scenario_seed: {{lower: '{low}', upper: '{high}'}}",
+        "scenario_seed: {{first: '{low}', last: '{high}'}}",
+        "scenario_seed: ['{low}.5', '{high}.5']",
+        "scenario_seed: {{min: {low}.5, max: {high}.5}}",
     ],
 )
-def test_yaml_resolved_semantics_refuse_holdout_without_seed_key(tmp_path, band, shape):
+def test_yaml_resolved_seed_values_refuse_holdout(tmp_path, band, shape):
     seeds = getattr(seed_bands, band)
     source = shape.format(seed=min(seeds), low=min(seeds) - 1, high=max(seeds) + 1) + "\n"
     path = "configs/probe.yaml"
@@ -1117,7 +1268,8 @@ def test_yaml_resolved_semantics_refuse_holdout_without_seed_key(tmp_path, band,
 
 def test_yaml_semantics_inspect_unchanged_values_in_changed_file(tmp_path):
     path = "configs/probe.yaml"
-    before = "value: '111'\nlabel: old\n"
+    seed = min(seed_bands.HELD_OUT_SEEDS)
+    before = f"scenario_seed: '{seed}'\nlabel: old\n"
     after = before.replace("old", "new")
     _write(tmp_path, path, after)
     diff = "".join(
@@ -1157,7 +1309,8 @@ def test_yaml_base_indirection_must_remain_byte_identical(tmp_path, change, monk
     elif change == "merge":
         after = after.replace("<<:", "<< :")
     elif change == "heldout":
-        after += "other: '111'\n"
+        seed = min(seed_bands.HELD_OUT_SEEDS)
+        after += f"scenario_seed: '{seed}'\n"
     elif change == "range":
         after = after.replace("1001", "110").replace("1003", "142")
     _write(tmp_path, path, after)

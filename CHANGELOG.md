@@ -189,6 +189,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ran these profiles with an episode inventory stopped before its first episode. Such an arm now
   records no weight hash; every other learned arm without a measured hash stays refused.
 
+* **Predictor collector: the robot follows the goal command on the scenario-matrix path.**
+  `collect_predictive_hardcase_data.py --scenario-matrix` passed the goal policy's velocity
+  command (linear speed, turn rate) straight to `env.step`. The 0.2.0 differential drive reads its
+  action as accelerations, so the robot ran at its 1.67 m/s cap and weaved instead of driving at
+  the requested 1.2 m/s. The collector now converts the command with the benchmark runner's
+  `policy_command_to_env_action`. The all57 predictor (`predictive_v0_2_0_world_all57_v1`) was
+  trained on data from the defective path; on the same episodes with corrected driving it
+  is less accurate than constant velocity. Nothing already trained or pinned changes; a future
+  retrain on this path collects with the corrected driving.
+
 * **Wave 2 release analysis of a 28-worker package.** Release mode now binds the tracked
   28-worker Wave 2 file when the package's preview names it, so the Wave 2 release can run on
   32-CPU nodes. Before, only diagnostic mode accepted that file, and release mode refused a fully

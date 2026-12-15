@@ -256,6 +256,22 @@ step traces) but **not trajectory-stable across execution contexts**.
   does **not** claim bit-identical step traces across different CPU microarchitectures, OS versions,
   or BLAS libraries (preserving the empirical 2/30 cross-context divergence result from #5817).
 
+**Worker-count preflight**
+
+Run the map-runner worker check from the repository root in the campaign's execution environment.
+
+```bash
+uv run python scripts/validation/check_map_worker_determinism.py
+```
+
+The check runs the same two development episodes at one and two workers. It compares
+the complete canonical JSON rows, including simulation step traces, outcomes, and metrics. It
+excludes the recorded UTC start and end, elapsed wall time, and wall-clock throughput. Missing,
+duplicate, fallback, or differing rows cause a nonzero exit. For a campaign-specific check, pass
+`--scenario-path`, `--scenario-id`, `--algo`, and `--algo-config` with the campaign's staged inputs.
+Use `--benchmark-profile`, `--observation-mode`, `--horizon`, and `--workers` to match the
+execution settings under test.
+
 ## What Counts As Comparable vs Non-Comparable
 
 Comparable:

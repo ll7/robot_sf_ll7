@@ -304,3 +304,16 @@ def test_invalid_stopped_robot_gap_is_refused(invalid):
     settings = SimulationSettings()
     with pytest.raises((TypeError, ValueError), match="stopped_robot_surface_gap_m"):
         settings.stopped_robot_surface_gap_m = invalid
+
+
+@pytest.mark.parametrize(("dt", "seed"), [(0.1, 1005), (0.05, 1005), (0.05, 1001)])
+def test_off_centre_approach_keeps_gap_when_walls_block_passage(dt, seed):
+    """The proposed line can miss the robot even though it runs into a wall."""
+    sim, robot, peds = _blocked_approach(dt=dt)
+    peds.state[0, 1] += np.random.default_rng(seed).uniform(-0.05, 0.05)
+    gaps = []
+    for _ in range(round(10 / dt)):
+        sim.step_once([(0.0, 0.0)])
+        gaps.append(_body_gap(robot, peds))
+    assert min(gaps) >= 0.0
+    assert np.median(gaps[-round(2 / dt) :]) == pytest.approx(0.36, abs=0.03)

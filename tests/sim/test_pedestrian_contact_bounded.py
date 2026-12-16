@@ -6,12 +6,13 @@ import pytest
 from pysocialforce.config import SimulatorConfig
 
 
-def simulator(state, *, passes=3, walls=None):
+def simulator(state, *, passes=3, walls=None, gap=0.0):
     config = SimulatorConfig()
     config.scene_config.agent_radius = 0.28
     config.scene_config.enable_group = False
     # Assignment is parent-compatible: an ignored selector must fail numerically.
     config.pedestrian_contact_rule = "projection_v2"
+    config.stopped_robot_surface_gap_m = gap
     config.pedestrian_contact_passes = passes
     return pysocialforce.Simulator(np.array(state, dtype=float), obstacles=walls, config=config)
 
@@ -254,3 +255,69 @@ def test_wall_contact_transmits_pressure_into_free_tangential_motion():
     assert sim.peds.pos()[0, 0] <= -0.28 + 1e-10
     assert np.linalg.norm(sim.peds.pos()[0] - sim.peds.pos()[1]) >= 0.56 - 1e-10
     assert sim.contact_projection_fallback_count == 0
+
+
+@pytest.mark.parametrize("gap", [0.0, 0.18, 0.36])
+def test_stopped_disc_reserves_one_surface_gap_in_blocked_channel(gap):
+    """Both walls prevent passage. The walker keeps trying to advance at 1.30 m/s."""
+    sim = simulator(
+        [[3.0, 0.0, -1.3, 0.0, -10.0, 0.0, 0.5]],
+        walls=[(-10, 10, y, y) for y in (-0.55, 0.55)],
+        gap=gap,
+    )
+    peds = sim.peds
+    peds.get_contact_fixed_discs = lambda: ((0.0, 0.0, 0.35, 2.5),)
+    peds.assign_speed_model(np.array([1.3]), np.array([1.3]))
+    gaps = []
+    for _ in range(60):
+        peds.step((np.array([[-1.3, 0.0]]) - peds.vel()) / peds.d_t)
+        gaps.append(np.linalg.norm(peds.pos()[0]) - 0.63)
+    assert min(gaps) >= 0.0
+    assert np.median(gaps[-20:]) == pytest.approx(gap, abs=1e-6)
+    assert np.linalg.norm(peds.vel()) < 1e-6
+
+
+@pytest.mark.parametrize("velocity", [(0.0, 0.0), (0.0, 0.5), (0.5, 0.0)])
+def test_inside_preferred_gap_does_not_push_or_steal_tangent(velocity):
+    """An already-close walker can stand still or leave without position repair."""
+    sim = simulator([[0.7, 0, *velocity, 10, 0, 0.5]], gap=0.36)
+    sim.peds.get_contact_fixed_discs = lambda: ((0.0, 0.0, 0.35, 2.5),)
+    sim.peds.assign_speed_model(np.array([1.3]), np.array([1.69]))
+    sim.peds.step(np.zeros((1, 2)))
+    np.testing.assert_allclose(sim.peds.vel()[0], velocity)
+    np.testing.assert_allclose(sim.peds.pos()[0], [0.7, 0.0] + sim.peds.d_t * np.array(velocity))
+
+
+@pytest.mark.parametrize(("side_speed", "inward"), [(0.7, 0.25), (0.15, 0.0)])
+def test_stop_beside_a_glancing_walker_preserves_a_clear_path(side_speed, inward):
+    """At 0.72 m the faster sideways proposal misses the 0.63 m disc by 48 mm."""
+    sim = simulator([[0.72, 0, -0.25, side_speed, -10, 0, 0.5]], gap=0.36)
+    peds = sim.peds
+    peds.get_contact_fixed_discs = lambda: ((0.0, 0.0, 0.35, 2.5),)
+    peds.assign_speed_model(np.array([1.3]), np.array([1.69]))
+    peds.step(np.zeros((1, 2)))
+    np.testing.assert_allclose(peds.vel()[0], [-inward, side_speed], atol=1e-12)
+
+
+@pytest.mark.parametrize(
+    ("obstacle", "inward"),
+    [("wall", 0.0), ("end", 0.0), ("walker", 0.0), ("robot", 0.0), ("far", 0.25)],
+)
+def test_glancing_path_requires_clear_space_to_brake(obstacle, inward):
+    """The next step is free, but only the distant wall lies beyond braking reach."""
+    state = [[0.72, 0, -0.25, 0.7, -10, 0, 0.5]]
+    walls = {
+        "wall": [(-1, 2, 0.55, 0.55)],
+        "end": [(0.7, 1.0, 0.55, 0.55)],
+        "far": [(-1, 2, 1.2, 1.2)],
+    }
+    discs = [(0.0, 0.0, 0.35, 2.5)]
+    if obstacle == "walker":
+        state.append([0.6, 0.85, 0, 0, 0.6, 0.85, 0.5])
+    if obstacle == "robot":
+        discs.append((0.45, 1.3, 0.35, 2.5))
+    peds = simulator(state, walls=walls.get(obstacle), gap=0.36).peds
+    peds.get_contact_fixed_discs = lambda: discs
+    peds.assign_speed_model(np.full(len(state), 1.3), np.full(len(state), 1.69))
+    peds.step(np.zeros((len(state), 2)))
+    np.testing.assert_allclose(peds.vel()[0], [-inward, 0.7], atol=1e-12)

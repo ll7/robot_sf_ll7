@@ -62,7 +62,7 @@ def _fixed_kernel_calls() -> dict:
         (np.empty((3, 2), dtype=np.int64), np.empty((3, 2)), np.empty(3), np.zeros((2, 3))),
         3,
         (np.array([[0, 1]]), np.arange(2)),
-        (np.array([[0.0, 2.0, 4.0]]), np.empty((0, 4)), velocity),
+        (np.array([[0.0, 2.0, 4.0]]), np.empty((0, 4)), velocity, 0.0),
     )
     ranges = raycast(
         (0.0, 0.0),

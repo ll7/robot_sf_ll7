@@ -952,7 +952,7 @@ def test_release_scenario_keeps_rows_and_reuses_map_analysis(monkeypatch, analys
             "robot_pedestrian_min_surface_clearance_m": 0.2,
         },
     )
-    monkeypatch.setattr(spawn_preflight, "_static_map_warnings", lambda _sim: [])
+    monkeypatch.setattr(spawn_preflight, "_static_map_warnings", lambda _sim, _meta: [])
     analysis_calls = []
 
     def build_analysis(*_args, **_kwargs):

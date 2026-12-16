@@ -456,6 +456,9 @@ def test_ttc_episode_records_only_applicable_force_parameters(enabled, gap):
     )
     assert register["stopped_robot_braking_enabled"] is enabled
     assert register["stopped_robot_surface_gap_m"] == expected_gap
+    assert register["stopped_robot_gap_activation"] == (
+        "physical_collision_course" if expected_gap else "off"
+    )
     assert row["release_design_parameters"]["pedestrian_robot_steering_enabled"] is False
     assert register["stopped_robot_max_deceleration_m_s2"] == 2.5
     assert "10.1103/PhysRevE.94.022318" in register["stopped_robot_max_deceleration_source"]

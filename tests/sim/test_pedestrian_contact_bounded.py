@@ -286,3 +286,14 @@ def test_inside_preferred_gap_does_not_push_or_steal_tangent(velocity):
     sim.peds.step(np.zeros((1, 2)))
     np.testing.assert_allclose(sim.peds.vel()[0], velocity)
     np.testing.assert_allclose(sim.peds.pos()[0], [0.7, 0.0] + sim.peds.d_t * np.array(velocity))
+
+
+@pytest.mark.parametrize(("side_speed", "inward"), [(0.7, 0.25), (0.15, 0.0)])
+def test_stop_beside_a_glancing_walker_preserves_a_clear_path(side_speed, inward):
+    """At 0.72 m the faster sideways proposal misses the 0.63 m disc by 48 mm."""
+    sim = simulator([[0.72, 0, -0.25, side_speed, -10, 0, 0.5]], gap=0.36)
+    peds = sim.peds
+    peds.get_contact_fixed_discs = lambda: ((0.0, 0.0, 0.35, 2.5),)
+    peds.assign_speed_model(np.array([1.3]), np.array([1.69]))
+    peds.step(np.zeros((1, 2)))
+    np.testing.assert_allclose(peds.vel()[0], [-inward, side_speed], atol=1e-12)

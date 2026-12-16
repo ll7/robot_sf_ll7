@@ -171,3 +171,41 @@ def test_reset_releases_the_previous_passing_side():
 def test_steering_override_requires_a_boolean():
     with pytest.raises(TypeError, match="stopped_robot_steering"):
         SimulationSettings(stopped_robot_steering="false")
+
+
+@pytest.mark.parametrize("delay", [0.0, 0.5])
+def test_waiting_walker_does_not_accelerate_into_a_restarting_robot(delay):
+    """The walker drifts sideways but the unmodified goal still points inward."""
+    sim, robot, peds = _corridor(lower=0.75, upper=0.75, delay=delay)
+    peds.state[0, :4] = (8.81, 5.0, 0.0, 0.09)  # 0.18 m left after a late stop
+    np.testing.assert_array_equal(_response(sim), [0, 0])
+    robot.state.velocity = (0.05, 0.0)
+    if delay:
+        for _ in range(5):
+            sim.perceived_robots[0].record()
+            np.testing.assert_array_equal(_response(sim), [0, 0])
+        sim.perceived_robots[0].record()
+
+    # The desired inward acceleration from zero inward speed is 1.30 / 0.50 m/s².
+    for _ in range(2):
+        fx, fy = _response(sim)
+        assert 2.6 <= fx <= 2.9
+        assert fy == pytest.approx(0.0)
+
+    # A robot moving away faster than the walker clears the predicted conflict.
+    robot.state.velocity = (-1.5, 0.0)
+    if delay:
+        for _ in range(6):
+            sim.perceived_robots[0].record()
+    np.testing.assert_array_equal(_response(sim), [0, 0])
+
+
+def test_moving_robot_does_not_inherit_a_wait_after_episode_reset():
+    sim, robot, peds = _corridor(lower=0.75, upper=0.75)
+    peds.state[0, :4] = (8.81, 5.0, 0.0, 0.09)
+    _response(sim)
+    sim.reset_state()
+    robot.state.pose = ((8.0, 5.0), 0.0)
+    robot.state.velocity = (0.05, 0.0)
+    peds.state[0, :6] = (8.81, 5.0, 0.0, 0.09, 3.0, 5.0)
+    assert _response(sim)[0] < 2.6

@@ -1,13 +1,21 @@
 """Pedestrian clearance and anticipatory braking under the foundation robot force."""
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 from pysocialforce.config import DesiredForceConfig, SceneConfig
 from pysocialforce.forces import DesiredForce
 from pysocialforce.scene import PedState
 
+from robot_sf.gym_env.unified_config import RobotSimulationConfig
+from robot_sf.nav.obstacle import Obstacle
+from robot_sf.nav.occupancy import ContinuousOccupancy
 from robot_sf.ped_npc.ped_robot_force import TTC_ROBOT_FORCE, PedRobotForce, PedRobotForceConfig
-from tests.sim.test_pedestrian_robot_velocity import _simulator
+from robot_sf.sim.sim_config import SimulationSettings
+from robot_sf.sim.simulator import init_simulators
+from tests.sim.test_pedestrian_desired_speed import _minimal_map
+from tests.sim.test_pedestrian_robot_velocity import WALL, _simulator
 
 PED_RADIUS_M = 0.28
 ROBOT_RADIUS_M = 0.45
@@ -105,7 +113,7 @@ def test_walker_keeps_clearance_after_robot_has_stood_for_two_seconds() -> None:
         sim.step_once([(0.0, 0.0)])
         assert _body_gap(robot, peds) > 0.0
 
-    assert _body_gap(robot, peds) < 0.2
+    assert _body_gap(robot, peds) == pytest.approx(0.36, abs=0.03)
 
 
 def test_crowd_pressure_does_not_push_walkers_into_stopped_robot() -> None:
@@ -185,3 +193,114 @@ def test_roundoff_overlap_keeps_stopped_robot_clearance_constraint() -> None:
     peds.step(np.array([[-2.5, 0.0]]))
 
     assert _body_gap(robot, peds) >= initial_gap - 1e-12
+
+
+def _blocked_approach(*, ped_radius=0.28, robot_radius=0.35, delay=0.0, response=True, dt=DT_S):
+    """Neither side of the robot admits a pedestrian between the body and the wall."""
+    walls = [
+        Obstacle([(2, y), (14, y), (14, outer), (2, outer)])
+        for y, outer in [(4.45, 4.25), (5.55, 5.75)]
+    ]
+    settings = SimulationSettings(
+        obstacle_force_law=WALL,
+        population_size=1,
+        pedestrian_seed=1001,
+        time_per_step_in_secs=dt,
+        pedestrian_robot_reaction_delay_s=delay,
+    )
+    settings.ped_radius = ped_radius
+    settings.prf_config.is_active = response
+    config = RobotSimulationConfig(sim_config=settings)
+    config.robot_config.radius = robot_radius
+    sim = init_simulators(config, replace(_minimal_map(), obstacles=walls), random_start_pos=False)[
+        0
+    ]
+    robot = sim.robots[0]
+    robot.state.pose = ((5.0, 5.0), 0.0)
+    peds = sim.pysf_sim.peds
+    peds.state[0, :6] = (10.0, 5.0, -1.3, 0.0, 3.0, 5.0)
+    peds.assign_speed_model(np.array([1.3]), np.array([1.69]))
+    return sim, robot, peds
+
+
+@pytest.mark.parametrize(
+    ("ped_radius", "robot_radius", "delay"), [(0.28, 0.35, 0), (0.32, 0.45, 0.5)]
+)
+@pytest.mark.parametrize("dt", [0.1, 0.05])
+def test_blocked_walker_stops_short_of_both_bodies(ped_radius, robot_radius, delay, dt):
+    sim, robot, peds = _blocked_approach(
+        ped_radius=ped_radius, robot_radius=robot_radius, delay=delay, dt=dt
+    )
+    assert (peds.agent_radius, robot.config.radius) == (ped_radius, robot_radius)
+    gaps = []
+    for _ in range(round(10 / dt)):
+        sim.step_once([(0.0, 0.0)])
+        gaps.append(_body_gap(robot, peds))
+    assert min(gaps) >= 0.0
+    assert np.median(gaps[-round(2 / dt) :]) == pytest.approx(0.36, abs=0.03)
+    assert np.linalg.norm(peds.vel()) < 0.01
+
+
+@pytest.mark.parametrize("response", [True, False])
+def test_braking_reads_current_speed_even_with_delayed_force(response):
+    _, robot, peds = _blocked_approach(delay=0.5, response=response)
+    peds.state[0, :4] = (5.9, 5.0, 0.0, 0.0)
+    for speed in (0.0, 0.0499, 0.05):
+        robot.state.velocity = (speed, 0.0)
+        peds.step(np.array([[-1.0, 0.0]]))
+        if response and speed < 0.05:
+            assert peds.vel()[0, 0] == pytest.approx(0.0)
+        else:
+            assert peds.vel()[0, 0] < 0.0
+
+
+def test_scripted_hold_inside_gap_stays_put():
+    _, _, peds = _blocked_approach()
+    peds.state[0, :4] = (5.8, 5.0, 0.0, 0.0)
+    peds.contact_held_indices.add(0)
+    peds.step(np.array([[1.0, 0.0]]))
+    np.testing.assert_array_equal(peds.state[0, :4], [5.8, 5.0, 0.0, 0.0])
+
+
+def test_late_braking_preserves_physical_collision():
+    _, robot, peds = _blocked_approach()
+    peds.state[0, 0] = 5.0 + 0.63 + 0.05
+    occupancy = ContinuousOccupancy(
+        width=20,
+        height=20,
+        get_agent_coords=lambda: robot.pos,
+        get_goal_coords=lambda: (3, 5),
+        get_obstacle_coords=lambda: np.empty((0, 4)),
+        get_pedestrian_coords=peds.pos,
+        agent_radius=robot.config.radius,
+        ped_radius=peds.agent_radius,
+    )
+    assert not occupancy.is_pedestrian_collision
+    peds.step(np.zeros((1, 2)))
+    assert peds.vel()[0, 0] == pytest.approx(-1.05)
+    assert occupancy.is_pedestrian_collision
+
+
+@pytest.mark.parametrize("gap", [0.0, 0.18, 0.36])
+def test_stopped_robot_gap_survives_settings_copy(gap):
+    """The simulator copies settings before binding the fixed disc."""
+    settings = SimulationSettings(obstacle_force_law=WALL, population_size=1, pedestrian_seed=1001)
+    settings.stopped_robot_surface_gap_m = gap
+    sim = init_simulators(
+        RobotSimulationConfig(sim_config=settings), _minimal_map(), random_start_pos=False
+    )[0]
+    robot = sim.robots[0]
+    robot.state.pose = ((5.0, 5.0), 0.0)
+    peds = sim.pysf_sim.peds
+    peds.state[0, :4] = (5 + robot.config.radius + peds.agent_radius + 0.3, 5, 0, 0)
+    peds.step(np.array([[-10.0, 0.0]]))
+    # Solve v * 0.1 + v² / 5 = 0.30 - gap, subject to the 1 m/s proposal.
+    assert -peds.vel()[0, 0] == pytest.approx({0: 1.0, 0.18: 0.56394103, 0.36: 0.0}[gap], abs=1e-6)
+    assert settings.to_dict()["stopped_robot_surface_gap_m"] == gap
+
+
+@pytest.mark.parametrize("invalid", [-0.1, np.inf, np.nan, True])
+def test_invalid_stopped_robot_gap_is_refused(invalid):
+    settings = SimulationSettings()
+    with pytest.raises((TypeError, ValueError), match="stopped_robot_surface_gap_m"):
+        settings.stopped_robot_surface_gap_m = invalid

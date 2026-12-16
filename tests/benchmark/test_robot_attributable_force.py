@@ -446,7 +446,12 @@ def test_ttc_episode_records_only_applicable_force_parameters(enabled):
     assert register["max_acceleration_m_s2"] == 2.9
     assert register["clearance_margin_m"] == 0.06
     assert register["stopped_robot_contact_rule"] == "projection_v2"
-    assert register["stopped_robot_braking_rule"] == "stopping_distance_v1"
+    assert register["stopped_robot_braking_rule"] == (
+        "stopping_distance_with_gap_v2" if enabled else "stopping_distance_v1"
+    )
+    assert register["stopped_robot_braking_enabled"] is enabled
+    assert register["stopped_robot_surface_gap_m"] == (0.36 if enabled else 0.0)
+    assert row["release_design_parameters"]["pedestrian_robot_steering_enabled"] is False
     assert register["stopped_robot_max_deceleration_m_s2"] == 2.5
     assert "10.1103/PhysRevE.94.022318" in register["stopped_robot_max_deceleration_source"]
     assert "0.1 s foundation step" in register["clearance_margin_source"]

@@ -19,6 +19,10 @@ changed:
   - classic_doorway_high                       # spawn clearance for the first pedestrian leg
   - classic_t_intersection_low                 # translated routes and wall clearance for the goal zone
   - classic_t_intersection_medium              # translated routes and wall clearance for the goal zone
+  - francis2023_entering_elevator  # pedestrian destination moved clear of the arrival path
+  - francis2023_exiting_elevator  # pedestrian destination moved clear of the arrival path
+  - francis2023_pedestrian_obstruction  # pedestrian destination moved clear of the arrival path
+  - francis2023_robot_overtaking  # pedestrian destination moved clear of the arrival path
 time_budget_only:
   - classic_merging_low                       # horizon 600 -> 650
   - classic_merging_medium                    # horizon 600 -> 650
@@ -43,9 +47,7 @@ unchanged:
   - francis2023_circular_crossing
   - francis2023_crowd_navigation
   - francis2023_down_path
-  - francis2023_entering_elevator
   - francis2023_entering_room
-  - francis2023_exiting_elevator
   - francis2023_exiting_room
   - francis2023_following_human
   - francis2023_frontal_approach
@@ -56,7 +58,5 @@ unchanged:
   - francis2023_leave_group
   - francis2023_narrow_hallway
   - francis2023_parallel_traffic
-  - francis2023_pedestrian_obstruction
   - francis2023_perpendicular_traffic
   - francis2023_robot_crowding
-  - francis2023_robot_overtaking

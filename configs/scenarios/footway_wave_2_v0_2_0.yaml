@@ -219,6 +219,8 @@ scenarios:
     speed_m_s: 1.0
     metadata: {preserve_authored_speed: true}
   metadata:
+    goal_area:
+      end_h1: The forward target is 2 m beyond the goal.
     footway_width_m: 1.8
     encounter: {family: lead_stop, actor: h1, action: stop, enabled: true, headway_s: 0.6, stop_deceleration_m_s2: 3.0}
   seeds: [4001, 4002]
@@ -232,6 +234,8 @@ scenarios:
     speed_m_s: 1.0
     metadata: {preserve_authored_speed: true}
   metadata:
+    goal_area:
+      end_h1: The forward target is 2 m beyond the goal.
     footway_width_m: 1.8
     encounter: {family: lead_stop, actor: h1, action: stop, enabled: false, headway_s: 0.6, stop_deceleration_m_s2: 3.0}
   seeds: [4001, 4002]
@@ -245,6 +249,8 @@ scenarios:
     speed_m_s: 1.0
     metadata: {preserve_authored_speed: true}
   metadata:
+    goal_area:
+      end_h1: The forward target is 2 m beyond the goal.
     footway_width_m: 1.8
     encounter: {family: lead_stop, actor: h1, action: stop, enabled: true, headway_s: 1.0, stop_deceleration_m_s2: 3.0}
   seeds: [4001, 4002]
@@ -258,6 +264,8 @@ scenarios:
     speed_m_s: 1.0
     metadata: {preserve_authored_speed: true}
   metadata:
+    goal_area:
+      end_h1: The forward target is 2 m beyond the goal.
     footway_width_m: 1.8
     encounter: {family: lead_stop, actor: h1, action: stop, enabled: false, headway_s: 1.0, stop_deceleration_m_s2: 3.0}
   seeds: [4001, 4002]
@@ -271,6 +279,8 @@ scenarios:
     speed_m_s: 1.0
     metadata: {preserve_authored_speed: true}
   metadata:
+    goal_area:
+      end_h1: The forward target is 2 m beyond the goal.
     footway_width_m: 1.8
     encounter: {family: lead_stop, actor: h1, action: stop, enabled: true, headway_s: 1.6, stop_deceleration_m_s2: 3.0}
   seeds: [4001, 4002]
@@ -284,6 +294,8 @@ scenarios:
     speed_m_s: 1.0
     metadata: {preserve_authored_speed: true}
   metadata:
+    goal_area:
+      end_h1: The forward target is 2 m beyond the goal.
     footway_width_m: 1.8
     encounter: {family: lead_stop, actor: h1, action: stop, enabled: false, headway_s: 1.6, stop_deceleration_m_s2: 3.0}
   seeds: [4001, 4002]
@@ -435,6 +447,8 @@ scenarios:
     speed_m_s: 1.0
     metadata: {preserve_authored_speed: true}
   metadata:
+    goal_area:
+      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
     footway_width_m: 1.8
     encounter: {family: turn_back, actor: h1, action: turn_back, enabled: true, headway_s: 0.6}
   seeds: [4001, 4002]
@@ -448,6 +462,8 @@ scenarios:
     speed_m_s: 1.0
     metadata: {preserve_authored_speed: true}
   metadata:
+    goal_area:
+      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
     footway_width_m: 1.8
     encounter: {family: turn_back, actor: h1, action: turn_back, enabled: false, headway_s: 0.6}
   seeds: [4001, 4002]
@@ -461,6 +477,8 @@ scenarios:
     speed_m_s: 1.0
     metadata: {preserve_authored_speed: true}
   metadata:
+    goal_area:
+      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
     footway_width_m: 1.8
     encounter: {family: turn_back, actor: h1, action: turn_back, enabled: true, headway_s: 1.0}
   seeds: [4001, 4002]
@@ -474,6 +492,8 @@ scenarios:
     speed_m_s: 1.0
     metadata: {preserve_authored_speed: true}
   metadata:
+    goal_area:
+      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
     footway_width_m: 1.8
     encounter: {family: turn_back, actor: h1, action: turn_back, enabled: false, headway_s: 1.0}
   seeds: [4001, 4002]
@@ -487,6 +507,8 @@ scenarios:
     speed_m_s: 1.0
     metadata: {preserve_authored_speed: true}
   metadata:
+    goal_area:
+      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
     footway_width_m: 1.8
     encounter: {family: turn_back, actor: h1, action: turn_back, enabled: true, headway_s: 1.6}
   seeds: [4001, 4002]
@@ -500,6 +522,8 @@ scenarios:
     speed_m_s: 1.0
     metadata: {preserve_authored_speed: true}
   metadata:
+    goal_area:
+      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
     footway_width_m: 1.8
     encounter: {family: turn_back, actor: h1, action: turn_back, enabled: false, headway_s: 1.6}
   seeds: [4001, 4002]
@@ -520,25 +544,29 @@ scenarios:
   - id: h1
     start: [20, 1.4]
     goal: null
-    trajectory: [[29.0, 1.4]]
+    trajectory: [[30.5, 1.4]]
     speed_m_s: 1.25
     metadata: {preserve_authored_speed: true}
     start_delay_s: 8.5
   - id: h2
     start: [21, 1.4]
     goal: null
-    trajectory: [[29.5, 1.4]]
+    trajectory: [[31.5, 1.4]]
     speed_m_s: 1.25
     metadata: {preserve_authored_speed: true}
     start_delay_s: 7.75
   - id: h3
     start: [22, 1.4]
     goal: null
-    trajectory: [[30.0, 1.4]]
+    trajectory: [[32.5, 1.4]]
     speed_m_s: 1.25
     metadata: {preserve_authored_speed: true}
     start_delay_s: 7.0
   metadata:
+    goal_area:
+      end_h1: The queue disperses 1.5 m beyond the goal.
+      end_h2: The queue disperses 2.5 m beyond the goal.
+      end_h3: The queue disperses 3.5 m beyond the goal.
     footway_width_m: 1.8
     family: queue_release
   seeds: [4001, 4002]
@@ -548,11 +576,13 @@ scenarios:
   - id: obstruction
     start: [21.4, 1.9]
     goal: null
-    trajectory: [[26, 1.9], [29, 1.4]]
+    trajectory: [[26, 1.9], [32, 1.4]]
     speed_m_s: 1.25
     metadata: {preserve_authored_speed: true}
     start_delay_s: 8.0
   metadata:
+    goal_area:
+      end_obstruction: After the delay the walker clears the boxes and continues 3 m beyond the goal.
     footway_width_m: 1.8
     family: clutter
     permitted_footway_edge_y_m: 1.0
@@ -773,6 +803,8 @@ scenarios:
     speed_m_s: 1.0
     metadata: {preserve_authored_speed: true}
   metadata:
+    goal_area:
+      end_h1: The forward target is 2 m beyond the goal.
     footway_width_m: 2.5
     encounter: {family: lead_stop, actor: h1, action: stop, enabled: true, headway_s: 0.6, stop_deceleration_m_s2: 2.5}
   seeds: [4001, 4002]
@@ -786,6 +818,8 @@ scenarios:
     speed_m_s: 1.0
     metadata: {preserve_authored_speed: true}
   metadata:
+    goal_area:
+      end_h1: The forward target is 2 m beyond the goal.
     footway_width_m: 2.5
     encounter: {family: lead_stop, actor: h1, action: stop, enabled: false, headway_s: 0.6, stop_deceleration_m_s2: 2.5}
   seeds: [4001, 4002]
@@ -799,6 +833,8 @@ scenarios:
     speed_m_s: 1.0
     metadata: {preserve_authored_speed: true}
   metadata:
+    goal_area:
+      end_h1: The forward target is 2 m beyond the goal.
     footway_width_m: 2.5
     encounter: {family: lead_stop, actor: h1, action: stop, enabled: true, headway_s: 1.0, stop_deceleration_m_s2: 1.5}
   seeds: [4001, 4002]
@@ -812,6 +848,8 @@ scenarios:
     speed_m_s: 1.0
     metadata: {preserve_authored_speed: true}
   metadata:
+    goal_area:
+      end_h1: The forward target is 2 m beyond the goal.
     footway_width_m: 2.5
     encounter: {family: lead_stop, actor: h1, action: stop, enabled: false, headway_s: 1.0, stop_deceleration_m_s2: 1.5}
   seeds: [4001, 4002]
@@ -825,6 +863,8 @@ scenarios:
     speed_m_s: 1.0
     metadata: {preserve_authored_speed: true}
   metadata:
+    goal_area:
+      end_h1: The forward target is 2 m beyond the goal.
     footway_width_m: 2.5
     encounter: {family: lead_stop, actor: h1, action: stop, enabled: true, headway_s: 1.6, stop_deceleration_m_s2: 1.5}
   seeds: [4001, 4002]
@@ -838,6 +878,8 @@ scenarios:
     speed_m_s: 1.0
     metadata: {preserve_authored_speed: true}
   metadata:
+    goal_area:
+      end_h1: The forward target is 2 m beyond the goal.
     footway_width_m: 2.5
     encounter: {family: lead_stop, actor: h1, action: stop, enabled: false, headway_s: 1.6, stop_deceleration_m_s2: 1.5}
   seeds: [4001, 4002]
@@ -989,6 +1031,8 @@ scenarios:
     speed_m_s: 1.0
     metadata: {preserve_authored_speed: true}
   metadata:
+    goal_area:
+      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
     footway_width_m: 2.5
     encounter: {family: turn_back, actor: h1, action: turn_back, enabled: true, headway_s: 0.6}
   seeds: [4001, 4002]
@@ -1002,6 +1046,8 @@ scenarios:
     speed_m_s: 1.0
     metadata: {preserve_authored_speed: true}
   metadata:
+    goal_area:
+      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
     footway_width_m: 2.5
     encounter: {family: turn_back, actor: h1, action: turn_back, enabled: false, headway_s: 0.6}
   seeds: [4001, 4002]
@@ -1015,6 +1061,8 @@ scenarios:
     speed_m_s: 1.0
     metadata: {preserve_authored_speed: true}
   metadata:
+    goal_area:
+      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
     footway_width_m: 2.5
     encounter: {family: turn_back, actor: h1, action: turn_back, enabled: true, headway_s: 1.0}
   seeds: [4001, 4002]
@@ -1028,6 +1076,8 @@ scenarios:
     speed_m_s: 1.0
     metadata: {preserve_authored_speed: true}
   metadata:
+    goal_area:
+      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
     footway_width_m: 2.5
     encounter: {family: turn_back, actor: h1, action: turn_back, enabled: false, headway_s: 1.0}
   seeds: [4001, 4002]
@@ -1041,6 +1091,8 @@ scenarios:
     speed_m_s: 1.0
     metadata: {preserve_authored_speed: true}
   metadata:
+    goal_area:
+      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
     footway_width_m: 2.5
     encounter: {family: turn_back, actor: h1, action: turn_back, enabled: true, headway_s: 1.6}
   seeds: [4001, 4002]
@@ -1054,6 +1106,8 @@ scenarios:
     speed_m_s: 1.0
     metadata: {preserve_authored_speed: true}
   metadata:
+    goal_area:
+      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
     footway_width_m: 2.5
     encounter: {family: turn_back, actor: h1, action: turn_back, enabled: false, headway_s: 1.6}
   seeds: [4001, 4002]
@@ -1073,25 +1127,29 @@ scenarios:
   - id: h1
     start: [20, 1.4]
     goal: null
-    trajectory: [[29.0, 1.4]]
+    trajectory: [[30.5, 1.4]]
     speed_m_s: 1.25
     metadata: {preserve_authored_speed: true}
     start_delay_s: 8.5
   - id: h2
     start: [21, 1.4]
     goal: null
-    trajectory: [[29.5, 1.4]]
+    trajectory: [[31.5, 1.4]]
     speed_m_s: 1.25
     metadata: {preserve_authored_speed: true}
     start_delay_s: 7.75
   - id: h3
     start: [22, 1.4]
     goal: null
-    trajectory: [[30.0, 1.4]]
+    trajectory: [[32.5, 1.4]]
     speed_m_s: 1.25
     metadata: {preserve_authored_speed: true}
     start_delay_s: 7.0
   metadata:
+    goal_area:
+      end_h1: The queue disperses 1.5 m beyond the goal.
+      end_h2: The queue disperses 2.5 m beyond the goal.
+      end_h3: The queue disperses 3.5 m beyond the goal.
     footway_width_m: 2.5
     family: queue_release
   seeds: [4001, 4002]
@@ -1101,11 +1159,13 @@ scenarios:
   - id: obstruction
     start: [21.4, 2.25]
     goal: null
-    trajectory: [[26, 2.25], [29, 1.4]]
+    trajectory: [[26, 2.25], [32, 1.4]]
     speed_m_s: 1.25
     metadata: {preserve_authored_speed: true}
     start_delay_s: 8.0
   metadata:
+    goal_area:
+      end_obstruction: After the delay the walker clears the boxes and continues 3 m beyond the goal.
     footway_width_m: 2.5
     family: clutter
     permitted_footway_edge_y_m: 1.0

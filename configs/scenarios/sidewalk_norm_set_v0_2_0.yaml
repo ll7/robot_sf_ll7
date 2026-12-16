@@ -72,6 +72,7 @@ scenarios:
     norm_set: {type: F180, passage_width_m: 1.8, norm: clear footway width for two people passing, source: 'RASt
         06 Ziffer 6.1.6.1 (EFA 2002), secondary: DVR 2020', clearance_ratio: 2.5714}
     design: docs/scenario_norm_set_v0_2_0.md
+    goal_area: {end_h1: The walker continues beyond the far edge of the robot goal.}
   seeds: [1001, 1002, 1003]
 - name: norm_footway_1p80m__same_direction_2
   map_file: ../../maps/successor_svg_maps/norm_set_footway_1p80m_same_direction_2_v1.svg
@@ -89,6 +90,8 @@ scenarios:
     norm_set: {type: F180, passage_width_m: 1.8, norm: clear footway width for two people passing, source: 'RASt
         06 Ziffer 6.1.6.1 (EFA 2002), secondary: DVR 2020', clearance_ratio: 2.5714}
     design: docs/scenario_norm_set_v0_2_0.md
+    goal_area: {end_h1: The walker continues beyond the far edge of the robot goal., end_h2: The walker
+        continues beyond the far edge of the robot goal.}
   seeds: [1001, 1002, 1003]
 - name: norm_footway_1p80m__same_direction_3
   map_file: ../../maps/successor_svg_maps/norm_set_footway_1p80m_same_direction_3_v1.svg
@@ -107,6 +110,9 @@ scenarios:
     norm_set: {type: F180, passage_width_m: 1.8, norm: clear footway width for two people passing, source: 'RASt
         06 Ziffer 6.1.6.1 (EFA 2002), secondary: DVR 2020', clearance_ratio: 2.5714}
     design: docs/scenario_norm_set_v0_2_0.md
+    goal_area: {end_h1: The walker continues beyond the far edge of the robot goal., end_h2: The walker
+        continues beyond the far edge of the robot goal., end_h3: The walker continues beyond the far
+        edge of the robot goal.}
   seeds: [1001, 1002, 1003]
 - name: norm_footway_2p50m__oncoming_1
   map_file: ../../maps/successor_svg_maps/norm_set_footway_2p50m_oncoming_1_v1.svg
@@ -174,6 +180,7 @@ scenarios:
     norm_set: {type: F250, passage_width_m: 2.5, norm: total footway side space (0.50 + 1.80 + 0.20 m),
       source: 'RASt 06 Ziffer 6.1.6.1 (EFA 2002), secondary: Gerlach, Uni Wuppertal', clearance_ratio: 3.5714}
     design: docs/scenario_norm_set_v0_2_0.md
+    goal_area: {end_h1: The walker continues beyond the far edge of the robot goal.}
   seeds: [1001, 1002, 1003]
 - name: norm_footway_2p50m__same_direction_2
   map_file: ../../maps/successor_svg_maps/norm_set_footway_2p50m_same_direction_2_v1.svg
@@ -191,6 +198,8 @@ scenarios:
     norm_set: {type: F250, passage_width_m: 2.5, norm: total footway side space (0.50 + 1.80 + 0.20 m),
       source: 'RASt 06 Ziffer 6.1.6.1 (EFA 2002), secondary: Gerlach, Uni Wuppertal', clearance_ratio: 3.5714}
     design: docs/scenario_norm_set_v0_2_0.md
+    goal_area: {end_h1: The walker continues beyond the far edge of the robot goal., end_h2: The walker
+        continues beyond the far edge of the robot goal.}
   seeds: [1001, 1002, 1003]
 - name: norm_footway_2p50m__same_direction_3
   map_file: ../../maps/successor_svg_maps/norm_set_footway_2p50m_same_direction_3_v1.svg
@@ -209,6 +218,9 @@ scenarios:
     norm_set: {type: F250, passage_width_m: 2.5, norm: total footway side space (0.50 + 1.80 + 0.20 m),
       source: 'RASt 06 Ziffer 6.1.6.1 (EFA 2002), secondary: Gerlach, Uni Wuppertal', clearance_ratio: 3.5714}
     design: docs/scenario_norm_set_v0_2_0.md
+    goal_area: {end_h1: The walker continues beyond the far edge of the robot goal., end_h2: The walker
+        continues beyond the far edge of the robot goal., end_h3: The walker continues beyond the far
+        edge of the robot goal.}
   seeds: [1001, 1002, 1003]
 - name: norm_footway_obstacle_1p22m__oncoming_1
   map_file: ../../maps/successor_svg_maps/norm_set_obstacle_1p22m_oncoming_1_v1.svg

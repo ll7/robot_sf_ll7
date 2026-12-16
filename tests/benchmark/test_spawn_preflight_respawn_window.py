@@ -143,7 +143,7 @@ def test_release_step1_collision_is_measured(monkeypatch, contact_step):
             "robot_pedestrian_min_surface_clearance_m": 1.0,
         },
     )
-    monkeypatch.setattr(sp, "_static_map_warnings", lambda _sim: [])
+    monkeypatch.setattr(sp, "_static_map_warnings", lambda _sim, _meta: [])
     monkeypatch.setattr(sp, "_build_occupancy_analysis", lambda *_a, **_kw: {})
     monkeypatch.setattr(
         sp,

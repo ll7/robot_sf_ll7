@@ -81,6 +81,8 @@ scenarios:
     wait_at: [{waypoint_index: 0, wait_s: 5.0}]
     metadata: {preserve_authored_speed: true}
   metadata:
+    goal_area:
+      goal_0: The thin side bounds the robot centre. The entry is 2 m deep along the route.
     archetype: doorway
     density: low
     flow: bi
@@ -108,6 +110,8 @@ scenarios:
     goal: null
     trajectory: [[24.0, 14.43], [30.0, 16.0]]
   metadata:
+    goal_area:
+      goal_0: The thin side bounds the robot centre. The entry is 2 m deep along the route.
     archetype: doorway
     density: medium
     flow: bi
@@ -138,6 +142,9 @@ scenarios:
     goal: null
     trajectory: [[24.0, 14.43], [30.0, 17.5]]
   metadata:
+    goal_area:
+      goal_0: The thin side bounds the robot centre. The entry is 2 m deep along the route.
+      start_h3: One oncoming departure. The actor leaves the arrival area and does not respawn.
     archetype: doorway
     density: high
     flow: bi
@@ -162,6 +169,8 @@ scenarios:
     wait_at: [{waypoint_index: 0, wait_s: 5.0}]
     metadata: {preserve_authored_speed: true}
   metadata:
+    goal_area:
+      goal_0: The thin side bounds the robot centre. The entry is 2 m deep along the route.
     archetype: bottleneck
     density: low
     flow: bi
@@ -187,6 +196,8 @@ scenarios:
     wait_at: [{waypoint_index: 0, wait_s: 4.0}]
     metadata: {preserve_authored_speed: true}
   metadata:
+    goal_area:
+      goal_0: The thin side bounds the robot centre. The entry is 2 m deep along the route.
     archetype: bottleneck
     density: medium
     flow: bi
@@ -217,6 +228,8 @@ scenarios:
     goal: null
     trajectory: [[20.58, 29.0], [23.5, 36.0]]
   metadata:
+    goal_area:
+      goal_0: The thin side bounds the robot centre. The entry is 2 m deep along the route.
     archetype: bottleneck
     density: high
     flow: bi
@@ -241,6 +254,9 @@ scenarios:
     wait_at: [{waypoint_index: 0, wait_s: 3.2}]
     metadata: {preserve_authored_speed: true}
   metadata:
+    goal_area:
+      goal_0: The thin side bounds the robot centre. The entry is 2 m deep along the route.
+      start_h1: One oncoming departure. The actor leaves the arrival area and does not respawn.
     archetype: narrow_hallway
     flow: bi
     spawn_mode: markers
@@ -280,6 +296,9 @@ scenario_overrides_by_name:
   classic_merging_medium:
     simulation_config: {max_episode_steps: 650}
   francis2023_blind_corner:
+    metadata:
+      goal_area:
+        start_h1: One oncoming departure. The actor leaves the arrival area and does not respawn.
     simulation_config: {max_episode_steps: 450}
     single_pedestrians:
     - {id: h1, goal_poi: poi_h1_goal, metadata: {preserve_authored_speed: true}}
@@ -287,32 +306,51 @@ scenario_overrides_by_name:
     simulation_config: {max_episode_steps: 750}
   # These pedestrians define the interaction but have no runtime role or speed override.
   francis2023_down_path:
+    metadata:
+      goal_area:
+        end_h1: The parallel path ends 3 m to the side of the robot goal.
     single_pedestrians:
     - {id: h1, goal_poi: poi_h1_goal, metadata: {preserve_authored_speed: true}}
   francis2023_frontal_approach:
+    metadata:
+      goal_area:
+        start_h1: One oncoming departure. The actor leaves the arrival area and does not respawn.
     single_pedestrians:
     - {id: h1, goal_poi: poi_h1_goal, metadata: {preserve_authored_speed: true}}
   francis2023_intersection_no_gesture:
     single_pedestrians:
     - {id: h1, goal_poi: poi_h1_goal, metadata: {preserve_authored_speed: true}}
   francis2023_narrow_hallway:
+    metadata:
+      goal_area:
+        start_h1: One oncoming departure. The actor leaves the arrival area and does not respawn.
     single_pedestrians:
     - {id: h1, goal_poi: poi_h1_goal, metadata: {preserve_authored_speed: true}}
   francis2023_narrow_doorway:
+    metadata:
+      goal_area:
+        start_h1: One oncoming departure. The actor leaves the arrival area and does not respawn.
     single_pedestrians:
     - {id: h1, goal_poi: poi_h1_goal, metadata: {preserve_authored_speed: true}}
   francis2023_entering_room:
+    metadata:
+      goal_area:
+        end_h1: The room occupant moves to the back corner and leaves the doorway and centre clear.
     single_pedestrians:
     - {id: h1, goal_poi: poi_h1_goal, metadata: {preserve_authored_speed: true}}
   francis2023_exiting_room:
     single_pedestrians:
     - {id: h1, goal_poi: poi_h1_goal, metadata: {preserve_authored_speed: true}}
   francis2023_entering_elevator:
+    metadata:
+      goal_area:
+        start_h1: The passenger starts inside the cabin and steps aside once.
+        end_h1: Sharing the cabin defines this task. The passenger waits in the far corner off the entry line.
     single_pedestrians:
-    - {id: h1, goal_poi: poi_h1_goal, metadata: {preserve_authored_speed: true}}
+    - {id: h1, goal: [17.05, 12.05], metadata: {preserve_authored_speed: true}}
   francis2023_exiting_elevator:
     single_pedestrians:
-    - {id: h1, goal_poi: poi_h1_goal, metadata: {preserve_authored_speed: true}}
+    - {id: h1, goal: [9.0, 12.0], metadata: {preserve_authored_speed: true}}
   francis2023_intersection_wait:
     single_pedestrians:
     - id: h1
@@ -333,13 +371,15 @@ scenario_overrides_by_name:
   francis2023_pedestrian_obstruction:
     single_pedestrians:
     - id: h1
-      goal_poi: poi_h1_goal
+      goal: null
+      trajectory: [[31.0, 5.0], [32.0, 8.0]]
       speed_m_s: 0.39
       note: slow walker (tuning pending)
   francis2023_robot_overtaking:
     single_pedestrians:
     - id: h1
-      goal_poi: poi_h1_goal
+      goal: null
+      trajectory: [[31.0, 4.0], [32.0, 2.0]]
       speed_m_s: 0.39
       note: slow walker (tuning pending)
   francis2023_join_group:
@@ -366,17 +406,32 @@ scenario_overrides_by_name:
   # F-20: use the inherited map without pedestrian markers as the empty control.
   classic_bottleneck_low:
     metadata:
+      goal_area:
+        zone_0: Zero route density keeps the source inactive.
       flow: none
       spawn_mode: none
       interaction_role: empty_control
       plausibility:
         notes: Geometry-only control with zero route density and no pedestrian markers.
+  classic_bottleneck_medium:
+    metadata:
+      goal_area:
+        zone_0: Zero route density keeps the source inactive.
+        start_h1: One oncoming departure. The actor leaves the arrival area and does not respawn.
+  classic_bottleneck_high:
+    metadata:
+      goal_area:
+        zone_0: Zero route density keeps the source inactive.
+        start_h1: One oncoming departure. The actor leaves the arrival area and does not respawn.
+        start_h2: One oncoming departure. The actor leaves the arrival area and does not respawn.
+        start_h3: One oncoming departure. The actor leaves the arrival area and does not respawn.
   # Lanes from the 0.1.0 authoring successor (commit 90c4052b6), re-authored for #10673:
   # lanes 0.76 m apart (0.56 m body + 0.20 m), 0.70 m inside the post corners, waypoints
   # at both mouths of each opening so a walker pushed off its lane re-aims through the
   # opening instead of pinning on a post face, and l-lane starts >= 3.5 m from the robot
   # spawn zone so the reset spawn guard has no reason to move them.
   classic_realworld_double_bottleneck_high:
+    map_file: ../../maps/successor_svg_maps/issue_10849_classic_realworld_double_bottleneck_v3.svg
     simulation_config:
       ped_density: 0.08
     metadata:
@@ -388,22 +443,22 @@ scenario_overrides_by_name:
       speed_m_s: null
       start: [13.0, 13.7]
       goal: null
-      trajectory: [[16.5, 13.7], [23.5, 13.7], [36.5, 13.7], [43.5, 13.7], [50.0, 13.7]]
+      trajectory: [[16.5, 13.7], [23.5, 13.7], [36.5, 13.7], [43.5, 13.7], [65.0, 13.7]]
     - id: l2
       speed_m_s: null
       start: [11.75, 13.7]
       goal: null
-      trajectory: [[16.5, 13.7], [23.5, 13.7], [36.5, 13.7], [43.5, 13.7], [50.0, 13.7]]
+      trajectory: [[16.5, 13.7], [23.5, 13.7], [36.5, 13.7], [43.5, 13.7], [63.5, 13.7]]
     - id: l3
       speed_m_s: null
       start: [10.5, 13.7]
       goal: null
-      trajectory: [[16.5, 13.7], [23.5, 13.7], [36.5, 13.7], [43.5, 13.7], [50.0, 13.7]]
+      trajectory: [[16.5, 13.7], [23.5, 13.7], [36.5, 13.7], [43.5, 13.7], [62.0, 13.7]]
     - id: l4
       speed_m_s: null
       start: [13.0, 14.46]
       goal: null
-      trajectory: [[16.5, 14.46], [23.5, 14.46], [36.5, 14.46], [43.5, 14.46], [50.0, 14.46]]
+      trajectory: [[16.5, 14.46], [23.5, 14.46], [36.5, 14.46], [43.5, 14.46], [60.5, 14.46]]
     - id: r1
       speed_m_s: null
       start: [50.0, 16.3]
@@ -416,7 +471,7 @@ scenario_overrides_by_name:
       trajectory: [[43.5, 16.3], [36.5, 16.3], [23.5, 16.3], [16.5, 16.3], [10.0, 16.3]]
     - id: r3
       speed_m_s: null
-      start: [53.0, 16.3]
+      start: [58.0, 16.3]
       goal: null
       trajectory: [[43.5, 16.3], [36.5, 16.3], [23.5, 16.3], [16.5, 16.3], [10.0, 16.3]]
     - id: r4
@@ -431,7 +486,7 @@ scenario_overrides_by_name:
     single_pedestrians:
     - id: p1
       goal: null
-      trajectory: [[24.0, 22.0], [24.0, 18.5], [38.0, 22.0], [76.0, 22.0]]
+      trajectory: [[24.0, 22.0], [24.0, 18.5], [38.0, 22.0], [69.0, 22.0], [72.0, 19.0]]
       wait_at:
       - waypoint_index: 1
         wait_s: 6.0

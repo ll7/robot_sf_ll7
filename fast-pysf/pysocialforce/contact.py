@@ -21,6 +21,21 @@ MARGIN_M = 1e-8
 _NO_FIXED_DISCS = np.empty((0, 4))
 
 
+@njit(nogil=True, inline="always")
+def _braking_reserve(dx, dy, proposal, clearance_radius, surface_gap):
+    """Choose the braking reserve for a stopped robot.
+
+    Returns:
+        Zero for a clear glancing path or the preferred surface gap otherwise.
+    """
+    # The closest distance along the line is |offset x v| / |v|. Compare
+    # squared distances without division so a zero proposal retains the
+    # reserve against pressure from another pedestrian.
+    vx, vy = proposal[0], proposal[1]
+    misses_body = (dx * vy - dy * vx) ** 2 > clearance_radius**2 * (vx * vx + vy * vy)
+    return 0.0 if misses_body else surface_gap
+
+
 @njit(nogil=True)
 def _constraints(xy, caps, walls, radius, dt, buffers, broad_phase, obstacle_geometry):
     """Build reachable supporting halfspaces for pedestrian pairs and obstacles.
@@ -28,7 +43,7 @@ def _constraints(xy, caps, walls, radius, dt, buffers, broad_phase, obstacle_geo
     Returns:
         Number of reachable pair and wall constraints.
     """
-    indices, normals, gap_rates, fixed = buffers
+    indices, normals, gap_rates, fixed, proposal = buffers
     pairs, order = broad_phase
     wall_geometry, fixed_discs, previous_velocity, surface_gap = obstacle_geometry
     count = 0
@@ -89,7 +104,8 @@ def _constraints(xy, caps, walls, radius, dt, buffers, broad_phase, obstacle_geo
             nx, ny = dx / distance, dy / distance
             previous_inward = -(previous_velocity[i, 0] * nx + previous_velocity[i, 1] * ny)
             residual_inward = max(0.0, previous_inward - max_deceleration * dt)
-            gap = max(0.0, distance - clearance_radius - surface_gap - MARGIN_M)
+            reserve = _braking_reserve(dx, dy, proposal[i], clearance_radius, surface_gap)
+            gap = max(0.0, distance - clearance_radius - reserve - MARGIN_M)
             # Positive root of speed * dt + speed**2 / (2 * deceleration) = gap.
             stopping_speed = 2 * gap / (dt + np.sqrt(dt**2 + 2 * gap / max_deceleration))
             indices[count] = i, -len(walls) - disc_index - 1
@@ -567,7 +583,7 @@ def _project(  # noqa: PLR0912, PLR0913
         walls,
         radius,
         dt,
-        (indices, normals, gap_rates, fixed),
+        (indices, normals, gap_rates, fixed, velocity),
         broad_phase,
         obstacle_geometry,
     )

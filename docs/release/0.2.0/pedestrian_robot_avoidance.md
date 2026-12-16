@@ -44,10 +44,12 @@ The gap is a modelling choice based on the illustrative passing distance in
 [Neggers et al. (2022), §2.3](https://doi.org/10.3389/frobt.2022.915972).
 The study measured comfort during passing. It did not measure stopping distances.
 
-Below 0.05 m/s the simulator treats the robot as a fixed disc. The projection
-starts checking the approach one preferred gap earlier and reserves that gap
-once when calculating the speed limit. It changes only the inward component.
-A pedestrian already inside the gap can stay there or move away. The collision
+Below 0.05 m/s the simulator treats the robot as a fixed disc. It checks
+the approach one preferred gap earlier. If the proposed straight path
+would intersect the disc formed by the two body radii, the projection
+reserves that gap once when limiting inward speed. A glancing path that
+clears the bodies keeps the physical braking limit. A stationary walker
+retains the reserve against crowd pressure and can still move away. The collision
 check still uses both physical radii, and the 0.50 m near-miss band includes
 the intended stop.
 

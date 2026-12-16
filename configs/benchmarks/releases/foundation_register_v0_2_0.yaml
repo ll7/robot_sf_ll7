@@ -319,6 +319,8 @@ entries:
         $by_scenario: {default: stopping_distance_with_gap_v2, wave_2_non_yielding_1p80: stopping_distance_v1, wave_2_non_yielding_2p50: stopping_distance_v1}
       effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_braking_enabled:
         $by_scenario: {default: true, wave_2_non_yielding_1p80: false, wave_2_non_yielding_2p50: false}
+      effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_gap_activation:
+        $by_scenario: {default: physical_collision_course, wave_2_non_yielding_1p80: "off", wave_2_non_yielding_2p50: "off"}
       effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_surface_gap_m:
         $by_scenario: {default: 0.36, wave_2_non_yielding_1p80: 0.0, wave_2_non_yielding_2p50: 0.0}
       effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_max_deceleration_m_s2: 2.5
@@ -341,6 +343,7 @@ entries:
         effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_contact_rule: {$absent: true}
         effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_braking_rule: {$absent: true}
         effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_braking_enabled: {$absent: true}
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_gap_activation: {$absent: true}
         effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_surface_gap_m: {$absent: true}
         effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_max_deceleration_m_s2: {$absent: true}
         effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.robot_rest_speed_m_s: {$absent: true}
@@ -359,6 +362,7 @@ entries:
         effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_contact_rule: {$absent: true}
         effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_braking_rule: {$absent: true}
         effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_braking_enabled: {$absent: true}
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_gap_activation: {$absent: true}
         effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_surface_gap_m: {$absent: true}
         effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_max_deceleration_m_s2: {$absent: true}
         effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.robot_rest_speed_m_s: {$absent: true}
@@ -368,10 +372,11 @@ entries:
         effective_physics.release_design_parameters.pedestrian_robot_force_law.enabled: false
         effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_braking_rule: stopping_distance_v1
         effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_braking_enabled: false
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_gap_activation: "off"
         effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_surface_gap_m: 0.0
       ped_late_reaction:
         effective_physics.release_design_parameters.pedestrian_robot_force_law.reaction_delay_s: 0.5
-    note: "Relative velocity and the sum of the radii plus a 0.06 m clearance margin determine time to contact. A 30 s head-on clearance sweep at the 0.1 s step set the 2.9 m/s² acceleration cap, and head-on and tangent probes set the margin. The author chose zero weight directly behind the pedestrian. A robot slower than 0.05 m/s counts as at rest, the same speed at which collision attribution calls a contact passive (ROBOT_REST_SPEED_M_S, one constant). The projection targets a 0.36 m surface gap to a resting robot using its current state even in the late-reaction arm. Braking at up to 2.5 m/s² can still leave inward motion after a late stop. The inattentive arm and both non-yielding scenes disable this rule. Moving-versus-stopped robot collision attribution is opt-in and is outside the 0.2.0 main binding."
+    note: "Relative velocity and the sum of the radii plus a 0.06 m clearance margin determine time to contact. A 30 s head-on clearance sweep at the 0.1 s step set the 2.9 m/s² acceleration cap, and head-on and tangent probes set the margin. The author chose zero weight directly behind the pedestrian. A robot slower than 0.05 m/s counts as at rest, the same speed at which collision attribution calls a contact passive (ROBOT_REST_SPEED_M_S, one constant). On a collision course the projection targets a 0.36 m surface gap to a resting robot using its current state even in the late-reaction arm. A glancing path that clears the body retains the physical braking bound. Braking at up to 2.5 m/s² can still leave inward motion after a late stop. The inattentive arm and both non-yielding scenes disable this rule. Moving-versus-stopped robot collision attribution is opt-in and is outside the 0.2.0 main binding."
   - id: F-15
     kind: plant-rule
     name: Spawn heading and observation geometry

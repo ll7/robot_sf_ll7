@@ -523,7 +523,7 @@ rows:
   foundation_register: F-14
 - id: A-27
   group: pedestrian response to the robot
-  assumption: A pedestrian on a collision course aims to stop 0.36 m from the surface of a resting robot. This deceleration limits how quickly the pedestrian can brake.
+  assumption: A pedestrian without a clear path past a resting robot aims to stop 0.36 m from its surface. This deceleration limits how quickly the pedestrian can brake.
   value: 2.5
   unit: m/s²
   set_in:
@@ -537,7 +537,9 @@ rows:
   note: >-
     The nominal gap (SimulationSettings.stopped_robot_surface_gap_m) uses the illustrative
     passing distance in Neggers et al. (2022), doi:10.3389/frobt.2022.915972, §2.3, as a scale.
-    It is a modelling choice. Glancing paths that clear the body keep the physical braking bound.
+    It is a modelling choice. A glancing path keeps the physical braking bound only if the line
+    misses the robot and the pedestrian can brake from the speed cap along that path without
+    touching a wall, an obstacle or another body at its current position.
     A late stop can still cause contact. Zero restores body-only
     braking and 0.18 m tests a smaller gap in development.
   foundation_register: F-14

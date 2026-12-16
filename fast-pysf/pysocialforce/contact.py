@@ -16,24 +16,76 @@ cKDTree = cast("Any", spatial).cKDTree
 
 RULE = "projection_v2"
 STOPPED_ROBOT_BRAKING_RULE = "stopping_distance_v1"
-STOPPED_ROBOT_GAP_BRAKING_RULE = "stopping_distance_with_gap_v2"
+STOPPED_ROBOT_GAP_BRAKING_RULE = "stopping_distance_with_gap_v3"
 MARGIN_M = 1e-8
 _NO_FIXED_DISCS = np.empty((0, 4))
 
 
 @njit(nogil=True, inline="always")
-def _braking_reserve(dx, dy, proposal, clearance_radius, surface_gap):
-    """Choose the braking reserve for a stopped robot.
+def _touches_segment(segment, x, y, radius):
+    """Return whether a disc touches a finite segment, including either end."""
+    ax, ay, bx, by = segment
+    sx, sy = bx - ax, by - ay
+    length2 = sx * sx + sy * sy
+    t = 0.0
+    if length2 > 0.0:
+        t = min(1.0, max(0.0, ((x - ax) * sx + (y - ay) * sy) / length2))
+    return (x - ax - t * sx) ** 2 + (y - ay - t * sy) ** 2 <= radius**2
+
+
+@njit(nogil=True)
+def _sweep_hits_wall(path, wall, radius):
+    """Return whether the moving disc meets the wall anywhere along its path."""
+    ax, ay, bx, by = path
+    cx, cy, ex, ey = wall
+    # Crossing interiors can be far from all four endpoints. Otherwise the
+    # closest pair includes an endpoint, even for parallel or point segments.
+    sx, sy = bx - ax, by - ay
+    wx, wy = ex - cx, ey - cy
+    wall_straddles = (sx * (cy - ay) - sy * (cx - ax)) * (sx * (ey - ay) - sy * (ex - ax)) < 0
+    path_straddles = (wx * (ay - cy) - wy * (ax - cx)) * (wx * (by - cy) - wy * (bx - cx)) < 0
+    if wall_straddles and path_straddles:
+        return True
+    return (
+        _touches_segment(path, cx, cy, radius)
+        or _touches_segment(path, ex, ey, radius)
+        or _touches_segment(wall, ax, ay, radius)
+        or _touches_segment(wall, bx, by, radius)
+    )
+
+
+@njit(nogil=True)
+def _braking_reserve(i, disc_index, proposal, braking_reach, surface_gap, geometry):
+    """Choose the reserve before projection, using bodies at their current positions.
 
     Returns:
         Zero for a clear glancing path or the preferred surface gap otherwise.
     """
-    # The closest distance along the line is |offset x v| / |v|. Compare
-    # squared distances without division so a zero proposal retains the
-    # reserve against pressure from another pedestrian.
+    if surface_gap == 0.0:
+        return 0.0
+    xy, walls, discs, radius = geometry
+    x, y = xy[i, 0], xy[i, 1]
+    cx, cy, disc_radius, _ = discs[disc_index]
+    dx, dy = x - cx, y - cy
     vx, vy = proposal[0], proposal[1]
-    misses_body = (dx * vy - dy * vx) ** 2 > clearance_radius**2 * (vx * vx + vy * vy)
-    return 0.0 if misses_body else surface_gap
+    speed2 = vx * vx + vy * vy
+    # The line must miss the robot. A zero proposal keeps the reserve.
+    if (dx * vy - dy * vx) ** 2 <= (radius + disc_radius) ** 2 * speed2:
+        return surface_gap
+    # Sweep along that heading for the same capped braking distance used
+    # for admission. One-step contact candidates alone miss later obstacles.
+    scale = braking_reach / np.sqrt(speed2)
+    path = (x, y, x + scale * vx, y + scale * vy)
+    for wall in walls:
+        if _sweep_hits_wall(path, (wall[0], wall[1], wall[2], wall[3]), radius):
+            return surface_gap
+    for j in range(len(xy)):
+        if j != i and _touches_segment(path, xy[j, 0], xy[j, 1], 2 * radius):
+            return surface_gap
+    for j, (ox, oy, other_radius, _) in enumerate(discs):
+        if j != disc_index and _touches_segment(path, ox, oy, radius + other_radius):
+            return surface_gap
+    return 0.0
 
 
 @njit(nogil=True)
@@ -91,20 +143,23 @@ def _constraints(xy, caps, walls, radius, dt, buffers, broad_phase, obstacle_geo
             # Keep roundoff-sized contacts constrained without repairing real overlap.
             if distance2 < (clearance_radius - 1e-9) ** 2:
                 continue
-            max_speed = caps[i]
             # Only the stopping target includes the preferred surface gap.
-            reach = (
-                clearance_radius
-                + surface_gap
-                + max_speed * (dt + max_speed / (2 * max_deceleration))
-            )
+            braking_reach = caps[i] * (dt + caps[i] / (2 * max_deceleration))
+            reach = clearance_radius + surface_gap + braking_reach
             if distance2 > (reach + MARGIN_M) ** 2:
                 continue
             distance = np.sqrt(distance2)
             nx, ny = dx / distance, dy / distance
             previous_inward = -(previous_velocity[i, 0] * nx + previous_velocity[i, 1] * ny)
             residual_inward = max(0.0, previous_inward - max_deceleration * dt)
-            reserve = _braking_reserve(dx, dy, proposal[i], clearance_radius, surface_gap)
+            reserve = _braking_reserve(
+                i,
+                disc_index,
+                proposal[i],
+                braking_reach,
+                surface_gap,
+                (xy, walls, fixed_discs, radius),
+            )
             gap = max(0.0, distance - clearance_radius - reserve - MARGIN_M)
             # Positive root of speed * dt + speed**2 / (2 * deceleration) = gap.
             stopping_speed = 2 * gap / (dt + np.sqrt(dt**2 + 2 * gap / max_deceleration))

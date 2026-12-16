@@ -45,17 +45,22 @@ The gap is a modelling choice based on the illustrative passing distance in
 The study measured comfort during passing. It did not measure stopping distances.
 
 Below 0.05 m/s the simulator treats the robot as a fixed disc. It checks
-the approach one preferred gap earlier. If the proposed straight path
-would intersect the disc formed by the two body radii, the projection
-reserves that gap once when limiting inward speed. A glancing path that
-clears the bodies keeps the physical braking limit. A stationary walker
-retains the reserve against crowd pressure and can still move away. The collision
+the approach one preferred gap earlier and reserves that gap once when
+limiting inward speed. A stationary walker retains the reserve against
+crowd pressure and can still move away.
+
+A glancing approach keeps the physical braking limit only when the proposed
+line misses the robot and the pedestrian has room to brake along it. The
+simulator checks the full width of the pedestrian against walls, obstacle
+edges and other bodies at their current positions. It checks one step at
+the pedestrian's speed cap plus the distance needed to brake from that speed.
+This lets a wall block a pass even when the next step is clear. The collision
 check still uses both physical radii, and the 0.50 m near-miss band includes
 the intended stop.
 
 The episode's effective physics record gives the installed rule, its activation
 and the gap in the time-to-collision (TTC) register. The foundation model uses
-`stopping_distance_with_gap_v2` when the gap is positive. For development,
+`stopping_distance_with_gap_v3` when the gap is positive. For development,
 set `simulation_config.stopped_robot_surface_gap_m` to zero to recover
 `stopping_distance_v1`, or to 0.18 m for the intermediate comparison.
 The inattentive arm and both non-yielding encounters disable stopped-robot

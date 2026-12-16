@@ -48,7 +48,7 @@ def _resolved_ttc_register(peds: Any) -> dict[str, Any]:
     gap = projector.stopped_robot_surface_gap_m if enabled else 0.0
     register["stopped_robot_braking_enabled"] = enabled
     register["stopped_robot_surface_gap_m"] = gap
-    register["stopped_robot_gap_activation"] = "physical_collision_course" if gap > 0 else "off"
+    register["stopped_robot_gap_activation"] = "no_clear_glancing_path" if gap > 0 else "off"
     if gap > 0:
         register["stopped_robot_braking_rule"] = STOPPED_ROBOT_GAP_BRAKING_RULE
     return register

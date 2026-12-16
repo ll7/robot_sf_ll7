@@ -79,10 +79,13 @@ def test_turn_back_has_two_possible_ends_only_when_enabled():
     name = "wave_2_turn_back_1p80_h06"
     for suffix, expected in (("", "conditional_end"), ("__control", "end")):
         row = next(row for row in preflight._load_matrix(WAVE) if row["name"] == name + suffix)
-        world, settings = _resolve(row, WAVE)
-        (hit,) = preflight.goal_area_warnings(world, settings, row["metadata"])
-        assert hit["kind"] == expected
-        assert hit["distance_m"] == 2
+        ordinary = preflight._check_scenario((row, str(WAVE), [4001], False, False))
+        release = preflight._check_release_scenario((row, str(WAVE), (4001,), 0.1, 1, 0.1, False))
+        for report in (ordinary, release):
+            (hit,) = report["map_warnings"]
+            assert hit["kind"] == expected
+            assert hit["distance_m"] == 2
+            assert hit["reason"] == row["metadata"]["goal_area"]["end_h1"]
 
 
 @pytest.mark.parametrize("destination", ["entering_elevator", "entering_room"])

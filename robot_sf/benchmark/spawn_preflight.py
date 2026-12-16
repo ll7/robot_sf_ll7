@@ -185,7 +185,9 @@ def goal_area_warnings(
     return warnings
 
 
-def _static_map_warnings(simulator: Any) -> list[dict[str, Any]]:
+def _static_map_warnings(
+    simulator: Any, metadata: dict[str, Any] | None = None
+) -> list[dict[str, Any]]:
     """Report pedestrian conflicts around the robot spawn, route and arrival.
 
     Returns:
@@ -222,7 +224,11 @@ def _static_map_warnings(simulator: Any) -> list[dict[str, Any]]:
                         "robot_waypoint": [float(near[0][0]), float(near[0][1])],
                     }
                 )
-    warnings.extend(goal_area_warnings(map_def, simulator.config))
+    reasons = (metadata or {}).get("goal_area", {})
+    for hit in goal_area_warnings(map_def, simulator.config, metadata):
+        if reason := reasons.get(hit["subject"]):
+            hit["reason"] = reason
+        warnings.append(hit)
     return warnings
 
 
@@ -955,7 +961,7 @@ def _check_scenario(job: tuple[dict[str, Any], str, list[int], bool, bool]) -> d
                 row["robot_start"] = [list(map(float, pose[0])) for pose in simulator.robot_poses]
                 row["ped_positions"] = np.asarray(simulator.ped_pos, dtype=float).tolist()
             if map_warnings is None:
-                map_warnings = _static_map_warnings(simulator)
+                map_warnings = _static_map_warnings(simulator, episode_scenario.get("metadata"))
             if step_zero:
                 _obs, _reward, _terminated, _truncated, info = env.step(
                     np.zeros(env.action_space.shape, dtype=np.float32)
@@ -1028,7 +1034,7 @@ def _check_release_scenario(  # noqa: C901
                 row["reset_clearance"]["reason"] += ";unresolved_reset_relocation"
                 row["reset_clearance"]["unresolved_pedestrian_rows"] = unresolved
             if map_warnings is None:
-                map_warnings = _static_map_warnings(simulator)
+                map_warnings = _static_map_warnings(simulator, episode_scenario.get("metadata"))
             if map_analysis is None and map_analysis_error is None:
                 try:
                     robot_radius = max(float(robot.config.radius) for robot in simulator.robots)

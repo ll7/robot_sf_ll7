@@ -4,7 +4,7 @@ import hashlib
 import json
 from collections.abc import Mapping
 from dataclasses import InitVar, dataclass, field, fields
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pysocialforce.ped_population import PedSpawnConfig
 
@@ -681,3 +681,8 @@ class SimulatorConfig:
     social_force_config: SocialForceConfig = field(default_factory=SocialForceConfig)
     obstacle_force_config: ObstacleForceConfig = field(default_factory=ObstacleForceConfig)
     ped_spawn_config: PedSpawnConfig = field(default_factory=PedSpawnConfig)
+
+    if TYPE_CHECKING:
+        # The foundation simulator attaches this only when braking is active.
+        # Keep it out of the legacy constructor and serialized field set.
+        stopped_robot_surface_gap_m: float = field(init=False)

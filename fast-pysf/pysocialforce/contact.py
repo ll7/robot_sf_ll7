@@ -16,6 +16,7 @@ cKDTree = cast("Any", spatial).cKDTree
 
 RULE = "projection_v2"
 STOPPED_ROBOT_BRAKING_RULE = "stopping_distance_v1"
+STOPPED_ROBOT_GAP_BRAKING_RULE = "stopping_distance_with_gap_v2"
 MARGIN_M = 1e-8
 _NO_FIXED_DISCS = np.empty((0, 4))
 
@@ -29,7 +30,7 @@ def _constraints(xy, caps, walls, radius, dt, buffers, broad_phase, obstacle_geo
     """
     indices, normals, gap_rates, fixed = buffers
     pairs, order = broad_phase
-    wall_geometry, fixed_discs, previous_velocity = obstacle_geometry
+    wall_geometry, fixed_discs, previous_velocity, surface_gap = obstacle_geometry
     count = 0
     cursor = 0
     for i in order:
@@ -76,14 +77,19 @@ def _constraints(xy, caps, walls, radius, dt, buffers, broad_phase, obstacle_geo
             if distance2 < (clearance_radius - 1e-9) ** 2:
                 continue
             max_speed = caps[i]
-            reach = clearance_radius + max_speed * (dt + max_speed / (2 * max_deceleration))
+            # Only the stopping target includes the preferred surface gap.
+            reach = (
+                clearance_radius
+                + surface_gap
+                + max_speed * (dt + max_speed / (2 * max_deceleration))
+            )
             if distance2 > (reach + MARGIN_M) ** 2:
                 continue
             distance = np.sqrt(distance2)
             nx, ny = dx / distance, dy / distance
             previous_inward = -(previous_velocity[i, 0] * nx + previous_velocity[i, 1] * ny)
             residual_inward = max(0.0, previous_inward - max_deceleration * dt)
-            gap = max(0.0, distance - clearance_radius - MARGIN_M)
+            gap = max(0.0, distance - clearance_radius - surface_gap - MARGIN_M)
             # Positive root of speed * dt + speed**2 / (2 * deceleration) = gap.
             stopping_speed = 2 * gap / (dt + np.sqrt(dt**2 + 2 * gap / max_deceleration))
             indices[count] = i, -len(walls) - disc_index - 1
@@ -616,6 +622,10 @@ class VelocityProjection:
         self.capacity = -1
         self.population = -1
         self.radius = getattr(sim.config, "pedestrian_contact_radius_m", sim.peds.agent_radius)
+        gap = getattr(sim.config, "stopped_robot_surface_gap_m", 0.0)
+        if isinstance(gap, bool) or not np.isfinite(gap) or gap < 0:
+            raise ValueError("stopped_robot_surface_gap_m must be finite and nonnegative")
+        self.stopped_robot_surface_gap_m = float(gap)
         self.wall_source = None
 
     def __call__(self, velocity):
@@ -699,7 +709,7 @@ class VelocityProjection:
             (self.indices, self.normals, self.gap_rates, self.warm),
             self.passes,
             (pairs, order),
-            (self.wall_geometry, discs, peds.vel()),
+            (self.wall_geometry, discs, peds.vel(), self.stopped_robot_surface_gap_m),
         )
         sim.contact_projection_passes = self.passes
         if fallback:

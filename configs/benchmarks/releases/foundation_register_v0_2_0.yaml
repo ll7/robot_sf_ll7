@@ -151,7 +151,7 @@ entries:
       rq3_P0:
         effective_physics.pedestrian_contact_law.identity: social_force_without_hard_nonpenetration_v1
         effective_physics.pedestrian_contact_law.hard_nonpenetration: false
-    note: "The simulator projects capped pedestrian velocities to prevent penetration. The paired checks in #10661 led to enabling projection in this profile."
+    note: "The simulator projects capped pedestrian velocities to prevent penetration. Walls and pedestrian pairs use body radii. The preferred gap in F-14 applies only to stopped-robot braking."
   - id: F-09
     kind: plant-value
     name: Forward robot speed limit
@@ -299,7 +299,7 @@ entries:
       braking see Parisi, Negri and Bruno (2016), Table II. See robot_sf/ped_npc/ped_robot_force.py
       (ttc_robot_force_register) and robot_sf/sim/sim_config.py
       (resolved_pedestrian_robot_force_law). The stopped-robot rule spans robot_sf/sim/simulator.py
-      (_stopped_robot_discs), fast-pysf/pysocialforce/contact.py (STOPPED_ROBOT_BRAKING_RULE) and
+      (_stopped_robot_discs), fast-pysf/pysocialforce/contact.py (STOPPED_ROBOT_GAP_BRAKING_RULE) and
       robot_sf/benchmark/map_runner/contact_attribution.py (#10717).
     value:
       effective_physics.release_design_parameters.pedestrian_robot_force_law.identity: karamouzas_2014_ttc_v1
@@ -315,7 +315,12 @@ entries:
       effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.max_acceleration_m_s2: 2.9
       effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.clearance_margin_m: 0.06
       effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_contact_rule: projection_v2
-      effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_braking_rule: stopping_distance_v1
+      effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_braking_rule:
+        $by_scenario: {default: stopping_distance_with_gap_v2, wave_2_non_yielding_1p80: stopping_distance_v1, wave_2_non_yielding_2p50: stopping_distance_v1}
+      effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_braking_enabled:
+        $by_scenario: {default: true, wave_2_non_yielding_1p80: false, wave_2_non_yielding_2p50: false}
+      effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_surface_gap_m:
+        $by_scenario: {default: 0.36, wave_2_non_yielding_1p80: 0.0, wave_2_non_yielding_2p50: 0.0}
       effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_max_deceleration_m_s2: 2.5
       effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.robot_rest_speed_m_s: 0.05
       effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.heading_weight.lambda: 0.0
@@ -335,6 +340,8 @@ entries:
         effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.clearance_margin_m: {$absent: true}
         effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_contact_rule: {$absent: true}
         effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_braking_rule: {$absent: true}
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_braking_enabled: {$absent: true}
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_surface_gap_m: {$absent: true}
         effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_max_deceleration_m_s2: {$absent: true}
         effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.robot_rest_speed_m_s: {$absent: true}
         effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.heading_weight.lambda: {$absent: true}
@@ -351,15 +358,20 @@ entries:
         effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.clearance_margin_m: {$absent: true}
         effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_contact_rule: {$absent: true}
         effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_braking_rule: {$absent: true}
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_braking_enabled: {$absent: true}
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_surface_gap_m: {$absent: true}
         effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_max_deceleration_m_s2: {$absent: true}
         effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.robot_rest_speed_m_s: {$absent: true}
         effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.heading_weight.lambda: {$absent: true}
         effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.heading_weight.speed_threshold_m_s: {$absent: true}
       ped_inattentive:
         effective_physics.release_design_parameters.pedestrian_robot_force_law.enabled: false
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_braking_rule: stopping_distance_v1
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_braking_enabled: false
+        effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_surface_gap_m: 0.0
       ped_late_reaction:
         effective_physics.release_design_parameters.pedestrian_robot_force_law.reaction_delay_s: 0.5
-    note: "Relative velocity and the sum of the radii plus a 0.06 m clearance margin determine time to contact. A 30 s head-on clearance sweep at the 0.1 s step set the 2.9 m/s² acceleration cap, and head-on and tangent probes set the margin. The author chose zero weight directly behind the pedestrian. A robot slower than 0.05 m/s counts as at rest, the same speed at which collision attribution calls a contact passive (ROBOT_REST_SPEED_M_S, one constant). Around a robot at rest, the contact projection limits each pedestrian's approach speed so that it can stop within 2.5 m/s², the mean abrupt-stop deceleration in Parisi, Negri and Bruno (2016). Moving-versus-stopped robot collision attribution is opt-in and is outside the 0.2.0 main binding."
+    note: "Relative velocity and the sum of the radii plus a 0.06 m clearance margin determine time to contact. A 30 s head-on clearance sweep at the 0.1 s step set the 2.9 m/s² acceleration cap, and head-on and tangent probes set the margin. The author chose zero weight directly behind the pedestrian. A robot slower than 0.05 m/s counts as at rest, the same speed at which collision attribution calls a contact passive (ROBOT_REST_SPEED_M_S, one constant). The projection targets a 0.36 m surface gap to a resting robot using its current state even in the late-reaction arm. Braking at up to 2.5 m/s² can still leave inward motion after a late stop. The inattentive arm and both non-yielding scenes disable this rule. Moving-versus-stopped robot collision attribution is opt-in and is outside the 0.2.0 main binding."
   - id: F-15
     kind: plant-rule
     name: Spawn heading and observation geometry
@@ -495,7 +507,7 @@ entries:
       metrics.metric_definitions_sha256: 48a948687c2de3ae7eaa9ccd5939ca0bd796d3bcad388ee887f62bea470273a4
       metric_parameters.threshold_profile.comfort_force_definition: recorded_robot_pedestrian_force_magnitude
       metric_parameters.threshold_profile.comfort_force_threshold: 2.0
-    note: "Clearance uses the body surfaces. The inherited centre-based time-to-collision metric is separate from the disc-contact pedestrian force in F-14. The clearance near-miss metric counts steps below the inherited 0.50 m threshold. A comfort event is a pedestrian-step whose recorded robot-to-pedestrian force exceeds 2.0 m/s² (R45); the analysis plan keeps comfort events as a diagnostic. The proposed seconds-based close-clearance metric and threshold sensitivity reporting in #10645 are outside this binding."
+    note: "Clearance uses the body surfaces. The inherited centre-based time-to-collision metric is separate from the disc-contact pedestrian force in F-14. The 0.36 m stopping target lies inside the inherited 0.50 m near-miss band. Physical overlap still defines pedestrian collision. A comfort event is a pedestrian-step whose recorded robot-to-pedestrian force exceeds 2.0 m/s² (R45); the analysis plan keeps comfort events as a diagnostic. The proposed seconds-based close-clearance metric and threshold sensitivity reporting in #10645 are outside this binding."
   - id: F-23
     kind: roster
     name: Scenario and planner roster

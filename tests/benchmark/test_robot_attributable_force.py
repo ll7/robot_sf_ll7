@@ -407,8 +407,10 @@ def test_dev_force_samples_live_outside_metrics(record_trace):
         assert len(row["algorithm_metadata"]["robot_force_samples"]) == row["steps"]
 
 
-@pytest.mark.parametrize("enabled", [True, False])
-def test_ttc_episode_records_only_applicable_force_parameters(enabled):
+@pytest.mark.parametrize(
+    ("enabled", "gap"), [(True, None), (False, None), (True, 0.0), (True, 0.18)]
+)
+def test_ttc_episode_records_only_applicable_force_parameters(enabled, gap):
     """Keep inverse-cubic calibration out of TTC episode and physics witnesses."""
     from pathlib import Path
 
@@ -420,6 +422,8 @@ def test_ttc_episode_records_only_applicable_force_parameters(enabled):
     scenario["simulation_config"].update(
         obstacle_force_law="moussaid_2009_nearest_v1", prf_config={"is_active": enabled}
     )
+    if gap is not None:
+        scenario["simulation_config"]["stopped_robot_surface_gap_m"] = gap
     row = _run_map_episode(
         scenario,
         1001,
@@ -446,11 +450,12 @@ def test_ttc_episode_records_only_applicable_force_parameters(enabled):
     assert register["max_acceleration_m_s2"] == 2.9
     assert register["clearance_margin_m"] == 0.06
     assert register["stopped_robot_contact_rule"] == "projection_v2"
+    expected_gap = (0.36 if gap is None else gap) if enabled else 0.0
     assert register["stopped_robot_braking_rule"] == (
-        "stopping_distance_with_gap_v2" if enabled else "stopping_distance_v1"
+        "stopping_distance_with_gap_v2" if expected_gap else "stopping_distance_v1"
     )
     assert register["stopped_robot_braking_enabled"] is enabled
-    assert register["stopped_robot_surface_gap_m"] == (0.36 if enabled else 0.0)
+    assert register["stopped_robot_surface_gap_m"] == expected_gap
     assert row["release_design_parameters"]["pedestrian_robot_steering_enabled"] is False
     assert register["stopped_robot_max_deceleration_m_s2"] == 2.5
     assert "10.1103/PhysRevE.94.022318" in register["stopped_robot_max_deceleration_source"]

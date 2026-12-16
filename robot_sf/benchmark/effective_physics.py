@@ -15,6 +15,7 @@ from typing import Any
 
 from jsonschema import Draft202012Validator
 from pysocialforce.contact import RULE as CONTACT_RULE
+from pysocialforce.contact import STOPPED_ROBOT_GAP_BRAKING_RULE
 from pysocialforce.forces import ObstacleForce, SocialForce
 
 from robot_sf.benchmark.metrics import CLEARANCE_DEFINITION, TTC_DEFINITION
@@ -33,6 +34,23 @@ from robot_sf.sim.pedestrian_speed_model import (
 
 PHYSICS_SCHEMA_VERSION = "effective-physics.v1"
 _SCHEMA_PATH = Path(__file__).with_name("schemas") / "effective-physics.v1.json"
+
+
+def _resolved_ttc_register(peds: Any) -> dict[str, Any]:
+    """Record the installed braking rule, even when no robot is currently at rest.
+
+    Returns:
+        The force parameters and the active fixed-disc mechanism.
+    """
+    register = ttc_robot_force_register()
+    projector = getattr(peds, "velocity_projector", None)
+    enabled = projector is not None and peds.get_contact_fixed_discs is not None
+    gap = projector.stopped_robot_surface_gap_m if enabled else 0.0
+    register["stopped_robot_braking_enabled"] = enabled
+    register["stopped_robot_surface_gap_m"] = gap
+    if gap > 0:
+        register["stopped_robot_braking_rule"] = STOPPED_ROBOT_GAP_BRAKING_RULE
+    return register
 
 
 def capture_effective_physics(env: Any) -> dict[str, Any]:
@@ -126,7 +144,7 @@ def capture_effective_physics(env: Any) -> dict[str, Any]:
             ),
             "parameters": robot_force_parameters,
             "activation_ranges_m": activation_ranges,
-            **({"ttc_register": ttc_robot_force_register()} if uses_robot_ttc else {}),
+            **({"ttc_register": _resolved_ttc_register(peds)} if uses_robot_ttc else {}),
             "response_multipliers": sim.pedestrian_response_multipliers.tolist()
             if sim.pedestrian_response_multipliers is not None
             else None,

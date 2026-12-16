@@ -1,5 +1,52 @@
 # ORCA development results for 0.2.0
 
+## Selection and confirmation protocol locked on 2026-12-17
+
+The question is whether one adapted ORCA setting reduces collisions while
+maintaining goal arrivals on the main routes. Both arms use the corrected
+scenes from #10855 and the stopped-robot response from #10856 at
+`7a6d98b022cfa3385935ab341604abf05c57a424`. Pedestrians who can brake in
+time aim for a 0.36 m surface gap. The bypass in #10857 is excluded.
+Run the unmodified ORCA adapter and preset from that same commit once per
+scene and start as the reference. No other planner enters the comparison.
+
+Use a paired factorial design with one held-out confirmation. The twelve
+adapted settings all check what the differential drive can execute. Cross
+moving pedestrian buffers of 0, 0.06 and 0.12 m with correction shares
+of 0.5 and 1.0 and stationary braking off and on. A share of 1.0 assigns
+the full avoidance correction to the robot. Keep the standing share at
+0.5 and the grid and standing margin at 0.12 m. Report all settings and
+each single-factor change from the untuned control (0 m, 0.5, off).
+
+Use the main campaign's maps, horizons, perception, speed limits and
+0.1 s step. Score every terminal outcome with `episode_values`. Each of
+the 56 feasible scenes contributes 30 starts per arm, so each has equal
+weight. Compare identical resets. Verify native RVO2 execution, complete
+keys, valid starts, intact observations and deterministic replay of the
+first and last start for every scene and arm. Record checked, unchecked
+and infeasible commands separately. The original adapter has no drive
+check. Report its command count separately from the adapted counters.
+
+- **Select once** on development starts 1001–1030. Score 21,840 episodes
+  across the reference and twelve settings. A setting qualifies if its
+  goal arrival rate is at least the reference rate minus two percentage
+  points. Of those that qualify, choose the fewest collision episodes,
+  then more arrivals, smaller buffer, smaller share and finally braking
+  on. Publish the entire table and one global choice before confirmation.
+  Stop if none qualify.
+- **Confirm once** on 1031–1060. Score 3,360 episodes across the reference
+  and that choice. Require the same arrival floor, strictly fewer collision
+  episodes, no more wall collision episodes, no false doorway success and
+  zero unchecked commands from the adapted drive. Record timeouts, the
+  active and passive first contacts, and robot and relative contact speeds.
+  A failure ends the comparison. No runner-up or further tuning is allowed.
+
+Keep the impassable 0.58 m doorway outside both scores. Count an arrival
+or a crossing to the far side of the wall as a false success. The two
+stages add 390 and 60 doorway probes and 1,482 and 228 endpoint replays,
+respectively. Replays never enter the scores. These runs use development
+starts only. Sealed evaluation starts are excluded.
+
 ## Adapted ORCA development protocol, 2026-12-15
 
 The original experiment below compared settings for standing people and

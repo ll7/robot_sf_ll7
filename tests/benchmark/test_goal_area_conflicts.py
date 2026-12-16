@@ -88,6 +88,16 @@ def test_turn_back_has_two_possible_ends_only_when_enabled():
             assert hit["reason"] == row["metadata"]["goal_area"]["end_h1"]
 
 
+def test_null_encounter_and_reasons_leave_a_plain_endpoint_warning():
+    row = next(
+        row for row in preflight._load_matrix(MAIN) if row["name"] == "francis2023_down_path"
+    )
+    row["metadata"].update(encounter=None, goal_area=None)
+    report = preflight._check_scenario((row, str(MAIN), [1001], False, False))
+    (hit,) = report["map_warnings"]
+    assert hit["kind"] == "end" and "reason" not in hit
+
+
 @pytest.mark.parametrize("destination", ["entering_elevator", "entering_room"])
 def test_shared_destination_leaves_the_arrival_area_clear(destination):
     world, settings = _scene(f"francis2023_{destination}")

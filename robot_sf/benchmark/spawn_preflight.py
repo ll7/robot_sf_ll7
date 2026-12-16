@@ -114,7 +114,7 @@ def _scripted_targets(actor: Any, event: dict[str, Any]) -> list[tuple[str, Any]
     target = actor.trajectory[-1] if actor.trajectory else actor.goal
     if target is None:
         return []
-    if actor.metadata.get("approach_event", {}).get("action") == "turn_back" or (
+    if (actor.metadata.get("approach_event") or {}).get("action") == "turn_back" or (
         event.get("enabled")
         and event.get("action") == "turn_back"
         and event.get("actor") == actor.id
@@ -136,7 +136,7 @@ def goal_area_warnings(
         One finding per subject and nearby robot goal.
     """
     warnings = []
-    event = (metadata or {}).get("encounter", {})
+    event = (metadata or {}).get("encounter") or {}
     active = settings.peds_per_area_m2 > 0
     if settings.population_size is not None:
         active = settings.population_size > len(world.single_pedestrians)
@@ -224,7 +224,7 @@ def _static_map_warnings(
                         "robot_waypoint": [float(near[0][0]), float(near[0][1])],
                     }
                 )
-    reasons = (metadata or {}).get("goal_area", {})
+    reasons = (metadata or {}).get("goal_area") or {}
     for hit in goal_area_warnings(map_def, simulator.config, metadata):
         if reason := reasons.get(hit["subject"]):
             hit["reason"] = reason

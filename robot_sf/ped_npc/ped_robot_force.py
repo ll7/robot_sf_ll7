@@ -251,8 +251,8 @@ def _clear_tangent(i, geometry, direction, offset, side, clearance):
 class StoppedRobotSteering:
     """Keep one passing side per walker for one perceived stopped robot."""
 
-    rule = "clear_tangent_v1"
-    activation = "perceived_rest_and_predicted_conflict"
+    rule = "clear_tangent_v2"
+    activation = "perceived_rest_conflict_or_continued_wait"
 
     def __init__(
         self,
@@ -267,22 +267,33 @@ class StoppedRobotSteering:
         self.get_walls = get_walls
         self.get_speed = get_speed
         self.sides: dict[int, int] = {}
+        self.waiting: set[int] = set()
+
+    def reset(self) -> None:
+        """Release both the passing side and any wait from the previous episode."""
+        self.sides.clear()
+        self.waiting.clear()
 
     def apply(
         self,
         peds: PedState,
-        robot: Vec2D,
+        robot_motion: tuple[Vec2D, Vec2D],
         robot_radius: float,
         forces: np.ndarray,
         multipliers: np.ndarray | None,
     ) -> None:
         """Add the change in desired velocity to the TTC response under one cap."""
-        if self.get_speed() >= ROBOT_REST_SPEED_M_S:
+        resting = self.get_speed() < ROBOT_REST_SPEED_M_S
+        if not resting:
             self.sides.clear()
-            return
+            if not self.waiting:
+                return
+        robot, velocity = robot_motion
         positions, velocities, goals = peds.pos(), peds.vel(), peds.goal()
         geometry = positions, self.get_walls().reshape(-1, 6), peds.agent_radius
         body = peds.agent_radius + robot_radius
+        previous_waits = self.waiting
+        self.waiting = set()
         for i, position in enumerate(positions):
             if i in peds.contact_held_indices or (multipliers is not None and multipliers[i] <= 0):
                 self.sides.pop(i, None)
@@ -293,20 +304,59 @@ class StoppedRobotSteering:
             if distance <= body or distance > body + self.gap + speed * TTC_HORIZON_S:
                 self.sides.pop(i, None)
                 continue
-            correction = self._detour(i, geometry, goals[i], (dx, dy), speed, body)
+            correction = None
+            if resting:
+                correction = self._detour(i, geometry, goals[i], (dx, dy), speed, body)
+            elif i in previous_waits and distance < body + self.gap:
+                correction = self._continue_wait(
+                    goals[i] - position, (dx, dy), velocity, speed, body
+                )
+                if correction is not None:
+                    self.waiting.add(i)
             if correction is None:
                 continue
             weight = _ttc_heading_weight(
                 velocities[i], goals[i], position, dx / distance, dy / distance
             )
-            gain = weight * speed * self.goal.factor / self.goal.relaxation_time
-            fx = forces[i, 0] + gain * correction[0]
-            fy = forces[i, 1] + gain * correction[1]
-            limit = TTC_MAX_ACCELERATION_M_S2 * weight
-            magnitude = hypot(fx, fy)
-            if magnitude > limit:
-                fx, fy = fx * limit / magnitude, fy * limit / magnitude
-            forces[i] = fx, fy
+            forces[i] = self._combined_response(forces[i], correction, speed, weight)
+
+    def _combined_response(self, force, correction, speed, weight):
+        """Return the heading-weighted change in goal force plus TTC under one cap."""
+        gain = weight * speed * self.goal.factor / self.goal.relaxation_time
+        fx = force[0] + gain * correction[0]
+        fy = force[1] + gain * correction[1]
+        limit = TTC_MAX_ACCELERATION_M_S2 * weight
+        magnitude = hypot(fx, fy)
+        if magnitude > limit:
+            return fx * limit / magnitude, fy * limit / magnitude
+        return fx, fy
+
+    def _continue_wait(self, goal, relative, velocity, speed, body):
+        """Check the intended approach when a blocked walker sees the robot restart.
+
+        The measured velocity can be zero or sideways just before the walker
+        accelerates toward the waypoint. Check the closest approach at the desired
+        speed, ending the prediction at the waypoint or the normal horizon.
+
+        Returns:
+            A correction cancelling only the inward goal component, or None
+            if the walker can resume the approach.
+        """
+        length = hypot(*goal)
+        if not isfinite(length) or length <= self.goal.goal_threshold or speed <= 0:
+            return None
+        ux, uy = goal[0] / length, goal[1] / length
+        dx, dy = relative
+        vx, vy = speed * ux - velocity[0], speed * uy - velocity[1]
+        closing = dx * vx + dy * vy
+        inward = dx * ux + dy * uy
+        if closing <= 0 or inward <= 0:
+            return None
+        time = min(TTC_HORIZON_S, length / speed, closing / (vx * vx + vy * vy))
+        if hypot(dx - time * vx, dy - time * vy) >= body + TTC_CLEARANCE_MARGIN_M:
+            return None
+        scale = -inward / (dx * dx + dy * dy)
+        return scale * dx, scale * dy
 
     def _detour(self, i, geometry, goal, relative, speed, body):
         """Return the heading change for a predicted crossing of the waypoint path."""
@@ -342,6 +392,7 @@ class StoppedRobotSteering:
                 if tx or ty:
                     self.sides[i] = side
                     return tx - ux, ty - uy
+        self.waiting.add(i)
         return None
 
 
@@ -395,16 +446,18 @@ class PedRobotForce:
         ped_positions = self.peds.pos()
         robot_pos = self.get_robot_pos()
         forces = np.zeros((self.peds.size(), 2))
+        velocity = (0.0, 0.0)
         if self.law == TTC_ROBOT_FORCE:
             # Construction requires this callback for the TTC profile.
             get_robot_velocity = cast("Callable[[], Vec2D]", self.get_robot_velocity)
+            velocity = get_robot_velocity()
             ttc_robot_force(
                 forces,
                 ped_positions,
                 self.peds.vel(),
                 self.peds.goal(),
                 robot_pos,
-                get_robot_velocity(),
+                velocity,
                 self.peds.agent_radius + self.config.robot_radius,
             )
         else:
@@ -421,7 +474,9 @@ class PedRobotForce:
             if values is not None and np.shape(values) == (len(forces),):
                 multipliers = np.asarray(values, dtype=float)
         if self.steering is not None:
-            self.steering.apply(self.peds, robot_pos, self.config.robot_radius, forces, multipliers)
+            self.steering.apply(
+                self.peds, (robot_pos, velocity), self.config.robot_radius, forces, multipliers
+            )
         if multipliers is not None:
             forces = forces * multipliers[:, np.newaxis]
         self.last_forces = forces

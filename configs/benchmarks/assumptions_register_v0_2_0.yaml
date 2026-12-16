@@ -542,9 +542,11 @@ rows:
     touching a wall, an obstacle or another body at its current position.
     When the waypoint path predicts a conflict, the pedestrian aims along a clear tangent,
     preferring the shorter detour and keeping that side until clear. The passing gap may
-    shrink in tight spaces. A late stop can still cause contact. In development, disable
-    stopped_robot_steering to isolate braking and set the gap to zero for body-only braking
-    or to 0.18 m for the intermediate comparison.
+    shrink in tight spaces. After a perceived restart, a blocked walker still inside the
+    gap tries to avoid accelerating inward until the predicted conflict clears or the gap
+    opens. This response shares the cap in A-24. A late stop can still cause contact.
+    In development, disable stopped_robot_steering to isolate braking and set the gap
+    to zero for body-only braking or to 0.18 m for the intermediate comparison.
   foundation_register: F-14
 - id: A-28
   group: pedestrian response to the robot
@@ -575,7 +577,7 @@ rows:
       walking in single file. The 0.5 s delay in ped_late_reaction tests sensitivity only.
   status: provisional
   varied_by: [ped_inattentive, ped_late_reaction]
-  note: State this as a scope limit in the release text. The late-reaction arm delays both the avoidance force and the choice of passing side by 0.5 s. Stopped-robot braking still uses the current robot state. No arm uses the line-of-sight setting that lets walls hide the robot.
+  note: State this as a scope limit in the release text. The late-reaction arm delays the avoidance force, passing decision and end of a wait by 0.5 s. Stopped-robot braking still uses the current robot state. No arm uses the line-of-sight setting that lets walls hide the robot.
 # Groups, density and spawning
 - id: A-30
   group: groups, density and spawning

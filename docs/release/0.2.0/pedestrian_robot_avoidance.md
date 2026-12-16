@@ -95,7 +95,18 @@ unchanged throughout. The change in desired direction and the existing
 avoidance force share the heading weight and the 2.9 m/s² cap. The
 contact solver still applies the current-state braking rule separately.
 
-The effective physics record identifies this rule as `clear_tangent_v1`.
+A blocked walker can be drifting sideways when the robot starts moving
+again. The measured velocity may then predict no collision even though
+walking straight toward the waypoint would bring the bodies together.
+The walker releases the passing side on seeing the restart. A walker
+who had to wait and is still inside the preferred gap checks the route
+at the desired speed against the robot's perceived motion. While that
+route still predicts a conflict, the walker aims to remove only the
+inward part of the desired velocity. This response uses the same weight
+and cap. It ends when the path clears or the gap opens. Crowd pressure
+can still push the walker toward the robot.
+
+The effective physics record identifies this rule as `clear_tangent_v2`.
 For a development comparison with braking alone, set
 `simulation_config.stopped_robot_steering` to false. The legacy plant,
 the inattentive arm and both non-yielding scenes have no steering.

@@ -469,9 +469,9 @@ def test_ttc_episode_records_only_applicable_force_parameters(enabled, gap, stee
         "no_clear_glancing_path" if expected_gap else "off"
     )
     assert row["release_design_parameters"]["pedestrian_robot_steering_enabled"] is steering
-    assert register["stopped_robot_steering_rule"] == ("clear_tangent_v1" if steering else "off")
+    assert register["stopped_robot_steering_rule"] == ("clear_tangent_v2" if steering else "off")
     assert register["stopped_robot_steering_activation"] == (
-        "perceived_rest_and_predicted_conflict" if steering else "off"
+        "perceived_rest_conflict_or_continued_wait" if steering else "off"
     )
     assert register["stopped_robot_max_deceleration_m_s2"] == 2.5
     assert "10.1103/PhysRevE.94.022318" in register["stopped_robot_max_deceleration_source"]

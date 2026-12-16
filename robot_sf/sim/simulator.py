@@ -2162,7 +2162,7 @@ class Simulator:
             if isinstance(force, ObstacleForce):
                 force._obstacle_force_applied = False
             if isinstance(force, PedRobotForce) and force.steering is not None:
-                force.steering.sides.clear()
+                force.steering.reset()
         residual_adversary = getattr(self, "_residual_adversary", None)
         if residual_adversary is not None:
             residual_adversary.reset()

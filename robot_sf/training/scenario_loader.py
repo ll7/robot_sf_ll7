@@ -3276,6 +3276,7 @@ _SIMULATION_OVERRIDE_ATTRS = (
     "pedestrian_robot_force_law",
     "pedestrian_robot_reaction_delay_s",
     "pedestrian_robot_line_of_sight",
+    "stopped_robot_surface_gap_m",
     "social_force_kernel_version",
     "ttc_predictive_force",
     "zanlungo_collision_prediction",

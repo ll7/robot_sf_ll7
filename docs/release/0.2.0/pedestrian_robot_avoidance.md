@@ -36,16 +36,43 @@ The cap and extra clearance used here come from the Robot SF tests.
 [Supplement](https://arxiv.org/pdf/1412.1082#page=9) ·
 [Simulation notes, slide 21](https://media.gdcvault.com/gdc2015/presentations/Karamouzas_Ioannis_ForceBasedAnticipatory.pdf#page=21)
 
-The force register records the avoidance cap, the extra clearance and
-the contact rule with its braking limit. The `karamouzas_2014_ttc_v1`
-selector names the TTC force law. The register identifies this calibration
-and its `stopping_distance_v1` braking rule. Use the register from the
-same revision as the simulation when comparing runs.
+## Braking for a stopped robot
+
+A pedestrian who can brake in time aims to stop 0.36 m from the robot's
+surface. With radii of 0.35 m and 0.28 m the centres are then 0.99 m apart.
+The gap is a modelling choice based on the illustrative passing distance in
+[Neggers et al. (2022), §2.3](https://doi.org/10.3389/frobt.2022.915972).
+The study measured comfort during passing. It did not measure stopping distances.
+
+Below 0.05 m/s the simulator treats the robot as a fixed disc. It checks
+the approach one preferred gap earlier and reserves that gap once when
+limiting inward speed. A stationary walker retains the reserve against
+crowd pressure and can still move away.
+
+A glancing approach keeps the physical braking limit only when the proposed
+line misses the robot and the pedestrian has room to brake along it. The
+simulator checks the full width of the pedestrian against walls, obstacle
+edges and other bodies at their current positions. It checks one step at
+the pedestrian's speed cap plus the distance needed to brake from that speed.
+This lets a wall block a pass even when the next step is clear. The collision
+check still uses both physical radii, and the 0.50 m near-miss band includes
+the intended stop.
+
+The episode's effective physics record gives the installed rule, its activation
+and the gap in the time-to-collision (TTC) register. The foundation model uses
+`stopping_distance_with_gap_v3` when the gap is positive. For development,
+set `simulation_config.stopped_robot_surface_gap_m` to zero to recover
+`stopping_distance_v1`, or to 0.18 m for the intermediate comparison.
+The inattentive arm and both non-yielding encounters disable stopped-robot
+braking. The legacy plant has no fixed-disc projection.
+The [force profile](../../dev/foundation_pedestrian_robot_profile.md) still uses
+`karamouzas_2014_ttc_v1` and its separate 0.06 m prediction margin.
+
+The original force calibration has a separate record in [#10717](https://github.com/ll7/robot_sf_ll7/pull/10717).
 The SHA-256 digest of `ttc_robot_force_register()` serialized as compact,
-key-sorted UTF-8 JSON (`ensure_ascii=False`) changed from
+key-sorted UTF-8 JSON (`ensure_ascii=False`) changed in that revision from
 `ac21a510322d6b9358f2226468466f1dc705c11ec2afa9f246f0753319dff6b9`
 to `4bf4dfb19baf3734445e0161104b1553852bbcccddc8a66eb3a4c58af8e5443f`.
-[Force profile](../../dev/foundation_pedestrian_robot_profile.md)
 
 ## Reaction delay and line of sight
 

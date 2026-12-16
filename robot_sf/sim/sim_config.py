@@ -270,31 +270,34 @@ def _pedestrian_model_alignment_torque_config(
     return alignment_config
 
 
-#: Pedestrian perception of the robot, in the declaration order of their init variables.
-_ROBOT_PERCEPTION_SETTINGS = (
+FOUNDATION_STOPPED_ROBOT_SURFACE_GAP_M = 0.36
+
+#: Pedestrian responses to the robot, in the declaration order of their init variables.
+_ROBOT_RESPONSE_SETTINGS = (
     "pedestrian_robot_reaction_delay_s",
     "pedestrian_robot_line_of_sight",
+    "stopped_robot_surface_gap_m",
 )
 
 
-def _checked_robot_perception_setting(name: str, value: Any) -> float | bool:
-    """Validate one pedestrian perception setting.
+def _checked_robot_response_setting(name: str, value: Any) -> float | bool:
+    """Validate one pedestrian response setting.
 
     Returns:
-        The delay as a float or the line-of-sight flag.
+        The delay or gap as a float, or the line-of-sight flag.
 
     Raises:
-        TypeError: For a non-number delay or a non-bool line-of-sight flag.
-        ValueError: For a negative or non-finite delay.
+        TypeError: For a nonnumeric delay or gap, or a non-bool line-of-sight flag.
+        ValueError: For a negative or non-finite delay or gap.
     """
     if name == "pedestrian_robot_line_of_sight":
         if type(value) is not bool:
             raise TypeError("pedestrian_robot_line_of_sight must be bool")
         return value
     if isinstance(value, bool) or not isinstance(value, int | float):
-        raise TypeError("pedestrian_robot_reaction_delay_s must be a number")
+        raise TypeError(f"{name} must be a number")
     if not isfinite(float(value)) or value < 0:
-        raise ValueError("pedestrian_robot_reaction_delay_s must be finite and >= 0")
+        raise ValueError(f"{name} must be finite and >= 0")
     return float(value)
 
 
@@ -550,8 +553,8 @@ class SimulationSettings:
                 raise ValueError(f"unknown pedestrian_robot_force_law: {value!r}")
             object.__setattr__(self, "_pedestrian_robot_force_law", value)
             return
-        if name in _ROBOT_PERCEPTION_SETTINGS:
-            object.__setattr__(self, name, _checked_robot_perception_setting(name, value))
+        if name in _ROBOT_RESPONSE_SETTINGS:
+            object.__setattr__(self, name, _checked_robot_response_setting(name, value))
             return
         if name == "obstacle_force_law":
             resolved, mode = resolve_obstacle_force_law_with_mode(value)
@@ -650,6 +653,15 @@ class SimulationSettings:
     through walls. Body contact still uses the current robot.
     """
 
+    stopped_robot_surface_gap_m: InitVar[float] = field(
+        default=FOUNDATION_STOPPED_ROBOT_SURFACE_GAP_M, kw_only=True
+    )
+    """Surface gap targeted by foundation braking for a robot at rest, in metres.
+
+    Zero selects the original body-only stopping distance for development comparisons.
+    The gap does not change either body's collision radius.
+    """
+
     @property
     def resolved_pedestrian_robot_force_law(self) -> str:
         """Return the chosen law, with historical defaults for non-foundation runs."""
@@ -680,6 +692,17 @@ class SimulationSettings:
             overrides["pedestrian_speed_arm"] = self.pedestrian_speed_arm
         if self.reset_heading_toward_target:
             overrides["reset_heading_toward_target"] = True
+        overrides.update(self._robot_response_overrides())
+        return overrides
+
+    def _robot_response_overrides(self) -> dict[str, Any]:
+        """Return response settings while preserving default legacy hashes."""
+        overrides: dict[str, Any] = {}
+        if (
+            self.obstacle_force_law in FOUNDATION_WALL_PAIRS
+            or self.stopped_robot_surface_gap_m != FOUNDATION_STOPPED_ROBOT_SURFACE_GAP_M
+        ):
+            overrides["stopped_robot_surface_gap_m"] = self.stopped_robot_surface_gap_m
         if self.pedestrian_robot_reaction_delay_s != 0.0:
             overrides["pedestrian_robot_reaction_delay_s"] = self.pedestrian_robot_reaction_delay_s
         if self.pedestrian_robot_line_of_sight:
@@ -807,7 +830,7 @@ class SimulationSettings:
         if len(init_vars) > 6:
             self.reset_heading_toward_target = init_vars[6]
         # Index 7, the robot force law, is applied after the nested force configs.
-        for name, value in zip(_ROBOT_PERCEPTION_SETTINGS, init_vars[8:], strict=False):
+        for name, value in zip(_ROBOT_RESPONSE_SETTINGS, init_vars[8:], strict=False):
             setattr(self, name, value)
         if type(self.reset_heading_toward_target) is not bool:
             raise TypeError("reset_heading_toward_target must be bool")

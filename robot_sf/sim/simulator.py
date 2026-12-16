@@ -842,6 +842,12 @@ def _build_pysf_simulation(  # noqa: C901, PLR0913
         config, "social_force_kernel_version", None
     )
     foundation_wall = _configure_foundation_wall(pysf_config, config, add_ego_state=add_ego_state)
+    if (
+        foundation_wall
+        and config.prf_config.is_active
+        and config.resolved_pedestrian_robot_force_law == TTC_ROBOT_FORCE
+    ):
+        pysf_config.stopped_robot_surface_gap_m = config.stopped_robot_surface_gap_m
     foundation_speeds = _resolve_speed_model_scope(
         config, foundation_wall=foundation_wall, add_ego_state=add_ego_state
     )

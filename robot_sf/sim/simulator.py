@@ -117,6 +117,7 @@ from robot_sf.ped_npc.ped_robot_force import (
     PedRobotForce,
     PedRobotForceConfig,
     PerceivedRobotState,
+    StoppedRobotSteering,
     reaction_delay_steps,
     wall_hides_robot,
 )
@@ -339,6 +340,7 @@ def _make_ped_forces(  # noqa: PLR0913
     robot_force_law: str = POSITION_ONLY_ROBOT_FORCE,
     perceived_robots: list[PerceivedRobotState] | None = None,
     line_of_sight: bool = False,
+    stopped_robot_steering: bool = False,
 ) -> list[PySFForce]:
     """Configure pedestrian forces for the physics engine.
 
@@ -358,6 +360,7 @@ def _make_ped_forces(  # noqa: PLR0913
             current robot state.
         line_of_sight: When True, a wall between a pedestrian and the robot centre
             removes that pedestrian's robot force.
+        stopped_robot_steering: Enable a tangent detour in the foundation TTC model.
 
     Returns:
         List of Force objects including social, goal attraction, obstacle
@@ -393,6 +396,16 @@ def _make_ped_forces(  # noqa: PLR0913
                 perceived_robots[robot_index] if perceived_robots is not None else None,
                 line_of_sight=line_of_sight,
             )
+            steering = None
+            if stopped_robot_steering and robot_force_law == TTC_ROBOT_FORCE:
+                steering = StoppedRobotSteering(
+                    config.stopped_robot_surface_gap_m,
+                    config.desired_force_config,
+                    sim.get_raw_obstacles,
+                    perceived_robots[robot_index].speed
+                    if perceived_robots is not None
+                    else partial(_robot_rest_check_speed, robot),
+                )
             ped_robot_force = PedRobotForce(
                 robot_prf_config,
                 sim.peds,
@@ -400,6 +413,7 @@ def _make_ped_forces(  # noqa: PLR0913
                 get_ped_response_multipliers=multiplier_provider,
                 law=robot_force_law,
                 get_robot_velocity=velocity_provider,
+                steering=steering,
             )
             forces.append(
                 annotate_force_component(
@@ -501,6 +515,7 @@ def _perceived_robot_states(
             partial(lambda current: current.pos, robot),
             partial(_robot_world_velocity, robot),
             steps,
+            partial(_robot_rest_check_speed, robot),
         )
         for robot in robots
     ]
@@ -952,6 +967,7 @@ def _build_pysf_simulation(  # noqa: C901, PLR0913
             robot_force_law=config.resolved_pedestrian_robot_force_law,
             perceived_robots=perceived_robots,
             line_of_sight=bool(getattr(config, "pedestrian_robot_line_of_sight", False)),
+            stopped_robot_steering=foundation_wall and config.stopped_robot_steering,
         ),
     )
     pysf_sim.peds.max_speed_multiplier = config.peds_speed_mult
@@ -2145,6 +2161,8 @@ class Simulator:
         for force in getattr(pysf_sim, "forces", ()):
             if isinstance(force, ObstacleForce):
                 force._obstacle_force_applied = False
+            if isinstance(force, PedRobotForce) and force.steering is not None:
+                force.steering.sides.clear()
         residual_adversary = getattr(self, "_residual_adversary", None)
         if residual_adversary is not None:
             residual_adversary.reset()

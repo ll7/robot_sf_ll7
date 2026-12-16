@@ -145,3 +145,29 @@ def test_disabled_response_keeps_the_straight_collision_course():
     for _ in range(20):
         sim.step_once([(0.0, 0.0)])
     np.testing.assert_allclose(peds.pos()[0], [8.4, 5.0], atol=1e-12)
+
+
+def test_combined_response_obeys_heading_weight_and_cap():
+    """On a close approach, the capped response still includes a lateral component."""
+    sim, _, peds = _corridor()
+    peds.state[0, 0] = 9.1
+    response = _response(sim)
+    assert abs(response[1]) > 0
+    assert np.linalg.norm(response) == pytest.approx(2.9)
+    peds.state[0, 2:4] = (1.3, 0.0)
+    np.testing.assert_array_equal(_response(sim), [0, 0])
+
+
+def test_reset_releases_the_previous_passing_side():
+    sim, robot, peds = _corridor()
+    peds.state[0, 1] = 5.02
+    assert _response(sim)[1] > 0
+    sim.reset_state()
+    robot.state.pose = ((8.0, 5.0), 0.0)
+    peds.state[0, :6] = (11.0, 4.98, -1.3, 0.0, 3.0, 5.0)
+    assert _response(sim)[1] < 0
+
+
+def test_steering_override_requires_a_boolean():
+    with pytest.raises(TypeError, match="stopped_robot_steering"):
+        SimulationSettings(stopped_robot_steering="false")

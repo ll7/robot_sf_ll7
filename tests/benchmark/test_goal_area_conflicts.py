@@ -85,13 +85,16 @@ def test_turn_back_has_two_possible_ends_only_when_enabled():
         assert hit["distance_m"] == 2
 
 
-def test_elevator_passenger_leaves_a_clear_entry_to_the_cabin():
-    world, settings = _scene("francis2023_entering_elevator")
+@pytest.mark.parametrize("destination", ["entering_elevator", "entering_room"])
+def test_shared_destination_leaves_the_arrival_area_clear(destination):
+    world, settings = _scene(f"francis2023_{destination}")
     (actor,) = world.single_pedestrians
     (route,) = world.robot_routes
     assert "end_h1" in _hits(world, settings)
     # Include the 0.50 m dwell radius even for the largest bodies in the panel.
-    assert LineString(route.waypoints).distance(Point(actor.goal)) > (0.45 + 0.30 + 0.20 + 0.50)
+    goal = preflight._zone_polygon(world.robot_goal_zones[0])
+    entry = LineString(route.waypoints).union(goal).convex_hull
+    assert entry.distance(Point(actor.goal)) > 0.45 + 0.30 + 0.20 + 0.50
 
 
 def test_effective_campaign_arrivals_are_classified():

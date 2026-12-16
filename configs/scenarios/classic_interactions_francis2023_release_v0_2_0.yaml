@@ -347,7 +347,7 @@ scenario_overrides_by_name:
         start_h1: The passenger starts inside the cabin and steps aside once.
         end_h1: Sharing the cabin defines this task. The passenger waits in the far corner off the entry line.
     single_pedestrians:
-    - {id: h1, goal: [16.7, 11.7], metadata: {preserve_authored_speed: true}}
+    - {id: h1, goal: [17.05, 12.05], metadata: {preserve_authored_speed: true}}
   francis2023_exiting_elevator:
     single_pedestrians:
     - {id: h1, goal: [9.0, 12.0], metadata: {preserve_authored_speed: true}}

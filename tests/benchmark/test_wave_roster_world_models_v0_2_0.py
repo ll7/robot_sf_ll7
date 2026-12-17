@@ -44,8 +44,8 @@ PREDICTIVE = ("prediction_planner", "predictive_cem")
 # SA-CADRL runs the published GA3C-CADRL network as a literature baseline; robot_sf never
 # trained it for any world, so the decision does not cover it.
 LITERATURE_MODELS = {("sacadrl", "ga3c_cadrl_iros18")}
-# The pedestrian predictor retrained on the 0.2.0 world (#10835) is the only robot_sf model left.
-RETRAINED_0_2_0_MODELS = {(key, "predictive_v0_2_0_world_all57_v1") for key in PREDICTIVE}
+# The pedestrian predictor retrained on the corrected 0.2.0 world is the only robot_sf model left.
+RETRAINED_0_2_0_MODELS = {(key, "predictive_v0_2_0_world_v2_h20") for key in PREDICTIVE}
 CONSTANT_VELOCITY_CONFIGS = [BENCHMARKS / f"{STEM}.yaml", BENCHMARKS / f"{STEM}_legacy_plant.yaml"]
 
 

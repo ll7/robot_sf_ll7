@@ -775,8 +775,9 @@ def test_foundation_campaign_resolves_world_bound_robot_geometry() -> None:
         "risk_dwa": "pedestrian_radius_m",
     }
     for arm, robot_field in VERSIONED_RADIUS_ARMS.items():
-        path = f"configs/algos/{arm}_release_v0_2_0.yaml"
-        # Plan amendment 2026-12-14: the roster runs no guarded PPO, and the predictive planners
+        variant = "_h20" if arm in {"prediction_planner", "predictive_cem"} else ""
+        path = f"configs/algos/{arm}_release_v0_2_0{variant}.yaml"
+        # Plan amendment 2026-12-17: the roster runs no guarded PPO, and the predictive planners
         # run their learned presets with the predictor retrained on the 0.2.0 world.
         if arm == "guarded_ppo":
             assert arm not in roster
@@ -796,9 +797,10 @@ def test_foundation_campaign_resolves_world_bound_robot_geometry() -> None:
         historical["goal_tolerance"] = 0.20
         historical[pedestrian_fields[arm]] = pedestrian_radius
         if arm in {"prediction_planner", "predictive_cem"}:
-            # Plan amendment 2026-12-14 (post hoc): the learned presets use the predictor
-            # retrained on the 0.2.0 world instead of the 0.0.8 checkpoints.
-            historical["predictive_model_id"] = "predictive_v0_2_0_world_all57_v1"
+            historical["predictive_model_id"] = "predictive_v0_2_0_world_v2_h20"
+            historical["predictive_horizon_steps"] = 20
+            if arm == "predictive_cem":
+                historical["horizon_steps"] = 20
 
         algo, resolved = resolve_episode_policy_runtime(
             default_algo=arm,

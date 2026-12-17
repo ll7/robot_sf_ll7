@@ -1380,20 +1380,25 @@ rows:
   varied_by: [legacy_planner_caps]
 - id: A-78
   group: planners
-  assumption: Prediction Planner and Predictive CEM forecast pedestrians with the predictor retrained on the 0.2.0 world in the final 0.2.0 waves; the matrix-certification base config and the historical plant keep constant velocity.
-  value: predictive_v0_2_0_world_all57_v1
+  assumption: Prediction Planner and Predictive CEM use the same corrected-world checkpoint at 20 steps of 0.1 s in each learned arm.
+  value: predictive_v0_2_0_world_v2_h20
   unit: none
   set_in:
-  - file: configs/algos/prediction_planner_release_v0_2_0.yaml
+  - file: configs/algos/prediction_planner_release_v0_2_0_h20.yaml
     key: predictive_model_id
-  - file: configs/algos/predictive_cem_release_v0_2_0.yaml
+  - file: configs/algos/predictive_cem_release_v0_2_0_h20.yaml
     key: predictive_model_id
   source:
     kind: convention
-    citation: Maintainer decision 2026-12-14, analysis plan amendment "the final waves use the retrained predictor" (configs/benchmarks/campaign_v0_2_0_analysis.md)
+    citation: Corrected-world predictor protocol of 2026-12-17 in configs/benchmarks/campaign_v0_2_0_analysis.md
   status: decided
   varied_by: [main_cvref, wave_2_cvref]
-  note: "The model passed the seed-holdout gate of the analysis plan (ADE and FDE strictly below constant velocity on the recipe test set and on development seeds). The campaign checkpoint preflight stages it from the public release models-predictor-v0-2-0-all57-2026-12-14. The base config and _legacy_plant run the _pred_cv and _legacy_plant profiles, which set predictive_pedestrian_predictor: constant_velocity and name no model. The former pred_cv arm stays withdrawn. The reference addenda _main_cvref and _wave_2_cvref (plan amendment 2026-12-15) run the _pred_cv profiles on the keys of _main and _wave_2 for these two planners."
+  note: >-
+    The method was chosen after the earlier strict test failed. The new strict test passed
+    and the prospective engineering tolerance passed. The staged registry entry pins
+    5014905 bytes with SHA-256 35243d4f18e2835de12c58e8d30cd8dbea52e0539abf7d84f09a04bf77d6b63a.
+    The model-free main and wave-2 CV references keep eight steps, so the navigation
+    contrast also varies horizon. The certification and historical plant profiles keep CV.
 - id: A-79
   group: planners
   assumption: The 0.2.0 waves run no PPO or guarded PPO with weights trained before the 0.2.0 world; retrained weights run later as separate campaigns.

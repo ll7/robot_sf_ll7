@@ -206,3 +206,41 @@ def test_scenario_matrix_path_refuses_driver_entries(tmp_path: Path) -> None:
             ["--scenario-matrix", "configs/scenarios/predictor_world_v0_2_0.yaml"]
             + ["--seed-manifest", str(manifest), "--output", str(tmp_path / "o.npz")]
         )
+
+
+def test_inventory_robot_motion_covers_every_executed_step(tmp_path):
+    """Both drivers inherit the runner's bound cap, including the last transition."""
+    manifest = tmp_path / "motion.yaml"
+    manifest.write_text(
+        yaml.safe_dump(
+            {BLIND_CORNER: [{"seed": 1001, "driver": "goal"}, {"seed": 1002, "driver": "orca"}]}
+        )
+    )
+    output = tmp_path / "motion.npz"
+    collect.main(
+        [
+            "--scenes",
+            collect.INVENTORY_SCENES,
+            "--seed-manifest",
+            str(manifest),
+            "--horizon-steps",
+            "20",
+            "--max-speed",
+            "1.2",
+            "--output",
+            str(output),
+        ]
+    )
+    with np.load(output) as shard:
+        episodes = json.loads(str(shard["episodes_json"]))
+        assert "robot_motion" in shard.files
+        motion = shard["robot_motion"]
+        assert shard["target"].shape[2] == 20
+    assert motion.shape == (sum(e["steps"] for e in episodes), 7)
+    assert np.isfinite(motion).all()
+    for episode, rows in zip(episodes, np.split(motion, [episodes[0]["steps"]]), strict=True):
+        assert episode["effective_speed_m_s"] == episode["plant_cap_m_s"] == 1.67
+        np.testing.assert_allclose(rows[:-1, 3:5], rows[1:, :2])
+        speeds = np.linalg.norm(rows[:, 3:5] - rows[:, :2], axis=1) / 0.1
+        np.testing.assert_allclose(rows[:, 6], speeds)
+        assert (np.abs(rows[:, 5] - speeds) > 0.01).any()

@@ -479,13 +479,29 @@ class _CapturingPolicy:
     def __init__(self, inner: Callable[[Any], Any], record: Callable[[Any, Any], None]) -> None:
         self._inner = inner
         self._record = record
+        self.commands: list[float] = []
+        self.positions: list[np.ndarray] = []
         self._env: Any = None
 
     def __call__(self, obs: Any) -> Any:
         if self._env is None:
             raise RuntimeError("The episode runner did not bind the environment")
         self._record(obs, self._env)
-        return self._inner(obs)
+        self.positions.append(np.array(self._env.simulator.robot_pos[0], dtype=float, copy=True))
+        command = self._inner(obs)
+        self.commands.append(float(command[0]))
+        return command
+
+    def motion(self, frames: list[Frame]) -> np.ndarray:
+        """Return pre-step x/y/heading, post-step x/y, commanded and measured speed."""
+        dt = float(self._env.simulator.config.time_per_step_in_secs)
+        if not np.isclose(dt, 0.1, rtol=0, atol=1e-9):
+            raise ValueError(f"Unexpected collection time step {dt}")
+        # The last executed step has no subsequent policy call.
+        positions = np.asarray([*self.positions, self._env.simulator.robot_pos[0]])
+        speed = np.linalg.norm(np.diff(positions, axis=0), axis=1) / dt
+        heading = [frame.robot_heading for frame in frames]
+        return np.column_stack((positions[:-1], heading, positions[1:], self.commands, speed))
 
     def _planner_bind_env(self, env: Any) -> None:
         self._env = env
@@ -534,9 +550,18 @@ def run_benchmark_episode(
         )
         frames.append(frame)
 
+    captured: _CapturingPolicy
+    effective_speed: float
+
     def builder(algo: str, algo_config: dict[str, Any], **kwargs: Any) -> tuple[Any, Any]:
+        nonlocal captured, effective_speed
+        # The runner has already applied the reset plant's speed profile.
+        effective_speed = float(
+            algo_config["max_speed" if driver == "goal" else "max_linear_speed"]
+        )
         policy, meta = _build_policy(algo, algo_config, **kwargs)
-        return _CapturingPolicy(policy, record), meta
+        captured = _CapturingPolicy(policy, record)
+        return captured, meta
 
     result = _run_map_episode(
         _without_memory(scene),
@@ -551,7 +576,15 @@ def run_benchmark_episode(
         policy_builder=builder,
         **driver_episode_kwargs(driver, source=source, max_speed=max_speed),
     )
-    return frames, dict(result)
+    profile = result["algorithm_metadata"]["planner_speed_profile"]
+    if profile["name"] != "plant_bound" or profile["plant_cap_m_s"] != effective_speed:
+        raise ValueError(f"Driver speed disagrees with plant binding for {driver}")
+    return frames, {
+        **result,
+        "robot_motion": captured.motion(frames),
+        "plant_cap_m_s": profile["plant_cap_m_s"],
+        "effective_speed_m_s": effective_speed,
+    }
 
 
 def _episode_env_config(scenario: dict, *, seed: int, scenario_path: Path):
@@ -649,6 +682,7 @@ class _Collected:
     obstacle_line_counts: list[int]
     episodes: list[dict[str, Any]] | None = None
     episode_of_sample: list[np.ndarray] | None = None
+    robot_motion: list[np.ndarray] | None = None
 
 
 def _samples(frames: list[Frame], args: argparse.Namespace, obstacle_lines: list) -> tuple:
@@ -761,7 +795,7 @@ def _collect_inventory(args: argparse.Namespace) -> _Collected:
     selected = [(name, seed, driver) for name in scenes for seed, driver in manifest.get(name, [])]
     if not selected:
         raise RuntimeError("No inventory scenes selected. Check the seed manifest.")
-    out = _Collected([], [], [], [], [], episodes=[], episode_of_sample=[])
+    out = _Collected([], [], [], [], [], episodes=[], episode_of_sample=[], robot_motion=[])
     for episode_index, (name, seed, driver) in enumerate(selected):
         frames, record = run_benchmark_episode(
             scenes[name],
@@ -774,6 +808,7 @@ def _collect_inventory(args: argparse.Namespace) -> _Collected:
         )
         # Obstacle rows are not collected on this path (legacy schema only, see main()).
         states, targets, masks, target_masks = _samples(frames, args, [])
+        out.robot_motion.append(record["robot_motion"])
         out.episodes.append(
             {
                 "scenario": name,
@@ -783,6 +818,8 @@ def _collect_inventory(args: argparse.Namespace) -> _Collected:
                 "algorithm": record.get("algorithm_metadata", {}).get("algorithm"),
                 "status": record.get("status"),
                 "steps": len(frames),
+                "effective_speed_m_s": record["effective_speed_m_s"],
+                "plant_cap_m_s": record["plant_cap_m_s"],
                 "samples": int(states.shape[0]),
             }
         )
@@ -826,6 +863,7 @@ def main(argv: list[str] | None = None) -> int:
     if collected.episodes is not None:
         episode_arrays = {
             "episode": np.concatenate(collected.episode_of_sample, axis=0),
+            "robot_motion": np.concatenate(collected.robot_motion, axis=0),
             "episodes_json": json.dumps(collected.episodes, sort_keys=True),
         }
 

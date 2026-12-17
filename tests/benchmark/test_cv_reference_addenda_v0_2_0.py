@@ -5,7 +5,7 @@ restricted to Prediction Planner and Predictive CEM, each with the constant-velo
 instead of the profile that names the retrained predictor. These tests keep the comparison like
 for like: each addendum (and its 28-worker twin) equals its parent in every key except the
 campaign name, the planner list, the predictor profile of the two kept planners and the episode
-count that follows from the shorter list. The profiles themselves differ only in the predictor
+count that follows from the shorter list. The reference also keeps its eight-step horizon
 (test_constant_velocity_predictor_v0_2_0.py).
 """
 
@@ -71,9 +71,9 @@ def _expected_planners(parent: dict[str, Any]) -> list[dict[str, Any]]:
     for entry in parent["planners"]:
         if entry["key"] in PREDICTIVE:
             expected = dict(entry)
-            learned = f"configs/algos/{entry['key']}_release_v0_2_0.yaml"
+            learned = f"configs/algos/{entry['key']}_release_v0_2_0_h20.yaml"
             assert entry["algo_config"] == learned
-            expected["algo_config"] = learned.replace(".yaml", "_pred_cv.yaml")
+            expected["algo_config"] = learned.replace("_h20.yaml", "_pred_cv.yaml")
             entries.append(expected)
     return entries
 
@@ -169,7 +169,7 @@ def test_addendum_stages_no_predictor_checkpoint(
             if ref.planner_key in PREDICTIVE
         }
 
-    assert references(parent) == {(key, "predictive_v0_2_0_world_all57_v1") for key in PREDICTIVE}
+    assert references(parent) == {(key, "predictive_v0_2_0_world_v2_h20") for key in PREDICTIVE}
     assert references(addendum) == set()
 
 

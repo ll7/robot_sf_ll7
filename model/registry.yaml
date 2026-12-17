@@ -1387,3 +1387,18 @@ models:
     metadata_asset: predictive_v0_2_0_world_all57_v1-metadata.json
     published_at_utc: '2026-12-14T14:49:45+00:00'
   public_artifact_source: github_release
+- model_id: predictive_v0_2_0_world_v2_h20
+  display_name: Corrected 0.2.0 pedestrian predictor (20 steps, residual head)
+  local_path: output/model_cache/predictive_v0_2_0_world_v2_h20/predictive_v0_2_0_world_v2_h20-predictive_model.pt
+  local_only: true
+  sha256: 35243d4f18e2835de12c58e8d30cd8dbea52e0539abf7d84f09a04bf77d6b63a
+  size_bytes: 5014905
+  config_path: configs/training/predictive/predictor_v0_2_0_world_v2_h20.yaml
+  commit: 48de0c93b7576398ff8cd0c46cc68f725a7dd974
+  replacement_model_id: ''
+  tags: [predictive, planner, trajectory, retrained-0.2.0, velocity-residual]
+  notes:
+  - Record a public release pointer before publication.
+  - 'World 7a6d98b022cfa3385935ab341604abf05c57a424. Recipe SHA-256 143255aa0103047f0635c38ef6ef4d2e4297241695d5a39c8546cc80815c046c.'
+  - 'Seed holdout across 57 main and 68 wave-2 scenes. Same 20 x 0.1 s grid for training and scoring.'
+  - 'Both sets together, strict test passed and engineering tolerance passed. See configs/training/predictive/predictor_v0_2_0_world_v2_h20.md.'

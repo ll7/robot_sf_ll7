@@ -305,3 +305,29 @@ def test_entry_point_runs_the_development_seeds_for_a_recipe_that_names_them() -
         '"${DEV_FILES[@]}" > SHA256SUMS',
     ):
         assert needle in sbatch, needle
+
+
+@pytest.mark.parametrize(
+    "delta, passed", [(0.0, True), (0.0009, True), (0.0011, False), (np.nan, False)]
+)
+def test_release_limits_preserve_strict_verdict(tmp_path, monkeypatch, delta, passed):
+    """A small miss is still a strict failure. Nonfinite scores must never qualify."""
+    recipe = _v2()
+    recipe["acceptance"]["release_tolerance_m"] = 0.001
+    data = _shard(tmp_path / "test.npz", seed=1001)
+    with np.load(data) as raw:
+        predictions = raw["target"]
+    predictions[:5, :, -1, 0] += delta * 2
+    monkeypatch.setattr(retrain, "_checkpoint_predictor", lambda _: lambda *_: predictions)
+    report = retrain.evaluate(recipe, data, {"new": data}, candidate="new")
+    assert report["gate"]["passed"] is False
+    assert report["release_check"]["passed"] is passed
+    assert report["groups"]["overall"]["new"]["valid_windows"] == 20
+
+
+def test_release_requires_all_five_groups(tmp_path):
+    recipe = _v2()
+    recipe["acceptance"]["release_tolerance_m"] = 0.001
+    recipe["acceptance"]["gate_groups"].pop()
+    with pytest.raises(ValueError, match="five"):
+        retrain.load_recipe(_write(tmp_path, recipe))

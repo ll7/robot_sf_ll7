@@ -1282,3 +1282,45 @@ its own entry point; it is added before the wave 2 analysis runs and follows thi
 retrained predictor as their reported condition whatever the addenda show, and changing it is a
 separate, dated decision. `_main_cvref` is the paired comparison with `_main` that the reopen
 condition of the seed-holdout amendment names.
+
+## Corrected-world predictor protocol, 2026-12-17
+
+**Dated amendment to record, 2026-12-15.** The original PREDB2 criterion required strictly smaller average and final displacement errors (ADE and FDE) than constant velocity in all five groups on both sets. The recipe test passed. On development main scenes only, ADE was **0.02741 vs 0.02737 m**, a miss of **0.00004 m**. FDE there was 0.0598 vs 0.0614 m. The gate failed. After seeing this result the author chose the v2 collection method for both planners in every learned arm, with paired CV references and no v1 result rows. This supersedes the retain-v1 clauses of `configs/benchmarks/campaign_v0_2_0_analysis.md:1160–1284` and S07's old freeze. Keep the failed test visible in the protocol. Never round it into a pass, claim superiority or describe the choice as prospectively selected.
+
+**Prospective engineering check, fixed before collection.** Following review of the
+predictor's role and the horizon decision of 2026-12-16, train one
+`predictive_v0_2_0_world_v2_h20` on the corrected scenes, current ORCA adapter and
+stationary-robot gap response. Use twenty consecutive targets at 0.1 s intervals through
+2.0 s for training, scoring, Prediction Planner and Predictive CEM. Use the same grid
+for the model-free constant-velocity (CV) selector in the new profiles. Preserve the
+eight-step CV reference profiles and both reference matrices including their worker
+twins. Their paired navigation contrast changes both predictor and horizon. It cannot
+isolate the predictor effect. Exclude the separate proportional forecast variant.
+
+Use the 57 main and 68 wave-2 scenes, without the norm set. Hold out episodes by seed
+only, including in wave 2. Split each scene equally between Goal and ORCA within each
+role, under one logged training master. Collect 50 training, 8 validation and 20 test
+episodes per scene, then 50 development episodes per scene on 1151–1200. Use the
+campaign runner with plant-bound speed, perceived inputs without lost-track memory
+and masked future simulator positions only as labels. Preserve configured memory in
+evaluation. Record motion from robot poses separately from the training inputs.
+
+On the test and development sets separately, pair every valid window against CV.
+Report average displacement error (ADE over valid target points) and final
+displacement error (FDE over valid endpoints) in metres, lower is better. Report
+counts and errors overall, for each source and for each driver, plus all four
+descriptive source-by-driver cells. Score the original strict test unchanged on
+the five groups in each set and retain its verdict. For release require complete
+paired coverage, positive counts and finite scores in every group on both sets.
+For each metric in each group require model minus CV ≤ +0.001 m. This prospective
+engineering tolerance establishes no equivalence. Stop for review on failure.
+Do not retry, substitute v1 or use evaluation data for selection.
+
+Use one checkpoint in both learned rows of each corrected ten-planner parent.
+On development starts 1001–1030 require identical keys and initial states for each
+planner and its reference. Verify command changes in an artificial crossing.
+Report arrivals, collisions and timeouts in either direction as development evidence.
+
+**Run record, 2026-12-17.** The [dataset and model card](../training/predictive/predictor_v0_2_0_world_v2_h20.md)
+gives the new checkpoint identity, counts and paired scores. The strict comparison and
+the engineering tolerance both passed on the two-second grid on both sets.

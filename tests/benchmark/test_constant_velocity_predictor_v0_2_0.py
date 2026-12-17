@@ -64,7 +64,15 @@ def _socnav_config(raw: dict[str, Any]) -> SocNavPlannerConfig:
 def test_reference_differs_from_the_learned_profile_only_in_the_predictor(planner: str) -> None:
     """The reference selects constant velocity and names no model; nothing else changes."""
     learned = _yaml(ALGOS / f"{planner}_release_v0_2_0.yaml")
-    reference = _yaml(ALGOS / f"{planner}_release_v0_2_0_pred_cv.yaml")
+    reference = _yaml(ALGOS / f"{planner}_release_v0_2_0_h20_pred_cv.yaml")
+    short = _yaml(ALGOS / f"{planner}_release_v0_2_0_pred_cv.yaml")
+    fields = ["predictive_horizon_steps"]
+    if planner == "predictive_cem":
+        fields.append("horizon_steps")
+    for field in fields:
+        assert short[field] == 8
+        assert reference[field] == 20
+    assert _differences(reference, short) == {(field,) for field in fields}
     assert _differences(learned, reference) == {(SELECTOR,), (MODEL_ID,)}
     assert reference[SELECTOR] == "constant_velocity"
     assert MODEL_ID not in reference
@@ -117,7 +125,7 @@ def test_resolved_reference_differs_from_learned_only_in_the_predictor(planner: 
     constant-velocity predictor never reads.
     """
     learned = _resolved(ALGOS / f"{planner}_release_v0_2_0.yaml", planner)
-    reference = _resolved(ALGOS / f"{planner}_release_v0_2_0_pred_cv.yaml", planner)
+    reference = _resolved(ALGOS / f"{planner}_release_v0_2_0_h20_pred_cv.yaml", planner)
     assert learned["algo"] == reference["algo"] == planner
     changed = {k for k in learned.keys() | reference.keys() if learned.get(k) != reference.get(k)}
     assert changed <= {f"socnav.{SELECTOR}", f"socnav.{MODEL_ID}"}

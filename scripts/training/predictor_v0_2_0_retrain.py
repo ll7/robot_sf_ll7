@@ -65,6 +65,8 @@ def load_recipe(path: Path) -> dict[str, Any]:
     recipe = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
     if not isinstance(recipe, dict) or recipe.get("schema_version") != RECIPE_SCHEMA:
         raise ValueError(f"{path} is not a {RECIPE_SCHEMA} recipe")
+    if recipe["seeds"]["band"] == "training_layout":
+        recipe["seeds"]["band"] = list(TRAINING_LAYOUT_RANGE)
     if tuple(recipe["seeds"]["band"]) != TRAINING_LAYOUT_RANGE:
         raise ValueError(f"seed band must be the training band {TRAINING_LAYOUT_RANGE}")
     if set(recipe["seeds"]["per_scenario"]) != set(ROLES):
@@ -114,6 +116,18 @@ def _check_acceptance(recipe: dict[str, Any]) -> None:
         first, last = (int(v) for v in dev)
         if first > last or first not in DEVELOPMENT_SEEDS or last not in DEVELOPMENT_SEEDS:
             raise ValueError(f"development_seeds must lie within the development seeds {dev}")
+    if "release_tolerance_m" in acceptance:
+        groups = acceptance.get("gate_groups", [])
+        expected = {"overall", "source=main", "source=wave_2", "driver=goal", "driver=orca"}
+        if len(groups) != len(expected) or set(groups) != expected:
+            raise ValueError("Release requires exactly the five protocol groups")
+        if acceptance["release_tolerance_m"] != 0.001:
+            raise ValueError("Release tolerance must be 0.001 m")
+        if (
+            acceptance["horizon_steps"] != recipe["collection"]["horizon_steps"]
+            or acceptance["dt"] != recipe["training"]["residual_dt"]
+        ):
+            raise ValueError("Collector, trainer and scoring time grids must match")
     for group in acceptance.get("gate_groups", ["overall"]):
         key, _, value = str(group).partition("=")
         allowed = {"source": ("main", "wave_2"), "driver": DRIVERS}
@@ -411,7 +425,10 @@ def collector_argv(recipe: dict[str, Any], manifest: Path, output: Path) -> list
 
 
 def _append_episode_table(
-    data: Any, episodes: list[dict[str, Any]], episode_parts: list[np.ndarray]
+    data: Any,
+    episodes: list[dict[str, Any]],
+    episode_parts: list[np.ndarray],
+    motion: list[np.ndarray],
 ) -> bool:
     """Append one shard's episode table; its indices shift past the episodes merged so far.
 
@@ -421,8 +438,23 @@ def _append_episode_table(
     if "episodes_json" not in data.files:
         return False
     episode_parts.append(np.asarray(data["episode"], dtype=np.int32) + len(episodes))
-    episodes += json.loads(str(data["episodes_json"]))
+    rows = json.loads(str(data["episodes_json"]))
+    if "robot_motion" in data.files:
+        steps = data["robot_motion"]
+        if len(steps) != sum(e["steps"] for e in rows):
+            raise ValueError("Incomplete robot motion table")
+        motion.append(steps)
+    episodes += rows
     return True
+
+
+def _merge_motion(motion: list[np.ndarray], count: int) -> dict[str, np.ndarray]:
+    """Keep earlier datasets readable but never silently drop steps from a mixed set."""
+    if not motion:
+        return {}
+    if len(motion) != count:
+        raise ValueError("Incomplete robot motion table")
+    return {"robot_motion": np.concatenate(motion, axis=0)}
 
 
 def merge_shards(shards: list[Path], out: Path) -> dict[str, Any]:
@@ -438,6 +470,7 @@ def merge_shards(shards: list[Path], out: Path) -> dict[str, Any]:
     tables: list[bool] = []
     episodes: list[dict[str, Any]] = []
     episode_parts: list[np.ndarray] = []
+    motion: list[np.ndarray] = []
     for shard in shards:
         with np.load(shard) as data:
             shard_meta = (str(data["supervision_metadata_json"]), str(data["feature_schema_json"]))
@@ -447,7 +480,7 @@ def merge_shards(shards: list[Path], out: Path) -> dict[str, Any]:
                 raise ValueError(f"collector metadata differs in {shard}")
             for key in _ARRAYS:
                 parts[key].append(np.asarray(data[key]))
-            tables.append(_append_episode_table(data, episodes, episode_parts))
+            tables.append(_append_episode_table(data, episodes, episode_parts, motion))
     if metadata is None:
         raise ValueError("no shards to merge")
     if len(set(tables)) > 1:
@@ -459,6 +492,7 @@ def merge_shards(shards: list[Path], out: Path) -> dict[str, Any]:
             "episode": np.concatenate(episode_parts, axis=0),
             "episodes_json": json.dumps(episodes, sort_keys=True),
         }
+    extra.update(_merge_motion(motion, len(shards)))
     out.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(
         out,
@@ -556,6 +590,8 @@ def _errors(sums: np.ndarray) -> dict[str, float | int]:
     return {
         "ade_m": float(total[0] / max(total[1], 1.0)),
         "fde_m": float(total[2] / max(total[3], 1.0)),
+        "valid_windows": int(np.count_nonzero(sums[:, 1])),
+        "final_windows": int(np.count_nonzero(sums[:, 3])),
         "points": int(total[1]),
         "final_points": int(total[3]),
     }
@@ -640,6 +676,26 @@ def _sample_groups(raw: Any, samples: int) -> dict[str, np.ndarray]:
     return groups
 
 
+def _release_check(
+    groups: dict[str, Any], candidate: str, acceptance: dict[str, Any]
+) -> dict[str, Any]:
+    """Report the engineering tolerance separately from the original strict test."""
+    limit = acceptance["release_tolerance_m"]
+    verdicts = {}
+    for key in acceptance["gate_groups"]:
+        scores = groups[key]
+        model, cv = scores[candidate], scores["constant_velocity"]
+        paired = all(
+            model[k] == cv[k] > 0
+            for k in ("points", "final_points", "valid_windows", "final_windows")
+        )
+        verdicts[key] = paired and all(
+            np.isfinite(model[k]) and np.isfinite(cv[k]) and model[k] <= cv[k] + limit
+            for k in ("ade_m", "fde_m")
+        )
+    return {"tolerance_m": limit, "groups": verdicts, "passed": all(verdicts.values())}
+
+
 def evaluate(
     recipe: dict[str, Any], dataset: Path, checkpoints: dict[str, Path], candidate: str
 ) -> dict[str, Any]:
@@ -686,7 +742,7 @@ def evaluate(
         verdicts[group] = gate_passes(
             by_group[group][candidate], by_group[group]["constant_velocity"]
         )
-    return {
+    report = {
         "dataset": str(dataset),
         "dataset_sha256": _sha256(dataset),
         "results": by_group["overall"],
@@ -699,6 +755,9 @@ def evaluate(
             "passed": all(verdicts.values()),
         },
     }
+    if "release_tolerance_m" in acceptance:
+        report["release_check"] = _release_check(by_group, candidate, acceptance)
+    return report
 
 
 def _parse_checkpoint(spec: str) -> tuple[str, Path]:

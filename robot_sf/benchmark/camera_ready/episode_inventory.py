@@ -94,9 +94,9 @@ def staged_weight_hashes(planners: list[dict[str, Any]]) -> dict[str, str | None
             continue
         key = planner["key"]
         refs = planner["checkpoint_provenance"]["references"]
+        uses_cv = _selects_constant_velocity(planner)
         if not refs and (
-            predictive_planner_key(planner["algo"]) not in _LEARNED_ALGORITHMS
-            or _selects_constant_velocity(planner)
+            predictive_planner_key(planner["algo"]) not in _LEARNED_ALGORITHMS or uses_cv
         ):
             hashes[key] = None
             continue
@@ -127,6 +127,13 @@ def _selects_constant_velocity(planner: dict[str, Any]) -> bool:
         profile = yaml.safe_load(path.read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError):
         return False
+    if (
+        isinstance(profile, dict)
+        and str(profile.get("forecast_variant", "none")).strip().lower() == "cv"
+    ):
+        raise ValueError(
+            "Release profiles cannot use forecast_variant=cv. Use the constant_velocity selector."
+        )
     return (
         isinstance(profile, dict)
         and profile.get(_PREDICTOR_SELECTOR) == PREDICTIVE_PREDICTOR_CONSTANT_VELOCITY

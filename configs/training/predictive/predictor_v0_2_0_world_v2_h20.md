@@ -19,7 +19,7 @@ This build does not provide a navigation ranking.
 | uv.lock SHA-256 | `804df1edee1a27774ff5040b34f88d3de1fc84c11d42e6b4de4771dc62a021fe` |
 | Private split checksum manifest SHA-256 | `3faab3ff96aa4d9015890c78a9c3d392d31b8f10fdacc9a3a7c72d17f4e2a903` |
 
-The registry entry is staged locally pending separate publication. Resolve it through
+The [model registry](../../../model/registry.yaml) links to the checkpoint. Resolve it through
 `resolve_model_path` and check its size and digest before use. Both planners loaded
 the pinned bytes and consumed twenty steps. The residual head uses a 0.1 s grid.
 Validation loss selected epoch 47. Training stopped at epoch 67 after twenty

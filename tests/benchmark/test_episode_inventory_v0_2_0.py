@@ -652,8 +652,15 @@ def test_release_campaign_checkpoints_resolve_after_staging(name, tmp_path, monk
     for ref in iter_campaign_arm_checkpoint_references(cfg):
         if ref.kind != "model_id" or ref.value == "ga3c_cadrl_iros18":
             continue
-        release = entries[ref.value]["github_release"]
+        entry = entries[ref.value]
         blob = ref.value.encode()
+        if entry.get("local_only"):
+            path = tmp_path / entry["local_path"]
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(blob)
+            entry.update(sha256=sha256(blob).hexdigest(), size_bytes=len(blob))
+            continue
+        release = entry["github_release"]
         release["sha256"] = sha256(blob).hexdigest()
         assets[release["url"]] = blob
     registry_path = tmp_path / "registry.yaml"
@@ -676,7 +683,7 @@ def test_release_campaign_checkpoints_resolve_after_staging(name, tmp_path, monk
         planner.key for planner in cfg.planners
     }
     assert {arm["model_id"] for arm in local["arms"] if arm["planner_key"] in predictive} <= {
-        "predictive_v0_2_0_world_all57_v1"
+        "predictive_v0_2_0_world_v2_h20"
     }
     for downloaded, resolved in zip(staged["arms"], local["arms"], strict=True):
         assert resolved["status"] == "present_local", resolved

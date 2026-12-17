@@ -14,6 +14,7 @@ from robot_sf.benchmark.camera_ready._config import load_campaign_config
 from robot_sf.benchmark.camera_ready.episode_inventory import staged_weight_hashes
 from robot_sf.benchmark.campaign.campaign_checkpoint_preflight import (
     iter_campaign_arm_checkpoint_references,
+    resolve_arm_checkpoint,
 )
 from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import _build_socnav_config
 from robot_sf.models.registry import get_registry_entry, resolve_model_path
@@ -35,39 +36,51 @@ MODEL = "predictive_v0_2_0_world_v2_h20"
 def test_loaded_campaigns_bind_one_checkpoint_or_no_checkpoint(monkeypatch):
     """Check all parents and both worker variants using the campaign loader and preflight."""
     monkeypatch.chdir(ROOT)
-    expected = set(FINAL_WAVE) - {"_legacy_planner_caps", "_norm_width"}
+    expected = set(FINAL_WAVE)
     expected.update(CV_REFERENCE_ADDENDA)
-    assert len(expected) == 34
+    assert len(expected) == 36
     found = set()
+    references = []
     for path in sorted(BENCHMARKS.glob(f"{STEM}_*.yaml")):
         suffix = path.stem.removeprefix(STEM)
-        if suffix in {"_legacy_plant", "_legacy_planner_caps", "_norm_width", "_rq3_P0r"}:
+        if suffix in {"_legacy_plant", "_rq3_P0r"}:
             continue
         cfg = load_campaign_config(path)
         keys = [p.key for p in cfg.planners if p.enabled]
         if suffix not in expected:
             assert set(PREDICTIVE).isdisjoint(keys)
             continue
+        assert cfg.dt == 0.1
         found.add(suffix)
         cv = suffix in CV_REFERENCE_ADDENDA
         assert len(keys) == len(set(keys)) == (2 if cv else 10)
         assert set(PREDICTIVE) <= set(keys)
-        refs = [
-            (r.planner_key, r.value)
-            for r in iter_campaign_arm_checkpoint_references(cfg)
-            if r.planner_key in PREDICTIVE
+        arms = [
+            r for r in iter_campaign_arm_checkpoint_references(cfg) if r.planner_key in PREDICTIVE
         ]
+        references.extend(arms)
+        refs = [(r.planner_key, r.value) for r in arms]
         assert sorted(refs) == ([] if cv else [(key, MODEL) for key in PREDICTIVE]), suffix
         for arm in cfg.planners:
             if arm.key in PREDICTIVE:
                 variant = "pred_cv" if cv else "h20"
-                assert arm.algo_config_path.name == f"{arm.key}_release_v0_2_0_{variant}.yaml"
+                assert arm.algo == arm.key
+                assert arm.dt_override in (None, 0.1)
+                assert (
+                    arm.algo_config_path
+                    == ROOT / "configs/algos" / f"{arm.key}_release_v0_2_0_{variant}.yaml"
+                )
     assert found == expected
+    assert len(references) == 64
     entry = get_registry_entry(MODEL)
     if Path(entry["local_path"]).exists():
         data = resolve_model_path(MODEL, allow_download=False).read_bytes()
         assert len(data) == entry["size_bytes"]
         assert hashlib.sha256(data).hexdigest() == entry["sha256"]
+        for ref in references:
+            resolved = resolve_arm_checkpoint(ref)
+            assert resolved.resolvable and resolved.hash_source == "computed_file"
+            assert resolved.checkpoint_sha256 == entry["sha256"]
 
 
 @pytest.mark.parametrize("planner", PREDICTIVE)
@@ -127,5 +140,6 @@ def test_forecast_clocks(planner, monkeypatch):
             assert count == steps
         else:
             future = adapter._predict_trajectories(state, mask)
+            assert adapter._effective_rollout_steps(future_peds=future, mask=mask) == steps
         expected = np.column_stack((np.arange(1, steps + 1) / 10, np.zeros(steps)))
         np.testing.assert_allclose(future[0], expected, atol=1e-6, rtol=0)

@@ -1320,3 +1320,7 @@ Use one checkpoint in both learned rows of each corrected ten-planner parent.
 On development starts 1001–1030 require identical keys and initial states for each
 planner and its reference. Verify command changes in an artificial crossing.
 Report arrivals, collisions and timeouts in either direction as development evidence.
+
+**Run record, 2026-12-17.** The [dataset and model card](../training/predictive/predictor_v0_2_0_world_v2_h20.md)
+gives the new checkpoint identity, counts and paired scores. The strict comparison and
+the engineering tolerance both passed on the two-second grid on both sets.

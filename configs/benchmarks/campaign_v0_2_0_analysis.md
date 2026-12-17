@@ -1331,9 +1331,10 @@ Earlier outcomes informed these changes. Keep the earlier runs as development
 evidence and exclude their rows from the corrected comparison.
 
 Both v4 hybrids retain the sampled target on final approach under the existing
-0.20 m arrival rule (F1). The revised scenarios separate pedestrian origins and
-destinations from the robot’s arrival area (F2). Retain the existing ORCA adapter
-(F3). In the [17 December follow-up sweep](../../docs/experiments/10675-orca/results.md#selection-outcome),
+0.20 m arrival rule (F1). The revised scenarios move recurring pedestrian sources away from
+the robot’s arrival area and relocate obstructing endpoints. Some pedestrians
+start in the arrival area once and walk away without respawning (F2).
+We retain the existing ORCA adapter (F3). In the [17 December follow-up sweep](../../docs/experiments/10675-orca/results.md#selection-outcome),
 the highest arrival count among the alternatives was 1,585 in 1,680 scored starts. Confirmation
 required at least 1,595 arrivals.
 
@@ -1353,8 +1354,9 @@ without F1. Incorrect target choices fell from 35 runs to zero. Every pair
 had the same outcome, with 283 arrivals, 193 timeouts and four collisions
 in each version.
 
-We compared six scenarios against the F2-only revision `e3ee13872` on seeds
-1031–1060. All 480 pairs had matching reset and input records. We excluded
+For six scenarios we compared the revisions before and after the change to
+pedestrian behaviour near a stopped robot (F4). The baseline `e3ee13872`
+already included F1, F2 and F5. We used seeds 1031–1060. All 480 pairs had matching reset and input records. We excluded
 32 repeat runs per version from the counts. The reference-density hybrid
 runs in the crowding, double-bottleneck and narrow-doorway scenarios came
 from `7a6d98b02`, which differs from `6f7089cf2` only in documentation and
@@ -1383,7 +1385,7 @@ double bottleneck. Here, runs with overlapping robot and pedestrian footprints
 rose from 26 to 35 of 90. Counts rose from 1 to 6 for the standard hybrid,
 from 0 to 2 for the continuous hybrid and from 25 to 27 for ORCA. Neither
 version produced an arrival. Of the 90 pairs, 24 had collisions in both
-versions, two only in F2 and eleven only in the combined version. All eleven
+versions, two only before F4 and eleven only after F4. All eleven
 new collisions replaced timeouts. Overlap at termination ranged from 0.66
 to 32.01 mm in these eleven cases.
 
@@ -1391,9 +1393,9 @@ In all seven new hybrid cases, the robot’s absolute forward speed was below
 0.05 m/s at the first sample showing overlap. In six cases the robot was
 already stationary throughout the preceding 0.1 s step. In the seventh it
 moved 7.50 mm during that step. The simulation terminated on overlap, so
-these observations cannot establish contact duration. The comparison combines
-several changes and cannot identify a single cause or establish a general
-safety improvement.
+these observations cannot establish contact duration. The comparison does
+not isolate individual components of F4 or establish a general safety
+improvement.
 
 ### Evaluation seeds (D13)
 

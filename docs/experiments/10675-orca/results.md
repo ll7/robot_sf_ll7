@@ -1,5 +1,95 @@
 # ORCA development results for 0.2.0
 
+## Selection outcome on 2026-12-17
+
+**No setting qualified.** The original adapter reached 1,628 goals in
+1,680 episodes (96.905%). The two-point allowance requires at least
+1,595 arrivals. A loss of 34 arrivals would exceed two percentage points.
+The highest adapted count was 1,585 (94.345%). Both settings with a
+0.06 m buffer and half share fell ten arrivals short. Relative to the
+original, they had 33 fewer collision episodes and 76 more timeouts,
+leaving 43 fewer arrivals (−2.560 percentage points). The protocol
+therefore stops before confirmation. The preset remains the untuned
+development control.
+
+### Selection on 1001–1030
+
+Each row counts 1,680 episodes. Settings list the moving buffer in metres,
+correction share and stationary braking. Walls count episodes with a wall
+collision. All recorded collision episodes involved pedestrians. The last
+three counts before eligibility describe drive commands. An infeasible
+command means the search found no admissible sample and requested braking.
+The original adapter had no such check, so its counters are unavailable.
+
+| Setting | Arrivals | Collisions | Walls | Timeouts | Commands | Unchecked | Infeasible | Eligible |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original | 1,628 | 50 | 0 | 2 | 314,448 | — | — | — |
+| 0.00 / 0.5 / off | 1,583 | 66 | 0 | 31 | 354,842 | 0 | 38,099 | no |
+| 0.00 / 0.5 / on | 1,583 | 66 | 0 | 31 | 354,842 | 0 | 38,099 | no |
+| 0.00 / 1.0 / off | 1,544 | 100 | 0 | 36 | 357,305 | 0 | 44,660 | no |
+| 0.00 / 1.0 / on | 1,544 | 100 | 0 | 36 | 357,305 | 0 | 44,660 | no |
+| 0.06 / 0.5 / off | 1,585 | 17 | 0 | 78 | 388,682 | 0 | 62,228 | no |
+| 0.06 / 0.5 / on | 1,585 | 17 | 0 | 78 | 388,682 | 0 | 62,228 | no |
+| 0.06 / 1.0 / off | 1,567 | 20 | 0 | 93 | 398,326 | 0 | 73,753 | no |
+| 0.06 / 1.0 / on | 1,567 | 20 | 0 | 93 | 398,326 | 0 | 73,753 | no |
+| 0.12 / 0.5 / off | 1,584 | 1 | 0 | 95 | 400,468 | 0 | 70,391 | no |
+| 0.12 / 0.5 / on | 1,584 | 1 | 0 | 95 | 400,468 | 0 | 70,391 | no |
+| 0.12 / 1.0 / off | 1,554 | 1 | 0 | 125 | 418,149 | 0 | 88,051 | no |
+| 0.12 / 1.0 / on | 1,554 | 1 | 0 | 125 | 418,149 | 0 | 88,051 | no |
+
+For each paired start the runner recorded 13 distinct effective configuration
+hashes. Switching stationary braking alone left all scored trajectory hashes
+unchanged at each buffer and share on this panel. The table below changes one
+factor at a time from the untuned control (0.00 / 0.5 / off). Differences are
+counts for the changed setting minus counts for the control.
+
+| Setting | Δ arrivals | Δ collisions | Δ walls | Δ timeouts | Δ infeasible |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.00 / 0.5 / on | +0 | +0 | +0 | +0 | +0 |
+| 0.00 / 1.0 / off | -39 | +34 | +0 | +5 | +6,561 |
+| 0.06 / 0.5 / off | +2 | -49 | +0 | +47 | +24,129 |
+| 0.12 / 0.5 / off | +1 | -65 | +0 | +64 | +32,292 |
+
+### Confirmation on 1031–1060
+
+| Arm | Scored episodes run | Result |
+| --- | ---: | --- |
+| Original | 0 | No eligible comparison |
+| Adapted | 0 | No setting locked |
+
+The confirmation starts remain unused. No contact speeds or collision
+reductions are claimed for that panel.
+
+### Execution and budget
+
+Run the main campaign through `_run_map_episode` with the fixed development
+list, differential drive, force recording and the simulation step trace.
+The original used the code and preset at `7a6d98b02`. The twelve settings
+used `b6cb403b2` and the grid in the locked protocol below. Both used the
+main horizon schedule, native RVO2 and the same scene-specific speed limits.
+Use `episode_values` for terminal counts. Match the robot pose and speed,
+pedestrian positions and observation after reset. Check endpoint replays
+against the step trace, commands, outcomes and adapted infeasibility counts.
+
+The 21,840 scored episodes comprise 1,680 original and 20,160 adapted runs.
+All 390 separate doorway probes timed out without collision or passage.
+All 1,482 endpoint replays matched. Across the 23,712 retained runs, every
+paired start matched, the stopped-robot gap was 0.36 m and no invalid reset,
+degraded view or solver fallback was recorded. All 5,175,174 adapted commands
+were checked, including the probes and replays.
+
+One additional original-adapter attempt stopped during metadata validation.
+The check expected the default 1.67 m/s cap in the pedestrian overtaking
+scene. [F-09](../../../configs/benchmarks/releases/foundation_register_v0_2_0.yaml)
+requires 0.70 m/s there. The corrected check verified that limit on both
+the plant and the planner. The simulation inputs stayed fixed. Only missing
+records were filled, with one scored result per key.
+
+The [effort history](../../../configs/benchmarks/tuning_effort_history_v1.yaml)
+records the development budget separately from historical campaigns.
+The SHA-256 of the ordered selection records is
+`2afb7abb08a0320fbb6258ed5c0c53b17871d4c28b8bdb9e146d7e0c9e42d8db`.
+
 ## Selection and confirmation protocol locked on 2026-12-17
 
 The question is whether one adapted ORCA setting reduces collisions while
@@ -55,10 +145,10 @@ A walking pedestrian may contribute less than half of the motion needed to
 avoid contact. Even when the planar velocity clears the pedestrian, a robot
 that must turn first may enter the pedestrian's path.
 
-The foundation preset currently identifies the **untuned development control**
-with zero moving buffer, half share and stationary braking off. Selection
-and confirmation on the corrected scenarios and pedestrian response are
-pending. The original results below do not establish how this adapter performs.
+On 2026-12-15 the foundation preset identified the **untuned development
+control** with zero moving buffer, half share and stationary braking off.
+The corrected scenarios and pedestrian response were still pending. The
+original results below do not establish how this adapter performs.
 
 Native RVO2 constructs the velocity constraints. Adapted ORCA moves each
 agent's constraint by its assigned share of the correction from the robot's

@@ -349,3 +349,28 @@ records:
       - configs/policy_search/candidates/scenario_adaptive_hybrid_orca_v2_collision_guard.yaml
       - configs/policy_search/scenario_horizons_h500.yaml
       - configs/policy_search/ablation_manifests/issue_2104_component_ablation_pilot.yaml
+
+# Development comparisons are separate from the historical campaign manifests above.
+development_comparisons:
+  - planner: orca
+    protocol: docs/experiments/10675-orca/results.md
+    protocol_commit: b6cb403b2c13699265768716ca29a37bda1521b2
+    reference_commit: 7a6d98b022cfa3385935ab341604abf05c57a424
+    parameters_touched: [orca_moving_buffer, orca_moving_share, orca_stationary_braking]
+    settings: 12
+    selection:
+      development_starts: [1001, 1030]  # inclusive range
+      feasible_scenes: 56
+      reference_episodes: 1680
+      adapted_episodes: 20160
+      scored_episodes: 21840
+      doorway_probes: 390
+      endpoint_replays: 1482
+      retained_runs: 23712
+      additional_attempts_rejected_by_metadata_check: 1
+      ordered_records_sha256: 2afb7abb08a0320fbb6258ed5c0c53b17871d4c28b8bdb9e146d7e0c9e42d8db
+      eligible_settings: 0
+      selected_setting: null
+    confirmation:
+      status: not_run_no_eligible_setting
+      scored_episodes: 0

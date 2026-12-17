@@ -195,8 +195,15 @@ def test_width_sweep_binds_the_legacy_world_radius_into_the_release_presets(
 def test_sweep_planner_configs_pass_first_step_validation(
     tmp_path: Path, suite: str, scenario: str
 ) -> None:
-    """Every configured planner must complete a real step with its sweep settings."""
+    """Run every available planner and verify refusal of unstaged width predictors."""
+    from robot_sf.benchmark.algorithm_readiness import predictive_planner_key
     from robot_sf.benchmark.camera_ready_campaign import load_campaign_config, run_campaign
+    from robot_sf.benchmark.campaign.campaign_checkpoint_preflight import (
+        CampaignCheckpointPreflightError,
+        check_campaign_arm_checkpoints_preflight,
+        iter_campaign_arm_checkpoint_references,
+    )
+    from robot_sf.models.registry import get_registry_entry
 
     path, scenarios = sweep.build_derived_inputs(
         suite,
@@ -213,6 +220,23 @@ def test_sweep_planner_configs_pass_first_step_validation(
         scenario_horizons_path=None,
         scenario_horizons_sha256=None,
     )
+    if suite == "width":
+        # The width diagnostic borrows both release profiles. A fresh checkout cannot
+        # run their real first step until the local-only asset has been published.
+        model_id = "predictive_v0_2_0_world_v2_h20"
+        keys = {
+            ref.planner_key
+            for ref in iter_campaign_arm_checkpoint_references(cfg)
+            if ref.value == model_id
+        }
+        assert sorted(map(predictive_planner_key, keys)) == ["prediction_planner", "predictive_cem"]
+        entry = get_registry_entry(model_id)
+        if entry.get("local_only") and not (REPO_ROOT / entry["local_path"]).exists():
+            with pytest.raises(CampaignCheckpointPreflightError, match="local_only_missing") as exc:
+                check_campaign_arm_checkpoints_preflight(cfg)
+            assert set(exc.value.arms) == keys
+            cfg = replace(cfg, planners=tuple(p for p in cfg.planners if p.key not in keys))
+            assert cfg.planners
     result = run_campaign(
         cfg, output_root=tmp_path, skip_publication_bundle=True, arm_isolation="in_process"
     )

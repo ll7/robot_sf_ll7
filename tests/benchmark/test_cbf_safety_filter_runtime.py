@@ -28,6 +28,7 @@ from robot_sf.benchmark.safety.cbf_safety_filter_runtime import (
 
 class _Robot:
     theta = np.array([0.0], dtype=float)
+    current_speed = (0.0, 0.0)
 
 
 class _Simulator:
@@ -77,12 +78,12 @@ class _EpisodeEnv:
 
 def _config() -> SimpleNamespace:
     return SimpleNamespace(
+        robot_config=SimpleNamespace(radius=0.1),
         sim_config=SimpleNamespace(
             max_sim_steps=600,
             time_per_step_in_secs=0.1,
-            robot_radius=0.1,
             ped_radius=0.1,
-        )
+        ),
     )
 
 

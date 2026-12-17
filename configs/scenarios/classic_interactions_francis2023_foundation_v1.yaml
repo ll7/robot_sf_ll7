@@ -1,0 +1,19 @@
+# Foundation roster. Only the doorway uses new scenario geometry.
+includes:
+- classic_interactions_francis2023_release_0_0_8_v1.yaml
+scenario_overrides:
+  robot_config:
+    legacy_release_0_0_8: false
+scenario_overrides_by_name:
+  francis2023_narrow_doorway:
+    simulation_config:
+      ped_radius: 0.28
+    map_file: ../../maps/successor_svg_maps/francis2023_narrow_doorway_foundation_v2.svg
+    infeasibility_probe:
+      # 0.58 m blocks every disc of the 0.30-0.45 m radius series (doorway_probe.py).
+      map_sha256: 0f2bcdde91b81326e3fc5e6732935c387e35f9a10cc8eb2db051e02272c80612
+      opening_width_m: 0.58
+      robot_diameter_m: 0.60
+      required_width_with_margin_m: 0.80
+      safe_failure_metric:
+        denominator: all_registered_probe_episodes

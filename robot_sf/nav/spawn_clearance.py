@@ -285,19 +285,46 @@ def relocate_generated_contact_spawns(
         Admitted spawn positions in the original row order.
 
     Raises:
-        ValueError: A generated walker cannot fit within 1 m of its sampled start.
+        ValueError: The search found no layout within 1 m of each sampled start.
     """
-    positions = list(ped_xy)
+    # Keep successful layouts unchanged. When earlier walkers have taken all
+    # candidates for a later one, give that walker first choice on a fresh pass.
+    # Always restart from the sampled positions so moves cannot accumulate.
+    order = list(range(generated_count))
+    for _ in range(8):
+        positions = list(ped_xy)
+        failed = _place_generated_walkers(positions, order, ped_radius, map_def)
+        if failed is None:
+            return positions
+        if failed == order[0]:
+            break  # Even without other generated walkers this start cannot fit.
+        order.remove(failed)
+        order.insert(0, failed)
+    raise ValueError(f"contact spawn clearance failed for generated pedestrian row {failed}")
+
+
+def _place_generated_walkers(
+    positions: list[Vec2D],
+    order: list[int],
+    ped_radius: float,
+    map_def: MapDefinition,
+) -> int | None:
+    """Place generated walkers in priority order, retaining the authored rows.
+
+    Returns:
+        The first row that could not be placed, or None on success.
+    """
     # Tiny reserve for polygonal approximations of circular wall buffers.
     blocked = _pedestrian_blocked_geometry(map_def, ped_radius + 0.001)
     walls = _wall_geometry(map_def)
-    for row in range(generated_count):
+    occupied = positions[len(order) :]
+    for row in order:
         origin = positions[row]
-        occupied = positions[:row] + positions[generated_count:]
         clearance = 2 * ped_radius + 1e-8
         if not blocked.intersects(Point(origin)) and all(
             dist(origin, neighbor) >= clearance for neighbor in occupied
         ):
+            occupied.append(origin)
             continue
         candidates = (
             (origin[0] + distance * cos(angle), origin[1] + distance * sin(angle))
@@ -310,8 +337,8 @@ def relocate_generated_contact_spawns(
                 for point in candidates
                 if _is_clear(
                     point,
-                    row,
-                    [*positions[:row], origin, *positions[generated_count:]],
+                    len(occupied),
+                    [*occupied, origin],
                     (),
                     ped_radius,
                     1e-8,
@@ -321,9 +348,10 @@ def relocate_generated_contact_spawns(
             None,
         )
         if candidate is None:
-            raise ValueError(f"contact spawn clearance failed for generated pedestrian row {row}")
+            return row
         positions[row] = candidate
-    return positions
+        occupied.append(candidate)
+    return None
 
 
 def _overlapping_robot(

@@ -26,7 +26,6 @@ from typing import TYPE_CHECKING, Any
 import yaml
 
 from robot_sf.benchmark.infeasible_probe_safe_failure import (
-    DECLARED_PROBE_EPISODES,
     PROBE_SCENARIO_IDS,
     classify_probe_slots,
 )
@@ -41,6 +40,9 @@ from scripts.analysis.compare_issue_9431_release import (
     _sha256,
     _verify_sha256,
 )
+
+# Only the historical 0.0.8 release has fourteen planners and thirty seeds.
+DECLARED_PROBE_EPISODES = 14 * 30
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

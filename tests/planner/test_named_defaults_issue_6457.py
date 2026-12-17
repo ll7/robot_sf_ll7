@@ -50,15 +50,15 @@ from robot_sf.planner.planner_selector_v2_diagnostic import (
     PlannerSelectorV2DiagnosticConfig,
     build_planner_selector_v2_diagnostic_config,
 )
-from robot_sf.planner.predictive_mppi import (
+from robot_sf.planner.predictive_cem import (
     _DEFAULT_CLEARANCE_WEIGHT,
     _DEFAULT_GOAL_PROGRESS_WEIGHT,
     _DEFAULT_PROGRESS_ESCAPE_DISTANCE_M,
-    PredictiveMPPIConfig,
-    build_predictive_mppi_config,
+    PredictiveCEMConfig,
+    build_predictive_cem_config,
 )
-from robot_sf.planner.predictive_mppi import (
-    _DEFAULT_ITERATIONS as PREDICTIVE_MPPI_ITERATIONS,
+from robot_sf.planner.predictive_cem import (
+    _DEFAULT_ITERATIONS as PREDICTIVE_CEM_ITERATIONS,
 )
 from robot_sf.planner.risk_dwa import (
     _DEFAULT_OBSTACLE_CLEARANCE_WEIGHT,
@@ -87,7 +87,7 @@ def test_issue_6457_named_default_values_preserve_builder_contracts() -> None:
     hybrid_portfolio = build_hybrid_portfolio_build_config({}).hybrid
     mppi_social = build_mppi_social_config({})
     selector = build_planner_selector_v2_diagnostic_config({}).selector
-    predictive_mppi = build_predictive_mppi_config({})
+    predictive_cem = build_predictive_cem_config({})
     risk_dwa = build_risk_dwa_config({})
     topology = build_topology_guided_local_policy_config({})
 
@@ -112,10 +112,10 @@ def test_issue_6457_named_default_values_preserve_builder_contracts() -> None:
     assert _DEFAULT_HYSTERESIS_STEPS == hybrid_portfolio.hysteresis_steps == 6
     assert MPPI_SOCIAL_ITERATIONS == mppi_social.iterations == 3
     assert SELECTOR_DENSE_PED_COUNT == selector.dense_ped_count == 4
-    assert PREDICTIVE_MPPI_ITERATIONS == predictive_mppi.iterations == 4
-    assert _DEFAULT_GOAL_PROGRESS_WEIGHT == predictive_mppi.goal_progress_weight == 6.0
-    assert _DEFAULT_CLEARANCE_WEIGHT == predictive_mppi.clearance_weight == 3.0
-    assert _DEFAULT_PROGRESS_ESCAPE_DISTANCE_M == predictive_mppi.progress_escape_distance == 1.2
+    assert PREDICTIVE_CEM_ITERATIONS == predictive_cem.iterations == 4
+    assert _DEFAULT_GOAL_PROGRESS_WEIGHT == predictive_cem.goal_progress_weight == 6.0
+    assert _DEFAULT_CLEARANCE_WEIGHT == predictive_cem.clearance_weight == 3.0
+    assert _DEFAULT_PROGRESS_ESCAPE_DISTANCE_M == predictive_cem.progress_escape_distance == 1.2
     assert _DEFAULT_OBSTACLE_CLEARANCE_WEIGHT == risk_dwa.obstacle_clearance_weight == 1.2
     assert _DEFAULT_FORECAST_VARIANT_RISK_DISTANCE_M == 3.0
     assert (
@@ -133,7 +133,7 @@ def test_issue_6457_named_default_values_preserve_builder_contracts() -> None:
 
 def test_issue_6457_named_defaults_cover_direct_dataclass_construction() -> None:
     """Direct config construction uses the same named defaults as each builder."""
-    predictive = build_predictive_mppi_config({})
+    predictive = build_predictive_cem_config({})
     topology = build_topology_guided_local_policy_config({})
 
     assert GridRoutePlannerConfig().waypoint_lookahead_cells == _DEFAULT_WAYPOINT_LOOKAHEAD_CELLS
@@ -152,16 +152,16 @@ def test_issue_6457_named_defaults_cover_direct_dataclass_construction() -> None
     assert HybridPortfolioConfig().hysteresis_steps == _DEFAULT_HYSTERESIS_STEPS
     assert MPPISocialConfig().iterations == MPPI_SOCIAL_ITERATIONS
     assert PlannerSelectorV2DiagnosticConfig().dense_ped_count == SELECTOR_DENSE_PED_COUNT
-    assert PredictiveMPPIConfig(socnav=predictive.socnav).iterations == PREDICTIVE_MPPI_ITERATIONS
+    assert PredictiveCEMConfig(socnav=predictive.socnav).iterations == PREDICTIVE_CEM_ITERATIONS
     assert (
-        PredictiveMPPIConfig(socnav=predictive.socnav).goal_progress_weight
+        PredictiveCEMConfig(socnav=predictive.socnav).goal_progress_weight
         == _DEFAULT_GOAL_PROGRESS_WEIGHT
     )
     assert (
-        PredictiveMPPIConfig(socnav=predictive.socnav).clearance_weight == _DEFAULT_CLEARANCE_WEIGHT
+        PredictiveCEMConfig(socnav=predictive.socnav).clearance_weight == _DEFAULT_CLEARANCE_WEIGHT
     )
     assert (
-        PredictiveMPPIConfig(socnav=predictive.socnav).progress_escape_distance
+        PredictiveCEMConfig(socnav=predictive.socnav).progress_escape_distance
         == _DEFAULT_PROGRESS_ESCAPE_DISTANCE_M
     )
     assert RiskDWAPlannerConfig().obstacle_clearance_weight == _DEFAULT_OBSTACLE_CLEARANCE_WEIGHT

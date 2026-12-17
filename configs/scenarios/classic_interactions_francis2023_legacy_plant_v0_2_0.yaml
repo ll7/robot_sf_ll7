@@ -1,0 +1,8 @@
+# Keep the 0.0.8 geometry. The rerun uses the 0.2.0 planner roster.
+includes:
+- classic_interactions_francis2023_release_0_0_8_v1.yaml
+scenario_overrides_by_name:
+  francis2023_narrow_doorway:
+    infeasibility_probe:
+      safe_failure_metric:
+        denominator: all_registered_probe_episodes

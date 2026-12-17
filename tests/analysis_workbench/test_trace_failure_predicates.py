@@ -1118,3 +1118,24 @@ def test_markdown_report_with_denominator_health(tmp_path: Path) -> None:
     assert "zero_motion_timeout_behavior" in markdown_content
     assert "claim-ineligible" in markdown_content
     assert "pipeline failed; do not make predicate-family claims" in markdown_content
+
+
+def test_timeout_keeps_a_concurrent_reported_deadlock() -> None:
+    """The last frame can carry both episode termination and a planner event."""
+    trace = _build_trace(
+        trace_id="trace-timeout-and-deadlock",
+        scenario_id="bottleneck",
+        seed=1001,
+        planner_id="goal",
+        frames=[
+            _frame(0, 0.0),
+            _frame(
+                1,
+                0.1,
+                planner_extra={"event": "timeout", "reported_event": "bottleneck_deadlock"},
+            ),
+        ],
+    )
+    result = extract_trace_failure_predicates(trace)
+    observed = {event["predicate_id"] for event in result["predicates"]}
+    assert {"bottleneck_deadlock", "zero_motion_timeout_behavior", "low_progress"} <= observed

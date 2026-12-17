@@ -134,6 +134,39 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--lr", type=float, default=3e-4)
     parser.add_argument("--weight-decay", type=float, default=1e-5)
     parser.add_argument("--val-split", type=float, default=0.2)
+    parser.add_argument(
+        "--val-dataset",
+        type=Path,
+        default=None,
+        help=(
+            "Validation dataset of whole episodes (same supervision contract and shapes). "
+            "Replaces the random window split of --dataset, which leaks between windows of "
+            "one episode; the whole --dataset is then used for training."
+        ),
+    )
+    parser.add_argument(
+        "--early-stop-patience",
+        type=int,
+        default=0,
+        help=(
+            "Stop after this many epochs without a lower validation loss; the best checkpoint "
+            "is kept. 0 disables early stopping."
+        ),
+    )
+    parser.add_argument(
+        "--velocity-residual",
+        action="store_true",
+        help=(
+            "Residual head: the model predicts only the deviation from constant velocity. "
+            "Stored in the checkpoint config, so the planner serves it the same way."
+        ),
+    )
+    parser.add_argument(
+        "--residual-dt",
+        type=float,
+        default=0.1,
+        help="Step length in seconds of the constant-velocity term of the residual head.",
+    )
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument(
         "--num-workers",
@@ -207,7 +240,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "CUDA is unavailable; defaults to off so the float32 path is unchanged."
         ),
     )
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if int(args.early_stop_patience) < 0:
+        parser.error("--early-stop-patience must be >= 0")
+    if int(args.early_stop_patience) > 0 and bool(args.select_by_proxy):
+        parser.error("--early-stop-patience selects by validation loss; drop --select-by-proxy")
+    return args
 
 
 def _resolve_amp_enabled(*, requested: bool, device: torch.device) -> bool:
@@ -533,7 +571,7 @@ def _dataloader_kwargs(
     return kwargs
 
 
-def _prepare_loaders(
+def _prepare_loaders(  # noqa: PLR0913 - four arrays, split and loader settings
     *,
     state: np.ndarray,
     target: np.ndarray,
@@ -543,18 +581,29 @@ def _prepare_loaders(
     batch_size: int,
     seed: int,
     settings: LoaderSettings,
+    val_count: int | None = None,
 ) -> tuple[DataLoader, DataLoader]:
-    """Create train/val dataloaders from numpy arrays."""
-    n = state.shape[0]
-    rng = np.random.default_rng(seed)
-    idx = np.arange(n)
-    rng.shuffle(idx)
+    """Create train/val dataloaders from numpy arrays.
 
-    val_n = int(max(1, round(n * val_split)))
-    val_idx = idx[:val_n]
-    train_idx = idx[val_n:]
-    if train_idx.size == 0:
-        train_idx = val_idx
+    With ``val_count`` the last ``val_count`` rows are the validation set (a separate
+    whole-episode dataset appended by the caller) and every other row trains.
+    """
+    n = state.shape[0]
+    if val_count is not None:
+        if not 0 < int(val_count) < n:
+            raise ValueError("validation dataset must be nonempty and leave training rows")
+        train_idx = np.arange(n - int(val_count))
+        val_idx = np.arange(n - int(val_count), n)
+    else:
+        rng = np.random.default_rng(seed)
+        idx = np.arange(n)
+        rng.shuffle(idx)
+
+        val_n = int(max(1, round(n * val_split)))
+        val_idx = idx[:val_n]
+        train_idx = idx[val_n:]
+        if train_idx.size == 0:
+            train_idx = val_idx
 
     split_sha256 = _index_split_sha256(train_idx=train_idx, val_idx=val_idx)
 
@@ -589,6 +638,41 @@ def _prepare_loaders(
     train_loader._robot_sf_split_sha256 = split_sha256
     val_loader._robot_sf_split_sha256 = split_sha256
     return train_loader, val_loader
+
+
+def _load_validation_dataset(
+    path: Path,
+    *,
+    supervision: dict | None,
+    feature_schema: dict,
+    allow_legacy: bool,
+    shape: tuple[int, ...],
+    horizon: int,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Load a whole-episode validation dataset that matches the training contract.
+
+    Returns:
+        ``(state, target, mask, target_mask)`` arrays.
+    """
+    with np.load(path) as raw:
+        val_supervision = validate_supervision_metadata(
+            raw, path=Path(path), allow_legacy=allow_legacy
+        )
+        if val_supervision != supervision:
+            raise ValueError(
+                f"validation dataset {path} has a different supervision contract than training"
+            )
+        if _load_feature_schema_metadata(Path(path), raw) != feature_schema:
+            raise ValueError(f"validation dataset {path} has a different feature schema")
+        arrays = (
+            np.asarray(raw["state"], dtype=np.float32),
+            np.asarray(raw["target"], dtype=np.float32),
+            np.asarray(raw["mask"], dtype=np.float32),
+            np.asarray(raw["target_mask"], dtype=np.float32),
+        )
+    if arrays[0].shape[1:] != shape or arrays[1].shape[2] != horizon:
+        raise ValueError(f"validation dataset {path} has different agent, feature or horizon size")
+    return arrays
 
 
 def _run_epoch(
@@ -1096,15 +1180,38 @@ def main(argv: list[str] | None = None) -> int:  # noqa: C901, PLR0912, PLR0915
         device=device,
     )
 
+    val_count: int | None = None
+    validation: dict[str, object] = {"mode": "random_window_split", "val_split": args.val_split}
+    loader_arrays = (state, target, mask, target_mask)
+    if args.val_dataset is not None:
+        val_arrays = _load_validation_dataset(
+            args.val_dataset,
+            supervision=supervision,
+            feature_schema=feature_schema,
+            allow_legacy=bool(args.allow_legacy_supervision),
+            shape=tuple(state.shape[1:]),
+            horizon=int(target.shape[2]),
+        )
+        val_count = int(val_arrays[0].shape[0])
+        validation = {
+            "mode": "dataset",
+            "dataset": str(args.val_dataset),
+            "num_samples": val_count,
+        }
+        loader_arrays = tuple(
+            np.concatenate([train_part, val_part], axis=0)
+            for train_part, val_part in zip(loader_arrays, val_arrays, strict=True)
+        )
     train_loader, val_loader = _prepare_loaders(
-        state=state,
-        target=target,
-        mask=mask,
-        target_mask=target_mask,
+        state=loader_arrays[0],
+        target=loader_arrays[1],
+        mask=loader_arrays[2],
+        target_mask=loader_arrays[3],
         val_split=float(args.val_split),
         batch_size=int(args.batch_size),
         seed=int(args.seed),
         settings=loader_settings,
+        val_count=val_count,
     )
 
     cfg = PredictiveModelConfig(
@@ -1114,6 +1221,8 @@ def main(argv: list[str] | None = None) -> int:  # noqa: C901, PLR0912, PLR0915
         hidden_dim=int(args.hidden_dim),
         message_passing_steps=int(args.message_passing_steps),
         feature_schema_name=str(feature_schema["name"]),
+        velocity_residual=bool(args.velocity_residual),
+        residual_dt=float(args.residual_dt),
     )
 
     model = PredictiveTrajectoryModel(cfg).to(device)
@@ -1149,6 +1258,8 @@ def main(argv: list[str] | None = None) -> int:  # noqa: C901, PLR0912, PLR0915
     best_proxy: dict[str, float] | None = None
     proxy_selected = False
     proxy_enabled = args.proxy_scenario_matrix is not None and int(args.proxy_every_epochs) > 0
+    patience = int(args.early_stop_patience)
+    early_stopping = {"patience": patience, "stopped": False, "stopped_after_epoch": None}
 
     for epoch in range(1, int(args.epochs) + 1):
         train_started = time.perf_counter()
@@ -1337,6 +1448,14 @@ def main(argv: list[str] | None = None) -> int:  # noqa: C901, PLR0912, PLR0915
                     },
                     feature_schema_metadata=feature_schema,
                 )
+        if patience > 0 and epoch - int(best["epoch"]) >= patience:
+            early_stopping.update(stopped=True, stopped_after_epoch=int(epoch))
+            logger.info(
+                "Early stopping after epoch {}: no lower validation loss since epoch {}",
+                epoch,
+                best["epoch"],
+            )
+            break
 
     if not checkpoint_path.exists():
         save_predictive_checkpoint(
@@ -1416,6 +1535,8 @@ def main(argv: list[str] | None = None) -> int:  # noqa: C901, PLR0912, PLR0915
         "learning_rate": float(args.lr),
         "weight_decay": float(args.weight_decay),
         "val_split": float(args.val_split),
+        "validation": validation,
+        "early_stopping": early_stopping,
         "seed": int(args.seed),
         "optimizer": {
             "class": "torch.optim.AdamW",

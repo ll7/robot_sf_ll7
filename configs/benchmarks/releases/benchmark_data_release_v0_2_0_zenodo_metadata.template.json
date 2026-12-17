@@ -1,0 +1,17 @@
+{
+  "metadata": {
+    "title": "Robot SF 0.2.0 foundation development rehearsal",
+    "upload_type": "dataset",
+    "access_right": "open",
+    "license": "GPL-3.0-only",
+    "creators": [{"name": "Robot SF contributors"}],
+    "description": "Development identity for the Robot SF 0.2.0 foundation. Source {{source_sha}}, first parent {{latest_main_base_commit}}, label {{release_tag}}, diagnostic concept {{concept_doi}} and diagnostic version {{version_doi}}. SNQI is advisory and supplies no ranking claim.",
+    "related_identifiers": [
+      {
+        "identifier": "https://github.com/ll7/robot_sf_ll7/releases/tag/{{release_tag}}",
+        "relation": "isSupplementTo",
+        "scheme": "url"
+      }
+    ]
+  }
+}

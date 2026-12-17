@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import gzip
 import json
 import os
 import tarfile
@@ -34,6 +35,7 @@ from robot_sf.benchmark.artifact_publication import (
     list_publication_files,
     measure_artifact_size_ranges,
 )
+from robot_sf.benchmark.result_provenance import write_result_provenance_manifest
 
 
 def _write(path: Path, payload: str) -> None:
@@ -295,6 +297,75 @@ def test_export_publication_bundle_writes_manifest_checksums_and_archive(tmp_pat
     assert any(name.endswith("publication_manifest.json") for name in names)
     assert any(name.endswith("checksums.sha256") for name in names)
     assert any("/payload/" in name for name in names)
+
+
+def test_publication_preserves_strict_provenance_manifest_bytes(tmp_path: Path) -> None:
+    """Manifest emission and archive copy preserve finite numbers and missingness."""
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    manifest = run_dir / "episodes.jsonl.provenance.json"
+    write_result_provenance_manifest(
+        manifest, {"observations": [{"x/y": float("inf"), "finite": 0.25}]}
+    )
+    bundle = export_publication_bundle(run_dir, tmp_path / "publication")
+    with tarfile.open(bundle.archive_path) as archive:
+        with archive.extractfile(f"{bundle.bundle_dir.name}/payload/{manifest.name}") as stream:
+            data = stream.read()
+    assert data == manifest.read_bytes()
+    assert json.loads(data) == {
+        "observations": [{"x/y": None, "finite": 0.25}],
+        "nonfinite_values": {"/observations/0/x~1y": "positive_infinity"},
+    }
+
+
+@pytest.mark.parametrize(
+    ("name", "payload", "location"),
+    [
+        ("episodes.jsonl", b'{"ok":1}\n{"distance":Infinity}\n', "episodes.jsonl:2"),
+        ("analysis.json", b'{"distance":NaN}\n', "analysis.json"),
+        ("trace.json.gz", gzip.compress(b'{"distance":-Infinity}', mtime=0), "trace.json.gz"),
+    ],
+    ids=["jsonl-infinity", "json-nan", "gzip-negative-infinity"],
+)
+def test_publication_rejects_nonfinite_members(
+    tmp_path: Path, name: str, payload: bytes, location: str
+) -> None:
+    """A public archive must refuse a member containing legacy numeric tokens."""
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    source = run_dir / name
+    source.write_bytes(payload)
+    output = tmp_path / "publication"
+    with pytest.raises(ValueError, match="must be strict JSON") as error:
+        export_publication_bundle(run_dir, output)
+    assert location in str(error.value)
+    assert not list(output.glob("*.tar.gz"))
+    assert source.read_bytes() == payload
+
+
+def test_nonfinite_member_cases_collect_identically_at_any_wall_clock() -> None:
+    """Parametrized cases must not depend on import time.
+
+    pytest-xdist aborts a session when workers collect different test IDs. Each worker
+    imports this module separately, so a case built from the current time (for example a
+    gzip header without a fixed ``mtime``) would give workers different IDs.
+    """
+    import importlib.util
+    import time
+    from unittest import mock
+
+    def load_marks(clock: float) -> list[tuple[Any, Any]]:
+        spec = importlib.util.spec_from_file_location(
+            f"_publication_collection_probe_{int(clock)}", Path(__file__)
+        )
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        with mock.patch.object(time, "time", return_value=clock):
+            spec.loader.exec_module(module)
+        marks = module.test_publication_rejects_nonfinite_members.pytestmark
+        return [(mark.args, mark.kwargs) for mark in marks if mark.name == "parametrize"]
+
+    assert load_marks(1_000_000_000.0) == load_marks(2_000_000_000.0)
 
 
 def test_list_publication_files_skips_symlink_targets(tmp_path: Path) -> None:

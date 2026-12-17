@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 from robot_sf.benchmark.aggregate import read_jsonl
 from robot_sf.benchmark.camera_ready._config import _sanitize_name
 from robot_sf.benchmark.camera_ready._reporting import (
+    CONTACT_COUNT_COLUMNS,
     _planner_result_counts,
     _planner_result_metrics,
 )
@@ -153,6 +154,22 @@ def _matches(expected: object, archived: str, *, is_float: bool) -> bool:
     )
 
 
+def _verify_table_columns(
+    archived_columns: list[str], planner_rows: Iterable[dict[str, Any]], *, legacy_snqi: bool
+) -> tuple[str, ...]:
+    """Accept historical columns or require the full set of contact columns.
+
+    Returns:
+        Validated column names for the row comparison.
+    """
+    columns = _score_table_headers(_CAMPAIGN_TABLE_HEADERS, legacy_snqi)
+    declared = set(archived_columns).union(*(row.keys() for row in planner_rows))
+    if declared.isdisjoint(CONTACT_COUNT_COLUMNS):
+        columns = tuple(column for column in columns if column not in CONTACT_COUNT_COLUMNS)
+    _require_same_keys(set(columns), set(archived_columns), "Campaign table columns")
+    return columns
+
+
 def _verify_table(payload: Path) -> tuple[int, int]:
     """Verify arm identities, episode inputs, and every cell of the main table.
 
@@ -170,9 +187,7 @@ def _verify_table(payload: Path) -> tuple[int, int]:
         ) from None
 
     manifest = json.loads((payload / "campaign_manifest.json").read_text(encoding="utf-8"))
-    columns = _score_table_headers(_CAMPAIGN_TABLE_HEADERS, bool(manifest.get("snqi_weights_path")))
     archived_columns, archived_rows = _read_csv(reports / "campaign_table.csv")
-    _require_same_keys(set(columns), set(archived_columns), "Campaign table columns")
     archived = _by_arm(archived_rows, "campaign_table.csv")
 
     runs = _by_arm(
@@ -189,6 +204,9 @@ def _verify_table(payload: Path) -> tuple[int, int]:
     if not runs:
         raise ValueError("Campaign summary contains no run rows")
     metadata = _by_arm(summary["planner_rows"], "campaign summary planner rows")
+    columns = _verify_table_columns(
+        archived_columns, metadata.values(), legacy_snqi=bool(manifest.get("snqi_weights_path"))
+    )
     _require_same_keys(set(runs), set(metadata), "Campaign summary planner rows")
     _require_same_keys(set(runs), set(archived), "Campaign table arm rows")
 

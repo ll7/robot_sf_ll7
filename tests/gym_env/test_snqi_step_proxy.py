@@ -16,9 +16,11 @@ from robot_sf.gym_env.snqi_proxy import StepSNQIProxy, coerce_xy_rows, extract_r
 def _simulator(robot_xy: tuple[float, float], *, ped_pos=None, ped_forces=None) -> SimpleNamespace:
     """Build a compact simulator stub exposing only SNQI proxy inputs."""
     return SimpleNamespace(
+        robot_radius=0.45,
+        ped_radius=0.4,
         robot_poses=[(robot_xy, 0.0)],
         ped_pos=np.asarray(ped_pos if ped_pos is not None else [], dtype=float).reshape(-1, 2),
-        last_ped_forces=np.asarray(
+        last_robot_ped_forces=np.asarray(
             ped_forces if ped_forces is not None else [],
             dtype=float,
         ).reshape(-1, 2),
@@ -33,15 +35,15 @@ def test_snqi_proxy_reports_near_miss_and_force_exposure() -> None:
     metrics = proxy.compute_step_metrics(
         _simulator(
             (0.0, 0.0),
-            ped_pos=[(1.50, 0.0), (2.0, 0.0)],
+            ped_pos=[(0.95, 0.0), (2.0, 0.0)],
             ped_forces=[(3.0, 0.0), (0.1, 0.0)],
         ),
         dt=0.1,
     )
 
     assert metrics["near_misses"] == 1.0
-    assert metrics["min_distance"] == 1.5
-    assert metrics["min_clearance"] == 0.10000000000000009
+    assert metrics["min_distance"] == 0.95
+    assert metrics["min_clearance"] == pytest.approx(0.10)
     assert metrics["center_distance_near_miss_diagnostic"] == 0.0
     assert metrics["force_exceed_events"] == 1.0
     assert metrics["comfort_exposure"] == 0.5
@@ -86,8 +88,10 @@ def test_snqi_proxy_uses_ped_position_override_without_reading_simulator_ped_pos
     class SimulatorWithGuardedPedPos:
         """Simulator stub whose pedestrian positions must come from the override."""
 
+        robot_radius = 0.45
+        ped_radius = 0.4
         robot_poses = [((0.0, 0.0), 0.0)]
-        last_ped_forces = np.array([[3.0, 0.0], [0.1, 0.0]], dtype=float)
+        last_robot_ped_forces = np.array([[3.0, 0.0], [0.1, 0.0]], dtype=float)
 
         @property
         def ped_pos(self):
@@ -98,7 +102,7 @@ def test_snqi_proxy_uses_ped_position_override_without_reading_simulator_ped_pos
     metrics = proxy.compute_step_metrics(
         SimulatorWithGuardedPedPos(),
         dt=0.1,
-        ped_positions_override=np.array([[1.50, 0.0], [2.0, 0.0]], dtype=float),
+        ped_positions_override=np.array([[0.95, 0.0], [2.0, 0.0]], dtype=float),
     )
 
     assert metrics["near_misses"] == 1.0
@@ -152,9 +156,11 @@ def test_snqi_proxy_accepts_tuple_and_array_robot_pose_sequences() -> None:
 
     metrics = proxy.compute_step_metrics(
         SimpleNamespace(
+            robot_radius=0.45,
+            ped_radius=0.4,
             robot_poses=np.array([[1.5, 2.0, 0.0]]),
             ped_pos=None,
-            last_ped_forces=None,
+            last_robot_ped_forces=None,
         ),
         dt=0.1,
     )

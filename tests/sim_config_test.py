@@ -27,6 +27,8 @@ from robot_sf.gym_env.robot_env import (
     _hash_payload_without_default_goal_policy,
     _stable_config_hash,
 )
+from robot_sf.ped_npc.adversial_ped_force import AdversarialPedForceConfig
+from robot_sf.ped_npc.ped_robot_force import PedRobotForceConfig
 from robot_sf.sim.sim_config import TtcPredictiveForceConfig
 
 
@@ -45,9 +47,20 @@ def test_env_settings_post_init():
         _env_settings = EnvSettings(sim_config=None)  # type: ignore
 
 
-def test_kernel_selector_preserves_legacy_simulation_and_environment_hashes():
+@pytest.fixture
+def frozen_force_settings():
+    """Keep the geometry that was present in the historical hash inputs."""
+    return {
+        "prf_config": PedRobotForceConfig(robot_radius=1.0),
+        "apf_config": AdversarialPedForceConfig(robot_radius=1.0),
+    }
+
+
+def test_kernel_selector_preserves_legacy_simulation_and_environment_hashes(frozen_force_settings):
     """The absent selector stays out of legacy hashes while explicit v2 remains identity-bearing."""
-    legacy = SimulationSettings(obstacle_force_law=LEGACY_SHIFTED_GRADIENT_V1)
+    legacy = SimulationSettings(
+        obstacle_force_law=LEGACY_SHIFTED_GRADIENT_V1, **frozen_force_settings
+    )
     assert legacy.social_force_kernel_resolution_mode == "defaulted_missing"
     assert "social_force_kernel_version" not in asdict(legacy)
     legacy_settings_payload = asdict(legacy)
@@ -64,7 +77,10 @@ def test_kernel_selector_preserves_legacy_simulation_and_environment_hashes():
         "3862ea280966a4e790715babbb7567cbf121031eb38374b08264e4f4d3626be0"
     )
 
-    legacy_env = EnvSettings(sim_config=legacy)
+    legacy_drive = DifferentialDriveSettings(
+        radius=1.0, max_angular_accel=1.0, max_linear_decel=1.0
+    )
+    legacy_env = EnvSettings(sim_config=legacy, robot_config=legacy_drive)
     legacy_env_payload = _hash_payload_without_default_goal_policy(asdict(legacy_env))
     legacy_env_json = json.dumps(legacy_env_payload, sort_keys=True, default=str)
     expected_legacy_env_hash = hashlib.blake2b(legacy_env_json.encode(), digest_size=8).hexdigest()
@@ -73,10 +89,11 @@ def test_kernel_selector_preserves_legacy_simulation_and_environment_hashes():
     wrapped = SimulationSettings(
         obstacle_force_law=LEGACY_SHIFTED_GRADIENT_V1,
         social_force_kernel_version=SOCIAL_FORCE_KERNEL_WRAPPED_V2,
+        **frozen_force_settings,
     )
     assert wrapped.social_force_kernel_resolution_mode == "explicit"
     assert wrapped.social_force_kernel_version == SOCIAL_FORCE_KERNEL_WRAPPED_V2
-    wrapped_env = EnvSettings(sim_config=wrapped)
+    wrapped_env = EnvSettings(sim_config=wrapped, robot_config=legacy_drive)
     wrapped_env_payload = _hash_payload_without_default_goal_policy(asdict(wrapped_env))
     wrapped_env_payload["sim_config"]["social_force_kernel_version"] = (
         SOCIAL_FORCE_KERNEL_WRAPPED_V2
@@ -124,9 +141,11 @@ def test_kernel_selector_preserves_legacy_simulation_and_environment_hashes():
     )
 
 
-def test_explicit_body_edge_has_distinct_simulation_identity():
+def test_explicit_body_edge_has_distinct_simulation_identity(frozen_force_settings):
     """Opting into the corrected law retains its independently pinned identity."""
-    payload = asdict(SimulationSettings(obstacle_force_law=BODY_EDGE_EXPONENTIAL_V3))
+    payload = asdict(
+        SimulationSettings(obstacle_force_law=BODY_EDGE_EXPONENTIAL_V3, **frozen_force_settings)
+    )
     assert payload["obstacle_force_law"] == BODY_EDGE_EXPONENTIAL_V3
     payload.pop("pedestrian_seed")
     payload.pop("groups")

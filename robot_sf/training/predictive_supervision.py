@@ -59,7 +59,11 @@ def observation_episode_ids(env: Any, *, episode_id: str) -> tuple[str, ...]:
     sensor = getattr(getattr(env, "state", None), "sensors", None)
     sensor = getattr(sensor, "wrapped_adapter", sensor)
     settings = getattr(getattr(sensor, "env_config", None), "observation_visibility", None)
-    if bool(getattr(settings, "memory_for_lost_pedestrians", False)):
+    if (
+        getattr(settings, "enabled", False)
+        and getattr(settings, "memory_for_lost_pedestrians", False)
+        and getattr(settings, "lost_pedestrian_memory_horizon_s", 0.0) > 0.0
+    ):
         raise ValueError(
             "Predictive identity collection requires observation memory for lost pedestrians "
             "to be disabled: remembered estimates are not observed target positions."
@@ -81,10 +85,33 @@ def observation_episode_ids(env: Any, *, episode_id: str) -> tuple[str, ...]:
     # Current simulator rows are fixed within an episode, unlike the sorted SOCNAV rows.
     # A route respawn teleports the row to a new start, so it gets a new identity.
     epochs = _respawn_epochs(simulator)
-    return tuple(
-        f"{episode_id}:simulator-slot-{index}"
-        + (f":respawn-{epochs[index]}" if epochs.get(index, 0) else "")
-        for index in indices
+    return tuple(_slot_identity(episode_id, index, epochs) for index in indices)
+
+
+def simulator_episode_ids(env: Any, *, episode_id: str) -> tuple[str, ...]:
+    """Return identity rows for every simulator pedestrian, in simulator row order.
+
+    The identities equal those of :func:`observation_episode_ids` for the same row, so a
+    pedestrian seen at one step can be found in the simulator truth of a later step even
+    when the robot no longer perceives it. They label training targets only; no planner
+    input reads them.
+
+    Returns:
+        One identity per row of ``env.simulator.ped_pos``.
+    """
+    if not episode_id:
+        raise ValueError("Predictive collection requires a nonempty reset-episode ID")
+    simulator = getattr(env, "simulator", None)
+    positions = getattr(simulator, "ped_pos", None)
+    if positions is None:
+        raise ValueError("Simulator truth requires env.simulator.ped_pos")
+    epochs = _respawn_epochs(simulator)
+    return tuple(_slot_identity(episode_id, index, epochs) for index in range(len(positions)))
+
+
+def _slot_identity(episode_id: str, index: int, epochs: dict[int, int]) -> str:
+    return f"{episode_id}:simulator-slot-{index}" + (
+        f":respawn-{epochs[index]}" if epochs.get(index, 0) else ""
     )
 
 

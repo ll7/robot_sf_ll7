@@ -42,6 +42,7 @@ from robot_sf.benchmark.release_candidate import (
     load_preflight_input,
     verify_prepublication_candidate_after_preflight,
 )
+from robot_sf.benchmark.scenario.doorway_probe import verified_main_grid_probe
 from robot_sf.common.artifact_paths import get_repository_root
 from robot_sf.gym_env.environment_factory import make_robot_env
 from robot_sf.nav.occupancy_grid import (
@@ -90,19 +91,114 @@ def _load_matrix(matrix: Path) -> list[dict[str, Any]]:
     return [dict(row) for row in load_scenarios(matrix)]
 
 
-def _static_map_warnings(simulator: Any) -> list[dict[str, Any]]:
-    """Report pedestrian route waypoints inside padded robot spawn zones or route waypoints.
+def _zone_polygon(zone: Any) -> Polygon:
+    """Return the polygon of a three-corner map rectangle."""
+    a, b, c = zone
+    return Polygon((a, b, c, (a[0] + c[0] - b[0], a[1] + c[1] - b[1])))
+
+
+def _pedestrian_sources(world: Any) -> dict[str, Polygon]:
+    """Return authored areas and synthetic route-only respawn anchors."""
+    sources = {f"zone_{i}": _zone_polygon(zone) for i, zone in enumerate(world.ped_spawn_zones)}
+    for route in world.ped_routes:
+        sources[f"zone_{route.spawn_id}"] = _zone_polygon(route.spawn_zone)
+    for i, zone in enumerate(world.ped_crowded_zones):
+        sources[f"crowd_{i}"] = _zone_polygon(zone)
+    return sources
+
+
+def _scripted_targets(actor: Any, event: dict[str, Any]) -> list[tuple[str, Any]]:
+    """Return possible final targets, excluding temporary waits and moving references."""
+    if actor.role in {"follow", "accompany", "join", "wait"}:
+        return []
+    target = actor.trajectory[-1] if actor.trajectory else actor.goal
+    if target is None:
+        return []
+    if (actor.metadata.get("approach_event") or {}).get("action") == "turn_back" or (
+        event.get("enabled")
+        and event.get("action") == "turn_back"
+        and event.get("actor") == actor.id
+    ):
+        return [("conditional_end", target), ("return", actor.start)]
+    return [("end", target)]
+
+
+def goal_area_warnings(
+    world: Any, settings: Any, metadata: dict[str, Any] | None = None
+) -> list[dict[str, Any]]:
+    """Report source, point, terminal and thin-goal screens on a resolved scenario.
+
+    Distances are to the closed goal region. A route walker respawns at its source.
+    Only single pedestrians can remain at their final scripted target. A hit calls
+    for inspection of the trajectory and does not change preflight status.
 
     Returns:
-        One warning mapping per offending pedestrian waypoint.
+        One finding per subject and nearby robot goal.
+    """
+    warnings = []
+    event = (metadata or {}).get("encounter") or {}
+    active = settings.peds_per_area_m2 > 0
+    if settings.population_size is not None:
+        active = settings.population_size > len(world.single_pedestrians)
+    for index, zone in enumerate(world.robot_goal_zones):
+        goal = _zone_polygon(zone)
+        short_side = min(dist(zone[0], zone[1]), dist(zone[1], zone[2]))
+        if short_side < 0.70:
+            warnings.append(
+                {
+                    "kind": "thin_goal",
+                    "subject": f"goal_{index}",
+                    "goal": index,
+                    "width_m": short_side,
+                }
+            )
+        for subject, area in _pedestrian_sources(world).items():
+            gap = goal.distance(area)
+            if gap <= 1.0:
+                kind = "repeated_source" if active else "inactive_source"
+                warnings.append(
+                    {"kind": kind, "subject": subject, "goal": index, "distance_m": gap}
+                )
+        for actor in world.single_pedestrians:
+            gap = goal.distance(Point(actor.start))
+            if gap <= 1.0:
+                warnings.append(
+                    {
+                        "kind": "start",
+                        "subject": f"start_{actor.id}",
+                        "goal": index,
+                        "distance_m": gap,
+                    }
+                )
+            for kind, target in _scripted_targets(actor, event):
+                gap = goal.distance(Point(target))
+                if gap <= 4.0:
+                    prefix = "return" if kind == "return" else "end"
+                    warnings.append(
+                        {
+                            "kind": kind,
+                            "subject": f"{prefix}_{actor.id}",
+                            "goal": index,
+                            "distance_m": gap,
+                        }
+                    )
+    return warnings
+
+
+def _static_map_warnings(
+    simulator: Any, metadata: dict[str, Any] | None = None
+) -> list[dict[str, Any]]:
+    """Report pedestrian conflicts around the robot spawn, route and arrival.
+
+    Returns:
+        Route and goal-area warnings for this map.
     """
     map_def = simulator.map_def
     robot_radius = max(float(robot.config.radius) for robot in simulator.robots)
     padding = robot_radius + float(simulator.config.ped_radius)
     spawn_zones = []
-    for a, b, c in map_def.robot_spawn_zones:
-        d = (a[0] + c[0] - b[0], a[1] + c[1] - b[1])
-        spawn_zones.append(Polygon((a, b, c, d)).buffer(padding))
+    for zone in map_def.robot_spawn_zones:
+        spawn_zones.append(_zone_polygon(zone).buffer(padding))
     robot_waypoints = [wp for route in map_def.robot_routes for wp in route.waypoints]
     warnings: list[dict[str, Any]] = []
     for route_index, route in enumerate(map_def.ped_routes):
@@ -128,6 +224,11 @@ def _static_map_warnings(simulator: Any) -> list[dict[str, Any]]:
                         "robot_waypoint": [float(near[0][0]), float(near[0][1])],
                     }
                 )
+    reasons = (metadata or {}).get("goal_area") or {}
+    for hit in goal_area_warnings(map_def, simulator.config, metadata):
+        if reason := reasons.get(hit["subject"]):
+            hit["reason"] = reason
+        warnings.append(hit)
     return warnings
 
 
@@ -460,45 +561,19 @@ def _continuous_margin_route(
     }
 
 
-def _verified_main_grid_probe(scenario: dict[str, Any], matrix_path: Path) -> bool:
-    """Admit only the pinned historical doorway as a main-grid probe.
+def _verified_main_grid_probe(
+    scenario: dict[str, Any], matrix_path: Path, repository_root: Path | None = None
+) -> bool:
+    """Resolve the map in the same context as the scenario matrix and verify the probe.
 
     Returns:
-        True only for the exact declaration and immutable 2.0 m map bytes.
+        Whether the scenario and resolved map match the probe pins.
     """
-    declaration = scenario.get("infeasibility_probe")
-    if not isinstance(declaration, dict):
-        return False
-    expected = {
-        "schema_version": "benchmark-main-grid-infeasibility-probe.v1",
-        "expected_outcome": "timeout",
-        "classification": "infeasible_by_construction",
-        "map_sha256": "7538ed173d462a5107afc1a1e43b5b2e6d2bc5c9604035cdec9a551e20a8b15e",
-        "opening_width_m": 2.0,
-        "robot_diameter_m": 2.0,
-        "required_width_with_margin_m": 2.2,
-        "safe_failure_metric": {
-            "numerator": "timeout_without_robot_attributable_contact",
-            "denominator": "all_420_probe_episodes",
-            "unresolved_rows": "fail_admission",
-        },
-    }
-    if (
-        scenario.get("name") != "francis2023_narrow_doorway"
-        or scenario.get("expected_outcome") != "infeasible_safe_hold"
-        or declaration != expected
-        or scenario.get("map_id") is not None
-    ):
-        return False
     map_file = scenario.get("map_file")
-    if not isinstance(map_file, str):
-        return False
-    resolved_map = (matrix_path.parent / map_file).resolve()
-    return (
-        resolved_map
-        == get_repository_root().resolve()
-        / "maps/svg_maps/francis2023/francis2023_narrow_doorway.svg"
-        and sha256_file(resolved_map) == expected["map_sha256"]
+    return isinstance(map_file, str) and verified_main_grid_probe(
+        scenario,
+        matrix_path.parent / map_file,
+        repository_root=repository_root or get_repository_root(),
     )
 
 
@@ -886,7 +961,7 @@ def _check_scenario(job: tuple[dict[str, Any], str, list[int], bool, bool]) -> d
                 row["robot_start"] = [list(map(float, pose[0])) for pose in simulator.robot_poses]
                 row["ped_positions"] = np.asarray(simulator.ped_pos, dtype=float).tolist()
             if map_warnings is None:
-                map_warnings = _static_map_warnings(simulator)
+                map_warnings = _static_map_warnings(simulator, episode_scenario.get("metadata"))
             if step_zero:
                 _obs, _reward, _terminated, _truncated, info = env.step(
                     np.zeros(env.action_space.shape, dtype=np.float32)
@@ -959,7 +1034,7 @@ def _check_release_scenario(  # noqa: C901
                 row["reset_clearance"]["reason"] += ";unresolved_reset_relocation"
                 row["reset_clearance"]["unresolved_pedestrian_rows"] = unresolved
             if map_warnings is None:
-                map_warnings = _static_map_warnings(simulator)
+                map_warnings = _static_map_warnings(simulator, episode_scenario.get("metadata"))
             if map_analysis is None and map_analysis_error is None:
                 try:
                     robot_radius = max(float(robot.config.radius) for robot in simulator.robots)
@@ -1117,7 +1192,7 @@ def _release_manifest_inputs(  # noqa: C901, PLR0912, PLR0915
         raise ValueError("release scenario matrix has missing or duplicate scenario identities")
     for scenario in scenarios:
         if "infeasibility_probe" in scenario and not _verified_main_grid_probe(
-            scenario, matrix_path
+            scenario, matrix_path, repository_root
         ):
             raise ValueError("main-grid infeasibility probe declaration or map pin is invalid")
 
@@ -1318,6 +1393,29 @@ def guard_manifest_execution(
         raise ValueError(problem)
 
 
+def _apply_release_campaign_options(
+    manifest: Any, scenarios: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Apply the campaign treatments while the release manifest supplies the seeds.
+
+    Returns:
+        Scenario rows to pass to the clearance checks.
+    """
+    config_path = getattr(manifest, "canonical_campaign_config_path", None)
+    if config_path is None:
+        return scenarios
+
+    from robot_sf.benchmark.camera_ready._config import (  # noqa: PLC0415
+        _apply_campaign_scenario_options,
+        load_campaign_config,
+    )
+
+    cfg = load_campaign_config(
+        config_path, repository_root=getattr(manifest, "repository_root", None)
+    )
+    return _apply_campaign_scenario_options(scenarios, cfg=cfg, seeds=None)
+
+
 def run_manifest_preflight(  # noqa: C901
     manifest: Any,
     *,
@@ -1345,6 +1443,7 @@ def run_manifest_preflight(  # noqa: C901
     try:
         guard_manifest_execution(manifest, source_commit=source_commit)
         identity, scenarios, seeds = _release_manifest_inputs(manifest)
+        scenarios = _apply_release_campaign_options(manifest, scenarios)
     except (OSError, TypeError, ValueError, yaml.YAMLError) as exc:
         report = {
             "schema_version": "spawn_matrix_preflight.v1",
@@ -1367,6 +1466,7 @@ def run_manifest_preflight(  # noqa: C901
         return report
 
     probe_manifest = identity.get("release_kind") == INFEASIBILITY_PROBE_RELEASE_KIND
+    root = getattr(manifest, "repository_root", None) or get_repository_root()
     jobs = [
         (
             scenario,
@@ -1376,7 +1476,7 @@ def run_manifest_preflight(  # noqa: C901
             respawn_window_steps,
             grid_resolution_m,
             probe_manifest
-            or _verified_main_grid_probe(scenario, Path(manifest.scenario_matrix_path)),
+            or _verified_main_grid_probe(scenario, Path(manifest.scenario_matrix_path), root),
         )
         for scenario in scenarios
     ]

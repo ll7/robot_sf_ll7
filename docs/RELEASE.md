@@ -426,6 +426,18 @@ The post-write identity guard remains.
 unpublished identity before PUT, then compares the PUT response and an independent
 GET with the requested metadata contract. Description/source relations remain
 byte-exact; the existing license and null affiliation aliases remain supported.
+Beside the caller contract, the deposition metadata may carry only Zenodo's
+`prereserve_doi` hint and two unbound server defaults with exact values:
+`imprint_publisher` equal to `Zenodo`, and `publication_date` equal to a UTC date
+recorded around the successful metadata PUT (`metadata_put_utc_dates` in state;
+both dates when the PUT crosses midnight) or to the deposition's timezone-aware
+`created` UTC date. A caller-bound name is compared exactly and never filtered.
+Every other extra, wrong default, missing bound key and bound mismatch refuses
+(issue #10286). Draft `verify`, publish's fresh verification and published
+`verify` apply the same deposition-path rule; a published deposition may also
+carry `doi` equal to the reserved version DOI. Public `/records` fields such as
+`relations` and `access_right_category` are never compared as caller metadata.
+A retry or resume date never replaces the recorded PUT date.
 It removes old verification receipts and preserves the file inventory. On failure
 the local state is unchanged; a remote PUT may already have succeeded. Resolve or
 retry against that same draft. Concurrent publication during PUT is detected by

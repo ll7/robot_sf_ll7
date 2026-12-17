@@ -437,7 +437,7 @@ def test_all_issue_596_testing_only_planners_remain_opt_in_gated(
         "safety_barrier",
         "grid_route",
         "mppi_social",
-        "predictive_mppi",
+        "predictive_cem",
         "hybrid_portfolio",
         "stream_gap",
         "gap_prediction",

@@ -34,9 +34,12 @@ def test_profile_loads_through_scenario_robot_config(tmp_path):
     assert config.sim_config.action_latency_metadata()["effective_ms"] == 200.0
 
 
-def test_unselected_profile_preserves_default_bytes(tmp_path):
-    """Default robot settings and latency keep their pre-profile serialization."""
-    config = build_robot_config_from_scenario({}, scenario_path=tmp_path / "scenario.yaml")
+def test_frozen_profile_preserves_legacy_bytes(tmp_path):
+    """The frozen plant and latency retain their historical serialization."""
+    config = build_robot_config_from_scenario(
+        {"robot_config": {"legacy_release_0_0_8": True}},
+        scenario_path=tmp_path / "scenario.yaml",
+    )
     # Exact default robot + simulation bytes captured on origin/main dada635b4.
     default_bytes = json.dumps(
         {

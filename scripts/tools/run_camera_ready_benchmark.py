@@ -40,6 +40,7 @@ from loguru import logger  # noqa: E402
 
 from robot_sf.benchmark.camera_ready._config import (  # noqa: E402
     RadiusSweepBindingPreflightError,
+    with_execution_workers,
 )
 from robot_sf.benchmark.camera_ready_campaign import (  # noqa: E402
     load_campaign_config,
@@ -57,6 +58,9 @@ if TYPE_CHECKING:
 def _build_parser() -> argparse.ArgumentParser:
     """Create the CLI parser for camera-ready campaign execution."""
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--workers", type=int, help="Override the campaign worker count for this execution."
+    )
     parser.add_argument(
         "--config",
         type=Path,
@@ -158,6 +162,16 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _execution_config(parser: argparse.ArgumentParser, path: Path, workers: int | None):
+    cfg = load_campaign_config(path)
+    if workers is None:
+        return cfg
+    try:
+        return with_execution_workers(cfg, workers)
+    except ValueError as exc:
+        parser.error(str(exc))
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Execute camera-ready benchmark campaign from CLI arguments."""
     raw_argv = list(argv) if argv is not None else list(sys.argv[1:])
@@ -187,7 +201,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     elif args.common_cap_config_dir is not None:
         parser.error("--common-cap-config-dir requires --common-speed-cap")
-    cfg = load_campaign_config(config_path)
+    cfg = _execution_config(parser, config_path, args.workers)
     invoked_command = shlex.join([sys.executable, str(Path(__file__)), *raw_argv])
     try:
         if args.mode == "preflight":

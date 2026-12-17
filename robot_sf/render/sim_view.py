@@ -21,6 +21,7 @@ except ImportError as err:
 
 from loguru import logger
 
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
 from robot_sf.common.types import PedPose, RgbColor, RobotPose, Vec2D
 from robot_sf.nav.map_config import MapDefinition, Obstacle
 from robot_sf.nav.occupancy_grid import (
@@ -174,7 +175,7 @@ class SimulationView:
     width: float = 1280
     height: float = 720
     scaling: float = 10
-    robot_radius: float = 1.0
+    robot_radius: float = DEFAULT_ROBOT_RADIUS
     ego_ped_radius: float = 0.4
     ped_radius: float = 0.4
     goal_radius: float = 1.0

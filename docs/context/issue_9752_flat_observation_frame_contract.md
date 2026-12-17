@@ -11,6 +11,14 @@ candidate. Candidate arms point to their own files under `configs/policy_search/
 Source symbols and focused test anchors below were checked against this PR candidate. They provide
 implementation-integrity evidence only.
 
+## Observation v2 (later change)
+
+This note audits observation v1. Observation v2 publishes `pedestrians_positions` in the robot
+frame as well and marks the list with `pedestrians_observation_version = 2`. The map runner
+converts v2 back to the v1 layout before any adapter reads it, so the crosswalk below still
+describes what each adapter receives. See `docs/dev/observation_contract.md`, section
+"Observation Versions".
+
 ## Producer contract
 
 `SocNavObservationFusion.next_obs` emits the nested SOCNAV observation; its flat wrapper preserves
@@ -52,7 +60,7 @@ Test anchors establish implementation-integrity behavior only; they are not camp
 | `hybrid_rule_v3_fast_progress_static_escape` | Hybrid-v3 rollout converts nested ego velocity; flat v3 retains historical pass-through. | `robot_sf/planner/hybrid_rule_local_planner.py::HybridRuleLocalPlannerAdapter._extract_state`; `tests/planner/test_hybrid_rule_local_planner.py::test_hybrid_rule_structured_pedestrian_velocities_convert_to_world_frame` and `tests/planner/test_hybrid_rule_local_planner.py::test_hybrid_v3_flat_observation_keeps_historical_velocity_frame`; `tests/metamorphic/test_mirror_symmetry.py::test_release_hybrid_v3_outcome_is_mirror_and_rotation_invariant` |
 | `hybrid_rule_v3_fast_progress_static_escape_continuous` | Same hybrid-v3 frame path and historical flat defect. | Same hybrid source and characterization tests as the preceding arm; the tested v3 candidate's rotation outcome anchor is `tests/metamorphic/test_mirror_symmetry.py::test_release_hybrid_v3_outcome_is_mirror_and_rotation_invariant`. |
 | `guarded_ppo` | PPO primary features remain ego-native. Guard and fallback rollouts convert ego velocities to world for both nested and flat inputs. | `robot_sf/planner/guarded_ppo.py::GuardedPPOAdapter._extract_state`; `tests/planner/test_guarded_ppo.py::test_guarded_ppo_observation_rotates_pedestrian_velocity_to_world`; `tests/metamorphic/test_mirror_symmetry.py::test_flat_velocity_rotation_equivariance_for_world_frame_rollouts[guarded_ppo]` |
-| `predictive_mppi` | Shared learned predictor consumes ego-native velocity features; MPPI scores predictor positions in its robot-relative rollout. Sampling is stochastic, so use seeded replay rather than scene-trace equivalence. | `robot_sf/planner/predictive_mppi.py::PredictiveMPPIAdapter._predict_future`; shared flat predictor boundary at `tests/planner/test_socnav_prediction_module.py::test_flat_observation_pedestrian_velocity_stays_ego_native_in_model_input`; seeded replay test `tests/planner/test_predictive_mppi_planner.py::test_predictive_mppi_is_deterministic_for_fixed_seed` |
+| `predictive_mppi` | Shared learned predictor consumes ego-native velocity features; CEM scores predictor positions in its robot-relative rollout. Sampling is stochastic, so use seeded replay rather than scene-trace equivalence. | `robot_sf/planner/predictive_cem.py::PredictiveCEMAdapter._predict_future`; shared flat predictor boundary at `tests/planner/test_socnav_prediction_module.py::test_flat_observation_pedestrian_velocity_stays_ego_native_in_model_input`; seeded replay test `tests/planner/test_predictive_cem_planner.py::test_predictive_cem_is_deterministic_for_fixed_seed` |
 | `risk_dwa` | TTC and constant-velocity rollout are world-frame; converts ego to world for nested and flat inputs. Zero-count padded-row normalization is handled separately in #9869. | `robot_sf/planner/risk_dwa.py::RiskDWAPlannerAdapter._extract_robot_goal_ped`; `tests/planner/test_risk_dwa.py::test_risk_dwa_observation_rotates_pedestrian_velocity_to_world`; real flat map-runner scene rotation at `tests/metamorphic/test_mirror_symmetry.py::test_risk_dwa_flat_release_trace_is_rotation_equivariant` |
 
 ## Scenario-adaptive override crosswalk
@@ -144,7 +152,7 @@ The flat-path feature tests use nonzero heading where conversion is under test: 
 model retains ego-native features, SACADRL converts ego velocity before global/goal projection, and
 the sampling opt-in converts ego velocity for world-frame prediction. The release-default sampling
 configuration disables pedestrian prediction, so no velocity-rotation claim applies to that arm.
-Predictive MPPI is covered by the shared flat predictor boundary plus seeded replay; no exact
+Predictive CEM is covered by the shared flat predictor boundary plus seeded replay; no exact
 scene-command trace claim is made for the stochastic path.
 
 For PPO, training's observation producer rotates world pedestrian velocity to ego frame, while

@@ -14,10 +14,10 @@ PACKET = REPO_ROOT / "configs/benchmarks/issue_5416_sipp_four_geometry_preregist
 
 
 def test_packet_accepts_certified_geometry_and_preserves_roster() -> None:
-    """The shipped packet passes the geometry check and reports execution separately."""
+    """Static certification admits all four rows while execution stays disabled."""
     result = checker.validate_packet(checker.load_packet(PACKET))
 
-    assert result["status"] == "ready"
+    assert result["status"] == "ready", result["blocked_rows"]
     assert result["planner_count"] == 5
     assert result["scenario_count"] == 4
     assert result["blocked_rows"] == []
@@ -30,16 +30,24 @@ def test_packet_accepts_certified_geometry_and_preserves_roster() -> None:
     ]
 
 
-def test_packet_reports_the_doorway_certification() -> None:
-    """The packet includes the doorway's classification and eligibility."""
+def test_packet_retains_current_geometry_classifications() -> None:
+    """The foundation footprint and continuous search admit the doorway and station."""
     result = checker.validate_packet(checker.load_packet(PACKET))
     doorway = next(
         row for row in result["certification"] if row["scenario_id"] == "classic_doorway_low"
     )
 
-    assert doorway["classification"] in {"valid", "hard_but_solvable", "knife_edge"}
-    assert doorway["benchmark_eligibility"] in {"eligible", "stress_only"}
+    assert doorway["classification"] == "hard_but_solvable"
+    assert doorway["benchmark_eligibility"] == "eligible"
     assert doorway["gate"] == "pass"
+    station = next(
+        row
+        for row in result["certification"]
+        if row["scenario_id"] == "classic_station_platform_medium"
+    )
+    assert station["classification"] in {"valid", "hard_but_solvable", "knife_edge"}
+    assert station["benchmark_eligibility"] in {"eligible", "stress_only"}
+    assert station["gate"] == "pass"
 
 
 def test_packet_rejects_transient_routing_state() -> None:

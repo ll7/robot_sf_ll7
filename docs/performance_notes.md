@@ -44,6 +44,44 @@ From `dev_guide.md` expected ranges:
 
 ## Performance Validation
 
+### Reusing compiled simulation code across workers
+
+Numba can save compiled pedestrian force, contact, collision and range-sensor
+kernels to disk, so a fresh training or evaluation worker loads them instead of
+compiling. This disk cache is off by default. Set
+`ROBOT_SF_NUMBA_DISK_CACHE=1` together with a private `NUMBA_CACHE_DIR` before
+Python starts to turn it on.
+
+The cache is opt-in because compiled rounding depends on which kernels a
+process compiled first. The benchmark environment, a direct `pysocialforce`
+simulation and many tests compile them in different orders. With a shared
+cache, the first workflow to compile a kernel would fix the rounding of every
+later run, and same-seed rollouts could differ from a clean host. Without the
+switch every process compiles its own kernels, as before.
+
+Give each workflow its own directory and use it only for that workflow, for
+example one PPO recipe and its workers, or one evaluation configuration. Do not
+share it with tests, probes or direct simulations. With an empty cache, run
+representative resets and steps in one process before starting the parallel
+run. For PPO, use a short run of the same recipe with `num_envs: 1`. Include the
+scenario types and sensor modes used by the job so the warm-up sees their
+argument types. Workers launched together against an empty cache can
+independently compile the same kernel.
+
+With the switch on, the legacy social-force kernel keeps its per-process
+compilation. Current simulations also initialize the strict square needed when
+direction kernels load from disk. Frozen Robot SF replays keep their original
+social-force compilation order, including when a replay uses a different wall
+law.
+
+Use a new directory when the checkout or software environment changes. Numba
+checks the CPU features and the source of each cached function, but not helpers
+in other files. For example, the range-sensor ray casts call
+`robot_sf/common/geometry.py:euclid_dist`, so a change to `geometry.py` alone
+needs a new directory. If workers share the directory over a network, the
+filesystem must support atomic file replacement. See
+[Numba's caching notes](https://numba.readthedocs.io/en/stable/developer/caching.html).
+
 ### Smoke Test Suite
 Location: `scripts/validation/performance_smoke_test.py`
 
@@ -283,7 +321,9 @@ DISPLAY= MPLBACKEND=Agg SDL_VIDEODRIVER=dummy \
    headless cold starts. Pygame/SDL is no longer imported by
    `make_robot_env(debug=False)` after #1290; it is still initialized on explicit
    rendering, image-observation, occupancy-grid rendering, or video paths.
-2. **FastPysf compilation**: JIT overhead on first use  
+2. **FastPysf compilation**: each process compiles a kernel when it first sees an argument
+   type, unless the job turns on the opt-in disk cache and it holds that type. See
+   [cache setup](#reusing-compiled-simulation-code-across-workers).
 3. **Large episode JSON**: Serialization cost grows with trajectory length
 4. **File I/O**: JSONL append becomes slow with very large files
 5. **Map definition cache eviction** (fixed in #806): prior `maxsize=8` caused

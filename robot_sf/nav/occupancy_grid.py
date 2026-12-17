@@ -159,6 +159,8 @@ class GridConfig:
             grids translate to keep the robot near center without rotating axes.
         cell_centered_circles: When True, test circular occupancy at cell centres;
             False retains the legacy corner-aligned circle rasterizer.
+        pedestrian_observation_version: v1 uses the frozen pedestrian grid radius.
+            v2 uses the configured pedestrian body radius.
 
     Invariants:
         - resolution is finite and > 0
@@ -182,12 +184,12 @@ class GridConfig:
     dtype: type = np.float32
     max_distance: float = 0.5
     use_ego_frame: bool = False
-    # NOTE: This default (0.3m) differs from the authoritative robot radius (1.0m)
-    # defined in robot_sf.common.robot_defaults. Changing this would affect grid
-    # rasterization and benchmark metrics. See issue #4856 for details.
+    # Standalone robot-channel rasterization uses a 0.3 m marker.
+    # Collision geometry comes from the configured robot, independent of this channel.
     robot_radius: float = 0.3
     center_on_robot: bool = False
     cell_centered_circles: bool = False
+    pedestrian_observation_version: str = "v1"
 
     def __post_init__(self):
         """Validate configuration parameters."""
@@ -210,6 +212,9 @@ class GridConfig:
             raise ValueError("center_on_robot must be a boolean")
         if not isinstance(self.cell_centered_circles, bool):
             raise ValueError("cell_centered_circles must be a boolean")
+
+        if self.pedestrian_observation_version not in ("v1", "v2"):
+            raise ValueError("pedestrian_observation_version must be v1 or v2")
 
         # Validate dtype
         valid_dtypes = (np.float16, np.float32, np.float64, np.uint8)

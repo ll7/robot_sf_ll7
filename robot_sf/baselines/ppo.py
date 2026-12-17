@@ -106,6 +106,12 @@ class PPOPlannerConfig:
     predictive_foresight_front_corridor_half_width: float = 1.0
 
 
+# Checkpoints trained on a frozen campaign world record this schema (scripts/training/train_ppo.py).
+# A registry entry declares it as ``action_schema``; the planner then binds the scene's forward,
+# angular and reverse limits as the training action wrapper did.
+CAMPAIGN_DELTA_SCHEMA = "campaign_velocity_delta_v1"
+
+
 class PPOPlanner:
     """Baseline wrapper for SB3 PPO policies.
 
@@ -122,6 +128,17 @@ class PPOPlanner:
             "ppo_expert_br06_v3_15m_all_maps_randomized_20260304T075200",
         }
     )
+    # Checkpoints whose training plant accepted negative linear speed. Only these
+    # may command reverse, and only when the bound benchmark plant accepts it too
+    # (#10675). Learned policies are evaluated as trained; weights are unchanged.
+    # Enforced against each registry training config by
+    # tests/baselines/test_ppo_reverse_actions.py.
+    REVERSE_TRAINED_CHECKPOINT_IDS = frozenset(
+        {
+            "ppo_expert_br06_v3_15m_all_maps_randomized_20260304T075200",
+        }
+    )
+    _reverse_cap: float = 0.0
 
     def __init__(
         self,
@@ -144,6 +161,7 @@ class PPOPlanner:
             torch.set_num_threads(1)
         self.config = self._parse_config(config)
         self._action_semantics = self._resolve_action_semantics(self.config)
+        self._campaign_delta = self._resolve_campaign_action_schema(self.config)
         self._seed = seed
         self._model = None
         self._status = "ok"
@@ -202,6 +220,36 @@ class PPOPlanner:
         if semantics == "velocity_delta" and config.action_space != "unicycle":
             raise ValueError("velocity_delta requires unicycle action_space")
         return semantics
+
+    def _resolve_campaign_action_schema(self, config: PPOPlannerConfig) -> bool:
+        """Return whether the registry declares a campaign-world velocity-delta checkpoint.
+
+        Returns:
+            True when the entry declares ``action_schema: campaign_velocity_delta_v1``.
+        """
+        if not config.model_id:
+            return False
+        try:
+            schema = get_registry_entry(config.model_id).get("action_schema")
+        except KeyError:
+            return False
+        if schema is None:
+            return False
+        if schema != CAMPAIGN_DELTA_SCHEMA:
+            raise ValueError(f"Unsupported PPO action_schema: {schema}")
+        if self._action_semantics != "velocity_delta":
+            raise ValueError(f"{CAMPAIGN_DELTA_SCHEMA} requires action_semantics: velocity_delta")
+        return True
+
+    def _require_campaign_action_schema(self, model: Any) -> None:
+        """Refuse a loaded checkpoint that lacks the schema its registry entry declares."""
+        if self._campaign_delta and (
+            getattr(model, "campaign_action_schema", None) != CAMPAIGN_DELTA_SCHEMA
+        ):
+            raise ValueError(
+                f"Checkpoint {self.config.model_id} lacks campaign_action_schema "
+                f"{CAMPAIGN_DELTA_SCHEMA} declared by its registry entry"
+            )
 
     def _current_unicycle_speed(self, obs: Observation | dict[str, Any]) -> np.ndarray | None:
         """Read physical (v, omega) for delta policies without inferring from action shape.
@@ -300,6 +348,7 @@ class PPOPlanner:
                 "Check model compatibility with current stable_baselines3 version. "
                 "Re-train if needed using scripts/training/train_ppo.py --config ...",
             )
+        self._require_campaign_action_schema(self._model)
 
     def _configure_pinned_actor(self) -> None:
         """Validate kernel initialization and compile the opted-in float64 actor."""
@@ -340,8 +389,31 @@ class PPOPlanner:
             self._seed = seed
 
     def bind_env(self, env: Any) -> None:
-        """Bind runtime observation space for dict-to-Box checkpoint adapters."""
+        """Bind runtime observation space and, for reverse-trained checkpoints, the reverse cap."""
 
+        self._reverse_cap = 0.0
+        if self._campaign_delta:
+            from robot_sf.robot.reverse_drive import (  # noqa: PLC0415
+                bound_drive_settings,
+                plant_reverse_cap,
+            )
+
+            # Same limits as the training wrapper (robot_sf.training.ppo_campaign_world).
+            drive = bound_drive_settings(env)
+            if not hasattr(drive, "max_angular_speed"):
+                raise ValueError(f"{CAMPAIGN_DELTA_SCHEMA} requires a differential-drive plant")
+            self.config.v_max = float(drive.max_linear_speed)
+            self.config.omega_max = float(drive.max_angular_speed)
+            self._reverse_cap = plant_reverse_cap(drive)
+        elif self.config.model_id in self.REVERSE_TRAINED_CHECKPOINT_IDS:
+            # Read only for reverse-trained checkpoints; imported where it is used.
+            from robot_sf.robot.reverse_drive import (  # noqa: PLC0415
+                bound_drive_settings,
+                plant_reverse_speed,
+            )
+
+            plant = plant_reverse_speed(bound_drive_settings(env))
+            self._reverse_cap = max(0.0, min(plant, float(self.config.v_max)))
         obs_space = getattr(env, "observation_space", None)
         if isinstance(obs_space, gym_spaces.Space):
             self._runtime_observation_space = obs_space
@@ -470,8 +542,6 @@ class PPOPlanner:
         velocities = np.asarray(
             [agent.get("velocity", [0.0, 0.0]) for agent in obs.agents], dtype=np.float32
         ).reshape(-1, 2)
-        positions = self._pad_agent_observation(positions, "pedestrians_positions")
-        velocities = self._pad_agent_observation(velocities, "pedestrians_velocities")
         radius = float(obs.agents[0].get("radius", 0.35)) if obs.agents else 0.35
 
         return {
@@ -485,26 +555,6 @@ class PPOPlanner:
             },
             "sim": {"timestep": np.array([obs.dt], dtype=np.float32)},
         }
-
-    def _pad_agent_observation(self, values: np.ndarray, key: str) -> np.ndarray:
-        """Pad variable-length runner agent arrays to a declared model shape.
-
-        Returns:
-            Agent array with the model-declared row count when available.
-        """
-        if self._model is None:
-            return values
-        spaces = getattr(getattr(self._model, "observation_space", None), "spaces", None)
-        target_space = spaces.get(key) if isinstance(spaces, dict) else None
-        target_shape = getattr(target_space, "shape", None)
-        if target_shape is None or tuple(target_shape) == tuple(values.shape):
-            return values
-        if len(target_shape) != 2 or target_shape[1] != 2:
-            return values
-        padded = np.zeros(tuple(target_shape), dtype=np.float32)
-        rows = min(padded.shape[0], values.shape[0])
-        padded[:rows] = values[:rows]
-        return padded
 
     # --- Helpers -------------------------------------------------------
     def _predict_action(self, model_obs: np.ndarray | dict[str, np.ndarray]) -> np.ndarray | None:
@@ -582,7 +632,88 @@ class PPOPlanner:
                 source_obs.update(
                     {key: value for key, value in payload.items() if key in missing_predictive}
                 )
-        return source_obs
+        return self._fit_pedestrian_observation(source_obs, spaces)
+
+    @classmethod
+    def _fit_pedestrian_observation(
+        cls, obs: dict[str, Any], spaces: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Fit pedestrian arrays in either a flat or a nested Dict space.
+
+        Returns:
+            Policy input with pedestrian rows fitted to the checkpoint slots.
+        """
+        robot_position = obs.get("robot_position")
+        if robot_position is None and isinstance(obs.get("robot"), dict):
+            robot_position = obs["robot"].get("position")
+        fitted = cls._fit_pedestrian_rows(obs, spaces, robot_position, prefix="pedestrians_")
+        pedestrians = obs.get("pedestrians")
+        ped_spaces = getattr(spaces.get("pedestrians"), "spaces", None)
+        if isinstance(pedestrians, dict) and isinstance(ped_spaces, dict):
+            block = cls._fit_pedestrian_rows(pedestrians, ped_spaces, robot_position, prefix="")
+            if block is not pedestrians:
+                fitted = {**fitted, "pedestrians": block}
+        return fitted
+
+    @staticmethod
+    def _fit_pedestrian_rows(
+        obs: dict[str, Any], spaces: dict[str, Any], robot_position: Any, *, prefix: str
+    ) -> dict[str, Any]:
+        """Use the training sensor's nearest-first selection and padding for resized rows.
+
+        Returns:
+            A fitted copy when the pedestrian row count differs from the declared size.
+        """
+        positions_key = f"{prefix}positions"
+        target = spaces.get(positions_key, spaces.get(f"{prefix}velocities"))
+        shape = getattr(target, "shape", None)
+        if shape is None or len(shape) != 2 or shape[1] != 2 or obs.get(positions_key) is None:
+            return obs
+        positions = np.asarray(obs[positions_key])
+        if positions.shape == (0,):
+            positions = positions.reshape(0, 2)
+        if positions.ndim != 2 or positions.shape[1] != 2 or positions.shape == shape:
+            return obs
+
+        slots = shape[0]
+        rows = len(positions)
+        count_key = f"{prefix}count"
+        count = obs.get(count_key)
+        # A larger sensor buffer can already include padding. Only rank its active rows.
+        active = rows if count is None else int(np.clip(np.asarray(count).item(), 0, rows))
+        keep = min(active, slots)
+        order: slice | np.ndarray = slice(keep)
+        if active > slots:
+            robot_xy = np.asarray(robot_position, dtype=np.float32).reshape(2)
+            active_positions = np.asarray(positions[:active], dtype=np.float32)
+            distances = np.linalg.norm(active_positions - robot_xy, axis=1)
+            order = np.argsort(distances)[:slots]
+
+        fitted = dict(obs)
+        for field, row_shape, padding in (
+            ("positions", (2,), 0),
+            ("velocities", (2,), 0),
+            ("track_id", (), -1),
+        ):
+            key = f"{prefix}{field}"
+            space = spaces.get(key)
+            if (
+                space is None
+                or getattr(space, "shape", None) != (slots, *row_shape)
+                or obs.get(key) is None
+            ):
+                continue
+            values = np.asarray(obs[key], dtype=space.dtype)
+            if values.shape == (0,):
+                values = values.reshape(0, *row_shape)
+            if values.shape != (rows, *row_shape):
+                continue
+            buffer = np.full(space.shape, padding, dtype=space.dtype)
+            buffer[:keep] = values[order]
+            fitted[key] = buffer
+        if count_key in spaces:
+            fitted[count_key] = np.array([keep], dtype=np.float32)
+        return fitted
 
     @staticmethod
     def _flatten_nested_observation(obs: dict[str, Any]) -> dict[str, Any]:
@@ -807,6 +938,7 @@ class PPOPlanner:
         runtime_space = self._runtime_observation_space
         if isinstance(runtime_space, gym_spaces.Dict):
             try:
+                obs = self._fit_pedestrian_observation(obs, runtime_space.spaces)
                 flat_obs = np.asarray(flatten(runtime_space, obs), dtype=model_space.dtype)
             except (KeyError, TypeError, ValueError) as exc:
                 raise ValueError(
@@ -954,7 +1086,8 @@ class PPOPlanner:
             # Expect target [v, omega]
             v = float(act[0]) if act.size >= 1 else 0.0
             w = float(act[1]) if act.size >= 2 else 0.0
-            v = max(0.0, min(v, self.config.v_max))
+            lower = -self._reverse_cap if self._reverse_cap > 0.0 else 0.0
+            v = max(lower, min(v, self.config.v_max))
             w = max(-self.config.omega_max, min(w, self.config.omega_max))
             return {"v": v, "omega": w}
         # Default velocity space: expect [vx, vy]

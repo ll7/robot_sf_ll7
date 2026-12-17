@@ -111,8 +111,13 @@ def test_example_runs_without_error(
     repo_root_path: Path,
     example_env: dict[str, str],
     perf_policy,
+    tmp_path: Path,
 ) -> None:
-    """Run each CI-enabled example script and fail with captured output on regressions."""
+    """Run each CI-enabled example script and fail with captured output on regressions.
+
+    Fixture examples write into a fresh per-test directory: an example may refuse a
+    non-empty output root, so a fixed path in the checkout would fail every later run.
+    """
     script_path = _MANIFEST.resolve_example_path(example)
     assert script_path.is_file(), f"Example path missing: {script_path}"
 
@@ -123,7 +128,7 @@ def test_example_runs_without_error(
             [
                 "--fixture",
                 "--out-dir",
-                str(repo_root_path / "output" / "example-fixtures" / example.path.stem),
+                str(tmp_path / example.path.stem),
             ]
         )
 

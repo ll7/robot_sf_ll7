@@ -1,0 +1,22 @@
+map_search_paths: [../../maps/successor_svg_maps]
+scenario_overrides:
+  simulation_config:
+    max_episode_steps: 400
+    ped_density: 0.0
+    ped_radius: 0.28
+    goal_completion_policy: goal_zone_entry_v1
+    social_force_kernel_version: wrapped_v2
+    robot_goal_sampling_policy: footprint_clearance_v1
+  robot_config:
+    radius: 0.35
+    max_linear_speed: 1.67
+  telemetry:
+    analysis_trace: gzip
+scenarios:
+- name: wave_2_closed_1p80
+  map_file: ../../maps/successor_svg_maps/wave_2_closed_1p80.svg
+  single_pedestrians: []
+  metadata:
+    footway_width_m: 1.8
+    infeasible: full-width fixed closure
+  seeds: [4001, 4002]

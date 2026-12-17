@@ -373,7 +373,7 @@ Starting with 0.1.1, run this check before each benchmark-data release tag.
 Running and recording the review are required. The findings are report-only
 under [#10451](https://github.com/ll7/robot_sf_ll7/issues/10451) and do not
 block tagging. A run-level check alone missed the 0.0.7 hybrid drive limits
-and predictive MPPI forecast lengths.
+and predictive CEM forecast lengths.
 
 Run the scenario review after the candidate campaign YAML and its source
 inputs are selected. Run from the repository root with `REVIEW_CAMPAIGN`

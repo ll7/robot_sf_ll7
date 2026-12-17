@@ -6,17 +6,18 @@ This document provides the formal specification for all metrics computed in the 
 
 The benchmark computes a comprehensive set of metrics covering safety, efficiency, comfort, and overall navigation quality. All metrics are computed from episode trajectory data and aggregated across multiple runs.
 
-## Distance-Based Thresholds
+## Thresholds
 
-The following constants define the distance thresholds used throughout the metrics:
+The benchmark uses these thresholds:
 
 - **Collision distance**: 0.25m (strict boundary for collision events)
 - **Near-miss distance**: 0.50m (upper bound for near-miss region)
-- **Force comfort threshold**: 2.0 (unitless, force magnitude above which interaction is considered uncomfortable)
+- **Force comfort threshold**: 2.0 m/s² (magnitude of the force from the robot to a pedestrian)
 
 Threshold provenance and reproducibility contract:
 
-- Canonical values live in `robot_sf/benchmark/constants.py`.
+- Distance thresholds live in `robot_sf/benchmark/constants.py`. The benchmark and the training
+  reward share the comfort threshold in `robot_sf/common/comfort.py`.
 - Episode records now embed `metric_parameters.threshold_profile` and a deterministic
   `metric_parameters.threshold_signature`.
 - Aggregation validates that all episodes in a report share one threshold profile;
@@ -111,28 +112,31 @@ consistently.
 ### Comfort Metrics
 
 #### Force Mean
-- **Definition**: Mean norm of interaction forces on robot
-- **Type**: Float (force units)
-- **Range**: [0, ∞)
-- **Purpose**: Average interaction intensity
+
+`ped_force_mean` is the mean magnitude of total pedestrian force in m/s², including goal drive.
 
 #### Force 95th Percentile
-- **Definition**: 95th percentile of force norm distribution
-- **Type**: Float (force units)
-- **Range**: [0, ∞)
-- **Purpose**: Extreme interaction events
+
+`force_q95` is the 95th percentile of that same force magnitude.
 
 #### Force Exceedance Events
-- **Definition**: Number of timesteps with force > comfort threshold (2.0)
-- **Type**: Integer count
-- **Range**: [0, episode_length]
-- **Purpose**: Discomfort event frequency
+
+`force_exceed_events` counts one event for each pedestrian and timestep when the magnitude
+of the force from the robot to that pedestrian is greater than 2.0 m/s². The simulator records
+this force before updating pedestrian motion. Author ruling R45 assigns the event to the robot's
+direct contribution, so a pedestrian starting to walk or being pressed by a crowd only counts
+if the recorded robot force itself crosses the threshold. [R45 in PR #10725](https://github.com/ll7/robot_sf_ll7/pull/10725)
 
 #### Comfort Exposure
-- **Definition**: Proportion of timesteps with force > comfort threshold
-- **Type**: Float
-- **Range**: [0, 1]
-- **Purpose**: Relative discomfort exposure
+
+`comfort_exposure` divides the event count by the number of episode timesteps times the
+number of pedestrian slots. Both metrics return zero for an empty crowd. A recorded robot force
+of zero is valid. For an episode with pedestrians, both metrics are undefined when recorded
+robot-force samples are unavailable. The training reward uses the same event rule and divides
+by the pedestrian count at each step.
+
+The 0.2.0 threshold profile records the force definition so aggregation can detect a mix
+of old and new results. See the [release comparison](../release/0.2.0/interaction_comfort.md).
 
 ### Pedestrian-Impact Metrics
 
@@ -313,7 +317,6 @@ For SNQI computation, metrics are normalized using baseline statistics:
 ## References
 
 - Collision and near-miss thresholds aligned with existing test suite for backward compatibility
-- Force threshold calibrated empirically for current fast-pysf physics model
 - SNQI methodology follows bounded composite-index practice with versioned weights, baseline normalization, and explicit contract diagnostics
 
-*Last updated: May 2026*
+*Last updated: December 2026*

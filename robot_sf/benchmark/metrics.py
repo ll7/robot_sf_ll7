@@ -34,8 +34,8 @@ Implemented categories:
 Missing/optional data handling:
 - Empty pedestrian sets (K=0) return 0.0 for collision counts and ``NaN`` for distances where
   undefined.
-- Force-based metrics return ``NaN`` when force arrays are missing, all zeros, or contain no
-  finite values; comfort metrics fall back to ``NaN`` in the same cases.
+- Total-force summaries return ``NaN`` when force arrays are missing, all zeros, or contain no
+  finite values. For comfort metrics, a recorded zero robot-to-pedestrian force is valid.
 - Metrics that require goal attainment (e.g., ``time_to_goal``) return ``NaN`` if the goal was
   not reached; timeout is encoded separately.
 """
@@ -51,14 +51,13 @@ import numpy as np
 from loguru import logger
 from shapely.errors import ShapelyError
 
-# Centralized constants imported from benchmark.constants to avoid drift.
 from robot_sf.benchmark.constants import (
     COLLISION_DIST as D_COLL,
 )
 from robot_sf.benchmark.constants import (
-    COMFORT_FORCE_THRESHOLD,
     CURVATURE_LENGTH_FLOOR_M,
     CURVATURE_MIN_DISPLACEMENT_M,
+    REVERSE_SPEED_EPS_M_S,
 )
 from robot_sf.benchmark.constants import (
     NEAR_MISS_DIST as D_NEAR,
@@ -89,7 +88,9 @@ from robot_sf.benchmark.robot_force_kernel import (
 )
 from robot_sf.benchmark.signal_metrics import calculate_signal_metrics
 from robot_sf.benchmark.social_compliance import build_social_compliance_episode_block
+from robot_sf.common.comfort import COMFORT_FORCE_THRESHOLD, count_comfort_force_exceedances
 from robot_sf.common.math_utils import wrap_angle_pi_array
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS, require_robot_radius
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -172,7 +173,7 @@ class EpisodeData:
     # Optional fields for paper metrics (2306.16740v4)
     obstacles: np.ndarray | None = None
     other_agents_pos: np.ndarray | None = None
-    robot_radius: float = 1.0
+    robot_radius: float = DEFAULT_ROBOT_RADIUS
     ped_radius: float = 0.4
     episode_metadata: dict[str, Any] | None = None
     cooperative_goal_steps: dict[int, int] | None = None
@@ -189,6 +190,13 @@ class EpisodeData:
     route_waypoints: np.ndarray | None = None
     # Sample cardinality declares presence independently of force validity.
     robot_force_presence: np.ndarray | None = None
+    # Signed plant forward speed (T,), aligned with post-step robot_pos; negative
+    # while reversing (issue #10675). None for producers that do not record it.
+    robot_forward_speed: np.ndarray | None = None
+
+    def __post_init__(self) -> None:
+        """Validate the radius before computing episode metrics."""
+        self.robot_radius = require_robot_radius(self.robot_radius)
 
 
 def recompute_robot_ped_forces(data: EpisodeData, cfg: dict[str, Any]) -> np.ndarray:
@@ -203,6 +211,8 @@ def recompute_robot_ped_forces(data: EpisodeData, cfg: dict[str, Any]) -> np.nda
     Returns:
         Acceleration vectors with shape (T, K, 2).
     """
+    if cfg.get("prf_law", "inverse_cubic_center_distance_v1") != "inverse_cubic_center_distance_v1":
+        raise ValueError("velocity-aware robot force metrics require recorded simulator forces")
     delta = np.asarray(data.peds_pos) - np.asarray(data.robot_pos)[:, None, :]
     out = np.zeros_like(delta, dtype=float)
     finite = np.isfinite(delta).all(axis=-1)
@@ -224,24 +234,29 @@ def robot_force_reductions(
     forces: np.ndarray,
     *,
     dt: float,
-    reference: float,
-    prefix: str = "robot_force",
+    pp_equiv_reference: float | None = None,
     presence: np.ndarray | None = None,
 ) -> dict[str, float]:
     """Reduce model accelerations; explicitly absent NaN rows contribute no exposure.
 
     Without a mask every slot is present. Nonfinite force cannot imply absence.
 
-    Empty exposure gives zero impulse, peak, duration and count; the conditional
+    Empty exposure gives zero impulse, peak and count; the conditional
     mean and per-exposed-pedestrian impulse are NaN (undefined denominator).
+    Passing ``pp_equiv_reference`` labels the reductions as pedestrian-pair
+    counterfactuals and adds their duration above the reference.
 
     Returns:
-        Six scalar reductions and a validity count in model acceleration/time units.
+        Scalar reductions and a validity count in model acceleration/time units.
     """
     if forces.ndim != 3 or forces.shape[-1] != 2:
         raise ValueError("robot forces must have shape (T,K,2)")
-    if not math.isfinite(dt) or dt <= 0 or not math.isfinite(reference) or reference < 0:
-        raise ValueError("dt and force reference must be finite, with dt > 0 and reference >= 0")
+    if not math.isfinite(dt) or dt <= 0:
+        raise ValueError("dt must be finite and positive")
+    if pp_equiv_reference is not None and (
+        not math.isfinite(pp_equiv_reference) or pp_equiv_reference < 0
+    ):
+        raise ValueError("force reference must be finite and nonnegative")
     presence = np.ones(forces.shape[:2], dtype=bool) if presence is None else np.asarray(presence)
     if presence.shape != forces.shape[:2] or presence.dtype != np.dtype(bool):
         raise ValueError("robot force presence must be a boolean array of shape (T,K)")
@@ -256,17 +271,20 @@ def robot_force_reductions(
     active = magnitude > 0
     count = int(np.count_nonzero(active.any(axis=0)))
     impulse = float(magnitude.sum() * dt)
-    return {
+    prefix = "robot_force" if pp_equiv_reference is None else "robot_force_pp_equiv"
+    result = {
         f"{prefix}_invalid_present_samples": 0,
         f"{prefix}_impulse_total": impulse,
         f"{prefix}_impulse_per_exposed_ped": impulse / count if count else float("nan"),
         f"{prefix}_peak": float(np.max(magnitude, initial=0)),
         f"{prefix}_mean_active": float(magnitude[active].mean()) if active.any() else float("nan"),
-        f"{prefix}_time_above_ref_s": float(
-            np.count_nonzero((magnitude > reference).any(axis=1)) * dt
-        ),
         f"{prefix}_exposed_ped_count": float(count),
     }
+    if pp_equiv_reference is not None:
+        result["robot_force_pp_equiv_time_above_ref_s"] = float(
+            np.count_nonzero((magnitude > pp_equiv_reference).any(axis=1)) * dt
+        )
+    return result
 
 
 def robot_force_pp_equivalent(data: EpisodeData) -> np.ndarray:
@@ -320,6 +338,8 @@ def robot_force_pp_equivalent(data: EpisodeData) -> np.ndarray:
 def robot_force_metrics(data: EpisodeData) -> dict[str, Any]:
     """Compute optional robot-attributable metrics with declared reference provenance.
 
+    Both configurations are needed to report the reference and provenance. With
+    neither configuration, recorded forces can still be used by the comfort metrics.
     Explicit robot and social configurations opt into post-hoc recomputation when
     recorded forces are absent. Caller-supplied positions may be post-integration;
     this path is an estimate and never claims recorded simulator-force parity.
@@ -327,11 +347,7 @@ def robot_force_metrics(data: EpisodeData) -> dict[str, Any]:
     Returns:
         Computed model quantity with the declared configuration.
     """
-    if (
-        data.robot_ped_forces is None
-        and data.robot_force_config is None
-        and data.social_force_config is None
-    ):
+    if data.robot_force_config is None and data.social_force_config is None:
         return {}
     if data.robot_force_config is None or data.social_force_config is None:
         raise ValueError("robot force metrics require robot and social force configuration")
@@ -339,9 +355,7 @@ def robot_force_metrics(data: EpisodeData) -> dict[str, Any]:
     posthoc = data.robot_ped_forces is None
     forces = recompute_robot_ped_forces(data, cfg) if posthoc else data.robot_ped_forces
     reference = robot_force_reference(data.social_force_config, cfg["prf_ped_radius_m"])
-    result = robot_force_reductions(
-        forces, dt=data.dt, reference=reference, presence=data.robot_force_presence
-    )
+    result = robot_force_reductions(forces, dt=data.dt, presence=data.robot_force_presence)
     result["robot_force_metadata"] = {
         **cfg,
         "source": ROBOT_FORCE_RECORDED_SOURCE,
@@ -361,8 +375,7 @@ def robot_force_metrics(data: EpisodeData) -> dict[str, Any]:
             robot_force_reductions(
                 robot_force_pp_equivalent(data),
                 dt=data.dt,
-                reference=reference,
-                prefix="robot_force_pp_equiv",
+                pp_equiv_reference=reference,
                 presence=data.robot_force_presence,
             )
         )
@@ -1311,23 +1324,25 @@ def per_ped_force_quantiles(
 
 
 def force_exceed_events(data: EpisodeData, threshold: float = COMFORT_FORCE_THRESHOLD) -> float:
-    """Count (t,k) events where |F| > threshold.
-
-    Returns 0 if no pedestrians.
+    """Count pedestrian-timestep samples above the robot-to-pedestrian force threshold.
 
     Returns:
-        Number of force threshold exceedance events.
+        The event count, zero for an empty crowd, or NaN if samples are unavailable.
     """
-    if data.peds_pos.shape[1] == 0:
+    if data.peds_pos.size == 0:
         return 0.0
-    if not has_force_data(data):
+    forces = data.robot_ped_forces
+    if (
+        forces is None
+        or forces.shape != data.peds_pos.shape
+        or not np.isfinite(forces).all(axis=-1).any()
+    ):
         return float("nan")
-    mags = np.linalg.norm(data.ped_forces, axis=2)
-    return float(np.count_nonzero(mags > threshold))
+    return count_comfort_force_exceedances(forces, threshold)
 
 
 def comfort_exposure(data: EpisodeData, threshold: float = COMFORT_FORCE_THRESHOLD) -> float:
-    """Normalized exposure to high force events.
+    """Normalize robot-to-pedestrian force exceedances by pedestrian-timesteps.
 
     force_exceed_events / (K * T) where K=#peds, T=#timesteps. 0 if K==0 or T==0.
 
@@ -1338,8 +1353,6 @@ def comfort_exposure(data: EpisodeData, threshold: float = COMFORT_FORCE_THRESHO
     T = data.peds_pos.shape[0]
     if K == 0 or T == 0:
         return 0.0
-    if not has_force_data(data):
-        return float("nan")
     events = force_exceed_events(data, threshold=threshold)
     return float(events / (K * T))
 
@@ -1373,6 +1386,104 @@ def jerk_mean(data: EpisodeData) -> float:
     return float(norms.sum() / denom)
 
 
+def _signed_forward_speed(data: EpisodeData) -> np.ndarray | None:
+    """Return the recorded signed forward speed aligned with ``robot_pos``, if any.
+
+    Returns:
+        (T,) array of signed speeds in m/s, or None when the producer did not record it.
+
+    Raises:
+        ValueError: If the recorded series does not match the position samples.
+    """
+    if data.robot_forward_speed is None:
+        return None
+    speed = np.asarray(data.robot_forward_speed, dtype=float).reshape(-1)
+    if speed.shape[0] != np.asarray(data.robot_pos).shape[0]:
+        raise ValueError("robot_forward_speed must have one sample per robot_pos sample")
+    return speed
+
+
+def _displacement_travel_signs(data: EpisodeData) -> np.ndarray | None:
+    """Return +1 (forward) or -1 (reverse) for each ``_path_positions`` displacement.
+
+    A displacement into post-step sample t is driven by the plant speed of step t.
+    With a recorded reset pose, displacement i ends at sample i; otherwise at i + 1.
+
+    Returns:
+        Travel sign per displacement, or None without a signed speed record.
+    """
+    speed = _signed_forward_speed(data)
+    if speed is None:
+        return None
+    if data.initial_robot_pos is None:
+        speed = speed[1:]
+    return np.where(speed < -REVERSE_SPEED_EPS_M_S, -1.0, 1.0)
+
+
+def _travel_directions(data: EpisodeData, displacement: np.ndarray) -> np.ndarray:
+    """Return body travel directions: displacement direction, turned by pi when reversing.
+
+    A reversal of travel along one line is then no turn at all (issue #10675).
+
+    Returns:
+        Direction angle per displacement in radians.
+    """
+    directions = np.arctan2(displacement[:, 1], displacement[:, 0])
+    signs = _displacement_travel_signs(data)
+    if signs is None:
+        return directions
+    if signs.shape[0] != directions.shape[0]:
+        raise ValueError("signed speed samples do not align with path displacements")
+    return directions + np.where(signs < 0.0, np.pi, 0.0)
+
+
+def reverse_time_s(data: EpisodeData) -> float:
+    """Time spent driving backwards (issue #10675).
+
+    Returns:
+        dt times the number of steps with signed plant speed below
+        -REVERSE_SPEED_EPS_M_S; NaN without a signed speed record.
+    """
+    speed = _signed_forward_speed(data)
+    if speed is None:
+        return float("nan")
+    return float(np.count_nonzero(speed < -REVERSE_SPEED_EPS_M_S) * float(data.dt))
+
+
+def reverse_distance_m(data: EpisodeData) -> float:
+    """Path length travelled backwards (issue #10675).
+
+    Returns:
+        Sum of position displacements driven by a negative plant speed; NaN
+        without a signed speed record.
+    """
+    signs = _displacement_travel_signs(data)
+    if signs is None:
+        return float("nan")
+    displacement = np.diff(_path_positions(data), axis=0)
+    lengths = np.hypot(displacement[:, 0], displacement[:, 1])
+    valid = np.isfinite(lengths) & (signs < 0.0)
+    return float(lengths[valid].sum())
+
+
+def direction_changes(data: EpisodeData) -> float:
+    """Number of switches between forward and backward travel (issue #10675).
+
+    Standstill samples (|v| <= REVERSE_SPEED_EPS_M_S) do not split a direction:
+    forward, stop, reverse counts one change.
+
+    Returns:
+        Count of sign changes of the signed plant speed; NaN without a record.
+    """
+    speed = _signed_forward_speed(data)
+    if speed is None:
+        return float("nan")
+    moving = speed[np.abs(speed) > REVERSE_SPEED_EPS_M_S]
+    if moving.size < 2:
+        return 0.0
+    return float(np.count_nonzero(np.diff(np.sign(moving)) != 0.0))
+
+
 def curvature_mean(
     data: EpisodeData, *, metric_schema_version: str = METRIC_SCHEMA_VERSION
 ) -> float:
@@ -1384,6 +1495,10 @@ def curvature_mean(
     by a new direction therefore counts one turn. Fewer than two counted steps
     give zero. Reset geometry is included when supplied; invalid displacement
     samples are ignored. Timestep and recorded velocity/acceleration do not enter.
+    With a signed plant speed record, a backward displacement is read in the
+    body's travel direction (turned by pi), so changing between forward and
+    reverse along one line adds no turn (issue #10675); forward-only episodes
+    are unchanged.
 
     Args:
         data: Recorded episode positions, optionally including the reset pose.
@@ -1401,7 +1516,7 @@ def curvature_mean(
     counted = np.isfinite(lengths) & (lengths >= CURVATURE_MIN_DISPLACEMENT_M)
     if np.count_nonzero(counted) < 2:
         return 0.0
-    directions = np.arctan2(displacement[counted, 1], displacement[counted, 0])
+    directions = _travel_directions(data, displacement)[counted]
     turns = np.abs(wrap_angle_pi_array(np.diff(directions)))
     return float(turns.sum() / max(float(lengths[counted].sum()), CURVATURE_LENGTH_FLOOR_M))
 
@@ -2532,7 +2647,8 @@ def _socnavbench_trajectory_with_heading(data: EpisodeData) -> np.ndarray:
         headings = np.zeros((positions.shape[0],), dtype=float)
     else:
         diffs = positions[1:] - positions[:-1]
-        headings = np.arctan2(diffs[:, 1], diffs[:, 0])
+        # Body heading, not travel direction: reversing does not flip it (#10675).
+        headings = _travel_directions(data, diffs)
         headings = np.concatenate([headings, headings[-1:]], axis=0)
     return np.column_stack([positions, headings])
 
@@ -3266,6 +3382,9 @@ METRIC_NAMES: list[str] = [
     "comfort_exposure",
     "jerk_mean",
     "curvature_mean",
+    "reverse_time_s",
+    "reverse_distance_m",
+    "direction_changes",
     "energy",
     "force_gradient_norm_mean",
     "wall_collisions",
@@ -3410,6 +3529,9 @@ def _compute_force_smoothness_block(data: EpisodeData) -> dict[str, Any]:
     values["comfort_exposure"] = comfort_exposure(data)
     values["jerk_mean"] = jerk_mean(data)
     values["curvature_mean"] = curvature_mean(data)
+    values["reverse_time_s"] = reverse_time_s(data)
+    values["reverse_distance_m"] = reverse_distance_m(data)
+    values["direction_changes"] = direction_changes(data)
     values["energy"] = energy(data)
     values["avg_speed"] = avg_speed(data)
     values["force_gradient_norm_mean"] = force_gradient_norm_mean(data)

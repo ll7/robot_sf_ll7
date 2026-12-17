@@ -218,7 +218,9 @@ def test_prepare_enforced_staged_invokes_stage_true(
     )
 
     # Bypass real scenario loading so this provisioning-only test does not pin the scenario format.
-    monkeypatch.setattr(preflight_module, "_load_campaign_scenarios", lambda *_a, **_k: [])
+    monkeypatch.setattr(
+        preflight_module, "_load_campaign_scenarios_with_sources", lambda *_a, **_k: ([], None)
+    )
 
     calls: list[dict[str, object]] = []
 
@@ -283,7 +285,9 @@ def test_prepare_metadata_only_writes_resolvability_report(
         (PlannerSpec(key="ppo", algo="ppo", algo_config_path=algo_config),),
         tmp_path=tmp_path,
     )
-    monkeypatch.setattr(preflight_module, "_load_campaign_scenarios", lambda *_a, **_k: [])
+    monkeypatch.setattr(
+        preflight_module, "_load_campaign_scenarios_with_sources", lambda *_a, **_k: ([], None)
+    )
     prepared = prepare_campaign_preflight(
         cfg,
         output_root=tmp_path / "out",

@@ -358,8 +358,19 @@ def test_full_roster_pr_body_file_and_base_policy_end_to_end(tmp_path):
     assert len(json.dumps(receipt)) > 65536
 
 
-def test_base_gate_bootstrap_never_executes_head_policy(tmp_path):
-    """First installation reports inactive base policy rather than trusting head code."""
+@pytest.mark.parametrize(
+    ("repository", "base_ref", "expected_notice"),
+    [
+        ("ll7/robot_sf_ll7", "dev/foundation-0.2.0", "receipt pending"),
+        ("ll7/robot_sf_ll7", "main", "not installed on the event base"),
+        ("ll7/robot_sf_ll7", "dev/foundation-0.2.0-other", "not installed on the event base"),
+        ("example/robot_sf_ll7", "dev/foundation-0.2.0", "not installed on the event base"),
+    ],
+)
+def test_base_gate_bootstrap_never_executes_head_policy(
+    tmp_path, repository, base_ref, expected_notice
+):
+    """Only the authorized Foundation target defers validation to final integration."""
     git = _git_repo(tmp_path / "repo")
     root = tmp_path / "repo"
     base = _commit_file(root, git, "README.md", "Base\n", "base without gate")
@@ -379,13 +390,18 @@ def test_base_gate_bootstrap_never_executes_head_policy(tmp_path):
     result = subprocess.run(
         ["bash", "-c", step["run"]],
         cwd=root,
-        env={**os.environ, "PR_BASE_SHA": base},
+        env={
+            **os.environ,
+            "GITHUB_REPOSITORY": repository,
+            "PR_BASE_REF": base_ref,
+            "PR_BASE_SHA": base,
+        },
         text=True,
         capture_output=True,
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "not installed on the event base" in result.stdout
+    assert expected_notice in result.stdout
 
 
 def test_full_roster_compact_body_and_committed_rows(monkeypatch, tmp_path):

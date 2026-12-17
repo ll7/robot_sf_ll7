@@ -7,7 +7,7 @@ planners can be reused without socket I/O.
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from math import pi
+from math import isclose, pi
 from typing import Any
 
 import numpy as np
@@ -30,10 +30,20 @@ from robot_sf.sensor.pedestrian_tracking import (
     PedestrianTrackingResult,
     TrackStatus,
 )
+from robot_sf.sensor.socnav_pedestrian_frame import (
+    PEDESTRIAN_LIST_V2_MARKER,
+    PEDESTRIAN_LIST_VERSION_FIELD,
+    SOCNAV_OBSERVATION_V2,
+    validate_socnav_observation_version,
+    world_to_robot_rows,
+)
 from robot_sf.sim.simulator import Simulator
 
 DEFAULT_MAX_PEDS = 64
 """Default upper bound for structured SocNav observations when config doesn't set max_total_pedestrians."""
+
+TRACKING_NOISE_STREAM = 0x4F4253
+"""SeedSequence namespace for the observation noise stream (ASCII OBS)."""
 
 SOCNAV_POSITION_CAP_M = 50.0
 """Global cap for SocNav position-like observations to keep bounds consistent."""
@@ -159,6 +169,18 @@ def _map_position_cap(map_def: Any) -> np.ndarray:
     )
 
 
+def _uses_robot_frame_pedestrians(env_config: Any) -> bool:
+    """Return whether the config selects observation v2 (pedestrian list in the robot frame).
+
+    Returns:
+        bool: True for v2, False for the historical v1 layout.
+    """
+    version = validate_socnav_observation_version(
+        getattr(env_config, "socnav_observation_version", "v1")
+    )
+    return version == SOCNAV_OBSERVATION_V2
+
+
 def socnav_observation_space(
     map_def: MapDefinition,
     env_config: RobotSimulationConfig,
@@ -183,8 +205,16 @@ def socnav_observation_space(
     speed_bounds = np.array([max_speed, max_speed], dtype=np.float32)
     radius_bounds = np.array([0.0], dtype=np.float32)
 
-    ped_positions_high = np.broadcast_to(pos_high, (max_pedestrians, 2)).astype(np.float32)
-    ped_positions_low = np.broadcast_to(pos_low, (max_pedestrians, 2)).astype(np.float32)
+    robot_frame_pedestrians = _uses_robot_frame_pedestrians(env_config)
+    if robot_frame_pedestrians:
+        # Any two points inside the position cap are at most this far apart.
+        reach = np.float32(np.hypot(float(pos_cap[0]), float(pos_cap[1])))
+        ped_pos_low_row = np.array([-reach, -reach], dtype=np.float32)
+        ped_pos_high_row = np.array([reach, reach], dtype=np.float32)
+    else:
+        ped_pos_low_row, ped_pos_high_row = pos_low, pos_high
+    ped_positions_high = np.broadcast_to(ped_pos_high_row, (max_pedestrians, 2)).astype(np.float32)
+    ped_positions_low = np.broadcast_to(ped_pos_low_row, (max_pedestrians, 2)).astype(np.float32)
     ped_vel_low = np.broadcast_to(-speed_bounds, (max_pedestrians, 2)).astype(np.float32)
     ped_vel_high = np.broadcast_to(speed_bounds, (max_pedestrians, 2)).astype(np.float32)
     ped_track_id_low = np.full((max_pedestrians,), -1, dtype=np.int64)
@@ -264,6 +294,17 @@ def socnav_observation_space(
                         if include_track_ids
                         else {}
                     ),
+                    **(
+                        {
+                            PEDESTRIAN_LIST_VERSION_FIELD: spaces.Box(
+                                low=np.array([PEDESTRIAN_LIST_V2_MARKER], dtype=np.float32),
+                                high=np.array([PEDESTRIAN_LIST_V2_MARKER], dtype=np.float32),
+                                dtype=np.float32,
+                            )
+                        }
+                        if robot_frame_pedestrians
+                        else {}
+                    ),
                 },
             ),
             "map": spaces.Dict(
@@ -324,7 +365,10 @@ class SocNavObservationFusion:
     _last_heading: float | None = None
     _pedestrian_tracker: PedestrianTracker | None = field(init=False, default=None, repr=False)
     _tracking_step_index: int = field(init=False, default=0, repr=False)
+    _tracking_noise_rng: np.random.Generator | None = field(init=False, default=None, repr=False)
+    _velocity_noise_rng: np.random.Generator | None = field(init=False, default=None, repr=False)
     _current_source_indices: tuple[int, ...] = field(init=False, default=(), repr=False)
+    _current_pedestrian_visibility: tuple[bool, ...] = field(init=False, default=(), repr=False)
     _buf_ped_track_ids: np.ndarray | None = field(init=False, default=None, repr=False)
     _current_tracking_result: PedestrianTrackingResult | None = field(
         init=False, default=None, repr=False
@@ -361,7 +405,8 @@ class SocNavObservationFusion:
         self._cache_position_cap_value: np.ndarray | None = None
         self._cache_position_cap_width: float | None = None
         self._cache_position_cap_height: float | None = None
-        self._lost_pedestrian_memory: dict[int, tuple[np.ndarray, np.ndarray, float]] = {}
+        self._lost_pedestrian_memory: dict[int, tuple[np.ndarray, np.ndarray, int]] = {}
+        self._current_world_pedestrian_positions = np.zeros((0, 2), dtype=np.float32)
 
     def reset_cache(self) -> None:
         """Reset internal caches to match the SensorFusion interface."""
@@ -374,7 +419,10 @@ class SocNavObservationFusion:
         self._cache_position_cap_width = None
         self._cache_position_cap_height = None
         self._lost_pedestrian_memory.clear()
+        self._tracking_noise_rng = None
+        self._velocity_noise_rng = None
         self._current_source_indices = ()
+        self._current_pedestrian_visibility = ()
         self._tracking_step_index = 0
         self._current_tracking_result = None
         if self._pedestrian_tracker is not None:
@@ -396,10 +444,19 @@ class SocNavObservationFusion:
     def current_source_indices(self) -> tuple[int, ...]:
         """Simulator-source indices aligned to the latest public pedestrian rows.
 
-        This private oracle-side channel is intended for offline supervision only;
-        it does not change planner observations or turn tracker estimates into truth.
+        This internal mapping aligns pedestrian radii for the grid and supports offline
+        supervision. It is not part of the planner observation.
         """
         return self._current_source_indices
+
+    @property
+    def current_pedestrian_visibility(self) -> tuple[bool, ...]:
+        """Return current visibility for each unpadded row of the latest observation.
+
+        Remembered rows carry a false flag. The flags are available as telemetry
+        outside the planner observation schema.
+        """
+        return self._current_pedestrian_visibility
 
     def _position_cap(self) -> np.ndarray:
         """Return cached map position cap, refreshing when map_def identity or dimensions change.
@@ -527,7 +584,10 @@ class SocNavObservationFusion:
         the existing short-horizon display behavior for invisible rows.
         """
         settings = getattr(self.env_config, "observation_visibility", None)
-        memory_enabled = bool(getattr(settings, "memory_for_lost_pedestrians", False))
+        memory_enabled = bool(
+            getattr(settings, "enabled", False)
+            and getattr(settings, "memory_for_lost_pedestrians", False)
+        )
         horizon_s = float(getattr(settings, "lost_pedestrian_memory_horizon_s", 0.0) or 0.0)
         if not memory_enabled or horizon_s <= 0.0:
             self._lost_pedestrian_memory.clear()
@@ -547,7 +607,7 @@ class SocNavObservationFusion:
             if bool(visible):
                 position_copy = np.asarray(position, dtype=np.float32).copy()
                 velocity_copy = np.asarray(velocity, dtype=np.float32).copy()
-                self._lost_pedestrian_memory[ped_idx] = (position_copy, velocity_copy, 0.0)
+                self._lost_pedestrian_memory[ped_idx] = (position_copy, velocity_copy, 0)
                 keep_positions.append(position_copy)
                 keep_velocities.append(velocity_copy)
                 keep_source_indices.append(ped_idx)
@@ -556,20 +616,15 @@ class SocNavObservationFusion:
             remembered = self._lost_pedestrian_memory.get(ped_idx)
             if remembered is None:
                 continue
-            last_position, last_velocity, age_s = remembered
-            next_age_s = age_s + step_s
-            if next_age_s > horizon_s:
+            last_position, last_velocity, missed_steps = remembered
+            missed_steps += 1
+            age_s = missed_steps * step_s
+            if age_s > horizon_s and not isclose(age_s, horizon_s, rel_tol=0.0, abs_tol=1e-12):
                 self._lost_pedestrian_memory.pop(ped_idx, None)
                 continue
-            predicted_position = (last_position + last_velocity * step_s).astype(np.float32)
-            velocity_copy = last_velocity.astype(np.float32, copy=True)
-            self._lost_pedestrian_memory[ped_idx] = (
-                predicted_position,
-                velocity_copy,
-                next_age_s,
-            )
-            keep_positions.append(predicted_position)
-            keep_velocities.append(velocity_copy)
+            self._lost_pedestrian_memory[ped_idx] = (last_position, last_velocity, missed_steps)
+            keep_positions.append(last_position + last_velocity * age_s)
+            keep_velocities.append(last_velocity)
             keep_source_indices.append(ped_idx)
 
         for stale_idx in set(self._lost_pedestrian_memory) - live_ids:
@@ -863,6 +918,29 @@ class SocNavObservationFusion:
             robot_pos=robot_pos,
             robot_heading=heading,
         )
+        settings = getattr(self.env_config, "observation_visibility", None)
+        position_std = float(getattr(settings, "tracking_noise_std_m", 0.0))
+        velocity_std = float(getattr(settings, "tracking_noise_std_mps", 0.0))
+        if bool(getattr(settings, "enabled", False)) and (position_std or velocity_std):
+            if self._tracking_noise_rng is None or self._velocity_noise_rng is None:
+                # Preserve the position stream and derive an independent velocity substream.
+                seed = getattr(self.simulator.config, "pedestrian_seed", None)
+                stream = np.random.SeedSequence(
+                    seed, spawn_key=(self.robot_index, TRACKING_NOISE_STREAM)
+                )
+                self._tracking_noise_rng = np.random.default_rng(stream)
+                self._velocity_noise_rng = np.random.default_rng(stream.spawn(1)[0])
+            shape = (int(np.count_nonzero(visibility_mask)), 2)
+            if position_std:
+                ped_positions = ped_positions.copy()
+                ped_positions[visibility_mask] += self._tracking_noise_rng.normal(
+                    scale=position_std, size=shape
+                )
+            if velocity_std:
+                ped_velocities = ped_velocities.copy()
+                ped_velocities[visibility_mask] += self._velocity_noise_rng.normal(
+                    scale=velocity_std, size=shape
+                )
         source_track_ids, tracking_result = self._update_pedestrian_tracking(
             ped_positions=ped_positions,
             ped_velocities=ped_velocities,
@@ -895,9 +973,9 @@ class SocNavObservationFusion:
 
         ped_positions = ped_positions[: self.max_pedestrians]
         ped_velocities = ped_velocities[: self.max_pedestrians]
-        self._current_source_indices = tuple(
-            int(index) for index in source_indices[: self.max_pedestrians]
-        )
+        source_indices = source_indices[: self.max_pedestrians]
+        self._current_source_indices = tuple(int(index) for index in source_indices)
+        self._current_pedestrian_visibility = tuple(map(bool, visibility_mask[source_indices]))
         if ped_track_ids is not None:
             ped_track_ids = ped_track_ids[: self.max_pedestrians]
         return ped_positions, ped_velocities, ped_track_ids
@@ -1028,7 +1106,38 @@ class SocNavObservationFusion:
             },
         }
         self._attach_optional_observations(obs, position_cap)
+        self._current_world_pedestrian_positions = obs["pedestrians"]["positions"][
+            : int(obs["pedestrians"]["count"][0])
+        ].copy()
+        if _uses_robot_frame_pedestrians(self.env_config):
+            self._express_pedestrians_in_robot_frame(obs)
         return obs
+
+    @property
+    def current_world_pedestrian_positions(self) -> np.ndarray:
+        """Return the presented pedestrian rows of the latest observation in world coordinates.
+
+        Equals the published rows under v1. Under v2 the environment's occupancy grid reads
+        this copy so its raster stays identical to v1.
+        """
+        return self._current_world_pedestrian_positions
+
+    def _express_pedestrians_in_robot_frame(self, obs: dict[str, Any]) -> None:
+        """Rewrite the published pedestrian positions in the robot frame (observation v2).
+
+        Runs after every world-frame reader inside the producer (clipping, predictive
+        foresight). The origin and heading are the published robot leaves, so a consumer
+        can invert the transform from the observation alone. Padded rows stay zero.
+        """
+        pedestrians = obs["pedestrians"]
+        positions = pedestrians["positions"]
+        count = int(pedestrians["count"][0])
+        robot = obs["robot"]
+        heading = float(np.asarray(robot["heading"]).item())
+        positions[:count] = world_to_robot_rows(positions[:count], robot["position"], heading)
+        pedestrians[PEDESTRIAN_LIST_VERSION_FIELD] = np.array(
+            [PEDESTRIAN_LIST_V2_MARKER], dtype=np.float32
+        )
 
     def _attach_optional_observations(self, obs: dict[str, Any], position_cap: np.ndarray) -> None:
         """Attach optional observation fields (route_waypoints, predictive) to obs dict."""

@@ -4,7 +4,7 @@ import hashlib
 import json
 from collections.abc import Mapping
 from dataclasses import InitVar, dataclass, field, fields
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pysocialforce.ped_population import PedSpawnConfig
 
@@ -142,6 +142,15 @@ FOUNDATION_WALL_ALTERNATIVE = "moussaid_2010_nearest_v1"
 FOUNDATION_WALL_DECAY_M = 0.10
 FOUNDATION_PED_RADIUS_M = 0.28
 FOUNDATION_DESIRED_SPEED_M_S = 1.3
+# Pedestrian-pedestrian interaction amplitude A (m/s²) of the foundation profile:
+# A = 4.5 ± 0.3 in Moussaïd, Helbing, Garnier, Johansson, Combe and Theraulaz (2009),
+# Proc. R. Soc. B 276. The inherited SocialForceConfig default 5.1 has no source and
+# stays for the frozen 0.0.8 replays.
+FOUNDATION_PED_INTERACTION_AMPLITUDE_M_S2 = 4.5
+# Centre distance (m) below which members of one group repel: d0 = 0.8 m in Moussaïd,
+# Perozo, Garnier, Helbing and Theraulaz (2010), PLoS ONE 5(4) e10047. The inherited
+# 0.55 m lies below body contact at twice the 0.28 m radius, so the term never acted.
+FOUNDATION_GROUP_REPULSION_THRESHOLD_M = 0.8
 # Amplitude (m/s²) and desired-speed standard deviation (m/s), from the same
 # paper for each pair. A zero deviation gives a single speed for all walkers.
 FOUNDATION_WALL_PAIRS = {
@@ -320,6 +329,7 @@ def obstacle_force_law_metadata(  # noqa: PLR0913
     applied: bool | None = None,
     resolution_mode: str | None = None,
     parameters: Mapping[str, Any] | None = None,
+    body_radius_m: float = FOUNDATION_PED_RADIUS_M,
     source_commit: str | None = None,
     config_hash: str | None = None,
 ) -> dict[str, Any]:
@@ -340,6 +350,7 @@ def obstacle_force_law_metadata(  # noqa: PLR0913
             inferred from ``law_version``.
         parameters: JSON-safe numerical parameters that affect this site's force.
             The payload receives a deterministic SHA-256 hash alongside the values.
+        body_radius_m: Configured pedestrian body radius for the foundation profile.
         source_commit: Optional source commit associated with the runtime record.
         config_hash: Optional complete configuration hash associated with the record.
 
@@ -380,7 +391,7 @@ def obstacle_force_law_metadata(  # noqa: PLR0913
         parameters = {
             "amplitude_m_s2": amplitude,
             "decay_m": FOUNDATION_WALL_DECAY_M,
-            "body_radius_m": FOUNDATION_PED_RADIUS_M,
+            "body_radius_m": body_radius_m,
             "desired_speed_mean_m_s": FOUNDATION_DESIRED_SPEED_M_S,
             "desired_speed_sd_m_s": speed_sd,
         }
@@ -462,7 +473,9 @@ class GroupReplusiveForceConfig:
 
     Attributes:
         factor: Scaling factor for intra-group repulsive force.
-        threshold: Distance threshold where repulsion becomes active (meters).
+        threshold: Centre distance below which group members repel (meters). The
+            default 0.55 is inherited; the foundation profile binds
+            FOUNDATION_GROUP_REPULSION_THRESHOLD_M.
     """
 
     factor: float = 1.0
@@ -475,7 +488,7 @@ class GroupGazeForceConfig:
 
     Attributes:
         factor: Scaling factor for group gaze force magnitude.
-        fov_phi: Field-of-view angle used by gaze interaction logic (degrees).
+        fov_phi: Field-of-view angle (degrees); unused in the released gaze term.
     """
 
     factor: float = 4.0
@@ -502,7 +515,9 @@ class SocialForceConfig:
     """Parameters for pedestrian-pedestrian interaction (social repulsion).
 
     Attributes:
-        factor: Global scaling factor for social interaction force.
+        factor: Interaction amplitude A (m/s²). The default 5.1 is the inherited
+            pysocialforce value without a source; the foundation profile binds
+            FOUNDATION_PED_INTERACTION_AMPLITUDE_M_S2.
         lambda_importance: Relative weight between velocity and distance terms.
         gamma: Interaction range/smoothing parameter from the SFM formulation.
         n: Exponent shaping angular dependency.
@@ -611,12 +626,15 @@ class ObstacleForceConfig:
         law_version: Versioned obstacle-force law. Missing configuration retains
             ``legacy_shifted_gradient_v1`` for 0.1.0; corrected laws require an
             explicit selector.
+        contract_legacy_distance: Allow fused multiply-add in the legacy distance
+            calculation for frozen Robot SF replay.
     """
 
     factor: float = 10.0
     sigma: float = 0.0
     threshold: float = -0.57
     law_version: Any = None
+    contract_legacy_distance: bool = False
 
     def __setattr__(self, name: str, value: Any) -> None:
         """Resolve law assignments immediately and retain selector provenance."""
@@ -663,3 +681,8 @@ class SimulatorConfig:
     social_force_config: SocialForceConfig = field(default_factory=SocialForceConfig)
     obstacle_force_config: ObstacleForceConfig = field(default_factory=ObstacleForceConfig)
     ped_spawn_config: PedSpawnConfig = field(default_factory=PedSpawnConfig)
+
+    if TYPE_CHECKING:
+        # The foundation simulator attaches this only when braking is active.
+        # Keep it out of the legacy constructor and serialized field set.
+        stopped_robot_surface_gap_m: float = field(init=False)

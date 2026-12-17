@@ -22,7 +22,7 @@ of one common limit.
 | hybrid_rule_v4_fast_progress_static_escape | 2.0 | [frozen candidate](../configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_s30_h600_release_0_0_8_frozen.yaml) `params.max_linear_speed`, bounded by the drive |
 | hybrid_rule_v4_fast_progress_static_escape_continuous | 2.0 | [frozen candidate](../configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_continuous_s30_h600_release_0_0_8_frozen.yaml) `params.max_linear_speed`, bounded by the drive |
 | guarded_ppo | 2.0; 0.9 for backup risk-DWA | `configs/algos/guarded_ppo_release_v0_0_8.yaml`: `v_max` and `fallback_risk_dwa.max_linear_speed` |
-| predictive_mppi | 1.5 | `configs/algos/predictive_mppi_release_v0_0_8.yaml`: `max_linear_speed` |
+| predictive_cem | 1.5 | `configs/algos/predictive_mppi_release_v0_0_8.yaml`: `max_linear_speed` |
 | risk_dwa | 1.2 | `configs/algos/risk_dwa_release_v0_0_8.yaml`: `max_linear_speed` and absolute `linear_candidates` |
 
 Conditional collision-avoidance, braking, turning, clearance and escape rules may impose lower

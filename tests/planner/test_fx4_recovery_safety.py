@@ -14,7 +14,7 @@ from robot_sf.gym_env.robot_env import RobotEnv
 from robot_sf.nav.occupancy_grid import GridChannel, GridConfig, OccupancyGrid
 from robot_sf.nav.svg_map_parser import convert_map
 from robot_sf.planner.guarded_ppo import GuardedPPOAdapter, build_guarded_ppo_config
-from robot_sf.planner.predictive_mppi import PredictiveMPPIAdapter, build_predictive_mppi_config
+from robot_sf.planner.predictive_cem import PredictiveCEMAdapter, build_predictive_cem_config
 from robot_sf.planner.risk_dwa import RiskDWAPlannerAdapter, build_risk_dwa_config
 from robot_sf.robot.differential_drive import DifferentialDriveRobot, DifferentialDriveSettings
 from tests.planner.test_fx3_static_recovery import ROOT, observation
@@ -29,7 +29,7 @@ OVERTAKING_MAP = (
 
 
 def release(arm):
-    """Load actual release settings and the MPPI checkpoint without fallback."""
+    """Load actual release settings and the CEM checkpoint without fallback."""
     config = yaml.safe_load((ROOT / f"configs/algos/{arm}_release_v0_0_8.yaml").read_text())
     if arm == "risk_dwa":
         return RiskDWAPlannerAdapter(build_risk_dwa_config(config))
@@ -40,12 +40,12 @@ def release(arm):
                 build_risk_dwa_config(config["fallback_risk_dwa"])
             ),
         )
-    adapter = PredictiveMPPIAdapter(build_predictive_mppi_config(config), allow_fallback=False)
+    adapter = PredictiveCEMAdapter(build_predictive_cem_config(config), allow_fallback=False)
     assert adapter._predictor._ensure_model() is not None
     return adapter
 
 
-def mppi_costs(adapter, obs, commands, horizon=None):
+def cem_costs(adapter, obs, commands, horizon=None):
     """Score identical sequences via the scalar and batch production paths."""
     future, mask, steps = adapter._predict_future(obs)
     sequences = np.asarray([adapter._constant_sequence(c, horizon or steps) for c in commands])
@@ -114,7 +114,7 @@ def test_unbound_grid_rejects_between_sample_corner_penetration(arm):
         )
         assert score == -np.inf, "grid-only endpoint checks cannot authorize recovery"
     else:
-        costs = mppi_costs(adapter, obs, [(1.2, 0.0), (0.0, 0.1)])
+        costs = cem_costs(adapter, obs, [(1.2, 0.0), (0.0, 0.1)])
         assert np.all(costs >= adapter.config.invalid_sequence_cost), costs
 
 
@@ -146,7 +146,9 @@ def test_guard_unbound_grid_preserves_legacy_stop_for_penetrating_fallback():
     )
     obs["occupancy_grid"] = grid.to_observation()
     obs["occupancy_grid_meta"] = grid.metadata_observation()
-    drive = DifferentialDriveRobot(DifferentialDriveSettings(radius=1.0))
+    drive = DifferentialDriveRobot(
+        DifferentialDriveSettings(radius=1.0, max_linear_decel=1.0, max_angular_accel=1.0)
+    )
     # Reach the observed speed through native acceleration, keeping wheel
     # speeds consistent with velocity before executing the corner chord.
     for _ in range(12):
@@ -173,7 +175,7 @@ def test_guard_unbound_grid_preserves_legacy_stop_for_penetrating_fallback():
     assert bound.decision_label == "stop_best_effort"
 
     # Use the public lifecycle to remove exact geometry from guard and fallback.
-    guard.bind_env(SimpleNamespace())
+    guard.bind_env(SimpleNamespace(config=config))
     assert not guard._static_recovery_available()
     c0 = guard._min_obstacle_clearance(start, observation=obs)
     c1 = guard._min_obstacle_clearance(end, observation=obs)
@@ -197,12 +199,14 @@ def test_guard_unbound_grid_preserves_legacy_stop_for_penetrating_fallback():
 
 
 @pytest.mark.parametrize("clearance", [0.01, 0.1])
-def test_mppi_moving_recovery_rejects_native_braking_into_wall(clearance):
+def test_cem_moving_recovery_rejects_native_braking_into_wall(clearance):
     """At 0.3 m/s a zero-speed command still coasts 0.025 m in step one."""
     adapter = release("predictive_mppi")
     obs = observation(adapter, CORRIDOR_MAP, [10.0, 11.0 - clearance], np.pi / 2, goal=[14, 10])
     obs["robot"]["speed"] = [0.3]
-    drive = DifferentialDriveRobot(DifferentialDriveSettings(radius=1.0))
+    drive = DifferentialDriveRobot(
+        DifferentialDriveSettings(radius=1.0, max_linear_decel=1.0, max_angular_accel=1.0)
+    )
     drive.reset_state((tuple(obs["robot"]["position"]), np.pi / 2))
     drive.state.velocity = (0.3, 0.0)
     drive.state.wheel_speeds = drive.movement._resulting_wheel_speeds(drive.current_speed)
@@ -216,17 +220,19 @@ def test_mppi_moving_recovery_rejects_native_braking_into_wall(clearance):
     actual_clearance = 12 - drive.pos[1] - 1
     assert actual_clearance == pytest.approx(clearance - 0.024999921875, abs=1e-10)
     assert actual_clearance < clearance
-    costs = mppi_costs(adapter, obs, [(0, -1), (0, 0), (0.05, -1)])
+    costs = cem_costs(adapter, obs, [(0, -1), (0, 0), (0.05, -1)])
     assert np.all(costs >= adapter.config.invalid_sequence_cost), "actual coast decreases clearance"
     command = adapter.plan(obs)
     # Every command remains rejected. Best-effort turning while braking reduces
     # the unavoidable coast toward the wall compared with a straight brake.
     assert command[0] == 0.0
     assert command[1] < 0.0
-    assert mppi_costs(adapter, obs, [command])[0] >= adapter.config.invalid_sequence_cost
+    assert cem_costs(adapter, obs, [command])[0] >= adapter.config.invalid_sequence_cost
 
     def physical_minimum(target):
-        body = DifferentialDriveRobot(DifferentialDriveSettings(radius=1.0))
+        body = DifferentialDriveRobot(
+            DifferentialDriveSettings(radius=1.0, max_linear_decel=1.0, max_angular_accel=1.0)
+        )
         body.reset_state((tuple(obs["robot"]["position"]), np.pi / 2))
         body.state.velocity = (0.3, 0.0)
         body.state.wheel_speeds = body.movement._resulting_wheel_speeds(body.current_speed)
@@ -245,7 +251,7 @@ def test_mppi_moving_recovery_rejects_native_braking_into_wall(clearance):
 
 
 @pytest.mark.parametrize("deceleration", [0.5, 2.0])
-def test_mppi_recovery_matches_native_motion_and_full_braking_coast(monkeypatch, deceleration):
+def test_cem_recovery_matches_native_motion_and_full_braking_coast(monkeypatch, deceleration):
     """Moving away is feasible; honor bound braking authority, yaw and odometry."""
     adapter = release("predictive_mppi")
     obs = observation(adapter, CORRIDOR_MAP, [10.0, 10.9], -np.pi / 2, goal=[14, 10])
@@ -284,7 +290,7 @@ def test_mppi_recovery_matches_native_motion_and_full_braking_coast(monkeypatch,
         return original(point, previous=previous)
 
     monkeypatch.setattr(adapter, "_exact_obstacle_clearance", record)
-    costs = mppi_costs(adapter, obs, [command], horizon=1)
+    costs = cem_costs(adapter, obs, [command], horizon=1)
     assert costs[0] < adapter.config.invalid_sequence_cost
     assert any(np.allclose(p, first_position, rtol=0, atol=1e-10) for p in queried), (
         "recovery must score native drive motion from the actual speed and yaw rate"

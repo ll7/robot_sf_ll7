@@ -811,7 +811,7 @@ def _render_figure(
         "hybrid_rule_v3_fast_progress_static_escape": "hybrid static",
         "hybrid_rule_v3_fast_progress_static_escape_continuous": "hybrid continuous",
         "prediction_planner": "prediction",
-        "predictive_mppi": "predictive MPPI",
+        "predictive_mppi": "predictive CEM",
         "socnav_sampling": "socnav sampling",
     }
     y = list(range(len(doorway)))

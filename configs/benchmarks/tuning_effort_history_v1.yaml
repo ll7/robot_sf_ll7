@@ -67,9 +67,14 @@ records:
       source: unknown
     evidence_refs:
       - configs/benchmarks/paper_experiment_matrix_all_planners_v1.yaml
+      - docs/experiments/10675-orca/results.md
     unknown_reason: >-
       These historical arms use the built-in ORCA defaults, not the separately documented
       issue-707 tuned profile, so that profile's provenance cannot be transferred to them.
+      The separate 0.2.0 development sweep in fixf3b_report.md tested 12 candidates on
+      seeds 1001–1030. Confirmation seeds were unused.
+      Of 21,840 scored episodes, 20,160 ran with candidates and 1,680 with the existing
+      adapter. The outcome was negative, adapter unchanged.
 
   - planner:
       key: prediction_planner

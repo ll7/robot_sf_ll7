@@ -11,7 +11,7 @@ from robot_sf.benchmark.algorithm_readiness import (
     get_algorithm_readiness,
     require_algorithm_allowed,
 )
-from robot_sf.benchmark.camera_ready._preflight import _load_campaign_scenarios
+from robot_sf.benchmark.camera_ready._config import _load_campaign_scenarios
 from robot_sf.benchmark.camera_ready._util import _hash_payload
 from robot_sf.benchmark.camera_ready_campaign import load_campaign_config
 

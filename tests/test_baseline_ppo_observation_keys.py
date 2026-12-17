@@ -54,6 +54,114 @@ def _planner_with_model(model: _FakePPOModel) -> PPOPlanner:
     return planner
 
 
+@pytest.mark.parametrize("nested", [False, True], ids=["flat", "nested"])
+def test_ppo_dict_obs_keeps_nearest_pedestrians(nested: bool) -> None:
+    """The policy receives one aligned row per retained pedestrian."""
+    slots = 64
+    active = 75
+    ped_space: dict[str, gym_spaces.Space] = {
+        "positions": _box((slots, 2)),
+        "velocities": _box((slots, 2)),
+        "track_id": gym_spaces.Box(-1, 100, shape=(slots,), dtype=np.int64),
+        "count": _bounded_box((1,), low=0, high=slots),
+    }
+    x = np.arange(active, dtype=np.float32)
+    positions = np.column_stack((x, np.full_like(x, 2.0)))
+    velocities = np.column_stack((x / 100, -x / 100))
+    track_ids = np.arange(active, dtype=np.int64)
+    robot_position = np.array([80.0, 2.0], dtype=np.float32)
+    pedestrians = {
+        "positions": positions,
+        "velocities": velocities,
+        "track_id": track_ids,
+        "count": np.array([active], dtype=np.float32),
+    }
+    if nested:
+        space = gym_spaces.Dict(
+            {
+                "robot": gym_spaces.Dict({"position": _box((2,))}),
+                "pedestrians": gym_spaces.Dict(ped_space),
+            }
+        )
+        observation = {"robot": {"position": robot_position}, "pedestrians": pedestrians}
+    else:
+        space = gym_spaces.Dict(
+            {
+                "robot_position": _box((2,)),
+                **{f"pedestrians_{key}": leaf for key, leaf in ped_space.items()},
+            }
+        )
+        observation = {
+            "robot_position": robot_position,
+            **{f"pedestrians_{key}": value for key, value in pedestrians.items()},
+        }
+    model = _FakePPOModel(space)
+
+    _planner_with_model(model).step(observation)
+
+    assert model.last_obs is not None
+    assert space.contains(model.last_obs)
+    received = (
+        model.last_obs["pedestrians"]
+        if nested
+        else {key: model.last_obs[f"pedestrians_{key}"] for key in ped_space}
+    )
+    nearest = np.arange(74, 10, -1)
+    np.testing.assert_array_equal(received["positions"], positions[nearest])
+    np.testing.assert_array_equal(received["velocities"], velocities[nearest])
+    np.testing.assert_array_equal(received["track_id"], track_ids[nearest])
+    np.testing.assert_array_equal(received["count"], [slots])
+    np.testing.assert_array_equal(pedestrians["count"], [active])
+    np.testing.assert_array_equal(positions[:, 0], x)
+
+
+@pytest.mark.parametrize(("rows", "active"), [(0, 0), (2, 2), (5, 2)])
+def test_ppo_dict_obs_pads_only_active_pedestrians(rows: int, active: int) -> None:
+    """Padding from a wider sensor cannot occupy a slot as a pedestrian."""
+    space = gym_spaces.Dict(
+        {
+            "robot_position": _box((2,)),
+            "pedestrians_positions": _box((3, 2)),
+            "pedestrians_velocities": _box((3, 2)),
+            "pedestrians_track_id": gym_spaces.Box(-1, 100, shape=(3,), dtype=np.int64),
+            "pedestrians_count": _bounded_box((1,), low=0, high=3),
+        }
+    )
+    model = _FakePPOModel(space)
+    positions = np.zeros((rows, 2), dtype=np.float32)
+    velocities = np.zeros_like(positions)
+    track_ids = np.full(rows, -1, dtype=np.int64)
+    positions[:active] = np.array([[4.0, 2.0], [3.0, 2.0]])[:active]
+    velocities[:active] = np.array([[0.0, -0.5], [0.25, 0.0]])[:active]
+    track_ids[:active] = [8, 4][:active]
+
+    _planner_with_model(model).step(
+        {
+            "robot_position": np.zeros(2, dtype=np.float32),
+            "pedestrians_positions": positions,
+            "pedestrians_velocities": velocities,
+            "pedestrians_track_id": track_ids,
+            "pedestrians_count": np.array([active], dtype=np.float32),
+        }
+    )
+
+    assert model.last_obs is not None
+    assert space.contains(model.last_obs)
+    np.testing.assert_array_equal(
+        model.last_obs["pedestrians_positions"],
+        np.pad(positions[:active], ((0, 3 - active), (0, 0))),
+    )
+    np.testing.assert_array_equal(
+        model.last_obs["pedestrians_velocities"],
+        np.pad(velocities[:active], ((0, 3 - active), (0, 0))),
+    )
+    np.testing.assert_array_equal(
+        model.last_obs["pedestrians_track_id"],
+        np.pad(track_ids[:active], (0, 3 - active), constant_values=-1),
+    )
+    np.testing.assert_array_equal(model.last_obs["pedestrians_count"], [active])
+
+
 def test_ppo_dict_obs_maps_flat_runner_keys_to_nested_model_space() -> None:
     """Flat map-runner observations should satisfy nested robot_env-style PPO spaces."""
     model = _FakePPOModel(

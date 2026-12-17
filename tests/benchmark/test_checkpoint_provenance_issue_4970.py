@@ -52,7 +52,9 @@ def test_default_sacadrl_checkpoint_is_hashed_in_preflight_manifest(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The implicit registry checkpoint is visible even without an algo_config block."""
-    monkeypatch.setattr(preflight_module, "_load_campaign_scenarios", lambda *_a, **_k: [])
+    monkeypatch.setattr(
+        preflight_module, "_load_campaign_scenarios_with_sources", lambda *_a, **_k: ([], None)
+    )
     prepared = prepare_campaign_preflight(_campaign(tmp_path), output_root=tmp_path / "out")
 
     provenance = prepared["manifest_payload"]["planners"][0]["checkpoint_provenance"]
@@ -177,17 +179,17 @@ def test_generic_learned_planner_stats_capture_runtime_fallback() -> None:
     )
 
 
-def test_predictive_mppi_policy_exposes_nested_checkpoint_runtime(
+def test_predictive_cem_policy_exposes_nested_checkpoint_runtime(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The dedicated Predictive MPPI builder attaches its nested predictor diagnostics."""
+    """The dedicated Predictive CEM builder attaches its nested predictor diagnostics."""
 
     class Adapter:
         def __init__(self, **_kwargs: object) -> None:
             pass
 
         def diagnostics(self) -> dict[str, object]:
-            return {"planner_type": "PredictiveMPPIAdapter"}
+            return {"planner_type": "PredictiveCEMAdapter"}
 
         def foresight_diagnostics(self) -> dict[str, object]:
             return {
@@ -198,9 +200,9 @@ def test_predictive_mppi_policy_exposes_nested_checkpoint_runtime(
                 }
             }
 
-    monkeypatch.setattr(map_runner, "PredictiveMPPIAdapter", Adapter)
-    policy, _meta = map_runner._build_predictive_mppi_policy(
-        "predictive_mppi",
+    monkeypatch.setattr(map_runner, "PredictiveCEMAdapter", Adapter)
+    policy, _meta = map_runner._build_predictive_cem_policy(
+        "predictive_cem",
         {},
         meta={},
         robot_kinematics="differential_drive",
@@ -208,7 +210,7 @@ def test_predictive_mppi_policy_exposes_nested_checkpoint_runtime(
     )
 
     assert policy._planner_stats() == {
-        "planner_type": "PredictiveMPPIAdapter",
+        "planner_type": "PredictiveCEMAdapter",
         "foresight_prediction": {
             "requested_model_id": "predictive_proxy_selected_v1",
             "load_status": "loaded",
@@ -404,7 +406,7 @@ def test_campaign_manifest_folds_nested_foresight_checkpoint_status() -> None:
     manifest = {
         "planners": [
             {
-                "key": "predictive_mppi",
+                "key": "predictive_cem",
                 "checkpoint_provenance": {
                     "status": "not_run",
                     "model_id": model_id,
@@ -426,7 +428,7 @@ def test_campaign_manifest_folds_nested_foresight_checkpoint_status() -> None:
     }
     runs = [
         {
-            "planner": {"key": "predictive_mppi", "kinematics": "differential_drive"},
+            "planner": {"key": "predictive_cem", "kinematics": "differential_drive"},
             "status": "ok",
             "summary": {
                 "algorithm_metadata_contract": {

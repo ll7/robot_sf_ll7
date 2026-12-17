@@ -3,12 +3,29 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from robot_sf.benchmark.algorithm_contract import (
     CONTRACT_RECORDS_BY_NAME,
     MIGRATED_ALGORITHM_RECORDS,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+_LEGACY_PREDICTIVE_KEY = "predictive_mppi"
+
+
+def predictive_planner_key(key: str) -> str:
+    """Return the sampling key for lookup without changing stored identities."""
+    return "predictive_cem" if key == _LEGACY_PREDICTIVE_KEY else key
+
+
+def has_predictive_alias_collision(keys: Iterable[str]) -> bool:
+    """Return whether the roster counts the same sampling planner under both names."""
+    names = set(keys)
+    return _LEGACY_PREDICTIVE_KEY in names and "predictive_cem" in names
+
 
 AlgorithmTier = Literal["baseline-ready", "experimental", "placeholder"]
 BenchmarkProfile = Literal["baseline-safe", "paper-baseline", "experimental"]
@@ -164,9 +181,9 @@ _ALGORITHMS: tuple[AlgorithmReadiness, ...] = (
         note="RGL-inspired predictive planner; requires trained checkpoint.",
     ),
     AlgorithmReadiness(
-        canonical_name="predictive_mppi",
+        canonical_name="predictive_cem",
         tier="experimental",
-        aliases=("predictive_mppi",),
+        aliases=("predictive_cem", _LEGACY_PREDICTIVE_KEY),
         note="Learned-prediction sequence optimizer over short action horizons.",
         requires_explicit_opt_in=True,
     ),

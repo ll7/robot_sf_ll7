@@ -15,7 +15,7 @@ from robot_sf.training.multi_map_protocol import DomainRandomization, apply_doma
 from robot_sf.training.scenario_loader import build_robot_config_from_scenario
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
     from typing import SupportsFloat
 
     from robot_sf.training.density_curriculum import DensityCurriculumSchedule
@@ -201,7 +201,7 @@ class ScenarioSwitchingEnv(Env):
         seed: int | None = None,
         density_curriculum: DensityCurriculumSchedule | None = None,
         domain_randomization: DomainRandomization | None = None,
-        episode_seed_pool: tuple[int, ...] | None = None,
+        episode_seed_pool: Iterable[int] | None = None,
     ) -> None:
         """Initialize a wrapper that swaps scenarios between episodes."""
         super().__init__()

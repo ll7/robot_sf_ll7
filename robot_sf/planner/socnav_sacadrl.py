@@ -4,13 +4,17 @@ import hashlib
 import re
 from math import atan2, pi
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from loguru import logger
 
+from robot_sf.common.robot_defaults import require_robot_radius
 from robot_sf.models import resolve_model_path
 from robot_sf.planner import socnav as _socnav
+
+if TYPE_CHECKING:
+    from robot_sf.nav.navigation import RouteNavigator
 
 SamplingPlannerAdapter = _socnav.SamplingPlannerAdapter
 SocNavPlannerConfig = _socnav.SocNavPlannerConfig
@@ -120,7 +124,7 @@ class _SACADRLModel:
 
 
 class SACADRLPlannerAdapter(SamplingPlannerAdapter):
-    """GA3C-CADRL (SA-CADRL) planner adapter backed by a TensorFlow checkpoint.
+    """The ``sacadrl`` planner loads the GA3C-CADRL IROS18 network (Everett et al., 2018).
 
     Set ``allow_fallback=True`` to permit heuristic behavior when the checkpoint
     or TensorFlow dependency is unavailable.
@@ -129,6 +133,10 @@ class SACADRLPlannerAdapter(SamplingPlannerAdapter):
     def __init__(self, config: SocNavPlannerConfig | None = None, *, allow_fallback: bool = False):
         """Initialize the adapter and configure optional heuristic fallback."""
         self.config = config or SocNavPlannerConfig()
+        limit = self.config.goal_lookahead_m
+        if limit is not None and (not np.isfinite(limit) or limit <= 0):
+            raise ValueError("goal_lookahead_m must be positive and finite")
+        self._bound_route: tuple[RouteNavigator, np.ndarray] | None = None
         self._allow_fallback = allow_fallback
         self._model: _SACADRLModel | None = None
         self._load_error: Exception | None = None
@@ -143,6 +151,16 @@ class SACADRLPlannerAdapter(SamplingPlannerAdapter):
             "load_status": "not_attempted",
             "load_error": None,
         }
+
+    def bind_env(self, env: Any) -> None:
+        """Read the episode's live navigator and save the start of its first segment."""
+        super().bind_env(env)
+        self._bound_route = None
+        if self.config.goal_lookahead_m is not None:
+            navigators = getattr(getattr(env, "simulator", None), "robot_navs", None)
+            if navigators:
+                navigator = navigators[0]
+                self._bound_route = navigator, np.array(navigator.pos, dtype=float)
 
     def reset(self, *, seed: int | None = None) -> None:
         """Clear episode fallback flags while preserving checkpoint and load state."""
@@ -472,19 +490,50 @@ class SACADRLPlannerAdapter(SamplingPlannerAdapter):
             )
         return other_states, float(len(selected))
 
+    def _lookahead_goal(self, robot_pos: np.ndarray, goal: np.ndarray, limit: float) -> np.ndarray:
+        """Return a checkpoint target within the distance budget along the incoming segment."""
+        to_goal = goal - robot_pos
+        goal_distance = float(np.linalg.norm(to_goal))
+        if goal_distance <= limit:
+            return goal
+
+        if self._bound_route is not None:
+            navigator, route_start = self._bound_route
+            previous = navigator.waypoint_id - 1
+            start = (
+                np.asarray(navigator.waypoints[previous], dtype=float)
+                if previous >= 0
+                else route_start
+            )
+            segment = goal - start
+            length = float(np.linalg.norm(segment))
+            if length > 0.0:
+                direction = segment / length
+                along = float(np.clip(np.dot(robot_pos - start, direction), 0.0, length))
+                projection = start + along * direction
+                offset = float(np.linalg.norm(robot_pos - projection))
+                if offset <= limit:
+                    forward = min(limit - offset, length - along)
+                    return projection + forward * direction
+
+        return robot_pos + to_goal * (limit / goal_distance)
+
     def _build_network_input(self, observation: dict) -> tuple[np.ndarray, float, float]:
         """Convert a SocNav observation into the GA3C-CADRL network input vector.
 
         Returns:
             tuple[np.ndarray, float, float]: Batched observation vector, preferred speed,
-            and distance to goal.
+            and distance to the checkpoint target.
         """
         robot_state, goal_state, ped_state = self._socnav_fields(observation)
         robot_pos = np.asarray(robot_state["position"], dtype=float)
         robot_heading = float(np.asarray(robot_state["heading"], dtype=float)[0])
-        robot_radius = float(np.asarray(robot_state.get("radius", [0.3]), dtype=float)[0])
+        robot_radius = require_robot_radius(np.asarray(robot_state.get("radius")).item())
 
         goal = np.asarray(goal_state["current"], dtype=float)
+        limit = self.config.goal_lookahead_m
+        if limit is not None:
+            goal = self._lookahead_goal(robot_pos, goal, limit)
         dist_to_goal, ref_prll, ref_orth, heading_ego_frame = self._compute_goal_frame(
             robot_pos, robot_heading, goal
         )

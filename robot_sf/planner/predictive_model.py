@@ -24,6 +24,8 @@ if TYPE_CHECKING:
     import torch
     from torch import Tensor
 
+    from robot_sf.planner.interaction_residual import InteractionResidual
+
 
 @lru_cache(maxsize=32)
 def _log_unexpected_checkpoint_keys(signature: tuple[str, ...]) -> None:
@@ -45,6 +47,12 @@ class PredictiveModelConfig:
     message_passing_steps: int = 2
     distance_temperature: float = 2.0
     feature_schema_name: str = PREDICTIVE_LEGACY_FEATURE_SCHEMA
+    # Residual head: the decoder predicts only the deviation from constant velocity,
+    # future_k = p + sum_{j<=k} (v * residual_dt + delta_j), with v the input velocity
+    # (state[..., 2:4]). Stored in the checkpoint so training and serving agree; the
+    # default keeps every earlier checkpoint unchanged.
+    velocity_residual: bool = False
+    residual_dt: float = 0.1
 
 
 def _init_classes() -> dict[str, Any]:  # noqa: C901
@@ -114,6 +122,8 @@ def _init_classes() -> dict[str, Any]:  # noqa: C901
             raw = self.decoder(h)
             steps = int(self.config.horizon_steps)
             delta = raw.view(raw.shape[0], raw.shape[1], steps, 2)
+            if self.config.velocity_residual:
+                delta = delta + state[:, :, None, 2:4] * float(self.config.residual_dt)
             future = state[:, :, None, :2] + torch.cumsum(delta, dim=2)
             future = future * mask[:, :, None, None]
 
@@ -197,7 +207,7 @@ def _init_classes() -> dict[str, Any]:  # noqa: C901
         map_location: str | torch.device = "cpu",
         expected_feature_schema_name: str | None = None,
         expected_input_dim: int | None = None,
-    ) -> tuple[PredictiveTrajectoryModel, dict[str, Any]]:
+    ) -> tuple[PredictiveTrajectoryModel | InteractionResidual, dict[str, Any]]:
         payload = torch.load(Path(path), map_location=map_location, weights_only=True)
         config_data = payload.get("config", {})
         config = PredictiveModelConfig(**config_data)
@@ -214,8 +224,15 @@ def _init_classes() -> dict[str, Any]:  # noqa: C901
                 "Predictive checkpoint input_dim mismatch: "
                 f"expected {int(expected_input_dim)}, got {int(config.input_dim)}"
             )
-        model = PredictiveTrajectoryModel(config)
         state_dict = payload["state_dict"]
+        if "interaction_residual_version" in payload:
+            from robot_sf.planner.interaction_residual import InteractionResidual  # noqa: PLC0415
+
+            if payload["interaction_residual_version"] != 1 or set(state_dict) != {"coefficients"}:
+                raise ValueError("Unsupported interaction residual checkpoint")
+            fitted = InteractionResidual(config, state_dict["coefficients"])
+            return fitted.eval(), payload
+        model = PredictiveTrajectoryModel(config)
         load_result = model.load_state_dict(state_dict, strict=False)
         if load_result.unexpected_keys:
             signature = tuple(sorted(load_result.unexpected_keys))

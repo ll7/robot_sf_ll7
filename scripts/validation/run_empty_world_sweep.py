@@ -4,9 +4,9 @@
 The sweep loads the 0.0.8 campaign template and its scenario matrix (and, with
 ``--suite width``, the 90-cell doorway width slice) exactly as the release runner does
 (``load_campaign_config`` + ``load_scenarios``), removes every pedestrian through the existing
-``make_actor_free_scenario`` diagnostic hook, keeps everything else identical, and executes the
-result through the normal camera-ready campaign path (``run_campaign``). No simulator loop is
-implemented here.
+``make_actor_free_scenario`` diagnostic hook, and executes the result through the normal
+camera-ready campaign path (``run_campaign``). The width diagnostic takes its predictive planner
+configs from the main release campaign where the frozen width configs are incompatible.
 
 Hard rules enforced in code:
 
@@ -49,6 +49,9 @@ SUITES: dict[str, str] = {
     "main": "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_template.yaml",
     "width": "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_three_width_doorway_v1.yaml",
 }
+FOUNDATION_MAIN_CAMPAIGN = (
+    "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml"
+)
 
 # Files that may differ between the tested head and the checkout (the sweep itself).
 SWEEP_OWN_PATHS = (
@@ -188,6 +191,91 @@ def _write_authored_horizon_schedule(
     payload["scenario_horizons_sha256"] = hashlib.sha256(schedule_out.read_bytes()).hexdigest()
 
 
+def _legacy_world_ped_radius(scenarios: list[dict[str, Any]]) -> float:
+    """Return the one pedestrian radius that the width worlds use.
+
+    Returns:
+        The authored ``simulation_config.ped_radius``, or the world default when none is authored.
+
+    Raises:
+        RuntimeError: When the selected scenarios use different radii.
+    """
+    from robot_sf.sim.sim_config import SimulationSettings
+
+    radii = {
+        float(
+            (item.get("simulation_config") or {}).get("ped_radius", SimulationSettings.ped_radius)
+        )
+        for item in scenarios
+    }
+    if len(radii) != 1:
+        raise RuntimeError(f"width scenarios use different pedestrian radii {sorted(radii)}")
+    return radii.pop()
+
+
+def _select_sweep_planners(
+    planners: list[dict[str, Any]],
+    *,
+    arms: list[str] | None,
+    suite: str,
+    repo_root: Path,
+    scenarios: list[dict[str, Any]] | None = None,
+    out_dir: Path | None = None,
+) -> list[dict[str, Any]]:
+    """Select arms and bind incompatible width planners to the release campaign configs.
+
+    The 0.2.0 release presets carry no pedestrian radius: the benchmark binds it from a 0.2.0
+    world. The width worlds are legacy, so the benchmark binds nothing there. With ``scenarios``
+    and ``out_dir`` the sweep writes a copy of each release preset that carries the width world's
+    radius, and the campaign uses that copy.
+
+    Returns:
+        Planner entries to write to the derived campaign.
+    """
+    from robot_sf.benchmark.algorithm_readiness import predictive_planner_key
+
+    if arms:
+        requested = {predictive_planner_key(arm) for arm in arms}
+        missing = requested - {predictive_planner_key(planner["key"]) for planner in planners}
+        if missing:
+            raise RuntimeError(f"unknown arms {sorted(missing)}")
+        planners = [
+            planner for planner in planners if predictive_planner_key(planner["key"]) in requested
+        ]
+    if suite != "width":
+        return planners
+
+    campaign = repo_root / FOUNDATION_MAIN_CAMPAIGN
+    keys = {"prediction_planner", "predictive_cem"}
+    # Only the radius-less 0.2.0 presets need the world radius; older sources declare their own.
+    world_radius = _legacy_world_ped_radius(scenarios) if campaign.is_file() and scenarios else None
+    if not campaign.is_file():
+        # Older sources accept the width prediction planner's declared robot radius.
+        campaign = repo_root / SUITES["main"]
+        keys = {"predictive_cem"}
+    selected = [planner for planner in planners if predictive_planner_key(planner["key"]) in keys]
+    if not selected:
+        return planners
+
+    release_planners = yaml.safe_load(campaign.read_text(encoding="utf-8"))["planners"]
+    release_configs = {
+        predictive_planner_key(planner["key"]): planner["algo_config"]
+        for planner in release_planners
+        if predictive_planner_key(planner["key"]) in keys
+    }
+    for planner in selected:
+        planner["algo_config"] = release_configs[predictive_planner_key(planner["key"])]
+        if world_radius is None or out_dir is None:
+            continue
+        preset = yaml.safe_load((repo_root / planner["algo_config"]).read_text(encoding="utf-8"))
+        # Both presets name the world radius in this field (map_runner_policy_resolution).
+        preset["predictive_pedestrian_radius"] = world_radius
+        derived = out_dir / f"algo_{planner['key']}_width_world_radius.yaml"
+        derived.write_text(yaml.safe_dump(preset, sort_keys=False), "utf-8")
+        planner["algo_config"] = str(derived)
+    return planners
+
+
 def build_derived_inputs(  # noqa: C901
     suite: str,
     *,
@@ -205,7 +293,10 @@ def build_derived_inputs(  # noqa: C901
         The derived campaign config path and the actor-free scenario list.
     """
     from robot_sf.benchmark.camera_ready_campaign import load_campaign_config
-    from robot_sf.training.scenario_loader import load_scenarios
+    from robot_sf.training import scenario_loader
+
+    # Older baseline releases have no plant marker; their loader never adds it, so nothing is stripped.
+    plant_marker = getattr(scenario_loader, "FROZEN_ROBOT_PLANT_SOURCE", None)
 
     seeds = assert_dev_seeds(seeds)
     out_dir = out_dir.resolve()
@@ -217,11 +308,12 @@ def build_derived_inputs(  # noqa: C901
     payload = yaml.safe_load(template_path.read_text(encoding="utf-8"))
     matrix_rel = payload["scenario_matrix"]
     matrix_path = (repo_root / matrix_rel).resolve()
-    loaded = load_scenarios(matrix_path, base_dir=matrix_path.parent)
+    loaded = scenario_loader.load_scenarios(matrix_path, base_dir=matrix_path.parent)
 
     scenarios: list[dict[str, Any]] = []
     for scenario in loaded:
-        item = dict(scenario)
+        # Derived bytes have their own identity. Keep the effective robot_config.
+        item = {key: value for key, value in scenario.items() if key != plant_marker}
         map_file = item.get("map_file")
         if isinstance(map_file, str) and not Path(map_file).is_absolute():
             candidates = [
@@ -262,12 +354,14 @@ def build_derived_inputs(  # noqa: C901
     # Omit this unrelated scalar report without altering protected anchors.
     payload.update(paper_facing=False, snqi_weights=None, snqi_baseline=None)
     payload["record_simulation_step_trace"] = bool(step_trace)
-    if arms:
-        known = {p["key"] for p in payload["planners"]}
-        missing = set(arms) - known
-        if missing:
-            raise RuntimeError(f"unknown arms {sorted(missing)}")
-        payload["planners"] = [p for p in payload["planners"] if p["key"] in arms]
+    payload["planners"] = _select_sweep_planners(
+        payload["planners"],
+        arms=arms,
+        suite=suite,
+        repo_root=repo_root,
+        scenarios=scenarios,
+        out_dir=out_dir,
+    )
     cfg_out = out_dir / f"campaign_{suite}_empty_world.yaml"
     cfg_out.write_text(yaml.safe_dump(payload, sort_keys=False), "utf-8")
 

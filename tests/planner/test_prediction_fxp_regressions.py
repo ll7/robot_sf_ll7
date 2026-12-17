@@ -1,14 +1,16 @@
 """Regression oracles for prediction hunt A1-A4 using production inputs."""
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 import yaml
 
 from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import _build_socnav_config
-from robot_sf.planner.predictive_mppi import PredictiveMPPIAdapter, build_predictive_mppi_config
+from robot_sf.planner.predictive_cem import PredictiveCEMAdapter, build_predictive_cem_config
 from robot_sf.planner.socnav_prediction import PredictionPlannerAdapter
+from robot_sf.robot.differential_drive import DifferentialDriveSettings
 from scripts.training import collect_predictive_hardcase_data, collect_predictive_planner_data
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -19,6 +21,14 @@ def release_config(planner="prediction_planner"):
     params = yaml.safe_load((ROOT / f"configs/algos/{planner}_release_v0_0_8.yaml").read_text())
     params["predictive_model_id"] = None
     return _build_socnav_config(params)
+
+
+def _bound_prediction_planner(planner_name="prediction_planner"):
+    """Use the footprint of the captured 0.0.8 rollout in scorer tests."""
+    planner = PredictionPlannerAdapter(release_config(planner_name), allow_fallback=True)
+    drive = DifferentialDriveSettings(radius=1.0)
+    planner.bind_env(SimpleNamespace(config=SimpleNamespace(robot_config=drive)))
+    return planner
 
 
 def observation(heading=0.0):
@@ -63,7 +73,7 @@ def test_collector_preserves_already_ego_velocity_at_north_heading(collector, fl
 @pytest.mark.parametrize("pedestrian_only", [False, True])
 def test_prediction_occupancy_scores_wall_and_pedestrian_channels(sequence, pedestrian_only):
     """Base scoring ignores walls and weights pedestrian cells exactly once."""
-    planner = PredictionPlannerAdapter(release_config(), allow_fallback=True)
+    planner = _bound_prediction_planner()
     obs = observation()
     obs.update(
         occupancy_grid=np.zeros((4, 20, 20)),
@@ -96,7 +106,7 @@ def test_prediction_occupancy_scores_wall_and_pedestrian_channels(sequence, pede
 @pytest.mark.parametrize("sequence", [False, True])
 def test_prediction_real_doorway_grid_has_no_effective_static_obstacle_cost(sequence):
     """Captured dev walls do not affect scores; a future wall method must revise this."""
-    planner = PredictionPlannerAdapter(release_config(), allow_fallback=True)
+    planner = _bound_prediction_planner()
     with np.load(ROOT / "tests/fixtures/prediction_fxp/doorway_low_seed1001.npz") as fixture:
         obs = {key: fixture[key] for key in fixture.files}
     grid, meta = planner._extract_grid_payload(obs)
@@ -142,7 +152,7 @@ def test_prediction_real_doorway_grid_has_no_effective_static_obstacle_cost(sequ
 @pytest.mark.parametrize("planner_name", ["prediction_planner", "predictive_mppi"])
 def test_release_heading_lattice_keeps_every_heading_distinct(near, planner_name):
     """Both release planners retain distinct configured deltas within the turn limit."""
-    planner = PredictionPlannerAdapter(release_config(planner_name), allow_fallback=True)
+    planner = _bound_prediction_planner(planner_name)
     future = np.full((1, 8, 2), 10.0 if not near else 0.1)
     mask = np.ones(1)
     candidates = planner._candidate_set(future_peds=future, mask=mask)
@@ -157,18 +167,18 @@ def test_release_heading_lattice_keeps_every_heading_distinct(near, planner_name
         assert sorted(rates)[1] == pytest.approx(-0.523599 / 0.8, abs=1e-7)
 
 
-def test_mppi_rejects_24_steps_from_eight_step_forecast():
+def test_cem_rejects_24_steps_from_eight_step_forecast():
     """Configured 2.4s horizon cannot silently become 0.8s."""
-    planner = PredictiveMPPIAdapter(
-        build_predictive_mppi_config({"horizon_steps": 24}), allow_fallback=True
+    planner = PredictiveCEMAdapter(
+        build_predictive_cem_config({"horizon_steps": 24}), allow_fallback=True
     )
     with pytest.raises(ValueError, match="horizon_steps=24.*8"):
         planner._predict_future(observation())
 
 
-def test_mppi_preserves_requested_shorter_horizon():
+def test_cem_preserves_requested_shorter_horizon():
     """A supported 4-step request is not expanded to all 8 model outputs."""
-    planner = PredictiveMPPIAdapter(
-        build_predictive_mppi_config({"horizon_steps": 4}), allow_fallback=True
+    planner = PredictiveCEMAdapter(
+        build_predictive_cem_config({"horizon_steps": 4}), allow_fallback=True
     )
     assert planner._predict_future(observation())[2] == 4

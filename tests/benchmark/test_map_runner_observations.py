@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
-from robot_sf.benchmark.map_runner.map_runner_observations import normalize_map_observation
+from robot_sf.benchmark.map_runner.map_runner_observations import (
+    normalize_map_observation,
+    obs_to_ppo_format,
+)
 
 
 def test_normalize_map_observation_preserves_velocity_values_unchanged() -> None:
@@ -34,3 +38,11 @@ def test_normalize_map_observation_preserves_velocity_values_unchanged() -> None
         np.asarray(nested["pedestrians"]["velocities"]),
         np.asarray(flat["pedestrians_velocities"]),
     )
+
+
+@pytest.mark.parametrize("radius_fields", [{}, {"radius": None}, {"radius": []}])
+def test_ppo_observation_requires_pedestrian_radius(radius_fields):
+    """Report a broken observation instead of silently resizing a pedestrian."""
+    observation = {"pedestrians": {"positions": [[1.0, 0.0]], **radius_fields}}
+    with pytest.raises(ValueError, match=r"pedestrians\.radius"):
+        obs_to_ppo_format(observation)

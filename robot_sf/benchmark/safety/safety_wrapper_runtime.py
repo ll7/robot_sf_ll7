@@ -16,6 +16,7 @@ from typing import Any
 
 import numpy as np
 
+from robot_sf.common.robot_defaults import require_robot_radius
 from robot_sf.robot.safety_wrapper import (
     DEADLOCK_RECOVERY_SCHEMA,
     INTERVENTION_DISABLED,
@@ -268,19 +269,8 @@ def _radius(config: Any, *names: str, default: float) -> float:
 
 
 def _robot_radius(config: Any) -> float:
-    """Return the robot radius (sim_config or robot_config.radius), defaulting to ``1.0``."""
-    robot_config = getattr(config, "robot_config", None)
-    robot_config_radius = getattr(robot_config, "radius", None)
-    return _radius(
-        config,
-        "robot_radius",
-        default=(
-            float(robot_config_radius)
-            if isinstance(robot_config_radius, (int, float))
-            and math.isfinite(float(robot_config_radius))
-            else 1.0
-        ),
-    )
+    """Return the active robot configuration's collision radius."""
+    return require_robot_radius(getattr(getattr(config, "robot_config", None), "radius", None))
 
 
 def _pedestrian_velocities(

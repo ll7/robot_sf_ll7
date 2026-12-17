@@ -721,16 +721,17 @@ compares the verified per-episode component evidence, simulation trace, outcome,
 and planner decision trace, including the shield's selected evaluation and controller
 diagnostics. The comparison excludes `finished_at_utc` and `total_runtime` within
 each shield decision. Guarded PPO's adapter counters must account for the full
-episode's decisions. For the frozen single-worker runner, the verifier checks the
-increment since the previous episode in the same shard and policy configuration.
-It checks episode-local counts directly for parallel workers. A runner or audit failure also blocks the
-dependent array. The underlying source and checkpoint must support both suites. For
-example, the published baseline has recorded width-checkpoint and worker
-determinism failures in [#10323](https://github.com/ll7/robot_sf_ll7/issues/10323).
+episode's decisions. The verifier checks each episode's own counts at either
+worker count. On the frozen 0.0.8 source with one worker, it checks the increment
+since the previous episode in the same shard and policy configuration. A runner
+or audit failure also blocks the dependent array. The source and checkpoint
+must support both suites. For example, the published baseline has recorded
+width-checkpoint and worker determinism failures in
+[#10323](https://github.com/ll7/robot_sf_ll7/issues/10323).
 
 The array takes up to six tasks at a time, each with 40 CPUs, one numerical
 thread per worker, and a four-hour limit. Each task covers one suite and arm
-over an assigned scenario group. Main predictive MPPI is split into four
+over an assigned scenario group. Main predictive CEM is split into four
 groups of 12 scenarios. The rest of the matrix uses one task per suite and arm,
 for 31 tasks per side. At the pinned costs in #10323, six available allocations
 give an estimated **36–45 minutes per side for the array**, with the longest
@@ -856,7 +857,7 @@ For a bounded tooling cost comparison, run
 1001–1030, measures reference/current loading, checks identical serialized outputs
 and preserves compressed inputs/results. It executes no simulator episodes and
 emits no receipt. The [recorded cost diagnostics](../../tests/analysis/fixtures/valgate_cost_20261012/README.md)
-distinguish loader timing from the incomplete MPPI acquisition profile. The full
+distinguish loader timing from the incomplete CEM acquisition profile. The full
 gate's roster, seeds, horizons, controller traces, audits and independent refute
 requirements are unchanged.
 

@@ -1,0 +1,15 @@
+# Historical RQ3 matrix. The 0.80 m doorway was used for the completed runs.
+includes:
+- classic_interactions_francis2023_release_v0_2_0.yaml
+authored_pose_check: fail_closed_v1
+scenario_overrides:
+  robot_config:
+    radius: 0.45
+scenario_overrides_by_name:
+  francis2023_narrow_doorway:
+    map_file: ../../maps/successor_svg_maps/francis2023_narrow_doorway_foundation_v1.svg
+    infeasibility_probe:
+      map_sha256: ec98c9dd6bea4c394a7e22139877bab2f59a27ec6cceef9fe815ed47decde108
+      opening_width_m: 0.80
+      robot_diameter_m: 0.90
+      required_width_with_margin_m: 1.10

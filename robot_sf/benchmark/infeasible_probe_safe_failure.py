@@ -1,11 +1,11 @@
 """Safe-failure metric for infeasible-by-design probe scenarios (issue #9974).
 
-The 2.0 m doorway probe is proven infeasible for the 2.0 m robot, so the desired
+The registered doorway blocks the robot for each supported plant. The desired
 outcome of every episode is a timeout with no robot-attributable contact. This
 module computes the declared ``safe_failure_metric`` from episode rows:
 
     numerator:   timeout_without_robot_attributable_contact
-    denominator: every probe episode row (the declaration says 420)
+    denominator: all probe keys in the campaign inventory
     unresolved:  any row whose class cannot be established fails admission
 
 Robot-attributable contact reuses the existing attribution and adds none:
@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import math
 from collections import Counter
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypedDict
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -40,7 +40,6 @@ if TYPE_CHECKING:
 from robot_sf.benchmark.termination_reason import TERMINATION_REASONS, outcome_contradictions
 
 PROBE_SCENARIO_IDS = frozenset({"francis2023_narrow_doorway"})
-DECLARED_PROBE_EPISODES = 420
 TIMEOUT_TERMINATIONS = frozenset({"max_steps", "truncated"})
 ROBOT_FORCE_DESCRIPTIVE_KEYS = (
     "robot_force_impulse_total",
@@ -154,13 +153,21 @@ def classify_probe_row(  # noqa: C901 - explicit fail-closed admission branches
     return OTHER_TERMINATION
 
 
-def robot_force_descriptive(rows: Iterable[Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
+class _ForceStats(TypedDict):
+    """Probe force counts are defined even when no finite maximum exists."""
+
+    rows_with_value: int
+    rows_above_zero: int
+    max: float | None
+
+
+def robot_force_descriptive(rows: Iterable[Mapping[str, Any]]) -> dict[str, _ForceStats]:
     """Describe the robot-force values per key without classifying anything.
 
     Returns:
         Per key: rows carrying a finite value, rows with a value above zero, and the maximum.
     """
-    stats = {
+    stats: dict[str, _ForceStats] = {
         key: {"rows_with_value": 0, "rows_above_zero": 0, "max": None}
         for key in ROBOT_FORCE_DESCRIPTIVE_KEYS
     }
@@ -179,7 +186,7 @@ def robot_force_descriptive(rows: Iterable[Mapping[str, Any]]) -> dict[str, dict
 
 
 def _summarize(
-    classes: Counter[str], expected_rows: int, force: dict[str, dict[str, Any]]
+    classes: Counter[str], expected_rows: int, force: dict[str, _ForceStats]
 ) -> dict[str, Any]:
     total = sum(classes.values())
     if classes[UNRESOLVED] or total != expected_rows or total == 0:
@@ -202,10 +209,11 @@ def _summarize(
 
 
 def safe_failure_summary(
-    rows: Iterable[Mapping[str, Any]], *, expected_rows: int = DECLARED_PROBE_EPISODES
+    rows: Iterable[Mapping[str, Any]], *, expected_rows: int
 ) -> dict[str, Any]:
     """Compute the declared safe-failure rate over probe episode rows.
 
+    Supply the registered count after checking the exact episode keys.
     Status is ``computed`` only when every row is resolved and the row count
     equals ``expected_rows``; ``defect`` when computed but a probe episode
     succeeded; otherwise ``fail_admission``.

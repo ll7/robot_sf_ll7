@@ -1,0 +1,49 @@
+# Corrected world, 2026-12-17. See the dated campaign analysis protocol.
+# The same scene inventory, architecture and optimizer as the first v2 recipe.
+# The runner binds both drivers to the reset plant. Log actual travel from poses.
+# Inputs are perceived tracks without memory. Only masked labels use future truth.
+schema_version: predictor_retrain_recipe.v1
+model_id: predictive_v0_2_0_world_v2_h20
+world: ppo_comparison_inventory
+test_split: seed_holdout
+seeds:
+  band: training_layout
+  per_scenario:
+    train: 50
+    val: 8
+    test: 20
+
+collection:
+  drivers:
+    goal: 0.5
+    orca: 0.5
+  max_agents: 24
+  horizon_steps: 20
+  max_speed: 1.67  # The runner reads the effective speed from the plant after reset.
+  shards:
+    train: 32
+    val: 8
+    test: 8
+
+training:
+  # Residual head: predicts only the deviation from constant velocity.
+  velocity_residual: true
+  residual_dt: 0.1
+  hidden_dim: 192
+  message_passing_steps: 3
+  batch_size: 128  # seed-holdout: setup-only (minibatch size)
+  lr: 0.0002
+  weight_decay: 0.00001
+  max_epochs: 220
+  early_stop_patience: 20
+  max_val_ade: 1.0
+  max_val_fde: 1.8
+
+# Report the strict verdict and the prospective engineering tolerance separately.
+acceptance:
+  baseline: constant_velocity
+  horizon_steps: 20
+  dt: 0.1
+  development_seeds: [1151, 1200]
+  gate_groups: [overall, source=main, source=wave_2, driver=goal, driver=orca]
+  release_tolerance_m: 0.001

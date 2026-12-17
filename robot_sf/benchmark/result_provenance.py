@@ -18,8 +18,8 @@ import platform
 import shlex
 import sys
 import uuid
-from collections.abc import Mapping
-from hashlib import sha256
+from collections.abc import Iterable, Mapping
+from hashlib import file_digest, sha256
 from importlib.metadata import PackageNotFoundError, version
 from importlib.util import find_spec
 from pathlib import Path
@@ -30,6 +30,7 @@ import numpy as np
 
 from robot_sf._execution_context import build_execution_context, execution_context_digest
 from robot_sf._numerical_thread_env import THREAD_ENV_VARS as _THREAD_ENV_VARS
+from robot_sf.benchmark.json_artifacts import json_artifact
 from robot_sf.benchmark.utils import _config_hash, _git_hash_fallback
 
 if TYPE_CHECKING:
@@ -84,7 +85,8 @@ def _require(
 def _sha256_of_file(path: str | Path) -> str | None:
     """Return hex SHA-256 of a file, or ``None`` if the file cannot be read."""
     try:
-        return sha256(Path(path).read_bytes()).hexdigest()
+        with Path(path).open("rb") as handle:
+            return file_digest(handle, "sha256").hexdigest()
     except (OSError, FileNotFoundError):
         return None
 
@@ -390,7 +392,7 @@ def _algo_config_entry(algo_config_path: str | Path | None) -> dict[str, Any]:
 def build_result_provenance_manifest(  # noqa: PLR0913
     *,
     out_path: Path,
-    episode_records: list[dict[str, Any]],
+    episode_records: Iterable[dict[str, Any]],
     schema_path: str | Path,
     scenario_path: Path,
     scenarios: list[dict[str, Any]],
@@ -407,6 +409,7 @@ def build_result_provenance_manifest(  # noqa: PLR0913
     active_observation_level: str | None,
     noise_hash: str | None = None,
     tracking_precision_hash: str | None = None,
+    jsonl_line_numbers: Iterable[int] | None = None,
 ) -> dict[str, Any]:
     """Build the full ``benchmark_result_provenance.v1`` manifest.
 
@@ -465,32 +468,34 @@ def build_result_provenance_manifest(  # noqa: PLR0913
 
     # Row-level provenance.
     rows: list[dict[str, Any]] = []
-    for line_idx, rec in enumerate(episode_records):
-        rows.append(
-            build_row_result_provenance(
-                episode_id=str(rec.get("episode_id", "")),
-                scenario_id=str(rec.get("scenario_id", "")),
-                seed=int(rec.get("seed", 0)),
-                config_hash=str(rec.get("config_hash", "")),
-                repo_commit=str(rec.get("git_hash", repo_commit)),
-                raw_artifact_path=str(raw_artifact_path),
-                jsonl_line=line_idx,
-                dt=dt,
-                horizon=rec.get("horizon") if horizon is None else horizon,
-                record_forces=record_forces,
-                active_observation_mode=active_observation_mode,
-                active_observation_level=active_observation_level,
-                noise_hash=noise_hash,
-                tracking_precision_hash=tracking_precision_hash,
-            )
+    indexed_records = (
+        enumerate(episode_records)
+        if jsonl_line_numbers is None
+        else zip(jsonl_line_numbers, episode_records, strict=True)
+    )
+    has_numerical_evidence = False
+    for line_idx, rec in indexed_records:
+        row = build_row_result_provenance(
+            episode_id=str(rec.get("episode_id", "")),
+            scenario_id=str(rec.get("scenario_id", "")),
+            seed=int(rec.get("seed", 0)),
+            config_hash=str(rec.get("config_hash", "")),
+            repo_commit=str(rec.get("git_hash", repo_commit)),
+            raw_artifact_path=str(raw_artifact_path),
+            jsonl_line=line_idx,
+            dt=dt,
+            horizon=rec.get("horizon") if horizon is None else horizon,
+            record_forces=record_forces,
+            active_observation_mode=active_observation_mode,
+            active_observation_level=active_observation_level,
+            noise_hash=noise_hash,
+            tracking_precision_hash=tracking_precision_hash,
         )
-
-    numerical_evidence = [
-        rec.get("algorithm_metadata", {}).get("numerical_mode") for rec in episode_records
-    ]
-    for row, evidence in zip(rows, numerical_evidence, strict=True):
+        evidence = rec.get("algorithm_metadata", {}).get("numerical_mode")
         if evidence is not None:
             row["numerical_mode"] = evidence
+            has_numerical_evidence = True
+        rows.append(row)
 
     # Completeness.
     is_complete = written > 0 and written >= total_jobs
@@ -523,6 +528,7 @@ def build_result_provenance_manifest(  # noqa: PLR0913
             "runner": "map_runner.run_map_batch",
             "protocol_version": BENCHMARK_PROTOCOL_VERSION,
             "execution_context": build_execution_context_provenance(),
+            "logical_cpu_count": os.cpu_count(),
         },
         "inputs": inputs,
         "campaign_identity": {
@@ -545,7 +551,7 @@ def build_result_provenance_manifest(  # noqa: PLR0913
         "derived_artifacts": [],
         "completeness": completeness,
     }
-    if any(evidence is not None for evidence in numerical_evidence):
+    if has_numerical_evidence:
         from robot_sf._numerical_mode import effective_numerical_mode  # noqa: PLC0415
 
         manifest["run"]["numerical_mode"] = {
@@ -801,7 +807,7 @@ def write_result_provenance_manifest(path: Path, payload: Mapping[str, Any]) -> 
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
-        json.dumps(payload, indent=2, default=str, sort_keys=False) + "\n",
+        json.dumps(json_artifact(dict(payload)), indent=2, default=str, allow_nan=False) + "\n",
         encoding="utf-8",
     )
 

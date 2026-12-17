@@ -12,11 +12,12 @@ import numpy as np
 import pytest
 
 from robot_sf.benchmark.map_runner_actions import policy_command_to_env_action
+from robot_sf.common.robot_defaults import LEGACY_0_0_8_ROBOT_RADIUS
 from robot_sf.gym_env.robot_env import RobotEnv
 from robot_sf.nav.svg_map_parser import convert_map
 from robot_sf.robot.differential_drive import DifferentialDriveRobot, DifferentialDriveSettings
 from tests.planner.test_fx3_static_recovery import ROOT, observation
-from tests.planner.test_fx4_recovery_safety import mppi_costs, release
+from tests.planner.test_fx4_recovery_safety import cem_costs, release
 
 STATES = json.loads(Path(__file__).with_name("tdiag2_fx6_states.json").read_text())
 
@@ -42,7 +43,10 @@ def test_guard_stop_forecasts_recorded_native_contact(row):
     """All ten late stop commands still coast into the retained wall/corner."""
     guard = release("guarded_ppo")
     obs = recorded_observation(guard, row)
-    drive = DifferentialDriveRobot(DifferentialDriveSettings())
+    # Match the drive used to capture the expected post-step pose.
+    drive = DifferentialDriveRobot(
+        DifferentialDriveSettings(radius=1.0, max_angular_accel=1.0, max_linear_decel=1.0)
+    )
     drive.reset_state((tuple(row["position"]), row["heading"]))
     drive.state.velocity = (row["speed"], row["angular"])
     drive.state.wheel_speeds = drive.movement._resulting_wheel_speeds(drive.current_speed)
@@ -55,13 +59,13 @@ def test_guard_stop_forecasts_recorded_native_contact(row):
 
 
 @pytest.mark.parametrize("row", cases("dead_band"))
-def test_mppi_dead_band_admits_margin_preserving_rotation(row):
+def test_cem_dead_band_admits_margin_preserving_rotation(row):
     """Seven rest states retain the hard margin without impossible first-step padding."""
     adapter = release("predictive_mppi")
     obs = recorded_observation(adapter, row)
     clearance = adapter._min_obstacle_clearance(np.asarray(row["position"]), observation=obs)
     assert 0.30 < clearance < 0.35
-    costs = mppi_costs(adapter, obs, [(0, -1), (0, 0), (0, 1)])
+    costs = cem_costs(adapter, obs, [(0, -1), (0, 0), (0, 1)])
     assert np.all(costs < adapter.config.invalid_sequence_cost), (
         "dead band rejects even safe rotation"
     )
@@ -108,7 +112,11 @@ def test_guard_all_command_rollouts_follow_bound_native_drive(monkeypatch, comma
     )
     guard = release("guarded_ppo")
     obs = recorded_observation(guard, row)
-    settings = DifferentialDriveSettings(max_linear_accel=0.5, max_linear_decel=deceleration)
+    settings = DifferentialDriveSettings(
+        radius=LEGACY_0_0_8_ROBOT_RADIUS,
+        max_linear_accel=0.5,
+        max_linear_decel=deceleration,
+    )
     drive = DifferentialDriveRobot(settings)
     drive.reset_state((tuple(row["position"]), obs["robot"]["heading"][0]))
     drive.state.velocity = (1.2, 0.4)
@@ -140,7 +148,7 @@ def test_guard_all_command_rollouts_follow_bound_native_drive(monkeypatch, comma
 
 
 @pytest.mark.parametrize("arm", ["guarded_ppo", "predictive_mppi"])
-def test_guard_and_mppi_nominal_stop_check_full_braking_tail(arm):
+def test_guard_and_cem_nominal_stop_check_full_braking_tail(arm):
     """TDIAG2 bottleneck step 60 is margin-clear but lacks full stopping distance."""
     map_path = (
         ROOT
@@ -158,5 +166,5 @@ def test_guard_and_mppi_nominal_stop_check_full_braking_tail(arm):
         assert result["min_obs_clear"] < 0, "1.2 s horizon must include the 2 s stop coast"
         assert not result["safe"]
     else:
-        costs = mppi_costs(adapter, obs, [(0, 0)])
+        costs = cem_costs(adapter, obs, [(0, 0)])
         assert costs[0] >= adapter.config.invalid_sequence_cost

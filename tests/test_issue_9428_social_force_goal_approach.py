@@ -238,6 +238,8 @@ def test_dev_seed_legacy_limit_cycle_and_opt_in_completion() -> None:
     scenario = next(
         dict(row) for row in load_scenarios(SCENARIO_PATH) if row.get("name") == SCENARIO_ID
     )
+    # This paired comparison isolates the historical goal-approach selector.
+    scenario.setdefault("robot_config", {})["legacy_release_0_0_8"] = True
     legacy = _run_map_episode(
         scenario,
         SEED,

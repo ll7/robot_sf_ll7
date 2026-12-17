@@ -89,6 +89,7 @@ Deprecated: Use RobotSimulationConfig instead.
 | <a id="EnvSettings.predictive_foresight_front_corridor_half_width"></a>`predictive_foresight_front_corridor_half_width` | `float` | `1.0` | no | public | inherited from `RobotSimulationConfig`; |
 | <a id="EnvSettings.include_route_waypoints"></a>`include_route_waypoints` | `bool` | `False` | no | public | inherited from `RobotSimulationConfig`; |
 | <a id="EnvSettings.include_goal_next_valid"></a>`include_goal_next_valid` | `bool` | `False` | no | public | inherited from `RobotSimulationConfig`; |
+| <a id="EnvSettings.socnav_observation_version"></a>`socnav_observation_version` | `str` | `'v1'` | no | public | inherited from `RobotSimulationConfig`; |
 
 ### `ImageRobotConfig`
 
@@ -146,6 +147,7 @@ Configuration for robot environments with image observations.
 | <a id="ImageRobotConfig.predictive_foresight_front_corridor_half_width"></a>`predictive_foresight_front_corridor_half_width` | `float` | `1.0` | no | public | inherited from `RobotSimulationConfig`; |
 | <a id="ImageRobotConfig.include_route_waypoints"></a>`include_route_waypoints` | `bool` | `False` | no | public | inherited from `RobotSimulationConfig`; |
 | <a id="ImageRobotConfig.include_goal_next_valid"></a>`include_goal_next_valid` | `bool` | `False` | no | public | inherited from `RobotSimulationConfig`; |
+| <a id="ImageRobotConfig.socnav_observation_version"></a>`socnav_observation_version` | `str` | `'v1'` | no | public | inherited from `RobotSimulationConfig`; |
 | <a id="ImageRobotConfig.image_config"></a>`image_config` | `ImageSensorSettings` | `ImageSensorSettings()` | no | public |  |
 
 ### `MultiRobotConfig`
@@ -204,25 +206,27 @@ Configuration for multi-robot environments.
 | <a id="MultiRobotConfig.predictive_foresight_front_corridor_half_width"></a>`predictive_foresight_front_corridor_half_width` | `float` | `1.0` | no | public | inherited from `RobotSimulationConfig`; |
 | <a id="MultiRobotConfig.include_route_waypoints"></a>`include_route_waypoints` | `bool` | `False` | no | public | inherited from `RobotSimulationConfig`; |
 | <a id="MultiRobotConfig.include_goal_next_valid"></a>`include_goal_next_valid` | `bool` | `False` | no | public | inherited from `RobotSimulationConfig`; |
+| <a id="MultiRobotConfig.socnav_observation_version"></a>`socnav_observation_version` | `str` | `'v1'` | no | public | inherited from `RobotSimulationConfig`; |
 | <a id="MultiRobotConfig.num_robots"></a>`num_robots` | `int` | `1` | no | public |  |
 
 ### `ObservationVisibilitySettings`
 
-Opt-in geometric visibility limits for planner-facing observations.
+Geometric visibility and synthetic measurement settings for SocNav observations.
 
 | Field | Type | Default | Required | Stability | Notes |
 | --- | --- | --- | --- | --- | --- |
-| <a id="ObservationVisibilitySettings.enabled"></a>`enabled` | `bool` | `False` | no | public |  |
+| <a id="ObservationVisibilitySettings.enabled"></a>`enabled` | `bool` | `True` | no | public |  |
 | <a id="ObservationVisibilitySettings.fov_degrees"></a>`fov_degrees` | `float` | `360.0` | no | public |  |
-| <a id="ObservationVisibilitySettings.max_range_m"></a>`max_range_m` | `float | None` | `None` | no | public |  |
-| <a id="ObservationVisibilitySettings.static_occlusion"></a>`static_occlusion` | `bool` | `False` | no | public |  |
-| <a id="ObservationVisibilitySettings.dynamic_occlusion"></a>`dynamic_occlusion` | `bool` | `False` | no | public |  |
+| <a id="ObservationVisibilitySettings.max_range_m"></a>`max_range_m` | `float | None` | `10.0` | no | public |  |
+| <a id="ObservationVisibilitySettings.static_occlusion"></a>`static_occlusion` | `bool` | `True` | no | public |  |
+| <a id="ObservationVisibilitySettings.dynamic_occlusion"></a>`dynamic_occlusion` | `bool` | `True` | no | public |  |
 | <a id="ObservationVisibilitySettings.tracking_noise_std_m"></a>`tracking_noise_std_m` | `float` | `0.0` | no | public |  |
-| <a id="ObservationVisibilitySettings.memory_for_lost_pedestrians"></a>`memory_for_lost_pedestrians` | `bool` | `False` | no | public |  |
-| <a id="ObservationVisibilitySettings.lost_pedestrian_memory_horizon_s"></a>`lost_pedestrian_memory_horizon_s` | `float` | `0.0` | no | public |  |
+| <a id="ObservationVisibilitySettings.memory_for_lost_pedestrians"></a>`memory_for_lost_pedestrians` | `bool` | `True` | no | public |  |
+| <a id="ObservationVisibilitySettings.lost_pedestrian_memory_horizon_s"></a>`lost_pedestrian_memory_horizon_s` | `float` | `0.5` | no | public |  |
 | <a id="ObservationVisibilitySettings.ordering_tie_break"></a>`ordering_tie_break` | `str` | `'legacy'` | no | public |  |
 | <a id="ObservationVisibilitySettings.include_track_ids"></a>`include_track_ids` | `bool` | `False` | no | public |  |
 | <a id="ObservationVisibilitySettings.tracking_config"></a>`tracking_config` | `dict[str, Any] | None` | `None` | no | public |  |
+| <a id="ObservationVisibilitySettings.tracking_noise_std_mps"></a>`tracking_noise_std_mps` | `float` | `0.0` | no | public |  |
 
 ### `PedEnvSettings`
 
@@ -280,6 +284,7 @@ Deprecated: Use PedestrianSimulationConfig instead.
 | <a id="PedEnvSettings.predictive_foresight_front_corridor_half_width"></a>`predictive_foresight_front_corridor_half_width` | `float` | `1.0` | no | public | inherited from `RobotSimulationConfig`; |
 | <a id="PedEnvSettings.include_route_waypoints"></a>`include_route_waypoints` | `bool` | `False` | no | public | inherited from `RobotSimulationConfig`; |
 | <a id="PedEnvSettings.include_goal_next_valid"></a>`include_goal_next_valid` | `bool` | `False` | no | public | inherited from `RobotSimulationConfig`; |
+| <a id="PedEnvSettings.socnav_observation_version"></a>`socnav_observation_version` | `str` | `'v1'` | no | public | inherited from `RobotSimulationConfig`; |
 | <a id="PedEnvSettings.ego_ped_config"></a>`ego_ped_config` | `UnicycleDriveSettings` | `UnicycleDriveSettings()` | no | public | inherited from `PedestrianSimulationConfig`; |
 | <a id="PedEnvSettings.ego_ped_lidar_config"></a>`ego_ped_lidar_config` | `LidarScannerSettings | None` | `None` | no | public | inherited from `PedestrianSimulationConfig`; |
 | <a id="PedEnvSettings.spawn_near_robot"></a>`spawn_near_robot` | `bool` | `True` | no | public | inherited from `PedestrianSimulationConfig`; |
@@ -340,6 +345,7 @@ Configuration for pedestrian environments.
 | <a id="PedestrianSimulationConfig.predictive_foresight_front_corridor_half_width"></a>`predictive_foresight_front_corridor_half_width` | `float` | `1.0` | no | public | inherited from `RobotSimulationConfig`; |
 | <a id="PedestrianSimulationConfig.include_route_waypoints"></a>`include_route_waypoints` | `bool` | `False` | no | public | inherited from `RobotSimulationConfig`; |
 | <a id="PedestrianSimulationConfig.include_goal_next_valid"></a>`include_goal_next_valid` | `bool` | `False` | no | public | inherited from `RobotSimulationConfig`; |
+| <a id="PedestrianSimulationConfig.socnav_observation_version"></a>`socnav_observation_version` | `str` | `'v1'` | no | public | inherited from `RobotSimulationConfig`; |
 | <a id="PedestrianSimulationConfig.ego_ped_config"></a>`ego_ped_config` | `UnicycleDriveSettings` | `UnicycleDriveSettings()` | no | public |  |
 | <a id="PedestrianSimulationConfig.ego_ped_lidar_config"></a>`ego_ped_lidar_config` | `LidarScannerSettings | None` | `None` | no | public |  |
 | <a id="PedestrianSimulationConfig.spawn_near_robot"></a>`spawn_near_robot` | `bool` | `True` | no | public |  |
@@ -400,6 +406,7 @@ Deprecated: Use ImageRobotConfig instead.
 | <a id="RobotEnvSettings.predictive_foresight_front_corridor_half_width"></a>`predictive_foresight_front_corridor_half_width` | `float` | `1.0` | no | public | inherited from `RobotSimulationConfig`; |
 | <a id="RobotEnvSettings.include_route_waypoints"></a>`include_route_waypoints` | `bool` | `False` | no | public | inherited from `RobotSimulationConfig`; |
 | <a id="RobotEnvSettings.include_goal_next_valid"></a>`include_goal_next_valid` | `bool` | `False` | no | public | inherited from `RobotSimulationConfig`; |
+| <a id="RobotEnvSettings.socnav_observation_version"></a>`socnav_observation_version` | `str` | `'v1'` | no | public | inherited from `RobotSimulationConfig`; |
 | <a id="RobotEnvSettings.image_config"></a>`image_config` | `ImageSensorSettings` | `ImageSensorSettings()` | no | public | inherited from `ImageRobotConfig`; |
 
 ### `RobotSimulationConfig`
@@ -458,6 +465,7 @@ Configuration for robot-based environments.
 | <a id="RobotSimulationConfig.predictive_foresight_front_corridor_half_width"></a>`predictive_foresight_front_corridor_half_width` | `float` | `1.0` | no | public |  |
 | <a id="RobotSimulationConfig.include_route_waypoints"></a>`include_route_waypoints` | `bool` | `False` | no | public |  |
 | <a id="RobotSimulationConfig.include_goal_next_valid"></a>`include_goal_next_valid` | `bool` | `False` | no | public |  |
+| <a id="RobotSimulationConfig.socnav_observation_version"></a>`socnav_observation_version` | `str` | `'v1'` | no | public |  |
 
 ## Module `robot_sf/gym_env/crowd_sim_env.py`
 

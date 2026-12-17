@@ -1,0 +1,73 @@
+# Read campaign_v0_2_0_analysis.md before preparing the run.
+# Constant-velocity reference addendum to _wave_2: the parent restricted to its two predictive
+# planners, each with the constant-velocity pedestrian predictor instead of the retrained one.
+# Every other key equals the parent (tests/benchmark/test_cv_reference_addenda_v0_2_0.py).
+# Registered reading: "Amendment 2026-12-15: constant-velocity reference addenda" in the
+# analysis plan.
+name: paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_wave_2_cvref
+scenario_matrix: configs/scenarios/footway_wave_2_v0_2_0.yaml
+protocol_version: 0.2.0
+scenario_horizons: configs/benchmarks/horizon_schedules/release_v0_2_0_wave_2_free_travel_v1.yaml
+scenario_horizons_sha256: 0dee190ed530b51f9dfe0b5162099042e1fa937ceeea611688c112bd3c523151
+seed_policy:
+  mode: seed-set
+  seed_set: release_eval_0_2_0
+  seed_sets_path: output/release/seed_sets_v0_2_0.yaml
+  expected_seed_set_size: 30
+workers: 40
+arm_isolation: subprocess
+dt: 0.1
+record_forces: true
+telemetry:
+  analysis_trace: gzip
+resume: true
+stop_on_failure: true
+checkpoint_provenance_enforcement: error
+kinematics_matrix: [differential_drive]
+export_publication_bundle: false
+bootstrap_samples: 300
+bootstrap_confidence: 0.95
+bootstrap_seed: 1001
+episode_inventory:
+  register_path: output/release/foundation_register_v0_2_0.yaml
+  # 68 cells x 2 planners x 30 seeds.
+  expected_count: 4080
+scenario_defaults:
+  robot_config:
+    max_linear_speed: 1.67
+scenario_overrides:
+  planner_speed_profile: plant_bound
+  simulation_config:
+    obstacle_force_law: moussaid_2009_nearest_v1
+    ped_radius: 0.28
+    desired_speed_mean: 1.30
+    desired_speed_std: 0.0
+  robot_config:
+    legacy_release_0_0_8: false
+    radius: 0.35
+    max_linear_accel: 1.0
+    max_linear_decel: 2.5
+    max_angular_speed: 1.0
+    max_angular_accel: 3.2
+  observation_visibility:
+    enabled: true
+    fov_degrees: 360.0
+    max_range_m: 10.0
+    static_occlusion: true
+    dynamic_occlusion: true
+    tracking_noise_std_m: 0.0
+    # Keep tracking a lost pedestrian for up to 0.5 s, as measured in #10679.
+    memory_for_lost_pedestrians: true
+    lost_pedestrian_memory_horizon_s: 0.5
+planners:
+  - key: prediction_planner
+    algo: prediction_planner
+    planner_group: experimental
+    algo_config: configs/algos/prediction_planner_release_v0_2_0_pred_cv.yaml
+    benchmark_profile: experimental
+
+  - key: predictive_cem
+    algo: predictive_cem
+    planner_group: experimental
+    algo_config: configs/algos/predictive_cem_release_v0_2_0_pred_cv.yaml
+    benchmark_profile: experimental

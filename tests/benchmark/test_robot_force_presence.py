@@ -11,14 +11,17 @@ from tests.benchmark.test_robot_attributable_force import CFG, _data
 
 
 def post_loop(forces, *, force_counts=(1, 1)):
-    from robot_sf.benchmark.map_runner.map_runner_episode import _compute_post_loop_metrics
+    from robot_sf.benchmark.map_runner.map_runner_episode import (
+        _compute_post_loop_metrics,
+    )
     from robot_sf.gym_env.unified_config import RobotSimulationConfig
 
+    total = np.zeros((1, 2))
     return _compute_post_loop_metrics(
         robot_positions=[np.zeros(2), np.zeros(2)],
         robot_headings=[0.0, 0.0],
         ped_positions=[np.array([[2.0, 0.0]])] * 2,
-        ped_forces=[np.zeros((1, 2))] * 2,
+        ped_forces=[total] * 2,
         robot_force_samples=[
             {
                 "peds_pos": [[2.0 + index, 0.0] for index in range(count)],

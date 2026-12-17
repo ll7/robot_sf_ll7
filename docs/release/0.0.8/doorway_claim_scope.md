@@ -25,6 +25,13 @@ Publication must preserve raw values while applying this claim boundary to
 release prose, tables, plots and dataset documentation. It must not publish
 SNQI-derived rankings or comparative claims for this companion.
 
+## Replay scoring
+
+The published 0.0.8 doorway companion used rectangle entry for route completion.
+Replays on newer code under `goal_zone_entry_v1` can also complete within the
+arrival radius of the sampled target point. Use the frozen 0.0.8 source for
+rectangle-only scoring. [Goal-completion change](https://github.com/ll7/robot_sf_ll7/pull/10780)
+
 ## Evidence and reopening
 
 [Slurm 21364 preserved evidence](https://wandb.ai/ll7/robot_sf/artifacts/campaign-preservation/campaign-issue9667_snqi_box3_doorway_f2_dev1004_1005_20261004/v0)

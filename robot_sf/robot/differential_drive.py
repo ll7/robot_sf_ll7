@@ -8,12 +8,50 @@ import numpy as np
 from gymnasium import spaces
 
 from robot_sf.common.math_utils import clip_scalar
-from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
+from robot_sf.common.robot_defaults import (
+    DEFAULT_MAX_ANGULAR_ACCEL,
+    DEFAULT_MAX_ANGULAR_SPEED,
+    DEFAULT_MAX_LINEAR_ACCEL,
+    DEFAULT_MAX_LINEAR_DECEL,
+    DEFAULT_ROBOT_RADIUS,
+    require_robot_radius,
+)
 from robot_sf.common.types import DifferentialDriveAction, PolarVec2D, RobotPose, Vec2D
 from robot_sf.robot.reverse_drive import reverse_identity, validate_reverse_settings
 
 WheelSpeedState = tuple[float, float]
 """Left and right wheel angular velocities in radians per second."""
+
+
+def integrate_drive_velocity(
+    speed: float,
+    requested_accel: float,
+    dt: float,
+    *,
+    accel_limit: float,
+    brake_limit: float | None = None,
+) -> float:
+    """Integrate one axis of the drive before applying its speed bounds.
+
+    A request against motion uses the braking limit until zero. The
+    acceleration limit applies for the rest of the step in the new direction.
+
+    Returns:
+        The signed velocity at the end of the step.
+    """
+    if brake_limit is None:
+        brake_limit = accel_limit
+    braking = speed > 0.0 > requested_accel or speed < 0.0 < requested_accel
+    limit = brake_limit if braking else accel_limit
+    accel = clip_scalar(requested_accel, -limit, limit)
+
+    # Equal limits need no split. Keep the legacy arithmetic in that case.
+    if braking and brake_limit != accel_limit:
+        time_to_stop = abs(speed / accel)
+        if time_to_stop <= dt:
+            restart_accel = clip_scalar(requested_accel, -accel_limit, accel_limit)
+            return restart_accel * (dt - time_to_stop)
+    return speed + accel * dt
 
 
 @dataclass
@@ -29,7 +67,7 @@ class DifferentialDriveSettings:
     # Maximum linear velocity the robot can achieve
     max_linear_speed: float = 2.0
     # Maximum angular velocity the robot can achieve
-    max_angular_speed: float = 1.0
+    max_angular_speed: float = DEFAULT_MAX_ANGULAR_SPEED
     # Radius of the wheels (used to calculate rotations from linear movement)
     wheel_radius: float = 0.05
     # Distance between the centers of the two wheels of the robot
@@ -38,19 +76,16 @@ class DifferentialDriveSettings:
     allow_backwards: bool = False
     # Maximum linear acceleration (m/s^2) accepted as an action; the per-step
     # velocity delta is max_linear_accel * d_t (see issue #3711)
-    max_linear_accel: float = 1.0
+    max_linear_accel: float = DEFAULT_MAX_LINEAR_ACCEL
     # Maximum angular acceleration (rad/s^2) accepted as an action; the per-step
     # angular velocity delta is max_angular_accel * d_t (see issue #3711)
-    max_angular_accel: float = 1.0
+    max_angular_accel: float = DEFAULT_MAX_ANGULAR_ACCEL
     # Keep this new field after the existing positional settings so callers using
     # the prior dataclass positional form still pass ``max_angular_accel`` in its
     # original slot.
-    # Maximum linear braking deceleration magnitude (m/s^2), i.e. the most
-    # negative commanded linear acceleration honored. ``None`` (default) keeps
-    # the legacy symmetric behavior where braking authority equals forward
-    # acceleration; set explicitly to decouple braking from forward acceleration
-    # (issue #4976).
-    max_linear_decel: float | None = None
+    # Maximum linear braking deceleration magnitude (m/s^2). An explicit None
+    # selects symmetric acceleration and braking for historical callers.
+    max_linear_decel: float | None = DEFAULT_MAX_LINEAR_DECEL
 
     # InitVars keep dataclasses.asdict() byte-identical for historical configs.
     # Explicit limited_reverse selects the versioned plant, independently of the
@@ -70,8 +105,7 @@ class DifferentialDriveSettings:
         self.limited_reverse = limited_reverse
         self.max_reverse_speed = float(max_reverse_speed)
 
-        if self.radius <= 0:
-            raise ValueError("Robot's radius must be positive and non-zero!")
+        self.radius = require_robot_radius(self.radius)
         if self.wheel_radius <= 0:
             raise ValueError("Robot's wheel radius must be positive and non-zero!")
         if self.max_linear_speed <= 0 or self.max_angular_speed <= 0:
@@ -82,9 +116,7 @@ class DifferentialDriveSettings:
             raise ValueError(
                 "Robot's max. linear and angular accelerations must be positive and non-zero!",
             )
-        # Resolve the braking-authority default for backward compatibility:
-        # when unset, braking equals forward acceleration (legacy symmetric
-        # clip). Only an explicit max_linear_decel decouples them (issue #4976).
+        # Explicit None preserves the symmetric braking used by historical callers.
         if self.max_linear_decel is None:
             self.max_linear_decel = self.max_linear_accel
         if (
@@ -173,27 +205,16 @@ class DifferentialDriveMotion:
         Returns:
             PolarVec2D: The new velocity clipped by configured accel and speed limits.
         """
-        speed = velocity[0]
-        requested_accel = action[0]
-        accel_limit = self.config.max_linear_accel
-        brake_limit = self.config.max_linear_decel
-        if brake_limit is None:
-            brake_limit = accel_limit
-        braking = speed > 0.0 > requested_accel or speed < 0.0 < requested_accel
-        linear_limit = brake_limit if braking else accel_limit
-        linear_accel = clip_scalar(requested_accel, -linear_limit, linear_limit)
-        dot_x = speed + linear_accel * d_t
-        # Equal limits need no split. Keep the legacy arithmetic in that case.
-        if braking and brake_limit != accel_limit:
-            time_to_stop = abs(speed / linear_accel)
-            if time_to_stop <= d_t:
-                restart_accel = clip_scalar(requested_accel, -accel_limit, accel_limit)
-                dot_x = restart_accel * (d_t - time_to_stop)
-
-        angular_accel = clip_scalar(
-            action[1], -self.config.max_angular_accel, self.config.max_angular_accel
+        dot_x = integrate_drive_velocity(
+            velocity[0],
+            action[0],
+            d_t,
+            accel_limit=self.config.max_linear_accel,
+            brake_limit=self.config.max_linear_decel,
         )
-        dot_orient = velocity[1] + angular_accel * d_t
+        dot_orient = integrate_drive_velocity(
+            velocity[1], action[1], d_t, accel_limit=self.config.max_angular_accel
+        )
         dot_x = clip_scalar(dot_x, self.config.min_linear_speed, self.config.max_linear_speed)
         angular_max = self.config.max_angular_speed
         dot_orient = clip_scalar(dot_orient, -angular_max, angular_max)

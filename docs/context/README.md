@@ -1,5 +1,7 @@
 # Context Notes Workflow
 
+* [Issue #10675 Hybrid v4 With Reverse, Paired](issue_10675_reverse_hybrid_v4_paired.md):
+  development-seed check of reverse on/off and the hybrid v4 direction dwell.
 * [Issue #9668 Explicit Scenario Budgets](issue_9668_campaign_horizon_authority.md):
   recorded 0.0.7 budget exposure, real 0.0.8 limits, and the fixed/scheduled contract.
 
@@ -1306,6 +1308,9 @@ parser-smoke validation for `maps/svg_maps/socnavbench/socnavbench_eth.svg`.
 
 ## Benchmark Run Notes
 
+* [0.2.0 foundation identity](../release/0.2.0/foundation_identity.md) covers
+  the development manifest, register staging and episode comparison.
+
 * [Planner capability suite](../../configs/scenarios/capability_suite_v1.md) records the cases,
   pass rules and nightly command for the foundation diagnostics.
 * [Issue #9656 historical benchmark hard-case mining](issue_9656_hard_case_mining.md)
@@ -1534,6 +1539,8 @@ parser-smoke validation for `maps/svg_maps/socnavbench/socnavbench_eth.svg`.
 
 ## Training Notes
 
+* [PPO wall-distance and reachable-command comparison](../training/ppo_wall_action_comparison.md)
+  defines the run recipes, development selection, transfer test and Slurm handoff.
 * [Issue #749 BC-Preinitialized PPO Launch Packet](issue_749_bc_preinit_ppo_launch_packet.md)
   defines the config-first launch path and artifact boundary for the deferred BC warm-start PPO
   challenger experiment.

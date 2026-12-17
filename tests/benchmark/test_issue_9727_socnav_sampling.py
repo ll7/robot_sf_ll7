@@ -280,6 +280,8 @@ def test_non_release_goal_zone_entry_v1_bounded_v2_replay_safety(
         "configs/scenarios/classic_interactions_francis2023_goal_zone_entry_v1.yaml"
     )
     scenario = select_scenario(load_classic_matrix(str(scenario_path)), scenario_id)
+    # This historical replay was established with the full-visibility observation.
+    scenario = {**scenario, "observation_visibility": {"enabled": False}}
     authored_budget = int(scenario["simulation_config"]["max_episode_steps"])
     record = _run_map_episode(
         scenario,

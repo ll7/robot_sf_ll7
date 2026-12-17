@@ -24,7 +24,8 @@ def benchmark():
     ep_rewards = 0
     for _ in range(total_steps):
         rand_action = env.action_space.sample()
-        _, reward, done, _, _ = env.step(rand_action)
+        _, reward, terminated, truncated, _ = env.step(rand_action)
+        done = terminated or truncated
         env.render()
         ep_rewards += reward
 

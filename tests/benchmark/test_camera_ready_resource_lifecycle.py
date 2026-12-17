@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import json
 import sys
+import time
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
+from robot_sf.benchmark import runner
+from robot_sf.benchmark.camera_ready import _util, resource_lifecycle
 from robot_sf.benchmark.camera_ready.resource_lifecycle import (
     _SUBPROCESS_ARM_PATH_FIELDS,
     _cleanup_gpu_memory_before_exit,
@@ -46,6 +50,38 @@ def _arm_params(tmp_path: Path) -> _SubprocessArmParams:
         snqi_baseline=None,
         algo_config_path=None,
     )
+
+
+def test_subprocess_timing_includes_batch_and_uses_new_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Measure a resumed two-second batch with two new and two saved rows."""
+    scenarios = tmp_path / "scoped_scenarios.json"
+    scenarios.write_text("[]", encoding="utf-8")
+    params = replace(_arm_params(tmp_path), scoped_scenarios_path=scenarios, resume=True)
+    params.episodes_path.write_text('{"seed":1001}\n{"seed":1002}\n', encoding="utf-8")
+    clock = 0.0
+
+    def run_batch(_scenarios, *, out_path: Path, **_kwargs):
+        nonlocal clock
+        clock += 2.0
+        with out_path.open("a", encoding="utf-8") as handle:
+            handle.write('{"seed":1003}\n{"seed":1004}\n')
+        return {"written": 2, "total_jobs": 2, "failed_jobs": 0}
+
+    monkeypatch.setattr(runner, "run_batch", run_batch)
+    monkeypatch.setattr(resource_lifecycle, "_cleanup_gpu_memory_before_exit", lambda **_: {})
+    monkeypatch.setattr(_util, "_utc_now", lambda: f"2026-12-08T00:00:{clock:02.0f}Z")
+    with monkeypatch.context() as clocks:
+        clocks.setattr(time, "perf_counter", lambda: clock)
+        resource_lifecycle._run_single_arm_subprocess(params)
+
+    summary = json.loads(params.summary_path.read_text(encoding="utf-8"))
+    assert summary["runtime_sec"] == 2.0
+    assert summary["started_at_utc"] == "2026-12-08T00:00:00Z"
+    assert summary["finished_at_utc"] == "2026-12-08T00:00:02Z"
+    assert summary["episodes_per_second"] == 1.0
+    assert (summary["episodes_total"], summary["written"]) == (4, 2)
 
 
 class TestSubprocessArmParams:

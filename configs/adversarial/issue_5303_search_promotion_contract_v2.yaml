@@ -171,7 +171,8 @@ input_provenance:
       # Refreshed for PR #9996: guarded_ppo default algorithm identity is now ppo;
       # hybrid_rule_local_planner and orca enrichment, including
       # default_execution_mode, are unchanged.
-      sha256: bea0ba751ed1092d12b23d7cc23dcdeac5b1767c4e30cdafbc20378114f521d7
+      # The predictive CEM rename leaves both search planners unchanged.
+      sha256: df87039bddd4654cd544e803f4a7f591f7acd1bc85b3ab55075e9aebff74727b
     - id: powered_search_space
       path: configs/adversarial/issue_5303_search_promotion_space_v2.yaml
       sha256: 1f65d0913d0871ee4e658a560a870f8e8a9f74589397c6c613440a90f2757099
@@ -237,7 +238,10 @@ controls:
   rejection_controls:
     - family: doorway
       config: configs/scenarios/archetypes/classic_doorway.yaml
+      # Frozen rejection-control fixture checked by preflight, outside the search roster.
+      # seed-holdout: setup-only begin
       seeds: [128, 130]
+      # seed-holdout: setup-only end
       role: must_not_yield_discoveries_counted_as_weak_points
   certifier_negative_control:
     family: francis2023_blind_corner

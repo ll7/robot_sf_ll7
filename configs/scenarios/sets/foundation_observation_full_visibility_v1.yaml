@@ -1,0 +1,10 @@
+includes:
+  - foundation_observation_dev_v1.yaml
+scenario_overrides:
+  observation_visibility:
+    enabled: false
+    fov_degrees: 360.0
+    max_range_m: null
+    static_occlusion: false
+    dynamic_occlusion: false
+    tracking_noise_std_m: 0.0

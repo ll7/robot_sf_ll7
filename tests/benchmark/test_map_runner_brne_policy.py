@@ -61,6 +61,7 @@ def _map_observation() -> dict[str, Any]:
         "goal_current": [5.0, 0.0],
         "pedestrians_positions": [],
         "pedestrians_velocities": [],
+        "pedestrians_radius": [0.28],
         "pedestrians_count": [0],
         "sim_timestep": [0.1],
     }

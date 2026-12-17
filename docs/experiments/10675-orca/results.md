@@ -12,6 +12,36 @@ impassable doorway. Clearance fell from 0.3010 m to 0.0004 m on the development
 seeds and from 0.3250 m to 0.0013 m on the transfer seeds. The registered
 no-regression rule selects forward-only.
 
+## Selection outcome
+
+**0.2.0 verdict — no admissible candidate; existing adapter kept.**
+
+The [pre-declared rule][selection] for the follow-up sweep on 2026-12-17
+allowed the arrival rate to fall by at most two percentage points from the
+existing adapter's rate. The qualifying candidate with the fewest collisions
+would advance to confirmation. The best candidate reached 1,585 arrivals,
+ten short of the required 1,595. Confirmation did not run.
+
+`fixf3b_report.md` gives the rule and counts below. Each setting used the
+same 1,680 scored starts on development seeds 1001–1030. Tied settings
+share a row. Counts are per setting and exclude the impassable doorway probe.
+
+| Adapter or candidate | Arrivals | Collisions | Timeouts |
+| --- | ---: | ---: | ---: |
+| Existing adapter | 1,628 | 50 | 2 |
+| Most arrivals among candidates (`m06-s05-b0`, `m06-s05-b1`) | 1,585 | 17 | 78 |
+| Fewest collisions (`m12-s05-b0`, `m12-s05-b1`) | 1,584 | 1 | 95 |
+| Fewest collisions (`m12-s10-b0`, `m12-s10-b1`) | 1,554 | 1 | 125 |
+
+`orcadiag1_report.md` traced 52 of the 95 timeouts for `m12-s05-b0` to
+five doorway scenes. The stationary braking switch reached the adapter.
+Turning it on changed no command across 10,080 paired comparisons, as
+verified by matching trace hashes. [Draft PR #10854][draft] contains the
+tuning code and the full comparison.
+
+[selection]: https://github.com/ll7/robot_sf_ll7/blob/b6cb403b2c13699265768716ca29a37bda1521b2/docs/experiments/10675-orca/results.md#L3-L48
+[draft]: https://github.com/ll7/robot_sf_ll7/pull/10854
+
 ## Release settings
 
 The ORCA binding for 0.2.0 is

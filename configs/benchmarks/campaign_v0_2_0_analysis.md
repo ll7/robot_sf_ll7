@@ -1324,3 +1324,102 @@ Report arrivals, collisions and timeouts in either direction as development evid
 **Run record, 2026-12-17.** The [dataset and model card](../training/predictive/predictor_v0_2_0_world_v2_h20.md)
 gives the new checkpoint identity, counts and paired scores. The strict comparison and
 the engineering tolerance both passed on the two-second grid on both sets.
+
+## Amendment 2026-12-17 — corrected comparison
+
+Earlier outcomes informed these changes. Keep the earlier runs as development
+evidence and exclude their rows from the corrected comparison.
+
+Both v4 hybrids retain the sampled target on final approach under the existing
+0.20 m arrival rule (F1). The revised scenarios move recurring pedestrian sources away from
+the robot’s arrival area and relocate obstructing endpoints. Some pedestrians
+start in the arrival area once and walk away without respawning (F2).
+We retain the existing ORCA adapter (F3). In the [17 December follow-up sweep](../../docs/experiments/10675-orca/results.md#selection-outcome),
+the highest arrival count among the alternatives was 1,585 in 1,680 scored starts. Confirmation
+required at least 1,595 arrivals.
+
+Pedestrians aim for a 0.36 m surface gap at a stopped robot (F4). The additional
+bypass rule is excluded. Predictive CEM is the new name for the elite-refitting
+planner formerly called Predictive MPPI (F5). For F6, the eight-step PREDB2
+strict test failed. The separate two-second model passed the strict comparison
+and the engineering tolerance. Its navigation references retain eight steps.
+
+### Combined development checks (A2)
+
+The combined changes met the prespecified development criteria. At revision
+`6f7089cf2`, the two hybrids reached the goal in all 240 runs across the two
+scenarios that exposed the target-selection error (seeds 1001–1030 and
+1031–1060). In four other scenarios, we compared 480 matched pairs with and
+without F1. Incorrect target choices fell from 35 runs to zero. Every pair
+had the same outcome, with 283 arrivals, 193 timeouts and four collisions
+in each version.
+
+For six scenarios we compared the revisions before and after the change to
+pedestrian behaviour near a stopped robot (F4). The baseline `e3ee13872`
+already included F1, F2 and F5. We used seeds 1031–1060. All 480 pairs had matching reset and input records. We excluded
+32 repeat runs per version from the counts. The reference-density hybrid
+runs in the crowding, double-bottleneck and narrow-doorway scenarios came
+from `7a6d98b02`, which differs from `6f7089cf2` only in documentation and
+the tuning record. Across these 180 pairs, sustained tangency at rest fell
+from 13 runs to zero. The same two runs showed overlap in each version.
+Neither hybrid crossed the impassable doorway in the 60 runs per version.
+
+We continued the pedestrian scripts after early robot termination. The
+full-horizon endpoint checks at the station platform and double bottleneck
+each passed in 192 of 192 runs, including 12 repeats. At the station platform,
+none of the 827 recorded endpoint stays in the 180 regular runs blocked the
+arrival area under the predefined criterion. This check assesses endpoint
+placement, not collision avoidance. The other four scenarios
+had no fixed pedestrian endpoint within reach of the robot’s arrival area.
+At the double bottleneck, pedestrians traversed both openings in both
+directions in all 30 starts for each of six planner–density combinations
+(minimum 27). Across openings, directions, planners and densities, the largest
+relative change in the median crossing count over the first 30 seconds was
+4.35% (limit 15%). The archived F2 comparisons used `212506dc7`, which has
+the same pedestrian motion in these scenarios as `e3ee13872`.
+
+### Additional finding at high density
+
+The reference-density contact criterion did not cover the high-density
+double bottleneck. Here, runs with overlapping robot and pedestrian footprints
+rose from 26 to 35 of 90. Counts rose from 1 to 6 for the standard hybrid,
+from 0 to 2 for the continuous hybrid and from 25 to 27 for ORCA. Neither
+version produced an arrival. Of the 90 pairs, 24 had collisions in both
+versions, two only before F4 and eleven only after F4. All eleven
+new collisions replaced timeouts. Overlap at termination ranged from 0.66
+to 32.01 mm in these eleven cases.
+
+In all seven new hybrid cases, the robot’s absolute forward speed was below
+0.05 m/s at the first sample showing overlap. In six cases the robot was
+already stationary throughout the preceding 0.1 s step. In the seventh it
+moved 7.50 mm during that step. The simulation terminated on overlap, so
+these observations cannot establish contact duration. The comparison does
+not isolate individual components of F4 or establish a general safety
+improvement.
+
+### Evaluation seeds (D13)
+
+This rule supersedes earlier instructions to reuse seeds. After fixing the
+inputs, draw 30 new seeds using operating-system randomness. Exclude the
+registered inventory and screen for literal matches across all advertised
+public refs and the current private revision. Check the overlap count with
+the previous evaluation panel without disclosing seed values. Any overlap
+requires a new attempt and a fresh draw before freezing the panel. Record the
+commitment, count and exclusion digest in an independently dated record before
+evaluation. Never redraw after observing an outcome.
+
+Use the same ordered panel for 17 of the 25 campaigns in the inventory above.
+These comprise 15 ten-planner campaigns and the two constant-velocity references
+(`_main_cvref` and `_wave_2_cvref`). This comparison excludes `_legacy_plant`,
+`_legacy_planner_caps`, `_norm_width`, `_rq3_P0`, `_rq3_P0r`, `_rq3_P1`,
+`_ppo_retrained` and `_ppo_replacement`. Changing the worker count does not
+create a separate campaign.
+
+### Technical retries (C1)
+
+Repeat an arm only for a documented scheduler or node failure, an expired
+job time limit or a refused input check. Record the decision from the job
+state before reading any outcome row for that arm. Keep all inputs and the
+committed panel unchanged. Assign a new attempt ID and list every attempt
+in the release record. Never combine rows from different attempts or rerun
+an arm because of its results.

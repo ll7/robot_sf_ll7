@@ -408,9 +408,16 @@ def test_dev_force_samples_live_outside_metrics(record_trace):
 
 
 @pytest.mark.parametrize(
-    ("enabled", "gap"), [(True, None), (False, None), (True, 0.0), (True, 0.18)]
+    ("enabled", "gap", "steering"),
+    [
+        (True, None, True),
+        (False, None, False),
+        (True, 0.0, True),
+        (True, 0.18, True),
+        (True, None, False),
+    ],
 )
-def test_ttc_episode_records_only_applicable_force_parameters(enabled, gap):
+def test_ttc_episode_records_only_applicable_force_parameters(enabled, gap, steering):
     """Keep inverse-cubic calibration out of TTC episode and physics witnesses."""
     from pathlib import Path
 
@@ -424,6 +431,8 @@ def test_ttc_episode_records_only_applicable_force_parameters(enabled, gap):
     )
     if gap is not None:
         scenario["simulation_config"]["stopped_robot_surface_gap_m"] = gap
+    if enabled and not steering:
+        scenario["simulation_config"]["stopped_robot_steering"] = False
     row = _run_map_episode(
         scenario,
         1001,
@@ -459,7 +468,11 @@ def test_ttc_episode_records_only_applicable_force_parameters(enabled, gap):
     assert register["stopped_robot_gap_activation"] == (
         "no_clear_glancing_path" if expected_gap else "off"
     )
-    assert row["release_design_parameters"]["pedestrian_robot_steering_enabled"] is False
+    assert row["release_design_parameters"]["pedestrian_robot_steering_enabled"] is steering
+    assert register["stopped_robot_steering_rule"] == ("clear_tangent_v2" if steering else "off")
+    assert register["stopped_robot_steering_activation"] == (
+        "perceived_rest_conflict_or_continued_wait" if steering else "off"
+    )
     assert register["stopped_robot_max_deceleration_m_s2"] == 2.5
     assert "10.1103/PhysRevE.94.022318" in register["stopped_robot_max_deceleration_source"]
     assert "0.1 s foundation step" in register["clearance_margin_source"]

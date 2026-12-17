@@ -74,11 +74,48 @@ key-sorted UTF-8 JSON (`ensure_ascii=False`) changed in that revision from
 `ac21a510322d6b9358f2226468466f1dc705c11ec2afa9f246f0753319dff6b9`
 to `4bf4dfb19baf3734445e0161104b1553852bbcccddc8a66eb3a4c58af8e5443f`.
 
+## Passing a stopped robot
+
+A walker on a direct collision course needs a side to aim for. In the
+foundation model the walker checks the path to the next waypoint at the
+desired walking speed. Steering starts if the robot appears to be at rest
+and that path would enter the prediction margin within three seconds.
+
+The walker aims along a tangent, a line that just skirts the robot and
+the desired gap. The line joins a path parallel to the original direction
+past the robot. Both legs must leave room for the walker's whole body
+beside walls and other walkers at their current positions. The walker
+tries the 0.36 m gap first, then the smaller prediction margin and finally
+body clearance. At each gap the shorter detour takes priority. Equal
+detours favour the walker's left.
+
+The walker keeps that side until clear or until the robot appears to
+move again. When a path closes, the walker can wait. The waypoint stays
+unchanged throughout. The change in desired direction and the existing
+avoidance force share the heading weight and the 2.9 m/s² cap. The
+contact solver still applies the current-state braking rule separately.
+
+A blocked walker can be drifting sideways when the robot starts moving
+again. The measured velocity may then predict no collision even though
+walking straight toward the waypoint would bring the bodies together.
+The walker releases the passing side on seeing the restart. A walker
+who had to wait and is still inside the preferred gap checks the route
+at the desired speed against the robot's perceived motion. While that
+route still predicts a conflict, the walker aims to remove only the
+inward part of the desired velocity. This response uses the same weight
+and cap. It ends when the path clears or the gap opens. Crowd pressure
+can still push the walker toward the robot.
+
+The effective physics record identifies this rule as `clear_tangent_v2`.
+For a development comparison with braking alone, set
+`simulation_config.stopped_robot_steering` to false. The legacy plant,
+the inattentive arm and both non-yielding scenes have no steering.
+
 ## Reaction delay and line of sight
 
 By default a pedestrian reacts to the current robot position and velocity, and it does so
 through walls. Two settings change what the pedestrian perceives, not the force law.
-`pedestrian_robot_reaction_delay_s` makes the force read the robot state of that many
+`pedestrian_robot_reaction_delay_s` makes both steering and the force read the robot state of that many
 seconds earlier, a whole number of simulation steps; during the first steps of an episode
 the pedestrian reacts to the robot's starting state. `pedestrian_robot_line_of_sight`
 removes the force for a pedestrian whose straight line to the robot centre crosses a wall.

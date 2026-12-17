@@ -251,6 +251,9 @@ def _record_field(episode, field, value):
                 "effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_braking_enabled": False,
                 "effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_surface_gap_m": 0.0,
                 "effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_gap_activation": "off",
+                "effective_physics.release_design_parameters.pedestrian_robot_steering_enabled": False,
+                "effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_steering_rule": "off",
+                "effective_physics.release_design_parameters.pedestrian_robot_force_law.ttc_register.stopped_robot_steering_activation": "off",
             },
         ),
         (

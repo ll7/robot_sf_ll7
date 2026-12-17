@@ -23,11 +23,12 @@ WALL = "moussaid_2009_nearest_v1"
 TTC = "karamouzas_2014_ttc_v1"
 
 
-def _simulator(law=None, *, population=1):
+def _simulator(law=None, *, population=1, steering=True):
     settings = SimulationSettings(
         obstacle_force_law=WALL,
         pedestrian_seed=1001,
         population_size=population,
+        stopped_robot_steering=steering,
     )
     if law is not None:
         _apply_simulation_overrides(

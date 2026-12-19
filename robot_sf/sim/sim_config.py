@@ -277,6 +277,7 @@ _ROBOT_RESPONSE_SETTINGS = (
     "pedestrian_robot_reaction_delay_s",
     "pedestrian_robot_line_of_sight",
     "stopped_robot_surface_gap_m",
+    "stopped_robot_steering",
 )
 
 
@@ -284,15 +285,15 @@ def _checked_robot_response_setting(name: str, value: Any) -> float | bool:
     """Validate one pedestrian response setting.
 
     Returns:
-        The delay or gap as a float, or the line-of-sight flag.
+        The delay or gap as a float, or a response flag.
 
     Raises:
-        TypeError: For a nonnumeric delay or gap, or a non-bool line-of-sight flag.
+        TypeError: For a nonnumeric delay or gap, or a non-bool response flag.
         ValueError: For a negative or non-finite delay or gap.
     """
-    if name == "pedestrian_robot_line_of_sight":
+    if name in {"pedestrian_robot_line_of_sight", "stopped_robot_steering"}:
         if type(value) is not bool:
-            raise TypeError("pedestrian_robot_line_of_sight must be bool")
+            raise TypeError(f"{name} must be bool")
         return value
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise TypeError(f"{name} must be a number")
@@ -662,6 +663,9 @@ class SimulationSettings:
     The gap does not change either body's collision radius.
     """
 
+    stopped_robot_steering: InitVar[bool] = field(default=True, kw_only=True)
+    """Guide reactive foundation walkers around a stopped robot. Disable for development."""
+
     @property
     def resolved_pedestrian_robot_force_law(self) -> str:
         """Return the chosen law, with historical defaults for non-foundation runs."""
@@ -703,6 +707,8 @@ class SimulationSettings:
             or self.stopped_robot_surface_gap_m != FOUNDATION_STOPPED_ROBOT_SURFACE_GAP_M
         ):
             overrides["stopped_robot_surface_gap_m"] = self.stopped_robot_surface_gap_m
+        if self.obstacle_force_law in FOUNDATION_WALL_PAIRS or not self.stopped_robot_steering:
+            overrides["stopped_robot_steering"] = self.stopped_robot_steering
         if self.pedestrian_robot_reaction_delay_s != 0.0:
             overrides["pedestrian_robot_reaction_delay_s"] = self.pedestrian_robot_reaction_delay_s
         if self.pedestrian_robot_line_of_sight:

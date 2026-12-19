@@ -82,8 +82,8 @@ def test_approaching_robot_triggers_earlier_avoidance() -> None:
     assert -1.3 < approaching.vel()[0, 0] < 0.0
 
 
-def _encounter(gap: float, robot_speed: float):
-    sim = _simulator()
+def _encounter(gap: float, robot_speed: float, *, steering=True):
+    sim = _simulator(steering=steering)
     robot = sim.robots[0]
     robot.state.pose = ((5.0, 5.0), 0.0)
     robot.state.velocity = (robot_speed, 0.0)
@@ -101,8 +101,8 @@ def _body_gap(robot, peds: PedState) -> float:
 
 
 def test_walker_keeps_clearance_after_robot_has_stood_for_two_seconds() -> None:
-    """A clear head-on approach can brake while the robot remains at rest."""
-    sim, robot, peds = _encounter(gap=5.0, robot_speed=0.0)
+    """With steering ablated the centred walker keeps the original stopping gap."""
+    sim, robot, peds = _encounter(gap=5.0, robot_speed=0.0, steering=False)
     for _ in range(round(2.0 / DT_S)):
         sim.step_once([(0.0, 0.0)])
         assert robot.current_speed[0] == 0.0

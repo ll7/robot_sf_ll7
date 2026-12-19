@@ -9,8 +9,9 @@ from typing import cast
 import numba
 import numba.extending
 import numpy as np
+from pysocialforce.config import DesiredForceConfig
 from pysocialforce.contact import RULE as CONTACT_RULE
-from pysocialforce.contact import STOPPED_ROBOT_BRAKING_RULE
+from pysocialforce.contact import STOPPED_ROBOT_BRAKING_RULE, _sweep_hits_wall, _touches_segment
 from pysocialforce.scene import PedState
 
 from robot_sf.common.geometry import euclid_dist
@@ -124,6 +125,7 @@ class PerceivedRobotState:
         get_robot_pos: Callable[[], Vec2D],
         get_robot_velocity: Callable[[], Vec2D],
         delay_steps: int,
+        get_robot_speed: Callable[[], float] | None = None,
     ) -> None:
         """Keep the last ``delay_steps + 1`` robot states.
 
@@ -134,8 +136,9 @@ class PerceivedRobotState:
             raise ValueError("delay_steps must be >= 0")
         self._get_robot_pos = get_robot_pos
         self._get_robot_velocity = get_robot_velocity
+        self._get_robot_speed = get_robot_speed
         self.delay_steps = delay_steps
-        self._history: deque[tuple[Vec2D, Vec2D]] = deque(maxlen=delay_steps + 1)
+        self._history: deque[tuple[Vec2D, Vec2D, float]] = deque(maxlen=delay_steps + 1)
 
     def clear(self) -> None:
         """Forget the previous episode."""
@@ -145,11 +148,12 @@ class PerceivedRobotState:
         """Store the current robot state; call once per simulation step."""
         pos = self._get_robot_pos()
         velocity = self._get_robot_velocity()
+        speed = self._get_robot_speed() if self._get_robot_speed else hypot(*velocity)
         self._history.append(
-            ((float(pos[0]), float(pos[1])), (float(velocity[0]), float(velocity[1])))
+            ((float(pos[0]), float(pos[1])), (float(velocity[0]), float(velocity[1])), speed)
         )
 
-    def _oldest(self) -> tuple[Vec2D, Vec2D]:
+    def _oldest(self) -> tuple[Vec2D, Vec2D, float]:
         if not self._history:
             self.record()
         return self._history[0]
@@ -161,6 +165,10 @@ class PerceivedRobotState:
     def velocity(self) -> Vec2D:
         """Return the perceived robot velocity."""
         return self._oldest()[1]
+
+    def speed(self) -> float:
+        """Return the perceived plant speed before rotation into world coordinates."""
+        return self._oldest()[2]
 
 
 @numba.njit(cache=True)
@@ -191,6 +199,203 @@ def wall_hides_robot(
     return hidden
 
 
+@numba.njit(cache=True)
+def _path_clear(path, i, positions, walls, radius):
+    """Return whether the walker's disc clears finite walls and other walkers."""
+    for wall in walls:
+        if _sweep_hits_wall(path, (wall[0], wall[1], wall[2], wall[3]), radius):
+            return False
+    for j in range(len(positions)):
+        if j != i and _touches_segment(path, positions[j, 0], positions[j, 1], 2 * radius):
+            return False
+    return True
+
+
+@numba.njit(cache=True)
+def _clear_tangent(i, geometry, direction, offset, side, clearance):
+    """Join the approach tangent to a line parallel to the route past the robot.
+
+    In waypoint coordinates, the robot is (ahead, across). The two lines meet
+    on the chosen side at lateral offset across + side * clearance.
+
+    Returns:
+        The tangent unit vector, or zero when either leg is obstructed.
+    """
+    positions, walls, radius = geometry
+    x, y = positions[i]
+    ux, uy = direction
+    ahead, across = offset
+    distance = hypot(ahead, across)
+    clearance = min(distance, clearance)
+    lateral = across + side * clearance
+    if side * lateral <= 0.0:
+        return 0.0, 0.0
+    sine = side * clearance / distance
+    cosine = sqrt(max(0.0, 1.0 - sine * sine))
+    forward = (ahead * cosine - across * sine) / distance
+    turn = (across * cosine + ahead * sine) / distance
+    if turn * side <= 0.0:
+        return 0.0, 0.0
+    along = forward * lateral / turn
+    corner_x = x + along * ux - lateral * uy
+    corner_y = y + along * uy + lateral * ux
+    if not _path_clear((x, y, corner_x, corner_y), i, positions, walls, radius):
+        return 0.0, 0.0
+    remaining = ahead + clearance - along
+    exit_path = (corner_x, corner_y, corner_x + remaining * ux, corner_y + remaining * uy)
+    if not _path_clear(exit_path, i, positions, walls, radius):
+        return 0.0, 0.0
+    return forward * ux - turn * uy, forward * uy + turn * ux
+
+
+class StoppedRobotSteering:
+    """Keep one passing side per walker for one perceived stopped robot."""
+
+    rule = "clear_tangent_v2"
+    activation = "perceived_rest_conflict_or_continued_wait"
+
+    def __init__(
+        self,
+        gap: float,
+        goal: DesiredForceConfig,
+        get_walls: Callable[[], np.ndarray],
+        get_speed: Callable[[], float],
+    ) -> None:
+        """Use the installed goal dynamics, wall geometry and perceived plant speed."""
+        self.gap = gap
+        self.goal = goal
+        self.get_walls = get_walls
+        self.get_speed = get_speed
+        self.sides: dict[int, int] = {}
+        self.waiting: set[int] = set()
+
+    def reset(self) -> None:
+        """Release both the passing side and any wait from the previous episode."""
+        self.sides.clear()
+        self.waiting.clear()
+
+    def apply(
+        self,
+        peds: PedState,
+        robot_motion: tuple[Vec2D, Vec2D],
+        robot_radius: float,
+        forces: np.ndarray,
+        multipliers: np.ndarray | None,
+    ) -> None:
+        """Add the change in desired velocity to the TTC response under one cap."""
+        resting = self.get_speed() < ROBOT_REST_SPEED_M_S
+        if not resting:
+            self.sides.clear()
+            if not self.waiting:
+                return
+        robot, velocity = robot_motion
+        positions, velocities, goals = peds.pos(), peds.vel(), peds.goal()
+        geometry = positions, self.get_walls().reshape(-1, 6), peds.agent_radius
+        body = peds.agent_radius + robot_radius
+        previous_waits = self.waiting
+        self.waiting = set()
+        for i, position in enumerate(positions):
+            if i in peds.contact_held_indices or (multipliers is not None and multipliers[i] <= 0):
+                self.sides.pop(i, None)
+                continue
+            speed = peds.desired_speeds[i]
+            dx, dy = robot[0] - position[0], robot[1] - position[1]
+            distance = hypot(dx, dy)
+            if distance <= body or distance > body + self.gap + speed * TTC_HORIZON_S:
+                self.sides.pop(i, None)
+                continue
+            correction = None
+            if resting:
+                correction = self._detour(i, geometry, goals[i], (dx, dy), speed, body)
+            elif i in previous_waits and distance < body + self.gap:
+                correction = self._continue_wait(
+                    goals[i] - position, (dx, dy), velocity, speed, body
+                )
+                if correction is not None:
+                    self.waiting.add(i)
+            if correction is None:
+                continue
+            weight = _ttc_heading_weight(
+                velocities[i], goals[i], position, dx / distance, dy / distance
+            )
+            forces[i] = self._combined_response(forces[i], correction, speed, weight)
+
+    def _combined_response(self, force, correction, speed, weight):
+        """Return the heading-weighted change in goal force plus TTC under one cap."""
+        gain = weight * speed * self.goal.factor / self.goal.relaxation_time
+        fx = force[0] + gain * correction[0]
+        fy = force[1] + gain * correction[1]
+        limit = TTC_MAX_ACCELERATION_M_S2 * weight
+        magnitude = hypot(fx, fy)
+        if magnitude > limit:
+            return fx * limit / magnitude, fy * limit / magnitude
+        return fx, fy
+
+    def _continue_wait(self, goal, relative, velocity, speed, body):
+        """Check the intended approach when a blocked walker sees the robot restart.
+
+        The measured velocity can be zero or sideways just before the walker
+        accelerates toward the waypoint. Check the closest approach at the desired
+        speed, ending the prediction at the waypoint or the normal horizon.
+
+        Returns:
+            A correction cancelling only the inward goal component, or None
+            if the walker can resume the approach.
+        """
+        length = hypot(*goal)
+        if not isfinite(length) or length <= self.goal.goal_threshold or speed <= 0:
+            return None
+        ux, uy = goal[0] / length, goal[1] / length
+        dx, dy = relative
+        vx, vy = speed * ux - velocity[0], speed * uy - velocity[1]
+        closing = dx * vx + dy * vy
+        inward = dx * ux + dy * uy
+        if closing <= 0 or inward <= 0:
+            return None
+        time = min(TTC_HORIZON_S, length / speed, closing / (vx * vx + vy * vy))
+        if hypot(dx - time * vx, dy - time * vy) >= body + TTC_CLEARANCE_MARGIN_M:
+            return None
+        scale = -inward / (dx * dx + dy * dy)
+        return scale * dx, scale * dy
+
+    def _detour(self, i, geometry, goal, relative, speed, body):
+        """Return the heading change for a predicted crossing of the waypoint path."""
+        gx, gy = goal - geometry[0][i]
+        length = hypot(gx, gy)
+        if not isfinite(length) or length <= self.goal.goal_threshold or speed <= 0:
+            self.sides.pop(i, None)
+            return None
+        ux, uy = gx / length, gy / length
+        dx, dy = relative
+        ahead, across = dx * ux + dy * uy, dy * ux - dx * uy
+        if not 0 < ahead < length:
+            self.sides.pop(i, None)
+            return None
+        preferred = body + self.gap
+        committed = self.sides.get(i)
+        if committed is None:
+            prediction = body + TTC_CLEARANCE_MARGIN_M
+            if (
+                abs(across) >= prediction
+                or ahead - sqrt(prediction**2 - across**2) > speed * TTC_HORIZON_S
+            ):
+                return None
+        elif -committed * across >= preferred:
+            # Follow the waypoint again, retaining the choice until abreast.
+            return None
+        # The nearer tangent needs less turning. Exact ties take the left side.
+        first = -1 if across > 0 else 1
+        sides = (committed,) if committed else (first, -first)
+        for clearance in (preferred, body + min(self.gap, TTC_CLEARANCE_MARGIN_M), body):
+            for side in sides:
+                tx, ty = _clear_tangent(i, geometry, (ux, uy), (ahead, across), side, clearance)
+                if tx or ty:
+                    self.sides[i] = side
+                    return tx - ux, ty - uy
+        self.waiting.add(i)
+        return None
+
+
 class PedRobotForce:
     """PySocialForce-compatible robot interaction force for pedestrians.
 
@@ -208,6 +413,7 @@ class PedRobotForce:
         *,
         law: str = POSITION_ONLY_ROBOT_FORCE,
         get_robot_velocity: Callable[[], Vec2D] | None = None,
+        steering: StoppedRobotSteering | None = None,
     ):
         """Create a robot-aware pedestrian force.
 
@@ -218,6 +424,7 @@ class PedRobotForce:
             get_ped_response_multipliers: Callback returning a float array of shape (num_peds,)
             law: Selected robot interaction law.
             get_robot_velocity: World-frame velocity callback required by the TTC law.
+            steering: Optional tangent response for a resting robot.
         """
         if law == TTC_ROBOT_FORCE:
             if get_robot_velocity is None:
@@ -231,6 +438,7 @@ class PedRobotForce:
         self.get_ped_response_multipliers = get_ped_response_multipliers
         self.law = law
         self.get_robot_velocity = get_robot_velocity
+        self.steering = steering
         self.last_forces = 0.0
 
     def __call__(self) -> np.ndarray:
@@ -238,16 +446,18 @@ class PedRobotForce:
         ped_positions = self.peds.pos()
         robot_pos = self.get_robot_pos()
         forces = np.zeros((self.peds.size(), 2))
+        velocity = (0.0, 0.0)
         if self.law == TTC_ROBOT_FORCE:
             # Construction requires this callback for the TTC profile.
             get_robot_velocity = cast("Callable[[], Vec2D]", self.get_robot_velocity)
+            velocity = get_robot_velocity()
             ttc_robot_force(
                 forces,
                 ped_positions,
                 self.peds.vel(),
                 self.peds.goal(),
                 robot_pos,
-                get_robot_velocity(),
+                velocity,
                 self.peds.agent_radius + self.config.robot_radius,
             )
         else:
@@ -257,15 +467,18 @@ class PedRobotForce:
             )
             ped_robot_force(forces, ped_positions, robot_pos, threshold)
             forces = forces * self.config.force_multiplier
+        multipliers = None
         if self.get_ped_response_multipliers is not None:
-            multipliers = self.get_ped_response_multipliers()
-            if multipliers is not None:
-                multipliers = np.asarray(multipliers, dtype=float)
-                # Guard against a stale/mismatched multiplier vector (issue #4618 R6):
-                # the pedestrian count can change (e.g. an appended ego row), so only
-                # scale when the per-pedestrian multipliers line up with the force rows.
-                if multipliers.shape[0] == forces.shape[0]:
-                    forces = forces * multipliers[:, np.newaxis]
+            values = self.get_ped_response_multipliers()
+            # A row appended for the ego can invalidate an earlier role vector.
+            if values is not None and np.shape(values) == (len(forces),):
+                multipliers = np.asarray(values, dtype=float)
+        if self.steering is not None:
+            self.steering.apply(
+                self.peds, (robot_pos, velocity), self.config.robot_radius, forces, multipliers
+            )
+        if multipliers is not None:
+            forces = forces * multipliers[:, np.newaxis]
         self.last_forces = forces
         return forces
 

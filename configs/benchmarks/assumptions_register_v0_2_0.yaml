@@ -395,7 +395,7 @@ rows:
     citation: Design choice after the paired checks in #10661 (robot_sf/sim/simulator.py, _configure_foundation_wall)
   status: decided
   varied_by: [legacy_plant, rq3_P0]
-  note: Wall and pedestrian-pair constraints use physical radii. Only braking for a stopped robot reserves a surface gap (A-27).
+  note: Wall and pedestrian-pair constraints use physical radii. Passing and waiting use the preferred gap in A-27 without expanding either body.
   foundation_register: F-08
 - id: A-19
   group: pedestrian body and motion
@@ -459,7 +459,7 @@ rows:
   foundation_register: F-14
 - id: A-23
   group: pedestrian response to the robot
-  assumption: The robot avoidance force uses this prediction horizon. Stopped-robot braking uses the available distance (A-27).
+  assumption: Collision prediction and the decision to start steering around a stopped robot use this horizon. Stopped-robot braking uses the available distance (A-27).
   value: 3.0
   unit: s
   set_in:
@@ -488,7 +488,7 @@ rows:
   status: provisional
   varied_by: [legacy_plant, rq3_P0, ped_inattentive, wave_2]
   foundation_register: F-14
-  note: The original sweep used a 0.45 m robot radius. The force cap is independent of the braking distance in A-27.
+  note: The original sweep used a 0.45 m robot radius. The force and the change in desired direction share one cap. Braking in A-27 separately limits inward speed.
 - id: A-25
   group: pedestrian response to the robot
   assumption: Pedestrians keep this extra clearance from the robot when predicting a collision.
@@ -503,10 +503,10 @@ rows:
   status: provisional
   varied_by: [legacy_plant, rq3_P0, ped_inattentive, wave_2]
   foundation_register: F-14
-  note: The original probes used a 0.45 m robot radius. The prediction margin is separate from the stopped surface gap in A-27.
+  note: The original probes used a 0.45 m robot radius. This margin also defines a conflict on the path to the waypoint. The preferred passing gap in A-27 may be larger.
 - id: A-26
   group: pedestrian response to the robot
-  assumption: The avoidance force has zero weight for a robot directly behind the pedestrian and half weight at 90 degrees. Braking in A-27 limits inward motion independently.
+  assumption: The combined response, including steering, has zero weight for a robot directly behind the pedestrian and half weight at 90 degrees. Braking in A-27 limits inward motion independently.
   value: 0.0
   unit: "1"
   set_in:
@@ -540,12 +540,17 @@ rows:
     It is a modelling choice. A glancing path keeps the physical braking bound only if the line
     misses the robot and the pedestrian can brake from the speed cap along that path without
     touching a wall, an obstacle or another body at its current position.
-    A late stop can still cause contact. Zero restores body-only
-    braking and 0.18 m tests a smaller gap in development.
+    When the waypoint path predicts a conflict, the pedestrian aims along a clear tangent,
+    preferring the shorter detour and keeping that side until clear. The passing gap may
+    shrink in tight spaces. After a perceived restart, a blocked walker still inside the
+    gap tries to avoid accelerating inward until the predicted conflict clears or the gap
+    opens. This response shares the cap in A-24. A late stop can still cause contact.
+    In development, disable stopped_robot_steering to isolate braking and set the gap
+    to zero for body-only braking or to 0.18 m for the intermediate comparison.
   foundation_register: F-14
 - id: A-28
   group: pedestrian response to the robot
-  assumption: A robot slower than this counts as at rest, for applying the stopped surface gap (A-27) and for calling a contact passive.
+  assumption: A robot slower than this counts as at rest, both for deciding whether to pass or wait (A-27) and for calling a contact passive.
   value: 0.05
   unit: m/s
   set_in:
@@ -572,7 +577,7 @@ rows:
       walking in single file. The 0.5 s delay in ped_late_reaction tests sensitivity only.
   status: provisional
   varied_by: [ped_inattentive, ped_late_reaction]
-  note: State this as a scope limit in the release text. The late-reaction arm delays the avoidance force by 0.5 s. Stopped-robot braking still uses the current robot state. No arm uses the line-of-sight setting that lets walls hide the robot.
+  note: State this as a scope limit in the release text. The late-reaction arm delays the avoidance force, passing decision and end of a wait by 0.5 s. Stopped-robot braking still uses the current robot state. No arm uses the line-of-sight setting that lets walls hide the robot.
 # Groups, density and spawning
 - id: A-30
   group: groups, density and spawning
@@ -1208,7 +1213,7 @@ rows:
     citation: surface_clearance_v1 (robot_sf/benchmark/metrics.py, CLEARANCE_DEFINITION)
   status: decided
   varied_by: []
-  note: The clearance metric uses body radii even when the walker misses the stopping target (A-27).
+  note: The clearance metric uses body radii throughout a detour or a stop (A-27).
   foundation_register: F-22
 - id: A-66
   group: outcomes and metrics
@@ -1240,7 +1245,7 @@ rows:
       distances. Their 0.50 m condition measures the distance between centres.
   status: provisional
   varied_by: []
-  note: A walker waiting at the nominal 0.36 m gap is within this near-miss band.
+  note: A walker passing or waiting at the nominal 0.36 m gap is within this near-miss band.
   foundation_register: F-22
 - id: A-68
   group: outcomes and metrics
@@ -1256,7 +1261,7 @@ rows:
   status: decided
   varied_by: []
   foundation_register: F-22
-  note: The event measures the model's avoidance force (A-24). The braking projection (A-27) contributes no force to this measure.
+  note: The event measures the combined avoidance and steering response (A-24). The braking projection (A-27) contributes no force to this measure.
 - id: A-69
   group: outcomes and metrics
   assumption: Each cell runs this many evaluation seeds.

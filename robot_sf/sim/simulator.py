@@ -134,6 +134,7 @@ from robot_sf.prediction.oracle_transition_trace import (
     TransitionBoundary,
     TransitionBoundaryKind,
 )
+from robot_sf.sim.pedestrian_force_profiles import apply_pedestrian_force_profile
 from robot_sf.sim.pedestrian_model_variants import (
     HSFM_ALIGNMENT_TORQUE_V1,
     HSFM_ANISOTROPIC_FOV_V1,
@@ -585,6 +586,9 @@ def _build_pysf_simulation(  # noqa: C901, PLR0913
     )
     foundation_wall = _configure_foundation_wall(pysf_config, config, add_ego_state=add_ego_state)
     _apply_ped_desired_speed_config(pysf_config, config)
+    robot_force_config = apply_pedestrian_force_profile(
+        pysf_config, config.prf_config, getattr(config, "pedestrian_force_profile", None)
+    )
     spawn_config = PedSpawnConfig(
         config.peds_per_area_m2,
         config.max_peds_per_group,
@@ -666,7 +670,7 @@ def _build_pysf_simulation(  # noqa: C901, PLR0913
             sf_config,
             robots,
             peds_have_obstacle_forces,
-            config.prf_config,
+            robot_force_config,
             config.apf_config,
             pedestrian_response_multipliers,
         ),

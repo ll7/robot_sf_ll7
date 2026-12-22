@@ -1,0 +1,6 @@
+# Counter-experiment. The release profile with one rule exchanged: without a free velocity ORCA
+# stops instead of taking the one that breaks its constraints least.
+# docs/analysis/people_and_escape_checks.md, "Switches for counter-experiments".
+base_config_path: configs/algos/orca_release_v0_0_8.yaml
+params:
+  orca_no_free_velocity_rule: stop

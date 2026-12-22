@@ -1,0 +1,7 @@
+# Counter-experiment. The release profile with 0.10 m more gap to pedestrians. The gap to walls
+# stays at the release value of 0 m.
+# docs/analysis/people_and_escape_checks.md, "Switches for counter-experiments".
+base_config_path: configs/algos/socnav_sampling_release_v0_0_8.yaml
+params:
+  goal_tolerance: 0.20
+  sampling_pedestrian_margin: 0.10

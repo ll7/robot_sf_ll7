@@ -1,0 +1,7 @@
+# Counter-experiment. The release profile with one rule exchanged: without a free motion the
+# sampler drives the least blocked one instead of stopping.
+# docs/analysis/people_and_escape_checks.md, "Switches for counter-experiments".
+base_config_path: configs/algos/socnav_sampling_release_v0_0_8.yaml
+params:
+  goal_tolerance: 0.20
+  sampling_no_free_motion_rule: least_blocked

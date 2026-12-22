@@ -194,3 +194,43 @@ def test_switches_enter_the_settings_only_when_changed():
     }
     assert not set(changed) & set(default)
     assert SocNavPlannerConfig(**changed).to_dict() == {**default, **changed}
+
+
+@pytest.mark.parametrize(
+    ("key", "file", "change"),
+    [
+        (
+            "orca",
+            "orca_release_v0_2_0_stop_without_free_velocity",
+            {"orca_no_free_velocity_rule": "stop"},
+        ),
+        (
+            SAMPLING,
+            "socnav_sampling_release_v0_2_0_least_blocked",
+            {"sampling_no_free_motion_rule": "least_blocked"},
+        ),
+        (
+            SAMPLING,
+            "socnav_sampling_release_v0_2_0_people_margin_010",
+            {"sampling_pedestrian_margin": 0.1},
+        ),
+    ],
+)
+def test_profile_changes_one_setting_of_the_release_planner(base, key, file, change):
+    """The campaign's own resolver, with the profile in place of the release file."""
+    row = inputs.PLANNERS[key]
+
+    def resolved(path):
+        algo, config = inputs.loop.resolve_episode_policy_runtime(
+            default_algo=row["algo"],
+            algo_config_path=path,
+            algo_config=inputs.loop._parse_algo_config(path),
+            scenario=base[0],
+            seed=1001,
+        )
+        passage, _, _, _ = inputs._passage(base[1], 1.80, 0, 0, 0, people=False)
+        policy = inputs._policy(algo, config, base[0], passage, 1001)
+        return policy._planner_adapter.config.to_dict()
+
+    release = resolved(row["algo_config"])
+    assert resolved(f"configs/algos/{file}.yaml") == {**release, **change}

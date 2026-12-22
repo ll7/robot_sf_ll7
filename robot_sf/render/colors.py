@@ -21,10 +21,11 @@ ROBOT_DASH = (5, 2)
 PEDESTRIAN_DASH = (2, 1.5)
 
 
-def body_fill(color: tuple[int, ...]) -> tuple[int, ...]:
+def body_fill(color: tuple[int, ...]) -> tuple[int, int, int]:
     """Return the body and start fill by mixing the outline with white."""
     weight = 0.38 if color == PEDESTRIAN else 0.28
-    return tuple(round(w + (c - w) * weight) for c, w in zip(color[:3], WHITE, strict=True))
+    red, green, blue = (round(w + (c - w) * weight) for c, w in zip(color[:3], WHITE, strict=True))
+    return red, green, blue
 
 
 ROBOT_FILL = body_fill(ROBOT)

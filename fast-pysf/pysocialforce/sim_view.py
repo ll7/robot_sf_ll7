@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from signal import SIGINT, signal
 from threading import Thread
 from time import sleep
+from types import ModuleType
 
 import numpy as np
 import pygame
@@ -17,12 +18,14 @@ from pysocialforce.map_config import MapDefinition
 from pysocialforce.simulator import SimState
 
 # PySocialForce can also be installed without the simulator.
+scene: ModuleType | None = None
 try:
-    from robot_sf.render import colors as scene
+    from robot_sf.render import colors
 except ModuleNotFoundError as error:
     if error.name != "robot_sf":
         raise
-    scene = None
+else:
+    scene = colors
 
 os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "hide"
 

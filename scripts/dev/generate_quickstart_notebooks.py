@@ -579,7 +579,7 @@ def build_notebook_03() -> nbf.notebooknode:
             states = episode.states
             print(f"Loaded {len(states)} recorded states.")
 
-            from robot_sf.render import colors as scene
+            from robot_sf.render import colors as scene  # internal-import-exception: shared scene palette is not exposed by the facade
 
             robot_path = np.array([s.robot_pose[0] for s in states])
             # Final pedestrian positions (last recorded frame).

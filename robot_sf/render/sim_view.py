@@ -23,7 +23,7 @@ except ImportError as err:
 from loguru import logger
 
 from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
-from robot_sf.common.types import PedPose, RgbColor, RobotPose, Vec2D
+from robot_sf.common.types import PedPose, RobotPose, Vec2D
 from robot_sf.nav.map_config import MapDefinition, Obstacle
 from robot_sf.nav.occupancy_grid import (
     OCCUPANCY_FREE_THRESHOLD,
@@ -544,11 +544,8 @@ class SimulationView:
             self._augment_robot_rotation_action(state.robot_pose, state.robot_action)
             if hasattr(state.robot_action, "goal"):
                 goal = state.robot_action.goal
-                if (
-                    not self._legacy_marks
-                    and getattr(state, "planned_path", None)
-                    and len(state.planned_path) > 2
-                ):
+                path = getattr(state, "planned_path", None)
+                if not self._legacy_marks and path and len(path) > 2:
                     pygame.draw.circle(
                         self.screen,
                         self._style_color("waypoint", ROBOT_COLOR),
@@ -1089,7 +1086,8 @@ class SimulationView:
         """Draw a point marker without implying a physical footprint."""
         size = max(5, round(self.scaling * 0.55))
         rect = pygame.Rect(0, 0, size, size)
-        rect.center = self._scale_tuple(point)
+        x, y = self._scale_tuple(point)
+        rect.center = (int(x), int(y))
         fill = (
             colors.body_fill(color) if start else self._style_color("background", BACKGROUND_COLOR)
         )
@@ -1163,7 +1161,7 @@ class SimulationView:
         origin: tuple[float, float],
         direction: np.ndarray,
         speed_mps: float,
-        color: tuple[int, int, int] | tuple[int, int, int, int],
+        color: tuple[int, ...],
         speed_scale: float,
     ) -> None:
         """Draw a thin direction line plus a speed line scaled by horizon."""
@@ -1203,7 +1201,7 @@ class SimulationView:
         origin: tuple[float, float],
         direction: np.ndarray,
         length_m: float,
-        color: tuple[int, int, int] | tuple[int, int, int, int],
+        color: tuple[int, ...],
         width_px: int,
     ) -> None:
         """Draw a single vector line from an origin in world-space meters."""
@@ -1605,7 +1603,7 @@ class SimulationView:
         )
 
         # Colors keyed by channel enum; fallback uses obstacle color
-        channel_color_map: dict[GridChannel, tuple[int, int, int]] = {
+        channel_color_map: dict[GridChannel, tuple[int, ...]] = {
             GridChannel.OBSTACLES: self._style_color("grid_obstacle", GRID_OBSTACLE_COLOR),
             GridChannel.PEDESTRIANS: self._style_color("grid_pedestrian", GRID_PEDESTRIAN_COLOR),
         }
@@ -1622,9 +1620,10 @@ class SimulationView:
                 if ch_idx < len(grid.config.channels)
                 else GridChannel.OBSTACLES
             )
-            channel_color = channel_color_map.get(
+            # Each cell supplies its own alpha, so an override's alpha is not used.
+            red, green, blue = channel_color_map.get(
                 channel_enum, channel_color_map[GridChannel.OBSTACLES]
-            )
+            )[:3]
 
             # Skip rendering if channel visibility is toggled off
             if not self.grid_channel_visibility.get(ch_idx, True):
@@ -1653,7 +1652,7 @@ class SimulationView:
                     cell_pixel_size,
                     cell_pixel_size,
                 )
-                rects_to_draw.append((rect, (*channel_color, alpha)))
+                rects_to_draw.append((rect, (red, green, blue, alpha)))
 
             # Batch draw all rectangles for this channel (more efficient than per-cell draw calls)
             for rect, color in rects_to_draw:
@@ -1799,7 +1798,7 @@ class SimulationView:
         logger.debug(f"Grid channel {channel_idx} visibility: {not current}")
         self.redraw_needed = True
 
-    def _draw_grid(self, grid_increment: int = 50, grid_color: RgbColor = colors.LIGHT_GRAY):
+    def _draw_grid(self, grid_increment: int = 50, grid_color: tuple[int, ...] = colors.LIGHT_GRAY):
         """
         Draw a grid on the screen.
         :param grid_increment: The increment of the grid in pixels.
@@ -1839,7 +1838,7 @@ class SimulationView:
     def _draw_camera_aligned_grid(
         self,
         grid_increment: int,
-        grid_color: RgbColor,
+        grid_color: tuple[int, ...],
     ) -> None:
         """Draw an unrotated grid through the active camera transform."""
         if self._camera_center_world is None:

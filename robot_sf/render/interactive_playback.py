@@ -494,7 +494,7 @@ class InteractivePlayback(SimulationView):
     def _draw_trajectory(
         self,
         trajectory: deque[tuple[float, float]],
-        color: tuple[int, int, int],
+        color: tuple[int, ...],
         width: int = 2,
     ):
         """Draw a trajectory as connected lines."""

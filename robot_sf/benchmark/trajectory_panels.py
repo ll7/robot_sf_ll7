@@ -343,20 +343,27 @@ def _render_episode_panel(
                 label="start",
             )
             terminal = str(trace.frames[-1].planner.get("event", ""))
-            reached_goal = episode.category == "success"
-            ax.scatter(
-                [xs[-1]],
-                [ys[-1]],
-                **(
-                    {"edgecolors": scene.ROBOT_HEX, "facecolors": "none"}
-                    if reached_goal
-                    else {"color": scene.contact(terminal)}
-                ),
-                marker="s" if reached_goal else "x",
-                s=55,
-                zorder=3,
-                label="terminal",
-            )
+            if episode.category == "success":
+                ax.scatter(
+                    [xs[-1]],
+                    [ys[-1]],
+                    marker="s",
+                    facecolors="none",
+                    edgecolors=scene.ROBOT_HEX,
+                    s=55,
+                    zorder=3,
+                    label="terminal",
+                )
+            else:
+                ax.scatter(
+                    [xs[-1]],
+                    [ys[-1]],
+                    marker="x",
+                    color=scene.contact(terminal),
+                    s=55,
+                    zorder=3,
+                    label="terminal",
+                )
         for ped_id, points in sorted(pedestrian_tracks.items()):
             if not points:
                 continue

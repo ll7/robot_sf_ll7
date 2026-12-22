@@ -80,6 +80,18 @@ both steps and this standstill as a limitation on 30 September
 every decision of the planner, not only those beside the goal. The planner therefore stays as it is and the
 two strict expected failures in `test_empty_room_goal_beside_the_robot` hold the finding.
 
+The second comparison has been there since the first version of the planner on 5 March, together with
+the distance limits that every step of a plan must keep. The report of that day says that these limits
+ended the early crossing contacts of a first draft. It gives no reason for the comparison, and the module text of the same day
+says that the first command of the best plan runs. The plan's own check covers more than the
+comparison needs: people and walls at every step of the 2 s, walls again while the robot brakes to a stop after them,
+and larger distances for the first step. What it cannot promise is the next decision, because the
+search starts anew and does not keep the plan.
+
+`predictive_cem_release_v0_2_0_best_plan.yaml` is a counter-experiment that judges the plan by its own cost.
+It ends a recorded standstill in a doorway (`test_cem_comparison_decides_in_the_doorway`). It does not end
+the standstill beside the goal at 0.3 and 0.6 m, because there the search has to find the plan first.
+
 The goal baseline and GA3C-CADRL have no stopping tolerance, so A-53 does not apply. From the same 40 poses,
 0.25 to 2 m from the goal, they pass within 0.20 m in 35 and 13 cases within 20 s. In the others
 they circle the goal at full turn rate, the baseline at 0.2 to 0.6 m and GA3C-CADRL at 0.4 to 2.1 m.

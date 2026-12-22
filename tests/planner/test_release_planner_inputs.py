@@ -937,6 +937,34 @@ def test_empty_room_goal_beside_the_robot(base, key, distance, degrees):
     assert _drive_to(base, key, distance, math.radians(degrees)) <= 0.20
 
 
+@pytest.mark.parametrize("name", ["h20", "best_plan"])
+def test_cem_comparison_decides_in_the_doorway(base, name):
+    """A recorded standstill 0.347 m beside the wall of a 1.96 m doorway, goal behind.
+
+    The search finds a permitted plan that beats standing. The release compares its first
+    command held for 2 s and stands. The counter-experiment compares the plan and moves.
+    """
+    scene, env = base
+    config = f"configs/algos/predictive_cem_release_v0_2_0_{name}.yaml"
+    with patch.dict(PLANNERS["predictive_cem"], algo_config=config):
+        algo, settings = _resolve("predictive_cem", scene, 1001)
+    assert settings.get("execute_best_plan", False) == (name == "best_plan")
+    passage, obs, _, _ = _passage(env, 1.96, 0, 0, 0, speed=0, people=False)
+    robot = DifferentialDriveRobot(env.simulator.robots[0].config)
+    robot.reset_state(((18.0, 18.0 + 0.98 - R - 0.347), -0.06))
+    passage.simulator.robots = [robot]
+    obs.update(goal_current=np.array([4.5, 17.55]), goal_next_valid=np.zeros(1))
+    obs = _observe(passage, robot, obs)
+    fn = _policy(algo, settings, scene, passage, 1001)
+    with plant_reverse_binding(robot.config):
+        commands = []
+        for stream in range(3):
+            fn._planner_adapter._rng = np.random.default_rng(stream)
+            commands.append(fn(obs))
+    moves = np.abs(commands).max(axis=1) > 1e-9
+    assert moves.all() if name == "best_plan" else not moves.any()
+
+
 def _held_speeds(key, fn, obs):
     """Return forward speeds tried from rest and the seconds each one is held."""
     a = fn._planner_adapter

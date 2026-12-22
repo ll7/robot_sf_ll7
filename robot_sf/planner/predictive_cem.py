@@ -96,6 +96,10 @@ class PredictiveCEMConfig:
     progress_escape_speed: float = 0.55
     progress_escape_heading_gain: float = 1.5
     clearance_model: str = CENTER_CLEARANCE_V1
+    # How the best plan is compared with the proposal and with standing. False
+    # judges its first command as if held over the whole look-ahead. True judges
+    # the plan itself, so the published step follows: run its first command.
+    execute_best_plan: bool = False
 
     def __post_init__(self) -> None:
         """Validate route selection and physical geometry before execution."""
@@ -1028,7 +1032,9 @@ class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
             (
                 best_sequence[0].copy(),
                 self._sequence_rollout(
-                    self._constant_sequence(
+                    best_sequence
+                    if self.config.execute_best_plan
+                    else self._constant_sequence(
                         (float(best_sequence[0, 0]), float(best_sequence[0, 1])), horizon
                     ),
                     robot_pos=robot_pos,
@@ -1263,7 +1269,20 @@ def build_predictive_cem_config(cfg: dict[str, object] | None) -> PredictiveCEMC
         progress_escape_speed=float(cfg.get("progress_escape_speed", 0.55)),
         progress_escape_heading_gain=float(cfg.get("progress_escape_heading_gain", 1.5)),
         clearance_model=str(cfg.get("clearance_model", CENTER_CLEARANCE_V1)),
+        execute_best_plan=_switch(cfg, "execute_best_plan"),
     )
+
+
+def _switch(cfg: dict[str, object], name: str) -> bool:
+    """Return an optional on/off setting, off when absent.
+
+    Raises:
+        TypeError: If the value is not a boolean.
+    """
+    value = cfg.get(name, False)
+    if not isinstance(value, bool):
+        raise TypeError(f"{name} must be a boolean")
+    return value
 
 
 __all__ = [

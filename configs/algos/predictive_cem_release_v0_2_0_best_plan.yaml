@@ -1,0 +1,7 @@
+# Counter-experiment. The release profile with one rule exchanged: the best sampled plan is judged by
+# its own cost and its first command runs, as in the published method. The release judges that first
+# command as if it were held for the whole look-ahead.
+# docs/analysis/planner_input_checks.md, "Goal beside a standing robot".
+base_config_path: configs/algos/predictive_cem_release_v0_2_0_h20.yaml
+params:
+  execute_best_plan: true

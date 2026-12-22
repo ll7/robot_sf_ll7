@@ -485,7 +485,7 @@ def test_perf_nightly_runs_xdist_race_validation_route() -> None:
     # the 4-vCPU runner) instead of the old hardcoded "32", which saturated the
     # ~16 GiB runner and tripped GitHub's SIGTERM/143 eviction watchdog.
     assert 'XDIST_RACE_WORKERS: "auto"' in workflow_text
-    # The complete suite needs more than three hours of runner time.
+    # The complete suite took 112 minutes on one runner. Slow runners need up to twice that.
     assert 'XDIST_RACE_TIMEOUT_SECONDS: "18000"' in workflow_text
     assert "PYTEST_XDIST_DIST: worksteal" in workflow_text
     assert "scripts/dev/run_xdist_race_validation.sh" in workflow_text
@@ -514,6 +514,9 @@ def test_perf_nightly_benchmark_does_not_wait_for_the_test_suite() -> None:
     race = next(
         step for step in jobs["xdist-race"]["steps"] if "race_validation" in step.get("run", "")
     )
+    # Tests that read old commits or origin/main fail in a shallow checkout.
+    checkout = jobs["xdist-race"]["steps"][0]
+    assert checkout["with"]["fetch-depth"] == 0
     # The script must end, and store its diagnosis, before the job limit.
     assert (
         int(race["env"]["XDIST_RACE_TIMEOUT_SECONDS"]) < jobs["xdist-race"]["timeout-minutes"] * 60

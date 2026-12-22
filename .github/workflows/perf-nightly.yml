@@ -86,9 +86,9 @@ jobs:
           path: output/benchmarks/perf/
           if-no-files-found: ignore
 
-  # This job runs the complete test suite on one runner. The pull request checks
-  # need more than three hours of runner time for it, spread over six shards. It
-  # must not share a job with the benchmark, which it kept from running.
+  # This job runs the complete test suite on one runner, which took 112 minutes in
+  # the first trial. It must not share a job with the benchmark, which it kept
+  # from running. Many tests need the full history, origin/main and a token.
   xdist-race:
     runs-on: ubuntu-latest
     timeout-minutes: 330
@@ -98,9 +98,13 @@ jobs:
       MPLBACKEND: Agg
       PYGAME_HIDE_SUPPORT_PROMPT: "1"
       ROBOT_SF_PERF_ENFORCE: "1"
+      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up CI Python environment
         uses: ./.github/actions/setup-ci-python

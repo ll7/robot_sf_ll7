@@ -146,9 +146,16 @@ class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
         socnav = copy(self.config.socnav)
         socnav.predictive_robot_radius = bind_robot_radius(env, declared)
         self.config = replace(self.config, socnav=socnav)
-        if isinstance(self._predictor, PredictionPlannerAdapter):
-            self._predictor.reset_prediction_history()
+        self._bind_input_version(env)
         self._predictor.config = socnav
+        if isinstance(self._predictor, PredictionPlannerAdapter):
+            if self._frozen_inputs:
+                # A reused adapter must not carry a later map or drive into replay.
+                self._predictor.reset_prediction_history()
+                self._predictor._prediction_drive_settings = None
+                self._predictor.bind_obstacle_lines([])
+            else:
+                self._predictor.bind_env(env)
         self._bind_static_obstacles(env)
         self._drive_settings = DifferentialDriveSettings()
         robots = getattr(getattr(env, "simulator", None), "robots", None)

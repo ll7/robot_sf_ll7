@@ -744,11 +744,6 @@ class RolloutDeviation(AssertionError):
 
 
 @pytest.mark.parametrize("quantity", ["wall", "motion"])
-@pytest.mark.xfail(
-    strict=True,
-    raises=RolloutDeviation,
-    reason="CEM binds its final scorer, but its proposal planner lacks the map and drive",
-)
 def test_cem_proposal_inputs(base, quantity):
     """The prediction anchor also scores paths before CEM samples around its command."""
     scene, env = base

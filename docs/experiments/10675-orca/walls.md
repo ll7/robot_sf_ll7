@@ -60,6 +60,12 @@ The world still sets the pedestrian body size and the plant-bound speed
 profile still takes its cap from the live drive. The existing margin setting
 also applies to stationary agents, so changing it affects both uses.
 
+A campaign without a speed profile takes the speed limit from its planner
+file. The base 0.2.0 campaign and the role checks therefore name
+`orca_release_v0_2_0.yaml`, which carries 1.67 m/s. All 570 pairs of planner
+and scenario in that campaign resolve to the same settings as before the
+preset change. A test checks the limit in every 0.2.0 campaign.
+
 ## Development replay
 
 The comparison used the map episode runner at `107a7f4bb` and `8f06cd220`,
@@ -71,8 +77,10 @@ Two walls from x = 8 to 24 m left a gap centered on y = 3 m. The spawn and
 goal rectangles spanned x = 3–5 and 28–30 m respectively and y = 2.8–3.2 m.
 The route ran from (5, 3) to (29, 3) with a 500-step limit.
 
-Counts are episodes with each event. No run in either column had pedestrian
-or wall contact. All 360 ORCA position paths changed.
+Counts are episodes with each event, for the release robot radius of 0.35 m.
+At this radius no run in either column had pedestrian or wall contact.
+[Larger robots](#larger-robots-touch-walls) do touch walls. All 360 ORCA
+position paths changed.
 
 | Scenario | Arrivals before | Arrivals after | Timeouts before | Timeouts after |
 | --- | ---: | ---: | ---: | ---: |
@@ -125,3 +133,43 @@ Sorting rows by planner key, scenario and start, then hashing tab-separated
 planner, scenario, start, termination reason, steps and path digest with a
 line feed after each row gave the same SHA-256 on both builds
 (`58f203a0d9f9cf8bcb3606425c9d160f9fb1a54df8900f79382f4d89652fe2b0`).
+
+## Larger robots touch walls
+
+The absence of wall contact holds for the release radius of 0.35 m. An
+independent check at that radius ran all 57 main scenarios with 30
+development starts each. None of the 1,710 corrected runs touched a wall.
+
+The radius study also uses 0.40 and 0.45 m. The same check ran 16 narrow
+scenarios with 30 development starts each, before and after the wall change.
+
+| Robot radius | Walls | Arrivals | Person contacts | Wall contacts | Timeouts |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 0.40 m | Before | 432 | 13 | 0 | 35 |
+| 0.40 m | After | 423 | 19 | 6 | 32 |
+| 0.45 m | Before | 432 | 13 | 0 | 35 |
+| 0.45 m | After | 418 | 16 | 15 | 31 |
+
+All 21 wall contacts occurred in `classic_bottleneck_high` (17),
+`francis2023_narrow_doorway` (3) and
+`classic_realworld_double_bottleneck_high` (1).
+
+The cause is the conversion to wheeled motion. ORCA returns a velocity that
+clears the wall. The wheeled robot cannot move sideways, and the adapter
+drives forward before the robot has turned to the requested heading. The body
+then leaves the path that ORCA checked. Two counter-experiments repeated the
+three scenarios at both radii, 180 runs each. In the first, the body moved with
+exactly the velocity that ORCA returned, without wheel or acceleration limits.
+In the second, the robot turned in place before it drove. Neither gave a wall
+contact. The adapter gave 21 on the same starts.
+
+This behavior belongs to the adapter. It is reported here and not tuned.
+
+### Narrowest passage
+
+The robot of 0.35 m radius needs 0.94 m with both margins. Each width and
+angle was tried in two placements with five development starts each. The robot
+crossed empty straight passages from 0.94 m (10 of 10) and passages slanted by
+15 or 45 degrees from 0.95 m (20 of 20). At 0.94 m the slanted ones gave 1 arrival, 18 timeouts and
+1 wall contact in 20 runs. That contact, at 45 degrees, is the only one in
+these checks at 0.35 m. The adapter crossed no passage of 0.90 m.

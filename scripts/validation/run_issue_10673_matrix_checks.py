@@ -27,7 +27,7 @@ from typing import Any
 REPO = Path(__file__).resolve().parents[2]
 PLANNERS: dict[str, str | None] = {
     "goal": None,
-    "orca": "configs/algos/orca_release_v0_0_8.yaml",
+    "orca": "configs/algos/orca_release_v0_2_0.yaml",
 }
 ENCOUNTER_SURFACE_M = 1.0
 STUCK_WINDOW_S = 5.0

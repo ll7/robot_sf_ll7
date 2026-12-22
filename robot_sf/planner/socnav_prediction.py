@@ -350,6 +350,7 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
 
     def bind_env(self, env: Any) -> None:
         """Bind static map obstacle geometry from a live Robot SF environment."""
+        self._bind_input_version(env)
         self.reset_prediction_history()
         declared = getattr(self, "_declared_robot_radius", self.config.predictive_robot_radius)
         self._declared_robot_radius = declared
@@ -970,9 +971,9 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
         """Build a risk-adaptive candidate command lattice.
 
         Here, ``lattice`` means a deterministic finite grid of controls formed
-        from discrete speed ratios and heading deltas. In near-field risk
-        states, the lattice is enriched with extra low-speed/turning options
-        and evaluated under a speed cap from ``_risk_speed_cap_ratio``.
+        from discrete speed ratios and heading deltas. A bound planner needs
+        the slow samples to approach a goal even in an empty room. Near-field
+        risk still controls the extra turns and the speed cap.
 
         Returns:
             list[tuple[float, float]]: Candidate ``(v, omega)`` commands.
@@ -987,10 +988,12 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
         )
         base_speed_ratios = [float(v) for v in self.config.predictive_candidate_speeds]
         heading_deltas = [float(v) for v in self.config.predictive_candidate_heading_deltas]
-        if np.isfinite(min_pred_dist) and min_pred_dist <= near_field:
+        nearby = np.isfinite(min_pred_dist) and min_pred_dist <= near_field
+        if nearby or (self._prediction_drive_settings is not None and not self._frozen_inputs):
             base_speed_ratios.extend(
                 float(v) for v in self.config.predictive_near_field_speed_samples
             )
+        if nearby:
             heading_deltas.extend(
                 float(v) for v in self.config.predictive_near_field_heading_deltas
             )

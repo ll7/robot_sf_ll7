@@ -785,3 +785,49 @@ def test_reversal_rollout_matches_runner(base, path):
         )
     x = positions[0, 0]
     assert x == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("key", ["prediction_planner", "predictive_cem"])
+def test_empty_goal_lattice(base, key):
+    """The slow forward commands remain reachable without a nearby pedestrian."""
+    scene, env = base
+    passage, _, _, _ = _passage(env, 2.50, 0, 0, 0, speed=0, people=False)
+    fn = _policy(*_resolve(key, scene, 1001), scene, passage, 1001)
+    planner = fn._planner_adapter
+    anchor = getattr(planner, "_predictor", planner)
+    candidates = anchor._candidate_set(future_peds=np.empty((0, 20, 2)), mask=np.zeros(0))
+    straight = {v for v, w in candidates if w == 0}
+    assert anchor.config.goal_tolerance == 0.20
+    assert {ratio * 1.67 for ratio in (0.1, 0.2, 0.35, 0.5)} <= straight
+
+
+def test_empty_goal_approach(base):
+    """From rest inside the old stopping band, close the gap using native motion."""
+    key = "prediction_planner"
+    scene, env = base
+    passage, obs, _, _ = _passage(env, 2.50, 0, 0, 0, speed=0, people=False)
+    robot = DifferentialDriveRobot(env.simulator.robots[0].config)
+    robot.reset_state(((18.0, 18.0), 0.0))
+    passage.simulator.robots = [robot]
+    obs.update(
+        goal_current=np.array([18.36, 18.0]), goal_next_valid=np.zeros(1), goal_next=np.zeros(2)
+    )
+    fn = _policy(*_resolve(key, scene, 1001), scene, passage, 1001)
+    for _ in range(20):
+        passage.simulator.robot_poses = [robot.pose]
+        pos, h = robot.pose
+        v, w = robot.current_speed
+        obs = dict(
+            obs,
+            robot_position=np.asarray(pos),
+            robot_heading=np.array([h]),
+            robot_speed=np.array([v, w]),
+            robot_velocity_xy=v * _axes(h)[0],
+            robot_angular_velocity=np.array([w]),
+        )
+        RobotEnv._update_occupancy_grid(passage, obs, obs["pedestrians_positions"])
+        action = loop._policy_command_to_env_action(env=passage, config=env.config, command=fn(obs))
+        robot.apply_action(robot.parse_action(action), DT)
+        if math.dist(robot.pos, obs["goal_current"]) <= 0.20:
+            return
+    assert math.dist(robot.pos, obs["goal_current"]) <= 0.20

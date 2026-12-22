@@ -32,6 +32,7 @@ from robot_sf.planner.socnav_base import (
     PREDICTIVE_PREDICTOR_CONSTANT_VELOCITY,
     PREDICTIVE_PREDICTOR_LEARNED,
 )
+from robot_sf.robot.action_adapters import unicycle_velocity_target_to_acceleration
 from robot_sf.robot.differential_drive import DifferentialDriveRobot, DifferentialDriveSettings
 from robot_sf.robot.reverse_drive import plant_reverse_speed
 
@@ -1068,9 +1069,10 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
             remaining = dt
             while remaining > 1e-12:
                 step_dt = min(control_dt, remaining)
-                drive.apply_action(
-                    tuple((np.asarray(command) - drive.current_speed) / step_dt), step_dt
+                acceleration = unicycle_velocity_target_to_acceleration(
+                    command, drive.current_speed, step_dt, drive=drive.config
                 )
+                drive.apply_action(tuple(acceleration), step_dt)
                 remaining -= step_dt
             positions.append(drive.pos)
             headings.append(drive.pose[1])

@@ -724,10 +724,6 @@ def test_sampler_and_force_call_arguments(base):
     assert radius == pytest.approx(R)
 
 
-class RolloutDeviation(AssertionError):
-    """Only a reproduced internal rollout mismatch may be marked expected."""
-
-
 @pytest.mark.parametrize("quantity", ["wall", "motion"])
 def test_cem_proposal_inputs(base, quantity):
     """The prediction anchor also scores paths before CEM samples around its command."""
@@ -740,27 +736,14 @@ def test_cem_proposal_inputs(base, quantity):
         if quantity == "wall":
             actual = anchor._static_footprint_clearance(obs, np.zeros((1, 2)))
             expected = case[0] / 2 - case[1] - R
-            if actual == math.inf:
-                raise RolloutDeviation(
-                    f"CEM proposal sees infinite clearance, expected {expected:.3f} m"
-                )
             assert actual == pytest.approx(expected, abs=0.01)
         else:
             x = anchor._rollout_robot(v=1.67, w=0.0, dt=DT, steps=1, observation=obs)[0, 0]
             # From rest, 1 m/s² for 100 ms gives 5 mm of trapezoidal travel.
-            if x == pytest.approx(0.167):
-                raise RolloutDeviation(
-                    f"CEM proposal predicts {x:.3f} m from rest, expected 0.005 m"
-                )
             assert x == pytest.approx(0.005)
 
 
 @pytest.mark.parametrize("path", ["sampler", "native", "prediction"])
-@pytest.mark.xfail(
-    strict=True,
-    raises=RolloutDeviation,
-    reason="Rollout conversion omits the plant's two-phase reversal",
-)
 def test_reversal_rollout_matches_runner(base, path):
     """An isolated velocity request, independent of which lattice points are selected."""
     from robot_sf.planner.drive_rollout import native_drive_rollout
@@ -779,7 +762,10 @@ def test_reversal_rollout_matches_runner(base, path):
     assert robot.pos[0] == pytest.approx(expected)
     if path == "native":
         # Used by CEM scoring and the social-force reverse guard.
-        positions, _, _ = native_drive_rollout(np.array([target]), robot.config, 0.1, 0.0, DT)
+        positions, _, velocities = native_drive_rollout(
+            np.array([target]), robot.config, 0.1, 0.0, DT
+        )
+        assert_allclose(velocities[0], target, atol=EPS)
     elif path == "prediction":
         fn = _policy(*_resolve("prediction_planner", scene, 1001), scene, passage, 1001)
         positions = fn._planner_adapter._rollout_robot(
@@ -798,6 +784,4 @@ def test_reversal_rollout_matches_runner(base, path):
             settings=robot.config,
         )
     x = positions[0, 0]
-    if x == pytest.approx(1 / 300):
-        raise RolloutDeviation(f"{path} predicts {x:.6f} m, runner travels {expected:.6f} m")
     assert x == pytest.approx(expected)

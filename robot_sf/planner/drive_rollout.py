@@ -7,6 +7,7 @@ from numba import njit
 from numba.extending import register_jitable
 
 from robot_sf.common.math_utils import clip_scalar
+from robot_sf.robot.action_adapters import unicycle_velocity_target_to_acceleration
 from robot_sf.robot.differential_drive import DifferentialDriveRobot, DifferentialDriveSettings
 
 _MAX_BATCH_COAST_BYTES = 64 * 1024**2
@@ -31,8 +32,10 @@ def native_drive_rollout(
     positions, headings, velocities = [], [], []
 
     def advance(command) -> None:
-        velocity = np.asarray(drive.current_speed)
-        drive.apply_action(tuple((np.asarray(command) - velocity) / dt), dt)
+        acceleration = unicycle_velocity_target_to_acceleration(
+            command, drive.current_speed, dt, drive=settings
+        )
+        drive.apply_action(tuple(acceleration), dt)
         positions.append(drive.pos)
         headings.append(drive.pose[1])
         velocities.append(drive.current_speed)

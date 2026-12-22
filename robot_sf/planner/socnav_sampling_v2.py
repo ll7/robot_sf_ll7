@@ -51,6 +51,7 @@ from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import dijkstra
 
 from robot_sf.common.math_utils import wrap_angle_pi_closed
+from robot_sf.robot.action_adapters import unicycle_velocity_target_to_acceleration
 from robot_sf.robot.differential_drive import DifferentialDriveRobot, DifferentialDriveSettings
 from robot_sf.robot.reverse_drive import plant_reverse_speed
 
@@ -238,7 +239,10 @@ def _rollout(  # noqa: PLR0913
         err = wrap_angle_pi_closed(target_heading - drive.pose[1])
         command = np.array([target_speed, np.clip(gain * err, -max_turn_rate, max_turn_rate)])
         previous = np.asarray(drive.pos)
-        drive.apply_action(tuple((command - drive.current_speed) / dt), dt)
+        acceleration = unicycle_velocity_target_to_acceleration(
+            command, drive.current_speed, dt, drive=settings
+        )
+        drive.apply_action(tuple(acceleration), dt)
         distance += float(np.linalg.norm(np.asarray(drive.pos) - previous))
         points[idx] = drive.pos
         travelled[idx] = distance

@@ -164,6 +164,8 @@ class PedState:
         self.get_contact_fixed_discs: (
             Callable[[], tuple[tuple[float, float, float, float], ...]] | None
         ) = None
+        # Optional rule that turns goal directions around a robot at rest.
+        self.resting_robot_passing: Callable[[np.ndarray], np.ndarray] | None = None
         self.default_tau = config.tau
         self.d_t = config.dt_secs
         self.integration_scheme = normalize_integration_scheme(config.integration_scheme)

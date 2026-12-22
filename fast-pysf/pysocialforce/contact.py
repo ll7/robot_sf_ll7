@@ -54,6 +54,10 @@ def _sweep_hits_wall(path, wall, radius):
     )
 
 
+#: Shared with the rule that leads walkers around a resting robot.
+sweep_hits_wall = _sweep_hits_wall
+
+
 @njit(nogil=True)
 def _braking_reserve(i, disc_index, proposal, braking_reach, surface_gap, geometry):
     """Choose the reserve before projection, using bodies at their current positions.

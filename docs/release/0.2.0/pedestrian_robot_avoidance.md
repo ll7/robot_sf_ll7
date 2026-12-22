@@ -74,6 +74,25 @@ key-sorted UTF-8 JSON (`ensure_ascii=False`) changed in that revision from
 `ac21a510322d6b9358f2226468466f1dc705c11ec2afa9f246f0753319dff6b9`
 to `4bf4dfb19baf3734445e0161104b1553852bbcccddc8a66eb3a4c58af8e5443f`.
 
+## Passing a robot at rest
+
+The avoidance force pushes a pedestrian sideways but cannot choose a side. In a 1.80 m footway
+a pedestrian entered the 0.20 m gap between a resting robot and the wall and stood there until the
+episode ended, with 0.90 m free on the other side. People go around a standing person and on.
+[Moussaïd et al. (2009), condition 2](https://doi.org/10.1098/rspb.2009.0405)
+
+When the straight way to the target meets a robot at rest within the 3 s horizon, the pedestrian
+now heads for the shortest way around it on which its body fits between robot and walls. It aims for
+the middle of the free room, but stays between 0.06 m and 0.36 m from the robot's surface. It keeps
+its side until the straight way is clear again. A tie goes to the right. If the body fits on neither
+side, the pedestrian stops 0.36 m short as before. Other people on the way are left to the
+existing force between pedestrians, so a crowd can still close the free side.
+
+The rule is active together with the braking rule for a resting robot, so the inattentive arm, both
+non-yielding encounters and the legacy plant do not use it. The physics record names it as
+`resting_robot_passing_rule`. The [fault sheets](../../analysis/people_and_escape_checks.md) give the
+requirement, the proof and the controls.
+
 ## Reaction delay and line of sight
 
 By default a pedestrian reacts to the current robot position and velocity, and it does so
@@ -82,7 +101,8 @@ through walls. Two settings change what the pedestrian perceives, not the force 
 seconds earlier, a whole number of simulation steps; during the first steps of an episode
 the pedestrian reacts to the robot's starting state. `pedestrian_robot_line_of_sight`
 removes the force for a pedestrian whose straight line to the robot centre crosses a wall.
-Braking for a robot at rest and collision checks still use the current robot. The per-row
+Braking for a robot at rest and collision checks still use the current robot. The way around a
+resting robot follows the delayed state, as the force does. The per-row
 force record names either setting only when it is set. The `_ped_late_reaction` arm of the
 [campaign analysis plan](../../../configs/benchmarks/campaign_v0_2_0_analysis.md) uses a
 0.5 s delay; no arm uses line of sight.

@@ -127,6 +127,7 @@ from robot_sf.ped_npc.residual_adversary import (
     ResidualAdversaryConfig,
     build_default_residual_adversary,
 )
+from robot_sf.ped_npc.resting_robot_passing import RestingRobotPassing
 from robot_sf.ped_npc.spawn_capture import SpawnSamplerCapture
 from robot_sf.prediction.oracle_transition_trace import (
     ORACLE_TRANSITION_TRACE_SCHEMA_VERSION,
@@ -327,6 +328,28 @@ def _stopped_robot_discs(robots: list[Robot]) -> tuple[tuple[float, float, float
     )
 
 
+def _robots_seen_at_rest(
+    robots: list[Robot], perceived_robots: list[PerceivedRobotState] | None
+) -> np.ndarray:
+    """Return centre and radius of each robot that pedestrians see at rest.
+
+    A pedestrian who reacts with a delay reads the same delayed robot state as the force.
+
+    Returns:
+        np.ndarray: Rows ``(x, y, radius)``, empty while every robot moves.
+    """
+    rows = []
+    for index, robot in enumerate(robots):
+        if perceived_robots is None:
+            position, speed = robot.pos, _robot_rest_check_speed(robot)
+        else:
+            perceived = perceived_robots[index]
+            position, speed = perceived.pos(), float(np.linalg.norm(perceived.velocity()))
+        if speed < ROBOT_REST_SPEED_M_S:
+            rows.append((float(position[0]), float(position[1]), float(robot.config.radius)))
+    return np.asarray(rows, dtype=float).reshape(-1, 3)
+
+
 def _make_ped_forces(  # noqa: PLR0913
     sim: PySFSimulator,
     config: PySFSimConfig,
@@ -367,6 +390,18 @@ def _make_ped_forces(  # noqa: PLR0913
     sim.peds.get_contact_fixed_discs = (
         partial(_stopped_robot_discs, robots)
         if prf_config.is_active and robot_force_law == TTC_ROBOT_FORCE
+        else None
+    )
+    # Only the foundation profile sets this gap, together with an active robot response.
+    surface_gap = getattr(config, "stopped_robot_surface_gap_m", None)
+    sim.peds.resting_robot_passing = (
+        RestingRobotPassing(
+            sim,
+            partial(_robots_seen_at_rest, robots, perceived_robots),
+            surface_gap,
+            lambda: pedestrian_response_multipliers,
+        )
+        if surface_gap is not None
         else None
     )
 
@@ -442,6 +477,16 @@ def _record_perceived_robots(simulator: Any) -> None:
     """
     for perceived in getattr(simulator, "perceived_robots", None) or ():
         perceived.record()
+
+
+def _forget_robot_observations(simulator: Any) -> None:
+    """Drop what pedestrians remember of the robot from the previous episode."""
+    for perceived in getattr(simulator, "perceived_robots", None) or ():
+        perceived.clear()
+    passing = getattr(getattr(simulator, "pysf_sim", None), "peds", None)
+    passing = getattr(passing, "resting_robot_passing", None)
+    if passing is not None:
+        passing.clear()
 
 
 def _robot_force_providers(
@@ -2248,8 +2293,7 @@ class Simulator:
         """
         check_seed_config(self.config, boundary="simulator reset")
         self._reset_social_force_state()
-        for perceived in getattr(self, "perceived_robots", None) or ():
-            perceived.clear()
+        _forget_robot_observations(self)
         self._oracle_episode_index += 1
         self._oracle_episode_id = f"simulator-episode-{self._oracle_episode_index}"
         self._oracle_transition_step_index = 0
@@ -2867,8 +2911,7 @@ class PedSimulator(Simulator):
                 np.random.SeedSequence(_pedestrian_stream_seed(self.config), spawn_key=(4,))
             )
         self._reset_social_force_state()
-        for perceived in getattr(self, "perceived_robots", None) or ():
-            perceived.clear()
+        _forget_robot_observations(self)
         self._oracle_episode_index += 1
         self._oracle_episode_id = f"simulator-episode-{self._oracle_episode_index}"
         self._oracle_transition_step_index = 0

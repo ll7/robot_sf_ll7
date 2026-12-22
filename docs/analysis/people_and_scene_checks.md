@@ -105,3 +105,88 @@ episode in this simulator, and a person who vanishes in sight of the robot would
   rule as in the other campaigns and writes `visible` or `occluded`. The behavior is untouched. The frozen
   0.0.8 records keep their old text.
 * **Control.** The same episode has the same path before and after. Campaigns with limited sight keep their marks.
+
+## Results
+
+Written after the corrections. The robot starts and the first positions of all people are the same before
+and after the change.
+
+### What stayed the same
+
+* A robot that drives its route and that nobody reacts to meets every changed person at the same time and at the
+  same walking speed as before (last two columns of `scripted_walk_ends.csv`). Three cases differ. The
+  station platform and the scaled doorways shift by 0.1 s to 0.3 s through the braking of sheet 2. In the delayed-second scenes the
+  robot no longer passes a parked first walker.
+* Outside the delayed-second events every walk is the same to the last bit until the person leaves the old end. In the
+  delayed-second events the second person feels that the first one is farther away. The second person crosses the
+  route line in the same 0.1 s step and within 1 cm of the old place.
+* The goal baseline had 151 contacts with people in 325 runs before. 13 of them were with a parked first walker, and these are gone.
+  The other 138 happen in the same step with the same person, 121 of them within 1 mm of the old place and 17 within 5 cm.
+* The pause of 2.0 s covers the meeting. The robot is closest to the crossing person at most 0.9 s after the person arrives
+  at the end of the crossing.
+* Crowd checks without a robot (single file at five densities, bottlenecks of 1.0 m and 1.2 m, head-on, crossing,
+  standing person, groups, lanes) give the same 150 result rows. The changes do not touch the walking model.
+* Every first state (robot, goal, people, speeds, groups) is the same before and after the change: 3,696 resets of 14 scenarios in the reference
+  campaign and thirteen comparison campaigns, and 1,632 resets of all 68 footway events in two campaigns, with two starts and all
+  planners. Between campaigns the robot and all scripted people start in the same places. The campaigns still differ
+  where they are meant to: higher density adds people, another pedestrian radius places the crowd differently,
+  and another robot radius moves the sampled goal.
+
+### Waits
+
+The ten waiting walkers now slow down by at most 2.5 m/s², where they went from 1.2 or 1.3 m/s to zero before. Nine stand within 1 cm of the authored
+point, where they stopped 0.08 m to 0.14 m short of it before. The tenth turns toward its point on the station platform and stands
+0.12 m from it, before 0.20 m. The wait begins 0.3 s to 0.6 s later and keeps its length. In the scaled bottleneck with one
+walker, the case with the smallest time margin, the goal baseline still draws level with the person during the wait in 200 of 200
+development starts.
+
+### Joining
+
+The person comes to rest 0.80 m from the middle of the group, 0.12 m from the nearest member, and stays there. No step exceeds
+2.5 m/s² after the approach.
+
+### A robot that never leaves its start
+
+Oncoming walkers now have to get past a robot that still stands in its start area. All of them reach the old
+end. In the 1.80 m footway 35 of 60 reach the new end, because the robot in the middle leaves no room for a body on the walker's
+side. In the 2.50 m footway 54 of 60 do. No walker touches the robot. Walkers who choose the free side around a
+resting robot are a correction of their own.
+
+### Illustration
+
+Endings of five development starts (1001 to 1005) in the 65 affected scenarios and their controls, before → after. The counts show that the
+corrections act. They are no measure of a planner.
+
+| Scenes | Runs | Goal baseline arrives | ORCA arrives | Standard hybrid arrives | Standard hybrid times out |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Side entry | 30 | 17 → 17 | 15 → 15 | 6 → 25 | 24 → 5 |
+| Side entry, control | 30 | 30 → 30 | 30 → 30 | 30 → 30 | 0 → 0 |
+| Delayed second | 30 | 10 → 14 | 12 → 14 | 6 → 28 | 24 → 2 |
+| Delayed second, control | 30 | 21 → 30 | 24 → 30 | 18 → 30 | 12 → 0 |
+| Blind corner (footway) | 30 | 8 → 8 | 10 → 10 | 15 → 15 | 15 → 15 |
+| Turn-back | 30 | 6 → 6 | 26 → 26 | 26 → 27 | 4 → 3 |
+| Non-yielding | 10 | 4 → 4 | 6 → 6 | 6 → 6 | 0 → 0 |
+| Norm set, oncoming | 75 | 21 → 21 | 30 → 30 | 30 → 30 | 45 → 45 |
+| Reference scenarios | 60 | 45 → 45 | 56 → 57 | 57 → 55 | 3 → 4 |
+
+The remaining timeouts of the hybrid in the events have another cause: the person's next waypoint lies under the resting robot. In the
+group scene the hybrid timed out in two of the five starts after the change, 0.14 m from a standing member whose place did not change. On 15 further
+starts it arrived 14 times before and 14 times after.
+
+### Rules that stay
+
+`tests/benchmark/test_scripted_people.py` holds every 0.2.0 scenario to three rules.
+
+1. Nobody ends less than 0.5 m beside a robot on its route, unless the scene names the person and the reason
+   under `metadata.robot_way`. Three entries exist, all for members of a standing group.
+2. No script changes a speed faster than the walking model can.
+3. A robot that ignores people arrives in every control. Two families need a condition. In "sudden stop" and "turn-back" the
+   robot closes on a slower walker ahead, with or without the event. At 1.67 m/s a robot that ignores people runs into that
+   walker. At 0.90 m/s it arrives.
+
+### Open
+
+* Scripted walkers overshoot a waypoint at a sharp turn and at the end of a walk. The first walker of the delayed-second scenes meets the far wall
+  that way, and its velocity changes by up to 0.8 m/s in one step there.
+* In seven reference scenarios a person ends in or beside the robot's start area. A robot that has left does not meet that person again.
+* A snapshot of a running footway event does not hold the event's clock. This was so before and now includes the pause.

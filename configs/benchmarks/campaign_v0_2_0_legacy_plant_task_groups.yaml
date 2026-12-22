@@ -8,6 +8,8 @@
 # pedestrian routes or starts, or crowd density differ; `time_budget_only` when only
 # max_episode_steps differs; otherwise `unchanged`. Plant settings (robot body and drive, wall
 # force, pedestrian radius and speeds) differ by design and do not move a cell.
+# On 2026-12-22 francis2023_blind_corner moved to `changed`: its walker no longer stands beside the route
+# at the end (docs/analysis/people_and_scene_checks.md).
 # Per-start regrouping on the evaluation seeds comes from the step-zero pairing report.
 changed:
   - classic_realworld_double_bottleneck_high  # pedestrian lanes re-authored, route crowd density 0.08
@@ -23,10 +25,10 @@ changed:
   - francis2023_exiting_elevator  # pedestrian destination moved clear of the arrival path
   - francis2023_pedestrian_obstruction  # pedestrian destination moved clear of the arrival path
   - francis2023_robot_overtaking  # pedestrian destination moved clear of the arrival path
+  - francis2023_blind_corner  # the walker goes on after the corner; horizon 400 -> 450
 time_budget_only:
   - classic_merging_low                       # horizon 600 -> 650
   - classic_merging_medium                    # horizon 600 -> 650
-  - francis2023_blind_corner                  # horizon 400 -> 450
   - francis2023_pedestrian_overtaking         # horizon 600 -> 750
 unchanged:
   - classic_bottleneck_high

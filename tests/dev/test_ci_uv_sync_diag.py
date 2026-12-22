@@ -485,11 +485,39 @@ def test_perf_nightly_runs_xdist_race_validation_route() -> None:
     # the 4-vCPU runner) instead of the old hardcoded "32", which saturated the
     # ~16 GiB runner and tripped GitHub's SIGTERM/143 eviction watchdog.
     assert 'XDIST_RACE_WORKERS: "auto"' in workflow_text
-    assert 'XDIST_RACE_TIMEOUT_SECONDS: "7200"' in workflow_text
+    # The complete suite needs more than three hours of runner time.
+    assert 'XDIST_RACE_TIMEOUT_SECONDS: "18000"' in workflow_text
     assert "PYTEST_XDIST_DIST: worksteal" in workflow_text
     assert "scripts/dev/run_xdist_race_validation.sh" in workflow_text
     assert "Upload xdist race validation artifacts" in workflow_text
     assert "path: output/validation/xdist-race/" in workflow_text
+
+
+def test_perf_nightly_benchmark_does_not_wait_for_the_test_suite() -> None:
+    """The race validation used up the shared time limit, so no benchmark ran after it."""
+    jobs = yaml.safe_load(
+        (_repo_root() / ".github/workflows/perf-nightly.yml").read_text(encoding="utf-8")
+    )["jobs"]
+    owners = {
+        script: [
+            name
+            for name, job in jobs.items()
+            if any(script in step.get("run", "") for step in job["steps"])
+        ]
+        for script in ("robot_sf.benchmark.perf_trend", "run_xdist_race_validation.sh")
+    }
+    assert owners == {
+        "robot_sf.benchmark.perf_trend": ["perf-nightly"],
+        "run_xdist_race_validation.sh": ["xdist-race"],
+    }
+    assert "needs" not in jobs["perf-nightly"]
+    race = next(
+        step for step in jobs["xdist-race"]["steps"] if "race_validation" in step.get("run", "")
+    )
+    # The script must end, and store its diagnosis, before the job limit.
+    assert (
+        int(race["env"]["XDIST_RACE_TIMEOUT_SECONDS"]) < jobs["xdist-race"]["timeout-minutes"] * 60
+    )
 
 
 def test_perf_nightly_includes_xdist_memory_diagnostic_step() -> None:

@@ -166,8 +166,7 @@ class PedState:
         ) = None
         # False makes walkers brake at these discs without sliding around them.
         self.contact_slide_at_fixed_discs: bool = True
-        # Optional rule that turns goal directions around a robot at rest and names the
-        # walkers it leads (``under_way``).
+        # Optional rule that turns goal directions around a robot at rest.
         self.resting_robot_passing: Any | None = None
         self.default_tau = config.tau
         self.d_t = config.dt_secs

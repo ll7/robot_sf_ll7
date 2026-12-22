@@ -32,8 +32,8 @@ local, and a general planner would change every scene.
   so it is corrected once for all planners. It mostly helps planners that stop for people.
 * **Correction.** A waypoint counts as passed when a resting robot occupies it and the walker has come as
   close as the model lets it. Both limits follow from numbers the model already has: body radii, the
-  0.36 m stopping gap and the 0.20 m arrival radius. The walker must also see the next waypoint past
-  the walls. A final target is not skipped, because the walker has arrived where it can.
+  0.36 m stopping gap and the 0.20 m arrival radius. The walker's body must also clear the
+  walls on the straight way to the next waypoint. A final target is not skipped, because the walker has arrived where it can.
 * **Control.** A robot 1.20 m away leaves the walk unchanged, as does a scene without a resting robot.
 * **Known before.** In a side-entry scene 3 of 3 runs arrived instead of 0 of 3 when the walker also had
   somewhere to go afterwards.
@@ -57,10 +57,12 @@ local, and a general planner would change every scene.
   walker heads for the shortest way around it on a side where its body fits between robot and walls.
   It aims for the middle between robot and wall, but no more than the registered 0.36 m from the robot,
   which is a passing distance in its source. In the measured corridor the mean path also runs about
-  midway between the standing person and the wall (Moussaïd et al. 2009, Fig. 4a). The preferred stopping
-  gap is written for a walker without a clear path, so it does not hold on the way around. The physical
-  braking limit stays. If neither side fits, the walker waits as before. A tie goes to the right, the
+  midway between the standing person and the wall (Moussaïd et al. 2009, Fig. 4a). A target closer to the
+  robot than that stays reachable. If neither side fits, the walker waits as before. A tie goes to the right, the
   side people slightly prefer beside a standing person (Moussaïd et al. 2009). No new number.
+* **Second cause, found in the paired runs.** The 0.36 m stopping gap is meant for a walker without a clear
+  path past the robot. The check took a wall that the walker already touches for an obstacle, so a walker who slides
+  along a wall kept 0.36 m and stood, with 0.62 m or more free. The check now follows the walker along that wall.
 * **Control.** Walkers whose straight way is free, moving robots, and a robot that leaves no gap.
 
 ## Sheet 2: the hybrid planners' way out at a wall

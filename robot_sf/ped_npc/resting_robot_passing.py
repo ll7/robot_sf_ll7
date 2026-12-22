@@ -24,7 +24,6 @@ from pysocialforce.kernel_cache import DISK_CACHE
 from robot_sf.ped_npc.ped_robot_force import (
     TTC_CLEARANCE_MARGIN_M,
     TTC_HORIZON_S,
-    wall_hides_robot,
 )
 
 if TYPE_CHECKING:
@@ -38,6 +37,18 @@ PASSING_RULE = "free_side_around_resting_robot_v1"
 _ARC_STEP_RAD = pi / 36.0
 #: A body that touches a wall within rounding does not collide with it.
 _TOUCH_M = 1e-6
+
+
+@numba.njit(cache=DISK_CACHE)
+def _straight_way_free(
+    place: tuple[float, float], goal: tuple[float, float], walls: np.ndarray, body: float
+) -> bool:
+    """Return whether the walker's body clears every wall on the straight way."""
+    for wall in walls:
+        segment = (wall[0], wall[1], wall[2], wall[3])
+        if sweep_hits_wall((place[0], place[1], goal[0], goal[1]), segment, body - _TOUCH_M):
+            return False
+    return True
 
 
 @numba.njit(cache=DISK_CACHE)
@@ -127,7 +138,8 @@ def _choose_way(
                 low = middle
             else:
                 high = middle
-    gap = 0.5 * low
+    # A target closer to the robot than that stays reachable.
+    gap = min(0.5 * low, hypot(robot[0] - goal[0], robot[1] - goal[1]) - bodies)
     return side, gap, _way_round(place, goal, robot, bodies + gap, side, walls, body)[1]
 
 
@@ -221,10 +233,6 @@ class RestingRobotPassing:
         """Forget which side each walker chose in the previous episode."""
         self._sides = np.zeros(0, dtype=np.int64)
 
-    def under_way(self) -> np.ndarray:
-        """Return the rows of walkers that now follow a free way around a resting robot."""
-        return np.flatnonzero(self._sides)
-
     def _walls(self) -> np.ndarray:
         walls = np.asarray(self._sim.get_raw_obstacles(), dtype=float)
         return np.ascontiguousarray(walls.reshape(-1, walls.shape[-1])[:, :4])
@@ -286,5 +294,7 @@ class RestingRobotPassing:
                 and self._responds()[row]
             ):
                 following = np.asarray(following, dtype=float)
-                return not wall_hides_robot(place[None, :], following, self._walls())[0]
+                return _straight_way_free(
+                    (place[0], place[1]), (following[0], following[1]), self._walls(), body
+                )
         return False

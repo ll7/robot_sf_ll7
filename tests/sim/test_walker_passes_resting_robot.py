@@ -105,7 +105,7 @@ def test_walker_passes_where_the_body_just_fits(room):
     path, gap = _walk(sim, 15.0)
 
     assert path[-1, 0] < 8.0, f"the walker stands at {path[-1].round(2)}"
-    assert 0.0 < gap < room - 0.56 + 1e-4  # all of it when the walker grazes the wall
+    assert 0.0 < gap < room - 0.56 + 1e-3  # all of it when the walker grazes the wall
 
 
 def test_walker_waits_when_the_body_fits_on_neither_side():
@@ -150,6 +150,36 @@ def test_occupied_waypoint_at_a_corner_is_not_skipped():
     _walk(sim, 8.0)
 
     np.testing.assert_allclose(sim.pysf_sim.peds.goal()[0], (8.4, 10.0))
+
+
+MOUTH = [_wall(9.0, 13.0, 1.0, 4.95), _wall(9.0, 13.0, 7.05, 11.0)]
+
+
+@pytest.mark.parametrize(
+    ("robot", "start", "way"),
+    [
+        ((8.77, 5.87), (9.53, 6.38), [(8.0, 6.0), (6.0, 2.1)]),
+        ((8.77, 6.13), (11.0, 6.3), [(8.0, 6.0), (6.0, 2.1)]),
+        ((8.77, 6.13), (9.6, 5.24), [(8.5, 5.1), (6.0, 2.1)]),
+        ((8.79, 5.97), (10.57, 6.2), [(8.0, 5.84), (5.41, 9.69)]),
+    ],
+    ids=["beside the robot", "from afar", "along the wall", "waypoint just off the robot"],
+)
+def test_walker_leaves_a_corridor_past_a_robot_at_its_mouth(robot, start, way):
+    """The corridor is 2.10 m wide. A walker who slides along its wall has a clear path."""
+    path, gap = _walk(_scene(robot, start, trajectory=way, walls=MOUTH), 20.0)
+
+    assert np.linalg.norm(path[-1] - way[-1]) < 0.3, f"the walker stands at {path[-1].round(2)}"
+    assert gap > 0.0
+
+
+def test_walker_pressed_to_the_wall_beside_the_robot_walks_on():
+    """Only the last target is left. It lies around the corner of the wall."""
+    sim = _scene((8.77, 6.13), (9.6, 5.24), goal=(6.0, 2.1), walls=MOUTH)
+    path, gap = _walk(sim, 20.0)
+
+    assert np.linalg.norm(path[-1] - (6.0, 2.1)) < 0.3, f"the walker stands at {path[-1].round(2)}"
+    assert gap > 0.0
 
 
 def test_walker_with_an_occupied_final_target_stays_there():

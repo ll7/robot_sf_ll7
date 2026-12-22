@@ -49,8 +49,8 @@
 ### Goal beside a standing robot
 
 The CEM stands still for good when it is at rest and the goal lies about 90 degrees to its side, up to 0.9 m
-away, or 60 to 120 degrees at 0.25 to 0.30 m. The prediction planner comes to rest 0.25 to 0.28 m
-short when it starts within 0.4 m of the goal and the goal lies at 105 to 120 degrees. An earlier check also saw the CEM stand with the goal behind it. That was
+away, or 60 to 120 degrees at 0.25 to 0.30 m. The prediction planner comes to rest 0.24 to 0.28 m
+from the goal when it starts within 0.6 m of it and the goal lies at 105 to 120 degrees. An earlier check also saw the CEM stand with the goal behind it. That was
 the check itself: it drove without the reverse binding of the episode loop, which cut every reverse
 command to zero. With the binding the CEM reaches 37 of 40 random poses instead of 26.
 

@@ -138,7 +138,8 @@ line feed after each row gave the same SHA-256 on both builds
 
 The absence of wall contact holds for the release radius of 0.35 m. An
 independent check at that radius ran all 57 main scenarios with 30
-development starts each. None of the 1,710 corrected runs touched a wall.
+development starts each. None of the 1,710 corrected runs touched a wall. The
+later correction of the people cells led to [one contact](#one-wall-contact-at-035-m).
 
 The radius study also uses 0.40 and 0.45 m. The same check ran 16 narrow
 scenarios with 30 development starts each, before and after the wall change.
@@ -164,6 +165,25 @@ In the second, the robot turned in place before it drove. Neither gave a wall
 contact. The adapter gave 21 on the same starts.
 
 This behavior belongs to the adapter. It is reported here and not tuned.
+
+### One wall contact at 0.35 m
+
+The 1,710 runs above used the old grid cells for people. With people drawn at
+their body radius and centred in the grid, 1 of 25 paired development runs
+touches a wall: `classic_cross_trap_medium`, start 1003, step 111. The solver
+asks for a direction of 49 to 56 degrees, which clears the wall. The adapter's
+heading search over the grid sees the person ahead on the left and turns the
+request by one 20 degree step, towards the wall, for eleven steps in a row. At
+0.11 m from the wall the solver asks for a stop, but the robot still drives
+at 1.1 m/s and needs 0.24 m.
+
+Four repeats of the run changed one thing from step 95 on or from the start.
+Without the heading search it arrives. With people left out of the search
+grid it arrives too, in the same number of steps. With the old
+people cells it arrives. With turning in place before driving it arrives as
+well, with 0.16 m to the wall. The search looks along a line without
+the body width and does not know the solver's walls. This belongs to the
+adapter as well. It is reported and not tuned.
 
 ### Narrowest passage
 

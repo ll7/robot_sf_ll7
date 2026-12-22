@@ -21,6 +21,8 @@ _ORCA_ADAPTER_TRACE_SCHEMA_VERSION = "orca_adapter_trace.v1"
 _REVERSE_CAPABLE = "reverse_capable"
 _FORWARD_ONLY = "forward_only"
 _FOUNDATION_SPEED_CAP_MPS = 1.67
+# RVO2 computes in single precision. A half-plane is broken only beyond this rounding.
+_RVO2_ROUNDING_MPS = 1e-4
 
 # RVO2 accepts polygonal obstacles. This counterclockwise octagon encloses a unit disc.
 _STATIONARY_PEDESTRIAN_ANGLES = np.arange(8) * (pi / 4)
@@ -143,6 +145,8 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         self._commit_side_ttl = 0
         self._adapter_trace.clear()
         self._adapter_trace_step = 0
+        self._no_free_velocity = False
+        self._no_free_velocity_stops = 0
         self._clear_rvo2_simulator()
         self._reverse_mode = False
         self._reverse_blocked_steps = 0
@@ -1046,7 +1050,8 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
             preferred_velocity,
             False,
         )
-        if line_fail < len(lines):
+        self._no_free_velocity = line_fail < len(lines)
+        if self._no_free_velocity:
             new_velocity = self._linear_program3(
                 lines,
                 num_obst_lines=num_obstacle_lines,
@@ -1526,7 +1531,11 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         robot_state, _goal_state, _ped_state = self._socnav_fields(observation)
         robot_pos = np.asarray(robot_state["position"], dtype=float)
         robot_heading = float(np.asarray(robot_state["heading"], dtype=float)[0])
+        self._no_free_velocity = False
         velocity_world = self.plan_velocity_world(observation)
+        if self._no_free_velocity and self.config.orca_no_free_velocity_rule == "stop":
+            self._no_free_velocity_stops += 1
+            velocity_world = np.zeros(2)
         return self._velocity_world_to_command(
             velocity_world=velocity_world,
             robot_pos=robot_pos,
@@ -1732,7 +1741,27 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
                 preferred_velocity_world,
                 stationary_share,
             )
-        return np.asarray(sim.getAgentVelocity(robot_id), dtype=float)
+        return self._solved_velocity(sim, robot_id)
+
+    def _solved_velocity(self, sim: Any, robot_id: int) -> np.ndarray:
+        """Read the solver's velocity and note whether it breaks one of its half-planes.
+
+        RVO2 does not report that no velocity was free. Its result then lies outside at least
+        one half-plane. The check only runs for the counter-experiment that needs it.
+
+        Returns:
+            np.ndarray: World-frame velocity.
+        """
+        velocity = np.asarray(sim.getAgentVelocity(robot_id), dtype=float)
+        if self.config.orca_no_free_velocity_rule == "stop":
+            self._no_free_velocity = any(
+                dx * (y - velocity[1]) - dy * (x - velocity[0]) > _RVO2_ROUNDING_MPS
+                for x, y, dx, dy in (
+                    sim.getAgentORCALine(robot_id, index)
+                    for index in range(sim.getAgentNumORCALines(robot_id))
+                )
+            )
+        return velocity
 
     def _solve_stationary_share(
         self,
@@ -1761,7 +1790,7 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
             if sim.getAgentAgentNeighbor(robot_id, index) in stationary_ids
         }
         if not standing_lines:
-            return np.asarray(sim.getAgentVelocity(robot_id), dtype=float)
+            return self._solved_velocity(sim, robot_id)
 
         lines = []
         for index in range(line_count):
@@ -1860,6 +1889,8 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
     def diagnostics(self) -> dict[str, Any]:
         """Return execution and optional adapter-projection diagnostics."""
         payload: dict[str, Any] = {"planner_type": "ORCAPlannerAdapter"}
+        if getattr(getattr(self, "config", None), "orca_no_free_velocity_rule", None) == "stop":
+            payload["no_free_velocity_stops"] = self._no_free_velocity_stops
         enabled = bool(getattr(getattr(self, "config", None), "orca_adapter_trace_enabled", False))
         if not enabled:
             return payload

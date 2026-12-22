@@ -168,6 +168,7 @@ failures as planner outcomes as well as counting the successful passages.
 | `classic_merging_low`, `classic_merging_medium` | Horizon 600 -> 650 steps. | horizon rule |
 | `francis2023_blind_corner` | Horizon 400 -> 450 steps. | horizon rule |
 | `francis2023_pedestrian_overtaking` | Horizon 600 -> 750 steps (its own 0.7 m/s robot cap). | horizon rule |
+| `francis2023_following_human` | The person walks on their own at 1.30 m/s, straight ahead of the robot from (8.53, 3.0) to (33, 3), then steps aside to (35, 7). Before, the person's target was always the point 2 m ahead of the robot, so the person stopped and turned with it. The source has the person lead ("Lead robot"). | [Francis et al. 2023](https://arxiv.org/abs/2306.16740), Table III and Fig. 7r; [fault sheet 3](analysis/people_and_escape_checks.md) |
 | `francis2023_join_group` | h3 starts at (5.80, 13.39) instead of (5.50, 12.50), a 0.939 m move. Its distance to the nearest possible robot start rises from 1.581 m to 2.5203 m. The robot route, group goals and h3's target stay in place. | 0.45 m robot radius (#10659) and 2.52 m spawn clearance (#10644) |
 | `francis2023_join_group` | h1 and h2 start in group `anchors` (`initial_group_id`); h3 counts as joined within 0.8 m of the group centre (`join_radius_m`). Changed in the shared single-scenario file after 0.0.8. | #10216 |
 | `francis2023_leave_group` | h1, h2 and h3 start in group `anchors` (`initial_group_id`); h1 leaves it toward the exit. Changed in the shared single-scenario file after 0.0.8. | #10216 |

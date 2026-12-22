@@ -180,6 +180,9 @@ class DesiredForce:
 
         # Calculate normalized direction vector and distance to the goal
         direction, dist = normalize(goal - pos)
+        passing = getattr(self.peds, "resting_robot_passing", None)
+        if passing is not None:
+            direction = passing(direction)
 
         # Initialize force array with zeros for each pedestrian
         force = np.zeros((self.peds.size(), 2))

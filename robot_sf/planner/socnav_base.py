@@ -11,7 +11,7 @@ import sys
 import threading
 from collections.abc import Callable, Mapping
 from dataclasses import InitVar, asdict, dataclass, field, fields
-from math import atan2, pi
+from math import atan2, isfinite, pi
 from pathlib import Path
 from typing import Any
 
@@ -52,6 +52,17 @@ _ORCA_CONFIG_INIT_KEYS = frozenset(
         "orca_pedestrian_radius_m",
     }
 )
+#: What ORCA does when no velocity satisfies every half-plane, and what the bounded sampler does
+#: when no moving sample is free. Each default is the method's own rule. The other value is the
+#: rule of the other planner, for counter-experiments only.
+ORCA_NO_FREE_VELOCITY_RULES = ("safest_possible", "stop")
+SAMPLING_NO_FREE_MOTION_RULES = ("stop", "least_blocked")
+_COUNTER_EXPERIMENT_DEFAULTS = {
+    "orca_no_free_velocity_rule": ORCA_NO_FREE_VELOCITY_RULES[0],
+    "sampling_no_free_motion_rule": SAMPLING_NO_FREE_MOTION_RULES[0],
+    # None uses the wall margin for pedestrians too.
+    "sampling_pedestrian_margin": None,
+}
 _SOCNAV_CONFIG_INIT_KEYS = frozenset(
     {
         "social_force_kernel_version",
@@ -61,6 +72,7 @@ _SOCNAV_CONFIG_INIT_KEYS = frozenset(
         "predictive_heading_lattice_version",
         "predictive_pedestrian_predictor",
         *_ORCA_CONFIG_INIT_KEYS,
+        *_COUNTER_EXPERIMENT_DEFAULTS,
     }
 )
 
@@ -81,16 +93,43 @@ _PREDICTIVE_SELECTOR_DEFAULTS = {
     "predictive_heading_lattice_version": "per_step_v1",
     "predictive_pedestrian_predictor": PREDICTIVE_PREDICTOR_LEARNED,
 }
+_PRIVATE_SELECTOR_DEFAULTS = {**_PREDICTIVE_SELECTOR_DEFAULTS, **_COUNTER_EXPERIMENT_DEFAULTS}
 
-_SOCNAV_PRIVATE_SELECTORS = frozenset(_PREDICTIVE_SCORING_VERSIONS) | {"sampling_repulsion_weight"}
+_SOCNAV_PRIVATE_SELECTORS = frozenset(_PRIVATE_SELECTOR_DEFAULTS) | {"sampling_repulsion_weight"}
+
+
+def _checked_counter_experiment(name: str, value: Any) -> Any:
+    """Validate a switch that serves counter-experiments.
+
+    Returns:
+        Any: The rule name, or the margin in metres.
+    """
+    if name == "sampling_pedestrian_margin":
+        if value is None:
+            return None
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            raise TypeError(f"{name} must be a number")
+        if not isfinite(value) or value < 0.0:
+            raise ValueError(f"{name} must be finite and >= 0")
+        return float(value)
+    rules = (
+        ORCA_NO_FREE_VELOCITY_RULES
+        if name == "orca_no_free_velocity_rule"
+        else SAMPLING_NO_FREE_MOTION_RULES
+    )
+    if value not in rules:
+        raise ValueError(f"{name} must be one of {', '.join(rules)}")
+    return value
 
 
 def _resolve_private_selector(name: str, value: Any) -> Any:
-    """Validate versioned prediction selectors; retain legacy sampling weight behavior.
+    """Validate versioned selectors and switches; retain legacy sampling weight behavior.
 
     Returns:
         Any: The explicit selector value after validation.
     """
+    if name in _COUNTER_EXPERIMENT_DEFAULTS:
+        return _checked_counter_experiment(name, value)
     versions = _PREDICTIVE_SCORING_VERSIONS.get(name)
     if versions is not None and value not in versions:
         raise ValueError(f"Unsupported {name}: {value!r}")
@@ -531,6 +570,16 @@ class SocNavPlannerConfig:
     predictive_pedestrian_predictor: InitVar[str] = field(
         default=PREDICTIVE_PREDICTOR_LEARNED, kw_only=True
     )
+    # Counter-experiments. Defaults keep the planner and its serialized identity unchanged.
+    orca_no_free_velocity_rule: InitVar[str] = field(
+        default=ORCA_NO_FREE_VELOCITY_RULES[0], kw_only=True
+    )
+    sampling_no_free_motion_rule: InitVar[str] = field(
+        default=SAMPLING_NO_FREE_MOTION_RULES[0], kw_only=True
+    )
+    # Clearance to pedestrians added to the robot radius, apart from the wall margin
+    # ``sampling_footprint_margin``, which also applies to pedestrians when this is None.
+    sampling_pedestrian_margin: InitVar[float | None] = field(default=None, kw_only=True)
     # Pedestrians whose surface distance (centre distance minus robot and
     # pedestrian radius) is at most this value keep the full, uncapped legacy
     # repulsion.  1.6 m equals a 3.0 m centre distance at the release radii
@@ -638,6 +687,8 @@ class SocNavPlannerConfig:
             ) = init_vars[5:9]
         if len(init_vars) > 9:
             self.predictive_pedestrian_predictor = init_vars[9]
+        for name, value in zip(_COUNTER_EXPERIMENT_DEFAULTS, init_vars[10:], strict=False):
+            setattr(self, name, value)
 
     def __getattribute__(self, name: str) -> Any:
         """Expose the resolved kernel selector without serializing its default.
@@ -660,11 +711,11 @@ class SocNavPlannerConfig:
                 return object.__getattribute__(self, "_sampling_repulsion_weight")
             except AttributeError:
                 return None
-        if name in _PREDICTIVE_SELECTOR_DEFAULTS:
+        if name in _PRIVATE_SELECTOR_DEFAULTS:
             try:
                 return object.__getattribute__(self, "_" + name)
             except AttributeError:
-                return _PREDICTIVE_SELECTOR_DEFAULTS[name]
+                return _PRIVATE_SELECTOR_DEFAULTS[name]
         return object.__getattribute__(self, name)
 
     def _config_hash_overrides(self) -> dict[str, Any]:
@@ -689,6 +740,9 @@ class SocNavPlannerConfig:
         if self.predictive_pedestrian_predictor != PREDICTIVE_PREDICTOR_LEARNED:
             overrides["predictive_pedestrian_predictor"] = self.predictive_pedestrian_predictor
         overrides.update(self._orca_config_overrides())
+        for name, default in _COUNTER_EXPERIMENT_DEFAULTS.items():
+            if getattr(self, name) != default:
+                overrides[name] = getattr(self, name)
         return overrides
 
     def _orca_config_overrides(self) -> dict[str, Any]:
@@ -947,6 +1001,7 @@ class SamplingPlannerAdapter(OccupancyAwarePlannerMixin):
         del seed
         self._sampling_reverse_mode = False
         self._sampling_direction_streak = 0
+        self._sampling_least_blocked_steps = 0
 
     @property
     def reverse_aware(self) -> bool:
@@ -1405,6 +1460,12 @@ class SamplingPlannerAdapter(OccupancyAwarePlannerMixin):
                 getattr(self.config, "sampling_pedestrian_prediction", False)
             )
             payload["drive_limits"] = dict(getattr(self, "_sampling_drive_limits", {}) or {})
+            # Recorded only when a counter-experiment changes them.
+            if self.config.sampling_pedestrian_margin is not None:
+                payload["pedestrian_margin_m"] = self.config.sampling_pedestrian_margin
+            if self.config.sampling_no_free_motion_rule != SAMPLING_NO_FREE_MOTION_RULES[0]:
+                payload["no_free_motion_rule"] = self.config.sampling_no_free_motion_rule
+                payload["least_blocked_steps"] = self._sampling_least_blocked_steps
         return payload
 
     def _sampling_version(self) -> str:

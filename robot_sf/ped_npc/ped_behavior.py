@@ -1,6 +1,6 @@
 """Pedestrian behavior controllers for crowd zones, routes, and scripted actors."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from math import cos, dist, pi, sin, sqrt
 from typing import TYPE_CHECKING, Protocol
@@ -595,9 +595,7 @@ class SinglePedestrianBehavior:
         elif self._tick_proximity_hold(runtime):
             return
 
-        current_target = runtime.trajectory[runtime.waypoint_index]
-        pos = self.states.pos_of(runtime.ped_id)
-        if dist(pos, current_target) > self.goal_proximity_threshold:
+        if not self._has_arrived(runtime, runtime.trajectory, runtime.waypoint_index):
             return
 
         if runtime.waypoint_index in runtime.pending_waits:
@@ -608,6 +606,31 @@ class SinglePedestrianBehavior:
             return
 
         self._advance_waypoint(runtime)
+
+    def _has_arrived(
+        self, runtime: SinglePedestrianRuntime, points: Sequence[Vec2D], index: int
+    ) -> bool:
+        """Return whether the pedestrian is done with one point of its walk.
+
+        A waypoint under a resting robot cannot be reached. It counts as passed once the
+        pedestrian has come as close as the model lets it. The last target is never skipped.
+        Waits, pauses after a crossing and the way out after turning back follow the same rule.
+
+        Returns:
+            bool: True within the arrival radius, or beside a robot that occupies the waypoint.
+        """
+        waypoint = points[index]
+        if dist(self.states.pos_of(runtime.ped_id), waypoint) <= self.goal_proximity_threshold:
+            return True
+        passing = getattr(self._pysf_peds, "resting_robot_passing", None)
+        following = points[index + 1 :]
+        return (
+            passing is not None
+            and bool(following)
+            and passing.waypoint_passed(
+                runtime.ped_id, waypoint, following[0], self.goal_proximity_threshold
+            )
+        )
 
     def _tick_approach_event(self, runtime: SinglePedestrianRuntime, event: dict) -> bool:
         """Run one opt-in approach-triggered release, stop, or reversal.
@@ -662,11 +685,9 @@ class SinglePedestrianBehavior:
                 limits = self._pysf_peds.max_speeds
                 limits[runtime.ped_id] = min(limits[runtime.ped_id], onward_speed)
             return False
-        waypoint = runtime.trajectory[runtime.waypoint_index]
-        arrived = (
-            dist(self.states.pos_of(runtime.ped_id), waypoint) <= self.goal_proximity_threshold
-        )
-        if runtime.encounter_linger_s == 0.0 and not arrived:
+        if runtime.encounter_linger_s == 0.0 and not self._has_arrived(
+            runtime, runtime.trajectory, runtime.waypoint_index
+        ):
             return False
         runtime.encounter_linger_s += self.time_step_s
         if runtime.encounter_linger_s < linger["seconds"] + 0.5 * self.time_step_s:
@@ -680,8 +701,7 @@ class SinglePedestrianBehavior:
         index = runtime.encounter_exit_index
         if index + 1 >= len(points):
             return
-        position = self.states.pos_of(runtime.ped_id)
-        if dist(position, points[index]) <= self.goal_proximity_threshold:
+        if self._has_arrived(runtime, points, index):
             runtime.encounter_exit_index = index + 1
             self.states.redirect(runtime.ped_id, tuple(points[index + 1]))
 
@@ -935,9 +955,7 @@ class SinglePedestrianBehavior:
             return False
 
         if not runtime.proximity_hold_engaged:
-            pos = self.states.pos_of(runtime.ped_id)
-            hold_waypoint = runtime.trajectory[runtime.hold_waypoint_index]
-            if dist(pos, hold_waypoint) > self.goal_proximity_threshold:
+            if not self._has_arrived(runtime, runtime.trajectory, runtime.waypoint_index):
                 return False  # still walking to the curb; let normal trajectory logic run.
             runtime.proximity_hold_engaged = True
 

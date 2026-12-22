@@ -3113,6 +3113,8 @@ def _set_simulation_override_attr(
         "pedestrian_uncertainty_envelope_enabled",
         "reset_heading_toward_target",
         "pedestrian_robot_line_of_sight",
+        "pedestrian_robot_steering",
+        "pedestrian_robot_braking",
         "oracle_force_trace_enabled",
         "sampler_capture_enabled",
     }:
@@ -3277,6 +3279,8 @@ _SIMULATION_OVERRIDE_ATTRS = (
     "pedestrian_robot_reaction_delay_s",
     "pedestrian_robot_line_of_sight",
     "stopped_robot_surface_gap_m",
+    "pedestrian_robot_steering",
+    "pedestrian_robot_braking",
     "social_force_kernel_version",
     "ttc_predictive_force",
     "zanlungo_collision_prediction",

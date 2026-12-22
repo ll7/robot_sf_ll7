@@ -1,0 +1,236 @@
+"""Switches for counter-experiments: one changed rule or number per planner.
+
+* The moment without a permitted move. ORCA then drives the velocity that breaks its constraints
+  least (van den Berg et al. 2011, section 5.3), and the bounded sampler stops. Each can use the
+  other's rule.
+* The sampler's gap to pedestrians, apart from its gap to walls.
+"""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import pytest
+
+from robot_sf.planner import socnav_sampling_v2 as sampling
+from robot_sf.planner.socnav_base import SocNavPlannerConfig
+from tests.planner import test_release_planner_inputs as inputs
+
+base = inputs.base
+SAMPLING = "socnav_sampling"
+
+
+def _policy(key, base, passage, **params):
+    algo, config = inputs._resolve(key, base[0], 1001)
+    return inputs._policy(algo, {**config, **params}, base[0], passage, 1001)
+
+
+def _people(passage, obs, places, velocities):
+    """Replace the people in the observation. Places are relative to the robot, in its frame."""
+    places = np.asarray(places, dtype=float).reshape(-1, 2)
+    people = obs["robot_position"] + places
+    obs = dict(
+        obs,
+        pedestrians_positions=people,
+        pedestrians_velocities=np.asarray(velocities, dtype=float).reshape(-1, 2),
+        pedestrians_count=np.array([len(people)]),
+    )
+    inputs.RobotEnv._update_occupancy_grid(passage, obs, people)
+    return obs
+
+
+def _surrounded(base):
+    """Seven people close in on the robot. Those ahead come faster than those behind."""
+    passage, obs, _, _ = inputs._passage(base[1], 16.0, 0, 0, 0, speed=0.0, people=False)
+    angles = np.arange(7) * 2 * math.pi / 7
+    ring = np.column_stack((np.cos(angles), np.sin(angles)))
+    return passage, _people(passage, obs, ring, -ring * (1.0 + 0.5 * ring[:, :1]))
+
+
+def _gap_ahead(base, distance, *, speed=0.0):
+    """One person stands in the middle of a 1.80 m passage."""
+    passage, obs, _, _ = inputs._passage(base[1], 1.80, 0, 0, 0, speed=speed, people=False)
+    return passage, _people(passage, obs, [[distance, 0.0]], [[0.0, 0.0]])
+
+
+def _breaks_a_half_plane(planner):
+    """Independent look at the solver: does its velocity violate one of its own lines?"""
+    sim, robot = planner._rvo2_sim, planner._rvo2_robot_id
+    velocity = np.array(sim.getAgentVelocity(robot))
+    lines = [sim.getAgentORCALine(robot, i) for i in range(sim.getAgentNumORCALines(robot))]
+    # The permitted side is left of the direction.
+    return max(
+        float(np.cross([dx, dy, 0], np.append(velocity, 0) - [x, y, 0])[2] * -1)
+        for x, y, dx, dy in lines
+    )
+
+
+def test_orca_without_a_free_velocity_moves_or_stops_as_told(base):
+    passage, obs = _surrounded(base)
+    own = _policy("orca", base, passage)
+    velocity = own._planner_adapter.plan_velocity_world(obs)
+    assert _breaks_a_half_plane(own._planner_adapter) > 0.1  # the moment is real
+    assert np.linalg.norm(velocity) > 0.05
+
+    stopping = _policy("orca", base, passage, orca_no_free_velocity_rule="stop")
+    assert stopping(obs) == (0.0, 0.0)
+    assert stopping._planner_adapter.diagnostics()["no_free_velocity_stops"] == 1
+    assert "no_free_velocity_stops" not in own._planner_adapter.diagnostics()
+
+
+@pytest.mark.parametrize("distance", [1.5, 3.0, 6.0])
+def test_orca_with_a_free_velocity_does_not_notice_the_switch(base, distance):
+    passage, obs = _gap_ahead(base, distance, speed=0.4)
+    own = _policy("orca", base, passage)
+    command = own(obs)
+    assert _breaks_a_half_plane(own._planner_adapter) < 1e-4
+    assert _policy("orca", base, passage, orca_no_free_velocity_rule="stop")(obs) == command
+
+
+def test_sampler_without_a_free_motion_stops_or_moves_as_told(base):
+    passage, obs = _gap_ahead(base, inputs.R + inputs.P + 0.05)
+    own = _policy(SAMPLING, base, passage)
+    assert own(obs)[0] == 0.0
+    assert own._planner_adapter._last_sampling_v2["all_blocked"] is True
+
+    moving = _policy(SAMPLING, base, passage, sampling_no_free_motion_rule="least_blocked")
+    assert abs(moving(obs)[0]) > 0.0
+    record = moving._planner_adapter.diagnostics()
+    assert record["no_free_motion_rule"] == "least_blocked"
+    assert record["least_blocked_steps"] == 1
+    assert "no_free_motion_rule" not in own._planner_adapter.diagnostics()
+
+
+def test_sampler_with_a_free_motion_does_not_notice_the_switch(base):
+    passage, obs = _gap_ahead(base, 5.0, speed=0.4)
+    own = _policy(SAMPLING, base, passage)(obs)
+    moving = _policy(SAMPLING, base, passage, sampling_no_free_motion_rule="least_blocked")
+    assert moving(obs) == own
+    assert moving._planner_adapter.diagnostics()["least_blocked_steps"] == 0
+
+
+def _clearances_used(monkeypatch, policy, obs):
+    """Centre distances below which the swept test blocks, for walls and for people."""
+    used, original = set(), sampling._first_blocked
+
+    def spy(start, points, clearance, peds, ped_radius, threshold, ped_vel, dt):
+        used.add((round(threshold, 9), round(ped_radius + threshold, 9)))
+        return original(start, points, clearance, peds, ped_radius, threshold, ped_vel, dt)
+
+    monkeypatch.setattr(sampling, "_first_blocked", spy)
+    policy(obs)
+    return used
+
+
+@pytest.mark.parametrize("distance", [inputs.R + inputs.P + 0.05, 3.0], ids=["blocked", "free"])
+def test_sampler_gap_to_people_leaves_the_gap_to_walls(base, monkeypatch, distance):
+    passage, obs = _gap_ahead(base, distance)
+    own = _policy(SAMPLING, base, passage)
+    wider = _policy(SAMPLING, base, passage, sampling_pedestrian_margin=0.10)
+    assert _clearances_used(monkeypatch, own, obs) == {(0.35, 0.63)}
+    assert _clearances_used(monkeypatch, wider, obs) == {(0.35, 0.73)}
+    assert wider._planner_adapter.diagnostics()["pedestrian_margin_m"] == 0.10
+
+
+def test_sampler_keeps_the_wider_gap_beside_a_person(base):
+    """Drive past a standing person in an empty room and measure the passing gap."""
+
+    def passing_gap(**params):
+        passage, obs, _, _ = inputs._passage(base[1], 16.0, 0, 0, 0, speed=0.0, people=False)
+        robot = inputs.DifferentialDriveRobot(base[1].simulator.robots[0].config)
+        robot.reset_state((tuple(obs["robot_position"]), 0.0))
+        passage.simulator.robots = [robot]
+        policy = _policy(SAMPLING, base, passage, **params)
+        person = obs["robot_position"] + [2.0, 0.1]
+        gaps = []
+        for _ in range(40):
+            (x, y), heading = robot.pose
+            speed, turn = robot.current_speed
+            obs = dict(
+                obs,
+                robot_position=np.array([x, y]),
+                robot_heading=np.array([heading]),
+                robot_speed=np.array([speed, turn]),
+                robot_velocity_xy=speed * inputs._axes(heading)[0],
+                robot_angular_velocity=np.array([turn]),
+                goal_next_valid=np.zeros(1),
+                goal_next=np.zeros(2),
+            )
+            obs = _people(passage, obs, [person - [x, y]], [[0.0, 0.0]])
+            passage.simulator.robot_poses = [robot.pose]
+            action = inputs.loop._policy_command_to_env_action(
+                env=passage, config=base[1].config, command=policy(obs)
+            )
+            robot.apply_action(robot.parse_action(action), inputs.DT)
+            gaps.append(math.dist(robot.pos, person) - inputs.R - inputs.P)
+        assert robot.pos[0] > person[0]
+        return min(gaps)
+
+    own, wider = passing_gap(), passing_gap(sampling_pedestrian_margin=0.10)
+    assert own < 0.10 <= wider + 0.02
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "error"),
+    [
+        ("orca_no_free_velocity_rule", "brake", ValueError),
+        ("sampling_no_free_motion_rule", True, ValueError),
+        ("sampling_pedestrian_margin", -0.1, ValueError),
+        ("sampling_pedestrian_margin", "wide", TypeError),
+    ],
+)
+def test_switches_refuse_unknown_values(name, value, error):
+    with pytest.raises(error, match=name):
+        SocNavPlannerConfig(**{name: value})
+
+
+def test_switches_enter_the_settings_only_when_changed():
+    default = SocNavPlannerConfig().to_dict()
+    changed = {
+        "orca_no_free_velocity_rule": "stop",
+        "sampling_no_free_motion_rule": "least_blocked",
+        "sampling_pedestrian_margin": 0.1,
+    }
+    assert not set(changed) & set(default)
+    assert SocNavPlannerConfig(**changed).to_dict() == {**default, **changed}
+
+
+@pytest.mark.parametrize(
+    ("key", "file", "change"),
+    [
+        (
+            "orca",
+            "orca_release_v0_2_0_stop_without_free_velocity",
+            {"orca_no_free_velocity_rule": "stop"},
+        ),
+        (
+            SAMPLING,
+            "socnav_sampling_release_v0_2_0_least_blocked",
+            {"sampling_no_free_motion_rule": "least_blocked"},
+        ),
+        (
+            SAMPLING,
+            "socnav_sampling_release_v0_2_0_people_margin_010",
+            {"sampling_pedestrian_margin": 0.1},
+        ),
+    ],
+)
+def test_profile_changes_one_setting_of_the_release_planner(base, key, file, change):
+    """The campaign's own resolver, with the profile in place of the release file."""
+    row = inputs.PLANNERS[key]
+
+    def resolved(path):
+        algo, config = inputs.loop.resolve_episode_policy_runtime(
+            default_algo=row["algo"],
+            algo_config_path=path,
+            algo_config=inputs.loop._parse_algo_config(path),
+            scenario=base[0],
+            seed=1001,
+        )
+        passage, _, _, _ = inputs._passage(base[1], 1.80, 0, 0, 0, people=False)
+        policy = inputs._policy(algo, config, base[0], passage, 1001)
+        return policy._planner_adapter.config.to_dict()
+
+    release = resolved(row["algo_config"])
+    assert resolved(f"configs/algos/{file}.yaml") == {**release, **change}

@@ -27,9 +27,18 @@ def test_make_ped_forces_binds_robot_specific_callbacks(monkeypatch) -> None:
     """Each generated force must reference the robot it was created for."""
 
     def robot_force_stub(
-        config, peds, get_robot_pos, get_ped_response_multipliers=None, *, law, get_robot_velocity
+        config,
+        peds,
+        get_robot_pos,
+        get_ped_response_multipliers=None,
+        *,
+        law,
+        get_robot_velocity,
+        steering,
+        braking,
     ):
         assert law == TTC_ROBOT_FORCE
+        assert steering and braking
         return _ForceStub("prf", config, peds, get_robot_pos, get_robot_velocity)
 
     base_force = object()

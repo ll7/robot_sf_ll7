@@ -3,7 +3,7 @@ like pedestrians, groups and obstacles"""
 
 from dataclasses import dataclass, field, replace
 from math import atan2, cos, pi, sin
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -164,6 +164,10 @@ class PedState:
         self.get_contact_fixed_discs: (
             Callable[[], tuple[tuple[float, float, float, float], ...]] | None
         ) = None
+        # False makes walkers brake at these discs without sliding around them.
+        self.contact_slide_at_fixed_discs: bool = True
+        # Optional rule that turns goal directions around a robot at rest.
+        self.resting_robot_passing: Any | None = None
         self.default_tau = config.tau
         self.d_t = config.dt_secs
         self.integration_scheme = normalize_integration_scheme(config.integration_scheme)

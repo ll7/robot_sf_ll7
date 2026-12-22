@@ -1662,6 +1662,9 @@ def test_hybrid_rule_last_decision_includes_corridor_subgoal_diagnostics(monkeyp
     )
     monkeypatch.setattr(planner._route_guide, "plan", lambda observation: (0.0, 0.0))
     monkeypatch.setattr(planner, "_obstacle_grid_payload", lambda observation: None)
+    # The robot has stood for the 3 s that define a stall.
+    planner._progress_history.append((0.0, 4.0))
+    planner._step_index = 40
 
     planner.plan(_obs(goal=(4.0, 0.0)))
 
@@ -1835,7 +1838,9 @@ def test_hybrid_rule_static_recenter_probe_prefers_safe_rotation(monkeypatch) ->
         static_recenter_weight=2.0,
     )
     planner = HybridRuleLocalPlannerAdapter(cfg)
-    planner._progress_history.extend([(0.0, 4.0), (1.0, 4.0), (2.0, 4.0)])
+    # The robot has stood for the 3 s that define a stall.
+    planner._progress_history.append((0.0, 4.0))
+    planner._step_index = 40
     monkeypatch.setattr(planner, "_obstacle_grid_payload", lambda observation: None)
     monkeypatch.setattr(planner, "_min_obstacle_clearance", lambda point, observation: 2.0)
     monkeypatch.setattr(

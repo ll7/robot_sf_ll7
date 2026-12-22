@@ -208,6 +208,8 @@ class PedRobotForce:
         *,
         law: str = POSITION_ONLY_ROBOT_FORCE,
         get_robot_velocity: Callable[[], Vec2D] | None = None,
+        steering: bool = True,
+        braking: bool = True,
     ):
         """Create a robot-aware pedestrian force.
 
@@ -218,6 +220,8 @@ class PedRobotForce:
             get_ped_response_multipliers: Callback returning a float array of shape (num_peds,)
             law: Selected robot interaction law.
             get_robot_velocity: World-frame velocity callback required by the TTC law.
+            steering: Whether to keep the part of the force across the walking direction.
+            braking: Whether to keep the part along the walking direction.
         """
         if law == TTC_ROBOT_FORCE:
             if get_robot_velocity is None:
@@ -231,6 +235,8 @@ class PedRobotForce:
         self.get_ped_response_multipliers = get_ped_response_multipliers
         self.law = law
         self.get_robot_velocity = get_robot_velocity
+        self.steering = steering
+        self.braking = braking
         self.last_forces = 0.0
 
     def __call__(self) -> np.ndarray:
@@ -266,8 +272,34 @@ class PedRobotForce:
                 # scale when the per-pedestrian multipliers line up with the force rows.
                 if multipliers.shape[0] == forces.shape[0]:
                     forces = forces * multipliers[:, np.newaxis]
+        if not (self.steering and self.braking):
+            forces = self._keep_active_parts(forces)
         self.last_forces = forces
         return forces
+
+    def _keep_active_parts(self, forces: np.ndarray) -> np.ndarray:
+        """Split each force at the walking direction and drop the part that is switched off.
+
+        The direction follows the heading weight of the force: the velocity above 0.1 m/s,
+        otherwise the way to the target. A pedestrian without a direction can only step aside.
+
+        Returns:
+            The remaining force per pedestrian.
+        """
+        direction = np.array(self.peds.vel(), dtype=float)
+        slow = np.hypot(*direction.T) <= TTC_HEADING_SPEED_THRESHOLD_M_S
+        direction[slow] = (self.peds.goal() - self.peds.pos())[slow]
+        length = np.hypot(*direction.T)
+        moves = np.isfinite(length) & (length > 0.0)
+        unit = np.zeros_like(direction)
+        unit[moves] = direction[moves] / length[moves, np.newaxis]
+        along = np.sum(forces * unit, axis=1)[:, np.newaxis] * unit
+        kept = np.zeros_like(forces)
+        if self.braking:
+            kept += along
+        if self.steering:
+            kept += forces - along
+        return kept
 
 
 @numba.extending.register_jitable

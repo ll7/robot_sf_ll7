@@ -328,6 +328,12 @@
             "line_of_sight": {
               "const": true
             },
+            "steering": {
+              "const": false
+            },
+            "braking": {
+              "const": false
+            },
             "ttc_register": {
               "type": "object",
               "required": [

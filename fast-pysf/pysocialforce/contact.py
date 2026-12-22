@@ -18,6 +18,8 @@ RULE = "projection_v2"
 STOPPED_ROBOT_BRAKING_RULE = "stopping_distance_v1"
 STOPPED_ROBOT_GAP_BRAKING_RULE = "stopping_distance_with_gap_v3"
 MARGIN_M = 1e-8
+#: Distance at which a walker counts as touching a wall. The solver keeps contacts to 1e-8 m.
+_WALL_TOUCH_M = 1e-6
 _NO_FIXED_DISCS = np.empty((0, 4))
 
 
@@ -54,6 +56,29 @@ def _sweep_hits_wall(path, wall, radius):
     )
 
 
+#: Shared with the rule that leads walkers around a resting robot.
+sweep_hits_wall = _sweep_hits_wall
+
+
+@njit(nogil=True)
+def _slide_along_touched_walls(x, y, vx, vy, walls, radius):
+    """Return the velocity that is left when the body slides along the walls it touches."""
+    for wall in walls:
+        sx, sy = wall[2] - wall[0], wall[3] - wall[1]
+        length2 = sx * sx + sy * sy
+        t = 0.0
+        if length2 > 0.0:
+            t = min(1.0, max(0.0, ((x - wall[0]) * sx + (y - wall[1]) * sy) / length2))
+        nx, ny = x - wall[0] - t * sx, y - wall[1] - t * sy
+        distance = np.sqrt(nx * nx + ny * ny)
+        if distance > radius + _WALL_TOUCH_M or distance == 0.0:
+            continue
+        inward = (vx * nx + vy * ny) / distance
+        if inward < 0.0:
+            vx, vy = vx - inward * nx / distance, vy - inward * ny / distance
+    return vx, vy
+
+
 @njit(nogil=True)
 def _braking_reserve(i, disc_index, proposal, braking_reach, surface_gap, geometry):
     """Choose the reserve before projection, using bodies at their current positions.
@@ -67,7 +92,8 @@ def _braking_reserve(i, disc_index, proposal, braking_reach, surface_gap, geomet
     x, y = xy[i, 0], xy[i, 1]
     cx, cy, disc_radius, _ = discs[disc_index]
     dx, dy = x - cx, y - cy
-    vx, vy = proposal[0], proposal[1]
+    # A wall the walker already touches turns the walker along it. It does not block the path.
+    vx, vy = _slide_along_touched_walls(x, y, proposal[0], proposal[1], walls, radius)
     speed2 = vx * vx + vy * vy
     # The line must miss the robot. A zero proposal keeps the reserve.
     if (dx * vy - dy * vx) ** 2 <= (radius + disc_radius) ** 2 * speed2:
@@ -77,7 +103,7 @@ def _braking_reserve(i, disc_index, proposal, braking_reach, surface_gap, geomet
     scale = braking_reach / np.sqrt(speed2)
     path = (x, y, x + scale * vx, y + scale * vy)
     for wall in walls:
-        if _sweep_hits_wall(path, (wall[0], wall[1], wall[2], wall[3]), radius):
+        if _sweep_hits_wall(path, (wall[0], wall[1], wall[2], wall[3]), radius - _WALL_TOUCH_M):
             return surface_gap
     for j in range(len(xy)):
         if j != i and _touches_segment(path, xy[j, 0], xy[j, 1], 2 * radius):
@@ -169,6 +195,23 @@ def _constraints(xy, caps, walls, radius, dt, buffers, broad_phase, obstacle_geo
             gap_rates[count] = max(residual_inward, stopping_speed)
             count += 1
     return count
+
+
+@njit(nogil=True)
+def _brake_without_turning(velocity, indices, normals, gap_rates, count, wall_count):
+    """Meet the speed bounds at fixed discs by slowing down in the walking direction.
+
+    The normal projection alone would let a walker slide around the disc.
+    """
+    for k in range(count):
+        i, j = indices[k]
+        if j >= -wall_count:
+            continue
+        inward = -(velocity[i, 0] * normals[k, 0] + velocity[i, 1] * normals[k, 1])
+        if inward > gap_rates[k]:
+            scale = gap_rates[k] / inward
+            velocity[i, 0] *= scale
+            velocity[i, 1] *= scale
 
 
 @njit(nogil=True, inline="always")
@@ -620,7 +663,18 @@ def _pair_sweeps(velocity, caps, fixed, indices, normals, gap_rates, count, targ
 
 @njit(nogil=True, cache=DISK_CACHE)
 def _project(  # noqa: PLR0912, PLR0913
-    xy, velocity, caps, walls, radius, dt, fixed, buffers, passes, broad_phase, obstacle_geometry
+    xy,
+    velocity,
+    caps,
+    walls,
+    radius,
+    dt,
+    fixed,
+    buffers,
+    passes,
+    broad_phase,
+    obstacle_geometry,
+    slide_at_discs=True,
 ):
     """Bind broad phase and solve in one compiled call.
 
@@ -654,6 +708,8 @@ def _project(  # noqa: PLR0912, PLR0913
                 if not fixed[i]:
                     _cap(velocity, i, caps)
         return False, 0
+    if not slide_at_discs:
+        _brake_without_turning(velocity, indices, normals, gap_rates, count, len(walls))
     proposal = velocity.copy()
     wall_free = True
     for k in range(count):
@@ -781,6 +837,7 @@ class VelocityProjection:
             self.passes,
             (pairs, order),
             (self.wall_geometry, discs, peds.vel(), self.stopped_robot_surface_gap_m),
+            getattr(peds, "contact_slide_at_fixed_discs", True),
         )
         sim.contact_projection_passes = self.passes
         if fallback:

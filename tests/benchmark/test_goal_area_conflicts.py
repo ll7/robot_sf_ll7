@@ -72,7 +72,7 @@ def test_inclusive_thresholds_use_distance_to_rectangle():
 
 def test_poi_and_replaced_list_do_not_leak_into_robot_relative_role():
     assert _hits(*_scene("francis2023_down_path"))["end_h1"]["distance_m"] == pytest.approx(10**0.5)
-    assert not _hits(*_scene("francis2023_following_human"))
+    assert not _hits(*_scene("francis2023_leading_human"))
 
 
 def test_turn_back_has_two_possible_ends_only_when_enabled():

@@ -101,7 +101,7 @@ def _body_gap(robot, peds: PedState) -> float:
 
 
 def test_walker_keeps_clearance_after_robot_has_stood_for_two_seconds() -> None:
-    """A clear head-on approach can brake while the robot remains at rest."""
+    """In open space a head-on walker goes around the robot at the registered gap."""
     sim, robot, peds = _encounter(gap=5.0, robot_speed=0.0)
     for _ in range(round(2.0 / DT_S)):
         sim.step_once([(0.0, 0.0)])
@@ -109,11 +109,13 @@ def test_walker_keeps_clearance_after_robot_has_stood_for_two_seconds() -> None:
         assert _body_gap(robot, peds) > 0.0
 
     assert peds.vel()[0, 0] < -1.0
+    gaps = []
     for _ in range(round(8.0 / DT_S)):
         sim.step_once([(0.0, 0.0)])
-        assert _body_gap(robot, peds) > 0.0
+        gaps.append(_body_gap(robot, peds))
 
-    assert _body_gap(robot, peds) == pytest.approx(0.36, abs=0.03)
+    assert min(gaps) == pytest.approx(0.36, abs=0.05)
+    assert peds.pos()[0, 0] < robot.pos[0]
 
 
 def test_crowd_pressure_does_not_push_walkers_into_stopped_robot() -> None:

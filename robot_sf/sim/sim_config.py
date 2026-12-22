@@ -277,6 +277,14 @@ _ROBOT_RESPONSE_SETTINGS = (
     "pedestrian_robot_reaction_delay_s",
     "pedestrian_robot_line_of_sight",
     "stopped_robot_surface_gap_m",
+    "pedestrian_robot_steering",
+    "pedestrian_robot_braking",
+)
+#: Response settings that are switches rather than numbers.
+_ROBOT_RESPONSE_SWITCHES = (
+    "pedestrian_robot_line_of_sight",
+    "pedestrian_robot_steering",
+    "pedestrian_robot_braking",
 )
 
 
@@ -284,15 +292,15 @@ def _checked_robot_response_setting(name: str, value: Any) -> float | bool:
     """Validate one pedestrian response setting.
 
     Returns:
-        The delay or gap as a float, or the line-of-sight flag.
+        The delay or gap as a float, or the switch.
 
     Raises:
-        TypeError: For a nonnumeric delay or gap, or a non-bool line-of-sight flag.
+        TypeError: For a nonnumeric delay or gap, or a non-bool switch.
         ValueError: For a negative or non-finite delay or gap.
     """
-    if name == "pedestrian_robot_line_of_sight":
+    if name in _ROBOT_RESPONSE_SWITCHES:
         if type(value) is not bool:
-            raise TypeError("pedestrian_robot_line_of_sight must be bool")
+            raise TypeError(f"{name} must be bool")
         return value
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise TypeError(f"{name} must be a number")
@@ -662,6 +670,21 @@ class SimulationSettings:
     The gap does not change either body's collision radius.
     """
 
+    pedestrian_robot_steering: InitVar[bool] = field(default=True, kw_only=True)
+    """Whether pedestrians step aside for the robot. For counter-experiments only.
+
+    False removes the part of the robot force across the walking direction, the way around a
+    resting robot and the slide along its body. Speed changes stay as they are.
+    """
+
+    pedestrian_robot_braking: InitVar[bool] = field(default=True, kw_only=True)
+    """Whether pedestrians change speed for the robot. For counter-experiments only.
+
+    False removes the part of the robot force along the walking direction and the stop in
+    front of a resting robot. Stepping aside stays as it is. With both switches off
+    pedestrians move as if the robot response were inactive.
+    """
+
     @property
     def resolved_pedestrian_robot_force_law(self) -> str:
         """Return the chosen law, with historical defaults for non-foundation runs."""
@@ -707,6 +730,9 @@ class SimulationSettings:
             overrides["pedestrian_robot_reaction_delay_s"] = self.pedestrian_robot_reaction_delay_s
         if self.pedestrian_robot_line_of_sight:
             overrides["pedestrian_robot_line_of_sight"] = True
+        for name in ("pedestrian_robot_steering", "pedestrian_robot_braking"):
+            if not getattr(self, name):
+                overrides[name] = False
         return overrides
 
     def to_dict(self) -> dict[str, Any]:

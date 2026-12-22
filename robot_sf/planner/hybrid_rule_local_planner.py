@@ -648,6 +648,8 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         )
         self._progress_history: deque[tuple[float, float]] = deque(maxlen=256)
         self._route_distance_history: deque[tuple[float, float]] = deque(maxlen=256)
+        self._progress_target: np.ndarray | None = None
+        self._stall_record_short = False
         self._route_trace_recovery_hold_remaining = 0
         self._selected_source_counts: Counter[str] = Counter()
         self._rejection_counts: Counter[str] = Counter()
@@ -1782,7 +1784,8 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         goal_progress_3s_threshold = float(self.config.corridor_subgoal_goal_stall_progress_3s)
         goal_progress_1s_threshold = goal_progress_3s_threshold / 3.0
         goal_stalled = (
-            goal_progress_1s <= goal_progress_1s_threshold
+            not self._stall_record_short
+            and goal_progress_1s <= goal_progress_1s_threshold
             and goal_progress_3s <= goal_progress_3s_threshold
         )
         route_stalled = route_progress_3s <= float(
@@ -2352,6 +2355,26 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         denom = max(len(recent_turns), 1)
         return _clip01((alternations + candidate_flip) / denom)
 
+    def _record_progress(
+        self, target: np.ndarray, goal_distance: float, current_time: float
+    ) -> None:
+        """Remember the distance to the target, starting again when the target changes.
+
+        The next waypoint is farther away than the last one. Compared with the old record, a
+        robot at full speed would seem to have lost ground. A record shorter than the 3 s that
+        define a stall says nothing about it. Frozen 0.0.8 inputs keep one record for all targets
+        and read a short one as no progress.
+        """
+        previous, self._progress_target = self._progress_target, np.array(target, dtype=float)
+        if self._frozen_inputs:
+            self._progress_history.append((current_time, goal_distance))
+            return
+        if previous is not None and np.linalg.norm(self._progress_target - previous) > 1e-6:
+            self._progress_history.clear()
+            self._route_distance_history.clear()
+        self._progress_history.append((current_time, goal_distance))
+        self._stall_record_short = current_time - self._progress_history[0][0] < 3.0 - 1e-6
+
     def _progress_windows(self, current_time: float, goal_distance: float) -> dict[str, float]:
         """Return sliding-window goal-distance progress diagnostics."""
         return self._distance_progress_windows(
@@ -2444,6 +2467,42 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         if initial_clearance > hard_static_clearance:
             return False
         return bool(current_min_clearance + tolerance >= initial_clearance)
+
+    def _escapes_from_inside_margin(
+        self,
+        *,
+        candidate: HybridRuleCandidate,
+        observation: dict[str, Any],
+        robot_pos: np.ndarray,
+        static_rejection: dict[str, Any] | None,
+        initial_clearance: float,
+        hard_static_clearance: float,
+    ) -> bool:
+        """Apply the configured static escape where the exact wall check would refuse it.
+
+        A robot that already stands inside the hard margin violates that check with every
+        command, so without this step no command is left, not even one that leads away. The
+        escape rule keeps its own limits on speed, body contact and loss of clearance. The strict
+        lock of the corridor mode does not apply here, because it too would refuse every
+        command. Corridor subgoals themselves never use the escape, and frozen 0.0.8 inputs keep
+        the old order.
+
+        Returns:
+            bool: True when the rejection of this rollout pose is lifted.
+        """
+        if (
+            self._frozen_inputs
+            or static_rejection is None
+            or not static_rejection.get("continuous_static_collision")
+            or candidate.source == "corridor_subgoal"
+        ):
+            return False
+        return self._static_clearance_escape_allowed(
+            candidate=candidate,
+            initial_clearance=initial_clearance,
+            current_min_clearance=self._min_obstacle_clearance(robot_pos, observation),
+            hard_static_clearance=hard_static_clearance,
+        )
 
     def _static_corridor_transit_allowed(
         self,
@@ -3078,6 +3137,17 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
             use_continuous_static_check=ctx["use_continuous_static_check"],
             t=t,
         )
+        if self._escapes_from_inside_margin(
+            candidate=candidate,
+            observation=observation,
+            robot_pos=robot_pos,
+            static_rejection=static_rejection,
+            initial_clearance=initial_static_clearance,
+            hard_static_clearance=ctx["hard_static_clearance"],
+        ):
+            static_rejection = None
+            static_clearance_exception_terms.add("escape")
+            ctx["escaped_exact_check"] = True
         if static_rejection is not None and not self.config.ablation_disable_hard_guard:
             return static_rejection, min_static_clearance, False
         min_static_clearance = min(
@@ -3196,6 +3266,20 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
             if dynamic_rejection is not None and not self.config.ablation_disable_hard_guard:
                 return dynamic_rejection
 
+        if ctx.get("escaped_exact_check") and (
+            self._min_obstacle_clearance(robot_pos, observation) < initial_static_clearance - 1e-6
+        ):
+            # An escape must not end closer to the wall than it began. The tolerance alone is
+            # granted again to every command, so the robot could creep to the wall.
+            return {
+                "accepted": False,
+                "reason": "static_clearance",
+                "candidate": candidate,
+                "min_static_clearance": float(min_static_clearance),
+                "hard_static_clearance": float(ctx["hard_static_clearance"]),
+                "escape_ends_closer": True,
+                "time": float(ctx["dt"] * len(ctx["rollout_commands"])),
+            }
         ctx["robot_pos"] = robot_pos
         ctx["heading"] = heading
         ctx["min_static_clearance"] = min_static_clearance
@@ -3392,9 +3476,9 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
             recovery_nearest_ped = (
                 float(np.min(surface_clearances)) if surface_clearances.size else float("inf")
             )
-        stalled_progress = float(progress_windows.get("3s", 0.0)) <= float(
-            self.config.deadlock_progress_threshold
-        )
+        stalled_progress = not self._stall_record_short and float(
+            progress_windows.get("3s", 0.0)
+        ) <= float(self.config.deadlock_progress_threshold)
         deadlock_escape = (
             1.0
             if bool(self.config.recovery_enabled)
@@ -4049,7 +4133,7 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         goal = state["goal"]
         goal_distance = float(np.linalg.norm(goal - robot_pos))
         current_time = float(self._step_index) * float(state["dt"])
-        self._progress_history.append((current_time, goal_distance))
+        self._record_progress(goal, goal_distance, current_time)
         progress_windows = self._progress_windows(current_time, goal_distance)
         if goal_distance <= float(self.config.goal_tolerance):
             command = (0.0, 0.0)

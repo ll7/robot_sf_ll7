@@ -312,6 +312,20 @@ scenario_overrides_by_name:
         end_h1: The parallel path ends 3 m to the side of the robot goal.
     single_pedestrians:
     - {id: h1, goal_poi: poi_h1_goal, metadata: {preserve_authored_speed: true}}
+  # The source has the person lead and the robot follow (Francis et al. 2023, Table III). The
+  # inherited role aims the person at a point 2 m ahead of the robot, so the robot led.
+  francis2023_following_human:
+    metadata:
+      goal_area:
+        end_h1: The walk leaves the shared line and ends 3 m to the side of the robot goal.
+    single_pedestrians:
+    - id: h1
+      # First centimetre on the robot's line that clears the 2.52 m load-time guard.
+      start: [8.53, 3.0]
+      goal: null
+      trajectory: [[33.0, 3.0], [35.0, 7.0]]
+      note: the person walks ahead on the robot's line, then steps aside
+      metadata: {preserve_authored_speed: true}
   francis2023_frontal_approach:
     metadata:
       goal_area:

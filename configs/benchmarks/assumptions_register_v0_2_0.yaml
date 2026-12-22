@@ -1476,6 +1476,26 @@ rows:
     citation: Development corridor comparisons (2026-12-12 amendment in configs/benchmarks/campaign_v0_2_0_analysis.md).
   status: decided
   varied_by: []
+- id: A-88
+  group: pedestrian response to the robot
+  assumption: A pedestrian whose straight way meets a resting robot walks around it on the shorter side where the body fits. A scripted waypoint under the robot counts as passed.
+  value: free_side_around_resting_robot_v1
+  unit: none
+  set_in:
+  - file: robot_sf/ped_npc/resting_robot_passing.py
+    key: PASSING_RULE
+  source:
+    kind: paper
+    citation: >-
+      Moussaïd et al. (2009), doi:10.1098/rspb.2009.0405, condition 2 and Fig. 2a. All 148 paths in a
+      1.75 m wide corridor lead around a standing person, slightly more often on the right. The choice of the
+      most direct free way follows Moussaïd et al. (2011), doi:10.1073/pnas.1016507108.
+  status: decided
+  varied_by: [legacy_plant, rq3_P0, ped_inattentive, wave_2]
+  foundation_register: F-14
+  note: >-
+    The gap to the robot is half of the free room beside it, at most the gap in A-27. The rule starts within the horizon in A-23. A robot slower than A-28 is at rest.
+    Measured people passed a person. Using the same choice beside a robot is a modelling choice.
 - id: A-89
   group: scripted pedestrians
   assumption: A scripted walker brakes to a planned stop at the rate measured for abrupt stops and stands at the authored waypoint. A planned stop usually takes longer, about 3 s.

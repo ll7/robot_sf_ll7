@@ -24,6 +24,7 @@ from robot_sf.ped_npc.ped_robot_force import (
     PedRobotForce,
     ttc_robot_force_register,
 )
+from robot_sf.ped_npc.resting_robot_passing import PASSING_RULE
 from robot_sf.sim.pedestrian_speed_model import (
     SPREAD_MEAN_M_S,
     SPREAD_SD_M_S,
@@ -34,6 +35,11 @@ from robot_sf.sim.pedestrian_speed_model import (
 
 PHYSICS_SCHEMA_VERSION = "effective-physics.v1"
 _SCHEMA_PATH = Path(__file__).with_name("schemas") / "effective-physics.v1.json"
+
+
+def _walkers_pass(peds: Any) -> bool:
+    """Return whether walkers choose a way around a robot at rest."""
+    return getattr(peds, "resting_robot_passing", None) is not None
 
 
 def _resolved_ttc_register(peds: Any) -> dict[str, Any]:
@@ -51,6 +57,7 @@ def _resolved_ttc_register(peds: Any) -> dict[str, Any]:
     register["stopped_robot_gap_activation"] = "no_clear_glancing_path" if gap > 0 else "off"
     if gap > 0:
         register["stopped_robot_braking_rule"] = STOPPED_ROBOT_GAP_BRAKING_RULE
+    register["resting_robot_passing_rule"] = PASSING_RULE if _walkers_pass(peds) else "off"
     return register
 
 
@@ -156,10 +163,12 @@ def capture_effective_physics(env: Any) -> dict[str, Any]:
                 else {}
             ),
             **({"line_of_sight": True} if sim.config.pedestrian_robot_line_of_sight else {}),
+            **({} if sim.config.pedestrian_robot_steering else {"steering": False}),
+            **({} if sim.config.pedestrian_robot_braking else {"braking": False}),
         },
-        # No separate pedestrian-robot steering term exists in the active force
-        # graph. Heading variants respond to total force; that is recorded separately.
-        "pedestrian_robot_steering_enabled": False,
+        # The way around a resting robot turns the walker's goal direction. Heading
+        # variants respond to total force; that is recorded separately.
+        "pedestrian_robot_steering_enabled": _walkers_pass(peds),
         "robot_reverse_speed_cap_m_s": max(0.0, -float(robot.config.min_linear_speed))
         if hasattr(robot.config, "min_linear_speed")
         else float(robot.config.max_speed),

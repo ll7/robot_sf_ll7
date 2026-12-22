@@ -208,7 +208,9 @@ def _apply_foundation_orca_preset(
         # Keep the cap comparison independent of the ORCA geometry and solver settings.
         preset.pop("max_linear_speed", None)
         preset.pop("max_angular_speed", None)
-    return {**config, **preset}
+    # The release file supplies defaults. Explicit planner settings, including
+    # zero margins, take precedence. The plant still binds its speed at reset.
+    return {**preset, **config}
 
 
 def _apply_world_pedestrian_radius(

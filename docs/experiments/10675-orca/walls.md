@@ -1,0 +1,127 @@
+# Walls and motion in the ORCA adapter
+
+The current map runner gives native ORCA the static map in world coordinates
+after each reset. Earlier runs used boxes around clusters of occupied grid
+cells. Their gaps depended on the robot's pose, the nearest 80 points and a
+corner multiplier. Clustering could hide a wall or extend it into a passage.
+The verified frozen 0.0.8 plant keeps those boxes. An observation without a
+bound map also keeps the grid path.
+
+## Static geometry
+
+The [ORCA paper, sections 5.1 and 5.4](https://gamma.cs.unc.edu/ORCA/publications/ORCA.pdf)
+assigns full responsibility for avoiding a fixed wall to the robot.
+[RVO2's obstacle API](https://gamma-web.iacs.umd.edu/RVO2/documentation/2.0/class_r_v_o_1_1_r_v_o_simulator.html)
+requires ordered vertices. The vendored library describes nonintersecting
+polygons in `third_party/python-rvo2/src/RVO.h`.
+
+* The adapter takes segments and solid polygons, including their holes, from
+  the environment's static geometry cache. It also reads the map bounds in
+  their flat x-start, x-end, y-start, y-end order. Those entries are skipped
+  by the grid's endpoint-pair reader. The shared cache stays unchanged.
+* The union removes duplicate edges and joins touching and overlapping walls.
+  A round buffer adds the registered 0.12 m once. This is the inherited
+  convention in assumption A-76. It has no empirical calibration. The offset
+  shrinks holes and the inside of the map border. At zero margin a bare line
+  survives as two-point segments. With the release margin, round corners use
+  16 chords per quarter circle.
+* Outer rings run counterclockwise and holes clockwise. Solid material lies
+  to the left of each directed edge. RVO2 closes the rings itself. The adapter
+  drops consecutive duplicates at native float precision. The solver receives
+  all the rings, including those behind the robot, and processes them before
+  stepping. The adapter reuses a simulator while its scene signature matches.
+* A straight 1.22 m passage leaves 0.98 m between the offset walls and 0.28 m
+  of lateral travel for the center of a 0.35 m radius robot. At 0.90 m the
+  body fits physically but the requested clearance cannot fit.
+* If only the footprint overlaps the extra margin, RVO2 can prevent further
+  approach while allowing retreat. A center on or inside a buffered wall can
+  be invisible to that edge. The native obstacle query tests only the right
+  side (`KdTree.cpp`). With the release dimensions that center already implies
+  physical contact. The adapter neither moves nor excludes such starts.
+
+## From observation to wheel motion
+
+These are the settings for the current main configuration. The release
+[selection record](results.md) describes the stationary share and steering
+choices. [RVO2's parameter definitions](https://gamma-web.iacs.umd.edu/RVO2/documentation/2.0/params.html)
+explain the neighbor and horizon trade-offs.
+
+| Stage | What the adapter does | Interpretation |
+| --- | --- | --- |
+| State | Uses world positions, the observed 0.35 m robot radius and signed speed along its heading. Rotates reported pedestrian velocities back from the robot frame. Uses the world's 0.28 m pedestrian radius. | Matches the disc and velocity inputs for the differential drive and v1 observations. The adapter only sees reported tracks, subject to visibility, memory, clipping and truncation. |
+| Standing people | An exactly zero velocity keeps an agent with radius 0.28 + 0.12 = 0.40 m. Any nonzero velocity restores 0.28 m. The second solve keeps half the correction and wall priority. Extra braking is off. | Deliberate release choice. Half is the reciprocal agent assumption. A person who stays put may never take their half. The octagon branch requires an unset share. |
+| Preferred motion | Starts at the speed cap toward the current waypoint. Nearby people ahead can bias it sideways. Grid probes, a persistent side choice, stalls and a forward nudge can change it again before speed clipping. | ORCA takes a preferred velocity as input. These steering rules belong to the adapter. |
+| Native solve | Steps at 0.1 s with 6 s for agents and 3 s for walls. Uses up to ten nearest reported people within 10 m. Walls use a separate search radius of 3 × 1.67 + 0.35 = 5.36 m. | Configurable choices. Truncation can omit relevant people. The agent cap does not limit walls. See `Agent.cpp` in the vendored library. |
+| Drive | Searches seven headings over 120 degrees using 2.5 m of grid lookahead. Applies occupancy and heading slowdown, projects forward, and clips the turn to 1 rad/s. The runner projects the command and converts velocity targets to acceleration. The drive limits acceleration, braking and angular acceleration, then integrates wheel speeds. | A separate tracking policy. The realized velocity can leave the solver's feasible set. The planar collision-avoidance guarantee does not carry through this conversion. |
+
+The release preset previously overwrote supplied planner keys. It now fills
+missing keys. Explicit settings such as a zero margin survive resolution.
+The world still sets the pedestrian body size and the plant-bound speed
+profile still takes its cap from the live drive. The existing margin setting
+also applies to stationary agents, so changing it affects both uses.
+
+## Development replay
+
+The comparison used the map episode runner at `107a7f4bb` and `8f06cd220`,
+with the same main 0.2.0 scenario defaults, overrides, planner files and
+horizon schedule. Each row used development starts 1001 through 1030 at
+0.1 s per step, with force recording off. The margin was fixed before these
+runs. The four empty controls used a 46 by 6 m map with 1 m perimeter walls.
+Two walls from x = 8 to 24 m left a gap centered on y = 3 m. The spawn and
+goal rectangles spanned x = 3–5 and 28–30 m respectively and y = 2.8–3.2 m.
+The route ran from (5, 3) to (29, 3) with a 500-step limit.
+
+Counts are episodes with each event. No run in either column had pedestrian
+or wall contact. All 360 ORCA position paths changed.
+
+| Scenario | Arrivals before | Arrivals after | Timeouts before | Timeouts after |
+| --- | ---: | ---: | ---: | ---: |
+| Empty 0.90 m | 0 | 0 | 30 | 30 |
+| Empty 1.22 m | 0 | 30 | 30 | 0 |
+| Empty 1.80 m | 30 | 30 | 0 | 0 |
+| Empty 2.50 m | 30 | 30 | 0 | 0 |
+| Scaled doorway, low | 30 | 30 | 0 | 0 |
+| Scaled doorway, medium | 30 | 30 | 0 | 0 |
+| Scaled doorway, high | 29 | 30 | 1 | 0 |
+| Scaled bottleneck, low | 30 | 30 | 0 | 0 |
+| Scaled bottleneck, medium | 30 | 30 | 0 | 0 |
+| Scaled bottleneck, high | 30 | 30 | 0 | 0 |
+| Scaled narrow hallway | 30 | 30 | 0 | 0 |
+| Open plaza crossing, 135 degrees | 30 | 30 | 0 | 0 |
+| Total | 299 | 330 | 61 | 30 |
+
+For example, the medium scaled bottleneck on start 1001 began at rest facing
+south. On the first step, the preferred world velocity was (−0.096, −1.667)
+m/s. RVO2 returned (0.310, −0.793) m/s. The adapter requested 0.793 m/s and
+0.560 rad/s. Acceleration limits and wheel integration left about 0.005 m of
+actual travel in that first 0.1 s.
+
+The corrected runs supplied two rings per map with 72 or 144 vertices before
+native subdivision. Time spent looking up or building the native simulator
+averaged 0.82 ms per step before and 0.24 ms after over 79,725 and 66,658
+steps respectively. This excludes geometry binding and the solve itself.
+In a separate stress check, 100 disjoint rectangles produced 6,800 vertices.
+Binding took 24 ms and the first call took 8.8 s, versus about 0.4 ms per
+cached call over the next 100 calls. A change in the agent count or speed
+limits can force a rebuild. Timings depend on load and map shape.
+
+### Checks outside the comparison
+
+* The zero-margin configuration reached the native scene on every step of
+  a separate 1.22 m corridor check. The walls were at y = 2.39 and 3.61 m.
+* The verified frozen plant gave identical endings, step counts and position
+  paths on `classic_doorway_low` and `francis2023_leave_group` at start 1001.
+* The other nine main planners each ran the low scaled doorway and open
+  plaza on starts 1001–1003. These included Goal, Social Force, SocNav
+  Sampling, GA3C-CADRL, both static-escape hybrids, the prediction planner,
+  predictive CEM and risk DWA. All 54 pairs matched on termination, arrival,
+  timeout, both contact flags, step count and the bytes of all 12,603 robot
+  positions, including the initial positions. This checks only those inputs.
+  It does not cover pedestrian trajectories, timing or training dependencies.
+
+For the other planners, each path digest used the SHA-256 of consecutive
+little-endian float64 x,y pairs at the input to the metric calculation.
+Sorting rows by planner key, scenario and start, then hashing tab-separated
+planner, scenario, start, termination reason, steps and path digest with a
+line feed after each row gave the same SHA-256 on both builds
+(`58f203a0d9f9cf8bcb3606425c9d160f9fb1a54df8900f79382f4d89652fe2b0`).

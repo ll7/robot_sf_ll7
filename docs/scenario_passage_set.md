@@ -1,0 +1,127 @@
+# Passage set: narrow openings, passing bays, islands and doors
+
+A delivery robot, a disc of radius 0.35 m, drives from one room through an opening to another
+room and meets people on the way. The set holds 60 scenarios with people and 84 without:
+
+| Group | Scenarios | How they were chosen |
+| --- | ---: | --- |
+| Random openings | 48 | drawn by the rule in Section 2, two in each of 24 cells |
+| Designed situations | 12 | four each of passing bays, an island and a door |
+| Empty versions | 60 | the same maps, zones, routes and time limits without people |
+| Empty openings | 24 | one width in each 24th of 0.80 to 1.60 m |
+
+The files are the output of `robot_sf/benchmark/scenario/passage_set_cells.py`:
+`configs/scenarios/passage_set_people.yaml`, `configs/scenarios/passage_set_empty.yaml` and the
+maps in `maps/successor_svg_maps/passage_set/`. They are never edited by hand.
+
+No planner's result had any part in choosing a scenario. The set says nothing about how often
+such situations occur, and passing them is no evidence of safety.
+
+## 1. Dimensions and their sources
+
+Read in the sources on 2026-12-22 unless a row says otherwise.
+
+| Quantity | Values | Source |
+| --- | --- | --- |
+| Width of an opening | 1.00 to 2.50 m in the bands 1.00–1.26, 1.26–1.50, 1.50–1.80, 1.80–2.50 | 1.00 m: narrowest width at an obstacle, [Inclusive Mobility 2021][im], Section 4.2. 1.26 m: robot and pedestrian side by side (0.70 + 0.56 m). 1.50 m: "minimum acceptable under most circumstances", same section. 1.80 and 2.50 m: the footway widths of [the norm set](scenario_norm_set_v0_2_0.md). |
+| Depth of a doorway | 0.06 to 0.40 m | Measured bottlenecks: 0.06 m in [Liddle et al. 2009][liddle], 0.40 m in [Kretz et al. 2006][kretz], who call it "rather comparable to a door than a corridor". |
+| Depth of a corridor | 2.0 to 6.0 m | 2.0 m: the shorter corridor in [Liddle et al. 2009][liddle]. 6 m: longest restricted space in Inclusive Mobility 4.2, and the longest corridor of 1.20 m width in DIN 18040-1:2010-10, 4.3.2 ([reproduction][din]). |
+| Path with bays | 1.00 and 1.22 m | Inclusive Mobility 4.2 and [PROWAG][prowag] R302.2 (48 inches). |
+| Passing bay | 1.525 x 1.525 m beside the path, 4.0 m of narrow path before, between and after the bays | PROWAG R302.3 (60 x 60 inches, at most 61 m apart; it also allows the bay to overlap the path). No narrow part exceeds the 6 m of Inclusive Mobility 4.2. |
+| Island | 1.83 m long, ways of 1.525 m, in two scenarios one way of 2.50 m | PROWAG R104.3 (at least 72 inches in the walking direction) and R302.2.1 (60 inches). |
+| Door | 0.90 m wide in a wall 0.26, 0.40, 2.00 and 4.00 m deep | DIN 18040-1:2010-10, Table 1 (width at least 90 cm, reveal at most 26 cm; footnote a allows deeper ones), then the depths of Kretz et al. and Liddle et al. |
+| Walking speed | 0.8 to 1.6 m/s in random openings, 1.30 m/s in designed situations | 1.30 m/s is the 0.2.0 value. The range lies within two standard deviations of it (0.26 m/s, Weidmann 1993), see [the speed model](release/0.2.0/pedestrian_speed_model.md). |
+
+These values are choices of this design without a source: the rooms (10 m across, 8 and 9 m long),
+the island's 1.5 m across, one to four people, 0.8 to 2.5 m between people, the time gap of
+at most 3 s, the places where people start and end, and the width of the empty openings (0.05 to
+0.45 m beside the robot on each side).
+
+## 2. The draw
+
+**Practice.** Scenario-based testing draws concrete scenarios from declared parameter ranges
+([Menzel et al. 2018][menzel]; ISO 34502:2022, Annexes G, H and K). Stratified and Latin
+hypercube sampling spread a small sample over all ranges ([McKay et al. 1979][mckay]). The BARN
+data set of narrow robot worlds discards every generated world in which the robot's body has no
+path ([Perille et al. 2020][barn]). The set adopts these three. It skips a scenario language such as
+OpenSCENARIO, because the simulator reads its own format, and it skips any search or difficulty
+score, because the draw must not depend on results.
+
+**Rule.** A stratum is one layout (doorway or corridor) and one width band. It holds six scenarios:
+two with one person, two with two, two with three or four.
+
+- The six encounters, three directions times two kinds of sight, go to the six scenarios in random
+  order. Each combination therefore occurs once per stratum and eight times in the set.
+- Width, depth, speed, spacing, time gap and the lane inside the opening each use every sixth of
+  their range once, in random order, with a random position inside the sixth.
+- The random numbers come from Python's `random.Random`, seeded with a text that names the stream,
+  the layout, the band and the position. Nothing else enters.
+- A draw that fails a check of Section 4 is replaced by the next attempt for the same position. Its
+  name, attempt and reason go into the table in Section 5. No planner is involved in a check.
+
+**Directions.** People come *toward* the robot through the opening, go the *same way* through it,
+or walk *crossing* the route, 1.5 m before the wall or 1.2 m behind it. All people of a scenario
+walk one way. Two simulated people side by side need 1.12 m, so in the narrowest band mixed
+directions would mostly test whether the people get past each other.
+
+**Sight.** *In view* means that no wall is between a person's start and any place where the robot can
+start. *Hidden* means that a wall is in between from every such place: the wall with the
+opening, or a screen beside the route if people walk the same way. The observation range of 10 m
+applies in addition.
+
+**Time gap.** The time at which the first person reaches the meeting point, minus the time at which
+the robot would reach it if nothing slowed it down (from rest at 1.0 m/s² to 1.67 m/s). The meeting
+point is the middle of the wall for people who come toward the robot, the entrance for the
+same way, and the crossing point otherwise. The gap is drawn between the earliest value the walking
+speed allows, at least -3 s, and +3 s. People who would arrive too early stand at their start and
+leave later.
+
+## 3. The designed situations
+
+- **Passing bays.** A path with two bays on one side. In two scenarios the person walks through and
+  the robot has 4 s to make room at the first bay. In the other two the person waits for 12 s in
+  the second bay and the robot can pass.
+- **Island.** Two ways around it. The robot starts in line with the first way, and the route has no
+  points at the island, so the planner chooses. One person comes through the first way, or one
+  through each. The second way is as wide as the first or 2.50 m wide.
+- **Door.** The same door in walls of four depths. One person comes through and reaches the middle
+  of the wall at the same time as an undisturbed robot.
+
+All other routes have two points on the centre line, 1.2 m before and behind the wall. They lead a
+robot that starts beside the line straight through the opening.
+
+The time limit follows the 0.2.0 rule: the longer of three times the free driving time and that time
+plus 45 s, here 523 to 612 steps of 0.1 s.
+
+## 4. Checks
+
+| Check | Rule | Where |
+| --- | --- | --- |
+| Files | equal to the generator's output, byte for byte | `tests/benchmark/test_passage_set_cells.py` |
+| Dimensions | widest disc that gets through, depth, bays and both ways measured in the map | same |
+| Sight and time gap | measured from the map and the walking paths | same |
+| Starts and routes | the fail-closed start check, the route clearance check and the scenario certificate accept every scenario at radius 0.35 m | same |
+| People alone | nobody reacts to the robot, which stands at its start. Everybody starts in place, walks without a jump, overlap or stop, and arrives | `scripts/validation/check_passage_set.py` |
+| Waiting robot | the same with people who react to the standing robot | same |
+| Empty version | the `goal` baseline arrives | same |
+| Way for the robot | a timed path of the 0.35 m disc from every corner of the start zone, with the robot's speed and acceleration limits, at least 0.10 m from all recorded people and clear of the walls, within the time limit | same |
+
+The last check uses the people recorded with the standing robot. The simplest path waits at the start
+until the people have passed, so they meet no moving robot before it leaves. How they would react
+to a robot that drives earlier is not part of the proof.
+
+```bash
+uv run python scripts/validation/check_passage_set.py --run --seeds 1001-1005 --out rows.jsonl
+uv run python scripts/validation/check_passage_set.py --report rows.jsonl
+```
+
+<!-- results -->
+
+[im]: https://assets.publishing.service.gov.uk/government/uploads/system/uploads/attachment_data/file/1044542/inclusive-mobility-a-guide-to-best-practice-on-access-to-pedestrian-and-transport-infrastructure.pdf
+[prowag]: https://www.access-board.gov/prowag/technical.html
+[din]: https://www.bauministerium.bayern.de/assets/stmi/buw/baurechtundtechnik/planungsgrundlagen_barrierefreies_bauen.pdf
+[liddle]: https://arxiv.org/abs/0911.4350
+[kretz]: https://arxiv.org/abs/physics/0610077
+[menzel]: https://arxiv.org/abs/1801.08598
+[mckay]: https://doi.org/10.2307/1268522
+[barn]: https://arxiv.org/abs/2008.13315

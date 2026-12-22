@@ -102,7 +102,19 @@ class ClassicPlanVisualizer(Visualizer):
             if meters_per_cell is not None
             else (1.0 / cells_per_meter if cells_per_meter is not None else None)
         )
-        self.cmap_dict[TYPES.EXPAND] = "#dddddd"
+        # Planning modules load for the command line, so keep the renderer out of module scope.
+        from robot_sf.render import colors as scene  # noqa: PLC0415
+
+        self.cmap_dict = {
+            **self.cmap_dict,
+            TYPES.FREE: "white",
+            TYPES.OBSTACLE: scene.WALL_HEX,
+            TYPES.START: "white",
+            TYPES.GOAL: scene.ROBOT_HEX,
+            TYPES.INFLATION: scene.LIGHT_GRAY_HEX,
+            TYPES.EXPAND: "#dddddd",
+            TYPES.CUSTOM: scene.GRAY_HEX,
+        }
         self.cmap = mcolors.ListedColormap(list(self.cmap_dict.values()))
         self.norm = mcolors.BoundaryNorm(list(range(self.cmap.N + 1)), self.cmap.N)
 
@@ -453,7 +465,7 @@ def visualize_path(  # noqa: PLR0913
     title: str = "Planned Path",
     equal_aspect: bool = True,
     path_style: str = "--",
-    path_color: str = "C4",
+    path_color: str | None = None,
     linewidth: float = 2.0,
     marker: str | None = None,
     output_dpi: int = DEFAULT_VISUALIZATION_DPI,
@@ -467,11 +479,14 @@ def visualize_path(  # noqa: PLR0913
         title: Title for the visualization window.
         equal_aspect: Whether to force equal aspect ratio.
         path_style: Matplotlib line style for the path.
-        path_color: Matplotlib color for the path.
+        path_color: Matplotlib color for the path; None uses the shared robot color.
         linewidth: Path line width.
         marker: Optional marker for waypoints.
         output_dpi: Export resolution for saved figures.
     """
+    from robot_sf.render import colors as scene  # noqa: PLC0415
+
+    path_color = path_color or scene.ROBOT_HEX
     meters_per_cell = getattr(grid, "meters_per_cell", None)
     cells_per_meter = getattr(grid, "cells_per_meter", None)
     vis = ClassicPlanVisualizer(
@@ -489,6 +504,14 @@ def visualize_path(  # noqa: PLR0913
             linewidth=linewidth,
             marker=marker,
         )
+        for point, fill in ((path[0], scene.ROBOT_FILL_HEX), (path[-1], "none")):
+            vis.ax.scatter(
+                *grid.map_to_world(point),
+                marker="s",
+                facecolors=fill,
+                edgecolors=path_color,
+                zorder=100,
+            )
     else:
         logger.warning("No path provided to visualize_path; rendering grid only.")
 
@@ -1254,7 +1277,7 @@ class ClassicGlobalPlanner:
         title: str = "Planned Path",
         equal_aspect: bool = True,
         path_style: str = "--",
-        path_color: str = "C4",
+        path_color: str | None = None,
         linewidth: float = 2.0,
         marker: str | None = "x",
         output_dpi: int = DEFAULT_VISUALIZATION_DPI,
@@ -1269,7 +1292,7 @@ class ClassicGlobalPlanner:
             title: Title for the visualization window.
             equal_aspect: Whether to enforce equal aspect ratio.
             path_style: Matplotlib linestyle for the path.
-            path_color: Matplotlib color for the path.
+            path_color: Matplotlib color for the path; None uses the shared robot color.
             linewidth: Line width for the rendered path.
             marker: Optional marker for waypoints.
             output_dpi: Export resolution for saved figures.

@@ -11,6 +11,8 @@ from loguru import logger
 from shapely.geometry import LineString, Point, Polygon
 from shapely.plotting import plot_polygon
 
+from robot_sf.render import colors as scene
+
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
 
@@ -105,8 +107,8 @@ def _plot_obstacles(obstacles: ObstacleList, ax: Axes) -> None:
             poly,
             ax=ax,
             add_points=False,
-            facecolor="#cbd5e1",
-            edgecolor="#475569",
+            facecolor=scene.WALL_HEX,
+            edgecolor=scene.WALL_HEX,
             alpha=0.45,
             linewidth=1.2,
             zorder=1,
@@ -121,7 +123,7 @@ def _plot_pois(planner: VisibilityPlanner, ax: Axes) -> None:
 
     xs = [pos[0] for pos in poi_positions]
     ys = [pos[1] for pos in poi_positions]
-    ax.scatter(xs, ys, marker="*", color="#ca8a04", s=90, label="POIs", zorder=3)
+    ax.scatter(xs, ys, marker="*", color=scene.GRAY_HEX, s=90, label="POIs", zorder=3)
 
     for (poi_id, poi_label), pos in zip(
         planner.map_def.poi_labels.items(),
@@ -134,7 +136,7 @@ def _plot_pois(planner: VisibilityPlanner, ax: Axes) -> None:
             xytext=(4, 4),
             textcoords="offset points",
             fontsize=8,
-            color="#1f2937",
+            color=scene.WALL_HEX,
             zorder=4,
         )
         logger.debug(
@@ -148,27 +150,36 @@ def _plot_pois(planner: VisibilityPlanner, ax: Axes) -> None:
 def _plot_path(path: list[Vec2D], via_points: list[Vec2D], ax: Axes) -> None:
     """Plot the planner path, start/goal markers, and via points."""
     line = LineString(path)
-    ax.plot(*line.xy, color="#2563eb", linewidth=2.5, label="planned path", zorder=2)
+    ax.plot(
+        *line.xy,
+        color=scene.ROBOT_HEX,
+        linestyle=(0, scene.ROBOT_DASH),
+        linewidth=2.5,
+        label="planned path",
+        zorder=2,
+    )
     xs, ys = zip(*path, strict=True)
-    ax.scatter(xs, ys, color="#1d4ed8", s=28, zorder=3)
+    ax.scatter(xs[1:-1], ys[1:-1], edgecolors=scene.ROBOT_HEX, facecolors="none", s=28, zorder=3)
 
     start = Point(path[0])
     goal = Point(path[-1])
     ax.scatter(
         start.x,
         start.y,
-        color="#16a34a",
+        edgecolors=scene.ROBOT_HEX,
+        facecolors=scene.ROBOT_FILL_HEX,
         s=70,
-        marker="o",
+        marker="s",
         label="start",
         zorder=4,
     )
     ax.scatter(
         goal.x,
         goal.y,
-        color="#dc2626",
+        edgecolors=scene.ROBOT_HEX,
+        facecolors="none",
         s=70,
-        marker="X",
+        marker="s",
         label="goal",
         zorder=4,
     )
@@ -178,7 +189,7 @@ def _plot_path(path: list[Vec2D], via_points: list[Vec2D], ax: Axes) -> None:
         ax.scatter(
             via_xs,
             via_ys,
-            color="#f59e0b",
+            color=scene.GRAY_HEX,
             s=70,
             marker="D",
             label="via POIs",
@@ -241,7 +252,7 @@ def _plot_visibility_graph_edges(graph, ax: Axes) -> None:
     for u, v in graph.edges():
         x = [u[0], v[0]]
         y = [u[1], v[1]]
-        ax.plot(x, y, color="#9ca3af", linewidth=0.8, alpha=0.6, zorder=1)
+        ax.plot(x, y, color=scene.LIGHT_GRAY_HEX, linewidth=0.8, alpha=0.6, zorder=1)
     logger.debug("Plotted {count} visibility graph edges", count=len(list(graph.edges())))
 
 
@@ -255,7 +266,7 @@ def _plot_visibility_graph_vertices(graph, ax: Axes) -> None:
     ax.scatter(
         xs,
         ys,
-        color="#6366f1",
+        color=scene.GRAY_HEX,
         s=12,
         marker=".",
         alpha=0.7,

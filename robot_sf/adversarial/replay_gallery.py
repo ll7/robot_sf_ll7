@@ -2367,13 +2367,23 @@ def _render_replay(
     row_payload["replay_map_path"] = str(render_map_path) if render_map_path is not None else None
     episode_row = EpisodeRow.from_dict(row_payload)
     still_step = critical_step if critical_step is not None else len(replay_steps) - 1
+    # Add partner types only to the drawing input. Keep the saved annotation
+    # schema and the original event ledger unchanged.
+    partners = record["event_ledger"]["collision_events"] if annotations["collision_events"] else []
+    draw_events = [
+        {
+            **event,
+            "collision_partner_type": partners[event["event_index"]].get("collision_partner_type"),
+        }
+        for event in annotations["collision_events"]
+    ]
     rendered, error = _generate_replay_figures(
         episode_row,
         figure_dir=figure_dir,
         frame_steps=frame_steps,
         episode_records=episode_records,
         still_step=still_step,
-        annotations=annotations,
+        annotations={**annotations, "collision_events": draw_events},
     )
     if error is not None or rendered is None:
         reason = (

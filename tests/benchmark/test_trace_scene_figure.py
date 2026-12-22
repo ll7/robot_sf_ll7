@@ -12,11 +12,9 @@ from matplotlib.text import Text
 
 from robot_sf.benchmark.figure_qa import lint_figure
 from robot_sf.benchmark.trace_scene_figure import (
-    BLUE,
     CONTEXT_PEDESTRIAN_ALPHA,
     CONTEXT_PEDESTRIAN_COLOR,
     FOCAL_PEDESTRIAN_COLOR,
-    TEAL,
     EpisodeTrace,
     _choose_scale_bar_corner,
     _clamp_texts_to_canvas,
@@ -91,10 +89,10 @@ def test_pedestrian_filtering_uses_synchronized_distance(synthetic_episode: Epis
     assert filtered_count == 1
 
 
-def test_focal_pedestrian_selection_and_legacy_palette(
+def test_focal_pedestrian_selection_and_uniform_palette(
     synthetic_episode: EpisodeTrace,
 ) -> None:
-    """Global-minimum pedestrian selection drives highlighting without removing legacy colors."""
+    """Global-minimum pedestrian selection drives highlighting while unfocused tracks share the pedestrian color."""
 
     focused, _ = _focused_pedestrian_tracks(synthetic_episode, 50.0)
 
@@ -106,9 +104,9 @@ def test_focal_pedestrian_selection_and_legacy_palette(
     assert highlighted["far"].alpha == CONTEXT_PEDESTRIAN_ALPHA
     assert not highlighted["far"].draw_markers
 
-    legacy = _pedestrian_styles(synthetic_episode, focused, highlight_focal=False)
-    assert [style.color for style in legacy.values()] == [BLUE, TEAL]
-    assert all(style.draw_markers and style.show_label for style in legacy.values())
+    uniform = _pedestrian_styles(synthetic_episode, focused, highlight_focal=False)
+    assert [style.color for style in uniform.values()] == [FOCAL_PEDESTRIAN_COLOR] * 2
+    assert all(style.draw_markers and style.show_label for style in uniform.values())
 
 
 def test_marker_times_snap_to_nearest_step() -> None:

@@ -19,6 +19,7 @@ from shapely.geometry import Polygon
 
 from robot_sf.nav.svg_map_parser import convert_map
 from robot_sf.planner import GlobalPlanner, PlannerConfig
+from robot_sf.render import colors as scene
 
 
 def main() -> None:  # noqa: C901,PLR0915
@@ -94,7 +95,7 @@ def main() -> None:  # noqa: C901,PLR0915
     for i, obs in enumerate(map_def.obstacles):
         poly = Polygon(obs.vertices)
         x, y = poly.exterior.xy
-        ax.fill(x, y, alpha=0.6, color="black", edgecolor="black", linewidth=2)
+        ax.fill(x, y, alpha=0.6, color=scene.WALL_HEX, edgecolor=scene.WALL_HEX, linewidth=2)
         centroid = poly.centroid
         ax.text(
             centroid.x,
@@ -124,13 +125,15 @@ def main() -> None:  # noqa: C901,PLR0915
     for obs in map_def.obstacles:
         poly = Polygon(obs.vertices)
         x, y = poly.exterior.xy
-        ax.fill(x, y, alpha=0.3, color="black", edgecolor="black", linewidth=1)
+        ax.fill(x, y, alpha=0.3, color=scene.WALL_HEX, edgecolor=scene.WALL_HEX, linewidth=1)
 
     # Show inflated zones
     for i, inflated in enumerate(inflated_obstacles):
         x, y = inflated.exterior.xy
-        ax.fill(x, y, alpha=0.4, color="red", edgecolor="darkred", linewidth=2)
-        ax.plot(x, y, "r--", linewidth=1.5, label=f"Inflated {i}" if i == 0 else "")
+        ax.fill(x, y, alpha=0.4, color=scene.WALL_HEX, edgecolor=scene.WALL_HEX, linewidth=2)
+        ax.plot(
+            x, y, "--", color=scene.GRAY_HEX, linewidth=1.5, label=f"Inflated {i}" if i == 0 else ""
+        )
 
     # Show collision-only zones (robot radius)
     for i, coll in enumerate(collision_obstacles):
@@ -138,7 +141,7 @@ def main() -> None:  # noqa: C901,PLR0915
         ax.plot(
             x,
             y,
-            color="orange",
+            color=scene.GRAY_HEX,
             linestyle="--",
             linewidth=1.3,
             label="Collision (radius)" if i == 0 else "",
@@ -159,15 +162,23 @@ def main() -> None:  # noqa: C901,PLR0915
     # Show inflated in background
     for inflated in inflated_obstacles:
         x, y = inflated.exterior.xy
-        ax.fill(x, y, alpha=0.2, color="red", edgecolor="darkred", linewidth=1)
+        ax.fill(x, y, alpha=0.2, color=scene.WALL_HEX, edgecolor=scene.WALL_HEX, linewidth=1)
 
     # Show graph obstacles
     for i, graph_obs in enumerate(graph_obstacles):
         x, y = graph_obs.exterior.xy
-        ax.plot(x, y, "b-", linewidth=2, alpha=0.8, label=f"Graph obstacle {i}" if i == 0 else "")
+        ax.plot(
+            x,
+            y,
+            "-",
+            color=scene.GRAY_HEX,
+            linewidth=2,
+            alpha=0.8,
+            label=f"Graph obstacle {i}" if i == 0 else "",
+        )
         # Mark vertices where visibility graph nodes will be placed
         for vx, vy in zip(x, y, strict=False):
-            ax.plot(vx, vy, "bo", markersize=4, alpha=0.6)
+            ax.plot(vx, vy, "o", color=scene.GRAY_HEX, markersize=4, alpha=0.6)
 
     ax.set_xlim(0, map_def.width)
     ax.set_ylim(0, map_def.height)
@@ -179,14 +190,17 @@ def main() -> None:  # noqa: C901,PLR0915
     # Panel 4: Problem illustration
     ax = axes[1, 1]
     ax.set_title(
-        "Problem: Paths Can Touch Inflated Boundaries", fontsize=13, fontweight="bold", color="red"
+        "Problem: Paths Can Touch Inflated Boundaries",
+        fontsize=13,
+        fontweight="bold",
+        color=scene.WALL_HEX,
     )
     ax.set_aspect("equal")
 
     # Show inflated zones
     for inflated in inflated_obstacles:
         x, y = inflated.exterior.xy
-        ax.fill(x, y, alpha=0.3, color="red", edgecolor="darkred", linewidth=2)
+        ax.fill(x, y, alpha=0.3, color=scene.WALL_HEX, edgecolor=scene.WALL_HEX, linewidth=2)
 
     # Illustrate the issue: visibility graph allows paths along boundaries
     # Draw a sample path that hugs the boundary
@@ -202,23 +216,30 @@ def main() -> None:  # noqa: C901,PLR0915
             ax.plot(
                 [p1[0], p2[0], p3[0]],
                 [p1[1], p2[1], p3[1]],
-                "b-",
+                "--",
+                color=scene.ROBOT_HEX,
                 linewidth=3,
                 alpha=0.8,
                 label="Boundary-hugging path",
             )
-            ax.plot([p1[0], p2[0], p3[0]], [p1[1], p2[1], p3[1]], "bo", markersize=8)
+            ax.plot(
+                [p1[0], p2[0], p3[0]],
+                [p1[1], p2[1], p3[1]],
+                "o",
+                color=scene.ROBOT_HEX,
+                markersize=8,
+            )
 
             # Annotate the problem
             ax.annotate(
                 "Path touches\ninflated boundary\n(0m clearance!)",
                 xy=p2,
                 xytext=(p2[0] + 2, p2[1] + 2),
-                arrowprops={"arrowstyle": "->", "color": "red", "lw": 2},
+                arrowprops={"arrowstyle": "->", "color": scene.WALL_HEX, "lw": 2},
                 fontsize=10,
-                color="red",
+                color=scene.WALL_HEX,
                 fontweight="bold",
-                bbox={"boxstyle": "round,pad=0.5", "facecolor": "yellow", "alpha": 0.8},
+                bbox={"boxstyle": "round,pad=0.5", "facecolor": scene.LIGHT_GRAY_HEX, "alpha": 0.8},
             )
 
     ax.set_xlim(0, map_def.width)

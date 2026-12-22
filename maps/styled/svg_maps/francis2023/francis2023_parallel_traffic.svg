@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Francis 2023 (v): Parallel Traffic -->
+<svg
+  width="40"
+  height="10"
+  viewBox="0 0 40 10"
+  version="1.1"
+  xmlns="http://www.w3.org/2000/svg"
+  xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape">
+  <g inkscape:label="obstacles">
+    <rect x="0" y="0" width="40" height="1" fill="#2b2b2b" inkscape:label="obstacle" stroke="none" />
+    <rect x="0" y="9" width="40" height="1" fill="#2b2b2b" inkscape:label="obstacle" stroke="none" />
+    <rect x="0" y="0" width="1" height="10" fill="#2b2b2b" inkscape:label="obstacle" stroke="none" />
+    <rect x="39" y="0" width="1" height="10" fill="#2b2b2b" inkscape:label="obstacle" stroke="none" />
+  </g>
+  <g inkscape:label="robot">
+    <rect x="3" y="4" width="2" height="2" fill="#c0d2e7" inkscape:label="robot_spawn_zone" stroke="#1f5fa8" stroke-width="0.15" />
+    <rect x="36" y="4" width="2" height="2" fill="none" inkscape:label="robot_goal_zone" stroke="#1f5fa8" stroke-width="0.15" />
+    <path d="M 7 5 L 35.5 5" stroke="#1f5fa8" stroke-width="0.2" fill="none"
+      inkscape:label="robot_route_0_0" stroke-dasharray="1 0.4" stroke-linecap="butt" />
+  </g>
+  <g inkscape:label="pedestrians">
+    <rect x="2" y="1" width="2" height="2" fill="#f1cca8" inkscape:label="ped_spawn_zone" stroke="#d9781a" stroke-width="0.15" />
+    <rect x="2" y="7" width="2" height="2" fill="#f1cca8" inkscape:label="ped_spawn_zone" stroke="#d9781a" stroke-width="0.15" />
+    <rect x="36" y="1" width="2" height="2" fill="none" inkscape:label="ped_goal_zone" stroke="#d9781a" stroke-width="0.15" />
+    <rect x="36" y="7" width="2" height="2" fill="none" inkscape:label="ped_goal_zone" stroke="#d9781a" stroke-width="0.15" />
+    <path d="M 4.5 2 L 35.5 2" stroke="#d9781a" stroke-width="0.2" fill="none"
+      inkscape:label="ped_route_0_0" stroke-dasharray="0.4 0.3" stroke-linecap="butt" />
+    <path d="M 4.5 8 L 35.5 8" stroke="#d9781a" stroke-width="0.2" fill="none"
+      inkscape:label="ped_route_1_1" stroke-dasharray="0.4 0.3" stroke-linecap="butt" />
+  </g>
+</svg>

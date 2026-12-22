@@ -14,6 +14,7 @@ import numpy as np
 
 from robot_sf.data_analysis.plot_utils import save_plot
 from robot_sf.nav.map_config import MapDefinition
+from robot_sf.render import colors as scene
 
 
 def plot_all_npc_ped_positions(
@@ -38,10 +39,7 @@ def plot_all_npc_ped_positions(
     x_vals = ped_positions_array[:, :, 0]
     y_vals = ped_positions_array[:, :, 1]
 
-    # colormap for better visibility
-    colors = np.random.rand(x_vals.shape[0], x_vals.shape[1])
-
-    ax.scatter(x_vals, y_vals, c=colors, alpha=0.5, s=1)
+    ax.scatter(x_vals, y_vals, c=scene.PEDESTRIAN_HEX, alpha=0.5, s=1)
 
     ax.set_xlabel("X Position")
     ax.set_ylabel("Y Position")

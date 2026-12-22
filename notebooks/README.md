@@ -43,6 +43,7 @@ equivalent yet; each carries an `internal-import-exception:` marker in the gener
   bundled random planner.
 - [`robot_sf.common.artifact_paths`](../robot_sf/common/artifact_paths.py) — artifact path policy.
 - [`robot_sf.render.jsonl_playback`](../robot_sf/render/jsonl_playback.py) — JSONL playback loader.
+- [`robot_sf.render.colors`](../robot_sf/render/colors.py) — shared scene palette.
 - [`robot_sf.maps.map_visualizer`](../robot_sf/maps/map_visualizer.py) — map thumbnail renderer.
 - [`robot_sf.render.threejs_viewer`](../robot_sf/render/threejs_viewer.py) — Three.js viewer export.
 

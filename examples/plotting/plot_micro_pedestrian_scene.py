@@ -15,8 +15,8 @@ Purpose:
           ``DEFAULT_ROBOT_RADIUS``); the configuration carries no separate physical
           body radius, so no smaller body disc is drawn -- inventing one would
           suggest a validated vehicle footprint that the simulator does not model.
-        - ped     : red,   radius 0.4 m   (robot_sf PED_COLOR  / ped_radius)
-        - goal    : green                  (robot_sf ROBOT_GOAL_COLOR)
+        - ped     : orange,   radius 0.4 m   (robot_sf PED_COLOR  / ped_radius)
+        - goal    : blue                  (robot_sf ROBOT_GOAL_COLOR)
         - obstacle: dark grey wall         (robot_sf OBSTACLE_COLOR)
         - bg      : white
 
@@ -35,7 +35,7 @@ Figure-quality note:
     - The legend's "Velocity" swatch is a small FancyArrow proxy (via a custom
       HandlerPatch) so it carries the same arrowhead as the velocity arrows drawn
       on the pedestrians, instead of a plain line.
-    - The dashed green robot-to-goal vector has its own legend entry.
+    - The dashed blue robot-to-goal vector has its own legend entry.
     - The plot keeps metric axes (x/y in metres, equal aspect) and drops the
       separate scale bar, since the axes already make the spatial scale explicit
       and the two were redundant.
@@ -58,13 +58,12 @@ from pysocialforce import Simulator
 
 from robot_sf.common.artifact_paths import resolve_artifact_path
 from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
+from robot_sf.render import colors as scene
 
-# --- robot_sf SimulationView semantics (RGB 0-255 -> matplotlib 0-1) ----------
-ROBOT_COLOR = (0 / 255, 0 / 255, 200 / 255)
-ROBOT_ENVELOPE_FACE = (0.72, 0.82, 0.93)  # light blue: collision envelope, not a body
-PED_COLOR = (255 / 255, 50 / 255, 50 / 255)
-GOAL_COLOR = (0 / 255, 204 / 255, 102 / 255)
-OBSTACLE_COLOR = (20 / 255, 30 / 255, 20 / 255)
+ROBOT_COLOR = GOAL_COLOR = scene.ROBOT_HEX
+ROBOT_ENVELOPE_FACE = scene.ROBOT_FILL_HEX
+PED_COLOR = scene.PEDESTRIAN_HEX
+OBSTACLE_COLOR = scene.WALL_HEX
 ROBOT_ENVELOPE_RADIUS = DEFAULT_ROBOT_RADIUS
 """Authoritative collision radius; no separate physical body radius is configured."""
 PED_RADIUS = 0.4
@@ -192,7 +191,7 @@ def main() -> None:
 
     # --- Schematic ego robot + goal (overlaid; not part of pysocialforce) -----
     # Goal placed in free space (clear of every pedestrian disc at this frame)
-    # so the green goal ring does not overlap a red pedestrian.
+    # so the goal square does not overlap a pedestrian.
     robot_pos = np.array([5.4, 2.3])
     robot_goal = np.array([8.0, 7.8])
     robot_heading = robot_goal - robot_pos
@@ -211,10 +210,19 @@ def main() -> None:
 
     # Pedestrians: filled red disks at true radius + velocity arrows.
     for x, y in positions:
-        ax.add_patch(Circle((x, y), PED_RADIUS, color=PED_COLOR, ec="black", lw=0.6, zorder=4))
+        ax.add_patch(
+            Circle(
+                (x, y),
+                PED_RADIUS,
+                facecolor=scene.PEDESTRIAN_FILL_HEX,
+                ec=PED_COLOR,
+                lw=0.6,
+                zorder=4,
+            )
+        )
     add_velocity_quiver(ax, positions, velocities)
 
-    # Robot goal (green ring) and a connecting dashed line.
+    # Robot goal (open square) and a connecting dashed line.
     ax.plot(
         [robot_pos[0], robot_goal[0]],
         [robot_pos[1], robot_goal[1]],
@@ -223,8 +231,7 @@ def main() -> None:
         lw=1.2,
         zorder=3,
     )
-    ax.add_patch(Circle(tuple(robot_goal), 0.5, fill=False, ec=GOAL_COLOR, lw=2.5, zorder=4))
-    ax.plot(*robot_goal, marker="*", color=GOAL_COLOR, ms=12, zorder=5)
+    ax.plot(*robot_goal, marker="s", markerfacecolor="none", color=GOAL_COLOR, ms=12, zorder=5)
 
     # Robot: light-blue collision-envelope disc at the config-backed collision
     # RADIUS (1.0 m) + dark-blue centre marker + heading arrow. The simulator
@@ -322,13 +329,13 @@ def main() -> None:
             [],
             marker="o",
             ls="",
-            mfc=PED_COLOR,
-            mec="black",
+            mfc=scene.PEDESTRIAN_FILL_HEX,
+            mec=PED_COLOR,
             ms=8,
             label="Pedestrian (r = 0.4 m)",
         ),
         plt.Line2D(
-            [], [], marker="*", ls="", mfc=GOAL_COLOR, mec=GOAL_COLOR, ms=12, label="Robot goal"
+            [], [], marker="s", ls="", mfc="none", mec=GOAL_COLOR, ms=12, label="Robot goal"
         ),
         goal_vector_handle,
         velocity_proxy,

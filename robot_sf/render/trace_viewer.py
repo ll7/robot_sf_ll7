@@ -20,6 +20,7 @@ from robot_sf.analysis_workbench.simulation_trace_export import (
     load_simulation_trace_export,
 )
 from robot_sf.analysis_workbench.trace_annotation import load_trace_annotation_set
+from robot_sf.render.colors import WEB_COLORS, contact
 from robot_sf.render.threejs_viewer import SCENE_SCHEMA_VERSION
 
 TRACE_VIEWER_SCENE_VERSION = "trace-viewer.v1"
@@ -439,6 +440,11 @@ def export_trace_viewer(
     )
 
     scene_path = output_path / "scene.json"
+    scene["colors"] = WEB_COLORS
+    for frame in scene["frames"]:
+        event = str(frame.get("event", "")).lower()
+        if "collision" in event or "contact" in event:
+            frame["event_color"] = contact(event)
     scene_path.write_text(json.dumps(scene, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
     html_path = output_path / "index.html"

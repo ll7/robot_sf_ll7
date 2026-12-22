@@ -41,67 +41,67 @@
        y="0"
        width="40"
        height="1"
-       fill="#000"
+       fill="#2b2b2b"
        inkscape:label="obstacle"
-       id="rect1" />
+       id="rect1" stroke="none" />
     <rect
        x="0"
        y="39"
        width="40"
        height="1"
-       fill="#000"
+       fill="#2b2b2b"
        inkscape:label="obstacle"
-       id="rect2" />
+       id="rect2" stroke="none" />
     <rect
        x="0"
        y="0"
        width="1"
        height="40"
-       fill="#000"
+       fill="#2b2b2b"
        inkscape:label="obstacle"
-       id="rect3" />
+       id="rect3" stroke="none" />
     <rect
        x="39"
        y="0"
        width="1"
        height="40"
-       fill="#000"
+       fill="#2b2b2b"
        inkscape:label="obstacle"
-       id="rect4" />
+       id="rect4" stroke="none" />
     <!-- Funnel walls (scaled) -->
     <rect
        x="13.785749"
        y="12.079367"
        width="4"
        height="16"
-       fill="#000000"
+       fill="#2b2b2b"
        inkscape:label="obstacle"
-       id="rect5" />
+       id="rect5" stroke="none" />
     <rect
        x="22.095201"
        y="12.079367"
        width="4"
        height="16"
-       fill="#000000"
+       fill="#2b2b2b"
        inkscape:label="obstacle"
-       id="rect6" />
+       id="rect6" stroke="none" />
     <!-- Side walls to prevent bypassing the bottleneck -->
     <rect
        x="1"
        y="1"
        width="12.785749"
        height="38"
-       fill="#000000"
+       fill="#2b2b2b"
        inkscape:label="obstacle"
-       id="rect6b" />
+       id="rect6b" stroke="none" />
     <rect
        x="26.095201"
        y="1"
        width="12.904799"
        height="38"
-       fill="#000000"
+       fill="#2b2b2b"
        inkscape:label="obstacle"
-       id="rect6c" />
+       id="rect6c" stroke="none" />
   </g>
   <g
      id="robot"
@@ -111,26 +111,26 @@
        y="29.452839"
        width="4"
        height="4"
-       fill="#ffd800"
+       fill="#c0d2e7"
        inkscape:label="robot_spawn_zone"
-       id="rect7" />
+       id="rect7" stroke="#1f5fa8" stroke-width="0.15" />
     <rect
        x="18.015638"
        y="5.8725448"
        width="4"
        height="4"
-       fill="#ff7f2a"
+       fill="none"
        inkscape:label="robot_goal_zone"
-       id="rect8" />
+       id="rect8" stroke="#1f5fa8" stroke-width="0.15" />
     <!-- Added minimal robot route from spawn (index 0) to goal (index 0) -->
     <path
        d="M 20.024044,29.206724 19.984361,21.539634 20.015638,7.872545"
-       stroke="#0300d5"
-       stroke-width="1"
+       stroke="#1f5fa8"
+       stroke-width="0.2"
        fill="none"
        inkscape:label="robot_route_0_0"
        id="path8"
-       sodipodi:nodetypes="ccc" />
+       sodipodi:nodetypes="ccc" stroke-dasharray="1 0.4" stroke-linecap="butt" />
   </g>
   <g
      id="pedestrians"
@@ -142,24 +142,24 @@
        y="6"
        width="4"
        height="4"
-       fill="#23ff00"
+       fill="#f1cca8"
        inkscape:label="ped_spawn_zone"
-       id="rect9" />
+       id="rect9" stroke="#d9781a" stroke-width="0.15" />
     <rect
        x="18"
        y="27"
        width="4"
        height="4"
-       fill="#107400"
+       fill="none"
        inkscape:label="ped_goal_zone"
-       id="rect10" />
+       id="rect10" stroke="#d9781a" stroke-width="0.15" />
     <path
        d="M 20,13.293715 V 28"
-       stroke="#c40202"
-       stroke-width="0.903889"
+       stroke="#d9781a"
+       stroke-width="0.2"
        fill="none"
       inkscape:label="ped_route_0_0"
-       id="path10" />
+       id="path10" stroke-dasharray="0.4 0.3" stroke-linecap="butt" />
   </g>
   <g
      id="pois"
@@ -170,13 +170,13 @@
        cx="10"
        cy="20"
        r="0.4"
-       inkscape:label="entry_checkpoint" />
+       inkscape:label="entry_checkpoint" fill="none" stroke="#737373" stroke-width="0.1" />
     <circle
        class="poi"
        id="poi_exit"
        cx="30"
        cy="20"
        r="0.4"
-       inkscape:label="exit_checkpoint" />
+       inkscape:label="exit_checkpoint" fill="none" stroke="#737373" stroke-width="0.1" />
   </g>
 </svg>

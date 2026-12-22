@@ -21,6 +21,7 @@ from shapely.geometry import LineString, Polygon
 
 from robot_sf.nav.svg_map_parser import convert_map
 from robot_sf.planner import GlobalPlanner, PlannerConfig
+from robot_sf.render import colors as scene
 
 
 def main() -> None:  # noqa: C901,PLR0912,PLR0915
@@ -145,8 +146,8 @@ def main() -> None:  # noqa: C901,PLR0912,PLR0915
             x,
             y,
             alpha=0.4,
-            color="black",
-            edgecolor="black",
+            color=scene.WALL_HEX,
+            edgecolor=scene.WALL_HEX,
             linewidth=1.5,
             label="Obstacle" if i == 0 else "",
         )
@@ -159,8 +160,8 @@ def main() -> None:  # noqa: C901,PLR0912,PLR0915
                 x,
                 y,
                 alpha=0.18,
-                color="red",
-                edgecolor="darkred",
+                color=scene.WALL_HEX,
+                edgecolor=scene.WALL_HEX,
                 linewidth=1,
                 label="Planning inflated" if i == 0 else "",
             )
@@ -172,7 +173,7 @@ def main() -> None:  # noqa: C901,PLR0912,PLR0915
         ax.plot(
             x,
             y,
-            color="orange",
+            color=scene.GRAY_HEX,
             linestyle="--",
             linewidth=1,
             alpha=0.8,
@@ -186,8 +187,8 @@ def main() -> None:  # noqa: C901,PLR0912,PLR0915
         cx,
         cy,
         alpha=0.15,
-        color="blue",
-        edgecolor="blue",
+        color=scene.ROBOT_HEX,
+        edgecolor=scene.ROBOT_HEX,
         linewidth=1,
         label="Path footprint (robot radius)",
     )
@@ -195,17 +196,49 @@ def main() -> None:  # noqa: C901,PLR0912,PLR0915
     # Draw path centerline
     for i, (p1, p2) in enumerate(pairwise(path)):
         in_collision = any(s == i for s, _, _ in collision_violations)
-        color = "red" if in_collision else "blue"
+        color = scene.WALL_HEX if in_collision else scene.ROBOT_HEX
         linewidth = 3.5 if in_collision else 2.5
         ax.plot(
-            [p1[0], p2[0]], [p1[1], p2[1]], color=color, linewidth=linewidth, alpha=0.9, zorder=5
+            [p1[0], p2[0]],
+            [p1[1], p2[1]],
+            color=color,
+            linestyle="--",
+            linewidth=linewidth,
+            alpha=0.9,
+            zorder=5,
         )
 
     # Draw waypoints
-    ax.plot(start[0], start[1], "go", markersize=12, label="Start", zorder=5)
-    ax.plot(goal[0], goal[1], "r*", markersize=18, label="Goal", zorder=5)
+    ax.plot(
+        start[0],
+        start[1],
+        "s",
+        markerfacecolor=scene.ROBOT_FILL_HEX,
+        color=scene.ROBOT_HEX,
+        markersize=12,
+        label="Start",
+        zorder=5,
+    )
+    ax.plot(
+        goal[0],
+        goal[1],
+        "s",
+        markerfacecolor="none",
+        color=scene.ROBOT_HEX,
+        markersize=18,
+        label="Goal",
+        zorder=5,
+    )
     for i, vp in enumerate(via_points):
-        ax.plot(vp[0], vp[1], "y^", markersize=10, zorder=5)
+        ax.plot(
+            vp[0],
+            vp[1],
+            "o",
+            markerfacecolor="none",
+            color=scene.ROBOT_HEX,
+            markersize=10,
+            zorder=5,
+        )
         ax.text(vp[0], vp[1] - 1, f"WP{i + 1}", fontsize=9, ha="center")
 
     ax.set_xlabel("X [m]", fontsize=11)
@@ -232,7 +265,9 @@ def main() -> None:  # noqa: C901,PLR0912,PLR0915
 
     indices = list(range(len(segment_clearances_collision)))
     bar_width = 0.4
-    colors = ["red" if c < 0.01 else "green" for c in segment_clearances_collision]
+    colors = [
+        scene.WALL_HEX if c < 0.01 else scene.LIGHT_GRAY_HEX for c in segment_clearances_collision
+    ]
     ax.bar(
         [i - bar_width / 2 for i in indices],
         segment_clearances_collision,
@@ -245,11 +280,11 @@ def main() -> None:  # noqa: C901,PLR0912,PLR0915
         [i + bar_width / 2 for i in indices],
         segment_clearances_planning,
         width=bar_width,
-        color="orange",
+        color=scene.GRAY_HEX,
         alpha=0.55,
         label="Planning clearance (radius+clearance)",
     )
-    ax.axhline(y=0, color="red", linestyle="--", linewidth=1.5, label="Collision boundary")
+    ax.axhline(y=0, color=scene.WALL_HEX, linestyle="--", linewidth=1.5, label="Collision boundary")
     ax.axhline(
         y=planner.config.min_safe_clearance,
         color="gray",

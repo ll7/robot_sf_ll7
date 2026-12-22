@@ -3,22 +3,22 @@
 <svg width="21.0391" height="12" viewBox="0 0 21.0391 12" version="1.1"
   xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape">
   <g inkscape:label="obstacles">
-    <rect x="0" y="0" width="21.0391" height="1" fill="#2b2b2b" inkscape:label="obstacle" />
-    <rect x="0" y="11" width="21.0391" height="1" fill="#2b2b2b" inkscape:label="obstacle" />
-    <rect x="0" y="0" width="1" height="12" fill="#2b2b2b" inkscape:label="obstacle" />
-    <rect x="20.0391" y="0" width="1" height="12" fill="#2b2b2b" inkscape:label="obstacle" />
-    <rect x="9" y="1" width="2.0391" height="4.4818" fill="#2b2b2b" inkscape:label="obstacle" />
-    <rect x="9" y="6.5182" width="2.0391" height="4.4818" fill="#2b2b2b" inkscape:label="obstacle" />
+    <rect x="0" y="0" width="21.0391" height="1" fill="#2b2b2b" inkscape:label="obstacle" stroke="none" />
+    <rect x="0" y="11" width="21.0391" height="1" fill="#2b2b2b" inkscape:label="obstacle" stroke="none" />
+    <rect x="0" y="0" width="1" height="12" fill="#2b2b2b" inkscape:label="obstacle" stroke="none" />
+    <rect x="20.0391" y="0" width="1" height="12" fill="#2b2b2b" inkscape:label="obstacle" stroke="none" />
+    <rect x="9" y="1" width="2.0391" height="4.4818" fill="#2b2b2b" inkscape:label="obstacle" stroke="none" />
+    <rect x="9" y="6.5182" width="2.0391" height="4.4818" fill="#2b2b2b" inkscape:label="obstacle" stroke="none" />
   </g>
   <g inkscape:label="robot">
-    <rect x="2" y="5.55" width="1" height="0.9" fill="#1f5fa8" fill-opacity="0.45" stroke="#1f5fa8" stroke-width="0.05" inkscape:label="robot_spawn_zone" />
-    <rect x="16.0391" y="5.55" width="1" height="0.9" fill="none" stroke="#1f5fa8" stroke-width="0.08" inkscape:label="robot_goal_zone" />
-    <path d="M 2.5 6 L 7.8 6 L 12.2391 6 L 16.5391 6" stroke="#1f5fa8" stroke-width="0.08" stroke-dasharray="0.4 0.15" fill="none" inkscape:label="robot_route_0_0" />
+    <rect x="2" y="5.55" width="1" height="0.9" fill="#c0d2e7" inkscape:label="robot_spawn_zone" stroke="#1f5fa8" stroke-width="0.15" />
+    <rect x="16.0391" y="5.55" width="1" height="0.9" fill="none" inkscape:label="robot_goal_zone" stroke="#1f5fa8" stroke-width="0.15" />
+    <path d="M 2.5 6 L 7.8 6 L 12.2391 6 L 16.5391 6" fill="none" inkscape:label="robot_route_0_0" stroke="#1f5fa8" stroke-width="0.2" stroke-dasharray="1 0.4" stroke-linecap="butt" />
   </g>
   <g inkscape:label="single_pedestrians">
-    <circle cx="7.5" cy="8.5" r="0.28" fill="#d9791a" inkscape:label="single_ped_h1_start" />
-    <circle cx="7.5" cy="1.4" r="0.28" fill="none" stroke="#d9791a" stroke-width="0.06" inkscape:label="single_ped_h1_goal" />
-    <circle cx="7.5" cy="9.2" r="0.28" fill="#d9791a" inkscape:label="single_ped_h2_start" />
-    <circle cx="7.5" cy="2.1" r="0.28" fill="none" stroke="#d9791a" stroke-width="0.06" inkscape:label="single_ped_h2_goal" />
+    <circle cx="7.5" cy="8.5" r="0.28" fill="#f1cca8" inkscape:label="single_ped_h1_start" stroke="#d9781a" stroke-width="0.056" />
+    <circle cx="7.5" cy="1.4" r="0.28" fill="none" inkscape:label="single_ped_h1_goal" stroke="#d9781a" stroke-width="0.056" />
+    <circle cx="7.5" cy="9.2" r="0.28" fill="#f1cca8" inkscape:label="single_ped_h2_start" stroke="#d9781a" stroke-width="0.056" />
+    <circle cx="7.5" cy="2.1" r="0.28" fill="none" inkscape:label="single_ped_h2_goal" stroke="#d9781a" stroke-width="0.056" />
   </g>
 </svg>

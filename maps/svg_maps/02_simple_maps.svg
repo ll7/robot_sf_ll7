@@ -39,23 +39,23 @@
      inkscape:groupmode="layer"
      id="layer1">
     <rect
-       style="fill:#000000;stroke-width:0.264583"
+       style="fill:#2b2b2b;stroke-width:0.264583"
        id="rect1"
        width="74.867065"
        height="62.199768"
        x="30.087233"
        y="37.55991"
-       inkscape:label="obstacle" />
+       inkscape:label="obstacle" stroke="none" />
     <rect
-       style="fill:#000000;stroke-width:0.264583"
+       style="fill:#2b2b2b;stroke-width:0.264583"
        id="rect2"
        width="107.57427"
        height="92.504303"
        x="855.82013"
        y="868.34235"
-       inkscape:label="obstacle" />
+       inkscape:label="obstacle" stroke="none" />
     <rect
-       style="fill:#b1af46;fill-opacity:0.515515;stroke:none;stroke-width:0.264583;stroke-opacity:0.332872"
+       style="fill:#c0d2e7;fill-opacity:1;stroke:#1f5fa8;stroke-width:1.5;stroke-opacity:1"
        id="rect3"
        width="113.03288"
        height="97.765091"
@@ -63,22 +63,22 @@
        y="83.688553"
        inkscape:label="robot_spawn_zone" />
     <rect
-       style="fill:#c3c3c3;fill-opacity:0.639918;stroke-width:0.264583"
+       style="fill:none;fill-opacity:1;stroke-width:1.5"
        id="rect4"
        width="162.60194"
        height="119.15092"
        x="68.74044"
        y="786.89227"
-       inkscape:label="robot_goal_zone" />
+       inkscape:label="robot_goal_zone" stroke="#1f5fa8" />
     <path
-       style="fill:none;stroke:#000000;stroke-width:0.264583;stroke-opacity:1"
+       style="fill:none;stroke:#d9781a;stroke-width:2;stroke-opacity:1"
        d="M 110.56714,226.66313 308.20709,432.8438 583.49213,373.9933 726.94773,654.78627"
        id="path4"
-       inkscape:label="ped_route" />
+       inkscape:label="ped_route" stroke-dasharray="4 3" stroke-linecap="butt" />
     <path
-       style="fill:none;fill-opacity:0.639918;stroke:#000000;stroke-width:0.264583;stroke-opacity:1"
+       style="fill:none;fill-opacity:1;stroke:#1f5fa8;stroke-width:2;stroke-opacity:1"
        d="M 723.48422,241.24461 577.06421,496.55756 162.2001,704.48952"
        id="path5"
-       inkscape:label="robot_route" />
+       inkscape:label="robot_route" stroke-dasharray="10 4" stroke-linecap="butt" />
   </g>
 </svg>

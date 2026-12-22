@@ -22,7 +22,7 @@ export function wallHeight(payload) {
   return 1.2;
 }
 
-export function buildWallVolumes(THREE, map, height) {
+export function buildWallVolumes(THREE, map, height, color) {
   // Extrude each obstacle polygon straight up; bevels stay disabled so the
   // floor footprint equals the source vertices exactly.
   const group = new THREE.Group();
@@ -37,7 +37,7 @@ export function buildWallVolumes(THREE, map, height) {
     geometry.rotateX(-Math.PI / 2);
     const mesh = new THREE.Mesh(
       geometry,
-      new THREE.MeshLambertMaterial({ color: 0x8b98ab, transparent: true, opacity: 0.92 })
+      new THREE.MeshLambertMaterial({ color })
     );
     group.add(mesh);
   });

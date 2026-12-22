@@ -26,6 +26,7 @@ from robot_sf.nav.occupancy_grid import (
     POIQuery,
     POIQueryType,
 )
+from robot_sf.render import colors as scene
 
 
 def build_standalone_grid() -> tuple[OccupancyGrid, list[POIQuery]]:
@@ -163,7 +164,7 @@ def _visualize_grid_channels(
     for ax, channel in zip(axes, channels, strict=True):
         channel_data = grid.get_channel(channel)
 
-        im = ax.imshow(channel_data.T, cmap="hot", origin="lower")
+        im = ax.imshow(channel_data.T, cmap="Greys", origin="lower")
         ax.set_title(f"{channel.value} Channel")
         ax.set_xlabel("X (grid cells)")
         ax.set_ylabel("Y (grid cells)")
@@ -176,14 +177,16 @@ def _visualize_grid_channels(
             grid_y = int((query.y + grid.config.height / 2) / grid.config.resolution)
 
             if query.query_type == POIQueryType.POINT:
-                ax.plot(grid_x, grid_y, "b*", markersize=15, label="Point Query")
+                ax.plot(
+                    grid_x, grid_y, "*", color=scene.GRAY_HEX, markersize=15, label="Point Query"
+                )
             else:
                 circle_radius_cells = int(query.radius / grid.config.resolution)
                 circle = plt.Circle(
                     (grid_x, grid_y),
                     circle_radius_cells,
                     fill=False,
-                    edgecolor="cyan",
+                    edgecolor=scene.GRAY_HEX,
                     linewidth=2,
                     label="Circle Query",
                 )

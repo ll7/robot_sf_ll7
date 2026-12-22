@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from loguru import logger
 
+from robot_sf.render.colors import WEB_COLORS
 from robot_sf.render.jsonl_playback import JSONLPlaybackLoader, PlaybackEpisode
 from robot_sf.render.presentation_scene import describe_view
 
@@ -85,8 +86,7 @@ def export_threejs_viewer(
 
     When ``view_preset`` is ``"top-down"`` or ``"isometric"``, the scene gains
     a presentation-view descriptor and the export additionally stages the
-    ``components/presentation_scene`` web module. ``None`` keeps the legacy
-    export byte-identical.
+    optional camera module. All exports carry the scene colors.
 
     Returns:
         ThreeJSExportResult: Paths to the generated viewer directory, HTML file, and scene JSON.
@@ -102,6 +102,7 @@ def export_threejs_viewer(
         _copy_web_asset_tree("components", output_dir / "components")
 
     scene_path = output_dir / "scene.json"
+    scene["colors"] = WEB_COLORS
     scene_path.write_text(json.dumps(scene, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
     html_path = output_dir / "index.html"

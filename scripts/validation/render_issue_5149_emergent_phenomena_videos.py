@@ -43,6 +43,8 @@ from typing import TYPE_CHECKING, Any
 
 import matplotlib
 
+from robot_sf.render import colors as scene
+
 matplotlib.use("Agg")  # headless rendering; no display required
 import matplotlib.pyplot as plt
 import numpy as np
@@ -159,14 +161,14 @@ def _draw_static_geometry(ax: Axes, result: ScenarioResult) -> None:
     scenario = result.scenario
     length = scenario.length
     hw = scenario.half_width
-    ax.plot([-1.0, length + 1.0], [hw, hw], color="black", lw=1.5)
-    ax.plot([-1.0, length + 1.0], [-hw, -hw], color="black", lw=1.5)
+    ax.plot([-1.0, length + 1.0], [hw, hw], color=scene.WALL_HEX, lw=1.5)
+    ax.plot([-1.0, length + 1.0], [-hw, -hw], color=scene.WALL_HEX, lw=1.5)
     if scenario.name == "narrow_doorway":
         door_x = float(scenario.extra.get("door_x", length / 2.0))
         door_half = float(scenario.extra.get("door_half_width", 0.6))
-        ax.plot([door_x, door_x], [door_half, hw], color="black", lw=2.5)
-        ax.plot([door_x, door_x], [-door_half, -hw], color="black", lw=2.5)
-        ax.axvline(door_x, color="red", lw=0.8, ls="--", alpha=0.4)
+        ax.plot([door_x, door_x], [door_half, hw], color=scene.WALL_HEX, lw=2.5)
+        ax.plot([door_x, door_x], [-door_half, -hw], color=scene.WALL_HEX, lw=2.5)
+        ax.axvline(door_x, color=scene.GRAY_HEX, lw=0.8, ls="--", alpha=0.4)
     ax.set_xlim(-0.5, length + 0.5)
     ax.set_ylim(-hw - 0.4, hw + 0.4)
     ax.set_aspect("equal", adjustable="box")
@@ -190,17 +192,22 @@ class _ReplayPanel:
         self.trail_plus: list = []
         self.trail_minus: list = []
         for mask, store, color in (
-            (self.plus, self.trail_plus, "tab:blue"),
-            (self.minus, self.trail_minus, "tab:orange"),
+            (self.plus, self.trail_plus, scene.PEDESTRIAN_HEX),
+            (self.minus, self.trail_minus, scene.PEDESTRIAN_HEX),
         ):
             for i in np.where(mask)[0]:
                 (line,) = ax.plot(pos[:1, i, 0], pos[:1, i, 1], color=color, lw=0.7, alpha=0.35)
                 store.append((i, line))
         self.scat_plus = ax.scatter(
-            pos[0, self.plus, 0], pos[0, self.plus, 1], s=26, color="tab:blue", zorder=3
+            pos[0, self.plus, 0], pos[0, self.plus, 1], s=26, color=scene.PEDESTRIAN_HEX, zorder=3
         )
         self.scat_minus = ax.scatter(
-            pos[0, self.minus, 0], pos[0, self.minus, 1], s=26, color="tab:orange", zorder=3
+            pos[0, self.minus, 0],
+            pos[0, self.minus, 1],
+            s=26,
+            facecolors="none",
+            edgecolors=scene.PEDESTRIAN_HEX,
+            zorder=3,
         )
 
     def update(self, t: int) -> None:

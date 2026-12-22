@@ -26,28 +26,28 @@
       inkscape:current-layer="layer1" />
   <g id="layer1" inkscape:label="map">
     <!-- Obstacles reaching the walls -->
-    <rect x="6" y="0" width="1" height="8" fill="#222222" inkscape:label="obstacle" />
-    <rect x="11" y="4" width="1" height="8" fill="#222222" inkscape:label="obstacle" />
+    <rect x="6" y="0" width="1" height="8" fill="#2b2b2b" inkscape:label="obstacle" stroke="none" />
+    <rect x="11" y="4" width="1" height="8" fill="#2b2b2b" inkscape:label="obstacle" stroke="none" />
 
     <!-- Robot spawn and goal zones -->
-    <rect x="1" y="1" width="1" height="1" fill="#4caf50" inkscape:label="robot_spawn_zone" />
-    <rect x="16" y="10" width="1" height="1" fill="#f44336" inkscape:label="robot_goal_zone" />
+    <rect x="1" y="1" width="1" height="1" fill="#c0d2e7" inkscape:label="robot_spawn_zone" stroke="#1f5fa8" stroke-width="0.15" />
+    <rect x="16" y="10" width="1" height="1" fill="none" inkscape:label="robot_goal_zone" stroke="#1f5fa8" stroke-width="0.15" />
 
     <!-- Robot route from spawn to goal -->
     <path
         d="M 1.5 1.5 L 4.5 6 L 9 6 L 15.5 10.5"
-        stroke="#0000ff"
-        stroke-width="0.05"
+        stroke="#1f5fa8"
+        stroke-width="0.2"
         fill="none"
-        inkscape:label="robot_route_0_0" />
+        inkscape:label="robot_route_0_0" stroke-dasharray="1 0.4" stroke-linecap="butt" />
 
     <!-- Single pedestrians (start/goal markers) -->
-    <circle cx="9" cy="2" r="0.1" fill="#8888ff" inkscape:label="single_ped_ped_vertical_start" />
-    <circle cx="9" cy="11" r="0.1" fill="#8888ff" inkscape:label="single_ped_ped_vertical_goal" />
+    <circle cx="9" cy="2" r="0.1" fill="#f1cca8" inkscape:label="single_ped_ped_vertical_start" stroke="#d9781a" stroke-width="0.02" />
+    <circle cx="9" cy="11" r="0.1" fill="none" inkscape:label="single_ped_ped_vertical_goal" stroke="#d9781a" stroke-width="0.02" />
 
-    <circle cx="3" cy="10.5" r="0.1" fill="#8888ff" inkscape:label="single_ped_ped_diagonal_start" />
-    <circle cx="14.5" cy="3.5" r="0.1" fill="#8888ff" inkscape:label="single_ped_ped_diagonal_goal" />
+    <circle cx="3" cy="10.5" r="0.1" fill="#f1cca8" inkscape:label="single_ped_ped_diagonal_start" stroke="#d9781a" stroke-width="0.02" />
+    <circle cx="14.5" cy="3.5" r="0.1" fill="none" inkscape:label="single_ped_ped_diagonal_goal" stroke="#d9781a" stroke-width="0.02" />
 
-    <circle cx="7.5" cy="6.5" r="0.1" fill="#8888ff" inkscape:label="single_ped_ped_static_start" />
+    <circle cx="7.5" cy="6.5" r="0.1" fill="#f1cca8" inkscape:label="single_ped_ped_static_start" stroke="#d9781a" stroke-width="0.02" />
   </g>
 </svg>

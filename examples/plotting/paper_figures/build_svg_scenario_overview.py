@@ -11,10 +11,12 @@ import re
 import shutil
 import subprocess
 import xml.etree.ElementTree as ET
-from colorsys import hls_to_rgb, rgb_to_hls
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont
+
+from robot_sf.render import colors as scene
+from robot_sf.render.svg_style import style_svg
 
 DEFAULT_SCENARIOS = [
     "classic_crossing_medium",
@@ -34,77 +36,29 @@ INKSCAPE_NS = "http://www.inkscape.org/namespaces/inkscape"
 
 def _normalize_svg_style(svg_bytes: bytes, style: str) -> bytes:
     """Apply publication-friendly colors without modifying source files."""
-    root = ET.fromstring(svg_bytes)
+    if style == "original":
+        return svg_bytes
+    root = ET.fromstring(style_svg(svg_bytes))
     label_key = f"{{{INKSCAPE_NS}}}label"
-    crowd_nodes = []
-    robot_route_nodes = []
-    ped_route_nodes = []
-
     for node in root.iter():
-        label = (node.attrib.get(label_key, "") or "").lower()
-        tag = node.tag.lower()
-        if "ped_crowded_zone" in label:
-            # Keep crowded zones visually informative but not dominant.
-            node.attrib["fill-opacity"] = "0.5"
-            node.attrib["stroke-opacity"] = "0.6"
-            crowd_nodes.append(node)
-        elif "robot_route" in label:
-            robot_route_nodes.append(node)
-        elif "ped_route" in label:
-            ped_route_nodes.append(node)
-
-        if style == "original":
-            continue
-
-        if "obstacle" in label:
-            node.attrib["fill"] = "#d7d7d7"
-            if tag.endswith("rect"):
-                node.attrib["stroke"] = "#7a7a7a"
-                node.attrib["stroke-width"] = "0.12"
-        elif "robot_spawn_zone" in label:
-            node.attrib["fill"] = "#2f80ed"
-        elif "robot_goal_zone" in label:
-            node.attrib["fill"] = "#27ae60"
-        elif "robot_route" in label:
-            node.attrib["stroke"] = "#2f80ed"
-            node.attrib["stroke-width"] = "0.45"
-        elif "ped_spawn_zone" in label or "single_ped" in label:
-            node.attrib["fill"] = "#eb5757"
-            node.attrib["stroke"] = "#b03a2e"
-        elif "ped_goal_zone" in label:
-            node.attrib["fill"] = "#8d99ae"
-        elif "ped_route" in label:
-            node.attrib["stroke"] = "#eb5757"
-            node.attrib["stroke-width"] = "0.4"
-
-    # Ensure crowded zones render behind route primitives.
-    for parent in root.iter():
-        children = list(parent)
-        if not children:
-            continue
-        modified = False
-        for target in crowd_nodes:
-            if target in children:
-                children.remove(target)
-                children.insert(0, target)
-                modified = True
-        if modified:
-            parent[:] = children
-
-    # Ensure route primitives stay above contextual overlays.
-    for parent in root.iter():
-        children = list(parent)
-        if not children:
-            continue
-        modified = False
-        for target in robot_route_nodes + ped_route_nodes:
-            if target in children:
-                children.remove(target)
-                children.append(target)
-                modified = True
-        if modified:
-            parent[:] = children
-
+        label = node.get(label_key) or node.get("id", "")
+        if (
+            node.tag.endswith("circle")
+            and label.startswith(("single_ped_", "robot_spawn", "robot_goal"))
+            and "r" in node.attrib
+            and all(re.fullmatch(r"[-+0-9.eE]+", node.get(key, "0")) for key in ("r", "cx", "cy"))
+        ):
+            # Square markers belong only to the rendered overview.
+            radius = float(node.attrib.pop("r"))
+            cx = float(node.attrib.pop("cx", "0"))
+            cy = float(node.attrib.pop("cy", "0"))
+            node.tag = node.tag.removesuffix("circle") + "rect"
+            node.attrib.update(
+                x=str(cx - radius),
+                y=str(cy - radius),
+                width=str(2 * radius),
+                height=str(2 * radius),
+            )
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
@@ -182,7 +136,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--style",
         choices=["original", "publication"],
-        default="original",
+        default="publication",
         help="Render style. Use 'original' to preserve source SVG semantics.",
     )
     parser.add_argument(
@@ -232,25 +186,6 @@ def _composite_white(img: Image.Image) -> Image.Image:
     return Image.alpha_composite(bg, img).convert("RGB")
 
 
-def _normalize_palette(img: Image.Image) -> Image.Image:
-    """Reduce neon look while preserving semantic color differences."""
-    px = img.load()
-    w, h = img.size
-    for y in range(h):
-        for x in range(w):
-            r, g, b = px[x, y]
-            # Keep near-white background unchanged.
-            if r > 245 and g > 245 and b > 245:
-                continue
-            rf, gf, bf = r / 255.0, g / 255.0, b / 255.0
-            hue, light, sat = rgb_to_hls(rf, gf, bf)
-            sat = min(1.0, sat * 0.65)
-            light = min(1.0, light * 0.95)
-            nr, ng, nb = hls_to_rgb(hue, light, sat)
-            px[x, y] = (int(nr * 255), int(ng * 255), int(nb * 255))
-    return img
-
-
 def render_svg_to_image(
     svg_path: Path, dpi: int, render_width: int, render_height: int, style: str
 ) -> Image.Image:
@@ -263,7 +198,7 @@ def render_svg_to_image(
 
         png_bytes = cairosvg.svg2png(bytestring=svg_bytes, dpi=dpi, scale=zoom)
         image = _composite_white(Image.open(io.BytesIO(png_bytes)))
-        return _normalize_palette(image) if style == "publication" else image
+        return image
     except Exception:
         # Fallback path for systems without cairo bindings in the Python env.
         if shutil.which("rsvg-convert") is None:
@@ -282,7 +217,7 @@ def render_svg_to_image(
         ]
         proc = subprocess.run(cmd, input=svg_bytes, check=True, capture_output=True)
         image = _composite_white(Image.open(io.BytesIO(proc.stdout)))
-        return _normalize_palette(image) if style == "publication" else image
+        return image
 
 
 def trim_background(img: Image.Image, fuzz: int = 8, min_pad: int = 20) -> Image.Image:
@@ -328,7 +263,9 @@ def _draw_legend(draw: ImageDraw.ImageDraw, x0: int, y0: int, style: str) -> int
     def _line(label: str, color: tuple[int, int, int]) -> None:
         nonlocal x
         ymid = y + 22
-        draw.line((x, ymid, x + sw + 14, ymid), fill=color, width=6)
+        dash = scene.ROBOT_DASH if color == scene.ROBOT else scene.PEDESTRIAN_DASH
+        for segment in scene.dashes([(x, ymid), (x + sw + 14, ymid)], 3 * dash[0], 3 * dash[1]):
+            draw.line(segment, fill=color, width=3)
         x += sw + 18
         draw.text((x, y), label, fill=text_color, font=font)
         x += int(draw.textlength(label, font=font)) + gap
@@ -350,8 +287,11 @@ def _draw_legend(draw: ImageDraw.ImageDraw, x0: int, y0: int, style: str) -> int
             marker[2] - ring_pad,
             marker[3] - ring_pad,
         )
-        draw.ellipse(marker, fill=(127, 167, 255), outline=(58, 94, 219), width=3)
-        draw.ellipse(ring, fill=None, outline=(140, 75, 255), width=3)
+        if style == "original":
+            draw.ellipse(marker, fill=scene.PEDESTRIAN_FILL, outline=scene.PEDESTRIAN, width=3)
+        else:
+            draw.rectangle(marker, fill=scene.PEDESTRIAN_FILL, outline=scene.PEDESTRIAN, width=3)
+        draw.ellipse(ring, fill=None, outline=scene.GRAY, width=3)
         x += sw + 12
         draw.text((x, y), label, fill=text_color, font=font)
         x += int(draw.textlength(label, font=font)) + gap
@@ -366,42 +306,29 @@ def _draw_legend(draw: ImageDraw.ImageDraw, x0: int, y0: int, style: str) -> int
             marker[2] - ring_pad,
             marker[3] - ring_pad,
         )
-        draw.ellipse(marker, fill=(255, 255, 255), outline=(58, 94, 219), width=3)
-        draw.ellipse(ring, fill=None, outline=(140, 75, 255), width=3)
+        if style == "original":
+            draw.ellipse(marker, outline=scene.PEDESTRIAN, width=3)
+        else:
+            draw.rectangle(marker, outline=scene.PEDESTRIAN, width=3)
+        draw.ellipse(ring, fill=None, outline=scene.GRAY, width=3)
         x += sw + 12
         draw.text((x, y), label, fill=text_color, font=font)
         x += int(draw.textlength(label, font=font)) + gap
 
-    if style == "original":
-        row1 = [
-            ("box", "Obstacles", (0, 0, 0), (0, 0, 0)),
-            ("box", "Robot spawn", (255, 223, 0), (255, 223, 0)),
-            ("box", "Robot goal", (255, 108, 0), (255, 108, 0)),
-            ("line", "Robot path", (3, 0, 213), (3, 0, 213)),
-        ]
-        row2 = [
-            ("box", "Ped spawn", (35, 255, 0), (35, 255, 0)),
-            ("box", "Ped goal", (16, 116, 0), (16, 116, 0)),
-            ("box", "Crowd zone", (179, 179, 179), (128, 128, 128)),
-            ("line", "Ped path", (196, 2, 2), (196, 2, 2)),
-            ("poi_start", "Ped start+POI", (0, 0, 0), (0, 0, 0)),
-            ("poi_goal", "Ped goal+POI", (0, 0, 0), (0, 0, 0)),
-        ]
-    else:
-        row1 = [
-            ("box", "Obstacle/wall", (215, 215, 215), (122, 122, 122)),
-            ("box", "Robot spawn", (47, 128, 237), (47, 128, 237)),
-            ("box", "Robot goal", (39, 174, 96), (39, 174, 96)),
-            ("line", "Robot route", (47, 128, 237), (47, 128, 237)),
-        ]
-        row2 = [
-            ("box", "Ped spawn", (235, 87, 87), (235, 87, 87)),
-            ("box", "Ped goal", (141, 153, 174), (141, 153, 174)),
-            ("box", "Crowd zone", (179, 179, 179), (122, 122, 122)),
-            ("line", "Ped route", (235, 87, 87), (235, 87, 87)),
-            ("poi_start", "Ped start+POI", (0, 0, 0), (0, 0, 0)),
-            ("poi_goal", "Ped goal+POI", (0, 0, 0), (0, 0, 0)),
-        ]
+    row1 = [
+        ("box", "Obstacle/wall", scene.WALL, scene.GRAY),
+        ("box", "Robot spawn", scene.ROBOT_FILL, scene.ROBOT),
+        ("box", "Robot goal", scene.WHITE, scene.ROBOT),
+        ("line", "Robot route", scene.ROBOT, scene.ROBOT),
+    ]
+    row2 = [
+        ("box", "Ped spawn", scene.PEDESTRIAN_FILL, scene.PEDESTRIAN),
+        ("box", "Ped goal", scene.WHITE, scene.PEDESTRIAN),
+        ("box", "Crowd zone", scene.LIGHT_GRAY, scene.GRAY),
+        ("line", "Ped route", scene.PEDESTRIAN, scene.PEDESTRIAN),
+        ("poi_start", "Ped start+POI", (0, 0, 0), (0, 0, 0)),
+        ("poi_goal", "Ped goal+POI", (0, 0, 0), (0, 0, 0)),
+    ]
 
     def draw_row(
         items: list[tuple[str, str, tuple[int, int, int], tuple[int, int, int]]], y_row: int

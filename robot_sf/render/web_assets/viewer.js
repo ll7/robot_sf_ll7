@@ -1,5 +1,5 @@
 import * as THREE from "https://unpkg.com/three@0.164.1/build/three.module.js";
-import * as PresentationScene from "./components/presentation_scene/presentation_scene.js";
+let PresentationScene;
 
 const root = document.querySelector("#viewer");
 const hud = document.querySelector("#hud");
@@ -7,7 +7,7 @@ const timeline = document.querySelector("#timeline");
 const markers = document.querySelector("#markers");
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x111827);
+let colors;
 
 const camera = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 1000);
 camera.up.set(0, 0, -1);
@@ -22,12 +22,12 @@ const world = new THREE.Group();
 scene.add(world);
 scene.add(new THREE.AmbientLight(0xffffff, 1));
 
-const robot = makeAgent(0x22c55e, 0.42);
-const egoPedestrian = makeAgent(0xf59e0b, 0.34);
+let robot;
+let egoPedestrian;
 const pedestrianGroup = new THREE.Group();
 const trajectory = new THREE.Group();
 const rays = new THREE.Group();
-world.add(robot, egoPedestrian, pedestrianGroup, trajectory, rays);
+world.add(pedestrianGroup, trajectory, rays);
 
 let payload = null;
 let currentFrame = 0;
@@ -44,11 +44,19 @@ let playStartTime = 0;
 
 fetch("./scene.json")
   .then((response) => response.json())
-  .then((scenePayload) => {
+  .then(async (scenePayload) => {
+    if (scenePayload.view || scenePayload.trace_viewer_version) {
+      PresentationScene = await import("./components/presentation_scene/presentation_scene.js");
+    }
     payload = scenePayload;
+    colors = payload.colors;
+    scene.background = new THREE.Color(colors.background);
+    robot = makeAgent(colors.robot, 0.42);
+    egoPedestrian = makeAgent(colors.pedestrian, 0.34);
+    world.add(robot, egoPedestrian);
     buildStaticMap(scenePayload.map);
     timeline.max = Math.max(scenePayload.frames.length - 1, 0);
-    applyViewPreset(PresentationScene.viewPreset(payload));
+    applyViewPreset(PresentationScene?.viewPreset(payload) || "top-down");
     buildTimelineMarkers(scenePayload);
     drawFrame(0);
     animate();
@@ -68,7 +76,7 @@ window.addEventListener("keydown", (event) => {
     event.preventDefault();
     playing = !playing;
     resyncClock();
-  } else if (event.code === "KeyV") {
+  } else if (event.code === "KeyV" && PresentationScene && payload) {
     applyViewPreset(activePreset === "isometric" ? "top-down" : "isometric");
     drawFrame(currentFrame);
   }
@@ -81,32 +89,51 @@ function buildStaticMap(map) {
   const origin = map.origin || [0, 0];
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(map.width, map.height),
-    new THREE.MeshBasicMaterial({ color: 0x243041 })
+    new THREE.MeshBasicMaterial({ color: colors.background })
   );
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(origin[0] + map.width / 2, -0.02, origin[1] + map.height / 2);
   world.add(floor);
 
-  map.bounds.forEach((line) => world.add(makeLine(line, 0xe5e7eb)));
+  map.bounds.forEach((line) => world.add(makeLine(line, colors.gray)));
   map.obstacles.forEach((obstacle) => {
-    obstacle.lines.forEach((line) => world.add(makeLine(line, 0xef4444)));
+    obstacle.lines.forEach((line) => world.add(makeLine(line, colors.wall)));
   });
-  addZones(map.robot_spawn_zones, 0x60a5fa);
-  addZones(map.robot_goal_zones, 0x22c55e);
-  addZones(map.ped_spawn_zones, 0xa78bfa);
-  addZones(map.ped_goal_zones, 0xfbbf24);
-  addZones(map.ped_crowded_zones, 0xb3b3b3);
+  addZones(map.robot_spawn_zones, colors.robot, "start");
+  addZones(map.robot_goal_zones, colors.robot, "goal");
+  addZones(map.ped_spawn_zones, colors.pedestrian, "start");
+  addZones(map.ped_goal_zones, colors.pedestrian, "goal");
+  addZones(map.ped_crowded_zones, colors.gray);
 }
 
-function addZones(zones, color) {
+function bodyFill(color) {
+  return color === colors.robot ? colors.robotFill : colors.pedestrianFill;
+}
+
+function addZones(zones, color, role) {
   zones.forEach((zone) => {
+    if (!zone.length) return;
     const shape = new THREE.Shape(zone.map(([x, y]) => new THREE.Vector2(x, y)));
-    const mesh = new THREE.Mesh(
-      new THREE.ShapeGeometry(shape),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.28, side: THREE.DoubleSide })
-    );
-    mesh.rotation.x = -Math.PI / 2;
-    world.add(mesh);
+    const geometry = new THREE.ShapeGeometry(shape);
+    if (!role) {
+      const area = new THREE.Mesh(geometry,
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.28, side: THREE.DoubleSide }));
+      area.rotation.x = -Math.PI / 2;
+      world.add(area);
+      return;
+    }
+    geometry.computeBoundingBox();
+    const center = geometry.boundingBox.getCenter(new THREE.Vector3());
+    for (const surface of [geometry, new THREE.PlaneGeometry(0.65, 0.65)]) {
+      const mark = new THREE.Group();
+      if (role === "start") {
+        mark.add(new THREE.Mesh(surface, new THREE.MeshBasicMaterial({ color: bodyFill(color) })));
+      }
+      mark.add(new THREE.LineSegments(new THREE.EdgesGeometry(surface), new THREE.LineBasicMaterial({ color })));
+      mark.rotation.x = -Math.PI / 2;
+      if (surface !== geometry) mark.position.set(center.x, 0.02, center.y);
+      world.add(mark);
+    }
   });
 }
 
@@ -122,24 +149,24 @@ function buildTimelineMarkers(scenePayload) {
   for (let i = 0; i < numFrames; i++) {
     const frame = scenePayload.frames[i];
     if (frame.event && i > 0 && frame.event !== scenePayload.frames[i - 1].event) {
-      ctx.fillStyle = "#fbbf24";
+      ctx.fillStyle = frame.event_color || colors.gray;
       ctx.fillRect(i, 0, 1, 40);
       hasMarkers = true;
     }
     if (frame.event_id) {
-      ctx.fillStyle = "#60a5fa";
+      ctx.fillStyle = colors.gray;
       ctx.fillRect(i, 30, 1, 4);
       hasMarkers = true;
     }
     if (frame.planner_action) {
-      ctx.fillStyle = "#a78bfa";
+      ctx.fillStyle = colors.robot;
       ctx.fillRect(i, 34, 1, 4);
       hasMarkers = true;
     }
   }
 
   const annotations = scenePayload.annotations || [];
-  const annotationColors = ["#f97316", "#ec4899", "#14b8a6", "#eab308", "#8b5cf6"];
+  const annotationColors = [colors.gray, colors.wall];
   annotations.forEach((ann, idx) => {
     const [start, end] = annotationFrameRange(scenePayload, ann);
     if (start === null || end === null) return;
@@ -208,8 +235,14 @@ function drawFrame(index) {
   setAgent(egoPedestrian, frame.ego_pedestrian);
   syncPedestrianPool(frame.pedestrians || []);
   const trajectoryPoints = (payload.trajectory || []).slice(0, currentFrame + 1);
-  replaceChildren(trajectory, [makePolyline(trajectoryPoints, 0x86efac)]);
-  replaceChildren(rays, (frame.rays || []).map((ray) => makeLine([ray[0][0], ray[1][0], ray[0][1], ray[1][1]], 0xf8fafc)));
+  const paths = [makePolyline(trajectoryPoints, colors.robot)];
+  if (frame.planned_path?.length > 1) {
+    const plan = makePolyline(frame.planned_path, colors.robot, true);
+    plan.computeLineDistances();
+    paths.push(plan);
+  }
+  replaceChildren(trajectory, paths);
+  replaceChildren(rays, (frame.rays || []).map((ray) => makeLine([ray[0][0], ray[1][0], ray[0][1], ray[1][1]], colors.gray)));
 
   const parts = [];
   if (payload.source) parts.push(`src=${payload.source}`);
@@ -328,7 +361,7 @@ function syncPedestrianPool(pedestrians) {
   if (pedestrianGroup.userData.poolKey !== key) {
     replaceChildren(
       pedestrianGroup,
-      pedestrians.map((ped) => makeAgent(0x38bdf8, pedRadius(ped)))
+      pedestrians.map((ped) => makeAgent(colors.pedestrian, pedRadius(ped)))
     );
     pedestrianGroup.userData.poolKey = key;
   }
@@ -346,17 +379,19 @@ function syncPedestrianPool(pedestrians) {
   });
 }
 
-function makeAgent(color, radius) {  const group = new THREE.Group();
+function makeAgent(color, radius) {
+  const group = new THREE.Group();
   const body = new THREE.Mesh(
     new THREE.CylinderGeometry(radius, radius, 0.28, 24),
-    new THREE.MeshBasicMaterial({ color })
+    new THREE.MeshBasicMaterial({ color: bodyFill(color) })
   );
+  const outline = new THREE.LineSegments(new THREE.EdgesGeometry(body.geometry, 30), new THREE.LineBasicMaterial({ color }));
   const heading = new THREE.Mesh(
     new THREE.BoxGeometry(radius * 1.8, 0.08, 0.08),
-    new THREE.MeshBasicMaterial({ color: 0xf8fafc })
+    new THREE.MeshBasicMaterial({ color })
   );
-  heading.position.x = radius;
-  group.add(body, heading);
+  heading.position.set(radius, 0.15, 0);
+  group.add(body, outline, heading);
   return group;
 }
 
@@ -371,11 +406,14 @@ function makeLine(line, color) {
   return makePolyline([[line[0], line[2]], [line[1], line[3]]], color);
 }
 
-function makePolyline(points, color) {
+function makePolyline(points, color, planned = false) {
   const geometry = new THREE.BufferGeometry().setFromPoints(
     points.map(([x, y]) => new THREE.Vector3(x, 0.05, y))
   );
-  return new THREE.Line(geometry, new THREE.LineBasicMaterial({ color }));
+  const material = planned
+    ? new THREE.LineDashedMaterial({ color, dashSize: 0.5, gapSize: 0.18 })
+    : new THREE.LineBasicMaterial({ color });
+  return new THREE.Line(geometry, material);
 }
 
 function replaceChildren(group, children) {
@@ -452,7 +490,8 @@ function applyViewPreset(preset) {
   wallVolumes = PresentationScene.buildWallVolumes(
     THREE,
     payload.map,
-    PresentationScene.wallHeight(payload)
+    PresentationScene.wallHeight(payload),
+    colors.wall
   );
   world.add(wallVolumes);
   const span = Math.max(framing.halfWidth, framing.halfHeight) * 2;

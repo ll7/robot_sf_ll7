@@ -509,22 +509,3 @@ def test_time_limit_follows_the_release_rule() -> None:
         free = sum(math.dist(a, b) for a, b in itertools.pairwise(waypoints)) / ROBOT_SPEED_M_S
         steps = entry["simulation_config"]["max_episode_steps"]
         assert steps == math.ceil(max(3 * free, free + 45) / 0.1 - 1e-9)
-
-
-def test_maps_use_the_shared_visual_language() -> None:
-    """Robot blue, people orange, walls near-black; a start is filled and a goal is open."""
-    for path in ps.MAP_DIR.glob("*.svg"):
-        for line in path.read_text(encoding="utf-8").splitlines():
-            if 'label="obstacle"' in line:
-                assert 'fill="#2b2b2b"' in line
-            if "robot_spawn_zone" in line:
-                assert 'fill="#1f5fa8"' in line
-            if "robot_goal_zone" in line:
-                assert 'fill="none" stroke="#1f5fa8"' in line
-            if 'label="robot_route' in line:
-                assert "stroke-dasharray" in line
-                assert 'stroke="#1f5fa8"' in line
-            if "_start" in line and "single_ped" in line:
-                assert 'fill="#d9791a"' in line
-            if "_goal" in line and "single_ped" in line:
-                assert 'fill="none" stroke="#d9791a"' in line

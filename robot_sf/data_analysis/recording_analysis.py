@@ -11,6 +11,8 @@ import numpy as np
 from loguru import logger
 from scipy.stats import gaussian_kde
 
+from robot_sf.render import colors as scene
+
 if TYPE_CHECKING:
     from robot_sf.nav.map_config import MapDefinition
     from robot_sf.render.sim_view import VisualizableSimState
@@ -127,7 +129,9 @@ def visualize_kde_of_pedestrians_on_map(
 
     # ax.contourf(grid_xx, grid_yy, kde_vals, cmap="viridis")
 
-    ax.scatter(pedestrian_positions[:, 0], pedestrian_positions[:, 1], alpha=1, s=1, c="red")
+    ax.scatter(
+        pedestrian_positions[:, 0], pedestrian_positions[:, 1], alpha=1, s=1, c=scene.PEDESTRIAN_HEX
+    )
 
     # Plot map obstacles
     # plot_map_obstacles(ax, map_def)

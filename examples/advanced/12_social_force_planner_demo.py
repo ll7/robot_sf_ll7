@@ -24,6 +24,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from robot_sf.render import colors as scene
+
 # Try to import required packages, fall back to mock mode if missing
 try:
     import matplotlib.pyplot as plt
@@ -808,11 +810,19 @@ class SFPDemo:
         self.ax.set_ylabel("Y Position (m)")
 
         # Plot goal
-        goal_circle = plt.Circle(goal_pos, 0.3, color="green", alpha=0.5, label="Goal")
-        self.ax.add_patch(goal_circle)
+        self.ax.plot(
+            *goal_pos, marker="s", markerfacecolor="none", color=scene.ROBOT_HEX, label="Goal"
+        )
+        self.ax.plot(
+            *robot_pos,
+            marker="s",
+            markerfacecolor=scene.ROBOT_FILL_HEX,
+            color=scene.ROBOT_HEX,
+            label="Start",
+        )
 
         # Plot initial robot position
-        robot_circle = plt.Circle(robot_pos, 0.3, color="blue", alpha=0.7, label="Robot")
+        robot_circle = plt.Circle(robot_pos, 0.3, color=scene.ROBOT_HEX, alpha=0.7, label="Robot")
         self.ax.add_patch(robot_circle)
 
         # Plot agents
@@ -820,7 +830,7 @@ class SFPDemo:
             agent_circle = plt.Circle(
                 agent["position"],
                 agent["radius"],
-                color="red",
+                color=scene.PEDESTRIAN_HEX,
                 alpha=0.6,
                 label="Pedestrian" if i == 0 else "",
             )
@@ -838,18 +848,17 @@ class SFPDemo:
             return
 
         # Clear previous robot and agent positions
-        self.ax.patches = [
-            patch for patch in self.ax.patches if patch.get_facecolor()[2] == 0.5
-        ]  # Keep only goal (green)
+        for patch in list(self.ax.patches):
+            patch.remove()
 
         # Plot trajectory
         if len(trajectory) > 1:
             traj_x = [p["position"][0] for p in trajectory[::5]]  # Every 5th point
             traj_y = [p["position"][1] for p in trajectory[::5]]
-            self.ax.plot(traj_x, traj_y, "b--", alpha=0.5, linewidth=1)
+            self.ax.plot(traj_x, traj_y, "-", color=scene.ROBOT_HEX, alpha=0.5, linewidth=1)
 
         # Plot current robot position
-        robot_circle = plt.Circle(robot_pos, 0.3, color="blue", alpha=0.8)
+        robot_circle = plt.Circle(robot_pos, 0.3, color=scene.ROBOT_HEX, alpha=0.8)
         self.ax.add_patch(robot_circle)
 
         # Plot velocity vector
@@ -862,14 +871,16 @@ class SFPDemo:
                 robot_vel[1] * 0.5,
                 head_width=0.1,
                 head_length=0.1,
-                fc="blue",
-                ec="blue",
+                fc=scene.ROBOT_HEX,
+                ec=scene.ROBOT_HEX,
                 alpha=0.7,
             )
 
         # Plot current agent positions
         for agent in agents:
-            agent_circle = plt.Circle(agent["position"], agent["radius"], color="red", alpha=0.6)
+            agent_circle = plt.Circle(
+                agent["position"], agent["radius"], color=scene.PEDESTRIAN_HEX, alpha=0.6
+            )
             self.ax.add_patch(agent_circle)
 
             # Plot agent velocity vector
@@ -882,8 +893,8 @@ class SFPDemo:
                     agent_vel[1] * 0.5,
                     head_width=0.05,
                     head_length=0.05,
-                    fc="red",
-                    ec="red",
+                    fc=scene.PEDESTRIAN_HEX,
+                    ec=scene.PEDESTRIAN_HEX,
                     alpha=0.5,
                 )
 

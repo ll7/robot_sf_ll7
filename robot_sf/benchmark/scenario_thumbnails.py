@@ -29,6 +29,7 @@ from robot_sf.benchmark.scenario_generator import (
     generate_scenario,
 )
 from robot_sf.common.seed import set_global_seed
+from robot_sf.render import colors as scene
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -140,21 +141,24 @@ def _resolve_unique_scenario_ids(
 def _draw_obstacles(ax, obstacles: Sequence[tuple[float, float, float, float]]):
     """Draw obstacle segments on the axes."""
     for x1, y1, x2, y2 in obstacles:
-        ax.plot([x1, x2], [y1, y2], color="#444", lw=1.2, alpha=0.9)
+        ax.plot([x1, x2], [y1, y2], color=scene.WALL_HEX, lw=1.2, alpha=0.9)
 
 
 def _draw_agents(ax, pos: np.ndarray, goals: np.ndarray | None = None):
     """Draw agent positions and optional goal vectors."""
     if pos.size == 0:
         return
-    ax.scatter(pos[:, 0], pos[:, 1], s=10, c="#1f77b4", alpha=0.7, edgecolors="none")
+    ax.scatter(
+        pos[:, 0], pos[:, 1], s=10, c=scene.PEDESTRIAN_FILL_HEX, edgecolors=scene.PEDESTRIAN_HEX
+    )
     if goals is not None and goals.shape == pos.shape:
         # Thin lines toward goals to hint flow
         for i in range(pos.shape[0]):
             ax.plot(
                 [pos[i, 0], goals[i, 0]],
                 [pos[i, 1], goals[i, 1]],
-                color="#1f77b4",
+                color=scene.PEDESTRIAN_HEX,
+                linestyle="--",
                 lw=0.4,
                 alpha=0.25,
             )

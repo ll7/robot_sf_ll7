@@ -18,6 +18,7 @@ from scipy.stats import norm
 
 from robot_sf.data_analysis.plot_utils import save_plot
 from robot_sf.nav.map_config import MapDefinition
+from robot_sf.render import colors as scene
 
 TRAJECTORY_DISCONTINUITY_THRESHOLD = 2  # Threshold for abnormal distance
 
@@ -59,18 +60,36 @@ def plot_single_splitted_traj(
             ax.plot(
                 x_vals[start_idx : i + 1],
                 y_vals[start_idx : i + 1],
+                color=scene.PEDESTRIAN_HEX,
                 label=f"Pedestrian {start_idx}",
             )
             # Start point
-            ax.scatter(x_vals[start_idx], y_vals[start_idx], color="green", marker="o")
+            ax.scatter(
+                x_vals[start_idx],
+                y_vals[start_idx],
+                edgecolors=scene.PEDESTRIAN_HEX,
+                facecolors=scene.PEDESTRIAN_FILL_HEX,
+                marker="s",
+            )
             # End point
-            ax.scatter(x_vals[i], y_vals[i], color="red", marker="x")
+            ax.scatter(x_vals[i], y_vals[i], color=scene.PEDESTRIAN_HEX, marker="x")
             start_idx = i + 1
 
     # Plot the last segment
-    ax.plot(x_vals[start_idx:], y_vals[start_idx:], label=f"Pedestrian {start_idx}")
-    ax.scatter(x_vals[start_idx], y_vals[start_idx], color="green", marker="o")  # Start point
-    ax.scatter(x_vals[-1], y_vals[-1], color="red", marker="x")  # End point
+    ax.plot(
+        x_vals[start_idx:],
+        y_vals[start_idx:],
+        color=scene.PEDESTRIAN_HEX,
+        label=f"Pedestrian {start_idx}",
+    )
+    ax.scatter(
+        x_vals[start_idx],
+        y_vals[start_idx],
+        edgecolors=scene.PEDESTRIAN_HEX,
+        facecolors=scene.PEDESTRIAN_FILL_HEX,
+        marker="s",
+    )  # Start point
+    ax.scatter(x_vals[-1], y_vals[-1], color=scene.PEDESTRIAN_HEX, marker="x")  # End point
 
     ax.set_xlabel("X Position")
     ax.set_ylabel("Y Position")
@@ -124,22 +143,36 @@ def plot_all_splitted_traj(
                 ax.plot(
                     x_vals[start_idx : i + 1],
                     y_vals[start_idx : i + 1],
+                    color=scene.PEDESTRIAN_HEX,
                     label=f"Pedestrian {ped_idx} Segment",
                 )
                 # Start point
-                ax.scatter(x_vals[start_idx], y_vals[start_idx], color="green", marker="o")
+                ax.scatter(
+                    x_vals[start_idx],
+                    y_vals[start_idx],
+                    edgecolors=scene.PEDESTRIAN_HEX,
+                    facecolors=scene.PEDESTRIAN_FILL_HEX,
+                    marker="s",
+                )
                 # End point
-                ax.scatter(x_vals[i], y_vals[i], color="red", marker="x")
+                ax.scatter(x_vals[i], y_vals[i], color=scene.PEDESTRIAN_HEX, marker="x")
                 start_idx = i + 1
 
         # Plot the last segment
         ax.plot(
             x_vals[start_idx:],
             y_vals[start_idx:],
+            color=scene.PEDESTRIAN_HEX,
             label=f"Pedestrian {ped_idx} Segment",
         )
-        ax.scatter(x_vals[start_idx], y_vals[start_idx], color="green", marker="o")
-        ax.scatter(x_vals[-1], y_vals[-1], color="red", marker="x")
+        ax.scatter(
+            x_vals[start_idx],
+            y_vals[start_idx],
+            edgecolors=scene.PEDESTRIAN_HEX,
+            facecolors=scene.PEDESTRIAN_FILL_HEX,
+            marker="s",
+        )
+        ax.scatter(x_vals[-1], y_vals[-1], color=scene.PEDESTRIAN_HEX, marker="x")
 
     ax.set_xlabel("X Position")
     ax.set_ylabel("Y Position")
@@ -244,10 +277,17 @@ def subplot_single_splitted_traj_acc(
             axes[0].plot(
                 x_vals[start_idx : i + 1],
                 y_vals[start_idx : i + 1],
+                color=scene.PEDESTRIAN_HEX,
                 label=f"Pedestrian {start_idx}",
             )
-            axes[0].scatter(x_vals[start_idx], y_vals[start_idx], color="green", marker="o")
-            axes[0].scatter(x_vals[i], y_vals[i], color="red", marker="x")
+            axes[0].scatter(
+                x_vals[start_idx],
+                y_vals[start_idx],
+                edgecolors=scene.PEDESTRIAN_HEX,
+                facecolors=scene.PEDESTRIAN_FILL_HEX,
+                marker="s",
+            )
+            axes[0].scatter(x_vals[i], y_vals[i], color=scene.PEDESTRIAN_HEX, marker="x")
 
             velocities = calculate_velocity(x_vals[start_idx : i + 1], y_vals[start_idx : i + 1])
             accelerations = calculate_acceleration(velocities)
@@ -261,9 +301,20 @@ def subplot_single_splitted_traj_acc(
             counter += 1
             start_idx = i + 1
     # Plot the last segment
-    axes[0].plot(x_vals[start_idx:], y_vals[start_idx:], label=f"Pedestrian {start_idx}")
-    axes[0].scatter(x_vals[start_idx], y_vals[start_idx], color="green", marker="o")  # Start point
-    axes[0].scatter(x_vals[-1], y_vals[-1], color="red", marker="x")  # End point
+    axes[0].plot(
+        x_vals[start_idx:],
+        y_vals[start_idx:],
+        color=scene.PEDESTRIAN_HEX,
+        label=f"Pedestrian {start_idx}",
+    )
+    axes[0].scatter(
+        x_vals[start_idx],
+        y_vals[start_idx],
+        edgecolors=scene.PEDESTRIAN_HEX,
+        facecolors=scene.PEDESTRIAN_FILL_HEX,
+        marker="s",
+    )  # Start point
+    axes[0].scatter(x_vals[-1], y_vals[-1], color=scene.PEDESTRIAN_HEX, marker="x")  # End point
 
     if map_def:
         map_def.plot_map_obstacles(axes[0])

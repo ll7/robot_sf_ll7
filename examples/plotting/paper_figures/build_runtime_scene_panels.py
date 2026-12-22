@@ -13,6 +13,8 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
+from robot_sf.render import colors as scene
+
 DEFAULT_SCENARIOS = [
     "francis2023_blind_corner",
     "francis2023_intersection_wait",
@@ -278,27 +280,29 @@ def _dynamic_context_signal(img: Image.Image) -> float:
     total = sample.width * sample.height
     px = sample.load()
 
-    ped_red = 0
+    ped_pixels = 0
     goal_green = 0
-    grid_yellow = 0
-    path_blue = 0
+    grid_pixels = 0
+    path_pixels = 0
     for y in range(sample.height):
         for x in range(sample.width):
             r, g, b = px[x, y]
-            if r > 165 and g < 115 and b < 115:
-                ped_red += 1
+            if scene.matches((r, g, b), scene.PEDESTRIAN) or (r > 170 and g < 110 and b < 110):
+                ped_pixels += 1
             if g > 145 and r < 145 and b < 145:
                 goal_green += 1
-            if r > 170 and g > 170 and b < 120:
-                grid_yellow += 1
-            if b > 155 and r < 130 and g < 160:
-                path_blue += 1
+            if scene.matches((r, g, b), scene.GRID_WALL, tolerance=18) or (
+                r > 170 and g > 170 and b < 120
+            ):
+                grid_pixels += 1
+            if scene.matches((r, g, b), scene.ROBOT) or (b > 155 and r < 130 and g < 160):
+                path_pixels += 1
 
     # Convert tiny ratios to stable [0,1] signal magnitudes.
-    s_ped = min(1.0, (ped_red / total) * 35.0)
+    s_ped = min(1.0, (ped_pixels / total) * 35.0)
     s_goal = min(1.0, (goal_green / total) * 25.0)
-    s_grid = min(1.0, (grid_yellow / total) * 25.0)
-    s_path = min(1.0, (path_blue / total) * 22.0)
+    s_grid = min(1.0, (grid_pixels / total) * 25.0)
+    s_path = min(1.0, (path_pixels / total) * 22.0)
     signal = 0.35 * s_ped + 0.20 * s_goal + 0.25 * s_grid + 0.20 * s_path
     return float(min(max(signal, 0.0), 1.0))
 
@@ -409,7 +413,12 @@ def _draw_legend(canvas: Image.Image, x: int, y: int) -> int:
     draw.text((x, y), "Legend (runtime context):", fill=(20, 20, 20), font=title_font)
 
     def _dot(x0: int, y0: int, color: tuple[int, int, int]) -> None:
-        draw.ellipse((x0, y0, x0 + icon_size, y0 + icon_size), fill=color)
+        draw.ellipse(
+            (x0, y0, x0 + icon_size, y0 + icon_size),
+            fill=scene.body_fill(color),
+            outline=color,
+            width=4,
+        )
 
     def _line(
         x0: int, y0: int, x1: int, y1: int, color: tuple[int, int, int], width: int = 3
@@ -428,24 +437,29 @@ def _draw_legend(canvas: Image.Image, x: int, y: int) -> int:
         return int(tx + draw.textlength(label, font=font) + 52)
 
     def _legend_box_item(label: str, color: tuple[int, int, int], x_pos: int) -> int:
-        draw.rectangle((x_pos, row1_y, x_pos + icon_size, row1_y + icon_size), fill=color)
+        draw.rectangle(
+            (x_pos, row1_y, x_pos + icon_size, row1_y + icon_size),
+            fill=None if label == "Goal" else color,
+            outline=color,
+            width=4,
+        )
         tx = x_pos + icon_size + 16
         draw.text((tx, row1_y - 8), label, fill=(35, 35, 35), font=font)
         return int(tx + draw.textlength(label, font=font) + 52)
 
     x_cursor = x
-    x_cursor = _legend_dot_item("Robot", (20, 65, 220), x_cursor)
-    x_cursor = _legend_dot_item("Pedestrian", (230, 65, 55), x_cursor)
-    x_cursor = _legend_dot_item("Goal / waypoint", (35, 180, 80), x_cursor)
-    _legend_box_item("Obstacle area", (8, 14, 10), x_cursor)
+    x_cursor = _legend_dot_item("Robot", scene.ROBOT, x_cursor)
+    x_cursor = _legend_dot_item("Pedestrian", scene.PEDESTRIAN, x_cursor)
+    x_cursor = _legend_box_item("Goal", scene.ROBOT, x_cursor)
+    _legend_box_item("Obstacle area", scene.WALL, x_cursor)
 
     x_cursor = x
-    _line(x_cursor, row2_y + 32, x_cursor + 124, row2_y + 32, (35, 180, 80), width=10)
+    _line(x_cursor, row2_y + 32, x_cursor + 124, row2_y + 32, scene.ROBOT, width=10)
     tx = x_cursor + 152
     draw.text((tx, row2_y - 8), "robot target direction", fill=(35, 35, 35), font=font)
     x_cursor = int(tx + draw.textlength("robot target direction", font=font) + 84)
-    _line(x_cursor, row2_y + 38, x_cursor + 48, row2_y + 18, (30, 70, 220), width=10)
-    _line(x_cursor + 64, row2_y + 38, x_cursor + 112, row2_y + 18, (230, 65, 55), width=10)
+    _line(x_cursor, row2_y + 38, x_cursor + 48, row2_y + 18, scene.ROBOT, width=10)
+    _line(x_cursor + 64, row2_y + 38, x_cursor + 112, row2_y + 18, scene.PEDESTRIAN, width=10)
     draw.text(
         (x_cursor + 142, row2_y - 8),
         "small ticks = visualized action cues",

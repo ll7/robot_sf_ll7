@@ -18,38 +18,38 @@
      inkscape:pageopacity="0.0"
      inkscape:deskcolor="#d1d1d1" />
   <g id="obstacles" inkscape:label="Obstacles">
-    <rect x="0" y="0" width="40" height="1" fill="#000000" inkscape:label="obstacle" id="wall_top" />
-    <rect x="0" y="39" width="40" height="1" fill="#000000" inkscape:label="obstacle" id="wall_bottom" />
-    <rect x="0" y="0" width="1" height="40" fill="#000000" inkscape:label="obstacle" id="wall_left" />
-    <rect x="39" y="0" width="1" height="40" fill="#000000" inkscape:label="obstacle" id="wall_right" />
-    <rect x="1" y="1" width="13" height="17" fill="#000000" inkscape:label="obstacle" id="upper_curb_left" />
-    <rect x="26" y="1" width="13" height="17" fill="#000000" inkscape:label="obstacle" id="upper_curb_right" />
-    <rect x="1" y="23" width="14" height="16" fill="#000000" inkscape:label="obstacle" id="lower_curb_left" />
-    <rect x="25" y="23" width="14" height="16" fill="#000000" inkscape:label="obstacle" id="lower_curb_right" />
-    <rect x="18" y="17" width="4" height="6" fill="#000000" inkscape:label="obstacle" id="curb_island" />
+    <rect x="0" y="0" width="40" height="1" fill="#2b2b2b" inkscape:label="obstacle" id="wall_top" stroke="none" />
+    <rect x="0" y="39" width="40" height="1" fill="#2b2b2b" inkscape:label="obstacle" id="wall_bottom" stroke="none" />
+    <rect x="0" y="0" width="1" height="40" fill="#2b2b2b" inkscape:label="obstacle" id="wall_left" stroke="none" />
+    <rect x="39" y="0" width="1" height="40" fill="#2b2b2b" inkscape:label="obstacle" id="wall_right" stroke="none" />
+    <rect x="1" y="1" width="13" height="17" fill="#2b2b2b" inkscape:label="obstacle" id="upper_curb_left" stroke="none" />
+    <rect x="26" y="1" width="13" height="17" fill="#2b2b2b" inkscape:label="obstacle" id="upper_curb_right" stroke="none" />
+    <rect x="1" y="23" width="14" height="16" fill="#2b2b2b" inkscape:label="obstacle" id="lower_curb_left" stroke="none" />
+    <rect x="25" y="23" width="14" height="16" fill="#2b2b2b" inkscape:label="obstacle" id="lower_curb_right" stroke="none" />
+    <rect x="18" y="17" width="4" height="6" fill="#2b2b2b" inkscape:label="obstacle" id="curb_island" stroke="none" />
   </g>
   <g id="robot" inkscape:label="Robot">
-    <rect x="17.5" y="32" width="5" height="4" fill="#ffd800" inkscape:label="robot_spawn_zone" id="robot_spawn" />
-    <rect x="17.5" y="4" width="5" height="4" fill="#ff7f2a" inkscape:label="robot_goal_zone" id="robot_goal" />
+    <rect x="17.5" y="32" width="5" height="4" fill="#c0d2e7" inkscape:label="robot_spawn_zone" id="robot_spawn" stroke="#1f5fa8" stroke-width="0.15" />
+    <rect x="17.5" y="4" width="5" height="4" fill="none" inkscape:label="robot_goal_zone" id="robot_goal" stroke="#1f5fa8" stroke-width="0.15" />
     <path
        d="M 20,32 20,26 16,22 20,14 20,8"
-       stroke="#0300d5"
-       stroke-width="1"
+       stroke="#1f5fa8"
+       stroke-width="0.2"
        fill="none"
        inkscape:label="robot_route_0_0"
        id="robot_route"
-       sodipodi:nodetypes="ccccc" />
+       sodipodi:nodetypes="ccccc" stroke-dasharray="1 0.4" stroke-linecap="butt" />
   </g>
   <g id="pedestrians" inkscape:label="Pedestrian">
-    <rect x="4" y="18" width="4" height="4" fill="#23ff00" inkscape:label="ped_spawn_zone" id="ped_spawn" />
-    <rect x="32" y="18" width="4" height="4" fill="#107400" inkscape:label="ped_goal_zone" id="ped_goal" />
+    <rect x="4" y="18" width="4" height="4" fill="#f1cca8" inkscape:label="ped_spawn_zone" id="ped_spawn" stroke="#d9781a" stroke-width="0.15" />
+    <rect x="32" y="18" width="4" height="4" fill="none" inkscape:label="ped_goal_zone" id="ped_goal" stroke="#d9781a" stroke-width="0.15" />
     <path
        d="M 8,20 15,20 20,17 25,20 32,20"
-       stroke="#c40202"
-       stroke-width="1"
+       stroke="#d9781a"
+       stroke-width="0.2"
        fill="none"
        inkscape:label="ped_route_0_0"
        id="ped_route"
-       sodipodi:nodetypes="ccccc" />
+       sodipodi:nodetypes="ccccc" stroke-dasharray="0.4 0.3" stroke-linecap="butt" />
   </g>
 </svg>

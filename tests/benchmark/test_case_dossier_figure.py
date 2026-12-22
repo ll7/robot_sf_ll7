@@ -2310,3 +2310,33 @@ def _file_ref(path: Path) -> dict[str, str]:
 
 def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+@pytest.mark.parametrize(
+    ("partners", "expected"),
+    [
+        (["pedestrian"], "#d9781a"),
+        (["static_geometry"], "#2b2b2b"),
+        (["pedestrian", "static_geometry"], "#737373"),
+        ([], "#737373"),
+    ],
+)
+def test_contact_marker_shows_the_recorded_partner(partners: list[str], expected: str) -> None:
+    """Runs that touch different things at the same time get a neutral marker."""
+
+    def event(partner: str, time_s: float) -> dict[str, Any]:
+        return {
+            "status": "available",
+            "visual_anchor_eligibility": {"eligible": True},
+            "event_type": "exact_collision_event",
+            "time_s": time_s,
+            "collision_partner_type": partner,
+        }
+
+    traces = {
+        f"run-{index}": {"event_anchors": [event(partner, 1.2)]}
+        for index, partner in enumerate(partners)
+    }
+    # A contact at another time must not influence the marker.
+    traces["other"] = {"event_anchors": [event("pedestrian", 3.0)]}
+    assert dossier_module._contact_color(traces, 1.2) == expected

@@ -41,7 +41,7 @@
     <!-- Boundary obstacles (walls) -->
     <!-- Left wall -->
     <rect
-       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-width:0"
+       style="fill:#2b2b2b;fill-opacity:1;stroke:none;stroke-width:0"
        id="wall_left"
        width="1"
        height="20"
@@ -50,7 +50,7 @@
        inkscape:label="obstacle" />
     <!-- Right wall -->
     <rect
-       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-width:0"
+       style="fill:#2b2b2b;fill-opacity:1;stroke:none;stroke-width:0"
        id="wall_right"
        width="1"
        height="20"
@@ -59,7 +59,7 @@
        inkscape:label="obstacle" />
     <!-- Top wall -->
     <rect
-       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-width:0"
+       style="fill:#2b2b2b;fill-opacity:1;stroke:none;stroke-width:0"
        id="wall_top"
        width="60"
        height="1"
@@ -68,7 +68,7 @@
        inkscape:label="obstacle" />
     <!-- Bottom wall -->
     <rect
-       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-width:0"
+       style="fill:#2b2b2b;fill-opacity:1;stroke:none;stroke-width:0"
        id="wall_bottom"
        width="60"
        height="1"
@@ -77,7 +77,7 @@
        inkscape:label="obstacle" />
     <!-- Obstacle 1: Top-left block (open space on left) -->
     <rect
-       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-width:0"
+       style="fill:#2b2b2b;fill-opacity:1;stroke:none;stroke-width:0"
        id="obs1"
        width="8"
        height="6"
@@ -86,7 +86,7 @@
        inkscape:label="obstacle" />
     <!-- Obstacle 2: Bottom-left block (narrow bottleneck) -->
     <rect
-       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-width:0"
+       style="fill:#2b2b2b;fill-opacity:1;stroke:none;stroke-width:0"
        id="obs2"
        width="8"
        height="6"
@@ -95,7 +95,7 @@
        inkscape:label="obstacle" />
     <!-- Obstacle 3: Center obstruction (forces path through bottleneck) -->
     <rect
-       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-width:0"
+       style="fill:#2b2b2b;fill-opacity:1;stroke:none;stroke-width:0"
        id="obs3"
        width="6"
        height="12"
@@ -104,7 +104,7 @@
        inkscape:label="obstacle" />
     <!-- Obstacle 4: Right-side block -->
     <rect
-       style="fill:#000000;fill-opacity:1;stroke:#000000;stroke-width:0"
+       style="fill:#2b2b2b;fill-opacity:1;stroke:none;stroke-width:0"
        id="obs4"
        width="8"
        height="8"
@@ -113,7 +113,7 @@
        inkscape:label="obstacle" />
     <!-- Spawn zone (yellow) -->
     <rect
-       style="fill:#ffdf00;fill-opacity:1;stroke:#000000;stroke-width:0"
+       style="fill:#c0d2e7;fill-opacity:1;stroke:#1f5fa8;stroke-width:0.15"
        id="spawn_zone"
        width="4"
        height="4"
@@ -122,7 +122,7 @@
        inkscape:label="robot_spawn_zone" />
     <!-- Goal zone (orange) -->
     <rect
-       style="fill:#ff6c00;fill-opacity:1;stroke:#000000;stroke-width:0"
+       style="fill:none;fill-opacity:1;stroke:#1f5fa8;stroke-width:0.15"
        id="goal_zone"
        width="4"
        height="4"
@@ -131,10 +131,10 @@
        inkscape:label="robot_goal_zone" />
     <!-- Robot route (optional visual reference) -->
     <path
-       style="fill:none;stroke:#0310b4;stroke-width:0.2;stroke-dasharray:none;stroke-opacity:0.5"
+       style="fill:none;stroke:#1f5fa8;stroke-width:0.2;stroke-dasharray:1 0.4;stroke-opacity:1"
        d="M 3.5,10 13,10 20,10 27,10 54.5,10"
        id="robot_route"
-       inkscape:label="robot_route_0_0" />
+       inkscape:label="robot_route_0_0" stroke-linecap="butt" />
   </g>
   <!-- POI group for waypoint testing -->
   <g
@@ -148,7 +148,7 @@
        cx="15"
        cy="10"
        r="0.5"
-       inkscape:label="before_bottleneck" />
+       inkscape:label="before_bottleneck" fill="none" stroke="#737373" stroke-width="0.1" />
     <!-- POI 2: In bottleneck (tests tight passage) -->
     <circle
        class="poi"
@@ -156,7 +156,7 @@
        cx="20.88489"
        cy="10"
        r="0.5"
-       inkscape:label="bottleneck_center" />
+       inkscape:label="bottleneck_center" fill="none" stroke="#737373" stroke-width="0.1" />
     <!-- POI 3: After bottleneck (tests exit) -->
     <circle
        class="poi"
@@ -164,7 +164,7 @@
        cx="32"
        cy="10"
        r="0.5"
-       inkscape:label="after_bottleneck" />
+       inkscape:label="after_bottleneck" fill="none" stroke="#737373" stroke-width="0.1" />
     <!-- POI 4: Near goal (optional intermediate waypoint) -->
     <circle
        class="poi"
@@ -172,6 +172,6 @@
        cx="45"
        cy="10"
        r="0.5"
-       inkscape:label="near_goal" />
+       inkscape:label="near_goal" fill="none" stroke="#737373" stroke-width="0.1" />
   </g>
 </svg>

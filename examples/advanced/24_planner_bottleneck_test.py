@@ -213,13 +213,22 @@ def main() -> None:  # noqa: C901,PLR0912,PLR0915
         start[0],
         start[1],
         "s",
-        markerfacecolor="none",
+        markerfacecolor=scene.ROBOT_FILL_HEX,
         color=scene.ROBOT_HEX,
         markersize=12,
         label="Start",
         zorder=5,
     )
-    ax.plot(goal[0], goal[1], "s", color=scene.ROBOT_HEX, markersize=18, label="Goal", zorder=5)
+    ax.plot(
+        goal[0],
+        goal[1],
+        "s",
+        markerfacecolor="none",
+        color=scene.ROBOT_HEX,
+        markersize=18,
+        label="Goal",
+        zorder=5,
+    )
     for i, vp in enumerate(via_points):
         ax.plot(
             vp[0],

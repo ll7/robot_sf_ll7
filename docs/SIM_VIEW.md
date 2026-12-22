@@ -13,7 +13,9 @@ identifies walls. Gray marks context and events whose partner is unknown.
 Contact follows the recorded partner. A boundary or static obstacle counts as a
 wall. A nearby pedestrian alone does not establish contact.
 
-An open square marks a start and a filled square marks a goal. A ring marks an
+A filled square marks a start and an open square marks a goal. Bodies and
+starts share a light tint of the outline color. Robot routes use long dashes
+and pedestrian routes use short dashes. A ring marks an
 intermediate target. Dashed paths show plans and solid paths show recorded motion.
 The live view remembers the start only if it saw step zero. A trace ending without
 a recorded arrival need not have reached a goal.
@@ -74,9 +76,9 @@ The following inventory records the previous defaults. Paths start under
 | `scripts/validation/` issue 5149 campaign, demo and video helpers | Blue and orange pedestrian flows, red door guides and black walls. |
 | `scripts/dev/generate_quickstart_notebooks.py`, `notebooks/03_visualize_trace.ipynb` | Muted blue robot, orange pedestrians, green start and red end. |
 
-Source SVGs and map generators such as `benchmark/scenario/norm_set_cells.py`
-and `scripts/dev/json_to_svg_map.py` retain their authoring colors and file
-identity. The overview styles a copy and accepts `--style original`. Existing
+[SVG maps](SVG_MAP_EDITOR.md#colors) use the same palette. The map styling
+tool writes separate copies for inputs with frozen checksums. The overview
+accepts `--style original` to show the source file as drawn. Existing
 recordings, imported backgrounds and third-party imagery retain their pixels.
 Quantitative heatmaps, metric dashboards, controller-state keys and editing
 controls use their own scales because their colors encode values or tools.

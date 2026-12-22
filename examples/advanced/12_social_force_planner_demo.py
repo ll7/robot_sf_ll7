@@ -810,9 +810,15 @@ class SFPDemo:
         self.ax.set_ylabel("Y Position (m)")
 
         # Plot goal
-        self.ax.plot(*goal_pos, marker="s", color=scene.ROBOT_HEX, label="Goal")
         self.ax.plot(
-            *robot_pos, marker="s", markerfacecolor="none", color=scene.ROBOT_HEX, label="Start"
+            *goal_pos, marker="s", markerfacecolor="none", color=scene.ROBOT_HEX, label="Goal"
+        )
+        self.ax.plot(
+            *robot_pos,
+            marker="s",
+            markerfacecolor=scene.ROBOT_FILL_HEX,
+            color=scene.ROBOT_HEX,
+            label="Start",
         )
 
         # Plot initial robot position

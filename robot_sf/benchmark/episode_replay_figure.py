@@ -479,7 +479,15 @@ def generate_still(
         except (OSError, ValueError):
             pass
 
-    ax.plot(step.x, step.y, "o", color=scene.ROBOT_HEX, markersize=15, label="Robot")
+    ax.plot(
+        step.x,
+        step.y,
+        "o",
+        color=scene.ROBOT_HEX,
+        markerfacecolor=scene.ROBOT_FILL_HEX,
+        markersize=15,
+        label="Robot",
+    )
 
     _draw_step_annotation_markers(
         ax, step, step_idx, annotations, step_count=len(replay_episode.steps), markersize=15
@@ -488,7 +496,15 @@ def generate_still(
     if step.ped_positions:
         ped_x = [p[0] for p in step.ped_positions]
         ped_y = [p[1] for p in step.ped_positions]
-        ax.plot(ped_x, ped_y, "o", color=scene.PEDESTRIAN_HEX, markersize=8, label="Pedestrians")
+        ax.plot(
+            ped_x,
+            ped_y,
+            "o",
+            color=scene.PEDESTRIAN_HEX,
+            markerfacecolor=scene.PEDESTRIAN_FILL_HEX,
+            markersize=8,
+            label="Pedestrians",
+        )
 
     stamp_text = (
         f"Ep: {replay_episode.episode_id}\nStep: {step_idx}\nScenario: {replay_episode.scenario_id}"
@@ -581,14 +597,28 @@ def generate_filmstrip(
     for idx, (ax, step_idx) in enumerate(zip(axes, frame_steps, strict=False)):
         step = replay_episode.steps[step_idx]
 
-        ax.plot(step.x, step.y, "o", color=scene.ROBOT_HEX, markersize=10)
+        ax.plot(
+            step.x,
+            step.y,
+            "o",
+            color=scene.ROBOT_HEX,
+            markerfacecolor=scene.ROBOT_FILL_HEX,
+            markersize=10,
+        )
         _draw_step_annotation_markers(
             ax, step, step_idx, annotations, step_count=len(replay_episode.steps), markersize=10
         )
         if step.ped_positions:
             ped_x = [p[0] for p in step.ped_positions]
             ped_y = [p[1] for p in step.ped_positions]
-            ax.plot(ped_x, ped_y, "o", color=scene.PEDESTRIAN_HEX, markersize=6)
+            ax.plot(
+                ped_x,
+                ped_y,
+                "o",
+                color=scene.PEDESTRIAN_HEX,
+                markerfacecolor=scene.PEDESTRIAN_FILL_HEX,
+                markersize=6,
+            )
 
         annotation_lines = _annotation_lines_for_step(
             annotations, step_idx, step_count=len(replay_episode.steps)
@@ -660,14 +690,16 @@ def generate_trajectory(
         robot_y[0],
         "s",
         color=scene.ROBOT_HEX,
-        markerfacecolor="none",
+        markerfacecolor=scene.ROBOT_FILL_HEX,
         markersize=12,
         label="Start",
     )
     ax.plot(robot_x[-1], robot_y[-1], "x", color=scene.ROBOT_HEX, markersize=12, label="End")
     goal = replay_episode.steps[-1].robot_goal
     if goal is not None:
-        ax.plot(*goal, "s", color=scene.ROBOT_HEX, markersize=10, label="Goal")
+        ax.plot(
+            *goal, "s", markerfacecolor="none", color=scene.ROBOT_HEX, markersize=10, label="Goal"
+        )
 
     for annotation in _step_annotations(annotations, step_count=len(replay_episode.steps)):
         step_idx = annotation["render_step_index"]

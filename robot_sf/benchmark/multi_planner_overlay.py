@@ -488,7 +488,7 @@ def _plot_trajectories(
                 marker="s",
                 markersize=6,
                 zorder=4,
-                fillstyle="none",
+                markerfacecolor=scene.ROBOT_FILL_HEX,
                 markeredgewidth=1.5,
             )
             ax.plot(

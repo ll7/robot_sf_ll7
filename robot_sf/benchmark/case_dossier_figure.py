@@ -1504,7 +1504,9 @@ def _draw_world(
         }
     robot_xy = [world["robot"]["position"] for world in worlds]
     focal_xy = [world["focal_actor"]["position"] for world in worlds]
-    ax.scatter(*robot_xy[0], marker="s", edgecolors=scene.ROBOT_HEX, facecolors="none")
+    ax.scatter(
+        *robot_xy[0], marker="s", edgecolors=scene.ROBOT_HEX, facecolors=scene.ROBOT_FILL_HEX
+    )
     ax.plot(
         [point[0] for point in robot_xy],
         [point[1] for point in robot_xy],

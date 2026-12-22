@@ -352,8 +352,7 @@ function drawSceneCanvas(canvas, model, snapshot) {
   if (goal) {
     const goalCanvas = toCanvas(goal);
     context.strokeStyle = colors.robot;
-    context.fillStyle = colors.robot;
-    context.fillRect(goalCanvas[0] - 4, goalCanvas[1] - 4, 8, 8);
+    context.strokeRect(goalCanvas[0] - 4, goalCanvas[1] - 4, 8, 8);
     const boundary = model?.goal_geometry?.completion_boundary?.value;
     const radius = finiteNumber(boundary?.radius_m ?? boundary?.radius);
     if (radius !== null && radius > 0) {
@@ -364,10 +363,12 @@ function drawSceneCanvas(canvas, model, snapshot) {
   }
   for (const entry of positions) {
     const point = toCanvas(entry.point);
-    context.fillStyle = entry.kind === "robot" ? colors.robot : colors.pedestrian;
+    context.strokeStyle = entry.kind === "robot" ? colors.robot : colors.pedestrian;
+    context.fillStyle = entry.kind === "robot" ? colors.robotFill : colors.pedestrianFill;
     context.beginPath();
     context.arc(point[0], point[1], entry.kind === "robot" ? 5 : 4, 0, Math.PI * 2);
     context.fill();
+    context.stroke();
   }
   context.fillStyle = colors.wall;
   context.font = "12px system-ui, sans-serif";

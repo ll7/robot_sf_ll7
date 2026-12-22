@@ -135,7 +135,7 @@ rows:
 
   - id: map-registry
     scope: maps
-    globs: ["maps/registry.yaml"]
+    globs: ["maps/registry.yaml", "maps/styled/sources.sha256"]
     status: project-authored
     source: "Robot SF map capability catalog maintained in this repository."
     source_revision_or_access_date: "Repository-authored; validated at the commit running this checker."
@@ -149,7 +149,7 @@ rows:
 
   - id: paper-francis2023-maps
     scope: maps
-    globs: ["maps/svg_maps/francis2023/**"]
+    globs: ["maps/svg_maps/francis2023/**", "maps/styled/svg_maps/francis2023/**"]
     status: blocked
     source: "Geometry-first reconstruction of scenarios described by Francis et al. (2023)."
     source_revision_or_access_date: "Paper-derived; no redistribution grant is recorded in this repository."
@@ -177,7 +177,7 @@ rows:
 
   - id: socnavbench-map
     scope: maps
-    globs: ["maps/svg_maps/socnavbench/**"]
+    globs: ["maps/svg_maps/socnavbench/**", "maps/styled/svg_maps/socnavbench/**"]
     status: external-pointer-only
     source: "SocNavBench ETH map pointer; external source assets are not redistributed by Robot SF."
     source_revision_or_access_date: "Upstream revision/access date is not pinned for this derived SVG."
@@ -192,8 +192,8 @@ rows:
 
   - id: project-svg-maps
     scope: maps
-    globs: ["maps/svg_maps/*.svg"]
-    exclude_globs: ["maps/svg_maps/map3_1350_buildings_inkscape.svg"]
+    globs: ["maps/svg_maps/*.svg", "maps/styled/svg_maps/*.svg"]
+    exclude_globs: ["maps/svg_maps/map3_1350_buildings_inkscape.svg", "maps/styled/svg_maps/map3_1350_buildings_inkscape.svg"]
     status: project-authored
     source: "Robot SF project-authored SVG scenario/map definitions."
     source_revision_or_access_date: "Repository-authored; validated at the commit running this checker."
@@ -207,7 +207,7 @@ rows:
 
   - id: successor-svg-maps
     scope: maps
-    globs: ["maps/successor_svg_maps/*.svg"]
+    globs: ["maps/successor_svg_maps/*.svg", "maps/styled/successor_svg_maps/*.svg"]
     status: project-authored
     source: "Robot SF project-authored successor revisions of maps/svg_maps geometry (issue #9725)."
     source_revision_or_access_date: "Repository-authored; validated at the commit running this checker."
@@ -221,7 +221,7 @@ rows:
 
   - id: map3-osm-export
     scope: maps
-    globs: ["maps/svg_maps/map3_1350_buildings_inkscape.svg"]
+    globs: ["maps/svg_maps/map3_1350_buildings_inkscape.svg", "maps/styled/svg_maps/map3_1350_buildings_inkscape.svg"]
     status: blocked
     source: "Maperitive/OSM-derived map export identified by its map3_1350 naming and documentation."
     source_revision_or_access_date: "Source revision and access date are not pinned for this tracked export."

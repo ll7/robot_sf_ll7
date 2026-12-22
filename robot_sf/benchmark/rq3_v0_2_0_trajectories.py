@@ -141,7 +141,12 @@ def _draw_panel(axis: Any, trace: dict[str, Any] | None, data: dict[str, Any], t
             [p[0] for p in robot], [p[1] for p in robot], color=scene.ROBOT_HEX, linewidth=1.6
         )
         axis.scatter(
-            *robot[0], edgecolors=scene.ROBOT_HEX, facecolors="none", marker="s", s=18, zorder=4
+            *robot[0],
+            edgecolors=scene.ROBOT_HEX,
+            facecolors=scene.ROBOT_FILL_HEX,
+            marker="s",
+            s=18,
+            zorder=4,
         )
     for name, (_label, symbol, color) in MARKERS.items():
         entry = data["markers"][name]

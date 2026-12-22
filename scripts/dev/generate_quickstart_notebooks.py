@@ -588,7 +588,7 @@ def build_notebook_03() -> nbf.notebooknode:
             _inline_matplotlib()
             fig, ax = plt.subplots(figsize=(6.4, 6.4))
             ax.plot(robot_path[:, 0], robot_path[:, 1], "-", color=scene.ROBOT_HEX, linewidth=2, label="Robot path")
-            ax.plot(robot_path[0, 0], robot_path[0, 1], "s", markerfacecolor="none", color=scene.ROBOT_HEX, markersize=9, label="Start")
+            ax.plot(robot_path[0, 0], robot_path[0, 1], "s", markerfacecolor=scene.ROBOT_FILL_HEX, color=scene.ROBOT_HEX, markersize=9, label="Start")
             ax.plot(robot_path[-1, 0], robot_path[-1, 1], "x", color=scene.ROBOT_HEX, markersize=9, label="End")
             if final_peds.size:
                 ax.scatter(final_peds[:, 0], final_peds[:, 1], c=scene.PEDESTRIAN_HEX, s=70, label="Pedestrians (last frame)", zorder=5)

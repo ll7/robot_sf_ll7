@@ -68,7 +68,7 @@ def plot_single_splitted_traj(
                 x_vals[start_idx],
                 y_vals[start_idx],
                 edgecolors=scene.PEDESTRIAN_HEX,
-                facecolors="none",
+                facecolors=scene.PEDESTRIAN_FILL_HEX,
                 marker="s",
             )
             # End point
@@ -86,7 +86,7 @@ def plot_single_splitted_traj(
         x_vals[start_idx],
         y_vals[start_idx],
         edgecolors=scene.PEDESTRIAN_HEX,
-        facecolors="none",
+        facecolors=scene.PEDESTRIAN_FILL_HEX,
         marker="s",
     )  # Start point
     ax.scatter(x_vals[-1], y_vals[-1], color=scene.PEDESTRIAN_HEX, marker="x")  # End point
@@ -151,7 +151,7 @@ def plot_all_splitted_traj(
                     x_vals[start_idx],
                     y_vals[start_idx],
                     edgecolors=scene.PEDESTRIAN_HEX,
-                    facecolors="none",
+                    facecolors=scene.PEDESTRIAN_FILL_HEX,
                     marker="s",
                 )
                 # End point
@@ -169,7 +169,7 @@ def plot_all_splitted_traj(
             x_vals[start_idx],
             y_vals[start_idx],
             edgecolors=scene.PEDESTRIAN_HEX,
-            facecolors="none",
+            facecolors=scene.PEDESTRIAN_FILL_HEX,
             marker="s",
         )
         ax.scatter(x_vals[-1], y_vals[-1], color=scene.PEDESTRIAN_HEX, marker="x")
@@ -284,7 +284,7 @@ def subplot_single_splitted_traj_acc(
                 x_vals[start_idx],
                 y_vals[start_idx],
                 edgecolors=scene.PEDESTRIAN_HEX,
-                facecolors="none",
+                facecolors=scene.PEDESTRIAN_FILL_HEX,
                 marker="s",
             )
             axes[0].scatter(x_vals[i], y_vals[i], color=scene.PEDESTRIAN_HEX, marker="x")
@@ -311,7 +311,7 @@ def subplot_single_splitted_traj_acc(
         x_vals[start_idx],
         y_vals[start_idx],
         edgecolors=scene.PEDESTRIAN_HEX,
-        facecolors="none",
+        facecolors=scene.PEDESTRIAN_FILL_HEX,
         marker="s",
     )  # Start point
     axes[0].scatter(x_vals[-1], y_vals[-1], color=scene.PEDESTRIAN_HEX, marker="x")  # End point

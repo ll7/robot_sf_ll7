@@ -106,25 +106,34 @@ function buildStaticMap(map) {
   addZones(map.ped_crowded_zones, colors.gray);
 }
 
+function bodyFill(color) {
+  return color === colors.robot ? colors.robotFill : colors.pedestrianFill;
+}
+
 function addZones(zones, color, role) {
   zones.forEach((zone) => {
+    if (!zone.length) return;
     const shape = new THREE.Shape(zone.map(([x, y]) => new THREE.Vector2(x, y)));
-    const mesh = new THREE.Mesh(
-      new THREE.ShapeGeometry(shape),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.28, side: THREE.DoubleSide })
-    );
-    mesh.rotation.x = -Math.PI / 2;
-    world.add(mesh);
-    if (!role || !zone.length) return;
-    mesh.geometry.computeBoundingBox();
-    const center = mesh.geometry.boundingBox.getCenter(new THREE.Vector3());
-    const square = new THREE.PlaneGeometry(0.65, 0.65);
-    const mark = role === "start"
-      ? new THREE.LineSegments(new THREE.EdgesGeometry(square), new THREE.LineBasicMaterial({ color }))
-      : new THREE.Mesh(square, new THREE.MeshBasicMaterial({ color }));
-    mark.rotation.x = -Math.PI / 2;
-    mark.position.set(center.x, 0.02, center.y);
-    world.add(mark);
+    const geometry = new THREE.ShapeGeometry(shape);
+    if (!role) {
+      const area = new THREE.Mesh(geometry,
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.28, side: THREE.DoubleSide }));
+      area.rotation.x = -Math.PI / 2;
+      world.add(area);
+      return;
+    }
+    geometry.computeBoundingBox();
+    const center = geometry.boundingBox.getCenter(new THREE.Vector3());
+    for (const surface of [geometry, new THREE.PlaneGeometry(0.65, 0.65)]) {
+      const mark = new THREE.Group();
+      if (role === "start") {
+        mark.add(new THREE.Mesh(surface, new THREE.MeshBasicMaterial({ color: bodyFill(color) })));
+      }
+      mark.add(new THREE.LineSegments(new THREE.EdgesGeometry(surface), new THREE.LineBasicMaterial({ color })));
+      mark.rotation.x = -Math.PI / 2;
+      if (surface !== geometry) mark.position.set(center.x, 0.02, center.y);
+      world.add(mark);
+    }
   });
 }
 
@@ -374,14 +383,15 @@ function makeAgent(color, radius) {
   const group = new THREE.Group();
   const body = new THREE.Mesh(
     new THREE.CylinderGeometry(radius, radius, 0.28, 24),
-    new THREE.MeshBasicMaterial({ color })
+    new THREE.MeshBasicMaterial({ color: bodyFill(color) })
   );
+  const outline = new THREE.LineSegments(new THREE.EdgesGeometry(body.geometry, 30), new THREE.LineBasicMaterial({ color }));
   const heading = new THREE.Mesh(
     new THREE.BoxGeometry(radius * 1.8, 0.08, 0.08),
-    new THREE.MeshBasicMaterial({ color: colors.background })
+    new THREE.MeshBasicMaterial({ color })
   );
-  heading.position.x = radius;
-  group.add(body, heading);
+  heading.position.set(radius, 0.15, 0);
+  group.add(body, outline, heading);
   return group;
 }
 

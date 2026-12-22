@@ -11,11 +11,26 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
 
 ROBOT = (31, 95, 168)
-PEDESTRIAN = (217, 121, 26)
+PEDESTRIAN = (217, 120, 26)
 WALL = (43, 43, 43)
 WHITE = (255, 255, 255)
 GRAY = (115, 115, 115)
 LIGHT_GRAY = (200, 200, 200)
+
+ROBOT_DASH = (5, 2)
+PEDESTRIAN_DASH = (2, 1.5)
+
+
+def body_fill(color: tuple[int, ...]) -> tuple[int, ...]:
+    """Return the body and start fill by mixing the outline with white."""
+    weight = 0.38 if color == PEDESTRIAN else 0.28
+    return tuple(round(w + (c - w) * weight) for c, w in zip(color[:3], WHITE, strict=True))
+
+
+ROBOT_FILL = body_fill(ROBOT)
+PEDESTRIAN_FILL = body_fill(PEDESTRIAN)
+ROBOT_FILL_HEX = "#" + bytes(ROBOT_FILL).hex()
+PEDESTRIAN_FILL_HEX = "#" + bytes(PEDESTRIAN_FILL).hex()
 
 # Default occupancy overlays use half opacity over the scene background.
 GRID_WALL = tuple((w + c) // 2 for w, c in zip(WHITE, WALL, strict=True))
@@ -24,15 +39,18 @@ GRID_PEDESTRIAN = tuple((w + c) // 2 for w, c in zip(WHITE, PEDESTRIAN, strict=T
 ROBOT_HEX = "#" + bytes(ROBOT).hex()
 PEDESTRIAN_HEX = "#" + bytes(PEDESTRIAN).hex()
 WALL_HEX = "#" + bytes(WALL).hex()
+WHITE_HEX = "#" + bytes(WHITE).hex()
 GRAY_HEX = "#" + bytes(GRAY).hex()
 LIGHT_GRAY_HEX = "#" + bytes(LIGHT_GRAY).hex()
 
 WEB_COLORS = {
     "robot": ROBOT_HEX,
+    "robotFill": ROBOT_FILL_HEX,
+    "pedestrianFill": PEDESTRIAN_FILL_HEX,
     "pedestrian": PEDESTRIAN_HEX,
     "wall": WALL_HEX,
     "gray": GRAY_HEX,
-    "background": "#" + bytes(WHITE).hex(),
+    "background": WHITE_HEX,
 }
 
 # Frozen for old recordings and image observations, independent of display roles.

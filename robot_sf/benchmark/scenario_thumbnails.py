@@ -148,7 +148,9 @@ def _draw_agents(ax, pos: np.ndarray, goals: np.ndarray | None = None):
     """Draw agent positions and optional goal vectors."""
     if pos.size == 0:
         return
-    ax.scatter(pos[:, 0], pos[:, 1], s=10, c=scene.PEDESTRIAN_HEX, alpha=0.7, edgecolors="none")
+    ax.scatter(
+        pos[:, 0], pos[:, 1], s=10, c=scene.PEDESTRIAN_FILL_HEX, edgecolors=scene.PEDESTRIAN_HEX
+    )
     if goals is not None and goals.shape == pos.shape:
         # Thin lines toward goals to hint flow
         for i in range(pos.shape[0]):

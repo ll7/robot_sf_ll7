@@ -267,13 +267,20 @@ def plot_rollouts(
             markevery=10,
         )
         ax.scatter(
-            path[0, 0], path[0, 1], edgecolors=color, facecolors="none", marker="s", s=35, zorder=3
+            path[0, 0],
+            path[0, 1],
+            edgecolors=color,
+            facecolors=scene.ROBOT_FILL_HEX,
+            marker="s",
+            s=35,
+            zorder=3,
         )
         ax.scatter(path[-1, 0], path[-1, 1], color=color, marker="x", s=50, zorder=3)
         ax.scatter(
             result.final_goal[0],
             result.final_goal[1],
-            color=color,
+            edgecolors=color,
+            facecolors="none",
             marker="s",
             s=80,
             zorder=3,

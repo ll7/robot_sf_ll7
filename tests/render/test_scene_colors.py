@@ -13,7 +13,7 @@ from robot_sf.sensor.image_sensor import ImageSensor, ImageSensorSettings
 
 def test_scene_roles():
     assert colors.ROBOT == (31, 95, 168)
-    assert colors.PEDESTRIAN == (217, 121, 26)
+    assert colors.PEDESTRIAN == (217, 120, 26)
     assert colors.WALL == (43, 43, 43)
     assert map_visualizer.ROBOT_ROUTE_COLOR == colors.ROBOT_HEX
     assert map_visualizer.PED_ROUTE_COLOR == colors.PEDESTRIAN_HEX
@@ -29,7 +29,8 @@ def test_goal_and_plan_pixels():
     view = SimulationView(width=160, height=100, scaling=10)
     view.clear()
     view._augment_goal_position((12, 6))
-    assert view.screen.get_at((120, 60))[:3] == colors.ROBOT
+    assert view.screen.get_at((120, 60))[:3] == colors.WHITE
+    assert view.screen.get_at((117, 57))[:3] == colors.ROBOT
     view._draw_planned_path(SimpleNamespace(planned_path=[(1, 2), (7, 2), (13, 2)]))
     row = pygame.surfarray.array3d(view.screen)[15:124, 20]
     assert np.any(np.all(row == colors.ROBOT, axis=1))
@@ -75,9 +76,10 @@ def test_zone_and_route_marks():
     view.map_def.ped_goal_zones = [((9, 1), (10, 1), (10, 2))]
     view._draw_spawn_zones()
     view._draw_goal_zones()
-    assert view.screen.get_at((15, 15))[:3] == colors.WHITE
+    assert view.screen.get_at((15, 15))[:3] == (241, 204, 168)
     assert view.screen.get_at((12, 12))[:3] == colors.PEDESTRIAN
-    assert view.screen.get_at((95, 15))[:3] == colors.PEDESTRIAN
+    assert view.screen.get_at((95, 15))[:3] == colors.WHITE
+    assert view.screen.get_at((92, 12))[:3] == colors.PEDESTRIAN
 
 
 def test_dash_phase_survives_duplicate_and_dense_samples():

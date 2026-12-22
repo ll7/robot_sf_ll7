@@ -1783,7 +1783,7 @@ def _draw_zones(ax: Axes, map_definition: Any, episode: EpisodeTrace) -> list[tu
                 Polygon(
                     vertices,
                     closed=True,
-                    fill=False,
+                    facecolor=scene.ROBOT_FILL_HEX if label == "start" else "none",
                     edgecolor=BLUE,
                     linestyle=linestyle,
                     linewidth=1.0,
@@ -1800,7 +1800,7 @@ def _draw_zones(ax: Axes, map_definition: Any, episode: EpisodeTrace) -> list[tu
                     # small outlined zone is not legible: its glyph box intersects
                     # the zone border and cannot be moved without losing the zone
                     # association.  Retain the centre for conservative marker-label
-                    # suppression, but render only the outline here.
+                    # suppression, but omit the label here.
                     label_suppression_centers.append(center)
     return label_suppression_centers
 
@@ -1852,7 +1852,7 @@ def _draw_key_frames(ax: Axes, episode: EpisodeTrace) -> None:
         [start_y],
         s=32,
         marker="s",
-        facecolors="none",
+        facecolors=scene.ROBOT_FILL_HEX,
         edgecolors=BLUE,
         linewidths=1.2,
         zorder=9,
@@ -1910,7 +1910,7 @@ def _draw_key_frames(ax: Axes, episode: EpisodeTrace) -> None:
             [terminal_y],
             s=42,
             marker="s",
-            facecolors=BLUE,
+            facecolors="none",
             edgecolors=BLUE,
             linewidths=1.4,
             zorder=9,

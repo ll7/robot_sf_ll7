@@ -85,14 +85,21 @@ def _visualize_planning_debug(  # noqa: C901,PLR0915
         path[0][0],
         path[0][1],
         "s",
-        markerfacecolor="none",
+        markerfacecolor=scene.ROBOT_FILL_HEX,
         color=scene.ROBOT_HEX,
         markersize=12,
         label="Start",
         zorder=5,
     )
     ax.plot(
-        path[-1][0], path[-1][1], "s", color=scene.ROBOT_HEX, markersize=18, label="Goal", zorder=5
+        path[-1][0],
+        path[-1][1],
+        "s",
+        markerfacecolor="none",
+        color=scene.ROBOT_HEX,
+        markersize=18,
+        label="Goal",
+        zorder=5,
     )
     for vp in via_points:
         ax.plot(
@@ -159,14 +166,21 @@ def _visualize_planning_debug(  # noqa: C901,PLR0915
         path[0][0],
         path[0][1],
         "s",
-        markerfacecolor="none",
+        markerfacecolor=scene.ROBOT_FILL_HEX,
         color=scene.ROBOT_HEX,
         markersize=12,
         label="Start",
         zorder=6,
     )
     ax.plot(
-        path[-1][0], path[-1][1], "s", color=scene.ROBOT_HEX, markersize=18, label="Goal", zorder=6
+        path[-1][0],
+        path[-1][1],
+        "s",
+        markerfacecolor="none",
+        color=scene.ROBOT_HEX,
+        markersize=18,
+        label="Goal",
+        zorder=6,
     )
     for vp in via_points:
         ax.plot(

@@ -80,7 +80,16 @@ def _plot_zones(
         polygon = _zone_to_polygon(zone)
         if len(polygon) < 3:
             continue
-        patch = Polygon(polygon, closed=True, facecolor=color, edgecolor=color, alpha=alpha * 0.4)
+        fill = {"RS ": scene.ROBOT_FILL_HEX, "PS ": scene.PEDESTRIAN_FILL_HEX, "CZ ": color}.get(
+            label, "none"
+        )
+        patch = Polygon(
+            polygon,
+            closed=True,
+            facecolor=fill,
+            edgecolor=color,
+            alpha=alpha if label == "CZ " else 1,
+        )
         ax.add_patch(patch)
         center_x = sum(pt[0] for pt in polygon) / len(polygon)
         center_y = sum(pt[1] for pt in polygon) / len(polygon)
@@ -90,7 +99,7 @@ def _plot_zones(
                 center_y,
                 marker="s",
                 edgecolors=color,
-                facecolors="none" if label in {"RS ", "PS "} else color,
+                facecolors=fill,
                 zorder=4,
             )
         if label_zones:
@@ -113,7 +122,7 @@ def _plot_routes(ax, routes: Iterable[GlobalRoute], color: str, prefix: str) -> 
             xs,
             ys,
             color=color,
-            linestyle=(0, (5, 1.8)) if prefix == "R " else (0, (2, 1.5)),
+            linestyle=(0, scene.ROBOT_DASH if prefix == "R " else scene.PEDESTRIAN_DASH),
             linewidth=1.5,
             label=f"{prefix}{route.spawn_id}->{route.goal_id}",
         )

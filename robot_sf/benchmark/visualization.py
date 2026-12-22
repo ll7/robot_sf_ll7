@@ -1345,10 +1345,12 @@ def _generate_frames_from_pixels(
 
         # Draw current robot position
         _draw_disk(frame, robot_row, robot_col, 4, robot_color)
+        _draw_disk(frame, robot_row, robot_col, 3, scene.ROBOT_FILL)
 
         # Draw pedestrian markers if available
         for ped_row, ped_col in ped_pixels[idx]:
             _draw_disk(frame, ped_row, ped_col, 2, ped_color)
+            _draw_disk(frame, ped_row, ped_col, 1, scene.PEDESTRIAN_FILL)
 
         # Progress bar for quick visual feedback
         progress = int(((idx + 1) / len(robot_pixels)) * width)

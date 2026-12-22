@@ -482,9 +482,7 @@ class SimulationView:
                 pose = getattr(state, "robot_pose", None)
                 self._robot_start = tuple(pose[0]) if pose is not None else None
             if self._robot_start is not None:
-                self._square(
-                    self._robot_start, self._style_color("robot", ROBOT_COLOR), filled=False
-                )
+                self._square(self._robot_start, self._style_color("robot", ROBOT_COLOR), start=True)
         self._draw_actions(state)
         self._draw_entities(state)
         if self._legacy_marks:
@@ -960,15 +958,14 @@ class SimulationView:
         """Keep the outline inside the footprint and mark the robot center."""
         if (
             self._legacy_marks
-            or radius < 4
+            or radius < 2
             or (self.color_overrides and color in self.color_overrides.values())
         ):
             pygame.draw.circle(self.screen, color, center, radius)
             return
-        tint = 0.28 if robot else 0.38
-        fill = tuple(round(255 + (channel - 255) * tint) for channel in color[:3])
+        fill = colors.body_fill(color)
         pygame.draw.circle(self.screen, fill, center, radius)
-        pygame.draw.circle(self.screen, color, center, radius, width=2)
+        pygame.draw.circle(self.screen, color, center, radius, width=2 if radius >= 4 else 1)
         if robot:
             pygame.draw.circle(self.screen, color, center, 2)
 
@@ -1071,14 +1068,14 @@ class SimulationView:
     def _draw_spawn_zones(self):
         """Draw pedestrian starts at the centers of the map zones."""
         color = self._style_color("ped_spawn_zone", PED_SPAWN_COLOR)
-        self._draw_pedestrian_zones(self.map_def.ped_spawn_zones, color, filled=False)
+        self._draw_pedestrian_zones(self.map_def.ped_spawn_zones, color, start=True)
 
     def _draw_goal_zones(self):
         """Draw pedestrian goals at the centers of the map zones."""
         color = self._style_color("ped_goal_zone", PED_GOAL_COLOR)
-        self._draw_pedestrian_zones(self.map_def.ped_goal_zones, color, filled=True)
+        self._draw_pedestrian_zones(self.map_def.ped_goal_zones, color, start=False)
 
-    def _draw_pedestrian_zones(self, zones, color, *, filled):
+    def _draw_pedestrian_zones(self, zones, color, *, start):
         for zone in zones:
             if self._legacy_marks:
                 pygame.draw.polygon(
@@ -1086,16 +1083,18 @@ class SimulationView:
                 )
             else:
                 center = (np.asarray(zone[0]) + zone[2]) / 2
-                self._square(center, color, filled=filled)
+                self._square(center, color, start=start)
 
-    def _square(self, point, color, *, filled=True):
+    def _square(self, point, color, *, start=False):
         """Draw a point marker without implying a physical footprint."""
         size = max(5, round(self.scaling * 0.55))
         rect = pygame.Rect(0, 0, size, size)
         rect.center = self._scale_tuple(point)
-        if not filled:
-            pygame.draw.rect(self.screen, self._style_color("background", BACKGROUND_COLOR), rect)
-        pygame.draw.rect(self.screen, color, rect, width=0 if filled else max(1, size // 5))
+        fill = (
+            colors.body_fill(color) if start else self._style_color("background", BACKGROUND_COLOR)
+        )
+        pygame.draw.rect(self.screen, fill, rect)
+        pygame.draw.rect(self.screen, color, rect, width=max(1, size // 5))
 
     def _augment_goal_position(self, robot_goal: Vec2D):
         """Draw the robot goal marker in world space.
@@ -1347,25 +1346,31 @@ class SimulationView:
     def _draw_pedestrian_routes(self):
         """Draw pedestrian plans with short dashes."""
         for route in self.map_def.ped_routes:
-            self._draw_route(route.waypoints, self._style_color("ped_route", PED_ROUTE_COLOR), 4)
+            self._draw_route(
+                route.waypoints,
+                self._style_color("ped_route", PED_ROUTE_COLOR),
+                colors.PEDESTRIAN_DASH,
+            )
 
     def _draw_robot_routes(self):
         """Draw robot plans with long dashes."""
         for route in self.map_def.robot_routes:
             self._draw_route(
-                route.waypoints, self._style_color("robot_route", ROBOT_ROUTE_COLOR), 10
+                route.waypoints,
+                self._style_color("robot_route", ROBOT_ROUTE_COLOR),
+                colors.ROBOT_DASH,
             )
 
-    def _draw_route(self, points, color, length):
+    def _draw_route(self, points, color, dash):
         if len(points) < 2:
             return
         scaled = [self._scale_tuple(point) for point in points]
         if self._legacy_marks:
             pygame.draw.lines(self.screen, color, False, scaled, width=1)
             return
-        for start, end in colors.dashes(scaled, length):
+        for start, end in colors.dashes(scaled, 2 * dash[0], 2 * dash[1]):
             pygame.draw.line(self.screen, color, start, end, width=2)
-        self._square(points[0], color, filled=False)
+        self._square(points[0], color, start=True)
         self._square(points[-1], color)
 
     def _draw_planned_path(self, state: VisualizableSimState) -> None:
@@ -1378,7 +1383,9 @@ class SimulationView:
             "planned_path", self._style_color("robot_route", ROBOT_ROUTE_COLOR)
         )
         if not self._legacy_marks:
-            for start, end in colors.dashes(scaled):
+            for start, end in colors.dashes(
+                scaled, 2 * colors.ROBOT_DASH[0], 2 * colors.ROBOT_DASH[1]
+            ):
                 pygame.draw.line(self.screen, color, start, end, width=2)
             self._square(path[-1], self._style_color("robot_goal", ROBOT_GOAL_COLOR))
             return

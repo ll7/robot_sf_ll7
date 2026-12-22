@@ -274,7 +274,7 @@ def _plot_trajectory(trace: SimulationTraceExport, ax: Any) -> None:
         [robot_x[0]],
         [robot_y[0]],
         marker="s",
-        facecolors="none",
+        facecolors=scene.ROBOT_FILL_HEX,
         edgecolors=scene.ROBOT_HEX,
         s=42,
         zorder=4,

@@ -61,7 +61,7 @@ from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
 from robot_sf.render import colors as scene
 
 ROBOT_COLOR = GOAL_COLOR = scene.ROBOT_HEX
-ROBOT_ENVELOPE_FACE = tuple(1 + (channel / 255 - 1) * 0.28 for channel in scene.ROBOT)
+ROBOT_ENVELOPE_FACE = scene.ROBOT_FILL_HEX
 PED_COLOR = scene.PEDESTRIAN_HEX
 OBSTACLE_COLOR = scene.WALL_HEX
 ROBOT_ENVELOPE_RADIUS = DEFAULT_ROBOT_RADIUS
@@ -210,10 +210,19 @@ def main() -> None:
 
     # Pedestrians: filled red disks at true radius + velocity arrows.
     for x, y in positions:
-        ax.add_patch(Circle((x, y), PED_RADIUS, color=PED_COLOR, ec="black", lw=0.6, zorder=4))
+        ax.add_patch(
+            Circle(
+                (x, y),
+                PED_RADIUS,
+                facecolor=scene.PEDESTRIAN_FILL_HEX,
+                ec=PED_COLOR,
+                lw=0.6,
+                zorder=4,
+            )
+        )
     add_velocity_quiver(ax, positions, velocities)
 
-    # Robot goal (filled square) and a connecting dashed line.
+    # Robot goal (open square) and a connecting dashed line.
     ax.plot(
         [robot_pos[0], robot_goal[0]],
         [robot_pos[1], robot_goal[1]],
@@ -222,7 +231,7 @@ def main() -> None:
         lw=1.2,
         zorder=3,
     )
-    ax.plot(*robot_goal, marker="s", color=GOAL_COLOR, ms=12, zorder=5)
+    ax.plot(*robot_goal, marker="s", markerfacecolor="none", color=GOAL_COLOR, ms=12, zorder=5)
 
     # Robot: light-blue collision-envelope disc at the config-backed collision
     # RADIUS (1.0 m) + dark-blue centre marker + heading arrow. The simulator
@@ -320,13 +329,13 @@ def main() -> None:
             [],
             marker="o",
             ls="",
-            mfc=PED_COLOR,
-            mec="black",
+            mfc=scene.PEDESTRIAN_FILL_HEX,
+            mec=PED_COLOR,
             ms=8,
             label="Pedestrian (r = 0.4 m)",
         ),
         plt.Line2D(
-            [], [], marker="s", ls="", mfc=GOAL_COLOR, mec=GOAL_COLOR, ms=12, label="Robot goal"
+            [], [], marker="s", ls="", mfc="none", mec=GOAL_COLOR, ms=12, label="Robot goal"
         ),
         goal_vector_handle,
         velocity_proxy,

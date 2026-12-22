@@ -319,8 +319,8 @@ def _plot_route_set(
 ) -> None:
     """Plot robot and pedestrian trajectory polylines for one candidate set."""
     for routes, color, dashes in (
-        (route_set.robot_routes, scene.ROBOT_HEX, (5, 1.8)),
-        (route_set.ped_routes, scene.PEDESTRIAN_HEX, (2, 1.5)),
+        (route_set.robot_routes, scene.ROBOT_HEX, scene.ROBOT_DASH),
+        (route_set.ped_routes, scene.PEDESTRIAN_HEX, scene.PEDESTRIAN_DASH),
     ):
         for route in routes:
             if len(route.waypoints) < 2:

@@ -1,0 +1,22 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="30" height="10" viewBox="0 0 30 10" version="1.1">
+  <g inkscape:label="obstacles">
+    <rect x="0" y="0" width="30" height="1" fill="#2b2b2b" inkscape:label="obstacle" stroke="none" />
+    <rect x="0" y="9" width="30" height="1" fill="#2b2b2b" inkscape:label="obstacle" stroke="none" />
+    <rect x="0" y="0" width="1" height="10" fill="#2b2b2b" inkscape:label="obstacle" stroke="none" />
+    <rect x="29" y="0" width="1" height="10" fill="#2b2b2b" inkscape:label="obstacle" stroke="none" />
+    <rect x="15" y="1" width="1" height="2.9" fill="#2b2b2b" inkscape:label="obstacle" stroke="none" />
+    <rect x="15" y="6.1" width="1" height="2.9" fill="#2b2b2b" inkscape:label="obstacle" stroke="none" />
+  </g>
+  <g inkscape:label="robot">
+    <rect x="3" y="4" width="2" height="2" fill="#c0d2e7" inkscape:label="robot_spawn_zone" stroke="#1f5fa8" stroke-width="0.15" />
+    <rect x="26" y="4" width="2" height="2" fill="none" inkscape:label="robot_goal_zone" stroke="#1f5fa8" stroke-width="0.15" />
+    <path d="M 7 5 L 27 5" stroke="#1f5fa8" stroke-width="0.2" fill="none" inkscape:label="robot_route_0_0" stroke-dasharray="1 0.4" stroke-linecap="butt" />
+  </g>
+  <g inkscape:label="pedestrians">
+    <circle cx="27" cy="5" r="0.6" fill="#f1cca8" stroke="#d9781a" stroke-width="0.12" inkscape:label="single_ped_h1_start" />
+    <circle cx="27" cy="5" r="0.4" fill="none" stroke="#737373" stroke-width="0.1" class="poi" id="poi_h1_start" inkscape:label="poi_h1_start" />
+    <circle cx="3" cy="5" r="0.6" fill="none" stroke="#d9781a" stroke-width="0.12" inkscape:label="single_ped_h1_goal" />
+    <circle cx="3" cy="5" r="0.4" fill="none" stroke="#737373" stroke-width="0.1" class="poi" id="poi_h1_goal" inkscape:label="poi_h1_goal" />
+  </g>
+</svg>

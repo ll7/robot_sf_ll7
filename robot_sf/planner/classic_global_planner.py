@@ -499,7 +499,7 @@ def visualize_path(  # noqa: PLR0913
             linewidth=linewidth,
             marker=marker,
         )
-        for point, fill in ((path[0], "none"), (path[-1], path_color)):
+        for point, fill in ((path[0], scene.ROBOT_FILL_HEX), (path[-1], "none")):
             vis.ax.scatter(
                 *grid.map_to_world(point),
                 marker="s",

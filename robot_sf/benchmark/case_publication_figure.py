@@ -456,7 +456,12 @@ def _draw_world(
         xy = np.asarray(robot_xy, dtype=float)
         axis.plot(xy[:, 0], xy[:, 1], color=scene.ROBOT_HEX, linewidth=2.0, label="robot")
         axis.scatter(
-            xy[0, 0], xy[0, 1], edgecolors=scene.ROBOT_HEX, marker="s", facecolors="none", s=18
+            xy[0, 0],
+            xy[0, 1],
+            edgecolors=scene.ROBOT_HEX,
+            marker="s",
+            facecolors=scene.ROBOT_FILL_HEX,
+            s=18,
         )
         axis.scatter(xy[-1, 0], xy[-1, 1], color=scene.ROBOT_HEX, s=28, marker="x")
     _draw_actor_series(axis, steps)

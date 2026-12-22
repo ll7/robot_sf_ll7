@@ -563,8 +563,7 @@ class OSMZonesEditor:
 
         polygon_patch = mpatches.Polygon(
             polygon_pixels,
-            alpha=0.3,
-            facecolor=scene.PEDESTRIAN_HEX if zone.type == "goal" else "none",
+            facecolor="none" if zone.type == "goal" else scene.PEDESTRIAN_FILL_HEX,
             edgecolor=scene.PEDESTRIAN_HEX,
             linewidth=1.5,
             label=label or zone.name,
@@ -591,7 +590,11 @@ class OSMZonesEditor:
         line_artists = self.ax.plot(
             xs,
             ys,
-            "o--",
+            marker="o",
+            linestyle=(
+                0,
+                scene.ROBOT_DASH if route.route_type == "robot" else scene.PEDESTRIAN_DASH,
+            ),
             color=scene.ROBOT_HEX if route.route_type == "robot" else scene.PEDESTRIAN_HEX,
             linewidth=2,
             markersize=5,

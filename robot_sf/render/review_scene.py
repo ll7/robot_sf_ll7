@@ -393,8 +393,8 @@ def _render_scene_figure(geometry: dict[str, Any], figure_spec: dict[str, float]
         Circle(
             robot["position_m"],
             robot["radius_m"],
-            facecolor=scene.ROBOT_HEX,
-            edgecolor="black",
+            facecolor=scene.ROBOT_FILL_HEX,
+            edgecolor=scene.ROBOT_HEX,
             label="robot",
         )
     )
@@ -407,15 +407,15 @@ def _render_scene_figure(geometry: dict[str, Any], figure_spec: dict[str, float]
             robot["position_m"][1] + radius * 2 * math.sin(heading),
         ),
         xytext=tuple(robot["position_m"]),
-        arrowprops={"facecolor": "black", "width": 1.0, "headwidth": 4.0},
+        arrowprops={"facecolor": scene.ROBOT_HEX, "width": 1.0, "headwidth": 4.0},
     )
     for pedestrian in geometry["pedestrians"]:
         ax.add_patch(
             Circle(
                 pedestrian["position_m"],
                 pedestrian["radius_m"],
-                facecolor=scene.PEDESTRIAN_HEX,
-                edgecolor="black",
+                facecolor=scene.PEDESTRIAN_FILL_HEX,
+                edgecolor=scene.PEDESTRIAN_HEX,
                 label=f"pedestrian {pedestrian['id']}",
             )
         )

@@ -16,6 +16,7 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 from robot_sf.render import colors as scene
+from robot_sf.render.svg_style import style_svg
 
 DEFAULT_SCENARIOS = [
     "classic_crossing_medium",
@@ -35,56 +36,19 @@ INKSCAPE_NS = "http://www.inkscape.org/namespaces/inkscape"
 
 def _normalize_svg_style(svg_bytes: bytes, style: str) -> bytes:
     """Apply publication-friendly colors without modifying source files."""
-    root = ET.fromstring(svg_bytes)
+    if style == "original":
+        return svg_bytes
+    root = ET.fromstring(style_svg(svg_bytes))
     label_key = f"{{{INKSCAPE_NS}}}label"
-    crowd_nodes = []
-    robot_route_nodes = []
-    ped_route_nodes = []
-
     for node in root.iter():
-        label = (node.attrib.get(label_key, "") or "").lower()
-        if "ped_crowded_zone" in label:
-            # Keep crowded zones visually informative but not dominant.
-            node.attrib["fill-opacity"] = "0.5"
-            node.attrib["stroke-opacity"] = "0.6"
-            crowd_nodes.append(node)
-        elif "robot_route" in label:
-            robot_route_nodes.append(node)
-        elif "ped_route" in label:
-            ped_route_nodes.append(node)
-
-        if style == "original":
-            continue
-
-        # Inline SVG styles otherwise override presentation attributes.
-        if "obstacle" in label:
-            paint = {"fill": scene.WALL_HEX, "stroke": scene.WALL_HEX}
-        elif "ped_crowded_zone" in label:
-            paint = {"fill": scene.LIGHT_GRAY_HEX, "stroke": scene.GRAY_HEX}
-        elif "poi" in label:
-            paint = {"fill": "none", "stroke": scene.GRAY_HEX}
-        elif "robot" in label or "ped" in label:
-            robot = "robot" in label
-            color = scene.ROBOT_HEX if robot else scene.PEDESTRIAN_HEX
-            if "route" in label:
-                paint = {
-                    "fill": "none",
-                    "stroke": color,
-                    "stroke-width": "0.4",
-                    "stroke-dasharray": "2 0.72" if robot else "0.8 0.6",
-                }
-            else:
-                start = "spawn" in label or "start" in label
-                paint = {"fill": "none" if start else color, "stroke": color}
-        else:
-            continue
+        label = node.get(label_key) or node.get("id", "")
         if (
             node.tag.endswith("circle")
-            and any(key in label for key in ("start", "spawn", "goal"))
+            and label.startswith(("single_ped_", "robot_spawn", "robot_goal"))
             and "r" in node.attrib
             and all(re.fullmatch(r"[-+0-9.eE]+", node.get(key, "0")) for key in ("r", "cx", "cy"))
         ):
-            # Keep symbols with CSS units in their original coordinate system.
+            # Square markers belong only to the rendered overview.
             radius = float(node.attrib.pop("r"))
             cx = float(node.attrib.pop("cx", "0"))
             cy = float(node.attrib.pop("cy", "0"))
@@ -95,42 +59,6 @@ def _normalize_svg_style(svg_bytes: bytes, style: str) -> bytes:
                 width=str(2 * radius),
                 height=str(2 * radius),
             )
-        node.attrib.update(paint)
-        styles = [
-            rule
-            for rule in node.get("style", "").split(";")
-            if rule and rule.split(":")[0].strip() not in paint
-        ]
-        node.set("style", ";".join(styles))
-
-    # Ensure crowded zones render behind route primitives.
-    for parent in root.iter():
-        children = list(parent)
-        if not children:
-            continue
-        modified = False
-        for target in crowd_nodes:
-            if target in children:
-                children.remove(target)
-                children.insert(0, target)
-                modified = True
-        if modified:
-            parent[:] = children
-
-    # Ensure route primitives stay above contextual overlays.
-    for parent in root.iter():
-        children = list(parent)
-        if not children:
-            continue
-        modified = False
-        for target in robot_route_nodes + ped_route_nodes:
-            if target in children:
-                children.remove(target)
-                children.append(target)
-                modified = True
-        if modified:
-            parent[:] = children
-
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
@@ -335,13 +263,9 @@ def _draw_legend(draw: ImageDraw.ImageDraw, x0: int, y0: int, style: str) -> int
     def _line(label: str, color: tuple[int, int, int]) -> None:
         nonlocal x
         ymid = y + 22
-        if style == "original":
-            draw.line((x, ymid, x + sw + 14, ymid), fill=color, width=6)
-        else:
-            for segment in scene.dashes(
-                [(x, ymid), (x + sw + 14, ymid)], 12 if color == scene.ROBOT else 6
-            ):
-                draw.line(segment, fill=color, width=4)
+        dash = scene.ROBOT_DASH if color == scene.ROBOT else scene.PEDESTRIAN_DASH
+        for segment in scene.dashes([(x, ymid), (x + sw + 14, ymid)], 3 * dash[0], 3 * dash[1]):
+            draw.line(segment, fill=color, width=3)
         x += sw + 18
         draw.text((x, y), label, fill=text_color, font=font)
         x += int(draw.textlength(label, font=font)) + gap
@@ -364,12 +288,10 @@ def _draw_legend(draw: ImageDraw.ImageDraw, x0: int, y0: int, style: str) -> int
             marker[3] - ring_pad,
         )
         if style == "original":
-            draw.ellipse(marker, fill=(127, 167, 255), outline=(58, 94, 219), width=3)
+            draw.ellipse(marker, fill=scene.PEDESTRIAN_FILL, outline=scene.PEDESTRIAN, width=3)
         else:
-            draw.rectangle(marker, outline=scene.PEDESTRIAN, width=3)
-        draw.ellipse(
-            ring, fill=None, outline=(140, 75, 255) if style == "original" else scene.GRAY, width=3
-        )
+            draw.rectangle(marker, fill=scene.PEDESTRIAN_FILL, outline=scene.PEDESTRIAN, width=3)
+        draw.ellipse(ring, fill=None, outline=scene.GRAY, width=3)
         x += sw + 12
         draw.text((x, y), label, fill=text_color, font=font)
         x += int(draw.textlength(label, font=font)) + gap
@@ -385,46 +307,28 @@ def _draw_legend(draw: ImageDraw.ImageDraw, x0: int, y0: int, style: str) -> int
             marker[3] - ring_pad,
         )
         if style == "original":
-            draw.ellipse(marker, fill=(255, 255, 255), outline=(58, 94, 219), width=3)
+            draw.ellipse(marker, outline=scene.PEDESTRIAN, width=3)
         else:
-            draw.rectangle(marker, fill=scene.PEDESTRIAN)
-        draw.ellipse(
-            ring, fill=None, outline=(140, 75, 255) if style == "original" else scene.GRAY, width=3
-        )
+            draw.rectangle(marker, outline=scene.PEDESTRIAN, width=3)
+        draw.ellipse(ring, fill=None, outline=scene.GRAY, width=3)
         x += sw + 12
         draw.text((x, y), label, fill=text_color, font=font)
         x += int(draw.textlength(label, font=font)) + gap
 
-    if style == "original":
-        row1 = [
-            ("box", "Obstacles", (0, 0, 0), (0, 0, 0)),
-            ("box", "Robot spawn", (255, 223, 0), (255, 223, 0)),
-            ("box", "Robot goal", (255, 108, 0), (255, 108, 0)),
-            ("line", "Robot path", (3, 0, 213), (3, 0, 213)),
-        ]
-        row2 = [
-            ("box", "Ped spawn", (35, 255, 0), (35, 255, 0)),
-            ("box", "Ped goal", (16, 116, 0), (16, 116, 0)),
-            ("box", "Crowd zone", (179, 179, 179), (128, 128, 128)),
-            ("line", "Ped path", (196, 2, 2), (196, 2, 2)),
-            ("poi_start", "Ped start+POI", (0, 0, 0), (0, 0, 0)),
-            ("poi_goal", "Ped goal+POI", (0, 0, 0), (0, 0, 0)),
-        ]
-    else:
-        row1 = [
-            ("box", "Obstacle/wall", scene.WALL, scene.GRAY),
-            ("box", "Robot spawn", scene.WHITE, scene.ROBOT),
-            ("box", "Robot goal", scene.ROBOT, scene.ROBOT),
-            ("line", "Robot route", scene.ROBOT, scene.ROBOT),
-        ]
-        row2 = [
-            ("box", "Ped spawn", scene.WHITE, scene.PEDESTRIAN),
-            ("box", "Ped goal", scene.PEDESTRIAN, scene.PEDESTRIAN),
-            ("box", "Crowd zone", (179, 179, 179), scene.GRAY),
-            ("line", "Ped route", scene.PEDESTRIAN, scene.PEDESTRIAN),
-            ("poi_start", "Ped start+POI", (0, 0, 0), (0, 0, 0)),
-            ("poi_goal", "Ped goal+POI", (0, 0, 0), (0, 0, 0)),
-        ]
+    row1 = [
+        ("box", "Obstacle/wall", scene.WALL, scene.GRAY),
+        ("box", "Robot spawn", scene.ROBOT_FILL, scene.ROBOT),
+        ("box", "Robot goal", scene.WHITE, scene.ROBOT),
+        ("line", "Robot route", scene.ROBOT, scene.ROBOT),
+    ]
+    row2 = [
+        ("box", "Ped spawn", scene.PEDESTRIAN_FILL, scene.PEDESTRIAN),
+        ("box", "Ped goal", scene.WHITE, scene.PEDESTRIAN),
+        ("box", "Crowd zone", scene.LIGHT_GRAY, scene.GRAY),
+        ("line", "Ped route", scene.PEDESTRIAN, scene.PEDESTRIAN),
+        ("poi_start", "Ped start+POI", (0, 0, 0), (0, 0, 0)),
+        ("poi_goal", "Ped goal+POI", (0, 0, 0), (0, 0, 0)),
+    ]
 
     def draw_row(
         items: list[tuple[str, str, tuple[int, int, int], tuple[int, int, int]]], y_row: int

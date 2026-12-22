@@ -413,7 +413,12 @@ def _draw_legend(canvas: Image.Image, x: int, y: int) -> int:
     draw.text((x, y), "Legend (runtime context):", fill=(20, 20, 20), font=title_font)
 
     def _dot(x0: int, y0: int, color: tuple[int, int, int]) -> None:
-        draw.ellipse((x0, y0, x0 + icon_size, y0 + icon_size), fill=color)
+        draw.ellipse(
+            (x0, y0, x0 + icon_size, y0 + icon_size),
+            fill=scene.body_fill(color),
+            outline=color,
+            width=4,
+        )
 
     def _line(
         x0: int, y0: int, x1: int, y1: int, color: tuple[int, int, int], width: int = 3
@@ -432,7 +437,12 @@ def _draw_legend(canvas: Image.Image, x: int, y: int) -> int:
         return int(tx + draw.textlength(label, font=font) + 52)
 
     def _legend_box_item(label: str, color: tuple[int, int, int], x_pos: int) -> int:
-        draw.rectangle((x_pos, row1_y, x_pos + icon_size, row1_y + icon_size), fill=color)
+        draw.rectangle(
+            (x_pos, row1_y, x_pos + icon_size, row1_y + icon_size),
+            fill=None if label == "Goal" else color,
+            outline=color,
+            width=4,
+        )
         tx = x_pos + icon_size + 16
         draw.text((tx, row1_y - 8), label, fill=(35, 35, 35), font=font)
         return int(tx + draw.textlength(label, font=font) + 52)

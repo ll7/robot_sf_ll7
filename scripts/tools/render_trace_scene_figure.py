@@ -102,7 +102,7 @@ def render_scene_figure(
         robot_y[0],
         "s",
         color=scene.ROBOT_HEX,
-        markerfacecolor="none",
+        markerfacecolor=scene.ROBOT_FILL_HEX,
         markersize=10,
         label="Start",
     )

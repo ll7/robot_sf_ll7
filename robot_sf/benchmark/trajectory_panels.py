@@ -336,7 +336,7 @@ def _render_episode_panel(
                 [xs[0]],
                 [ys[0]],
                 marker="s",
-                facecolors="none",
+                facecolors=scene.ROBOT_FILL_HEX,
                 edgecolors=scene.ROBOT_HEX,
                 s=55,
                 zorder=3,
@@ -347,7 +347,11 @@ def _render_episode_panel(
             ax.scatter(
                 [xs[-1]],
                 [ys[-1]],
-                color=scene.ROBOT_HEX if reached_goal else scene.contact(terminal),
+                **(
+                    {"edgecolors": scene.ROBOT_HEX, "facecolors": "none"}
+                    if reached_goal
+                    else {"color": scene.contact(terminal)}
+                ),
                 marker="s" if reached_goal else "x",
                 s=55,
                 zorder=3,

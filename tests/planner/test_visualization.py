@@ -228,7 +228,7 @@ class TestPlotPath:
         assert [float(v) for v in ys] == [0.0, 1.0, 0.0]
         assert call.kwargs["label"] == "planned path"
         assert call.kwargs["color"] == colors.ROBOT_HEX
-        assert call.kwargs["linestyle"] == "--"
+        assert call.kwargs["linestyle"] == (0, colors.ROBOT_DASH)
         assert call.kwargs["linewidth"] == 2.5
 
     def test_start_and_goal_markers_present(self, mock_mpl):
@@ -240,8 +240,9 @@ class TestPlotPath:
         assert len(goal_calls) == 1
         start = _scatter_calls_with_label(mock_mpl.ax, "start")[0]
         assert start.kwargs["marker"] == goal_calls[0].kwargs["marker"] == "s"
-        assert start.kwargs["facecolors"] == "none"
-        assert goal_calls[0].kwargs["color"] == start.kwargs["edgecolors"] == colors.ROBOT_HEX
+        assert start.kwargs["facecolors"] == colors.ROBOT_FILL_HEX
+        assert goal_calls[0].kwargs["facecolors"] == "none"
+        assert goal_calls[0].kwargs["edgecolors"] == start.kwargs["edgecolors"] == colors.ROBOT_HEX
         # The path-point scatter is intentionally unlabeled.
         assert _scatter_calls_with_label(mock_mpl.ax, "via POIs") == []
 

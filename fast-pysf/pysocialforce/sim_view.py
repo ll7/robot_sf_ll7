@@ -312,12 +312,11 @@ class SimulationView:
             ped_pos: Array of pedestrian positions.
         """
         for ped_x, ped_y in ped_pos:
-            pygame.draw.circle(
-                self.screen,
-                PED_COLOR,
-                (ped_x + self.offset[0], ped_y + self.offset[1]),
-                self.ped_radius * self.scaling,
-            )
+            center = (ped_x + self.offset[0], ped_y + self.offset[1])
+            radius = self.ped_radius * self.scaling
+            pygame.draw.circle(self.screen, PED_COLOR, center, radius)
+            if scene and radius > 2:
+                pygame.draw.circle(self.screen, scene.PEDESTRIAN_FILL, center, radius - 2)
 
     def _draw_obstacles(self):
         # Iterate over each obstacle in the list of obstacles
@@ -356,12 +355,15 @@ class SimulationView:
             if scene is None:
                 pygame.draw.lines(self.screen, (0, 0, 255), False, points)
                 continue
-            for start, end in scene.dashes(points, length=4, gap=3):
+            for start, end in scene.dashes(
+                points, 2 * scene.PEDESTRIAN_DASH[0], 2 * scene.PEDESTRIAN_DASH[1]
+            ):
                 pygame.draw.line(self.screen, PED_COLOR, start, end, width=2)
-            for point, width in ((points[0], 1), (points[-1], 0)):
+            for point, fill in ((points[0], scene.PEDESTRIAN_FILL), (points[-1], scene.WHITE)):
                 mark = pygame.Rect(0, 0, 6, 6)
                 mark.center = point
-                pygame.draw.rect(self.screen, PED_COLOR, mark, width=width)
+                pygame.draw.rect(self.screen, fill, mark)
+                pygame.draw.rect(self.screen, PED_COLOR, mark, width=1)
 
     def _add_text(self, timestep: int):
         """Add timestep and view parameters as text overlay.

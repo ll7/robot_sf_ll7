@@ -361,8 +361,8 @@ def _draw_legend(draw: ImageDraw.ImageDraw, x: int, y: int) -> int:
         nonlocal x_cursor
         draw.rectangle(
             (x_cursor, y0 + 4, x_cursor + marker_size, y0 + 4 + marker_size),
-            fill=color,
-            outline=(20, 20, 20),
+            fill=None if label == "Goal" else color,
+            outline=color,
             width=2,
         )
         x_cursor += marker_size + 14
@@ -373,7 +373,9 @@ def _draw_legend(draw: ImageDraw.ImageDraw, x: int, y: int) -> int:
         nonlocal x_cursor
         draw.ellipse(
             (x_cursor, y0 + 4, x_cursor + marker_size, y0 + 4 + marker_size),
-            fill=color,
+            fill=scene.body_fill(color),
+            outline=color,
+            width=3,
         )
         x_cursor += marker_size + 14
         draw.text((x_cursor, y0 - 2), label, fill=(30, 30, 30), font=font)

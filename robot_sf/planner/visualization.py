@@ -153,7 +153,7 @@ def _plot_path(path: list[Vec2D], via_points: list[Vec2D], ax: Axes) -> None:
     ax.plot(
         *line.xy,
         color=scene.ROBOT_HEX,
-        linestyle="--",
+        linestyle=(0, scene.ROBOT_DASH),
         linewidth=2.5,
         label="planned path",
         zorder=2,
@@ -167,7 +167,7 @@ def _plot_path(path: list[Vec2D], via_points: list[Vec2D], ax: Axes) -> None:
         start.x,
         start.y,
         edgecolors=scene.ROBOT_HEX,
-        facecolors="none",
+        facecolors=scene.ROBOT_FILL_HEX,
         s=70,
         marker="s",
         label="start",
@@ -176,7 +176,8 @@ def _plot_path(path: list[Vec2D], via_points: list[Vec2D], ax: Axes) -> None:
     ax.scatter(
         goal.x,
         goal.y,
-        color=scene.ROBOT_HEX,
+        edgecolors=scene.ROBOT_HEX,
+        facecolors="none",
         s=70,
         marker="s",
         label="goal",

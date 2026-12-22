@@ -811,7 +811,9 @@ def _render_actor_glyphs(draw: ImageDraw.ImageDraw, ctx: FrameRenderContext) -> 
             rx, ry = _world_to_screen(
                 float(r_pos[0]), float(r_pos[1]), ctx.bounds, ctx.width, ctx.height
             )
-            draw.ellipse((rx - 5, ry - 5, rx + 5, ry + 5), fill=(*scene.ROBOT, 220))
+            draw.ellipse(
+                (rx - 5, ry - 5, rx + 5, ry + 5), fill=scene.ROBOT_FILL, outline=scene.ROBOT
+            )
 
     if ctx.frame_data:
         for p in ctx.frame_data.get("pedestrians", []):
@@ -820,7 +822,11 @@ def _render_actor_glyphs(draw: ImageDraw.ImageDraw, ctx: FrameRenderContext) -> 
                 px, py = _world_to_screen(
                     float(ppos[0]), float(ppos[1]), ctx.bounds, ctx.width, ctx.height
                 )
-                draw.ellipse((px - 4, py - 4, px + 4, py + 4), fill=(*scene.PEDESTRIAN, 220))
+                draw.ellipse(
+                    (px - 4, py - 4, px + 4, py + 4),
+                    fill=scene.PEDESTRIAN_FILL,
+                    outline=scene.PEDESTRIAN,
+                )
 
 
 def _render_overlay_frame(ctx: FrameRenderContext) -> Image.Image:

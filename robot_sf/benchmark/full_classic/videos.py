@@ -213,7 +213,13 @@ def generate_videos(records, out_dir, cfg) -> list[_VideoArtifact]:  # noqa: C90
                     color=scene.ROBOT_HEX,
                     linewidth=1.5,
                 )
-                ax.scatter(xs_full[idx], ys_full[idx], color=scene.ROBOT_HEX, s=20)
+                ax.scatter(
+                    xs_full[idx],
+                    ys_full[idx],
+                    edgecolors=scene.ROBOT_HEX,
+                    facecolors=scene.ROBOT_FILL_HEX,
+                    s=20,
+                )
                 ax.set_xlim(-1.2, 1.2)
                 ax.set_ylim(-1.2, 1.2)
                 ax.set_xticks([])

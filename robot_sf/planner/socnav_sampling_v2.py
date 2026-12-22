@@ -126,6 +126,9 @@ class _ObstacleClearance:
         self.use_ego = bool(use_ego)
         self.pose = pose
         self.shape = occupied.shape
+        self.squares = None
+        if not getattr(adapter, "_frozen_inputs", False):
+            self.squares = (np.argwhere(occupied)[:, ::-1] + 0.5) * resolution
         if occupied.any():
             # Distance from each cell centre to the nearest occupied cell centre,
             # minus half a cell so the value approximates distance to the cell edge.
@@ -183,7 +186,15 @@ class _ObstacleClearance:
             return lower, value, cell
         centres = (np.column_stack((cols, rows)) + 0.5) * self.resolution
         value[inside] = self.field[rows, cols]
-        # Lower bound on the true clearance: the cell-centre value minus the point's
+        if self.squares is not None:
+            # The grid already represents filled cells. Measure to their edges
+            # from the actual pose, including at a corner or inside a square.
+            # Keep the centre ordering for the discrete start-cell escape rule.
+            dx = np.maximum(np.abs(inner[:, :1] - self.squares[:, 0]) - self.resolution / 2, 0)
+            dy = np.maximum(np.abs(inner[:, 1:] - self.squares[:, 1]) - self.resolution / 2, 0)
+            lower[inside] = np.sqrt(np.min(dx * dx + dy * dy, axis=1))
+            return lower, value, cell
+        # Frozen lower bound: the cell-centre value minus the point's
         # offset from its cell centre (triangle inequality).
         lower[inside] = value[inside] - np.linalg.norm(inner - centres, axis=1)
         return lower, value, cell

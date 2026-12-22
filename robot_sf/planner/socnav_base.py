@@ -1419,6 +1419,7 @@ class SamplingPlannerAdapter(OccupancyAwarePlannerMixin):
         not change historical commands.
         """
         config = getattr(env, "env_config", None) or getattr(env, "config", None)
+        self._bind_input_version(env)
         robot_config = getattr(config, "robot_config", None)
         if robot_config is None:
             return

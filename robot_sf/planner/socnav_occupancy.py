@@ -16,6 +16,15 @@ class OccupancyAwarePlannerMixin:
     config: Any
     _CHANNEL_KEYS = tuple(channel.value for channel in OBSERVATION_CHANNEL_ORDER)
 
+    _frozen_inputs = False
+
+    def _bind_input_version(self, env: Any) -> None:
+        """Use the scenario loader's verified 0.0.8 marker on every binding."""
+        config = getattr(env, "env_config", None) or getattr(env, "config", None)
+        self._frozen_inputs = bool(
+            getattr(getattr(config, "sim_config", None), "frozen_wall_distance", False)
+        )
+
     def _simulation_timestep(self, observation: dict) -> float:
         """Read a finite positive sim dt from the nested or flat observation.
 

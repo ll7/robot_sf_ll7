@@ -396,9 +396,7 @@ def test_bounded_sampler_occupied_grid_probe_and_absent_empty_grid_controls() ->
     """Valid occupied geometry stops; intentionally absent or zero-sized grids stay usable."""
     observation = _reviewer_occupied_grid_observation()
     adapter = _adapter("bounded_v2")
-    assert _ObstacleClearance(adapter, observation)(np.zeros((1, 2)))[0] == pytest.approx(
-        -0.1207106781
-    )
+    assert _ObstacleClearance(adapter, observation)(np.zeros((1, 2)))[0] == 0.0
     assert adapter.plan(observation) == (0.0, 0.0)
     del observation["occupancy_grid"]
     assert adapter.plan(observation) == (3.0, 0.0)

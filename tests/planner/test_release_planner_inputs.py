@@ -523,7 +523,7 @@ def _known(key, reason):
         _known(
             "orca", "Known fault: clustered RVO2 squares close the passage beyond the 12 cm margins"
         ),
-        _known("socnav_sampling", "The sampler subtracts the full sub-cell offset from its field"),
+        "socnav_sampling",
         _known(HYBRID, "Cell-centre distance can put the scored wall behind the line"),
         _known(CONTINUOUS, "The continuous hybrid also scores the cell-centre distance"),
     ],
@@ -542,8 +542,6 @@ def test_passage_inputs(key, base):
     elif key in ("social_force", "socnav_sampling", HYBRID, CONTINUOUS):
         low, high = -EPS, math.sqrt(2) * CELL + EPS
         # Fail normally if a different direction or larger error appears.
-        if key == "socnav_sampling":
-            assert min(results.values()) >= low and max(results.values()) < 0.342
         if key in (HYBRID, CONTINUOUS):
             assert min(results.values()) >= -0.09 - EPS and max(results.values()) <= high
     else:

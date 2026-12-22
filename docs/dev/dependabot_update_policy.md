@@ -53,6 +53,12 @@ uv run python scripts/dev/check_dependabot_update_policy.py --base-ref origin/ma
 The guard was added after the CodeQL drift repaired by #7903/#7910; #7616/#7618 is the earlier
 immediate repair with the same class of mismatch.
 
+## Blocked version updates
+
+The `ignore` block of the root lane names version updates that cannot be resolved because of a limit
+in this project or in a dependency. Remove an entry when its limit changes. Security updates stay
+active because every entry lists version-update types only.
+
 ## Update lanes
 
 High-impact numerical and runtime packages, including NumPy, SciPy, Numba, PyArrow, PyTorch, Gymnasium, Stable-Baselines, TensorFlow, and Ray, remain individual updates. They require fast feedback, the supported Python and operating-system compatibility matrix, and the wheel installation smoke check.

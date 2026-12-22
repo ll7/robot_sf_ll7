@@ -2630,7 +2630,13 @@ def _init_step_loop_state(
         )
     state.initial_ped_headings = initial_ped_headings
     state.trace_actor_ids = trace_actor_ids
-    state.trajectory_diagnostics.append(trajectory_diagnostics(env.simulator, trace_actor_ids))
+    state.trajectory_diagnostics.append(
+        trajectory_diagnostics(
+            env.simulator,
+            trace_actor_ids,
+            route_restarts=_read_pedestrian_respawn_epochs(env.simulator),
+        )
+    )
     state.initial_goal_distance = initial_goal_distance
     state.sampler_capture = _read_sampler_capture(env)
     (
@@ -3229,7 +3235,11 @@ def _step_snapshot_and_record(
         state, env.simulator, robot_pos, peds, trace_enabled=slc.record_simulation_step_trace
     )
     if slc.record_simulation_step_trace:
-        snapshot = trajectory_diagnostics(env.simulator, state.trace_actor_ids)
+        snapshot = trajectory_diagnostics(
+            env.simulator,
+            state.trace_actor_ids,
+            route_restarts=_read_pedestrian_respawn_epochs(env.simulator),
+        )
         robot_velocity = _initial_robot_velocity(env.simulator)
         if robot_velocity is not None:
             snapshot["robot_velocity"] = robot_velocity.tolist()

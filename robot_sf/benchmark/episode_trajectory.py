@@ -16,8 +16,13 @@ TRAJECTORY_SCHEMA_VERSION = "episode-trajectory.v1"
 _COUNTERS = ("contact_projection_fallback_count", "contact_projection_unresolved_count")
 
 
-def trajectory_diagnostics(simulator: Any, actor_ids: list[str] | None) -> dict[str, Any]:
-    """Snapshot group membership and cumulative contact diagnostics when exposed.
+def trajectory_diagnostics(
+    simulator: Any, actor_ids: list[str] | None, *, route_restarts: dict[str, int]
+) -> dict[str, Any]:
+    """Snapshot group membership, route restarts and cumulative contact diagnostics.
+
+    ``route_restarts`` counts, per simulator row, how often the person was set back to the
+    start of the route. Rows that were never set back may be absent.
 
     Returns:
         Per-frame diagnostics. An empty group map means no groups were present.
@@ -33,7 +38,15 @@ def trajectory_diagnostics(simulator: Any, actor_ids: list[str] | None) -> dict[
             for group_id, members in groups.items()
             if members
         }
-    diagnostics: dict[str, Any] = {"pedestrian_groups": membership}
+    diagnostics: dict[str, Any] = {
+        "pedestrian_groups": membership,
+        "pedestrian_route_restarts": {
+            actor_ids[int(slot)]
+            if actor_ids is not None and int(slot) < len(actor_ids)
+            else slot: count
+            for slot, count in route_restarts.items()
+        },
+    }
     contact_solver = getattr(simulator, "pysf_sim", None)
     counters = {
         key: int(value)
@@ -151,7 +164,9 @@ def prepare_episode_trajectory(
         if "robot_velocity" in snapshot:
             frame["robot"]["velocity"] = snapshot.pop("robot_velocity")
         velocities = snapshot.pop("pedestrian_velocities", {})
+        restarts = snapshot.pop("pedestrian_route_restarts")
         for actor in frame["pedestrians"]:
+            actor["route_restarts"] = restarts.get(str(actor["id"]), 0)
             actor["velocity"] = velocities.get(str(actor["id"]), actor["velocity"])
         frame.update(snapshot)
     for slot, actor in enumerate(trace["steps"][0]["pedestrians"]):

@@ -5,6 +5,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -245,6 +246,45 @@ def test_map_batch_writes_a_compressed_trajectory_and_predicate_columns(
     assert resumed["written"] == 0
     assert json.loads(rows.read_text()) == row
     assert len(list(tmp_path.glob("*.trajectories/*.json.gz"))) == 1
+
+
+def test_trajectory_counts_every_return_to_the_route_start(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A row that is set back to its route start is a new person, so its track must break there."""
+    manifest = Path("configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml")
+    scenario = next(
+        s for s in load_scenarios(manifest) if s["name"] == "classic_group_crossing_medium"
+    )
+    monkeypatch.setattr(map_runner, "_goal_policy", lambda obs, *, max_speed: (0.0, 0.0))
+    rows = tmp_path / "episodes.jsonl"
+    result = run_map_batch(
+        [{**scenario, "seeds": [1001]}],
+        rows,
+        "robot_sf/benchmark/schemas/episode.schema.v1.json",
+        scenario_path=manifest,
+        horizon=60,
+        resume=False,
+        telemetry={"analysis_trace": "gzip"},
+    )
+
+    assert result["written"] == 1, result
+    row = json.loads(rows.read_text())
+    with gzip.open(tmp_path / row["episode_trajectory"]["path"]) as sidecar:
+        steps = json.load(sidecar)["steps"]
+    assert {person["route_restarts"] for person in steps[0]["pedestrians"]} == {0}
+    jumps = set()
+    restarts = set()
+    for before, after in zip(steps, steps[1:], strict=False):
+        for old, new in zip(before["pedestrians"], after["pedestrians"], strict=True):
+            assert old["id"] == new["id"]
+            if math.dist(old["position"], new["position"]) > 1.0:
+                jumps.add((after["step"], new["id"]))
+            if new["route_restarts"] != old["route_restarts"]:
+                assert new["route_restarts"] == old["route_restarts"] + 1
+                restarts.add((after["step"], new["id"]))
+    assert restarts
+    assert jumps == restarts
 
 
 @pytest.mark.parametrize(

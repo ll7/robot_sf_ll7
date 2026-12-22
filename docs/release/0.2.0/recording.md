@@ -23,7 +23,10 @@ the SHA-256 of the compressed bytes and the compressed file size. Preserve the
 adjacent `*.trajectories` directory alongside the results. Each trajectory
 contains the reset frame and each post-step frame. Positions, headings and
 velocities use metres, radians and metres per second. Group membership uses
-simulator actor identifiers. The contact solver's cumulative fallback and
+simulator actor identifiers. A person who reaches the end of a route is set back
+to its start and keeps the identifier, so each person also carries
+`route_restarts`, the number of times this has happened. The identifier and
+this count together name one continuous track. The contact solver's cumulative fallback and
 unresolved-step counts are included on frames when the solver exposes them.
 When the run records robot force samples, they are stored in the gzip file.
 Gzip recording leaves the existing benchmark metric projection independent of

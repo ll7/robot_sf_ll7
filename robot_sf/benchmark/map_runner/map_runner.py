@@ -2458,7 +2458,7 @@ def _validate_behavior_sanity(scenario: dict[str, Any]) -> list[str]:
     """Check behavior metadata has the fields needed by pedestrian definitions.
 
     Returns:
-        list[str]: Non-fatal behavior sanity errors.
+        list[str]: Contradictions. The batch runner refuses a scenario list that has any.
     """
     errors: list[str] = []
     meta = scenario.get("metadata") if isinstance(scenario.get("metadata"), dict) else {}
@@ -3087,17 +3087,20 @@ def _load_and_filter_scenarios(ctx: _BatchContext) -> None:
     _normalize_batch_specs(ctx)
 
     filtered: list[dict[str, Any]] = []
+    contradictions: list[str] = []
     for scenario in ctx.scenarios:
         if (
             scenario.get("supported") is False
             or scenario.get("metadata", {}).get("supported") is False
         ):
             continue
-        sanity_errors = _validate_behavior_sanity(scenario)
-        if sanity_errors:
-            logger.warning("Skipping scenario '{}': {}", scenario.get("name"), sanity_errors)
-            continue
+        contradictions += [
+            f"{scenario.get('name')}: {error}" for error in _validate_behavior_sanity(scenario)
+        ]
         filtered.append(scenario)
+    if contradictions:
+        # Leaving such a scenario out would shrink a campaign that then counts as complete.
+        raise ValueError(f"Scenario metadata contradicts its pedestrians: {contradictions}")
     ctx.filtered = filtered
     ctx.metric_affecting_config = _representative_metric_affecting_config(
         filtered, scenario_path=ctx.scenario_path

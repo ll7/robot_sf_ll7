@@ -26,7 +26,10 @@ from robot_sf.benchmark.camera_ready._config import (
     load_campaign_config,
 )
 from robot_sf.benchmark.camera_ready._config_types import SeedPolicy
-from robot_sf.benchmark.map_runner.map_runner import _run_map_episode
+from robot_sf.benchmark.map_runner.map_runner import (
+    _run_map_episode,
+    _validate_behavior_sanity,
+)
 from robot_sf.benchmark.scenario.scripted_people import (
     FREE_GAP_M,
     resting_places,
@@ -34,7 +37,7 @@ from robot_sf.benchmark.scenario.scripted_people import (
     robot_way_findings,
     walk_script,
 )
-from robot_sf.training.scenario_loader import build_robot_config_from_scenario
+from robot_sf.training.scenario_loader import build_robot_config_from_scenario, load_scenarios
 
 ROOT = Path(__file__).resolve().parents[2]
 STEM = "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0"
@@ -58,6 +61,17 @@ def _campaign_rows(suite: str) -> dict[str, dict]:
     dev = replace(campaign, seed_policy=SeedPolicy(mode="fixed-list", seeds=(1001,)))
     loaded, _ = _load_campaign_scenarios_with_sources(dev, repository_root=ROOT)
     return {row["name"]: row for row in loaded}
+
+
+@pytest.mark.parametrize("matrix", MATRICES)
+def test_the_campaign_runner_accepts_every_scenario(matrix):
+    """A behavior named in the metadata needs the matching role or wait of its people."""
+    contradictions = {
+        row["name"]: errors
+        for row in load_scenarios(ROOT / matrix)
+        if (errors := _validate_behavior_sanity(row))
+    }
+    assert not contradictions
 
 
 @pytest.mark.parametrize("matrix", MATRICES)

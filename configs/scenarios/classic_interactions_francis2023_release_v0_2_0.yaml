@@ -323,6 +323,8 @@ scenario_overrides_by_name:
       # First centimetre on the robot's line that clears the 2.52 m load-time guard.
       start: [8.53, 3.0]
       goal: null
+      # Leading on a walk of their own: with a trajectory the role follows it, not the robot.
+      role: lead
       trajectory: [[33.0, 3.0], [35.0, 7.0]]
       note: the person walks ahead on the robot's line, then steps aside
       metadata: {preserve_authored_speed: true}

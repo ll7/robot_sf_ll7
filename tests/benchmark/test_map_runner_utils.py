@@ -2216,6 +2216,27 @@ def test_suite_seed_selection_and_behavior_sanity() -> None:
     assert not ok
 
 
+def test_batch_refuses_a_scenario_whose_metadata_contradicts_its_people(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The batch used to leave such a scenario out and still ended without an error."""
+    scenario = {
+        "name": "led_walk",
+        "metadata": {"behavior": "lead"},
+        "single_pedestrians": [{"id": "h1", "start": [2.0, 3.0]}],
+        "seeds": [1001],
+    }
+    monkeypatch.setattr(
+        "robot_sf.benchmark.map_runner.map_runner.validate_scenario_list", lambda scenarios: []
+    )
+    rows = tmp_path / "rows.jsonl"
+    with pytest.raises(ValueError, match="led_walk: role behavior requires role field"):
+        run_map_batch(
+            [scenario], rows, schema_path=tmp_path / "schema.json", algo="goal", resume=False
+        )
+    assert not rows.exists()
+
+
 def test_policy_command_to_env_action_passthroughs_world_velocity_for_holonomic_vx_vy() -> None:
     """Structured holonomic world-velocity commands should pass straight into vx_vy robots."""
     config = SimpleNamespace(

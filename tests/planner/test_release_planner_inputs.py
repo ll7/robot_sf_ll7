@@ -2,12 +2,13 @@
 
 The synthetic passage varies grid origin independently of robot pose. Real-map
 checks use simulator line segments and pre-action state, never the raster as
-ground truth. Run with --runxfail to see measured faults without changing code.
+ground truth.
 """
 
 from __future__ import annotations
 
 import math
+from copy import copy
 from functools import cache
 from itertools import product
 from pathlib import Path
@@ -32,6 +33,7 @@ from robot_sf.gym_env.robot_env import RobotEnv
 from robot_sf.nav.occupancy_grid import OccupancyGrid
 from robot_sf.planner import socnav_sampling_v2 as sampling
 from robot_sf.robot.differential_drive import DifferentialDriveRobot
+from robot_sf.robot.reverse_drive import plant_reverse_binding
 from robot_sf.sensor.socnav_observation import SocNavObservationFusion
 from robot_sf.training.scenario_loader import load_scenarios
 
@@ -501,16 +503,6 @@ def _matrix(key, base):
     return results
 
 
-class WallDeviation(AssertionError):
-    """Only the measured wall budget can be an expected failure."""
-
-
-def _known(key, reason):
-    return pytest.param(
-        key, marks=pytest.mark.xfail(strict=True, raises=WallDeviation, reason=reason)
-    )
-
-
 @pytest.mark.parametrize(
     "key",
     [
@@ -520,16 +512,14 @@ def _known(key, reason):
         "risk_dwa",
         "prediction_planner",
         "predictive_cem",
-        _known(
-            "orca", "Known fault: clustered RVO2 squares close the passage beyond the 12 cm margins"
-        ),
+        "orca",
         "socnav_sampling",
         HYBRID,
         CONTINUOUS,
     ],
 )
 def test_passage_inputs(key, base):
-    """Keep non-wall assertions live even for known geometry faults."""
+    """Compare walls, people, size, limits and goal in 96 straight placements."""
     results = _matrix(key, base)
     if key in ("goal", "sacadrl"):
         return
@@ -547,7 +537,7 @@ def test_passage_inputs(key, base):
     if failures:
         case = max(failures, key=lambda c: abs(failures[c]))
         w, offset, phase, turn = case
-        raise WallDeviation(
+        raise AssertionError(
             f"{key}: {len(failures)}/{len(results)} outside [{low:.5f}, {high:.5f}] m, "
             f"worst signed intrusion {failures[case]:+.5f} m at width={w}, offset={offset}, "
             f"grid shift={phase}, quarter turns={turn}"
@@ -641,6 +631,42 @@ def test_checkpoint_grid_keeps_training_layout(base, algo):
     assert not config.grid_config.cell_centered_circles
 
 
+@pytest.mark.parametrize(("algo", "version"), [("orca", "v2"), ("guarded_ppo", "v1")])
+def test_episode_preparation_passes_the_planner_name(base, algo, version):
+    """The episode loop itself must tell the grid producer who reads the grid."""
+    scene, _ = base
+    config = build_env_config(scene, scenario_path=MATRIX)
+    loop._prepare_policy_and_observation_contract(
+        scenario=scene,
+        algo=algo,
+        policy_cfg={},
+        config=config,
+        observation_mode="socnav_state",
+        observation_level=None,
+        robot_kinematics="differential_drive",
+        robot_command_mode="vx_vy",
+        adapter_impact_eval=False,
+        benchmark_track=None,
+        track_schema_version=None,
+        actuation_profile=None,
+        policy_builder=lambda *args, **kwargs: (lambda obs: (0.0, 0.0), {"algorithm": algo}),
+    )
+    grid = config.grid_config
+    assert grid.pedestrian_observation_version == version
+    assert grid.cell_centered_circles == grid.intersected_wall_cells == (version == "v2")
+
+
+def test_frozen_scenario_keeps_its_grid(base):
+    """A 0.0.8 scenario must not receive the corrected layout."""
+    scene, _ = base
+    config = build_env_config(scene, scenario_path=MATRIX)
+    frozen = {**scene, "robot_config": {**scene["robot_config"], "legacy_release_0_0_8": True}}
+    apply_map_runner_socnav_observation_version(config, frozen, algo="orca")
+    grid = config.grid_config
+    assert grid.pedestrian_observation_version == "v1"
+    assert not (grid.cell_centered_circles or grid.intersected_wall_cells)
+
+
 @pytest.mark.parametrize("key", PLANNERS)
 def test_current_target(key, base):
     """Check arrival handling with a distinct successor."""
@@ -693,6 +719,40 @@ def test_oblique_platform_wall(base, key):
     fn = _policy(*_resolve(key, scene, 1001), scene, passage, 1001)
     error = _wall(key, fn._planner_adapter, obs, pos[1] - 1.0)
     assert -EPS <= error <= math.sqrt(2) * CELL + EPS
+
+
+@pytest.mark.parametrize(
+    "key", [key for key in PLANNERS if key not in ("goal", "sacadrl", "risk_dwa")]
+)
+def test_grid_squares_near_oblique_walls(base, key):
+    """Slanted walls have no holes and protrude at most one cell diagonal.
+
+    ORCA's probes, the CEM path cost and the hybrids' route search read these
+    squares as well. Build the grid that each planner receives in an episode.
+    """
+    scene, _ = base
+    config = build_env_config(scene, scenario_path=MATRIX)
+    apply_map_runner_socnav_observation_version(config, scene, algo=PLANNERS[key]["algo"])
+    grid = OccupancyGrid(config.grid_config)
+    rng = np.random.default_rng(1001)
+    errors = []
+    for _ in range(400):
+        distance, bearing, x, y = rng.uniform([0.36, -math.pi, 5, 5], [2.5, math.pi, 15, 15])
+        normal, along = _axes(bearing)
+        foot = np.array([x, y]) + distance * normal
+        wall = (tuple(foot - 9 * along), tuple(foot + 9 * along))
+        grid.generate(obstacles=[wall], pedestrians=[], robot_pose=((x, y), 0.0), ego_frame=False)
+        filled = grid.to_observation()[0] > 0.5
+        origin = np.asarray(grid.metadata()["origin"])[:2]
+        centres = origin + (np.argwhere(filled)[:, ::-1] + 0.5) * CELL
+        gaps = np.maximum(np.abs(centres) - CELL / 2, 0)
+        errors.append(distance - np.min(np.linalg.norm(gaps, axis=1)))
+        # Every centimetre of the wall lies in a filled square: no holes.
+        points = distance * normal + np.arange(-8.995, 9, 0.01)[:, None] * along
+        cols, rows = np.floor((points - origin) / CELL).astype(int).T
+        assert filled[rows, cols].all()
+    assert min(errors) >= -EPS
+    assert max(errors) <= math.sqrt(2) * CELL + EPS
 
 
 def test_sampler_and_force_call_arguments(base):
@@ -801,43 +861,128 @@ def test_empty_goal_lattice(base, key):
     assert {ratio * 1.67 for ratio in (0.1, 0.2, 0.35, 0.5)} <= straight
 
 
-@pytest.mark.parametrize("key", ["prediction_planner", "predictive_cem"])
-def test_empty_goal_approach(base, key):
-    """From rest inside the old stopping band, close the gap using native motion."""
-    scene, env = base
-    passage, obs, _, _ = _passage(env, 2.50, 0, 0, 0, speed=0, people=False)
-    robot = DifferentialDriveRobot(env.simulator.robots[0].config)
-    robot.reset_state(((18.0, 18.0), 0.0))
-    passage.simulator.robots = [robot]
-    obs.update(
-        goal_current=np.array([18.36, 18.0]), goal_next_valid=np.zeros(1), goal_next=np.zeros(2)
+def _observe(passage, robot, obs):
+    """Return the observation after the robot moved, with a freshly drawn grid."""
+    passage.simulator.robot_poses = [robot.pose]
+    pos, heading = robot.pose
+    speed, turn = robot.current_speed
+    obs = dict(
+        obs,
+        robot_position=np.asarray(pos),
+        robot_heading=np.array([heading]),
+        robot_speed=np.array([speed, turn]),
+        robot_velocity_xy=speed * _axes(heading)[0],
+        robot_angular_velocity=np.array([turn]),
     )
+    RobotEnv._update_occupancy_grid(passage, obs, obs["pedestrians_positions"])
+    return obs
+
+
+def _drive_to(base, key, distance, bearing, ticks=200):
+    """Drive from rest in an empty 8 m wide room as the episode loop does.
+
+    Returns:
+        Final distance between the robot centre and the goal in metres.
+    """
+    scene, env = base
+    passage, obs, _, _ = _passage(env, 8.0, 0, 0, 0, speed=0, people=False)
+    robot = DifferentialDriveRobot(env.simulator.robots[0].config)
+    start = np.array([18.0, 18.0])
+    robot.reset_state((tuple(start), 0.0))
+    passage.simulator.robots = [robot]
+    goal = start + distance * _axes(bearing)[0]
+    obs.update(goal_current=goal, goal_next_valid=np.zeros(1), goal_next=np.zeros(2))
     fn = _policy(*_resolve(key, scene, 1001), scene, passage, 1001)
-    for _ in range(20):
-        passage.simulator.robot_poses = [robot.pose]
-        pos, h = robot.pose
-        v, w = robot.current_speed
-        obs = dict(
-            obs,
-            robot_position=np.asarray(pos),
-            robot_heading=np.array([h]),
-            robot_speed=np.array([v, w]),
-            robot_velocity_xy=v * _axes(h)[0],
-            robot_angular_velocity=np.array([w]),
-        )
-        RobotEnv._update_occupancy_grid(passage, obs, obs["pedestrians_positions"])
-        action = loop._policy_command_to_env_action(env=passage, config=env.config, command=fn(obs))
-        robot.apply_action(robot.parse_action(action), DT)
-        if math.dist(robot.pos, obs["goal_current"]) <= 0.20:
-            return
-    assert math.dist(robot.pos, obs["goal_current"]) <= 0.20
+    # Without this binding every reverse command is cut to zero, which the
+    # episode loop never does.
+    with plant_reverse_binding(robot.config):
+        for _ in range(ticks):
+            obs = _observe(passage, robot, obs)
+            action = loop._policy_command_to_env_action(
+                env=passage, config=env.config, command=fn(obs)
+            )
+            robot.apply_action(robot.parse_action(action), DT)
+            if math.dist(robot.pos, goal) <= 0.20:
+                break
+    return math.dist(robot.pos, goal)
 
 
-def test_cem_terminal_bearing_inside_goal(base):
-    """Two equal endpoint errors inside the stop circle require no final yaw."""
+# The goal baseline and GA3C-CADRL have no stopping tolerance.
+STOPPING = [key for key in PLANNERS if key not in ("goal", "sacadrl")]
+STANDS_BESIDE_GOAL = pytest.mark.xfail(
+    strict=True, reason="Reported property: with the goal beside it, standing wins from rest"
+)
+
+
+@pytest.mark.parametrize(("distance", "degrees", "ticks"), [(0.36, 0, 60), (0.8, 150, 200)])
+@pytest.mark.parametrize("key", STOPPING)
+def test_empty_room_reaches_the_stop_circle(base, key, distance, degrees, ticks):
+    """Register entry A-53: a planner with a stopping tolerance goes on until 0.20 m.
+
+    The short limit matters: a standing CEM can be freed by a lucky draw.
+    """
+    assert _drive_to(base, key, distance, math.radians(degrees), ticks) <= 0.20
+
+
+@pytest.mark.parametrize(
+    ("key", "distance", "degrees"),
+    [
+        *((key, 0.6, 90) for key in STOPPING if key != "predictive_cem"),
+        pytest.param("predictive_cem", 0.6, 90, marks=STANDS_BESIDE_GOAL),
+        pytest.param("prediction_planner", 0.28, 115, marks=STANDS_BESIDE_GOAL),
+    ],
+)
+def test_empty_room_goal_beside_the_robot(base, key, distance, degrees):
+    """The same promise with the goal to the side, where a held command gains least."""
+    assert _drive_to(base, key, distance, math.radians(degrees)) <= 0.20
+
+
+def _held_speeds(key, fn, obs):
+    """Return forward speeds tried from rest and the seconds each one is held."""
+    a = fn._planner_adapter
+    nobody = {"future_peds": np.empty((0, 20, 2)), "mask": np.zeros(0)}
+    if key in (HYBRID, CONTINUOUS):
+        state = a._extract_state(obs)
+        tried = [c.linear for c in a._generate_candidates({**state, "observation": obs}, 1.67)]
+        return tried, a.config.rollout_horizon
+    if key == "risk_dwa":
+        low, high, _, _ = a._dynamic_window(obs, 0.0, 1.67)
+        tried = np.clip((*a.config.linear_candidates, low, high), low, high)
+        return tried, a.config.rollout_steps * a.config.rollout_dt
+    anchor = getattr(a, "_predictor", a)
+    tried = [v for v, _ in anchor._candidate_set(**nobody)]
+    return tried, anchor.config.predictive_horizon_steps * anchor.config.predictive_rollout_dt
+
+
+@pytest.mark.parametrize(
+    "key", ["risk_dwa", "prediction_planner", "predictive_cem", HYBRID, CONTINUOUS]
+)
+def test_slowest_held_speed_ends_nearer_to_the_goal(base, key):
+    """Slowest speed times look-ahead stays below twice the stop circle.
+
+    These five planners hold a speed over their look-ahead and score where it
+    ends. A straight drive of length s from distance d ends nearer only if
+    s < 2 d. The smallest d outside the stop circle is its radius.
+    """
+    scene, env = base
+    passage, obs, _, _ = _passage(env, 8.0, 0, 0, 0, speed=0, people=False)
+    obs.update(goal_current=obs["robot_position"] + [0.21, 0.0], goal_next_valid=np.zeros(1))
+    fn = _policy(*_resolve(key, scene, 1001), scene, passage, 1001)
+    speeds, held = _held_speeds(key, fn, obs)
+    slowest = min(v for v in speeds if v > 1e-6)
+    assert slowest * held < 2 * fn._planner_adapter.config.goal_tolerance
+
+
+@pytest.mark.parametrize(("frozen", "difference"), [(False, 0.0), (True, 1.6)])
+def test_cem_terminal_bearing_inside_goal(base, frozen, difference):
+    """Two equal endpoint errors inside the stop circle require no final yaw.
+
+    The frozen score still charges both signs of the 0.8 heading weight.
+    """
     scene, env = base
     passage, obs, _, _ = _passage(env, 2.50, 0, 0, 0, speed=0.2, people=False)
-    fn = _policy(*_resolve("predictive_cem", scene, 1001), scene, passage, 1001)
+    world = _frozen(passage) if frozen else passage
+    fn = _policy(*_resolve("predictive_cem", scene, 1001), scene, world, 1001)
     planner = fn._planner_adapter
     pos = obs["robot_position"]
     command = (0.2, 0.0)
@@ -859,21 +1004,64 @@ def test_cem_terminal_bearing_inside_goal(base):
         assert batch[0] == pytest.approx(scalar)
         assert scalar < planner.config.invalid_sequence_cost
         costs.append(scalar + planner.config.goal_progress_weight * (distance - 0.05))
-    assert costs[0] == pytest.approx(costs[1])
+    assert costs[0] - costs[1] == pytest.approx(difference, abs=1e-6)
+
+
+def _frozen(passage):
+    """Mark the world as the scenario loader marks a verified 0.0.8 scenario."""
+    world = copy(passage)
+    world.config = copy(passage.config)
+    world.config.sim_config = copy(passage.config.sim_config)
+    world.config.sim_config.frozen_wall_distance = True
+    return world
+
+
+def _frozen_passage(env, **kwargs):
+    """The passage with the grid drawn as in 0.0.8."""
+    drawn = copy(env)
+    drawn.config = copy(env.config)
+    drawn.config.grid_config = copy(env.config.grid_config)
+    drawn.config.grid_config.intersected_wall_cells = False
+    drawn.config.grid_config.cell_centered_circles = False
+    drawn.config.grid_config.pedestrian_observation_version = "v1"
+    passage, obs, _, _ = _passage(drawn, 1.22, 0.10, 0.065, 0, speed=0.2, people=False)
+    return _frozen(passage), obs
+
+
+@pytest.mark.parametrize(
+    ("key", "distance"),
+    [("socnav_sampling", 0.39405219624), (HYBRID, 0.60000000894), (CONTINUOUS, 0.60000000894)],
+)
+def test_frozen_replay_keeps_wall_readings(base, key, distance):
+    """Values recorded at 107a7f4bb. The wall is 0.51 m from the robot centre."""
+    scene, env = base
+    frozen, obs = _frozen_passage(env)
+    a = _policy(*_resolve(key, scene, 1001), scene, frozen, 1001)._planner_adapter
+    pos = obs["robot_position"]
+    if key == "socnav_sampling":
+        measured = sampling._ObstacleClearance(a, obs)(pos[None])[0]
+    else:
+        measured = a._min_obstacle_clearance(pos, obs)
+    assert measured == pytest.approx(distance)
+
+
+def test_frozen_replay_keeps_predictive_commands(base):
+    """With nobody near, the frozen lattice has no slow samples."""
+    scene, env = base
+    frozen, _ = _frozen_passage(env)
+    a = _policy(*_resolve("prediction_planner", scene, 1001), scene, frozen, 1001)._planner_adapter
+    lattice = a._candidate_set(future_peds=np.empty((0, 20, 2)), mask=np.zeros(0))
+    ratios = {round(v / 1.67, 3) for v, w in lattice if w == 0}
+    assert ratios == {-0.299, -0.25, 0.0, 0.25, 0.5, 0.75, 1.0}
 
 
 def test_frozen_rebinding_drops_current_proposal_inputs(base):
     """Reuse a planner across two worlds without leaking map or drive state."""
-    from copy import copy
-
     scene, env = base
     passage, obs, _, _ = _passage(env, 1.80, 0, 0, 0, speed=0, people=False)
     fn = _policy(*_resolve("predictive_cem", scene, 1001), scene, passage, 1001)
     anchor = fn._planner_adapter._predictor
-    frozen = copy(passage)
-    frozen.config = copy(passage.config)
-    frozen.config.sim_config = copy(passage.config.sim_config)
-    frozen.config.sim_config.frozen_wall_distance = True
+    frozen = _frozen(passage)
     for target, travel in [(passage, 0.005), (frozen, 0.167), (passage, 0.005)]:
         _bind(fn, target, 1001)
         x = anchor._rollout_robot(v=1.67, w=0.0, dt=DT, steps=1, observation=obs)[0, 0]
@@ -884,12 +1072,10 @@ def test_frozen_rebinding_drops_current_proposal_inputs(base):
 
 @pytest.mark.parametrize("algo", ["socnav_sampling", "social_force", "orca", "prediction_planner"])
 def test_wall_grid_scope(base, algo):
-    """Only square-distance readers request crossed wall cells on the current plant."""
+    """Every planner on the current plant requests crossed wall cells."""
     scene, _ = base
     config = build_env_config(scene, scenario_path=MATRIX)
     apply_map_runner_socnav_observation_version(config, scene, algo=algo)
-    assert config.grid_config.intersected_wall_cells == (
-        algo in {"socnav_sampling", "social_force"}
-    )
+    assert config.grid_config.intersected_wall_cells
     assert config.grid_config.pedestrian_observation_version == "v2"
     assert config.grid_config.cell_centered_circles

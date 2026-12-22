@@ -159,8 +159,9 @@ class GridConfig:
             grids translate to keep the robot near center without rotating axes.
         cell_centered_circles: When True, test circular occupancy at cell centres;
             False retains the legacy corner-aligned circle rasterizer.
-        intersected_wall_cells: Trace walls through the cells they cross before
-            rounding, for planners that measure distance to filled squares.
+        intersected_wall_cells: Trace walls through the cells they cross
+            instead of rounding both ends first. Current planners use this.
+            False retains the legacy lines.
         pedestrian_observation_version: v1 uses the frozen pedestrian grid radius.
             v2 uses the configured pedestrian body radius.
 

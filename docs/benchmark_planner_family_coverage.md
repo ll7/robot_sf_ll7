@@ -109,7 +109,7 @@ removes it; lane DRIVEBK2 fixes those adapters.
 | `hybrid_rule_v4_fast_progress_static_escape_continuous` | available, not selected (dev-seed rule) | As above |
 | `scenario_adaptive_hybrid_orca_v2_bottleneck_yield_v4` | available, not selected (dev-seed rule) | The Hybrid v4 selection applies in its hybrid scenarios. Its ORCA scenarios follow the `orca` row |
 | `scenario_adaptive_hybrid_orca_v2_collision_guard_v4` | available, not selected (dev-seed rule) | The Hybrid v4 selection applies in its hybrid scenarios. Its ORCA scenarios follow the `orca` row |
-| `orca` | yes, as a blocked-forward escape only | Reverses after three blocked stationary steps with the goal at least 110 degrees behind; never backs away from a pedestrian ahead ([limited reverse design](design/limited_reverse.md)) |
+| `orca` | available, not selected | The 0.2.0 profile sets `orca_velocity_conversion: forward_only`. Reverse gave equal outcomes in the [paired development check](experiments/10675-orca/results.md), and the rule there keeps forward-only. Without that setting the adapter reverses only as an escape when the way ahead is blocked ([limited reverse design](design/limited_reverse.md)) |
 | `social_force` | adapter-limited (fixed in lane DRIVEBK2) | The force can point backwards; the adapter projects it onto forward motion |
 | `risk_dwa` | adapter-limited (fixed in lane DRIVEBK2) | The dynamic window starts at zero speed |
 | `predictive_cem` | adapter-limited (fixed in lane DRIVEBK2) | Samples are clipped to nonnegative speed |
@@ -117,6 +117,28 @@ removes it; lane DRIVEBK2 fixes those adapters.
 | `socnav_sampling` | adapter-limited (fixed in lane DRIVEBK2) | The heading fan only points forward and speeds are clipped at zero |
 | `ppo` | adapter-limited (fixed in lane DRIVEBK2) | The adapter clips the policy's speed at zero; the checkpoint is evaluated as trained |
 | `guarded_ppo` | adapter-limited (fixed in lane DRIVEBK2) | As `ppo`; its fallback planner is `risk_dwa` |
+
+### Backward driving on and off
+
+The ten planners of the 0.2.0 comparison are in different states, and not for one reason. The hybrids
+and ORCA were held to a development rule, the other five were not. The table lists what the published method does,
+the state in the comparison and the one setting that gives the other state. Nothing else changes with it.
+
+| Planner | Published method | 0.2.0 state | Other state |
+| --- | --- | --- | --- |
+| `goal` | No external method, turns and drives forward | off | none |
+| `sacadrl` | Forward speeds only, checkpoint used as trained | off | none |
+| `social_force` | A force changes a velocity that may point in any direction, a front is not defined ([Helbing and Molnár 1995](https://arxiv.org/abs/cond-mat/9805244)) | on | robot: `limited_reverse: false` |
+| `orca` | The robot "can move in any direction", a front is not defined ([van den Berg et al. 2011](https://gamma.cs.unc.edu/ORCA/publications/ORCA.pdf)) | off | planner: `orca_velocity_conversion: reverse_capable` |
+| `socnav_sampling` | Forward only: speed between 0 and the maximum ([Bansal et al. 2019](https://arxiv.org/abs/1903.02531), section 3), the vehicle model behind the reference sampler | on, added here | robot: `limited_reverse: false` |
+| `risk_dwa` | Forward only: the speeds shown run from 0 to 90 cm/s ([Fox et al. 1996](https://www.cs.cmu.edu/~motionplanning/papers/sbp_papers/integrated1/fox_dynam_window_collision.pdf), Fig. 5) | on, added here | robot: `limited_reverse: false` |
+| `prediction_planner` | Own scoring. The related method lets the robot move in any of 16 directions ([Chen et al. 2020](https://arxiv.org/abs/1909.13165)) | on | robot: `limited_reverse: false` |
+| `predictive_cem` | The optimizer takes the limits it is given ([Pinneri et al. 2020](https://arxiv.org/abs/2008.06389)) | on, added here | robot: `limited_reverse: false` |
+| Both hybrids | No external method | off | planner: `v4_reverse_candidates_enabled: true` |
+
+`limited_reverse: false` belongs under `scenario_overrides.robot_config` of a campaign. Every run records the
+robot's reverse cap (`robot_reverse_speed_cap_m_s`), the switch and the planner's configuration.
+`tests/planner/test_backward_driving_states.py` drives all ten planners in both states.
 
 Episodes on a differential or bicycle drive record the signed plant speed per step
 (`robot.forward_speed_m_s` in the simulation step trace) and report `reverse_time_s`,

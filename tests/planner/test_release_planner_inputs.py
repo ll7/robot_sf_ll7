@@ -502,13 +502,7 @@ def _matrix(key, base):
 
 
 class WallDeviation(AssertionError):
-    """Only the measured wall budget can be an expected failure."""
-
-
-def _known(key, reason):
-    return pytest.param(
-        key, marks=pytest.mark.xfail(strict=True, raises=WallDeviation, reason=reason)
-    )
+    """The wall distance that a planner uses is off by more than the measured budget."""
 
 
 @pytest.mark.parametrize(
@@ -520,9 +514,7 @@ def _known(key, reason):
         "risk_dwa",
         "prediction_planner",
         "predictive_cem",
-        _known(
-            "orca", "Known fault: clustered RVO2 squares close the passage beyond the 12 cm margins"
-        ),
+        "orca",
         "socnav_sampling",
         HYBRID,
         CONTINUOUS,

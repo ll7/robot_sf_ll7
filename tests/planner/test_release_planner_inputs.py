@@ -801,9 +801,9 @@ def test_empty_goal_lattice(base, key):
     assert {ratio * 1.67 for ratio in (0.1, 0.2, 0.35, 0.5)} <= straight
 
 
-def test_empty_goal_approach(base):
+@pytest.mark.parametrize("key", ["prediction_planner", "predictive_cem"])
+def test_empty_goal_approach(base, key):
     """From rest inside the old stopping band, close the gap using native motion."""
-    key = "prediction_planner"
     scene, env = base
     passage, obs, _, _ = _passage(env, 2.50, 0, 0, 0, speed=0, people=False)
     robot = DifferentialDriveRobot(env.simulator.robots[0].config)
@@ -831,3 +831,32 @@ def test_empty_goal_approach(base):
         if math.dist(robot.pos, obs["goal_current"]) <= 0.20:
             return
     assert math.dist(robot.pos, obs["goal_current"]) <= 0.20
+
+
+def test_cem_terminal_bearing_inside_goal(base):
+    """Two equal endpoint errors inside the stop circle require no final yaw."""
+    scene, env = base
+    passage, obs, _, _ = _passage(env, 2.50, 0, 0, 0, speed=0.2, people=False)
+    fn = _policy(*_resolve("predictive_cem", scene, 1001), scene, passage, 1001)
+    planner = fn._planner_adapter
+    pos = obs["robot_position"]
+    command = (0.2, 0.0)
+    sequence = np.tile(command, (20, 1))
+    # The measured speed is already 0.2 m/s, so travel is exactly 0.4 m.
+    costs = []
+    for distance in (0.35, 0.45):
+        inputs = {
+            "robot_pos": pos,
+            "heading": 0.0,
+            "goal": pos + [distance, 0.0],
+            "future": np.empty((0, 20, 2)),
+            "mask": np.zeros(0),
+            "observation": obs,
+            "anchor_action": command,
+        }
+        scalar = planner._sequence_rollout(sequence, **inputs)
+        batch = planner._batch_sequence_rollout(sequence[None], **inputs)
+        assert batch[0] == pytest.approx(scalar)
+        assert scalar < planner.config.invalid_sequence_cost
+        costs.append(scalar + planner.config.goal_progress_weight * (distance - 0.05))
+    assert costs[0] == pytest.approx(costs[1])

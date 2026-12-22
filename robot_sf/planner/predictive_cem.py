@@ -487,6 +487,10 @@ class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
         progress = start_dist - end_dist
         goal_heading = float(np.arctan2(goal[1] - final_world[1], goal[0] - final_world[0]))
         heading_score = float(np.cos(_wrap_angle(goal_heading - (heading + local_heading))))
+        # plan() requires position alone at arrival. A path ending just
+        # beyond the centre need not turn back inside the stop circle.
+        if not self._frozen_inputs and end_dist <= self.config.goal_tolerance:
+            heading_score = 1.0
 
         mean_occ_penalty = 0.0
         if np.linalg.norm(local_pos) > 1e-6:
@@ -745,6 +749,8 @@ class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
         progress = start_dist - end_dist
         goal_headings = np.arctan2(goal[1] - final_world_y, goal[0] - final_world_x)
         heading_score = np.cos(_wrap_angle_batch(goal_headings - (heading + local_heading[alive])))
+        if not self._frozen_inputs:
+            heading_score[end_dist <= self.config.goal_tolerance] = 1.0
 
         mean_occ = np.zeros(np.sum(alive), dtype=float)
         alive_local_norms = np.linalg.norm(final_local, axis=1)

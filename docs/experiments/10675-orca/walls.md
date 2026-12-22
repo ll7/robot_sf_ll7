@@ -217,6 +217,25 @@ measured.
   [larger robots](#larger-robots-touch-walls). It belongs to the method and is reported.
 * **Control.** A step in which the search picks a permitted heading is unchanged.
 
+**Effect, measured afterwards** on development starts 1001 to 1010, ORCA with the release settings. Both columns
+contain the other corrections of 22 December.
+
+| Suite | Runs | | Old search | Kept inside the walls |
+| --- | ---: | --- | ---: | ---: |
+| Reference scenarios | 570 | Arrivals | 542 | 545 |
+| | | Person contacts | 15 | 14 |
+| | | Wall contacts | 2 | 1 |
+| Footway events | 680 | Arrivals | 547 | 577 |
+| | | Person contacts | 104 | 97 |
+| | | Wall contacts | 29 | 6 |
+
+The remaining seven have the second cause. One of them is new: at the 0.90 m
+doorway, which ORCA cannot pass with its margins, start 1010 turns on the spot
+beside the wall and drives before it has finished turning. With the body moved
+exactly as the solver asks, that run and the other six touch no wall. In 60
+paired runs of social force, SocNav sampling and GA3C-CADRL, which use the same
+search, every path is identical.
+
 ### Narrowest passage
 
 The robot of 0.35 m radius needs 0.94 m with both margins. Each width and

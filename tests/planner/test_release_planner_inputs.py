@@ -861,6 +861,23 @@ def test_empty_goal_lattice(base, key):
     assert {ratio * 1.67 for ratio in (0.1, 0.2, 0.35, 0.5)} <= straight
 
 
+def _observe(passage, robot, obs):
+    """Return the observation after the robot moved, with a freshly drawn grid."""
+    passage.simulator.robot_poses = [robot.pose]
+    pos, heading = robot.pose
+    speed, turn = robot.current_speed
+    obs = dict(
+        obs,
+        robot_position=np.asarray(pos),
+        robot_heading=np.array([heading]),
+        robot_speed=np.array([speed, turn]),
+        robot_velocity_xy=speed * _axes(heading)[0],
+        robot_angular_velocity=np.array([turn]),
+    )
+    RobotEnv._update_occupancy_grid(passage, obs, obs["pedestrians_positions"])
+    return obs
+
+
 def _drive_to(base, key, distance, bearing, ticks=200):
     """Drive from rest in an empty 8 m wide room as the episode loop does.
 
@@ -880,18 +897,7 @@ def _drive_to(base, key, distance, bearing, ticks=200):
     # episode loop never does.
     with plant_reverse_binding(robot.config):
         for _ in range(ticks):
-            passage.simulator.robot_poses = [robot.pose]
-            pos, h = robot.pose
-            v, w = robot.current_speed
-            obs = dict(
-                obs,
-                robot_position=np.asarray(pos),
-                robot_heading=np.array([h]),
-                robot_speed=np.array([v, w]),
-                robot_velocity_xy=v * _axes(h)[0],
-                robot_angular_velocity=np.array([w]),
-            )
-            RobotEnv._update_occupancy_grid(passage, obs, obs["pedestrians_positions"])
+            obs = _observe(passage, robot, obs)
             action = loop._policy_command_to_env_action(
                 env=passage, config=env.config, command=fn(obs)
             )

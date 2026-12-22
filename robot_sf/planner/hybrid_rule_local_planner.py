@@ -648,6 +648,8 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         )
         self._progress_history: deque[tuple[float, float]] = deque(maxlen=256)
         self._route_distance_history: deque[tuple[float, float]] = deque(maxlen=256)
+        self._progress_target: np.ndarray | None = None
+        self._stall_record_short = False
         self._route_trace_recovery_hold_remaining = 0
         self._selected_source_counts: Counter[str] = Counter()
         self._rejection_counts: Counter[str] = Counter()
@@ -1782,7 +1784,8 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         goal_progress_3s_threshold = float(self.config.corridor_subgoal_goal_stall_progress_3s)
         goal_progress_1s_threshold = goal_progress_3s_threshold / 3.0
         goal_stalled = (
-            goal_progress_1s <= goal_progress_1s_threshold
+            not self._stall_record_short
+            and goal_progress_1s <= goal_progress_1s_threshold
             and goal_progress_3s <= goal_progress_3s_threshold
         )
         route_stalled = route_progress_3s <= float(
@@ -2351,6 +2354,26 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         candidate_flip = 1 if recent_turns[-1] * np.sign(angular) < 0 else 0
         denom = max(len(recent_turns), 1)
         return _clip01((alternations + candidate_flip) / denom)
+
+    def _record_progress(
+        self, target: np.ndarray, goal_distance: float, current_time: float
+    ) -> None:
+        """Remember the distance to the target, starting again when the target changes.
+
+        The next waypoint is farther away than the last one. Compared with the old record, a
+        robot at full speed would seem to have lost ground. A record shorter than the 3 s that
+        define a stall says nothing about it. Frozen 0.0.8 inputs keep one record for all targets
+        and read a short one as no progress.
+        """
+        previous, self._progress_target = self._progress_target, np.array(target, dtype=float)
+        if self._frozen_inputs:
+            self._progress_history.append((current_time, goal_distance))
+            return
+        if previous is not None and np.linalg.norm(self._progress_target - previous) > 1e-6:
+            self._progress_history.clear()
+            self._route_distance_history.clear()
+        self._progress_history.append((current_time, goal_distance))
+        self._stall_record_short = current_time - self._progress_history[0][0] < 3.0 - 1e-6
 
     def _progress_windows(self, current_time: float, goal_distance: float) -> dict[str, float]:
         """Return sliding-window goal-distance progress diagnostics."""
@@ -3438,9 +3461,9 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
             recovery_nearest_ped = (
                 float(np.min(surface_clearances)) if surface_clearances.size else float("inf")
             )
-        stalled_progress = float(progress_windows.get("3s", 0.0)) <= float(
-            self.config.deadlock_progress_threshold
-        )
+        stalled_progress = not self._stall_record_short and float(
+            progress_windows.get("3s", 0.0)
+        ) <= float(self.config.deadlock_progress_threshold)
         deadlock_escape = (
             1.0
             if bool(self.config.recovery_enabled)
@@ -4095,7 +4118,7 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         goal = state["goal"]
         goal_distance = float(np.linalg.norm(goal - robot_pos))
         current_time = float(self._step_index) * float(state["dt"])
-        self._progress_history.append((current_time, goal_distance))
+        self._record_progress(goal, goal_distance, current_time)
         progress_windows = self._progress_windows(current_time, goal_distance)
         if goal_distance <= float(self.config.goal_tolerance):
             command = (0.0, 0.0)

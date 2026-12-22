@@ -52,7 +52,7 @@ explain the neighbor and horizon trade-offs.
 | Standing people | An exactly zero velocity keeps an agent with radius 0.28 + 0.12 = 0.40 m. Any nonzero velocity restores 0.28 m. The second solve keeps half the correction and wall priority. Extra braking is off. | Deliberate release choice. Half is the reciprocal agent assumption. A person who stays put may never take their half. The octagon branch requires an unset share. |
 | Preferred motion | Starts at the speed cap toward the current waypoint. Nearby people ahead can bias it sideways. Grid probes, a persistent side choice, stalls and a forward nudge can change it again before speed clipping. | ORCA takes a preferred velocity as input. These steering rules belong to the adapter. |
 | Native solve | Steps at 0.1 s with 6 s for agents and 3 s for walls. Uses up to ten nearest reported people within 10 m. Walls use a separate search radius of 3 × 1.67 + 0.35 = 5.36 m. | Configurable choices. Truncation can omit relevant people. The agent cap does not limit walls. See `Agent.cpp` in the vendored library. |
-| Drive | Searches seven headings over 120 degrees using 2.5 m of grid lookahead. Applies occupancy and heading slowdown, projects forward, and clips the turn to 1 rad/s. The runner projects the command and converts velocity targets to acceleration. The drive limits acceleration, braking and angular acceleration, then integrates wheel speeds. | A separate tracking policy. The realized velocity can leave the solver's feasible set. The planar collision-avoidance guarantee does not carry through this conversion. |
+| Drive | Searches seven headings over 120 degrees using 2.5 m of grid lookahead, among those the wall half-planes permit. Applies occupancy and heading slowdown, projects forward, and clips the turn to 1 rad/s. The runner projects the command and converts velocity targets to acceleration. The drive limits acceleration, braking and angular acceleration, then integrates wheel speeds. | A separate tracking policy. The realized velocity can leave the solver's feasible set. The planar collision-avoidance guarantee does not carry through this conversion. |
 
 The release preset previously overwrote supplied planner keys. It now fills
 missing keys. Explicit settings such as a zero margin survive resolution.
@@ -139,7 +139,7 @@ line feed after each row gave the same SHA-256 on both builds
 The absence of wall contact holds for the release radius of 0.35 m. An
 independent check at that radius ran all 57 main scenarios with 30
 development starts each. None of the 1,710 corrected runs touched a wall. The
-later correction of the people cells led to [one contact](#one-wall-contact-at-035-m).
+later correction of the people cells led to [wall contacts](#fault-sheet-the-heading-search-leaves-the-permitted-velocities).
 
 The radius study also uses 0.40 and 0.45 m. The same check ran 16 narrow
 scenarios with 30 development starts each, before and after the wall change.
@@ -166,24 +166,56 @@ contact. The adapter gave 21 on the same starts.
 
 This behavior belongs to the adapter. It is reported here and not tuned.
 
-### One wall contact at 0.35 m
+### Fault sheet: the heading search leaves the permitted velocities
 
-The 1,710 runs above used the old grid cells for people. With people drawn at
-their body radius and centred in the grid, 1 of 25 paired development runs
-touches a wall: `classic_cross_trap_medium`, start 1003, step 111. The solver
-asks for a direction of 49 to 56 degrees, which clears the wall. The adapter's
-heading search over the grid sees the person ahead on the left and turns the
-request by one 20 degree step, towards the wall, for eleven steps in a row. At
-0.11 m from the wall the solver asks for a stop, but the robot still drives
-at 1.1 m/s and needs 0.24 m.
+Written on 22 December 2026 before the effect of the correction on all runs was
+measured.
 
-Four repeats of the run changed one thing from step 95 on or from the start.
-Without the heading search it arrives. With people left out of the search
-grid it arrives too, in the same number of steps. With the old
-people cells it arrives. With turning in place before driving it arrives as
-well, with 0.16 m to the wall. The search looks along a line without
-the body width and does not know the solver's walls. This belongs to the
-adapter as well. It is reported and not tuned.
+* **Requirement.** Section 5.4 of the
+  [ORCA paper](https://gamma.cs.unc.edu/ORCA/publications/ORCA.pdf): "the
+  constraints on the permitted velocities for the robot with respect to
+  obstacles should be hard, as collisions with obstacles should be avoided at
+  all cost." They are not relaxed even when a crowd leaves no free velocity.
+  Assumption A-76 adds 0.12 m to every wall.
+* **Broken.** The solver keeps its wall half-planes. The adapter then replaces
+  the direction: a search over the grid tries seven headings and prefers one
+  with fewer occupied cells ahead. It looks along a line without the body width
+  and does not know the half-planes. Behind or beside a person it often turns
+  one step of 20 degrees, towards the wall.
+* **Proof.** In the footway events on development starts 1001 to 1010, 29 of 680
+  runs end at a wall, and 2 of 570 in the reference scenarios. Before the
+  corrections of 22 December none did. In `wave_2_turn_back_1p80_h06`, start
+  1004, the solver asks for 17 degrees away from the wall and the search drives
+  3 degrees towards it until the body touches. Counter-runs of the 31 runs,
+  each with one change:
+
+  | Change | Runs that touch a wall |
+  | --- | ---: |
+  | None | 31 |
+  | Search off | 4 |
+  | People left out of the search | 5 |
+  | People drawn with 0.35 m again | 4 |
+  | Search kept inside the wall half-planes | 6 |
+  | Body moves exactly as the solver asks | 0 |
+
+* **Why it shows now.** People were drawn 7 cm too large. The search then found
+  the gap between person and wall occupied. Drawn at 0.28 m, the line through the
+  gap is free, but the body does not fit.
+* **Concerned.** ORCA. The other planners that use the search have no wall
+  constraint that it could break. For them it stays a heuristic that averages
+  the cells along a line, as documented.
+* **Whom it helps.** Known before: 25 of the 31 runs, which were selected by
+  their wall contact, arrive. The effect on the other runs was not known.
+* **Correction.** The search may only choose a heading whose velocity the wall
+  half-planes of this step permit. The solver's own direction always stays
+  available. No new number. The frozen 0.0.8 plant and observations without a
+  bound map keep the old search.
+* **What remains.** The paper assumes a robot that "can move in any direction".
+  The wheeled robot drives before it has turned to the requested heading. In the
+  last 6 of the 31 runs the solver asks for a direction along the wall while the robot
+  still points 7 degrees into it. This is the same cause as for the
+  [larger robots](#larger-robots-touch-walls). It belongs to the method and is reported.
+* **Control.** A step in which the search picks a permitted heading is unchanged.
 
 ### Narrowest passage
 

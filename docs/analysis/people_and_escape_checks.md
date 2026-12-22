@@ -85,6 +85,25 @@ local, and a general planner would change every scene.
 * **Control.** All starts outside the margin give identical commands.
 * **Known before.** One probe arrived in 19 s instead of standing for 59 s.
 
+## Sheet 2b: the hybrid planners' stall memory
+
+* **Requirement.** Recovery starts "only when goal progress is nonnegative and near-zero while route-arc
+  progress is stalled or regressing" (`docs/context/issue_1028_corridor_subgoal_recovery.md`). The
+  settings measure this over 3 s (`corridor_subgoal_goal_stall_progress_3s`,
+  `deadlock_progress_threshold`).
+* **Broken.** The memory holds distances to the target, but it is not cleared when the target changes. The distance
+  to the next waypoint is larger than the one to the last, so a robot at full speed reads as
+  standing for up to 3 s. An empty memory at the start reads as no progress in 3 s as well.
+* **Proof.** In the earlier development campaigns recovery was active at the first step in 24,352 of 25,650 runs of the
+  hybrid with corridor subgoals. At a T-intersection it slows to 0.25 m/s or turns on the spot after a waypoint.
+* **Concerned.** Both hybrids keep the same memory. The hybrid with corridor subgoals enters its recovery mode. In both, the
+  score for turning on the spot to recenter between walls reads the same verdict. No other planner of the ten
+  uses this memory.
+* **Correction.** Forget both distance records when the target changes, and give no stall verdict before
+  the record spans the 3 s that the settings name. Thresholds stay. The frozen 0.0.8 inputs keep the old memory.
+* **Control.** A robot that really stands for 3 s still enters recovery.
+* **Known before.** Three development starts needed 15.5 to 18.3 s instead of 19.2 to 21.9 s at the T-intersection.
+
 ## Sheet 3: the walk in "following a person"
 
 * **Requirement.** The source describes the scene as "A robot follows a person" with the robot task "Follow human"

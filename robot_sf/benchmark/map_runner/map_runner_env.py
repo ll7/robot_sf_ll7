@@ -92,7 +92,7 @@ def _selects_foundation_plant(scenario: Mapping[str, Any]) -> bool:
 
 
 def apply_map_runner_socnav_observation_version(
-    config: RobotSimulationConfig, scenario: Mapping[str, Any]
+    config: RobotSimulationConfig, scenario: Mapping[str, Any], *, algo: str = ""
 ) -> str:
     """Select the SocNav observation version for one map-runner episode.
 
@@ -114,6 +114,20 @@ def apply_map_runner_socnav_observation_version(
     else:
         version = SOCNAV_OBSERVATION_V1
     config.socnav_observation_version = version
+
+    # Change the producer once, before RobotEnv builds both the pedestrian
+    # and combined layers. Checkpoint inputs and explicit replay choices keep
+    # the layout selected by build_env_config, independently of the list frame.
+    grid = getattr(config, "grid_config", None)
+    if (
+        grid is not None
+        and _selects_foundation_plant(scenario)
+        and algo.strip().lower() not in {"ppo", "sac", "guarded_ppo"}
+    ):
+        if "observation_version" not in scenario.get("occupancy_grid", {}):
+            grid.pedestrian_observation_version = "v2"
+        if "occupancy_grid_cell_centered_circles" not in scenario:
+            grid.cell_centered_circles = grid.pedestrian_observation_version == "v2"
     return version
 
 

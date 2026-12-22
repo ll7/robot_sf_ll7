@@ -615,27 +615,13 @@ def test_closest_first_and_planner_caps(base):
         _check_people(key, fn, obs, ped, vel, solver)
 
 
-class GridDeviation(AssertionError):
-    """Distinguish a known, measured discrepancy from a broken grid."""
-
-
-@pytest.mark.xfail(
-    strict=True, reason="Grid v1 still gives pedestrians a 35 cm radius", raises=GridDeviation
-)
 def test_grid_body_matches_sensor(base):
     """Measure radii sent to rasterization before quantization."""
     _, env = base
     assert env._last_grid_ped_radii.size > 0
-    if not np.allclose(env._last_grid_ped_radii, P, atol=0.01):
-        assert_allclose(env._last_grid_ped_radii, 0.35)
-        raise GridDeviation("Pedestrian grid radius 0.35 m, body radius 0.28 m")
+    assert_allclose(env._last_grid_ped_radii, P, atol=0.01)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Grid v1 samples circle corners instead of cell centres",
-    raises=GridDeviation,
-)
 def test_pedestrian_grid_registration(base):
     """Separate a half-cell shift on each axis from radius error."""
     _, env = base
@@ -645,9 +631,17 @@ def test_pedestrian_grid_registration(base):
     rows, cols = np.nonzero(grid.to_observation()[1])
     centres = grid.metadata()["origin"] + (np.column_stack((cols, rows)) + 0.5) * CELL
     offset = centres.mean(axis=0) - point[0]
-    if not np.allclose(offset, 0, atol=0.01):
-        assert_allclose(offset, [0.1, 0.1], atol=EPS)
-        raise GridDeviation(f"Pedestrian footprint displacement {offset} m in robot axes")
+    assert_allclose(offset, 0, atol=0.01)
+
+
+@pytest.mark.parametrize("algo", ["ppo", "sac", "guarded_ppo"])
+def test_checkpoint_grid_keeps_training_layout(base, algo):
+    """Changing defaults for planners must not silently shift a policy's tensor."""
+    scene, _ = base
+    config = build_env_config(scene, scenario_path=MATRIX)
+    apply_map_runner_socnav_observation_version(config, scene, algo=algo)
+    assert config.grid_config.pedestrian_observation_version == "v1"
+    assert not config.grid_config.cell_centered_circles
 
 
 @pytest.mark.parametrize("key", PLANNERS)

@@ -1958,7 +1958,9 @@ def _prepare_policy_and_observation_contract(  # noqa: PLR0913
         active_observation_mode=active_observation_mode,
     )
     _apply_policy_env_observation_overrides(config, policy_cfg)
-    socnav_observation_version = apply_map_runner_socnav_observation_version(config, scenario)
+    socnav_observation_version = apply_map_runner_socnav_observation_version(
+        config, scenario, algo=algo
+    )
     _validate_sensor_fusion_adapter_config(
         algo=algo,
         active_observation_mode=active_observation_mode,

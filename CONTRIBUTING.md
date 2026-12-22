@@ -256,17 +256,14 @@ reason codes. The smoke owner runs the same parity check before executing the no
 rejects manually edited or executed notebooks without running them. Do not hand-edit `.ipynb`
 files; change the generator and regenerate.
 
-### External review routing
+### External reviews
 
-CodeRabbit reviews pull requests that change simulator code, tests, scripts, or GitHub Actions.
-Documentation, context, and evidence-registration-only pull requests are excluded by default so
-limited external-review capacity remains available for higher-risk changes. Add the `review-bot`
-label to explicitly request CodeRabbit review for an excluded pull request. The repository applies
-the `review-bot-auto` label to eligible code-bearing pull requests; do not add or remove that
-managed label manually.
+CodeRabbit does not review pull requests here automatically. To request a review, add the
+`review-bot` label or trigger it from the service's comment on the pull request. Reviews cover
+simulator code, tests, scripts, and GitHub Actions.
 
-Gemini Code Assist has no equivalent repository-level path-and-label trigger, so this routing does
-not change Gemini's automatic-review behavior. Treat Gemini feedback as optional and keep the
+Gemini Code Assist has no equivalent repository-level path-and-label trigger, so this does not
+change Gemini's automatic-review behavior. Treat Gemini feedback as optional and keep the
 repository's human and gate-review requirements unchanged.
 
 ### Step 7: Commit Your Work

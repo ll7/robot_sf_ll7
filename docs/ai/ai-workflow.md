@@ -253,17 +253,16 @@ Automated and online reviewers may include:
 
 Treat these tools as reviewers, not as the source of truth. The source of truth is still the repo-native code, docs, tests, and validation commands.
 
-### External review-bot routing
+### External review bots
 
-CodeRabbit automatic review is reserved for pull requests that touch `robot_sf/`, `fast-pysf/`,
-`scripts/`, `tests/`, or `.github/workflows/`. The routing workflow applies the managed
-`review-bot-auto` label to those pull requests. Documentation, context, and evidence-registration
-pull requests do not receive an automatic CodeRabbit review; add the `review-bot` label when an
-independent CodeRabbit review is useful. Do not manually change `review-bot-auto`.
+CodeRabbit does not review this repository automatically because the service requires at least 10
+stars. When an independent CodeRabbit review is useful, add the `review-bot` label or trigger the
+review from the service's comment on the pull request. Its reviews cover `robot_sf/`, `fast-pysf/`,
+`scripts/`, `tests/`, and `.github/workflows/`. Older pull requests may still carry the retired
+`review-bot-auto` label.
 
 Gemini Code Assist does not expose an equivalent repository-level path-and-label trigger, so its
-automatic-review behavior is unchanged. This quota-routing policy does not weaken human or gate
-review requirements.
+automatic-review behavior is unchanged. This does not weaken human or gate review requirements.
 
 When comments arrive, use `gh-pr-comment-fixer` or the equivalent local edit flow:
 

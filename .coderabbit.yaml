@@ -1,8 +1,7 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 
-# Reserve automatic CodeRabbit reviews for code-bearing pull requests.  The routing
-# workflow applies review-bot-auto for high-risk paths; contributors may apply
-# review-bot to request a review for an otherwise excluded pull request.
+# CodeRabbit reviews this repository only on request. Contributors may apply
+# review-bot to a pull request. Reviews are limited to the paths below.
 reviews:
   high_level_summary_in_walkthrough: true
   path_filters:
@@ -14,5 +13,4 @@ reviews:
   auto_review:
     enabled: false
     labels:
-      - review-bot-auto
       - review-bot

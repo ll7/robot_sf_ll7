@@ -1,0 +1,104 @@
+# Fault sheets: people at a resting robot, the hybrid's way out, the led walk
+
+22 December 2026. Base revision `6a4ef8c8c`. A fault is a departure from a requirement that was
+written down before: a paper, the project's documentation or settings, the planner's inputs, physics
+or counting, or measured walking behavior. More arrivals are never a reason for a change. Each sheet
+below was written before the effect of its correction on arrivals was measured in this branch. Where
+an effect was already known from earlier probes, the sheet says so.
+
+## Practice
+
+Adopted: program verification against a specification with traces and extreme conditions
+([Sargent 2005](https://www.informs-sim.org/wsc05papers/014.pdf)), a failing regression test before
+each correction, and paired runs on the same development starts. Waypoints keep the acceptance
+radius that pedestrian simulators use ([JuPedSim, routing](https://www.jupedsim.org/stable/concepts/routing.html)).
+Skipped: a full validation report after ISO 20414 and a new path planner for people. The faults are
+local, and a general planner would change every scene.
+
+## Sheet 1a: a waypoint under a resting robot
+
+* **Requirement.** Scripted people "follow a sequence of waypoints" (`docs/single_pedestrians.md`),
+  and a person "can slow down or step aside" for the robot
+  (`docs/release/0.2.0/pedestrian_robot_avoidance.md`). Measured: forty adults walked through a 1.75 m wide
+  corridor with a person standing still in its middle. All 148 recorded paths lead around and past that person
+  ([Moussaïd et al. 2009](https://doi.org/10.1098/rspb.2009.0405), condition 2 and Fig. 2a).
+* **Broken.** A scripted walker must come within 0.20 m of each waypoint. The same model stops
+  a walker 0.36 m short of a resting robot. A waypoint closer to the robot than the two radii plus
+  0.36 m minus 0.20 m (0.79 m between centres) can then never be reached, and the walker stands
+  until the run ends.
+* **Proof.** Robot parked 0.35 m from the walker's next waypoint: the walker never passes in 50 s,
+  3 of 3 development starts. Robot at 0.62, 0.92 and 1.20 m: passes, 9 of 9.
+* **Concerned.** Every planner that can rest near a walker's waypoint. It is a fault of the people,
+  so it is corrected once for all planners. It mostly helps planners that stop for people.
+* **Correction.** A waypoint counts as passed when a resting robot occupies it and the walker has come as
+  close as the model lets it. Both limits follow from numbers the model already has: body radii, the
+  0.36 m stopping gap and the 0.20 m arrival radius. The walker must also see the next waypoint past
+  the walls. A final target is not skipped, because the walker has arrived where it can.
+* **Control.** A robot 1.20 m away leaves the walk unchanged, as does a scene without a resting robot.
+* **Known before.** In a side-entry scene 3 of 3 runs arrived instead of 0 of 3 when the walker also had
+  somewhere to go afterwards.
+
+## Sheet 1b: the narrow side beside a resting robot
+
+* **Is it the same fault?** No. The robot stands far from any waypoint and correction 1a changes
+  nothing. The ending is the same, the cause is another one: the walker only feels a local push. It is
+  pushed to the side it already leans to, also when its body does not fit there.
+* **Requirement.** As in 1a. People pick a passage by their own body width
+  ([Warren and Whang 1987](https://doi.org/10.1037/0096-1523.13.3.371): below about 1.3 shoulder
+  widths they no longer walk straight through), and they take the most direct way that is
+  free of obstacles ([Moussaïd et al. 2011](https://doi.org/10.1073/pnas.1016507108), first rule).
+* **Proof.** Empty 1.80 m footway, one oncoming walker, robot parked 0.20 m or 0.35 m from one wall with
+  0.90 m or 0.75 m free on the other side. The body is 0.56 m wide. The walker enters the narrow
+  side and stands there to the end, 16 of 16. With the wide side on its own side it passes, 16 of 16.
+  Setting the 0.36 m stopping gap to 0 or 0.10 m does not free the walker, so that gap is not the
+  cause.
+* **Concerned.** As in 1a.
+* **Correction.** While a resting robot blocks the straight way within the model's 3 s horizon, the
+  walker heads for the shortest way around it on a side where its body fits between robot and walls.
+  It leaves as much room to the robot as to the wall, but no more than the registered 0.36 m, which is a
+  passing distance in its source, and no less than the model's 0.06 m clearance margin. In the
+  measured corridor the mean path also runs about midway between the standing person and the wall
+  (Moussaïd et al. 2009, Fig. 4a). If neither side fits, the walker waits as before. A tie goes to the
+  right, the side people slightly prefer beside a standing person (Moussaïd et al. 2009). No new number.
+* **Control.** Walkers whose straight way is free, moving robots, and a robot that leaves no gap.
+
+## Sheet 2: the hybrid planners' way out at a wall
+
+* **Requirement.** Both hybrid configurations switch on `static_clearance_escape` with a floor of one
+  robot radius, a speed limit of 0.3 m/s and a tolerance of 0.05 m. The campaign protocol sets the floor so that
+  the escape "may act" for this robot (`configs/benchmarks/campaign_v0_2_0_analysis.md`, amendment of
+  11 December).
+* **Broken.** The exact wall check rejects every command inside the hard margin before the escape rule
+  is asked. The repository's own configuration check calls the rule unreachable. A robot that starts inside
+  the margin has no permitted command, not even one that leads away.
+* **Proof.** In the earlier development campaigns the hybrid with corridor subgoals (margin 0.20 m)
+  did not move at all in 300 of 300 footway runs that started less than 0.20 m from a wall. No other
+  planner of the ten fails to move at those starts. The standard hybrid shares the code, but its margin is 0.05 m and starts
+  keep 0.10 m, so its trap needs a start that the campaigns do not draw.
+* **Correction.** Ask the configured escape rule inside the exact check, with its own limits. It applies only
+  when the robot is already inside the margin. The corridor mode forbids the escape so that it does not
+  become the usual recovery in a stall. That lock cannot hold inside the margin, because there it
+  refuses every command. Corridor subgoals keep the strict check. The frozen 0.0.8 inputs keep the
+  old order.
+* **Not corrected.** The corridor-transit rule is unreachable in the same way. It would let a robot
+  enter the margin, which is no trap but an additional permission. It stays off and is reported.
+* **Control.** All starts outside the margin give identical commands.
+* **Known before.** One probe arrived in 19 s instead of standing for 59 s.
+
+## Sheet 3: the walk in "following a person"
+
+* **Requirement.** The source describes the scene as "A robot follows a person" with the robot task "Follow human"
+  and the human behavior "Lead robot"
+  ([Francis et al. 2023](https://arxiv.org/abs/2306.16740), Table III; the person walks straight ahead of the robot in Fig. 7r).
+* **Broken.** The person's target is always the point 2.0 m ahead of the robot, so the robot leads and
+  the person follows from the front. If the robot stops, turns or reverses, so does the person's target.
+* **Concerned.** Every planner in this scene. Known before: the push of social force toward the wall
+  and the slow travel of the standard hybrid in this scene come from the tied person.
+* **Correction.** The person gets a walk of its own: it starts on the robot's line at the first point that clears
+  the load-time distance to the robot start (8.53 m, 3.0 m), walks along that line and steps aside to
+  the map's own end point before the arrival area. The source gives no speed, so the person keeps the
+  model's 1.30 m/s.
+* **Other roles.** *Leading a person* (Table III: the human behavior is "Follow robot") and the approach from behind describe a
+  person who follows the robot, so the tie is right. *Accompanying a peer* appears only in Fig. 7t, side by side, without a stated
+  behavior. Nothing written is broken, and it stays as built. *Join*, *leave* and *wait* do not refer to the robot.
+* **Control.** The parallel walk ("down path") and the leading scene give identical paths.

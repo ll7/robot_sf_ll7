@@ -13,6 +13,7 @@ import pytest
 from robot_sf.gym_env.unified_config import RobotSimulationConfig
 from robot_sf.nav.map_config import PedestrianWaitRule, SinglePedestrianDefinition
 from robot_sf.nav.obstacle import Obstacle
+from robot_sf.ped_npc.ped_robot_force import STOPPED_ROBOT_MAX_DECELERATION_M_S2
 from robot_sf.sim.sim_config import SimulationSettings
 from robot_sf.sim.simulator import init_simulators
 from tests.sim.test_pedestrian_desired_speed import _minimal_map
@@ -143,6 +144,34 @@ def test_walker_waits_out_its_dwell_beside_an_occupied_waypoint():
     assert path[-1, 1] < 5.0
 
 
+@pytest.mark.parametrize("robot", [(9.0, 12.0), (9.7, 12.0), (9.0, 12.45), (9.0, 12.7)])
+def test_walker_brakes_for_a_wait_beside_an_occupied_waypoint(robot):
+    """A robot on the waypoint moves the stop, but neither the braking rate nor the wait."""
+    wait = [PedestrianWaitRule(waypoint_index=0, wait_s=2.0)]
+    sim = _scene(robot, (4.0, 12.0), trajectory=[(9.0, 12.0), (15.0, 12.0)], wait_at=wait)
+    path, _ = _walk(sim, 12.0)
+    speeds = np.linalg.norm(np.diff(path, axis=0), axis=1) / 0.1
+    rest = np.flatnonzero(speeds < 1e-6)
+
+    assert speeds[: rest[0]].max() > 1.2
+    drop = (speeds[: rest[0]] - speeds[1 : rest[0] + 1]) / 0.1
+    assert drop.max() <= STOPPED_ROBOT_MAX_DECELERATION_M_S2 + 1e-6
+    # The walker stands within the arrival radius of the 0.36 m gap for the whole wait, in one
+    # piece, and then goes on.
+    gap = np.linalg.norm(path[rest[0]] - robot) - BODIES
+    assert 0.36 - 1e-6 <= gap <= 0.36 + 0.2
+    assert 20 <= len(rest) == rest[-1] - rest[0] + 1 <= 21
+    assert path[-1, 0] > 9.5
+
+
+def test_walker_does_not_brake_at_an_occupied_waypoint_without_a_wait():
+    """A waypoint to pass through stays one when a robot rests beside the way."""
+    sim = _scene((9.0, 12.7), (4.0, 12.0), trajectory=[(9.0, 12.0), (15.0, 12.0)])
+    path, _ = _walk(sim, 8.0)
+    speeds = np.linalg.norm(np.diff(path, axis=0), axis=1) / 0.1
+    assert speeds[10:].min() > 1.0
+
+
 def test_walker_pauses_after_a_crossing_beside_an_occupied_end():
     """The authored 2 s pause happens beside the robot, then the walker goes on.
 
@@ -195,6 +224,45 @@ def test_occupied_waypoint_at_a_corner_is_not_skipped():
     _walk(sim, 8.0)
 
     np.testing.assert_allclose(sim.pysf_sim.peds.goal()[0], (8.4, 10.0))
+
+
+@pytest.mark.parametrize("waypoint_x", [8.0, 7.0])
+@pytest.mark.parametrize(
+    "robot", [(8.2, 6.0), (8.2, 6.05), (8.4, 6.05), (8.4, 6.1), (8.4, 6.15), (8.6, 6.15)]
+)
+def test_walker_leaves_a_narrow_opening_with_a_robot_before_it(robot, waypoint_x):
+    """The opening is 1.50 m wide. Between its corner and the robot 0.63 to 0.78 m stay free."""
+    low, high = 5.25, 6.75
+    walls = [_wall(9.0, 13.0, 1.0, low), _wall(9.0, 13.0, high, 11.0)]
+    way = [(waypoint_x, 6.0), (6.0, 2.1)]
+    path, gap = _walk(_scene(robot, (12.0, 6.0), trajectory=way, walls=walls), 20.0)
+
+    assert np.linalg.norm(path[-1] - way[-1]) < 0.5, f"the walker stands at {path[-1].round(2)}"
+    assert gap > 0.0
+    inside = path[path[:, 0] >= 9.0]
+    assert inside[:, 1].min() >= low + 0.28 - 1e-6
+    beyond = np.maximum((9.0 - path[:, 0], path[:, 1] - low), 0.0)
+    assert np.hypot(*beyond).min() >= 0.28 - 1e-6
+
+
+def test_walker_goes_on_to_a_goal_behind_the_wall_it_touches():
+    """The walker slides along the wall, so the robot blocks that way and not the straight one."""
+    walls = [_wall(9.0, 13.0, 1.0, 5.65), _wall(9.0, 13.0, 6.59, 11.0)]
+    goal = (5.13, 9.84)
+    path, gap = _walk(_scene((8.07, 6.23), (9.51, 6.01), goal=goal, walls=walls), 20.0)
+
+    assert np.linalg.norm(path[-1] - goal) < 0.5, f"the walker stands at {path[-1].round(2)}"
+    assert gap > 0.0
+
+
+def test_walker_reaches_a_waiting_point_just_outside_the_reach_of_a_resting_robot():
+    """The point lies 0.27 m from the robot's surface. The walker must not circle the robot."""
+    way = [(9.0, 10.0), (12.2, 13.8)]
+    wait = [PedestrianWaitRule(waypoint_index=0, wait_s=2.0)]
+    path, gap = _walk(_scene((8.1, 10.0), (4.0, 10.0), trajectory=way, wait_at=wait), 20.0)
+
+    assert np.linalg.norm(path[-1] - way[-1]) < 0.5, f"the walker is at {path[-1].round(2)}"
+    assert gap > 0.0
 
 
 MOUTH = [_wall(9.0, 13.0, 1.0, 4.95), _wall(9.0, 13.0, 7.05, 11.0)]

@@ -1476,3 +1476,30 @@ rows:
     citation: Development corridor comparisons (2026-12-12 amendment in configs/benchmarks/campaign_v0_2_0_analysis.md).
   status: decided
   varied_by: []
+- id: A-89
+  group: scripted pedestrians
+  assumption: A scripted walker brakes to a planned stop at the rate measured for abrupt stops and stands at the authored waypoint. A planned stop usually takes longer, about 3 s.
+  value: 2.5
+  unit: m/s²
+  set_in:
+  - file: robot_sf/ped_npc/ped_robot_force.py
+    key: STOPPED_ROBOT_MAX_DECELERATION_M_S2
+  source:
+    kind: paper
+    citation: Parisi, Negri and Bruno (2016), Table II, mean abrupt-stop deceleration. The 3 s are from Goldhammer et al. (2014), doi:10.1109/ITSC.2014.6957947, abstract.
+  status: decided
+  varied_by: [legacy_plant]
+  note: The stopping leader of the footway events keeps its own rates. The 0.0.8 plant stops a walker within one step.
+- id: A-90
+  group: scripted pedestrians
+  assumption: A pedestrian who has crossed the footway from a side doorway pauses this long before walking on.
+  value: 2.0
+  unit: s
+  set_in:
+  - file: configs/scenarios/footway_wave_2_v0_2_0.yaml
+    key: scenarios[name=wave_2_side_entry_1p80_h06].metadata.encounter.linger.seconds
+  source:
+    kind: convention
+    citation: The dwell of the stopping leader in the same suite (robot_sf/ped_npc/ped_behavior.py, _tick_approach_stop). It keeps the meeting at the longest headway, which comes up to 0.9 s after the end of the crossing.
+  status: decided
+  varied_by: []

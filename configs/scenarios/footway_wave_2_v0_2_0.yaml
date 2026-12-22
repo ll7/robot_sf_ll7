@@ -23,16 +23,18 @@ scenarios:
   - id: event
     start: [14.0, 3.8]
     goal: null
-    trajectory: [[14.0, 3.8], [14.0, 1.9], [14, 1.48]]
+    trajectory: [[14.0, 3.8], [14.0, 1.9], [14, 1.48], [16.0, 1.4], [32.0, 1.4]]
     speed_m_s: 1.42
     metadata: {preserve_authored_speed: true}
     hold_until_robot_within_m: 3.0
     hold_ref_point: [14.0, 1.9]
     hold_timeout_s: 60.0
   metadata:
+    goal_area:
+      end_event: The walker pauses after crossing and then walks on along the footway, past the goal.
     footway_width_m: 1.8
     encounter: {family: side_entry, actor: event, action: release, enabled: true, headway_s: 0.6, route_y: 1.9, conflict_x: 14.0,
-      cue_lead_s: 0.95}
+      cue_lead_s: 0.95, linger: {waypoint_index: 2, seconds: 2.0}}
   seeds: [4001, 4002]
 - name: wave_2_side_entry_1p80_h06__control
   map_file: ../../maps/successor_svg_maps/wave_2_entrance_1p80.svg
@@ -40,14 +42,14 @@ scenarios:
   - id: event
     start: [14.0, 3.8]
     goal: null
-    trajectory: [[14.0, 3.8], [14.0, 1.9], [14, 1.48]]
+    trajectory: [[14.0, 3.8], [14.0, 1.9], [14, 1.48], [16.0, 1.4], [32.0, 1.4]]
     speed_m_s: 1.42
     metadata: {preserve_authored_speed: true}
     role: wait
   metadata:
     footway_width_m: 1.8
     encounter: {family: side_entry, actor: event, action: release, enabled: false, headway_s: 0.6, route_y: 1.9, conflict_x: 14.0,
-      cue_lead_s: 0.95}
+      cue_lead_s: 0.95, linger: {waypoint_index: 2, seconds: 2.0}}
   seeds: [4001, 4002]
 - name: wave_2_side_entry_1p80_h10
   map_file: ../../maps/successor_svg_maps/wave_2_entrance_1p80.svg
@@ -55,16 +57,18 @@ scenarios:
   - id: event
     start: [14.0, 3.8]
     goal: null
-    trajectory: [[14.0, 3.8], [14.0, 1.9], [14, 1.48]]
+    trajectory: [[14.0, 3.8], [14.0, 1.9], [14, 1.48], [16.0, 1.4], [32.0, 1.4]]
     speed_m_s: 1.42
     metadata: {preserve_authored_speed: true}
     hold_until_robot_within_m: 3.0
     hold_ref_point: [14.0, 1.9]
     hold_timeout_s: 60.0
   metadata:
+    goal_area:
+      end_event: The walker pauses after crossing and then walks on along the footway, past the goal.
     footway_width_m: 1.8
     encounter: {family: side_entry, actor: event, action: release, enabled: true, headway_s: 1.0, route_y: 1.9, conflict_x: 14.0,
-      cue_lead_s: 1.25}
+      cue_lead_s: 1.25, linger: {waypoint_index: 2, seconds: 2.0}}
   seeds: [4001, 4002]
 - name: wave_2_side_entry_1p80_h10__control
   map_file: ../../maps/successor_svg_maps/wave_2_entrance_1p80.svg
@@ -72,14 +76,14 @@ scenarios:
   - id: event
     start: [14.0, 3.8]
     goal: null
-    trajectory: [[14.0, 3.8], [14.0, 1.9], [14, 1.48]]
+    trajectory: [[14.0, 3.8], [14.0, 1.9], [14, 1.48], [16.0, 1.4], [32.0, 1.4]]
     speed_m_s: 1.42
     metadata: {preserve_authored_speed: true}
     role: wait
   metadata:
     footway_width_m: 1.8
     encounter: {family: side_entry, actor: event, action: release, enabled: false, headway_s: 1.0, route_y: 1.9, conflict_x: 14.0,
-      cue_lead_s: 1.25}
+      cue_lead_s: 1.25, linger: {waypoint_index: 2, seconds: 2.0}}
   seeds: [4001, 4002]
 - name: wave_2_side_entry_1p80_h16
   map_file: ../../maps/successor_svg_maps/wave_2_entrance_1p80.svg
@@ -87,16 +91,18 @@ scenarios:
   - id: event
     start: [14.0, 3.8]
     goal: null
-    trajectory: [[14.0, 3.8], [14.0, 1.9], [14, 1.48]]
+    trajectory: [[14.0, 3.8], [14.0, 1.9], [14, 1.48], [16.0, 1.4], [32.0, 1.4]]
     speed_m_s: 1.42
     metadata: {preserve_authored_speed: true}
     hold_until_robot_within_m: 3.0
     hold_ref_point: [14.0, 1.9]
     hold_timeout_s: 60.0
   metadata:
+    goal_area:
+      end_event: The walker pauses after crossing and then walks on along the footway, past the goal.
     footway_width_m: 1.8
     encounter: {family: side_entry, actor: event, action: release, enabled: true, headway_s: 1.6, route_y: 1.9, conflict_x: 14.0,
-      cue_lead_s: 1.25}
+      cue_lead_s: 1.25, linger: {waypoint_index: 2, seconds: 2.0}}
   seeds: [4001, 4002]
 - name: wave_2_side_entry_1p80_h16__control
   map_file: ../../maps/successor_svg_maps/wave_2_entrance_1p80.svg
@@ -104,14 +110,14 @@ scenarios:
   - id: event
     start: [14.0, 3.8]
     goal: null
-    trajectory: [[14.0, 3.8], [14.0, 1.9], [14, 1.48]]
+    trajectory: [[14.0, 3.8], [14.0, 1.9], [14, 1.48], [16.0, 1.4], [32.0, 1.4]]
     speed_m_s: 1.42
     metadata: {preserve_authored_speed: true}
     role: wait
   metadata:
     footway_width_m: 1.8
     encounter: {family: side_entry, actor: event, action: release, enabled: false, headway_s: 1.6, route_y: 1.9, conflict_x: 14.0,
-      cue_lead_s: 1.25}
+      cue_lead_s: 1.25, linger: {waypoint_index: 2, seconds: 2.0}}
   seeds: [4001, 4002]
 - name: wave_2_blind_corner_1p80_h06
   map_file: ../../maps/successor_svg_maps/wave_2_corner_1p80.svg
@@ -119,7 +125,7 @@ scenarios:
   - id: event
     start: [13.51, 3.48]
     goal: null
-    trajectory: [[13.51, 3.48], [13.51, 1.9], [11.96, 1.9], [10.96, 1.4], [7.0, 1.4]]
+    trajectory: [[13.51, 3.48], [13.51, 1.9], [11.96, 1.9], [10.96, 1.4], [7.0, 1.4], [2.0, 1.4]]
     speed_m_s: 1.42
     metadata: {preserve_authored_speed: true}
     hold_until_robot_within_m: 3.0
@@ -136,7 +142,7 @@ scenarios:
   - id: event
     start: [13.51, 3.48]
     goal: null
-    trajectory: [[13.51, 3.48], [13.51, 1.9], [11.96, 1.9], [10.96, 1.4], [7.0, 1.4]]
+    trajectory: [[13.51, 3.48], [13.51, 1.9], [11.96, 1.9], [10.96, 1.4], [7.0, 1.4], [2.0, 1.4]]
     speed_m_s: 1.42
     metadata: {preserve_authored_speed: true}
     role: wait
@@ -151,7 +157,7 @@ scenarios:
   - id: event
     start: [13.51, 3.48]
     goal: null
-    trajectory: [[13.51, 3.48], [13.51, 1.9], [11.96, 1.9], [10.96, 1.4], [7.0, 1.4]]
+    trajectory: [[13.51, 3.48], [13.51, 1.9], [11.96, 1.9], [10.96, 1.4], [7.0, 1.4], [2.0, 1.4]]
     speed_m_s: 1.42
     metadata: {preserve_authored_speed: true}
     hold_until_robot_within_m: 3.0
@@ -168,7 +174,7 @@ scenarios:
   - id: event
     start: [13.51, 3.48]
     goal: null
-    trajectory: [[13.51, 3.48], [13.51, 1.9], [11.96, 1.9], [10.96, 1.4], [7.0, 1.4]]
+    trajectory: [[13.51, 3.48], [13.51, 1.9], [11.96, 1.9], [10.96, 1.4], [7.0, 1.4], [2.0, 1.4]]
     speed_m_s: 1.42
     metadata: {preserve_authored_speed: true}
     role: wait
@@ -183,7 +189,7 @@ scenarios:
   - id: event
     start: [13.51, 3.48]
     goal: null
-    trajectory: [[13.51, 3.48], [13.51, 1.9], [11.96, 1.9], [10.96, 1.4], [7.0, 1.4]]
+    trajectory: [[13.51, 3.48], [13.51, 1.9], [11.96, 1.9], [10.96, 1.4], [7.0, 1.4], [2.0, 1.4]]
     speed_m_s: 1.42
     metadata: {preserve_authored_speed: true}
     hold_until_robot_within_m: 3.0
@@ -200,7 +206,7 @@ scenarios:
   - id: event
     start: [13.51, 3.48]
     goal: null
-    trajectory: [[13.51, 3.48], [13.51, 1.9], [11.96, 1.9], [10.96, 1.4], [7.0, 1.4]]
+    trajectory: [[13.51, 3.48], [13.51, 1.9], [11.96, 1.9], [10.96, 1.4], [7.0, 1.4], [2.0, 1.4]]
     speed_m_s: 1.42
     metadata: {preserve_authored_speed: true}
     role: wait
@@ -305,23 +311,26 @@ scenarios:
   - id: first
     start: [14, 3.23]
     goal: null
-    trajectory: [[14, 1.4], [16.5, 1.4]]
+    trajectory: [[14, 1.4], [16.5, 1.4], [32.0, 1.4]]
     speed_m_s: 1.5
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.2
   - id: event
     start: [14.0, 4.35]
     goal: null
-    trajectory: [[14.0, 4.35], [14.0, 1.9], [14, 1.48]]
+    trajectory: [[14.0, 4.35], [14.0, 1.9], [14, 1.48], [16.0, 1.4], [31.2, 1.4]]
     speed_m_s: 1.42
     metadata: {preserve_authored_speed: true}
     hold_until_robot_within_m: 3.0
     hold_ref_point: [14.0, 1.9]
     hold_timeout_s: 60.0
   metadata:
+    goal_area:
+      end_first: The first walker clears the crossing and walks on along the footway, past the goal.
+      end_event: The walker pauses after crossing and then walks on along the footway, past the goal.
     footway_width_m: 1.8
     encounter: {family: delayed_second, actor: event, action: release, enabled: true, headway_s: 0.6, preceding_actor: first, clear_y: 1.46,
-      route_y: 1.9, conflict_x: 14.0, cue_lead_s: 1.64}
+      route_y: 1.9, conflict_x: 14.0, cue_lead_s: 1.64, linger: {waypoint_index: 2, seconds: 2.0}}
   seeds: [4001, 4002]
 - name: wave_2_delayed_second_1p80_h06__control
   map_file: ../../maps/successor_svg_maps/wave_2_delayed_1p80.svg
@@ -329,21 +338,23 @@ scenarios:
   - id: first
     start: [14, 3.23]
     goal: null
-    trajectory: [[14, 1.4], [16.5, 1.4]]
+    trajectory: [[14, 1.4], [16.5, 1.4], [32.0, 1.4]]
     speed_m_s: 1.5
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.2
   - id: event
     start: [14.0, 4.35]
     goal: null
-    trajectory: [[14.0, 4.35], [14.0, 1.9], [14, 1.48]]
+    trajectory: [[14.0, 4.35], [14.0, 1.9], [14, 1.48], [16.0, 1.4], [31.2, 1.4]]
     speed_m_s: 1.42
     metadata: {preserve_authored_speed: true}
     role: wait
   metadata:
+    goal_area:
+      end_first: The first walker clears the crossing and walks on along the footway, past the goal.
     footway_width_m: 1.8
     encounter: {family: delayed_second, actor: event, action: release, enabled: false, headway_s: 0.6, preceding_actor: first,
-      clear_y: 1.46, route_y: 1.9, conflict_x: 14.0, cue_lead_s: 1.64}
+      clear_y: 1.46, route_y: 1.9, conflict_x: 14.0, cue_lead_s: 1.64, linger: {waypoint_index: 2, seconds: 2.0}}
   seeds: [4001, 4002]
 - name: wave_2_delayed_second_1p80_h10
   map_file: ../../maps/successor_svg_maps/wave_2_delayed_1p80.svg
@@ -351,23 +362,26 @@ scenarios:
   - id: first
     start: [14, 3.23]
     goal: null
-    trajectory: [[14, 1.4], [16.5, 1.4]]
+    trajectory: [[14, 1.4], [16.5, 1.4], [32.0, 1.4]]
     speed_m_s: 1.5
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.2
   - id: event
     start: [14.0, 4.35]
     goal: null
-    trajectory: [[14.0, 4.35], [14.0, 1.9], [14, 1.48]]
+    trajectory: [[14.0, 4.35], [14.0, 1.9], [14, 1.48], [16.0, 1.4], [31.2, 1.4]]
     speed_m_s: 1.42
     metadata: {preserve_authored_speed: true}
     hold_until_robot_within_m: 3.0
     hold_ref_point: [14.0, 1.9]
     hold_timeout_s: 60.0
   metadata:
+    goal_area:
+      end_first: The first walker clears the crossing and walks on along the footway, past the goal.
+      end_event: The walker pauses after crossing and then walks on along the footway, past the goal.
     footway_width_m: 1.8
     encounter: {family: delayed_second, actor: event, action: release, enabled: true, headway_s: 1.0, preceding_actor: first, clear_y: 1.46,
-      route_y: 1.9, conflict_x: 14.0, cue_lead_s: 1.82}
+      route_y: 1.9, conflict_x: 14.0, cue_lead_s: 1.82, linger: {waypoint_index: 2, seconds: 2.0}}
   seeds: [4001, 4002]
 - name: wave_2_delayed_second_1p80_h10__control
   map_file: ../../maps/successor_svg_maps/wave_2_delayed_1p80.svg
@@ -375,21 +389,23 @@ scenarios:
   - id: first
     start: [14, 3.23]
     goal: null
-    trajectory: [[14, 1.4], [16.5, 1.4]]
+    trajectory: [[14, 1.4], [16.5, 1.4], [32.0, 1.4]]
     speed_m_s: 1.5
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.2
   - id: event
     start: [14.0, 4.35]
     goal: null
-    trajectory: [[14.0, 4.35], [14.0, 1.9], [14, 1.48]]
+    trajectory: [[14.0, 4.35], [14.0, 1.9], [14, 1.48], [16.0, 1.4], [31.2, 1.4]]
     speed_m_s: 1.42
     metadata: {preserve_authored_speed: true}
     role: wait
   metadata:
+    goal_area:
+      end_first: The first walker clears the crossing and walks on along the footway, past the goal.
     footway_width_m: 1.8
     encounter: {family: delayed_second, actor: event, action: release, enabled: false, headway_s: 1.0, preceding_actor: first,
-      clear_y: 1.46, route_y: 1.9, conflict_x: 14.0, cue_lead_s: 1.82}
+      clear_y: 1.46, route_y: 1.9, conflict_x: 14.0, cue_lead_s: 1.82, linger: {waypoint_index: 2, seconds: 2.0}}
   seeds: [4001, 4002]
 - name: wave_2_delayed_second_1p80_h16
   map_file: ../../maps/successor_svg_maps/wave_2_delayed_1p80.svg
@@ -397,23 +413,26 @@ scenarios:
   - id: first
     start: [14, 3.23]
     goal: null
-    trajectory: [[14, 1.4], [16.5, 1.4]]
+    trajectory: [[14, 1.4], [16.5, 1.4], [32.0, 1.4]]
     speed_m_s: 1.5
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.2
   - id: event
     start: [14.0, 4.35]
     goal: null
-    trajectory: [[14.0, 4.35], [14.0, 1.9], [14, 1.48]]
+    trajectory: [[14.0, 4.35], [14.0, 1.9], [14, 1.48], [16.0, 1.4], [31.2, 1.4]]
     speed_m_s: 1.42
     metadata: {preserve_authored_speed: true}
     hold_until_robot_within_m: 3.0
     hold_ref_point: [14.0, 1.9]
     hold_timeout_s: 60.0
   metadata:
+    goal_area:
+      end_first: The first walker clears the crossing and walks on along the footway, past the goal.
+      end_event: The walker pauses after crossing and then walks on along the footway, past the goal.
     footway_width_m: 1.8
     encounter: {family: delayed_second, actor: event, action: release, enabled: true, headway_s: 1.6, preceding_actor: first, clear_y: 1.46,
-      route_y: 1.9, conflict_x: 14.0, cue_lead_s: 1.64}
+      route_y: 1.9, conflict_x: 14.0, cue_lead_s: 1.64, linger: {waypoint_index: 2, seconds: 2.0}}
   seeds: [4001, 4002]
 - name: wave_2_delayed_second_1p80_h16__control
   map_file: ../../maps/successor_svg_maps/wave_2_delayed_1p80.svg
@@ -421,21 +440,23 @@ scenarios:
   - id: first
     start: [14, 3.23]
     goal: null
-    trajectory: [[14, 1.4], [16.5, 1.4]]
+    trajectory: [[14, 1.4], [16.5, 1.4], [32.0, 1.4]]
     speed_m_s: 1.5
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.2
   - id: event
     start: [14.0, 4.35]
     goal: null
-    trajectory: [[14.0, 4.35], [14.0, 1.9], [14, 1.48]]
+    trajectory: [[14.0, 4.35], [14.0, 1.9], [14, 1.48], [16.0, 1.4], [31.2, 1.4]]
     speed_m_s: 1.42
     metadata: {preserve_authored_speed: true}
     role: wait
   metadata:
+    goal_area:
+      end_first: The first walker clears the crossing and walks on along the footway, past the goal.
     footway_width_m: 1.8
     encounter: {family: delayed_second, actor: event, action: release, enabled: false, headway_s: 1.6, preceding_actor: first,
-      clear_y: 1.46, route_y: 1.9, conflict_x: 14.0, cue_lead_s: 1.64}
+      clear_y: 1.46, route_y: 1.9, conflict_x: 14.0, cue_lead_s: 1.64, linger: {waypoint_index: 2, seconds: 2.0}}
   seeds: [4001, 4002]
 - name: wave_2_turn_back_1p80_h06
   map_file: ../../maps/successor_svg_maps/norm_set_footway_1p80m_same_direction_1_v1.svg
@@ -448,9 +469,9 @@ scenarios:
     metadata: {preserve_authored_speed: true}
   metadata:
     goal_area:
-      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
+      end_h1: The forward target is 2 m past the goal. A triggered reversal leads back past the start.
     footway_width_m: 1.8
-    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: true, headway_s: 0.6}
+    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: true, headway_s: 0.6, exit: [[2.0, 1.4]]}
   seeds: [4001, 4002]
 - name: wave_2_turn_back_1p80_h06__control
   map_file: ../../maps/successor_svg_maps/norm_set_footway_1p80m_same_direction_1_v1.svg
@@ -463,9 +484,9 @@ scenarios:
     metadata: {preserve_authored_speed: true}
   metadata:
     goal_area:
-      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
+      end_h1: The forward target is 2 m past the goal. A triggered reversal leads back past the start.
     footway_width_m: 1.8
-    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: false, headway_s: 0.6}
+    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: false, headway_s: 0.6, exit: [[2.0, 1.4]]}
   seeds: [4001, 4002]
 - name: wave_2_turn_back_1p80_h10
   map_file: ../../maps/successor_svg_maps/norm_set_footway_1p80m_same_direction_1_v1.svg
@@ -478,9 +499,9 @@ scenarios:
     metadata: {preserve_authored_speed: true}
   metadata:
     goal_area:
-      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
+      end_h1: The forward target is 2 m past the goal. A triggered reversal leads back past the start.
     footway_width_m: 1.8
-    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: true, headway_s: 1.0}
+    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: true, headway_s: 1.0, exit: [[2.0, 1.4]]}
   seeds: [4001, 4002]
 - name: wave_2_turn_back_1p80_h10__control
   map_file: ../../maps/successor_svg_maps/norm_set_footway_1p80m_same_direction_1_v1.svg
@@ -493,9 +514,9 @@ scenarios:
     metadata: {preserve_authored_speed: true}
   metadata:
     goal_area:
-      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
+      end_h1: The forward target is 2 m past the goal. A triggered reversal leads back past the start.
     footway_width_m: 1.8
-    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: false, headway_s: 1.0}
+    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: false, headway_s: 1.0, exit: [[2.0, 1.4]]}
   seeds: [4001, 4002]
 - name: wave_2_turn_back_1p80_h16
   map_file: ../../maps/successor_svg_maps/norm_set_footway_1p80m_same_direction_1_v1.svg
@@ -508,9 +529,9 @@ scenarios:
     metadata: {preserve_authored_speed: true}
   metadata:
     goal_area:
-      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
+      end_h1: The forward target is 2 m past the goal. A triggered reversal leads back past the start.
     footway_width_m: 1.8
-    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: true, headway_s: 1.6}
+    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: true, headway_s: 1.6, exit: [[2.0, 1.4]]}
   seeds: [4001, 4002]
 - name: wave_2_turn_back_1p80_h16__control
   map_file: ../../maps/successor_svg_maps/norm_set_footway_1p80m_same_direction_1_v1.svg
@@ -523,15 +544,17 @@ scenarios:
     metadata: {preserve_authored_speed: true}
   metadata:
     goal_area:
-      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
+      end_h1: The forward target is 2 m past the goal. A triggered reversal leads back past the start.
     footway_width_m: 1.8
-    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: false, headway_s: 1.6}
+    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: false, headway_s: 1.6, exit: [[2.0, 1.4]]}
   seeds: [4001, 4002]
 # The treatment of this family: the oncoming walker does not avoid the robot (F-14 exception).
 - name: wave_2_non_yielding_1p80
   map_file: ../../maps/successor_svg_maps/norm_set_footway_1p80m_oncoming_1_v1.svg
   single_pedestrians:
   - id: h1
+    goal: null
+    trajectory: [[7.5, 1.38], [1.3, 1.38]]
   metadata:
     footway_width_m: 1.8
     family: non_yielding
@@ -607,16 +630,18 @@ scenarios:
   - id: event
     start: [14.0, 4.5]
     goal: null
-    trajectory: [[14.0, 4.5], [14.0, 2.25], [14, 1.83]]
+    trajectory: [[14.0, 4.5], [14.0, 2.25], [14, 1.83], [16.0, 1.4], [32.0, 1.4]]
     speed_m_s: 2.25
     metadata: {preserve_authored_speed: true}
     hold_until_robot_within_m: 3.0
     hold_ref_point: [14.0, 2.25]
     hold_timeout_s: 60.0
   metadata:
+    goal_area:
+      end_event: The walker pauses after crossing and then walks on along the footway, past the goal.
     footway_width_m: 2.5
     encounter: {family: side_entry, actor: event, action: release, enabled: true, headway_s: 0.6, route_y: 2.25, conflict_x: 14.0,
-      cue_lead_s: 0.78}
+      cue_lead_s: 0.78, linger: {waypoint_index: 2, seconds: 2.0, onward_speed_m_s: 1.6}}
   seeds: [4001, 4002]
 - name: wave_2_side_entry_2p50_h06__control
   map_file: ../../maps/successor_svg_maps/wave_2_entrance_2p50.svg
@@ -624,14 +649,14 @@ scenarios:
   - id: event
     start: [14.0, 4.5]
     goal: null
-    trajectory: [[14.0, 4.5], [14.0, 2.25], [14, 1.83]]
+    trajectory: [[14.0, 4.5], [14.0, 2.25], [14, 1.83], [16.0, 1.4], [32.0, 1.4]]
     speed_m_s: 2.25
     metadata: {preserve_authored_speed: true}
     role: wait
   metadata:
     footway_width_m: 2.5
     encounter: {family: side_entry, actor: event, action: release, enabled: false, headway_s: 0.6, route_y: 2.25, conflict_x: 14.0,
-      cue_lead_s: 0.78}
+      cue_lead_s: 0.78, linger: {waypoint_index: 2, seconds: 2.0, onward_speed_m_s: 1.6}}
   seeds: [4001, 4002]
 - name: wave_2_side_entry_2p50_h10
   map_file: ../../maps/successor_svg_maps/wave_2_entrance_2p50.svg
@@ -639,16 +664,18 @@ scenarios:
   - id: event
     start: [14.0, 4.5]
     goal: null
-    trajectory: [[14.0, 4.5], [14.0, 2.25], [14, 1.83]]
+    trajectory: [[14.0, 4.5], [14.0, 2.25], [14, 1.83], [16.0, 1.4], [32.0, 1.4]]
     speed_m_s: 1.6
     metadata: {preserve_authored_speed: true}
     hold_until_robot_within_m: 3.0
     hold_ref_point: [14.0, 2.25]
     hold_timeout_s: 60.0
   metadata:
+    goal_area:
+      end_event: The walker pauses after crossing and then walks on along the footway, past the goal.
     footway_width_m: 2.5
     encounter: {family: side_entry, actor: event, action: release, enabled: true, headway_s: 1.0, route_y: 2.25, conflict_x: 14.0,
-      cue_lead_s: 1.18}
+      cue_lead_s: 1.18, linger: {waypoint_index: 2, seconds: 2.0}}
   seeds: [4001, 4002]
 - name: wave_2_side_entry_2p50_h10__control
   map_file: ../../maps/successor_svg_maps/wave_2_entrance_2p50.svg
@@ -656,14 +683,14 @@ scenarios:
   - id: event
     start: [14.0, 4.5]
     goal: null
-    trajectory: [[14.0, 4.5], [14.0, 2.25], [14, 1.83]]
+    trajectory: [[14.0, 4.5], [14.0, 2.25], [14, 1.83], [16.0, 1.4], [32.0, 1.4]]
     speed_m_s: 1.6
     metadata: {preserve_authored_speed: true}
     role: wait
   metadata:
     footway_width_m: 2.5
     encounter: {family: side_entry, actor: event, action: release, enabled: false, headway_s: 1.0, route_y: 2.25, conflict_x: 14.0,
-      cue_lead_s: 1.18}
+      cue_lead_s: 1.18, linger: {waypoint_index: 2, seconds: 2.0}}
   seeds: [4001, 4002]
 - name: wave_2_side_entry_2p50_h16
   map_file: ../../maps/successor_svg_maps/wave_2_entrance_2p50.svg
@@ -671,16 +698,18 @@ scenarios:
   - id: event
     start: [14.0, 4.5]
     goal: null
-    trajectory: [[14.0, 4.5], [14.0, 2.25], [14, 1.83]]
+    trajectory: [[14.0, 4.5], [14.0, 2.25], [14, 1.83], [16.0, 1.4], [32.0, 1.4]]
     speed_m_s: 1.6
     metadata: {preserve_authored_speed: true}
     hold_until_robot_within_m: 3.0
     hold_ref_point: [14.0, 2.25]
     hold_timeout_s: 60.0
   metadata:
+    goal_area:
+      end_event: The walker pauses after crossing and then walks on along the footway, past the goal.
     footway_width_m: 2.5
     encounter: {family: side_entry, actor: event, action: release, enabled: true, headway_s: 1.6, route_y: 2.25, conflict_x: 14.0,
-      cue_lead_s: 1.18}
+      cue_lead_s: 1.18, linger: {waypoint_index: 2, seconds: 2.0}}
   seeds: [4001, 4002]
 - name: wave_2_side_entry_2p50_h16__control
   map_file: ../../maps/successor_svg_maps/wave_2_entrance_2p50.svg
@@ -688,14 +717,14 @@ scenarios:
   - id: event
     start: [14.0, 4.5]
     goal: null
-    trajectory: [[14.0, 4.5], [14.0, 2.25], [14, 1.83]]
+    trajectory: [[14.0, 4.5], [14.0, 2.25], [14, 1.83], [16.0, 1.4], [32.0, 1.4]]
     speed_m_s: 1.6
     metadata: {preserve_authored_speed: true}
     role: wait
   metadata:
     footway_width_m: 2.5
     encounter: {family: side_entry, actor: event, action: release, enabled: false, headway_s: 1.6, route_y: 2.25, conflict_x: 14.0,
-      cue_lead_s: 1.18}
+      cue_lead_s: 1.18, linger: {waypoint_index: 2, seconds: 2.0}}
   seeds: [4001, 4002]
 - name: wave_2_blind_corner_2p50_h06
   map_file: ../../maps/successor_svg_maps/wave_2_corner_2p50.svg
@@ -703,7 +732,7 @@ scenarios:
   - id: event
     start: [13.16, 4.18]
     goal: null
-    trajectory: [[13.16, 4.18], [13.16, 2.25], [11.61, 2.25], [10.61, 1.4], [7.0, 1.4]]
+    trajectory: [[13.16, 4.18], [13.16, 2.25], [11.61, 2.25], [10.61, 1.4], [7.0, 1.4], [2.0, 1.4]]
     speed_m_s: 2.25
     metadata: {preserve_authored_speed: true}
     hold_until_robot_within_m: 3.0
@@ -720,7 +749,7 @@ scenarios:
   - id: event
     start: [13.16, 4.18]
     goal: null
-    trajectory: [[13.16, 4.18], [13.16, 2.25], [11.61, 2.25], [10.61, 1.4], [7.0, 1.4]]
+    trajectory: [[13.16, 4.18], [13.16, 2.25], [11.61, 2.25], [10.61, 1.4], [7.0, 1.4], [2.0, 1.4]]
     speed_m_s: 2.25
     metadata: {preserve_authored_speed: true}
     role: wait
@@ -735,7 +764,7 @@ scenarios:
   - id: event
     start: [13.16, 4.18]
     goal: null
-    trajectory: [[13.16, 4.18], [13.16, 2.25], [11.61, 2.25], [10.61, 1.4], [7.0, 1.4]]
+    trajectory: [[13.16, 4.18], [13.16, 2.25], [11.61, 2.25], [10.61, 1.4], [7.0, 1.4], [2.0, 1.4]]
     speed_m_s: 1.6
     metadata: {preserve_authored_speed: true}
     hold_until_robot_within_m: 3.0
@@ -752,7 +781,7 @@ scenarios:
   - id: event
     start: [13.16, 4.18]
     goal: null
-    trajectory: [[13.16, 4.18], [13.16, 2.25], [11.61, 2.25], [10.61, 1.4], [7.0, 1.4]]
+    trajectory: [[13.16, 4.18], [13.16, 2.25], [11.61, 2.25], [10.61, 1.4], [7.0, 1.4], [2.0, 1.4]]
     speed_m_s: 1.6
     metadata: {preserve_authored_speed: true}
     role: wait
@@ -767,7 +796,7 @@ scenarios:
   - id: event
     start: [13.16, 4.18]
     goal: null
-    trajectory: [[13.16, 4.18], [13.16, 2.25], [11.61, 2.25], [10.61, 1.4], [7.0, 1.4]]
+    trajectory: [[13.16, 4.18], [13.16, 2.25], [11.61, 2.25], [10.61, 1.4], [7.0, 1.4], [2.0, 1.4]]
     speed_m_s: 1.6
     metadata: {preserve_authored_speed: true}
     hold_until_robot_within_m: 3.0
@@ -784,7 +813,7 @@ scenarios:
   - id: event
     start: [13.16, 4.18]
     goal: null
-    trajectory: [[13.16, 4.18], [13.16, 2.25], [11.61, 2.25], [10.61, 1.4], [7.0, 1.4]]
+    trajectory: [[13.16, 4.18], [13.16, 2.25], [11.61, 2.25], [10.61, 1.4], [7.0, 1.4], [2.0, 1.4]]
     speed_m_s: 1.6
     metadata: {preserve_authored_speed: true}
     role: wait
@@ -889,23 +918,26 @@ scenarios:
   - id: first
     start: [14, 3.93]
     goal: null
-    trajectory: [[14, 1.4], [16.5, 1.4]]
+    trajectory: [[14, 1.4], [16.5, 1.4], [32.0, 1.4]]
     speed_m_s: 1.5
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.75
   - id: event
     start: [14.0, 5.05]
     goal: null
-    trajectory: [[14.0, 5.05], [14.0, 2.25], [14, 1.83]]
+    trajectory: [[14.0, 5.05], [14.0, 2.25], [14, 1.83], [16.0, 1.4], [31.2, 1.4]]
     speed_m_s: 2.05
     metadata: {preserve_authored_speed: true}
     hold_until_robot_within_m: 3.0
     hold_ref_point: [14.0, 2.25]
     hold_timeout_s: 60.0
   metadata:
+    goal_area:
+      end_first: The first walker clears the crossing and walks on along the footway, past the goal.
+      end_event: The walker pauses after crossing and then walks on along the footway, past the goal.
     footway_width_m: 2.5
     encounter: {family: delayed_second, actor: event, action: release, enabled: true, headway_s: 0.6, preceding_actor: first, clear_y: 1.81,
-      route_y: 2.25, conflict_x: 14.0, cue_lead_s: 1.25}
+      route_y: 2.25, conflict_x: 14.0, cue_lead_s: 1.25, linger: {waypoint_index: 2, seconds: 2.0, onward_speed_m_s: 1.6}}
   seeds: [4001, 4002]
 - name: wave_2_delayed_second_2p50_h06__control
   map_file: ../../maps/successor_svg_maps/wave_2_delayed_2p50.svg
@@ -913,21 +945,23 @@ scenarios:
   - id: first
     start: [14, 3.93]
     goal: null
-    trajectory: [[14, 1.4], [16.5, 1.4]]
+    trajectory: [[14, 1.4], [16.5, 1.4], [32.0, 1.4]]
     speed_m_s: 1.5
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.75
   - id: event
     start: [14.0, 5.05]
     goal: null
-    trajectory: [[14.0, 5.05], [14.0, 2.25], [14, 1.83]]
+    trajectory: [[14.0, 5.05], [14.0, 2.25], [14, 1.83], [16.0, 1.4], [31.2, 1.4]]
     speed_m_s: 2.05
     metadata: {preserve_authored_speed: true}
     role: wait
   metadata:
+    goal_area:
+      end_first: The first walker clears the crossing and walks on along the footway, past the goal.
     footway_width_m: 2.5
     encounter: {family: delayed_second, actor: event, action: release, enabled: false, headway_s: 0.6, preceding_actor: first,
-      clear_y: 1.81, route_y: 2.25, conflict_x: 14.0, cue_lead_s: 1.25}
+      clear_y: 1.81, route_y: 2.25, conflict_x: 14.0, cue_lead_s: 1.25, linger: {waypoint_index: 2, seconds: 2.0, onward_speed_m_s: 1.6}}
   seeds: [4001, 4002]
 - name: wave_2_delayed_second_2p50_h10
   map_file: ../../maps/successor_svg_maps/wave_2_delayed_2p50.svg
@@ -935,23 +969,26 @@ scenarios:
   - id: first
     start: [14, 3.93]
     goal: null
-    trajectory: [[14, 1.4], [16.5, 1.4]]
+    trajectory: [[14, 1.4], [16.5, 1.4], [32.0, 1.4]]
     speed_m_s: 1.5
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.75
   - id: event
     start: [14.0, 5.05]
     goal: null
-    trajectory: [[14.0, 5.05], [14.0, 2.25], [14, 1.83]]
+    trajectory: [[14.0, 5.05], [14.0, 2.25], [14, 1.83], [16.0, 1.4], [31.2, 1.4]]
     speed_m_s: 1.6
     metadata: {preserve_authored_speed: true}
     hold_until_robot_within_m: 3.0
     hold_ref_point: [14.0, 2.25]
     hold_timeout_s: 60.0
   metadata:
+    goal_area:
+      end_first: The first walker clears the crossing and walks on along the footway, past the goal.
+      end_event: The walker pauses after crossing and then walks on along the footway, past the goal.
     footway_width_m: 2.5
     encounter: {family: delayed_second, actor: event, action: release, enabled: true, headway_s: 1.0, preceding_actor: first, clear_y: 1.81,
-      route_y: 2.25, conflict_x: 14.0, cue_lead_s: 1.6}
+      route_y: 2.25, conflict_x: 14.0, cue_lead_s: 1.6, linger: {waypoint_index: 2, seconds: 2.0}}
   seeds: [4001, 4002]
 - name: wave_2_delayed_second_2p50_h10__control
   map_file: ../../maps/successor_svg_maps/wave_2_delayed_2p50.svg
@@ -959,21 +996,23 @@ scenarios:
   - id: first
     start: [14, 3.93]
     goal: null
-    trajectory: [[14, 1.4], [16.5, 1.4]]
+    trajectory: [[14, 1.4], [16.5, 1.4], [32.0, 1.4]]
     speed_m_s: 1.5
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.75
   - id: event
     start: [14.0, 5.05]
     goal: null
-    trajectory: [[14.0, 5.05], [14.0, 2.25], [14, 1.83]]
+    trajectory: [[14.0, 5.05], [14.0, 2.25], [14, 1.83], [16.0, 1.4], [31.2, 1.4]]
     speed_m_s: 1.6
     metadata: {preserve_authored_speed: true}
     role: wait
   metadata:
+    goal_area:
+      end_first: The first walker clears the crossing and walks on along the footway, past the goal.
     footway_width_m: 2.5
     encounter: {family: delayed_second, actor: event, action: release, enabled: false, headway_s: 1.0, preceding_actor: first,
-      clear_y: 1.81, route_y: 2.25, conflict_x: 14.0, cue_lead_s: 1.6}
+      clear_y: 1.81, route_y: 2.25, conflict_x: 14.0, cue_lead_s: 1.6, linger: {waypoint_index: 2, seconds: 2.0}}
   seeds: [4001, 4002]
 - name: wave_2_delayed_second_2p50_h16
   map_file: ../../maps/successor_svg_maps/wave_2_delayed_2p50.svg
@@ -981,23 +1020,26 @@ scenarios:
   - id: first
     start: [14, 3.93]
     goal: null
-    trajectory: [[14, 1.4], [16.5, 1.4]]
+    trajectory: [[14, 1.4], [16.5, 1.4], [32.0, 1.4]]
     speed_m_s: 1.5
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.75
   - id: event
     start: [14.0, 5.05]
     goal: null
-    trajectory: [[14.0, 5.05], [14.0, 2.25], [14, 1.83]]
+    trajectory: [[14.0, 5.05], [14.0, 2.25], [14, 1.83], [16.0, 1.4], [31.2, 1.4]]
     speed_m_s: 1.6
     metadata: {preserve_authored_speed: true}
     hold_until_robot_within_m: 3.0
     hold_ref_point: [14.0, 2.25]
     hold_timeout_s: 60.0
   metadata:
+    goal_area:
+      end_first: The first walker clears the crossing and walks on along the footway, past the goal.
+      end_event: The walker pauses after crossing and then walks on along the footway, past the goal.
     footway_width_m: 2.5
     encounter: {family: delayed_second, actor: event, action: release, enabled: true, headway_s: 1.6, preceding_actor: first, clear_y: 1.81,
-      route_y: 2.25, conflict_x: 14.0, cue_lead_s: 1.52}
+      route_y: 2.25, conflict_x: 14.0, cue_lead_s: 1.52, linger: {waypoint_index: 2, seconds: 2.0}}
   seeds: [4001, 4002]
 - name: wave_2_delayed_second_2p50_h16__control
   map_file: ../../maps/successor_svg_maps/wave_2_delayed_2p50.svg
@@ -1005,21 +1047,23 @@ scenarios:
   - id: first
     start: [14, 3.93]
     goal: null
-    trajectory: [[14, 1.4], [16.5, 1.4]]
+    trajectory: [[14, 1.4], [16.5, 1.4], [32.0, 1.4]]
     speed_m_s: 1.5
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.75
   - id: event
     start: [14.0, 5.05]
     goal: null
-    trajectory: [[14.0, 5.05], [14.0, 2.25], [14, 1.83]]
+    trajectory: [[14.0, 5.05], [14.0, 2.25], [14, 1.83], [16.0, 1.4], [31.2, 1.4]]
     speed_m_s: 1.6
     metadata: {preserve_authored_speed: true}
     role: wait
   metadata:
+    goal_area:
+      end_first: The first walker clears the crossing and walks on along the footway, past the goal.
     footway_width_m: 2.5
     encounter: {family: delayed_second, actor: event, action: release, enabled: false, headway_s: 1.6, preceding_actor: first,
-      clear_y: 1.81, route_y: 2.25, conflict_x: 14.0, cue_lead_s: 1.52}
+      clear_y: 1.81, route_y: 2.25, conflict_x: 14.0, cue_lead_s: 1.52, linger: {waypoint_index: 2, seconds: 2.0}}
   seeds: [4001, 4002]
 - name: wave_2_turn_back_2p50_h06
   map_file: ../../maps/successor_svg_maps/norm_set_footway_2p50m_same_direction_1_v1.svg
@@ -1032,9 +1076,9 @@ scenarios:
     metadata: {preserve_authored_speed: true}
   metadata:
     goal_area:
-      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
+      end_h1: The forward target is 2 m past the goal. A triggered reversal leads back past the start.
     footway_width_m: 2.5
-    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: true, headway_s: 0.6}
+    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: true, headway_s: 0.6, exit: [[2.0, 1.4]]}
   seeds: [4001, 4002]
 - name: wave_2_turn_back_2p50_h06__control
   map_file: ../../maps/successor_svg_maps/norm_set_footway_2p50m_same_direction_1_v1.svg
@@ -1047,9 +1091,9 @@ scenarios:
     metadata: {preserve_authored_speed: true}
   metadata:
     goal_area:
-      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
+      end_h1: The forward target is 2 m past the goal. A triggered reversal leads back past the start.
     footway_width_m: 2.5
-    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: false, headway_s: 0.6}
+    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: false, headway_s: 0.6, exit: [[2.0, 1.4]]}
   seeds: [4001, 4002]
 - name: wave_2_turn_back_2p50_h10
   map_file: ../../maps/successor_svg_maps/norm_set_footway_2p50m_same_direction_1_v1.svg
@@ -1062,9 +1106,9 @@ scenarios:
     metadata: {preserve_authored_speed: true}
   metadata:
     goal_area:
-      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
+      end_h1: The forward target is 2 m past the goal. A triggered reversal leads back past the start.
     footway_width_m: 2.5
-    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: true, headway_s: 1.0}
+    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: true, headway_s: 1.0, exit: [[2.0, 1.4]]}
   seeds: [4001, 4002]
 - name: wave_2_turn_back_2p50_h10__control
   map_file: ../../maps/successor_svg_maps/norm_set_footway_2p50m_same_direction_1_v1.svg
@@ -1077,9 +1121,9 @@ scenarios:
     metadata: {preserve_authored_speed: true}
   metadata:
     goal_area:
-      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
+      end_h1: The forward target is 2 m past the goal. A triggered reversal leads back past the start.
     footway_width_m: 2.5
-    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: false, headway_s: 1.0}
+    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: false, headway_s: 1.0, exit: [[2.0, 1.4]]}
   seeds: [4001, 4002]
 - name: wave_2_turn_back_2p50_h16
   map_file: ../../maps/successor_svg_maps/norm_set_footway_2p50m_same_direction_1_v1.svg
@@ -1092,9 +1136,9 @@ scenarios:
     metadata: {preserve_authored_speed: true}
   metadata:
     goal_area:
-      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
+      end_h1: The forward target is 2 m past the goal. A triggered reversal leads back past the start.
     footway_width_m: 2.5
-    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: true, headway_s: 1.6}
+    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: true, headway_s: 1.6, exit: [[2.0, 1.4]]}
   seeds: [4001, 4002]
 - name: wave_2_turn_back_2p50_h16__control
   map_file: ../../maps/successor_svg_maps/norm_set_footway_2p50m_same_direction_1_v1.svg
@@ -1107,15 +1151,17 @@ scenarios:
     metadata: {preserve_authored_speed: true}
   metadata:
     goal_area:
-      end_h1: The forward target is 2 m past the goal. Only a triggered reversal ends at the start.
+      end_h1: The forward target is 2 m past the goal. A triggered reversal leads back past the start.
     footway_width_m: 2.5
-    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: false, headway_s: 1.6}
+    encounter: {family: turn_back, actor: h1, action: turn_back, enabled: false, headway_s: 1.6, exit: [[2.0, 1.4]]}
   seeds: [4001, 4002]
 # The treatment of this family: the oncoming walker does not avoid the robot (F-14 exception).
 - name: wave_2_non_yielding_2p50
   map_file: ../../maps/successor_svg_maps/norm_set_footway_2p50m_oncoming_1_v1.svg
   single_pedestrians:
   - id: h1
+    goal: null
+    trajectory: [[7.5, 1.38], [1.3, 1.38]]
   metadata:
     footway_width_m: 2.5
     family: non_yielding

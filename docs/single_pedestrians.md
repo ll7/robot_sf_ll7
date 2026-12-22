@@ -58,6 +58,9 @@ Each single pedestrian is defined by:
 - **Static Pedestrians**: If neither goal nor trajectory is provided, the pedestrian remains static
 - **Unique IDs**: All pedestrian IDs within a map must be unique
 - **Wait Rules**: `wait_at` requires a trajectory; wait indices refer to trajectory waypoints
+- **End of the script**: the pedestrian stands at the last waypoint for the rest of the episode. End
+  the walk at least 0.5 m clear of a robot on its route. A scene that needs a person there gives the
+  reason under `metadata.robot_way` (`tests/benchmark/test_scripted_people.py` checks this)
 - **Start Delay**: `start_delay_s` is limited to `single_pedestrians`; route-spawned pedestrians
   still move continuously
 - **Role Offsets**: `role_offset` is interpreted in the robot frame `(forward, left)` for follow/lead/accompany roles
@@ -67,6 +70,8 @@ Each single pedestrian is defined by:
 - `follow`, `lead`, and `accompany` update the pedestrian goal relative to a robot pose.
   Use `role_target_id: "robot:0"` to target the first robot (default).
 - `join` steers toward a target pedestrian group and attaches once within the goal threshold.
+  Under the 0.2.0 pedestrian model the joiner brakes at the joining radius and then stands like the
+  other members, because the middle of a standing group stays empty.
   Use `role_target_id` to reference another pedestrian id.
 - `leave` detaches from the current group once per episode, then follows its trajectory/goal.
 
@@ -86,6 +91,11 @@ Each wait rule includes:
 | `waypoint_index` | `int` | Yes | Index into the trajectory list where the pedestrian waits |
 | `wait_s` | `float` | Yes | Wait duration in seconds |
 | `note` | `str \| None` | No | Optional note for documentation |
+
+Under the 0.2.0 pedestrian model a walker brakes at 2.5 m/s², stands at the authored waypoint and waits
+there for `wait_s`. The rate is the braking limit in front of a resting robot
+([source](release/0.2.0/pedestrian_robot_avoidance.md)). The 0.0.8 model stops within one step on
+reaching the arrival radius.
 
 ## SVG Map Definition
 

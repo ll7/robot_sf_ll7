@@ -68,6 +68,16 @@ A hidden pedestrian stays in the side passage in its control. A moving
 pedestrian keeps its original goal. The first pedestrian in the delayed-second
 pair crosses in both episodes.
 
+Every script leaves the footway free again. A pedestrian from the side doorway
+pauses for 2.0 s at the end of the crossing, the dwell of the stopping leader, and
+then walks along the footway away from the robot. The pause keeps the meeting
+at the longer headways, where the robot reaches the pedestrian at that point. The
+first pedestrian of the delayed-second pair walks on without a pause, in the
+control too. Pedestrians who walk toward the robot, and those who turn back, go on past the
+robot's start area. Where the crossing needs more than 2 m/s, the pedestrian goes on at
+1.6 m/s, the speed of the same scene at the longer headways. The list of all changed
+walks is in [scripted_walk_ends.csv](analysis/scripted_walk_ends.csv).
+
 The robot has the same drive as in the main campaign, including reverse up to
 0.5 m/s. The script starts or changes a pedestrian's motion. After that the
 pedestrian avoids the robot as in the main campaign, in both members of every
@@ -89,7 +99,7 @@ footway and 1.5 m/s² at the two longer ones.
 | Blind corner | The robot approaches a side branch. A stationary pedestrian walks out, turns toward the robot and then walks to the side of the footway. |
 | Sudden stop | The robot closes on a moving leader. Its pedestrian speed cap drops in steps until the leader stops, then the leader dwells and resumes. |
 | Delayed second | The first pedestrian clears the route and the robot approaches the crossing point. A second pedestrian starts walking from farther inside the same entrance. |
-| Turn-back | The robot closes on a moving pedestrian. The pedestrian aims for its starting point and the walking model changes direction under its usual forces. |
+| Turn-back | The robot closes on a moving pedestrian. The pedestrian aims for its starting point and the walking model changes direction under its usual forces. Past the starting point it walks on behind the robot's start area. |
 
 At the design speed of 1.67 m/s from the campaign plant, 0.6, 1.0 and 1.6 s
 give 1.00, 1.67 and 2.67 m of robot travel. For a held pedestrian, the

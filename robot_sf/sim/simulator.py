@@ -911,6 +911,8 @@ def _build_pysf_simulation(  # noqa: C901, PLR0913
             behavior.set_robot_pose_provider(robot_pose_provider)
             if foundation_speeds:
                 behavior.initialize_trajectory_targets()
+                # The measured mean of abrupt stops, also the braking limit at a resting robot.
+                behavior.stop_deceleration_m_s2 = STOPPED_ROBOT_MAX_DECELERATION_M_S2
         elif isinstance(behavior, FollowRouteBehavior):
             if foundation_wall:
                 behavior.bind_contact_spawn_clearance(pysf_state, config.ped_radius)

@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from math import cos, dist, pi, sin
+from math import cos, dist, pi, sin, sqrt
 from typing import TYPE_CHECKING, Protocol
 
 import numpy as np
@@ -443,6 +443,8 @@ class SinglePedestrianRuntime:
     hold_released_by: str | None = None
     encounter_step: int = 0
     encounter_onset: int | None = None
+    encounter_linger_s: float = 0.0
+    encounter_exit_index: int = 0
 
 
 @dataclass
@@ -456,6 +458,8 @@ class SinglePedestrianBehavior:
     time_step_s: float = 0.1
     goal_proximity_threshold: float | None = None
     robot_pose_provider: Callable[[], list[RobotPose]] | None = None
+    stop_deceleration_m_s2: float | None = None
+    """Braking rate of scripted stops. None keeps the 0.0.8 stop within one step."""
     _runtimes: list[SinglePedestrianRuntime] = field(init=False, default_factory=list)
     _id_to_global: dict[str, int] = field(init=False, default_factory=dict)
     _warned_missing_targets: set[int] = field(init=False, default_factory=set)
@@ -615,10 +619,12 @@ class SinglePedestrianBehavior:
         if not runtime.proximity_hold_engaged:
             runtime.encounter_step = 0
             runtime.encounter_onset = None
+            runtime.encounter_linger_s = 0.0
+            runtime.encounter_exit_index = 0
         step = runtime.encounter_step
         runtime.encounter_step += 1
         if event["action"] == "release":
-            return self._tick_approach_release(runtime, event, step)
+            return self._tick_approach_release(runtime, event, step) or self._linger(runtime, event)
 
         runtime.proximity_hold_engaged = True
         if not runtime.proximity_hold_released:
@@ -632,9 +638,52 @@ class SinglePedestrianBehavior:
                 self.states.redirect(runtime.ped_id, runtime.definition.start)
                 return True
         if event["action"] == "turn_back":
+            self._walk_out_after_return(runtime, event)
             return True
 
         return self._tick_approach_stop(runtime, event["stop_deceleration_m_s2"], step)
+
+    def _linger(self, runtime: SinglePedestrianRuntime, event: dict) -> bool:
+        """Stay at the end of a crossing for the authored time before walking on.
+
+        The pedestrian keeps aiming at the waypoint and settles there as at a final target, so
+        the crossing itself does not depend on the rest of the script. A scene whose crossing
+        needs a running pace names a walking speed for the way onward.
+
+        Returns:
+            True while the pedestrian stays.
+        """
+        linger = event.get("linger")
+        if linger is None or runtime.waypoint_index < linger["waypoint_index"]:
+            return False
+        if runtime.waypoint_index > linger["waypoint_index"]:
+            onward_speed = linger.get("onward_speed_m_s")
+            if onward_speed is not None and self._pysf_peds is not None:
+                limits = self._pysf_peds.max_speeds
+                limits[runtime.ped_id] = min(limits[runtime.ped_id], onward_speed)
+            return False
+        waypoint = runtime.trajectory[runtime.waypoint_index]
+        arrived = (
+            dist(self.states.pos_of(runtime.ped_id), waypoint) <= self.goal_proximity_threshold
+        )
+        if runtime.encounter_linger_s == 0.0 and not arrived:
+            return False
+        runtime.encounter_linger_s += self.time_step_s
+        if runtime.encounter_linger_s < linger["seconds"] + 0.5 * self.time_step_s:
+            return True
+        self._advance_waypoint(runtime)
+        return False
+
+    def _walk_out_after_return(self, runtime: SinglePedestrianRuntime, event: dict) -> None:
+        """Send a pedestrian who has walked back to the start onward along the authored exit."""
+        points = [runtime.definition.start, *(event.get("exit") or [])]
+        index = runtime.encounter_exit_index
+        if index + 1 >= len(points):
+            return
+        position = self.states.pos_of(runtime.ped_id)
+        if dist(position, points[index]) <= self.goal_proximity_threshold:
+            runtime.encounter_exit_index = index + 1
+            self.states.redirect(runtime.ped_id, tuple(points[index + 1]))
 
     def _tick_approach_stop(
         self, runtime: SinglePedestrianRuntime, stop_deceleration: float, step: int
@@ -782,7 +831,7 @@ class SinglePedestrianBehavior:
             bool: ``True`` if the pedestrian should continue waiting.
         """
         if runtime.wait_remaining_s <= 0:
-            return False
+            return self._brake_for_wait(runtime)
         runtime.wait_remaining_s = count_down_timer_s(runtime.wait_remaining_s, self.time_step_s)
         self._hold_position(runtime)
         if runtime.wait_remaining_s <= 0 and runtime.waiting_for_advance:
@@ -791,6 +840,53 @@ class SinglePedestrianBehavior:
             if self._pysf_peds is not None:
                 self._pysf_peds.contact_held_indices.discard(runtime.ped_id)
         return runtime.wait_remaining_s > 0
+
+    def _brake_for_wait(self, runtime: SinglePedestrianRuntime) -> bool:
+        """Brake toward a waypoint with a wait and start the wait once the pedestrian stands.
+
+        Returns:
+            bool: ``True`` within the arrival radius, where this braking replaces the stop
+            within one step.
+        """
+        if (
+            self.stop_deceleration_m_s2 is None
+            or runtime.waypoint_index not in runtime.pending_waits
+        ):
+            return False
+        waypoint = runtime.trajectory[runtime.waypoint_index]
+        # A pedestrian who waits at the start has not walked yet and stands from the first step.
+        if dist(runtime.definition.start, waypoint) <= self.goal_proximity_threshold:
+            return False
+        remaining = dist(self.states.pos_of(runtime.ped_id), waypoint)
+        if not self._brake_to_rest_within(runtime, remaining):
+            return remaining <= self.goal_proximity_threshold
+        runtime.wait_remaining_s = runtime.pending_waits.pop(runtime.waypoint_index)
+        runtime.waiting_for_advance = True
+        self._hold_position(runtime)
+        return True
+
+    def _brake_to_rest_within(self, runtime: SinglePedestrianRuntime, distance: float) -> bool:
+        """Cap the next speed so that a constant deceleration ends the walk after ``distance``.
+
+        The cap is the largest speed from which steps of ``a * dt`` still end within the
+        distance. It never asks for more than one such step, so a pedestrian who is pushed
+        forward overshoots instead of stopping dead.
+
+        Returns:
+            bool: ``True`` once the pedestrian has arrived and one more step ends the motion.
+        """
+        step = self.stop_deceleration_m_s2 * self.time_step_s
+        # Positive root of v * dt / 2 + v**2 / (2 * a) = distance.
+        reachable = step * (sqrt(0.25 + 2 * distance / (step * self.time_step_s)) - 0.5)
+        speed = float(np.linalg.norm(self.states.ped_velocities[runtime.ped_id]))
+        if distance <= self.goal_proximity_threshold and speed <= step * (1 + TIMER_STEP_TOLERANCE):
+            return True
+        pedestrians = self._pysf_peds
+        if pedestrians is None:
+            raise RuntimeError("Scripted braking requires a bound speed cap")
+        limits = pedestrians.max_speeds
+        limits[runtime.ped_id] = min(limits[runtime.ped_id], max(reachable, speed - step))
+        return False
 
     @staticmethod
     def _resolve_hold_waypoint_index(ped: SinglePedestrianDefinition) -> int | None:
@@ -949,6 +1045,8 @@ class SinglePedestrianBehavior:
             target_group = self._resolve_target_group_id(runtime)
         if target_group is None or not self.groups.groups.get(target_group):
             return False
+        if self.stop_deceleration_m_s2 is not None:
+            return self._join_standing_group(runtime, target_group)
         target_pos = self.groups.group_centroid(target_group)
         self.states.redirect(runtime.ped_id, target_pos)
         pos = self.states.pos_of(runtime.ped_id)
@@ -958,6 +1056,29 @@ class SinglePedestrianBehavior:
         if dist(pos, target_pos) <= join_radius:
             self.groups.add_to_group(runtime.ped_id, target_group)
             runtime.joined_group_id = target_group
+        return True
+
+    def _join_standing_group(self, runtime: SinglePedestrianRuntime, group_id: int) -> bool:
+        """Walk up to a group, brake at the joining radius and stand there like the others.
+
+        The centre of a standing group stays empty, so nobody walks into it. A joined
+        pedestrian walks again only when the others have moved away.
+
+        Returns:
+            bool: ``True`` while the join role controls the pedestrian.
+        """
+        others = [pid for pid in self.groups.groups[group_id] if pid != runtime.ped_id]
+        if not others:
+            return False
+        centre = tuple(np.mean([self.states.pos_of(pid) for pid in others], axis=0).tolist())
+        radius = runtime.definition.join_radius_m or self.goal_proximity_threshold
+        remaining = max(0.0, dist(self.states.pos_of(runtime.ped_id), centre) - radius)
+        self.states.redirect(runtime.ped_id, centre)
+        if self._brake_to_rest_within(runtime, remaining):
+            if runtime.joined_group_id is None:
+                self.groups.add_to_group(runtime.ped_id, group_id)
+                runtime.joined_group_id = group_id
+            self._hold_position(runtime)
         return True
 
     def _apply_leave_role(self, runtime: SinglePedestrianRuntime) -> None:

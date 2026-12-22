@@ -87,6 +87,11 @@ def test_release_matrix_loads_and_pairs_every_headway(scenarios):
                 for field in ("hold_until_robot_within_m", "hold_ref_point", "hold_timeout_s"):
                     del actor[field]
                 actor["role"] = "wait"
+                # The held actor never walks, so the control has no walk to explain near the goal.
+                area = expected["metadata"].get("goal_area", {})
+                area.pop(f"end_{actor['id']}", None)
+                if not area:
+                    expected["metadata"].pop("goal_area", None)
             assert twin == expected
 
 

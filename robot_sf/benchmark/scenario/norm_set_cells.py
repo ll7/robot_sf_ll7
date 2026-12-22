@@ -57,6 +57,9 @@ HORIZON_STEPS = 400
 ONCOMING_STARTS = (30.0, 31.0, 32.0)
 ONCOMING_DELAYS = (0.0, 1.0, 2.0)
 ONCOMING_GOALS = (7.5, 8.5, 9.5)
+#: Oncoming walkers go on past the robot's start area and stand behind it, 0.75 m apart. The
+#: nearest one leaves 0.57 m between its body and a robot at the edge of the start area.
+ONCOMING_EXITS = (1.3, 2.05, 2.8)
 SAME_DIRECTION_STARTS = (7.5, 9.8, 12.1)
 SAME_DIRECTION_GOALS = (30.5, 31.5, 32.5)
 DENSITIES = (1, 2, 3)
@@ -222,6 +225,7 @@ def pedestrians(cell: Cell) -> list[dict[str, Any]]:
                         (15.5, door_y),
                         (14.5, lane),
                         (ONCOMING_GOALS[index], lane),
+                        (ONCOMING_EXITS[index], lane),
                     ],
                     "delay": ONCOMING_DELAYS[index],
                 }
@@ -232,6 +236,7 @@ def pedestrians(cell: Cell) -> list[dict[str, Any]]:
                     "id": ped_id,
                     "start": (ONCOMING_STARTS[index], lane),
                     "goal": (ONCOMING_GOALS[index], lane),
+                    "trajectory": [(ONCOMING_GOALS[index], lane), (ONCOMING_EXITS[index], lane)],
                     "delay": ONCOMING_DELAYS[index],
                 }
             )
@@ -330,7 +335,8 @@ def render_map(cell: Cell) -> str:
             f'    <circle cx="{_fmt(sx)}" cy="{_fmt(sy)}" r="{_fmt(PED_RADIUS_M)}" '
             f'fill="#7fa7ff" stroke="#3a5edb" inkscape:label="single_ped_{ped["id"]}_start" />'
         )
-        if "trajectory" not in ped:
+        # The marker names the end of the straight walk. Door cells walk by waypoints only.
+        if cell.norm.template != "door":
             lines.append(
                 f'    <circle cx="{_fmt(gx)}" cy="{_fmt(gy)}" r="{_fmt(PED_RADIUS_M)}" '
                 f'fill="none" stroke="#3a5edb" inkscape:label="single_ped_{ped["id"]}_goal" />'

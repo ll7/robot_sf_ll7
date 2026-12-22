@@ -63,8 +63,11 @@ def prepare_encounter(
             actor["hold_until_robot_within_m"] = hypot(distance, y - contract["route_y"])
             action["preceding_actor"] = contract.get("preceding_actor")
             action["clear_y"] = contract.get("clear_y")
+            action["linger"] = contract.get("linger")
         elif contract["action"] == "stop":
             action["stop_deceleration_m_s2"] = contract["stop_deceleration_m_s2"]
+        elif contract["action"] == "turn_back":
+            action["exit"] = contract.get("exit")
     return resolved, variation
 
 
@@ -97,8 +100,21 @@ def validate_encounter_layout(config: RobotSimulationConfig, contract: Mapping[s
             raise ValueError("A moving encounter actor must walk in increasing x before the event")
         return
 
+    _validate_release(actors, actor, contract)
+
+
+def _validate_release(actors: Mapping[str, Any], actor: Any, contract: Mapping[str, Any]) -> None:
+    """Check the hold, the pause after the crossing and the order of two released walkers.
+
+    Raises:
+        ValueError: If the actor cannot hold at reset, or a pause or a first walker is misplaced.
+    """
+    path = actor.trajectory
     if len(path) < 2 or actor.start != path[0] or actor.hold_ref_point != path[1]:
         raise ValueError("A released encounter actor must hold at reset")
+    linger = contract.get("linger")
+    if linger is not None and not 2 <= linger["waypoint_index"] < len(path) - 1:
+        raise ValueError("A released actor lingers after the crossing and before its last waypoint")
     preceding_id = contract.get("preceding_actor")
     if preceding_id is not None:
         preceding = actors[preceding_id]

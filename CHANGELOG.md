@@ -186,6 +186,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+* **Scripted people leave the robot's way, brake to their stops and stand still in a group.** In 47
+  scenarios of the 0.2.0 suites a scripted person stood in or beside the robot's route until the
+  episode ended, in six delayed-second controls too. In six turn-back events the person did so after
+  the reversal. These people now walk on. Those who step out of a side doorway pause for 2.0 s first
+  (`metadata.encounter.linger`). The encounters stay as they were
+  (`docs/analysis/people_and_scene_checks.md`, `docs/analysis/scripted_walk_ends.csv`). Under the
+  0.2.0 pedestrian model a scripted walker brakes to a wait at 2.5 m/s² and stands at the authored
+  waypoint. Before, it stopped from 1.3 m/s within one step. The joining person of
+  `francis2023_join_group` stands at the joining radius and no longer pushes into the middle of the
+  group. `tests/benchmark/test_scripted_people.py` checks every script. The 0.0.8 model and its
+  scenarios are unchanged. Campaign rows recorded before this change need a new run.
+
+* **The trajectory record says who the planner was shown, with full view too.** With
+  `observation_visibility.enabled: false` each pedestrian carried the mark `not_applicable`. The
+  runner now compares the observation with the true positions as in the other campaigns and writes
+  `visible` or `occluded`. The 0.0.8 records keep their text.
+
 * **Constant-velocity predictive arms need no weight hash.** `staged_weight_hashes` refused
   Prediction Planner and Predictive CEM without a measured checkpoint hash even when their
   profile selects the constant-velocity predictor and loads no checkpoint, so any campaign that

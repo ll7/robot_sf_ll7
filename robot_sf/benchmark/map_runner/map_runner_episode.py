@@ -253,6 +253,7 @@ from robot_sf.robot.reverse_drive import (
     warn_unsupported_reverse,
 )
 from robot_sf.robot.safety_wrapper import DeadlockRecoveryMonitor  # noqa: TC001
+from robot_sf.sim.pedestrian_speed_model import FOUNDATION_SPEED_MODEL
 from robot_sf.sim.spawn_validation import reset_spawn_clearance
 
 # Policy builders are migrated incrementally; the episode boundary narrows the
@@ -597,6 +598,16 @@ def _apply_tracking_precision_to_observation(
     return obs, corrupted
 
 
+def _marks_full_view(config: Any) -> bool:
+    """Return whether an observation without sight limits gets a mark for every person.
+
+    The 0.2.0 pedestrian model marks who was in the observation in every campaign. The frozen
+    0.0.8 model keeps its published text, which gives no answer with full view.
+    """
+    sim_config = getattr(config, "sim_config", None)
+    return getattr(sim_config, "pedestrian_speed_model", None) == FOUNDATION_SPEED_MODEL
+
+
 def _visibility_evidence_for_step(
     *,
     peds: np.ndarray,
@@ -620,7 +631,8 @@ def _visibility_evidence_for_step(
         )
 
     settings = getattr(config, "observation_visibility", None)
-    if settings is None or not bool(getattr(settings, "enabled", False)):
+    full_view = settings is None or not bool(getattr(settings, "enabled", False))
+    if full_view and not _marks_full_view(config):
         return None, None, "not_applicable", "observation_visibility_disabled"
 
     if isinstance(obs, Mapping) and "pedestrians_positions" in obs:
@@ -635,6 +647,8 @@ def _visibility_evidence_for_step(
     else:
         observed = _observed_pedestrian_positions(obs)
     if observed is None:
+        if full_view:
+            return None, None, "not_applicable", "observation_visibility_disabled"
         return None, None, "unavailable", "planner_observation_missing_pedestrian_positions"
 
     visible = np.zeros((peds.shape[0],), dtype=bool)

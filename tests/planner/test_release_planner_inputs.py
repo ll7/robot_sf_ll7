@@ -451,7 +451,7 @@ def _wall(key, a, obs, true_distance, scene=None, *, width=None):
     elif key == "socnav_sampling":
         measured = sampling._ObstacleClearance(a, obs)(pos[None])[0]
     elif key in (HYBRID, CONTINUOUS):
-        # The grid score is a centre distance. The optional continuous
+        # The score is a centre distance. The optional continuous
         # rejection takes a disk radius, not a surface-distance threshold.
         assert a._continuous_static_collision(pos, true_distance - 0.005) is False
         assert a._continuous_static_collision(pos, true_distance + 0.005) is True
@@ -524,8 +524,8 @@ def _known(key, reason):
             "orca", "Known fault: clustered RVO2 squares close the passage beyond the 12 cm margins"
         ),
         "socnav_sampling",
-        _known(HYBRID, "Cell-centre distance can put the scored wall behind the line"),
-        _known(CONTINUOUS, "The continuous hybrid also scores the cell-centre distance"),
+        HYBRID,
+        CONTINUOUS,
     ],
 )
 def test_passage_inputs(key, base):
@@ -539,11 +539,8 @@ def test_passage_inputs(key, base):
         assert min(results.values()) >= -0.01
         assert max(results.values()) < 0.97
         low, high = -0.01, 0.01
-    elif key in ("social_force", "socnav_sampling", HYBRID, CONTINUOUS):
+    elif key in ("social_force", "socnav_sampling"):
         low, high = -EPS, math.sqrt(2) * CELL + EPS
-        # Fail normally if a different direction or larger error appears.
-        if key in (HYBRID, CONTINUOUS):
-            assert min(results.values()) >= -0.09 - EPS and max(results.values()) <= high
     else:
         low, high = -0.01, 0.01
     failures = {case: v for case, v in results.items() if not low <= v <= high}

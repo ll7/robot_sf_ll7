@@ -596,6 +596,7 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         Hybrid v4 additionally reads the robot drive's acceleration, braking and
         speed limits here, so rollouts and braking checks use the real drive.
         """
+        self._bind_input_version(env)
         # Older standalone configs use robot_radius_default only without an environment.
         self._bound_robot_radius = bind_robot_radius(env)
         if self.config.v4_predictive_braking_enabled and not isinstance(
@@ -627,7 +628,8 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
             obstacle_segments=obstacle_segments,
             swept_geometry=(
                 StaticObstacleClearance(obstacle_segments.reshape(-1, 2, 2), [])
-                if self._v4_clearance_braking and self.config.physical_static_exclusion_enabled
+                if (self._v4_clearance_braking and self.config.physical_static_exclusion_enabled)
+                or (not self._frozen_inputs and obstacle_segments.size)
                 else None
             ),
         )
@@ -2187,11 +2189,16 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         )
 
     def _min_obstacle_clearance(self, point: np.ndarray, observation: dict[str, Any]) -> float:
-        """Approximate static-obstacle clearance from occupancy-grid observations.
+        """Measure centre-to-wall distance for scoring and clearance checks.
 
         Returns:
-            float: Clearance in metres, or infinity when no obstacle grid is available.
+            float: Distance in metres. Frozen replay and grid-only observations
+            retain the cell-centre lookup and its search window.
         """
+        static = self._continuous_static_context
+        if not self._frozen_inputs and static is not None and static.obstacle_segments.size:
+            # The score and margin tests subtract the body radius themselves.
+            return static.swept_geometry.clearance(point, 0.0)
         context = (
             self._clearance_context
             if self._clearance_context is not None

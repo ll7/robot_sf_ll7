@@ -117,8 +117,8 @@ and after the change.
   same walking speed as before (last two columns of `scripted_walk_ends.csv`). Three cases differ. The
   station platform and the scaled doorways shift by 0.1 s to 0.3 s through the braking of sheet 2. In the delayed-second scenes the
   robot no longer passes a parked first walker.
-* Outside the delayed-second events every walk is the same to the last bit until the person leaves the old end. In the
-  delayed-second events the second person feels that the first one is farther away. The second person crosses the
+* Apart from the braking, and outside the delayed-second events, every walk is the same to the last bit until the person
+  leaves the old end. In the delayed-second events the second person feels that the first one is farther away. The second person crosses the
   route line in the same 0.1 s step and within 1 cm of the old place.
 * The goal baseline had 151 contacts with people in 325 runs before. 13 of them were with a parked first walker, and these are gone.
   The other 138 happen in the same step with the same person, 121 of them within 1 mm of the old place and 17 within 5 cm.
@@ -149,8 +149,8 @@ The person comes to rest 0.80 m from the middle of the group, 0.12 m from the ne
 
 Oncoming walkers now have to get past a robot that still stands in its start area. All of them reach the old
 end. In the 1.80 m footway 35 of 60 reach the new end, because the robot in the middle leaves no room for a body on the walker's
-side. In the 2.50 m footway 54 of 60 do. No walker touches the robot. Walkers who choose the free side around a
-resting robot are a correction of their own.
+side. In the 2.50 m footway 54 of 60 do. No walker touches the robot. A separate correction leads walkers around a resting robot on
+the free side. In a trial merge with it 52 and 58 of 60 reach the new end.
 
 ### Illustration
 
@@ -169,8 +169,9 @@ corrections act. They are no measure of a planner.
 | Norm set, oncoming | 75 | 21 → 21 | 30 → 30 | 30 → 30 | 45 → 45 |
 | Reference scenarios | 60 | 45 → 45 | 56 → 57 | 57 → 55 | 3 → 4 |
 
-The remaining timeouts of the hybrid in the events have another cause: the person's next waypoint lies under the resting robot. In the
-group scene the hybrid timed out in two of the five starts after the change, 0.14 m from a standing member whose place did not change. On 15 further
+Most of the remaining timeouts of the hybrid in the events have another cause: the person's next waypoint lies under the resting robot. In
+the trial merge with the correction of that fault all 60 runs in the side-entry and delayed-second events arrive, 27 of 30 at the
+blind corner and 27 of 30 in the turn-back events. In the group scene the hybrid timed out in two of the five starts after the change, 0.14 m from a standing member whose place did not change. On 15 further
 starts it arrived 14 times before and 14 times after.
 
 ### Rules that stay

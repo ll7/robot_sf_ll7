@@ -860,3 +860,36 @@ def test_cem_terminal_bearing_inside_goal(base):
         assert scalar < planner.config.invalid_sequence_cost
         costs.append(scalar + planner.config.goal_progress_weight * (distance - 0.05))
     assert costs[0] == pytest.approx(costs[1])
+
+
+def test_frozen_rebinding_drops_current_proposal_inputs(base):
+    """Reuse a planner across two worlds without leaking map or drive state."""
+    from copy import copy
+
+    scene, env = base
+    passage, obs, _, _ = _passage(env, 1.80, 0, 0, 0, speed=0, people=False)
+    fn = _policy(*_resolve("predictive_cem", scene, 1001), scene, passage, 1001)
+    anchor = fn._planner_adapter._predictor
+    frozen = copy(passage)
+    frozen.config = copy(passage.config)
+    frozen.config.sim_config = copy(passage.config.sim_config)
+    frozen.config.sim_config.frozen_wall_distance = True
+    for target, travel in [(passage, 0.005), (frozen, 0.167), (passage, 0.005)]:
+        _bind(fn, target, 1001)
+        x = anchor._rollout_robot(v=1.67, w=0.0, dt=DT, steps=1, observation=obs)[0, 0]
+        assert x == pytest.approx(travel)
+        gap = anchor._static_footprint_clearance(obs, np.zeros((1, 2)))
+        assert gap == pytest.approx(math.inf if target is frozen else 0.55)
+
+
+@pytest.mark.parametrize("algo", ["socnav_sampling", "social_force", "orca", "prediction_planner"])
+def test_wall_grid_scope(base, algo):
+    """Only square-distance readers request crossed wall cells on the current plant."""
+    scene, _ = base
+    config = build_env_config(scene, scenario_path=MATRIX)
+    apply_map_runner_socnav_observation_version(config, scene, algo=algo)
+    assert config.grid_config.intersected_wall_cells == (
+        algo in {"socnav_sampling", "social_force"}
+    )
+    assert config.grid_config.pedestrian_observation_version == "v2"
+    assert config.grid_config.cell_centered_circles

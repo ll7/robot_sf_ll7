@@ -374,6 +374,17 @@ class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
             pedestrian_radius=self.config.socnav.predictive_pedestrian_radius,
         )
 
+    def _terminal_heading_score(self, score, distance):
+        """Keep the approach bearing penalty only outside the position-only goal.
+
+        Returns:
+            Scalar or batched alignment. As in plan(), a pose inside the
+            stop circle need not turn back towards its centre.
+        """
+        if self._frozen_inputs:
+            return score
+        return np.where(distance <= self.config.goal_tolerance, 1.0, score)
+
     def _sequence_rollout(  # noqa: PLR0913, PLR0915
         self,
         sequence: np.ndarray,
@@ -487,10 +498,7 @@ class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
         progress = start_dist - end_dist
         goal_heading = float(np.arctan2(goal[1] - final_world[1], goal[0] - final_world[0]))
         heading_score = float(np.cos(_wrap_angle(goal_heading - (heading + local_heading))))
-        # plan() requires position alone at arrival. A path ending just
-        # beyond the centre need not turn back inside the stop circle.
-        if not self._frozen_inputs and end_dist <= self.config.goal_tolerance:
-            heading_score = 1.0
+        heading_score = float(self._terminal_heading_score(heading_score, end_dist))
 
         mean_occ_penalty = 0.0
         if np.linalg.norm(local_pos) > 1e-6:
@@ -749,8 +757,7 @@ class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
         progress = start_dist - end_dist
         goal_headings = np.arctan2(goal[1] - final_world_y, goal[0] - final_world_x)
         heading_score = np.cos(_wrap_angle_batch(goal_headings - (heading + local_heading[alive])))
-        if not self._frozen_inputs:
-            heading_score[end_dist <= self.config.goal_tolerance] = 1.0
+        heading_score = self._terminal_heading_score(heading_score, end_dist)
 
         mean_occ = np.zeros(np.sum(alive), dtype=float)
         alive_local_norms = np.linalg.norm(final_local, axis=1)

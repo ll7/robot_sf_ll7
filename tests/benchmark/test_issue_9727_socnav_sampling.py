@@ -332,8 +332,8 @@ def test_obstacle_clearance_handles_frames_and_missing_payloads() -> None:
     obs = _observation(wall=lambda xs, ys: (xs >= 3.0) & (xs <= 3.2))
     clear = _ObstacleClearance(adapter, obs)
     values = clear(np.array([[0.0, 0.0], [2.0, 0.0], [40.0, 0.0]]))
-    assert 2.7 <= values[0] <= 3.0
-    assert values[1] < values[0]
+    # The first filled column starts at x = 3 m.
+    np.testing.assert_allclose(values[:2], [3.0, 1.0], rtol=0, atol=1e-12)
     assert values[2] == 0.0  # off the grid
 
     empty = _ObstacleClearance(adapter, _observation(wall=lambda xs, ys: xs > 1e9))

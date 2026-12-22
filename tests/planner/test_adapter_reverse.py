@@ -3,7 +3,7 @@
 Each test binds a planner to a live-shaped environment whose differential-drive
 plant either allows limited reverse (cap 1.67 m/s, equal to the forward cap) or
 is forward-only. The scene is the reverse probe: the goal lies directly behind
-the robot and a wall 0.1 m ahead of its body blocks the front. With reverse
+the robot with a wall at or just ahead of its front surface. With reverse
 enabled, the planner must be able to command a negative speed within the cap;
 with reverse disabled, it must never command one.
 
@@ -50,12 +50,12 @@ def _drive(*, reverse: bool) -> DifferentialDriveSettings:
     return DifferentialDriveSettings(radius=1.0, max_linear_speed=CAP)
 
 
-def _wall_segments() -> list[tuple[tuple[float, float], tuple[float, float]]]:
-    return [((WALL_X, -3.0), (WALL_X, 3.0))]
+def _wall_segments(wall_x: float = WALL_X) -> list[tuple[tuple[float, float], tuple[float, float]]]:
+    return [((wall_x, -3.0), (wall_x, 3.0))]
 
 
-def _env(drive: DifferentialDriveSettings) -> SimpleNamespace:
-    segments = _wall_segments()
+def _env(drive: DifferentialDriveSettings, wall_x: float = WALL_X) -> SimpleNamespace:
+    segments = _wall_segments(wall_x)
     simulator = SimpleNamespace(
         robots=[SimpleNamespace(config=drive)],
         iter_obstacle_segments=lambda: list(segments),
@@ -69,11 +69,11 @@ def _env(drive: DifferentialDriveSettings) -> SimpleNamespace:
     )
 
 
-def _observation(*, speed: float = 0.0) -> dict:
+def _observation(*, speed: float = 0.0, wall_x: float = WALL_X) -> dict:
     """Robot at the origin facing +x, goal 5 m behind, wall directly in front."""
     grid = np.zeros((4, 80, 80), dtype=np.float32)
     # Ego-frame grid, origin (-4, -4), 0.1 m cells: column index is x.
-    column = round((WALL_X + 4.0) / 0.1)
+    column = round((wall_x + 4.0) / 0.1)
     grid[[0, 3], :, column : column + 3] = 1.0
     peds = np.zeros((0, 2), dtype=np.float32)
     return {
@@ -105,7 +105,7 @@ def _observation(*, speed: float = 0.0) -> dict:
     }
 
 
-def _drive_speeds(adapter, *, reverse: bool) -> list[float]:
+def _drive_speeds(adapter, *, reverse: bool, wall_x: float = WALL_X) -> list[float]:
     """Run the planner closed-loop on speed only (pose fixed) and return its commands.
 
     The pose stays fixed so the scene keeps the probe geometry; the observed
@@ -113,11 +113,11 @@ def _drive_speeds(adapter, *, reverse: bool) -> list[float]:
     which lets a dynamic-window planner widen its reachable reverse window.
     """
     drive = _drive(reverse=reverse)
-    adapter.bind_env(_env(drive))
+    adapter.bind_env(_env(drive, wall_x))
     speed = 0.0
     commands = []
     for _ in range(STEPS):
-        linear, _angular = adapter.plan(_observation(speed=speed))
+        linear, _angular = adapter.plan(_observation(speed=speed, wall_x=wall_x))
         commands.append(float(linear))
         step = float(np.clip(linear - speed, -drive.max_linear_decel * 0.1, 0.1))
         speed = float(np.clip(speed + step, drive.min_linear_speed, drive.max_linear_speed))
@@ -178,9 +178,20 @@ def test_plant_reverse_speed_reads_the_bound_plant() -> None:
 
 @pytest.mark.parametrize("planner", sorted(PLANNERS))
 def test_reverse_enabled_planner_can_back_away_within_cap(planner: str) -> None:
-    commands = _drive_speeds(PLANNERS[planner](), reverse=True)
+    # A slow turning arc fits in 10 cm. For the sampler, make any initial
+    # forward displacement violate the body clearance, in both map and grid.
+    wall_x = _drive(reverse=True).radius if planner == "socnav_sampling" else WALL_X
+    commands = _drive_speeds(PLANNERS[planner](), reverse=True, wall_x=wall_x)
     assert min(commands) < 0.0, commands
     assert min(commands) >= -CAP - 1e-9
+
+
+def test_sampler_keeps_forward_tie_when_the_turn_fits() -> None:
+    """The original 10 cm gap fits a slow turn even throughout its full horizon."""
+    adapter = _sampling()
+    commands = _drive_speeds(adapter, reverse=True)
+    gap = WALL_X - _drive(reverse=True).radius
+    assert all(0 < speed * adapter.config.sampling_horizon_s < gap for speed in commands)
 
 
 @pytest.mark.parametrize("rear_wall", [True, False], ids=["rear-wall", "clear-rear"])

@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * **Passage set: narrow openings, passing bays, islands and doors.** 48 openings drawn by a fixed
   rule from sourced dimensions (width 1.00 to 2.50 m, wall depth 0.06 to 6 m, one to four people,
   three directions, in view or hidden), 12 designed situations, the empty version of each and 24
-  empty openings. `robot_sf/benchmark/scenario/passage_set_cells.py` generates the maps,
+  empty openings around three widths. Scenes can lose a person or change one input, nothing else. `robot_sf/benchmark/scenario/passage_set_cells.py` generates the maps,
   `configs/scenarios/passage_set_people.yaml` and `configs/scenarios/passage_set_empty.yaml`.
   `scripts/validation/check_passage_set.py` checks that people get through on their own, that the
   goal baseline arrives in every empty version, and that a 0.35 m robot disc has a way through.

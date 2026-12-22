@@ -8,7 +8,7 @@ room and meets people on the way. The set holds 60 scenarios with people and 84 
 | Random openings | 48 | drawn by the rule in Section 2, two in each of 24 cells |
 | Designed situations | 12 | four each of passing bays, an island and a door |
 | Empty versions | 60 | the same maps, zones, routes and time limits without people |
-| Empty openings | 24 | one width in each 24th of 0.80 to 1.60 m |
+| Width probes | 24 | empty openings 2 and 5 cm below and above three widths |
 
 The files are the output of `robot_sf/benchmark/scenario/passage_set_cells.py`:
 `configs/scenarios/passage_set_people.yaml`, `configs/scenarios/passage_set_empty.yaml` and the
@@ -34,8 +34,8 @@ Read in the sources on 2026-12-22 unless a row says otherwise.
 
 These values are choices of this design without a source: the rooms (10 m across, 8 and 9 m long),
 the island's 1.5 m across, one to four people, 0.8 to 2.5 m between people, the time gap of
-at most 3 s, the places where people start and end, and the width of the empty openings (0.05 to
-0.45 m beside the robot on each side).
+at most 3 s and the places where people start and end. The probed widths of 0.94, 1.10 and 1.30 m are
+the limits that three planners' own settings suggest, not dimensions from a norm.
 
 ## 2. The draw
 
@@ -56,8 +56,8 @@ two with one person, two with two, two with three or four.
   their range once, in random order, with a random position inside the sixth.
 - The random numbers come from Python's `random.Random`, seeded with a text that names the stream,
   the layout, the band and the position. Nothing else enters.
-- A draw that fails a check of Section 4 is replaced by the next attempt for the same position. Its
-  name, attempt and reason go into the table in Section 5. No planner is involved in a check.
+- A draw that fails a check of Section 5 is replaced by the next attempt for the same position and
+  listed in Section 6 with its reason. No planner is involved in a check.
 
 **Directions.** People come *toward* the robot through the opening, go the *same way* through it,
 or walk *crossing* the route, 1.5 m before the wall or 1.2 m behind it. All people of a scenario
@@ -93,12 +93,33 @@ robot that starts beside the line straight through the opening.
 The time limit follows the 0.2.0 rule: the longer of three times the free driving time and that time
 plus 45 s, here 523 to 612 steps of 0.1 s.
 
-## 4. Checks
+- **Width probes.** Openings of 0.94, 1.10 and 1.30 m, each 5 and 2 cm narrower and wider, without
+  people. Within a series only the width changes: a doorway 0.26 m deep or a corridor 4.0 m long.
+
+## 4. Changing one thing
+
+The generator can change a scene and leave everything else as it was:
+
+| Function | Change |
+| --- | --- |
+| `without(scene, ["h2"])` | removes people; the others keep identity, start, path, speed and start time |
+| `delayed(scene, "h1", 2.0)` | one person starts later |
+| `shifted(scene, "h1", 0.04)` | one person's walking line moves sideways; speed and time at the opening stay |
+| `with_width(scene, 1.52)` | the opening gets another width |
+| `emptied([scene])` | nobody is left |
+
+Removing a person changes neither the start nor the goal of the robot, nor the next random number of
+the simulator; a test compares them. `draw_proposals(stream)` draws 48 openings for a search: in each
+cell one proposal with an early and one with a late start of the first person who comes toward the
+robot. `write_folder(scenes, folder)` writes any scenes with their empty versions into a folder, and
+`check_passage_set.py --folder` checks it.
+
+## 5. Checks
 
 | Check | Rule | Where |
 | --- | --- | --- |
 | Files | equal to the generator's output, byte for byte | `tests/benchmark/test_passage_set_cells.py` |
-| Dimensions | widest disc that gets through, depth, bays and both ways measured in the map | same |
+| Dimensions | widest disc that gets through, depth, bays and both ways measured in the map, within 2 mm | same |
 | Sight and time gap | measured from the map and the walking paths | same |
 | Starts and routes | the fail-closed start check, the route clearance check and the scenario certificate accept every scenario at radius 0.35 m | same |
 | People alone | nobody reacts to the robot, which stands at its start. Everybody starts in place, walks without a jump, overlap or stop, and arrives | `scripts/validation/check_passage_set.py` |
@@ -115,7 +136,32 @@ uv run python scripts/validation/check_passage_set.py --run --seeds 1001-1005 --
 uv run python scripts/validation/check_passage_set.py --report rows.jsonl
 ```
 
-<!-- results -->
+## 6. Results of the checks
+
+Run on 2026-12-22 with development seeds: the empty versions on 1001-1005, the people alone on 1001
+and 1002, the waiting robot on 1001-1003. 720 episodes in all.
+
+- **People.** They get through in all 60 scenarios, alone and past the waiting robot: no jump, no
+  overlap with a wall or another person, nobody stuck. No draw had to be replaced.
+- **Empty versions.** The `goal` baseline arrives in all 300 runs of the 60 emptied scenarios and in all
+  120 runs of the 24 width probes, the narrowest of which is 0.89 m wide.
+- **Way for the robot.** One exists in every scenario from the centre and every corner of the start
+  zone. The latest arrival takes 53 % of the time limit. In the bay scenarios the robot can also use
+  the first bay, and at the islands the free second way.
+- **Encounter.** If nobody gave way, the robot's body would meet a person's in 42 of the 60 scenarios,
+  32 of them among the 48 random ones.
+- **Sight.** From the first free line of sight to the closest point an undisturbed robot has 3.2 to 5.6 s
+  (median 4.0 s) if the first person is in view and 0.9 to 4.0 s (median 1.8 s) if hidden.
+
+## 7. Limits
+
+- The people follow scripted paths. They give way to the robot by the simulator's force only and do
+  not plan ahead or wait at a door.
+- At most four people take part, and all of them walk one way in the random openings.
+- The slowest people cannot reach the far openings early, so late arrivals are more frequent than
+  early ones: the time gap is negative in 22 and positive in 26 of the 48 random openings.
+- The set repeats widths and depths from published rules and experiments. It is not a sample of real
+  buildings or streets.
 
 [im]: https://assets.publishing.service.gov.uk/government/uploads/system/uploads/attachment_data/file/1044542/inclusive-mobility-a-guide-to-best-practice-on-access-to-pedestrian-and-transport-infrastructure.pdf
 [prowag]: https://www.access-board.gov/prowag/technical.html

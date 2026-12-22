@@ -998,6 +998,8 @@ class SinglePedestrianBehavior:
             target_group = self._resolve_target_group_id(runtime)
         if target_group is None or not self.groups.groups.get(target_group):
             return False
+        if self.stop_deceleration_m_s2 is not None:
+            return self._join_standing_group(runtime, target_group)
         target_pos = self.groups.group_centroid(target_group)
         self.states.redirect(runtime.ped_id, target_pos)
         pos = self.states.pos_of(runtime.ped_id)
@@ -1007,6 +1009,29 @@ class SinglePedestrianBehavior:
         if dist(pos, target_pos) <= join_radius:
             self.groups.add_to_group(runtime.ped_id, target_group)
             runtime.joined_group_id = target_group
+        return True
+
+    def _join_standing_group(self, runtime: SinglePedestrianRuntime, group_id: int) -> bool:
+        """Walk up to a group, brake at the joining radius and stand there like the others.
+
+        The centre of a standing group stays empty, so nobody walks into it. A joined
+        pedestrian walks again only when the others have moved away.
+
+        Returns:
+            bool: ``True`` while the join role controls the pedestrian.
+        """
+        others = [pid for pid in self.groups.groups[group_id] if pid != runtime.ped_id]
+        if not others:
+            return False
+        centre = tuple(np.mean([self.states.pos_of(pid) for pid in others], axis=0).tolist())
+        radius = runtime.definition.join_radius_m or self.goal_proximity_threshold
+        remaining = max(0.0, dist(self.states.pos_of(runtime.ped_id), centre) - radius)
+        self.states.redirect(runtime.ped_id, centre)
+        if self._brake_to_rest_within(runtime, remaining):
+            if runtime.joined_group_id is None:
+                self.groups.add_to_group(runtime.ped_id, group_id)
+                runtime.joined_group_id = group_id
+            self._hold_position(runtime)
         return True
 
     def _apply_leave_role(self, runtime: SinglePedestrianRuntime) -> None:

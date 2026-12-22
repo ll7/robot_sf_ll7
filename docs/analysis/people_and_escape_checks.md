@@ -121,3 +121,33 @@ local, and a general planner would change every scene.
   person who follows the robot, so the tie is right. *Accompanying a peer* appears only in Fig. 7t, side by side, without a stated
   behavior. Nothing written is broken, and it stays as built. *Join*, *leave* and *wait* do not refer to the robot.
 * **Control.** The parallel walk ("down path") and the leading scene give identical paths.
+
+## Switches for counter-experiments
+
+Each switch is off by default, changes one rule or number, leaves the default record and commands
+unchanged and is recorded with the run when it is on.
+
+| Question | Setting | Default | Other value |
+| --- | --- | --- | --- |
+| What happens without a permitted move? | `orca_no_free_velocity_rule` (planner) | `safest_possible` | `stop` |
+| The same, other way round | `sampling_no_free_motion_rule` (planner) | `stop` | `least_blocked` |
+| Does the gap to people decide? | `sampling_pedestrian_margin` (planner, metres) | none, equal to the wall margin | for example 0.10 |
+| Do people step aside? | `pedestrian_robot_steering` (simulation) | true | false |
+| Do people brake or hurry? | `pedestrian_robot_braking` (simulation) | true | false |
+
+**Why ORCA and the bounded sampler exchange their rules.** The choice rests on the rules, not on results. The
+exchange needs planners that detect the moment themselves. Otherwise a new detector would be a second change.
+
+| Planner | Rule without a permitted move |
+| --- | --- |
+| ORCA | Takes the velocity that breaks its constraints least ([van den Berg et al. 2011](https://gamma.cs.unc.edu/ORCA/publications/ORCA.pdf), section 5.3). It keeps moving. |
+| Bounded sampler | Brakes, turns on the spot towards a free heading or holds. It stands still. |
+| Both hybrids | Stop. They reject commands for reasons of different kinds, so "least bad" would need a new ranking. |
+| Risk-DWA, predictive CEM | Rank all commands by the clearance left, braking included. They may stand or move. |
+| Prediction planner | Weighs costs and always has a stop command. It knows no such moment. |
+| Social force, goal baseline, GA3C-CADRL | Do not check whether a move is permitted. |
+
+ORCA and the sampler each hold one half of the comparison, and each already has the measure that the other
+rule needs: the violated half-planes and the free part of a rollout. ORCA stops only when its solver's velocity lies outside one
+of its half-planes by more than single-precision rounding (1e-4 m/s). The sampler drives the moving
+sample with the longest free part, at the speed of that sample.

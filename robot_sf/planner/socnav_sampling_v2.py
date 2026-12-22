@@ -646,6 +646,7 @@ def plan_bounded_v2(adapter: Any, observation: dict) -> tuple[float, float]:  # 
 
     clearance = _ObstacleClearance(adapter, observation)
     threshold = robot_radius + float(config.sampling_footprint_margin)
+    swept_ped_radius = ped_radius + _extra_pedestrian_margin(config)
     brake_margin = float(config.sampling_braking_margin)
     braking = bool(config.sampling_braking_envelope)
     sweep = float(config.occupancy_heading_sweep)
@@ -679,6 +680,7 @@ def plan_bounded_v2(adapter: Any, observation: dict) -> tuple[float, float]:  # 
     # changes the choice when backing is strictly cheaper.
     reverse_cap = min(plant_reverse_speed(settings), v_cap)
     best_by_direction: dict[float, dict[str, float] | None] = {1.0: None, -1.0: None}
+    least_blocked: dict[str, float] | None = None
     for offset in offsets:
         target = base_angle + float(offset)
         for steer, steer_err, speed, direction, fraction in _heading_motions(
@@ -697,7 +699,7 @@ def plan_bounded_v2(adapter: Any, observation: dict) -> tuple[float, float]:  # 
                 settings=settings,
             )
             first = _first_blocked(
-                robot_pos, points, clearance, peds, ped_radius, threshold, ped_vel, dt
+                robot_pos, points, clearance, peds, swept_ped_radius, threshold, ped_vel, dt
             )
             penalty = 1.0 - first / points.shape[0]
             free = inf if first >= points.shape[0] else (travelled[first - 1] if first else 0.0)
@@ -706,23 +708,27 @@ def plan_bounded_v2(adapter: Any, observation: dict) -> tuple[float, float]:  # 
                 + float(config.occupancy_angle_weight) * abs(float(offset)) / half_sweep
                 + float(config.sampling_speed_weight) * (1.0 - float(fraction))
             )
+            sample = {
+                "cost": cost,
+                "target": target,
+                "err": steer_err,
+                "speed": speed,
+                "direction": direction,
+                "free": float(free),
+                "penalty": penalty,
+            }
             current = best_by_direction[direction]
             if current is None or cost < current["cost"]:
-                best_by_direction[direction] = {
-                    "cost": cost,
-                    "target": target,
-                    "err": steer_err,
-                    "speed": speed,
-                    "direction": direction,
-                    "free": float(free),
-                    "penalty": penalty,
-                }
+                best_by_direction[direction] = sample
+            least_blocked = _less_blocked(least_blocked, sample)
 
     best = _latched_best(adapter, best_by_direction[1.0], best_by_direction[-1.0])
     if best is None:  # empty sampling_speed_fractions: nothing was sampled
         adapter._last_sampling_v2 = {"reason": "no_samples"}
         return 0.0, 0.0
     if best["penalty"] >= 1.0 or best["speed"] * (1.0 - best["penalty"]) < _STOPPED_SPEED * 0.1:
+        if config.sampling_no_free_motion_rule == "least_blocked" and least_blocked is not None:
+            return _least_blocked_command(adapter, least_blocked, base_angle)
         return _all_blocked_command(
             adapter,
             best,
@@ -731,7 +737,7 @@ def plan_bounded_v2(adapter: Any, observation: dict) -> tuple[float, float]:  # 
             speed0,
             robot_pos,
             clearance,
-            (peds, ped_vel, ped_radius),
+            (peds, ped_vel, swept_ped_radius),
             threshold,
             (horizon_s, dt, drive, v_nominal, settings),
         )
@@ -762,6 +768,49 @@ def plan_bounded_v2(adapter: Any, observation: dict) -> tuple[float, float]:  # 
         "path_distance": bool(path_used),
     }
     return linear, angular
+
+
+def _extra_pedestrian_margin(config: Any) -> float:
+    """Return how much farther the sweep stays from pedestrians than from walls, in metres."""
+    margin = config.sampling_pedestrian_margin
+    return 0.0 if margin is None else float(margin) - float(config.sampling_footprint_margin)
+
+
+def _less_blocked(
+    first: dict[str, float] | None, second: dict[str, float]
+) -> dict[str, float] | None:
+    """Return the moving sample with the longer free part. Equal parts go to the lower cost."""
+    if second["speed"] <= _STOPPED_SPEED * 0.1:
+        return first
+    if first is None:
+        return second
+    return min(first, second, key=lambda sample: (sample["penalty"], sample["cost"]))
+
+
+def _least_blocked_command(
+    adapter: Any, sample: dict[str, float], base_angle: float
+) -> tuple[float, float]:
+    """Drive the moving sample that stays free longest although it ends blocked.
+
+    Counter-experiment only. The rule is ORCA's: without a permitted velocity it takes the one
+    that breaks its constraints least (van den Berg et al. 2011, section 5.3). The sampler
+    measures that by the free part of its rollout.
+
+    Returns:
+        tuple[float, float]: Linear and angular velocity command.
+    """
+    adapter._last_sampling_v2 = {
+        "reason": "least_blocked",
+        "desired_heading": float(sample["target"]),
+        "base_heading": float(base_angle),
+        "free_distance": float(sample["free"]),
+        "penalty": float(sample["penalty"]),
+        "all_blocked": True,
+    }
+    adapter._sampling_least_blocked_steps += 1
+    rate = float(adapter.config.max_angular_speed)
+    angular = float(np.clip(float(adapter.config.angular_gain) * sample["err"], -rate, rate))
+    return float(sample["direction"] * sample["speed"]), angular
 
 
 def _all_blocked_command(  # noqa: PLR0913

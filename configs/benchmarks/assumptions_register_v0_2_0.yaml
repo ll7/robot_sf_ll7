@@ -1494,7 +1494,7 @@ rows:
   varied_by: [legacy_plant, rq3_P0, ped_inattentive, wave_2]
   foundation_register: F-14
   note: >-
-    The gap to the robot is half of the free room beside it, at most the gap in A-27. The rule starts within the horizon in A-23. A robot slower than A-28 is at rest.
+    The gap to the robot is half of the free room beside it, at most the gap in A-27. The way may round one wall corner before the robot. The rule starts within the horizon in A-23. A robot slower than A-28 is at rest.
     Measured people passed a person. Using the same choice beside a robot is a modelling choice.
 - id: A-89
   group: scripted pedestrians

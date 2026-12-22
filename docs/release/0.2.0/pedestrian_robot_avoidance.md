@@ -84,14 +84,16 @@ scripted waypoint lay under the robot. People go around a standing person and on
 [Moussaïd et al. (2009), condition 2](https://doi.org/10.1098/rspb.2009.0405)
 
 When the straight way to the target meets a robot at rest within the 3 s horizon, the pedestrian
-now heads for the shortest way around it on which its body fits between robot and walls. It aims for
-the middle of the free room, but no more than 0.36 m from the robot's surface. It keeps
+now heads for the shortest way around it on which its body fits between robot and walls. The way may first
+round one wall corner. A pedestrian who touches a wall in front of its target looks along that wall. It aims for
+the middle of the free room, but no more than 0.36 m from the robot's surface, and keeps that gap instead of the
+preferred stopping gap while it follows the way. It keeps
 its side until the straight way is clear again. A tie goes to the right. If the body fits on neither side, the pedestrian stops 0.36 m short as before. Other people on the way are left to the
 existing force between pedestrians, so a crowd can still close the free side.
 
 A scripted waypoint counts as passed when a resting robot occupies it, the pedestrian has come within
-its arrival radius of the 0.36 m gap and its body clears the walls on the straight way to the
-following waypoint. A dwell at the
+its arrival radius of the 0.36 m gap and its body clears the walls on the way to the
+following waypoint, straight or around the robot. A dwell at the
 waypoint then takes place beside the robot: the pedestrian brakes at 2.5 m/s² toward the 0.36 m gap and waits where it
 stands. A final target is never skipped.
 

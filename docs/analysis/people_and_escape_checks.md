@@ -63,6 +63,16 @@ local, and a general planner would change every scene.
 * **Second cause, found in the paired runs.** The 0.36 m stopping gap is meant for a walker without a clear
   path past the robot. The check took a wall that the walker already touches for an obstacle, so a walker who slides
   along a wall kept 0.36 m and stood, with 0.62 m or more free. The check now follows the walker along that wall.
+* **Third cause, found before narrow openings.** A robot rests shortly before an opening, and the walker stands at
+  the wall inside although its body fits between corner and robot. The rule looked only at a straight way to the robot,
+  and near the wall that way cuts the corner. Four steps correct it, without a new number:
+  the way may lead around one wall corner before it reaches the robot;
+  a walker who touches a wall in front of its target looks along that wall for the robot;
+  on a way it has found, the walker keeps the gap that this way leaves, at most 0.36 m;
+  and an occupied waypoint also counts as passed when the way onward leads around the robot.
+* **Same rule, other effect.** At a waiting point 0.86 to 0.96 m from the robot's center a walker has less than the preferred
+  0.36 m. In 13 of 300 random placements the walker circled the robot and never arrived. The rule now takes the gap at the
+  target itself, and all 300 arrive.
 * **Control.** Walkers whose straight way is free, moving robots, and a robot that leaves no gap.
 
 ## Sheet 2: the hybrid planners' way out at a wall
@@ -152,13 +162,17 @@ start. They illustrate the corrections and decided none of them. Rows left out e
   a T-intersection. The standard hybrid drives identical paths, because its recentering score never decided there.
 * **Sheet 3.** Both hybrids need 23.5 instead of 51 s. The goal baseline is faster than the person it follows and runs into them.
 * **Places at a corridor mouth.** In 1,200 random placements of a resting robot, a walker and its targets, with a way as wide
-  as the body in each, 270 walkers did not arrive before and 6 do not now.
+  as the body in each, 270 walkers did not arrive before and none does now.
+* **Places before a narrow opening.** In 1,427 random placements of a robot center 0.2 to 1.35 m before an opening of 0.90 to 2.20 m, each
+  with a way as wide as the body, 628 walkers did not arrive before and 14 do not now. Nobody enters a wall. Bodies
+  overlap in 3 cases instead of 11, all of them also before.
 * **Robot drives off again.** In 6,678 paired cases a resting robot restarts straight ahead while walkers pass. Bodies overlap in 453
   instead of 1,517, and in no case that was free before.
 * **Unchanged.** Identical paths in 27 of 27 runs with planners and scenes not concerned, in 16 of 16 runs of the frozen 0.0.8 version
   and in 240 of 240 crowd tests without a robot (single file, bottleneck, two-way corridor).
 
-**What remains.** A robot in the middle of a 1.80 m footway leaves 0.55 m on both sides, one centimetre less than the body, and both wait.
+**What remains.** At a thin wall the way may have to round two corners. The rule knows one, so 13 of the 1,427 walkers still wait
+there. One more misses the opening and stands at the wall beside it. A robot in the middle of a 1.80 m footway leaves 0.55 m on both sides, one centimetre less than the body, and both wait.
 In the 1.22 m passage robot and walker cannot pass each other, and nobody steps back. A walker whose script ends beside
 the robot still stands there. While the robot still moves, a walker keeps choosing its side by the local push alone. The hybrid's
 escape drives along the wall at 0.3 m/s when straight on scores best. A start 0.195 m from the wall then takes the whole time limit.

@@ -61,7 +61,7 @@ sweep_hits_wall = _sweep_hits_wall
 
 
 @njit(nogil=True)
-def _slide_along_touched_walls(x, y, vx, vy, walls, radius):
+def slide_along_touched_walls(x, y, vx, vy, walls, radius):
     """Return the velocity that is left when the body slides along the walls it touches."""
     for wall in walls:
         sx, sy = wall[2] - wall[0], wall[3] - wall[1]
@@ -93,7 +93,7 @@ def _braking_reserve(i, disc_index, proposal, braking_reach, surface_gap, geomet
     cx, cy, disc_radius, _ = discs[disc_index]
     dx, dy = x - cx, y - cy
     # A wall the walker already touches turns the walker along it. It does not block the path.
-    vx, vy = _slide_along_touched_walls(x, y, proposal[0], proposal[1], walls, radius)
+    vx, vy = slide_along_touched_walls(x, y, proposal[0], proposal[1], walls, radius)
     speed2 = vx * vx + vy * vy
     # The line must miss the robot. A zero proposal keeps the reserve.
     if (dx * vy - dy * vx) ** 2 <= (radius + disc_radius) ** 2 * speed2:
@@ -123,7 +123,7 @@ def _constraints(xy, caps, walls, radius, dt, buffers, broad_phase, obstacle_geo
     """
     indices, normals, gap_rates, fixed, proposal = buffers
     pairs, order = broad_phase
-    wall_geometry, fixed_discs, previous_velocity, surface_gap = obstacle_geometry
+    wall_geometry, fixed_discs, previous_velocity, surface_gaps = obstacle_geometry
     count = 0
     cursor = 0
     for i in order:
@@ -171,7 +171,7 @@ def _constraints(xy, caps, walls, radius, dt, buffers, broad_phase, obstacle_geo
                 continue
             # Only the stopping target includes the preferred surface gap.
             braking_reach = caps[i] * (dt + caps[i] / (2 * max_deceleration))
-            reach = clearance_radius + surface_gap + braking_reach
+            reach = clearance_radius + surface_gaps[i] + braking_reach
             if distance2 > (reach + MARGIN_M) ** 2:
                 continue
             distance = np.sqrt(distance2)
@@ -183,7 +183,7 @@ def _constraints(xy, caps, walls, radius, dt, buffers, broad_phase, obstacle_geo
                 disc_index,
                 proposal[i],
                 braking_reach,
-                surface_gap,
+                surface_gaps[i],
                 (xy, walls, fixed_discs, radius),
             )
             gap = max(0.0, distance - clearance_radius - reserve - MARGIN_M)
@@ -755,6 +755,17 @@ class VelocityProjection:
         self.stopped_robot_surface_gap_m = float(gap)
         self.wall_source = None
 
+    def _surface_gaps(self, count):
+        """Return the surface gap that each walker keeps to a robot at rest, in metres.
+
+        The registered gap is meant for a walker without a clear path. One who follows a way around
+        the robot on which the body fits keeps the gap that this way leaves.
+        """
+        passing = getattr(self.sim.peds, "resting_robot_passing", None)
+        if passing is None:
+            return np.full(count, self.stopped_robot_surface_gap_m)
+        return passing.surface_gaps()
+
     def __call__(self, velocity):
         """Return capped contact velocities, refusing infeasible prescribed motion.
 
@@ -836,7 +847,7 @@ class VelocityProjection:
             (self.indices, self.normals, self.gap_rates, self.warm),
             self.passes,
             (pairs, order),
-            (self.wall_geometry, discs, peds.vel(), self.stopped_robot_surface_gap_m),
+            (self.wall_geometry, discs, peds.vel(), self._surface_gaps(n)),
             getattr(peds, "contact_slide_at_fixed_discs", True),
         )
         sim.contact_projection_passes = self.passes

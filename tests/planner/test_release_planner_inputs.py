@@ -33,6 +33,7 @@ from robot_sf.gym_env.robot_env import RobotEnv
 from robot_sf.nav.occupancy_grid import OccupancyGrid
 from robot_sf.planner import socnav_sampling_v2 as sampling
 from robot_sf.robot.differential_drive import DifferentialDriveRobot
+from robot_sf.robot.reverse_drive import plant_reverse_binding
 from robot_sf.sensor.socnav_observation import SocNavObservationFusion
 from robot_sf.training.scenario_loader import load_scenarios
 
@@ -860,36 +861,107 @@ def test_empty_goal_lattice(base, key):
     assert {ratio * 1.67 for ratio in (0.1, 0.2, 0.35, 0.5)} <= straight
 
 
-@pytest.mark.parametrize("key", ["prediction_planner", "predictive_cem"])
-def test_empty_goal_approach(base, key):
-    """From rest inside the old stopping band, close the gap using native motion."""
+def _drive_to(base, key, distance, bearing, ticks=200):
+    """Drive from rest in an empty 8 m wide room as the episode loop does.
+
+    Returns:
+        Final distance between the robot centre and the goal in metres.
+    """
     scene, env = base
-    passage, obs, _, _ = _passage(env, 2.50, 0, 0, 0, speed=0, people=False)
+    passage, obs, _, _ = _passage(env, 8.0, 0, 0, 0, speed=0, people=False)
     robot = DifferentialDriveRobot(env.simulator.robots[0].config)
-    robot.reset_state(((18.0, 18.0), 0.0))
+    start = np.array([18.0, 18.0])
+    robot.reset_state((tuple(start), 0.0))
     passage.simulator.robots = [robot]
-    obs.update(
-        goal_current=np.array([18.36, 18.0]), goal_next_valid=np.zeros(1), goal_next=np.zeros(2)
-    )
+    goal = start + distance * _axes(bearing)[0]
+    obs.update(goal_current=goal, goal_next_valid=np.zeros(1), goal_next=np.zeros(2))
     fn = _policy(*_resolve(key, scene, 1001), scene, passage, 1001)
-    for _ in range(20):
-        passage.simulator.robot_poses = [robot.pose]
-        pos, h = robot.pose
-        v, w = robot.current_speed
-        obs = dict(
-            obs,
-            robot_position=np.asarray(pos),
-            robot_heading=np.array([h]),
-            robot_speed=np.array([v, w]),
-            robot_velocity_xy=v * _axes(h)[0],
-            robot_angular_velocity=np.array([w]),
-        )
-        RobotEnv._update_occupancy_grid(passage, obs, obs["pedestrians_positions"])
-        action = loop._policy_command_to_env_action(env=passage, config=env.config, command=fn(obs))
-        robot.apply_action(robot.parse_action(action), DT)
-        if math.dist(robot.pos, obs["goal_current"]) <= 0.20:
-            return
-    assert math.dist(robot.pos, obs["goal_current"]) <= 0.20
+    # Without this binding every reverse command is cut to zero, which the
+    # episode loop never does.
+    with plant_reverse_binding(robot.config):
+        for _ in range(ticks):
+            passage.simulator.robot_poses = [robot.pose]
+            pos, h = robot.pose
+            v, w = robot.current_speed
+            obs = dict(
+                obs,
+                robot_position=np.asarray(pos),
+                robot_heading=np.array([h]),
+                robot_speed=np.array([v, w]),
+                robot_velocity_xy=v * _axes(h)[0],
+                robot_angular_velocity=np.array([w]),
+            )
+            RobotEnv._update_occupancy_grid(passage, obs, obs["pedestrians_positions"])
+            action = loop._policy_command_to_env_action(
+                env=passage, config=env.config, command=fn(obs)
+            )
+            robot.apply_action(robot.parse_action(action), DT)
+            if math.dist(robot.pos, goal) <= 0.20:
+                break
+    return math.dist(robot.pos, goal)
+
+
+# The goal baseline and GA3C-CADRL have no stopping tolerance.
+STOPPING = [key for key in PLANNERS if key not in ("goal", "sacadrl")]
+STANDS_BESIDE_GOAL = pytest.mark.xfail(
+    strict=True, reason="Reported property: with the goal beside it, standing wins from rest"
+)
+
+
+@pytest.mark.parametrize(("distance", "degrees"), [(0.36, 0), (0.8, 150)])
+@pytest.mark.parametrize("key", STOPPING)
+def test_empty_room_reaches_the_stop_circle(base, key, distance, degrees):
+    """Register entry A-53: a planner with a stopping tolerance goes on until 0.20 m."""
+    assert _drive_to(base, key, distance, math.radians(degrees)) <= 0.20
+
+
+@pytest.mark.parametrize(
+    ("key", "distance", "degrees"),
+    [
+        *((key, 0.6, 90) for key in STOPPING if key != "predictive_cem"),
+        pytest.param("predictive_cem", 0.6, 90, marks=STANDS_BESIDE_GOAL),
+        pytest.param("prediction_planner", 0.28, 115, marks=STANDS_BESIDE_GOAL),
+    ],
+)
+def test_empty_room_goal_beside_the_robot(base, key, distance, degrees):
+    """The same promise with the goal to the side, where a held command gains least."""
+    assert _drive_to(base, key, distance, math.radians(degrees)) <= 0.20
+
+
+def _held_speeds(key, fn, obs):
+    """Return forward speeds tried from rest and the seconds each one is held."""
+    a = fn._planner_adapter
+    nobody = {"future_peds": np.empty((0, 20, 2)), "mask": np.zeros(0)}
+    if key in (HYBRID, CONTINUOUS):
+        state = a._extract_state(obs)
+        tried = [c.linear for c in a._generate_candidates({**state, "observation": obs}, 1.67)]
+        return tried, a.config.rollout_horizon
+    if key == "risk_dwa":
+        low, high, _, _ = a._dynamic_window(obs, 0.0, 1.67)
+        tried = np.clip((*a.config.linear_candidates, low, high), low, high)
+        return tried, a.config.rollout_steps * a.config.rollout_dt
+    anchor = getattr(a, "_predictor", a)
+    tried = [v for v, _ in anchor._candidate_set(**nobody)]
+    return tried, anchor.config.predictive_horizon_steps * anchor.config.predictive_rollout_dt
+
+
+@pytest.mark.parametrize(
+    "key", ["risk_dwa", "prediction_planner", "predictive_cem", HYBRID, CONTINUOUS]
+)
+def test_slowest_held_speed_ends_nearer_to_the_goal(base, key):
+    """Slowest speed times look-ahead stays below twice the stop circle.
+
+    These five planners hold a speed over their look-ahead and score where it
+    ends. A straight drive of length s from distance d ends nearer only if
+    s < 2 d. The smallest d outside the stop circle is its radius.
+    """
+    scene, env = base
+    passage, obs, _, _ = _passage(env, 8.0, 0, 0, 0, speed=0, people=False)
+    obs.update(goal_current=obs["robot_position"] + [0.21, 0.0], goal_next_valid=np.zeros(1))
+    fn = _policy(*_resolve(key, scene, 1001), scene, passage, 1001)
+    speeds, held = _held_speeds(key, fn, obs)
+    slowest = min(v for v in speeds if v > 1e-6)
+    assert slowest * held < 2 * fn._planner_adapter.config.goal_tolerance
 
 
 @pytest.mark.parametrize(("frozen", "difference"), [(False, 0.0), (True, 1.6)])

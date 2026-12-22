@@ -971,9 +971,12 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
         """Build a risk-adaptive candidate command lattice.
 
         Here, ``lattice`` means a deterministic finite grid of controls formed
-        from discrete speed ratios and heading deltas. A bound planner needs
-        the slow samples to approach a goal even in an empty room. Near-field
-        risk still controls the extra turns and the speed cap.
+        from discrete speed ratios and heading deltas. Register entry A-53
+        requires this planner to go on until its 0.20 m stop circle. Held for
+        the 2 s look-ahead, the slowest base speed of 0.42 m/s ends farther
+        away than standing once the goal is nearer than 0.37 m, so a bound
+        planner keeps the slow samples in an empty room too. Near-field risk
+        still controls the extra turns and the speed cap.
 
         Returns:
             list[tuple[float, float]]: Candidate ``(v, omega)`` commands.

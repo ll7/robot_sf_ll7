@@ -9,11 +9,82 @@
 | Sampling | In 24 of 96 straight placements the old lower bound protruded more than a cell diagonal. The recorded maximum on real maps was 51.08 cm. | The bounded sampler specifies a footprint sweep against the grid. Measure from each pose to the nearest occupied square. Keep its threshold, off-grid rejection and discrete escape rule. |
 | CEM proposal | The outer scorer had the drive and map. The initial proposal saw infinite room and predicted 16.7 cm in one tick from rest. | Bind the prediction adapter after resolving its body size. The test checks line clearance and 0.5 cm of travel at 1 m/s² for 0.1 s on every placement. |
 | People | The shared producer used the old 35 cm radius and tested circles at cell corners. This displaced a symmetric body 10 cm along each axis and could add or miss occupied space. | Select the configured body radius and cell centres together before generating both channels. Test the radius before quantization and the centroid afterwards. |
-| Hybrid scores | Each variant credited up to 9 cm of nonexistent room in the straight passages, while the independent collision bracket passed. | Measure centre-to-segment distance on the bound map. The scoring and clearance terms still apply their own margins. Keep the grid lookup for frozen replay and grid-only input. |
-| Oblique walls | Rounding both ends before drawing could fill squares that the segment missed. The 28.3415 cm intrusion exceeded a 20 cm cell diagonal by 0.0572 cm. | Trace the intervals between grid crossings for both square-distance readers. Test the original platform pose for both readers. |
+| Hybrid scores | Each variant credited up to 9 cm of nonexistent room in the straight passages, while the independent collision bracket passed. At 1,188 poses on the 57 release maps the old reading was up to 24 cm too generous and 30 cm too strict. | Measure centre-to-segment distance on the bound map. The scoring and clearance terms still apply their own margins. Keep the grid lookup for frozen replay and grid-only input. |
+| Oblique walls | Rounding both ends before drawing could fill squares that the segment missed. The 28.3415 cm intrusion exceeded a 20 cm cell diagonal by 0.0572 cm. In 4,000 random placements 1.2 % of slanted walls exceeded it, by up to 4.3 cm. | Trace the intervals between grid crossings for every planner that reads the grid. The first version did so only for the two square-distance readers and left ORCA's probes, the CEM path cost and the hybrids' route search on the old lines. |
 | Reversal | Changing from +0.10 to −0.05 m/s gave 0.3333 cm instead of 0.2500 cm. The 1 cm position allowance for people and exact walls does not apply to a drive equation. | Use the runner's two-phase acceleration conversion for native, prediction and sampling rollouts. Check the first step against the real drive. The symmetric batch implementation already agrees. |
-| Slow commands | A person-free scene removed the 0.167 and 0.334 m/s choices. At 0.36 m from the goal the standalone prediction planner could stay at rest. | Include the existing near-field speed ratios in both bound prediction lattices. Keep the heading choices and the risk cap conditional. Check the straight candidates directly. |
-| CEM terminal heading | For identical trajectories ending 5 cm either side of the centre, costs differed by 1.6 after removing progress. A position-only goal requires no turn once reached. | Treat heading as satisfied inside the existing stop circle in both scalar and batched scores. Keep progress, collision checks and all weights. Test both costs and drive both predictive planners into the 20 cm circle from rest. |
+| Slow commands | Breaks register entry A-53, see the [fault sheet](#fault-sheet-both-predictive-planners-stop-short-of-the-goal). A person-free scene removed the 0.167 and 0.334 m/s choices. At 0.36 m from the goal the standalone prediction planner could stay at rest. | Include the existing near-field speed ratios in both bound prediction lattices. Keep the heading choices and the risk cap conditional. Check the straight candidates directly. |
+| CEM terminal heading | Breaks register entry A-53, same sheet. For identical trajectories ending 5 cm either side of the centre, costs differed by 1.6 after removing progress. A position-only goal requires no turn once reached. | Treat heading as satisfied inside the existing stop circle in both scalar and batched scores. Keep progress, collision checks and all weights. Test both costs and drive both predictive planners into the 20 cm circle from rest. |
+
+## Fault sheet: both predictive planners stop short of the goal
+
+* **Requirement.** Register entry A-53 of 11 December (`configs/benchmarks/assumptions_register_v0_2_0.yaml`): "Planners with
+  a stopping tolerance stop within the arrival radius", 0.20 m. The check of 12 December says that the
+  planner "must keep going until 0.20 m" (`tests/planner/test_release_v0_2_0_arrival_radius.py`).
+* **Broken.** In an empty room both planners stood still 0.23 to 0.45 m before the goal.
+* **Cause, prediction planner.** It holds one speed for its look-ahead of 2 s and scores where the drive
+  ends. Without people nearby its slowest speed was 0.42 m/s. From rest that is 0.75 m of travel, so
+  closer than 0.37 m every drive ended farther away than standing. The rule that follows: slowest
+  speed times look-ahead must stay below twice the stop circle, here below 0.20 m/s.
+* **Cause, CEM.** Its proposal comes from the same speeds. Its score also charged a plan that ended
+  inside the circle for not facing the centre.
+* **Correction.** Offer the slow speeds that the settings already list, now without people nearby too.
+  0.167 m/s meets the rule. Do not charge the heading once a plan ends inside the circle. No weight and no number is new.
+* **Planners concerned.** The rule applies to every planner that holds a speed and scores where it ends:
+  these two, risk-DWA and both hybrids. The last three met it before, because their slowest
+  speeds from rest are 0.10 m/s or less. The empty-room drives cover all eight planners with a
+  stopping tolerance.
+* **Known before.** The gain was known when this was called a fault. In an earlier development
+  comparison the finer speeds alone raised the arrivals of the prediction planner from 464 to 519
+  of 570 and those of the CEM from 476 to 487. The reason for the correction is A-53, not this gain.
+* **Side effect.** The slow speeds apply everywhere, so they change paths far from the goal as well. In
+  one of 25 paired runs (group crossing) the prediction planner now backs away from the group,
+  turns its rear to the goal and drives the last 10 m backward for 19.9 s. See
+  [below](#why-the-prediction-planner-drives-backward).
+* **Tests.** `test_slowest_held_speed_ends_nearer_to_the_goal` for the rule,
+  `test_empty_room_reaches_the_stop_circle` for the drives and
+  `test_cem_terminal_bearing_inside_goal` for the heading.
+
+## Reported, not corrected
+
+### Goal beside a standing robot
+
+The CEM stands still for good when it is at rest and the goal lies about 90 degrees to its side, up to 0.9 m
+away, or 60 to 120 degrees at 0.25 to 0.30 m. The prediction planner comes to rest 0.25 to 0.28 m
+short when it starts within 0.4 m of the goal and the goal lies at 105 to 120 degrees. An earlier check also saw the CEM stand with the goal behind it. That was
+the check itself: it drove without the reverse binding of the episode loop, which cut every reverse
+command to zero. With the binding the CEM reaches 37 of 40 random poses instead of 26.
+
+Two steps of the CEM act together:
+
+1. **The search misses the better plan.** Its proposal is to stand. Every one of the 20 steps gets its own independent
+   noise, so a drawn plan is jerky, pays for the jerks and never holds a turn. Plans that beat standing under
+   the same score exist. With noise held for 5 steps the search finds one in 9 of 9 cases.
+2. **The final comparison discards it.** The planner does not compare the best plan with standing. It compares the
+   plan's first command, held for the whole 2 s. A plan that turns first and then drives becomes 2 s of
+   turning and loses. With the better plan placed among the samples the robot still stands at 0.3 and
+   0.6 m, 3 of 3 each, and drives at 0.9 m, where the best plan is a single curve. Judged by the plan's own cost
+   it drives in all of them.
+
+Removing the pull towards the proposal, or drawing 20 times as many samples, does not help.
+
+Independent noise is the published method, and correlated noise is its known remedy
+([Pinneri et al. 2020](https://arxiv.org/abs/2008.06389), sections 2 and 3.1). The published method runs the first command of the best plan
+and has no second comparison. That comparison is this planner's own rule. The project documented
+both steps and this standstill as a limitation on 30 September
+([baseline notes](../context/issue_9750_baseline_physical_faithfulness.md#documented-limitations)). Either change would alter
+every decision of the planner, not only those beside the goal. The planner therefore stays as it is and the
+two strict expected failures in `test_empty_room_goal_beside_the_robot` hold the finding.
+
+The goal baseline and GA3C-CADRL have no stopping tolerance, so A-53 does not apply. From the same 40 poses,
+0.25 to 2 m from the goal, they pass within 0.20 m in 35 and 13 cases within 20 s. In the others
+they circle the goal at full turn rate, the baseline at 0.2 to 0.6 m and GA3C-CADRL at 0.4 to 2.1 m.
+
+### Why the prediction planner drives backward
+
+Once its rear points at the goal it keeps driving backward at 0.5 m/s. Wider turns among its commands
+do not change this. The score counts progress after 2 s, but half a turn takes 3.1 s at 1 rad/s. By the same
+score backward driving wins for look-aheads up to 5 s and turning first wins from 6 s. The look-ahead equals the trained
+forecast, so this is a property of the planner.
 
 ## Pedestrian grid consumers
 
@@ -60,7 +131,7 @@ Each cell shows arrivals out of 30 and mean milliseconds per decision before →
 
 Both predictive planners entered the circle on all four original 4 m empty passages at widths 0.90, 1.22, 1.80 and 2.50 m. Prediction took 59, 61, 62 and 63 ticks. CEM took 66 in each. The two-second doorway probe still ended outside tolerance for both. The CEM proposal correction cost ten doorway arrivals in this probe. No result was used to choose a parameter, revert a correction or alter a safety check.
 
-Across 20 live decisions for every policy on each of the corridor, station platform and overtaking maps, all 600 observations passed the drive, body, visibility and goal checks. The largest nearest-wall intrusion was 27.39 cm for sampling and 26.79 cm for social force. Both hybrid distance errors were below 0.001 cm. ORCA wall distances remain outside the limit. The predictor used the registered checkpoint without fallback.
+Across 20 live decisions for every policy on each of the corridor, station platform and overtaking maps, all 600 observations passed the drive, body, visibility and goal checks. The largest nearest-wall intrusion was 27.39 cm for sampling and 26.79 cm for social force. Both hybrid distance errors were below 0.001 cm. ORCA's wall distances were outside the limit in that build. The separate wall change corrected them. The predictor used the registered checkpoint without fallback.
 
 The three control policies matched all command and motion digests across 180 paired approaches. Their 180 live decisions also matched the original recording on every common field except the intentionally corrected grid radii. Both hybrid traces happened to match on these approaches despite the score correction. The grid and reversal changes also left the measured approach traces unchanged at their respective steps. These checks cover the sampled inputs, not every possible action or map.
 
@@ -70,4 +141,4 @@ The scenario loader's verified 0.0.8 marker selects the original planner inputs.
 
 ## Reproduction
 
-Run `python -m pytest -q tests/planner/test_release_planner_inputs.py` in the project environment. The only expected failure is the existing ORCA wall test. For paired measurements run `python -m tests.planner.measure_planner_inputs` with optional planner keys. Use the same test and measurement files with the runtime sources from each listed revision, the release manifests and the registered 20-step forecast model. Run on CPU with one numerical thread. The table reuses the most recent unchanged input for each policy. The final CEM timing precedes extraction of the identical scalar and batch heading rule into a shared helper.
+Run `python -m pytest -q tests/planner/test_release_planner_inputs.py` in the project environment. The two expected failures are the standstills beside the goal described above. For paired measurements run `python -m tests.planner.measure_planner_inputs` with optional planner keys. Use the same test and measurement files with the runtime sources from each listed revision, the release manifests and the registered 20-step forecast model. Run on CPU with one numerical thread. The table reuses the most recent unchanged input for each policy. The final CEM timing precedes extraction of the identical scalar and batch heading rule into a shared helper.

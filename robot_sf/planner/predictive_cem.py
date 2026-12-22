@@ -378,8 +378,9 @@ class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
         """Keep the approach bearing penalty only outside the position-only goal.
 
         Returns:
-            Scalar or batched alignment. As in plan(), a pose inside the
-            stop circle need not turn back towards its centre.
+            Scalar or batched alignment. Register entry A-53 lets the planner
+            stop anywhere within 0.20 m of the goal. Charging a plan that ends
+            there for facing away from the centre made standing outside win.
         """
         if self._frozen_inputs:
             return score

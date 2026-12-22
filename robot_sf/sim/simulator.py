@@ -362,6 +362,8 @@ def _make_ped_forces(  # noqa: PLR0913
     robot_force_law: str = POSITION_ONLY_ROBOT_FORCE,
     perceived_robots: list[PerceivedRobotState] | None = None,
     line_of_sight: bool = False,
+    steering: bool = True,
+    braking: bool = True,
 ) -> list[PySFForce]:
     """Configure pedestrian forces for the physics engine.
 
@@ -381,6 +383,8 @@ def _make_ped_forces(  # noqa: PLR0913
             current robot state.
         line_of_sight: When True, a wall between a pedestrian and the robot centre
             removes that pedestrian's robot force.
+        steering: Whether pedestrians step aside for the robot.
+        braking: Whether pedestrians change speed for the robot.
 
     Returns:
         List of Force objects including social, goal attraction, obstacle
@@ -389,9 +393,10 @@ def _make_ped_forces(  # noqa: PLR0913
     forces = pysf_make_forces(sim, config)
     sim.peds.get_contact_fixed_discs = (
         partial(_stopped_robot_discs, robots)
-        if prf_config.is_active and robot_force_law == TTC_ROBOT_FORCE
+        if prf_config.is_active and robot_force_law == TTC_ROBOT_FORCE and braking
         else None
     )
+    sim.peds.contact_slide_at_fixed_discs = steering
     # Only the foundation profile sets this gap, together with an active robot response.
     surface_gap = getattr(config, "stopped_robot_surface_gap_m", None)
     sim.peds.resting_robot_passing = (
@@ -401,7 +406,7 @@ def _make_ped_forces(  # noqa: PLR0913
             surface_gap,
             lambda: pedestrian_response_multipliers,
         )
-        if surface_gap is not None
+        if surface_gap is not None and steering
         else None
     )
 
@@ -435,6 +440,8 @@ def _make_ped_forces(  # noqa: PLR0913
                 get_ped_response_multipliers=multiplier_provider,
                 law=robot_force_law,
                 get_robot_velocity=velocity_provider,
+                steering=steering,
+                braking=braking,
             )
             forces.append(
                 annotate_force_component(
@@ -997,6 +1004,8 @@ def _build_pysf_simulation(  # noqa: C901, PLR0913
             robot_force_law=config.resolved_pedestrian_robot_force_law,
             perceived_robots=perceived_robots,
             line_of_sight=bool(getattr(config, "pedestrian_robot_line_of_sight", False)),
+            steering=bool(getattr(config, "pedestrian_robot_steering", True)),
+            braking=bool(getattr(config, "pedestrian_robot_braking", True)),
         ),
     )
     pysf_sim.peds.max_speed_multiplier = config.peds_speed_mult

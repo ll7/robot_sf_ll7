@@ -163,6 +163,8 @@ def capture_effective_physics(env: Any) -> dict[str, Any]:
                 else {}
             ),
             **({"line_of_sight": True} if sim.config.pedestrian_robot_line_of_sight else {}),
+            **({} if sim.config.pedestrian_robot_steering else {"steering": False}),
+            **({} if sim.config.pedestrian_robot_braking else {"braking": False}),
         },
         # The way around a resting robot turns the walker's goal direction. Heading
         # variants respond to total force; that is recorded separately.

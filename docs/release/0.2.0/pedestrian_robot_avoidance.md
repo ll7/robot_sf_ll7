@@ -111,3 +111,19 @@ resting robot follows the delayed state, as the force does. The per-row
 force record names either setting only when it is set. The `_ped_late_reaction` arm of the
 [campaign analysis plan](../../../configs/benchmarks/campaign_v0_2_0_analysis.md) uses a
 0.5 s delay; no arm uses line of sight.
+
+## Switching off one part of the response
+
+Two settings serve counter-experiments. Both default to true and appear in the physics record only
+when off. People change their path and their speed as separate adjustments when they avoid someone
+([Huber et al. 2014](https://doi.org/10.1371/journal.pone.0089589)), so the switches divide the
+response there.
+
+| Setting | Off removes | Stays |
+| --- | --- | --- |
+| `pedestrian_robot_steering` | the part of the avoidance force across the walking direction, the way around a resting robot, a waypoint under it counting as passed, and the slide along its body | every change of speed |
+| `pedestrian_robot_braking` | the part of the force along the walking direction, slowing as well as hurrying, and the stop in front of a resting robot | stepping aside |
+
+The walking direction is the velocity above 0.1 m/s and otherwise the way to the target, as in the
+heading weight. With both off, pedestrians take the same path as with
+`prf_config.is_active: false`.

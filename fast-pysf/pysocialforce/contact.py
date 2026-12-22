@@ -175,6 +175,23 @@ def _constraints(xy, caps, walls, radius, dt, buffers, broad_phase, obstacle_geo
     return count
 
 
+@njit(nogil=True)
+def _brake_without_turning(velocity, indices, normals, gap_rates, count, wall_count):
+    """Meet the speed bounds at fixed discs by slowing down in the walking direction.
+
+    The normal projection alone would let a walker slide around the disc.
+    """
+    for k in range(count):
+        i, j = indices[k]
+        if j >= -wall_count:
+            continue
+        inward = -(velocity[i, 0] * normals[k, 0] + velocity[i, 1] * normals[k, 1])
+        if inward > gap_rates[k]:
+            scale = gap_rates[k] / inward
+            velocity[i, 0] *= scale
+            velocity[i, 1] *= scale
+
+
 @njit(nogil=True, inline="always")
 def _cap(velocity, i, caps):
     """Keep each corrected velocity inside its existing execution speed ball."""
@@ -624,7 +641,18 @@ def _pair_sweeps(velocity, caps, fixed, indices, normals, gap_rates, count, targ
 
 @njit(nogil=True, cache=DISK_CACHE)
 def _project(  # noqa: PLR0912, PLR0913
-    xy, velocity, caps, walls, radius, dt, fixed, buffers, passes, broad_phase, obstacle_geometry
+    xy,
+    velocity,
+    caps,
+    walls,
+    radius,
+    dt,
+    fixed,
+    buffers,
+    passes,
+    broad_phase,
+    obstacle_geometry,
+    slide_at_discs=True,
 ):
     """Bind broad phase and solve in one compiled call.
 
@@ -658,6 +686,8 @@ def _project(  # noqa: PLR0912, PLR0913
                 if not fixed[i]:
                     _cap(velocity, i, caps)
         return False, 0
+    if not slide_at_discs:
+        _brake_without_turning(velocity, indices, normals, gap_rates, count, len(walls))
     proposal = velocity.copy()
     wall_free = True
     for k in range(count):
@@ -785,6 +815,7 @@ class VelocityProjection:
             self.passes,
             (pairs, order),
             (self.wall_geometry, discs, peds.vel(), self.stopped_robot_surface_gap_m),
+            getattr(peds, "contact_slide_at_fixed_discs", True),
         )
         sim.contact_projection_passes = self.passes
         if fallback:

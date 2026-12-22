@@ -164,6 +164,8 @@ class PedState:
         self.get_contact_fixed_discs: (
             Callable[[], tuple[tuple[float, float, float, float], ...]] | None
         ) = None
+        # False makes walkers brake at these discs without sliding around them.
+        self.contact_slide_at_fixed_discs: bool = True
         # Optional rule that turns goal directions around a robot at rest.
         self.resting_robot_passing: Callable[[np.ndarray], np.ndarray] | None = None
         self.default_tau = config.tau

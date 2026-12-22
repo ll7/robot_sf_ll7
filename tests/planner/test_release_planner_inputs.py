@@ -914,11 +914,14 @@ STANDS_BESIDE_GOAL = pytest.mark.xfail(
 )
 
 
-@pytest.mark.parametrize(("distance", "degrees"), [(0.36, 0), (0.8, 150)])
+@pytest.mark.parametrize(("distance", "degrees", "ticks"), [(0.36, 0, 60), (0.8, 150, 200)])
 @pytest.mark.parametrize("key", STOPPING)
-def test_empty_room_reaches_the_stop_circle(base, key, distance, degrees):
-    """Register entry A-53: a planner with a stopping tolerance goes on until 0.20 m."""
-    assert _drive_to(base, key, distance, math.radians(degrees)) <= 0.20
+def test_empty_room_reaches_the_stop_circle(base, key, distance, degrees, ticks):
+    """Register entry A-53: a planner with a stopping tolerance goes on until 0.20 m.
+
+    The short limit matters: a standing CEM can be freed by a lucky draw.
+    """
+    assert _drive_to(base, key, distance, math.radians(degrees), ticks) <= 0.20
 
 
 @pytest.mark.parametrize(

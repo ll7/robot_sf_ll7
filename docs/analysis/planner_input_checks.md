@@ -20,13 +20,16 @@
 * **Requirement.** Register entry A-53 of 11 December (`configs/benchmarks/assumptions_register_v0_2_0.yaml`): "Planners with
   a stopping tolerance stop within the arrival radius", 0.20 m. The check of 12 December says that the
   planner "must keep going until 0.20 m" (`tests/planner/test_release_v0_2_0_arrival_radius.py`).
-* **Broken.** In an empty room both planners stood still 0.23 to 0.45 m before the goal.
+* **Broken.** In an empty room both planners stood still 0.23 to 0.45 m before the goal. From 40 random
+  poses the uncorrected CEM reached the circle in 20 cases within 20 s.
 * **Cause, prediction planner.** It holds one speed for its look-ahead of 2 s and scores where the drive
   ends. Without people nearby its slowest speed was 0.42 m/s. From rest that is 0.75 m of travel, so
   closer than 0.37 m every drive ended farther away than standing. The rule that follows: slowest
   speed times look-ahead must stay below twice the stop circle, here below 0.20 m/s.
 * **Cause, CEM.** Its proposal comes from the same speeds. Its score also charged a plan that ended
-  inside the circle for not facing the centre.
+  inside the circle for not facing the centre. The two corrections are needed together. With the slow
+  speeds alone it reaches the circle from 37 of 40 random poses, but on a straight approach it stands
+  0.25 to 0.27 m before the goal for 12 to 28 s (10 of 10) until a random draw frees it. With both it needs about 1 s.
 * **Correction.** Offer the slow speeds that the settings already list, now without people nearby too.
   0.167 m/s meets the rule. Do not charge the heading once a plan ends inside the circle. No weight and no number is new.
 * **Planners concerned.** The rule applies to every planner that holds a speed and scores where it ends:
@@ -52,7 +55,9 @@ The CEM stands still for good when it is at rest and the goal lies about 90 degr
 away, or 60 to 120 degrees at 0.25 to 0.30 m. The prediction planner comes to rest 0.24 to 0.28 m
 from the goal when it starts within 0.6 m of it and the goal lies at 105 to 120 degrees. An earlier check also saw the CEM stand with the goal behind it. That was
 the check itself: it drove without the reverse binding of the episode loop, which cut every reverse
-command to zero. With the binding the CEM reaches 37 of 40 random poses instead of 26.
+command to zero. With the binding the CEM reaches 37 of 40 random poses instead of 26. The table of
+paired development runs below was measured without the binding too, so its counts for the two predictive planners show
+the older check, not the episode loop.
 
 Two steps of the CEM act together:
 

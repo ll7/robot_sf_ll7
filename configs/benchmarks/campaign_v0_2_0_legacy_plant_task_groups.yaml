@@ -23,6 +23,7 @@ changed:
   - francis2023_exiting_elevator  # pedestrian destination moved clear of the arrival path
   - francis2023_pedestrian_obstruction  # pedestrian destination moved clear of the arrival path
   - francis2023_robot_overtaking  # pedestrian destination moved clear of the arrival path
+  - francis2023_following_human  # the pedestrian leads on a walk of their own
 time_budget_only:
   - classic_merging_low                       # horizon 600 -> 650
   - classic_merging_medium                    # horizon 600 -> 650
@@ -49,7 +50,6 @@ unchanged:
   - francis2023_down_path
   - francis2023_entering_room
   - francis2023_exiting_room
-  - francis2023_following_human
   - francis2023_frontal_approach
   - francis2023_intersection_no_gesture
   - francis2023_intersection_proceed

@@ -127,6 +127,42 @@ local, and a general planner would change every scene.
   behavior. Nothing written is broken, and it stays as built. *Join*, *leave* and *wait* do not refer to the robot.
 * **Control.** The parallel walk ("down path") and the leading scene give identical paths.
 
+## Effects measured afterwards
+
+Complete paired development runs on starts 1001 to 1005. A is an arrival, T a timeout and C a contact, one letter per
+start. They illustrate the corrections and decided none of them. Rows left out ended the same before and after.
+
+| Sheet | Scene | Planner | Before | After |
+| --- | --- | --- | --- | --- |
+| 1a | blind corner, 2.50 m | hybrid | TTTTT | AAAAA |
+| 1a | the same | hybrid with corridor subgoals | TTTTT | AAAAA |
+| 1b, 2 | 1.80 m footway, two oncoming | hybrid with corridor subgoals | TTTTT | AATAA |
+| 1b | the same | risk-DWA | AAAAA | AAATA |
+| 1b | 1.22 m beside an obstacle, one oncoming | prediction planner | AAATA | AAAAA |
+| 1b | the same | predictive CEM | TTTTT | TTTTC |
+| 1b, 2 | the same | hybrid with corridor subgoals | TTTTT | ATTTT |
+| 2 | 1.80 m footway, one in the same direction | hybrid with corridor subgoals | TATAA | AATAA |
+| 3 | following a person | goal baseline | AAAAA | CCCCC |
+| 3 | the same | prediction planner | TTTTT | AAAAA |
+| 3 | the same | predictive CEM | AATAA | AAAAA |
+| 3 | the same | social force | AACAC | AAAAA |
+| 3 | the same | GA3C-CADRL | AACAA | AAAAA |
+
+* **Sheet 2b.** The hybrid with corridor subgoals needs 46.6 instead of 52.4 s in a merging scene and 16.9 instead of 18.4 s at
+  a T-intersection. The standard hybrid drives identical paths, because its recentering score never decided there.
+* **Sheet 3.** Both hybrids need 23.5 instead of 51 s. The goal baseline is faster than the person it follows and runs into them.
+* **Places at a corridor mouth.** In 1,200 random placements of a resting robot, a walker and its targets, with a way as wide
+  as the body in each, 270 walkers did not arrive before and 6 do not now.
+* **Robot drives off again.** In 6,678 paired cases a resting robot restarts straight ahead while walkers pass. Bodies overlap in 453
+  instead of 1,517, and in no case that was free before.
+* **Unchanged.** Identical paths in 27 of 27 runs with planners and scenes not concerned, in 16 of 16 runs of the frozen 0.0.8 version
+  and in 240 of 240 crowd tests without a robot (single file, bottleneck, two-way corridor).
+
+**What remains.** A robot in the middle of a 1.80 m footway leaves 0.55 m on both sides, one centimetre less than the body, and both wait.
+In the 1.22 m passage robot and walker cannot pass each other, and nobody steps back. A walker whose script ends beside
+the robot still stands there. While the robot still moves, a walker keeps choosing its side by the local push alone. The hybrid's
+escape drives along the wall at 0.3 m/s when straight on scores best. A start 0.195 m from the wall then takes the whole time limit.
+
 ## Switches for counter-experiments
 
 Each switch is off by default, changes one rule or number, leaves the default record and commands

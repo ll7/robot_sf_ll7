@@ -15,6 +15,9 @@ Usage::
     uv run python scripts/validation/check_passage_set.py --run --seeds 1001-1005 --out rows.jsonl
     uv run python scripts/validation/check_passage_set.py --report rows.jsonl
 
+``--folder DIR`` checks the ``people.yaml`` and ``empty.yaml`` that ``write_folder`` of the
+generator has written into DIR instead of the committed set.
+
 The report reads the people's recorded paths. It cannot show how they would react to a robot that
 is already moving; a robot that waits at its start until they have passed avoids that question.
 """
@@ -28,7 +31,7 @@ import sys
 import time
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor, as_completed
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from functools import cache
 from itertools import combinations, pairwise
 from pathlib import Path
@@ -63,6 +66,27 @@ OVERLAP_TOLERANCE_M = 1e-6
 Vec = tuple[float, float]
 
 
+@dataclass(frozen=True)
+class Case:
+    """What the simulator loads for one scenario."""
+
+    name: str
+    walls: Any
+    route: tuple[Vec, ...]
+    start_zone: tuple[float, float]  # half its size along x and y
+    walkers: tuple[Any, ...]
+    limit_s: float
+    facts: dict[str, Any]
+
+
+def matrix_for(kind: str, folder: Path | None) -> Path:
+    """Return the scenario file for a kind of episode."""
+    part = "empty" if kind == "empty" else "people"
+    if folder is not None:
+        return folder.resolve() / f"{part}.yaml"
+    return cells.EMPTY_MATRIX if part == "empty" else cells.PEOPLE_MATRIX
+
+
 # --- episodes ----------------------------------------------------------------------------------
 
 
@@ -91,7 +115,27 @@ def _scenarios(matrix: Path) -> dict[str, dict[str, Any]]:
     return {str(s["name"]): dict(s) for s in _load_campaign_scenarios(cfg)}
 
 
-def run_episode(kind: str, name: str, seed: int) -> dict[str, Any]:
+@cache
+def load_case(matrix: Path, name: str) -> Case:
+    """Read walls, route, people and time limit of a scenario from its files."""
+    from robot_sf.training.scenario_loader import build_robot_config_from_scenario
+
+    scenario = _scenarios(matrix)[name]
+    config = build_robot_config_from_scenario(scenario, scenario_path=REPO / "scenarios.yaml")
+    (map_def,) = config.map_pool.map_defs.values()
+    (ax, ay), _, (cx, cy) = map_def.robot_spawn_zones[0]
+    return Case(
+        name=name,
+        walls=unary_union([p for o in map_def.obstacles for p in o.iter_polygons()]),
+        route=tuple(map_def.robot_routes[0].waypoints),
+        start_zone=(abs(cx - ax) / 2, abs(cy - ay) / 2),
+        walkers=tuple(map_def.single_pedestrians),
+        limit_s=scenario["simulation_config"]["max_episode_steps"] * STEP_S,
+        facts=scenario["metadata"]["passage_set"],
+    )
+
+
+def run_episode(kind: str, name: str, seed: int, folder: Path | None = None) -> dict[str, Any]:
     """Run one episode and return its compact row.
 
     Returns:
@@ -100,9 +144,7 @@ def run_episode(kind: str, name: str, seed: int) -> dict[str, Any]:
     from robot_sf.benchmark.map_runner import map_runner
 
     started = time.perf_counter()
-    scenario = dict(
-        _scenarios(cells.EMPTY_MATRIX if kind == "empty" else cells.PEOPLE_MATRIX)[name]
-    )
+    scenario = dict(_scenarios(matrix_for(kind, folder))[name])
     if kind == "alone":
         scenario["simulation_config"] = scenario["simulation_config"] | {
             "prf_config": {"is_active": False}
@@ -147,50 +189,38 @@ def run_episode(kind: str, name: str, seed: int) -> dict[str, Any]:
 # --- what the people do ----------------------------------------------------------------------------
 
 
-@cache
-def _walls(name: str):
-    scene = _scene(name)
-    from shapely.geometry import box
-
-    return unary_union([box(x, y, x + w, y + h) for x, y, w, h in scene.walls])
-
-
-@cache
-def _scene(name: str) -> cells.Scene:
-    return {s.name: s for s in [*cells.people_scenes(), *cells.empty_scenes()]}[name]
-
-
-def people_problems(name: str, tracks: list[list[Vec]]) -> list[str]:
+def people_problems(case: Case, tracks: list[list[Vec]]) -> list[str]:
     """Return what goes wrong when the people walk: moved start, jump, overlap, stuck, late.
 
     Returns:
         One short text per problem, empty when everybody walks through.
     """
     checks = _role_checks()
-    scene, walls = _scene(name), _walls(name)
     problems = []
-    if len(tracks) != len(scene.walkers):
-        return [f"{len(tracks)} people instead of {len(scene.walkers)}"]
-    for i, (walker, track) in enumerate(zip(scene.walkers, tracks, strict=True), 1):
+    if len(tracks) != len(case.walkers):
+        return [f"{len(tracks)} people instead of {len(case.walkers)}"]
+    for walker, track in zip(case.walkers, tracks, strict=True):
+        who = walker.id
         if math.dist(track[0], walker.start) > checks.MOVED_TOLERANCE_M:
-            problems.append(f"h{i} start moved")
+            problems.append(f"{who} start moved")
         if max(math.dist(a, b) for a, b in pairwise(track)) > JUMP_M:
-            problems.append(f"h{i} jumps")
-        gap = min(walls.distance(Point(p)) for p in track) - cells.PED_RADIUS_M
+            problems.append(f"{who} jumps")
+        gap = min(case.walls.distance(Point(p)) for p in track) - cells.PED_RADIUS_M
         if gap < -OVERLAP_TOLERANCE_M:
-            problems.append(f"h{i} in a wall by {-gap:.3f} m")
+            problems.append(f"{who} in a wall by {-gap:.3f} m")
         target = walker.trajectory[-1]
-        stops = [walker.trajectory[walker.wait_at[0]]] if walker.wait_at else []
+        stops = [walker.trajectory[rule.waypoint_index] for rule in walker.wait_at or []]
         if checks.stuck_intervals(
             track, [math.inf] * len(track), target=target, wait_points=stops, dt=STEP_S
         ):
-            problems.append(f"h{i} stuck")
+            problems.append(f"{who} stuck")
         if math.dist(track[-1], target) > PED_ARRIVAL_M:
-            problems.append(f"h{i} does not arrive")
-    for (i, a), (j, b) in combinations(enumerate(tracks, 1), 2):
+            problems.append(f"{who} does not arrive")
+    named = zip([w.id for w in case.walkers], tracks, strict=True)
+    for (i, a), (j, b) in combinations(named, 2):
         gap = min(math.dist(p, q) for p, q in zip(a, b, strict=True)) - 2 * cells.PED_RADIUS_M
         if gap < -OVERLAP_TOLERANCE_M:
-            problems.append(f"h{i} and h{j} overlap by {-gap:.3f} m")
+            problems.append(f"{i} and {j} overlap by {-gap:.3f} m")
     return problems
 
 
@@ -277,12 +307,6 @@ def gap_to_people(robot: list[Vec], people: list[list[Vec]]) -> float:
     )
 
 
-def _start_points(across: float) -> list[Vec]:
-    """Return the centre and the corners of the start zone, relative to its centre."""
-    dx, dy = cells.ZONE_ALONG_M / 2, across / 2
-    return [(0.0, 0.0), (dx, dy), (dx, -dy), (-dx, dy), (-dx, -dy)]
-
-
 def find_way(
     route: list[Vec],
     people: list[list[Vec]],
@@ -324,22 +348,25 @@ def find_way(
     return None
 
 
-def _shifted_routes(scene: cells.Scene) -> list[list[Vec]]:
-    (x, y), *rest = scene.route
-    return [[(x + dx, y + dy), *rest] for dx, dy in _start_points(scene.zone_across)]
+def _routes_from_all_starts(case: Case) -> list[list[Vec]]:
+    """Return the route from the centre and from each corner of the start zone."""
+    (x, y), *rest = case.route
+    dx, dy = case.start_zone
+    corners = [(0.0, 0.0), (dx, dy), (dx, -dy), (-dx, dy), (-dx, -dy)]
+    return [[(x + ax, y + ay), *rest] for ax, ay in corners]
 
 
-def _other_routes(scene: cells.Scene) -> dict[str, tuple[list[Vec], int]]:
+def _other_routes(case: Case) -> dict[str, tuple[list[Vec], int]]:
     """Return routes through a bay or the other way of an island, with the waiting point."""
-    start, goal = scene.route[0], scene.route[-1]
-    if scene.layout == "passing_bays":
-        x = scene.facts["bay_start_x"][0] + cells.BAY_M / 2
-        aside = (x, start[1] + scene.facts["width_m"] / 2 + cells.BAY_M / 2)
+    start, goal, facts = case.route[0], case.route[-1], case.facts
+    if facts["layout"] == "passing_bays":
+        x = facts["bay_start_x"][0] + cells.BAY_M / 2
+        aside = (x, start[1] + facts["width_m"] / 2 + cells.BAY_M / 2)
         return {"first_bay": ([start, (x, start[1]), aside, (x, start[1]), goal], 2)}
-    if scene.layout == "island":
-        y = scene.facts["other_way_y"]
-        before, behind = (x + d for x, d in zip(scene.facts["passage_x"], (-1.2, 1.2), strict=True))
-        return {"other_way": ([start, (before, y), (behind, y), goal], 0)}
+    if facts["layout"] == "island":
+        y, (first, last) = facts["other_way_y"], facts["passage_x"]
+        around = [start, (first - 1.2, y), (last + 1.2, y), goal]
+        return {"other_way": (around, 0)}
     return {}
 
 
@@ -356,36 +383,35 @@ def first_sight(robot: list[Vec], person: list[Vec], walls: Any) -> float | None
     return None
 
 
-def scenario_report(name: str, rows: list[dict[str, Any]]) -> dict[str, Any]:
+def scenario_report(case: Case, rows: list[dict[str, Any]]) -> dict[str, Any]:
     """Judge one scenario with people from its recorded episodes.
 
     Returns:
         Problems, the undisturbed encounter and the ways through.
     """
-    scene, walls = _scene(name), _walls(name)
-    limit = cells.render_entry(scene)["simulation_config"]["max_episode_steps"] * STEP_S
+    walls, limit = case.walls, case.limit_s
     alone = [r for r in rows if r["kind"] == "alone"]
     waiting = [r for r in rows if r["kind"] == "waiting"]
     empty = [r for r in rows if r["kind"] == "empty"]
-    problems = sorted({p for r in [*alone, *waiting] for p in people_problems(name, r["people"])})
+    problems = sorted({p for r in [*alone, *waiting] for p in people_problems(case, r["people"])})
     moved = max(math.dist(r["robot"][0], p) for r in [*alone, *waiting] for p in r["robot"])
-    free = timed_path(list(scene.route), {})
+    free = timed_path(list(case.route), {})
     people = [[tuple(p) for p in track] for track in alone[0]["people"]]
     first = people[0]
     closest = min(range(len(free)), key=lambda k: math.dist(free[k], first[min(k, len(first) - 1)]))
     seen = first_sight(free, first, walls)
     ways: dict[str, Any] = {}
     for row in waiting:
-        for route in _shifted_routes(scene):
+        for route in _routes_from_all_starts(case):
             ways.setdefault("wait_at_start", []).append(
                 find_way(route, row["people"], walls, limit)
             )
-        for label, (route, hold_at) in _other_routes(scene).items():
+        for label, (route, hold_at) in _other_routes(case).items():
             ways.setdefault(label, []).append(
                 find_way(route, row["people"], walls, limit, hold_at=hold_at, waits=hold_at > 0)
             )
     return {
-        "name": name,
+        "name": case.name,
         "problems": problems,
         "robot_moved_m": round(moved, 4),
         "same_paths_alone": all(r["people"] == alone[0]["people"] for r in alone),
@@ -402,22 +428,24 @@ def scenario_report(name: str, rows: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def report(rows: list[dict[str, Any]]) -> dict[str, Any]:
+def report(rows: list[dict[str, Any]], folder: Path | None = None) -> dict[str, Any]:
     """Return the judgement of every scenario found in the rows."""
     by_name: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for row in rows:
         by_name[row["name"].removesuffix("__empty")].append(row)
+    matrix = matrix_for("people", folder)
+    names = list(_scenarios(matrix))
     people = [
-        scenario_report(s.name, by_name[s.name])
-        for s in cells.people_scenes()
-        if {"alone", "waiting"} <= {r["kind"] for r in by_name[s.name]}
+        scenario_report(load_case(matrix, name), by_name[name])
+        for name in names
+        if {"alone", "waiting"} <= {r["kind"] for r in by_name[name]}
     ]
     empty = {
-        s.name: dict(sorted(_count(r["ending"] for r in by_name[s.name]).items()))
-        for s in cells.empty_opening_scenes()
-        if by_name[s.name]
+        name: dict(sorted(_count(r["ending"] for r in found).items()))
+        for name, found in by_name.items()
+        if name not in names
     }
-    return {"with_people": people, "empty_openings": empty}
+    return {"with_people": people, "empty_only": empty}
 
 
 def _count(values: Any) -> dict[str, int]:
@@ -441,20 +469,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--workers", type=int, default=3)
     parser.add_argument("--out", type=Path)
     parser.add_argument("--report", type=Path)
+    parser.add_argument("--folder", type=Path, help="scenario folder instead of the committed set")
     args = parser.parse_args(argv)
+    seeds = parse_dev_seeds(args.seeds)
     if args.report:
         rows = [json.loads(line) for line in args.report.read_text().splitlines()]
-        json.dump(report(rows), sys.stdout, indent=1)
+        json.dump(report(rows, args.folder), sys.stdout, indent=1)
         return 0
     if not args.run or args.out is None:
         parser.error("choose --run with --out, or --report")
-    scenes = {"empty": cells.empty_scenes()}
     tasks = [
-        (kind, scene.name, seed)
+        (kind, name, seed, args.folder)
         for kind in args.kinds.split(",")
-        for scene in scenes.get(kind, cells.people_scenes())
-        if args.names in scene.name
-        for seed in parse_dev_seeds(args.seeds)
+        for name in _scenarios(matrix_for(kind, args.folder))
+        if args.names in name
+        for seed in seeds
     ]
     with ProcessPoolExecutor(max_workers=args.workers) as pool, args.out.open("a") as out:
         for done in as_completed([pool.submit(run_episode, *task) for task in tasks]):

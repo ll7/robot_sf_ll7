@@ -143,7 +143,7 @@ def test_draw_is_the_same_in_a_new_process_and_differs_between_streams() -> None
     """The rule alone fixes the draw, whatever the hash seed of the process."""
     code = (
         "from robot_sf.benchmark.scenario import passage_set_cells as p;"
-        "print(p.draw_openings('random')[:7]); print(p.draw_openings('trial', per_cell=5)[:7])"
+        "print(p.draw_openings('random')[:7]); print(p.draw_openings('trial')[:7])"
     )
     runs = [
         subprocess.check_output(
@@ -165,7 +165,8 @@ def test_two_random_openings_in_each_of_24_cells() -> None:
     assert len(drawn) == 48
     cells = Counter()
     for d in drawn:
-        band = next(i for i, (lo, hi) in enumerate(BANDS) if lo <= d["width_m"] <= hi)
+        band = max(i for i, (low, _) in enumerate(BANDS) if low <= d["width_m"])
+        assert d["width_m"] <= 2.50
         cells[d["layout"], band, min(d["people"], 3)] += 1
         assert 1 <= d["people"] <= 4
     assert len(cells) == 24
@@ -174,7 +175,7 @@ def test_two_random_openings_in_each_of_24_cells() -> None:
     assert Counter(d["sight"] for d in drawn) == {"in_view": 24, "hidden": 24}
 
 
-@pytest.mark.parametrize("group", ["random", "empty_opening"])
+@pytest.mark.parametrize("group", ["random", "width_probe"])
 def test_width_and_depth_in_the_map_are_the_declared_ones(group: str) -> None:
     """The passage a disc can use and the length of the narrow part match the scenario file."""
     limits = {"doorway": (0.06, 0.40), "corridor": (2.0, 6.0)}
@@ -297,8 +298,8 @@ def test_every_scenario_with_people_has_an_identical_empty_version() -> None:
     """Same walls, zones, route and time limit; nobody in it."""
     people, empty = _people(), _empty()
     assert len(people) == 60
-    assert len(_group("empty_opening")) == 24
-    assert set(empty) == {f"{name}__empty" for name in people} | set(_group("empty_opening"))
+    assert len(_group("width_probe")) == 24
+    assert set(empty) == {f"{name}__empty" for name in people} | set(_group("width_probe"))
     for name, entry in people.items():
         twin = empty[f"{name}__empty"]
         a, b = _entry_map(entry), _entry_map(twin)
@@ -313,12 +314,175 @@ def test_every_scenario_with_people_has_an_identical_empty_version() -> None:
         assert not entry.get("single_pedestrians")
 
 
-def test_empty_openings_span_the_widths_around_the_robot() -> None:
-    """One width in each 24th of 0.80-1.60 m, half doorways and half corridors."""
-    declared = [e["metadata"]["passage_set"] for e in _group("empty_opening").values()]
-    assert Counter(d["layout"] for d in declared) == {"doorway": 12, "corridor": 12}
-    slots = sorted(int((d["width_m"] - 0.80) / (0.80 / 24)) for d in declared)
-    assert slots == list(range(24))
+def test_width_probes_change_nothing_but_the_width() -> None:
+    """Four widths around each of three limits, in one doorway and one corridor."""
+    probes = _group("width_probe")
+    found = {
+        (d["layout"], d["limit_m"], round(d["width_m"] - d["limit_m"], 4))
+        for d in (e["metadata"]["passage_set"] for e in probes.values())
+    }
+    offsets = (-0.05, -0.02, 0.02, 0.05)
+    assert found == set(itertools.product(("doorway", "corridor"), (0.94, 1.10, 1.30), offsets))
+    assert len(probes) == 24
+    for layout in ("doorway", "corridor"):
+        maps = [
+            _entry_map(e)
+            for e in probes.values()
+            if e["metadata"]["passage_set"]["layout"] == layout
+        ]
+        rest = {
+            (
+                m.width,
+                m.height,
+                tuple(m.robot_routes[0].waypoints),
+                m.robot_spawn_zones[0],
+                m.robot_goal_zones[0],
+                round(_depth_on_route(m), 3),
+            )
+            for m in maps
+        }
+        assert len(rest) == 1
+
+
+# --- changing one thing ---------------------------------------------------------------------------
+
+
+def _scene(name: str) -> ps.Scene:
+    return next(s for s in ps.people_scenes() if s.name == name)
+
+
+FOUR = "opening_doorway_1p50_1p80_3to4_b"  # four people toward the robot, first hidden
+
+
+def test_deleting_people_leaves_the_others_as_they_were(tmp_path: Path) -> None:
+    """Every subset keeps identity, start, path, speed and start time of the remaining people."""
+    scene = _scene(FOUR)
+    everybody = {w.ident: w for w in scene.walkers}
+    assert len(everybody) == 4
+    subsets = [
+        ps.without(scene, gone)
+        for size in range(1, 5)
+        for gone in itertools.combinations(everybody, size)
+    ]
+    assert len({s.name for s in subsets}) == 15
+    ps.write_folder([scene, *subsets], tmp_path / "subsets")
+    entries = _entries(tmp_path / "subsets" / "people.yaml")
+    full = {w["id"]: w for w in entries[scene.name]["single_pedestrians"]}
+    starts = {
+        p.id: p.start
+        for p in convert_map(str(tmp_path / "subsets" / f"{scene.name}.svg")).single_pedestrians
+    }
+    for subset in subsets[:-1]:
+        entry = entries[subset.name]
+        assert entry["single_pedestrians"] == [full[w.ident] for w in subset.walkers]
+        map_def = convert_map(str(tmp_path / "subsets" / f"{subset.name}.svg"))
+        assert {p.id: p.start for p in map_def.single_pedestrians} == {
+            w.ident: starts[w.ident] for w in subset.walkers
+        }
+    assert subsets[-1].walkers == ()
+    with pytest.raises(ValueError, match="h9"):
+        ps.without(scene, ["h9"])
+
+
+def test_deletion_keeps_the_start_and_the_random_numbers_of_the_simulator(tmp_path: Path) -> None:
+    """The robot and the remaining people start at the same places, and later draws agree."""
+    import numpy as np
+
+    from robot_sf.gym_env.environment_factory import make_robot_env
+    from robot_sf.training.scenario_loader import build_robot_config_from_scenario
+
+    scene = _scene(FOUR)
+    ps.write_folder([scene, ps.without(scene, ["h2", "h3"])], tmp_path / "pair")
+    matrix = tmp_path / "pair" / "people.yaml"
+    found = []
+    for scenario in load_scenarios(matrix):
+        config = build_robot_config_from_scenario(scenario, scenario_path=matrix)
+        env = make_robot_env(config=config, seed=1001)
+        try:
+            env.reset(seed=1001)
+            simulator = env.simulator
+            order = [p.id for p in simulator.map_def.single_pedestrians]
+            found.append(
+                {
+                    "robot": simulator.robot_poses[0],
+                    "goal": tuple(simulator.robot_navs[0].waypoints[-1]),
+                    "people": {i: tuple(p) for i, p in zip(order, simulator.ped_pos, strict=True)},
+                    "next": np.random.random(),
+                }
+            )
+        finally:
+            env.close()
+    full, reduced = found
+    assert list(reduced["people"]) == ["h1", "h4"]
+    assert reduced["people"].items() <= full["people"].items()
+    assert reduced["robot"] == full["robot"]
+    assert reduced["goal"] == full["goal"]
+    assert reduced["next"] == full["next"]
+
+
+def test_one_input_changes_and_everything_else_stays() -> None:
+    """Start delay, walking line and width can each be changed alone."""
+    scene = _scene(FOUR)
+    first, *others = scene.walkers
+
+    later = ps.delayed(scene, "h1", 2.0)
+    assert later.walkers[0].delay == pytest.approx(first.delay + 2.0)
+    assert ps.replace(later.walkers[0], delay=first.delay) == first
+    assert later.walkers[1:] == tuple(others)
+    assert (later.walls, later.route) == (scene.walls, scene.route)
+
+    aside = ps.shifted(scene, "h1", 0.04)
+    moved = aside.walkers[0]
+    assert aside.walkers[1:] == tuple(others)
+    assert (aside.walls, aside.route) == (scene.walls, scene.route)
+    middle = (scene.facts["meeting_point"][0], None)
+    lines = [
+        {round(y, 6) for x, y in w.trajectory if abs(x - middle[0]) < 1.5} for w in (first, moved)
+    ]
+    assert [round(y - 0.04, 6) for y in lines[1]] == list(lines[0])
+
+    wider = ps.with_width(scene, 1.90)
+    assert (wider.walkers, wider.route) == (scene.walkers, scene.route)
+    assert wider.facts["width_m"] == 1.90
+    assert len(wider.walls) == len(scene.walls)
+    assert sum(a != b for a, b in zip(wider.walls, scene.walls, strict=True)) == 2
+
+    for changed in (later, aside, wider):
+        assert ps.emptied([changed])[0].walkers == ()
+        assert changed.name != scene.name
+
+
+def test_a_shifted_line_keeps_the_time_at_the_opening() -> None:
+    """A person who first walks to the line starts earlier or later by the change in path."""
+    scene = _scene(FOUR)
+    x, y = scene.facts["meeting_point"]
+    for shift in (-0.05, 0.05):
+        times = []
+        for walker in (scene.walkers[0], ps.shifted(scene, "h1", shift).walkers[0]):
+            path = LineString([walker.start, *walker.trajectory])
+            times.append(walker.delay + path.project(Point(x, y)) / walker.speed)
+        assert times[1] == pytest.approx(times[0], abs=1e-6)
+
+
+def test_proposals_for_a_search_are_early_and_late_in_every_cell(tmp_path: Path) -> None:
+    """48 proposals, at least one person toward the robot, first start split at 5 s."""
+    proposals = ps.draw_proposals("trial")
+    assert len(proposals) == 48
+    cells = Counter()
+    for scene in proposals:
+        facts = scene.facts
+        band = max(i for i, (low, _) in enumerate(BANDS) if low <= facts["width_m"])
+        late = facts["start_delay_s"] >= 5
+        assert 0 <= facts["start_delay_s"] <= 10
+        assert scene.walkers[0].delay == pytest.approx(facts["start_delay_s"], abs=1e-3)
+        assert 1 <= facts["toward"] <= facts["people"] == len(scene.walkers) <= 4
+        cells[scene.layout, band, min(facts["people"], 3), late] += 1
+    assert len(cells) == 48
+    assert any(s.facts["toward"] < s.facts["people"] for s in proposals)
+    ps.write_folder(proposals, tmp_path / "proposals")
+    # The fail-closed check of all starts runs while loading.
+    assert len(load_scenarios(tmp_path / "proposals" / "people.yaml")) == 48
+    assert not {s.name for s in proposals} & {s.name for s in ps.people_scenes()}
 
 
 # --- what the simulator needs ------------------------------------------------------------------

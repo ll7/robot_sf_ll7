@@ -4,15 +4,17 @@ from __future__ import annotations
 
 import itertools
 import math
+from typing import TYPE_CHECKING
 
 import pytest
-from shapely.geometry import box
+from shapely.geometry import Point, box
 from shapely.ops import unary_union
 
 from robot_sf.benchmark.scenario import passage_set_cells as cells
 from scripts.validation import check_passage_set as check
 
-DOOR = "door_0p90_depth_0p26"
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _opening(width: float):
@@ -76,16 +78,17 @@ def test_no_way_when_the_person_stays_in_the_opening_or_time_runs_out() -> None:
 
 def test_problems_of_people_are_named() -> None:
     """A walk through the door is fine; stuck, overlapping, blocked and cut walks are not."""
-    (walker,) = {s.name: s for s in cells.people_scenes()}[DOOR].walkers
+    door = check.load_case(cells.PEOPLE_MATRIX, "door_0p90_depth_0p26")
+    (walker,) = door.walkers
     good = _walk([walker.start, *walker.trajectory])
-    assert check.people_problems(DOOR, [good]) == []
+    assert check.people_problems(door, [good]) == []
     x, y = good[20]
     stuck = good[:20] + [(x, y)] * 100
-    assert check.people_problems(DOOR, [stuck]) == ["h1 stuck", "h1 does not arrive"]
-    assert "h1 jumps" in check.people_problems(DOOR, [good[:20] + good[40:]])
+    assert check.people_problems(door, [stuck]) == ["h1 stuck", "h1 does not arrive"]
+    assert "h1 jumps" in check.people_problems(door, [good[:20] + good[40:]])
     aside = _walk([walker.start, (walker.start[0], 1.1), *walker.trajectory])
-    assert any("in a wall" in p for p in check.people_problems(DOOR, [aside]))
-    assert check.people_problems(DOOR, [good, good]) == ["2 people instead of 1"]
+    assert any("in a wall" in p for p in check.people_problems(door, [aside]))
+    assert check.people_problems(door, [good, good]) == ["2 people instead of 1"]
 
 
 def test_first_sight_waits_for_the_free_line_and_the_range() -> None:
@@ -106,3 +109,24 @@ def test_only_development_starts_are_accepted(tmp_path) -> None:
     """Any other start is refused before an episode runs."""
     with pytest.raises(ValueError, match="outside the development band"):
         check.main(["--run", "--seeds", "999", "--out", str(tmp_path / "rows.jsonl")])
+
+
+def test_a_folder_is_checked_like_the_committed_set(tmp_path: Path) -> None:
+    """Rows of another folder are judged with the walls, people and limits of that folder."""
+    scene = next(s for s in cells.people_scenes() if s.name == "door_0p90_depth_0p26")
+    wider = cells.with_width(scene, 1.10)
+    cells.write_folder([wider], tmp_path / "wider")
+    case = check.load_case(check.matrix_for("people", tmp_path / "wider"), wider.name)
+    x, y = case.facts["meeting_point"]
+    assert case.walls.distance(Point(x, y)) == pytest.approx(0.55)
+    (walker,) = case.walkers
+    track = _walk([walker.start, *walker.trajectory])
+    row = {"name": wider.name, "seed": 1001, "robot": [case.route[0]] * 2, "people": [track]}
+    rows = [row | {"kind": kind, "ending": "terminated"} for kind in ("alone", "waiting")]
+    rows.append(row | {"kind": "empty", "name": f"{wider.name}__empty", "ending": "success"})
+    ((judged,), rest) = check.report(rows, tmp_path / "wider").values()
+    assert judged["problems"] == []
+    assert judged["undisturbed_gap_m"] < 0
+    assert judged["ways"]["wait_at_start"]["wall_gap_m"] == pytest.approx(0.20)
+    assert judged["empty_arrivals"] == "1/1"
+    assert rest == {}

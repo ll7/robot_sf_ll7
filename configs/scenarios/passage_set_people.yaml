@@ -17,13 +17,13 @@ scenarios:
       width_m: 1.1545
       depth_m: 0.0929
       people: 1
-      direction: crossing
-      sight: in_view
-      side: -1
       speed_m_s: 1.2157
       spacing_m: 1.238
       lane_share: 0.972
       attempt: 0
+      direction: crossing
+      sight: in_view
+      side: -1
       time_gap_s: 1.2127
       meeting_point: [7.5, 6.0]
   seeds: [1001, 1002, 1003]
@@ -49,13 +49,13 @@ scenarios:
       width_m: 1.0558
       depth_m: 0.3879
       people: 1
-      direction: same_way
-      sight: in_view
-      side: 1
       speed_m_s: 1.4779
       spacing_m: 2.2938
       lane_share: -0.8275
       attempt: 0
+      direction: same_way
+      sight: in_view
+      side: 1
       time_gap_s: 2.9896
       meeting_point: [9.0, 6.0]
   seeds: [1001, 1002, 1003]
@@ -83,13 +83,13 @@ scenarios:
       width_m: 1.2006
       depth_m: 0.1531
       people: 2
-      direction: crossing
-      sight: hidden
-      side: 1
       speed_m_s: 0.8466
       spacing_m: 1.6381
       lane_share: -0.5721
       attempt: 0
+      direction: crossing
+      sight: hidden
+      side: 1
       time_gap_s: -0.2574
       meeting_point: [10.3531, 6.0]
   seeds: [1001, 1002, 1003]
@@ -122,13 +122,13 @@ scenarios:
       width_m: 1.0296
       depth_m: 0.3005
       people: 2
-      direction: toward
-      sight: hidden
-      side: -1
       speed_m_s: 1.3576
       spacing_m: 0.8525
       lane_share: -0.219
       attempt: 0
+      direction: toward
+      sight: hidden
+      side: -1
       time_gap_s: -0.4495
       meeting_point: [9.1502, 6.0]
   seeds: [1001, 1002, 1003]
@@ -165,13 +165,13 @@ scenarios:
       width_m: 1.1205
       depth_m: 0.1744
       people: 4
-      direction: toward
-      sight: in_view
-      side: 1
       speed_m_s: 1.0395
       spacing_m: 1.7821
       lane_share: 0.1642
       attempt: 0
+      direction: toward
+      sight: in_view
+      side: 1
       time_gap_s: 1.6566
       meeting_point: [9.0872, 6.0]
   seeds: [1001, 1002, 1003]
@@ -222,13 +222,13 @@ scenarios:
       width_m: 1.226
       depth_m: 0.241
       people: 3
-      direction: same_way
-      sight: hidden
-      side: -1
       speed_m_s: 1.0958
       spacing_m: 1.9539
       lane_share: 0.3813
       attempt: 0
+      direction: same_way
+      sight: hidden
+      side: -1
       time_gap_s: -1.0512
       meeting_point: [9.0, 6.0]
   seeds: [1001, 1002, 1003]
@@ -274,13 +274,13 @@ scenarios:
       width_m: 1.4593
       depth_m: 0.246
       people: 1
-      direction: toward
-      sight: in_view
-      side: 1
       speed_m_s: 1.015
       spacing_m: 0.9514
       lane_share: -0.1484
       attempt: 0
+      direction: toward
+      sight: in_view
+      side: 1
       time_gap_s: -2.0622
       meeting_point: [9.123, 6.0]
   seeds: [1001, 1002, 1003]
@@ -306,13 +306,13 @@ scenarios:
       width_m: 1.377
       depth_m: 0.3748
       people: 1
-      direction: crossing
-      sight: hidden
-      side: -1
       speed_m_s: 1.5237
       spacing_m: 1.8208
       lane_share: -0.7172
       attempt: 0
+      direction: crossing
+      sight: hidden
+      side: -1
       time_gap_s: -0.2124
       meeting_point: [10.5748, 6.0]
   seeds: [1001, 1002, 1003]
@@ -338,13 +338,13 @@ scenarios:
       width_m: 1.4774
       depth_m: 0.1778
       people: 2
-      direction: same_way
-      sight: in_view
-      side: 1
       speed_m_s: 1.2071
       spacing_m: 2.1831
       lane_share: 0.0543
       attempt: 0
+      direction: same_way
+      sight: in_view
+      side: 1
       time_gap_s: -0.6169
       meeting_point: [9.0, 6.0]
   seeds: [1001, 1002, 1003]
@@ -381,13 +381,13 @@ scenarios:
       width_m: 1.2984
       depth_m: 0.1315
       people: 2
-      direction: toward
-      sight: hidden
-      side: -1
       speed_m_s: 1.1089
       spacing_m: 2.3409
       lane_share: -0.3687
       attempt: 0
+      direction: toward
+      sight: hidden
+      side: -1
       time_gap_s: 1.5007
       meeting_point: [9.0658, 6.0]
   seeds: [1001, 1002, 1003]
@@ -424,13 +424,13 @@ scenarios:
       width_m: 1.4145
       depth_m: 0.338
       people: 3
-      direction: crossing
-      sight: in_view
-      side: 1
       speed_m_s: 0.8969
       spacing_m: 1.3175
       lane_share: 0.3438
       attempt: 0
+      direction: crossing
+      sight: in_view
+      side: 1
       time_gap_s: 2.7915
       meeting_point: [7.5, 6.0]
   seeds: [1001, 1002, 1003]
@@ -470,13 +470,13 @@ scenarios:
       width_m: 1.3397
       depth_m: 0.089
       people: 4
-      direction: same_way
-      sight: hidden
-      side: -1
       speed_m_s: 1.4162
       spacing_m: 1.4263
       lane_share: 0.8122
       attempt: 0
+      direction: same_way
+      sight: hidden
+      side: -1
       time_gap_s: 1.1947
       meeting_point: [9.0, 6.0]
   seeds: [1001, 1002, 1003]
@@ -531,13 +531,13 @@ scenarios:
       width_m: 1.5452
       depth_m: 0.2496
       people: 1
-      direction: same_way
-      sight: in_view
-      side: -1
       speed_m_s: 1.3297
       spacing_m: 1.8799
       lane_share: -0.0566
       attempt: 0
+      direction: same_way
+      sight: in_view
+      side: -1
       time_gap_s: -1.3581
       meeting_point: [9.0, 6.0]
   seeds: [1001, 1002, 1003]
@@ -565,13 +565,13 @@ scenarios:
       width_m: 1.7692
       depth_m: 0.074
       people: 1
-      direction: same_way
-      sight: hidden
-      side: -1
       speed_m_s: 1.5328
       spacing_m: 2.2904
       lane_share: -0.67
       attempt: 0
+      direction: same_way
+      sight: hidden
+      side: -1
       time_gap_s: 1.5493
       meeting_point: [9.0, 6.0]
   seeds: [1001, 1002, 1003]
@@ -599,13 +599,13 @@ scenarios:
       width_m: 1.6677
       depth_m: 0.2251
       people: 2
-      direction: crossing
-      sight: in_view
-      side: -1
       speed_m_s: 1.3709
       spacing_m: 1.419
       lane_share: 0.3174
       attempt: 0
+      direction: crossing
+      sight: in_view
+      side: -1
       time_gap_s: -0.5543
       meeting_point: [7.5, 6.0]
   seeds: [1001, 1002, 1003]
@@ -638,13 +638,13 @@ scenarios:
       width_m: 1.5687
       depth_m: 0.2885
       people: 2
-      direction: toward
-      sight: in_view
-      side: -1
       speed_m_s: 0.9069
       spacing_m: 1.0702
       lane_share: -0.5236
       attempt: 0
+      direction: toward
+      sight: in_view
+      side: -1
       time_gap_s: -0.6996
       meeting_point: [9.1442, 6.0]
   seeds: [1001, 1002, 1003]
@@ -677,13 +677,13 @@ scenarios:
       width_m: 1.7106
       depth_m: 0.3967
       people: 4
-      direction: crossing
-      sight: hidden
-      side: -1
       speed_m_s: 0.9917
       spacing_m: 1.3442
       lane_share: 0.8378
       attempt: 0
+      direction: crossing
+      sight: hidden
+      side: -1
       time_gap_s: 0.402
       meeting_point: [10.5967, 6.0]
   seeds: [1001, 1002, 1003]
@@ -730,13 +730,13 @@ scenarios:
       width_m: 1.6121
       depth_m: 0.1434
       people: 4
-      direction: toward
-      sight: hidden
-      side: 1
       speed_m_s: 1.1568
       spacing_m: 2.0635
       lane_share: 0.475
       attempt: 0
+      direction: toward
+      sight: hidden
+      side: 1
       time_gap_s: 2.2772
       meeting_point: [9.0717, 6.0]
   seeds: [1001, 1002, 1003]
@@ -791,13 +791,13 @@ scenarios:
       width_m: 2.1503
       depth_m: 0.1836
       people: 1
-      direction: same_way
-      sight: in_view
-      side: -1
       speed_m_s: 0.8558
       spacing_m: 1.321
       lane_share: -0.7943
       attempt: 0
+      direction: same_way
+      sight: in_view
+      side: -1
       time_gap_s: -0.7984
       meeting_point: [9.0, 6.0]
   seeds: [1001, 1002, 1003]
@@ -825,13 +825,13 @@ scenarios:
       width_m: 1.8827
       depth_m: 0.3526
       people: 1
-      direction: toward
-      sight: hidden
-      side: -1
       speed_m_s: 1.5134
       spacing_m: 1.9616
       lane_share: 0.2288
       attempt: 0
+      direction: toward
+      sight: hidden
+      side: -1
       time_gap_s: 0.5081
       meeting_point: [9.1763, 6.0]
   seeds: [1001, 1002, 1003]
@@ -859,13 +859,13 @@ scenarios:
       width_m: 2.0923
       depth_m: 0.0973
       people: 2
-      direction: crossing
-      sight: in_view
-      side: -1
       speed_m_s: 1.0324
       spacing_m: 1.721
       lane_share: -0.091
       attempt: 0
+      direction: crossing
+      sight: in_view
+      side: -1
       time_gap_s: -0.2673
       meeting_point: [7.5, 6.0]
   seeds: [1001, 1002, 1003]
@@ -898,13 +898,13 @@ scenarios:
       width_m: 1.9919
       depth_m: 0.3167
       people: 2
-      direction: same_way
-      sight: hidden
-      side: 1
       speed_m_s: 1.2743
       spacing_m: 1.5851
       lane_share: 0.5687
       attempt: 0
+      direction: same_way
+      sight: hidden
+      side: 1
       time_gap_s: 2.0195
       meeting_point: [9.0, 6.0]
   seeds: [1001, 1002, 1003]
@@ -941,13 +941,13 @@ scenarios:
       width_m: 2.2992
       depth_m: 0.2777
       people: 4
-      direction: crossing
-      sight: hidden
-      side: -1
       speed_m_s: 1.4064
       spacing_m: 2.4093
       lane_share: -0.3534
       attempt: 0
+      direction: crossing
+      sight: hidden
+      side: -1
       time_gap_s: -0.1572
       meeting_point: [10.4777, 6.0]
   seeds: [1001, 1002, 1003]
@@ -994,13 +994,13 @@ scenarios:
       width_m: 2.4305
       depth_m: 0.1531
       people: 4
-      direction: toward
-      sight: in_view
-      side: -1
       speed_m_s: 1.1656
       spacing_m: 0.9688
       lane_share: 0.7911
       attempt: 0
+      direction: toward
+      sight: in_view
+      side: -1
       time_gap_s: 2.6976
       meeting_point: [9.0766, 6.0]
   seeds: [1001, 1002, 1003]
@@ -1051,13 +1051,13 @@ scenarios:
       width_m: 1.1749
       depth_m: 5.5182
       people: 1
-      direction: toward
-      sight: hidden
-      side: -1
       speed_m_s: 1.2376
       spacing_m: 1.9695
       lane_share: -0.223
       attempt: 0
+      direction: toward
+      sight: hidden
+      side: -1
       time_gap_s: 0.8342
       meeting_point: [11.7591, 6.0]
   seeds: [1001, 1002, 1003]
@@ -1085,13 +1085,13 @@ scenarios:
       width_m: 1.2535
       depth_m: 3.3067
       people: 1
-      direction: same_way
-      sight: hidden
-      side: 1
       speed_m_s: 1.3356
       spacing_m: 1.367
       lane_share: 0.1712
       attempt: 0
+      direction: same_way
+      sight: hidden
+      side: 1
       time_gap_s: 1.7478
       meeting_point: [9.0, 6.0]
   seeds: [1001, 1002, 1003]
@@ -1119,13 +1119,13 @@ scenarios:
       width_m: 1.0363
       depth_m: 2.0391
       people: 2
-      direction: crossing
-      sight: in_view
-      side: 1
       speed_m_s: 1.4954
       spacing_m: 0.9233
       lane_share: -0.6898
       attempt: 0
+      direction: crossing
+      sight: in_view
+      side: 1
       time_gap_s: -1.2269
       meeting_point: [7.5, 6.0]
   seeds: [1001, 1002, 1003]
@@ -1158,13 +1158,13 @@ scenarios:
       width_m: 1.0568
       depth_m: 4.4583
       people: 2
-      direction: same_way
-      sight: in_view
-      side: -1
       speed_m_s: 0.8508
       spacing_m: 2.4774
       lane_share: -0.5835
       attempt: 0
+      direction: same_way
+      sight: in_view
+      side: -1
       time_gap_s: 1.4264
       meeting_point: [9.0, 6.0]
   seeds: [1001, 1002, 1003]
@@ -1201,13 +1201,13 @@ scenarios:
       width_m: 1.0975
       depth_m: 3.8354
       people: 3
-      direction: toward
-      sight: in_view
-      side: -1
       speed_m_s: 1.0834
       spacing_m: 1.8016
       lane_share: 0.9722
       attempt: 0
+      direction: toward
+      sight: in_view
+      side: -1
       time_gap_s: -2.1757
       meeting_point: [10.9177, 6.0]
   seeds: [1001, 1002, 1003]
@@ -1247,13 +1247,13 @@ scenarios:
       width_m: 1.1704
       depth_m: 5.3003
       people: 4
-      direction: crossing
-      sight: hidden
-      side: 1
       speed_m_s: 1.0162
       spacing_m: 1.2051
       lane_share: 0.4971
       attempt: 0
+      direction: crossing
+      sight: hidden
+      side: 1
       time_gap_s: 2.9724
       meeting_point: [15.5003, 6.0]
   seeds: [1001, 1002, 1003]
@@ -1300,13 +1300,13 @@ scenarios:
       width_m: 1.4872
       depth_m: 4.0945
       people: 1
-      direction: crossing
-      sight: hidden
-      side: -1
       speed_m_s: 0.8816
       spacing_m: 1.4237
       lane_share: -0.5045
       attempt: 0
+      direction: crossing
+      sight: hidden
+      side: -1
       time_gap_s: -0.6396
       meeting_point: [14.2945, 6.0]
   seeds: [1001, 1002, 1003]
@@ -1332,13 +1332,13 @@ scenarios:
       width_m: 1.3498
       depth_m: 2.1681
       people: 1
-      direction: toward
-      sight: in_view
-      side: -1
       speed_m_s: 1.2891
       spacing_m: 0.9809
       lane_share: -0.3119
       attempt: 0
+      direction: toward
+      sight: in_view
+      side: -1
       time_gap_s: 2.3916
       meeting_point: [10.0841, 6.0]
   seeds: [1001, 1002, 1003]
@@ -1365,13 +1365,13 @@ scenarios:
       width_m: 1.2864
       depth_m: 3.1243
       people: 2
-      direction: toward
-      sight: hidden
-      side: -1
       speed_m_s: 1.4533
       spacing_m: 2.0377
       lane_share: 0.0522
       attempt: 0
+      direction: toward
+      sight: hidden
+      side: -1
       time_gap_s: -1.3059
       meeting_point: [10.5621, 6.0]
   seeds: [1001, 1002, 1003]
@@ -1408,13 +1408,13 @@ scenarios:
       width_m: 1.3316
       depth_m: 5.3294
       people: 2
-      direction: same_way
-      sight: in_view
-      side: -1
       speed_m_s: 1.5855
       spacing_m: 1.1786
       lane_share: -0.9836
       attempt: 0
+      direction: same_way
+      sight: in_view
+      side: -1
       time_gap_s: 0.7723
       meeting_point: [9.0, 6.0]
   seeds: [1001, 1002, 1003]
@@ -1451,13 +1451,13 @@ scenarios:
       width_m: 1.3901
       depth_m: 5.4524
       people: 4
-      direction: same_way
-      sight: hidden
-      side: -1
       speed_m_s: 0.9566
       spacing_m: 1.7173
       lane_share: 0.6986
       attempt: 0
+      direction: same_way
+      sight: hidden
+      side: -1
       time_gap_s: 1.7686
       meeting_point: [9.0, 6.0]
   seeds: [1001, 1002, 1003]
@@ -1512,13 +1512,13 @@ scenarios:
       width_m: 1.4594
       depth_m: 3.8719
       people: 3
-      direction: crossing
-      sight: in_view
-      side: -1
       speed_m_s: 1.148
       spacing_m: 2.2488
       lane_share: 0.5664
       attempt: 0
+      direction: crossing
+      sight: in_view
+      side: -1
       time_gap_s: -0.2196
       meeting_point: [7.5, 6.0]
   seeds: [1001, 1002, 1003]
@@ -1558,13 +1558,13 @@ scenarios:
       width_m: 1.7504
       depth_m: 4.6885
       people: 1
-      direction: same_way
-      sight: in_view
-      side: -1
       speed_m_s: 1.3544
       spacing_m: 2.2806
       lane_share: -0.0171
       attempt: 0
+      direction: same_way
+      sight: in_view
+      side: -1
       time_gap_s: 1.4104
       meeting_point: [9.0, 6.0]
   seeds: [1001, 1002, 1003]
@@ -1592,13 +1592,13 @@ scenarios:
       width_m: 1.5003
       depth_m: 3.9742
       people: 1
-      direction: toward
-      sight: in_view
-      side: -1
       speed_m_s: 1.2943
       spacing_m: 0.8034
       lane_share: -0.4437
       attempt: 0
+      direction: toward
+      sight: in_view
+      side: -1
       time_gap_s: -2.649
       meeting_point: [10.9871, 6.0]
   seeds: [1001, 1002, 1003]
@@ -1624,13 +1624,13 @@ scenarios:
       width_m: 1.6693
       depth_m: 3.1267
       people: 2
-      direction: toward
-      sight: hidden
-      side: 1
       speed_m_s: 1.0344
       spacing_m: 1.3391
       lane_share: 0.8846
       attempt: 0
+      direction: toward
+      sight: hidden
+      side: 1
       time_gap_s: 0.7269
       meeting_point: [10.5633, 6.0]
   seeds: [1001, 1002, 1003]
@@ -1667,13 +1667,13 @@ scenarios:
       width_m: 1.5914
       depth_m: 4.4564
       people: 2
-      direction: same_way
-      sight: hidden
-      side: -1
       speed_m_s: 1.1882
       spacing_m: 1.7165
       lane_share: 0.3394
       attempt: 0
+      direction: same_way
+      sight: hidden
+      side: -1
       time_gap_s: 1.218
       meeting_point: [9.0, 6.0]
   seeds: [1001, 1002, 1003]
@@ -1710,13 +1710,13 @@ scenarios:
       width_m: 1.6231
       depth_m: 5.9519
       people: 3
-      direction: crossing
-      sight: hidden
-      side: 1
       speed_m_s: 0.8097
       spacing_m: 2.1975
       lane_share: -0.9046
       attempt: 0
+      direction: crossing
+      sight: hidden
+      side: 1
       time_gap_s: 2.7756
       meeting_point: [16.1519, 6.0]
   seeds: [1001, 1002, 1003]
@@ -1756,13 +1756,13 @@ scenarios:
       width_m: 1.7477
       depth_m: 2.4909
       people: 4
-      direction: crossing
-      sight: in_view
-      side: 1
       speed_m_s: 1.5512
       spacing_m: 1.6216
       lane_share: 0.2421
       attempt: 0
+      direction: crossing
+      sight: in_view
+      side: 1
       time_gap_s: -0.5593
       meeting_point: [7.5, 6.0]
   seeds: [1001, 1002, 1003]
@@ -1809,13 +1809,13 @@ scenarios:
       width_m: 2.4291
       depth_m: 4.4253
       people: 1
-      direction: toward
-      sight: hidden
-      side: 1
       speed_m_s: 1.4945
       spacing_m: 2.3222
       lane_share: 0.5123
       attempt: 0
+      direction: toward
+      sight: hidden
+      side: 1
       time_gap_s: 0.6221
       meeting_point: [11.2127, 6.0]
   seeds: [1001, 1002, 1003]
@@ -1843,13 +1843,13 @@ scenarios:
       width_m: 2.3087
       depth_m: 3.7568
       people: 1
-      direction: same_way
-      sight: hidden
-      side: -1
       speed_m_s: 0.946
       spacing_m: 1.7091
       lane_share: 0.2931
       attempt: 0
+      direction: same_way
+      sight: hidden
+      side: -1
       time_gap_s: -0.1019
       meeting_point: [9.0, 6.0]
   seeds: [1001, 1002, 1003]
@@ -1877,13 +1877,13 @@ scenarios:
       width_m: 1.9329
       depth_m: 4.805
       people: 2
-      direction: crossing
-      sight: hidden
-      side: -1
       speed_m_s: 1.1352
       spacing_m: 0.8541
       lane_share: -0.0736
       attempt: 0
+      direction: crossing
+      sight: hidden
+      side: -1
       time_gap_s: -1.5684
       meeting_point: [15.005, 6.0]
   seeds: [1001, 1002, 1003]
@@ -1916,13 +1916,13 @@ scenarios:
       width_m: 2.2024
       depth_m: 2.7432
       people: 2
-      direction: toward
-      sight: in_view
-      side: -1
       speed_m_s: 1.3766
       spacing_m: 1.3484
       lane_share: -0.7718
       attempt: 0
+      direction: toward
+      sight: in_view
+      side: -1
       time_gap_s: 1.0782
       meeting_point: [10.3716, 6.0]
   seeds: [1001, 1002, 1003]
@@ -1957,13 +1957,13 @@ scenarios:
       width_m: 1.8982
       depth_m: 5.9075
       people: 3
-      direction: same_way
-      sight: in_view
-      side: 1
       speed_m_s: 0.9086
       spacing_m: 1.6031
       lane_share: 0.8585
       attempt: 0
+      direction: same_way
+      sight: in_view
+      side: 1
       time_gap_s: 2.9682
       meeting_point: [9.0, 6.0]
   seeds: [1001, 1002, 1003]
@@ -2009,13 +2009,13 @@ scenarios:
       width_m: 2.0537
       depth_m: 2.3314
       people: 3
-      direction: crossing
-      sight: in_view
-      side: 1
       speed_m_s: 1.2847
       spacing_m: 2.1041
       lane_share: -0.3551
       attempt: 0
+      direction: crossing
+      sight: in_view
+      side: 1
       time_gap_s: -0.2248
       meeting_point: [7.5, 6.0]
   seeds: [1001, 1002, 1003]

@@ -8,11 +8,15 @@ opening to the right room. The set holds
   corridor), width band and number of people;
 * 12 designed situations: a narrow path with passing bays, an island with a way on either side,
   and a door in walls of different depth;
-* the empty version of each of these 60, and 24 more empty openings around the robot's width.
+* the empty version of each of these 60, and 24 empty openings just below and above three widths.
 
 The rule draws scenario parameters only. It never looks at a planner or an outcome. The committed
 maps and scenario files are the byte-exact output of :func:`render_all`
 (``tests/benchmark/test_passage_set_cells.py`` checks that).
+
+:func:`without`, :func:`delayed`, :func:`shifted` and :func:`with_width` change one thing in a
+scene and leave everything else as it was. :func:`draw_proposals` draws openings for a search, and
+:func:`write_folder` writes any scenes with their empty versions into a folder of their own.
 
 Run ``python -m robot_sf.benchmark.scenario.passage_set_cells`` to rewrite the files.
 """
@@ -24,12 +28,15 @@ from itertools import pairwise
 from math import dist, sqrt
 from pathlib import Path
 from random import Random
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
 from loguru import logger
 
 from robot_sf.benchmark.scenario_time_budget import REFERENCE_SPEED_M_S, free_travel_budget_steps
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Iterator
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 MAP_DIR = REPO_ROOT / "maps" / "successor_svg_maps" / "passage_set"
@@ -56,8 +63,10 @@ ENCOUNTERS = tuple(
     for direction in ("toward", "same_way", "crossing")
     for sight in ("in_view", "hidden")
 )
-EMPTY_WIDTH_M = (0.80, 1.60)
-EMPTY_COUNT = 24
+START_DELAY_S = ((0.0, 5.0), (5.0, 10.0))  # early and late proposals for a search
+PROBE_LIMITS_M = (0.94, 1.10, 1.30)
+PROBE_OFFSETS_M = (-0.05, -0.02, 0.02, 0.05)
+PROBE_DEPTH_M = {"doorway": 0.26, "corridor": 4.0}
 
 # Attempt used for a random opening whose earlier draws failed a check that involves no planner.
 # The reasons are listed in the design document.
@@ -105,6 +114,7 @@ Box = tuple[float, float, float, float]
 class Walker:
     """One scripted person."""
 
+    ident: str
     start: Point
     trajectory: tuple[Point, ...]
     speed: float
@@ -117,7 +127,7 @@ class Scene:
     """One scenario: walls as boxes (x, y, width, height), the robot's route and the people."""
 
     name: str
-    group: str  # "random", "designed", "empty_version" or "empty_opening"
+    group: str  # "random", "designed", "proposal", "empty_version" or "width_probe"
     layout: str
     far_x: float  # end of the wall with the opening
     walls: tuple[Box, ...]
@@ -147,57 +157,72 @@ def _shuffled(rng: Random, count: int) -> list[int]:
     return sorted(range(count), key=lambda _: rng.random())
 
 
-def draw_openings(
-    stream: str, *, per_cell: int = 2, attempts: dict[str, int] | None = None
-) -> list[dict[str, Any]]:
-    """Draw openings with a stratified rule that depends on nothing but its arguments.
+def _strata(
+    stream: str, continuous: tuple[str, ...], attempts: dict[str, int]
+) -> Iterator[tuple[dict[str, Any], dict[str, float], Random, int]]:
+    """Yield the 48 positions of a draw with their shares of every continuous range.
 
-    A stratum is one layout and width band. Its scenarios share out the numbers of people, the
-    six encounters (direction and sight) and, for every continuous parameter, equal slices of
-    the range (Latin hypercube). A repeated attempt redraws only the position inside the slices.
+    A stratum is one layout and width band with six scenarios, two for each number of people.
+    Every continuous parameter uses each sixth of its range once (Latin hypercube). A repeated
+    attempt redraws only the position inside the sixths.
+
+    Yields:
+        Fixed parameters, shares between 0 and 1, the random stream and a shuffled number 0-5.
+    """
+    count = 2 * len(PEOPLE_GROUPS)
+    for layout in LAYOUTS:
+        for low, high in WIDTH_BANDS_M:
+            band = f"{low:.2f}_{high:.2f}".replace(".", "p")
+            key = f"passage_set/{stream}/{layout}/{band}"
+            rng = Random(key)
+            encounters = _shuffled(rng, count)
+            slices = {name: _shuffled(rng, count) for name in continuous}
+            for slot in range(count):
+                people = PEOPLE_GROUPS[slot // 2]
+                prefix = "opening" if stream == "random" else stream
+                name = f"{prefix}_{layout}_{band}_{people}_{'ab'[slot % 2]}"
+                attempt = attempts.get(name, 0)
+                inner = Random(f"{key}/{slot}/{attempt}")
+                share = {n: (slices[n][slot] + inner.random()) / count for n in continuous}
+                fixed = {
+                    "name": name,
+                    "layout": layout,
+                    "width_m": _within(share["width"], (low, high)),
+                    "depth_m": _within(share["depth"], DEPTH_M[layout]),
+                    "people": int(people) if len(people) == 1 else 3 + (inner.random() < 0.5),
+                    "speed_m_s": _within(share["speed"], SPEED_M_S),
+                    "spacing_m": _within(share["spacing"], SPACING_M),
+                    "lane_share": _within(share["lane"], (-1.0, 1.0)),
+                    "attempt": attempt,
+                }
+                yield fixed, share, inner, encounters[slot]
+
+
+def draw_openings(stream: str, *, attempts: dict[str, int] | None = None) -> list[dict[str, Any]]:
+    """Draw 48 openings with a rule that depends on nothing but its arguments.
+
+    The six encounters (direction and sight) go to the six scenarios of a stratum once each.
 
     Args:
         stream: Name of the random stream; ``random`` is the committed set.
-        per_cell: Scenarios for each layout, width band and people group.
         attempts: Attempt number by scenario name, 0 if missing.
 
     Returns:
         One parameter mapping per scenario.
     """
     drawn = []
-    continuous = ("width", "depth", "speed", "spacing", "gap", "lane")
-    for layout in LAYOUTS:
-        for low, high in WIDTH_BANDS_M:
-            band = f"{low:.2f}_{high:.2f}".replace(".", "p")
-            key = f"passage_set/{stream}/{layout}/{band}"
-            rng = Random(key)
-            count = per_cell * len(PEOPLE_GROUPS)
-            encounters = _shuffled(rng, count)
-            slices = {name: _shuffled(rng, count) for name in continuous}
-            for slot in range(count):
-                people = PEOPLE_GROUPS[slot // per_cell]
-                name = f"opening_{layout}_{band}_{people}_{chr(ord('a') + slot % per_cell)}"
-                attempt = (attempts or {}).get(name, 0)
-                inner = Random(f"{key}/{slot}/{attempt}")
-                share = {n: (slices[n][slot] + inner.random()) / count for n in continuous}
-                direction, sight = ENCOUNTERS[encounters[slot] % len(ENCOUNTERS)]
-                drawn.append(
-                    {
-                        "name": name,
-                        "layout": layout,
-                        "width_m": _within(share["width"], (low, high)),
-                        "depth_m": _within(share["depth"], DEPTH_M[layout]),
-                        "people": int(people) if len(people) == 1 else 3 + (inner.random() < 0.5),
-                        "direction": direction,
-                        "sight": sight,
-                        "side": 1 if inner.random() < 0.5 else -1,
-                        "speed_m_s": _within(share["speed"], SPEED_M_S),
-                        "spacing_m": _within(share["spacing"], SPACING_M),
-                        "gap_share": round(share["gap"], 4),
-                        "lane_share": _within(share["lane"], (-1.0, 1.0)),
-                        "attempt": attempt,
-                    }
-                )
+    names = ("width", "depth", "speed", "spacing", "gap", "lane")
+    for fixed, share, inner, encounter in _strata(stream, names, attempts or {}):
+        direction, sight = ENCOUNTERS[encounter]
+        drawn.append(
+            fixed
+            | {
+                "direction": direction,
+                "sight": sight,
+                "side": 1 if inner.random() < 0.5 else -1,
+                "gap_share": round(share["gap"], 4),
+            }
+        )
     return drawn
 
 
@@ -228,6 +253,10 @@ def _wall_with_gaps(x0: float, x1: float, gaps: list[tuple[float, float]]) -> li
     ]
 
 
+def _opening_walls(far_x: float, width: float) -> list[Box]:
+    return _wall_with_gaps(OPENING_X, far_x, [(CENTRE_Y - width / 2, CENTRE_Y + width / 2)])
+
+
 def _route(far_x: float, y: float = CENTRE_Y) -> tuple[Point, ...]:
     return (
         (START_X, y),
@@ -253,9 +282,7 @@ def opening_scene(params: dict[str, Any]) -> Scene:
         The scene with its walls, route and timed people.
     """
     width, far_x = params["width_m"], round(OPENING_X + params["depth_m"], 4)
-    walls = _frame(far_x) + _wall_with_gaps(
-        OPENING_X, far_x, [(CENTRE_Y - width / 2, CENTRE_Y + width / 2)]
-    )
+    walls = _frame(far_x) + _opening_walls(far_x, width)
     side, direction = params["side"], params["direction"]
     hidden = params["sight"] == "hidden"
     if direction == "same_way" and hidden:
@@ -340,6 +367,7 @@ def _timed_walkers(
         until_meeting = first + ASIDE_STEP_M * i if not in_line else start[0] - meeting_x
         walkers.append(
             Walker(
+                ident=f"h{i + 1}",
                 start=start,
                 trajectory=(*paths, ends(i)),
                 speed=speed,
@@ -390,7 +418,7 @@ def _bay_scene(width: float, steps_aside: bool) -> Scene:
         far_x=far_x,
         walls=tuple(walls),
         route=_route(far_x),
-        walkers=(Walker(start, tuple(route), WALKING_SPEED_M_S, wait_at=wait),),
+        walkers=(Walker("h1", start, tuple(route), WALKING_SPEED_M_S, wait_at=wait),),
         facts={
             "width_m": width,
             "depth_m": round(far_x - OPENING_X, 4),
@@ -420,8 +448,8 @@ def _island_scene(other_way: float, both_taken: bool) -> Scene:
     walk = robot_time(meeting_x - START_X) * WALKING_SPEED_M_S
     ends = [(OPENING_X - 3.0, WALL_M + 0.6), (OPENING_X - 3.0, HEIGHT_M - WALL_M - 0.6)]
     walkers = [
-        Walker((meeting_x + walk, y), ((OPENING_X - 1.0, y), end), WALKING_SPEED_M_S)
-        for y, end in zip((route_y, other_y), ends, strict=True)
+        Walker(ident, (meeting_x + walk, y), ((OPENING_X - 1.0, y), end), WALKING_SPEED_M_S)
+        for ident, y, end in zip(("h1", "h2"), (route_y, other_y), ends, strict=True)
     ]
     ways = "equal_ways" if other_way == WAY_M else "one_wide_way"
     return Scene(
@@ -456,7 +484,6 @@ def _door_scene(depth: float) -> Scene:
         The person reaches the middle of the wall together with an undisturbed robot.
     """
     far_x = round(OPENING_X + depth, 4)
-    gap = (CENTRE_Y - DOOR_WIDTH_M / 2, CENTRE_Y + DOOR_WIDTH_M / 2)
     meeting_x = (OPENING_X + far_x) / 2
     start = (meeting_x + robot_time(meeting_x - START_X) * WALKING_SPEED_M_S, CENTRE_Y)
     path = ((OPENING_X - 1.0, CENTRE_Y), _exit(OPENING_X - 3.0, -1, 1))
@@ -465,9 +492,9 @@ def _door_scene(depth: float) -> Scene:
         group="designed",
         layout="door",
         far_x=far_x,
-        walls=tuple(_frame(far_x) + _wall_with_gaps(OPENING_X, far_x, [gap])),
+        walls=tuple(_frame(far_x) + _opening_walls(far_x, DOOR_WIDTH_M)),
         route=_route(far_x),
-        walkers=(Walker(start, path, WALKING_SPEED_M_S),),
+        walkers=(Walker("h1", start, path, WALKING_SPEED_M_S),),
         facts={
             "width_m": DOOR_WIDTH_M,
             "depth_m": depth,
@@ -489,35 +516,45 @@ def people_scenes() -> list[Scene]:
     return scenes
 
 
-def empty_opening_scenes() -> list[Scene]:
-    """Return 24 empty openings, one in each 24th of the width range, narrowest first."""
-    rng = Random("passage_set/empty_openings")
-    half = EMPTY_COUNT // 2
-    layouts = [LAYOUTS[i % 2] for i in _shuffled(rng, EMPTY_COUNT)]
-    depth_slices = {layout: iter(_shuffled(rng, half)) for layout in LAYOUTS}
+def width_probe_scenes() -> list[Scene]:
+    """Return 24 empty openings, four widths around each limit in one doorway and one corridor."""
     scenes = []
-    for i, layout in enumerate(layouts):
-        width = _within((i + rng.random()) / EMPTY_COUNT, EMPTY_WIDTH_M)
-        depth = _within((next(depth_slices[layout]) + rng.random()) / half, DEPTH_M[layout])
-        far_x = round(OPENING_X + depth, 4)
-        gap = (CENTRE_Y - width / 2, CENTRE_Y + width / 2)
-        scenes.append(
-            Scene(
-                name=f"empty_opening_{i + 1:02d}",
-                group="empty_opening",
-                layout=layout,
-                far_x=far_x,
-                walls=tuple(_frame(far_x) + _wall_with_gaps(OPENING_X, far_x, [gap])),
-                route=_route(far_x),
-                facts={"width_m": width, "depth_m": depth, "people": 0},
-            )
-        )
+    for layout in LAYOUTS:
+        far_x = round(OPENING_X + PROBE_DEPTH_M[layout], 4)
+        for limit in PROBE_LIMITS_M:
+            for offset in PROBE_OFFSETS_M:
+                width = round(limit + offset, 4)
+                facts = {
+                    "width_m": width,
+                    "depth_m": PROBE_DEPTH_M[layout],
+                    "limit_m": limit,
+                    "people": 0,
+                }
+                scenes.append(
+                    Scene(
+                        name=f"width_probe_{layout}_{width:.2f}".replace(".", "p"),
+                        group="width_probe",
+                        layout=layout,
+                        far_x=far_x,
+                        walls=tuple(_frame(far_x) + _opening_walls(far_x, width)),
+                        route=_route(far_x),
+                        facts=facts,
+                    )
+                )
     return scenes
 
 
 def empty_scenes() -> list[Scene]:
-    """Return the emptied versions of all scenes with people, then the empty openings."""
-    twins = [
+    """Return the empty versions of all scenes with people, then the width probes."""
+    return emptied(people_scenes()) + width_probe_scenes()
+
+
+# --- changing one thing -----------------------------------------------------------------------------
+
+
+def emptied(scenes: Iterable[Scene]) -> list[Scene]:
+    """Return the scenes without their people."""
+    return [
         replace(
             scene,
             name=f"{scene.name}__empty",
@@ -525,9 +562,178 @@ def empty_scenes() -> list[Scene]:
             walkers=(),
             facts=scene.facts | {"people": 0},
         )
-        for scene in people_scenes()
+        for scene in scenes
     ]
-    return twins + empty_opening_scenes()
+
+
+def without(scene: Scene, idents: Iterable[str]) -> Scene:
+    """Remove people. The others keep their identity, start, path, speed and start time.
+
+    Returns:
+        The scene without the named people.
+    """
+    gone = sorted(idents)
+    unknown = set(gone) - {w.ident for w in scene.walkers}
+    if unknown:
+        raise ValueError(f"{scene.name} has no {', '.join(sorted(unknown))}")
+    rest = tuple(w for w in scene.walkers if w.ident not in gone)
+    return replace(
+        scene,
+        name=f"{scene.name}__without_{'_'.join(gone)}",
+        walkers=rest,
+        facts=scene.facts | {"people": len(rest)},
+    )
+
+
+def _with_walker(scene: Scene, changed: Walker, tag: str) -> Scene:
+    if changed.ident not in {w.ident for w in scene.walkers}:
+        raise ValueError(f"{scene.name} has no {changed.ident}")
+    walkers = tuple(changed if w.ident == changed.ident else w for w in scene.walkers)
+    return replace(scene, name=f"{scene.name}__{changed.ident}_{tag}", walkers=walkers)
+
+
+def _walker(scene: Scene, ident: str) -> Walker:
+    try:
+        return next(w for w in scene.walkers if w.ident == ident)
+    except StopIteration:
+        raise ValueError(f"{scene.name} has no {ident}") from None
+
+
+def delayed(scene: Scene, ident: str, seconds: float) -> Scene:
+    """Let one person start later (or earlier, for a negative value) and change nothing else.
+
+    Returns:
+        The changed scene.
+    """
+    walker = _walker(scene, ident)
+    delay = round(walker.delay + seconds, 6)
+    if delay < 0:
+        raise ValueError(f"{ident} would start {-delay:.2f} s before the episode")
+    return _with_walker(scene, replace(walker, delay=delay), f"later_{_signed(seconds)}s")
+
+
+def shifted(scene: Scene, ident: str, metres: float) -> Scene:
+    """Move one person's walking line sideways and keep the speed and the time at the opening.
+
+    Positive values move toward larger y. A person who starts on the line starts on the moved
+    line. One who first walks to the line keeps the start and leaves earlier or later by the
+    change in path.
+
+    Returns:
+        The changed scene.
+    """
+    walker = _walker(scene, ident)
+    axis = 0 if scene.facts.get("direction") == "crossing" else 1
+    line = walker.trajectory[0][axis]
+
+    def move(point: Point) -> Point:
+        if abs(point[axis] - line) > 1e-9:
+            return point
+        moved = list(point)
+        moved[axis] = round(moved[axis] + metres, 6)
+        return moved[0], moved[1]
+
+    start = move(walker.start)
+    trajectory = tuple(move(point) for point in walker.trajectory)
+    longer = dist(start, trajectory[0]) - dist(walker.start, walker.trajectory[0])
+    delay = walker.delay - longer / walker.speed
+    if delay < 0:
+        raise ValueError(f"{walker.ident} would start {-delay:.2f} s before the episode")
+    changed = replace(walker, start=start, trajectory=trajectory, delay=delay)
+    return _with_walker(scene, changed, f"aside_{_signed(metres)}m")
+
+
+def with_width(scene: Scene, width: float) -> Scene:
+    """Change the width of the opening around its centre line and nothing else.
+
+    Returns:
+        The changed scene.
+    """
+    old = _opening_walls(scene.far_x, scene.facts["width_m"])
+    new = dict(zip(old, _opening_walls(scene.far_x, width), strict=True))
+    if not set(old) <= set(scene.walls):
+        raise ValueError(f"{scene.name} has no single opening on the centre line")
+    return replace(
+        scene,
+        name=f"{scene.name}__width_{width:.3f}".replace(".", "p"),
+        walls=tuple(new.get(wall, wall) for wall in scene.walls),
+        facts=scene.facts | {"width_m": width},
+    )
+
+
+def _signed(value: float) -> str:
+    return f"{'m' if value < 0 else 'p'}{abs(value):.3f}".replace(".", "p")
+
+
+# --- proposals for a search ----------------------------------------------------------------------------
+
+
+def draw_proposals(stream: str, *, attempts: dict[str, int] | None = None) -> list[Scene]:
+    """Draw 48 openings with a chosen start time instead of a time gap.
+
+    Each layout, width band and number of people has one proposal in which the first person starts
+    toward the robot within 5 s and one in which that takes 5 to 10 s. At least one person comes
+    toward the robot; the others go its way. The people who come toward the robot stand 2 m
+    behind the wall until they start, in line with the opening or hidden beside it.
+
+    Returns:
+        The scenes in cell order.
+    """
+    if stream == "random":
+        raise ValueError("the stream 'random' is the committed set")
+    names = ("width", "depth", "speed", "spacing", "delay", "lane")
+    scenes = []
+    for position, (fixed, share, inner, encounter) in enumerate(
+        _strata(stream, names, attempts or {})
+    ):
+        low, high = START_DELAY_S[position % 2]
+        hidden = encounter % 2 == 1
+        params = fixed | {
+            "direction": "toward",
+            "sight": "hidden" if hidden else "in_view",
+            "side": 1 if inner.random() < 0.5 else -1,
+            "toward": inner.randint(1, fixed["people"]),
+            "start_delay_s": _within(share["delay"], (low, high)),
+        }
+        scenes.append(_proposal_scene(params))
+    return scenes
+
+
+def _proposal_scene(params: dict[str, Any]) -> Scene:
+    width, far_x = params["width_m"], round(OPENING_X + params["depth_m"], 4)
+    side, speed, toward = params["side"], params["speed_m_s"], params["toward"]
+    aside = params["lane_share"] * (width / 2 - PED_RADIUS_M - WALL_MARGIN_M)
+    lane = CENTRE_Y + aside
+    walkers = []
+    for i in range(params["people"]):
+        behind = i if i < toward else i - toward
+        if i >= toward:
+            column = OPENING_X - BESIDE_WALL_M
+            start = (column, CENTRE_Y + side * _aside(behind))
+            path = [(column, CENTRE_Y - aside), (far_x + 1.0, CENTRE_Y - aside)]
+            end = _exit(far_x + 3.0, -side, behind)
+            delay = behind * params["spacing_m"] / speed
+        else:
+            end = _exit(OPENING_X - 3.0, -side, behind)
+            path = [(OPENING_X - 1.0, lane)]
+            start = (far_x + 2.0 + 0.8 * behind, lane)
+            if params["sight"] == "hidden":
+                column = far_x + BESIDE_WALL_M
+                start = (column, CENTRE_Y + side * _aside(behind))
+                path.insert(0, (column, lane))
+            delay = params["start_delay_s"] + behind * params["spacing_m"] / speed
+        walkers.append(Walker(f"h{i + 1}", start, (*path, end), speed, delay))
+    facts = {k: v for k, v in params.items() if k not in {"name", "layout"}}
+    return Scene(
+        name=params["name"],
+        group="proposal",
+        layout=params["layout"],
+        far_x=far_x,
+        walls=tuple(_frame(far_x) + _opening_walls(far_x, width)),
+        route=_route(far_x),
+        walkers=tuple(walkers),
+        facts=facts | {"meeting_point": [round((OPENING_X + far_x) / 2, 4), CENTRE_Y]},
+    )
 
 
 # --- files ---------------------------------------------------------------------------------------
@@ -586,7 +792,7 @@ def render_map(scene: Scene) -> str:
     ]
     if scene.walkers:
         lines.append('  <g inkscape:label="single_pedestrians">')
-        for i, walker in enumerate(scene.walkers, 1):
+        for walker in scene.walkers:
             marks = (
                 (walker.start, f'fill="{PEOPLE_ORANGE}"', "start"),
                 (
@@ -597,19 +803,19 @@ def render_map(scene: Scene) -> str:
             )
             lines += [
                 f'    <circle cx="{_fmt(x)}" cy="{_fmt(y)}" r="{PED_RADIUS_M}" {style} '
-                f'inkscape:label="single_ped_h{i}_{kind}" />'
+                f'inkscape:label="single_ped_{walker.ident}_{kind}" />'
                 for (x, y), style, kind in marks
             ]
         lines.append("  </g>")
     return "\n".join([*lines, "</svg>"]) + "\n"
 
 
-def render_entry(scene: Scene) -> dict[str, Any]:
+def render_entry(scene: Scene, map_prefix: str = MAP_REF_PREFIX) -> dict[str, Any]:
     """Return the scenario file entry of a scene."""
     free = sum(dist(a, b) for a, b in pairwise(scene.route)) / REFERENCE_SPEED_M_S
     entry: dict[str, Any] = {
         "name": scene.name,
-        "map_file": f"{MAP_REF_PREFIX}{scene.name}.svg",
+        "map_file": f"{map_prefix}{scene.name}.svg",
         "simulation_config": {
             "max_episode_steps": free_travel_budget_steps(free, STEP_S),
             "ped_density": 0.0,
@@ -627,15 +833,13 @@ def render_entry(scene: Scene) -> dict[str, Any]:
         "seeds": [1001, 1002, 1003],
     }
     if scene.walkers:
-        entry["single_pedestrians"] = [
-            _walker_entry(i, walker) for i, walker in enumerate(scene.walkers, 1)
-        ]
+        entry["single_pedestrians"] = [_walker_entry(walker) for walker in scene.walkers]
     return entry
 
 
-def _walker_entry(index: int, walker: Walker) -> dict[str, Any]:
+def _walker_entry(walker: Walker) -> dict[str, Any]:
     entry: dict[str, Any] = {
-        "id": f"h{index}",
+        "id": walker.ident,
         "goal": None,
         "trajectory": [[round(x, 4), round(y, 4)] for x, y in walker.trajectory],
         "speed_m_s": walker.speed,
@@ -649,7 +853,7 @@ def _walker_entry(index: int, walker: Walker) -> dict[str, Any]:
     return entry
 
 
-def render_matrix(scenes: list[Scene], title: str) -> str:
+def render_matrix(scenes: list[Scene], title: str, map_prefix: str = MAP_REF_PREFIX) -> str:
     """Return the YAML text of a scenario file."""
     header = (
         f"# Passage set: {title}.\n"
@@ -658,7 +862,7 @@ def render_matrix(scenes: list[Scene], title: str) -> str:
     )
     payload = {
         "authored_pose_check": "fail_closed_v1",
-        "scenarios": [render_entry(scene) for scene in scenes],
+        "scenarios": [render_entry(scene, map_prefix) for scene in scenes],
         "scenario_overrides": {
             "simulation_config": {"obstacle_force_law": "moussaid_2009_nearest_v1"},
             "robot_config": {
@@ -677,8 +881,23 @@ def render_all() -> dict[Path, str]:
     people, empty = people_scenes(), empty_scenes()
     files = {MAP_DIR / f"{scene.name}.svg": render_map(scene) for scene in [*people, *empty]}
     files[PEOPLE_MATRIX] = render_matrix(people, "60 scenarios with people")
-    files[EMPTY_MATRIX] = render_matrix(empty, "their empty versions and 24 empty openings")
+    files[EMPTY_MATRIX] = render_matrix(empty, "their empty versions and 24 width probes")
     return files
+
+
+def write_folder(scenes: Iterable[Scene], folder: Path) -> None:
+    """Write scenes and their empty versions into a new folder: people.yaml, empty.yaml, maps."""
+    scenes = list(scenes)
+    if len({scene.name for scene in scenes}) != len(scenes):
+        raise ValueError("two scenes have the same name")
+    folder.mkdir(parents=True)
+    parts = {"people": [s for s in scenes if s.walkers], "empty": emptied(scenes)}
+    parts["empty"] += [s for s in scenes if not s.walkers]
+    for title, part in parts.items():
+        for scene in part:
+            (folder / f"{scene.name}.svg").write_text(render_map(scene), encoding="utf-8")
+        text = render_matrix(part, f"{folder.name}, {title}", map_prefix="")
+        (folder / f"{title}.yaml").write_text(text, encoding="utf-8")
 
 
 def main() -> int:

@@ -15,9 +15,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-@pytest.mark.parametrize(
-    "key", ["static_clearance_escape_enabled", "static_corridor_transit_enabled"]
-)
+@pytest.mark.parametrize("key", ["static_corridor_transit_enabled"])
 def test_continuous_check_rejects_unreachable_enabled_rules(tmp_path: Path, key: str) -> None:
     path = tmp_path / "planner.yaml"
     path.write_text(yaml.safe_dump({"continuous_static_clearance_enabled": True, key: True}))
@@ -35,13 +33,13 @@ def test_scenario_override_is_checked_after_real_manifest_resolution(tmp_path: P
                 "base_config_path": str(base),
                 "params": {},
                 "scenario_overrides": {
-                    "classic_join_group": {"static_clearance_escape_enabled": True}
+                    "classic_join_group": {"static_corridor_transit_enabled": True}
                 },
             }
         )
     )
     assert any(
-        "classic_join_group" in p and "static_clearance_escape_enabled" in p
+        "classic_join_group" in p and "static_corridor_transit_enabled" in p
         for p in check_config(path)
     )
 
@@ -50,7 +48,9 @@ def test_scenario_override_is_checked_after_real_manifest_resolution(tmp_path: P
     "cfg",
     [
         {"continuous_static_clearance_enabled": False, "static_clearance_escape_enabled": True},
-        {"continuous_static_clearance_enabled": True, "static_clearance_escape_enabled": False},
+        {"continuous_static_clearance_enabled": True, "static_corridor_transit_enabled": False},
+        # The escape acts inside the exact wall check.
+        {"continuous_static_clearance_enabled": True, "static_clearance_escape_enabled": True},
         {
             "continuous_static_clearance_enabled": True,
             "corridor_subgoal_use_continuous_static_check": False,
@@ -96,7 +96,7 @@ def test_cli_checks_versioned_development_manifest() -> None:
     )
     assert result.returncode == 1, result.stderr
     assert "francis2023_perpendicular_traffic" in result.stdout
-    assert "static_clearance_escape_enabled" in result.stdout
+    assert "static_clearance_escape_enabled" not in result.stdout
     assert "static_corridor_transit_enabled" in result.stdout
 
 

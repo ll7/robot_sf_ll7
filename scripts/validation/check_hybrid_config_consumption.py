@@ -22,7 +22,8 @@ from robot_sf.benchmark.policy_search_manifest import (
 from robot_sf.planner.hybrid_rule_local_planner import build_hybrid_rule_local_planner_config
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-MASKED_RULES = ("static_clearance_escape_enabled", "static_corridor_transit_enabled")
+# The static escape acts inside the exact wall check, except on frozen 0.0.8 inputs.
+MASKED_RULES = ("static_corridor_transit_enabled",)
 
 
 def _read_mapping(path: Path) -> dict[str, Any]:

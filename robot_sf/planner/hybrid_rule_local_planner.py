@@ -2445,6 +2445,42 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
             return False
         return bool(current_min_clearance + tolerance >= initial_clearance)
 
+    def _escapes_from_inside_margin(
+        self,
+        *,
+        candidate: HybridRuleCandidate,
+        observation: dict[str, Any],
+        robot_pos: np.ndarray,
+        static_rejection: dict[str, Any] | None,
+        initial_clearance: float,
+        hard_static_clearance: float,
+    ) -> bool:
+        """Apply the configured static escape where the exact wall check would refuse it.
+
+        A robot that already stands inside the hard margin violates that check with every
+        command, so without this step no command is left, not even one that leads away. The
+        escape rule keeps its own limits on speed, body contact and loss of clearance. The strict
+        lock of the corridor mode does not apply here, because it too would refuse every
+        command. Corridor subgoals themselves never use the escape, and frozen 0.0.8 inputs keep
+        the old order.
+
+        Returns:
+            bool: True when the rejection of this rollout pose is lifted.
+        """
+        if (
+            self._frozen_inputs
+            or static_rejection is None
+            or not static_rejection.get("continuous_static_collision")
+            or candidate.source == "corridor_subgoal"
+        ):
+            return False
+        return self._static_clearance_escape_allowed(
+            candidate=candidate,
+            initial_clearance=initial_clearance,
+            current_min_clearance=self._min_obstacle_clearance(robot_pos, observation),
+            hard_static_clearance=hard_static_clearance,
+        )
+
     def _static_corridor_transit_allowed(
         self,
         *,
@@ -3078,6 +3114,16 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
             use_continuous_static_check=ctx["use_continuous_static_check"],
             t=t,
         )
+        if self._escapes_from_inside_margin(
+            candidate=candidate,
+            observation=observation,
+            robot_pos=robot_pos,
+            static_rejection=static_rejection,
+            initial_clearance=initial_static_clearance,
+            hard_static_clearance=ctx["hard_static_clearance"],
+        ):
+            static_rejection = None
+            static_clearance_exception_terms.add("escape")
         if static_rejection is not None and not self.config.ablation_disable_hard_guard:
             return static_rejection, min_static_clearance, False
         min_static_clearance = min(

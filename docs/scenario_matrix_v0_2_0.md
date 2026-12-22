@@ -158,6 +158,10 @@ failures as planner outcomes as well as counting the successful passages.
 | `classic_station_platform_medium` | After the stair wait, p1 leaves the arrival path for a side bay. | #10849 |
 | `francis2023_pedestrian_obstruction`, `francis2023_robot_overtaking` | The slow walker turns aside after the shared approach. | #10849 |
 | `francis2023_entering_elevator`, `francis2023_exiting_elevator` | The passenger in the cabin moves into the far corner. The passenger outside walks away from the arrival path. | #10849 |
+| `classic_realworld_double_bottleneck_high` | The four westbound walkers turn off north of the robot's start area, each to its own place. | [scripted walks](analysis/people_and_scene_checks.md) |
+| `classic_station_platform_medium` | At the end p3 steps aside to (9.0, 2.0). | [scripted walks](analysis/people_and_scene_checks.md) |
+| `francis2023_blind_corner` | After the corner h1 goes on to (27.0, 28.0), off both legs of the route. | [scripted walks](analysis/people_and_scene_checks.md) |
+| `classic_doorway_{low,medium,high}_scaled_v1` | At the end h1 steps aside to (31.5, 15.5). | [scripted walks](analysis/people_and_scene_checks.md) |
 | `classic_bottleneck_low` | Marked as an empty control using the inherited 0.0.8 map and no pedestrians. | F-20 (#10643), maintainer decision on #10689 |
 | `classic_merging_low`, `classic_merging_medium` | Horizon 600 -> 650 steps. | horizon rule |
 | `francis2023_blind_corner` | Horizon 400 -> 450 steps. | horizon rule |

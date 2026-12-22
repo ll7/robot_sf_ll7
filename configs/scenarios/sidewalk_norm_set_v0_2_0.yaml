@@ -12,7 +12,11 @@ scenarios:
     social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
   robot_config: {}
   single_pedestrians:
-  - {id: h1}
+  - id: h1
+    goal: null
+    trajectory:
+    - [7.5, 1.38]
+    - [1.3, 1.38]
   metadata:
     archetype: norm_footway
     flow: oncoming
@@ -28,8 +32,17 @@ scenarios:
     social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
   robot_config: {}
   single_pedestrians:
-  - {id: h1}
-  - {id: h2, start_delay_s: 1.0}
+  - id: h1
+    goal: null
+    trajectory:
+    - [7.5, 1.38]
+    - [1.3, 1.38]
+  - id: h2
+    goal: null
+    trajectory:
+    - [8.5, 1.38]
+    - [2.05, 1.38]
+    start_delay_s: 1.0
   metadata:
     archetype: norm_footway
     flow: oncoming
@@ -45,9 +58,23 @@ scenarios:
     social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
   robot_config: {}
   single_pedestrians:
-  - {id: h1}
-  - {id: h2, start_delay_s: 1.0}
-  - {id: h3, start_delay_s: 2.0}
+  - id: h1
+    goal: null
+    trajectory:
+    - [7.5, 1.38]
+    - [1.3, 1.38]
+  - id: h2
+    goal: null
+    trajectory:
+    - [8.5, 1.38]
+    - [2.05, 1.38]
+    start_delay_s: 1.0
+  - id: h3
+    goal: null
+    trajectory:
+    - [9.5, 1.38]
+    - [2.8, 1.38]
+    start_delay_s: 2.0
   metadata:
     archetype: norm_footway
     flow: oncoming
@@ -120,7 +147,11 @@ scenarios:
     social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
   robot_config: {}
   single_pedestrians:
-  - {id: h1}
+  - id: h1
+    goal: null
+    trajectory:
+    - [7.5, 1.38]
+    - [1.3, 1.38]
   metadata:
     archetype: norm_footway
     flow: oncoming
@@ -136,8 +167,17 @@ scenarios:
     social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
   robot_config: {}
   single_pedestrians:
-  - {id: h1}
-  - {id: h2, start_delay_s: 1.0}
+  - id: h1
+    goal: null
+    trajectory:
+    - [7.5, 1.38]
+    - [1.3, 1.38]
+  - id: h2
+    goal: null
+    trajectory:
+    - [8.5, 1.38]
+    - [2.05, 1.38]
+    start_delay_s: 1.0
   metadata:
     archetype: norm_footway
     flow: oncoming
@@ -153,9 +193,23 @@ scenarios:
     social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
   robot_config: {}
   single_pedestrians:
-  - {id: h1}
-  - {id: h2, start_delay_s: 1.0}
-  - {id: h3, start_delay_s: 2.0}
+  - id: h1
+    goal: null
+    trajectory:
+    - [7.5, 1.38]
+    - [1.3, 1.38]
+  - id: h2
+    goal: null
+    trajectory:
+    - [8.5, 1.38]
+    - [2.05, 1.38]
+    start_delay_s: 1.0
+  - id: h3
+    goal: null
+    trajectory:
+    - [9.5, 1.38]
+    - [2.8, 1.38]
+    start_delay_s: 2.0
   metadata:
     archetype: norm_footway
     flow: oncoming
@@ -228,7 +282,11 @@ scenarios:
     social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
   robot_config: {}
   single_pedestrians:
-  - {id: h1}
+  - id: h1
+    goal: null
+    trajectory:
+    - [7.5, 1.38]
+    - [1.3, 1.38]
   metadata:
     archetype: norm_obstacle
     flow: oncoming
@@ -244,8 +302,17 @@ scenarios:
     social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
   robot_config: {}
   single_pedestrians:
-  - {id: h1}
-  - {id: h2, start_delay_s: 1.0}
+  - id: h1
+    goal: null
+    trajectory:
+    - [7.5, 1.38]
+    - [1.3, 1.38]
+  - id: h2
+    goal: null
+    trajectory:
+    - [8.5, 1.38]
+    - [2.05, 1.38]
+    start_delay_s: 1.0
   metadata:
     archetype: norm_obstacle
     flow: oncoming
@@ -261,9 +328,23 @@ scenarios:
     social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
   robot_config: {}
   single_pedestrians:
-  - {id: h1}
-  - {id: h2, start_delay_s: 1.0}
-  - {id: h3, start_delay_s: 2.0}
+  - id: h1
+    goal: null
+    trajectory:
+    - [7.5, 1.38]
+    - [1.3, 1.38]
+  - id: h2
+    goal: null
+    trajectory:
+    - [8.5, 1.38]
+    - [2.05, 1.38]
+    start_delay_s: 1.0
+  - id: h3
+    goal: null
+    trajectory:
+    - [9.5, 1.38]
+    - [2.8, 1.38]
+    start_delay_s: 2.0
   metadata:
     archetype: norm_obstacle
     flow: oncoming
@@ -279,7 +360,11 @@ scenarios:
     social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
   robot_config: {}
   single_pedestrians:
-  - {id: h1}
+  - id: h1
+    goal: null
+    trajectory:
+    - [7.5, 1.38]
+    - [1.3, 1.38]
   metadata:
     archetype: norm_obstacle
     flow: oncoming
@@ -295,8 +380,17 @@ scenarios:
     social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
   robot_config: {}
   single_pedestrians:
-  - {id: h1}
-  - {id: h2, start_delay_s: 1.0}
+  - id: h1
+    goal: null
+    trajectory:
+    - [7.5, 1.38]
+    - [1.3, 1.38]
+  - id: h2
+    goal: null
+    trajectory:
+    - [8.5, 1.38]
+    - [2.05, 1.38]
+    start_delay_s: 1.0
   metadata:
     archetype: norm_obstacle
     flow: oncoming
@@ -312,9 +406,23 @@ scenarios:
     social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
   robot_config: {}
   single_pedestrians:
-  - {id: h1}
-  - {id: h2, start_delay_s: 1.0}
-  - {id: h3, start_delay_s: 2.0}
+  - id: h1
+    goal: null
+    trajectory:
+    - [7.5, 1.38]
+    - [1.3, 1.38]
+  - id: h2
+    goal: null
+    trajectory:
+    - [8.5, 1.38]
+    - [2.05, 1.38]
+    start_delay_s: 1.0
+  - id: h3
+    goal: null
+    trajectory:
+    - [9.5, 1.38]
+    - [2.8, 1.38]
+    start_delay_s: 2.0
   metadata:
     archetype: norm_obstacle
     flow: oncoming
@@ -337,6 +445,7 @@ scenarios:
     - [15.5, 1.9]
     - [14.5, 1.38]
     - [7.5, 1.38]
+    - [1.3, 1.38]
   metadata:
     archetype: norm_door
     flow: oncoming
@@ -359,6 +468,7 @@ scenarios:
     - [15.5, 1.9]
     - [14.5, 1.38]
     - [7.5, 1.38]
+    - [1.3, 1.38]
   - id: h2
     goal: null
     trajectory:
@@ -366,6 +476,7 @@ scenarios:
     - [15.5, 1.9]
     - [14.5, 1.38]
     - [8.5, 1.38]
+    - [2.05, 1.38]
     start_delay_s: 1.0
   metadata:
     archetype: norm_door
@@ -389,6 +500,7 @@ scenarios:
     - [15.5, 1.9]
     - [14.5, 1.38]
     - [7.5, 1.38]
+    - [1.3, 1.38]
   - id: h2
     goal: null
     trajectory:
@@ -396,6 +508,7 @@ scenarios:
     - [15.5, 1.9]
     - [14.5, 1.38]
     - [8.5, 1.38]
+    - [2.05, 1.38]
     start_delay_s: 1.0
   - id: h3
     goal: null
@@ -404,6 +517,7 @@ scenarios:
     - [15.5, 1.9]
     - [14.5, 1.38]
     - [9.5, 1.38]
+    - [2.8, 1.38]
     start_delay_s: 2.0
   metadata:
     archetype: norm_door

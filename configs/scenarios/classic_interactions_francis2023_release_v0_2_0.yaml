@@ -77,7 +77,7 @@ scenarios:
   single_pedestrians:
   - id: h1
     goal: null
-    trajectory: [[22.25, 14.43], [30.0, 14.43]]
+    trajectory: [[22.25, 14.43], [30.0, 14.43], [31.5, 15.5]]
     wait_at: [{waypoint_index: 0, wait_s: 5.0}]
     metadata: {preserve_authored_speed: true}
   metadata:
@@ -103,7 +103,7 @@ scenarios:
   single_pedestrians:
   - id: h1
     goal: null
-    trajectory: [[22.25, 14.43], [30.0, 14.43]]
+    trajectory: [[22.25, 14.43], [30.0, 14.43], [31.5, 15.5]]
     wait_at: [{waypoint_index: 0, wait_s: 5.0}]
     metadata: {preserve_authored_speed: true}
   - id: h2
@@ -132,7 +132,7 @@ scenarios:
   single_pedestrians:
   - id: h1
     goal: null
-    trajectory: [[22.25, 14.43], [30.0, 14.43]]
+    trajectory: [[22.25, 14.43], [30.0, 14.43], [31.5, 15.5]]
     wait_at: [{waypoint_index: 0, wait_s: 5.0}]
     metadata: {preserve_authored_speed: true}
   - id: h2
@@ -301,7 +301,8 @@ scenario_overrides_by_name:
         start_h1: One oncoming departure. The actor leaves the arrival area and does not respawn.
     simulation_config: {max_episode_steps: 450}
     single_pedestrians:
-    - {id: h1, goal_poi: poi_h1_goal, metadata: {preserve_authored_speed: true}}
+    # The walker goes on into the outer corner, off both legs of the robot route.
+    - {id: h1, goal: null, trajectory: [[27.0, 26.0], [27.0, 28.0]], metadata: {preserve_authored_speed: true}}
   francis2023_pedestrian_overtaking:
     simulation_config: {max_episode_steps: 750}
   # These pedestrians define the interaction but have no runtime role or speed override.
@@ -382,7 +383,15 @@ scenario_overrides_by_name:
       trajectory: [[31.0, 4.0], [32.0, 2.0]]
       speed_m_s: 0.39
       note: slow walker (tuning pending)
+  francis2023_leave_group:
+    metadata:
+      robot_way:
+        stand_h2: The standing group beside the route is the scene. The robot passes it.
+        stand_h3: The standing group beside the route is the scene. The robot passes it.
   francis2023_join_group:
+    metadata:
+      robot_way:
+        stand_h2: The standing group beside the route is the scene. The robot passes it.
     # List overrides replace the inherited list, so retain all three roles from 0.0.8.
     single_pedestrians:
     - id: h1
@@ -437,7 +446,8 @@ scenario_overrides_by_name:
     metadata:
       spawn_mode: routes_and_markers
       density_advisory: high_route_density
-    # Decision 16 (#10687): use the 1.3 m/s base speed for these walkers.
+    # Decision 16 (#10687): use the 1.3 m/s base speed for these walkers. The westbound walkers
+    # turn off north of the robot's start area, each to a place of its own.
     single_pedestrians:
     - id: l1
       speed_m_s: null
@@ -463,24 +473,24 @@ scenario_overrides_by_name:
       speed_m_s: null
       start: [50.0, 16.3]
       goal: null
-      trajectory: [[43.5, 16.3], [36.5, 16.3], [23.5, 16.3], [16.5, 16.3], [10.0, 16.3]]
+      trajectory: [[43.5, 16.3], [36.5, 16.3], [23.5, 16.3], [16.5, 16.3], [10.0, 16.3], [4.0, 19.0]]
     - id: r2
       speed_m_s: null
       start: [51.5, 16.3]
       goal: null
-      trajectory: [[43.5, 16.3], [36.5, 16.3], [23.5, 16.3], [16.5, 16.3], [10.0, 16.3]]
+      trajectory: [[43.5, 16.3], [36.5, 16.3], [23.5, 16.3], [16.5, 16.3], [10.0, 16.3], [5.5, 19.0]]
     - id: r3
       speed_m_s: null
       start: [58.0, 16.3]
       goal: null
-      trajectory: [[43.5, 16.3], [36.5, 16.3], [23.5, 16.3], [16.5, 16.3], [10.0, 16.3]]
+      trajectory: [[43.5, 16.3], [36.5, 16.3], [23.5, 16.3], [16.5, 16.3], [10.0, 16.3], [7.0, 19.0]]
     - id: r4
       speed_m_s: null
       start: [50.0, 15.54]
       goal: null
-      trajectory: [[43.5, 15.54], [36.5, 15.54], [23.5, 15.54], [16.5, 15.54], [10.0, 15.54]]
-  # From the 0.1.0 authoring successor (commit 90c4052b6), unchanged: p3 waits 1.5 m
-  # below the stair block instead of inside it.
+      trajectory: [[43.5, 15.54], [36.5, 15.54], [23.5, 15.54], [16.5, 15.54], [10.0, 15.54], [8.5, 19.0]]
+  # From the 0.1.0 authoring successor (commit 90c4052b6): p3 waits 1.5 m below the stair
+  # block instead of inside it. At the end p3 steps aside from the robot's start area.
   classic_station_platform_medium:
     simulation_config: {max_episode_steps: 850}
     single_pedestrians:
@@ -495,7 +505,7 @@ scenario_overrides_by_name:
       metadata: {preserve_authored_speed: true}
     - id: p3
       goal: null
-      trajectory: [[60.0, 4.2], [60.0, 5.5], [44.0, 4.2], [9.0, 4.2]]
+      trajectory: [[60.0, 4.2], [60.0, 5.5], [44.0, 4.2], [9.0, 4.2], [9.0, 2.0]]
       wait_at:
       - waypoint_index: 1
         wait_s: 5.0

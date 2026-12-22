@@ -443,6 +443,8 @@ class SinglePedestrianRuntime:
     hold_released_by: str | None = None
     encounter_step: int = 0
     encounter_onset: int | None = None
+    encounter_linger_s: float = 0.0
+    encounter_exit_index: int = 0
 
 
 @dataclass
@@ -617,10 +619,12 @@ class SinglePedestrianBehavior:
         if not runtime.proximity_hold_engaged:
             runtime.encounter_step = 0
             runtime.encounter_onset = None
+            runtime.encounter_linger_s = 0.0
+            runtime.encounter_exit_index = 0
         step = runtime.encounter_step
         runtime.encounter_step += 1
         if event["action"] == "release":
-            return self._tick_approach_release(runtime, event, step)
+            return self._tick_approach_release(runtime, event, step) or self._linger(runtime, event)
 
         runtime.proximity_hold_engaged = True
         if not runtime.proximity_hold_released:
@@ -634,9 +638,52 @@ class SinglePedestrianBehavior:
                 self.states.redirect(runtime.ped_id, runtime.definition.start)
                 return True
         if event["action"] == "turn_back":
+            self._walk_out_after_return(runtime, event)
             return True
 
         return self._tick_approach_stop(runtime, event["stop_deceleration_m_s2"], step)
+
+    def _linger(self, runtime: SinglePedestrianRuntime, event: dict) -> bool:
+        """Stay at the end of a crossing for the authored time before walking on.
+
+        The pedestrian keeps aiming at the waypoint and settles there as at a final target, so
+        the crossing itself does not depend on the rest of the script. A scene whose crossing
+        needs a running pace names a walking speed for the way onward.
+
+        Returns:
+            True while the pedestrian stays.
+        """
+        linger = event.get("linger")
+        if linger is None or runtime.waypoint_index < linger["waypoint_index"]:
+            return False
+        if runtime.waypoint_index > linger["waypoint_index"]:
+            onward_speed = linger.get("onward_speed_m_s")
+            if onward_speed is not None and self._pysf_peds is not None:
+                limits = self._pysf_peds.max_speeds
+                limits[runtime.ped_id] = min(limits[runtime.ped_id], onward_speed)
+            return False
+        waypoint = runtime.trajectory[runtime.waypoint_index]
+        arrived = (
+            dist(self.states.pos_of(runtime.ped_id), waypoint) <= self.goal_proximity_threshold
+        )
+        if runtime.encounter_linger_s == 0.0 and not arrived:
+            return False
+        runtime.encounter_linger_s += self.time_step_s
+        if runtime.encounter_linger_s < linger["seconds"] + 0.5 * self.time_step_s:
+            return True
+        self._advance_waypoint(runtime)
+        return False
+
+    def _walk_out_after_return(self, runtime: SinglePedestrianRuntime, event: dict) -> None:
+        """Send a pedestrian who has walked back to the start onward along the authored exit."""
+        points = [runtime.definition.start, *(event.get("exit") or [])]
+        index = runtime.encounter_exit_index
+        if index + 1 >= len(points):
+            return
+        position = self.states.pos_of(runtime.ped_id)
+        if dist(position, points[index]) <= self.goal_proximity_threshold:
+            runtime.encounter_exit_index = index + 1
+            self.states.redirect(runtime.ped_id, tuple(points[index + 1]))
 
     def _tick_approach_stop(
         self, runtime: SinglePedestrianRuntime, stop_deceleration: float, step: int

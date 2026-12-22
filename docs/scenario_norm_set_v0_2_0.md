@@ -131,7 +131,8 @@ map):
   Pedestrian lane at 0.38 m from the y = 1 wall (body 0.10 m off the wall).
   - Oncoming: pedestrians start beyond the goal zone at x = 30, 31, 32 (start delays 0, 1, 2 s)
     and walk to x = 7.5, 8.5, 9.5, ahead of the spawn zone, so that a robot standing at
-    its spawn does not block them (gate G1).
+    its spawn does not block them (gate G1). Since 2026-12-22 they go on from there past the
+    spawn zone to x = 1.3, 2.05, 2.8 (see "Correction of the walkers' ends").
   - Same direction: pedestrians start ahead of the robot at x = 7.5, 9.8, 12.1 and walk to
     x = 30.5, 31.5, 32.5 respectively, beyond the goal zone. The robot (up to 1.67 m/s) can overtake
     or follow.
@@ -220,6 +221,16 @@ checks of the matrix refused the first draft:
 - G1 holds the robot still by replacing the `goal` planner's command with zero. The first
   wording (`max_speed: 0.0`) did not hold it still: the plant-bound speed profile of the
   campaign rebinds the speed cap, and the robot drove 11 to 14 m in a test episode.
+
+## Correction of the walkers' ends
+
+Made on 2026-12-22 after the first campaigns. The oncoming walkers used to stand at x = 7.5, 8.5
+and 9.5 m for the rest of the episode, in a footway the robot has to pass. Nothing in the purpose of the
+cells asks for that. They now keep these points as waypoints and walk on past the spawn zone to
+x = 1.3, 2.05 and 2.8 m. Up to the old ends every walk is the same to the last bit, and the walkers meet
+a robot that drives its route 6 to 9 s before. The nearest one leaves 0.57 m to a robot at the edge
+of the spawn zone. The maps are unchanged. Gate G1 and the pilot below describe the old ends. A robot that never leaves its
+spawn stands in the way of the last leg, so G1 now applies up to the old ends.
 
 ## Pilot results (development seeds 1001-1010)
 

@@ -84,6 +84,7 @@ def observation(adapter, map_path, position, heading=0.0, phase=0.0, goal=None):
     )
     goal = goal if goal is not None else [position[0] + 4, position[1]]
     return {
+        "sim": {"timestep": [0.1]},
         "occupancy_grid": grid.to_observation(),
         "occupancy_grid_meta": grid.metadata_observation(),
         "robot": {

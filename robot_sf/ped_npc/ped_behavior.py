@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from math import cos, dist, pi, sin
+from math import cos, dist, pi, sin, sqrt
 from typing import TYPE_CHECKING, Protocol
 
 import numpy as np
@@ -456,6 +456,8 @@ class SinglePedestrianBehavior:
     time_step_s: float = 0.1
     goal_proximity_threshold: float | None = None
     robot_pose_provider: Callable[[], list[RobotPose]] | None = None
+    stop_deceleration_m_s2: float | None = None
+    """Braking rate of scripted stops. None keeps the 0.0.8 stop within one step."""
     _runtimes: list[SinglePedestrianRuntime] = field(init=False, default_factory=list)
     _id_to_global: dict[str, int] = field(init=False, default_factory=dict)
     _warned_missing_targets: set[int] = field(init=False, default_factory=set)
@@ -782,7 +784,7 @@ class SinglePedestrianBehavior:
             bool: ``True`` if the pedestrian should continue waiting.
         """
         if runtime.wait_remaining_s <= 0:
-            return False
+            return self._brake_for_wait(runtime)
         runtime.wait_remaining_s = count_down_timer_s(runtime.wait_remaining_s, self.time_step_s)
         self._hold_position(runtime)
         if runtime.wait_remaining_s <= 0 and runtime.waiting_for_advance:
@@ -791,6 +793,53 @@ class SinglePedestrianBehavior:
             if self._pysf_peds is not None:
                 self._pysf_peds.contact_held_indices.discard(runtime.ped_id)
         return runtime.wait_remaining_s > 0
+
+    def _brake_for_wait(self, runtime: SinglePedestrianRuntime) -> bool:
+        """Brake toward a waypoint with a wait and start the wait once the pedestrian stands.
+
+        Returns:
+            bool: ``True`` within the arrival radius, where this braking replaces the stop
+            within one step.
+        """
+        if (
+            self.stop_deceleration_m_s2 is None
+            or runtime.waypoint_index not in runtime.pending_waits
+        ):
+            return False
+        waypoint = runtime.trajectory[runtime.waypoint_index]
+        # A pedestrian who waits at the start has not walked yet and stands from the first step.
+        if dist(runtime.definition.start, waypoint) <= self.goal_proximity_threshold:
+            return False
+        remaining = dist(self.states.pos_of(runtime.ped_id), waypoint)
+        if not self._brake_to_rest_within(runtime, remaining):
+            return remaining <= self.goal_proximity_threshold
+        runtime.wait_remaining_s = runtime.pending_waits.pop(runtime.waypoint_index)
+        runtime.waiting_for_advance = True
+        self._hold_position(runtime)
+        return True
+
+    def _brake_to_rest_within(self, runtime: SinglePedestrianRuntime, distance: float) -> bool:
+        """Cap the next speed so that a constant deceleration ends the walk after ``distance``.
+
+        The cap is the largest speed from which steps of ``a * dt`` still end within the
+        distance. It never asks for more than one such step, so a pedestrian who is pushed
+        forward overshoots instead of stopping dead.
+
+        Returns:
+            bool: ``True`` once the pedestrian has arrived and one more step ends the motion.
+        """
+        step = self.stop_deceleration_m_s2 * self.time_step_s
+        # Positive root of v * dt / 2 + v**2 / (2 * a) = distance.
+        reachable = step * (sqrt(0.25 + 2 * distance / (step * self.time_step_s)) - 0.5)
+        speed = float(np.linalg.norm(self.states.ped_velocities[runtime.ped_id]))
+        if distance <= self.goal_proximity_threshold and speed <= step * (1 + TIMER_STEP_TOLERANCE):
+            return True
+        pedestrians = self._pysf_peds
+        if pedestrians is None:
+            raise RuntimeError("Scripted braking requires a bound speed cap")
+        limits = pedestrians.max_speeds
+        limits[runtime.ped_id] = min(limits[runtime.ped_id], max(reachable, speed - step))
+        return False
 
     @staticmethod
     def _resolve_hold_waypoint_index(ped: SinglePedestrianDefinition) -> int | None:

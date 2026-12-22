@@ -6,6 +6,7 @@ import gzip
 import hashlib
 import json
 import math
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -275,7 +276,7 @@ def test_trajectory_counts_every_return_to_the_route_start(
     assert {person["route_restarts"] for person in steps[0]["pedestrians"]} == {0}
     jumps = set()
     restarts = set()
-    for before, after in zip(steps, steps[1:], strict=False):
+    for before, after in pairwise(steps):
         for old, new in zip(before["pedestrians"], after["pedestrians"], strict=True):
             assert old["id"] == new["id"]
             if math.dist(old["position"], new["position"]) > 1.0:

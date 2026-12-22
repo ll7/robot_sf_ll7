@@ -201,7 +201,7 @@ measured.
 * **Why it shows now.** People were drawn 7 cm too large. The search then found
   the gap between person and wall occupied. Drawn at 0.28 m, the line through the
   gap is free, but the body does not fit.
-* **Concerned.** ORCA. The other planners that use the search have no wall
+* **Concerned.** ORCA. Other planners that contain the search have no wall
   constraint that it could break. For them it stays a heuristic that averages
   the cells along a line, as documented.
 * **Whom it helps.** Known before: 25 of the 31 runs, which were selected by
@@ -229,12 +229,23 @@ contain the other corrections of 22 December.
 | | | Person contacts | 104 | 97 |
 | | | Wall contacts | 29 | 6 |
 
-The remaining seven have the second cause. One of them is new: at the 0.90 m
-doorway, which ORCA cannot pass with its margins, start 1010 turns on the spot
-beside the wall and drives before it has finished turning. With the body moved
-exactly as the solver asks, that run and the other six touch no wall. In 60
-paired runs of social force, SocNav sampling and GA3C-CADRL, which use the same
-search, every path is identical.
+The remaining seven have the second cause. One of them is new: at the 0.58 m
+doorway of `francis2023_narrow_doorway`, which the 0.70 m wide robot cannot
+pass, start 1010 turns on the spot beside the wall and drives before it has
+finished turning. With the body moved exactly as the solver asks, that run and
+the other six touch no wall. An independent review found the robot pointing 0.8
+to 9.1 degrees into the wall at the six contacts in the events.
+
+**What gets worse.** Nine events that ended in arrival now end in a contact with a
+person, while 16 went the other way. The robot can turn or stand more: in a
+slanted passage of 0.90 m the old search got through with 2.2 cm to the wall,
+and the robot now stops at the 12 cm of its margin.
+
+**Other planners.** In 60 paired runs of social force, SocNav sampling and
+GA3C-CADRL every path is identical. The review repeated this with 27 runs of its
+own, and its release settings of these three never called the shared search.
+Over 2,496 constructed states with slopes, corners, narrow openings and starts
+inside the margin, headings that the walls forbid fell from 42 to none.
 
 ### Narrowest passage
 

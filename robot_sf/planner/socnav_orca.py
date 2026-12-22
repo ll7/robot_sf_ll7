@@ -1752,14 +1752,7 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
             sim.setAgentPrefVelocity(ped_id, tuple(velocity))
 
         sim.doStep()
-        if self._wall_outlines is not None:
-            # RVO2 emits the lines of the walls first.
-            wall_count = sim.getAgentNumORCALines(robot_id) - sim.getAgentNumAgentNeighbors(
-                robot_id
-            )
-            self._wall_half_planes = tuple(
-                sim.getAgentORCALine(robot_id, index) for index in range(wall_count)
-            )
+        self._keep_wall_half_planes(sim, robot_id)
         if stationary_share is not None and np.any(stationary):
             stationary_ids = {
                 ped_id for ped_id, stood in zip(ped_ids, stationary, strict=True) if stood
@@ -1773,6 +1766,19 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
                 stationary_share,
             )
         return self._solved_velocity(sim, robot_id)
+
+    def _keep_wall_half_planes(self, sim: Any, robot_id: int) -> None:
+        """Keep the wall constraints of this step for the heading search.
+
+        RVO2 emits obstacle lines first, followed by one line per agent neighbor. Without a bound
+        map the obstacles are boxes from the grid, and the search stays free.
+        """
+        if self._wall_outlines is None:
+            return
+        wall_count = sim.getAgentNumORCALines(robot_id) - sim.getAgentNumAgentNeighbors(robot_id)
+        self._wall_half_planes = tuple(
+            sim.getAgentORCALine(robot_id, index) for index in range(wall_count)
+        )
 
     def _solved_velocity(self, sim: Any, robot_id: int) -> np.ndarray:
         """Read the solver's velocity and note whether it breaks one of its half-planes.

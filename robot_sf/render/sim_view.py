@@ -9,6 +9,7 @@ import sys
 from copy import copy
 from dataclasses import dataclass, field
 from math import ceil, cos, floor, pi, sin
+from typing import cast
 
 os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "hide"
 
@@ -1086,8 +1087,8 @@ class SimulationView:
         """Draw a point marker without implying a physical footprint."""
         size = max(5, round(self.scaling * 0.55))
         rect = pygame.Rect(0, 0, size, size)
-        x, y = self._scale_tuple(point)
-        rect.center = (int(x), int(y))
+        # Pygame accepts float centers and rounds them to the nearest pixel.
+        rect.center = cast("tuple[int, int]", self._scale_tuple(point))
         fill = (
             colors.body_fill(color) if start else self._style_color("background", BACKGROUND_COLOR)
         )

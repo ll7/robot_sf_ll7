@@ -1,12 +1,16 @@
 """Scene roles are shared across display backends and isolated from image observations."""
 
+from collections import deque
 from types import SimpleNamespace
 
 import numpy as np
 import pygame
+import pytest
 
 from robot_sf.maps import map_visualizer
+from robot_sf.nav.occupancy_grid import GridChannel
 from robot_sf.render import colors
+from robot_sf.render.interactive_playback import InteractivePlayback
 from robot_sf.render.sim_view import SimulationView, VisualizableAction, VisualizableSimState
 from robot_sf.sensor.image_sensor import ImageSensor, ImageSensorSettings
 
@@ -80,6 +84,51 @@ def test_zone_and_route_marks():
     assert view.screen.get_at((12, 12))[:3] == colors.PEDESTRIAN
     assert view.screen.get_at((95, 15))[:3] == colors.WHITE
     assert view.screen.get_at((92, 12))[:3] == colors.PEDESTRIAN
+
+
+def test_grid_override_with_alpha_keeps_cell_alpha():
+    """An RGBA override must not add a fifth value to the cell color."""
+    view = SimulationView(
+        width=160,
+        height=100,
+        scaling=10,
+        grid_alpha=0.5,
+        color_overrides={"grid_obstacle": (0, 200, 0, 10)},
+    )
+    view.clear()
+    view.occupancy_grid = SimpleNamespace(
+        to_observation=lambda: np.ones((1, 4, 4)),
+        config=SimpleNamespace(
+            resolution=1.0, channels=[GridChannel.OBSTACLES], use_ego_frame=False
+        ),
+        _grid_origin=(2.0, 2.0),
+    )
+    view._render_occupancy_grid(((3.0, 3.0), 0.0))
+    pixels = pygame.surfarray.array3d(view.screen)
+    # Alpha 127 of 255 over white: about half of 255 and half of 200 remain.
+    assert np.any(np.all(np.abs(pixels.astype(int) - (128, 228, 128)) <= 2, axis=2))
+
+
+@pytest.mark.parametrize(
+    ("overrides", "robot", "pedestrian", "ego"),
+    [
+        (None, (31, 95, 168), (217, 120, 26), (217, 120, 26)),
+        (colors.LEGACY_COLORS, (0, 100, 255), (255, 100, 100), (200, 0, 200)),
+    ],
+)
+def test_playback_trails_use_role_colors(overrides, robot, pedestrian, ego):
+    """Trails follow the shared roles, and the legacy preset restores the old colors."""
+    state = VisualizableSimState(0, None, None, np.array([]), np.array([]), np.array([]))
+    map_def = SimulationView(width=160, height=100).map_def
+    player = InteractivePlayback([state], map_def, color_overrides=overrides)
+    player.scaling, player.offset = 10, np.array([0, 0])
+    player.show_trajectories = True
+    player.robot_trajectory.extend([(1, 1), (9, 1)])
+    player.ped_trajectories = {0: deque([(1, 3), (9, 3)])}
+    player.ego_ped_trajectory.extend([(1, 5), (9, 5)])
+    player.clear()
+    player._draw_all_trajectories()
+    assert [player.screen.get_at((50, y))[:3] for y in (10, 30, 50)] == [robot, pedestrian, ego]
 
 
 def test_dash_phase_survives_duplicate_and_dense_samples():

@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 
 from robot_sf.gym_env.unified_config import RobotSimulationConfig
-from robot_sf.nav.map_config import SinglePedestrianDefinition
+from robot_sf.nav.map_config import PedestrianWaitRule, SinglePedestrianDefinition
 from robot_sf.nav.obstacle import Obstacle
 from robot_sf.sim.sim_config import SimulationSettings
 from robot_sf.sim.simulator import init_simulators
@@ -115,6 +115,48 @@ def test_walker_waits_when_the_body_fits_on_neither_side():
 
     assert path[-1, 0] > 9.0
     assert gap == pytest.approx(0.36, abs=0.03)
+
+
+@pytest.mark.parametrize("offset", [0.0, 0.35, 0.60])
+def test_waypoint_occupied_by_a_resting_robot_counts_as_passed(offset):
+    """The walker cannot stand on the waypoint, so it goes on to the next one."""
+    sim = _scene((9.0 - offset, 10.0), (15.0, 10.0), trajectory=[(9.0, 10.0), (9.0, 3.0)])
+    path, gap = _walk(sim, 15.0)
+
+    assert path[-1, 1] < 5.0, f"the walker stands at {path[-1].round(2)}"
+    assert gap > 0.0
+
+
+def test_walker_waits_out_its_dwell_beside_an_occupied_waypoint():
+    """A dwell at the waypoint still happens, at the closest place the walker can take."""
+    sim = _scene(
+        (9.0, 10.0),
+        (13.0, 10.0),
+        trajectory=[(9.0, 10.0), (9.0, 3.0)],
+        wait_at=[PedestrianWaitRule(waypoint_index=0, wait_s=3.0)],
+    )
+    path, _ = _walk(sim, 15.0)
+    still = np.linalg.norm(np.diff(path, axis=0), axis=1) < 1e-9
+
+    assert 29 <= still.sum() <= 31
+    assert path[-1, 1] < 5.0
+
+
+def test_occupied_waypoint_at_a_corner_is_not_skipped():
+    """The next waypoint lies behind a wall. Skipping would send the walker into it."""
+    corner = [_wall(1.0, 8.0, 5.0, 9.0)]
+    sim = _scene((8.4, 10.0), (15.0, 10.0), trajectory=[(8.4, 10.0), (3.0, 3.0)], walls=corner)
+    _walk(sim, 8.0)
+
+    np.testing.assert_allclose(sim.pysf_sim.peds.goal()[0], (8.4, 10.0))
+
+
+def test_walker_with_an_occupied_final_target_stays_there():
+    sim = _scene((9.0, 10.0), (15.0, 10.0), trajectory=[(12.0, 10.0), (9.0, 10.0)])
+    path, gap = _walk(sim, 15.0)
+
+    assert np.linalg.norm(path[-1] - path[-20]) < 0.01
+    assert gap == pytest.approx(0.36, abs=0.05)
 
 
 def test_side_does_not_carry_over_to_the_next_episode():

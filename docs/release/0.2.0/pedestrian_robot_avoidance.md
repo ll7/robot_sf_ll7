@@ -78,7 +78,8 @@ to `4bf4dfb19baf3734445e0161104b1553852bbcccddc8a66eb3a4c58af8e5443f`.
 
 The avoidance force pushes a pedestrian sideways but cannot choose a side. In a 1.80 m footway
 a pedestrian entered the 0.20 m gap between a resting robot and the wall and stood there until the
-episode ended, with 0.90 m free on the other side. People go around a standing person and on.
+episode ended, with 0.90 m free on the other side. A pedestrian also waited without end when its next
+scripted waypoint lay under the robot. People go around a standing person and on.
 [Moussaïd et al. (2009), condition 2](https://doi.org/10.1098/rspb.2009.0405)
 
 When the straight way to the target meets a robot at rest within the 3 s horizon, the pedestrian
@@ -87,6 +88,10 @@ the middle of the free room, but stays between 0.06 m and 0.36 m from the robot'
 its side until the straight way is clear again. A tie goes to the right. If the body fits on neither
 side, the pedestrian stops 0.36 m short as before. Other people on the way are left to the
 existing force between pedestrians, so a crowd can still close the free side.
+
+A scripted waypoint counts as passed when a resting robot occupies it, the pedestrian has come within
+its arrival radius of the 0.36 m gap and no wall hides the following waypoint. A dwell at the
+waypoint then takes place where the pedestrian stands. A final target is never skipped.
 
 The rule is active together with the braking rule for a resting robot, so the inattentive arm, both
 non-yielding encounters and the legacy plant do not use it. The physics record names it as

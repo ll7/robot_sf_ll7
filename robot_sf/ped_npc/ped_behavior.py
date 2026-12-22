@@ -591,9 +591,7 @@ class SinglePedestrianBehavior:
         elif self._tick_proximity_hold(runtime):
             return
 
-        current_target = runtime.trajectory[runtime.waypoint_index]
-        pos = self.states.pos_of(runtime.ped_id)
-        if dist(pos, current_target) > self.goal_proximity_threshold:
+        if not self._has_arrived(runtime):
             return
 
         if runtime.waypoint_index in runtime.pending_waits:
@@ -604,6 +602,28 @@ class SinglePedestrianBehavior:
             return
 
         self._advance_waypoint(runtime)
+
+    def _has_arrived(self, runtime: SinglePedestrianRuntime) -> bool:
+        """Return whether the pedestrian is done with its current waypoint.
+
+        A waypoint under a resting robot cannot be reached. It counts as passed once the
+        pedestrian has come as close as the model lets it. The last target is never skipped.
+
+        Returns:
+            bool: True within the arrival radius, or beside a robot that occupies the waypoint.
+        """
+        waypoint = runtime.trajectory[runtime.waypoint_index]
+        if dist(self.states.pos_of(runtime.ped_id), waypoint) <= self.goal_proximity_threshold:
+            return True
+        passing = getattr(self._pysf_peds, "resting_robot_passing", None)
+        following = runtime.trajectory[runtime.waypoint_index + 1 :]
+        return (
+            passing is not None
+            and bool(following)
+            and passing.waypoint_passed(
+                runtime.ped_id, waypoint, following[0], self.goal_proximity_threshold
+            )
+        )
 
     def _tick_approach_event(self, runtime: SinglePedestrianRuntime, event: dict) -> bool:
         """Run one opt-in approach-triggered release, stop, or reversal.
@@ -839,9 +859,7 @@ class SinglePedestrianBehavior:
             return False
 
         if not runtime.proximity_hold_engaged:
-            pos = self.states.pos_of(runtime.ped_id)
-            hold_waypoint = runtime.trajectory[runtime.hold_waypoint_index]
-            if dist(pos, hold_waypoint) > self.goal_proximity_threshold:
+            if not self._has_arrived(runtime):
                 return False  # still walking to the curb; let normal trajectory logic run.
             runtime.proximity_hold_engaged = True
 

@@ -1,7 +1,8 @@
-"""How a walker goes on when a resting robot stands in the way.
+"""How a walker goes on when a resting robot stands in the way or on the next waypoint.
 
 The avoidance force pushes a walker sideways, but it cannot choose a side. Without this rule a
-walker entered a gap narrower than its body and stood there until the episode ended. Measured walkers go around a standing person and on
+walker entered a gap narrower than its body, or tried to reach a waypoint under the robot, and
+stood there until the episode ended. Measured walkers go around a standing person and on
 (Moussaid et al. 2009, https://doi.org/10.1098/rspb.2009.0405, condition 2). They take the most
 direct way that is free of obstacles (Moussaid et al. 2011,
 https://doi.org/10.1073/pnas.1016507108, first rule).
@@ -12,7 +13,7 @@ margin of the avoidance force and the registered surface gap to a resting robot.
 
 from __future__ import annotations
 
-from math import acos, asin, atan2, ceil, cos, hypot, inf, pi, sin, sqrt
+from math import acos, asin, atan2, ceil, cos, dist, hypot, inf, pi, sin, sqrt
 from typing import TYPE_CHECKING
 
 import numba
@@ -22,10 +23,13 @@ from pysocialforce.contact import sweep_hits_wall
 from robot_sf.ped_npc.ped_robot_force import (
     TTC_CLEARANCE_MARGIN_M,
     TTC_HORIZON_S,
+    wall_hides_robot,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from robot_sf.common.types import Vec2D
 
 PASSING_RULE = "free_side_around_resting_robot_v1"
 #: Resolution of the wall test along the way around the robot. The chord of 15 degrees runs less
@@ -188,7 +192,7 @@ def _turn_towards_free_side(  # noqa: PLR0913
 
 
 class RestingRobotPassing:
-    """Lead walkers around resting robots."""
+    """Lead walkers around resting robots and past waypoints that a robot occupies."""
 
     def __init__(
         self,
@@ -256,3 +260,25 @@ class RestingRobotPassing:
             self._surface_gap,
         )
         return directions
+
+    def waypoint_passed(
+        self, row: int, waypoint: Vec2D, following: Vec2D, arrival_radius: float
+    ) -> bool:
+        """Return whether a resting robot occupies the waypoint and the walker can go on.
+
+        A walker keeps the registered gap to the robot. A waypoint whose whole arrival circle lies
+        closer than that cannot be reached. It counts as passed once the walker has come within
+        the arrival radius of that gap and no wall lies between it and the following waypoint.
+        """
+        body = float(self._sim.peds.agent_radius)
+        place = self._sim.peds.pos()[row]
+        for x, y, radius in self._get_robots():
+            closest = body + radius + self._surface_gap
+            if (
+                dist((x, y), waypoint) + arrival_radius < closest
+                and dist((x, y), place) <= closest + arrival_radius
+                and self._responds()[row]
+            ):
+                following = np.asarray(following, dtype=float)
+                return not wall_hides_robot(place[None, :], following, self._walls())[0]
+        return False

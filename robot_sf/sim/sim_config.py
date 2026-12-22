@@ -285,11 +285,14 @@ _ROBOT_RESPONSE_SWITCHES = (
     "pedestrian_robot_line_of_sight",
     "pedestrian_robot_steering",
     "pedestrian_robot_braking",
+    "pedestrian_following_speed",
 )
+#: Settings checked on assignment, in the declaration order of their init variables.
+_CHECKED_SETTINGS = (*_ROBOT_RESPONSE_SETTINGS, "pedestrian_following_speed")
 
 
-def _checked_robot_response_setting(name: str, value: Any) -> float | bool:
-    """Validate one pedestrian response setting.
+def _checked_setting(name: str, value: Any) -> float | bool:
+    """Validate one pedestrian response or following setting.
 
     Returns:
         The delay or gap as a float, or the switch.
@@ -561,8 +564,8 @@ class SimulationSettings:
                 raise ValueError(f"unknown pedestrian_robot_force_law: {value!r}")
             object.__setattr__(self, "_pedestrian_robot_force_law", value)
             return
-        if name in _ROBOT_RESPONSE_SETTINGS:
-            object.__setattr__(self, name, _checked_robot_response_setting(name, value))
+        if name in _CHECKED_SETTINGS:
+            object.__setattr__(self, name, _checked_setting(name, value))
             return
         if name == "obstacle_force_law":
             resolved, mode = resolve_obstacle_force_law_with_mode(value)
@@ -685,6 +688,15 @@ class SimulationSettings:
     pedestrians move as if the robot response were inactive.
     """
 
+    pedestrian_following_speed: InitVar[bool] = field(default=False, kw_only=True)
+    """Whether people walk more slowly behind somebody, as measured in single file.
+
+    False (default) keeps the desired speed at every density. True limits the goal force
+    by the law of ``pysocialforce.config.FollowingSpeedConfig``. It matches the measured
+    single-file speeds but lowers the flow through narrow openings further below the
+    measured one, so no release profile selects it.
+    """
+
     @property
     def resolved_pedestrian_robot_force_law(self) -> str:
         """Return the chosen law, with historical defaults for non-foundation runs."""
@@ -715,6 +727,8 @@ class SimulationSettings:
             overrides["pedestrian_speed_arm"] = self.pedestrian_speed_arm
         if self.reset_heading_toward_target:
             overrides["reset_heading_toward_target"] = True
+        if self.pedestrian_following_speed:
+            overrides["pedestrian_following_speed"] = True
         overrides.update(self._robot_response_overrides())
         return overrides
 
@@ -856,7 +870,7 @@ class SimulationSettings:
         if len(init_vars) > 6:
             self.reset_heading_toward_target = init_vars[6]
         # Index 7, the robot force law, is applied after the nested force configs.
-        for name, value in zip(_ROBOT_RESPONSE_SETTINGS, init_vars[8:], strict=False):
+        for name, value in zip(_CHECKED_SETTINGS, init_vars[8:], strict=False):
             setattr(self, name, value)
         if type(self.reset_heading_toward_target) is not bool:
             raise TypeError("reset_heading_toward_target must be bool")

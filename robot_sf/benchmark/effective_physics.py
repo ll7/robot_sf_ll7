@@ -102,6 +102,10 @@ def capture_effective_physics(env: Any) -> dict[str, Any]:
     speed_record = getattr(peds, "speed_model_record", None)
     if speed_record is not None:
         speed_model = _foundation_speed_model(speed_record, sampling, peds)
+    following = sim.pysf_sim.config.desired_force_config.following
+    if following is not None:
+        # Recorded only when active, so records of the default model keep their bytes.
+        speed_model["following_speed"] = asdict(following)
     robot_force_parameters = [
         {"is_active": force.config.is_active, "robot_radius": force.config.robot_radius}
         if uses_robot_ttc

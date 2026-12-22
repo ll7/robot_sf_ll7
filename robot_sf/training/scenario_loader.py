@@ -3112,6 +3112,7 @@ def _set_simulation_override_attr(
     elif attr in {
         "pedestrian_uncertainty_envelope_enabled",
         "reset_heading_toward_target",
+        "pedestrian_following_speed",
         "pedestrian_robot_line_of_sight",
         "pedestrian_robot_steering",
         "pedestrian_robot_braking",
@@ -3281,6 +3282,7 @@ _SIMULATION_OVERRIDE_ATTRS = (
     "stopped_robot_surface_gap_m",
     "pedestrian_robot_steering",
     "pedestrian_robot_braking",
+    "pedestrian_following_speed",
     "social_force_kernel_version",
     "ttc_predictive_force",
     "zanlungo_collision_prediction",

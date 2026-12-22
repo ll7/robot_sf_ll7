@@ -18,6 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   goal baseline arrives in every empty version, and that a 0.35 m robot disc has a way through.
   Design, sources and results: `docs/scenario_passage_set.md`. Existing scenarios are unchanged.
 
+* **Optional slowing behind people ahead (off by default).** The pedestrian pair force obeys
+  action and reaction, so people in an evenly spaced line keep their desired speed at every
+  density. `simulation_config.pedestrian_following_speed: true` limits the goal force to the
+  published single-file relation between spacing and speed (0.36 m + 1.06 s x speed). The
+  measured single-file speeds are then met at all five densities, but the flow through 1.0 m
+  and 1.2 m necks falls further below the experiment. No release profile selects the switch,
+  and configurations without it keep their hashes and trajectories.
+
 * **Constant-velocity reference addenda for the final 0.2.0 waves.** `_main_cvref` (3,420
   episodes) and `_wave_2_cvref` (4,080) run `_main` and `_wave_2` restricted to Prediction
   Planner and Predictive CEM with the committed constant-velocity profiles

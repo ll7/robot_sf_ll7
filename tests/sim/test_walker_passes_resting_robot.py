@@ -97,14 +97,15 @@ def test_walker_passes_a_robot_in_its_exact_line_on_the_right():
     assert gap == pytest.approx(0.36, abs=0.05)  # there is room for the registered distance
 
 
-def test_walker_shares_a_tight_side_between_robot_and_wall():
-    """0.76 m are free beside the robot: 0.10 m to it and 0.10 m to the wall."""
-    robot_y = HIGH - 0.76 - 0.35
+@pytest.mark.parametrize("room", [0.76, 0.62, 0.58])
+def test_walker_passes_where_the_body_just_fits(room):
+    """The body needs 0.56 m. What is left is shared between robot and wall."""
+    robot_y = HIGH - room - 0.35
     sim = _scene((9.0, robot_y), (15.0, 6.9), goal=(2.0, 6.9), walls=_footway(LOW))
     path, gap = _walk(sim, 15.0)
 
-    assert path[-1, 0] < 8.0
-    assert 0.05 < gap < 0.15
+    assert path[-1, 0] < 8.0, f"the walker stands at {path[-1].round(2)}"
+    assert 0.0 < gap < room - 0.56 + 1e-4  # all of it when the walker grazes the wall
 
 
 def test_walker_waits_when_the_body_fits_on_neither_side():

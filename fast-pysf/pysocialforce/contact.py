@@ -101,7 +101,7 @@ def _constraints(xy, caps, walls, radius, dt, buffers, broad_phase, obstacle_geo
     """
     indices, normals, gap_rates, fixed, proposal = buffers
     pairs, order = broad_phase
-    wall_geometry, fixed_discs, previous_velocity, surface_gap = obstacle_geometry
+    wall_geometry, fixed_discs, previous_velocity, surface_gaps = obstacle_geometry
     count = 0
     cursor = 0
     for i in order:
@@ -149,7 +149,7 @@ def _constraints(xy, caps, walls, radius, dt, buffers, broad_phase, obstacle_geo
                 continue
             # Only the stopping target includes the preferred surface gap.
             braking_reach = caps[i] * (dt + caps[i] / (2 * max_deceleration))
-            reach = clearance_radius + surface_gap + braking_reach
+            reach = clearance_radius + surface_gaps[i] + braking_reach
             if distance2 > (reach + MARGIN_M) ** 2:
                 continue
             distance = np.sqrt(distance2)
@@ -161,7 +161,7 @@ def _constraints(xy, caps, walls, radius, dt, buffers, broad_phase, obstacle_geo
                 disc_index,
                 proposal[i],
                 braking_reach,
-                surface_gap,
+                surface_gaps[i],
                 (xy, walls, fixed_discs, radius),
             )
             gap = max(0.0, distance - clearance_radius - reserve - MARGIN_M)
@@ -733,6 +733,18 @@ class VelocityProjection:
         self.stopped_robot_surface_gap_m = float(gap)
         self.wall_source = None
 
+    def _preferred_gaps(self, count):
+        """Return the surface gap to a robot at rest that each walker prefers, in metres.
+
+        It is meant for a walker without a clear path. One who follows a free way around the robot
+        has such a path, even where it grazes a wall, and keeps only the physical braking bound.
+        """
+        gaps = np.full(count, self.stopped_robot_surface_gap_m)
+        passing = getattr(self.sim.peds, "resting_robot_passing", None)
+        if passing is not None:
+            gaps[passing.under_way()] = 0.0
+        return gaps
+
     def __call__(self, velocity):
         """Return capped contact velocities, refusing infeasible prescribed motion.
 
@@ -814,7 +826,7 @@ class VelocityProjection:
             (self.indices, self.normals, self.gap_rates, self.warm),
             self.passes,
             (pairs, order),
-            (self.wall_geometry, discs, peds.vel(), self.stopped_robot_surface_gap_m),
+            (self.wall_geometry, discs, peds.vel(), self._preferred_gaps(n)),
             getattr(peds, "contact_slide_at_fixed_discs", True),
         )
         sim.contact_projection_passes = self.passes

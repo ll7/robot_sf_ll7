@@ -84,9 +84,10 @@ scripted waypoint lay under the robot. People go around a standing person and on
 
 When the straight way to the target meets a robot at rest within the 3 s horizon, the pedestrian
 now heads for the shortest way around it on which its body fits between robot and walls. It aims for
-the middle of the free room, but stays between 0.06 m and 0.36 m from the robot's surface. It keeps
-its side until the straight way is clear again. A tie goes to the right. If the body fits on neither
-side, the pedestrian stops 0.36 m short as before. Other people on the way are left to the
+the middle of the free room, but no more than 0.36 m from the robot's surface. It keeps
+its side until the straight way is clear again. A tie goes to the right. On the way around, the preferred stopping
+gap does not apply, because it is meant for a pedestrian without a clear path. The physical braking limit
+stays. If the body fits on neither side, the pedestrian stops 0.36 m short as before. Other people on the way are left to the
 existing force between pedestrians, so a crowd can still close the free side.
 
 A scripted waypoint counts as passed when a resting robot occupies it, the pedestrian has come within

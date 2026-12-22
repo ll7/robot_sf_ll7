@@ -55,11 +55,12 @@ local, and a general planner would change every scene.
 * **Concerned.** As in 1a.
 * **Correction.** While a resting robot blocks the straight way within the model's 3 s horizon, the
   walker heads for the shortest way around it on a side where its body fits between robot and walls.
-  It leaves as much room to the robot as to the wall, but no more than the registered 0.36 m, which is a
-  passing distance in its source, and no less than the model's 0.06 m clearance margin. In the
-  measured corridor the mean path also runs about midway between the standing person and the wall
-  (Moussaïd et al. 2009, Fig. 4a). If neither side fits, the walker waits as before. A tie goes to the
-  right, the side people slightly prefer beside a standing person (Moussaïd et al. 2009). No new number.
+  It aims for the middle between robot and wall, but no more than the registered 0.36 m from the robot,
+  which is a passing distance in its source. In the measured corridor the mean path also runs about
+  midway between the standing person and the wall (Moussaïd et al. 2009, Fig. 4a). The preferred stopping
+  gap is written for a walker without a clear path, so it does not hold on the way around. The physical
+  braking limit stays. If neither side fits, the walker waits as before. A tie goes to the right, the
+  side people slightly prefer beside a standing person (Moussaïd et al. 2009). No new number.
 * **Control.** Walkers whose straight way is free, moving robots, and a robot that leaves no gap.
 
 ## Sheet 2: the hybrid planners' way out at a wall

@@ -33,9 +33,9 @@ if TYPE_CHECKING:
     from robot_sf.common.types import Vec2D
 
 PASSING_RULE = "free_side_around_resting_robot_v1"
-#: Resolution of the wall test along the way around the robot. The chord of 15 degrees runs less
-#: than 1 cm inside the arc.
-_ARC_STEP_RAD = pi / 12.0
+#: Resolution of the wall test along the way around the robot. Chords drawn outside the arc in
+#: steps of 5 degrees leave it by less than 1 mm.
+_ARC_STEP_RAD = pi / 36.0
 #: A body that touches a wall within rounding does not collide with it.
 _TOUCH_M = 1e-6
 
@@ -73,11 +73,13 @@ def _way_round(
     if arc > 1.5 * pi:  # rounding just below zero
         arc = 0.0
     count = ceil(arc / _ARC_STEP_RAD)
+    outside = 1.0 / cos(0.5 * arc / count) if count else 1.0
     x, y = place
     length = 0.0
     for k in range(count + 1):
         angle = first - side * arc * (k / count if count else 0.0)
-        nx, ny = robot[0] + reach * cos(angle), robot[1] + reach * sin(angle)
+        radius = reach * (outside if 0 < k < count else 1.0)
+        nx, ny = robot[0] + radius * cos(angle), robot[1] + radius * sin(angle)
         for wall in walls:
             segment = (wall[0], wall[1], wall[2], wall[3])
             if sweep_hits_wall((x, y, nx, ny), segment, body - _TOUCH_M):
@@ -107,27 +109,25 @@ def _choose_way(
         Side (1 with the robot on the right, -1 on the left, 0 without a way), the surface gap
         the walker aims for, and the heading.
     """
-    margin = TTC_CLEARANCE_MARGIN_M
-    left = _way_round(place, goal, robot, bodies + margin, 1, walls, body)[0]
-    right = _way_round(place, goal, robot, bodies + margin, -1, walls, body)[0]
+    left = _way_round(place, goal, robot, bodies, 1, walls, body)[0]
+    right = _way_round(place, goal, robot, bodies, -1, walls, body)[0]
     if left == inf and right == inf:
         return 0, 0.0, 0.0
     if side == 0 or (left if side == 1 else right) == inf:
         # A tie goes to the right, as beside a standing person (Moussaid et al. 2009).
         side = 1 if left < right - _TOUCH_M else -1
     # Find how far out the way still clears the walls, then share the room evenly.
-    low, high = margin, 2.0 * preferred_gap
-    if high > low:
-        if _way_round(place, goal, robot, bodies + high, side, walls, body)[0] < inf:
-            low = high
-        else:
-            for _ in range(6):
-                middle = 0.5 * (low + high)
-                if _way_round(place, goal, robot, bodies + middle, side, walls, body)[0] < inf:
-                    low = middle
-                else:
-                    high = middle
-    gap = max(margin, 0.5 * low)
+    low, high = 0.0, 2.0 * preferred_gap
+    if _way_round(place, goal, robot, bodies + high, side, walls, body)[0] < inf:
+        low = high
+    else:
+        for _ in range(8):  # to 3 mm
+            middle = 0.5 * (low + high)
+            if _way_round(place, goal, robot, bodies + middle, side, walls, body)[0] < inf:
+                low = middle
+            else:
+                high = middle
+    gap = 0.5 * low
     return side, gap, _way_round(place, goal, robot, bodies + gap, side, walls, body)[1]
 
 
@@ -187,8 +187,9 @@ def _turn_towards_free_side(  # noqa: PLR0913
             body,
         )
         rx, ry = robots[blocking, 0] - px, robots[blocking, 1] - py
+        # The way counts until the robot lies behind, also on its last straight part.
+        sides[i] = side
         if side != 0 and abs(rx * uy - ry * ux) < bodies + gap:
-            sides[i] = side
             directions[i, 0], directions[i, 1] = cos(heading), sin(heading)
 
 
@@ -219,6 +220,10 @@ class RestingRobotPassing:
     def clear(self) -> None:
         """Forget which side each walker chose in the previous episode."""
         self._sides = np.zeros(0, dtype=np.int64)
+
+    def under_way(self) -> np.ndarray:
+        """Return the rows of walkers that now follow a free way around a resting robot."""
+        return np.flatnonzero(self._sides)
 
     def _walls(self) -> np.ndarray:
         walls = np.asarray(self._sim.get_raw_obstacles(), dtype=float)

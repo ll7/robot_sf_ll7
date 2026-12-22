@@ -2,7 +2,7 @@
 
 The synthetic passage varies grid origin independently of robot pose. Real-map
 checks use simulator line segments and pre-action state, never the raster as
-ground truth. Run with --runxfail to see measured faults without changing code.
+ground truth.
 """
 
 from __future__ import annotations
@@ -501,16 +501,6 @@ def _matrix(key, base):
     return results
 
 
-class WallDeviation(AssertionError):
-    """Only the measured wall budget can be an expected failure."""
-
-
-def _known(key, reason):
-    return pytest.param(
-        key, marks=pytest.mark.xfail(strict=True, raises=WallDeviation, reason=reason)
-    )
-
-
 @pytest.mark.parametrize(
     "key",
     [
@@ -520,16 +510,14 @@ def _known(key, reason):
         "risk_dwa",
         "prediction_planner",
         "predictive_cem",
-        _known(
-            "orca", "Known fault: clustered RVO2 squares close the passage beyond the 12 cm margins"
-        ),
+        "orca",
         "socnav_sampling",
         HYBRID,
         CONTINUOUS,
     ],
 )
 def test_passage_inputs(key, base):
-    """Keep non-wall assertions live even for known geometry faults."""
+    """Compare walls, people, size, limits and goal in 96 straight placements."""
     results = _matrix(key, base)
     if key in ("goal", "sacadrl"):
         return
@@ -547,7 +535,7 @@ def test_passage_inputs(key, base):
     if failures:
         case = max(failures, key=lambda c: abs(failures[c]))
         w, offset, phase, turn = case
-        raise WallDeviation(
+        raise AssertionError(
             f"{key}: {len(failures)}/{len(results)} outside [{low:.5f}, {high:.5f}] m, "
             f"worst signed intrusion {failures[case]:+.5f} m at width={w}, offset={offset}, "
             f"grid shift={phase}, quarter turns={turn}"
@@ -693,6 +681,35 @@ def test_oblique_platform_wall(base, key):
     fn = _policy(*_resolve(key, scene, 1001), scene, passage, 1001)
     error = _wall(key, fn._planner_adapter, obs, pos[1] - 1.0)
     assert -EPS <= error <= math.sqrt(2) * CELL + EPS
+
+
+@pytest.mark.parametrize(
+    "key", [key for key in PLANNERS if key not in ("goal", "sacadrl", "risk_dwa")]
+)
+def test_grid_squares_near_oblique_walls(base, key):
+    """No filled square protrudes more than one cell diagonal past a slanted wall.
+
+    ORCA's probes, the CEM path cost and the hybrids' route search read these
+    squares as well. Build the grid that each planner receives in an episode.
+    """
+    scene, _ = base
+    config = build_env_config(scene, scenario_path=MATRIX)
+    apply_map_runner_socnav_observation_version(config, scene, algo=PLANNERS[key]["algo"])
+    grid = OccupancyGrid(config.grid_config)
+    rng = np.random.default_rng(1001)
+    errors = []
+    for _ in range(400):
+        distance, bearing, x, y = rng.uniform([0.36, -math.pi, 5, 5], [2.5, math.pi, 15, 15])
+        normal, along = _axes(bearing)
+        foot = np.array([x, y]) + distance * normal
+        wall = (tuple(foot - 9 * along), tuple(foot + 9 * along))
+        grid.generate(obstacles=[wall], pedestrians=[], robot_pose=((x, y), 0.0), ego_frame=False)
+        squares = np.argwhere(grid.to_observation()[0] > 0.5)[:, ::-1] + 0.5
+        centres = np.asarray(grid.metadata()["origin"])[:2] + squares * CELL
+        gaps = np.maximum(np.abs(centres) - CELL / 2, 0)
+        errors.append(distance - np.min(np.linalg.norm(gaps, axis=1)))
+    assert min(errors) >= -EPS
+    assert max(errors) <= math.sqrt(2) * CELL + EPS
 
 
 def test_sampler_and_force_call_arguments(base):
@@ -884,12 +901,10 @@ def test_frozen_rebinding_drops_current_proposal_inputs(base):
 
 @pytest.mark.parametrize("algo", ["socnav_sampling", "social_force", "orca", "prediction_planner"])
 def test_wall_grid_scope(base, algo):
-    """Only square-distance readers request crossed wall cells on the current plant."""
+    """Every planner on the current plant requests crossed wall cells."""
     scene, _ = base
     config = build_env_config(scene, scenario_path=MATRIX)
     apply_map_runner_socnav_observation_version(config, scene, algo=algo)
-    assert config.grid_config.intersected_wall_cells == (
-        algo in {"socnav_sampling", "social_force"}
-    )
+    assert config.grid_config.intersected_wall_cells
     assert config.grid_config.pedestrian_observation_version == "v2"
     assert config.grid_config.cell_centered_circles

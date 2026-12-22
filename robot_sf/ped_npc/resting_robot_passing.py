@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 import numba
 import numpy as np
 from pysocialforce.contact import sweep_hits_wall
+from pysocialforce.kernel_cache import DISK_CACHE
 
 from robot_sf.ped_npc.ped_robot_force import (
     TTC_CLEARANCE_MARGIN_M,
@@ -39,7 +40,7 @@ _ARC_STEP_RAD = pi / 12.0
 _TOUCH_M = 1e-6
 
 
-@numba.njit(cache=True)
+@numba.njit(cache=DISK_CACHE)
 def _way_round(
     place: tuple[float, float],
     goal: tuple[float, float],
@@ -87,7 +88,7 @@ def _way_round(
     return length + reach * arc + sqrt(abs(goal_distance**2 - reach**2)), heading
 
 
-@numba.njit(cache=True)
+@numba.njit(cache=DISK_CACHE)
 def _choose_way(
     place: tuple[float, float],
     goal: tuple[float, float],
@@ -130,7 +131,7 @@ def _choose_way(
     return side, gap, _way_round(place, goal, robot, bodies + gap, side, walls, body)[1]
 
 
-@numba.njit(cache=True)
+@numba.njit(cache=DISK_CACHE)
 def _turn_towards_free_side(  # noqa: PLR0913
     directions: np.ndarray,
     sides: np.ndarray,

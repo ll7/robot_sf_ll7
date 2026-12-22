@@ -275,26 +275,28 @@ class RestingRobotPassing:
         )
         return directions
 
-    def waypoint_passed(
+    def distance_to_occupied_waypoint(
         self, row: int, waypoint: Vec2D, following: Vec2D, arrival_radius: float
-    ) -> bool:
-        """Return whether a resting robot occupies the waypoint and the walker can go on.
+    ) -> float:
+        """Return how far the walker is from the stop that replaces an occupied waypoint.
 
         A walker keeps the registered gap to the robot. A waypoint whose whole arrival circle lies
-        closer than that cannot be reached. It counts as passed once the walker has come within
-        the arrival radius of that gap and no wall lies between it and the following waypoint.
+        closer than that cannot be reached, so the walk to it ends at the gap.
+
+        Returns:
+            Distance in metres, zero inside the gap. It is infinite when no resting robot occupies
+            the waypoint or when a wall lies between the walker and the following waypoint.
         """
         body = float(self._sim.peds.agent_radius)
         place = self._sim.peds.pos()[row]
+        remaining = inf
         for x, y, radius in self._get_robots():
             closest = body + radius + self._surface_gap
-            if (
-                dist((x, y), waypoint) + arrival_radius < closest
-                and dist((x, y), place) <= closest + arrival_radius
-                and self._responds()[row]
-            ):
-                following = np.asarray(following, dtype=float)
-                return _straight_way_free(
-                    (place[0], place[1]), (following[0], following[1]), self._walls(), body
-                )
-        return False
+            if dist((x, y), waypoint) + arrival_radius < closest:
+                remaining = min(remaining, max(0.0, dist((x, y), place) - closest))
+        if remaining == inf or not self._responds()[row]:
+            return inf
+        free = _straight_way_free(
+            (place[0], place[1]), (float(following[0]), float(following[1])), self._walls(), body
+        )
+        return remaining if free else inf

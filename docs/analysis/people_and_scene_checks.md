@@ -78,6 +78,9 @@ episode in this simulator, and a person who vanishes in sight of the robot would
   of a second and adds no new parameter.
 * **Control.** Scenarios without waits and the frozen 0.0.8 model stay identical.
 * **Known before.** Nothing about arrivals.
+* **Later addition.** When a resting robot occupies the waypoint, the walker stops at the 0.36 m gap instead. The braking still
+  measured the distance to the waypoint itself, so that stop came within one step (13 m/s²). It now measures the distance to
+  the gap. Of 196 random robot places that occupy a waiting point, 195 broke the rate before and none does now.
 
 ## Sheet 3: the person who joins a group
 

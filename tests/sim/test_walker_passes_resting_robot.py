@@ -13,6 +13,7 @@ import pytest
 from robot_sf.gym_env.unified_config import RobotSimulationConfig
 from robot_sf.nav.map_config import PedestrianWaitRule, SinglePedestrianDefinition
 from robot_sf.nav.obstacle import Obstacle
+from robot_sf.ped_npc.ped_robot_force import STOPPED_ROBOT_MAX_DECELERATION_M_S2
 from robot_sf.sim.sim_config import SimulationSettings
 from robot_sf.sim.simulator import init_simulators
 from tests.sim.test_pedestrian_desired_speed import _minimal_map
@@ -141,6 +142,34 @@ def test_walker_waits_out_its_dwell_beside_an_occupied_waypoint():
 
     assert 29 <= still.sum() <= 31
     assert path[-1, 1] < 5.0
+
+
+@pytest.mark.parametrize("robot", [(9.0, 12.0), (9.7, 12.0), (9.0, 12.45), (9.0, 12.7)])
+def test_walker_brakes_for_a_wait_beside_an_occupied_waypoint(robot):
+    """A robot on the waypoint moves the stop, but neither the braking rate nor the wait."""
+    wait = [PedestrianWaitRule(waypoint_index=0, wait_s=2.0)]
+    sim = _scene(robot, (4.0, 12.0), trajectory=[(9.0, 12.0), (15.0, 12.0)], wait_at=wait)
+    path, _ = _walk(sim, 12.0)
+    speeds = np.linalg.norm(np.diff(path, axis=0), axis=1) / 0.1
+    rest = np.flatnonzero(speeds < 1e-6)
+
+    assert speeds[: rest[0]].max() > 1.2
+    drop = (speeds[: rest[0]] - speeds[1 : rest[0] + 1]) / 0.1
+    assert drop.max() <= STOPPED_ROBOT_MAX_DECELERATION_M_S2 + 1e-6
+    # The walker stands within the arrival radius of the 0.36 m gap for the whole wait, in one
+    # piece, and then goes on.
+    gap = np.linalg.norm(path[rest[0]] - robot) - BODIES
+    assert 0.36 - 1e-6 <= gap <= 0.36 + 0.2
+    assert 20 <= len(rest) == rest[-1] - rest[0] + 1 <= 21
+    assert path[-1, 0] > 9.5
+
+
+def test_walker_does_not_brake_at_an_occupied_waypoint_without_a_wait():
+    """A waypoint to pass through stays one when a robot rests beside the way."""
+    sim = _scene((9.0, 12.7), (4.0, 12.0), trajectory=[(9.0, 12.0), (15.0, 12.0)])
+    path, _ = _walk(sim, 8.0)
+    speeds = np.linalg.norm(np.diff(path, axis=0), axis=1) / 0.1
+    assert speeds[10:].min() > 1.0
 
 
 def test_walker_pauses_after_a_crossing_beside_an_occupied_end():

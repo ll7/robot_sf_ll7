@@ -619,18 +619,27 @@ class SinglePedestrianBehavior:
         Returns:
             bool: True within the arrival radius, or beside a robot that occupies the waypoint.
         """
+        return self._distance_to_point(runtime, points, index) <= self.goal_proximity_threshold
+
+    def _distance_to_point(
+        self, runtime: SinglePedestrianRuntime, points: Sequence[Vec2D], index: int
+    ) -> float:
+        """Return the distance to one point of the walk or to the stop that replaces it.
+
+        Returns:
+            float: Metres to the point. Beside a robot that occupies it, metres to the gap that
+            the pedestrian keeps, if that is less.
+        """
         waypoint = points[index]
-        if dist(self.states.pos_of(runtime.ped_id), waypoint) <= self.goal_proximity_threshold:
-            return True
+        remaining = dist(self.states.pos_of(runtime.ped_id), waypoint)
         passing = getattr(self._pysf_peds, "resting_robot_passing", None)
         following = points[index + 1 :]
-        return (
-            passing is not None
-            and bool(following)
-            and passing.waypoint_passed(
-                runtime.ped_id, waypoint, following[0], self.goal_proximity_threshold
-            )
+        if passing is None or not following or remaining <= self.goal_proximity_threshold:
+            return remaining
+        beside_robot = passing.distance_to_occupied_waypoint(
+            runtime.ped_id, waypoint, following[0], self.goal_proximity_threshold
         )
+        return min(remaining, beside_robot)
 
     def _tick_approach_event(self, runtime: SinglePedestrianRuntime, event: dict) -> bool:
         """Run one opt-in approach-triggered release, stop, or reversal.
@@ -877,7 +886,7 @@ class SinglePedestrianBehavior:
         # A pedestrian who waits at the start has not walked yet and stands from the first step.
         if dist(runtime.definition.start, waypoint) <= self.goal_proximity_threshold:
             return False
-        remaining = dist(self.states.pos_of(runtime.ped_id), waypoint)
+        remaining = self._distance_to_point(runtime, runtime.trajectory, runtime.waypoint_index)
         if not self._brake_to_rest_within(runtime, remaining):
             return remaining <= self.goal_proximity_threshold
         runtime.wait_remaining_s = runtime.pending_waits.pop(runtime.waypoint_index)

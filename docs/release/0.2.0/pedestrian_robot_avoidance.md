@@ -92,7 +92,8 @@ existing force between pedestrians, so a crowd can still close the free side.
 A scripted waypoint counts as passed when a resting robot occupies it, the pedestrian has come within
 its arrival radius of the 0.36 m gap and its body clears the walls on the straight way to the
 following waypoint. A dwell at the
-waypoint then takes place where the pedestrian stands. A final target is never skipped.
+waypoint then takes place beside the robot: the pedestrian brakes at 2.5 m/s² toward the 0.36 m gap and waits where it
+stands. A final target is never skipped.
 
 The rule is active together with the braking rule for a resting robot, so the inattentive arm, both
 non-yielding encounters and the legacy plant do not use it. The physics record names it as

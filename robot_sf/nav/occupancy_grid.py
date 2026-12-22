@@ -159,6 +159,8 @@ class GridConfig:
             grids translate to keep the robot near center without rotating axes.
         cell_centered_circles: When True, test circular occupancy at cell centres;
             False retains the legacy corner-aligned circle rasterizer.
+        intersected_wall_cells: Trace walls through the cells they cross before
+            rounding, for planners that measure distance to filled squares.
         pedestrian_observation_version: v1 uses the frozen pedestrian grid radius.
             v2 uses the configured pedestrian body radius.
 
@@ -190,6 +192,7 @@ class GridConfig:
     center_on_robot: bool = False
     cell_centered_circles: bool = False
     pedestrian_observation_version: str = "v1"
+    intersected_wall_cells: bool = False
 
     def __post_init__(self):
         """Validate configuration parameters."""
@@ -503,6 +506,7 @@ class OccupancyGrid:
             self.config.width,
             self.config.height,
             self.config.resolution,
+            self.config.intersected_wall_cells,
             np.dtype(self.config.dtype).str,
             grid_origin_x,
             grid_origin_y,

@@ -128,6 +128,7 @@ def _hash_payload_without_default_goal_policy(value: Any) -> Any:
             for key, item in value.items()
             if not (
                 key == "pedestrian_seed"
+                or (key == "intersected_wall_cells" and item is False)
                 or (key == "pedestrian_observation_version" and item == "v1")
                 or (key == "socnav_observation_version" and item == "v1")
                 or (key == "ppo_action_semantics" and item == "acceleration")

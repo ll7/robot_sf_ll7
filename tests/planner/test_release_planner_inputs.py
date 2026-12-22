@@ -679,12 +679,8 @@ def test_native_command_limits(base):
         assert_allclose(robot.current_speed, expected, atol=EPS)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=WallDeviation,
-    reason="An oblique rasterized wall protrudes more than one cell diagonal",
-)
-def test_oblique_platform_wall(base):
+@pytest.mark.parametrize("key", ["social_force", "socnav_sampling"])
+def test_oblique_platform_wall(base, key):
     """Reduce a recorded platform approach to its nearest horizontal wall at y=1."""
     scene, env = base
     passage, obs, _, _ = _passage(env, 2.50, 0.0, 0.0, 0, people=False)
@@ -694,11 +690,9 @@ def test_oblique_platform_wall(base):
     passage.map_def.obstacles[:] = [((84.0, 1.0), (0.0, 1.0))]
     obs.update(robot_position=pos, robot_heading=np.array([yaw]))
     RobotEnv._update_occupancy_grid(passage, obs, np.empty((0, 2)))
-    fn = _policy(*_resolve("social_force", scene, 1001), scene, passage, 1001)
-    error = _wall("social_force", fn._planner_adapter, obs, pos[1] - 1.0)
-    assert -EPS <= error < 0.284
-    if error > math.sqrt(2) * CELL + EPS:
-        raise WallDeviation(f"Oblique wall intrusion {error:.6f} m exceeds the 0.2 m cell diagonal")
+    fn = _policy(*_resolve(key, scene, 1001), scene, passage, 1001)
+    error = _wall(key, fn._planner_adapter, obs, pos[1] - 1.0)
+    assert -EPS <= error <= math.sqrt(2) * CELL + EPS
 
 
 def test_sampler_and_force_call_arguments(base):

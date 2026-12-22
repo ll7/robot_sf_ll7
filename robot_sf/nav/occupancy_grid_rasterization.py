@@ -43,7 +43,7 @@ def rasterize_line_segment(
 ) -> bool:
     """Rasterize a line segment into the occupancy grid.
 
-    Uses Bresenham's line algorithm for efficient discrete line drawing.
+    Trace actual crossings for square-distance queries, or use legacy Bresenham.
 
     Args:
         line: Line segment (start, end) coordinates
@@ -83,6 +83,13 @@ def rasterize_line_segment(
         return False
     start_clipped, end_clipped = clipped
 
+    if config.intersected_wall_cells:
+        origin = np.array([grid_origin_x, grid_origin_y])
+        start_cell, end_cell = (np.asarray(clipped) - origin) / config.resolution
+        rows, cols = _crossed_cells(start_cell, end_cell, grid_array.shape)
+        grid_array[rows, cols] = np.maximum(grid_array[rows, cols], value)
+        return True
+
     try:
         # Convert endpoints to grid indices
         row0, col0 = world_to_grid_indices(
@@ -105,6 +112,29 @@ def rasterize_line_segment(
         cols_valid = cols[valid]
         grid_array[rows_valid, cols_valid] = np.maximum(grid_array[rows_valid, cols_valid], value)
     return True
+
+
+def _crossed_cells(
+    start: np.ndarray, end: np.ndarray, shape: tuple[int, int]
+) -> tuple[np.ndarray, np.ndarray]:
+    """Return cells traversed by a clipped segment in fractional grid coordinates.
+
+    Between consecutive vertical or horizontal crossings the whole open
+    interval lies in one cell. Include both endpoints for short and degenerate
+    lines. Clipping assigns the outer grid edge to its last cell.
+    """
+    delta = end - start
+    times = [np.array([0.0, 1.0])]
+    for a, b, step in zip(start, end, delta, strict=True):
+        if step != 0:
+            boundaries = np.arange(math.floor(min(a, b)) + 1, math.ceil(max(a, b)))
+            times.append((boundaries - a) / step)
+    t = np.sort(np.concatenate(times))
+    midpoints = (t[:-1] + t[1:]) / 2
+    points = start + midpoints[:, None] * delta
+    cells = np.floor(np.vstack((start, points, end))).astype(int)
+    cols, rows = np.clip(cells, 0, (shape[1] - 1, shape[0] - 1)).T
+    return rows, cols
 
 
 def _bresenham_line(row0: int, col0: int, row1: int, col1: int) -> tuple[np.ndarray, np.ndarray]:

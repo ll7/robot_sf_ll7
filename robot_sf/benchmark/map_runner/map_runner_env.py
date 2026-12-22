@@ -124,6 +124,15 @@ def apply_map_runner_socnav_observation_version(
         and _selects_foundation_plant(scenario)
         and algo.strip().lower() not in {"ppo", "sac", "guarded_ppo"}
     ):
+        # Only these readers measure distance to the union of filled squares.
+        # With no policy selected, produce the current geometry for input checks.
+        grid.intersected_wall_cells = algo.strip().lower() in {
+            "",
+            "socnav_sampling",
+            "sampling",
+            "social_force",
+            "sf",
+        }
         if "observation_version" not in scenario.get("occupancy_grid", {}):
             grid.pedestrian_observation_version = "v2"
         if "occupancy_grid_cell_centered_circles" not in scenario:

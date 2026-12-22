@@ -80,7 +80,9 @@ local, and a general planner would change every scene.
   when the robot is already inside the margin. The corridor mode forbids the escape so that it does not
   become the usual recovery in a stall. That lock cannot hold inside the margin, because there it
   refuses every command. Corridor subgoals keep the strict check. The frozen 0.0.8 inputs keep the
-  old order.
+  old order. The rule calls its commands "bounded, non-worsening", but its 0.05 m tolerance was granted
+  anew at every step. In the first paired runs a robot crept from 0.195 m to 0.039 m from the wall that
+  way. A command must now also end no closer to the wall than it began.
 * **Not corrected.** The corridor-transit rule is unreachable in the same way. It would let a robot
   enter the margin, which is no trap but an additional permission. It stays off and is reported.
 * **Control.** All starts outside the margin give identical commands.

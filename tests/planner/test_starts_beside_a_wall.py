@@ -85,3 +85,19 @@ def test_escape_keeps_its_limits(base, key):
     fn, passage, robot, obs = _start(key, base, margin * 0.6)
     speeds = [_tick(fn, base, passage, robot, obs)[0] for _ in range(20)]
     assert 0.0 < min(speeds) and max(speeds) <= 0.3 + 1e-9  # static_clearance_escape_max_speed
+
+
+@pytest.mark.parametrize("heading", [-0.05, -0.1, -0.3])
+def test_escape_does_not_creep_towards_the_wall(base, heading):
+    """The tolerance holds for the whole way out, not anew for every command."""
+    fn, passage, robot, obs = _start(inputs.CONTINUOUS, base, 0.19, heading=heading)
+    obs.update(
+        goal_current=np.array([27.0, 18.0]), goal_next=np.zeros(2), goal_next_valid=np.zeros(1)
+    )
+    gaps = []
+    for _ in range(100):
+        _tick(fn, base, passage, robot, obs)
+        gaps.append(robot.pos[1] - 18.0 + 1.25 - inputs.R)
+
+    assert min(gaps) >= 0.19 - 0.05  # static_clearance_escape_tolerance
+    assert max(gaps) > 0.20

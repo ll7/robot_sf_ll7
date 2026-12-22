@@ -3147,6 +3147,7 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         ):
             static_rejection = None
             static_clearance_exception_terms.add("escape")
+            ctx["escaped_exact_check"] = True
         if static_rejection is not None and not self.config.ablation_disable_hard_guard:
             return static_rejection, min_static_clearance, False
         min_static_clearance = min(
@@ -3265,6 +3266,20 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
             if dynamic_rejection is not None and not self.config.ablation_disable_hard_guard:
                 return dynamic_rejection
 
+        if ctx.get("escaped_exact_check") and (
+            self._min_obstacle_clearance(robot_pos, observation) < initial_static_clearance - 1e-6
+        ):
+            # An escape must not end closer to the wall than it began. The tolerance alone is
+            # granted again to every command, so the robot could creep to the wall.
+            return {
+                "accepted": False,
+                "reason": "static_clearance",
+                "candidate": candidate,
+                "min_static_clearance": float(min_static_clearance),
+                "hard_static_clearance": float(ctx["hard_static_clearance"]),
+                "escape_ends_closer": True,
+                "time": float(ctx["dt"] * len(ctx["rollout_commands"])),
+            }
         ctx["robot_pos"] = robot_pos
         ctx["heading"] = heading
         ctx["min_static_clearance"] = min_static_clearance

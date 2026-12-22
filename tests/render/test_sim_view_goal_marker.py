@@ -5,10 +5,13 @@ from __future__ import annotations
 import numpy as np
 import pygame
 
-from robot_sf.render.sim_view import ROBOT_GOAL_COLOR, SimulationView
+from robot_sf.render.colors import LEGACY_COLORS
+from robot_sf.render.sim_view import SimulationView
+
+ROBOT_GOAL_COLOR = LEGACY_COLORS["robot_goal"]
 
 
-def test_robot_goal_is_an_outline_while_entities_stay_filled(monkeypatch) -> None:
+def test_legacy_robot_goal_is_an_outline_while_entities_stay_filled(monkeypatch) -> None:
     """The goal ring must be distinct from the filled robot and pedestrian marks."""
     draw_calls: list[tuple[tuple[object, ...], dict[str, object]]] = []
 
@@ -17,7 +20,9 @@ def test_robot_goal_is_an_outline_while_entities_stay_filled(monkeypatch) -> Non
         draw_calls.append((args, kwargs))
 
     monkeypatch.setattr(pygame.draw, "circle", _spy_circle)
-    rendered = SimulationView(record_video=True, scaling=10, goal_radius=1.5)
+    rendered = SimulationView(
+        color_overrides=LEGACY_COLORS, record_video=True, scaling=10, goal_radius=1.5
+    )
     rendered._draw_robot(((1.0, 1.0), 0.0))
     rendered._draw_pedestrians(np.array([[2.0, 2.0]]))
     rendered._augment_goal_position((3.0, 3.0))
@@ -32,9 +37,10 @@ def test_robot_goal_is_an_outline_while_entities_stay_filled(monkeypatch) -> Non
     assert goal_call[0][3] == rendered.goal_radius * rendered.scaling
 
 
-def test_robot_goal_ring_is_visible_at_minimum_scale() -> None:
+def test_legacy_robot_goal_ring_is_visible_at_minimum_scale() -> None:
     """A small-scale headless render keeps the goal centre open and ring visible."""
     rendered = SimulationView(
+        color_overrides=LEGACY_COLORS,
         width=64,
         height=64,
         scaling=1,

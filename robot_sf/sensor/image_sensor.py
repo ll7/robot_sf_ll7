@@ -56,10 +56,13 @@ class ImageSensor:
         """
         self.settings = settings
         self.sim_view = sim_view
+        if sim_view is not None:
+            sim_view.capture_sensor_frame = True
 
     def set_sim_view(self, sim_view: SimulationView) -> None:
         """Set the simulation view to capture images from."""
         self.sim_view = sim_view
+        sim_view.capture_sensor_frame = True
 
     def capture_frame(self) -> np.ndarray:
         """
@@ -77,7 +80,8 @@ class ImageSensor:
         pygame = _load_pygame()
 
         # Capture frame using pygame's surfarray
-        frame_data = pygame.surfarray.array3d(self.sim_view.screen)
+        screen = getattr(self.sim_view, "sensor_screen", None) or self.sim_view.screen
+        frame_data = pygame.surfarray.array3d(screen)
         # pygame.surfarray returns (width, height, channels), we need (height, width, channels)
         frame_data = frame_data.swapaxes(0, 1)
 

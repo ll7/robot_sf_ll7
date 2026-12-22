@@ -10,7 +10,6 @@ once downstream consumers migrate.
 
 from __future__ import annotations
 
-# Standard library
 import gc
 import importlib
 import importlib.util
@@ -28,6 +27,9 @@ from typing import TYPE_CHECKING, Literal, cast
 # Third-party
 import numpy as np
 from loguru import logger
+
+# Standard library
+from robot_sf.render import colors as scene
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -1319,10 +1321,10 @@ def _generate_frames_from_pixels(
         List of numpy arrays representing video frames (height x width x 3 RGB).
     """
     height, width = 320, 320
-    background = np.array([22, 26, 30], dtype=np.uint8)
-    trail_color = (72, 188, 110)
-    robot_color = (245, 228, 92)
-    ped_color = (214, 72, 72)
+    background = np.array(scene.WHITE, dtype=np.uint8)
+    trail_color = scene.ROBOT
+    robot_color = scene.ROBOT
+    ped_color = scene.PEDESTRIAN
 
     frames: list[np.ndarray] = []
     limit = max_frames if max_frames and max_frames > 0 else None
@@ -1350,7 +1352,7 @@ def _generate_frames_from_pixels(
 
         # Progress bar for quick visual feedback
         progress = int(((idx + 1) / len(robot_pixels)) * width)
-        frame[-4:, :progress] = robot_color
+        frame[-4:, :progress] = scene.GRAY
 
         frames.append(frame)
 

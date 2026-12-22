@@ -34,6 +34,7 @@ from robot_sf.planner.visualization import (
     plot_global_plan,
     plot_visibility_graph,
 )
+from robot_sf.render import colors
 
 
 def _square(x: float, y: float, side: float = 1.0) -> Polygon:
@@ -226,7 +227,8 @@ class TestPlotPath:
         assert [float(v) for v in xs] == [0.0, 1.0, 2.0]
         assert [float(v) for v in ys] == [0.0, 1.0, 0.0]
         assert call.kwargs["label"] == "planned path"
-        assert call.kwargs["color"] == "#2563eb"
+        assert call.kwargs["color"] == colors.ROBOT_HEX
+        assert call.kwargs["linestyle"] == "--"
         assert call.kwargs["linewidth"] == 2.5
 
     def test_start_and_goal_markers_present(self, mock_mpl):
@@ -236,7 +238,10 @@ class TestPlotPath:
         assert len(_scatter_calls_with_label(mock_mpl.ax, "start")) == 1
         goal_calls = _scatter_calls_with_label(mock_mpl.ax, "goal")
         assert len(goal_calls) == 1
-        assert goal_calls[0].kwargs["marker"] == "X"
+        start = _scatter_calls_with_label(mock_mpl.ax, "start")[0]
+        assert start.kwargs["marker"] == goal_calls[0].kwargs["marker"] == "s"
+        assert start.kwargs["facecolors"] == "none"
+        assert goal_calls[0].kwargs["color"] == start.kwargs["edgecolors"] == colors.ROBOT_HEX
         # The path-point scatter is intentionally unlabeled.
         assert _scatter_calls_with_label(mock_mpl.ax, "via POIs") == []
 
@@ -353,7 +358,7 @@ class TestVisibilityGraphHelpers:
         first = mock_mpl.ax.plot.call_args_list[0]
         assert first.args[0] == [0.0, 1.0]
         assert first.args[1] == [0.0, 1.0]
-        assert first.kwargs["color"] == "#9ca3af"
+        assert first.kwargs["color"] == colors.LIGHT_GRAY_HEX
 
     def test_edges_empty_collection_skips_plotting(self, mock_mpl):
         graph = FakeGraph(nodes=[(0.0, 0.0)], edges=[])

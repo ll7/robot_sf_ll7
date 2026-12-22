@@ -1,7 +1,7 @@
 """Matplotlib visualizer for MapDefinition objects.
 
 This module renders map elements (obstacles, spawn/goal zones, routes, crowded zones,
-POIs) using the color suggestions from docs/SVG_MAP_EDITOR.md so JSON- and SVG-based
+POIs) using shared scene colors so JSON- and SVG-based
 maps can be compared side-by-side.
 """
 
@@ -14,6 +14,8 @@ import matplotlib.pyplot as plt
 from loguru import logger
 from matplotlib.patches import PathPatch, Polygon
 from matplotlib.path import Path as MplPath
+
+from robot_sf.render import colors as scene
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -43,17 +45,11 @@ def _compute_figsize(map_width: float, map_height: float) -> tuple[float, float]
     return (fig_w, fig_h)
 
 
-# Colors follow docs/SVG_MAP_EDITOR.md suggestions.
-OBSTACLE_COLOR = "#000000"
-ROBOT_SPAWN_COLOR = "#ffdf00"
-ROBOT_GOAL_COLOR = "#ff6c00"
-ROBOT_ROUTE_COLOR = "#0078d5"
-PED_SPAWN_COLOR = "#23ff00"
-PED_GOAL_COLOR = "#107400"
-PED_ROUTE_COLOR = "#c40202"
-PED_CROWDED_COLOR = "#b3b3b3"  # not specified in doc; neutral gray for crowd areas
-BOUNDARY_COLOR = "#5b5b5b"
-POI_COLOR = "#8c4bff"
+OBSTACLE_COLOR = scene.WALL_HEX
+ROBOT_SPAWN_COLOR = ROBOT_GOAL_COLOR = ROBOT_ROUTE_COLOR = scene.ROBOT_HEX
+PED_SPAWN_COLOR = PED_GOAL_COLOR = PED_ROUTE_COLOR = scene.PEDESTRIAN_HEX
+PED_CROWDED_COLOR = scene.LIGHT_GRAY_HEX
+BOUNDARY_COLOR = POI_COLOR = scene.GRAY_HEX
 
 
 def _zone_to_polygon(zone: Sequence[tuple[float, float]]) -> list[tuple[float, float]]:
@@ -84,12 +80,27 @@ def _plot_zones(
         polygon = _zone_to_polygon(zone)
         if len(polygon) < 3:
             continue
-        patch = Polygon(polygon, closed=True, facecolor=color, edgecolor="black", alpha=alpha)
+        patch = Polygon(polygon, closed=True, facecolor=color, edgecolor=color, alpha=alpha * 0.4)
         ax.add_patch(patch)
+        center_x = sum(pt[0] for pt in polygon) / len(polygon)
+        center_y = sum(pt[1] for pt in polygon) / len(polygon)
+        if label != "CZ ":
+            ax.scatter(
+                center_x,
+                center_y,
+                marker="s",
+                edgecolors=color,
+                facecolors="none" if label in {"RS ", "PS "} else color,
+                zorder=4,
+            )
         if label_zones:
-            center_x = sum(pt[0] for pt in polygon) / len(polygon)
-            center_y = sum(pt[1] for pt in polygon) / len(polygon)
-            ax.text(center_x, center_y, f"{label}{idx}", ha="center", va="center", fontsize=8)
+            ax.annotate(
+                f"{label}{idx}",
+                (center_x, center_y),
+                xytext=(5, 5),
+                textcoords="offset points",
+                fontsize=8,
+            )
 
 
 def _plot_routes(ax, routes: Iterable[GlobalRoute], color: str, prefix: str) -> None:
@@ -102,7 +113,7 @@ def _plot_routes(ax, routes: Iterable[GlobalRoute], color: str, prefix: str) -> 
             xs,
             ys,
             color=color,
-            linestyle="-",
+            linestyle=(0, (5, 1.8)) if prefix == "R " else (0, (2, 1.5)),
             linewidth=1.5,
             label=f"{prefix}{route.spawn_id}->{route.goal_id}",
         )
@@ -166,7 +177,7 @@ def _plot_obstacle_patches(ax: Axes, map_def: MapDefinition) -> None:
                     + [MplPath.CLOSEPOLY]
                 )
             path = MplPath(verts, codes)
-            ax.add_patch(PathPatch(path, facecolor=OBSTACLE_COLOR, edgecolor="black", alpha=0.8))
+            ax.add_patch(PathPatch(path, facecolor=OBSTACLE_COLOR, edgecolor=OBSTACLE_COLOR))
 
 
 def render_map_definition(  # noqa: PLR0913

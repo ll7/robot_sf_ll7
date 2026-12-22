@@ -16,6 +16,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from robot_sf.render import colors as scene
+
 try:
     import matplotlib
 
@@ -94,9 +96,17 @@ def render_scene_figure(
     robot_x = [s.x for s in steps]
     robot_y = [s.y for s in steps]
 
-    ax.plot(robot_x, robot_y, "b-", linewidth=2, label="Robot")
-    ax.plot(robot_x[0], robot_y[0], "go", markersize=10, label="Start")
-    ax.plot(robot_x[-1], robot_y[-1], "rs", markersize=10, label="End")
+    ax.plot(robot_x, robot_y, "-", color=scene.ROBOT_HEX, linewidth=2, label="Robot")
+    ax.plot(
+        robot_x[0],
+        robot_y[0],
+        "s",
+        color=scene.ROBOT_HEX,
+        markerfacecolor="none",
+        markersize=10,
+        label="Start",
+    )
+    ax.plot(robot_x[-1], robot_y[-1], "x", color=scene.ROBOT_HEX, markersize=10, label="End")
 
     x_pad = 0.5
     y_pad = 0.8
@@ -109,15 +119,14 @@ def render_scene_figure(
             for idx, pos in enumerate(step.ped_positions):
                 ped_positions.setdefault(idx, []).append(pos)
 
-    colors = plt.cm.tab10(np.linspace(0, 1, max(len(ped_positions), 1)))
     for ped_idx, positions in ped_positions.items():
         px = [p[0] for p in positions]
         py = [p[1] for p in positions]
         ax.plot(
             px,
             py,
-            "--",
-            color=colors[ped_idx % len(colors)],
+            "-",
+            color=scene.PEDESTRIAN_HEX,
             linewidth=1.0,
             alpha=0.7,
             label=f"Ped {ped_idx}",
@@ -143,7 +152,7 @@ def render_scene_figure(
         transform=ax.transAxes,
         fontsize=8,
         verticalalignment="top",
-        bbox={"boxstyle": "round", "facecolor": "wheat", "alpha": 0.5},
+        bbox={"boxstyle": "round", "facecolor": "white", "alpha": 0.5},
     )
 
     ax.legend(loc="upper right", fontsize=8)

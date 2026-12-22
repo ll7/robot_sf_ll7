@@ -25,6 +25,8 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from robot_sf.render import colors as scene
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
@@ -149,16 +151,16 @@ def _plot_single_pedestrians(
     """Plot single-pedestrian starts, goals, and trajectories."""
     if not pedestrians:
         return
-    cmap = plt.get_cmap("tab10")
 
-    for idx, ped in enumerate(pedestrians):
-        color = cmap(idx % cmap.N)
+    for ped in pedestrians:
+        color = scene.PEDESTRIAN_HEX
         start_x, start_y = ped.start
         ax.scatter(
             [start_x],
             [start_y],
-            color=color,
-            marker="o",
+            edgecolors=color,
+            facecolors="none",
+            marker="s",
             s=60,
             label=f"{ped.id} start",
             zorder=5,
@@ -179,7 +181,7 @@ def _plot_single_pedestrians(
                 [goal_x],
                 [goal_y],
                 color=color,
-                marker="X",
+                marker="s",
                 s=70,
                 label=f"{ped.id} goal",
                 zorder=5,
@@ -188,7 +190,7 @@ def _plot_single_pedestrians(
                 [start_x, goal_x],
                 [start_y, goal_y],
                 color=color,
-                linestyle=":",
+                linestyle="--",
                 linewidth=1.0,
                 label=f"{ped.id} goal path",
             )

@@ -23,6 +23,7 @@ from robot_sf.nav.nav_types import (
     SemanticBoundary,
 )
 from robot_sf.nav.obstacle import Obstacle
+from robot_sf.render import colors as scene
 
 DEFAULT_MAPS_FOLDER = os.path.join(os.path.dirname(os.path.dirname(__file__)), "maps")
 
@@ -1100,7 +1101,9 @@ class MapDefinition:
                         + [MplPath.CLOSEPOLY]
                     )
                 path = MplPath(verts, codes)
-                ax.add_patch(mpl_patches.PathPatch(path, facecolor="black", edgecolor="none"))
+                ax.add_patch(
+                    mpl_patches.PathPatch(path, facecolor=scene.WALL_HEX, edgecolor="none")
+                )
 
     def is_point_in_driveable_area(self, point: Vec2D) -> bool:
         """Check if a point is in a driveable area.

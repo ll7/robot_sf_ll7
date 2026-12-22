@@ -16,6 +16,14 @@ import pygame
 from pysocialforce.map_config import MapDefinition
 from pysocialforce.simulator import SimState
 
+# PySocialForce can also be installed without the simulator.
+try:
+    from robot_sf.render import colors as scene
+except ModuleNotFoundError as error:
+    if error.name != "robot_sf":
+        raise
+    scene = None
+
 os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "hide"
 
 Vec2D = tuple[float, float]
@@ -26,9 +34,9 @@ RgbColor = tuple[int, int, int]
 
 BACKGROUND_COLOR = (255, 255, 255)
 BACKGROUND_COLOR_TRANSP = (255, 255, 255, 128)
-OBSTACLE_COLOR = (20, 30, 20, 128)
-PED_COLOR = (255, 50, 50)
-PED_ACTION_COLOR = (255, 50, 50)
+OBSTACLE_COLOR = scene.WALL if scene else (20, 30, 20, 128)
+PED_COLOR = scene.PEDESTRIAN if scene else (255, 50, 50)
+PED_ACTION_COLOR = PED_COLOR
 TEXT_COLOR = (0, 0, 0)
 
 
@@ -339,18 +347,21 @@ class SimulationView:
         draw the map_def.routes on the screen
         """
         for route in self.map_def.routes:
-            pygame.draw.lines(
-                self.screen,
-                (0, 0, 255),
-                False,
-                [
-                    (
-                        x * self.scaling + self.offset[0],
-                        y * self.scaling + self.offset[1],
-                    )
-                    for x, y in route.waypoints
-                ],
-            )
+            points = [
+                (x * self.scaling + self.offset[0], y * self.scaling + self.offset[1])
+                for x, y in route.waypoints
+            ]
+            if len(points) < 2:
+                continue
+            if scene is None:
+                pygame.draw.lines(self.screen, (0, 0, 255), False, points)
+                continue
+            for start, end in scene.dashes(points, length=4, gap=3):
+                pygame.draw.line(self.screen, PED_COLOR, start, end, width=2)
+            for point, width in ((points[0], 1), (points[-1], 0)):
+                mark = pygame.Rect(0, 0, 6, 6)
+                mark.center = point
+                pygame.draw.rect(self.screen, PED_COLOR, mark, width=width)
 
     def _add_text(self, timestep: int):
         """Add timestep and view parameters as text overlay.

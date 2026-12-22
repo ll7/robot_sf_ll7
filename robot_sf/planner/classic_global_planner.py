@@ -41,6 +41,7 @@ from shapely.validation import explain_validity
 
 from robot_sf.common import ensure_interactive_backend
 from robot_sf.planner.theta_star_v2 import HighPerformanceThetaStar
+from robot_sf.render import colors as scene
 
 try:
     from python_motion_planning.common import Visualizer
@@ -102,7 +103,16 @@ class ClassicPlanVisualizer(Visualizer):
             if meters_per_cell is not None
             else (1.0 / cells_per_meter if cells_per_meter is not None else None)
         )
-        self.cmap_dict[TYPES.EXPAND] = "#dddddd"
+        self.cmap_dict = {
+            **self.cmap_dict,
+            TYPES.FREE: "white",
+            TYPES.OBSTACLE: scene.WALL_HEX,
+            TYPES.START: "white",
+            TYPES.GOAL: scene.ROBOT_HEX,
+            TYPES.INFLATION: scene.LIGHT_GRAY_HEX,
+            TYPES.EXPAND: "#dddddd",
+            TYPES.CUSTOM: scene.GRAY_HEX,
+        }
         self.cmap = mcolors.ListedColormap(list(self.cmap_dict.values()))
         self.norm = mcolors.BoundaryNorm(list(range(self.cmap.N + 1)), self.cmap.N)
 
@@ -453,7 +463,7 @@ def visualize_path(  # noqa: PLR0913
     title: str = "Planned Path",
     equal_aspect: bool = True,
     path_style: str = "--",
-    path_color: str = "C4",
+    path_color: str = scene.ROBOT_HEX,
     linewidth: float = 2.0,
     marker: str | None = None,
     output_dpi: int = DEFAULT_VISUALIZATION_DPI,
@@ -489,6 +499,14 @@ def visualize_path(  # noqa: PLR0913
             linewidth=linewidth,
             marker=marker,
         )
+        for point, fill in ((path[0], "none"), (path[-1], path_color)):
+            vis.ax.scatter(
+                *grid.map_to_world(point),
+                marker="s",
+                facecolors=fill,
+                edgecolors=path_color,
+                zorder=100,
+            )
     else:
         logger.warning("No path provided to visualize_path; rendering grid only.")
 
@@ -1254,7 +1272,7 @@ class ClassicGlobalPlanner:
         title: str = "Planned Path",
         equal_aspect: bool = True,
         path_style: str = "--",
-        path_color: str = "C4",
+        path_color: str = scene.ROBOT_HEX,
         linewidth: float = 2.0,
         marker: str | None = "x",
         output_dpi: int = DEFAULT_VISUALIZATION_DPI,

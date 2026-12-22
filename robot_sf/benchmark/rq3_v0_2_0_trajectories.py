@@ -38,14 +38,15 @@ from typing import Any
 import yaml
 
 from robot_sf.benchmark import rq3_v0_2_0_analysis as rq3
+from robot_sf.render import colors as scene
 
 INDEX_NAME = "trajectory_figures.json"
 SCHEMA_VERSION = "rq3-v0.2.0-trajectory-figures.v1"
 SETS = ("four_arm_P1", "eight_arm")
 MARKERS = {
-    "guard_first_step": ("first guard veto", "s", "#9467bd"),
-    "braking_first_step": ("first braking veto", "v", "#ff7f0e"),
-    "escape_first_step": ("first escape use", "^", "#2ca02c"),
+    "guard_first_step": ("first guard veto", "s", scene.GRAY_HEX),
+    "braking_first_step": ("first braking veto", "v", scene.GRAY_HEX),
+    "escape_first_step": ("first escape use", "^", scene.GRAY_HEX),
 }
 
 
@@ -136,15 +137,25 @@ def _draw_panel(axis: Any, trace: dict[str, Any] | None, data: dict[str, Any], t
     cpf._draw_actor_series(axis, steps)
     robot = [xy for xy in (_robot_xy(s) for s in steps) if xy is not None]
     if robot:
-        axis.plot([p[0] for p in robot], [p[1] for p in robot], color="#1f77b4", linewidth=1.6)
-        axis.scatter(*robot[0], color="#1f77b4", marker="o", s=18, zorder=4)
+        axis.plot(
+            [p[0] for p in robot], [p[1] for p in robot], color=scene.ROBOT_HEX, linewidth=1.6
+        )
+        axis.scatter(
+            *robot[0], edgecolors=scene.ROBOT_HEX, facecolors="none", marker="s", s=18, zorder=4
+        )
     for name, (_label, symbol, color) in MARKERS.items():
         entry = data["markers"][name]
         if entry and entry["position"]:
             axis.scatter(*entry["position"], marker=symbol, color=color, s=40, zorder=5)
     end = data["termination"]["position"]
     if end:
-        axis.scatter(*end, marker="X", color="black", s=45, zorder=6)
+        axis.scatter(
+            *end,
+            marker="X",
+            color=scene.contact(str(data["termination"]["reason"])),
+            s=45,
+            zorder=6,
+        )
         axis.annotate(
             str(data["termination"]["reason"]),
             end,
@@ -174,8 +185,8 @@ def _render_set(
     for axis in list(axes.flat)[len(panels) :]:
         axis.axis("off")
     handles = [
-        Line2D([], [], color="#1f77b4", linewidth=1.6, label="robot"),
-        Line2D([], [], color="#d62728", linewidth=1.1, label="pedestrians"),
+        Line2D([], [], color=scene.ROBOT_HEX, linewidth=1.6, label="robot"),
+        Line2D([], [], color=scene.PEDESTRIAN_HEX, linewidth=1.1, label="pedestrians"),
         *(
             Line2D([], [], color=color, marker=symbol, linestyle="", label=label)
             for label, symbol, color in MARKERS.values()

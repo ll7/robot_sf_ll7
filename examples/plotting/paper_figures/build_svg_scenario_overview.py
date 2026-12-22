@@ -11,10 +11,11 @@ import re
 import shutil
 import subprocess
 import xml.etree.ElementTree as ET
-from colorsys import hls_to_rgb, rgb_to_hls
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont
+
+from robot_sf.render import colors as scene
 
 DEFAULT_SCENARIOS = [
     "classic_crossing_medium",
@@ -42,7 +43,6 @@ def _normalize_svg_style(svg_bytes: bytes, style: str) -> bytes:
 
     for node in root.iter():
         label = (node.attrib.get(label_key, "") or "").lower()
-        tag = node.tag.lower()
         if "ped_crowded_zone" in label:
             # Keep crowded zones visually informative but not dominant.
             node.attrib["fill-opacity"] = "0.5"
@@ -56,26 +56,52 @@ def _normalize_svg_style(svg_bytes: bytes, style: str) -> bytes:
         if style == "original":
             continue
 
+        # Inline SVG styles otherwise override presentation attributes.
         if "obstacle" in label:
-            node.attrib["fill"] = "#d7d7d7"
-            if tag.endswith("rect"):
-                node.attrib["stroke"] = "#7a7a7a"
-                node.attrib["stroke-width"] = "0.12"
-        elif "robot_spawn_zone" in label:
-            node.attrib["fill"] = "#2f80ed"
-        elif "robot_goal_zone" in label:
-            node.attrib["fill"] = "#27ae60"
-        elif "robot_route" in label:
-            node.attrib["stroke"] = "#2f80ed"
-            node.attrib["stroke-width"] = "0.45"
-        elif "ped_spawn_zone" in label or "single_ped" in label:
-            node.attrib["fill"] = "#eb5757"
-            node.attrib["stroke"] = "#b03a2e"
-        elif "ped_goal_zone" in label:
-            node.attrib["fill"] = "#8d99ae"
-        elif "ped_route" in label:
-            node.attrib["stroke"] = "#eb5757"
-            node.attrib["stroke-width"] = "0.4"
+            paint = {"fill": scene.WALL_HEX, "stroke": scene.WALL_HEX}
+        elif "ped_crowded_zone" in label:
+            paint = {"fill": scene.LIGHT_GRAY_HEX, "stroke": scene.GRAY_HEX}
+        elif "poi" in label:
+            paint = {"fill": "none", "stroke": scene.GRAY_HEX}
+        elif "robot" in label or "ped" in label:
+            robot = "robot" in label
+            color = scene.ROBOT_HEX if robot else scene.PEDESTRIAN_HEX
+            if "route" in label:
+                paint = {
+                    "fill": "none",
+                    "stroke": color,
+                    "stroke-width": "0.4",
+                    "stroke-dasharray": "2 0.72" if robot else "0.8 0.6",
+                }
+            else:
+                start = "spawn" in label or "start" in label
+                paint = {"fill": "none" if start else color, "stroke": color}
+        else:
+            continue
+        if (
+            node.tag.endswith("circle")
+            and any(key in label for key in ("start", "spawn", "goal"))
+            and "r" in node.attrib
+            and all(re.fullmatch(r"[-+0-9.eE]+", node.get(key, "0")) for key in ("r", "cx", "cy"))
+        ):
+            # Keep symbols with CSS units in their original coordinate system.
+            radius = float(node.attrib.pop("r"))
+            cx = float(node.attrib.pop("cx", "0"))
+            cy = float(node.attrib.pop("cy", "0"))
+            node.tag = node.tag.removesuffix("circle") + "rect"
+            node.attrib.update(
+                x=str(cx - radius),
+                y=str(cy - radius),
+                width=str(2 * radius),
+                height=str(2 * radius),
+            )
+        node.attrib.update(paint)
+        styles = [
+            rule
+            for rule in node.get("style", "").split(";")
+            if rule and rule.split(":")[0].strip() not in paint
+        ]
+        node.set("style", ";".join(styles))
 
     # Ensure crowded zones render behind route primitives.
     for parent in root.iter():
@@ -182,7 +208,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--style",
         choices=["original", "publication"],
-        default="original",
+        default="publication",
         help="Render style. Use 'original' to preserve source SVG semantics.",
     )
     parser.add_argument(
@@ -232,25 +258,6 @@ def _composite_white(img: Image.Image) -> Image.Image:
     return Image.alpha_composite(bg, img).convert("RGB")
 
 
-def _normalize_palette(img: Image.Image) -> Image.Image:
-    """Reduce neon look while preserving semantic color differences."""
-    px = img.load()
-    w, h = img.size
-    for y in range(h):
-        for x in range(w):
-            r, g, b = px[x, y]
-            # Keep near-white background unchanged.
-            if r > 245 and g > 245 and b > 245:
-                continue
-            rf, gf, bf = r / 255.0, g / 255.0, b / 255.0
-            hue, light, sat = rgb_to_hls(rf, gf, bf)
-            sat = min(1.0, sat * 0.65)
-            light = min(1.0, light * 0.95)
-            nr, ng, nb = hls_to_rgb(hue, light, sat)
-            px[x, y] = (int(nr * 255), int(ng * 255), int(nb * 255))
-    return img
-
-
 def render_svg_to_image(
     svg_path: Path, dpi: int, render_width: int, render_height: int, style: str
 ) -> Image.Image:
@@ -263,7 +270,7 @@ def render_svg_to_image(
 
         png_bytes = cairosvg.svg2png(bytestring=svg_bytes, dpi=dpi, scale=zoom)
         image = _composite_white(Image.open(io.BytesIO(png_bytes)))
-        return _normalize_palette(image) if style == "publication" else image
+        return image
     except Exception:
         # Fallback path for systems without cairo bindings in the Python env.
         if shutil.which("rsvg-convert") is None:
@@ -282,7 +289,7 @@ def render_svg_to_image(
         ]
         proc = subprocess.run(cmd, input=svg_bytes, check=True, capture_output=True)
         image = _composite_white(Image.open(io.BytesIO(proc.stdout)))
-        return _normalize_palette(image) if style == "publication" else image
+        return image
 
 
 def trim_background(img: Image.Image, fuzz: int = 8, min_pad: int = 20) -> Image.Image:
@@ -328,7 +335,13 @@ def _draw_legend(draw: ImageDraw.ImageDraw, x0: int, y0: int, style: str) -> int
     def _line(label: str, color: tuple[int, int, int]) -> None:
         nonlocal x
         ymid = y + 22
-        draw.line((x, ymid, x + sw + 14, ymid), fill=color, width=6)
+        if style == "original":
+            draw.line((x, ymid, x + sw + 14, ymid), fill=color, width=6)
+        else:
+            for segment in scene.dashes(
+                [(x, ymid), (x + sw + 14, ymid)], 12 if color == scene.ROBOT else 6
+            ):
+                draw.line(segment, fill=color, width=4)
         x += sw + 18
         draw.text((x, y), label, fill=text_color, font=font)
         x += int(draw.textlength(label, font=font)) + gap
@@ -350,8 +363,13 @@ def _draw_legend(draw: ImageDraw.ImageDraw, x0: int, y0: int, style: str) -> int
             marker[2] - ring_pad,
             marker[3] - ring_pad,
         )
-        draw.ellipse(marker, fill=(127, 167, 255), outline=(58, 94, 219), width=3)
-        draw.ellipse(ring, fill=None, outline=(140, 75, 255), width=3)
+        if style == "original":
+            draw.ellipse(marker, fill=(127, 167, 255), outline=(58, 94, 219), width=3)
+        else:
+            draw.rectangle(marker, outline=scene.PEDESTRIAN, width=3)
+        draw.ellipse(
+            ring, fill=None, outline=(140, 75, 255) if style == "original" else scene.GRAY, width=3
+        )
         x += sw + 12
         draw.text((x, y), label, fill=text_color, font=font)
         x += int(draw.textlength(label, font=font)) + gap
@@ -366,8 +384,13 @@ def _draw_legend(draw: ImageDraw.ImageDraw, x0: int, y0: int, style: str) -> int
             marker[2] - ring_pad,
             marker[3] - ring_pad,
         )
-        draw.ellipse(marker, fill=(255, 255, 255), outline=(58, 94, 219), width=3)
-        draw.ellipse(ring, fill=None, outline=(140, 75, 255), width=3)
+        if style == "original":
+            draw.ellipse(marker, fill=(255, 255, 255), outline=(58, 94, 219), width=3)
+        else:
+            draw.rectangle(marker, fill=scene.PEDESTRIAN)
+        draw.ellipse(
+            ring, fill=None, outline=(140, 75, 255) if style == "original" else scene.GRAY, width=3
+        )
         x += sw + 12
         draw.text((x, y), label, fill=text_color, font=font)
         x += int(draw.textlength(label, font=font)) + gap
@@ -389,16 +412,16 @@ def _draw_legend(draw: ImageDraw.ImageDraw, x0: int, y0: int, style: str) -> int
         ]
     else:
         row1 = [
-            ("box", "Obstacle/wall", (215, 215, 215), (122, 122, 122)),
-            ("box", "Robot spawn", (47, 128, 237), (47, 128, 237)),
-            ("box", "Robot goal", (39, 174, 96), (39, 174, 96)),
-            ("line", "Robot route", (47, 128, 237), (47, 128, 237)),
+            ("box", "Obstacle/wall", scene.WALL, scene.GRAY),
+            ("box", "Robot spawn", scene.WHITE, scene.ROBOT),
+            ("box", "Robot goal", scene.ROBOT, scene.ROBOT),
+            ("line", "Robot route", scene.ROBOT, scene.ROBOT),
         ]
         row2 = [
-            ("box", "Ped spawn", (235, 87, 87), (235, 87, 87)),
-            ("box", "Ped goal", (141, 153, 174), (141, 153, 174)),
-            ("box", "Crowd zone", (179, 179, 179), (122, 122, 122)),
-            ("line", "Ped route", (235, 87, 87), (235, 87, 87)),
+            ("box", "Ped spawn", scene.WHITE, scene.PEDESTRIAN),
+            ("box", "Ped goal", scene.PEDESTRIAN, scene.PEDESTRIAN),
+            ("box", "Crowd zone", (179, 179, 179), scene.GRAY),
+            ("line", "Ped route", scene.PEDESTRIAN, scene.PEDESTRIAN),
             ("poi_start", "Ped start+POI", (0, 0, 0), (0, 0, 0)),
             ("poi_goal", "Ped goal+POI", (0, 0, 0), (0, 0, 0)),
         ]

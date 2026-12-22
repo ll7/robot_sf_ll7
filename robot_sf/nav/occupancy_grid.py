@@ -81,6 +81,7 @@ from shapely.geometry import Polygon as _ShapelyPolygon
 from shapely.prepared import PreparedGeometry, prep
 
 from robot_sf.common.validation import _require_finite
+from robot_sf.render import colors as scene
 
 if TYPE_CHECKING:
     from robot_sf.common.types import Circle2D, Line2D, RobotPose
@@ -1234,10 +1235,10 @@ class OccupancyGrid:
         )
 
         color_map: dict[GridChannel, tuple[int, int, int, int]] = {
-            GridChannel.OBSTACLES: (255, 235, 128, alpha),  # light yellow
-            GridChannel.PEDESTRIANS: (220, 80, 80, alpha),  # red tint
-            GridChannel.ROBOT: (80, 140, 255, alpha),  # blue tint
-            GridChannel.COMBINED: (255, 170, 120, alpha),  # orange overlay
+            GridChannel.OBSTACLES: (*scene.WALL, alpha),
+            GridChannel.PEDESTRIANS: (*scene.PEDESTRIAN, alpha),
+            GridChannel.ROBOT: (*scene.ROBOT, alpha),
+            GridChannel.COMBINED: (*scene.GRAY, alpha),
         }
 
         for channel_idx, channel in enumerate(self.config.channels):
@@ -1246,7 +1247,7 @@ class OccupancyGrid:
             if rows.size == 0:
                 continue
 
-            color = color_map.get(channel, (200, 200, 200, alpha))
+            color = color_map.get(channel, (*scene.LIGHT_GRAY, alpha))
             for row, col in zip(rows, cols, strict=True):
                 rect = pygame.Rect(int(col * cell_size), int(row * cell_size), cell_size, cell_size)
                 overlay.fill(color, rect)

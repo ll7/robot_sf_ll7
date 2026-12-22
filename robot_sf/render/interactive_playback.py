@@ -21,6 +21,7 @@ import pygame
 from loguru import logger
 
 from robot_sf.nav.map_config import MapDefinition
+from robot_sf.render import colors as scene
 from robot_sf.render.jsonl_playback import BatchPlayback, JSONLPlaybackLoader, PlaybackEpisode
 from robot_sf.render.playback_recording import load_states
 from robot_sf.render.sim_view import (
@@ -32,9 +33,9 @@ from robot_sf.render.sim_view import (
 from robot_sf.telemetry.history import TelemetryReplay, TelemetryReplaySnapshot
 
 # Trajectory visualization colors
-ROBOT_TRAJECTORY_COLOR = (0, 100, 255)  # Blue
-PED_TRAJECTORY_COLOR = (255, 100, 100)  # Light red
-EGO_PED_TRAJECTORY_COLOR = (200, 0, 200)  # Magenta
+ROBOT_TRAJECTORY_COLOR = scene.ROBOT
+PED_TRAJECTORY_COLOR = scene.PEDESTRIAN
+EGO_PED_TRAJECTORY_COLOR = scene.PEDESTRIAN
 
 # UI frame rate target (Hz)
 UI_FPS = 60
@@ -90,6 +91,7 @@ class InteractivePlayback(SimulationView):
         # New episode-aware parameters
         episodes: list[PlaybackEpisode] | None = None,
         telemetry_replay: TelemetryReplay | None = None,
+        color_overrides: dict[str, tuple[int, ...]] | None = None,
     ):
         """
         Initialize the interactive playback viewer.
@@ -101,8 +103,9 @@ class InteractivePlayback(SimulationView):
             caption: Window caption
             episodes: Optional list of episodes for batch playback
             telemetry_replay: Optional replay-aligned telemetry stream for analyzer overlays.
+            color_overrides: Optional scene colors, including the legacy preset.
         """
-        super().__init__(map_def=map_def, caption=caption)
+        super().__init__(map_def=map_def, caption=caption, color_overrides=color_overrides)
         self.states = states
         self.current_frame = 0
         self.sleep_time = sleep_time  # Store this directly as an instance variable
@@ -514,16 +517,24 @@ class InteractivePlayback(SimulationView):
 
         # Draw robot trajectory
         if len(self.robot_trajectory) > 1:
-            self._draw_trajectory(self.robot_trajectory, ROBOT_TRAJECTORY_COLOR, 3)
+            self._draw_trajectory(
+                self.robot_trajectory, self._style_color("robot_trail", ROBOT_TRAJECTORY_COLOR), 3
+            )
 
         # Draw pedestrian trajectories
         for trajectory in self.ped_trajectories.values():
             if len(trajectory) > 1:
-                self._draw_trajectory(trajectory, PED_TRAJECTORY_COLOR, 2)
+                self._draw_trajectory(
+                    trajectory, self._style_color("ped_trail", PED_TRAJECTORY_COLOR), 2
+                )
 
         # Draw ego pedestrian trajectory
         if len(self.ego_ped_trajectory) > 1:
-            self._draw_trajectory(self.ego_ped_trajectory, EGO_PED_TRAJECTORY_COLOR, 3)
+            self._draw_trajectory(
+                self.ego_ped_trajectory,
+                self._style_color("ego_ped_trail", EGO_PED_TRAJECTORY_COLOR),
+                3,
+            )
 
     def _rebuild_trajectories_up_to_frame(self, target_frame: int):
         """Rebuild trajectory histories up to the specified frame."""

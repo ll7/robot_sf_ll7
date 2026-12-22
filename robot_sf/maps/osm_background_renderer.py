@@ -25,6 +25,7 @@ from loguru import logger
 from shapely.affinity import translate
 
 from robot_sf.nav.osm_map_builder import project_to_utm
+from robot_sf.render import colors as scene
 
 
 def _visible_features_mask(gdf: geopandas.GeoDataFrame) -> pd.Series:
@@ -146,7 +147,9 @@ def _plot_buildings(gdf, ax) -> None:
     if buildings.empty:
         return
     try:
-        buildings.plot(ax=ax, color="lightgray", edgecolor="gray", linewidth=0.5, zorder=1)
+        buildings.plot(
+            ax=ax, color=scene.WALL_HEX, edgecolor=scene.WALL_HEX, linewidth=0.5, zorder=1
+        )
     except (ValueError, TypeError) as exc:
         logger.debug(f"Skipping building plotting: {exc}")
 
@@ -161,7 +164,9 @@ def _plot_water(gdf, ax) -> None:
     if not (isinstance(water_mask, pd.Series) and water_mask.any()):
         return
     try:
-        gdf[water_mask].plot(ax=ax, color="lightblue", edgecolor="blue", linewidth=0.5, zorder=2)
+        gdf[water_mask].plot(
+            ax=ax, color=scene.LIGHT_GRAY_HEX, edgecolor=scene.GRAY_HEX, linewidth=0.5, zorder=2
+        )
     except (ValueError, TypeError) as exc:
         logger.debug(f"Skipping water plotting: {exc}")
 
@@ -174,7 +179,7 @@ def _plot_streets(gdf, ax) -> None:
     if streets.empty:
         return
     try:
-        streets.plot(ax=ax, color="lightyellow", edgecolor="orange", linewidth=0.5, zorder=3)
+        streets.plot(ax=ax, color="white", edgecolor=scene.GRAY_HEX, linewidth=0.5, zorder=3)
     except (ValueError, TypeError) as exc:
         logger.debug(f"Skipping street plotting: {exc}")
 

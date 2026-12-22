@@ -579,17 +579,19 @@ def build_notebook_03() -> nbf.notebooknode:
             states = episode.states
             print(f"Loaded {len(states)} recorded states.")
 
+            from robot_sf.render import colors as scene
+
             robot_path = np.array([s.robot_pose[0] for s in states])
             # Final pedestrian positions (last recorded frame).
             final_peds = states[-1].pedestrian_positions
 
             _inline_matplotlib()
             fig, ax = plt.subplots(figsize=(6.4, 6.4))
-            ax.plot(robot_path[:, 0], robot_path[:, 1], "-", color="#4C72B0", linewidth=2, label="Robot path")
-            ax.plot(robot_path[0, 0], robot_path[0, 1], "o", color="green", markersize=9, label="Start")
-            ax.plot(robot_path[-1, 0], robot_path[-1, 1], "s", color="red", markersize=9, label="End")
+            ax.plot(robot_path[:, 0], robot_path[:, 1], "-", color=scene.ROBOT_HEX, linewidth=2, label="Robot path")
+            ax.plot(robot_path[0, 0], robot_path[0, 1], "s", markerfacecolor="none", color=scene.ROBOT_HEX, markersize=9, label="Start")
+            ax.plot(robot_path[-1, 0], robot_path[-1, 1], "x", color=scene.ROBOT_HEX, markersize=9, label="End")
             if final_peds.size:
-                ax.scatter(final_peds[:, 0], final_peds[:, 1], c="#DD8452", s=70, label="Pedestrians (last frame)", zorder=5)
+                ax.scatter(final_peds[:, 0], final_peds[:, 1], c=scene.PEDESTRIAN_HEX, s=70, label="Pedestrians (last frame)", zorder=5)
             ax.set_aspect("equal")
             ax.set_xlabel("x (m)")
             ax.set_ylabel("y (m)")

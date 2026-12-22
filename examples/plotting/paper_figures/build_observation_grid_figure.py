@@ -12,6 +12,8 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
+from robot_sf.render import colors as scene
+
 DEFAULT_FRACTIONS = [0.20, 0.35, 0.50, 0.65, 0.80]
 
 
@@ -176,9 +178,11 @@ def _occupancy_channel_ratios(img: Image.Image) -> tuple[float, float]:
     for y in range(sample.height):
         for x in range(sample.width):
             r, g, b = px[x, y]
-            if r > 175 and g > 165 and b < 120:
+            if scene.matches((r, g, b), scene.GRID_WALL, tolerance=18) or (
+                r > 175 and g > 165 and b < 120
+            ):
                 obs_count += 1
-            if r > 170 and g < 110 and b < 110:
+            if scene.matches((r, g, b), scene.GRID_PEDESTRIAN) or (r > 170 and g < 110 and b < 110):
                 ped_count += 1
     return obs_count / total, ped_count / total
 
@@ -190,21 +194,21 @@ def _dynamic_context_signal(img: Image.Image) -> float:
         Image.Resampling.BILINEAR,
     ).convert("RGB")
     total = sample.width * sample.height
-    route_blue_count = 0
+    route_pixels_count = 0
     goal_green_count = 0
     px = sample.load()
     for y in range(sample.height):
         for x in range(sample.width):
             r, g, b = px[x, y]
-            if b > 155 and r < 130 and g < 160:
-                route_blue_count += 1
+            if scene.matches((r, g, b), scene.ROBOT) or (b > 155 and r < 130 and g < 160):
+                route_pixels_count += 1
             if g > 145 and r < 145 and b < 145:
                 goal_green_count += 1
-    route_blue = route_blue_count / total
+    route_pixels = route_pixels_count / total
     goal_green = goal_green_count / total
     s_obs = min(1.0, obs_ratio * 30.0)
     s_ped = min(1.0, ped_ratio * 40.0)
-    s_route = min(1.0, route_blue * 24.0)
+    s_route = min(1.0, route_pixels * 24.0)
     s_goal = min(1.0, goal_green * 20.0)
     return 0.35 * s_obs + 0.30 * s_ped + 0.20 * s_route + 0.15 * s_goal
 
@@ -375,11 +379,11 @@ def _draw_legend(draw: ImageDraw.ImageDraw, x: int, y: int) -> int:
         draw.text((x_cursor, y0 - 2), label, fill=(30, 30, 30), font=font)
         x_cursor += int(draw.textlength(label, font=font)) + 34
 
-    _box("Obstacle occupancy", (255, 255, 0))
-    _box("Pedestrian occupancy", (255, 0, 0))
-    _box("Map geometry", (8, 14, 10))
-    _dot("Robot", (20, 65, 220))
-    _dot("Goal / waypoint", (35, 180, 80))
+    _box("Obstacle occupancy", scene.WALL)
+    _box("Pedestrian occupancy", scene.PEDESTRIAN)
+    _box("Map geometry", scene.WALL)
+    _dot("Robot", scene.ROBOT)
+    _box("Goal", scene.ROBOT)
     return y0 + 48
 
 
@@ -489,12 +493,12 @@ def write_quality_report(path: Path, figure_path: Path, record: ObservationSelec
             f"{width}x{height}",
         ),
         (
-            "Obstacle occupancy channel visible (yellow)",
+            "Obstacle occupancy channel visible",
             "PASS" if has_obs else "MANUAL_REVIEW",
             f"ratio={record.obstacle_grid_ratio:.5f}",
         ),
         (
-            "Pedestrian occupancy channel visible (red)",
+            "Pedestrian occupancy channel visible",
             "PASS" if has_ped else "MANUAL_REVIEW",
             f"ratio={record.pedestrian_grid_ratio:.5f}",
         ),

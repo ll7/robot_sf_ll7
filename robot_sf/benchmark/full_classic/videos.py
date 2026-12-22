@@ -22,6 +22,8 @@ from pathlib import Path
 
 import numpy as np
 
+from robot_sf.render import colors as scene
+
 try:  # Optional dependencies
     import matplotlib.pyplot as plt  # type: ignore
     from matplotlib import image as mpimg  # type: ignore
@@ -208,10 +210,10 @@ def generate_videos(records, out_dir, cfg) -> list[_VideoArtifact]:  # noqa: C90
                 ax.plot(
                     xs_full[: idx + 1],
                     ys_full[: idx + 1],
-                    color="tab:blue",
+                    color=scene.ROBOT_HEX,
                     linewidth=1.5,
                 )
-                ax.scatter(xs_full[idx], ys_full[idx], color="red", s=20)
+                ax.scatter(xs_full[idx], ys_full[idx], color=scene.ROBOT_HEX, s=20)
                 ax.set_xlim(-1.2, 1.2)
                 ax.set_ylim(-1.2, 1.2)
                 ax.set_xticks([])

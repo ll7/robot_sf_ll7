@@ -40,6 +40,8 @@ from typing import Any
 
 import matplotlib
 
+from robot_sf.render import colors as scene
+
 matplotlib.use("Agg")  # headless rendering; no display required
 import matplotlib.pyplot as plt
 import numpy as np
@@ -113,9 +115,9 @@ def _trajectory_plot(result: ScenarioResult, out_path: Path) -> None:
     plus = dirs > 0
     minus = ~plus
     for i in np.where(plus)[0]:
-        ax.plot(pos[:, i, 0], pos[:, i, 1], color="tab:blue", lw=0.5, alpha=0.55)
+        ax.plot(pos[:, i, 0], pos[:, i, 1], color=scene.PEDESTRIAN_HEX, lw=0.5, alpha=0.55)
     for i in np.where(minus)[0]:
-        ax.plot(pos[:, i, 0], pos[:, i, 1], color="tab:orange", lw=0.5, alpha=0.55)
+        ax.plot(pos[:, i, 0], pos[:, i, 1], color=scene.PEDESTRIAN_HEX, lw=0.5, alpha=0.55)
     ax.set_title(
         f"{result.scenario.name} | {result.calibration.name} | seed {result.scenario.seed} "
         f"(v_des~{result.max_speeds.mean():.2f} m/s)"
@@ -125,9 +127,11 @@ def _trajectory_plot(result: ScenarioResult, out_path: Path) -> None:
     ax.set_aspect("equal", adjustable="datalim")
     if result.scenario.name == "narrow_doorway":
         door_x = float(result.scenario.extra.get("door_x", result.scenario.length / 2.0))
-        ax.axvline(door_x, color="red", lw=1.0, ls="--", alpha=0.5, label="door")
+        ax.axvline(door_x, color=scene.GRAY_HEX, lw=1.0, ls="--", alpha=0.5, label="door")
     elif result.scenario.name == "high_density_exit":
-        ax.axvline(result.scenario.length, color="red", lw=1.0, ls="--", alpha=0.5, label="exit")
+        ax.axvline(
+            result.scenario.length, color=scene.GRAY_HEX, lw=1.0, ls="--", alpha=0.5, label="exit"
+        )
     ax.grid(True, alpha=0.3)
     fig.tight_layout()
     fig.savefig(out_path, dpi=110)

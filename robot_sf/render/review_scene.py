@@ -31,6 +31,8 @@ from typing import Any
 
 import matplotlib
 
+from robot_sf.render import colors as scene
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.patches import Circle
@@ -391,7 +393,7 @@ def _render_scene_figure(geometry: dict[str, Any], figure_spec: dict[str, float]
         Circle(
             robot["position_m"],
             robot["radius_m"],
-            facecolor="tab:blue",
+            facecolor=scene.ROBOT_HEX,
             edgecolor="black",
             label="robot",
         )
@@ -412,7 +414,7 @@ def _render_scene_figure(geometry: dict[str, Any], figure_spec: dict[str, float]
             Circle(
                 pedestrian["position_m"],
                 pedestrian["radius_m"],
-                facecolor="tab:orange",
+                facecolor=scene.PEDESTRIAN_HEX,
                 edgecolor="black",
                 label=f"pedestrian {pedestrian['id']}",
             )

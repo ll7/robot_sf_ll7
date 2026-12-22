@@ -9,6 +9,7 @@ from PIL import Image, ImageChops
 from robot_sf.analysis_workbench.simulation_trace_export import (
     load_simulation_trace_export,
 )
+from robot_sf.render.colors import WEB_COLORS
 from robot_sf.render.threejs_viewer import SCENE_SCHEMA_VERSION
 from robot_sf.render.trace_viewer import (
     TRACE_VIEWER_SCENE_VERSION,
@@ -166,6 +167,7 @@ def test_export_trace_viewer_writes_static_assets(tmp_path: Path) -> None:
     assert result.scene_path.exists()
 
     scene = json.loads(result.scene_path.read_text(encoding="utf-8"))
+    assert scene["colors"] == WEB_COLORS
     assert scene["trace_id"] == "fixture_trace_001"
     assert scene["trace_viewer_version"] == TRACE_VIEWER_SCENE_VERSION
     assert len(scene["frames"]) == 2

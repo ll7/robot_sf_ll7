@@ -72,9 +72,13 @@ The following inventory records the previous defaults. Paths start under
 | `data_analysis/plot_dataset.py`, `plot_npc_trajectory.py`, `recording_analysis.py` | Random or cycling pedestrian colors, green starts, red ends and red density samples. |
 | `examples/advanced/` demos 12, 19, 21, 23, 24 and 25 | Blue robot, red people, green goal, cycling planner colors, hot occupancy scale, cyan queries, red buffers, yellow waypoints and green/red endpoints. |
 | `examples/plotting/plot_micro_pedestrian_scene.py` and `paper_figures/build_{runtime_scene_panels,observation_grid_figure,svg_scenario_overview}.py` | Blue robot, red people, green target, yellow occupancy, green-black or gray walls. The SVG overview also offered the source map colors. |
-| `scripts/tools/preview_scenario_trajectories.py`, `scripts/analysis/narrow_doorway_crash_vs_wait_issue_9545.py` | Cycling pedestrian or seed colors and gray walls. |
-| `scripts/validation/` issue 5149 campaign, demo and video helpers | Blue and orange pedestrian flows, red door guides and black walls. |
+| `scripts/tools/preview_scenario_trajectories.py` | Cycling pedestrian or seed colors and gray walls. |
+| `scripts/validation/` issue 5149 demo and video helpers | Blue and orange pedestrian flows, red door guides and black walls. |
 | `scripts/dev/generate_quickstart_notebooks.py`, `notebooks/03_visualize_trace.ipynb` | Muted blue robot, orange pedestrians, green start and red end. |
+
+Two evidence scripts keep their earlier colors because recorded results pin
+their source checksums: `scripts/analysis/narrow_doorway_crash_vs_wait_issue_9545.py`
+and `scripts/validation/build_issue_5149_emergent_phenomena_campaign.py`.
 
 [SVG maps](SVG_MAP_EDITOR.md#colors) use the same palette. The map styling
 tool writes separate copies for inputs with frozen checksums. The overview

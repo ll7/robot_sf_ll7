@@ -51,8 +51,6 @@ import matplotlib
 import numpy as np
 import yaml
 
-from robot_sf.render import colors as scene
-
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle
@@ -1058,12 +1056,12 @@ def _render_trajectory_figure(traces: dict[int, list[dict]], path: Path) -> None
     if len(traces) == 1:
         axes = [axes]
     for ax, (seed, rows) in zip(axes, sorted(traces.items()), strict=False):
-        ax.add_patch(Rectangle((0.0, 0.0), 30.0, 1.0, color=scene.WALL_HEX))
-        ax.add_patch(Rectangle((15.0, 1.0), 1.0, 3.0, color=scene.WALL_HEX))
-        ax.add_patch(Rectangle((15.0, 6.0), 1.0, 3.0, color=scene.WALL_HEX))
+        ax.add_patch(Rectangle((0.0, 0.0), 30.0, 1.0, color="0.75", alpha=0.7))
+        ax.add_patch(Rectangle((15.0, 1.0), 1.0, 3.0, color="0.75", alpha=0.7))
+        ax.add_patch(Rectangle((15.0, 6.0), 1.0, 3.0, color="0.75", alpha=0.7))
         xs = [r["robot_x"] for r in rows]
         ys = [r["robot_y"] for r in rows]
-        ax.plot(xs, ys, "-o", color=scene.ROBOT_HEX, ms=2, label=f"seed {seed}")
+        ax.plot(xs, ys, "-o", ms=2, label=f"seed {seed}")
         ax.set_title(f"seed {seed}: {len(rows)} steps to contact")
         ax.set_xlabel("x (m)")
         ax.set_ylabel("y (m)")

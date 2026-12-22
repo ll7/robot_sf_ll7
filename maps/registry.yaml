@@ -1584,7 +1584,7 @@ maps:
     rule_ids: []
 - map_id: debug_06
   path: svg_maps/debug_06.svg
-  source_sha256: c3d2f5247a6121fcca5f88a76889b16202639a2c622314ea189a49809d0b92b2
+  source_sha256: 2c5b000a59bdf05c1c4cccefc0abfd4489d8fd941f7acc85d1a29ef516d0bea0
   role: robot_runtime
   capabilities:
     robot_runtime: true

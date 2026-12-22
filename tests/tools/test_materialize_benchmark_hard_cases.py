@@ -1653,7 +1653,8 @@ def test_missing_crowdnav_height_default_checkpoint_is_unavailable(
 def test_exact_replay_rejects_different_tracked_scenario_map() -> None:
     source = _source_row(scenario_id="scenario_a", episode_id="episode-a")
     replay = json.loads(json.dumps(source))
-    replay["scenario_params"]["map_file"] = "maps/svg_maps/02_simple_maps.svg"
+    # A byte-pinned map matches the parent revision even if a change edits working maps.
+    replay["scenario_params"]["map_file"] = "maps/svg_maps/classic_crossing.svg"
     case = {
         "planner_key": "goal",
         "scenario_id": "scenario_a",

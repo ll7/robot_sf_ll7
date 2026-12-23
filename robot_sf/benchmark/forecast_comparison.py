@@ -1,11 +1,13 @@
-"""Refuse a comparison of two forecasts that look ahead differently.
+"""Refuse a comparison of two forecasts that do not differ in the forecast alone.
 
 A learned forecast and constant velocity can only be compared when the planner uses both in the
-same way. The check reads the settings a row ran with, never a file name.
+same way: 2.0 s ahead in every part, at the same speed limit, with the forecast that was asked
+for. The checks read what a row ran with, never a file name.
 """
 
 from __future__ import annotations
 
+from math import isclose
 from typing import TYPE_CHECKING, Any
 
 from robot_sf.planner.predictive_cem import build_predictive_cem_config
@@ -14,6 +16,8 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
 PLANNERS = ("prediction_planner", "predictive_cem")
+LOOK_AHEAD_S = 2.0
+LEARNED, CONSTANT = "learned_checkpoint", "constant_velocity"
 #: Settings that say which forecast is used. Nothing else may differ.
 FORECAST_SETTINGS = frozenset({"predictive_pedestrian_predictor", "predictive_model_id"})
 
@@ -42,40 +46,76 @@ def look_ahead(algo: str, settings: Mapping[str, Any]) -> dict[str, tuple[int, f
     return parts
 
 
-def require_comparable_forecasts(
-    learned: Iterable[Mapping[str, Any]], reference: Iterable[Mapping[str, Any]]
-) -> None:
-    """Check the rows of one planner with its learned forecast and with constant velocity.
+def require_usable_forecast(row: Mapping[str, Any]) -> str:
+    """Check one trip of a planner with an exchangeable forecast.
+
+    Returns:
+        ``learned_checkpoint`` or ``constant_velocity``.
 
     Raises:
-        ValueError: When a side is empty or mixed, when the sides name the wrong forecasts, or
-            when any setting beside the forecast differs, the look-ahead included.
+        ValueError: When a part looks ahead another time than 2.0 s, when the speed limit is not
+            the robot's, or when the forecast that ran is not the one that was asked for.
+    """
+    algo, metadata = str(row["algo"]), row["algorithm_metadata"]
+    settings = metadata["config"]
+    for part, (steps, seconds) in look_ahead(algo, settings).items():
+        if not isclose(steps * seconds, LOOK_AHEAD_S, abs_tol=1e-9):
+            raise ValueError(f"{algo}: {part} looks {steps} x {seconds} s ahead, not 2.0 s")
+    limit = row["scenario_params"]["robot_config"]["max_linear_speed"]
+    if settings.get("max_linear_speed") != limit:
+        raise ValueError(f"{algo}: speed limit differs from the robot's")
+    kind = settings.get("predictive_pedestrian_predictor", LEARNED)
+    runtime = metadata.get("planner_runtime") or {}
+    used = runtime.get("foresight_prediction" if kind == LEARNED else "pedestrian_predictor") or {}
+    if used.get("fallback_used") is not False or used.get("fallback_reason"):
+        raise ValueError(f"{algo}: a fallback forecast ran, or the row does not say")
+    if kind == LEARNED:
+        found, wanted = (
+            used.get("observed_checkpoint_sha256"),
+            used.get("requested_checkpoint_sha256"),
+        )
+        if used.get("load_status") != "loaded" or not found or found != wanted:
+            raise ValueError(f"{algo}: the learned forecast was not loaded as asked")
+    elif used.get("effective_prediction_mode") != CONSTANT:
+        raise ValueError(f"{algo}: the constant forecast did not run")
+    return kind
+
+
+def require_comparable_forecasts(
+    learned: Iterable[Mapping[str, Any]], reference: Iterable[Mapping[str, Any]]
+) -> int:
+    """Check the trips of one planner with its learned forecast and with constant velocity.
+
+    Returns:
+        Number of pairs, matched by scenario and start.
+
+    Raises:
+        ValueError: When a trip is unusable, missing or there twice, when a side has the wrong
+            forecast, or when any setting beside the forecast differs within a pair.
     """
     sides = []
-    for label, rows in (("learned", learned), ("reference", reference)):
-        found = []
+    for label, expected, rows in (
+        ("learned", LEARNED, learned),
+        ("reference", CONSTANT, reference),
+    ):
+        found: dict[tuple[str, int], Mapping[str, Any]] = {}
         for row in rows:
-            entry = (str(row["algo"]), dict(row["algorithm_metadata"]["config"]))
-            # The speed limit follows the scenario; pairs share the scenario.
-            entry[1].pop("max_linear_speed", None)
-            if entry not in found:
-                found.append(entry)
-        if len(found) != 1:
-            raise ValueError(f"{label} side has {len(found)} planner settings, expected one")
-        sides.append(found[0])
-    (algo, first), (other, second) = sides
-    if algo != other:
-        raise ValueError(f"different planners: {algo} and {other}")
-    ahead, behind = look_ahead(algo, first), look_ahead(other, second)
-    if ahead != behind:
-        raise ValueError(f"{algo}: the forecasts look ahead differently, {ahead} and {behind}")
-    kinds = [
-        s.get("predictive_pedestrian_predictor", "learned_checkpoint") for s in (first, second)
-    ]
-    if kinds != ["learned_checkpoint", "constant_velocity"]:
-        raise ValueError(f"{algo}: expected a learned and a constant forecast, got {kinds}")
-    changed = {
-        key for key in {*first, *second} - FORECAST_SETTINGS if first.get(key) != second.get(key)
-    }
-    if changed:
-        raise ValueError(f"{algo}: other settings differ too: {', '.join(sorted(changed))}")
+            key = (row["scenario_id"], row["seed"])
+            if key in found:
+                raise ValueError(f"{label} side has a trip twice in {key[0]}")
+            if require_usable_forecast(row) != expected:
+                raise ValueError(f"{label} side: expected {expected}")
+            found[key] = row
+        sides.append(found)
+    first, second = sides
+    if not first or first.keys() != second.keys():
+        raise ValueError(f"trips without a partner: {len(first.keys() ^ second.keys())}")
+    for key, row in first.items():
+        other = second[key]
+        if row["algo"] != other["algo"]:
+            raise ValueError(f"different planners: {row['algo']} and {other['algo']}")
+        a, b = (r["algorithm_metadata"]["config"] for r in (row, other))
+        changed = {k for k in {*a, *b} - FORECAST_SETTINGS if a.get(k) != b.get(k)}
+        if changed:
+            raise ValueError(f"{row['algo']}: other settings differ: {', '.join(sorted(changed))}")
+    return len(first)

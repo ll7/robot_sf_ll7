@@ -58,8 +58,10 @@ noise is drawn per step; the test does not use noise.
 
 ## Forecasts
 
-`robot_sf/benchmark/forecast_comparison.py` refuses to compare a learned forecast with constant velocity
-if the planner looks ahead differently or any other setting differs. It reads the recorded settings.
+`robot_sf/benchmark/forecast_comparison.py` accepts a trip of a predictive planner only if every part looks
+2.0 s ahead, the speed limit is the robot's and the forecast that was asked for ran. It compares a learned
+forecast with constant velocity only trip by trip, and only if no other setting differs. It reads what the
+rows recorded. Whoever accepts finished parts must call it.
 
 ## Slots that wait
 

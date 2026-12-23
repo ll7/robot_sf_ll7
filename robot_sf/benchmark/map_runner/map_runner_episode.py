@@ -4517,6 +4517,18 @@ def _run_episode_step_loop(  # noqa: PLR0913
     )
 
 
+def _recorded_observation_level(algo_meta: AlgoMeta, active_observation_level: str) -> str:
+    """Return the level recorded at the start of the run, which knows the visibility settings.
+
+    Returns:
+        str: The recorded level, or the mode-derived one when none was recorded.
+    """
+    recorded = algo_meta.get("observation_level")
+    if isinstance(recorded, Mapping) and recorded.get("key"):
+        return str(recorded["key"])
+    return active_observation_level
+
+
 def _finalize_adapter_impact_metadata(
     algo_meta: AlgoMeta,
     *,
@@ -4550,7 +4562,9 @@ def _finalize_adapter_impact_metadata(
                     execution_mode=execution_mode,
                     robot_kinematics=robot_kinematics,
                     observation_mode=active_observation_mode,
-                    observation_level=active_observation_level,
+                    observation_level=_recorded_observation_level(
+                        algo_meta, active_observation_level
+                    ),
                 ),
             )
             attach_track_metadata(
@@ -4604,7 +4618,7 @@ def _finalize_planner_runtime_metadata(
                 metadata=cast("dict[str, Any]", algo_meta),
                 robot_kinematics=robot_kinematics,
                 observation_mode=active_observation_mode,
-                observation_level=active_observation_level,
+                observation_level=_recorded_observation_level(algo_meta, active_observation_level),
             ),
         )
         attach_track_metadata(

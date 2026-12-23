@@ -48,6 +48,18 @@ def _write(tmp_path: Path, recipe: dict) -> Path:
 # ---------------------------------------------------------------- recipe
 
 
+def test_final_world_recipe_differs_from_the_twenty_step_recipe_in_its_name_only() -> None:
+    """Only the simulated world may differ between the two models."""
+    folder = V2.parent
+    old, new = (
+        retrain.load_recipe(folder / f"predictor_v0_2_0_world_{version}_h20.yaml")
+        for version in ("v2", "v3")
+    )
+    assert new.pop("model_id") == "predictive_v0_2_0_world_v3_h20"
+    assert old.pop("model_id") == "predictive_v0_2_0_world_v2_h20"
+    assert new == old
+
+
 def test_v2_recipe_names_scenes_drivers_and_gate_before_the_run() -> None:
     recipe = _v2()
     assert recipe["model_id"] == "predictive_v0_2_0_world_v2"

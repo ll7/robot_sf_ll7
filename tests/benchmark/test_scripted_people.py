@@ -60,7 +60,6 @@ END_WALL = "the last target lies 2 cm from the wall at the end of the map, after
 END_RUN = (
     "overshoots the last target by 0.2 m into the wall at the end of the map, after the encounter"
 )
-RUNNING_TURN = "turns at 1.6 to 2.25 m/s beside the wall"
 KNOWN_WALL_IMPACTS = {
     **{
         (f"norm_{place}__oncoming_{count}", "h1"): END_WALL
@@ -76,10 +75,6 @@ KNOWN_WALL_IMPACTS = {
     **{(f"norm_footway_{width}__same_direction_3", "h3"): END_RUN for width in ("1p80m", "2p50m")},
     **{(f"wave_2_queue_release_{width}", "h3"): END_RUN for width in ("1p80", "2p50")},
     **{(f"wave_2_non_yielding_{width}", "h1"): END_WALL for width in ("1p80", "2p50")},
-    **{
-        (f"wave_2_blind_corner_2p50_{headway}", "event"): RUNNING_TURN
-        for headway in ("h06", "h10", "h16")
-    },
     ("francis2023_entering_elevator", "h1"): "walks to the back wall of the elevator",
     (
         "classic_doorway_high_scaled_v1",

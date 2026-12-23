@@ -219,6 +219,22 @@ rows:
       - configs/scenarios/classic_interactions_francis2023_goal_zone_entry_v2.yaml
       - LICENSE
 
+  - id: narrow-course-svg-maps
+    scope: maps
+    globs: ["maps/successor_svg_maps/narrow_courses/*.svg"]
+    status: project-authored
+    source: "Robot SF generates straight and left-turn passages from the planner width table."
+    source_revision_or_access_date: "Repository generator and widths at the commit running this checker."
+    license_or_rights: "Project-authored geometry under the repository license."
+    attribution: "Robot SF project authors."
+    checksum_policy: "Release artifacts are hashed by the distribution/evidence pipeline."
+    modification_status: "Generated geometry. Right turns use reflected left-turn maps at runtime."
+    evidence:
+      - robot_sf/benchmark/scenario/narrow_courses.py
+      - configs/benchmarks/narrow_widths.yaml
+      - tests/benchmark/test_narrow_courses.py
+      - LICENSE
+
   - id: map3-osm-export
     scope: maps
     globs: ["maps/svg_maps/map3_1350_buildings_inkscape.svg", "maps/styled/svg_maps/map3_1350_buildings_inkscape.svg"]

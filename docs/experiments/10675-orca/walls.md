@@ -200,6 +200,11 @@ heading search leaves all these endings unchanged.
   of this step permit the solver's speed. The solver's own direction always stays
   available. The correction adds no number. The frozen 0.0.8 plant and
   observations without a bound map keep the old search.
+* **Limit.** The search checks each heading at the solver's speed. The robot drives
+  slower in a strong turn, and at that lower speed the walls would permit some of the
+  excluded headings. The check errs on the side of the walls and can keep ORCA from
+  turning aside in a narrow passage. A check at the driven speed would be a different
+  rule and is not part of this correction.
 
 The table compares paired development runs with the release settings. The main
 suite has 57 scenarios with starts 1001 to 1030. The footway events have 68

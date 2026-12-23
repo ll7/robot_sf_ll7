@@ -162,6 +162,23 @@ def test_forces_and_events_before_the_change_count(tmp_path, edit, text) -> None
     assert (text in found) if text else found == ""
 
 
+def test_the_route_point_after_the_step_counts(tmp_path) -> None:
+    """At step 5 the robot reaches a point, and the wall is in the way of the next one."""
+    places = [STAND] * 9
+    toward = [[26.0, 11.8]] * 4 + [FAR] * 4
+
+    def first_point(recorded, _row):
+        recorded["steps"][1]["goal"]["current"] = toward[0]
+
+    reference = _write(tmp_path / "ref", places, targets=toward, edit=first_point)
+    for step in (4, 5, 6):
+        targets = toward[: step - 1] + [NEAR] * (9 - step)
+        rule = _rule(step)
+        new = _write(tmp_path / str(step), places, targets=targets, rule=rule, edit=first_point)
+        found = check.check(check.load(reference), check.load(new))["findings"]
+        assert (not found) == (step == 5), found
+
+
 def test_records_of_the_wrong_side_and_other_maps_are_refused(tmp_path) -> None:
     """The reference has no rule, the other side has one, and both use the map of the checkout."""
     places = [FREE] * 60
@@ -186,6 +203,8 @@ def test_a_trip_without_a_reference_fails_and_more_references_do_not(tmp_path, c
     new = _write(tmp_path / "c", places, start=1017, rule=_rule())
     assert check.main(["--reference", str(first), str(second), "--trips", str(new)]) == 0
     assert check.main(["--reference", str(second), "--trips", str(new)]) == 1
+    other = _write(tmp_path / "d", places, start=1019, rule=_rule())
+    assert check.main(["--reference", str(first), "--trips", str(new), str(other)]) == 1
     printed = capsys.readouterr().out
-    assert "1 without a reference" in printed
+    assert "1 trips checked, 0 with a finding, 1 without a reference" in printed
     assert "1017" not in printed and "1023" not in printed

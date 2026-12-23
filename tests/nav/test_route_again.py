@@ -128,6 +128,15 @@ def test_a_start_near_a_wall_leaves_it_and_then_keeps_the_room() -> None:
     assert way == [pytest.approx((8.3, 9.72)), (18.0, 10.0)]
 
 
+def test_the_joining_place_stays_where_the_body_cannot_go_straight_on() -> None:
+    """Beside the end of a wall the straight line to the first corner would cut through it."""
+    room = _room([(2.6, 6.1, 4.3, 9.0), (9.5, 15.6, 10.7, 18.6)])
+    near, far = (9.84, 19.04), (16.6, 4.5)
+    joining, corner = pytest.approx((8.8, 19.04)), pytest.approx((8.8, 14.9))
+    assert room.shortest(near, far) == [joining, corner, far]
+    assert room.shortest(far, near) == [corner, joining, near]
+
+
 def test_the_way_is_the_shortest_over_the_corners_of_the_widened_walls() -> None:
     """Corners and lines use the same widened walls, with square corners."""
     way = _room([(9.0, 8.0, 11.0, 12.0)]).shortest((2.0, 10.0), (18.0, 10.0))
@@ -243,6 +252,8 @@ def test_a_robot_in_contact_with_a_wall_gets_no_new_route() -> None:
     again = RouteAgain(_door()[0], radius=RADIUS, margin=MARGIN)
     again.update(nav)
     assert again.record()["routes"] == [] and again.record()["steps_planned"] == 0
+    assert not again.due([(20.34, 18.0)], GOAL)
+    assert again.due([(20.4, 18.0)], GOAL)
 
 
 def test_off_by_default_and_checked() -> None:

@@ -127,6 +127,10 @@ class RouteAgain:
         shape = Point(points[0]) if len(points) == 1 else LineString(points)
         return shape.distance(self._walls) >= self._radius - _ROUNDING_M
 
+    def _wall_in_the_way(self, here: Vec2D, target: Vec2D) -> bool:
+        """Return whether the body cannot go straight on; at a wall contact the trip has ended."""
+        return self._body_passes(here) and not self._body_passes(here, target)
+
     def _connect(self, graph: nx.Graph, point: Vec2D, others: Sequence[Vec2D]) -> None:
         """Connect points between which no widened wall lies."""
         for other in others:
@@ -175,9 +179,8 @@ class RouteAgain:
             places: The robot's places since the reset, or the last ones; the latest one counts.
             target: The next route point.
         """
-        here = places[-1]
-        if not self._body_passes(here) or self._body_passes(here, target):
-            return False  # a robot in contact with a wall has ended its trip
+        if not self._wall_in_the_way(places[-1], target):
+            return False
         return not self._after_standing or stands(places, dt=self._dt)
 
     def update(self, nav: RouteNavigator) -> None:
@@ -191,7 +194,7 @@ class RouteAgain:
         if self._started_step is None:
             due = self.due(tuple(self._places), target)
         else:
-            due = self._body_passes(here) and not self._body_passes(here, target)
+            due = self._wall_in_the_way(here, target)
         if due:
             self._plan(nav, here)
         if self._targets:

@@ -479,6 +479,12 @@ def resolve_episode_policy_runtime(
     config = _apply_explicit_pedestrian_radius(algo, config, scenario)
     config = _apply_foundation_orca_preset(algo, config, scenario)
     if "backward_driving" in scenario:
+        # The table speaks about the planner of the campaign's slot, not about a replacement.
+        slot = predictive_planner_key(default_algo.strip().lower())
+        if predictive_planner_key(algo.strip().lower()) != slot:
+            raise ValueError(
+                f"backward driving: the scene puts another planner, {algo}, into {slot}"
+            )
         require_agreement(algo, config, scenario["backward_driving"])
     config = _apply_world_pedestrian_radius(algo, config, scenario)
     return algo, _apply_scenario_uncertainty_envelope_config(algo, config, scenario)

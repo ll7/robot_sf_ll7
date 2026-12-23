@@ -370,6 +370,16 @@ def resolve_social_force_goal_approach_version_with_mode(
     return _ResolvedSocialForceGoalApproachVersion(resolved, mode), mode
 
 
+def check_speed_fractions(fractions: Any) -> None:
+    """Refuse shares of the forward speed that are no numbers or ask for a backward move.
+
+    SocNav sampling drives backward only through the robot's own gear.
+    """
+    for value in fractions:
+        if isinstance(value, bool) or not isinstance(value, int | float) or not value >= 0.0:
+            raise ValueError(f"sampling_speed_fractions needs numbers from 0 on, not {value!r}")
+
+
 @dataclass(eq=False)
 class SocNavPlannerConfig:
     """Simple config for SocNav-like planner adapters."""
@@ -699,6 +709,7 @@ class SocNavPlannerConfig:
             setattr(self, name, value)
         if type(self.predictive_allow_reverse_candidates) is not bool:
             raise TypeError("predictive_allow_reverse_candidates must be true or false")
+        check_speed_fractions(self.sampling_speed_fractions)
 
     def __getattribute__(self, name: str) -> Any:
         """Expose the resolved kernel selector without serializing its default.

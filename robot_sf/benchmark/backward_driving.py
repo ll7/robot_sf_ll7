@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 import yaml
 
 from robot_sf.benchmark.algorithm_readiness import predictive_planner_key
+from robot_sf.planner.socnav_base import check_speed_fractions
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -77,6 +78,8 @@ def require_agreement(algo: str, settings: Mapping[str, Any], allowed: bool) -> 
         allowed: The table's entry for the planner.
     """
     algo = predictive_planner_key(algo.strip().lower())
+    if algo == "socnav_sampling" and "sampling_speed_fractions" in settings:
+        check_speed_fractions(settings["sampling_speed_fractions"])
     name, allowing = SETTINGS.get(algo) or (EXTRA_MOVES.get(algo), True)
     if name is None:
         return

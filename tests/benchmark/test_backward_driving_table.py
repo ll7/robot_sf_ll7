@@ -264,3 +264,43 @@ def test_no_backward_move_is_scored_without_the_robots_gear(gear):
     slowest = min(v for v, _ in moves)
     assert slowest == (-0.5 if gear else 0.0)
     assert len(moves) == len(set(moves))
+
+
+@pytest.mark.parametrize("outer", ["orca", "risk_dwa"])
+def test_a_scene_cannot_put_another_planner_in_a_slot(tmp_path, outer):
+    """It would drive with the gear that the table gives to the planner of the slot."""
+    name = "classic_doorway_low_scaled_v1"
+    other = {
+        "algo": "prediction_planner",
+        "base_config_path": inputs.PLANNERS["prediction_planner"]["algo_config"].strip(),
+    }
+    profile = tmp_path / "swap.yaml"
+    profile.write_text(yaml.safe_dump({"scenario_algo_overrides": {name: other}}))
+    changed = {outer: {"algo_config": str(profile)}}
+    with pytest.raises(ValueError, match=f"{outer}, {name}: .*prediction_planner"):
+        load_campaign_config(_write(tmp_path, _table(), changed))
+    scene = inputs._scenario(name, 1001)
+    ask = {"default_algo": outer, "algo_config_path": str(profile), "seed": 1001}
+    with pytest.raises(ValueError, match="another planner"):
+        inputs.loop.resolve_episode_policy_runtime(
+            scenario={**scene, "backward_driving": False}, **ask
+        )
+    algo, _ = inputs.loop.resolve_episode_policy_runtime(scenario=scene, **ask)
+    assert algo == "prediction_planner"  # campaigns without the table are not concerned
+    # The same planner with other settings for one scene stays possible.
+    same = {"prediction_planner": {"algo_config": str(profile)}}
+    load_campaign_config(_write(tmp_path, _table(), same))
+
+
+@pytest.mark.parametrize("fractions", [[1.0, 0.5, -0.25], ["0.5"], [True], [float("nan")]])
+def test_sampler_speeds_cannot_ask_for_a_backward_move(tmp_path, fractions):
+    changed = _one_scene(
+        tmp_path,
+        "socnav_sampling",
+        {"sampling_speed_fractions": fractions},
+        "scenario_overrides",
+    )
+    with pytest.raises(ValueError, match="sampling_speed_fractions"):
+        load_campaign_config(_write(tmp_path, _table(), changed))
+    with pytest.raises(ValueError, match="sampling_speed_fractions"):
+        SocNavPlannerConfig(sampling_speed_fractions=tuple(fractions))

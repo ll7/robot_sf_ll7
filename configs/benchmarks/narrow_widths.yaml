@@ -1,0 +1,14 @@
+source: Empty passage pilot, cells.csv, base arm, first three arrivals within 20 s
+date: '2026-12-23'
+sha256: 76a9cd9b6f81a2819d9904c77bdb439642de0c5c74f3fe9e46be2a04e52deb9b
+widths_cm:
+  cem: {left: 185, right: 190, straight: 130}
+  force: {left: 130, right: 125, straight: 90}
+  ga: {left: 215, right: 215, straight: 75}
+  goal: {left: 165, right: 165, straight: 75}
+  hybrid: {left: 85, right: 85, straight: 85}
+  orca: {left: 125, right: 125, straight: 95}
+  pred: {left: 75, right: 75, straight: 75}
+  risk: {left: 145, right: 145, straight: 130}
+  sample: {left: 155, right: 160, straight: 100}
+  sub: {left: 115, right: 115, straight: 115}

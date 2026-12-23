@@ -19,6 +19,8 @@ Written on 2026-12-07 before the first role-check episode. The runner is
 - **Planners and seeds.** `goal` (no planner config, as in the campaign) and `orca`
   (`configs/algos/orca_release_v0_0_8.yaml`, as in the campaign). Role checks use the 30
   development seeds 1001-1030; the smoke over all cells uses 1001-1005.
+  Update of 2026-12-22: the runner and the campaign now name
+  `configs/algos/orca_release_v0_2_0.yaml`. The resolved ORCA settings are the same.
 - **Scripted pedestrian.** A pedestrian authored in the scenario with a fixed goal or
   trajectory. Crowd pedestrians on routes and role-driven pedestrians (follow, lead,
   accompany, join, wait) are not scored.

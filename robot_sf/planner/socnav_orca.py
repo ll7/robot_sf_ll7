@@ -1,11 +1,14 @@
 """ORCA + HRVO planner-family implementation extracted from the SocNav facade."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
+from itertools import pairwise
 from math import acos, atan2, cos, isfinite, pi, sin, sqrt
 from typing import Any
 
 import numpy as np
 from loguru import logger
+from shapely import LineString, Polygon, get_parts, orient_polygons, union_all
 
 from robot_sf.nav.occupancy_grid_utils import world_to_ego
 from robot_sf.planner import socnav as _socnav
@@ -19,6 +22,8 @@ _ORCA_ADAPTER_TRACE_SCHEMA_VERSION = "orca_adapter_trace.v1"
 _REVERSE_CAPABLE = "reverse_capable"
 _FORWARD_ONLY = "forward_only"
 _FOUNDATION_SPEED_CAP_MPS = 1.67
+# RVO2 computes in single precision. A half-plane is broken only beyond this rounding.
+_RVO2_ROUNDING_MPS = 1e-4
 
 # RVO2 accepts polygonal obstacles. This counterclockwise octagon encloses a unit disc.
 _STATIONARY_PEDESTRIAN_ANGLES = np.arange(8) * (pi / 4)
@@ -26,6 +31,57 @@ _STATIONARY_PEDESTRIAN_RADIUS_SCALE = 1.0 / cos(pi / 8)
 _STATIONARY_PEDESTRIAN_VERTICES = _STATIONARY_PEDESTRIAN_RADIUS_SCALE * np.column_stack(
     (np.cos(_STATIONARY_PEDESTRIAN_ANGLES), np.sin(_STATIONARY_PEDESTRIAN_ANGLES))
 )
+
+
+_Vertices = tuple[tuple[float, float], ...]
+
+
+def _wall_outlines(env: Any, margin: float) -> tuple[_Vertices, ...]:
+    """Build the static RVO2 obstacles once per map binding, in world coordinates.
+
+    Returns:
+        Open vertex lists with solid material on the left, or two-point walls.
+    """
+    if not isfinite(margin) or margin < 0:
+        raise ValueError("ORCA obstacle margin must be finite and non-negative")
+    segments, polygons = env._get_static_grid_obstacles()
+    # MapDefinition stores bounds as (x1, x2, y1, y2). The grid helper accepts
+    # endpoint pairs and skips these flat bounds. Never edit its cached lists.
+    bounds = getattr(getattr(env, "map_def", None), "bounds", ())
+    lines = [LineString(line) for line in segments]
+    for bound in bounds:
+        if len(bound) == 4:
+            x1, x2, y1, y2 = bound
+            lines.append(LineString(((x1, y1), (x2, y2))))
+    # Union removes duplicate polygon edges and internal seams. Round joins and
+    # caps keep the same clearance around corners and free ends as on a face.
+    walls = union_all([*polygons, *(line for line in lines if line.length > 0)])
+    if margin:
+        walls = walls.buffer(margin, quad_segs=16)
+    outlines: list[_Vertices] = []
+    for part in get_parts(orient_polygons(walls.simplify(0))):
+        if isinstance(part, Polygon):
+            for ring in (part.exterior, *part.interiors):
+                # RVO2 closes the loop itself and normalizes every edge in float32.
+                coords = np.asarray(ring.coords, dtype=np.float32)
+                vertices = tuple(tuple(a) for a, b in pairwise(coords.tolist()) if a != b)
+                if len(vertices) >= 2:
+                    outlines.append(vertices)
+        elif isinstance(part, LineString):
+            # A zero buffer would erase a line. Each segment is two-sided in RVO2.
+            points = np.asarray(part.coords, dtype=np.float32).tolist()
+            outlines.extend((tuple(a), tuple(b)) for a, b in pairwise(points) if a != b)
+    return tuple(outlines)
+
+
+def _breaks_half_plane(
+    velocity: np.ndarray, half_planes: Iterable[tuple[float, float, float, float]]
+) -> bool:
+    """Return whether a velocity lies outside one of RVO2's half-planes, beyond its rounding."""
+    return any(
+        dx * (y - velocity[1]) - dy * (x - velocity[0]) > _RVO2_ROUNDING_MPS
+        for x, y, dx, dy in half_planes
+    )
 
 
 class ORCAPlannerAdapter(SamplingPlannerAdapter):
@@ -78,6 +134,7 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         self._reverse_drive: Any | None = None
         self._braking_drive: Any | None = None
         self._frozen_stationary_agents = False
+        self._wall_outlines: tuple[_Vertices, ...] | None = None
         self._allow_fallback = allow_fallback
         self._fallback_warned = False
         self._adapter_trace: list[dict[str, Any]] = []
@@ -99,6 +156,8 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         self._commit_side_ttl = 0
         self._adapter_trace.clear()
         self._adapter_trace_step = 0
+        self._wall_half_planes: tuple[tuple[float, float, float, float], ...] = ()
+        self._solved_speed = 0.0
         self._clear_rvo2_simulator()
         self._reverse_mode = False
         self._reverse_blocked_steps = 0
@@ -1013,17 +1072,23 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         return new_velocity
 
     def bind_env(self, env: Any) -> None:
-        """Bind reverse limits and rear geometry from the opt-in live plant."""
+        """Bind static walls and drive limits after the environment resets."""
         super().bind_env(env)
         drive = bound_drive_settings(env)
         self._braking_drive = drive
         config = getattr(env, "env_config", None) or getattr(env, "config", None)
         sim_config = getattr(config, "sim_config", None)
         # The scenario loader sets this flag only for the verified frozen 0.0.8 plant.
-        self._frozen_stationary_agents = (
-            getattr(sim_config, "frozen_wall_distance", False)
-            and self.config.orca_stationary_share is None
-        )
+        frozen = getattr(sim_config, "frozen_wall_distance", False)
+        self._frozen_stationary_agents = frozen and self.config.orca_stationary_share is None
+        # Only the frozen plant and observation-only callers need grid boxes.
+        self._wall_outlines = None
+        if (
+            not frozen
+            and not isinstance(self, HRVOPlannerAdapter)
+            and callable(getattr(env, "_get_static_grid_obstacles", None))
+        ):
+            self._wall_outlines = _wall_outlines(env, float(self.config.orca_obstacle_margin))
         signed_drive = getattr(drive, "limited_reverse", False) or (
             self.config.orca_velocity_conversion == _REVERSE_CAPABLE
             and getattr(drive, "allow_backwards", False)
@@ -1260,6 +1325,14 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         reaction = decel * self._simulation_timestep(observation)
         return sqrt(reaction**2 + 2.0 * decel * distance) - reaction
 
+    def _heading_permitted(self, direction: np.ndarray) -> bool:
+        """Return whether the walls permit the solver's speed in this direction.
+
+        The wall constraints of ORCA are hard (van den Berg et al., section 5.4). Each half-plane
+        contains standing still, so a lower speed in a permitted direction is permitted as well.
+        """
+        return not _breaks_half_plane(self._solved_speed * direction, self._wall_half_planes)
+
     def _velocity_world_to_command(
         self,
         *,
@@ -1289,6 +1362,7 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
                 speed_cap = min(speed_cap, self._braking_drive.max_linear_speed)
                 angular_limit = min(angular_limit, self._braking_drive.max_angular_speed)
         speed = float(np.linalg.norm(velocity_world))
+        self._solved_speed = speed
         if speed < self._EPS:
             self._record_adapter_trace(
                 velocity_world=velocity_world,
@@ -1476,6 +1550,7 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         robot_state, _goal_state, _ped_state = self._socnav_fields(observation)
         robot_pos = np.asarray(robot_state["position"], dtype=float)
         robot_heading = float(np.asarray(robot_state["heading"], dtype=float)[0])
+        self._wall_half_planes = ()
         velocity_world = self.plan_velocity_world(observation)
         return self._velocity_world_to_command(
             velocity_world=velocity_world,
@@ -1604,18 +1679,20 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         time_horizon = float(self.config.orca_time_horizon)
         time_horizon_obst = float(self.config.orca_time_horizon_obst)
         max_speed = float(self.config.max_linear_speed)
-        obstacle_positions, obstacle_radii = self._extract_obstacles_from_grid(
-            observation, robot_pos, robot_heading
-        )
-        obstacle_vertices: tuple[tuple[tuple[float, float], ...], ...] = tuple(
-            (
-                (float(center[0] - radius), float(center[1] - radius)),
-                (float(center[0] + radius), float(center[1] - radius)),
-                (float(center[0] + radius), float(center[1] + radius)),
-                (float(center[0] - radius), float(center[1] + radius)),
+        obstacle_vertices = self._wall_outlines
+        if obstacle_vertices is None:
+            obstacle_positions, obstacle_radii = self._extract_obstacles_from_grid(
+                observation, robot_pos, robot_heading
             )
-            for center, radius in zip(obstacle_positions, obstacle_radii, strict=True)
-        )
+            obstacle_vertices = tuple(
+                (
+                    (float(center[0] - radius), float(center[1] - radius)),
+                    (float(center[0] + radius), float(center[1] - radius)),
+                    (float(center[0] + radius), float(center[1] + radius)),
+                    (float(center[0] - radius), float(center[1] + radius)),
+                )
+                for center, radius in zip(obstacle_positions, obstacle_radii, strict=True)
+            )
         stationary = np.all(ped_vel_world.reshape(-1, 2) == 0.0, axis=1)
         if self._frozen_stationary_agents:
             stationary.fill(False)
@@ -1668,6 +1745,7 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
             sim.setAgentPrefVelocity(ped_id, tuple(velocity))
 
         sim.doStep()
+        self._keep_wall_half_planes(sim, robot_id)
         if stationary_share is not None and np.any(stationary):
             stationary_ids = {
                 ped_id for ped_id, stood in zip(ped_ids, stationary, strict=True) if stood
@@ -1681,6 +1759,19 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
                 stationary_share,
             )
         return np.asarray(sim.getAgentVelocity(robot_id), dtype=float)
+
+    def _keep_wall_half_planes(self, sim: Any, robot_id: int) -> None:
+        """Keep the wall constraints of this step for the heading search.
+
+        RVO2 emits obstacle lines first, followed by one line per agent neighbor. Without a bound
+        map the obstacles are boxes from the grid, and the search stays free.
+        """
+        if self._wall_outlines is None:
+            return
+        wall_count = sim.getAgentNumORCALines(robot_id) - sim.getAgentNumAgentNeighbors(robot_id)
+        self._wall_half_planes = tuple(
+            sim.getAgentORCALine(robot_id, index) for index in range(wall_count)
+        )
 
     def _solve_stationary_share(
         self,

@@ -339,3 +339,31 @@ def test_legacy_replay_config_bytes():
                     config_root=ROOT,
                 )
                 assert dump(_resolve(planner, scenario)) == dump(original)
+
+
+def test_explicit_orca_settings_override_foundation_defaults(tmp_path):
+    """Use authored ORCA settings while inheriting omitted defaults and the world radius."""
+    path = tmp_path / "orca.yaml"
+    path.write_text(
+        "orca_obstacle_margin: 0.0\n"
+        "orca_stationary_share: 1.0\n"
+        "orca_stationary_braking: true\n"
+        "orca_velocity_conversion: reverse_capable\n",
+        encoding="utf-8",
+    )
+    _, config = resolve_episode_policy_runtime(
+        default_algo="orca",
+        algo_config_path=str(path),
+        scenario={
+            "robot_config": {"legacy_release_0_0_8": False},
+            "simulation_config": {"ped_radius": 0.28},
+        },
+        seed=1001,
+    )
+    settings = _build_socnav_config(config)
+    assert settings.orca_obstacle_margin == 0.0
+    assert settings.orca_stationary_share == 1.0
+    assert settings.orca_stationary_braking is True
+    assert settings.orca_velocity_conversion == "reverse_capable"
+    assert settings.orca_pedestrian_radius_m == 0.28
+    assert settings.max_linear_speed == 1.67

@@ -108,7 +108,8 @@ planners:
     algo: orca
     planner_group: core
     benchmark_profile: baseline-safe
-    algo_config: configs/algos/orca_release_v0_0_8.yaml
+    # This campaign sets no speed profile, so the file itself must carry the 1.67 m/s limit.
+    algo_config: configs/algos/orca_release_v0_2_0.yaml
     socnav_missing_prereq_policy: fail-fast
 
   - key: socnav_sampling

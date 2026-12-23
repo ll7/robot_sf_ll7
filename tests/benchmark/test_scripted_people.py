@@ -55,31 +55,11 @@ MATRICES = sorted(
     }
 )
 RELAXATION_S = 0.5
-#: Scripts that still lead a person into a wall, with the reason. An entry that is no longer needed fails.
-END_WALL = "the last target lies 2 cm from the wall at the end of the map, after the encounter"
-END_RUN = (
-    "overshoots the last target by 0.2 m into the wall at the end of the map, after the encounter"
-)
+#: Scripts that lead a person into a wall on purpose or through other people, with the reason. An
+#: entry that is no longer needed fails.
 KNOWN_WALL_IMPACTS = {
-    **{
-        (f"norm_{place}__oncoming_{count}", "h1"): END_WALL
-        for place in (
-            "footway_1p80m",
-            "footway_2p50m",
-            "footway_obstacle_1p00m",
-            "footway_obstacle_1p22m",
-            "building_door_0p90m",
-        )
-        for count in (1, 2, 3)
-    },
-    **{(f"norm_footway_{width}__same_direction_3", "h3"): END_RUN for width in ("1p80m", "2p50m")},
-    **{(f"wave_2_queue_release_{width}", "h3"): END_RUN for width in ("1p80", "2p50")},
-    **{(f"wave_2_non_yielding_{width}", "h1"): END_WALL for width in ("1p80", "2p50")},
     ("francis2023_entering_elevator", "h1"): "walks to the back wall of the elevator",
-    (
-        "classic_doorway_high_scaled_v1",
-        "h3",
-    ): "pushed aside by the two people who wait in the doorway",
+    ("classic_doorway_high_scaled_v1", "h3"): "pushed aside by two people who wait in the doorway",
 }
 
 
@@ -189,7 +169,10 @@ def _old_script(row: dict, old_end: dict[str, tuple]) -> dict:
     for person in cut["single_pedestrians"]:
         if person["id"] in old_end:
             path = [tuple(map(float, point)) for point in person["trajectory"]]
-            person["trajectory"] = person["trajectory"][: path.index(old_end[person["id"]]) + 1]
+            last = path.index(old_end[person["id"]])
+            person["trajectory"] = person["trajectory"][: last + 1]
+            waits = [r for r in person.get("wait_at") or [] if r["waypoint_index"] <= last]
+            person["wait_at"] = waits or None
     encounter = cut["metadata"].get("encounter")
     if encounter:
         encounter.pop("linger", None)

@@ -162,7 +162,18 @@ episode in this simulator, and a person who vanishes in sight of the robot would
 * **Concerned.** All planners alike.
 * **Correction.** The person brakes at the point where the lane begins and walks on at once. One line per scene, and in its control.
 * **Control.** The walk is the same to the last bit until at least 1.3 s after the closest approach of a robot that never slows. That approach
-  keeps its time, place and gap (-0.55 to -0.27 m). The robot's way is free at most 0.1 s later.
+  keeps its time, place and gap (-0.55 to -0.26 m). The robot's way is free at most 0.1 s later.
+
+## Sheet 5d: the end of the walk
+
+* **Requirement.** A person who has passed the robot walks on out of its way and comes to rest.
+* **Broken.** In 21 scenes the person nearest to the end of the map runs into the wall there. 17 last targets lie 2 cm from
+  wall contact. The other four people overshoot theirs by 0.2 m. The wall takes 0.31 to 1.03 m/s in one step.
+* **Proof.** The script alone: 105 of 105 plays.
+* **Concerned.** No planner. It happens after the encounter. It adds a stop within one step to the record.
+* **Correction.** The person brakes at the last target. One line per scene. The footway set is generated, so its generator sets it.
+* **Control.** With the script alone every walk is the same to the last bit for at least 15.5 s. The robot has left the map by then
+  and the person is 0.4 m from the last target. Afterwards the people behind stand at most 0.3 m elsewhere.
 
 ## Results
 
@@ -250,12 +261,11 @@ starts it arrived 14 times before and 14 times after.
    robot closes on a slower walker ahead, with or without the event. At 1.67 m/s a robot that ignores people runs into that
    walker. At 0.90 m/s it arrives.
 4. No script leads a person into a wall. A wall may be touched, but it must not take more speed than a person can brake
-   away in that step (0.25 m/s). The test names 23 people in 23 scenes that still break the rule, with the reason.
+   away in that step (0.25 m/s). The test names the two people for whom this still happens, with the reason.
 
 ### Open
 
-* Scripted walkers overshoot a waypoint at a sharp turn and at the end of a walk. In 23 scenes a wall stops one of them in one step. In 21
-  that happens at the end of the map, long after the encounter: 17 last targets lie 2 cm from the wall, four walkers overshoot theirs by 0.2 m.
-  The last two are the elevator scene and one crowded doorway.
+* Scripted walkers overshoot a waypoint at a sharp turn and at the end of a walk. In two scenes a wall still takes speed from one of
+  them: the person who walks to the back wall of the elevator, and one person in a crowded doorway whom two waiting people push aside.
 * In seven reference scenarios a person ends in or beside the robot's start area. A robot that has left does not meet that person again.
 * A snapshot of a running footway event does not hold the event's clock. This was so before and now includes the pause.

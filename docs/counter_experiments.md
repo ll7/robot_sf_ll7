@@ -67,33 +67,44 @@ rows recorded. Whoever accepts finished parts must call it.
 
 In the reference the robot keeps the route it gets at the start. `simulation_config.robot_route_again_margin_m`
 plans it again after every step at which a wall is nearer than the robot radius to the straight line from the
-robot to its next route point. The new route is the shortest way around the walls to the goal, and keeps the
-robot radius plus the margin where it turns. All planners get it in the way they get the fixed route. People
-are not part of it, and the goal, the time limit and the rule of arrival stay. If no way has enough room, the
-old route stays.
+robot to its next route point. The new route leads to the goal and takes the place of all route points that were
+left, also of points that an author set for a detour. All planners get it in the way they get the fixed route.
+People are not part of it, and the goal, the time limit and the rule of arrival stay.
 
-`robot_route_again_after_standing: true` lets the rule wait until the robot has stood for 4.9 s, all places
-within 5 cm of the latest one. `robot_sf/nav/standing.py` holds this rule, and the counting of trips that end
-standing uses the same one. Until then the trip equals the reference, so if the robot then drives on, the
-missing near point held it, and not the place where it waited.
+The new route is the shortest way over the corners of the widened walls. Walls are widened by the robot radius
+plus the margin and keep square corners. A way that rounds a corner on a circle can be a little shorter: 17.05 m
+instead of 17.11 m around a square of 2 m by 4 m. The whole way has this room. Only a robot or goal that is nearer to a
+wall is joined to it, by the straight line to the nearest place with this room, and only if the body has room on
+that line. If there is no such way, the old route stays.
+
+`robot_route_again_after_standing: true` lets the rule wait until such a wall is in the way of a robot that has
+stood for 4.9 s, all places within 5 cm of the latest one. A robot that waits with a free line ahead does not start
+it. `robot_sf/nav/standing.py` holds the rule for standing, and the counting of trips that end standing uses the same
+one. Until then the trip equals the reference, so if the robot then drives on, the missing near point held it, and
+not the place where it waited. From the first new route on, the rule stays on.
+
+Both settings are off when they are left out. Writing the off value is refused, because it would give the same trip
+another identity and checksum.
 
 `algorithm_metadata.robot_route_again` records the step after which the rule was on, every new route with its
-step, place and points, and how often the route was planned. A route that was only confirmed at the next
-step is not listed again.
+step, place and points, how often the route was planned, and every change of the next route point from the first
+new route on. A route that was only confirmed at the next step is not listed again. A robot that hovers where the line
+to the next point just clears a wall can get another point at every step; the last list shows this.
 
 The late start is driven for every start. The evaluation reads the trips that stand outside at the end of the
-reference, so the number of trips tells nothing about the result. This command proves for either condition that
-each trip equals its reference up to the step after which its route changed, and to the end if it never changed:
+reference, so the number of trips tells nothing about the result. This command works for both conditions:
 
 ```bash
-uv run python scripts/validation/compare_trips.py --until-new-route --common \
-    --first REFERENCE --second NEW_ROUTE
+uv run python scripts/validation/check_new_route_trips.py --reference REFERENCE --trips NEW_ROUTE
 ```
+
+It works out from the reference when the rule had to act, compares that with the record, and proves that path, forces
+and events are equal until then, and to the end if the rule had no reason to act.
 
 Practice: navigation stacks plan again at a fixed rate or when the path is blocked, see the
 [behavior trees of Nav2](https://github.com/ros-navigation/navigation2/tree/main/nav2_bt_navigator/behavior_trees).
-The second kind is used here because it needs no rate. The way comes from a visibility graph, which gives the
-shortest path that [Theta*](https://arxiv.org/abs/1401.3843) approximates on a grid.
+The second kind is used here because it needs no rate. The way comes from a visibility graph.
+[Theta*](https://arxiv.org/abs/1401.3843) approximates the same way on a grid.
 
 ## Backward driving
 

@@ -128,7 +128,9 @@ Removing a person changes neither the start nor the goal of the robot, nor the n
 the simulator; a test compares them. `draw_proposals(stream)` draws 48 openings for a search: in each
 cell one proposal with an early and one with a late start of the first person who comes toward the
 robot. `write_folder(scenes, folder)` writes any scenes with their empty versions into a folder, and
-`check_passage_set.py --folder` checks it.
+`check_passage_set.py --folder` checks it. In a proposal people can come from both sides and push each
+other against the wall of a tight opening: 23 of 288 fresh proposals, all among the 114 with people from both sides. No
+script leads them there. The check names these proposals. A search replaces them by the next attempt (`attempts`).
 
 ## 5. Checks
 
@@ -137,7 +139,7 @@ robot. `write_folder(scenes, folder)` writes any scenes with their empty version
 | Files | equal to the generator's output, byte for byte | `tests/benchmark/test_passage_set_cells.py` |
 | Dimensions | widest disc that gets through, depth, bays and both ways measured in the map, within 2 mm | same |
 | Sight | measured from the map and the walking paths | same |
-| Walls | nobody is led into a wall, over the whole time limit | `tests/benchmark/test_scripted_people.py` |
+| Walls | nobody is led or pushed into a wall, over the whole time limit | `tests/benchmark/test_scripted_people.py` for every generated file below `configs/scenarios`, `scripts/validation/check_passage_set.py` for any folder |
 | Times | the listed time of every person, measured in the simulator with a parked robot | same |
 | Starts and routes | the fail-closed start check, the route clearance check and the scenario certificate accept every scenario at radius 0.35 m | same |
 | People alone | nobody reacts to the robot, which stands at its start. Everybody starts in place, walks without a jump, overlap or stop, and arrives | `scripts/validation/check_passage_set.py` |

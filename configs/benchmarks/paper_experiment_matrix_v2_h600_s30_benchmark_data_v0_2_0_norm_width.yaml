@@ -1,8 +1,8 @@
 # NORM-WIDTH comparison arm (maintainer approval 2026-12-11; campaign_v0_2_0_analysis.md,
 # amendment "NORM-WIDTH arm"). A copy of the _main campaign restricted to the 14 cells whose
 # task-relevant passage is 1.80 m or 1.22 m wide. Only name, scenario_matrix, the horizon
-# schedule and its digest, and episode_inventory.expected_count differ from _main
-# (tests/benchmark/test_norm_width_cells.py). 14 cells x 10 planners x 30 seeds = 4,200 episodes.
+# schedule and its digest, episode_inventory.expected_count and the goal rule differ from _main
+# (tests/benchmark/test_norm_width_cells.py); the 1.22 m hallway has no goal under the later rule. 14 cells x 10 planners x 30 seeds = 4,200 episodes.
 name: paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_norm_width
 scenario_matrix: configs/scenarios/classic_interactions_francis2023_release_v0_2_0_norm_width.yaml
 protocol_version: 0.2.0

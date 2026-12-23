@@ -186,7 +186,7 @@ examples:
     expected_runtime: "~10s"
   - path: quickstart/02_trained_model.py
     name: "02 Trained PPO Policy"
-    summary: "Let a bundled PPO policy drive one episode in the setting it was trained for."
+    summary: "Let a bundled PPO policy drive one episode in a setting that approximates its training."
     category_slug: quickstart
     prerequisites:
       - model/ppo_model_retrained_10m_2025-02-01.zip

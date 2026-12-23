@@ -64,7 +64,7 @@ Foundational walkthroughs for first-time users.
 | Example | Summary | Prerequisites | Tags | CI |
 | --- | --- | --- | --- | --- |
 | [01 Basic Robot Rollout](./quickstart/01_basic_robot.py) | Run a basic Robot SF environment with a random policy. | _None_ | quickstart | ✅ |
-| [02 Trained PPO Policy](./quickstart/02_trained_model.py) | Let a bundled PPO policy drive one episode in the setting it was trained for. | model/ppo_model_retrained_10m_2025-02-01.zip | quickstart, policy | ✅ |
+| [02 Trained PPO Policy](./quickstart/02_trained_model.py) | Let a bundled PPO policy drive one episode in a setting that approximates its training. | model/ppo_model_retrained_10m_2025-02-01.zip | quickstart, policy | ✅ |
 | [03 Custom SVG Map](./quickstart/03_custom_map.py) | Load an SVG map into Robot SF and simulate random navigation. | maps/svg_maps/debug_06.svg | quickstart, maps | ✅ |
 | [04 Occupancy Grid](./quickstart/04_occupancy_grid.py) | Quickstart: enable occupancy grid observations and run a spawn-safety query. | _None_ | quickstart, occupancy, grid | ✅ |
 | [05 Public API Facade](./quickstart/05_public_api.py) | Demonstrate the stable public API facade with EpisodeRecord persistence. | _None_ | quickstart, public-api, facade | ✅ |

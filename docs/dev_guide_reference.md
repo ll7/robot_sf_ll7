@@ -452,8 +452,8 @@ uv run python examples/quickstart/03_custom_map.py
 ```
 
 - `01_basic_robot.py` introduces the environment factory pattern and headless rollouts.
-- `02_trained_model.py` lets a bundled PPO policy drive one episode with the robot, LiDAR and
-  people it was trained with. It stops when the policy does not fit the environment.
+- `02_trained_model.py` lets a bundled PPO policy drive one episode in a setting that
+  approximates its training. It stops when the policy does not fit the environment.
 - `03_custom_map.py` shows how to load `maps/svg_maps/debug_06.svg` via
   `RobotSimulationConfig.map_pool` for custom layouts.
 

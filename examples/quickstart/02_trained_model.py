@@ -1,4 +1,4 @@
-"""Let a bundled PPO policy drive one episode in the setting it was trained for.
+"""Let a bundled PPO policy drive one episode in a setting that approximates its training.
 
 Usage:
     uv run python examples/quickstart/02_trained_model.py
@@ -67,13 +67,16 @@ def _step_budget(default: int) -> int:
 
 
 def training_config() -> RobotSimulationConfig:
-    """Return the robot, people and observation the policy was trained with.
+    """Return settings that approximate the training of the policy.
 
     In training an action changed the speed at once, and the robot covered half the distance
     that its speed reading promised. A top speed of 1.0 instead of 2.0 m/s and acceleration
-    limits that allow the full change within one step of 0.1 s give the same motion. Only the
-    LiDAR noise of the training is left out, because no seed controls it: 0.5 % of the rays
-    were lost and 0.2 % shortened. Without it every run takes the same way.
+    limits that allow the full change within one step of 0.1 s give the same motion.
+
+    Three differences remain. The LiDAR noise of the training is left out, because no seed
+    controls it: 0.5 % of the rays were lost and 0.2 % shortened. The stacked sensor history
+    starts with copies of the first reading, in training it started with zeros. Goal distances
+    are clipped at 50 m, in training they were not.
     """
     return RobotSimulationConfig(
         sim_config=SimulationSettings(
@@ -131,6 +134,7 @@ def drive(max_steps: int) -> dict[str, Any]:
         to_acceleration = env.action_space.high / policy.action_space.high
         observation, _ = env.reset(seed=SEED)
         # Goal distances were divided by the size of the map in training, now by a fixed cap.
+        # The factor corrects distances up to the cap. Longer ones stay clipped.
         distance_scale = TARGET_DISTANCE_CAP_M / env.simulator.map_def.max_target_dist
         route = env.simulator.robot_navs[0]
         waypoints = len(route.waypoints)

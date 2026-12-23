@@ -24,6 +24,7 @@ from robot_sf.benchmark.camera_ready._route_clearance import (
     _build_route_clearance_warnings,
 )
 from robot_sf.benchmark.scenario import passage_set_cells as ps
+from robot_sf.nav.spawn_clearance import ROBOT_GOAL_WALL_DISTANCE_M, robot_start_exclusions
 from robot_sf.nav.svg_map_parser import convert_map
 from robot_sf.scenario_certification.v1 import EXCLUDED_STATUSES, certify_scenario
 from robot_sf.training.scenario_loader import load_scenarios
@@ -509,3 +510,19 @@ def test_time_limit_follows_the_release_rule() -> None:
         free = sum(math.dist(a, b) for a, b in itertools.pairwise(waypoints)) / ROBOT_SPEED_M_S
         steps = entry["simulation_config"]["max_episode_steps"]
         assert steps == math.ceil(max(3 * free, free + 45) / 0.1 - 1e-9)
+
+
+@pytest.mark.parametrize("matrix", [ps.PEOPLE_MATRIX, ps.EMPTY_MATRIX])
+def test_goals_follow_the_rule_of_the_campaigns_and_every_zone_has_room(matrix: Path) -> None:
+    """The passages run without a campaign file, so they must name the goal rule themselves."""
+    main = REPO / (
+        "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml"
+    )
+    campaign = yaml.safe_load(main.read_text(encoding="utf-8"))["scenario_overrides"]
+    rule = campaign["simulation_config"]["robot_goal_sampling_policy"]
+    for name, entry in _entries(matrix).items():
+        assert entry["simulation_config"]["robot_goal_sampling_policy"] == rule, name
+        map_def = _entry_map(entry, matrix)
+        near = robot_start_exclusions(map_def, ROBOT_RADIUS_M, ROBOT_GOAL_WALL_DISTANCE_M)[0]
+        for zone in map_def.robot_goal_zones:
+            assert _zone(zone).difference(near.context).area > 0.05, name

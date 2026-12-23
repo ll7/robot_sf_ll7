@@ -125,6 +125,7 @@ robot. `write_folder(scenes, folder)` writes any scenes with their empty version
 | People alone | nobody reacts to the robot, which stands at its start. Everybody starts in place, walks without a jump, overlap or stop, and arrives | `scripts/validation/check_passage_set.py` |
 | Waiting robot | the same with people who react to the standing robot | same |
 | Empty version | the `goal` baseline arrives | same |
+| Goal of the robot | the rule of the campaigns, 0.35 m between body and wall (`footprint_clearance_v2`); every goal zone keeps it as a whole, so no goal is drawn again | `tests/benchmark/test_passage_set_cells.py` |
 | Way for the robot | a timed path of the 0.35 m disc from every corner of the start zone, with the robot's speed and acceleration limits, at least 0.10 m from all recorded people and clear of the walls, within the time limit | same |
 
 The last check uses the people recorded with the standing robot. The simplest path waits at the start

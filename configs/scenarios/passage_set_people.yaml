@@ -6,7 +6,7 @@ scenarios:
 - name: opening_doorway_1p00_1p26_1_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p00_1p26_1_a.svg
   simulation_config: {max_episode_steps: 523, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -38,7 +38,7 @@ scenarios:
 - name: opening_doorway_1p00_1p26_1_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p00_1p26_1_b.svg
   simulation_config: {max_episode_steps: 525, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -72,7 +72,7 @@ scenarios:
 - name: opening_doorway_1p00_1p26_2_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p00_1p26_2_a.svg
   simulation_config: {max_episode_steps: 523, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -111,7 +111,7 @@ scenarios:
 - name: opening_doorway_1p00_1p26_2_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p00_1p26_2_b.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -154,7 +154,7 @@ scenarios:
 - name: opening_doorway_1p00_1p26_3to4_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p00_1p26_3to4_a.svg
   simulation_config: {max_episode_steps: 523, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -211,7 +211,7 @@ scenarios:
 - name: opening_doorway_1p00_1p26_3to4_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p00_1p26_3to4_b.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -263,7 +263,7 @@ scenarios:
 - name: opening_doorway_1p26_1p50_1_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p26_1p50_1_a.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -295,7 +295,7 @@ scenarios:
 - name: opening_doorway_1p26_1p50_1_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p26_1p50_1_b.svg
   simulation_config: {max_episode_steps: 525, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -327,7 +327,7 @@ scenarios:
 - name: opening_doorway_1p26_1p50_2_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p26_1p50_2_a.svg
   simulation_config: {max_episode_steps: 523, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -370,7 +370,7 @@ scenarios:
 - name: opening_doorway_1p26_1p50_2_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p26_1p50_2_b.svg
   simulation_config: {max_episode_steps: 523, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -413,7 +413,7 @@ scenarios:
 - name: opening_doorway_1p26_1p50_3to4_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p26_1p50_3to4_a.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -459,7 +459,7 @@ scenarios:
 - name: opening_doorway_1p26_1p50_3to4_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p26_1p50_3to4_b.svg
   simulation_config: {max_episode_steps: 523, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -520,7 +520,7 @@ scenarios:
 - name: opening_doorway_1p50_1p80_1_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p50_1p80_1_a.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -554,7 +554,7 @@ scenarios:
 - name: opening_doorway_1p50_1p80_1_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p50_1p80_1_b.svg
   simulation_config: {max_episode_steps: 523, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -588,7 +588,7 @@ scenarios:
 - name: opening_doorway_1p50_1p80_2_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p50_1p80_2_a.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -627,7 +627,7 @@ scenarios:
 - name: opening_doorway_1p50_1p80_2_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p50_1p80_2_b.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -666,7 +666,7 @@ scenarios:
 - name: opening_doorway_1p50_1p80_3to4_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p50_1p80_3to4_a.svg
   simulation_config: {max_episode_steps: 525, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -719,7 +719,7 @@ scenarios:
 - name: opening_doorway_1p50_1p80_3to4_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p50_1p80_3to4_b.svg
   simulation_config: {max_episode_steps: 523, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -780,7 +780,7 @@ scenarios:
 - name: opening_doorway_1p80_2p50_1_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p80_2p50_1_a.svg
   simulation_config: {max_episode_steps: 523, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -814,7 +814,7 @@ scenarios:
 - name: opening_doorway_1p80_2p50_1_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p80_2p50_1_b.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -848,7 +848,7 @@ scenarios:
 - name: opening_doorway_1p80_2p50_2_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p80_2p50_2_a.svg
   simulation_config: {max_episode_steps: 523, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -887,7 +887,7 @@ scenarios:
 - name: opening_doorway_1p80_2p50_2_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p80_2p50_2_b.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -930,7 +930,7 @@ scenarios:
 - name: opening_doorway_1p80_2p50_3to4_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p80_2p50_3to4_a.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -983,7 +983,7 @@ scenarios:
 - name: opening_doorway_1p80_2p50_3to4_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p80_2p50_3to4_b.svg
   simulation_config: {max_episode_steps: 523, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -1040,7 +1040,7 @@ scenarios:
 - name: opening_corridor_1p00_1p26_1_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p00_1p26_1_a.svg
   simulation_config: {max_episode_steps: 555, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_corridor
@@ -1074,7 +1074,7 @@ scenarios:
 - name: opening_corridor_1p00_1p26_1_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p00_1p26_1_b.svg
   simulation_config: {max_episode_steps: 542, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_corridor
@@ -1108,7 +1108,7 @@ scenarios:
 - name: opening_corridor_1p00_1p26_2_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p00_1p26_2_a.svg
   simulation_config: {max_episode_steps: 535, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_corridor
@@ -1147,7 +1147,7 @@ scenarios:
 - name: opening_corridor_1p00_1p26_2_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p00_1p26_2_b.svg
   simulation_config: {max_episode_steps: 549, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_corridor
@@ -1190,7 +1190,7 @@ scenarios:
 - name: opening_corridor_1p00_1p26_3to4_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p00_1p26_3to4_a.svg
   simulation_config: {max_episode_steps: 545, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_corridor
@@ -1236,7 +1236,7 @@ scenarios:
 - name: opening_corridor_1p00_1p26_3to4_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p00_1p26_3to4_b.svg
   simulation_config: {max_episode_steps: 554, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_corridor
@@ -1289,7 +1289,7 @@ scenarios:
 - name: opening_corridor_1p26_1p50_1_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p26_1p50_1_a.svg
   simulation_config: {max_episode_steps: 547, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_corridor
@@ -1321,7 +1321,7 @@ scenarios:
 - name: opening_corridor_1p26_1p50_1_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p26_1p50_1_b.svg
   simulation_config: {max_episode_steps: 535, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_corridor
@@ -1354,7 +1354,7 @@ scenarios:
 - name: opening_corridor_1p26_1p50_2_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p26_1p50_2_a.svg
   simulation_config: {max_episode_steps: 541, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_corridor
@@ -1397,7 +1397,7 @@ scenarios:
 - name: opening_corridor_1p26_1p50_2_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p26_1p50_2_b.svg
   simulation_config: {max_episode_steps: 554, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_corridor
@@ -1440,7 +1440,7 @@ scenarios:
 - name: opening_corridor_1p26_1p50_3to4_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p26_1p50_3to4_a.svg
   simulation_config: {max_episode_steps: 555, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_corridor
@@ -1501,7 +1501,7 @@ scenarios:
 - name: opening_corridor_1p26_1p50_3to4_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p26_1p50_3to4_b.svg
   simulation_config: {max_episode_steps: 546, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_corridor
@@ -1547,7 +1547,7 @@ scenarios:
 - name: opening_corridor_1p50_1p80_1_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p50_1p80_1_a.svg
   simulation_config: {max_episode_steps: 550, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_corridor
@@ -1581,7 +1581,7 @@ scenarios:
 - name: opening_corridor_1p50_1p80_1_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p50_1p80_1_b.svg
   simulation_config: {max_episode_steps: 546, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_corridor
@@ -1613,7 +1613,7 @@ scenarios:
 - name: opening_corridor_1p50_1p80_2_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p50_1p80_2_a.svg
   simulation_config: {max_episode_steps: 541, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_corridor
@@ -1656,7 +1656,7 @@ scenarios:
 - name: opening_corridor_1p50_1p80_2_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p50_1p80_2_b.svg
   simulation_config: {max_episode_steps: 549, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_corridor
@@ -1699,7 +1699,7 @@ scenarios:
 - name: opening_corridor_1p50_1p80_3to4_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p50_1p80_3to4_a.svg
   simulation_config: {max_episode_steps: 558, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_corridor
@@ -1745,7 +1745,7 @@ scenarios:
 - name: opening_corridor_1p50_1p80_3to4_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p50_1p80_3to4_b.svg
   simulation_config: {max_episode_steps: 537, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_corridor
@@ -1798,7 +1798,7 @@ scenarios:
 - name: opening_corridor_1p80_2p50_1_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p80_2p50_1_a.svg
   simulation_config: {max_episode_steps: 549, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_corridor
@@ -1832,7 +1832,7 @@ scenarios:
 - name: opening_corridor_1p80_2p50_1_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p80_2p50_1_b.svg
   simulation_config: {max_episode_steps: 545, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_corridor
@@ -1866,7 +1866,7 @@ scenarios:
 - name: opening_corridor_1p80_2p50_2_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p80_2p50_2_a.svg
   simulation_config: {max_episode_steps: 551, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_corridor
@@ -1905,7 +1905,7 @@ scenarios:
 - name: opening_corridor_1p80_2p50_2_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p80_2p50_2_b.svg
   simulation_config: {max_episode_steps: 539, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_corridor
@@ -1946,7 +1946,7 @@ scenarios:
 - name: opening_corridor_1p80_2p50_3to4_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p80_2p50_3to4_a.svg
   simulation_config: {max_episode_steps: 558, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_corridor
@@ -1998,7 +1998,7 @@ scenarios:
 - name: opening_corridor_1p80_2p50_3to4_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p80_2p50_3to4_b.svg
   simulation_config: {max_episode_steps: 536, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_corridor
@@ -2044,7 +2044,7 @@ scenarios:
 - name: passing_bays_1p00_person_walks_through
   map_file: ../../maps/successor_svg_maps/passage_set/passing_bays_1p00_person_walks_through.svg
   simulation_config: {max_episode_steps: 612, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_passing_bays
@@ -2073,7 +2073,7 @@ scenarios:
 - name: passing_bays_1p00_person_steps_aside
   map_file: ../../maps/successor_svg_maps/passage_set/passing_bays_1p00_person_steps_aside.svg
   simulation_config: {max_episode_steps: 612, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_passing_bays
@@ -2107,7 +2107,7 @@ scenarios:
 - name: passing_bays_1p22_person_walks_through
   map_file: ../../maps/successor_svg_maps/passage_set/passing_bays_1p22_person_walks_through.svg
   simulation_config: {max_episode_steps: 612, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_passing_bays
@@ -2136,7 +2136,7 @@ scenarios:
 - name: passing_bays_1p22_person_steps_aside
   map_file: ../../maps/successor_svg_maps/passage_set/passing_bays_1p22_person_steps_aside.svg
   simulation_config: {max_episode_steps: 612, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_passing_bays
@@ -2170,7 +2170,7 @@ scenarios:
 - name: island_equal_ways_one_taken
   map_file: ../../maps/successor_svg_maps/passage_set/island_equal_ways_one_taken.svg
   simulation_config: {max_episode_steps: 533, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_island
@@ -2200,7 +2200,7 @@ scenarios:
 - name: island_equal_ways_both_taken
   map_file: ../../maps/successor_svg_maps/passage_set/island_equal_ways_both_taken.svg
   simulation_config: {max_episode_steps: 533, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_island
@@ -2237,7 +2237,7 @@ scenarios:
 - name: island_one_wide_way_one_taken
   map_file: ../../maps/successor_svg_maps/passage_set/island_one_wide_way_one_taken.svg
   simulation_config: {max_episode_steps: 533, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_island
@@ -2267,7 +2267,7 @@ scenarios:
 - name: island_one_wide_way_both_taken
   map_file: ../../maps/successor_svg_maps/passage_set/island_one_wide_way_both_taken.svg
   simulation_config: {max_episode_steps: 533, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_island
@@ -2304,7 +2304,7 @@ scenarios:
 - name: door_0p90_depth_0p26
   map_file: ../../maps/successor_svg_maps/passage_set/door_0p90_depth_0p26.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_door
@@ -2331,7 +2331,7 @@ scenarios:
 - name: door_0p90_depth_0p40
   map_file: ../../maps/successor_svg_maps/passage_set/door_0p90_depth_0p40.svg
   simulation_config: {max_episode_steps: 525, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_door
@@ -2358,7 +2358,7 @@ scenarios:
 - name: door_0p90_depth_2p00
   map_file: ../../maps/successor_svg_maps/passage_set/door_0p90_depth_2p00.svg
   simulation_config: {max_episode_steps: 534, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_door
@@ -2385,7 +2385,7 @@ scenarios:
 - name: door_0p90_depth_4p00
   map_file: ../../maps/successor_svg_maps/passage_set/door_0p90_depth_4p00.svg
   simulation_config: {max_episode_steps: 546, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_door

@@ -809,7 +809,7 @@ def render_entry(scene: Scene, map_prefix: str = MAP_REF_PREFIX) -> dict[str, An
             "ped_radius": PED_RADIUS_M,
             "goal_completion_policy": "goal_zone_entry_v1",
             "social_force_kernel_version": "wrapped_v2",
-            "robot_goal_sampling_policy": "footprint_clearance_v1",
+            "robot_goal_sampling_policy": "footprint_clearance_v2",
         },
         "robot_config": {},
         "metadata": {

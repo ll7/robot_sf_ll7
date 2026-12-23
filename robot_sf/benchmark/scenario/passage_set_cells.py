@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING, Any
 import yaml
 from loguru import logger
 
+from robot_sf.benchmark.scenario.passage_set_release import RELEASE
 from robot_sf.benchmark.scenario_time_budget import REFERENCE_SPEED_M_S, free_travel_budget_steps
 from robot_sf.render.svg_style import style_svg
 
@@ -50,6 +51,7 @@ PED_RADIUS_M = 0.28
 ROBOT_ACCELERATION_M_S2 = 1.0
 STEP_S = 0.1
 WALKING_SPEED_M_S = 1.30
+START_LAG_S = 0.4  # lost by a person who starts at rest: relaxation time 0.5 s less one step
 
 # Drawn ranges. The sources are in the design document.
 LAYOUTS = ("doorway", "corridor")
@@ -311,7 +313,10 @@ def opening_scene(params: dict[str, Any]) -> Scene:
 def _timed_walkers(
     params: dict[str, Any], far_x: float, lane: float, meeting_x: float
 ) -> tuple[tuple[Walker, ...], float]:
-    """Place the people and choose their start times from the drawn time gap.
+    """Place the people and choose their starts from the drawn time gap.
+
+    The starts of the committed scenarios are measured (``passage_set_release.py``). For another
+    stream they allow for the start from rest and are up to about 0.6 s late after a turn.
 
     The time gap is the time at which the first person reaches the meeting point minus the time
     at which an undisturbed robot does. The earliest possible gap depends on the walking speed;
@@ -363,19 +368,37 @@ def _timed_walkers(
     walkers = []
     for i, start in enumerate(starts):
         until_meeting = first + ASIDE_STEP_M * i if not in_line else start[0] - meeting_x
+        delay = arrivals[i] - until_meeting / speed
+        # Without a delay a person walks at full speed at once, with one from rest.
+        delay = max(STEP_S, delay - START_LAG_S) if delay > STEP_S / 100 else 0.0
+        if params["name"] in RELEASE:
+            delay, away = RELEASE[params["name"]][i]
+            start = (start[0] + away, start[1]) if in_line else (start[0], start[1] + side * away)
         walkers.append(
             Walker(
                 ident=f"h{i + 1}",
                 start=start,
                 trajectory=(*paths, ends(i)),
                 speed=speed,
-                delay=max(0.0, arrivals[i] - until_meeting / speed),
+                delay=delay,
             )
         )
     return tuple(walkers), gap
 
 
 # --- the designed situations -----------------------------------------------------------------------
+
+
+def _measured_walker(
+    name: str, index: int, start: Point, trajectory: tuple[Point, ...], **more: Any
+) -> Walker:
+    """Return a person who comes along the route, with the measured delay and start.
+
+    ``start`` belongs to a walk at full speed from the beginning.
+    """
+    delay, away = RELEASE[name][index] if name in RELEASE else (0.0, 0.0)
+    place = (start[0] + away, start[1])
+    return Walker(f"h{index + 1}", place, trajectory, WALKING_SPEED_M_S, delay, **more)
 
 
 def _bay_scene(width: float, steps_aside: bool) -> Scene:
@@ -396,6 +419,8 @@ def _bay_scene(width: float, steps_aside: bool) -> Scene:
     walls += [(x0, edge, x1 - x0, BAY_M) for x0, x1 in zip(solid[::2], solid[1::2], strict=True)]
     first_bay, second_bay = (round(x + BAY_M / 2, 4) for x in bays)
     through = [(OPENING_X - 1.0, CENTRE_Y), _exit(OPENING_X - 3.0, -1, 1)]
+    tag = f"{width:.2f}".replace(".", "p")
+    name = f"passing_bays_{tag}_person_{'steps_aside' if steps_aside else 'walks_through'}"
     if steps_aside:
         # In the bay 3 s before the robot would pass it, and there for 12 s.
         gap, meeting_x = -3.0, second_bay
@@ -408,15 +433,14 @@ def _bay_scene(width: float, steps_aside: bool) -> Scene:
         gap, meeting_x = 4.0, first_bay
         walk = (robot_time(meeting_x - START_X) + gap) * WALKING_SPEED_M_S
         start, route, wait = (meeting_x + walk, CENTRE_Y), through, None
-    tag = f"{width:.2f}".replace(".", "p")
     return Scene(
-        name=f"passing_bays_{tag}_person_{'steps_aside' if steps_aside else 'walks_through'}",
+        name=name,
         group="designed",
         layout="passing_bays",
         far_x=far_x,
         walls=tuple(walls),
         route=_route(far_x),
-        walkers=(Walker("h1", start, tuple(route), WALKING_SPEED_M_S, wait_at=wait),),
+        walkers=(_measured_walker(name, 0, start, tuple(route), wait_at=wait),),
         facts={
             "width_m": width,
             "depth_m": round(far_x - OPENING_X, 4),
@@ -445,13 +469,11 @@ def _island_scene(other_way: float, both_taken: bool) -> Scene:
     meeting_x = (OPENING_X + far_x) / 2
     walk = robot_time(meeting_x - START_X) * WALKING_SPEED_M_S
     ends = [(OPENING_X - 3.0, WALL_M + 0.6), (OPENING_X - 3.0, HEIGHT_M - WALL_M - 0.6)]
-    walkers = [
-        Walker(ident, (meeting_x + walk, y), ((OPENING_X - 1.0, y), end), WALKING_SPEED_M_S)
-        for ident, y, end in zip(("h1", "h2"), (route_y, other_y), ends, strict=True)
-    ]
     ways = "equal_ways" if other_way == WAY_M else "one_wide_way"
+    name = f"island_{ways}_{'both_taken' if both_taken else 'one_taken'}"
+    taken = list(zip((route_y, other_y), ends, strict=True))[: 1 + both_taken]
     return Scene(
-        name=f"island_{ways}_{'both_taken' if both_taken else 'one_taken'}",
+        name=name,
         group="designed",
         layout="island",
         far_x=far_x,
@@ -459,7 +481,10 @@ def _island_scene(other_way: float, both_taken: bool) -> Scene:
         # No route points at the island: the planner chooses the way.
         route=(_route(far_x, route_y)[0], _route(far_x, route_y)[-1]),
         zone_across=ISLAND_ZONE_ACROSS_M,
-        walkers=tuple(walkers if both_taken else walkers[:1]),
+        walkers=tuple(
+            _measured_walker(name, i, (meeting_x + walk, y), ((OPENING_X - 1.0, y), end))
+            for i, (y, end) in enumerate(taken)
+        ),
         facts={
             "width_m": WAY_M,
             "other_width_m": other_way,
@@ -485,14 +510,15 @@ def _door_scene(depth: float) -> Scene:
     meeting_x = (OPENING_X + far_x) / 2
     start = (meeting_x + robot_time(meeting_x - START_X) * WALKING_SPEED_M_S, CENTRE_Y)
     path = ((OPENING_X - 1.0, CENTRE_Y), _exit(OPENING_X - 3.0, -1, 1))
+    name = f"door_0p90_depth_{depth:.2f}".replace(".", "p")
     return Scene(
-        name=f"door_0p90_depth_{depth:.2f}".replace(".", "p"),
+        name=name,
         group="designed",
         layout="door",
         far_x=far_x,
         walls=tuple(_frame(far_x) + _opening_walls(far_x, DOOR_WIDTH_M)),
         route=_route(far_x),
-        walkers=(Walker("h1", start, path, WALKING_SPEED_M_S),),
+        walkers=(_measured_walker(name, 0, start, path),),
         facts={
             "width_m": DOOR_WIDTH_M,
             "depth_m": depth,
@@ -809,7 +835,7 @@ def render_entry(scene: Scene, map_prefix: str = MAP_REF_PREFIX) -> dict[str, An
             "ped_radius": PED_RADIUS_M,
             "goal_completion_policy": "goal_zone_entry_v1",
             "social_force_kernel_version": "wrapped_v2",
-            "robot_goal_sampling_policy": "footprint_clearance_v1",
+            "robot_goal_sampling_policy": "footprint_clearance_v2",
         },
         "robot_config": {},
         "metadata": {

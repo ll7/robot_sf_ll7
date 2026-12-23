@@ -24,9 +24,12 @@ from robot_sf.benchmark.camera_ready._route_clearance import (
     _build_route_clearance_warnings,
 )
 from robot_sf.benchmark.scenario import passage_set_cells as ps
+from robot_sf.benchmark.scenario.passage_set_release import RELEASE
+from robot_sf.nav.spawn_clearance import ROBOT_GOAL_WALL_DISTANCE_M, robot_start_exclusions
 from robot_sf.nav.svg_map_parser import convert_map
 from robot_sf.scenario_certification.v1 import EXCLUDED_STATUSES, certify_scenario
 from robot_sf.training.scenario_loader import load_scenarios
+from scripts.validation import check_passage_set as check
 
 REPO = Path(__file__).resolve().parents[2]
 ROBOT_RADIUS_M = 0.35
@@ -201,22 +204,55 @@ def test_sight_matches_its_label() -> None:
             assert blocked == {expected}, (name, person.id)
 
 
-def test_people_arrive_with_the_declared_time_gap() -> None:
-    """The first person reaches the meeting point the declared time after the robot would."""
+def test_people_walk_through_the_meeting_point_within_the_drawn_range() -> None:
+    """The path of the first person leads past the meeting point; the gap is between -3 and 3 s."""
     for name, entry in _group("random").items():
         declared = entry["metadata"]["passage_set"]
-        map_def = _entry_map(entry)
-        start = map_def.robot_routes[0].waypoints[0]
-        meeting = declared["meeting_point"]
-        walker, path = _walker_paths(entry)[0]
-        assert path.distance(Point(meeting)) < 1.0, name
-        gap = _time_at(walker, path, meeting) - _robot_time(math.dist(start, meeting))
-        assert gap == pytest.approx(declared["time_gap_s"], abs=0.1), name
+        assert _walker_paths(entry)[0][1].distance(Point(declared["meeting_point"])) < 1.0, name
         assert -3.0 <= declared["time_gap_s"] <= 3.0
-        times = [_time_at(w, p, meeting) for w, p in _walker_paths(entry)]
-        headways = [b - a for a, b in itertools.pairwise(times)]
-        expected = declared["spacing_m"] / declared["speed_m_s"]
-        assert headways == pytest.approx([expected] * len(headways), abs=0.1), name
+
+
+#: Groups so tight that the crowd model holds the followers back; nobody sets off before the person
+#: ahead, so they stay late.
+LATE_FOLLOWERS = {
+    "opening_doorway_1p00_1p26_2_b",
+    "opening_doorway_1p50_1p80_2_b",
+    "opening_doorway_1p80_2p50_3to4_b",
+    "opening_corridor_1p80_2p50_2_a",
+}
+
+
+@pytest.mark.parametrize("name", list(_people()))
+def test_people_come_at_the_listed_times_in_the_simulator(name: str) -> None:
+    """The listed times hold although people start from rest and speed up again after a turn.
+
+    The first person keeps the listed time gap. At the islands both people share it. The others are
+    timed against the same clock and not against the person ahead.
+    """
+    case = check.load_case(ps.PEOPLE_MATRIX, name)
+    late = [
+        a - b for a, b in zip(check.measured_times(case), check.listed_times(case), strict=True)
+    ]
+    assert late[0] == pytest.approx(0.0, abs=0.05)
+    drawn = case.facts["group"] == "random"
+    for value in late[1:]:
+        assert -0.05 <= value <= (0.6 if name in LATE_FOLLOWERS else 0.07 if drawn else 0.05)
+
+
+def test_every_measured_start_reaches_its_scene(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The generator reads every delay and every moved start of the table, one per person."""
+    scenes = {s.name: s for s in ps.people_scenes()}
+    assert set(RELEASE) == set(scenes)
+    for name, starts in RELEASE.items():
+        assert len(starts) == len(scenes[name].walkers), name
+    before = {name: [(w.delay, w.start) for w in s.walkers] for name, s in scenes.items()}
+    monkeypatch.setattr(
+        ps, "RELEASE", {n: tuple((d + 1.0, m + 0.5) for d, m in v) for n, v in RELEASE.items()}
+    )
+    for scene in ps.people_scenes():
+        for (delay, start), walker in zip(before[scene.name], scene.walkers, strict=True):
+            assert walker.delay == pytest.approx(delay + 1.0), scene.name
+            assert math.dist(walker.start, start) == pytest.approx(0.5), scene.name
 
 
 # --- the designed situations ----------------------------------------------------------------
@@ -509,3 +545,19 @@ def test_time_limit_follows_the_release_rule() -> None:
         free = sum(math.dist(a, b) for a, b in itertools.pairwise(waypoints)) / ROBOT_SPEED_M_S
         steps = entry["simulation_config"]["max_episode_steps"]
         assert steps == math.ceil(max(3 * free, free + 45) / 0.1 - 1e-9)
+
+
+@pytest.mark.parametrize("matrix", [ps.PEOPLE_MATRIX, ps.EMPTY_MATRIX])
+def test_goals_follow_the_rule_of_the_campaigns_and_every_zone_has_room(matrix: Path) -> None:
+    """The passages run without a campaign file, so they must name the goal rule themselves."""
+    main = REPO / (
+        "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml"
+    )
+    campaign = yaml.safe_load(main.read_text(encoding="utf-8"))["scenario_overrides"]
+    rule = campaign["simulation_config"]["robot_goal_sampling_policy"]
+    for name, entry in _entries(matrix).items():
+        assert entry["simulation_config"]["robot_goal_sampling_policy"] == rule, name
+        map_def = _entry_map(entry, matrix)
+        near = robot_start_exclusions(map_def, ROBOT_RADIUS_M, ROBOT_GOAL_WALL_DISTANCE_M)[0]
+        for zone in map_def.robot_goal_zones:
+            assert _zone(zone).difference(near.context).area > 0.05, name

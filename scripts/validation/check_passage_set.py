@@ -135,8 +135,10 @@ def load_case(matrix: Path, name: str) -> Case:
     )
 
 
-def run_episode(kind: str, name: str, seed: int, folder: Path | None = None) -> dict[str, Any]:
-    """Run one episode and return its compact row.
+def run_episode(
+    kind: str, name: str, seed: int, folder: Path | None = None, horizon: int | None = None
+) -> dict[str, Any]:
+    """Run one episode, or its first ``horizon`` steps, and return its compact row.
 
     Returns:
         Row with the robot's and the people's positions, the ending and the elapsed time.
@@ -158,7 +160,7 @@ def run_episode(kind: str, name: str, seed: int, folder: Path | None = None) -> 
         record = map_runner._run_map_episode(
             scenario,
             seed,
-            horizon=None,
+            horizon=horizon,
             dt=None,
             record_forces=False,
             snqi_weights=None,
@@ -184,6 +186,45 @@ def run_episode(kind: str, name: str, seed: int, folder: Path | None = None) -> 
         ],
         "elapsed_s": round(time.perf_counter() - started, 2),
     }
+
+
+# --- when the people arrive ------------------------------------------------------------------------
+
+
+def listed_times(case: Case) -> list[float]:
+    """Return when each person should reach the meeting point, from the listed numbers alone.
+
+    The first person comes the time gap after an undisturbed robot, the others by their distance.
+    """
+    facts = case.facts
+    robot = cells.robot_time(math.dist(case.route[0], facts["meeting_point"]))
+    return [
+        robot + facts["time_gap_s"] + i * facts.get("spacing_m", 0.0) / walker.speed_m_s
+        for i, walker in enumerate(case.walkers)
+    ]
+
+
+def measured_times(case: Case, folder: Path | None = None) -> list[float]:
+    """Return when each person reaches the meeting point, walking with the others past a parked robot.
+
+    A person who steps into a bay counts from the first step at rest there.
+    """
+    horizon = int(max(listed_times(case)) / STEP_S) + 30
+    row = run_episode("alone", case.name, 1001, folder, horizon)
+    x, y = case.facts["meeting_point"]
+    times = []
+    for walker, track in zip(case.walkers, row["people"], strict=True):
+        if walker.wait_at:
+            walking = next(k for k, p in enumerate(track) if math.dist(p, track[0]) > 1.0)
+            rest = (k for k in range(walking, len(track) - 1) if track[k] == track[k + 1])
+            times.append(next(rest, math.inf) * STEP_S)
+            continue
+        axis, at = (1, y) if case.facts["direction"] == "crossing" else (0, x)
+        side = math.copysign(1.0, track[0][axis] - at)
+        left = [side * (p[axis] - at) for p in track]
+        k = next((k for k, value in enumerate(left) if value <= 0.0), None)
+        times.append(math.inf if k is None else (k - left[k] / (left[k] - left[k - 1])) * STEP_S)
+    return times
 
 
 # --- what the people do ----------------------------------------------------------------------------
@@ -397,6 +438,7 @@ def scenario_report(case: Case, rows: list[dict[str, Any]]) -> dict[str, Any]:
     moved = max(math.dist(r["robot"][0], p) for r in [*alone, *waiting] for p in r["robot"])
     free = timed_path(list(case.route), {})
     people = [[tuple(p) for p in track] for track in alone[0]["people"]]
+    gap = gap_to_people(free, people)
     first = people[0]
     closest = min(range(len(free)), key=lambda k: math.dist(free[k], first[min(k, len(first) - 1)]))
     seen = first_sight(free, first, walls)
@@ -415,7 +457,9 @@ def scenario_report(case: Case, rows: list[dict[str, Any]]) -> dict[str, Any]:
         "problems": problems,
         "robot_moved_m": round(moved, 4),
         "same_paths_alone": all(r["people"] == alone[0]["people"] for r in alone),
-        "undisturbed_gap_m": round(gap_to_people(free, people), 3),
+        # Judged before rounding: one situation overlaps by 0.3 mm.
+        "undisturbed_contact": gap < 0.0,
+        "undisturbed_gap_m": round(gap, 3),
         "undisturbed_arrival_s": round((len(free) - 1) * STEP_S, 1),
         "first_seen_s": seen,
         "warning_s": None if seen is None else round(closest * STEP_S - seen, 1),

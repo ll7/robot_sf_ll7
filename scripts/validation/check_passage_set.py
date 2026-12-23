@@ -214,7 +214,7 @@ def measured_times(case: Case, folder: Path | None = None) -> list[float]:
     x, y = case.facts["meeting_point"]
     times = []
     for walker, track in zip(case.walkers, row["people"], strict=True):
-        if walker.wait_at:
+        if any(rule.wait_s > 0 for rule in walker.wait_at or []):
             walking = next(k for k, p in enumerate(track) if math.dist(p, track[0]) > 1.0)
             rest = (k for k in range(walking, len(track) - 1) if track[k] == track[k + 1])
             times.append(next(rest, math.inf) * STEP_S)

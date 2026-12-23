@@ -104,9 +104,9 @@ def scan(drawn: cells.Scene, starts: Release, i: int, pool: ProcessPoolExecutor)
 
 
 def measure(pool: ProcessPoolExecutor) -> dict[str, Release]:
-    """Return the starts of all people in situations with listed times."""
+    """Return the starts of all people of the set."""
     release.RELEASE.clear()
-    scenes = {s.name: s for s in cells.people_scenes() if s.layout != "island"}
+    scenes = {s.name: s for s in cells.people_scenes()}
     found: dict[str, Release] = {
         name: tuple(
             (round(round(w.delay / cells.STEP_S) * cells.STEP_S, 1), 0.0) for w in s.walkers

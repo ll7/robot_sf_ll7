@@ -24,6 +24,7 @@ from robot_sf.benchmark.camera_ready._route_clearance import (
     _build_route_clearance_warnings,
 )
 from robot_sf.benchmark.scenario import passage_set_cells as ps
+from robot_sf.benchmark.scenario.passage_set_release import RELEASE
 from robot_sf.nav.spawn_clearance import ROBOT_GOAL_WALL_DISTANCE_M, robot_start_exclusions
 from robot_sf.nav.svg_map_parser import convert_map
 from robot_sf.scenario_certification.v1 import EXCLUDED_STATUSES, certify_scenario
@@ -211,26 +212,47 @@ def test_people_walk_through_the_meeting_point_within_the_drawn_range() -> None:
         assert -3.0 <= declared["time_gap_s"] <= 3.0
 
 
-def _timed() -> list[str]:
-    """Situations whose people have a listed time; at the islands both people share it."""
-    return [n for n, e in _people().items() if e["metadata"]["passage_set"]["layout"] != "island"]
+#: Groups so tight that the crowd model holds the followers back; nobody sets off before the person
+#: ahead, so they stay late.
+LATE_FOLLOWERS = {
+    "opening_doorway_1p00_1p26_2_b",
+    "opening_doorway_1p50_1p80_2_b",
+    "opening_doorway_1p80_2p50_3to4_b",
+    "opening_corridor_1p80_2p50_2_a",
+}
 
 
-@pytest.mark.parametrize("name", _timed())
+@pytest.mark.parametrize("name", list(_people()))
 def test_people_come_at_the_listed_times_in_the_simulator(name: str) -> None:
-    """The listed time gap holds although people start from rest and speed up again after a turn.
+    """The listed times hold although people start from rest and speed up again after a turn.
 
-    A follower may stay late only behind somebody who sets off at the same time or starts at the
-    smallest distance: the crowd model pushes such a group apart on its way.
+    The first person keeps the listed time gap. At the islands both people share it. The others are
+    timed against the same clock and not against the person ahead.
     """
     case = check.load_case(ps.PEOPLE_MATRIX, name)
     late = [
         a - b for a, b in zip(check.measured_times(case), check.listed_times(case), strict=True)
     ]
     assert late[0] == pytest.approx(0.0, abs=0.05)
-    for ahead, person, value in zip(case.walkers, case.walkers[1:], late[1:], strict=False):
-        tight = person.start_delay_s <= ahead.start_delay_s
-        assert -0.05 <= value <= (0.6 if tight else 0.07), person.id
+    drawn = case.facts["group"] == "random"
+    for value in late[1:]:
+        assert -0.05 <= value <= (0.6 if name in LATE_FOLLOWERS else 0.07 if drawn else 0.05)
+
+
+def test_every_measured_start_reaches_its_scene(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The generator reads every delay and every moved start of the table, one per person."""
+    scenes = {s.name: s for s in ps.people_scenes()}
+    assert set(RELEASE) == set(scenes)
+    for name, starts in RELEASE.items():
+        assert len(starts) == len(scenes[name].walkers), name
+    before = {name: [(w.delay, w.start) for w in s.walkers] for name, s in scenes.items()}
+    monkeypatch.setattr(
+        ps, "RELEASE", {n: tuple((d + 1.0, m + 0.5) for d, m in v) for n, v in RELEASE.items()}
+    )
+    for scene in ps.people_scenes():
+        for (delay, start), walker in zip(before[scene.name], scene.walkers, strict=True):
+            assert walker.delay == pytest.approx(delay + 1.0), scene.name
+            assert math.dist(walker.start, start) == pytest.approx(0.5), scene.name
 
 
 # --- the designed situations ----------------------------------------------------------------

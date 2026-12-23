@@ -438,6 +438,7 @@ def scenario_report(case: Case, rows: list[dict[str, Any]]) -> dict[str, Any]:
     moved = max(math.dist(r["robot"][0], p) for r in [*alone, *waiting] for p in r["robot"])
     free = timed_path(list(case.route), {})
     people = [[tuple(p) for p in track] for track in alone[0]["people"]]
+    gap = gap_to_people(free, people)
     first = people[0]
     closest = min(range(len(free)), key=lambda k: math.dist(free[k], first[min(k, len(first) - 1)]))
     seen = first_sight(free, first, walls)
@@ -456,7 +457,9 @@ def scenario_report(case: Case, rows: list[dict[str, Any]]) -> dict[str, Any]:
         "problems": problems,
         "robot_moved_m": round(moved, 4),
         "same_paths_alone": all(r["people"] == alone[0]["people"] for r in alone),
-        "undisturbed_gap_m": round(gap_to_people(free, people), 3),
+        # Judged before rounding: one situation overlaps by 0.3 mm.
+        "undisturbed_contact": gap < 0.0,
+        "undisturbed_gap_m": round(gap, 3),
         "undisturbed_arrival_s": round((len(free) - 1) * STEP_S, 1),
         "first_seen_s": seen,
         "warning_s": None if seen is None else round(closest * STEP_S - seen, 1),

@@ -130,3 +130,15 @@ def test_a_folder_is_checked_like_the_committed_set(tmp_path: Path) -> None:
     assert judged["ways"]["wait_at_start"]["wall_gap_m"] == pytest.approx(0.20)
     assert judged["empty_arrivals"] == "1/1"
     assert rest == {}
+
+
+@pytest.mark.parametrize(("overlap_m", "contact"), [(0.0003, True), (-0.0003, False)])
+def test_contact_is_judged_before_the_gap_is_rounded(overlap_m: float, contact: bool) -> None:
+    """Bodies that overlap by a fraction of a millimetre touch, although the gap reads zero."""
+    case = check.load_case(cells.PEOPLE_MATRIX, "opening_corridor_1p50_1p80_1_b")
+    x, y = check.timed_path(list(case.route), {})[40]
+    person = [(x, y + check.TOUCH_M - overlap_m)] * 3
+    row = {"kind": "alone", "robot": [case.route[0]] * 3, "people": [person]}
+    found = check.scenario_report(case, [row])
+    assert found["undisturbed_gap_m"] == 0.0
+    assert found["undisturbed_contact"] is contact

@@ -389,6 +389,18 @@ def _timed_walkers(
 # --- the designed situations -----------------------------------------------------------------------
 
 
+def _measured_walker(
+    name: str, index: int, start: Point, trajectory: tuple[Point, ...], **more: Any
+) -> Walker:
+    """Return a person who comes along the route, with the measured delay and start.
+
+    ``start`` belongs to a walk at full speed from the beginning.
+    """
+    delay, away = RELEASE[name][index] if name in RELEASE else (0.0, 0.0)
+    place = (start[0] + away, start[1])
+    return Walker(f"h{index + 1}", place, trajectory, WALKING_SPEED_M_S, delay, **more)
+
+
 def _bay_scene(width: float, steps_aside: bool) -> Scene:
     """Build a narrow path with two bays on one side.
 
@@ -413,8 +425,7 @@ def _bay_scene(width: float, steps_aside: bool) -> Scene:
         # In the bay 3 s before the robot would pass it, and there for 12 s.
         gap, meeting_x = -3.0, second_bay
         walk = (robot_time(meeting_x - START_X) + gap) * WALKING_SPEED_M_S
-        ((_, away),) = RELEASE.get(name, ((0.0, 0.0),))
-        start = (meeting_x + walk - width / 2 - BAY_M / 2 + away, CENTRE_Y)
+        start = (meeting_x + walk - width / 2 - BAY_M / 2, CENTRE_Y)
         bay = (meeting_x, edge + BAY_M / 2)
         route, wait = [(meeting_x, CENTRE_Y), bay, (meeting_x, CENTRE_Y), *through], (1, 12.0)
     else:
@@ -429,7 +440,7 @@ def _bay_scene(width: float, steps_aside: bool) -> Scene:
         far_x=far_x,
         walls=tuple(walls),
         route=_route(far_x),
-        walkers=(Walker("h1", start, tuple(route), WALKING_SPEED_M_S, wait_at=wait),),
+        walkers=(_measured_walker(name, 0, start, tuple(route), wait_at=wait),),
         facts={
             "width_m": width,
             "depth_m": round(far_x - OPENING_X, 4),
@@ -458,13 +469,11 @@ def _island_scene(other_way: float, both_taken: bool) -> Scene:
     meeting_x = (OPENING_X + far_x) / 2
     walk = robot_time(meeting_x - START_X) * WALKING_SPEED_M_S
     ends = [(OPENING_X - 3.0, WALL_M + 0.6), (OPENING_X - 3.0, HEIGHT_M - WALL_M - 0.6)]
-    walkers = [
-        Walker(ident, (meeting_x + walk, y), ((OPENING_X - 1.0, y), end), WALKING_SPEED_M_S)
-        for ident, y, end in zip(("h1", "h2"), (route_y, other_y), ends, strict=True)
-    ]
     ways = "equal_ways" if other_way == WAY_M else "one_wide_way"
+    name = f"island_{ways}_{'both_taken' if both_taken else 'one_taken'}"
+    taken = list(zip((route_y, other_y), ends, strict=True))[: 1 + both_taken]
     return Scene(
-        name=f"island_{ways}_{'both_taken' if both_taken else 'one_taken'}",
+        name=name,
         group="designed",
         layout="island",
         far_x=far_x,
@@ -472,7 +481,10 @@ def _island_scene(other_way: float, both_taken: bool) -> Scene:
         # No route points at the island: the planner chooses the way.
         route=(_route(far_x, route_y)[0], _route(far_x, route_y)[-1]),
         zone_across=ISLAND_ZONE_ACROSS_M,
-        walkers=tuple(walkers if both_taken else walkers[:1]),
+        walkers=tuple(
+            _measured_walker(name, i, (meeting_x + walk, y), ((OPENING_X - 1.0, y), end))
+            for i, (y, end) in enumerate(taken)
+        ),
         facts={
             "width_m": WAY_M,
             "other_width_m": other_way,
@@ -498,14 +510,15 @@ def _door_scene(depth: float) -> Scene:
     meeting_x = (OPENING_X + far_x) / 2
     start = (meeting_x + robot_time(meeting_x - START_X) * WALKING_SPEED_M_S, CENTRE_Y)
     path = ((OPENING_X - 1.0, CENTRE_Y), _exit(OPENING_X - 3.0, -1, 1))
+    name = f"door_0p90_depth_{depth:.2f}".replace(".", "p")
     return Scene(
-        name=f"door_0p90_depth_{depth:.2f}".replace(".", "p"),
+        name=name,
         group="designed",
         layout="door",
         far_x=far_x,
         walls=tuple(_frame(far_x) + _opening_walls(far_x, DOOR_WIDTH_M)),
         route=_route(far_x),
-        walkers=(Walker("h1", start, path, WALKING_SPEED_M_S),),
+        walkers=(_measured_walker(name, 0, start, path),),
         facts={
             "width_m": DOOR_WIDTH_M,
             "depth_m": depth,

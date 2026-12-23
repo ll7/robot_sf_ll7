@@ -175,3 +175,18 @@ def test_unavailable_metric_is_distinct_from_planner_fallback(bend):
     bad = {**meta, "planner_runtime": {"fallback_triggered": True}}
     with pytest.raises(ValueError, match="Planner fallback"):
         trial({**bend, "algorithm_metadata": bad}, "goal", 0, fresh=False)
+
+
+def test_ten_poses_are_new_and_paired():
+    campaign, limits = parts.campaign_for("narrow_courses", parts.conditions()["narrow_courses"])
+
+    def displacements(count):
+        result = {}
+        for _, _, part, panel in parts.parts_of("check", campaign, limits, list(range(count)), 1.0):
+            offset = part["scenario_overrides"]["simulation_config"]["narrow_course_offset_m"]
+            assert result.setdefault(panel[0], offset) == offset
+        return set(result.values())
+
+    pilot, fresh = displacements(3), displacements(10)
+    assert len(pilot) == 3 and len(fresh) == 10
+    assert pilot.isdisjoint(fresh), "repeated pilot poses"

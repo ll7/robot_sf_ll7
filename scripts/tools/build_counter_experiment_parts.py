@@ -152,16 +152,15 @@ def parts_of(
     parts = []
     narrow = campaign["name"] == "narrow_courses"
     if narrow:
-        from robot_sf.benchmark.scenario.narrow_courses import cells
-        from robot_sf.benchmark.scenario.narrow_courses import name as course_name
+        from robot_sf.benchmark.scenario import narrow_courses
 
-        assignments = cells()
+        assignments = narrow_courses.cells()
         if len(set(starts)) != len(starts):
             raise ValueError("Repeated narrow course trial")
     for entry in campaign["planners"]:
         scenes = campaign["scenario_candidates"]
         if narrow:
-            selected = {course_name(*cell) for cell in assignments[entry["key"]]}
+            selected = {narrow_courses.name(*cell) for cell in assignments[entry["key"]]}
             scenes = [s for s in scenes if s in selected]
             if not scenes:
                 continue
@@ -180,7 +179,7 @@ def parts_of(
                     # Each part has one panel member, at the same displacement on every map.
                     overrides = deepcopy(campaign["scenario_overrides"])
                     overrides["simulation_config"]["narrow_course_offset_m"] = (
-                        0.5 * i / (by_start - 1) - 0.25 if by_start > 1 else 0.0
+                        narrow_courses.displacement(i, by_start)
                     )
                     part["scenario_overrides"] = overrides
                 part["stop_on_failure"] = False

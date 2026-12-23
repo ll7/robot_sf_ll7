@@ -33,6 +33,12 @@ KEYS = {
 }
 
 
+def displacement(index: int, count: int) -> float:
+    """Return the pilot displacements for three trials and stratum centres otherwise."""
+    fraction = index / 2 if count == 3 else (index + 0.5) / count
+    return 0.5 * fraction - 0.25
+
+
 def cells() -> dict[str, list[tuple[str, int]]]:
     """Return each first pass and the narrower probe only where the disc still fits."""
     widths = yaml.safe_load(WIDTHS.read_text())["widths_cm"]

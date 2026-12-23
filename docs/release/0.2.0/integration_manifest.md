@@ -1,4 +1,8 @@
-# Foundation 0.2.0 integration manifest
+# Historical integration record for the 0.2.0 foundation
+
+This log describes intermediate revisions. Its recording fixtures and
+planner bindings reflect those revisions. For the source release, use the
+[campaign guide](release_notes.md) and [plant register](plant_register.md).
 
 This round started from `1e98d5f27b5040b000d5f61c3e7441eeb3c272a8`, the shared tip of
 `main` and `dev/foundation-0.2.0` at intake. The short-lived integration branch keeps each

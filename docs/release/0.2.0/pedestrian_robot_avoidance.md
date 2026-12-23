@@ -2,22 +2,12 @@
 
 The 0.2.0 pedestrian model predicts a time to collision with the robot
 from their positions and velocities. A pedestrian can slow down or step
-aside before the bodies touch. In the first 0.2.0 model, a pedestrian
-walking straight at a stopped robot could keep moving into it because
-the 2.5 m/s² avoidance cap was below the 2.6 m/s² acceleration toward
-the pedestrian's goal from rest. A path tangent to the two bodies could
-also become an overlap during a simulation step.
+aside before the bodies touch.
 
 The model now caps the avoidance acceleration at 2.9 m/s² and adds
-0.06 m to the sum of the two radii when predicting a collision. A
-30 s head-on sweep with 33 starting states at the 0.1 s simulation step
-kept body clearance with this pair of values. At 2.9 m/s² and a 0.04 m
-margin, 22 of those starts still led to overlap. The 0.06 m margin also
-kept clearance in a test that starts on a tangent and turns slightly
-toward the robot. The collision check still uses the two body radii.
+0.06 m to the sum of the two radii when predicting a collision. The collision check still uses the two body radii.
 
-In the doorway probe, a pedestrian could still overlap a stopped robot
-while following the wall. The contact solver limits a pedestrian's
+The contact solver limits a pedestrian's
 inward speed before reaching the robot, leaving room to brake even
 when other pedestrians push from behind. The projection can remove
 up to 2.5 m/s² times the step duration from the pedestrian's previous
@@ -69,18 +59,11 @@ braking. The legacy plant has no fixed-disc projection.
 The [force profile](../../dev/foundation_pedestrian_robot_profile.md) still uses
 `karamouzas_2014_ttc_v1` and its separate 0.06 m prediction margin.
 
-The original force calibration has a separate record in [#10717](https://github.com/ll7/robot_sf_ll7/pull/10717).
-The SHA-256 digest of `ttc_robot_force_register()` serialized as compact,
-key-sorted UTF-8 JSON (`ensure_ascii=False`) changed in that revision from
-`ac21a510322d6b9358f2226468466f1dc705c11ec2afa9f246f0753319dff6b9`
-to `4bf4dfb19baf3734445e0161104b1553852bbcccddc8a66eb3a4c58af8e5443f`.
-
 ## Passing a robot at rest
 
-The avoidance force pushes a pedestrian sideways but cannot choose a side. In a 1.80 m footway
-a pedestrian entered the 0.20 m gap between a resting robot and the wall and stood there until the
-episode ended, with 0.90 m free on the other side. A pedestrian also waited without end when its next
-scripted waypoint lay under the robot. People go around a standing person and on.
+The avoidance force pushes a pedestrian sideways but cannot choose a side. A gap on
+one side may be narrower than the pedestrian. The passing rule checks both
+sides and accounts for a waypoint occupied by the robot.
 [Moussaïd et al. (2009), condition 2](https://doi.org/10.1098/rspb.2009.0405)
 
 When the straight way to the target meets a robot at rest within the 3 s horizon, the pedestrian

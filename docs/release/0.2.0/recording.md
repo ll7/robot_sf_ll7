@@ -1,21 +1,22 @@
-# Foundation episode recording
+# Reading 0.2.0 episode records
 
-| Register setting | Nominal | Sensitivity | Basis |
-| --- | --- | --- | --- |
-| `simulation_config.action_latency_steps` | 0 steps | 1 step (0.1 s at a 0.1 s time step) | Declared modelling assumption. The nominal simulator continues to apply a command within the current step. The sensitivity profile applies the previous step's command and starts with a zero command. |
-| `robot_mass_kg` | 18 kg | 18 kg | Declared operating assumption for a nominal 0.45 m sidewalk delivery robot. Page 1 of [Kiwi Campus's operating plan](https://cav.mdot.maryland.gov/wp-content/uploads/2023/02/Kiwibot-July-2022-Emergency-Response-Plan-MSU-Baltimore.pdf#page=1) lists a 403 mm dimension and 18.2 kg including the battery. The register uses the rounded figure as a nominal mass for collision records. |
+The [main configuration](../../../configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml)
+requests force recording and gzip analysis traces. Its [robot](plant_register.md)
+has radius 0.35 m. Commands take effect without added delay. In
+`latency_200ms`, the simulator queues commands for two 0.1 s steps.
 
-Use the explicit `robot_mass_kg`, `simulation_config` and `telemetry` settings from
-[`foundation_recording_dev_v1.yaml`](../../../configs/scenarios/sets/foundation_recording_dev_v1.yaml)
-in the foundation campaign scenario manifest. For the one-step sensitivity run,
-use the override in
-[`foundation_recording_latency_one_step_v1.yaml`](../../../configs/scenarios/sets/foundation_recording_latency_one_step_v1.yaml).
-The campaign records existing learned planners as trained.
+The [development fixture](../../../configs/scenarios/sets/foundation_recording_dev_v1.yaml)
+declares an 18 kg mass for collision reporting and enables decision timing.
+Its [one-step override](../../../configs/scenarios/sets/foundation_recording_latency_one_step_v1.yaml)
+is a separate example. Mass does not set the robot's motion limits.
+Check the recorded settings before assuming these optional fields are present.
 
-Both development profiles use the [plant register's](plant_register.md) 0.45 m
-collision radius through `robot_config.radius`. The physical reference robot
-supplies the mass assumption independently, and the simulator does not use the
-mass in its dynamics.
+## Rows and trajectories
+
+Keep the effective physics and algorithm metadata with each outcome. The
+robot's reverse limit belongs to the drive. The planner settings determine
+whether it can request reverse, and reverse time and distance describe what
+it actually did. See [backward driving](../../benchmark_planner_family_coverage.md#backward-driving-on-and-off).
 
 With `telemetry.analysis_trace: gzip`, the runner writes one compressed JSON
 trajectory per result row and records the path relative to the result file,
@@ -32,6 +33,11 @@ When the run records robot force samples, they are stored in the gzip file.
 Gzip recording leaves the existing benchmark metric projection independent of
 trajectory capture. Runs that explicitly request the native simulation-step
 trace keep it inline for replay of native metrics such as timeout progress.
+
+When the runner can compare observed positions with the simulated people,
+`visibility_state` reports `visible` or `occluded`, including in full view.
+This is a position match. Noise or a missing observation can affect it.
+Neither `null` nor `not_applicable` establishes that a person was hidden.
 
 On each post-step frame, `controls.requested` records the available speed
 and turn-rate request. `controls.applied` records the speed and turn rate the

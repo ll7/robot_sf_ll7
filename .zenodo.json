@@ -8,7 +8,7 @@
       "name": "Tröster, Marco"
     }
   ],
-  "description": "Social navigation simulation and benchmark tooling with a paper-facing, pre-1.0 benchmark release protocol.",
+  "description": "Robot SF simulates a mobile robot navigating among pedestrians. It includes Gymnasium environments, social navigation planners, benchmark scenarios, campaign configurations and tools for recording and analysing episodes.",
   "license": "GPL-3.0-only",
   "title": "robot_sf_ll7",
   "upload_type": "software"

@@ -664,6 +664,8 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         self._fallback_count = 0
         self._protective_stop_count = 0
         self._moderate_band_released_steps = 0
+        self._moderate_band_binding_steps = 0
+        self._moderate_band_first_binding: int | None = None
         self._guard_first_step: int | None = None
         self._braking_first_step: int | None = None
         self._escape_steps = 0
@@ -992,6 +994,11 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
                     self._moderate_band_released_steps += 1
             else:
                 level, band_cap = "braking", max_speed
+        if level == "moderate" and band_cap < min(max_speed, braking_cap):
+            # The 0.6 m/s limit is the one that holds: tighter than braking and top speed.
+            if self._moderate_band_first_binding is None:
+                self._moderate_band_first_binding = self._step_index
+            self._moderate_band_binding_steps += 1
         cap = max(min(max_speed, band_cap, braking_cap), 0.0)
         self._last_v4_speed_safety = {
             "model": HYBRID_RULE_V4_CLEARANCE_BRAKING_VARIANT,
@@ -4504,6 +4511,9 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
             "effective_max_linear_speed": float(self._v4_effective_max_speed()),
             "effective_max_angular_speed": float(self._max_angular_speed()),
             "drive_limits": limits,
+            # Decisions in which the moderate level set the speed limit, and the first of them.
+            "moderate_band_binding_steps": self._moderate_band_binding_steps,
+            "moderate_band_first_binding": self._moderate_band_first_binding,
             "bound_timestep": _finite_or_none(self._v4_bound_timestep),
             "state_sources": dict(self._v4_state_sources),
             "surface_clearance_gates": [

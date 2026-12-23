@@ -266,6 +266,23 @@ def test_hybrid_band_can_ignore_people_behind(base, key):
     assert "moderate_band_people" not in own._planner_adapter.diagnostics()["speed_safety"]
 
 
+@pytest.mark.parametrize("key", [inputs.HYBRID, inputs.CONTINUOUS])
+def test_hybrids_record_when_the_band_sets_the_speed_limit(base, key):
+    """Counted in every arm: here in decisions 1 and 3 of five, with the first at 1."""
+    passage, obs = _gap_ahead(base, 5.0, speed=0.4)
+    gaps = (3.0, 1.0, 0.2, 0.8, 2.0)
+
+    def record(**params):
+        policy = _policy(key, base, passage, **params)
+        for gap in gaps:
+            policy(_people(passage, obs, [[inputs.R + inputs.P + gap, 0.0]], [[0.0, 0.0]]))
+        safety = policy._planner_adapter.diagnostics()["speed_safety"]
+        return safety["moderate_band_binding_steps"], safety["moderate_band_first_binding"]
+
+    assert record() == record(v4_moderate_band_people="ahead") == (2, 1)
+    assert record(v4_moderate_clearance_human=0.25) == (0, None)
+
+
 def test_hybrid_band_refuses_an_unknown_choice(base):
     passage, _ = _gap_ahead(base, 3.0)
     with pytest.raises(ValueError, match="v4_moderate_band_people"):

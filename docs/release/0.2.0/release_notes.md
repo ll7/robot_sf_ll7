@@ -37,7 +37,8 @@ controls. Each requests 30 seeds per planner and scenario. A matching
 
 The unsuffixed publication configuration, `norm_width`, `legacy_plant`,
 `legacy_planner_caps`, `rq3_P0`, `rq3_P0r`, `rq3_P1`, `ppo_retrained` and
-`ppo_replacement` are separate configurations. A shared version number does
+`ppo_replacement` are separate configurations. So are the
+[counter-experiments](../../counter_experiments.md), which change one thing each. A shared version number does
 not make their rows part of the comparison.
 
 ## Which planners run

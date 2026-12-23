@@ -129,8 +129,7 @@ campaign files and limits. Publication dates, results and DOIs belong in the
   cannot hold that person back.
 - **Passing and yielding.** A straight route through a stationary robot
   could leave a walker waiting indefinitely. Walkers check which side fits
-  their body and can pass a wall corner. Steering and braking can be
-  disabled separately to isolate their effects.
+  their body and can pass a wall corner.
 - **Planner inputs.** Corner sampling shifted pedestrian circles and rounded
   wall endpoints distorted sloping walls. The corrected grid uses cell
   centers, the configured body radius and the cells crossed by walls.
@@ -149,8 +148,10 @@ campaign files and limits. Publication dates, results and DOIs belong in the
 - **Prediction and CEM.** Removing slow options in empty space could make
   a precise stop unreachable. Both planners retain slow choices everywhere.
   CEM now gives its initial proposal the drive limits and walls used by the
-  scorer and drops the heading demand at the goal. The optional
-  `execute_best_plan` experiment is off by default.
+  scorer and drops the heading demand at the goal.
+- **Optional experiments.** Switches that change one rule at a time serve to
+  find causes. All are off by default.
+  [Counter-experiments](docs/counter_experiments.md)
 - **Reading tracks.** Full visibility used to leave sight evidence unset.
   Read the recorded visibility mark and treat missing evidence as unknown.
   Split tracks on `route_restarts` because a reset can reuse a person's

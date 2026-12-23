@@ -56,6 +56,11 @@ cannot move a generated start. Each episode's `effective_physics.pedestrian_spee
 stores every row's desired speed, cap, initial speed, source and draw slot.
 The source `spread_draw` identifies the draws that set a pedestrian's desired speed.
 
+**Walking behind others.** People keep their desired speed behind slower people.
+`simulation_config.pedestrian_following_speed: true` limits it by the measured
+relation between spacing and speed in single file. None of the 0.2.0 campaigns
+selects it.
+
 **Authored starts are never moved
 ([#10644](https://github.com/ll7/robot_sf_ll7/issues/10644)).** Under this model a
 scenario fails at load when an authored start is closer to any possible robot

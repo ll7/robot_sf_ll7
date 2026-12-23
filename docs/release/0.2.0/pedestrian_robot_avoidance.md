@@ -102,7 +102,7 @@ force record names either setting only when it is set. The `_ped_late_reaction` 
 
 ## Switching off one part of the response
 
-Two settings serve counter-experiments. Both default to true and appear in the physics record only
+Two settings divide the response for counter-experiments. Both default to true and appear in the physics record only
 when off. People change their path and their speed as separate adjustments when they avoid someone
 ([Huber et al. 2014](https://doi.org/10.1371/journal.pone.0089589)), so the switches divide the
 response there.

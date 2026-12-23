@@ -10,6 +10,7 @@ import pytest
 
 from robot_sf.benchmark.map_runner import map_runner
 from robot_sf.benchmark.map_runner.episode_interventions import EpisodeInterventions
+from robot_sf.robot.differential_drive import DifferentialDriveRobot, DifferentialDriveSettings
 from robot_sf.training.scenario_loader import build_robot_config_from_scenario, load_scenarios
 from tests.planner import test_release_planner_inputs as inputs
 
@@ -278,6 +279,9 @@ def test_person_waits_outside_until_the_robot_is_out(key):
     assert np.abs(after[through, 1] - 6.0).max() < 0.75 - P
     record = held["algorithm_metadata"]["episode_interventions"]["person_waits_outside"]
     assert record["first_step"] == enters and record["steps_changed"] > 20
+    # Until the robot has gone past, not only until it is out: the time in between is on record.
+    assert record["extra_wait_s"] == pytest.approx(0.1 * (returns - leaves), abs=0.21)
+    assert record["extra_wait_s"] > 1.0
 
 
 def test_person_waiting_outside_needs_a_person_who_comes_toward_the_robot():
@@ -295,7 +299,7 @@ def test_person_who_is_in_first_goes_first():
     np.testing.assert_array_equal(robot, moved)
     np.testing.assert_array_equal(person, waiting)
     record = held["algorithm_metadata"]["episode_interventions"]["person_waits_outside"]
-    assert record == {"steps_changed": 0, "first_step": None}
+    assert record == {"steps_changed": 0, "first_step": None, "extra_wait_s": 0.0}
 
 
 @pytest.mark.parametrize("key", [inputs.HYBRID, inputs.CONTINUOUS])
@@ -318,9 +322,13 @@ def test_robot_backs_out_for_the_person_inside(key):
     backward = np.flatnonzero(speed < -1e-9)
     assert backward.size and backward.min() >= first
     assert replaced[backward].all() and replaced.sum() <= record["steps_changed"]
+    changed = [k for a, b in record["changed_steps"] for k in range(a, b + 1)]
+    assert set(backward) <= set(changed) and len(changed) == record["steps_changed"]
+    # The person's body is still outside: the rule counts the last 1.71 m before the passage.
+    assert 1.5 < person[first, 0] - P - 13.0 <= 1.71
     assert speed.min() >= -0.5 - 1e-9 and min(a[0] for a in asked) >= 0.0
     # 1 m before the entry, until the person has left the passage; then it goes on and arrives.
-    assert 9.0 - R - robot[first:, 0].min() == pytest.approx(1.0, abs=0.03)
+    assert 9.0 - R - robot[first:, 0].min() == pytest.approx(1.0, abs=0.005)
     returns = backward.max() + 1 + int(np.flatnonzero(speed[backward.max() + 1 :] > 0.05)[0])
     assert person[returns, 0] <= 9.0 - P + 0.05
     assert row["status"] == "success"
@@ -341,6 +349,38 @@ def test_robot_that_backs_out_stops_for_somebody_behind(behind, moves):
     env = SimpleNamespace(simulator=simulator, config=config)
     speed, _ = EpisodeInterventions({"robot_backs_out": OUT}, dt=0.1).apply(0, (1.0, 0.0), env)
     assert (speed < -0.3) is moves and speed <= 0.0
+
+
+@pytest.mark.parametrize("dt", [0.1, 0.05])
+def test_robot_that_backs_out_keeps_the_whole_gap_behind_it(dt):
+    """On the real drive, which averages the speeds before and after a step."""
+    drive = DifferentialDriveRobot(
+        DifferentialDriveSettings(
+            radius=R,
+            max_linear_speed=1.67,
+            max_angular_speed=1.0,
+            max_linear_accel=1.0,
+            max_linear_decel=2.5,
+            max_angular_accel=3.2,
+            limited_reverse=True,
+            max_reverse_speed=0.5,
+        )
+    )
+    drive.reset_state(((10.0, 6.0), 0.0))
+    behind = 8.9
+    simulator = SimpleNamespace(robots=[drive], ped_pos=np.array([[12.0, 6.0], [behind, 6.0]]))
+    config = SimpleNamespace(
+        robot_config=SimpleNamespace(radius=R), sim_config=SimpleNamespace(ped_radius=P)
+    )
+    env = SimpleNamespace(simulator=simulator, config=config)
+    part = EpisodeInterventions({"robot_backs_out": OUT}, dt=dt)
+    for step in range(round(6.0 / dt)):
+        speed, turn = part.apply(step, (0.0, 0.0), env)
+        now, turning = drive.current_speed
+        drive.apply_action(((speed - now) / dt, (turn - turning) / dt), dt)
+    gap = drive.pos[0] - R - (behind + P)
+    assert drive.current_speed[0] == pytest.approx(0.0, abs=1e-6)
+    assert 0.30 - 1e-9 <= gap <= 0.31
 
 
 def test_backing_out_stands_alone():

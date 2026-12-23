@@ -6,7 +6,7 @@ never enters this module, and the entry is part of the recorded scenario.
 * ``hold_outside``: the robot waits in front of a narrow passage until the people inside are out.
 * ``robot_backs_out``: a robot that meets somebody inside is driven back out and waits there.
 * ``person_waits_outside``: a person who comes toward the robot waits before a narrow passage
-  until the robot is out of it.
+  until the robot has gone past.
 * ``delay_release``: from one step on the robot gets a zero command for some seconds.
 * ``clear_passing_side``: one person forgets the side on which they walk around a resting robot.
 * ``decision_period_s``: the planner decides at this period although the simulation steps faster.
@@ -96,10 +96,11 @@ class RobotBacksOut:
     """Drive the robot back out of a passage along +x that it entered from smaller x.
 
     It acts when the robot's front is in the passage while a person ahead of it is in the passage or
-    less than ``near_exit_m`` beyond it. The robot then drives back along ``line_y_m`` with at most
+    less than ``near_exit_m`` beyond it, so it usually starts before they are inside. The robot then drives back along ``line_y_m`` with at most
     ``speed_m_s`` until its front is ``gap_m`` before the entry, and stands there until nobody is
-    ahead in this stretch any more. Behind it, it stops for people with ``behind_m`` to spare. Every
-    stop is planned with ``deceleration_m_s2`` and one more step at the commanded speed.
+    ahead in this stretch any more. Behind it, it stops for people with ``behind_m`` to spare,
+    measured to where they are now. Every stop is planned with ``deceleration_m_s2`` for a drive that
+    covers the mean of the speeds before and after each step.
 
     The planner keeps a robot without a backward gear and is asked as usual; its command is replaced.
     Only while a replaced step is carried out does the robot have the gear, see
@@ -152,7 +153,10 @@ class RobotBacksOut:
         for px, py in people:
             if px < x and abs(py - y) < radius + body + self.behind_m:
                 room = min(room, x - px - radius - body - self.behind_m)
-        speed = min(self.speed_m_s, braking_speed_limit(room, self.deceleration_m_s2, dt))
+        # This step covers half of the present speed and half of the next one; the last, incomplete
+        # step of the braking covers up to a dt^2 / 8 more than the formula.
+        room -= max(0.0, -now) * dt / 2 + self.deceleration_m_s2 * dt**2 / 8
+        speed = min(self.speed_m_s, braking_speed_limit(room, self.deceleration_m_s2, dt / 2))
         heading = remainder(heading, 2.0 * pi)
         wanted = max(-0.3, min(0.3, 0.8 * (y - self.line_y_m)))
         return -speed, max(-1.0, min(1.0, 2.0 * (wanted - heading)))
@@ -167,10 +171,11 @@ class PersonWaitsOutside:
 
     It concerns people whose script leads from beyond the passage to before it. While a part of the
     robot is in the passage, such a person who has not entered walks to a place ``gap_m`` before
-    their entry and ``aside_m`` beside their line, on the side of their start, and stands there. Once
-    the robot is out and past this place, or back before the passage, they return to their line and
-    go on; earlier they would step in front of it. Whoever is in first goes first: a person
-    whose body has entered is left alone.
+    their entry and ``aside_m`` beside their line, on the side of their start, and waits there until
+    the robot has gone past, or is back before the passage. Then they return to their line and go on.
+    This is longer than until the robot is out, and it favors the robot: a person who returned at
+    once would step in front of it. ``extra_wait_s`` records the time between the two moments.
+    Whoever is in first goes first: a person whose body has entered is left alone.
     """
 
     entry_x_m: float
@@ -196,6 +201,7 @@ class _PeopleGiveWay:
         self._body = float(config.sim_config.ped_radius)
         self._state: dict[int, str] = {}
         self.step = 0
+        self.extra_steps = 0
         behaviors = [
             b for b in env.simulator.peds_behaviors if isinstance(b, SinglePedestrianBehavior)
         ]
@@ -229,6 +235,7 @@ class _PeopleGiveWay:
         robot_in = robot_x + self._robot > part.entry_x_m and robot_x - self._robot < until
         side = 1.0 if line >= runtime.trajectory[-1][1] else -1.0
         if robot_in:
+            self.extra_steps += robot_x - self._robot >= part.exit_x_m
             target = (place, line + side * part.aside_m)
             wanted = "waits" if dist(here, target) <= behavior.goal_proximity_threshold else "aside"
             if self._state.get(who) == "waits" or wanted == "waits":
@@ -329,6 +336,7 @@ class EpisodeInterventions:
         self._awaited: set[int] = set()
         self._people: _PeopleGiveWay | None = None
         self._backs_out = False
+        self._backed_out: list[list[int]] = []
         self._command: Any = None
         self._every = 1
         period = self._parts.get("decision_period_s")
@@ -381,6 +389,10 @@ class EpisodeInterventions:
             self._backs_out = replaced is not None
             if replaced is not None:
                 self._acted("robot_backs_out", step)
+                if self._backed_out and self._backed_out[-1][1] == step - 1:
+                    self._backed_out[-1][1] = step
+                else:
+                    self._backed_out.append([step, step])
                 return replaced
         hold, delay = self._parts.get("hold_outside"), self._parts.get("delay_release")
         if hold is None and delay is None:
@@ -429,11 +441,22 @@ class EpisodeInterventions:
             self._acted("clear_passing_side", step)
 
     def record(self) -> dict[str, Any]:
-        """Return how many steps each part changed, and the first of them."""
-        return {
+        """Return how many steps each part changed, and the first of them.
+
+        ``robot_backs_out`` names all its steps, as first and last step of each stretch, because only
+        there the robot may move backward. ``person_waits_outside`` adds the time for which people
+        waited although the robot was already out.
+        """
+        record: dict[str, Any] = {
             name: {"steps_changed": count, "first_step": self._first.get(name)}
             for name, count in self._counts.items()
         }
+        if "robot_backs_out" in record:
+            record["robot_backs_out"]["changed_steps"] = self._backed_out
+        if "person_waits_outside" in record:
+            extra = 0 if self._people is None else self._people.extra_steps
+            record["person_waits_outside"]["extra_wait_s"] = round(extra * self._dt, 9)
+        return record
 
 
 def interventions_for(scenario: Mapping[str, Any] | None, *, dt: float) -> Any | None:

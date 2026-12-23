@@ -139,6 +139,7 @@ class SACADRLPlannerAdapter(SamplingPlannerAdapter):
         self._bound_route: tuple[RouteNavigator, np.ndarray] | None = None
         self._allow_fallback = allow_fallback
         self._model: _SACADRLModel | None = None
+        self._hidden_people_steps = 0
         self._load_error: Exception | None = None
         self._fallback_warned = False
         self._checkpoint_provenance: dict[str, Any] = {
@@ -169,10 +170,14 @@ class SACADRLPlannerAdapter(SamplingPlannerAdapter):
             self._load_error is not None and self._allow_fallback
         )
         self._checkpoint_provenance.pop("fallback_reason", None)
+        self._hidden_people_steps = 0
 
     def diagnostics(self) -> dict[str, Any]:
         """Return runtime checkpoint provenance for benchmark episode metadata."""
-        return {"checkpoint_provenance": dict(self._checkpoint_provenance)}
+        payload: dict[str, Any] = {"checkpoint_provenance": dict(self._checkpoint_provenance)}
+        if self.config.sacadrl_hide_people:
+            payload["hidden_people_steps"] = self._hidden_people_steps
+        return payload
 
     def plan(self, observation: dict) -> tuple[float, float]:
         """
@@ -539,6 +544,9 @@ class SACADRLPlannerAdapter(SamplingPlannerAdapter):
         )
 
         ped_positions, ped_velocities, ped_radius = self._normalize_pedestrians(ped_state)
+        if self.config.sacadrl_hide_people:
+            self._hidden_people_steps += bool(len(ped_positions))
+            ped_positions, ped_velocities = ped_positions[:0], ped_velocities[:0]
         v_global = self._ego_to_global_velocities(robot_heading, ped_velocities)
         other_states, num_other_agents = self._build_other_agents_states(
             ped_positions,

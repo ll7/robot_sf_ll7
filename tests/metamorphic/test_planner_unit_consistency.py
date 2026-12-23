@@ -163,7 +163,7 @@ NON_PHYSICAL_NAMES = frozenset(
     social_force_lambda_importance social_force_n social_force_n_prime
     route_rescue_progress_weight_boost
     sampling_path_distance sampling_speed_fractions
-    v4_predictive_braking_enabled
+    v4_predictive_braking_enabled v4_moderate_band_people
     """.split()
 )
 NON_PHYSICAL_SUFFIXES = (

@@ -293,7 +293,7 @@ def test_foundation_orca_uses_native_body_radius_and_stationary_margin(arm, worl
     adapter_config = _build_socnav_config(config)
     assert adapter_config.orca_stationary_share == 0.5
     assert adapter_config.orca_stationary_braking is False
-    assert adapter_config.orca_velocity_conversion == "forward_only"
+    assert adapter_config.orca_velocity_conversion == "reverse_capable"
     if arm == "legacy_planner_caps":
         assert adapter_config.max_linear_speed == 2.0
 

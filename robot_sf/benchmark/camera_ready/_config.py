@@ -20,6 +20,11 @@ import yaml
 
 from robot_sf.benchmark.algorithm_readiness import has_predictive_alias_collision
 from robot_sf.benchmark.analysis_trace import normalize_telemetry_profile
+from robot_sf.benchmark.backward_driving import (
+    parse_backward_driving,
+    refuse_second_place,
+    state_for,
+)
 from robot_sf.benchmark.camera_ready._config_types import (
     _AMV_DIMENSIONS,
     _CHECKPOINT_PROVENANCE_ENFORCEMENT,
@@ -998,6 +1003,37 @@ def _resolved_seed_inventory(scenarios: list[dict[str, Any]]) -> list[int]:
     return sorted(seeds)
 
 
+def _require_backward_agreement(cfg: CampaignConfig) -> None:
+    """Refuse a planner whose settings in any scene disagree with ``backward_driving``."""
+    from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import (  # noqa: PLC0415
+        resolve_episode_policy_runtime,
+    )
+
+    # Only the scenes and their settings. The starts may be missing or closed on this computer.
+    scenarios = _filter_scenario_candidates(
+        load_scenarios(cfg.scenario_matrix_path, base_dir=cfg.scenario_matrix_path.parent),
+        names=cfg.scenario_candidates.names,
+        matrix_path=cfg.scenario_matrix_path,
+    )
+    scenarios = _apply_campaign_scenario_options(scenarios, cfg=cfg, seeds=None)
+    for planner in cfg.planners:
+        if not planner.enabled:
+            continue
+        allowed = state_for(cfg.backward_driving, planner.key)
+        profile = planner.algo_config_path
+        for scenario in scenarios:
+            try:
+                resolve_episode_policy_runtime(
+                    default_algo=planner.algo,
+                    algo_config_path=str(profile) if profile is not None else None,
+                    scenario={**scenario, "backward_driving": allowed},
+                    seed=0,
+                )
+            except ValueError as error:
+                name = scenario.get("name") or scenario.get("scenario_id")
+                raise ValueError(f"{planner.key}, {name}: {error}") from error
+
+
 def _validate_campaign_config(cfg: CampaignConfig) -> None:  # noqa: C901, PLR0912, PLR0915
     """Validate campaign-level invariants after config parsing."""
     if (
@@ -1009,6 +1045,14 @@ def _validate_campaign_config(cfg: CampaignConfig) -> None:  # noqa: C901, PLR09
         )
     if cfg.retained_metric_contract_path is not None:
         load_paired_effect_metric_contract(cfg.retained_metric_contract_path)
+    if cfg.backward_driving is not None:
+        refuse_second_place(
+            {
+                "scenario_defaults": cfg.scenario_defaults,
+                "scenario_overrides": cfg.scenario_overrides,
+            }
+        )
+        _require_backward_agreement(cfg)
     if cfg.scenario_horizons_path is not None and not cfg.scenario_horizons_path.is_file():
         raise FileNotFoundError(
             f"Scenario horizon schedule not found: {cfg.scenario_horizons_path}"
@@ -1811,6 +1855,23 @@ def _load_snqi_v2_config(
     )
 
 
+def _load_backward_driving(
+    payload: dict[str, Any], *, config_path: Path, repository_root: Path | None
+) -> dict[str, bool] | None:
+    """Return which planners may drive backward, or None when the campaign does not say."""
+    from robot_sf.benchmark.camera_ready._run_state import (  # noqa: PLC0415 - cycle break
+        _resolve_path,
+    )
+
+    def read(name: str) -> str:
+        path = _resolve_path(name, base_dir=config_path.parent, repository_root=repository_root)
+        if path is None:
+            raise ValueError("backward_driving names no file")
+        return path.read_text(encoding="utf-8")
+
+    return parse_backward_driving(payload.get("backward_driving"), read=read)
+
+
 def _assemble_campaign_config(
     parsed: _ParsedCampaignConfig,
     *,
@@ -1851,6 +1912,9 @@ def _assemble_campaign_config(
         radius_sweep=parsed.radius_sweep,
         scenario_horizons_path=parsed.scenario_horizons_path,
         scenario_horizons_sha256=payload.get("scenario_horizons_sha256"),
+        backward_driving=_load_backward_driving(
+            payload, config_path=config_path, repository_root=repository_root
+        ),
         seed_policy=parsed.seed_policy,
         workers=int(payload.get("workers", 1)),
         horizon=(int(payload["horizon"]) if payload.get("horizon") is not None else None),

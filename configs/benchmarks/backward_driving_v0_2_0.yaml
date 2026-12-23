@@ -1,0 +1,24 @@
+# Which planners of the 0.2.0 study may drive backward, up to the robot's limit of 0.50 m/s.
+#
+# This is the only place that decides it. Every 0.2.0 campaign names this file under
+# backward_driving; every row records the state under scenario_params.backward_driving.
+# The robot is the same for all and can drive forward and backward. A planner uses the backward
+# gear only if its method is made for it. ORCA and social force choose any direction; the other
+# eight were published or first configured with forward speeds only. Turning on the spot is
+# always allowed.
+#
+# false keeps the gear from the planner: its robot refuses speeds below zero, and planners that
+# would sample them do not. The profiles of ORCA and of the hybrids have a setting of their own;
+# a campaign refuses a profile that says something else.
+schema_version: 1
+planners:
+  goal: false
+  sacadrl: false
+  orca: true
+  hybrid_rule_v4_fast_progress_static_escape: false
+  hybrid_rule_v4_fast_progress_static_escape_continuous: false
+  socnav_sampling: false
+  social_force: true
+  risk_dwa: false
+  prediction_planner: false
+  predictive_cem: false

@@ -62,6 +62,8 @@ _COUNTER_EXPERIMENT_DEFAULTS = {
     "sampling_no_free_motion_rule": SAMPLING_NO_FREE_MOTION_RULES[0],
     # None uses the wall margin for pedestrians too.
     "sampling_pedestrian_margin": None,
+    # The GA3C-CADRL network gets its input as if no pedestrian were in sight.
+    "sacadrl_hide_people": False,
 }
 _SOCNAV_CONFIG_INIT_KEYS = frozenset(
     {
@@ -102,8 +104,12 @@ def _checked_counter_experiment(name: str, value: Any) -> Any:
     """Validate a switch that serves counter-experiments.
 
     Returns:
-        Any: The rule name, or the margin in metres.
+        Any: The rule name, the margin in metres, or the switch.
     """
+    if name == "sacadrl_hide_people":
+        if type(value) is not bool:
+            raise TypeError(f"{name} must be bool")
+        return value
     if name == "sampling_pedestrian_margin":
         if value is None:
             return None
@@ -364,6 +370,16 @@ def resolve_social_force_goal_approach_version_with_mode(
     return _ResolvedSocialForceGoalApproachVersion(resolved, mode), mode
 
 
+def check_speed_fractions(fractions: Any) -> None:
+    """Refuse shares of the forward speed that are no numbers or ask for a backward move.
+
+    SocNav sampling drives backward only through the robot's own gear.
+    """
+    for value in fractions:
+        if isinstance(value, bool) or not isinstance(value, int | float) or not value >= 0.0:
+            raise ValueError(f"sampling_speed_fractions needs numbers from 0 on, not {value!r}")
+
+
 @dataclass(eq=False)
 class SocNavPlannerConfig:
     """Simple config for SocNav-like planner adapters."""
@@ -580,6 +596,8 @@ class SocNavPlannerConfig:
     # Clearance to pedestrians added to the robot radius, apart from the wall margin
     # ``sampling_footprint_margin``, which also applies to pedestrians when this is None.
     sampling_pedestrian_margin: InitVar[float | None] = field(default=None, kw_only=True)
+    # The network sees no pedestrians. Simulation, walls, drive and scoring keep them.
+    sacadrl_hide_people: InitVar[bool] = field(default=False, kw_only=True)
     # Pedestrians whose surface distance (centre distance minus robot and
     # pedestrian radius) is at most this value keep the full, uncapped legacy
     # repulsion.  1.6 m equals a 3.0 m centre distance at the release radii
@@ -689,6 +707,9 @@ class SocNavPlannerConfig:
             self.predictive_pedestrian_predictor = init_vars[9]
         for name, value in zip(_COUNTER_EXPERIMENT_DEFAULTS, init_vars[10:], strict=False):
             setattr(self, name, value)
+        if type(self.predictive_allow_reverse_candidates) is not bool:
+            raise TypeError("predictive_allow_reverse_candidates must be true or false")
+        check_speed_fractions(self.sampling_speed_fractions)
 
     def __getattribute__(self, name: str) -> Any:
         """Expose the resolved kernel selector without serializing its default.
@@ -961,6 +982,9 @@ class SamplingPlannerAdapter(OccupancyAwarePlannerMixin):
         self._allow_fallback = bool(allow_fallback)
         self._fallback_count = 0
         self._fallback_reason: str | None = None
+        self._sampling_least_blocked_steps = 0
+        self._sampling_least_blocked_first: int | None = None
+        self._sampling_decisions = 0
 
         if self._use_upstream:
             if planner_factory is not None:
@@ -1002,6 +1026,8 @@ class SamplingPlannerAdapter(OccupancyAwarePlannerMixin):
         self._sampling_reverse_mode = False
         self._sampling_direction_streak = 0
         self._sampling_least_blocked_steps = 0
+        self._sampling_least_blocked_first = None
+        self._sampling_decisions = 0
 
     @property
     def reverse_aware(self) -> bool:
@@ -1466,6 +1492,7 @@ class SamplingPlannerAdapter(OccupancyAwarePlannerMixin):
             if self.config.sampling_no_free_motion_rule != SAMPLING_NO_FREE_MOTION_RULES[0]:
                 payload["no_free_motion_rule"] = self.config.sampling_no_free_motion_rule
                 payload["least_blocked_steps"] = self._sampling_least_blocked_steps
+                payload["least_blocked_first_decision"] = self._sampling_least_blocked_first
         return payload
 
     def _sampling_version(self) -> str:

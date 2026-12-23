@@ -972,6 +972,8 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         goal_direction_world = self._normalize(goal - robot_pos)
         if np.linalg.norm(goal_direction_world) < self._EPS:
             return preferred_velocity_world
+        # A robot that backs up is not standing still, although its speed is below the threshold.
+        current_speed = abs(current_speed)
 
         blocked = self._direct_path_blocked(
             robot_pos=robot_pos,
@@ -1295,9 +1297,15 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
                 angular_limit,
             )
         )
-        reverse_linear = -min(speed * max(0.0, -cos(heading_error)), reverse_cap) * max(
-            0.0, 1.0 - occupancy_penalty
-        )
+        aligned = max(0.0, -cos(heading_error))
+        if conversion == _REVERSE_CAPABLE:
+            # Limit the speed first, then slow down for the angle, as the forward conversion
+            # does. The other way round the robot keeps its full backward speed far off the
+            # wanted direction and circles a goal beside it.
+            along = min(speed, reverse_cap) * aligned
+        else:
+            along = min(speed * aligned, reverse_cap)
+        reverse_linear = -along * max(0.0, 1.0 - occupancy_penalty)
         if self._reverse_command_clear(
             reverse_linear, reverse_angular, robot_pos, robot_heading, observation
         ):

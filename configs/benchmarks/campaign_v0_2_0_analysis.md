@@ -1397,6 +1397,15 @@ these observations cannot establish contact duration. The comparison does
 not isolate individual components of F4 or establish a general safety
 improvement.
 
+### Constant-velocity reference looks ahead as far as the learned forecast (2026-12-23)
+
+`_main_cvref` and `_wave_2_cvref` name `prediction_planner_release_v0_2_0_h20_pred_cv.yaml` and
+`predictive_cem_release_v0_2_0_h20_pred_cv.yaml`. The profiles named before look 8 steps of 0.1 s
+ahead, the learned ones 20. A difference between the campaigns then had two possible causes.
+`robot_sf/benchmark/forecast_comparison.py` refuses rows whose two forecasts look ahead
+differently. It reads the settings each row ran with. Rows of the earlier files are no reference
+for the learned forecast with 20 steps.
+
 ### Evaluation seeds (D13)
 
 This rule supersedes earlier instructions to reuse seeds. After fixing the

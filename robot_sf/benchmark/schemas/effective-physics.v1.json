@@ -483,6 +483,29 @@
             "minimum": 0
           }
         },
+        "following_speed": {
+          "type": "object",
+          "required": [
+            "standstill_spacing_m",
+            "time_gap_s",
+            "lateral_reach_m"
+          ],
+          "properties": {
+            "standstill_spacing_m": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "time_gap_s": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "lateral_reach_m": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
         "foundation_speed_record": {
           "type": "object",
           "required": [

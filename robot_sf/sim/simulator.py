@@ -38,6 +38,7 @@ from pysocialforce.config import (
     FOUNDATION_PED_INTERACTION_AMPLITUDE_M_S2,
     FOUNDATION_PED_RADIUS_M,
     FOUNDATION_WALL_PAIRS,
+    FollowingSpeedConfig,
     obstacle_force_law_metadata,
     social_force_kernel_metadata,
 )
@@ -244,10 +245,13 @@ def _apply_ped_desired_speed_config(
     onto ``pysf_config.scene_config`` so :class:`pysocialforce.scene.PedState` samples a
     decoupled preferred walking speed instead of ``peds_speed_mult * initial_speed``
     (issue #4972). A ``None`` mean preserves the legacy spawn-coupled default.
+    The optional slowing behind people ahead goes to the goal force.
     """
     pysf_config.scene_config.desired_speed_mean = settings.desired_speed_mean
     pysf_config.scene_config.desired_speed_std = settings.desired_speed_std
     pysf_config.scene_config.desired_speed_seed = settings.desired_speed_seed
+    if settings.pedestrian_following_speed:
+        pysf_config.desired_force_config.following = FollowingSpeedConfig()
 
 
 def _enforce_ped_desired_speeds(peds, settings: SimulationSettings) -> None:

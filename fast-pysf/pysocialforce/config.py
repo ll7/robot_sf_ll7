@@ -3,7 +3,8 @@
 import hashlib
 import json
 from collections.abc import Mapping
-from dataclasses import InitVar, dataclass, field, fields
+from dataclasses import InitVar, asdict, dataclass, field, fields
+from math import isfinite
 from typing import TYPE_CHECKING, Any
 
 from pysocialforce.ped_population import PedSpawnConfig
@@ -495,6 +496,45 @@ class GroupGazeForceConfig:
     fov_phi: float = 90.0
 
 
+@dataclass(frozen=True)
+class FollowingSpeedConfig:
+    """Speed that a person aims at while somebody walks ahead.
+
+    The goal force aims at ``min(v0, max(0, (s - d0) / T))`` instead of the desired speed
+    ``v0``. ``s`` is the distance between centres to the nearest person ahead. The law is
+    the speed part of the collision-free speed model: Tordeux, Chraibi and Seyfried (2016),
+    Eqs. (2)-(4), arXiv:1512.05597. The values are the single-file fit ``d = 0.36 + 1.06 v``
+    of Seyfried, Steffen, Klingsch and Boltes (2005), J. Stat. Mech. P10002, which Xu,
+    Chraibi, Tordeux and Zhang (2019), Table 1, arXiv:1908.10304, use in the same law.
+
+    The pair force cannot supply this slowing: it obeys action and reaction, so the pushes
+    between equally spaced people cancel and a closed line keeps its desired speed.
+
+    Limit: with 0.28 m discs and the foundation profile the law matches all five measured
+    single-file speeds, but the flow of 60 people through a neck of 1.0 m and 1.2 m falls
+    from 1.24 and 1.54 to 0.81 and 0.91 persons/(m s). Seyfried et al. (2009), Transportation
+    Science 43, 395-406, measured 1.90 and 1.97. People in a neck follow one another more
+    closely than in single file; Xu et al. (2019) needed a time gap of 0.45 to 0.5 s there.
+
+    Attributes:
+        standstill_spacing_m: Distance ``d0`` between centres at which people stand still.
+        time_gap_s: Additional spacing per walking speed ``T``.
+        lateral_reach_m: Largest sideways distance between centres at which somebody ahead
+            still counts as in the way; the published law uses ``d0``.
+    """
+
+    standstill_spacing_m: float = 0.36
+    time_gap_s: float = 1.06
+    lateral_reach_m: float = 0.36
+
+    def __post_init__(self) -> None:
+        """Refuse lengths and times without a physical meaning."""
+        for item in fields(self):
+            value = getattr(self, item.name)
+            if not isfinite(value) or value <= 0:
+                raise ValueError(f"{item.name} must be positive and finite")
+
+
 @dataclass
 class DesiredForceConfig:
     """Parameters for goal-directed acceleration toward target waypoints.
@@ -503,11 +543,26 @@ class DesiredForceConfig:
         factor: Scaling factor for desired force magnitude.
         relaxation_time: Time to relax toward desired velocity (seconds).
         goal_threshold: Distance considered "arrived at goal" (meters).
+        following: Optional slowing behind people ahead. ``None`` (default) keeps the
+            desired speed at every density and leaves existing configuration hashes alone.
     """
 
     factor: float = 1.0
     relaxation_time: float = 0.5
     goal_threshold: float = 0.2
+    following: InitVar[FollowingSpeedConfig | None] = None
+
+    def __post_init__(self, following: FollowingSpeedConfig | None) -> None:
+        """Store the optional law outside the serialized dataclass fields."""
+        self.following = following
+
+    def _config_hash_overrides(self) -> dict[str, Any]:
+        """Include the law in configuration hashes only when it is active.
+
+        Returns:
+            The parameters of the law, or an empty mapping.
+        """
+        return {} if self.following is None else {"following": asdict(self.following)}
 
 
 @dataclass(eq=False)

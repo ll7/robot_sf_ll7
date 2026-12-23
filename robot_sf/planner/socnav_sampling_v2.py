@@ -619,6 +619,7 @@ def plan_bounded_v2(adapter: Any, observation: dict) -> tuple[float, float]:  # 
     """
     dt = adapter._simulation_timestep(observation)
     config = adapter.config
+    adapter._sampling_decisions += 1
     robot_state, goal_state, ped_state = adapter._socnav_fields(observation)
     robot_pos = adapter._as_1d_float(robot_state["position"], pad=2)[:2]
     heading = float(adapter._as_1d_float(robot_state["heading"], pad=1)[0])
@@ -681,6 +682,7 @@ def plan_bounded_v2(adapter: Any, observation: dict) -> tuple[float, float]:  # 
     reverse_cap = min(plant_reverse_speed(settings), v_cap)
     best_by_direction: dict[float, dict[str, float] | None] = {1.0: None, -1.0: None}
     least_blocked: dict[str, float] | None = None
+    clear_motion = False
     for offset in offsets:
         target = base_angle + float(offset)
         for steer, steer_err, speed, direction, fraction in _heading_motions(
@@ -721,13 +723,20 @@ def plan_bounded_v2(adapter: Any, observation: dict) -> tuple[float, float]:  # 
             if current is None or cost < current["cost"]:
                 best_by_direction[direction] = sample
             least_blocked = _less_blocked(least_blocked, sample)
+            clear_motion |= speed > _STOPPED_SPEED * 0.1 and first >= points.shape[0]
 
     best = _latched_best(adapter, best_by_direction[1.0], best_by_direction[-1.0])
     if best is None:  # empty sampling_speed_fractions: nothing was sampled
         adapter._last_sampling_v2 = {"reason": "no_samples"}
         return 0.0, 0.0
     if best["penalty"] >= 1.0 or best["speed"] * (1.0 - best["penalty"]) < _STOPPED_SPEED * 0.1:
-        if config.sampling_no_free_motion_rule == "least_blocked" and least_blocked is not None:
+        # The other rule is only for the moment without a permitted move: no moving sample of
+        # either driving direction stays clear to the end of its rollout.
+        if (
+            config.sampling_no_free_motion_rule == "least_blocked"
+            and least_blocked is not None
+            and not clear_motion
+        ):
             return _least_blocked_command(adapter, least_blocked, base_angle)
         return _all_blocked_command(
             adapter,
@@ -807,6 +816,8 @@ def _least_blocked_command(
         "penalty": float(sample["penalty"]),
         "all_blocked": True,
     }
+    if not adapter._sampling_least_blocked_steps:
+        adapter._sampling_least_blocked_first = adapter._sampling_decisions - 1
     adapter._sampling_least_blocked_steps += 1
     rate = float(adapter.config.max_angular_speed)
     angular = float(np.clip(float(adapter.config.angular_gain) * sample["err"], -rate, rate))

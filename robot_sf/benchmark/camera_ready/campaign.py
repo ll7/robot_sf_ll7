@@ -35,6 +35,7 @@ from robot_sf.benchmark.assurance_fragment import (
     validate_assurance_fragment,
     write_assurance_fragment,
 )
+from robot_sf.benchmark.backward_driving import apply_state, state_for
 from robot_sf.benchmark.camera_ready._artifacts import (
     _write_actuation_envelope_artifacts,
     _write_json,
@@ -788,6 +789,8 @@ def _prepare_campaign_planner_variant_run(
             scoped["telemetry"] = scenario_telemetry_for_timing(scoped, cfg.telemetry) or dict(
                 cfg.telemetry
             )
+        if cfg.backward_driving is not None:
+            scoped = apply_state(scoped, state_for(cfg.backward_driving, planner.key))
         scoped_scenarios.append(scoped)
     return _CampaignPlannerVariantRun(
         kinematics=kinematics,

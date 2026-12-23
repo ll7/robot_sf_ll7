@@ -158,6 +158,7 @@ def _config_hash_payload(cfg: Any) -> dict[str, Any]:
         "scenario_defaults",
         "scenario_overrides",
         "execution_blocker",
+        "backward_driving",
     ):
         if not payload.get(key):
             payload.pop(key, None)

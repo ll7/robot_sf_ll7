@@ -188,7 +188,9 @@ unchanged and is recorded with the run when it is on.
 | The same, other way round | `sampling_no_free_motion_rule` (planner) | `stop` | `least_blocked` |
 | Does the gap to people decide? | `sampling_pedestrian_margin` (planner, metres) | none, equal to the wall margin | for example 0.10 |
 | Do people step aside? | `pedestrian_robot_steering` (simulation) | true | false |
-| Do people brake or hurry? | `pedestrian_robot_braking` (simulation) | true | false |
+| Does seeing a person trigger the turn? | `sacadrl_hide_people` (GA3C-CADRL) | false | true |
+| Does the 0.6 m/s band near people cost time? | `v4_moderate_band_people` (both hybrids) | `all` | `ahead`; the profile `no_moderate_band` switches it off |
+| Do people change speed, mostly by braking? | `pedestrian_robot_braking` (simulation) | true | false |
 
 **Why ORCA and the bounded sampler exchange their rules.** The choice rests on the rules, not on results. The
 exchange needs planners that detect the moment themselves. Otherwise a new detector would be a second change.
@@ -204,5 +206,7 @@ exchange needs planners that detect the moment themselves. Otherwise a new detec
 
 ORCA and the sampler each hold one half of the comparison, and each already has the measure that the other
 rule needs: the violated half-planes and the free part of a rollout. ORCA stops only when its solver's velocity lies outside one
-of its half-planes by more than single-precision rounding (1e-4 m/s). The sampler drives the moving
-sample with the longest free part, at the speed of that sample.
+of its half-planes by more than single-precision rounding (1e-4 m/s). The sampler's moment has come when it would
+stand still and no moving sample, forward or backward, stays clear to the end of its rollout. It then drives the
+moving sample with the longest free part, at the speed of that sample. A sampler that stands because standing is
+cheaper than a clear move keeps standing.

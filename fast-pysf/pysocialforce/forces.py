@@ -187,10 +187,17 @@ class DesiredForce:
         # Initialize force array with zeros for each pedestrian
         force = np.zeros((self.peds.size(), 2))
 
+        desired_speeds = self.peds.desired_speeds
+        following = self.config.following
+        if following is not None:
+            spacing = spacing_ahead(pos, direction, following.lateral_reach_m)
+            free = (spacing - following.standstill_spacing_m) / following.time_gap_s
+            desired_speeds = np.minimum(desired_speeds, np.maximum(free, 0.0))
+
         # For pedestrians further than the goal threshold from their goal,
         # calculate the force based on the desired speed and current velocity
         force[dist > goal_threshold] = (
-            direction * self.peds.desired_speeds.reshape((-1, 1)) - vel.reshape((-1, 2))
+            direction * desired_speeds.reshape((-1, 1)) - vel.reshape((-1, 2))
         )[dist > goal_threshold, :]
 
         # For pedestrians within the goal threshold, apply a braking force
@@ -201,6 +208,32 @@ class DesiredForce:
 
         # Multiply by a factor from the configuration to scale the force
         return force * self.config.factor
+
+
+@njit
+def spacing_ahead(
+    positions: np.ndarray, directions: np.ndarray, lateral_reach: float
+) -> np.ndarray:
+    """Find the nearest person in the way of each walker.
+
+    Args:
+        positions: Centres with shape ``(N, 2)`` in metres.
+        directions: Unit walking directions with shape ``(N, 2)``.
+        lateral_reach: Largest sideways distance between centres that is in the way.
+
+    Returns:
+        Distance between centres to the nearest person in the way, infinite when free.
+    """
+    people = positions.shape[0]
+    spacing = np.full(people, np.inf)
+    for i in range(people):
+        ex, ey = directions[i, 0], directions[i, 1]
+        for j in range(people):
+            dx = positions[j, 0] - positions[i, 0]
+            dy = positions[j, 1] - positions[i, 1]
+            if dx * ex + dy * ey > 0.0 and abs(dy * ex - dx * ey) <= lateral_reach:
+                spacing[i] = min(spacing[i], np.sqrt(dx * dx + dy * dy))
+    return spacing
 
 
 class SocialForce:

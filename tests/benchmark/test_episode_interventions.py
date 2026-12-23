@@ -1,0 +1,236 @@
+"""Interventions in a running episode: each acts as told, and only when the scenario asks."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from robot_sf.benchmark.map_runner import map_runner
+from robot_sf.benchmark.map_runner.episode_interventions import EpisodeInterventions
+from robot_sf.training.scenario_loader import build_robot_config_from_scenario, load_scenarios
+from tests.planner import test_release_planner_inputs as inputs
+
+CORRIDOR = Path("configs/scenarios/counter_corridor.yaml")
+HOLD = {"entry_x_m": 9.0, "exit_x_m": 13.0, "gap_m": 1.0, "deceleration_m_s2": 1.5}
+R, P = 0.35, 0.28
+
+
+def _scenario(name="counter_corridor_1p50_line_0p00", **interventions):
+    scene = dict(next(s for s in load_scenarios(CORRIDOR) if s["name"] == name))
+    for key, value in inputs.RELEASE["scenario_defaults"].items():
+        scene[key] = {**value, **(scene.get(key) or {})}
+    for key, value in inputs.RELEASE["scenario_overrides"].items():
+        scene[key] = {**scene.get(key, {}), **value} if isinstance(value, dict) else value
+    if interventions:
+        scene["simulation_config"]["interventions"] = interventions
+    return scene
+
+
+def _drive(scene, steps=70, dt=0.1, key="goal", seen=None, asked=None):
+    """Drive one trip.
+
+    ``seen`` collects the time step of each planner call, ``asked`` the planner's commands.
+    """
+
+    def builder(name, config, **options):
+        policy, meta = map_runner._build_policy(name, config, **options)
+        if seen is None and asked is None:
+            return policy, meta
+
+        def watched(obs):
+            if seen is not None:
+                seen.append(float(np.ravel(obs.get("sim_timestep", [np.nan]))[0]))
+            command = policy(obs)
+            if asked is not None:
+                asked.append(tuple(float(v) for v in command))
+            return command
+
+        watched.__dict__.update(policy.__dict__)
+        return watched, meta
+
+    row = map_runner._run_map_episode(
+        scene,
+        1001,
+        horizon=steps,
+        dt=dt,
+        record_forces=True,
+        snqi_weights=None,
+        snqi_baseline=None,
+        algo=inputs.PLANNERS[key]["algo"],
+        algo_config_path=inputs.PLANNERS[key].get("algo_config", "").strip() or None,
+        scenario_path=CORRIDOR.resolve(),
+        record_simulation_step_trace=True,
+        policy_builder=builder,
+    )
+    trace = row["algorithm_metadata"]["simulation_step_trace"]
+    frames = [trace["reset"], *trace["steps"]]
+    robot = np.array([f["robot"]["position"] for f in frames])
+    person = np.array([f["pedestrians"][0]["position"] for f in frames])
+    return row, robot, person
+
+
+def _front_gap(robot, person):
+    """Smallest gap between the robot's front and the entry while the person is not yet out."""
+    waiting = person[:, 0] > 9.0 - P
+    return 9.0 - R - robot[waiting, 0].max()
+
+
+def _is_one_metre(gap):
+    return 0.97 <= gap <= 1.0
+
+
+def test_measure_of_the_gap_refuses_what_the_first_version_reached():
+    assert _is_one_metre(1.0) and _is_one_metre(0.97)
+    assert not _is_one_metre(0.95) and not _is_one_metre(0.968) and not _is_one_metre(1.01)
+
+
+@pytest.mark.parametrize("key", [inputs.HYBRID, inputs.CONTINUOUS])
+@pytest.mark.parametrize(("width", "line"), [("1p50", "0p00"), ("1p80", "0p16")])
+def test_robot_waits_one_metre_outside_until_the_person_is_out(key, width, line):
+    name = f"counter_corridor_{width}_line_{line}"
+    planner: list = []
+    held, robot, person = _drive(
+        _scenario(name, hold_outside=HOLD), key=key, steps=170, asked=planner
+    )
+    gap = _front_gap(robot, person)
+    assert _is_one_metre(gap), gap
+    frames = held["algorithm_metadata"]["simulation_step_trace"]["steps"]
+    held_steps = [
+        i
+        for i, (asked, done) in enumerate(zip(planner, frames, strict=True))
+        if abs(done["planner"]["selected_action"]["linear_velocity"] - asked[0]) > 1e-9
+    ]
+    record = held["algorithm_metadata"]["episode_interventions"]["hold_outside"]
+    assert len(held_steps) == record["steps_changed"] > 5
+    speed = np.array([f["planner"]["applied_plant_velocity"]["linear_m_s"] for f in frames])
+    # While the hold limits the speed, the robot brakes with 1.5 m/s2 at most, to the end.
+    first, last = held_steps[0], held_steps[-1]
+    assert np.diff(speed[first : last + 1]).min() / 0.1 >= -1.5 - 1e-6
+    # Turning is the planner's in every step.
+    turns = [f["planner"]["selected_action"]["angular_velocity"] for f in frames]
+    assert turns == pytest.approx([asked[1] for asked in planner])
+    out = np.flatnonzero(person[:, 0] <= 9.0 - P)[0]
+    assert robot[-1, 0] > robot[out, 0] + 1.0  # it goes on afterwards
+    settings = held["scenario_params"]["simulation_config"]["interventions"]
+    assert settings == {"hold_outside": HOLD}
+
+
+@pytest.mark.parametrize("room", [0.0005, 0.002, 0.005])
+def test_hold_keeps_a_small_speed_and_the_turn(room):
+    """Close to its place the limit is a few cm/s. Rounding it to zero would brake too hard."""
+    simulator = SimpleNamespace(
+        robot_pos=[(9.0 - 1.0 - R - room, 6.0)],
+        ped_pos=np.array([[11.0, 6.0]]),
+        ped_vel=np.array([[-1.2, 0.0]]),
+    )
+    config = SimpleNamespace(
+        robot_config=SimpleNamespace(radius=R), sim_config=SimpleNamespace(ped_radius=P)
+    )
+    env = SimpleNamespace(simulator=simulator, config=config)
+    speed, turn = EpisodeInterventions({"hold_outside": HOLD}, dt=0.1).apply(0, (1.0, 0.4), env)
+    # One step at this speed and then 1.5 m/s2 use up the room exactly.
+    assert 0.0 < speed < 0.05
+    assert speed * 0.1 + speed**2 / (2 * 1.5) == pytest.approx(room)
+    assert turn == 0.4
+
+
+def test_free_hybrid_enters_while_the_person_is_inside():
+    free, robot, person = _drive(_scenario(), key=inputs.HYBRID, steps=90)
+    assert "episode_interventions" not in free["algorithm_metadata"]
+    assert _front_gap(robot, person) < 0.0
+
+
+def test_later_release_changes_nothing_before_and_holds_for_its_time():
+    _, free, _ = _drive(_scenario(), steps=30)
+    row, held, _ = _drive(_scenario(delay_release={"step": 5, "seconds": 1.0}), steps=30)
+    np.testing.assert_array_equal(held[:6], free[:6])
+    speed = np.linalg.norm(np.diff(held, axis=0), axis=1) / 0.1
+    assert speed[5] < speed[4] and speed[9:15].max() < 1e-9 and speed[15] > 0.05
+    record = row["algorithm_metadata"]["episode_interventions"]
+    assert record == {"delay_release": {"steps_changed": 10, "first_step": 5}}
+
+
+def test_planner_keeps_its_period_when_the_step_is_halved():
+    seen: list[float] = []
+    row, robot, _ = _drive(
+        _scenario(decision_period_s=0.1), steps=60, dt=0.05, key="risk_dwa", seen=seen
+    )
+    assert len(seen) == 30
+    assert seen == pytest.approx([0.1] * 30)
+    assert row["algorithm_metadata"]["episode_interventions"]["decision_period_s"] == {
+        "steps_changed": 30,
+        "first_step": 1,
+    }
+    literal: list[float] = []
+    _drive(_scenario(), steps=60, dt=0.05, key="risk_dwa", seen=literal)
+    assert literal == pytest.approx([0.05] * 60)
+    _, whole, _ = _drive(_scenario(), steps=30, key="risk_dwa")
+    assert np.linalg.norm(robot[2::2] - whole[1:], axis=1).max() < 0.06
+
+
+def test_period_equal_to_the_step_changes_nothing():
+    _, free, person = _drive(_scenario(), steps=40)
+    _, same, same_person = _drive(_scenario(decision_period_s=0.1), steps=40)
+    np.testing.assert_array_equal(free, same)
+    np.testing.assert_array_equal(person, same_person)
+
+
+def test_only_the_named_person_forgets_the_side():
+    from tests.sim.test_walker_passes_resting_robot import _scene
+
+    sim = _scene((9.0, 10.0), (13.0, 10.05), goal=(3.0, 10.0))
+    env = type("Env", (), {"simulator": sim})()
+    passing = sim.pysf_sim.peds.resting_robot_passing
+    part = {"pedestrian": 0, "first_step": 12, "last_step": 14}
+    interventions = EpisodeInterventions({"clear_passing_side": part}, dt=0.1)
+    for step in range(20):
+        before = passing._sides.copy()
+        assert interventions.apply(step, (0.3, 0.1), env) == (0.3, 0.1)
+        cleared = 12 <= step <= 14
+        assert (passing._sides == (0 if cleared else before)).all()
+        sim.step_once([(0.0, 0.0)])
+        if step == 11:
+            assert passing._sides[0] != 0  # there is something to forget
+    assert interventions.record()["clear_passing_side"] == {"steps_changed": 3, "first_step": 12}
+
+
+def test_moving_robot_ends_the_memory_without_any_intervention():
+    """Clearing the side only at the restart could therefore change one step at most."""
+    from tests.sim.test_walker_passes_resting_robot import _scene
+
+    sim = _scene((9.0, 10.0), (13.0, 10.05), goal=(3.0, 10.0))
+    passing = sim.pysf_sim.peds.resting_robot_passing
+    for _ in range(12):
+        sim.step_once([(0.0, 0.0)])
+    assert passing._sides[0] != 0
+    sim.robots[0].state.velocity = (0.1, 0.0)
+    sim.step_once([(0.0, 0.0)])
+    assert len(passing._sides) == 0
+
+
+@pytest.mark.parametrize(
+    ("entry", "message"),
+    [
+        ({}, "at least one"),
+        ({"hold": {}}, "unknown or empty part"),
+        ({"hold_outside": {**HOLD, "exit_x_m": 8.0}}, "before exit_x_m"),
+        ({"hold_outside": {**HOLD, "deceleration_m_s2": 0}}, "too small"),
+        ({"hold_outside": {"entry_x_m": 9.0}}, "missing"),
+        ({"delay_release": {"step": 1.5, "seconds": 1.0}}, "whole number"),
+        ({"clear_passing_side": {"pedestrian": 0, "first_step": 3, "last_step": 2}}, "after"),
+        ({"decision_period_s": 0}, "positive"),
+    ],
+)
+def test_wrong_entries_fail_when_the_scenario_loads(entry, message):
+    scene = _scenario()
+    scene["simulation_config"]["interventions"] = entry
+    with pytest.raises(ValueError, match=message):
+        build_robot_config_from_scenario(scene, scenario_path=CORRIDOR.resolve())
+
+
+def test_period_must_fit_the_step():
+    with pytest.raises(ValueError, match="multiple of the step"):
+        EpisodeInterventions({"decision_period_s": 0.1}, dt=0.04)

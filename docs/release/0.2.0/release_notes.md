@@ -111,7 +111,7 @@ with identical inputs and keep the original configuration and checksums. The
 with the register.
 
 Keep the JSONL records with their [compressed trajectories](recording.md).
-The rows describe outcomes, effective settings, first pedestrian contact
-and [comfort](interaction_comfort.md). Inspect the frames for paths,
+The rows describe outcomes, effective settings, the first pedestrian contact
+if there was one, and [comfort](interaction_comfort.md). Inspect the frames for paths,
 commands and individual force samples. A contact classification describes
 motion and stopping room. It does not assign fault.

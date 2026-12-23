@@ -82,8 +82,9 @@ as `relative_speed_at_contact`.
 
 ## First pedestrian contact
 
-For each map-based Robot SF simulation, `first_pedestrian_contact` describes
-the first contact with any pedestrian. Every contact still counts toward the
+When a pedestrian contact occurs in a map-based simulation, the row has
+`first_pedestrian_contact`, which describes the first one. A row without a
+pedestrian contact lacks this field. Every contact still counts toward the
 existing collision outcome and totals. The diagnostic treats a robot slower
 than 0.05 m/s as at rest. The simulator uses the same speed: below it, the
 clearance correction treats the robot as a fixed obstacle that pedestrians

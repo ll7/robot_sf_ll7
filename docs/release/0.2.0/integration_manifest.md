@@ -27,7 +27,7 @@ The branch uses the newer head in the original merge order.
 | #10683 | `f56f052be282d888300906b82a56c463b3391968` | Merged in `d80360161` | `map_runner_episode.py` keeps signed speeds, strict radius validation, contact mass, drive limits and trace recording. The ecosystem contract and digest were regenerated from the merged schema. |
 | #10685 | `278aae9c2c06732881499178ad72ca3e1153f32b` | Merged in `031f06c81` | `effective_physics.py` records both desired speeds and the robot force law. `sim_config.py` keeps the speed and force selectors. |
 | #10680 | `eb5fec89d9c09fe2023c4c5eb755aa121f0c4660` | Merged in `a82187e30` | None. `0d6d0234b` selects the four world-bound presets for campaigns using the foundation plant. |
-| #10705 | `f7f4d81288fb9b4c05f4a76e98427f9c26affe70` | Skipped | The lane reported `BLOCKED_EXTERNAL`. |
+| #10705 | `f7f4d81288fb9b4c05f4a76e98427f9c26affe70` | Skipped | Not part of this round. |
 | #10706 | `0f298fb653da194208cb88c8f93fd0b3b55f99a9` | Merged in `13b185e5c` | None. The pull request records byte parity on 36 development episode rows after excluding timing, run identity and provenance locations. |
 
 ## Integration changes

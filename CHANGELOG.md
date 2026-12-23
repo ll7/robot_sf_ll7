@@ -77,6 +77,11 @@ campaign files and limits. Publication dates, results and DOIs belong in the
   `predictive_v0_2_0_world_v2_h20`, trained for the revised world and pinned
   for a two-second forecast. Replace older profiles and verify the checkpoint
   before running (#10859–#10861).
+- **PPO in the benchmark command.** `robot_sf_bench run --algo ppo` checks
+  before the first run whether the weights can read its input and refuses
+  them otherwise. Goal seeking in place of the policy needs
+  `fallback_to_goal: true`. Its default is now false, and each row names it.
+  [PPO input](docs/analysis/ppo_vector_input.md)
 - **Display colors.** Maps, the viewer, films and figures share one set of
   colors. Code that samples rendered frames sees the new colors. Image
   observations keep the old ones. `LEGACY_COLORS` restores them in the viewer.
@@ -94,6 +99,10 @@ campaign files and limits. Publication dates, results and DOIs belong in the
 - A stopped robot could leave pedestrians pushing against its body.
   The model targets a 0.36 m surface gap when braking (#10856). It cannot
   guarantee that gap if the robot stops too late.
+- LiDAR noise ignored the environment's seed, so a seeded episode did not
+  repeat for a policy that reads LiDAR. Each scanner now has its own stream
+  from that seed. Scans recorded earlier cannot be repeated.
+  [LiDAR noise](docs/analysis/lidar_noise.md)
 - The trained-model quickstart never used its network. The benchmark command
   it called supplies people, the robot's state and its goal, but not the LiDAR
   scan that the bundled weights read, so every step fell back to goal seeking.

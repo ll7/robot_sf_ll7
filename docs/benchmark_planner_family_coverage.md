@@ -95,26 +95,24 @@ for the hybrids missed the rule set for them in a
 not reverse because our adapters removed negative speeds were corrected in
 [#10688](https://github.com/ll7/robot_sf_ll7/pull/10688).
 
-### Backward driving on and off
+### Backward driving in the 0.2.0 comparison
 
-The ten planners of the 0.2.0 comparison are in different states, and not for one reason. The hybrids
-and ORCA were held to a development rule, the other five were not. The table lists what the published method does,
-the state in the comparison and the one setting that gives the other state. Nothing else changes with it.
+The robot is the same for all ten planners and can drive backward at up to 0.50 m/s. A planner uses this
+only if its method is made for it. `configs/benchmarks/backward_driving_v0_2_0.yaml` is the only place that decides it;
+every campaign names the file and every row records the state (`scenario_params.backward_driving`).
 
-| Planner | Published method | 0.2.0 state | Other state |
-| --- | --- | --- | --- |
-| `goal` | No external method, turns and drives forward | off | none |
-| `sacadrl` | Forward speeds only, checkpoint used as trained | off | none |
-| `social_force` | A force changes a velocity that may point in any direction, a front is not defined ([Helbing and Molnár 1995](https://arxiv.org/abs/cond-mat/9805244)) | on | robot: `limited_reverse: false` |
-| `orca` | The robot "can move in any direction", a front is not defined ([van den Berg et al. 2011](https://gamma.cs.unc.edu/ORCA/publications/ORCA.pdf)) | off | planner: `orca_velocity_conversion: reverse_capable` |
-| `socnav_sampling` | Forward only: speed between 0 and the maximum ([Bansal et al. 2019](https://arxiv.org/abs/1903.02531), section 3), the vehicle model behind the reference sampler | on, added here | robot: `limited_reverse: false` |
-| `risk_dwa` | Forward only: the speeds shown run from 0 to 90 cm/s ([Fox et al. 1996](https://www.cs.cmu.edu/~motionplanning/papers/sbp_papers/integrated1/fox_dynam_window_collision.pdf), Fig. 5) | on, added here | robot: `limited_reverse: false` |
-| `prediction_planner` | Own scoring. The related method lets the robot move in any of 16 directions ([Chen et al. 2020](https://arxiv.org/abs/1909.13165)) | on | robot: `limited_reverse: false` |
-| `predictive_cem` | The optimizer takes the limits it is given ([Pinneri et al. 2020](https://arxiv.org/abs/2008.06389)) | on, added here | robot: `limited_reverse: false` |
-| Both hybrids | No external method | off | planner: `v4_reverse_candidates_enabled: true` |
+| Planner | Published method or first configuration | May drive backward |
+| --- | --- | --- |
+| `social_force` | A force changes a velocity that may point in any direction, a front is not defined ([Helbing and Molnár 1995](https://arxiv.org/abs/cond-mat/9805244)) | yes |
+| `orca` | The robot "can move in any direction", a front is not defined ([van den Berg et al. 2011](https://gamma.cs.unc.edu/ORCA/publications/ORCA.pdf)) | yes, after a check of the space behind the robot |
+| `goal` | No external method, turns and drives forward | no |
+| `sacadrl` | Forward speeds only, checkpoint used as trained | no |
+| `socnav_sampling` | Speed between 0 and the maximum ([Bansal et al. 2019](https://arxiv.org/abs/1903.02531), section 3), the vehicle model behind the reference sampler | no |
+| `risk_dwa` | The speeds shown run from 0 to 90 cm/s ([Fox et al. 1996](https://www.cs.cmu.edu/~motionplanning/papers/sbp_papers/integrated1/fox_dynam_window_collision.pdf), Fig. 5); first configuration 0 to 1.2 m/s | no |
+| `prediction_planner` | Own scoring, first configuration without backward speeds | no |
+| `predictive_cem` | Own design, first version stops at zero speed | no |
+| Both hybrids | Own design, backward candidates only behind a switch that is off | no |
 
-`limited_reverse: false` belongs under `scenario_overrides.robot_config` of a campaign. Every run records the
-robot's reverse cap (`robot_reverse_speed_cap_m_s`), the switch and the planner's configuration.
 `tests/planner/test_backward_driving_states.py` drives all ten planners in both states.
 
 Episodes on a differential or bicycle drive record the signed plant speed per step

@@ -14,9 +14,9 @@ Check the recorded settings before assuming these optional fields are present.
 ## Rows and trajectories
 
 Keep the effective physics and algorithm metadata with each outcome. The
-robot's reverse limit belongs to the drive. The planner settings determine
-whether it can request reverse, and reverse time and distance describe what
-it actually did. See [backward driving](../../benchmark_planner_family_coverage.md#backward-driving-on-and-off).
+field `scenario_params.backward_driving` says whether the campaign lets the
+planner drive backward. Reverse time and distance describe what it actually
+did. See [backward driving](../../benchmark_planner_family_coverage.md#backward-driving-in-the-020-comparison).
 
 With `telemetry.analysis_trace: gzip`, the runner writes one compressed JSON
 trajectory per result row and records the path relative to the result file,

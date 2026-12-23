@@ -44,9 +44,16 @@ uv run python scripts/tools/check_foundation_register.py check "$episode_jsonl"
 ```
 
 For main, pass all planner files from that campaign together. This checks the
-recorded plant and observation settings. Use the same expectations for the norm
-set, the PPO addenda and wave 2, which change the tasks or roster. Their own
-inventories establish which episodes belong in each campaign.
+recorded plant and observation settings. The expected reverse limit depends on
+the planner (entry F-12). It is 0.50 m/s for `orca` and `social_force` and zero
+for the others. Use the same expectations for the norm set and wave 2, which
+change the tasks. Their own inventories establish which episodes belong in each
+campaign.
+
+The two PPO campaigns (`ppo_retrained`, `ppo_replacement`) need expectations of
+their own. They do not name the table of backward driving, so their robot keeps
+the reverse limit of 0.50 m/s from the scene files, and this command refuses
+their rows at entry F-12.
 
 The register's grid v1 note refers to earlier recordings. For the
 current comparison the [environment builder](../../../robot_sf/benchmark/map_runner/map_runner_env.py)

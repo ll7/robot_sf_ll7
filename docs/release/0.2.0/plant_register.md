@@ -16,7 +16,8 @@ own 1.0 m radius now read the footprint from the environment.
 The Husky settings come from its navigation software. The frozen 0.0.8 roster
 selects its historical settings explicitly. For 0.2.0 use the [main campaign](../../../configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml)
 and its [release matrix](../../../configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml).
-The default forward limit is 1.67 m/s and the reverse limit is 0.50 m/s.
+The default forward limit is 1.67 m/s. The reverse limit is 0.50 m/s for
+planners that may drive backward and zero for the others.
 An authored speed cap takes precedence over the forward default. The
 reference pedestrian radius is 0.28 m. The 0.58 m doorway is narrower
 than the robot diameter and wider than the reference pedestrian diameter.

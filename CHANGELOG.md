@@ -71,6 +71,7 @@ campaign files and limits. Publication dates, results and DOIs belong in the
   planners are left out because they switched settings by scenario. The other
   two hybrids move from the prefix `hybrid_rule_v3` to `hybrid_rule_v4`, whose
   speed limits use the free distance to people and the robot's own braking.
+  Only ORCA and social force may drive backward in the comparison.
   `predictive_mppi` is now `predictive_cem` because it uses the cross-entropy
   method (#10852). Old records keep their keys.
 - **Forecast model.** Both predictive planners use

@@ -43,21 +43,24 @@ not make their rows part of the comparison.
 ## Which planners run
 
 Use the exact keys when joining tables. Both hybrids share an implementation
-but have different settings. The last column describes whether the planner
-can request reverse motion in the reference configuration.
+but have different settings. The last column says whether the planner may
+drive backward. [One table](../../../configs/benchmarks/backward_driving_v0_2_0.yaml)
+decides it for all campaigns. The methods of ORCA and social force choose any
+direction. The other eight planners were published or first configured with
+forward speeds only. All may turn on the spot.
 
-| Key | Controller | Reverse |
+| Key | Controller | Backward |
 | --- | --- | --- |
 | `goal` | Goal seeking | No |
 | `social_force` | Social force | Yes |
-| `orca` | Optimal reciprocal collision avoidance | No |
-| `socnav_sampling` | Bounded sampling | Yes |
+| `orca` | Optimal reciprocal collision avoidance | Yes |
+| `socnav_sampling` | Bounded sampling | No |
 | `sacadrl` | GA3C-CADRL | No |
-| `risk_dwa` | Risk-aware dynamic window | Yes |
+| `risk_dwa` | Risk-aware dynamic window | No |
 | `hybrid_rule_v4_fast_progress_static_escape` | Rule-based hybrid | No |
 | `hybrid_rule_v4_fast_progress_static_escape_continuous` | Hybrid with corridor subgoals | No |
-| `prediction_planner` | Prediction-based search | Yes |
-| `predictive_cem` | Cross-entropy method (CEM) | Yes |
+| `prediction_planner` | Prediction-based search | No |
+| `predictive_cem` | Cross-entropy method (CEM) | No |
 
 The last two use [predictive_v0_2_0_world_v2_h20](../../../configs/training/predictive/predictor_v0_2_0_world_v2_h20.md)
 on CPU with up to 16 agents and 20 steps of 0.1 s each. The two seconds
@@ -69,7 +72,8 @@ running. The demo needs neither the campaign inputs nor this model.
 - The [robot](plant_register.md) is a differential-drive disc of radius 0.35 m.
   Its default forward limit is 1.67 m/s. The overtaking scenario
   `francis2023_pedestrian_overtaking` caps the robot at 0.70 m/s.
-  Reverse is capped at 0.50 m/s. Acceleration and braking limits are 1.0 and
+  A planner that may drive backward is limited to 0.50 m/s in that
+  direction, every other one to zero. Acceleration and braking limits are 1.0 and
   2.5 m/s². Turn rate and angular acceleration are limited to 1.0 rad/s and
   3.2 rad/s². Under `goal_zone_entry_v1` the robot has arrived when its
   center enters the goal rectangle or comes within 0.20 m of the sampled

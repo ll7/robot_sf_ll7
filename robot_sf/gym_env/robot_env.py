@@ -686,6 +686,7 @@ class RobotEnv(BaseEnv):
             orig_obs_space,
         )
 
+        occupancies[0].seed_lidar(env_config.sim_config.pedestrian_seed)
         # Store configuration for factory pattern compatibility
         self.config = env_config
         self.grid_config = env_config.grid_config
@@ -753,6 +754,7 @@ class RobotEnv(BaseEnv):
             return
         self.applied_seed = int(seed)
         self.simulator.repopulate_crowd(seed=int(seed))
+        self.state.occupancy.seed_lidar(seed)
         self._crowd_established_by_seeded_reset = True
 
     def _reset_action_latency_queue(self) -> None:

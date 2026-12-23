@@ -657,7 +657,10 @@ def _dynamic_objects_to_circle_array(occ: ContinuousOccupancy) -> np.ndarray | N
 
 @numba.njit(fastmath=True, nogil=True, cache=DISK_CACHE)
 def range_postprocessing(
-    out_ranges: np.ndarray, scan_noise: np.ndarray, max_scan_dist: float
+    out_ranges: np.ndarray,
+    scan_noise: np.ndarray,
+    max_scan_dist: float,
+    rng: np.random.Generator | None = None,
 ) -> None:
     """Clip and optionally corrupt ray ranges in place.
 
@@ -668,6 +671,7 @@ def range_postprocessing(
             reading with ``max_scan_dist``; corruption scales the reading by a
             fresh random factor.
         max_scan_dist: Maximum sensor range in world units.
+        rng: Private scanner stream. Direct callers may retain the legacy Numba stream.
 
     Notes:
         The input array is modified in place. Callers that need deterministic
@@ -676,10 +680,10 @@ def range_postprocessing(
     prob_scan_loss, prob_scan_corruption = scan_noise
     for i in range(out_ranges.shape[0]):
         out_ranges[i] = min(out_ranges[i], max_scan_dist)
-        if np.random.random() < prob_scan_loss:
+        if (np.random.random() if rng is None else rng.random()) < prob_scan_loss:
             out_ranges[i] = max_scan_dist
-        elif np.random.random() < prob_scan_corruption:
-            out_ranges[i] = out_ranges[i] * np.random.random()
+        elif (np.random.random() if rng is None else rng.random()) < prob_scan_corruption:
+            out_ranges[i] = out_ranges[i] * (np.random.random() if rng is None else rng.random())
 
 
 @lru_cache(maxsize=32)
@@ -786,7 +790,7 @@ def _lidar_ray_scan_impl(
                 dynamic_robot_circles,
                 ray_angles_out,
             )
-    range_postprocessing(ranges, scan_noise, scan_dist)
+    range_postprocessing(ranges, scan_noise, scan_dist, occ.lidar_rng)
     return ranges, ray_angles_out
 
 

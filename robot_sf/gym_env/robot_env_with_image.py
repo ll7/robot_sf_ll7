@@ -108,6 +108,7 @@ class RobotEnvWithImage(RobotEnv):
             sim_view=getattr(self, "sim_ui", None),
         )
 
+        occupancies[0].seed_lidar(env_config.sim_config.pedestrian_seed)
         # Setup initial state of the robot with the new sensor fusion
         self.state = RobotState(
             self.simulator.robot_navs[0],

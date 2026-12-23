@@ -166,6 +166,8 @@ class MultiRobotEnv(MultiAgentEnv):
 
         for sim in self.simulators:
             occupancies, sensors = init_collision_and_sensors(sim, env_config, orig_obs_space)
+            for index, occ in enumerate(occupancies, start=len(self.states)):
+                occ.seed_lidar(env_config.sim_config.pedestrian_seed, index)
             states = [
                 RobotState(
                     nav,
@@ -261,7 +263,8 @@ class MultiRobotEnv(MultiAgentEnv):
                 for sim in self.simulators:
                     sim.repopulate_crowd(seed=int(seed))
             self.sim_worker_pool.map(lambda sim: sim.reset_state(), self.simulators)
-            for state in self.states:
+            for index, state in enumerate(self.states):
+                state.occupancy.seed_lidar(seed, index)
                 reset_episode_counter_for_seed(state, seed)
             obs = self.obs_worker_pool.map(lambda s: s.reset(), self.states)
 

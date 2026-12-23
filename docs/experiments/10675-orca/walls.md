@@ -223,6 +223,27 @@ on the search. In the events, 13 wall contacts became arrivals and two arrivals
 became wall contacts. Eight arrivals became contacts with a person, and 25 went the
 other way.
 
+**People.** In the footway events the real walls alone raise the contacts with
+people from 97 to 115. The search inside the walls lowers them to 98, one more than
+with the thick walls. The sum hides differences between the events:
+
+| Footway event | Person contacts, thick walls | Person contacts, both corrections |
+| --- | ---: | ---: |
+| A person steps out of a doorway | 13 | 20 |
+| A second person appears from behind a wall | 23 | 29 |
+| Blind corner | 43 | 39 |
+| Oncoming person who does not yield | 10 | 8 |
+| Person who turns back | 5 | 1 |
+| Oncoming person who yields | 3 | 1 |
+
+In narrow encounters with a person who does not yield, ORCA now turns aside less.
+On the 1.80 m footway its path spans 28.9 cm sideways instead of 30.8 cm (mean of
+ten starts). On the 2.50 m footway it spans 24.9 cm instead of 29.4 cm. The real
+walls alone already have this effect, the search does not change it. When the
+person yields, the path spans more on 1.80 m (35.1 instead of 26.0 cm) and less on
+2.50 m (26.5 instead of 31.2 cm). These runs do not show whether turning aside less
+causes the additional contacts in other events.
+
 **What remains.** The remaining ten wall contacts occur in
 `wave_2_lead_stop_2p50_h06` (5), `wave_2_lead_stop_2p50_h10` (4) and
 `wave_2_approach_1p80` (1). They have the cause described for

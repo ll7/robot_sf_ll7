@@ -34,8 +34,14 @@ keeps the 0.2.0 drive limits, reverse cap, wall force, pedestrian response,
 pedestrian sizes and speeds, and limited view. The [campaign file][p0r] is a
 copy of the `P1` file that changes only its name, its episode count, the radius
 and its scenario list. A test compares the two files key by key and allows
-only those four differences. The simulator passes the robot radius to the
-pedestrian force, so pedestrians react to the larger body. [P0r tests][tests]
+only those four differences and the goal rule. The simulator passes the robot
+radius to the pedestrian force, so pedestrians react to the larger body.
+[P0r tests][tests]
+
+The goal rule differs since the correction of 23 December 2026: `P1` draws goals
+that leave 0.35 m between body and wall, `P0r` keeps the earlier 0.10 m. The
+1.0 m robot has no such goal in `francis2023_narrow_hallway_scaled_v1`. A
+comparison of `P0r` with `P1` therefore includes slightly different goals.
 
 The design matches the other plants: the same two hybrids, the same eight
 arms (guard on or off × escape on or off), the same 30 sealed evaluation seeds,

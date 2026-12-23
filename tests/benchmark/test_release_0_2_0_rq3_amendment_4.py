@@ -29,6 +29,8 @@ BINDINGS = (
 )
 AMENDMENT_4 = ROOT / "docs/benchmark/release_0_2_0_rq3_amendment_4.md"
 EXPECTED_P0R_COUNT = 10800
+# A robot of 1.0 m radius finds no goal under the later rule in one hallway, so P0r keeps the first.
+GOAL_RULE = "scenario_overrides.simulation_config.robot_goal_sampling_policy"
 # Public development seeds stand in for the sealed evaluation set, which is never opened here.
 DEV_SEEDS = list(range(1001, 1031))
 
@@ -55,7 +57,7 @@ def _flatten(mapping: dict[str, Any], prefix: str = "") -> dict[str, Any]:
 
 
 def test_p0r_differs_from_p1_only_in_name_count_radius_and_scenarios() -> None:
-    """The radius override is the only plant change; only name, count and scenario list follow."""
+    """The radius is the only plant change; name, count, scenario list and goal rule follow it."""
     p1, p0r = _flatten(_yaml(P1)), _flatten(_yaml(P0R))
     changed = {key for key in p1.keys() | p0r.keys() if p1.get(key) != p0r.get(key)}
     assert changed == {
@@ -63,7 +65,10 @@ def test_p0r_differs_from_p1_only_in_name_count_radius_and_scenarios() -> None:
         "episode_inventory.expected_count",
         "scenario_overrides.robot_config.radius",
         "scenario_candidates",
+        GOAL_RULE,
     }
+    assert p1[GOAL_RULE] == "footprint_clearance_v2"
+    assert GOAL_RULE not in p0r  # the scene files name footprint_clearance_v1
     assert p0r["name"] == f"{STEM}_rq3_P0r"
     assert p0r["scenario_overrides.robot_config.radius"] == 1.0
     assert p1["scenario_overrides.robot_config.radius"] == 0.45
@@ -105,7 +110,7 @@ def test_p0r_lists_the_p1_scenarios_without_its_exclusions(
 def test_p0r_scenarios_resolve_the_p1_plant_with_the_legacy_radius(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Every P0r scenario builds the P1 robot and simulation settings except the radius."""
+    """Every P0r scenario builds the P1 robot and simulation except radius and goal rule."""
     p1 = {s["name"]: s for s in _load(monkeypatch, P1)[1]}
     for scenario in _load(monkeypatch, P0R)[1]:
         built = build_robot_config_from_scenario(scenario, scenario_path=ROOT / "campaign.yaml")
@@ -115,7 +120,13 @@ def test_p0r_scenarios_resolve_the_p1_plant_with_the_legacy_radius(
         assert built.robot_config.radius == 1.0, scenario["name"]
         assert reference.robot_config.radius == 0.45, scenario["name"]
         assert dataclasses.replace(built.robot_config, radius=0.45) == reference.robot_config
-        assert built.sim_config == reference.sim_config, scenario["name"]
+        assert built.sim_config.robot_goal_sampling_policy == "footprint_clearance_v1"
+        assert reference.sim_config.robot_goal_sampling_policy == "footprint_clearance_v2"
+        same_goals = dataclasses.replace(
+            reference.sim_config,
+            robot_goal_sampling_policy=built.sim_config.robot_goal_sampling_policy,
+        )
+        assert built.sim_config == same_goals, scenario["name"]
         assert (
             built.sim_config.resolved_pedestrian_robot_force_law
             == reference.sim_config.resolved_pedestrian_robot_force_law

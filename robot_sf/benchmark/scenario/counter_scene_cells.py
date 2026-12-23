@@ -229,7 +229,8 @@ def render_all() -> dict[Path, str]:
 
     main = yaml.safe_load(MAIN_SET.read_text(encoding="utf-8"))
     for key in ("includes", "scenario_overrides_by_name"):  # these concern the other scenes
-        assert not set(DOORWAYS) & set(main.pop(key))
+        if set(DOORWAYS) & set(main.pop(key)):
+            raise ValueError(f"{key} of the reference scenes concerns a doorway")
     main_steps = _steps(MAIN_SCHEDULE)
     doors = [entry for entry in main["scenarios"] if entry["name"] in DOORWAYS]
     route = {"route_overrides_file": f"routes/{ROUTE_FILE.name}"}
@@ -256,7 +257,8 @@ def render_all() -> dict[Path, str]:
         for e in walks["scenarios"]
         if e["name"] in SIDEWALK_LAYOUTS
     ]
-    assert len(empty) == len(SIDEWALK_LAYOUTS)
+    if len(empty) != len(SIDEWALK_LAYOUTS):
+        raise ValueError("a sidewalk layout has no empty scene")
     files[SCENARIOS / "counter_sidewalks_empty.yaml"] = _text(
         "the five sidewalk layouts without people", {**walks, "scenarios": empty}
     )

@@ -63,7 +63,7 @@ def test_loaded_campaigns_bind_one_checkpoint_or_no_checkpoint(monkeypatch):
         assert sorted(refs) == ([] if cv else [(key, MODEL) for key in PREDICTIVE]), suffix
         for arm in cfg.planners:
             if arm.key in PREDICTIVE:
-                variant = "pred_cv" if cv else "h20"
+                variant = "h20_pred_cv" if cv else "h20"
                 assert arm.algo == arm.key
                 assert arm.dt_override in (None, 0.1)
                 assert (

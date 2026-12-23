@@ -11,6 +11,7 @@ scenario_overrides:
     ped_radius: 0.28
     desired_speed_mean: 1.30
     desired_speed_std: 0.0
+    robot_goal_sampling_policy: footprint_clearance_v2
   robot_config:
     max_linear_speed: 1.67
     legacy_release_0_0_8: false

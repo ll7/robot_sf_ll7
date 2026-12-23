@@ -207,7 +207,7 @@ rows:
 
   - id: successor-svg-maps
     scope: maps
-    globs: ["maps/successor_svg_maps/*.svg", "maps/successor_svg_maps/passage_set/*.svg", "maps/styled/successor_svg_maps/*.svg"]
+    globs: ["maps/successor_svg_maps/*.svg", "maps/successor_svg_maps/passage_set/*.svg", "maps/successor_svg_maps/counter_set/*.svg", "maps/styled/successor_svg_maps/*.svg"]
     status: project-authored
     source: "Robot SF project-authored successor revisions of maps/svg_maps geometry (issue #9725)."
     source_revision_or_access_date: "Repository-authored; validated at the commit running this checker."

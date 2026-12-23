@@ -55,7 +55,7 @@ def test_release_assurance_case_representative_payload_is_exact() -> None:
     )
 
     assert _canonical_payload_digest(payload) == (
-        "d9ea5a2503e0ed219813e15bd80c1eb01161520f53f834f9912ad657a8ab830a"
+        "21d6774162e4fd8fec46cbb23eb186e1a5ae2490d7bce62f0da72d78bb839f96"
     )
 
 

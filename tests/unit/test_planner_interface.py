@@ -17,6 +17,9 @@ from robot_sf.baselines.interface import (
 from robot_sf.baselines.social_force import Observation
 from robot_sf.benchmark.algorithm_metadata import planner_contract_for_algorithm
 
+# The bundled PPO weights cannot read the vector input. These tests need the interface, not the policy.
+_CONFIG = {"ppo": {"fallback_to_goal": True}}
+
 
 class TestObservationConversion:
     """Tests for the shared dict-to-Observation conversion boundary."""
@@ -71,7 +74,7 @@ class TestPlannerInterfaceCompliance:
     def test_planner_has_required_methods(self, algo: str) -> None:
         """Test that all planners have the required protocol methods."""
         planner_class = get_baseline(algo)
-        planner = planner_class(config={}, seed=42)
+        planner = planner_class(config=_CONFIG.get(algo, {}), seed=42)
 
         # Check that planner has all required methods
         assert hasattr(planner, "__init__"), f"{algo} missing __init__"
@@ -157,7 +160,7 @@ class TestPlannerInterfaceCompliance:
     def test_reset_method_with_seed(self, algo: str) -> None:
         """Test that reset method accepts seed parameter."""
         planner_class = get_baseline(algo)
-        planner = planner_class(config={}, seed=42)
+        planner = planner_class(config=_CONFIG.get(algo, {}), seed=42)
 
         # Test reset without seed
         planner.reset()
@@ -171,10 +174,10 @@ class TestPlannerInterfaceCompliance:
     def test_configure_method(self, algo: str) -> None:
         """Test that configure method accepts config parameter."""
         planner_class = get_baseline(algo)
-        planner = planner_class(config={}, seed=42)
+        planner = planner_class(config=_CONFIG.get(algo, {}), seed=42)
 
         # Test configure with dict config
-        new_config = {"v_max": 1.5}
+        new_config = {**_CONFIG.get(algo, {}), "v_max": 1.5}
         planner.configure(new_config)
 
         planner.close()
@@ -183,7 +186,7 @@ class TestPlannerInterfaceCompliance:
     def test_step_accepts_dict_observation(self, algo: str) -> None:
         """Test that step method accepts dict-style observation."""
         planner_class = get_baseline(algo)
-        planner = planner_class(config={}, seed=42)
+        planner = planner_class(config=_CONFIG.get(algo, {}), seed=42)
 
         obs_dict = {
             "dt": 0.1,
@@ -281,7 +284,7 @@ class TestPlannerInterfaceCompliance:
 
         social_force = social_force_class(config={}, seed=42)
         random_planner = random_class(config={}, seed=42)
-        ppo_planner = ppo_class(config={}, seed=42)
+        ppo_planner = ppo_class(config=_CONFIG["ppo"], seed=42)
 
         # These should not raise type errors (if we had runtime type checking)
         planners = [social_force, random_planner, ppo_planner]

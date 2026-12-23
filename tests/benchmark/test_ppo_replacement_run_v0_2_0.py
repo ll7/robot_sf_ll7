@@ -73,6 +73,8 @@ def test_replacement_run_copies_every_main_setting_except_its_arms():
         raw.pop("name")
         raw.pop("planners")
         raw["episode_inventory"].pop("expected_count")
+    # The table of backward driving names the ten planners of the study, no PPO arm.
+    main.pop("backward_driving")
     assert run == main
 
 

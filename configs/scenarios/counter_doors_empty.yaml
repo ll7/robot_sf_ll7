@@ -6,7 +6,7 @@ scenarios:
 - name: counter_door_1p25_empty
   map_file: ../../maps/successor_svg_maps/counter_set/counter_door_1p25_empty.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -23,7 +23,7 @@ scenarios:
 - name: counter_door_1p35_empty
   map_file: ../../maps/successor_svg_maps/counter_set/counter_door_1p35_empty.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -40,7 +40,7 @@ scenarios:
 - name: counter_door_1p45_empty
   map_file: ../../maps/successor_svg_maps/counter_set/counter_door_1p45_empty.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -57,7 +57,7 @@ scenarios:
 - name: counter_door_1p85_empty
   map_file: ../../maps/successor_svg_maps/counter_set/counter_door_1p85_empty.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway

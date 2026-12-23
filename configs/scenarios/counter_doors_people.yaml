@@ -6,7 +6,7 @@ scenarios:
 - name: counter_door_1p25_crossing
   map_file: ../../maps/successor_svg_maps/counter_set/counter_door_1p25_crossing.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -31,7 +31,7 @@ scenarios:
 - name: counter_door_1p25_crossing_later
   map_file: ../../maps/successor_svg_maps/counter_set/counter_door_1p25_crossing_later.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -56,7 +56,7 @@ scenarios:
 - name: counter_door_1p25_toward
   map_file: ../../maps/successor_svg_maps/counter_set/counter_door_1p25_toward.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -81,7 +81,7 @@ scenarios:
 - name: counter_door_1p25_from_opening
   map_file: ../../maps/successor_svg_maps/counter_set/counter_door_1p25_from_opening.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -99,7 +99,7 @@ scenarios:
 - name: counter_door_1p25_from_opening_later
   map_file: ../../maps/successor_svg_maps/counter_set/counter_door_1p25_from_opening_later.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -118,7 +118,7 @@ scenarios:
 - name: counter_door_1p35_crossing
   map_file: ../../maps/successor_svg_maps/counter_set/counter_door_1p35_crossing.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -143,7 +143,7 @@ scenarios:
 - name: counter_door_1p35_crossing_later
   map_file: ../../maps/successor_svg_maps/counter_set/counter_door_1p35_crossing_later.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -168,7 +168,7 @@ scenarios:
 - name: counter_door_1p35_toward
   map_file: ../../maps/successor_svg_maps/counter_set/counter_door_1p35_toward.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -193,7 +193,7 @@ scenarios:
 - name: counter_door_1p35_from_opening
   map_file: ../../maps/successor_svg_maps/counter_set/counter_door_1p35_from_opening.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -211,7 +211,7 @@ scenarios:
 - name: counter_door_1p35_from_opening_later
   map_file: ../../maps/successor_svg_maps/counter_set/counter_door_1p35_from_opening_later.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -230,7 +230,7 @@ scenarios:
 - name: counter_door_1p45_crossing
   map_file: ../../maps/successor_svg_maps/counter_set/counter_door_1p45_crossing.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -255,7 +255,7 @@ scenarios:
 - name: counter_door_1p45_crossing_later
   map_file: ../../maps/successor_svg_maps/counter_set/counter_door_1p45_crossing_later.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -280,7 +280,7 @@ scenarios:
 - name: counter_door_1p45_toward
   map_file: ../../maps/successor_svg_maps/counter_set/counter_door_1p45_toward.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -305,7 +305,7 @@ scenarios:
 - name: counter_door_1p45_from_opening
   map_file: ../../maps/successor_svg_maps/counter_set/counter_door_1p45_from_opening.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -323,7 +323,7 @@ scenarios:
 - name: counter_door_1p45_from_opening_later
   map_file: ../../maps/successor_svg_maps/counter_set/counter_door_1p45_from_opening_later.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -342,7 +342,7 @@ scenarios:
 - name: counter_door_1p85_crossing
   map_file: ../../maps/successor_svg_maps/counter_set/counter_door_1p85_crossing.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -367,7 +367,7 @@ scenarios:
 - name: counter_door_1p85_crossing_later
   map_file: ../../maps/successor_svg_maps/counter_set/counter_door_1p85_crossing_later.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -392,7 +392,7 @@ scenarios:
 - name: counter_door_1p85_toward
   map_file: ../../maps/successor_svg_maps/counter_set/counter_door_1p85_toward.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -417,7 +417,7 @@ scenarios:
 - name: counter_door_1p85_from_opening
   map_file: ../../maps/successor_svg_maps/counter_set/counter_door_1p85_from_opening.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway
@@ -435,7 +435,7 @@ scenarios:
 - name: counter_door_1p85_from_opening_later
   map_file: ../../maps/successor_svg_maps/counter_set/counter_door_1p85_from_opening_later.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_doorway

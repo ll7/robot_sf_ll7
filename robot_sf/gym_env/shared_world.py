@@ -318,6 +318,8 @@ class SharedWorldRunner:
         sim = simulators[0]
         _, _, orig_obs_space = init_spaces(env_config, resolved_map)
         occupancies, sensors = init_collision_and_sensors(sim, env_config, orig_obs_space)
+        for index, occ in enumerate(occupancies):
+            occ.seed_lidar(env_config.sim_config.pedestrian_seed, index)
         d_t = float(env_config.sim_config.time_per_step_in_secs)
         max_ep_time = float(env_config.sim_config.sim_time_in_secs)
         states = [
@@ -392,7 +394,8 @@ class SharedWorldRunner:
             if seed is not None:
                 self._sim.repopulate_crowd(seed=int(seed))
             self._sim.reset_state()
-            for state in self._states:
+            for index, state in enumerate(self._states):
+                state.occupancy.seed_lidar(seed, index)
                 reset_episode_counter_for_seed(state, seed)
                 state.reset()
         self._step_index = 0

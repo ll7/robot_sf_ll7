@@ -68,3 +68,24 @@ def test_vector_workers_use_their_own_reset_seeds():
         first = sample()
         assert not np.array_equal(*first)
         np.testing.assert_array_equal(first, sample())
+
+
+def test_shared_world_scanners_repeat_and_differ():
+    """Several robots in one world each keep a stream from the world's seed."""
+    from robot_sf.gym_env.shared_world import SharedWorldRunner
+
+    config = EnvSettings(lidar_config=LidarScannerSettings(scan_noise=[0.0, 1.0]))
+    world = SharedWorldRunner.create(world_id="noise", env_config=config, num_robots=2, seed=1001)
+
+    def noise(seed):
+        if seed is not None:
+            world.reset(seed=seed)
+        rows = np.ones((2, 32))
+        for row, state in zip(rows, world._states, strict=True):
+            range_postprocessing(row, np.array([0.0, 1.0]), 10.0, state.occupancy.lidar_rng)
+        return rows
+
+    first = noise(1001)
+    assert not np.array_equal(*first)
+    assert not np.array_equal(first, noise(None))
+    np.testing.assert_array_equal(first, noise(1001))

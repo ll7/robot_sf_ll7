@@ -4,12 +4,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from collections import Counter
 from pathlib import Path
 
 import yaml
 
 from robot_sf.benchmark.analysis_trace import map_digest
+from robot_sf.benchmark.fallback_policy import (
+    algorithm_metadata_runtime_marker,
+    runtime_fallback_or_degraded_marker,
+)
 from robot_sf.benchmark.map_runner.map_runner_env import build_env_config
 from robot_sf.benchmark.mirrored_side import MIRROR, check_frame, side_row
 from robot_sf.benchmark.release_map_mirror import reflect_map_definition
@@ -39,23 +44,28 @@ def _originals(folders, wanted):
     return found
 
 
-def _pair(original, mirror):
+def _check_planner(row):
+    # Keep physics configuration (e.g. contact_fallback) out of planner diagnostics.
+    flags = {key: value for key, value in row.items() if not isinstance(value, (dict, list))}
+    if runtime_fallback_or_degraded_marker(flags) or algorithm_metadata_runtime_marker(
+        row["algorithm_metadata"], expected_algorithm=row["algo"]
+    ):
+        raise ValueError("Planner fallback or degraded execution in side test")
+
+
+def _recordings(original, mirror):
     a, b = original[0], mirror[0]
-    params = a["scenario_params"]
-    if "side_test" in params or b["scenario_params"] != {**params, "side_test": MIRROR}:
-        raise ValueError("The pair differs in settings or orientation")
-    for row in (a, b):
-        if row.get("fallback_used") or row["algorithm_metadata"].get("fallback_used"):
-            raise ValueError("Planner fallback in side test")
-    if params.get("backward_driving") != (a["algo"] == "orca"):
-        raise ValueError("Unexpected backward driving setting")
-    if "encounter" in params["metadata"]:
-        draws = [r["algorithm_metadata"]["encounter"]["variation"] for r in (a, b)]
-        if draws[0] != draws[1]:
-            raise ValueError("Different encounter draws")
+    commit = a.get("git_hash")
+    if not re.fullmatch(r"[0-9a-f]{40}", str(commit)) or any(
+        row.get("git_hash") != commit or row.get("provenance", {}).get("git_hash") != commit
+        for row in (a, b)
+    ):
+        raise ValueError("Missing or different simulator commits")
     first, second = recording(*original), recording(*mirror)
-    digest = map_digest(params)
+    digest = map_digest(a["scenario_params"])
     for row, trace in ((a, first), (b, second)):
+        if trace.get("git_hash") != commit:
+            raise ValueError("Recording has a different simulator commit")
         if (
             not digest
             or trace["map_digest"] != digest
@@ -64,6 +74,23 @@ def _pair(original, mirror):
             or trace["scenario_id"] != row["scenario_id"]
         ):
             raise ValueError("Wrong map or recording")
+    return first, second
+
+
+def _pair(original, mirror):
+    a, b = original[0], mirror[0]
+    params = a["scenario_params"]
+    if "side_test" in params or b["scenario_params"] != {**params, "side_test": MIRROR}:
+        raise ValueError("The pair differs in settings or orientation")
+    for row in (a, b):
+        _check_planner(row)
+    if params.get("backward_driving") != (a["algo"] == "orca"):
+        raise ValueError("Unexpected backward driving setting")
+    if "encounter" in params["metadata"]:
+        draws = [r["algorithm_metadata"]["encounter"]["variation"] for r in (a, b)]
+        if draws[0] != draws[1]:
+            raise ValueError("Different encounter draws")
+    first, second = _recordings(original, mirror)
     config = build_env_config(params, scenario_path=REPO / "scoped_scenarios.json")
     (world,) = config.map_pool.map_defs.values()
     check_frame(first["steps"][0], second["steps"][0], world.height)

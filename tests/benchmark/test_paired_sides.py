@@ -64,3 +64,79 @@ def test_missing_or_duplicate_original_fails(tmp_path):
     (folder / "episodes.jsonl").write_text(row * 2)
     with pytest.raises(ValueError, match="Duplicate"):
         paired_sides._originals([tmp_path], wanted)
+
+
+@pytest.fixture
+def trips(monkeypatch):
+    """Two clean trips with in-memory recordings on a real map."""
+    params = {
+        "metadata": {},
+        "backward_driving": False,
+        "map_file": "maps/successor_svg_maps/classic_doorway_high_scaled_v1.svg",
+    }
+    config = paired_sides.build_env_config(
+        params, scenario_path=paired_sides.REPO / "scoped_scenarios.json"
+    )
+    (world,) = config.map_pool.map_defs.values()
+    monkeypatch.setattr(paired_sides, "recording", lambda row, trace: trace)
+    pair = []
+    for mirrored in (False, True):
+        identity = {
+            "scenario_id": "doorway",
+            "seed": 1,
+            "episode_id": str(mirrored),
+            "git_hash": "a" * 40,
+        }
+        row = {
+            **identity,
+            "algo": "sacadrl",
+            "scenario_params": {**params, "side_test": MIRROR} if mirrored else params,
+            "algorithm_metadata": {},
+            "provenance": {"git_hash": identity["git_hash"]},
+            "event_ledger": {"collision_events": []},
+        }
+        robot = {
+            "position": [1, world.height / 2],
+            "velocity": [0, 0],
+            "radius_m": 0.3,
+            "heading": 0,
+        }
+        ped = {**robot, "id": "p", "position": [2, world.height - 1 if mirrored else 1]}
+        frame = {"robot": robot, "pedestrians": [ped]}
+        trace = {**identity, "map_digest": paired_sides.map_digest(params), "steps": [frame]}
+        if mirrored:
+            row["side_test"] = side_row(row, trace, world)
+        pair.append((row, trace))
+    return pair
+
+
+@pytest.mark.parametrize(
+    "runtime",
+    [
+        {"checkpoint_provenance": {"fallback_triggered": True}},
+        {"foresight_prediction": {"fallback_used": True}},
+        {"fallback_count": 1},
+        {"fallback_triggered": True},
+        {"proxemic_costmap": {"fallback_or_degraded": True}},
+    ],
+)
+def test_pair_refuses_planner_fallback(trips, runtime):
+    trips[1][0]["algorithm_metadata"]["planner_runtime"] = runtime
+    with pytest.raises(ValueError, match="fallback"):
+        paired_sides._pair(*trips)
+
+
+@pytest.mark.parametrize("source", ["pair", "provenance", "recording", "unknown"])
+def test_pair_refuses_unverified_simulator_version(trips, source):
+    row, trace = trips[0]
+    if source == "pair":
+        row["git_hash"] = row["provenance"]["git_hash"] = trace["git_hash"] = "b" * 40
+    elif source == "unknown":
+        for row, trace in trips:
+            row["git_hash"] = row["provenance"]["git_hash"] = trace["git_hash"] = "unknown"
+    elif source == "provenance":
+        row["provenance"]["git_hash"] = "b" * 40
+    else:
+        trace["git_hash"] = "b" * 40
+    with pytest.raises(ValueError, match="simulator"):
+        paired_sides._pair(*trips)

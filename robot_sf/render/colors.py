@@ -68,9 +68,11 @@ LEGACY_COLORS: dict[str, tuple[int, ...]] = {
     "robot_route": (30, 30, 255),
     "robot": (0, 0, 200),
     "robot_action": (65, 105, 225),
+    "robot_speed": (65, 105, 225),
     "robot_accel": (255, 215, 0),
     "robot_rotation": (255, 165, 0),
     "pedestrian_action": (255, 50, 50),
+    "pedestrian_speed": (255, 50, 50),
     "robot_goal": (0, 204, 102),
     "lidar": (238, 160, 238, 128),
     "grid_obstacle": (255, 255, 0),
@@ -81,6 +83,29 @@ LEGACY_COLORS: dict[str, tuple[int, ...]] = {
     "ped_trail": (255, 100, 100),
     "ego_ped_trail": (200, 0, 200),
 }
+
+# The roles that color overrides could change before the shared palette. Overrides of these
+# roles are part of the image observation. Later roles only change the display.
+SENSOR_OVERRIDE_ROLES = (
+    "background",
+    "obstacle",
+    "robot",
+    "robot_action",
+    "pedestrian",
+    "pedestrian_action",
+    "ego_ped",
+    "robot_goal",
+    "robot_route",
+    "ped_route",
+    "ped_spawn_zone",
+    "ped_goal_zone",
+)
+
+
+def sensor_colors(overrides: dict[str, tuple[int, ...]] | None) -> dict[str, tuple[int, ...]]:
+    """Return the original colors with the overrides that belong to image observations."""
+    custom = overrides or {}
+    return LEGACY_COLORS | {role: custom[role] for role in SENSOR_OVERRIDE_ROLES if role in custom}
 
 
 def contact(target: str) -> str:

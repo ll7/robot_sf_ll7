@@ -447,7 +447,8 @@ class SimulationView:
             sensor = copy(self)
             sensor._ped_last_directions = self._ped_last_directions.copy()
             sensor._text_overlay = SimViewTextOverlay(sensor)
-            sensor.color_overrides = colors.LEGACY_COLORS
+            sensor.legacy_marks = True
+            sensor.color_overrides = colors.sensor_colors(self.color_overrides)
             if (
                 self.sensor_screen is None
                 or self.sensor_screen.get_size() != self.screen.get_size()
@@ -837,7 +838,7 @@ class SimulationView:
         """
         self._robot_start = None
         if self.sensor_screen is not None:
-            self.sensor_screen.fill(colors.LEGACY_COLORS["background"])
+            self.sensor_screen.fill(colors.sensor_colors(self.color_overrides)["background"])
         self.screen.fill(self._style_color("background", BACKGROUND_COLOR))
         if self._use_display:
             pygame.display.update()
@@ -1246,7 +1247,9 @@ class SimulationView:
             origin=origin,
             direction=speed_dir,
             speed_mps=speed_mps,
-            color=self._style_color("robot_action", ROBOT_ACTION_COLOR),
+            color=self._style_color(
+                "robot_speed", self._style_color("robot_action", ROBOT_ACTION_COLOR)
+            ),
             speed_scale=1.0,
         )
 
@@ -1338,7 +1341,9 @@ class SimulationView:
                 origin=(float(p1[0]), float(p1[1])),
                 direction=direction,
                 speed_mps=speed_mps,
-                color=self._style_color("pedestrian_action", PED_ACTION_COLOR),
+                color=self._style_color(
+                    "pedestrian_speed", self._style_color("pedestrian_action", PED_ACTION_COLOR)
+                ),
                 speed_scale=float(self.ped_velocity_scale),
             )
 

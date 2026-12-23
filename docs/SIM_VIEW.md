@@ -43,6 +43,10 @@ and normalizes it as before. `ImageSensorFusion` supplies the result as
 the camera, process input or append video frames. Views without an image sensor
 paint once. The numeric occupancy and lidar data are independent of their overlays.
 
+Color overrides stay part of the image observation, as before the shared
+palette, for the roles in `SENSOR_OVERRIDE_ROLES`. Overrides of other roles,
+such as the lidar or the planned path, only change the display.
+
 The built-in planners and training code do not sample the display colors.
 An external consumer of a screenshot, video or `rgb_array` render sees the
 display palette. Use the image observation for the original sensor pixels.

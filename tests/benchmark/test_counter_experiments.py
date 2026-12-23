@@ -180,6 +180,7 @@ def test_every_condition_changes_its_campaign_and_counts_the_planned_trips():
     assert trips["sidewalks_empty"] == 500 and trips["hidden_people"] <= 240
     assert trips["half_step"] == 1600
     assert sum(n for name, n in trips.items() if name.startswith("repeat_")) == 308
+    assert trips["following_rule"] == 3300
     assert trips["other_computer"] == trips["without_recording"] == 60
 
 

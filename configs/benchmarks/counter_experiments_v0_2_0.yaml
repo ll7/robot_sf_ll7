@@ -133,7 +133,9 @@ conditions:
     section: "7.4"
     campaign: main
     simulation_config: {pedestrian_following_speed: true}
-    scenarios: [francis2023_robot_crowding, classic_realworld_double_bottleneck_high, classic_group_crossing_high, francis2023_perpendicular_traffic, classic_cross_trap_high, classic_head_on_corridor_medium, classic_urban_crossing_medium, classic_station_platform_medium, francis2023_circular_crossing, classic_cross_trap_medium, francis2023_crowd_navigation, classic_group_crossing_medium, francis2023_parallel_traffic, classic_overtaking_medium, classic_merging_medium, classic_t_intersection_medium, classic_cross_trap_low, classic_group_crossing_low, classic_overtaking_low, classic_doorway_high_scaled_v1, classic_merging_low, classic_head_on_corridor_low, classic_t_intersection_low, classic_doorway_medium_scaled_v1, classic_bottleneck_high_scaled_v1, classic_doorway_high]
+    # Every scene of the main set with more than one person. Where nobody follows closely, the rule
+    # must change nothing.
+    scenarios: [classic_bottleneck_high, classic_realworld_double_bottleneck_high, classic_station_platform_medium, classic_cross_trap_low, classic_cross_trap_medium, classic_cross_trap_high, classic_doorway_low, classic_doorway_medium, classic_doorway_high, classic_group_crossing_low, classic_group_crossing_medium, classic_group_crossing_high, classic_head_on_corridor_low, classic_head_on_corridor_medium, classic_merging_low, classic_merging_medium, classic_overtaking_low, classic_overtaking_medium, classic_t_intersection_low, classic_t_intersection_medium, classic_urban_crossing_medium, francis2023_join_group, francis2023_leave_group, francis2023_crowd_navigation, francis2023_parallel_traffic, francis2023_perpendicular_traffic, francis2023_circular_crossing, francis2023_robot_crowding, corridor_8m_pillar_offset_1p2m__oncoming_3, plaza_28m__crossing_stream_4__angle_135, classic_doorway_medium_scaled_v1, classic_doorway_high_scaled_v1, classic_bottleneck_high_scaled_v1]
     starts: 10
     use: development
   sidewalks_empty:

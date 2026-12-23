@@ -1,17 +1,20 @@
 """Plan the robot's route again during a run when a wall stands in its way.
 
 The route is checked after every motion step. While a wall is nearer than the robot's radius to the
-straight line from the robot to its next route point, the rest of the route is replaced by the
-shortest way to the goal around the walls. People are not part of it. The planners read the new
-points as they read the old ones.
+straight line from the robot to its next route point, the rest of the route is replaced by a way to
+the goal around the walls, also where a route had points of its own. People are not part of it. The
+planners read the new points as they read the old ones.
 
-With the late start the rule waits until the robot has stood for 4.9 s, as ``standing`` defines it.
-Until then the trip is the trip without the rule, step by step. If a robot that stood then drives
-on, the missing near point kept it there, and not the place where it waited.
+With the late start the rule waits until such a wall is in the way of a robot that stands, as
+``standing`` defines it. Until then the trip is the trip without the rule, step by step. A robot
+that waits with a free line ahead does not start it. From the first new route on, the rule stays on.
+If a robot that stood then drives on, the missing near point kept it there, and not the place where
+it waited.
 
-The shortest way comes from a visibility graph (Lozano-Perez and Wesley 1979): walls are widened by
-the robot's radius plus a margin, and the turning points are their corners. It is the way that Theta*
-approximates on a grid, without the error of the cells.
+The way is the shortest one over the corners of the widened walls, a visibility graph (Lozano-Perez
+and Wesley 1979). Walls are widened by the robot's radius plus a margin and keep their square corners.
+A way that cuts a corner on a circle around the wall can be a little shorter. Theta* on a grid
+approximates the same way.
 """
 
 from __future__ import annotations
@@ -22,17 +25,23 @@ from typing import TYPE_CHECKING, Any
 
 import networkx as nx
 from shapely.geometry import LineString, Point, box
-from shapely.ops import unary_union
+from shapely.ops import nearest_points, unary_union
 
 from robot_sf.nav.standing import places_needed, stands
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from robot_sf.common.types import Vec2D
     from robot_sf.nav.map_config import MapDefinition
     from robot_sf.nav.navigation import RouteNavigator
     from robot_sf.sim.sim_config import SimulationSettings
 
 _ROUNDING_M = 1e-6
+
+
+def _point(place: Sequence[float]) -> Vec2D:
+    return float(place[0]), float(place[1])
 
 
 class RouteAgain:
@@ -53,38 +62,44 @@ class RouteAgain:
         Args:
             map_def: Map with the walls.
             radius: Robot radius in meters.
-            margin: Room beside the robot in meters that a new route keeps where it turns.
-            after_standing: Whether the rule starts only once the robot has stood.
+            margin: Room beside the robot in meters that a new route keeps.
+            after_standing: Whether the rule waits for a robot that stands.
             dt: Simulation step in seconds, for the time that a robot has stood.
             start: Place of the robot at the reset; it counts as the first place.
         """
         if not isfinite(margin) or margin < 0:
             raise ValueError("robot_route_again_margin_m must be a finite number >= 0")
         self._radius, self._margin = float(radius), float(margin)
-        self._room = self._radius + self._margin
         self._after_standing, self._dt = after_standing, float(dt)
         self._started_step = None if after_standing else 0
         self._places: deque[Vec2D] = deque(maxlen=places_needed(self._dt))
         if start is not None:
-            self._places.append((float(start[0]), float(start[1])))
-        self._map_box = (0.0, 0.0, float(map_def.width), float(map_def.height))
+            self._places.append(_point(start))
+        inside = box(0.0, 0.0, float(map_def.width), float(map_def.height))
+        # Leaving the map counts as a wall contact, so its edge is a wall as well.
         self._walls = unary_union(
             [
-                # Leaving the map counts as a wall contact, so its edge is a wall as well.
-                box(-1.0, -1.0, map_def.width + 1.0, map_def.height + 1.0).difference(
-                    box(*self._map_box)
-                ),
+                inside.buffer(1.0, join_style="mitre").difference(inside),
                 *(part.buffer(0) for wall in map_def.obstacles for part in wall.iter_polygons()),
             ]
         )
-        self._corners = self._widened_corners()
+        room = self._radius + self._margin
+        self._free = inside.difference(self._walls.buffer(room, join_style="mitre"))
+        self._closed = self._walls.buffer(room - _ROUNDING_M, join_style="mitre")
+        rings = [
+            ring
+            for part in getattr(self._free, "geoms", [self._free])
+            for ring in (part.exterior, *part.interiors)
+        ]
+        self._corners = sorted({_point(corner) for ring in rings for corner in ring.coords})
         self._graph = nx.Graph()
         self._graph.add_nodes_from(self._corners)
         for index, corner in enumerate(self._corners):
             self._connect(self._graph, corner, self._corners[index + 1 :])
         self._step = 0
-        self._blocked_steps = 0
+        self._planned_steps = 0
         self._routes: list[dict[str, Any]] = []
+        self._targets: list[dict[str, Any]] = []
 
     @classmethod
     def from_settings(
@@ -107,82 +122,123 @@ class RouteAgain:
         dt = settings.time_per_step_in_secs
         return cls(map_def, radius=radius, margin=margin, after_standing=late, dt=dt, start=start)
 
-    def _waits(self, here: Vec2D) -> bool:
-        """Return whether the late start still waits for the robot to stand."""
-        if self._started_step is not None:
-            return False
-        self._places.append(here)
-        if not stands(tuple(self._places), dt=self._dt):
-            return True
-        self._started_step = self._step
-        return False
-
-    def _widened_corners(self) -> list[Vec2D]:
-        wide = self._walls.buffer(self._room, join_style="mitre")
-        rings = [
-            ring
-            for part in getattr(wide, "geoms", [wide])
-            for ring in (part.exterior, *part.interiors)
-        ]
-        corners = {(float(x), float(y)) for ring in rings for x, y in ring.coords}
-        return sorted(c for c in corners if self._clearance(c) >= self._room - _ROUNDING_M)
-
-    def _clearance(self, *points: Vec2D) -> float:
+    def _body_passes(self, *points: Vec2D) -> bool:
+        """Return whether the robot's body has room at a place or along a line."""
         shape = Point(points[0]) if len(points) == 1 else LineString(points)
-        return float(shape.distance(self._walls))
+        return shape.distance(self._walls) >= self._radius - _ROUNDING_M
 
-    def _connect(self, graph: nx.Graph, point: Vec2D, others: list[Vec2D]) -> None:
-        """Connect points with room on the whole line, or as much as its nearer end has."""
+    def _connect(self, graph: nx.Graph, point: Vec2D, others: Sequence[Vec2D]) -> None:
+        """Connect points between which no widened wall lies."""
         for other in others:
-            room = min(self._room, self._clearance(point), self._clearance(other))
-            if self._clearance(point, other) >= room - _ROUNDING_M:
+            if point != other and not self._closed.intersects(LineString((point, other))):
                 graph.add_edge(point, other, weight=dist(point, other))
 
-    def shortest(self, start: Vec2D, goal: Vec2D) -> list[Vec2D] | None:
-        """Return the turning points and the goal, or None when no way has enough room."""
-        graph = self._graph.copy()
-        self._connect(graph, start, [*self._corners, goal])
-        self._connect(graph, goal, self._corners)
-        try:
-            return nx.shortest_path(graph, start, goal, weight="weight")[1:]
-        except (nx.NetworkXNoPath, nx.NodeNotFound):
+    def _into_free(self, place: Vec2D) -> Vec2D | None:
+        """Return the nearest place with the full room, or None if the body cannot go there."""
+        if not self._closed.intersects(Point(place)):
+            return place
+        if self._free.is_empty:
             return None
+        nearest = _point(nearest_points(self._free, Point(place))[0].coords[0])
+        return nearest if self._body_passes(place, nearest) else None
+
+    def shortest(self, start: Vec2D, goal: Vec2D) -> list[Vec2D] | None:
+        """Return the turning points and the goal, or None when no way has enough room.
+
+        The whole way has the room of the widened walls. Only a start or goal that lies nearer to a
+        wall is joined to it by the straight line to the nearest place with that room.
+        """
+        first, last = self._into_free(start), self._into_free(goal)
+        if first is None or last is None:
+            return None
+        graph = self._graph.copy()
+        graph.add_nodes_from((first, last))
+        self._connect(graph, first, [*self._corners, last])
+        self._connect(graph, last, self._corners)
+        try:
+            way = nx.shortest_path(graph, first, last, weight="weight")
+        except nx.NetworkXNoPath:
+            return None
+        # The joining place is no turning point where the body can go straight on.
+        if first != start:
+            way = way[1:] if len(way) > 1 and self._body_passes(start, way[1]) else way
+            way = [start, *way]
+        if last != goal:
+            way = way[:-1] if len(way) > 1 and self._body_passes(way[-2], goal) else way
+            way = [*way, goal]
+        return way[1:]
+
+    def due(self, places: Sequence[Vec2D], target: Vec2D) -> bool:
+        """Return whether a wall is in the way of the robot, and for the late start whether it stands.
+
+        Args:
+            places: The robot's places since the reset, or the last ones; the latest one counts.
+            target: The next route point.
+        """
+        here = places[-1]
+        if not self._body_passes(here) or self._body_passes(here, target):
+            return False  # a robot in contact with a wall has ended its trip
+        return not self._after_standing or stands(places, dt=self._dt)
 
     def update(self, nav: RouteNavigator) -> None:
         """Check the line to the next route point once per step and replace the route if needed."""
         self._step += 1
-        here = (float(nav.pos[0]), float(nav.pos[1]))
-        if self._waits(here) or not nav.waypoints or nav.reached_destination:
+        here = _point(nav.pos)
+        self._places.append(here)
+        if not nav.waypoints or nav.reached_destination:
             return
-        target = (float(nav.current_waypoint[0]), float(nav.current_waypoint[1]))
-        if self._clearance(here, target) >= self._radius - _ROUNDING_M:
-            return
-        self._blocked_steps += 1
+        target = _point(nav.current_waypoint)
+        if self._started_step is None:
+            due = self.due(tuple(self._places), target)
+        else:
+            due = self._body_passes(here) and not self._body_passes(here, target)
+        if due:
+            self._plan(nav, here)
+        if self._targets:
+            self._note_target(nav)
+
+    def _plan(self, nav: RouteNavigator, here: Vec2D) -> None:
+        self._planned_steps += 1
         goal = nav.waypoints[-1]
-        points = self.shortest(here, (float(goal[0]), float(goal[1])))
+        points = self.shortest(here, _point(goal))
         if points is not None:
             points[-1] = goal
             nav.waypoints, nav.waypoint_id = [here, *points], 1
             nav.reached_waypoint = False
+            if self._started_step is None:
+                self._started_step = self._step
+            if not self._targets:
+                self._note_target(nav)
         shown = None if points is None else [[float(x), float(y)] for x, y in points]
         if not self._routes or self._routes[-1]["points"] != shown:
             self._routes.append({"step": self._step, "position": list(here), "points": shown})
 
-    def record(self) -> dict[str, Any]:
-        """Return every new route once, with the step, the place and its points.
+    def _note_target(self, nav: RouteNavigator) -> None:
+        point = list(_point(nav.current_waypoint))
+        if not self._targets or self._targets[-1]["point"] != point:
+            self._targets.append({"step": self._step, "point": point})
 
-        ``points`` is None when no way with enough room exists; the old route then stays. A route
-        that was only confirmed at the following steps is not repeated; ``steps_planned`` counts all.
-        ``started_step`` is the step after which the rule was on: 0 from the reset on, None if the
-        late start still waited at the end. The planner's next command is the first that can differ.
+    def record(self) -> dict[str, Any]:
+        """Return what the rule did.
+
+        * ``started_step``: step after which the rule was on: 0 without the late start, None if the
+          late start never found a wall in the way of a standing robot.
+        * ``routes``: every new route once, with the step after which it applied, the robot's place
+          and the points. A route that was only confirmed at the following steps is not repeated;
+          ``steps_planned`` counts all. ``points`` is None when no way with enough room exists; the
+          old route then stays.
+        * ``targets``: every change of the next route point from the first new route on.
+
+        The planner's command after a step is the first that a change at this step can alter.
         """
         return {
             "reason": "a wall was nearer than the robot radius to the line to the next route point",
             "margin_m": self._margin,
             "after_standing": self._after_standing,
             "started_step": self._started_step,
-            "steps_planned": self._blocked_steps,
+            "steps_planned": self._planned_steps,
             "routes": self._routes,
+            "targets": self._targets,
         }
 
 

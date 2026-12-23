@@ -3113,6 +3113,7 @@ def _set_simulation_override_attr(
         "pedestrian_uncertainty_envelope_enabled",
         "reset_heading_toward_target",
         "pedestrian_following_speed",
+        "robot_route_again_after_standing",
         "pedestrian_robot_line_of_sight",
         "pedestrian_robot_steering",
         "pedestrian_robot_braking",
@@ -3271,6 +3272,8 @@ _SIMULATION_OVERRIDE_ATTRS = (
     "goal_radius",
     "goal_completion_policy",
     "robot_goal_sampling_policy",
+    "robot_route_again_margin_m",
+    "robot_route_again_after_standing",
     "reset_heading_toward_target",
     "pedestrian_model",
     "obstacle_force_law",
@@ -3349,6 +3352,17 @@ def _apply_simulation_overrides(  # noqa: C901, PLR0912
         )
 
         parse_interventions(overrides["interventions"])
+    # A second spelling of the same trip would give it another identity and checksum.
+    if overrides.get("robot_route_again_after_standing", True) is not True:
+        raise ValueError(
+            "simulation_config.robot_route_again_after_standing takes only true; "
+            "it is off without the entry, so leave it out"
+        )
+    if type(overrides.get("robot_route_again_margin_m", 0.0)) not in (int, float):
+        raise ValueError(
+            "simulation_config.robot_route_again_margin_m takes only a number; "
+            "it is off without the entry, so leave it out"
+        )
     _apply_group_allocation_mode(config, overrides)
     if "groups" in overrides:
         groups = _coerce_finite_float(overrides["groups"], field_name="simulation_config.groups")

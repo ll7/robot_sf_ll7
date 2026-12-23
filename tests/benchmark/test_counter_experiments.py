@@ -57,24 +57,21 @@ def test_files_are_the_generator_output():
 
 
 @pytest.mark.parametrize("name", cells.DOORWAYS)
-def test_doorway_changes_only_the_route_or_the_people(name):
+def test_doorway_without_people_changes_only_the_people(name):
     main, own = "classic_interactions_francis2023_release_v0_2_0.yaml", "counter_doorways.yaml"
     scenes = _scenes(own)
     original = _scenes(main)[name]
-    route, empty = scenes[f"{name}__point_before_entry"], scenes[f"{name}__no_people"]
-    before, after = _map(original, main), _map(route, own)
+    empty = scenes[f"{name}__no_people"]
+    before, after = _map(original, main), _map(empty, own)
     old, new = before.robot_routes[0], after.robot_routes[0]
-    assert (new.waypoints[0], new.waypoints[-1]) == (old.waypoints[0], old.waypoints[-1])
-    assert (new.spawn_zone, new.goal_zone) == (old.spawn_zone, old.goal_zone)
-    (point,) = new.waypoints[1:-1]
-    # Both wall pieces end at the entry, x = 23 m, and leave the opening between them.
-    walls = unary_union([p for o in before.obstacles for p in o.iter_polygons()])
-    probe = LineString([(22.0, 1.5), (22.0, 26.5)]).difference(walls).bounds
-    assert point == (23.0 + 1.0, pytest.approx((probe[1] + probe[3]) / 2))
-    first, second, third = _start(original, main), _start(route, own), _start(empty, own)
-    assert first["robot"]["position"] == second["robot"]["position"] == third["robot"]["position"]
-    assert first["pedestrians"] == second["pedestrians"]
-    assert first["pedestrians"] and not third["pedestrians"]
+    assert (new.waypoints, new.spawn_zone, new.goal_zone) == (
+        old.waypoints,
+        old.spawn_zone,
+        old.goal_zone,
+    )
+    first, second = _start(original, main), _start(empty, own)
+    assert first["robot"]["position"] == second["robot"]["position"]
+    assert first["pedestrians"] and not second["pedestrians"]
 
 
 def test_main_set_without_people_changes_nothing_else():
@@ -219,6 +216,29 @@ def test_every_condition_changes_its_campaign_and_counts_the_planned_trips():
     assert sum(n for name, n in trips.items() if name.startswith("repeat_")) == 308
     assert trips["following_rule"] == 3300
     assert trips["other_computer"] == trips["without_recording"] == 60
+    # 6.1: the new route for all ten; the late start for every trip of three planners.
+    assert trips["doorway_route_again"] == trips["doorway_no_people"] == 900
+    assert trips["doorway_route_again_after_standing"] == 270
+    assert not [name for name in trips if "point" in name]
+
+
+def test_the_new_route_changes_its_setting_and_nothing_else():
+    table = parts.conditions()
+    names = ("doorway_route_again", "doorway_route_again_after_standing")
+    again, late = (parts.campaign_for(name, table[name])[0] for name in names)
+    main = yaml.safe_load(Path(parts.CAMPAIGN.format("main")).read_text())
+    settings = [c["scenario_overrides"]["simulation_config"] for c in (main, again, late)]
+    on = {"robot_route_again_margin_m": 0.35}
+    assert settings[1] == {**settings[0], **on}
+    assert settings[2] == {**settings[1], "robot_route_again_after_standing": True}
+    for campaign in (again, late):
+        assert campaign["scenario_matrix"] == main["scenario_matrix"]
+        assert campaign["scenario_horizons"] == main["scenario_horizons"]
+        assert campaign["backward_driving"] == main["backward_driving"]
+        assert campaign["scenario_candidates"] == list(cells.DOORWAYS)
+    assert again["planners"] == main["planners"]
+    planners = ["prediction_planner", "predictive_cem", "risk_dwa"]
+    assert [p["key"] for p in late["planners"]] == planners
 
 
 def test_halved_step_doubles_every_time_limit():

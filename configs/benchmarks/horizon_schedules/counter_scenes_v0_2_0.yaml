@@ -20,7 +20,6 @@ scenarios:
   counter_corridor_1p65_line_0p16: {recommended_horizon_steps: 546, status: free_travel_time}
   counter_corridor_1p80_line_0p00: {recommended_horizon_steps: 546, status: free_travel_time}
   counter_corridor_1p80_line_0p16: {recommended_horizon_steps: 546, status: free_travel_time}
-  counter_corridor_1p50_line_0p00_person_later: {recommended_horizon_steps: 546, status: free_travel_time}
   counter_door_1p25_crossing: {recommended_horizon_steps: 524, status: free_travel_time}
   counter_door_1p25_crossing_later: {recommended_horizon_steps: 524, status: free_travel_time}
   counter_door_1p25_toward: {recommended_horizon_steps: 524, status: free_travel_time}

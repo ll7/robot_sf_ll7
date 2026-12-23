@@ -1,7 +1,6 @@
 """Generate the scenes of the counter-experiments: known scenes with one thing changed.
 
-* The three scaled doorways of the main set with a route point 1 m before the entry, or without
-  people. The maps stay the ones of the main set.
+* The three scaled doorways of the main set without people. The maps stay the ones of the main set.
 * The five layouts of the 21 sidewalk scenes without people, on their own maps.
 * A corridor 4 m long, 1.50, 1.65 or 1.80 m wide. One person comes the other way on the centre
   line or 0.16 m beside it. In a file of its own: 1.50 m wide, centre line, the person 3 s later, so
@@ -40,13 +39,10 @@ SIDEWALKS = SCENARIOS / "sidewalk_norm_set_v0_2_0.yaml"
 MAIN_SCHEDULE = SCHEDULES / "release_v0_2_0_main_free_travel_v1.yaml"
 SIDEWALK_SCHEDULE = SCHEDULES / "release_v0_2_0_norm_set_free_travel_v1.yaml"
 SCHEDULE = SCHEDULES / "counter_scenes_v0_2_0.yaml"
+LATER_SCHEDULE = SCHEDULES / "counter_corridor_later.yaml"
 HALF_STEP_SCHEDULE = SCHEDULES / "release_v0_2_0_main_half_step.yaml"
-ROUTE_FILE = SCENARIOS / "routes" / "scaled_doorway_point_before_entry.yaml"
 
 DOORWAYS = tuple(f"classic_doorway_{level}_scaled_v1" for level in ("low", "medium", "high"))
-#: Route of the scaled doorways with one more point, 1 m before the entry at x = 23 m and in the
-#: middle of the opening from y = 12.91 to 14.87 m. The robot comes from the right.
-DOORWAY_ROUTE = ((31.0, 13.45), (24.0, 13.89), (8.0, 13.45))
 
 #: One scene for each layout. Without people the scenes of a layout are the same scene.
 SIDEWALK_LAYOUTS = tuple(
@@ -243,21 +239,13 @@ def render_all() -> dict[Path, str]:
             raise ValueError(f"{key} of the reference scenes concerns a doorway")
     main_steps = _steps(MAIN_SCHEDULE)
     doors = [entry for entry in main["scenarios"] if entry["name"] in DOORWAYS]
-    route = {"route_overrides_file": f"routes/{ROUTE_FILE.name}"}
-    changed = [_variant(e, "point_before_entry", **route) for e in doors]
-    changed += [_variant(e, "no_people", **{_NO_PEOPLE: True}) for e in doors]
+    changed = [_variant(e, "no_people", **{_NO_PEOPLE: True}) for e in doors]
     files[SCENARIOS / "counter_doorways.yaml"] = _text(
-        "the scaled doorways with one more route point, or without people",
-        {**main, "scenarios": changed},
+        "the scaled doorways without people", {**main, "scenarios": changed}
     )
-    files[ROUTE_FILE] = _text(
-        "route of the scaled doorways with a point 1 m before the entry",
-        {
-            "robot_routes": [
-                {"spawn_id": 0, "goal_id": 0, "waypoints": [list(p) for p in DOORWAY_ROUTE]}
-            ]
-        },
-    )
+    # Keep the shared schedule byte-stable for existing campaign checksums. These
+    # historical limits do not register scenes or enable the retired route.
+    steps |= {f"{name}__point_before_entry": main_steps[name] for name in DOORWAYS}
     steps |= {e["name"]: main_steps[e["name"].split("__")[0]] for e in changed}
 
     walks = yaml.safe_load(SIDEWALKS.read_text(encoding="utf-8"))
@@ -287,7 +275,13 @@ def render_all() -> dict[Path, str]:
         files |= {MAP_DIR / f"{s.name}.svg": passages.render_map(s) for s in scenes}
         body = yaml.safe_load(passages.render_matrix(scenes, title, map_prefix=MAP_PREFIX))
         files[SCENARIOS / f"{path}.yaml"] = _text(title, body)
-        steps |= _own_steps(body)
+        if path == "counter_corridor_later":
+            files[LATER_SCHEDULE] = _text(
+                "time limits for the later corridor",
+                _schedule(_own_steps(body), "free_travel_time"),
+            )
+        else:
+            steps |= _own_steps(body)
     for matrix in (passages.PEOPLE_MATRIX, passages.EMPTY_MATRIX):
         steps |= _own_steps(yaml.safe_load(matrix.read_text(encoding="utf-8")))
     files[SCHEDULE] = _text(

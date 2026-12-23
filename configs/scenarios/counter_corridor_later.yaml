@@ -22,6 +22,8 @@ scenarios:
     speed_m_s: 1.2
     metadata: {preserve_authored_speed: true}
     start_delay_s: 3.0
+    wait_at:
+    - {waypoint_index: 1, wait_s: 0.0}
 scenario_overrides:
   simulation_config: {obstacle_force_law: moussaid_2009_nearest_v1}
   robot_config: {radius: 0.35, legacy_release_0_0_8: false, limited_reverse: true, max_reverse_speed: 0.5}

@@ -286,16 +286,22 @@ _ROBOT_RESPONSE_SWITCHES = (
     "pedestrian_robot_steering",
     "pedestrian_robot_braking",
     "pedestrian_following_speed",
+    "robot_route_again_after_standing",
 )
 #: Settings checked on assignment, in the declaration order of their init variables.
-_CHECKED_SETTINGS = (*_ROBOT_RESPONSE_SETTINGS, "pedestrian_following_speed")
+_CHECKED_SETTINGS = (
+    *_ROBOT_RESPONSE_SETTINGS,
+    "pedestrian_following_speed",
+    "robot_route_again_margin_m",
+    "robot_route_again_after_standing",
+)
 
 
-def _checked_setting(name: str, value: Any) -> float | bool:
-    """Validate one pedestrian response or following setting.
+def _checked_setting(name: str, value: Any) -> float | bool | None:
+    """Validate one setting of the people's response, their following or the robot's new route.
 
     Returns:
-        The delay or gap as a float, or the switch.
+        The delay, gap or margin as a float, the switch, or None for a margin that is off.
 
     Raises:
         TypeError: For a nonnumeric delay or gap, or a non-bool switch.
@@ -305,6 +311,8 @@ def _checked_setting(name: str, value: Any) -> float | bool:
         if type(value) is not bool:
             raise TypeError(f"{name} must be bool")
         return value
+    if name == "robot_route_again_margin_m" and value is None:
+        return None
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise TypeError(f"{name} must be a number")
     if not isfinite(float(value)) or value < 0:
@@ -699,6 +707,20 @@ class SimulationSettings:
     measured one, so no release profile selects it.
     """
 
+    robot_route_again_margin_m: InitVar[float | None] = field(default=None, kw_only=True)
+    """Plan the robot's route again when a wall blocks the line to its next route point.
+
+    ``None`` (default) keeps the route fixed for the whole run. A number switches it on and is the
+    room in metres, beside the robot radius, that a new route keeps at walls.
+    """
+
+    robot_route_again_after_standing: InitVar[bool] = field(default=False, kw_only=True)
+    """Whether the new route waits until the robot has stood for 4.9 s (``robot_sf.nav.standing``).
+
+    False (default) starts the rule at the reset. True needs ``robot_route_again_margin_m``. Until
+    the robot has stood, the trip equals the trip with a fixed route.
+    """
+
     @property
     def resolved_pedestrian_robot_force_law(self) -> str:
         """Return the chosen law, with historical defaults for non-foundation runs."""
@@ -732,6 +754,16 @@ class SimulationSettings:
         if self.pedestrian_following_speed:
             overrides["pedestrian_following_speed"] = True
         overrides.update(self._robot_response_overrides())
+        overrides.update(self._route_again_overrides())
+        return overrides
+
+    def _route_again_overrides(self) -> dict[str, Any]:
+        """Return the settings of the robot's new route, or nothing while it is off."""
+        overrides: dict[str, Any] = {}
+        if self.robot_route_again_margin_m is not None:
+            overrides["robot_route_again_margin_m"] = self.robot_route_again_margin_m
+        if self.robot_route_again_after_standing:
+            overrides["robot_route_again_after_standing"] = True
         return overrides
 
     def _robot_response_overrides(self) -> dict[str, Any]:

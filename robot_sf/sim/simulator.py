@@ -89,6 +89,7 @@ from robot_sf.nav.navigation import (
     sample_route,
 )
 from robot_sf.nav.occupancy import circle_collides_any_lines
+from robot_sf.nav.route_again import RouteAgain
 from robot_sf.nav.spawn_clearance import (
     SPAWN_CLEARANCE_MARGIN_M,
     PedestrianRelocationOptions,
@@ -479,6 +480,14 @@ def _make_ped_forces(  # noqa: PLR0913
             )
 
     return forces
+
+
+def _plan_routes_again(simulator: Any) -> None:
+    """Replace routes that a wall blocks; nothing happens while the setting is off."""
+    for route_again, nav in zip(
+        getattr(simulator, "routes_again", ()), simulator.robot_navs, strict=False
+    ):
+        route_again.update(nav)
 
 
 def _record_perceived_robots(simulator: Any) -> None:
@@ -1071,6 +1080,7 @@ class Simulator:
     goal_completion_policy: str = field(init=False)
     robot_goal_sampling_policy: str = field(init=False)
     robot_navs: list[RouteNavigator] = field(init=False)
+    routes_again: list[RouteAgain] = field(init=False, default_factory=list)
     pysf_sim: PySFSimulator = field(init=False)
     pysf_state: PedestrianStates = field(init=False)
     groups: PedestrianGroupings = field(init=False)
@@ -2334,6 +2344,13 @@ class Simulator:
                 )
                 spawn = waypoints[0]
                 robot.reset_state((spawn, self._robot_reset_heading(nav, spawn)))
+        rules = [
+            RouteAgain.from_settings(
+                self.map_def, self.config, radius=float(robot.config.radius), start=robot.pos
+            )
+            for robot in self.robots
+        ]
+        self.routes_again = [rule for rule in rules if rule is not None]
         self._enforce_reset_spawn_clearance()
 
     def _enforce_reset_spawn_clearance(self) -> None:  # noqa: C901
@@ -2619,6 +2636,7 @@ class Simulator:
         for robot, nav, action in zip(self.robots, self.robot_navs, actions, strict=True):
             robot.apply_action(action, self.config.time_per_step_in_secs)
             nav.update_position(robot.pos)
+        _plan_routes_again(self)
         _record_perceived_robots(self)
 
     def get_obstacle_lines(self) -> np.ndarray:

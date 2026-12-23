@@ -356,7 +356,7 @@ def test_admission_fails_on_fallback_contradiction() -> None:
     real config loader.
     """
     packet = _packet()
-    _arm(packet, "ppo")["config_path"] = "configs/baselines/ppo.yaml"
+    _arm(packet, "ppo")["config_path"] = "configs/baselines/ppo_goal_diagnostic.yaml"
     findings = _findings_for(packet, "ppo")
     fallback_findings = [f for f in findings if f.contract == "fallback"]
     assert fallback_findings, (

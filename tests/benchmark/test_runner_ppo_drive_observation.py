@@ -27,7 +27,7 @@ def test_delta_ppo_observation_tracks_current_drive_speed_after_steps() -> None:
         algo="ppo",
         planner=SimpleNamespace(config=config),
         observation_cls=Observation,
-        step_runner=SimpleNamespace(step=step),
+        step_runner=SimpleNamespace(step=step, diagnostics=dict),
         timeout_metadata={},
         metadata={"action_semantics": "velocity_delta"},
         retry_budget=0,

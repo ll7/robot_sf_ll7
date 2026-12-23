@@ -126,6 +126,33 @@ episode in this simulator, and a person who vanishes in sight of the robot would
   that never slows.
 * **Known before.** Nothing about arrivals.
 
+## Sheet 5b: the end of the crossing in the 1.80 m events
+
+* **Requirement.** In the side-entry and delayed-second events the person crosses, pauses for 2.0 s at the end of the crossing and
+  "the robot reaches the pedestrian at that point" at the longer headways (`docs/footway_scenario_coverage_v0_2_0.md`).
+  The authored point is (14, 1.48), 0.42 m beside the robot's route line and 0.20 m before wall contact.
+* **Broken.** The person arrives at 1.42 m/s, overshoots the point by 0.20 m and runs into the wall. The wall takes 0.32 to 0.72 m/s in one
+  step. At the headways of 1.0 and 1.6 s the robot therefore meets a person who has just been moved out of its way.
+* **Proof.** The script alone: 27 of 30 plays (six scenes, five starts).
+* **Concerned.** All planners. The overshoot helps those that drive on without slowing.
+* **Correction.** The person brakes to the authored point at 2.5 m/s². The pause starts when the person stands. One line per
+  scene, and in its control. The setup check of these events used to refuse every stop of the crossing person. It now
+  refuses only a stop at or before the robot's way.
+* **Control.** Release and crossing of the robot's route line stay in the same step, within 0.01 m. Gap to a robot that never slows, script alone, five
+  starts (negative: the bodies would overlap):
+
+  | Event | Headway | 1.80 m before | 1.80 m now | 2.50 m, unchanged |
+  | --- | --- | --- | --- | --- |
+  | side entry | 0.6 s | -0.42 to -0.34 m | the same | -0.58 to -0.44 m |
+  | side entry | 1.0 s | -0.19 to -0.07 m | -0.25 to -0.21 m | -0.31 to -0.12 m |
+  | side entry | 1.6 s | -0.03 to -0.01 m | -0.21 m | -0.13 to -0.02 m |
+  | delayed second | 0.6 s | -0.56 to -0.46 m | the same | -0.55 to -0.49 m |
+  | delayed second | 1.0 s | -0.09 to -0.01 m | -0.21 to -0.19 m | -0.27 to -0.05 m |
+  | delayed second | 1.6 s | -0.11 to -0.01 m | -0.21 to -0.19 m | -0.12 to -0.02 m |
+
+  A robot that keeps to its route and only waits for the person finishes after 15.0 to 20.8 s. The time limit is 59.4 s.
+* **Open.** At 2.50 m the person overshoots the same kind of point by up to 0.37 m, without reaching the wall.
+
 ## Results
 
 Written after the corrections. The robot starts and the first positions of all people are the same before
@@ -212,14 +239,13 @@ starts it arrived 14 times before and 14 times after.
    robot closes on a slower walker ahead, with or without the event. At 1.67 m/s a robot that ignores people runs into that
    walker. At 0.90 m/s it arrives.
 4. No script leads a person into a wall. A wall may be touched, but it must not take more speed than a person can brake
-   away in that step (0.25 m/s). The test names 32 people in 32 scenes that still break the rule, with the reason.
+   away in that step (0.25 m/s). The test names 26 people in 26 scenes that still break the rule, with the reason.
 
 ### Open
 
-* Scripted walkers overshoot a waypoint at a sharp turn and at the end of a walk. In 32 scenes a wall stops one of them in one step. In 21
+* Scripted walkers overshoot a waypoint at a sharp turn and at the end of a walk. In 26 scenes a wall stops one of them in one step. In 21
   that happens at the end of the map, long after the encounter: 17 last targets lie 2 cm from the wall, four walkers overshoot theirs by 0.2 m.
-  In the 1.80 m side-entry and delayed-second events the crossing person overshoots the end of the crossing to the wall. The robot
-  meets the person there at the longer headways. A correction would move the person by up to 0.2 m toward the robot's way, so it would change the encounter. In the three 2.50 m blind-corner events the person turns at a run. The
+  In the three 2.50 m blind-corner events the person turns at a run. The
   last two are the elevator scene and one crowded doorway.
 * In seven reference scenarios a person ends in or beside the robot's start area. A robot that has left does not meet that person again.
 * A snapshot of a running footway event does not hold the event's clock. This was so before and now includes the pause.

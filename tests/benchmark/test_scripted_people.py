@@ -60,7 +60,6 @@ END_WALL = "the last target lies 2 cm from the wall at the end of the map, after
 END_RUN = (
     "overshoots the last target by 0.2 m into the wall at the end of the map, after the encounter"
 )
-STEP_OUT = "overshoots the end of the crossing at 1.42 m/s; the meeting with the robot is there"
 RUNNING_TURN = "turns at 1.6 to 2.25 m/s beside the wall"
 KNOWN_WALL_IMPACTS = {
     **{
@@ -77,11 +76,6 @@ KNOWN_WALL_IMPACTS = {
     **{(f"norm_footway_{width}__same_direction_3", "h3"): END_RUN for width in ("1p80m", "2p50m")},
     **{(f"wave_2_queue_release_{width}", "h3"): END_RUN for width in ("1p80", "2p50")},
     **{(f"wave_2_non_yielding_{width}", "h1"): END_WALL for width in ("1p80", "2p50")},
-    **{
-        (f"wave_2_{family}_1p80_{headway}", "event"): STEP_OUT
-        for family in ("side_entry", "delayed_second")
-        for headway in ("h06", "h10", "h16")
-    },
     **{
         (f"wave_2_blind_corner_2p50_{headway}", "event"): RUNNING_TURN
         for headway in ("h06", "h10", "h16")
@@ -233,7 +227,13 @@ def test_the_way_out_leaves_the_encounter_untouched(suite, name, person, old_end
     home = now.positions[0, index] if turn_back else np.array(old_end)
     distance = np.linalg.norm(before.positions[:, index] - home, axis=1)
     first = 10 if turn_back else 0
-    arrived = first + int(np.argmax(distance[first:] <= 0.2))
+    there = distance <= 0.2
+    script = next(p for p in row["single_pedestrians"] if p["id"] == person)
+    stops = {rule["waypoint_index"] for rule in script.get("wait_at") or []}
+    if any(tuple(map(float, script["trajectory"][i])) == old_end for i in stops):
+        # The person brakes to this point, and the pause starts at rest.
+        there &= np.linalg.norm(before.velocities[:, index], axis=1) < 1e-9
+    arrived = first + int(np.argmax(there[first:]))
     leaves = arrived + round(pause_s / now.dt)
     assert arrived > 10
     assert np.array_equal(now.positions[: leaves + 1], before.positions[: leaves + 1])

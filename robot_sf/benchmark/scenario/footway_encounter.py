@@ -93,7 +93,10 @@ def validate_encounter_layout(config: RobotSimulationConfig, contract: Mapping[s
     actors = {ped.id: ped for ped in map_def.single_pedestrians}
     actor = actors[contract["actor"]]
     path = actor.trajectory
-    if not path or actor.start_delay_s or actor.wait_at or actor.role:
+    # A released actor crosses the robot's way at waypoint 1. A stop after that leaves the event alone.
+    free_from = 2 if contract["action"] == "release" else float("inf")
+    waits = any(rule.waypoint_index < free_from for rule in actor.wait_at or [])
+    if not path or actor.start_delay_s or waits or actor.role:
         raise ValueError("An encounter actor must follow its trajectory from reset")
     if contract["action"] != "release":
         if any(end[0] <= start[0] for start, end in pairwise([actor.start, *path])):

@@ -175,6 +175,23 @@ episode in this simulator, and a person who vanishes in sight of the robot would
 * **Control.** With the script alone every walk is the same to the last bit for at least 15.5 s. The robot has left the map by then
   and the person is 0.4 m from the last target. Afterwards the people behind stand at most 0.3 m elsewhere.
 
+## Sheet 6: people who start their route again in front of the robot
+
+* **Requirement.** A group that has finished its route starts again in the source of the route. For the robot these are new people. In
+  a real place people come into view from the edge or from behind something. SUMO's trip generator can let all traffic enter
+  and leave [at the fringe of the network](https://sumo.dlr.de/docs/Tools/Trip.html). Nobody may appear out of nothing just in front of the robot.
+* **Broken.** In the double bottleneck the eastbound source lies across the robot's route line, directly in front of the robot's start area. A
+  restart keeps 2.42 m from the robot, both bodies and one second of walking, so people appear right in front of it.
+* **Proof.** 17,100 recorded reference runs (ten planners, 30 development starts) hold 44,254 restarts in 23 scenes. In 21 of them the person
+  appears within 3 m and 45 degrees in front of the robot, the nearest 2.48 m away. All 21 are in this scene, in 300 runs. It is
+  also the only scene with a contact within 5 s of a restart: eight runs of the goal baseline and one of GA3C-CADRL.
+* **Concerned.** All planners. Those that brake for people avoid the contact.
+* **Correction.** The eastbound source is the mirror image of the westbound one about the route line, 2.75 m beside it. The other 22 scenes
+  keep 2.9 to 18.6 m. No new number and no new rule in the simulator.
+* **Control.** 31 people as before, at the same start places (five of five starts). Routes and their waypoints stay the same.
+* **Check.** `tests/benchmark/test_crowd_sources.py` compares every source with the robot's route in every live matrix. It finds
+  this scene in its old form and no other.
+
 ## Results
 
 Written after the corrections. The robot starts and the first positions of all people are the same before
@@ -220,6 +237,13 @@ Ten planners, twelve scenes, development starts 1001 to 1005, 1,200 paired runs.
 before and in none now. Every planner arrives as often as before (467 of 600 in all). Four endings change: GA3C-CADRL touches a wall instead of a person twice, and
 the predictive CEM swaps one arrival and one time-out. The second person crosses the robot's way within 0.1 s of the old time in 247 of 259 runs. In the other
 12 the prediction planner or the predictive CEM already drove differently before the release, because they see the first walker 0.5 s further back.
+
+### The source in the double bottleneck
+
+Fifty paired runs, ten planners, starts 1001 to 1005. Restarts within 3 m in front of the robot fall from 6 to 0, and the nearest one in front
+moves from 2.59 to 5.21 m. In 225 runs with the new source there is none either, the nearest at 4.14 m. 27 runs arrive before and 26 now. With 30
+starts for seven planners 101 of 210 runs arrive before and 98 now: 20 are gained and 23 lost. Nothing points to an effect on one planner. The
+paths differ from the first restart on, and small changes grow in a crowd of 31 people.
 
 ### A robot that never leaves its start
 
@@ -268,4 +292,6 @@ starts it arrived 14 times before and 14 times after.
 * Scripted walkers overshoot a waypoint at a sharp turn and at the end of a walk. In two scenes a wall still takes speed from one of
   them: the person who walks to the back wall of the elevator, and one person in a crowded doorway whom two waiting people push aside.
 * In seven reference scenarios a person ends in or beside the robot's start area. A robot that has left does not meet that person again.
+* People also vanish near the robot when they reach the end of their route. In the 17,100 runs of sheet 6 this happens 270 times within 3 m and 45 degrees in front of
+  the robot, in 13 scenes, 116 times in the two T-intersections and 90 times in the double bottleneck. The nearest was 0.67 m away.
 * A snapshot of a running footway event does not hold the event's clock. This was so before and now includes the pause.

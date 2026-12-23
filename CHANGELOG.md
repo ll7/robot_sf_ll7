@@ -206,7 +206,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `francis2023_join_group` stands at the joining radius and no longer pushes into the middle of the
   group. In the twelve delayed-second scenarios the first walker brakes at the turn into the footway
   and no longer runs into the far wall. In the 1.80 m side-entry and delayed-second events the crossing person now stands
-  at the authored end of the crossing. Before, this person overshot it by 0.20 m, out of the robot's way. `tests/benchmark/test_scripted_people.py` checks every script. The 0.0.8 model and its
+  at the authored end of the crossing. Before, this person overshot it by 0.20 m, out of the robot's way. In the
+  double bottleneck nobody starts a route again in front of the robot (`classic_realworld_double_bottleneck_v4.svg`). `tests/benchmark/test_scripted_people.py` checks every script. The 0.0.8 model and its
   scenarios are unchanged. Campaign rows recorded before this change need a new run.
 
 * **The trajectory record says who the planner was shown, with full view too.** With

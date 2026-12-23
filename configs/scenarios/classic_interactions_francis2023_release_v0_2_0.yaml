@@ -456,7 +456,7 @@ scenario_overrides_by_name:
   # opening instead of pinning on a post face, and l-lane starts >= 3.5 m from the robot
   # spawn zone so the reset spawn guard has no reason to move them.
   classic_realworld_double_bottleneck_high:
-    map_file: ../../maps/successor_svg_maps/issue_10849_classic_realworld_double_bottleneck_v3.svg
+    map_file: ../../maps/successor_svg_maps/classic_realworld_double_bottleneck_v4.svg
     simulation_config:
       ped_density: 0.08
     metadata:

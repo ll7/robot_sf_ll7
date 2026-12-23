@@ -33,6 +33,13 @@ conditions:
     scenarios: [classic_doorway_low_scaled_v1__no_people, classic_doorway_medium_scaled_v1__no_people, classic_doorway_high_scaled_v1__no_people]
     starts: 30
     use: study
+  # The reference without people: which planners miss the goal although nobody is there?
+  main_no_people:
+    section: "6.1"
+    campaign: main
+    scenario_matrix: configs/scenarios/counter_main_empty.yaml
+    starts: 5
+    use: study
   hidden_people:
     section: "6.2"
     campaign: main
@@ -170,14 +177,6 @@ conditions:
     planners: {orca: configs/algos/orca_release_v0_2_0_people_horizon_1s.yaml}
     starts: 30
     use: study
-
-  # The reference without people: which planners miss the goal although nobody is there?
-  main_no_people:
-    section: "4"
-    campaign: main
-    scenario_matrix: configs/scenarios/counter_main_empty.yaml
-    starts: 3
-    use: development
 
   # New situations
   passages_people:

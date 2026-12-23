@@ -46,8 +46,14 @@ def trial(row: dict, planner: str, index: int, *, fresh: bool) -> dict:
     """Return one counting row with the route, commands and live settings for audit."""
     meta = row["algorithm_metadata"]
     flags = {k: v for k, v in row.items() if not isinstance(v, (dict, list))}
+    # Missing optional paired metrics and pedestrian routes are not planner failures.
+    runtime = {
+        k: v
+        for k, v in meta.items()
+        if k not in {"paired_effect_metric_producer", "simulation_step_trace"}
+    }
     if runtime_fallback_or_degraded_marker(flags) or algorithm_metadata_runtime_marker(
-        meta, expected_algorithm=row["algo"]
+        runtime, expected_algorithm=row["algo"]
     ):
         raise ValueError("Planner fallback or degraded execution")
     params = row["scenario_params"]

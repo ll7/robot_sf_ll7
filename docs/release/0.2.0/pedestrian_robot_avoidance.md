@@ -5,7 +5,8 @@ from their positions and velocities. A pedestrian can slow down or step
 aside before the bodies touch.
 
 The model now caps the avoidance acceleration at 2.9 m/s² and adds
-0.06 m to the sum of the two radii when predicting a collision. The collision check still uses the two body radii.
+0.06 m to the sum of the two radii when predicting a collision. The collision
+check still uses the two body radii.
 
 The contact solver limits a pedestrian's
 inward speed before reaching the robot, leaving room to brake even
@@ -51,9 +52,9 @@ the intended stop.
 
 The episode's effective physics record gives the installed rule, its activation
 and the gap in the time-to-collision (TTC) register. The foundation model uses
-`stopping_distance_with_gap_v3` when the gap is positive. For development,
-set `simulation_config.stopped_robot_surface_gap_m` to zero to recover
-`stopping_distance_v1`, or to 0.18 m for the intermediate comparison.
+`stopping_distance_with_gap_v3` when the gap is positive. Set
+`simulation_config.stopped_robot_surface_gap_m` to zero for the rule without
+a gap, `stopping_distance_v1`.
 The inattentive arm and both non-yielding encounters disable stopped-robot
 braking. The legacy plant has no fixed-disc projection.
 The [force profile](../../dev/foundation_pedestrian_robot_profile.md) still uses

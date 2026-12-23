@@ -18,7 +18,7 @@ profile records the force definition so reports can distinguish the results.
 
 ## PPO retraining
 
-The [0.2.0 B1002 recipe](../../../configs/training/ppo/expert_ppo_release_contract_b_v0_2_0.yaml)
+The [first 0.2.0 recipe](../../../configs/training/ppo/expert_ppo_release_contract_b_v0_2_0.yaml)
 uses the `route_completion_v3` reward. Its comfort cost takes the fraction of pedestrians whose
 robot force exceeds the threshold at each step. The
 [impulse recipe](../../../configs/training/ppo/expert_ppo_release_contract_b_v0_2_0_impulse.yaml)
@@ -29,5 +29,5 @@ complete force recording. The recipe uses a reference impulse `J0` of 9 m/s.
 [Campaign force analysis](../../../configs/benchmarks/campaign_v0_2_0_analysis.md#force-from-the-robot-to-pedestrians)
 
 The default weight is 5.6 in [the reward implementation](../../../robot_sf/gym_env/reward.py).
-The Social Navigation Quality Index version 2 uses a separate robot-attributable
-force term. Neither training reward is a planner ranking.
+These rewards train a policy. They do not rank planners. The Social Navigation
+Quality Index version 2 has its own term for the force caused by the robot.

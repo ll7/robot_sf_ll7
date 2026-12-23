@@ -108,7 +108,7 @@ remain retained.
 Full suite/readiness pipeline, hosted-CI acceptance, 0.0.8 scanning, planner
 execution and trace adjudication remain unrun. No subagents, merges, force
 pushes, release actions or claim admission. Large artifacts remain reconstructable
-local diagnostics in `/home/luttkule/aud2-evidence/`; the public bundle remains
+local diagnostics in `$HOME/aud2-evidence/`; the public bundle remains
 the durable input. Delivery requires a new review at the pushed head.
 
 ## Initial AUD delivery (historical, reviewed head 2e0d42e4)
@@ -164,7 +164,7 @@ asset `issue9431_release_benchmark_data_0_0_7_07f7e8d43084_20260922_publication_
   Counterfactual fixture edits are named explicitly in the tests.
 - Small results, test output, comparator and hand judgments are tracked under
   [evidence/issue_9952_auditor](evidence/issue_9952_auditor/).
-  Large bundle, shards and queue remain local in `/home/luttkule/aud-evidence/`;
+  Large bundle, shards and queue remain local in `$HOME/aud-evidence/`;
   they are reproducible diagnostics, not durable public benchmark evidence.
   The public bundle is the durable input. No runtime depends on these local outputs.
   Text-log/CSV presentation copies normalize line endings/trailing whitespace;
@@ -237,8 +237,8 @@ Parent command, from the clean parent checkout, using the shared fixed dependenc
 environment and the new tests by explicit path:
 
 ```bash
-scripts/dev/run_worktree_shared_venv.sh --venv /home/luttkule/aud-work/.venv -- \
-  pytest /home/luttkule/aud-work/tests/analysis_workbench/test_aud_9952.py -q --no-cov
+scripts/dev/run_worktree_shared_venv.sh --venv $HOME/aud-work/.venv -- \
+  pytest $HOME/aud-work/tests/analysis_workbench/test_aud_9952.py -q --no-cov
 ```
 
 [Parent output](evidence/issue_9952_auditor/parent-failures-final.txt): **15 failed**,

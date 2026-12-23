@@ -276,6 +276,18 @@ class ContinuousOccupancy:
     ped_radius: float = 0.4
     goal_radius: float = 1.0
 
+    # Each sensor has its own occupancy, even when robots share scanner settings.
+    lidar_rng: np.random.Generator | None = field(
+        init=False, default=None, repr=False, compare=False
+    )
+
+    def seed_lidar(self, seed: int | None, index: int = 0) -> None:
+        """Continue on unseeded resets and isolate scanners from the crowd streams."""
+        if seed is not None or self.lidar_rng is None:
+            self.lidar_rng = np.random.default_rng(
+                np.random.SeedSequence(seed, spawn_key=(5, index))
+            )
+
     @property
     def agent_heading(self) -> float | None:
         """Return agent heading when full pose callback is available.

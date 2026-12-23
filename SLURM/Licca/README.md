@@ -5,7 +5,7 @@ module management, filesystem layout, conda-based environments (the cluster does
 support `uv`), and Slurm job patterns for CPU and GPU workloads.
 
 ## Cluster quick facts
-- Login node `licca-li-01` (aka `licca001`) and AMD EPYC compute nodes with 128 cores.
+- Login node (see the documentation of the cluster) and AMD EPYC compute nodes with 128 cores.
 - Partitions: `epyc` (general CPU), `epyc-mem` (4 TiB RAM), `epyc-gpu` (3× A100 80GB),
   `epyc-gpu-sxm` (4× A100-SXM 80GB), `xeon-gpu` (H100-NVL), and `test` for short runs.
 - Slurm defaults to one task and one CPU; always request explicit resources.

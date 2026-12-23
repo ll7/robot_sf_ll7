@@ -96,8 +96,8 @@ the wrapper's `a30` partition and were canceled before starting. Corrected l40s 
 
 | Job | Config | Partition | Initial state |
 |----:|--------|-----------|---------------|
-| 12257 | `configs/training/ppo/ablations/expert_ppo_issue_791_all_scenarios_10m_env22_large_capacity_seed231.yaml` | `l40s` | RUNNING on `auxme-imech091` |
-| 12258 | `configs/training/ppo/ablations/expert_ppo_issue_791_all_scenarios_10m_env22_large_capacity_seed1337.yaml` | `l40s` | RUNNING on `auxme-imech093` |
+| 12257 | `configs/training/ppo/ablations/expert_ppo_issue_791_all_scenarios_10m_env22_large_capacity_seed231.yaml` | `l40s` | RUNNING on `gpu-node-1` |
+| 12258 | `configs/training/ppo/ablations/expert_ppo_issue_791_all_scenarios_10m_env22_large_capacity_seed1337.yaml` | `l40s` | RUNNING on `gpu-node-2` |
 
 Both use the l40s maximum wall time of `3-00:00:00` and write logs to
 `output/slurm/i856_allscen_10m_s{231,1337}_<jobid>.out`.
@@ -129,7 +129,7 @@ Local failed attempt:
 
 - W&B run: `ll7/robot_sf/1btmjxks`
 - Local log: `output/training_logs/issue791_horizon500/train_20260505T174326.log`
-- Started on local host `auxme-imech036` at 2026-05-05 17:44:59 CEST.
+- Started on local host `lab-pc-1` at 2026-05-05 17:44:59 CEST.
 - Crashed before the first scheduled evaluation/checkpoint.
 - Root cause from kernel log:
   `Out of memory: Killed process 97076 (python3) ... anon-rss:10322924kB`.

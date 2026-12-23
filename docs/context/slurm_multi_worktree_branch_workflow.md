@@ -7,7 +7,7 @@ use separate Git worktrees instead of switching one working tree back and forth.
 submitted job tied to the intended branch, config files, scripts, and untracked local setup in the
 submit directory.
 
-This note was written from the `auxme-imech192` login-node context on 2026-04-16. The local policy
+This note was written from the `cluster-login` login-node context on 2026-04-16. The local policy
 there is to use the node for lightweight orchestration only and submit real compute through SLURM.
 
 ## Recommended Pattern

@@ -185,16 +185,16 @@ examples:
     tags: [quickstart]
     expected_runtime: "~10s"
   - path: quickstart/02_trained_model.py
-    name: "02 Trained PPO Benchmark"
-    summary: "Run the Robot SF benchmark with the pre-trained PPO baseline."
+    name: "02 Trained PPO Policy"
+    summary: "Let a bundled PPO policy drive one episode in a setting that approximates its training."
     category_slug: quickstart
     prerequisites:
-      - configs/baselines/example_matrix.yaml
-      - configs/baselines/ppo.yaml
+      - model/ppo_model_retrained_10m_2025-02-01.zip
     ci_enabled: true
     ci_reason: null
-    doc_reference: docs/benchmark.md
-    tags: [quickstart, benchmark]
+    doc_reference: docs/dev_guide.md#quickstart
+    tags: [quickstart, policy]
+    expected_runtime: "~60s"
   - path: benchmarks/demo_social_nav_scenarios.py
     name: "Demo Social Nav Scenarios"
     summary: "Run social navigation SVG scenarios sequentially."

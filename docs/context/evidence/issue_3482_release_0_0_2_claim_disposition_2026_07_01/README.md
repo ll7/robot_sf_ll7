@@ -1,7 +1,7 @@
 # Issue #3482 Release 0.0.2 Collision-Count Claim Disposition
 
 This packet records the closure-path decision for the release `0.0.2` collision-count
-integrity blocker after the 2026-07-01 `imech156-u` recovery pass.
+integrity blocker after the 2026-07-01 `workstation` recovery pass.
 
 The original reconciliation artifacts were not found:
 

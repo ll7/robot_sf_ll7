@@ -158,5 +158,5 @@ The specification is **production-ready** and provides a solid foundation for im
 ---
 
 **Branch**: `148-improve-fast-pysf`  
-**Spec Location**: `/Users/lennart/git/robot_sf_ll7/specs/148-improve-fast-pysf/`  
+**Spec Location**: `$HOME/git/robot_sf_ll7/specs/148-improve-fast-pysf/`  
 **Ready for**: `/speckit.plan` or direct implementation

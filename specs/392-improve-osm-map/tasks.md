@@ -43,7 +43,7 @@ Tasks are organized by **user story** to enable independent, parallel implementa
 
 - [x] T003 [P] Add OSM dependencies to `pyproject.toml` (osmnx, shapely, geopandas, pyproj, pyyaml)
   - **Acceptance**: `uv sync --all-extras` succeeds; all imports available
-  - **File**: `/Users/lennart/git/robot_sf_ll7/pyproject.toml`
+  - **File**: `$HOME/git/robot_sf_ll7/pyproject.toml`
 
 - [x] T004 [P] Create module skeleton files (empty, with docstring/imports)
   - **Files**: 

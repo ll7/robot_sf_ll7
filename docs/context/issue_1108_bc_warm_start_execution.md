@@ -119,7 +119,7 @@ Second attempt:
 
 * job: `12462`
 * partition/QoS: `a30` / `a30-gpu`
-* node at startup: `auxme-imech172`
+* node at startup: `gpu-node-4`
 * result: failed in BC after collecting the full 141-episode dataset
 * log: `output/slurm/12462-issue1108-bc-warm-start.out`
 * result root after job exit:

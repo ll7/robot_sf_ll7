@@ -330,7 +330,7 @@ MERGE: Foundation ready
 
 ## Generated Files
 
-**File**: `/Users/lennart/git/robot_sf_ll7/specs/339-extend-occupancy-grid/tasks.md`  
+**File**: `$HOME/git/robot_sf_ll7/specs/339-extend-occupancy-grid/tasks.md`  
 **Size**: ~1850 lines  
 **Content**:
 - Phase 1–8 task lists (118 tasks total)

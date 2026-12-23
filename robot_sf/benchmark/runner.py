@@ -110,6 +110,7 @@ from robot_sf.benchmark.utils import (
     normalize_track_field,
     validate_episode_success_integrity,
 )
+from robot_sf.common.errors import PPOObservationError
 from robot_sf.common.optional_import import try_import
 from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS, require_robot_radius
 from robot_sf.common.seed import set_global_seed
@@ -633,6 +634,8 @@ class _PlannerStepProcess:
             if status == "timeout":
                 raise RuntimeError("planner step worker initialization timed out")
             error_type, msg = payload
+            if error_type == PPOObservationError.__name__:
+                raise PPOObservationError(msg)
             raise RuntimeError(f"planner step worker failed to initialize ({error_type}: {msg})")
         self._set_runtime_diagnostics(payload)
         self._worker_needs_warmup = True
@@ -1555,7 +1558,7 @@ def _build_baseline_policy_fn(  # noqa: C901, PLR0913 - optional physical delta-
     policy_fn._planner_adapter = adapter  # type: ignore[attr-defined]
     has_metadata_diagnostics = isinstance(metadata.get("planner_diagnostics"), Mapping)
     if step_runner is not None and (
-        callable(getattr(planner, "diagnostics", None)) or has_metadata_diagnostics
+        algo == "ppo" or callable(getattr(planner, "diagnostics", None)) or has_metadata_diagnostics
     ):
         policy_fn.diagnostics = (  # type: ignore[attr-defined]
             step_runner.diagnostics
@@ -1654,6 +1657,13 @@ def _create_baseline_planner_policy(
         timeout_metadata["error"] = str(exc)
         metadata["status"] = "policy_step_isolation_unavailable"
         metadata["fallback_reason"] = "policy_step_isolation_unavailable"
+
+    if algo == "ppo" and planner.config.obs_mode.strip().lower() == "vector":
+        if step_runner is None:
+            raise PPOObservationError("PPO vector preflight requires an isolated fork worker.")
+        # Keep initialization errors outside the per-step retry and stop-action path.
+        step_runner._ensure_worker()
+        _apply_fallback_diagnostics(metadata, step_runner.diagnostics())
 
     policy_fn = _build_baseline_policy_fn(
         algo=algo,
@@ -3198,7 +3208,8 @@ def run_batch(  # noqa: PLR0913
         if isinstance(scenarios_or_path, str | Path)
         else scenarios_or_path
     )
-    if not any("map_file" in sc or "simulation_config" in sc for sc in scenarios):
+    map_based = any("map_file" in sc or "simulation_config" in sc for sc in scenarios)
+    if not map_based:
         for _, seed in _expand_jobs(
             scenarios, base_seed=base_seed, repeats_override=repeats_override
         ):
@@ -3209,6 +3220,12 @@ def run_batch(  # noqa: PLR0913
         if retained_metric_contract_path is not None
         else None
     )
+
+    # Validate in the same isolated process as inference, before opening the output.
+    # Map batches already construct the policy in their own preflight.
+    if algo == "ppo" and not map_based:
+        policy, _ = _create_baseline_planner_policy(algo, algo_config_path, base_seed)
+        _close_robot_policy(policy)
 
     # Prepare batch setup
     scenarios, out_path, schema = _prepare_batch_setup(

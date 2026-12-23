@@ -57,7 +57,7 @@ Full suite: 1133+ passed, 7 skipped, 0 failures
 - **[ID]**: Task identifier (T001, T002, etc.) in execution order
 - **[P]**: Parallelizable flag (can run in parallel with other [P] tasks at same level, different files)
 - **[Story]**: User story label (US1, US2, US3, US4, US5) for user story tasks only
-- Paths shown are absolute or relative to repo root `/Users/lennart/git/robot_sf_ll7/`
+- Paths shown are absolute or relative to repo root `$HOME/git/robot_sf_ll7/`
 
 ---
 

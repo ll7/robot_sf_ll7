@@ -57,7 +57,7 @@ from robot_sf.robot.differential_drive import DifferentialDriveSettings
 from robot_sf.robot.reverse_drive import plant_reverse_cap
 from robot_sf.robot.robot_state import RobotState
 from robot_sf.robot.rollover_proxy import RolloverProxyParams, rollover_proxy_telemetry
-from robot_sf.sensor.range_sensor import lidar_ray_scan
+from robot_sf.sensor.range_sensor import lidar_ray_scan_for_display
 from robot_sf.sensor.sensor_fusion import OBS_IMAGE, SensorFusion
 from robot_sf.sensor.social_graph_observation import (
     SocialGraphObservationConfig,
@@ -686,6 +686,7 @@ class RobotEnv(BaseEnv):
             orig_obs_space,
         )
 
+        occupancies[0].seed_lidar(env_config.sim_config.pedestrian_seed)
         # Store configuration for factory pattern compatibility
         self.config = env_config
         self.grid_config = env_config.grid_config
@@ -753,6 +754,7 @@ class RobotEnv(BaseEnv):
             return
         self.applied_seed = int(seed)
         self.simulator.repopulate_crowd(seed=int(seed))
+        self.state.occupancy.seed_lidar(seed)
         self._crowd_established_by_seeded_reset = True
 
     def _reset_action_latency_queue(self) -> None:
@@ -1596,7 +1598,7 @@ class RobotEnv(BaseEnv):
 
         # Robot position and LIDAR scanning visualization preparation
         robot_pos = self.simulator.robot_poses[0][0]
-        distances, directions = lidar_ray_scan(
+        distances, directions = lidar_ray_scan_for_display(
             self.simulator.robot_poses[0],
             self.state.occupancy,
             self.env_config.lidar_config,

@@ -21,4 +21,4 @@ Next research tasks (Phase 0 outputs that drove Phase 1):
 - Determine minimal public signature for visualization helpers (inputs/outputs and error modes).
 
 References:
-- Spec: `/Users/lennart/git/robot_sf_ll7/specs/139-extract-reusable-helpers/spec.md`
+- Spec: `$HOME/git/robot_sf_ll7/specs/139-extract-reusable-helpers/spec.md`

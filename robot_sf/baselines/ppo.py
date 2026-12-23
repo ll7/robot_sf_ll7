@@ -12,8 +12,8 @@ to the model's expected form. We support three modes:
 
 - vector: derive a compact vector from the Observation (relative goal, robot
           velocity, nearest-K pedestrian relative positions). If the loaded
-          model expects a different shape, we catch errors and optionally
-          fallback to a simple goal-seeking action.
+          model expects a different space, refuse it before the first step
+          unless the caller explicitly requests a goal-seeking diagnostic.
 - image: pass-through of an image found under obs.robot["image"]; if missing,
          we raise unless fallback is enabled.
 - dict: pass-through of flattened dict observations (for MultiInput PPO models
@@ -22,7 +22,7 @@ to the model's expected form. We support three modes:
 
 The adapter aims to be robust: if prediction fails (shape mismatch, device
 issues), we return a goal-seeking fallback action when `fallback_to_goal` is
-enabled (default True) so benchmarks can still run.
+explicitly enabled for a diagnostic run.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ from robot_sf.baselines.interface import (
     observation_from_mapping,
 )
 from robot_sf.benchmark.local_model_artifacts import validate_no_local_model_path_value
-from robot_sf.common.errors import raise_fatal_with_remedy, warn_soft_degrade
+from robot_sf.common.errors import PPOObservationError, raise_fatal_with_remedy, warn_soft_degrade
 from robot_sf.common.optional_import import try_import
 from robot_sf.common.seed import _configure_torch_213_runtime
 from robot_sf.models import get_registry_entry, resolve_model_path
@@ -92,7 +92,7 @@ class PPOPlannerConfig:
     omega_max: float = 1.0
 
     # Robustness
-    fallback_to_goal: bool = True
+    fallback_to_goal: bool = False
     predictive_foresight_enabled: bool = False
     predictive_foresight_model_id: str = "predictive_proxy_selected_v2_full"
     predictive_foresight_checkpoint_path: str | None = None
@@ -349,6 +349,31 @@ class PPOPlanner:
                 "Re-train if needed using scripts/training/train_ppo.py --config ...",
             )
         self._require_campaign_action_schema(self._model)
+        self._check_vector_input()
+
+    def _check_vector_input(self) -> None:
+        """Check the actual SB3 space before admitting a vector policy."""
+        if self.config.obs_mode.strip().lower() != "vector":
+            return
+        space = getattr(self._model, "observation_space", None)
+        size = 4 + 2 * max(0, int(self.config.nearest_k))
+        if space is None or (isinstance(space, gym_spaces.Box) and space.shape == (size,)):
+            return
+        if isinstance(space, gym_spaces.Dict):
+            fields = ", ".join(f"{key}{value.shape}" for key, value in space.spaces.items())
+            expected = f"Dict({fields})"
+        else:
+            expected = f"{type(space).__name__}{space.shape}"
+        message = (
+            f"PPO obs_mode=vector supplies Box({size},) with goal, velocity and pedestrian "
+            f"offsets. The checkpoint requires {expected}. Choose weights trained on this vector."
+        )
+        if self.config.fallback_to_goal is not True or self.config.numerical_mode is not None:
+            raise PPOObservationError(message)
+        warn_soft_degrade("PPO", message, "using goal seeking for diagnostics")
+        self._model = None
+        self._status = "fallback"
+        self._fallback_reason = "observation_space_mismatch"
 
     def _configure_pinned_actor(self) -> None:
         """Validate kernel initialization and compile the opted-in float64 actor."""
@@ -483,7 +508,7 @@ class PPOPlanner:
                 if action_vec is None:
                     raise RuntimeError("PPO model unavailable or prediction failed")
                 return self._action_vec_to_dict_from_array(action_vec, current_speed)
-            action_vec = self._predict_action(obs)
+            action_vec = self._predict_action(self._build_model_obs(obs))
             if action_vec is None:
                 raise RuntimeError("PPO model unavailable or prediction failed")
             return self._action_vec_to_dict(action_vec, obs)
@@ -1199,6 +1224,11 @@ class PPOPlanner:
             meta["numerical_mode"] = {**effective_numerical_mode(), "inference_dtype": "float64"}
         if self._fallback_reason:
             meta["fallback_reason"] = self._fallback_reason
+            meta["planner_diagnostics"] = {
+                "planner_type": "ppo",
+                "fallback": True,
+                "fallback_reason": self._fallback_reason,
+            }
         return meta
 
 

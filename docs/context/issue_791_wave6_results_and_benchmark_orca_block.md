@@ -241,7 +241,7 @@ Successful rerun **12122**:
   rows and no `fallback_reason`, CUDA re-init, or missing-key errors in the PPO episode metadata
   or SLURM log.
 - Publication bundle was emitted under
-  `/tmp/luttkule/12122/results/benchmarks/publication/paper_experiment_matrix_v1_issue791-eval-aligned-leader-11724-ppo-serial-foresight_20260428_101929_publication_bundle`.
+  `/tmp/$USER/12122/results/benchmarks/publication/paper_experiment_matrix_v1_issue791-eval-aligned-leader-11724-ppo-serial-foresight_20260428_101929_publication_bundle`.
 - PPO benchmark result: `success_mean=0.2553`, `collisions_mean=0.0851`, `snqi_mean=-0.2906`,
   `time_to_goal_norm_mean=0.9274`.
 - Interpretation: the Wave-5 leader is validly benchmarked now, but the camera-ready matrix still

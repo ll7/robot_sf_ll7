@@ -134,8 +134,7 @@ class LidarScannerSettings:
         num_rays: Number of equally spaced scalar range readings per scan.
         scan_noise: Two probabilities ``[loss, corruption]``. Loss replaces a
             ray with ``max_scan_dist``; corruption scales the clipped range by a
-            random factor in ``[0, 1)``. Set this to ``[0.0, 0.0]`` when running
-            Gymnasium's deterministic environment checker.
+            random factor in ``[0, 1)``. The environment's seed repeats both.
         scan_noise_array: Cached ndarray derived from ``scan_noise``, allocated
             once at settings init to avoid per-scan array creation.
         detect_other_robots: When true, dynamic objects exposed by the
@@ -657,7 +656,10 @@ def _dynamic_objects_to_circle_array(occ: ContinuousOccupancy) -> np.ndarray | N
 
 @numba.njit(fastmath=True, nogil=True, cache=DISK_CACHE)
 def range_postprocessing(
-    out_ranges: np.ndarray, scan_noise: np.ndarray, max_scan_dist: float
+    out_ranges: np.ndarray,
+    scan_noise: np.ndarray,
+    max_scan_dist: float,
+    rng: np.random.Generator | None = None,
 ) -> None:
     """Clip and optionally corrupt ray ranges in place.
 
@@ -668,6 +670,7 @@ def range_postprocessing(
             reading with ``max_scan_dist``; corruption scales the reading by a
             fresh random factor.
         max_scan_dist: Maximum sensor range in world units.
+        rng: Private scanner stream. Direct callers may retain the legacy Numba stream.
 
     Notes:
         The input array is modified in place. Callers that need deterministic
@@ -676,10 +679,10 @@ def range_postprocessing(
     prob_scan_loss, prob_scan_corruption = scan_noise
     for i in range(out_ranges.shape[0]):
         out_ranges[i] = min(out_ranges[i], max_scan_dist)
-        if np.random.random() < prob_scan_loss:
+        if (np.random.random() if rng is None else rng.random()) < prob_scan_loss:
             out_ranges[i] = max_scan_dist
-        elif np.random.random() < prob_scan_corruption:
-            out_ranges[i] = out_ranges[i] * np.random.random()
+        elif (np.random.random() if rng is None else rng.random()) < prob_scan_corruption:
+            out_ranges[i] = out_ranges[i] * (np.random.random() if rng is None else rng.random())
 
 
 @lru_cache(maxsize=32)
@@ -786,7 +789,7 @@ def _lidar_ray_scan_impl(
                 dynamic_robot_circles,
                 ray_angles_out,
             )
-    range_postprocessing(ranges, scan_noise, scan_dist)
+    range_postprocessing(ranges, scan_noise, scan_dist, occ.lidar_rng)
     return ranges, ray_angles_out
 
 
@@ -816,6 +819,28 @@ def lidar_ray_scan(
     ray_angles = np.empty(settings.num_rays, dtype=np.float64)
     ranges, ray_angles = _lidar_ray_scan_impl(pose, occ, settings, ray_angles)
     return ranges, ray_angles
+
+
+def lidar_ray_scan_for_display(
+    pose: RobotPose,
+    occ: ContinuousOccupancy,
+    settings: LidarScannerSettings,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Scan for a picture or a recording and leave the sensor's noise stream as it was.
+
+    Without this, an episode that is drawn would see other noise than the same episode undrawn.
+
+    Returns:
+        tuple[numpy.ndarray, numpy.ndarray]: The ranges and ray angles of :func:`lidar_ray_scan`.
+    """
+    rng = occ.lidar_rng
+    if rng is None:
+        return lidar_ray_scan(pose, occ, settings)
+    before = rng.bit_generator.state
+    try:
+        return lidar_ray_scan(pose, occ, settings)
+    finally:
+        rng.bit_generator.state = before
 
 
 def lidar_ray_scan_ranges_only(

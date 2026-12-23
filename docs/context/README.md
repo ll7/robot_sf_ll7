@@ -15,6 +15,9 @@ maintenance workflow and full discoverability surface.
 The repository-wide explicit issue-relationship contract and bounded migration audit are documented
 in [issue_relationships.md](issue_relationships.md).
 
+Computer names in these notes are stand-ins: `workstation`, `lab-pc-1`, `lab-pc-2`, `cluster-login` and
+`gpu-node-1` to `gpu-node-5` each stand for one machine. Records whose checksum is pinned keep their text.
+
 ## Per-tool contract notes
 
 Each tool-specific contract lives in its own `docs/context/<tool>.md` note (for example
@@ -1771,7 +1774,7 @@ why a change was made rather than a full issue execution transcript.
   defines the conservative replay-mode taxonomy (`native`, `aligned`, `adapted`, `failed`,
   `not-available`) and projection tolerances required before any Robot-SF/CARLA metric parity claim.
 * [Issue #1430 CARLA Live Replay Parity 2026-05-21](issue_1430_carla_live_parity.md)
-  records the post-#1329 live CARLA rerun on `imech156-u`, the fail-closed robot-spawn blocker,
+  records the post-#1329 live CARLA rerun on `workstation`, the fail-closed robot-spawn blocker,
   and the conservative unavailable parity report.
 * [Issue #934 CARLA T0 Export Builder API](issue_934_carla_t0_export_builder.md)
   adds typed, schema-validated builder objects for `carla-replay-export.v1` payload construction, 

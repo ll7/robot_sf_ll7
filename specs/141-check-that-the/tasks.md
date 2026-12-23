@@ -1,6 +1,6 @@
 # Tasks: Verify Feature Extractor Training Flow
 
-**Input**: Design documents from `/Users/lennart/git/robot_sf_ll7/specs/141-check-that-the/`
+**Input**: Design documents from `$HOME/git/robot_sf_ll7/specs/141-check-that-the/`
 **Prerequisites**: plan.md (required), research.md, data-model.md, contracts/
 
 ## Phase 3.1: Setup

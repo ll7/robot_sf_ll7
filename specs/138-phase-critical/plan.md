@@ -1,7 +1,7 @@
 
 # Implementation Plan: Type Checking Fixes
 
-**Branch**: `138-phase-critical` | **Date**: September 26, 2025 | **Spec**: /Users/lennart/git/robot_sf_ll7/specs/138-phase-critical/spec.md
+**Branch**: `138-phase-critical` | **Date**: September 26, 2025 | **Spec**: $HOME/git/robot_sf_ll7/specs/138-phase-critical/spec.md
 **Input**: Feature specification from `/specs/138-phase-critical/spec.md`
 
 ## Execution Flow (/plan command scope)

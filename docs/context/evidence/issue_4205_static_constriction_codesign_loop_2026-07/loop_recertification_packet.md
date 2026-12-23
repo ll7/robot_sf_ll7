@@ -10,7 +10,7 @@ run does NOT support a "generalizing safety gain" wording.
 
 ## Provenance
 
-- Slurm job **13294** (imech192 l40s), COMPLETED 0:0, elapsed 1:20 (27
+- Slurm job **13294** (cluster-login l40s), COMPLETED 0:0, elapsed 1:20 (27
   episodes; the pre-registered "low"-density constriction scenarios terminate
   quickly), campaign `issue_4205_codesign_loop_run_20260704`.
 - Frozen PPO checkpoint `ppo_expert_issue_791_reward_curriculum_eval_aligned_large_capacity_20260417`
@@ -21,7 +21,7 @@ run does NOT support a "generalizing safety gain" wording.
   [classic_bottleneck_low, classic_head_on_corridor_low, narrow_passage] ×
   seeds [111, 112, 113]; trace fields present on 27/27 rows.
 - Artifacts: ledger row 13294; metrics + per-episode rows mirrored at
-  `imech156-u:~/git/robot_sf_ll7/output/issue4205-codesign-loop-run/13294/`.
+  `workstation:~/git/robot_sf_ll7/output/issue4205-codesign-loop-run/13294/`.
 - Attempt lineage (transparency): jobs 13286–13293 were infrastructure/runner
   defects, each root-caused and fixed publicly (#4378 profile plumbing, #4394
   map resolution, #4406 dict-valued trace fields; #4403 parallel-path fix

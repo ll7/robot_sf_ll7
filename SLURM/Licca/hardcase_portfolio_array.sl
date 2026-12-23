@@ -8,7 +8,7 @@
 set -euo pipefail
 
 REPO="${HC_REPO:-$HOME/git/robot_sf_ll7}"
-SCRATCH="${HC_SCRATCH:-/hpc/gpfs2/scratch/u/luttkule/robot_sf/hardcase_portfolio}"
+SCRATCH="${HC_SCRATCH:-/hpc/gpfs2/scratch/u/$USER/robot_sf/hardcase_portfolio}"
 PYTHON="${HC_PYTHON:-$REPO/.venv/bin/python}"
 SCOPE_TAG="${HC_SCOPE_TAG:-hard}"
 SEED_MANIFEST="${HC_SEED_MANIFEST:-configs/benchmarks/predictive_hard_seeds_v1.yaml}"

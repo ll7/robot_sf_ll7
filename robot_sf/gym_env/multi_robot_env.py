@@ -27,7 +27,7 @@ from robot_sf.gym_env.unified_config import MultiRobotConfig
 from robot_sf.render.lidar_visual import render_lidar
 from robot_sf.render.sim_view import SimulationView, VisualizableSimState
 from robot_sf.robot.robot_state import RobotState
-from robot_sf.sensor.range_sensor import lidar_ray_scan
+from robot_sf.sensor.range_sensor import lidar_ray_scan_for_display
 from robot_sf.sensor.sensor_fusion import OBS_DRIVE_STATE, OBS_RAYS
 from robot_sf.sim.simulator import init_simulators
 
@@ -166,6 +166,8 @@ class MultiRobotEnv(MultiAgentEnv):
 
         for sim in self.simulators:
             occupancies, sensors = init_collision_and_sensors(sim, env_config, orig_obs_space)
+            for index, occ in enumerate(occupancies, start=len(self.states)):
+                occ.seed_lidar(env_config.sim_config.pedestrian_seed, index)
             states = [
                 RobotState(
                     nav,
@@ -261,7 +263,8 @@ class MultiRobotEnv(MultiAgentEnv):
                 for sim in self.simulators:
                     sim.repopulate_crowd(seed=int(seed))
             self.sim_worker_pool.map(lambda sim: sim.reset_state(), self.simulators)
-            for state in self.states:
+            for index, state in enumerate(self.states):
+                state.occupancy.seed_lidar(seed, index)
                 reset_episode_counter_for_seed(state, seed)
             obs = self.obs_worker_pool.map(lambda s: s.reset(), self.states)
 
@@ -386,7 +389,7 @@ class MultiRobotEnv(MultiAgentEnv):
         sim, robot_idx, state = binding
         robot_pose = sim.robot_poses[robot_idx]
         robot_pos = robot_pose[0]
-        distances, directions = lidar_ray_scan(
+        distances, directions = lidar_ray_scan_for_display(
             robot_pose,
             state.occupancy,
             self.config.lidar_config,

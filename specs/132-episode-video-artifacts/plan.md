@@ -1,6 +1,6 @@
 # Implementation Plan: Episode Video Artifacts MVP
 
-**Branch**: `132-episode-video-artifacts` | **Date**: 2025-09-24 | **Spec**: /Users/lennart/git/robot_sf_ll7/specs/132-episode-video-artifacts/spec.md
+**Branch**: `132-episode-video-artifacts` | **Date**: 2025-09-24 | **Spec**: $HOME/git/robot_sf_ll7/specs/132-episode-video-artifacts/spec.md
 **Input**: Feature specification from `/specs/132-episode-video-artifacts/spec.md`
 
 ## Execution Flow (/plan command scope)

@@ -17,7 +17,7 @@ description: "Task list for fast-pysf integration quality improvements"
 - Include exact file paths in descriptions
 
 ## Path Conventions
-- Repository root: `/Users/lennart/git/robot_sf_ll7/`
+- Repository root: `$HOME/git/robot_sf_ll7/`
 - Main tests: `tests/`
 - fast-pysf tests: `fast-pysf/tests/`
 - Configuration: `pyproject.toml`

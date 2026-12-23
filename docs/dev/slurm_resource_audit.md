@@ -213,9 +213,9 @@ Practical rule:
   16 envs.
 - Do not assume that 24 envs is better just because 24 CPUs were reserved.
 
-## Concrete PPO `num_envs` findings from `imech156-u`
+## Concrete PPO `num_envs` findings from `workstation`
 
-We ran a controlled PPO host benchmark on `imech156-u` (16 physical cores, 32
+We ran a controlled PPO host benchmark on `workstation` (16 physical cores, 32
 threads) with `num_envs` set to 8, 14, 16, 30, and 32.
 
 Observed peaks from the W&B system stream:

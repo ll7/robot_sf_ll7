@@ -26,7 +26,7 @@ Slurm job `12339` reran `scenario_adaptive_hybrid_orca_v1` and
 `hybrid_rule_v3_fast_progress` with `--clean-pinned` under run id
 `policy_search_full_matrix_h500_leaders_clean_20260505_204501`.
 
-- Both array tasks completed successfully (`0:0`) on `auxme-imech172`.
+- Both array tasks completed successfully (`0:0`) on `gpu-node-4`.
 - The clean rerun reproduced the earlier h500 metrics exactly for both candidates.
 - The only tracked per-candidate report deltas are provenance updates to the clean summary paths and
   commit hash.
@@ -40,7 +40,7 @@ Slurm job `12339` reran `scenario_adaptive_hybrid_orca_v1` and
 Slurm job `12348` ran `scenario_adaptive_hybrid_orca_v2_collision_guard` with `--clean-pinned`
 under run id `policy_search_full_matrix_h500_collision_guard_20260506_0800`.
 
-- The job completed successfully (`0:0`) on `auxme-imech172` in `00:22:55`.
+- The job completed successfully (`0:0`) on `gpu-node-4` in `00:22:55`.
 - The candidate deliberately trades one `classic_merging_low` success for one fewer collision:
   `0.9028` success and `0.0139` collision.
 - The two remaining h500 collisions are first-step dynamic-deadlock episodes

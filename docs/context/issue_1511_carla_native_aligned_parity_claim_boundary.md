@@ -49,8 +49,8 @@ oracle-replay* is not.
 
 ## Remaining transfer caveats
 
-- **Host/route:** the preferred `imech036` route failed non-interactively (SSH host-key
-  verification); the fallback `imech156-u` host was used. Parity evidence is host-dependent and not
+- **Host/route:** the preferred `lab-pc-1` route failed non-interactively (SSH host-key
+  verification); the fallback `workstation` host was used. Parity evidence is host-dependent and not
   laptop-local-provable (a capable CARLA host is required).
 - **Spawn-failure blocker:** the robot actor-spawn failure (follow-up **#1437**) blocks any
   metric-parity claim until diagnosed and resolved.

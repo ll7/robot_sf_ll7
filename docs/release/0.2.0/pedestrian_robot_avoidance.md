@@ -2,22 +2,13 @@
 
 The 0.2.0 pedestrian model predicts a time to collision with the robot
 from their positions and velocities. A pedestrian can slow down or step
-aside before the bodies touch. In the first 0.2.0 model, a pedestrian
-walking straight at a stopped robot could keep moving into it because
-the 2.5 m/s² avoidance cap was below the 2.6 m/s² acceleration toward
-the pedestrian's goal from rest. A path tangent to the two bodies could
-also become an overlap during a simulation step.
+aside before the bodies touch.
 
 The model now caps the avoidance acceleration at 2.9 m/s² and adds
-0.06 m to the sum of the two radii when predicting a collision. A
-30 s head-on sweep with 33 starting states at the 0.1 s simulation step
-kept body clearance with this pair of values. At 2.9 m/s² and a 0.04 m
-margin, 22 of those starts still led to overlap. The 0.06 m margin also
-kept clearance in a test that starts on a tangent and turns slightly
-toward the robot. The collision check still uses the two body radii.
+0.06 m to the sum of the two radii when predicting a collision. The collision
+check still uses the two body radii.
 
-In the doorway probe, a pedestrian could still overlap a stopped robot
-while following the wall. The contact solver limits a pedestrian's
+The contact solver limits a pedestrian's
 inward speed before reaching the robot, leaving room to brake even
 when other pedestrians push from behind. The projection can remove
 up to 2.5 m/s² times the step duration from the pedestrian's previous
@@ -39,8 +30,8 @@ The cap and extra clearance used here come from the Robot SF tests.
 ## Braking for a stopped robot
 
 A pedestrian who can brake in time aims to stop 0.36 m from the robot's
-surface. With radii of 0.35 m and 0.28 m the centres are then 0.99 m apart.
-The gap is a modelling choice based on the illustrative passing distance in
+surface. With radii of 0.35 m and 0.28 m the centers are then 0.99 m apart.
+The gap is a modeling choice based on the illustrative passing distance in
 [Neggers et al. (2022), §2.3](https://doi.org/10.3389/frobt.2022.915972).
 The study measured comfort during passing. It did not measure stopping distances.
 
@@ -61,26 +52,19 @@ the intended stop.
 
 The episode's effective physics record gives the installed rule, its activation
 and the gap in the time-to-collision (TTC) register. The foundation model uses
-`stopping_distance_with_gap_v3` when the gap is positive. For development,
-set `simulation_config.stopped_robot_surface_gap_m` to zero to recover
-`stopping_distance_v1`, or to 0.18 m for the intermediate comparison.
+`stopping_distance_with_gap_v3` when the gap is positive. Set
+`simulation_config.stopped_robot_surface_gap_m` to zero for the rule without
+a gap, `stopping_distance_v1`.
 The inattentive arm and both non-yielding encounters disable stopped-robot
 braking. The legacy plant has no fixed-disc projection.
 The [force profile](../../dev/foundation_pedestrian_robot_profile.md) still uses
 `karamouzas_2014_ttc_v1` and its separate 0.06 m prediction margin.
 
-The original force calibration has a separate record in [#10717](https://github.com/ll7/robot_sf_ll7/pull/10717).
-The SHA-256 digest of `ttc_robot_force_register()` serialized as compact,
-key-sorted UTF-8 JSON (`ensure_ascii=False`) changed in that revision from
-`ac21a510322d6b9358f2226468466f1dc705c11ec2afa9f246f0753319dff6b9`
-to `4bf4dfb19baf3734445e0161104b1553852bbcccddc8a66eb3a4c58af8e5443f`.
-
 ## Passing a robot at rest
 
-The avoidance force pushes a pedestrian sideways but cannot choose a side. In a 1.80 m footway
-a pedestrian entered the 0.20 m gap between a resting robot and the wall and stood there until the
-episode ended, with 0.90 m free on the other side. A pedestrian also waited without end when its next
-scripted waypoint lay under the robot. People go around a standing person and on.
+The avoidance force pushes a pedestrian sideways but cannot choose a side. A gap on
+one side may be narrower than the pedestrian. The passing rule checks both
+sides and accounts for a waypoint occupied by the robot.
 [Moussaïd et al. (2009), condition 2](https://doi.org/10.1098/rspb.2009.0405)
 
 When the straight way to the target meets a robot at rest within the 3 s horizon, the pedestrian
@@ -109,7 +93,7 @@ through walls. Two settings change what the pedestrian perceives, not the force 
 `pedestrian_robot_reaction_delay_s` makes the force read the robot state of that many
 seconds earlier, a whole number of simulation steps; during the first steps of an episode
 the pedestrian reacts to the robot's starting state. `pedestrian_robot_line_of_sight`
-removes the force for a pedestrian whose straight line to the robot centre crosses a wall.
+removes the force for a pedestrian whose straight line to the robot center crosses a wall.
 Braking for a robot at rest and collision checks still use the current robot. The way around a
 resting robot follows the delayed state, as the force does. The per-row
 force record names either setting only when it is set. The `_ped_late_reaction` arm of the

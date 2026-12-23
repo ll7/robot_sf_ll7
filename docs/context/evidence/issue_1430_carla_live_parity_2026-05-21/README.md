@@ -6,8 +6,8 @@ Parent epic: <https://github.com/ll7/robot_sf_ll7/issues/872>
 ## Summary
 
 This bundle records the post-#1329 live CARLA replay attempt for the certified #1111 payload.
-The preferred `imech036` route was not usable non-interactively because SSH stopped at host-key
-verification. The fallback host `imech156-u` was used.
+The preferred lab route was not usable non-interactively because SSH stopped at host-key
+verification. The documented fallback host was used.
 
 The fallback host satisfied the Docker/NVIDIA/CARLA server prerequisites and connected a CARLA
 0.9.16 Python client to a CARLA 0.9.16 server on `Carla/Maps/Town10HD_Opt`. The run then failed
@@ -31,7 +31,7 @@ positive metric parity.
 Host route check for the preferred host:
 
 ```bash
-ssh -o BatchMode=yes -o ConnectTimeout=10 imech036 \
+ssh -o BatchMode=yes -o ConnectTimeout=10 "${LAB_HOST:?}" \
   'hostname; command -v docker || true; nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader 2>/dev/null || true; pwd'
 ```
 

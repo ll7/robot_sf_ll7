@@ -13,7 +13,7 @@ provenance is reviewed.
 - Issue: #852
 - Job: `12730` (`gse-852-attn231`)
 - Partition/QoS: `a30` / `a30-gpu`
-- Node: `auxme-imech254`
+- Node: `gpu-node-5`
 - Worktree: `../robot_sf_ll7.worktrees/gse-852-asym10m-s123`
 - Branch: `gse-852-asym10m-s123`
 - Submit commit: `ddcf48a2`

@@ -33,28 +33,18 @@ pedestrian-filled environments.
 | See the historical public Zenodo-backed release artifact | [DOI 10.5281/zenodo.19563812](https://doi.org/10.5281/zenodo.19563812) |
 | Trace upstream lineage and citations | [`ACKNOWLEDGMENTS.md`](ACKNOWLEDGMENTS.md) |
 
-### Current benchmark-data release
+### Robot SF 0.2.0
 
-The approved benchmark-data release is the 14-arm S30/H600 matrix (48
-scenarios, 30 seeds, differential-drive kinematics). Its bounded runtime smoke
-is documented in
-[`docs/benchmark_release_reproducibility.md`](docs/benchmark_release_reproducibility.md)
-and uses
-[`configs/benchmarks/releases/paper_experiment_matrix_v2_h600_s30_runtime_smoke_v0_2.yaml`](configs/benchmarks/releases/paper_experiment_matrix_v2_h600_s30_runtime_smoke_v0_2.yaml).
-Before a full campaign, the four hybrid arms must also pass the predeclared
-[fallback-prone stress smoke](docs/benchmark_release_hybrid_stress_smoke.md).
-The old DOI above is historical; the live S30/H600 benchmark-data record is release 0.0.7:
-concept DOI `10.5281/zenodo.22814342`, version DOI `10.5281/zenodo.22814343` (tag
-`paper-matrix-v2-h600-s30-2026-09-07f7e8d43084de748915e1b1eb8b2a1603357c6e`, producer commit
-`07f7e8d43084de748915e1b1eb8b2a1603357c6e`, archive SHA-256
-`684da7c557c426756f22ddbf5cb3270141ee8ae385669a39d36f324852a6fb2f`), frozen in
-[`docs/analysis/issue_9431_release_0_0_7_closeout.md`](docs/analysis/issue_9431_release_0_0_7_closeout.md).
-The September 2026 erratum (version DOI `10.5281/zenodo.22265925`) is superseded and kept
-as history in
-[`configs/benchmarks/releases/benchmark_data_release_s30_h600_2026_09_erratum_1.json`](configs/benchmarks/releases/benchmark_data_release_s30_h600_2026_09_erratum_1.json).
-Social Navigation Quality Index (SNQI) is
-advisory/no-ranking, and the benchmark-data release remains separate from the
-software/package release.
+This checkout contains the simulator, campaign definitions and analysis tools.
+The [0.2.0 guide](docs/release/0.2.0/release_notes.md) lists the ten planners,
+the main matrix of 57 scenarios and the comparison campaigns. In the main
+campaign the robot has radius 0.35 m and each pedestrian has radius 0.28 m.
+
+For dates, results and software and data DOIs, consult the
+[published release notes](https://github.com/ll7/robot_sf_ll7/releases/tag/0.2.0).
+Use the commit named by the data record to reproduce a run. The DOI badge
+above and the 0.0.7 citation below refer to older artifacts.
+[Upgrading from 0.0.7](CHANGELOG.md#020) explains which inputs to replace.
 
 ## Why Robot SF?
 
@@ -68,35 +58,42 @@ software/package release.
   are documented in [`docs/dev_guide.md`](docs/dev_guide.md).
 
 
-> Platform-specific paths (Linux, macOS, headless): [Platform Setup Profiles](docs/quickstart_platforms.md).
 ## Quickstart
 
-The repository uses `uv` for dependency management and keeps generated artifacts under the
-git-ignored `output/` directory.
+Use a source checkout with Git, [uv](https://docs.astral.sh/uv/),
+Python 3.11 or newer and a C++ build toolchain for the local RVO2 extension.
+For system packages see [platform setup](docs/quickstart_platforms.md).
+To check out the published version with Git, run
 
 ```bash
-git clone https://github.com/ll7/robot_sf_ll7
+git clone --branch 0.2.0 https://github.com/ll7/robot_sf_ll7.git
 cd robot_sf_ll7
+```
 
-scripts/dev/check_runtime_requirements.sh
+From a fresh copy of the 0.2.0 source, open a terminal in the directory
+containing `pyproject.toml` and run the following commands.
+
+```bash
 uv sync --all-extras
-
-# One-command visual demo: run a tiny deterministic episode and open a viewer.
 uv run robot-sf demo
+```
 
+The CPU demo runs one short episode. Open
+`output/demo/latest/viewer/index.html` in a browser to replay it.
+The same directory contains `episode.jsonl` and `thumbnail.png`.
+The demo works without campaign checkpoints or evaluation data.
+A downloaded source archive runs too, but without the Git history the
+installed package reports version 0.0.3.dev0.
+
+For installation problems run `uv run robot-sf doctor` and see
+[troubleshooting](docs/troubleshooting/doctor.md). For more examples, run
+these from the same directory.
+
+```bash
 uv run python examples/quickstart/01_basic_robot.py
 uv run python examples/quickstart/02_trained_model.py
 uv run python examples/quickstart/03_custom_map.py
 ```
-
-`uv run robot-sf demo` runs a short deterministic scenario, writes a recorded episode
-(`episode.jsonl`), a static browser viewer (`viewer/index.html`), a map thumbnail
-(`thumbnail.png`), and a plain-English summary under `output/demo/latest/`. It is the
-fastest install → run → *see something* path and is CPU-only. Open
-`output/demo/latest/viewer/index.html` in a browser to replay the episode.
-
-If setup misbehaves, run `uv run robot-sf doctor` and follow the per-check remedies in
-[`docs/troubleshooting/doctor.md`](docs/troubleshooting/doctor.md).
 
 ### Beginner notebooks
 
@@ -143,26 +140,18 @@ CARLA is not installed by `uv sync --all-extras`. On CARLA-capable Linux x86_64 
 the pinned host-side client with `uv sync --all-extras --group carla` and check the Docker runtime
 with `scripts/dev/check_carla_runtime.sh`.
 
-### Prepared software release metadata
+### Source checkout and citation
 
-This untagged tree carries non-authorizing preparation metadata for the planned software release
-`v0.2.0`. It is awaiting maintainer approval; no package upload, GitHub Release, Zenodo deposit,
-DOI, or tag is created by this preparation.
+The examples use files under `examples/`, `model/` and `maps/` in this
+checkout. Use [CITATION.cff](CITATION.cff) for the software. Cite any dataset
+you use separately, with its own version and DOI.
 
-The planned sanitized package surface includes the `all` extra and these twelve supported extras:
-`viz`, `maps`, `benchmark`, `training`, `gpu`, `recurrent`, `progress`, `analytics`, `browser`,
-`sacadrl`, `socnav`, and `criticality`. `rllib` remains development-only and is omitted from the
-sanitized candidate metadata. ORCA and `pyrvo2` remain external optional infrastructure.
-
-The sanitized candidate source excludes repository-level `examples/`, `model/`, and `maps/` payloads.
-The quickstart commands above that read those paths require a development checkout; they are not
-candidate-package runtime proof. A clean wheel-install check and exact candidate source/archive
-proof remain release gates.
-
-These three scripts provide the fastest first-touch path:
+The three optional quickstart scripts cover different tasks.
 
 1. `01_basic_robot.py` introduces the environment factory and a headless rollout.
-2. `02_trained_model.py` replays the bundled PPO benchmark example.
+2. `02_trained_model.py` lets a bundled PPO policy drive one episode in a
+   setting that approximates its training. The policy is not one of the ten
+   planners.
 3. `03_custom_map.py` shows how to load and simulate a custom SVG map.
 
 For host packages, optional capabilities, and a fuller setup walkthrough, see
@@ -175,15 +164,18 @@ For host packages, optional capabilities, and a fuller setup walkthrough, see
 - **Documentation index:** [`docs/README.md`](docs/README.md) is the central map for architecture,
   benchmarking, training, analysis, and context notes.
 - **Benchmark and artifact context:** the historical release artifact is published at
-  [10.5281/zenodo.19563812](https://doi.org/10.5281/zenodo.19563812). For current S30/H600
-  benchmark semantics and caveats, follow the benchmark docs linked from `docs/README.md`.
+  [10.5281/zenodo.19563812](https://doi.org/10.5281/zenodo.19563812). For 0.2.0, use the
+  [campaign guide](docs/release/0.2.0/release_notes.md).
 
 ## Dissertation and academic use
+
+> The following citation instructions apply to the historical 0.0.7 benchmark
+> only. For 0.2.0 use the [release guide](docs/release/0.2.0/release_notes.md).
 
 This repository is used as the Robot SF evidence base for dissertation work on scenario-based
 safety validation for autonomous micromobility vehicles. If you are:
 
-- **Reviewing the dissertation**: use the current benchmark-data release DOI
+- **Reviewing the dissertation**: use the benchmark-data release DOI
   `10.5281/zenodo.22814343` (release 0.0.7) and the repository tag
   named by the dissertation or artifact metadata. The dissertation repository maps claims to Robot
   SF evidence and reproduction steps.
@@ -196,9 +188,9 @@ safety validation for autonomous micromobility vehicles. If you are:
   [`docs/contributing_planner.md`](docs/contributing_planner.md) for current extension paths.
 
 - **Citing this work**: use the DOI badge above (`10.5281/zenodo.19563812`) only for the
-  historical release artifact. The current S30/H600 benchmark-data record is release 0.0.7:
-  version DOI `10.5281/zenodo.22814343` (concept DOI `10.5281/zenodo.22814342`),
-  frozen in [`docs/analysis/issue_9431_release_0_0_7_closeout.md`](docs/analysis/issue_9431_release_0_0_7_closeout.md).
+  historical release artifact. The S30/H600 benchmark-data record of release 0.0.7 has the
+  version DOI `10.5281/zenodo.22814343` (concept DOI `10.5281/zenodo.22814342`)
+  and is frozen in [`docs/analysis/issue_9431_release_0_0_7_closeout.md`](docs/analysis/issue_9431_release_0_0_7_closeout.md).
   The September 2026 erratum (version DOI `10.5281/zenodo.22265925`) is superseded history.
 
 ## Development workflow

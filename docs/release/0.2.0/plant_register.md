@@ -1,8 +1,8 @@
 # Robot plant values for 0.2.0
 
 The robot plant is the simulated body and drive that all planners command.
-Each scenario gets the default collision radius and differential-drive limits
-from `robot_sf/common/robot_defaults.py`. The release planners that used their
+The reference campaign follows the collision radius and drive limits in
+`robot_sf/common/robot_defaults.py`. The release planners that used their
 own 1.0 m radius now read the footprint from the environment.
 
 | Setting | 0.2.0 | Frozen 0.0.8 | Source |
@@ -14,6 +14,9 @@ own 1.0 m radius now read the footprint from the environment.
 | Maximum braking deceleration | 2.5 m/s² | Equal to linear acceleration | Husky A200 navigation setting `TrajectoryPlannerROS.acc_lim_x`. The ROS planner uses the same bound on both sides of the velocity window. [Husky configuration, line 10](https://github.com/husky/husky/blob/41e15d283a8d955938204e79554a875264417bb9/husky_navigation/config/planner.yaml#L10), [ROS velocity window, lines 550–557](https://github.com/ros-planning/navigation/blob/f44bb1fc2810399165115cc98b530fe4b9397c18/base_local_planner/src/trajectory_planner.cpp#L550-L557). |
 
 The Husky settings come from its navigation software. The frozen 0.0.8 roster
-selects its historical settings explicitly. For the 0.2.0 campaign, select
-`configs/scenarios/classic_interactions_francis2023_foundation_v1.yaml` to use
-the current plant and the 0.58 m doorway probe.
+selects its historical settings explicitly. For 0.2.0 use the [main campaign](../../../configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml)
+and its [release matrix](../../../configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml).
+The default forward limit is 1.67 m/s and the reverse limit is 0.50 m/s.
+An authored speed cap takes precedence over the forward default. The
+reference pedestrian radius is 0.28 m. The 0.58 m doorway is narrower
+than the robot diameter and wider than the reference pedestrian diameter.

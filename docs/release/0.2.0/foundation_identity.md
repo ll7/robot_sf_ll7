@@ -1,9 +1,8 @@
 # Foundation 0.2.0 development identity
 
-The release identity binds the source commit, the 0.2.0 main campaign in #10680,
-the scenario matrix and authored episode budgets in #10689, and the foundation
-register. The development rehearsal uses seed 1001. Its identity and associated
-metadata are ineligible for publication.
+The development template binds one source commit to the main campaign,
+its matrix, horizon schedule and foundation register. A rehearsal uses
+development inputs only. Its local identifiers are ineligible for publication.
 
 ## Stage the register and generate the identity
 
@@ -47,10 +46,16 @@ uv run python scripts/tools/check_foundation_register.py check "$episode_jsonl"
 For main, pass all planner files from that campaign together. This checks the
 recorded plant and observation settings. Use the same expectations for the norm
 set, the PPO addenda and wave 2, which change the tasks or roster. Their own
-inventories establish which episodes belong in each campaign. Both frozen
-0.2.0 waves use grid v1, which draws pedestrians at 0.35 m. Field
-`effective_physics.radius_roles.occupancy_grid.radii_m` records the grid radii,
-with an empty list when the simulator has no pedestrians.
+inventories establish which episodes belong in each campaign.
+
+The register's grid v1 note refers to earlier recordings. For the
+current comparison the [environment builder](../../../robot_sf/benchmark/map_runner/map_runner_env.py)
+selects grid v2 for the foundation planners unless explicitly overridden.
+It draws pedestrian circles at cell centers with the configured radius
+(0.28 m in main). PPO, guarded PPO and SAC retain their checkpoint layouts.
+Read `effective_physics.radius_roles.occupancy_grid.radii_m` for the actual
+radii. The list is empty when there are no pedestrians. The grid is distinct
+from the physical contact, placement, force and metric radii.
 
 For a comparison that changes the plant or observations, supply the campaign
 suffix without the initial underscore. For example, the noise comparison uses
@@ -59,8 +64,9 @@ suffix without the initial underscore. For example, the noise comparison uses
 uv run python scripts/tools/check_foundation_register.py check --arm obs_noise_010 "$episode_jsonl"
 ```
 
-The register lists the changes under each affected entry. The three radius
-comparisons change both recorded radii. The speed spread changes both the speed
+The register lists the changes under each affected entry. The three robot-radius
+comparisons change the robot footprint. The two pedestrian-radius comparisons
+change contact, placement, metric and force radii. The speed spread changes both the speed
 distribution and its recorded name. Planner caps, perfect perception, position
 noise and command delay each have their own expected settings. The delay must
 agree in steps and milliseconds. In the inattentive-pedestrian arm the record shows

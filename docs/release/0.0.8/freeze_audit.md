@@ -154,8 +154,8 @@ ROBOT_SF_PYTEST_SEED_AUDIT="$LANE/evidence/suite-seed-audit-{worker}.jsonl" \
   --continue-on-collection-errors --junitxml=../evidence/full-suite.xml
 ```
 
-`LANE=/home/luttkule/lanes/freezeprep`; commands use lane-local UV/HF/XDG/TMP
-caches and OMP/OPENBLAS/MKL threads=1. Initial load 4.77 on imech039 admitted
+`LANE=$HOME/lanes/freezeprep`; commands use lane-local UV/HF/XDG/TMP
+caches and OMP/OPENBLAS/MKL threads=1. Initial load 4.77 on lab-pc-2 admitted
 8 workers. Sync/provenance/guard/full suite all exit 0. Guard proof: 304 passed,
 8/8 worker receipts active. Full suite: **42,493 passed, 69 skipped, 7 existing
 xfails, 48 warnings, 0 failures/errors**, 29m27s. All tests including slow were

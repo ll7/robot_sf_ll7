@@ -3,7 +3,7 @@
 Issue: <https://github.com/ll7/robot_sf_ll7/issues/1509>
 
 This bundle records the 2026-05-31 CARLA fixture certification attempt on
-`auxme-imech036`.
+the lab host.
 
 ## Files
 

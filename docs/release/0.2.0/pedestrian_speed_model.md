@@ -40,7 +40,7 @@ skip coincident starting waypoints when those waypoints have no wait or hold,
 and start at rest if there is no distinct target or the starting waypoint has a
 wait or hold. The episode records the magnitude of the initialized velocity.
 
-**Spread arm.** The 0.2.0 campaign selects
+**Spread arm.** Only the speed-spread comparison selects
 `simulation_config.pedestrian_speed_arm: spread_truncnormal_v1`. Every pedestrian row receives
 one accepted draw from the named stream
 `pedestrian_desired_speed_spread_v1`, which is derived from the episode's
@@ -67,12 +67,11 @@ uses the spread arm's upper speed bound times the cap factor. This is 2.535 m/s 
 clips desired speeds at 3.0 m/s.
 The error names the scenario and the actor. The 0.0.8 reset guard kept that
 reserve by moving the actor, which silently changed the scenario. Generated
-starts keep the 0.0.8 behaviour: the reset guard still moves them.
+starts keep the 0.0.8 behavior: the reset guard still moves them.
 
 **Changed from 0.0.8.** `max_speed_multiplier` (`peds_speed_mult`) no longer
 derives a desired speed or a cap under the foundation model. It survives only in
-the frozen 0.0.8 path. Scripted speeds in the release scenarios therefore change:
-the two slow actors walk at their authored 0.3 m/s instead of 0.39 m/s, the
-overtaking actor at 0.8 m/s instead of 1.04 m/s, and the double-bottleneck
-actors at 0.7 m/s instead of 0.91 m/s, until the 0.2.0 scenario matrix sets the
-values the author decided.
+the frozen 0.0.8 path. When migrating a script, enter the desired walking speed directly.
+For example, the [release matrix](../../../configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml)
+explicitly sets the two slow walkers to 0.39 m/s. Copying their old 0.30 m/s
+input would change the intended interaction.

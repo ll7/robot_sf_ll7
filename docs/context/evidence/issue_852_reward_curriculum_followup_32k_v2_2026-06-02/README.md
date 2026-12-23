@@ -10,7 +10,7 @@ Status: completed compute-node training probe; not campaign or paper-grade evide
 - Issue: #852
 - Job: `12704` (`gse-852-32k`)
 - Partition/QoS: `a30` / `a30-gpu`
-- Node: `auxme-imech172`
+- Node: `gpu-node-4`
 - Worktree: `../robot_sf_ll7.worktrees/gse-852-32k-v2`
 - Branch: `gse-852-32k-v2`
 - Commit: `4cd4329568ff`

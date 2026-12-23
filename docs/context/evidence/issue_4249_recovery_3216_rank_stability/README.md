@@ -4,7 +4,7 @@ This directory records the recovered #3216 rank-stability report from completed 
 artifacts. It is diagnostic recovery evidence only: no benchmark campaign was rerun, no
 Slurm or GPU job was submitted, and no paper or dissertation claim is promoted here.
 
-Source artifacts were retrieved from `imech192`:
+Source artifacts were retrieved from `cluster-login`:
 
 `~/git/robot_sf_ll7.worktrees/issue-3216-refresh-hash/output/benchmarks/issue_3216_headline_ci/issue3216_s20_headline_ci/`
 

@@ -11,7 +11,7 @@ issue: 5001
 state_surface: hybrid_arbitration_activation_telemetry
 entries:
   - recorded_at_utc: "2026-07-10T12:59:18Z"
-    host: auxme-imech036
+    host: lab-pc-1
     lane: implementation_cpu_only
     base_commit: "81a8cc1f1"
     status: telemetry_gap_classified__deterministic_activation_proven__runner_wiring_deferred

@@ -36,7 +36,7 @@ so that historical preflight failed closed:
 
 The fixed-scope runner was launchable on this host at the recorded base commit,
 but only over the five fidelity axes present then — it had nothing to do with
-control-action latency. Observed on `imech156-u` at base commit `e128d3fa2`:
+control-action latency. Observed on `workstation` at base commit `e128d3fa2`:
 
 ```text
 uv run python scripts/benchmark/run_fidelity_sensitivity_campaign.py \

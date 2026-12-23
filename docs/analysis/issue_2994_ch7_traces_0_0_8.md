@@ -9,11 +9,11 @@ published robot_sf_ll7 0.0.8 release.
 - Published source commit: `373dbfde4f39667cf9e8732dabe7df5118bdeab1`
 - Published rows: Zenodo DOI `10.5281/zenodo.23150472`
 - Scenario config: `configs/scenarios/classic_interactions_francis2023_release_0_0_8_v1.yaml`
-- Slurm run host/path: `imech192:/home/luttkule/lanes/traces008/run`
+- Slurm run host/path: `cluster-login:$HOME/lanes/traces008/run`
 - Slurm job: `31326`
 - Development seed policy: `1001..1200` only; no sealed publication seeds were re-run.
 - Preserved hub bundle:
-  `imech192:/home/luttkule/external_data_hub/benchmark-results/robot_sf_ll7/issue_2994_ch7_trace_worked_examples_0_0_8_373dbfde4f_20261011`
+  `cluster-login:$HOME/external_data_hub/benchmark-results/robot_sf_ll7/issue_2994_ch7_trace_worked_examples_0_0_8_373dbfde4f_20261011`
 
 ## Selection Table
 

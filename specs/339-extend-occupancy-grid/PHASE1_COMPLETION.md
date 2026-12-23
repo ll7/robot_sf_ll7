@@ -282,7 +282,7 @@ pytest tests/test_occupancy_grid.py -v
 
 ```bash
 # Switch to Phase 2 tasks (T006-T014)
-cd /Users/lennart/git/robot_sf_ll7
+cd $HOME/git/robot_sf_ll7
 git status  # Verify Phase 1 files ready to commit
 
 # When ready:

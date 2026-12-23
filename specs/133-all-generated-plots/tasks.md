@@ -88,4 +88,4 @@ Task: "Integration test placeholder detection in tests/test_placeholder_detectio
 - [ ] Parallel tasks truly independent
 - [ ] Each task specifies exact file path
 - [ ] No task modifies same file as another [P] task</content>
-<parameter name="filePath">/Users/lennart/git/robot_sf_ll7/specs/133-all-generated-plots/tasks.md
+<parameter name="filePath">$HOME/git/robot_sf_ll7/specs/133-all-generated-plots/tasks.md

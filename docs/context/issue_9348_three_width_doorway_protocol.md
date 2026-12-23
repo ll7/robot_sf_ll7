@@ -159,10 +159,10 @@ diagnostic evidence, not current-head validation. At executable source head
 `scripts/validation/run_issue_9348_paired_reset_smoke.py` was rerun three
 times across all 18 cells; each run returned six complete pairs. The compact
 reports and generated variants are preserved at
-`/home/luttkule/preservation-campaigns/issue9348_h1_smoke_01bfd35_1_20260927/`,
-`/home/luttkule/preservation-campaigns/issue9348_h1_smoke_01bfd35_2_20260927/`,
+`$HOME/preservation-campaigns/issue9348_h1_smoke_01bfd35_1_20260927/`,
+`$HOME/preservation-campaigns/issue9348_h1_smoke_01bfd35_2_20260927/`,
 and
-`/home/luttkule/preservation-campaigns/issue9348_h1_smoke_01bfd35_3_20260927/`.
+`$HOME/preservation-campaigns/issue9348_h1_smoke_01bfd35_3_20260927/`.
 Each `smoke.json` has SHA-256
 `1a46bb127527deaa9539d7416c7963ff8401e44646daf4153d52d1130fcb745c`; the
 respective `SHA256SUMS` file hashes are

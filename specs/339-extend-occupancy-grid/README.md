@@ -215,7 +215,7 @@ specs/339-extend-occupancy-grid/
 
 ### Step 1: Task Breakdown (Phase 2)
 ```bash
-cd /Users/lennart/git/robot_sf_ll7
+cd $HOME/git/robot_sf_ll7
 # Run /speckit.tasks to generate detailed task breakdown
 ```
 

@@ -2,7 +2,7 @@
 # Implementation Plan: Verify Feature Extractor Training Flow
 
 **Branch**: `141-check-that-the` | **Date**: 2025-10-02 | **Spec**: [spec](./spec.md)
-**Input**: Feature specification from `/Users/lennart/git/robot_sf_ll7/specs/141-check-that-the/spec.md`
+**Input**: Feature specification from `$HOME/git/robot_sf_ll7/specs/141-check-that-the/spec.md`
 
 ## Execution Flow (/plan command scope)
 ```

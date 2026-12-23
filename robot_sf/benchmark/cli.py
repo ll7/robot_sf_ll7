@@ -123,6 +123,7 @@ from robot_sf.benchmark.stress_uncertainty_coverage import (
     write_stress_uncertainty_coverage_report,
 )
 from robot_sf.benchmark.summary import summarize_to_plots
+from robot_sf.common.errors import PPOObservationError
 from robot_sf.common.seed import get_seed_state_sample as _seed_sample
 from robot_sf.common.seed import set_global_seed as _set_seed
 from robot_sf.training.task_bundles import (
@@ -319,7 +320,7 @@ def _progress_cb_factory(quiet: bool):
     return _cb
 
 
-def _handle_run(args) -> int:
+def _handle_run(args) -> int:  # noqa: PLR0915 - report policy input errors at the CLI boundary
     """Execute run command to generate episode records.
 
     Args:
@@ -493,6 +494,10 @@ def _handle_run(args) -> int:
             },
         )
         return 0
+    except PPOObservationError as exc:
+        print(str(exc), file=sys.stderr)
+        _emit_structured({"event": "benchmark.run.error", "error": str(exc)})
+        return 2
     except _CLI_INPUT_ERRORS:  # pragma: no cover - error path
         _emit_structured({"event": "benchmark.run.error", "error": "unhandled_exception"})
         return 2

@@ -1,6 +1,6 @@
-# PPO `num_envs` Benchmark on `imech156-u`
+# PPO `num_envs` Benchmark on `workstation`
 
-This benchmark measures host utilization and early-training stability for the current PPO training surface on `imech156-u`.
+This benchmark measures host utilization and early-training stability for the current PPO training surface on `workstation`.
 
 Scope:
 - same PPO/reward/foresight setup,
@@ -14,7 +14,7 @@ Scope:
 The benchmark completed for `num_envs` 8, 14, 16, 30, and 32. Two different
 recommendations came out of it:
 
-- `num_envs=30` is the best raw-throughput point on `imech156-u`.
+- `num_envs=30` is the best raw-throughput point on `workstation`.
 - `num_envs=8` produced the strongest full 141-episode evaluation candidate.
 
 Measured host-throughput snapshot from W&B:
@@ -56,7 +56,7 @@ Interpretation:
 
 ## Recommendation
 
-Use these defaults on `imech156-u`:
+Use these defaults on `workstation`:
 
 - throughput benchmarking / short exploratory runs: `num_envs=30`
 - long production PPO runs with headroom: `num_envs=14`
@@ -98,7 +98,7 @@ Run these configs in this order:
 4. `configs/training/ppo/benchmark_num_envs/expert_ppo_issue_576_br06_v8_num_envs_benchmark_14_1m.yaml`
 5. `configs/training/ppo/benchmark_num_envs/expert_ppo_issue_576_br06_v8_num_envs_benchmark_08_1m.yaml`
 
-Run them one at a time. Do not run them concurrently on `imech156-u`, otherwise the throughput comparison is invalid.
+Run them one at a time. Do not run them concurrently on `workstation`, otherwise the throughput comparison is invalid.
 
 ## Canonical command
 
@@ -141,9 +141,9 @@ After the runs finish:
 uv run python scripts/tools/summarize_ppo_num_envs_benchmark.py \
   --entity ll7 \
   --project robot_sf \
-  --group benchmark-num-envs-imech156u-v8 \
-  --output-json output/benchmarks/ppo_num_envs_imech156u_summary.json \
-  --output-md output/benchmarks/ppo_num_envs_imech156u_summary.md
+  --group "${WANDB_GROUP:?set it to tracking.wandb.group of the benchmark configurations}" \
+  --output-json output/benchmarks/ppo_num_envs_summary.json \
+  --output-md output/benchmarks/ppo_num_envs_summary.md
 ```
 
 This emits a compact table with throughput and latest eval metrics per run.

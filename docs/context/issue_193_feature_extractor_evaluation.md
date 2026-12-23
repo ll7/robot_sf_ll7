@@ -16,7 +16,7 @@
 > current evidence trail has moved from `mlp_small` to the still-blocked `dyn_large_med` safety
 > follow-up. #834 should stay decision-required unless maintainers explicitly choose an interim
 > `mlp_small` default despite the newer evidence.
-**Machine**: imech156-u — AMD Ryzen 9 3950X, RTX 3070 8 GB, CUDA 12.8, Ubuntu 24.04
+**Machine**: workstation — AMD Ryzen 9 3950X, RTX 3070 8 GB, CUDA 12.8, Ubuntu 24.04
 
 ---
 

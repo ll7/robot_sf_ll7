@@ -201,7 +201,7 @@ warm-start retry (`11607`) failed fast on an observation-space mismatch and is n
 
 ### Best-checkpoint preference
 
-For the imech192 wave, prefer warm starts from `best.zip` instead of the most recent `step*.zip`
+For the cluster-login wave, prefer warm starts from `best.zip` instead of the most recent `step*.zip`
 when the goal is to continue from the strongest observed policy rather than preserve strict
 training chronology.
 
@@ -434,9 +434,9 @@ eval-aligned distribution.
 
 | Arm | Config | Wrapper | Job | Partition | Node |
 |-----|--------|---------|-----|-----------|------|
-| A | [expert_ppo_issue_791_reward_curriculum_promotion_10m_env22_eval_aligned.yaml](../../configs/training/ppo/ablations/expert_ppo_issue_791_reward_curriculum_promotion_10m_env22_eval_aligned.yaml) | `issue_791_reward_curriculum.sl` | **11660 (RUNNING)** | a30 | auxme-imech172 |
-| B | [expert_ppo_issue_791_reward_curriculum_promotion_10m_env22_resume_exploration_boost.yaml](../../configs/training/ppo/ablations/expert_ppo_issue_791_reward_curriculum_promotion_10m_env22_resume_exploration_boost.yaml) | `issue_791_reward_curriculum.sl` | **11661 (COMPLETED)** | l40s | auxme-imech091 |
-| C | [expert_ppo_issue_791_asymmetric_critic_promotion_10m_env22_eval_aligned.yaml](../../configs/training/ppo/ablations/expert_ppo_issue_791_asymmetric_critic_promotion_10m_env22_eval_aligned.yaml) | `issue_791_asymmetric_critic.sl` | **11662 (RUNNING)** | l40s | auxme-imech093 |
+| A | [expert_ppo_issue_791_reward_curriculum_promotion_10m_env22_eval_aligned.yaml](../../configs/training/ppo/ablations/expert_ppo_issue_791_reward_curriculum_promotion_10m_env22_eval_aligned.yaml) | `issue_791_reward_curriculum.sl` | **11660 (RUNNING)** | a30 | gpu-node-4 |
+| B | [expert_ppo_issue_791_reward_curriculum_promotion_10m_env22_resume_exploration_boost.yaml](../../configs/training/ppo/ablations/expert_ppo_issue_791_reward_curriculum_promotion_10m_env22_resume_exploration_boost.yaml) | `issue_791_reward_curriculum.sl` | **11661 (COMPLETED)** | l40s | gpu-node-1 |
+| C | [expert_ppo_issue_791_asymmetric_critic_promotion_10m_env22_eval_aligned.yaml](../../configs/training/ppo/ablations/expert_ppo_issue_791_asymmetric_critic_promotion_10m_env22_eval_aligned.yaml) | `issue_791_asymmetric_critic.sl` | **11662 (RUNNING)** | l40s | gpu-node-2 |
 
 All three started within seconds of submission on 2026-04-17. Job 11609 (attention-head rerun)
 is also still running on a30 as the fourth concurrent issue-791 job this wave.

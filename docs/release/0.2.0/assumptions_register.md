@@ -1,6 +1,6 @@
 # Assumption register for 0.2.0
 
-The benchmark rests on modelling assumptions: how large a pedestrian is, how fast the robot may
+The benchmark rests on modeling assumptions: how large a pedestrian is, how fast the robot may
 drive, what the planner can see, when a route counts as complete. The
 [assumption register](../../../configs/benchmarks/assumptions_register_v0_2_0.yaml) lists each
 of them once, next to the campaign configurations it describes. It is versioned with the code,
@@ -22,8 +22,8 @@ so a change to an assumption and the change to its configuration go into the sam
 | `foundation_register` | The matching entry of the [foundation register](../../../configs/benchmarks/releases/foundation_register_v0_2_0.yaml), which checks the same values in the episode records. |
 
 The robot radius shows how the fields combine. Row `A-43` gives 0.35 m, half the length of a
-Starship-class delivery robot. The radius arms 0.30, 0.40 and 0.45 m vary it, and
-`pending` names the pull request that moves the configuration from 0.45 m to 0.35 m.
+Starship-class delivery robot. The radius arms 0.30, 0.40 and 0.45 m vary it.
+Treat `pending` as an optional field for a proposed change.
 
 ## How the register stays in step
 

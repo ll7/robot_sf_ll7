@@ -46,6 +46,7 @@ class _StaticOccupancy:
         self.obstacle_coords = obstacles
         self.pedestrian_coords = np.array([[1.5, 0.25]], dtype=np.float64)
         self.ped_radius = 0.2
+        self.lidar_rng = None
 
 
 class _LidarEnv(gym.Env):

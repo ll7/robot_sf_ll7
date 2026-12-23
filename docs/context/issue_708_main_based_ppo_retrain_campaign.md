@@ -7,7 +7,7 @@ Do not promote or extend the issue-708 PPO campaign family without a new hypothe
 The strongest available downstream candidate, the `#747` W&B `best-success` artifact, was rejected
 on the full maintained policy-analysis surface: `0.8298` success and `0.1702` collision over `141`
 episodes. That is weaker than the promoted PPO reference recorded in
-`docs/training/ppo_num_envs_benchmark_imech156u.md` (`0.8511` success, `0.1489` collision).
+`docs/training/ppo_num_envs_benchmark_workstation.md` (`0.8511` success, `0.1489` collision).
 
 The original `#708` from-scratch run and the `#748` `num_envs=14` run were weaker. No concrete
 `#749` W&B run URL was found by issue tag, group, or run name, so treat that branch as not executed
@@ -276,7 +276,7 @@ Full policy-analysis result for `#747` best-success artifact:
 Interpretation:
 
 - `#747` passes the broad success sanity check but fails the collision gate and does not improve on
-  the promoted PPO reference recorded in `docs/training/ppo_num_envs_benchmark_imech156u.md`
+  the promoted PPO reference recorded in `docs/training/ppo_num_envs_benchmark_workstation.md`
   (`0.8511` success, `0.1489` collision).
 - `#748` should not receive additional evaluation compute unless a new reason appears, because its
   W&B best artifact was already weaker than `#747`.

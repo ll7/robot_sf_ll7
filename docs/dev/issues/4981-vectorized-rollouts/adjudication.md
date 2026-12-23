@@ -24,7 +24,7 @@ measured steps per mode.
 | status | `not_met` |
 | acceptance_met | `false` |
 | source_commit | `af54719e0619b81f35e81bf6f80bf72c593e3c2b` |
-| source_host | `imech156-u` |
+| source_host | `workstation` |
 | source_platform | `Linux-6.8.0-87-generic-x86_64-with-glibc2.39` |
 | profile_sha256 | `6eacd537b2c695d112359476eccef290bbc9cdb37e7b25b13ba437b0dbcd31c0` |
 | preflight | `passed` (4 required pytest nodes) |

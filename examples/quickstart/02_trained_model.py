@@ -1,27 +1,26 @@
-"""Run the Robot SF benchmark with the pre-trained PPO baseline.
+"""Let a bundled PPO policy drive one episode in a setting that approximates its training.
 
 Usage:
     uv run python examples/quickstart/02_trained_model.py
 
 Prerequisites:
-    - None (uses bundled scenario matrix and PPO baseline config)
+    - model/ppo_model_retrained_10m_2025-02-01.zip (bundled)
 
 Expected Output:
-    - Prints benchmark progress messages to stdout.
-    - Prints available algorithms first when not running in fast-demo mode.
-    - In fast-demo mode, skips algorithm listing and runs a short horizon-4 smoke benchmark.
-    - Writes PPO episode metrics to output/results/episodes_demo_ppo.jsonl.
+    - Prints the progress along the route while the policy drives.
+    - Reports how the episode ended and that the policy chose every step.
 
 Limitations:
-    - Fast-demo mode skips algorithm listing and reduces the benchmark horizon to keep smoke
-      execution short.
-    - The normal interactive path still takes several seconds to execute with horizon=50.
-    - `ROBOT_SF_EXAMPLES_MAX_STEPS` overrides both the default and fast-demo horizon settings.
-    - Falls back to a goal-seeking policy if the PPO weights are unavailable.
+    - The policy dates from February 2025. It reads a LiDAR scan and the way to the next
+      waypoint, and it drives a robot of 1.0 m radius. The 0.2.0 campaigns use another robot
+      and other observations, so this policy is not one of their planners.
+    - It can speed up and steer but not brake, and it often touches people or walls. From 12
+      starts it arrived once. The seed below is that start.
+    - `ROBOT_SF_EXAMPLES_MAX_STEPS` shortens the episode.
 
 References:
+    - model/registry.md
     - docs/dev_guide.md#quickstart
-    - docs/benchmark.md
 """
 
 from __future__ import annotations
@@ -29,82 +28,162 @@ from __future__ import annotations
 import os
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
-from robot_sf.benchmark.cli import cli_main
-from robot_sf.render.helper_catalog import ensure_output_dir
+# This import also prepares PyTorch, so it has to precede Stable-Baselines3.
+from robot_sf.common.seed import set_global_seed
+from robot_sf.gym_env.environment_factory import make_robot_env
+from robot_sf.gym_env.unified_config import RobotSimulationConfig
+from robot_sf.robot.differential_drive import DifferentialDriveSettings
+from robot_sf.sensor.goal_sensor import TARGET_DISTANCE_CAP_M
+from robot_sf.sim.sim_config import SimulationSettings
+
+if TYPE_CHECKING:
+    from stable_baselines3 import PPO
+
+    from robot_sf.gym_env.robot_env import RobotEnv
+
+MODEL_PATH = Path(__file__).resolve().parents[2] / "model/ppo_model_retrained_10m_2025-02-01.zip"
+SEED = 1007
+REPORT_EVERY = 100
 
 
-def project_root() -> Path:
-    """Return the repository root regardless of the quickstart subdirectory."""
-
-    return Path(__file__).resolve().parents[2]
+class PolicyMismatchError(RuntimeError):
+    """The weights do not load or do not fit the environment."""
 
 
-def _fast_demo_enabled() -> bool:
-    """Return whether the benchmark demo should prefer smoke-sized settings."""
-    return os.environ.get("ROBOT_SF_FAST_DEMO", "0") == "1"
-
-
-def _horizon() -> str:
-    """Return the benchmark horizon override for the current execution mode."""
+def _step_budget(default: int) -> int:
+    """Return a smaller step budget when the example runs in smoke mode."""
     override = os.environ.get("ROBOT_SF_EXAMPLES_MAX_STEPS")
     if override:
         try:
-            return str(max(1, int(override)))
+            return max(1, int(override))
         except ValueError:  # pragma: no cover - defensive guard
             pass
-    # Fast demo keeps the quickstart responsive when examples are exercised in CI.
-    if _fast_demo_enabled():
-        return "4"
-    return "50"
+    if os.environ.get("ROBOT_SF_FAST_DEMO", "0") == "1":
+        return min(default, 4)
+    return default
+
+
+def training_config() -> RobotSimulationConfig:
+    """Return settings that approximate the training of the policy.
+
+    In training an action changed the speed at once, and the robot covered half the distance
+    that its speed reading promised. A top speed of 1.0 instead of 2.0 m/s and acceleration
+    limits that allow the full change within one step of 0.1 s give the same motion.
+
+    The LiDAR noise is the default, as in training. Two differences remain. The stacked sensor
+    history starts with copies of the first reading, in training it started with zeros. Goal
+    distances are clipped at 50 m, in training they were not.
+    """
+    return RobotSimulationConfig(
+        sim_config=SimulationSettings(
+            stack_steps=3, difficulty=0, ped_density_by_difficulty=[0.04]
+        ),
+        robot_config=DifferentialDriveSettings(
+            radius=1.0,
+            max_linear_speed=1.0,
+            max_angular_speed=0.5,
+            max_linear_accel=10.0,
+            max_linear_decel=10.0,
+            max_angular_accel=5.0,
+        ),
+    )
+
+
+def load_policy(env: RobotEnv) -> PPO:
+    """Load the bundled policy and stop unless it fits the environment.
+
+    Returns:
+        The policy, on the CPU.
+    """
+    from stable_baselines3 import PPO
+
+    if not MODEL_PATH.is_file():
+        raise FileNotFoundError(f"The trained model is missing: {MODEL_PATH}")
+    try:
+        policy = PPO.load(MODEL_PATH, device="cpu")
+    except Exception as error:
+        # The library raises many types here, among them ValueError, RuntimeError and KeyError.
+        raise PolicyMismatchError(
+            f"The weights do not load: {MODEL_PATH}\n  {type(error).__name__}: {error}"
+        ) from error
+    if policy.observation_space != env.observation_space:
+        raise PolicyMismatchError(
+            "The policy cannot read this environment's observation.\n"
+            f"  trained with: {policy.observation_space}\n"
+            f"  offered:      {env.observation_space}"
+        )
+    return policy
+
+
+def drive(max_steps: int) -> dict[str, Any]:
+    """Run one episode in which the policy chooses every command.
+
+    Returns:
+        How the episode ended, the steps, the steps chosen by the policy and the route progress.
+    """
+    set_global_seed(SEED)
+    env = make_robot_env(config=training_config(), seed=SEED, debug=False)
+    try:
+        policy = load_policy(env)
+        # The policy names a change of speed per step, the environment expects an acceleration.
+        to_acceleration = env.action_space.high / policy.action_space.high
+        observation, _ = env.reset(seed=SEED)
+        # Goal distances were divided by the size of the map in training, now by a fixed cap.
+        # The factor corrects distances up to the cap. Longer ones stay clipped.
+        distance_scale = TARGET_DISTANCE_CAP_M / env.simulator.map_def.max_target_dist
+        route = env.simulator.robot_navs[0]
+        waypoints = len(route.waypoints)
+        steps = policy_steps = 0
+        outcome = "still driving"
+        while steps < max_steps:
+            observation["drive_state"][:, 2] *= distance_scale
+            # Sampling is how the policy drove in training. Its mean action often stands still.
+            action, _ = policy.predict(observation, deterministic=False)
+            policy_steps += 1
+            observation, _, terminated, truncated, info = env.step(action * to_acceleration)
+            steps += 1
+            if steps % REPORT_EVERY == 0:
+                print(f"  {steps * 0.1:5.1f} s: waypoint {route.waypoint_id + 1} of {waypoints}")
+            if terminated or truncated:
+                outcome = _outcome(info["meta"])
+                break
+        return {
+            "outcome": outcome,
+            "steps": steps,
+            "policy_steps": policy_steps,
+            "waypoints_reached": route.waypoint_id,
+            "waypoints": waypoints,
+        }
+    finally:
+        env.close()
+
+
+def _outcome(meta: dict[str, Any]) -> str:
+    """Return the end of the episode in words."""
+    for key, text in (
+        ("is_route_complete", "arrived"),
+        ("is_pedestrian_collision", "touched a person"),
+        ("is_obstacle_collision", "touched a wall"),
+        ("is_timesteps_exceeded", "ran out of time"),
+    ):
+        if meta.get(key):
+            return text
+    return "ended"
 
 
 def main() -> int:
-    """Run the quickstart PPO benchmark demo and return the CLI exit code."""
-    root = project_root()
-    matrix = root / "configs/baselines/example_matrix.yaml"
-    ppo_cfg = root / "configs/baselines/ppo.yaml"
-    out = root / "output/results/episodes_demo_ppo.jsonl"
-    out_dir = ensure_output_dir(out.parent)
-    out = out_dir / out.name
-
-    # Keep the full quickstart output for normal runs, but skip extra discovery work in smoke mode.
-    if not _fast_demo_enabled():
-        print("[quickstart] Listing available benchmark algorithms...", flush=True)
-        code = cli_main(["list-algorithms"])
-        if code != 0:
-            print("[quickstart] list-algorithms failed", file=sys.stderr)
-            return code
-
-    argv = [
-        "run",
-        "--matrix",
-        str(matrix),
-        "--out",
-        str(out),
-        "--algo",
-        "ppo",
-        "--algo-config",
-        str(ppo_cfg),
-        "--repeats",
-        "1",
-        # The horizon helper centralizes env-driven fast-demo and explicit override handling.
-        "--horizon",
-        _horizon(),
-        "--dt",
-        "0.1",
-    ]
-    # Force-heavy metrics are useful in the default demo, but not needed in fast smoke mode.
-    if not _fast_demo_enabled():
-        argv.append("--record-forces")
-
-    print("[quickstart] Running benchmark with the PPO baseline...", flush=True)
-    code = cli_main(argv)
-    if code == 0:
-        print(f"[quickstart] Done. Episodes written to: {out}")
-    else:
-        print("[quickstart] Benchmark run failed", file=sys.stderr)
-    return code
+    """Run the example and return the exit code."""
+    print(f"Driving with {MODEL_PATH.name}")
+    try:
+        result = drive(_step_budget(2000))
+    except (FileNotFoundError, PolicyMismatchError) as error:
+        print(f"The trained model cannot drive here. {error}", file=sys.stderr)
+        return 1
+    print(f"The robot {result['outcome']} after {result['steps'] * 0.1:.1f} s.")
+    print(f"Steps driven by the policy: {result['policy_steps']} of {result['steps']}")
+    return 0
 
 
 if __name__ == "__main__":

@@ -5,558 +5,156 @@ All notable changes to the Robot SF project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.0]
+
+### Upgrading from 0.0.7
+
+0.0.7 is the previous software baseline. 0.0.8 identifies benchmark data.
+See the [0.2.0 guide](docs/release/0.2.0/release_notes.md) for the full roster,
+campaign files and limits. Publication dates, results and DOIs belong in the
+[published notes](https://github.com/ll7/robot_sf_ll7/releases/tag/0.2.0).
+
+1. **Install from a fresh checkout.** Follow the [quickstart](README.md#quickstart).
+   An older installation of PySocialForce can mask the bundled `fast-pysf`
+   and lacks the new pedestrian behavior. Run through `uv` in the checkout.
+2. **Update custom scenarios and planners.** Supply radii in meters, read
+   the live drive limits after reset and check the recorded reverse settings.
+   Correct contradictory pedestrian descriptions before running. A campaign
+   now stops on them because silently dropping a scene changes the comparison.
+3. **Regenerate runs and downstream tables.** Use the campaign's matrix,
+   horizon schedule and planner profiles together. Maps, scenario checksums,
+   planner inputs and outcome rules have changed. Start a fresh output directory.
+   Never resume across revisions or pool old and new rows.
 
 ### Added
 
-* **Counter-experiments of the 0.2.0 study can be started from one table.**
-  `configs/benchmarks/counter_experiments_v0_2_0.yaml` names the conditions; each changes one thing
-  in a 0.2.0 campaign. New: GA3C-CADRL without people in its input, the hybrids' 0.6 m/s band only
-  for people ahead, a robot held outside a passage or released later, a walker who forgets the side
-  taken around a resting robot, a halved simulation step with an unchanged decision period, and
-  the scenes they need. All switches are off by default. See `docs/counter_experiments.md`.
-
-* **Passage set: narrow openings, passing bays, islands and doors.** 48 openings drawn by a fixed
-  rule from sourced dimensions (width 1.00 to 2.50 m, wall depth 0.06 to 6 m, one to four people,
-  three directions, in view or hidden), 12 designed situations, the empty version of each and 24
-  empty openings around three widths. Scenes can lose a person or change one input, nothing else. `robot_sf/benchmark/scenario/passage_set_cells.py` generates the maps,
-  `configs/scenarios/passage_set_people.yaml` and `configs/scenarios/passage_set_empty.yaml`.
-  `scripts/validation/check_passage_set.py` checks that people get through on their own, that the
-  goal baseline arrives in every empty version, and that a 0.35 m robot disc has a way through.
-  Design, sources and results: `docs/scenario_passage_set.md`. Existing scenarios are unchanged.
-
-* **Optional slowing behind people ahead (off by default).** The pedestrian pair force obeys
-  action and reaction, so people in an evenly spaced line keep their desired speed at every
-  density. `simulation_config.pedestrian_following_speed: true` limits the goal force to the
-  published single-file relation between spacing and speed (0.36 m + 1.06 s x speed). The
-  measured single-file speeds are then met at all five densities, but the flow through 1.0 m
-  and 1.2 m necks falls further below the experiment. No release profile selects the switch,
-  and configurations without it keep their hashes and trajectories.
-
-* **Constant-velocity reference addenda for the final 0.2.0 waves.** `_main_cvref` (3,420
-  episodes) and `_wave_2_cvref` (4,080) run `_main` and `_wave_2` restricted to Prediction
-  Planner and Predictive CEM with the committed constant-velocity profiles
-  (`*_release_v0_2_0_pred_cv.yaml`), each with a 28-worker twin. Everything else equals the
-  parent file; `tests/benchmark/test_cv_reference_addenda_v0_2_0.py` checks the YAML, the
-  resolved episode keys and the absence of a predictor checkpoint. The analysis plan registers
-  the reading (amendment 2026-12-15) and `analyze_campaign_v0_2_0.py --comparison main_cvref`
-  pairs the addendum with `_main`. The final-wave files and the learned release profiles are
-  unchanged.
-
-* **Predictor data v2: the predictor learns from the scenes, drivers and perception it is used
-  with.** `configs/training/predictive/predictor_v0_2_0_world_v2.yaml` (model
-  `predictive_v0_2_0_world_v2`) collects on the 125 scenes of the PPO comparison inventory
-  (`comparison_inventory()`, 57 main and 68 wave-2), in the benchmark episode runner. Each
-  episode is driven by the goal planner or the campaign's ORCA planner, 50/50 per scene and role
-  under the master seed. The collector (`--scenes ppo_comparison_inventory`) records each
-  episode's scene, source, seed and driver per sample (`episode`, `episodes_json`). Inputs are
-  the pedestrians the robot perceives under the campaign perception, without memory for lost
-  pedestrians. Targets are the simulator positions of the same pedestrians, masked once they
-  leave the simulation (`simulator_episode_ids`; labels only). `predictor_v0_2_0_retrain.py`
-  gains `dev-split` (development seeds 1001-1200 only), merges episode tables and gates per
-  group (all, main, wave 2, goal, ORCA). The Slurm entry point also evaluates the development
-  seeds a recipe names. Gate and decision rule: amendment 2026-12-15 in
-  `campaign_v0_2_0_analysis.md`. The `--scenario-matrix` path and the earlier recipes are
-  unchanged. The recipe's run failed the gate in one group (main scenes, development seeds), so
-  no model is registered and the release profiles keep `predictive_v0_2_0_world_all57_v1`. On
-  the benchmark runner's windows that model is less accurate than constant velocity; the
-  amendment's post-run note records this and corrects its premise about the all57 world's
-  perception (visibility was on by default there too).
-
-* **Observation v2: the SocNav pedestrian list in the robot frame (#9752).**
-  `RobotSimulationConfig.socnav_observation_version: v2` publishes `pedestrians.positions` in
-  the robot frame (velocities already were) and adds the leaf `pedestrians.observation_version
-  = 2`. v1 stays the default and keeps its layout. The map runner uses v2 on the 0.2.0 world
-  (`robot_config.legacy_release_0_0_8: false`) and v1 on older worlds; a scenario key
-  `socnav_observation_version` overrides both. Its episode loop converts v2 back to the exact
-  v1 values (from the producer's world rows, checked against the published rows) before noise,
-  tracking precision, trace labels and planner adapters read it, so no adapter changes. Episode rows record `algorithm_metadata.socnav_observation`. The PPO
-  comparison trains on v2 and takes the robot-frame rows as they are; its `comparison_ego_v2`
-  input tensor is unchanged. Contract: `docs/dev/observation_contract.md`.
-
-* **Constant-velocity pedestrian predictor and the 0.2.0 `_pred_cv` arm.** The prediction
-  planner and predictive CEM take `predictive_pedestrian_predictor: constant_velocity`, which
-  extrapolates each pedestrian's observed velocity instead of loading the learned checkpoint.
-  The default `learned_checkpoint` leaves config hashes and behaviour unchanged. Episode
-  metadata records a configured constant-velocity predictor under `pedestrian_predictor`
-  (`load_status: not_required`), apart from the `foresight_prediction` model-load block, so it
-  is never read as a model fallback. The
-  `_pred_cv` campaign runs `_main`'s two predictive planners with only this key changed (3,420
-  episodes); its reading is the 2026-12-11 amendment in `campaign_v0_2_0_analysis.md`
-  (`--comparison pred_cv`). The analysis refuses a `_pred_cv` run that lacks either planner or
-  any scenario and seed of `_main`'s grid for them. (The arm was withdrawn on 2026-12-14 when
-  every 0.2.0 roster switched to this predictor; see "Changed".)
-
-* **0.2.0 predictor retrain recipe.** `configs/training/predictive/predictor_v0_2_0_world_residual.yaml`
-  (0.2.0 world `configs/scenarios/predictor_world_v0_2_0.yaml`, eight held-out scenario families,
-  role seeds drawn from 100000-199999 under a logged master seed and checked without reading any
-  evaluation or sealed seed list, residual head, early stopping, a constant-velocity gate that a
-  checkpoint passes only with both ADE and FDE strictly lower), the step helper `scripts/training/predictor_v0_2_0_retrain.py` and the
-  clean-clone Slurm entry point `SLURM/predictor_v0_2_0_retrain.sbatch` (pinned commit, refuses
-  dirty trees and reused run directories, writes a run record). The predictive model gains an
-  optional residual head (`velocity_residual`, default off), the trainer `--val-dataset`,
-  `--early-stop-patience` and `--velocity-residual`, and the hard-case collector applies the
-  map runner's episode-seed defaults, so a seed reproduces its route-crowd start states.
-
-* **Retrained 0.2.0 pedestrian predictor with a seed holdout.** Predictor retrain recipes take
-  `test_split: seed_holdout`: every role uses every scenario of the world, and the roles differ
-  only in their disjoint training-band seeds (recipes without the key keep the family holdout).
-  `configs/training/predictive/predictor_v0_2_0_world_all57.yaml` trains
-  `predictive_v0_2_0_world_all57_v1` on all 57 scenarios. Under the gate of the 2026-12-14
-  amendment in `campaign_v0_2_0_analysis.md` (written after the family-holdout result), it
-  beats constant velocity on ADE and FDE on its test seeds and on development seeds 1151-1200.
-  The learned release profiles `prediction_planner_release_v0_2_0.yaml` and
-  `predictive_cem_release_v0_2_0.yaml` now name it instead of
-  `predictive_proxy_selected_v2_full` / `predictive_proxy_selected_v1`; the wave campaigns keep
-  their constant-velocity profiles. The registry pins its digest as a local-only checkpoint until
-  a release asset exists.
-
-* **0.2.0 perception-noise and latency arms.** `_obs_noise_010` is `_main` with 0.10 m Gaussian
-  noise on each tracked pedestrian position (`observation_visibility.tracking_noise_std_m`;
-  velocities stay exact); `_latency_200ms` is `_main` with a 200 ms control-to-actuation delay
-  (`simulation_config.action_latency_ms`, two 0.1 s steps). Both reuse existing switches and run
-  20,520 episodes each on the sealed seeds. The noise stream is derived from the episode seed, so
-  a rerun reproduces the trajectory bytes; a test runs each arm twice and compares the digests.
-  The analysis plan registers their paired reading in a dated amendment before any outcome.
-* **0.2.0 crowd density comparison.** `_density_high` raises the starting density of background
-  pedestrians in 25 scenarios to test whether planner rankings change in denser crowds.
-  The other 32 scenarios keep their original populations. The
-  [analysis plan](configs/benchmarks/campaign_v0_2_0_analysis.md) gives the density levels and
-  the paired comparison with `_main`. `--comparison density_high` pairs the 25 crowd scenarios
-  for the primary shifts and ranking reversals, reports the 32 zero-density scenarios as
-  controls, and refuses a run that lacks part of `_main`'s grid or comes from another campaign
-  file.
-* **0.2.0 pedestrian-yielding arms.** `_ped_inattentive` is `_main` with the pedestrian
-  robot force off (`prf_config.is_active: false`), so pedestrians ignore the robot.
-  `_ped_late_reaction` is `_main` with pedestrians reacting to the robot state of 0.5 s
-  earlier (new setting `pedestrian_robot_reaction_delay_s`, a whole number of steps, default
-  0.0). Each arm has 12 planners, 57 scenarios and the 30 sealed seeds (20,520 episodes);
-  a test allows no other difference from `_main`. The analysis plan registers the reading
-  before any outcome, and `analyze_campaign_v0_2_0.py --comparison ped_inattentive` or
-  `ped_late_reaction` reports it. A further setting, `pedestrian_robot_line_of_sight`
-  (default off, used by no arm), removes the robot force for a pedestrian whose line to the
-  robot centre crosses a wall. With both settings at their defaults the simulation and its
-  configuration identity are unchanged.
-* **Norm-based sidewalk scenario set 0.2.0.** 21 new cells in which a delivery robot (0.70 m
-  disc) meets pedestrians on footways whose passage widths come from published norms: 1.80 m
-  and 2.50 m footways (oncoming and same-direction pedestrians), a side obstacle narrowing the
-  footway to 1.22 m (PROWAG R302.2) or 1.00 m (Inclusive Mobility 4.2), and a 0.90 m building
-  door (DIN 18040-1), each with one, two and three pedestrians. Generated by
-  `robot_sf/benchmark/scenario/norm_set_cells.py`; matrix
-  `configs/scenarios/sidewalk_norm_set_v0_2_0.yaml`; campaign `_norm_set` (12 release planners,
-  7,560 episodes); design, sources and gates in `docs/scenario_norm_set_v0_2_0.md`. Existing
-  scenarios are unchanged.
-* **Assumption register 0.2.0.** `configs/benchmarks/assumptions_register_v0_2_0.yaml` lists the
-  modelling assumptions of the 0.2.0 benchmark with value, unit, configuration key, source,
-  status and the campaign arms that vary them. `tests/benchmark/test_assumptions_register_v0_2_0.py`
-  fails when a configured value drifts from the register. Guide:
-  `docs/release/0.2.0/assumptions_register.md`. No behaviour change.
+- The main comparison pairs ten planners on 57 scenarios, including scaled
+  doorways, bottlenecks and hallways. Separate sidewalk and footway sets
+  test other encounters. Sensitivity campaigns vary body sizes, walking
+  speeds, density, perception, latency and pedestrian reactions. Two controls
+  replace learned forecasts with constant velocity. The separate passage
+  library is available for custom scenes.
+- Campaigns stream rows and resume interrupted work. Preserve the adjacent
+  compressed trajectories to inspect paths, forces and controls. The requested
+  speed, the acceleration sent to the environment and the realized speed
+  answer different questions. Each row reports the time and distance driven in
+  reverse. A row with a pedestrian contact also classifies the first one.
+  [Recording guide](docs/release/0.2.0/recording.md)
+- PPO training can use the benchmark world and charge for the impulse a
+  robot applies to pedestrians. PPO configurations are separate from the
+  ten-planner comparison.
 
 ### Changed
 
-* **Predictive CEM.** The 0.2.0 campaigns use `predictive_cem`. The cross-entropy method
-  (CEM) refits the sampling distribution to the lowest-cost action sequences. Historical
-  imports and recorded planner keys remain readable. The sampling rule is unchanged.
-* **Final 0.2.0 waves use the retrained pedestrian predictor.** The prediction planner and
-  predictive CEM in `_main`, every arm read against it, `_norm_set`, `_norm_width` and `_wave_2`
-  (with their `*_w28` twins, 32 campaign files) run `prediction_planner_release_v0_2_0.yaml` and
-  `predictive_cem_release_v0_2_0.yaml`, which name `predictive_v0_2_0_world_all57_v1`; the
-  campaign checkpoint preflight stages it from its public release. Only the two `algo_config`
-  lines change in each file; planner keys and episode counts stay. The matrix-certification base
-  config and `_legacy_plant` keep constant velocity. Plan amendment "the final waves use the
-  retrained predictor" in `campaign_v0_2_0_analysis.md`; register row A-78 and F-24 follow.
-
-* **0.2.0 waves without models trained for another world.** Following the maintainer decision
-  of 2026-12-14, every wave 1 and wave 2 campaign file (including the `*_w28` twins) drops the
-  planner keys `ppo` and `guarded_ppo`, whose weights come from the 0.0.8 and 0.1.x worlds. The
-  prediction planner and predictive CEM stay and run the constant-velocity predictor profiles
-  (`*_release_v0_2_0_pred_cv.yaml`, now without a model id, so no predictor checkpoint is
-  staged); `_legacy_plant` sets the same predictor in its own profiles. Each roster has 10
-  planners: `_main` and its arms on the main scenarios 17,100 episodes, `_legacy_plant` 14,400,
-  `_norm_set` 6,300, `_norm_width` 4,200 and `_wave_2` 20,400. The `_pred_cv` arm and the
-  `pred_cv` comparison are withdrawn because they would repeat `_main`. The PPO addendum and
-  replacement campaigns are unchanged; their analysis now reports v4 − v3 without the transfer
-  row and adds replacement rows when `_main` has no old-weight PPO. Wave 2 adjusts its intervals
-  for 50 primary differences (10 planners × 5 families). A test checks that no wave roster stages
-  a learned model other than SA-CADRL's published network. Retrained models come as separate
-  campaigns.
-
-* **0.2.0 wave 2 footway drive, pedestrian response and paired reading.** All 68 wave 2
-  scenarios now use the main drive with reverse up to 0.5 m/s. After its scripted start, a
-  pedestrian avoids the robot as in the main campaign in every family except the two oncoming
-  `wave_2_non_yielding_*` cells, whose missing avoidance is the treatment (foundation register
-  F-14 lists the exception). A Goal check on development seeds 1001 to 1010 confirms that every
-  retimed encounter happens with the robot present. The analysis plan registers the wave 2
-  reading in a dated amendment, and `scripts/benchmark/analyze_wave_2_v0_2_0.py`
-  (`robot_sf/benchmark/wave_2_analysis.py`) pairs each event with its control on planner key
-  and seed, keeps unfired events, and refuses the reading when any pair cannot be verified.
-  The main analysis refuses a wave 2 run. The wave 2 analysis also refuses inputs whose
-  preview, manifest, episode inventory and reset report name different campaign files. By
-  default it reads only the registered release package: 12 planners, the named seed set in the
-  approved order (`--approved-seed-sha256`) and 24,480 episode keys. Subsets need
-  `--mode diagnostic`, which labels every output as not release evidence.
-* **Faster PPO training with unchanged results.** Training environments switch scenario on
-  every reset, and each switch re-parsed the default map pool's SVG. Parsed maps are now cached
-  per process by file path and content digest (`robot_sf/nav/map_config.py`, and the scenario
-  map loader in `robot_sf/training/scenario_loader.py`); every caller receives its own unpickled
-  copy, so no episode can change the map of the next one. `train_ppo.py` installs
-  `ContiguousDictRolloutBuffer` (`robot_sf/training/rollout_buffer.py`), which yields the same
-  minibatches as SB3's `DictRolloutBuffer` with fewer copies of the occupancy grid: one reused
-  observation store, no second flattened copy before the update, and minibatches gathered into
-  pinned memory or kept on the GPU when it has room. A fixed-seed 50k-step run of the release
-  recipe with in-process workers gives byte-identical rollouts and policy parameters (with
-  subprocess workers, the layout journal's cross-worker seed order already differs between two
-  runs of the same code). `ROBOT_SF_PPO_ROLLOUT_STORAGE=sb3` restores the stock buffer.
+- **Robot defaults.** The radius falls from 1.0 m to 0.35 m, half the length
+  of a sidewalk delivery robot. Braking rises from 1.0 to 2.5 m/s² and
+  angular acceleration from 1.0 to 3.2 rad/s². Reverse stays off unless
+  `limited_reverse` is set, and the planner must then request it.
+- **Robot view.** By default the observed pedestrian list and grid now hold
+  people within 10 m. Walls and nearer people hide others, and a lost track
+  continues for up to 0.5 s. Set `observation_visibility.enabled` to false
+  for the full view of 0.0.7.
+- **Pedestrian model.** Select the new model with
+  `simulation_config.obstacle_force_law: moussaid_2009_nearest_v1`, as the
+  campaigns do. People then have a radius of 0.28 m, aim for 1.30 m/s and may
+  accelerate to 1.3 times their desired speed. They anticipate contact with
+  the robot, and wall forces use the nearest wall point. Specify a scripted
+  desired speed directly instead of scaling its initial velocity. A scripted
+  start too close to the robot start stops the load instead of being moved.
+  Without this setting an environment keeps the earlier walking model, a
+  radius of 0.40 m and a usual walking speed of 0.65 m/s.
+- Comfort events now count the robot's force alone because the
+  pedestrian's own acceleration could cross the threshold without a robot.
+- **Planners.** The comparison has ten planners instead of 14. `ppo` and
+  `guarded_ppo` are left out because their weights were trained for the
+  earlier robot and pedestrians. The two `scenario_adaptive_hybrid_orca_v2`
+  planners are left out because they switched settings by scenario. The other
+  two hybrids move from the prefix `hybrid_rule_v3` to `hybrid_rule_v4`, whose
+  speed limits use the free distance to people and the robot's own braking.
+  `predictive_mppi` is now `predictive_cem` because it uses the cross-entropy
+  method (#10852). Old records keep their keys.
+- **Forecast model.** Both predictive planners use
+  `predictive_v0_2_0_world_v2_h20`, trained on the main and footway scenarios
+  of 0.2.0 and pinned for a two-second forecast. Replace older profiles and verify the checkpoint
+  before running (#10859–#10861).
+- **PPO in the benchmark command.** With `obs_mode: vector`,
+  `robot_sf_bench run --algo ppo` compares the type and length of its input
+  with those of the weights before the first run and refuses a mismatch. Goal
+  seeking in place of the policy needs `fallback_to_goal: true`. Its default
+  is now false, and each row names it. `obs_mode: dict` skips this check.
+  Inputs that the benchmark does not supply can be filled with default values
+  while the row still says `ok`. An input of the wrong size fails when the
+  policy is asked for a command.
+  [PPO input](docs/analysis/ppo_vector_input.md)
+- **Display colors.** Maps, the viewer, films and figures share one set of
+  colors. Code that samples rendered frames sees the new colors. Image
+  observations keep the old ones. `LEGACY_COLORS` restores them in the viewer.
+  [Scene colors](docs/SIM_VIEW.md#scene-colors-and-markers)
 
 ### Fixed
 
-* **Scripted people leave the robot's way, brake to their stops and stand still in a group.** In 47
-  scenarios of the 0.2.0 suites a scripted person stood in or beside the robot's route until the
-  episode ended, in six delayed-second controls too. In six turn-back events the person did so after
-  the reversal. These people now walk on. Those who step out of a side doorway pause for 2.0 s first
-  (`metadata.encounter.linger`). The encounters stay as they were
-  (`docs/analysis/people_and_scene_checks.md`, `docs/analysis/scripted_walk_ends.csv`). Under the
-  0.2.0 pedestrian model a scripted walker brakes to a wait at 2.5 m/s² and stands at the authored
-  waypoint. Before, it stopped from 1.3 m/s within one step. The joining person of
-  `francis2023_join_group` stands at the joining radius and no longer pushes into the middle of the
-  group. In the twelve delayed-second scenarios the first walker brakes at the turn into the footway
-  and no longer runs into the far wall. In the 1.80 m side-entry and delayed-second events the crossing person now stands
-  at the authored end of the crossing. Before, this person overshot it by 0.20 m, out of the robot's way. The 2.50 m events carry the
-  same braking line. The person walks faster there and still goes up to 0.32 m too far before coming back.
-  `tests/benchmark/test_scripted_people.py` checks every script. The 0.0.8 model and its
-  scenarios are unchanged. Campaign rows recorded before this change need a new run.
+- A robot could stop near a sampled goal just outside the rectangle and time
+  out. With `goal_completion_policy: goal_zone_entry_v1`, a robot has arrived
+  when its center enters the zone or comes within 0.20 m of the sampled
+  target. The rule does not check that it reached every intermediate waypoint.
+  Pedestrians must follow theirs in order. Both hybrids retain the sampled
+  target on final approach. Pedestrian routes avoid blocking arrival areas
+  (#10776, #10853, #10855).
+- A stopped robot could leave pedestrians pushing against its body.
+  The model targets a 0.36 m surface gap when braking (#10856). It cannot
+  guarantee that gap if the robot stops too late.
+- LiDAR noise ignored the environment's seed, so a seeded episode did not
+  repeat for a policy that reads LiDAR. Each scanner now has its own stream
+  from that seed. Scans recorded earlier cannot be repeated.
+  [LiDAR noise](docs/analysis/lidar_noise.md)
+- The trained-model quickstart never used its network. The benchmark command
+  it called supplies people, the robot's state and its goal, but not the LiDAR
+  scan that the bundled weights read, so every step fell back to goal seeking.
+  The example now drives with the network in a setting that approximates its
+  training and stops if the weights do not fit. It no longer writes
+  `output/results/episodes_demo_ppo.jsonl`.
 
-* **New versions of four scenarios (not repairs).** The double bottleneck has a moved eastbound source
-  (`classic_realworld_double_bottleneck_v4.svg`): it no longer lies across the robot's route line in front of
-  its start area. The old source kept the restart rule of 2.42 m. `wave_2_approach_1p80` and `wave_2_approach_2p50` now show an
-  oncoming approach and pass on a fixed path. The first version asked for a target tied to the robot, so the person turned
-  round and pursued it. No scenario of the wave 2 set shows a pursuit any more. In `francis2023_accompanying_peer` the
-  person's place beside the robot follows the robot's route (`offset_along_route` in the person's metadata) and no longer
-  turns with its heading. Results of the old and the new versions belong to different scenarios
-  (`docs/analysis/people_and_scene_checks.md`, sheets 6 to 8).
+#### People, planner inputs and records
 
-* **The trajectory record says who the planner was shown, with full view too.** With
-  `observation_visibility.enabled: false` each pedestrian carried the mark `not_applicable`. The
-  runner now compares the observation with the true positions as in the other campaigns and writes
-  `visible` or `occluded`. The 0.0.8 records keep their text.
+- **Scripted walkers.** Routes that ended in traffic left people blocking
+  the way. Those walks now continue clear of the route. Scheduled stops
+  use 2.5 m/s² braking, including waits beside occupied waypoints, because
+  instant stops broke the motion model. A joining person stops at the group
+  boundary. The walker being followed moves independently so the robot
+  cannot hold that person back.
+- **Passing and yielding.** A straight route through a stationary robot
+  could leave a walker waiting indefinitely. Walkers check which side fits
+  their body and can pass a wall corner. Steering and braking can be
+  disabled separately to isolate their effects.
+- **Planner inputs.** Corner sampling shifted pedestrian circles and rounded
+  wall endpoints distorted sloping walls. The corrected grid uses cell
+  centers, the configured body radius and the cells crossed by walls.
+  Bounded sampling measures distance from the actual pose to occupied
+  squares. Social force and sampling now model braking through zero when
+  reversing. Risk-DWA sees the grid change in its fallback.
+- **ORCA.** Occupied squares distorted wall clearance and shared settings
+  could override planner choices. The solver uses wall segments with a
+  0.12 m margin and respects its settings. The heading search now retains
+  the solver's wall constraints when converting velocity into a drive command.
+- **Hybrids.** Grid distances distorted wall scores. Both variants score
+  against segments and can escape from inside their safety margin without
+  ending closer to the wall. A new waypoint used to look like lost progress.
+  Stall detection now resets on target changes and waits for three seconds
+  of history.
+- **Prediction and CEM.** Removing slow options in empty space could make
+  a precise stop unreachable. Both planners retain slow choices everywhere.
+  CEM now gives its initial proposal the drive limits and walls used by the
+  scorer and drops the heading demand at the goal. The optional
+  `execute_best_plan` experiment is off by default.
+- **Reading tracks.** Full visibility used to leave sight evidence unset.
+  Read the recorded visibility mark and treat missing evidence as unknown.
+  Split tracks on `route_restarts` because a reset can reuse a person's
+  identifier at a different location.
 
-* **Constant-velocity predictive arms need no weight hash.** `staged_weight_hashes` refused
-  Prediction Planner and Predictive CEM without a measured checkpoint hash even when their
-  profile selects the constant-velocity predictor and loads no checkpoint, so any campaign that
-  ran these profiles with an episode inventory stopped before its first episode. Such an arm now
-  records no weight hash; every other learned arm without a measured hash stays refused.
+## Historical development entries
 
-* **Predictor collector: the robot follows the goal command on the scenario-matrix path.**
-  `collect_predictive_hardcase_data.py --scenario-matrix` passed the goal policy's velocity
-  command (linear speed, turn rate) straight to `env.step`. The 0.2.0 differential drive reads its
-  action as accelerations, so the robot ran at its 1.67 m/s cap and weaved instead of driving at
-  the requested 1.2 m/s. The collector now converts the command with the benchmark runner's
-  `policy_command_to_env_action`. The all57 predictor (`predictive_v0_2_0_world_all57_v1`) was
-  trained on data from the defective path; on the same episodes with corrected driving it
-  is less accurate than constant velocity. Nothing already trained or pinned changes; a future
-  retrain on this path collects with the corrected driving.
-
-* **Wave 2 release analysis of a 28-worker package.** Release mode now binds the tracked
-  28-worker Wave 2 file when the package's preview names it, so the Wave 2 release can run on
-  32-CPU nodes. Before, only diagnostic mode accepted that file, and release mode refused a fully
-  bound 28-worker package as a config mismatch. The two files differ only in `workers`, and a
-  test keeps it so. A package that mixes the two files, or any other digest, is still refused.
-
-* **PPO training replay (#10794).** Each subprocess now draws training layouts by worker
-  index and episode number. The same master seed assigns the same layouts regardless of
-  reset timing. This changes training trajectories. See [training layout seeds](docs/training/ppo_training_workflow.md#training-layout-seeds)
-  for replay settings and recovery of older journals.
-
-* **Goal completion near the goal-rectangle edge (#10776).** `goal_zone_entry_v1` also completes
-  a route when the robot centre comes within 0.25 m of its sampled target point, the largest
-  configured stopping tolerance in the 0.2.0 roster. Before, a planner that stopped at its goal
-  tolerance short of a target near the rectangle edge was scored as a timeout. Gymnasium reset
-  metadata carries `success_definition.v2` with `target_tolerance_m`.
-  `scripts/validation/check_issue_10776_goal_target_exposure.py` lists the cells whose results
-  can change; the rerun plan is the 2026-12-11 amendment in `campaign_v0_2_0_analysis.md`.
-
-* **0.2.0 RQ3 bootstrap seed from the seed-set file.** `scripts/benchmark/analyze_rq3_v0_2_0.py`
-  takes `--seed-set-file` (the seed-set YAML the campaign analysis reads, through the same
-  loader `load_named_seed_set`) and uses the first entry of the named list `release_eval_0_2_0`
-  (`--seed-set`) as the bootstrap seed, as RQ3 amendment 4 (#10773) registers. The value no
-  longer appears on the command line or in the public `rq3_analysis.json`: `statistics` records
-  the label `first_declared_evaluation_seed`, the set name and the list's SHA-256 (the digest
-  form of `resolved_seeds_sha256`); only `rq3_trajectory_ids.private.json` keeps the value
-  (schema v3). `--bootstrap-seed` remains for development seeds; giving both, neither, or a
-  seed list that is not the row seeds refuses the run (exit 2) without printing seed values.
-
-* **0.2.0 analysis review fixes.** The main analysis checks a recorded force peak against the
-  cap of the force law that produced the row (read from `effective_physics`); for the legacy
-  position-only law, which has no cap, the check is `not applicable` and the number of peaks it
-  left unchecked is listed per law under `force.cap_check` (schema v5). The `legacy_plant` arm
-  no longer counts its peaks above 2.9 m/s² as evidence failures. The RQ3 analyzer's public
-  `rq3_analysis.json` and `rq3_summary.md` name a trajectory pick by scenario and seed index
-  only; seed values and episode ids go to `rq3_trajectory_ids.private.json` in a separate
-  private directory (schema v2). `rq3_summary.md` now shows, per group, plant and arm, the
-  counts of collision-free completions, time-outs, wall and pedestrian contacts and the runs
-  with a guard veto or an escape, and names a negligible reading whose guard arms both reach
-  99 % collision-free completion (ceiling).
-* **0.2.0 campaign analysis, comparison arms.** With `--compare-root`,
-  `analyze_campaign_v0_2_0.py` computed the outcome, probe, passage, force and
-  first-contact sections from the main run only, so the `speed_spread` and `legacy_plant`
-  reports repeated the main tables. Each arm now gets its own sections, tables and figures
-  (`comparison_arm` in `analysis.json`, schema v4). `evidence_failures` counts missing rows,
-  invalid runs and fallbacks next to peaks above the cap, zeros included, and `refusal.json`
-  carries the same counts. Ranking-reversal lines print the paired gap intervals of both
-  conditions from one shared seed-pair draw set. A retained episode key must name the arm's
-  own planner key, so hybrid variants that share the row field `algo` stay apart. The
-  headline states the ranking basis without the safety probe.
-
-### Added
-
-* **0.2.0 NORM-WIDTH comparison arm.** Fourteen cells, `*_norm180_v1` and `*_norm122_v1`,
-  narrow the passage of each width-scaled cell to the EFA clear footway width (1.80 m) or the
-  PROWAG minimum (1.22 m). `robot_sf/benchmark/scenario/norm_width_cells.py` derives their
-  maps, matrix and horizons from the scaled cells; tests measure every passage and run the
-  route-clearance preflight at 0.35 m. The `_norm_width` campaign is `_main` on these cells
-  (5,040 episodes), with readings registered in `campaign_v0_2_0_analysis.md`.
-* **0.2.0 perfect-perception arm.** `paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_perfect_perception.yaml`
-  is `_main` with only the observation visibility model switched off (12 planners, 57
-  scenarios, the 30 sealed seeds, 20,520 episodes). The analysis plan registers its reading
-  (perfect minus implemented perception, per planner, with the paired bootstrap and the
-  thresholds of the other paired readings) before any outcome, and
-  `analyze_campaign_v0_2_0.py --comparison perfect_perception` reports it together with the
-  share of decision steps in which a pedestrian within range is hidden from the planner.
-  A new test drives all 12 main planners through the map-runner policy builder and shows
-  that none receives or reads a pedestrian hidden behind a wall or another pedestrian.
-* **0.2.0 campaign analysis, PPO replacement.** `analyze_campaign_v0_2_0.py --replacement-root`
-  reports the replacement run's `ppo_v0_2_0` and `guarded_ppo_v0_2_0` rows under `ppo` and
-  `guarded_ppo` in the main tables and ranking, as the analysis plan declares. It states the
-  substitution with the checkpoint hash and keeps the old-weight rows in their own tables
-  (`substitution`, `old_weight` and `inputs.replacement` in `analysis.json`, schema v6). It
-  refuses a replacement run with other scenarios, seeds or arms than `_main`, with a fallback or
-  degraded row, or with a checkpoint hash other than the registry's. The `ppo_retrained`
-  addendum gives each policy the plan's default reading against transfer PPO.
-* **0.2.0 RQ3 comparison with 0.0.8 and trajectory figures.** `rq3_analysis.json` now has a
-  `comparison_with_0_0_8` section (#10762): each 0.2.0 guard, escape and interaction contrast
-  next to the published 0.0.8 development-seed packets of the same controller, with its
-  amendment-1 class, the 0.0.8 guard reading and what is not comparable (robot radius 1.0 m vs
-  0.45 m, plant, parameter policy, world, seed set). The input is
-  `configs/benchmarks/releases/benchmark_data_release_0_2_0_rq3_0_0_8_reference.yaml`; the
-  0.0.8 evaluation-seed values are not public and are marked so.
-  `scripts/benchmark/render_rq3_v0_2_0_trajectories.py` draws the four- and eight-arm sets the
-  analyzer selects from the trajectory sidecars, with first guard, braking and escape markers
-  and the termination, labelled by seed index only. It reads the seed of each pick from the
-  analyzer's private selection file (`--private-ids`, required), which must carry the same arms
-  manifest digest and agree with each pick's scenario and seed index.
-* **0.2.0 RQ3 analysis.** `scripts/benchmark/analyze_rq3_v0_2_0.py` computes the guard x
-  escape x plant analysis that the two dated RQ3 amendments and
-  `configs/benchmarks/releases/benchmark_data_release_0_2_0_rq3_ablation_bindings.yaml`
-  declare (#10761): equal-weight group contrasts per controller and plant with a 10,000-draw
-  paired seed-block bootstrap, the primary and width-scaled guard readings, the plant
-  moderation on the wall-contact share, mechanism counts from `hybrid_mechanism` and the
-  matched trajectory picks. It follows amendment 3: `P0` lacks the seven route-infeasible
-  cells, `M` and the plant terms use the three original groups, and the width-scaled group's
-  plant contrast is reported as structurally infeasible. It refuses incomplete pairing
-  (any other missing cell), `P0` rows for an excluded cell and a `null` mechanism block, and
-  lists every point the amendments leave open in its output.
-* **0.2.0 RQ3 amendment 4, radius-only plant `P0r`.** `docs/benchmark/release_0_2_0_rq3_amendment_4.md`
-  registers `P0r`, the 0.2.0 plant `P1` with only the robot radius set to the legacy 1.0 m, with
-  the eight guard x escape arms of both hybrids on the 30 sealed evaluation seeds. The campaign
-  `..._rq3_P0r.yaml` runs 45 cells (10,800 episodes): the route-clearance preflight excludes the
-  seven cells of amendment 3 and the start-clearance check five Francis cells. The RQ3 analyzer
-  reads optional `P0r` arms and adds `radius_moderation_wall_contact_share` (guard effect
-  P1 - P0r) and `radius_share_wall_contact_share` (how much of the plant moderation the radius
-  alone reproduces); without `P0r` arms its output is unchanged.
-
-* **0.2.0 legacy-plant task groups.** `configs/benchmarks/campaign_v0_2_0_legacy_plant_task_groups.yaml`
-  freezes the unchanged, time-budget-only and changed cells for
-  `analyze_campaign_v0_2_0.py --comparison legacy_plant --task-groups`. A test re-derives the
-  groups from the 0.0.8 and 0.2.0 scenario matrices.
-
-* **0.2.0 campaign analysis.** `scripts/benchmark/analyze_campaign_v0_2_0.py` computes
-  the numbers that `configs/benchmarks/campaign_v0_2_0_analysis.md` declares from a finished
-  campaign directory: equal-weighted outcome rates with seed-bootstrap intervals, the probe
-  and width-scaled passage tables, robot-to-pedestrian impulse, comfort events and comfort
-  exposure split into steps with the robot moving and at rest (the moving part is the primary
-  reading), peak, contact classes, and paired comparisons against the speed-spread,
-  planner-cap and 0.0.8-plant runs. Seeds of a strict named seed set come from the episode
-  inventory and must match the recorded digest. It refuses missing, extra or duplicate
-  episodes, rows from more than one commit, excluded episodes, a wrong commit and fallback or
-  degraded runs, and writes `analysis.json`, `tables.md` and figures.
-* **0.2.0 analysis follows the whole plan.** The 0.0.8-plant comparison regroups single
-  scenario-seed starts that are not state-matched at step zero (`--pairing-report`, from
-  `check_step_zero_seed_pairing.py`, which now also takes a named seed set) and reports both
-  completion rankings on the same matched pairs. The speed-spread comparison adds the secondary
-  reading over the 32 treated scenarios listed in the plan. `--comparison ppo_retrained` compares
-  the four retrained PPO policies with old-weight PPO and gives v4 − v3 next to the master-seed
-  spread. First-contact classes come with two denominators and a separate missing-record count.
-
-## [0.2.0] - 2026-12-11
-
-Robot SF 0.2.0 is a code release. It contains the simulator, robot model, scenario
-matrix, campaign configurations, metrics and training code for the 0.2.0 benchmark.
-Benchmark results are not part of this release. They will follow as a separate data
-release once the campaigns have run and been checked.
-
-This summary covers the changes since the 0.0.7 software release. The 0.0.8 release
-was a benchmark-data release. The 0.1.x line was prepared but never released; 0.2.0
-replaces it (#10720). The pre-releases 0.2.0a1 and 0.2.0a2 were test builds of this
-release. The detailed entries after this summary were collected since 0.0.5 and are kept
-unchanged.
-
-### Simulator and pedestrian model
-
-* Pedestrians have a desired speed, a speed cap and an initial speed as three separate
-  values. Ordinary walkers want 1.3 m/s, and the cap is 1.3 times each pedestrian's own
-  desired speed. A side arm draws background walkers' desired speeds from a truncated
-  normal distribution (#10526, #10640, #10644, #10687, #10709).
-* A new wall and contact profile measures wall forces from the nearest point of the
-  physical wall outline and stops pedestrians from moving into one another (#10661).
-* Pedestrians anticipate the robot's motion with a time-to-collision force. The force is
-  capped and keeps a small extra clearance, so walkers no longer push into a robot that
-  has stopped (#10685, #10717, #10730).
-* The release pedestrian view covers 360° within 10 m. Walls and nearer pedestrians
-  still hide pedestrians behind them, and briefly lost tracks continue for 0.5 s along
-  their last measured velocity. Each episode stores the settings of the view the planner
-  received (#10674, #10679).
-* An opt-in reset turns the robot toward its first active waypoint (#10599).
-* The opt-in headed social force model now moves pedestrians along their body heading
-  (#10551).
-
-### Robot model
-
-* The 0.2.0 robot has a 0.35 m collision radius, half the length of a Starship-class
-  sidewalk delivery robot (0.0.8: 1.0 m; 0.45 m before the 2026-12-11 amendment). Radius
-  sensitivity arms run 0.30, 0.40 and 0.45 m on the same seeds. Its differential drive
-  accelerates at up to 1.0 m/s², brakes at up to 2.5 m/s² and turns at up to 1.0 rad/s
-  with 3.2 rad/s² angular acceleration. The sources are listed in
-  `docs/release/0.2.0/plant_register.md` (#10659, #10667, #10676).
-* One switch on the robot decides whether it may drive backwards. In 0.2.0, reverse
-  driving is limited to 0.50 m/s. Planner adapters that dropped the reverse range now
-  offer it, and episodes report reverse time and distance (#10675, #10688, #10690,
-  #10709).
-* Planners read the robot's speed cap and body size from the simulated world instead
-  of their own fixed values, and the planners that need it read the pedestrian body
-  size as well. The original planner speed limits remain available for comparison
-  (#10676, #10686, #10705).
-
-### Benchmark matrix and campaigns
-
-* The 0.2.0 scenario matrix keeps the 0.0.8 scenarios and adds new ones, including
-  width-scaled doorway, bottleneck and hallway cells. Authored poses that overlap a wall,
-  another body or the robot start are refused at load. The main campaign runs 14
-  planners on 57 scenarios (#10673, #10689, #10722).
-* The deliberately impassable narrow-doorway probe uses a 0.58 m opening, which blocks
-  every robot disc of the radius series and still lets its pedestrian through. A passable
-  doorway with a verified encounter and new exploratory passing-bay and split-walkway
-  scenarios were added (#10520, #10601).
-* The 0.2.0 campaign configurations (main, speed spread, original planner caps and the
-  0.0.8 robot for comparison) and their analysis plan are in `configs/benchmarks/`
-  (#10680).
-* Campaigns write episode rows as workers finish, resume after an interruption without
-  repeating saved episodes and repair a torn last row (#10710, #10711).
-* Each episode can store a compressed trajectory, including the robot velocity that the
-  simulator applied (#10683, #10718). Opt-in decision timing records how long each
-  planner call took (#10552).
-* An opt-in common speed ceiling and an opt-in cell-centred occupancy grid support
-  diagnostic comparisons (#10553, #10555).
-* Several planners run faster: batched clearance checks for Risk DWA and Predictive MPPI,
-  compiled route-grid kernels for the hybrid planner and batched occupancy lookups for
-  prediction (#10571, #10572, #10573, #10706).
-
-### Metrics
-
-* Comfort events count only the force from the robot to each pedestrian. A step counts
-  when that force exceeds 2.0 m/s² (#10721, #10725, #10729).
-* Each campaign row reports how the first pedestrian contact happened: whether the robot
-  was moving or standing and whether the pedestrian could still have stopped (#10719,
-  #10727).
-* Collision records include the robot mass when it is declared and the relative speed at
-  first contact (#10683).
-
-### Training
-
-* PPO can be retrained on the 0.2.0 world. Training scenes load through the same world
-  loader as the benchmark, so robot and pedestrian physics, maps and time limits match
-  evaluation (#10712).
-* An opt-in PPO reward charges the robot for the force impulse it applies to pedestrians
-  (#10731).
-* The learned planners keep their existing weights in this release. It contains no
-  retrained weights.
-
-### Fixes
-
-* Scenarios may leave an authored pedestrian speed unset, so every 0.2.0 campaign passes
-  scenario validation. Guarded PPO uses the staged checkpoint file name. A regression
-  test checks every scenario and checkpoint that the campaigns reach (#10715).
-* The width sweep uses the release planner configurations (#10733).
-* A slow or stopped pedestrian without a finite direction to its goal no longer breaks
-  the time-to-collision force (#10730).
-* Many smaller fixes to the planners, scenario authoring, release tooling and
-  continuous integration since 0.0.7; see the pull requests linked from each commit.
-
-* **Width-scaled passages (#10722).** The 0.2.0 campaign adds seven doorway, bottleneck
-  and hallway cells. They preserve the 0.0.8 joint clearance (opening minus both body
-  diameters) with the smaller 0.2.0 bodies. See `docs/scenario_matrix_v0_2_0.md`.
-
-* **0.2.0 scenario matrix (#10673).** `classic_interactions_francis2023_release_v0_2_0.yaml`
-  includes the unchanged 0.0.8 matrix and adds: the double-bottleneck lanes of the 0.1.0
-  authoring file, re-authored 0.80 m apart and at least 3.5 m from the robot spawn; the
-  station-platform waiting point outside the stair block; one counter-flow pedestrian in
-  `classic_bottleneck_low`; two new cells (offset pillar, 135° crossing; the centred pillar
-  failed its role check); and five horizons raised to at least 1.5 times the free driving
-  time at 1.67 m/s. A matrix that sets `authored_pose_check: fail_closed_v1` is refused at
-  load when an authored pose overlaps a wall, another body or the robot spawn, or when a
-  target is unreachable for a 0.28 m body; poses are never moved. The 0.2.0 campaign config
-  records the resolved-matrix hash. Cell ids are unchanged; readable names are in a
-  separate table. Details: `docs/scenario_matrix_v0_2_0.md`.
-
-* **0.2.0 pedestrian speed model (#10526, #10640, #10644).** Each pedestrian now has a
-  desired speed, a speed cap and an initial speed as three separate values. The foundation
-  wall profile selects the model (`pedestrian_speed_model: foundation_v0_cap_v1`): ordinary
-  walkers want 1.3 m/s; a scripted actor's authored `speed_m_s` is its desired speed; the
-  cap is 1.3 x the pedestrian's own desired speed (Helbing and Molnár 1995, Sec. IV); walkers
-  start at their desired speed toward their first target and waiting actors start at rest.
-  The hidden `max_speed_multiplier` (1.3) no longer turns a spawn or authored speed into the
-  desired speed and the cap under this model; the frozen 0.0.8 path keeps it and replays byte
-  for byte. The spread side arm (`pedestrian_speed_arm: spread_normal_v1`) draws each desired
-  speed from N(1.30, 0.20) m/s clipped to [0.8, 1.8] m/s from its own named stream, so starts
-  and goals match the uniform arm; each episode stores every draw and cap. Under the model,
-  authored starts are never moved: a start inside the robot start clearance fails the
-  scenario at load and names the scenario and actor. Values and sources:
-  `docs/release/0.2.0/pedestrian_speed_model.md`.
-
-* **0.2.0 robot footprint and drive limits (#10659, #10667).** The robot
-  collision radius is 0.45 m. The differential drive uses separate limits of
-  1.0 m/s² for acceleration and 2.5 m/s² for braking, with a 1.0 rad/s turn
-  rate and 3.2 rad/s² angular acceleration. See the [plant
-  register](docs/release/0.2.0/plant_register.md) for sources.
-* **Scenario change for 0.2.0.** The deliberately impassable
-  `francis2023_narrow_doorway` probe uses a 0.58 m clear opening (amended
-  2026-12-11 from 0.80 m, the Approved Document M straight-on width, which a
-  0.70 m disc passes). The smallest series disc (0.60 m) overlaps each edge by
-  0.01 m, the 0.70 m main disc by 0.06 m, and the 0.56 m pedestrian disc keeps
-  0.01 m of clearance on each side.
-  [Approved Document M, page 24](https://assets.publishing.service.gov.uk/media/66f6c5eec71e42688b65ee11/ADM__V2_with_2024_amendments.pdf#page=27).
-  The 0.0.8 map retains its 2.0 m opening.
-
-* **0.1.0 prediction-planner default (#10181).** Binding a differential-drive environment
-  selects native-motion prediction; binding static geometry also makes the
-  `native_motion_static_footprint_v2` swept-footprint veto always on, with no opt-in flag.
-  The accepted development gate (48 empty-world scenarios, seeds 1001–1030) improves
-  successes from 1,138 to 1,407 and reduces static-contact slots from 302 to 9, with
-  269 failure-to-success conversions, no success losses and no new contact slots.
-  The cost remains explicit: 24 new contact-free stopped timeouts, all in
-  `francis2023_narrow_doorway`, replace wall-contact failures; 124 shared successes
-  take 1–4 extra steps (0.1–0.4 simulation seconds). Stopping instead of hitting a
-  wall is the accepted safer failure for 0.1.0. This is development diagnostic evidence,
-  not a populated-scenario, full-roster, release or global safety proof; nine contacts
-  remain. A populated-scenario or full-roster run showing success losses or new contacts
-  reopens the 2026-10-08 ruling. Populated bounded-sampler grids also reject missing or
-  out-of-range static obstacle channels rather than supplying infinite clearance;
-  absent and zero-sized grids retain their compatibility behavior.
-
-* **Overtaking parked-goal clearance (OVTFIX2, #10063).** h1 passes the slower robot along the original lane before exiting up and back from (33, 6.6) to park at (20, 9.9). Parking retreats longitudinally from the final approach as well as laterally; the upper exit provides wall clearance. This addresses parked-pedestrian influence in guarded PPO's unbounded tracked-agent observations as well as physical obstruction. The robot route, pedestrian start and initial speed and 0.7 m/s cap are retained; the author-granted 600-step budget now lives in the source scenario and is inherited by the release matrix. The guarded-PPO cell carries its out-of-training-speed-range reporting caveat. Historical evidence remains identified by its original source; development verification is reported with PR #10067.
-
-* **0.0.8 endpoint overlap repair (#10063).** Versioned release maps narrow the pedestrian-overtaking robot spawn to y=4.0–4.5, move the pedestrian lane from y=6 to y=6.6 (1.6 m passing separation from the unchanged robot route). The pedestrian keeps its original start x=1.5 and 0.8 m/s initial speed (effective SFM target 1.04 m/s); a 0.7 m/s robot cap and 600-step budget preserve an actual overtake from behind. Station-platform reverse-flow crowd spawn moves to y=16.5–19.5, clear of the robot goal; its bend at x=74 also clears the full 3 m route-spawn spread; the 4 m detour changes the density-derived population from 26 to 27; robot-crowding spawn moves to x=6.5–14.5, with density 0.21 preserving 24 pedestrians. Historical maps remain intact. CI audits every full robot spawn/goal rectangle across all 48 release scenarios and three doorway widths against radius-expanded single-pedestrian lanes and crowd spawn zones and the actual axis-clipped route-anchor spawn support; intended interactions require exact geometry-bound dispositions, including forced-population overrides so dormant zones cannot silently activate.
-
-* **Development CI seed discipline (#10063).** Wheel-install smoke now uses seed 1001, and benchmark reproducibility smoke generates seeds 1001–1002 instead of retired evaluation seeds 123–124. Native PPO repeat proofs also use a separately identified dev-1001 variant while retaining historical fixture identities. Static CI contract witnesses guard these defaults without stepping retired seeds. Existing retired-seed tests run under the author’s 2026-10-01 rule.
+These earlier entries describe the revisions at which they were written.
+Use the release guide above for current settings and citation information.
 
 ### Software release preparation
 

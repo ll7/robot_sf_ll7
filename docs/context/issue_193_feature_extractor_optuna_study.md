@@ -517,7 +517,7 @@ This pending reason is expected during the daytime drain window.  If it remains 
 the next night window, re-check the node reason with:
 
 ```bash
-scontrol show node auxme-imech142 | rg 'State=|Reason=|Partitions=|Gres='
+scontrol show node "${NODE:?set NODE to the node that the job waits for}" | rg 'State=|Reason=|Partitions=|Gres='
 ```
 
 Candidate allocation:
@@ -592,7 +592,7 @@ squeue -j 11874,11907 --format='%i %j %T %P %Q %y %b %M %l %S %R'
 
 ### 2026-04-22 A30 reroute
 
-On 2026-04-22, `a30` had an idle 2-GPU node (`auxme-imech254`) and a `1-12:00:00` partition
+On 2026-04-22, `a30` had an idle 2-GPU node (`gpu-node-5`) and a `1-12:00:00` partition
 limit.  The pending `l40s` retry array was cancelled before it started, and the same candidate
 indices were resubmitted to `a30`.
 
@@ -628,7 +628,7 @@ Reroute job:
 
 | Job | Tasks | Partition | State at submission check |
 |-----|-------|-----------|---------------------------|
-| `11980` | `6-7%2` | `a30` | both tasks `RUNNING` on `auxme-imech254` from `2026-04-22T14:39:09`. |
+| `11980` | `6-7%2` | `a30` | both tasks `RUNNING` on `gpu-node-5` from `2026-04-22T14:39:09`. |
 
 Monitor:
 

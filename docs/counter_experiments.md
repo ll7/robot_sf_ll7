@@ -63,6 +63,14 @@ noise is drawn per step; the test does not use noise.
 forecast with constant velocity only trip by trip, and only if no other setting differs. It reads what the
 rows recorded. Whoever accepts finished parts must call it.
 
+## Backward driving
+
+`configs/benchmarks/backward_driving_v0_2_0.yaml` is the only place that says which planners may drive
+backward. Every 0.2.0 campaign names it under `backward_driving`. The campaign gives or takes the backward limit
+of the robot for the planners that follow the robot, and refuses a profile of ORCA or of a hybrid that says
+something else. Every row records the state under `scenario_params.backward_driving`. To drive a planner in its other
+state, write the table with that one value changed into the campaign instead of the file name.
+
 ## Slots that wait
 
 The table ends with conditions that can only be written after something has been seen, such as the

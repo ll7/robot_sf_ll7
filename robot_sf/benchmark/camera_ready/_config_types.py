@@ -271,4 +271,7 @@ class CampaignConfig:
     scenario_defaults: dict[str, Any] = field(default_factory=dict)
     scenario_overrides: dict[str, Any] = field(default_factory=dict)
     execution_blocker: str | None = None
+    # Which planners may drive backward, by planner key (robot_sf/benchmark/backward_driving.py).
+    # ``None`` leaves the robot and the profiles as the scenarios and planner files have them.
+    backward_driving: dict[str, dict[str, Any]] | None = None
     workers_source: str = "config"

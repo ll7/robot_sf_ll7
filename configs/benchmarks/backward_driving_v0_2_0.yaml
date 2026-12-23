@@ -1,0 +1,23 @@
+# Which planners of the 0.2.0 study may drive backward, up to the robot's limit of 0.50 m/s.
+#
+# This is the only place that decides it. Every 0.2.0 campaign names this file. Rule: a planner may
+# drive backward only if its published method or configuration provides for it. Turning on the
+# spot is always allowed.
+#
+#   allowed   may this planner drive backward?
+#   set_by    robot: the campaign gives the robot this planner drives the limit or takes it away
+#             <name of a setting>: the planner's own profile decides; the campaign refuses a
+#             profile that says something else
+#             nothing: the planner has no backward command
+schema_version: 1
+planners:
+  goal: {allowed: false, set_by: nothing}
+  sacadrl: {allowed: false, set_by: nothing}
+  orca: {allowed: false, set_by: orca_velocity_conversion}
+  hybrid_rule_v4_fast_progress_static_escape: {allowed: false, set_by: v4_reverse_candidates_enabled}
+  hybrid_rule_v4_fast_progress_static_escape_continuous: {allowed: false, set_by: v4_reverse_candidates_enabled}
+  socnav_sampling: {allowed: true, set_by: robot}
+  social_force: {allowed: true, set_by: robot}
+  risk_dwa: {allowed: true, set_by: robot}
+  prediction_planner: {allowed: true, set_by: robot}
+  predictive_cem: {allowed: true, set_by: robot}

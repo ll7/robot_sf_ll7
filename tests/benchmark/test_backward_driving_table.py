@@ -1,0 +1,139 @@
+"""One table decides which planners drive backward, and every row says so."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+import yaml
+
+from robot_sf.benchmark.backward_driving import (
+    SET_BY,
+    apply_state,
+    parse_backward_driving,
+    state_for,
+)
+from robot_sf.benchmark.camera_ready import campaign as runner
+from robot_sf.benchmark.camera_ready._config import load_campaign_config
+from tests.planner import test_release_planner_inputs as inputs
+
+BENCHMARKS = Path("configs/benchmarks")
+TABLE = BENCHMARKS / "backward_driving_v0_2_0.yaml"
+STEM = "paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_"
+ARMS = (
+    "main main_cvref ped_inattentive ped_late_reaction radius_030 radius_040 radius_045 "
+    "perfect_perception obs_noise_010 latency_200ms speed_spread density_high ped_radius_025 "
+    "ped_radius_030 norm_set wave_2 wave_2_cvref"
+).split()
+
+
+def _table(**changes):
+    table = yaml.safe_load(TABLE.read_text(encoding="utf-8"))
+    for key, allowed in changes.items():
+        table["planners"][key]["allowed"] = allowed
+    return table
+
+
+def test_every_campaign_names_the_one_table_and_nothing_else_decides():
+    for arm in ARMS:
+        for twin in ("", "_w28"):
+            text = yaml.safe_load((BENCHMARKS / f"{STEM}{arm}{twin}.yaml").read_text())
+            assert text["backward_driving"] == str(TABLE)
+            assert "limited_reverse" not in json.dumps(text.get("scenario_overrides", {}))
+    assert set(_table()["planners"]) == set(inputs.PLANNERS)
+
+
+def _write(tmp_path, table, planners=None):
+    text = yaml.safe_load((BENCHMARKS / f"{STEM}main.yaml").read_text(encoding="utf-8"))
+    text["backward_driving"] = table
+    text["scenario_candidates"] = ["classic_doorway_low_scaled_v1"]
+    text.pop("episode_inventory")
+    text["seed_policy"] = {"mode": "fixed-list", "seeds": [1001]}
+    for entry in text["planners"]:
+        entry.update((planners or {}).get(entry["key"], {}))
+    path = tmp_path / "campaign.yaml"
+    path.write_text(yaml.safe_dump(text), encoding="utf-8")
+    return path
+
+
+def _scenarios_of(cfg, tmp_path):
+    """The scenarios each planner gets, through the campaign's own preparation."""
+    from robot_sf.benchmark.camera_ready._config import _load_campaign_scenarios
+
+    scenarios = _load_campaign_scenarios(cfg)
+    context = type("Context", (), {"cfg": cfg, "runs_dir": tmp_path, "scenarios": scenarios})()
+    return {
+        planner.key: runner._prepare_campaign_planner_variant_run(
+            context,
+            planner=planner,
+            kinematics="differential_drive",
+            active_observation_mode="x",
+            log_run=False,
+        ).scoped_scenarios[0]
+        for planner in cfg.planners
+    }
+
+
+@pytest.mark.parametrize("allowed", [True, False])
+def test_table_reaches_the_robot_of_the_named_planner_only(tmp_path, allowed):
+    before = _scenarios_of(load_campaign_config(_write(tmp_path, None)), tmp_path)
+    table = _table(socnav_sampling=allowed)
+    after = _scenarios_of(load_campaign_config(_write(tmp_path, table)), tmp_path)
+    for key, scenario in after.items():
+        state = scenario.pop("backward_driving")
+        assert state == table["planners"][key]
+        if key == "socnav_sampling":
+            assert scenario["robot_config"].pop("limited_reverse") is allowed
+            before[key]["robot_config"].pop("limited_reverse")
+        assert scenario == before[key]
+
+
+def test_campaign_refuses_a_profile_that_disagrees(tmp_path):
+    for key in ("orca", inputs.HYBRID, inputs.CONTINUOUS):
+        with pytest.raises(ValueError, match=f"{key}: the profile and the campaign disagree"):
+            load_campaign_config(_write(tmp_path, _table(**{key: True})))
+    profile = tmp_path / "orca.yaml"
+    profile.write_text("orca_velocity_conversion: reverse_capable\n", encoding="utf-8")
+    other = {"orca": {"algo_config": str(profile)}}
+    with pytest.raises(ValueError, match="orca: the profile"):
+        load_campaign_config(_write(tmp_path, _table(), other))
+    cfg = load_campaign_config(_write(tmp_path, _table(orca=True), other))
+    assert state_for(cfg.backward_driving, "orca", profile)["allowed"] is True
+
+
+def test_campaign_refuses_an_unnamed_planner_and_wrong_entries(tmp_path):
+    table = _table()
+    del table["planners"]["goal"]
+    with pytest.raises(ValueError, match="does not name planner goal"):
+        load_campaign_config(_write(tmp_path, table))
+    for entry in ({"allowed": "yes", "set_by": "robot"}, {"allowed": True}, {}):
+        with pytest.raises(ValueError, match="backward_driving"):
+            parse_backward_driving({"schema_version": 1, "planners": {"a": entry}}, read=str)
+    with pytest.raises(ValueError, match="no backward command"):
+        parse_backward_driving(
+            {"schema_version": 1, "planners": {"goal": {"allowed": True, "set_by": "nothing"}}},
+            read=str,
+        )
+    with pytest.raises(ValueError, match="no limit"):
+        apply_state({"robot_config": {}}, {"allowed": True, "set_by": "robot"})
+    assert parse_backward_driving(None, read=str) is None
+    assert set(SET_BY) > {"robot", "nothing"}
+
+
+def test_forward_only_robot_still_turns_on_the_spot():
+    drive = inputs.DifferentialDriveRobot(
+        inputs.build_env_config(
+            {
+                **inputs._scenario("classic_doorway_low_scaled_v1", 1001),
+                "robot_config": {"radius": 0.35, "limited_reverse": False},
+            },
+            scenario_path=inputs.MATRIX,
+        ).robot_config
+    )
+    drive.reset_state(((5.0, 5.0), 0.0))
+    for _ in range(10):
+        drive.apply_action((-1.0, 1.0), 0.1)
+    assert drive.current_speed[0] == 0.0
+    assert drive.pose[0] == pytest.approx((5.0, 5.0))
+    assert drive.pose[1] > 0.2

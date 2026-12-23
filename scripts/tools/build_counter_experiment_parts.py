@@ -211,7 +211,7 @@ def main(argv: list[str] | None = None) -> int:
     load = dict.fromkeys(queues, 0.0)
     wanted = {}
     for length, name, part, starts in parts:
-        for key in ("scenario_matrix", "scenario_horizons"):
+        for key in ("scenario_matrix", "scenario_horizons", "backward_driving"):
             part[key] = f"{at}/tree/{part[key]}"
         (entry,) = part["planners"]
         if entry.get("algo_config"):

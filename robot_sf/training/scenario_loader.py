@@ -1850,6 +1850,8 @@ def check_separate_conditions(scenario: Mapping[str, Any], *, replay: bool = Fal
         conditions.append("pedestrian replay")
     if "side_test" in scenario:
         conditions.append("side_test")
+    if scenario.get("narrow_course") is not None:
+        conditions.append("narrow_course")
     if scenario.get("_diagnostic_remove_pedestrian_actors"):
         conditions.append("empty scene")
     if "robot_route_again_margin_m" in settings or "robot_route_again_after_standing" in settings:
@@ -1891,7 +1893,12 @@ def build_robot_config_from_scenario(
     # historical identity; an explicit override below can opt into the 0.1.0 law.
     config.sim_config.obstacle_force_law = {}
     consumed_inputs: list[dict[str, str]] | None = [] if runtime_input_records is not None else None
-    _apply_simulation_overrides(config, scenario.get("simulation_config", {}))
+    simulation = scenario.get("simulation_config", {})
+    course = scenario.get("narrow_course")
+    if course is not None:
+        simulation = dict(simulation)
+        offset = simulation.pop("narrow_course_offset_m", 0.0)
+    _apply_simulation_overrides(config, simulation)
     config.sim_config.frozen_wall_distance = has_verified_frozen_robot_plant(scenario)
     robot_overrides = scenario.get("robot_config") or {}
     _apply_robot_overrides(config, robot_overrides)
@@ -1903,6 +1910,13 @@ def build_robot_config_from_scenario(
         scenario.get("observation_visibility"),
     )
     _apply_map_pool(config, scenario, scenario_path, consumed_inputs)
+    if course is not None:
+        from robot_sf.nav.narrow_course import bind_course  # noqa: PLC0415
+
+        ((key, world),) = config.map_pool.map_defs.items()
+        config.map_pool.map_defs[key] = bind_course(
+            world, course, offset, config.robot_config.radius
+        )
     _apply_generated_replay_runtime(config, scenario.get("generated_replay"))
     _apply_route_overrides(
         config,

@@ -4383,6 +4383,13 @@ def _setup_and_run_step_loop(args: _StepLoopSetupArgs) -> _EpisodeStepLoopResult
                 args.planner_runtime.planner_bind_env,
                 args.planner_runtime.planner_reset,
             )
+        if args.scenario and args.scenario.get("narrow_course"):
+            nav = env.simulator.robot_navs[0]
+            args.algo_meta["narrow_course"] = {
+                "completion": nav.completion_metadata(),
+                "targets": list(nav.waypoints),
+                "min_speed_m_s": env.simulator.robots[0].config.min_linear_speed,
+            }
         if args.pair_reset_hook is not None:
             # Opt-in doorway custody: restore and verify the paired reset before the
             # first planner command. Ordinary benchmark episodes never enter this path.

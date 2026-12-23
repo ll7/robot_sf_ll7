@@ -93,6 +93,10 @@ campaign files and limits. Publication dates, results and DOIs belong in the
 
 ### Fixed
 
+- A sampled goal could lie closer to a wall than some planners drive, so they
+  stopped short of it. The campaigns now keep 0.35 m between the robot's body
+  at the goal and the walls (`robot_goal_sampling_policy:
+  footprint_clearance_v2`).
 - A robot could stop near a sampled goal just outside the rectangle and time
   out. With `goal_completion_policy: goal_zone_entry_v1`, a robot has arrived
   when its center enters the zone or comes within 0.20 m of the sampled

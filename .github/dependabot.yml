@@ -40,23 +40,17 @@ updates:
         update-types:
           - "minor"
           - "patch"
-    # These version updates cannot be resolved until the named limit changes. Each one
-    # marked the weekly run as failed. Security updates are not affected.
+    # Only versions that cannot be installed together with the rest. The limit behind each
+    # entry is recorded in scripts/validation/dependabot_update_policy.v1.json.
     ignore:
-      # imitation needs gymnasium below 1.0, the project below 1.2.
       - dependency-name: "gymnasium"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
-      # imitation 1.0.1 needs stable-baselines3 below 2.3, the project 2.9 or later.
+        versions: [">=1.0"]
       - dependency-name: "imitation"
-        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
-      # moviepy needs pillow below 12.
+        versions: ["==1.0.1"]
       - dependency-name: "pillow"
-        update-types: ["version-update:semver-major"]
-      # The project pins torch below 2.14 and PyOpenGL to 3.1.10.
-      - dependency-name: "torch"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
-      - dependency-name: "pyopengl"
-        update-types: ["version-update:semver-major"]
+        versions: [">=12"]
+      - dependency-name: "torch[cuda]"
+        versions: [">=2.14"]
 
   - package-ecosystem: "uv"
     directory: "/fast-pysf"

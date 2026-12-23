@@ -105,7 +105,7 @@ socnav = [
     # Pinned runtime bridge and mesh dependencies for the vendored SocNavBench subset.
     "opencv-python-headless==5.0.0.93",
     "pyassimp==5.2.5",
-    "PyOpenGL==3.1.10",
+    "pyopengl==3.1.10",
     "scikit-fmm>=2024.5",
     "scikit-image==0.26.0",
 ]

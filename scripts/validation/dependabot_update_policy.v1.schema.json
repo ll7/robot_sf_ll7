@@ -12,6 +12,7 @@
     "ci_only_dependency_groups",
     "classes",
     "transitive_fallback",
+    "blocked_versions",
     "security_updates",
     "rollback"
   ],
@@ -48,6 +49,19 @@
     },
     "transitive_fallback": {
       "$ref": "#/$defs/classWithoutPackages"
+    },
+    "blocked_versions": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["open", "set_by", "reason"],
+        "properties": {
+          "open": {"type": "string", "minLength": 1},
+          "set_by": {"type": "string", "minLength": 1},
+          "reason": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      }
     },
     "security_updates": {
       "type": "object",

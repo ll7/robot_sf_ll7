@@ -55,9 +55,16 @@ immediate repair with the same class of mismatch.
 
 ## Blocked version updates
 
-The `ignore` block of the root lane names version updates that cannot be resolved because of a limit
-in this project or in a dependency. Remove an entry when its limit changes. Security updates stay
-active because every entry lists version-update types only.
+The `ignore` block of the root lane lists only versions that cannot be installed together with the
+rest of the project. `blocked_versions` in the policy file records for each entry which versions stay
+open, which declared requirement or locked version sets the limit, and why. The checker fails if an
+exclusion reaches into the open versions, names no versions, or rests on a limit that has changed.
+
+Dependabot applies these version ranges to security updates as well. A fix inside an excluded range
+cannot be installed before the limit changes, so watch the security alerts for these packages.
+
+Write dependency names in lower case in `pyproject.toml`. Dependabot does not find a name such as
+`PyOpenGL` in the file and fails with "Content did not change".
 
 ## Update lanes
 

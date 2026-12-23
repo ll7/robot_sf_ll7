@@ -175,6 +175,7 @@
     "metric_layers.py",
     "metrics",
     "metrics.py",
+    "mirrored_side.py",
     "mpc_tuning_sensitivity.py",
     "multi_amv.py",
     "multi_planner_overlay.py",

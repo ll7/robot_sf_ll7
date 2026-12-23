@@ -118,6 +118,13 @@ def _validate_release(actors: Mapping[str, Any], actor: Any, contract: Mapping[s
     linger = contract.get("linger")
     if linger is not None and not 2 <= linger["waypoint_index"] < len(path) - 1:
         raise ValueError("A released actor lingers after the crossing and before its last waypoint")
+    if linger is not None and any(
+        rule.wait_s > 0 and rule.waypoint_index == linger["waypoint_index"]
+        for rule in actor.wait_at or []
+    ):
+        raise ValueError(
+            "Only the encounter times the pause after the crossing. A wait ends it early"
+        )
     preceding_id = contract.get("preceding_actor")
     if preceding_id is not None:
         preceding = actors[preceding_id]

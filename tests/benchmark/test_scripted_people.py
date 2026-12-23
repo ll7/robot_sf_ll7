@@ -40,6 +40,7 @@ from robot_sf.benchmark.scenario.scripted_people import (
     wall_impacts,
 )
 from robot_sf.ped_npc.ped_robot_force import STOPPED_ROBOT_MAX_DECELERATION_M_S2
+from robot_sf.sim.simulator import init_simulators
 from robot_sf.training.scenario_loader import build_robot_config_from_scenario, load_scenarios
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -83,16 +84,74 @@ def test_the_campaign_runner_accepts_every_scenario(matrix):
     assert not contradictions
 
 
+def _people_whose_target_turns(row: dict, scenario_path: Path) -> set[str]:
+    """Ask the simulator itself: turn the robot on the spot and see whose target moves."""
+    row = {**row, "simulation_config": {**(row.get("simulation_config") or {}), "ped_density": 0.0}}
+    config = build_robot_config_from_scenario(row, scenario_path=scenario_path)
+    (world,) = config.map_pool.map_defs.values()
+    targets = []
+    for heading in (0.0, np.pi / 2, np.pi):
+        simulator = init_simulators(config, world, random_start_pos=False)[0]
+        simulator.robots[0].state.pose = (world.robot_routes[0].waypoints[0], heading)
+        for behavior in simulator.peds_behaviors:
+            behavior.step()
+        people = [person.id for person in world.single_pedestrians]
+        targets.append(np.array(simulator.pysf_sim.peds.goal()[-len(people) :]))
+    moved = np.max([np.abs(other - targets[0]).max(axis=1) for other in targets[1:]], axis=0)
+    return {name for name, shift in zip(people, moved, strict=True) if shift > 1e-9}
+
+
 @pytest.mark.parametrize("matrix", MATRICES)
 def test_only_named_people_aim_at_a_point_that_turns_with_the_robot(matrix):
     """Such a target jumps to the other side when the robot turns. Two scenes are about it."""
     tied = {
-        (row["name"], person["id"])
+        (row["name"], person)
         for row in preflight._load_matrix(ROOT / matrix)
-        for person in row.get("single_pedestrians") or []
-        if person.get("role") in {"follow", "lead", "accompany"} and not person.get("trajectory")
+        if row.get("single_pedestrians")
+        for person in _people_whose_target_turns(row, ROOT / matrix)
     }
     assert tied <= {("francis2023_leading_human", "h1"), ("francis2023_accompanying_peer", "h1")}
+
+
+@pytest.mark.parametrize(
+    ("change", "tied"),
+    [({}, set()), ({"role": "follow"}, {"h1"}), ({"role": "lead"}, set())],
+)
+def test_a_role_beside_a_walk_of_its_own_is_noticed(change, tied):
+    """Only a leader with a walk of its own keeps to it. A follower turns with the robot anyway."""
+    row = deepcopy(_campaign_rows("_wave_2")["wave_2_approach_1p80"])
+    row["single_pedestrians"][0].update(change, start_delay_s=0.0)
+    assert _people_whose_target_turns(row, SCOPED) == tied
+
+
+@pytest.mark.parametrize("family", ["side_entry", "delayed_second"])
+@pytest.mark.parametrize("width", ["1p80"])
+def test_the_pause_after_the_crossing_keeps_its_length(family, width):
+    """The crossing person stands for the authored time and only then walks on."""
+    row = _campaign_rows("_wave_2")[f"wave_2_{family}_{width}_h16"]
+    encounter = row["metadata"]["encounter"]
+    walk = walk_script(row, scenario_path=SCOPED)
+    person = walk.names.index("event")
+    crossed = int(np.argmax(walk.positions[:, person, 1] < encounter["route_y"]))
+    # Slower than one braking step of 0.25 m/s, then on along the footway.
+    slow = np.linalg.norm(walk.velocities[crossed:, person], axis=1) <= 0.26
+    rest = crossed + int(np.argmax(slow))
+    onward = rest + int(np.argmax(walk.velocities[rest:, person, 0] > 0.05))
+    assert (onward - rest) * walk.dt == pytest.approx(encounter["linger"]["seconds"], abs=0.3)
+
+
+@pytest.mark.parametrize("name", ["wave_2_approach_1p80", "wave_2_approach_2p50"])
+def test_the_approaching_person_meets_the_robot_and_walks_on(name):
+    """The scene is an oncoming approach and a pass on a fixed path, not a pursuit."""
+    walk = walk_script(_campaign_rows("_wave_2")[name], scenario_path=SCOPED)
+    person, robot = walk.positions[:, 0], walk.robot
+    gap = np.linalg.norm(person - robot, axis=1)
+    assert person[0, 0] - robot[0, 0] == pytest.approx(5.0)
+    # Straight walk of 5.0 m at 1.3 and up to 1.67 m/s, bodies of 0.35 m and 0.28 m.
+    assert gap.min() < 0.63 and gap.argmin() * walk.dt == pytest.approx(2.4, abs=0.2)
+    # The person never turns round and comes to rest at the end of the footway.
+    assert np.diff(person[:, 0]).max() < 0.02
+    assert person[-1, 0] < 2.0 and np.linalg.norm(walk.velocities[-1]) < 0.02
 
 
 @pytest.mark.parametrize("matrix", MATRICES)

@@ -11,7 +11,7 @@
 ### 1. Review the Generated Artifacts
 
 ```bash
-cd /Users/lennart/git/robot_sf_ll7/specs/339-extend-occupancy-grid/
+cd $HOME/git/robot_sf_ll7/specs/339-extend-occupancy-grid/
 
 # View the complete feature specification
 cat spec.md              # Functional requirements, user stories, success criteria
@@ -258,7 +258,7 @@ All [P] implementations can run in parallel
 
 ```bash
 # 1. Ensure all prerequisites are met
-cd /Users/lennart/git/robot_sf_ll7
+cd $HOME/git/robot_sf_ll7
 git status  # Branch is 339-extend-occupancy-grid
 ls -la specs/339-extend-occupancy-grid/tasks.md  # File exists
 
@@ -401,7 +401,7 @@ echo "Completion %: $(( ($(grep -c "^\- \[x\]" specs/339-extend-occupancy-grid/t
 ### Issue 1: "Task file paths don't match my environment"
 **Solution**: All paths in tasks.md are relative to repo root. Verify:
 ```bash
-pwd  # Should be /Users/lennart/git/robot_sf_ll7
+pwd  # Should be $HOME/git/robot_sf_ll7
 ls robot_sf/nav/occupancy.py  # Should exist
 ```
 

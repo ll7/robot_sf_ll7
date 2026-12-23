@@ -62,7 +62,7 @@ The first compact score example is step 1: `primary_route` was selected with sco
 ```bash
 scripts/dev/run_worktree_shared_venv.sh -- uv run ruff check robot_sf/planner/topology_guided_local_policy.py scripts/validation/run_topology_hypothesis_diagnostics.py tests/planner/test_topology_guided_local_policy.py tests/validation/test_run_topology_hypothesis_diagnostics.py
 scripts/dev/run_worktree_shared_venv.sh -- uv run pytest tests/planner/test_topology_guided_local_policy.py tests/validation/test_run_topology_hypothesis_diagnostics.py
-scripts/dev/run_worktree_shared_venv.sh --venv /home/luttkule/git/robot_sf_ll7.worktrees/autopilot-research-cycle-20260605/.venv -- uv run python scripts/validation/run_topology_hypothesis_diagnostics.py --candidate topology_guided_hybrid_rule_v0 --stage full_matrix --scenario-name classic_realworld_double_bottleneck_high --seed 111 --horizon 160 --max-hypotheses 3 --min-hypotheses 2 --output-dir /tmp/robot_sf_issue2282_topology_selection_scores/classic_realworld_double_bottleneck_high_seed111_h160
+scripts/dev/run_worktree_shared_venv.sh --venv $HOME/git/robot_sf_ll7.worktrees/autopilot-research-cycle-20260605/.venv -- uv run python scripts/validation/run_topology_hypothesis_diagnostics.py --candidate topology_guided_hybrid_rule_v0 --stage full_matrix --scenario-name classic_realworld_double_bottleneck_high --seed 111 --horizon 160 --max-hypotheses 3 --min-hypotheses 2 --output-dir /tmp/robot_sf_issue2282_topology_selection_scores/classic_realworld_double_bottleneck_high_seed111_h160
 python - <<'PY'
 import json
 from pathlib import Path

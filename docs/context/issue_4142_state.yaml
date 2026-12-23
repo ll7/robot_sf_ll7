@@ -13,7 +13,7 @@ state_surface: dpcbf_dense_comparison_closure_audit
 canonical_context_note: docs/context/issue_4142_dpcbf_dense_pipeline.md
 entries:
   - recorded_at_utc: "2026-07-04T22:14:42Z"
-    host: imech156-u
+    host: workstation
     lane: closure_audit_cpu_only
     base_commit: "59a7487f9"
     status: non_campaign_pipeline_delivered__authorized_dense_campaign_pending

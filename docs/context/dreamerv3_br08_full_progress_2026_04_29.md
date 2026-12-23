@@ -8,7 +8,7 @@ Predecessor handoff: [dreamerv3_program_full_handoff_2026_04_28.md](dreamerv3_pr
 ## Subject
 
 - Slurm job: `12159` (`d3-br08-full`)
-- Node: `auxme-imech254` (a30 partition, `qos=a30-gpu`, 1× A30 24GB)
+- Node: `gpu-node-5` (a30 partition, `qos=a30-gpu`, 1× A30 24GB)
 - Walltime cap: `1-12:00:00` (36h) — wrapper-extended; config nominally requests 6000 iters
 - Config: [configs/training/rllib_dreamerv3/benchmark_socnav_grid_br08_full.yaml](../../configs/training/rllib_dreamerv3/benchmark_socnav_grid_br08_full.yaml)
 - W&B: https://wandb.ai/ll7/robot_sf_dreamerv3/runs/1t6gadx5

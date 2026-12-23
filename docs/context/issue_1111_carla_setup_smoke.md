@@ -37,7 +37,7 @@ At the time of the May 18, 2026 setup-only smoke, the Docker-backed live runtime
 Issue #1179 still failed closed on this machine with `missing_capability: docker-daemon`; Issue #1169
 therefore remained blocked until a Docker/NVIDIA-capable host could run the Docker smoke or another
 CARLA server path could be connected. That host-level blocker was superseded on May 31, 2026 for
-`auxme-imech036`: see
+`lab-pc-1`: see
 [`issue_1179_carla_docker_runtime.md`](issue_1179_carla_docker_runtime.md) for the current local
 CARLA Docker smoke command. This does not change the setup-only boundary of Issue #1111.
 

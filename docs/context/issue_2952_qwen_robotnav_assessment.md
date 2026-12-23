@@ -169,7 +169,7 @@ prerequisites above are verified.
 This is a docs-only assessment. Validation performed:
 
 ```bash
-cd /home/luttkule/git/robot_sf_ll7/.claude/worktrees/issue-2952-qwen-robotnav-feasibility
+cd $HOME/git/robot_sf_ll7/.claude/worktrees/issue-2952-qwen-robotnav-feasibility
 uv run python -c "import pathlib; print(pathlib.Path('docs/context/issue_2952_qwen_robotnav_assessment.md').read_text()[:200])"
 uv run pre-commit run --files docs/context/issue_2952_qwen_robotnav_assessment.md 2>&1 | tail -20 || true
 ```

@@ -34,7 +34,7 @@ gate_lineage:
 
 entries:
   - recorded_at_utc: "2026-07-03T20:11:43Z"
-    host: auxme-imech039
+    host: lab-pc-2
     lane: cpu_non_compute_submit
     base_commit: "61fdb980714e60b4a59a1035ff910ef3e8389fc3"
     status: cpu_closure_reverified__gpu_full_suite_rerun_still_pending
@@ -67,7 +67,7 @@ entries:
       - "Reproduces PR #4340's decisive CPU runs on the current merged HEAD; no source change in this entry -- verification-and-consolidation only."
       - "This entry adds no new guard/checker code; per the fragmentation guard it is a consolidation/state slice, not another micro-guard."
   - recorded_at_utc: "2026-07-04T21:49:05Z"
-    host: imech039
+    host: lab-pc-2
     lane: closure_audit_cpu_only
     base_commit: "30415bf5f"
     status: acceptance_audit_complete__gpu_full_suite_rerun_still_pending
@@ -143,7 +143,7 @@ entries:
           compute-submit lane appends the full-suite result.
 
   - recorded_at_utc: "2026-07-05T04:05:31Z"
-    host: imech036
+    host: lab-pc-1
     lane: closure_audit_cpu_only
     base_commit: "b53bd47c4"
     status: acceptance_audit_current__single_empirical_rerun_still_pending
@@ -224,13 +224,13 @@ entries:
         body.
 
   - recorded_at_utc: "2026-07-06T19:29:00Z"
-    host: imech036
+    host: lab-pc-1
     lane: local_validation_simulated_licca
     base_commit: "ac309f874"
     head_branch: issue-4216-closure-audit-20260706
     status: green_gate
     claim_boundary: >-
-      Complete-first closure slice. Local validation on imech036 with
+      Complete-first closure slice. Local validation on lab-pc-1 with
       ROBOT_SF_TEST_ENV=licca produced a final pytest summary and exit 0 after
       adding the smallest remaining CPU-only fixes: leaked nested-pytest
       descendant cleanup at pytest session finish, plus deterministic NumPy
@@ -295,7 +295,7 @@ entries:
       - risk: "This is simulated-LiCCA local validation, not a Slurm-submitted GPU campaign."
         why_it_remains: >-
           compute_submit=false prohibited Slurm/GPU submission; the target host
-          imech036 local validation reproduced the prior 100%-then-hang mode and
+          lab-pc-1 local validation reproduced the prior 100%-then-hang mode and
           then produced a green final summary after the fix.
       - risk: "Private raw log is not tracked."
         why_it_remains: >-
@@ -306,7 +306,7 @@ entries:
 remaining_empirical_action:
   action: "Run the LiCCA/simulated-LiCCA full test suite (the job-9858988 entry point) after the #4320 fix and record the actual exit code + final pytest summary line."
   reproducible_command: "PYTEST_NUM_WORKERS=8 ROBOT_SF_TEST_ENV=licca uv run pytest -q"
-  raw_log_provenance: "imech156-u:~/licca_9858988_pytest.log (698 lines, from gpfs scratch /hpc/gpfs2/scratch/u/luttkule/robot_sf/licca-all-tests/9858988/pytest.log)"
+  raw_log_provenance: "workstation:~/licca_9858988_pytest.log (698 lines, from gpfs scratch /hpc/gpfs2/scratch/u/$USER/robot_sf/licca-all-tests/9858988/pytest.log)"
   owner_lane: local_validation_simulated_licca
   blocks_close: false
   recorded_result: "green_gate; 11941 passed, 16 skipped, 11 warnings in 1243.30s (0:20:43)"

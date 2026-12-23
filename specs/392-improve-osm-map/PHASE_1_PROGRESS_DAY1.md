@@ -198,7 +198,7 @@ Ready to begin T001-T002 fixture preparation.
 
 **Start next implementation task (T005 validation)**:
 ```bash
-cd /Users/lennart/git/robot_sf_ll7
+cd $HOME/git/robot_sf_ll7
 python -c "from robot_sf.nav.osm_map_builder import OSMTagFilters; f = OSMTagFilters(); print(f'✅ Default filters: {len(f.driveable_highways)} highways, {len(f.obstacle_tags)} obstacle tags')"
 ```
 

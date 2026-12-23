@@ -9,7 +9,7 @@ Evidence:
 
 ## Outcome
 
-Issue #1509 produced a fail-closed fixture certification result on `auxme-imech036`.
+Issue #1509 produced a fail-closed fixture certification result on `lab-pc-1`.
 
 The certified `pr_promoted_planner_smoke` scenario exported to CARLA T0 and replayed through the
 live CARLA Docker path, but the replay was not native/aligned under the Issue #1444 coordinate

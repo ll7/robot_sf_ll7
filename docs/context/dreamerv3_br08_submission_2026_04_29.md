@@ -21,7 +21,7 @@ re-deriving the rationale.
   `SLURM/Auxme/dreamer_br08_full.sl` (both newly checked-in but untracked on branch).
 - BR-08 training configs `configs/training/rllib_dreamerv3/benchmark_socnav_grid_br08_gate.yaml`
   and `.../benchmark_socnav_grid_br08_full.yaml`.
-- Local machine context `local.machine.md` (login node `auxme-imech192`, `account=mitarbeiter`,
+- Local machine context `local.machine.md` (login node `cluster-login`, `account=mitarbeiter`,
   per-partition QoS limit 2, tmux required for long jobs).
 - Last DreamerV3 run dir on disk:
   `configs/training/rllib_dreamerv3/output/dreamerv3/dreamerv3_br08_benchmark_socnav_grid_full_pro6000_auto_20260314T000723Z`
@@ -65,7 +65,7 @@ does not consume any GPU slot.
 
 ## Submission
 
-Command (run from the repo root on `auxme-imech192`):
+Command (run from the repo root on `cluster-login`):
 
 ```bash
 scripts/dev/sbatch_use_max_time.sh SLURM/Auxme/dreamer_br08_gate.sl
@@ -75,7 +75,7 @@ Submission output (Job ID and capture):
 
 - Slurm job ID: `12156` (submitted 2026-04-29 08:57:54, wrapper extended walltime to
   `1-12:00:00` per partition max; the launcher itself completes well before this)
-- Allocated node: `auxme-imech172` (a30 partition, `qos=a30-cpu`, no GPU)
+- Allocated node: `gpu-node-4` (a30 partition, `qos=a30-cpu`, no GPU)
 - State at submit: `RUNNING` within seconds (no pending queue)
 - Output log: `output/slurm/12156-dreamer-br08-gate.out`
 - Run dir prefix: `output/dreamerv3/dreamerv3_br08_benchmark_socnav_grid_gate_*`
@@ -87,7 +87,7 @@ Submission output (Job ID and capture):
 
 ## Gate result (Slurm 12156)
 
-Completed 2026-04-29 09:11:07 UTC, exit code 0, 13m 13s on `auxme-imech172`.
+Completed 2026-04-29 09:11:07 UTC, exit code 0, 13m 13s on `gpu-node-4`.
 
 - All 60 train iterations executed.
 - `best_reward_mean = -14.84` at iter 41 (`timesteps_total = 3072`).
@@ -134,7 +134,7 @@ scripts/dev/sbatch_use_max_time.sh SLURM/Auxme/dreamer_br08_full.sl
 
 - Submitted: 2026-04-29 10:21:39 UTC
 - Slurm job ID: `12159`
-- Allocated node: `auxme-imech254` (preferred a30 host per `local.machine.md`)
+- Allocated node: `gpu-node-5` (preferred a30 host per `local.machine.md`)
 - Partition / QoS: `a30` / `a30-gpu`, walltime `1-12:00:00` (config caps the run via
   `train_iterations: 6000`)
 - Output log: `output/slurm/12159-dreamer-br08-full.out`

@@ -84,7 +84,7 @@ fake-CARLA tests verify that rectangular static obstacles are spawned before rob
 actors, unsupported static obstacle shapes fail closed before replay, and cleanup destroys static
 proxies together with dynamic actors.
 
-The required live host rerun was executed for #1430 on the documented fallback host `imech156-u`.
+The required live host rerun was executed for #1430 on the documented fallback host `workstation`.
 The run connected to CARLA `0.9.16` on `Town10HD_Opt` and no longer failed with
 `T0 payload static obstacle replay is not implemented`. It failed closed later with
 `CARLA failed to spawn robot`, so metric parity remains unavailable. See

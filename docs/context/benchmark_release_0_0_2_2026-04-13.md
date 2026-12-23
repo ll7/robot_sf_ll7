@@ -83,7 +83,7 @@ Long-running release execution in tmux:
 
 ```bash
 tmux new-session -d -s bench_release_0_0_2 \
-  'cd /home/luttkule/git/robot_sf_ll7 && source .venv/bin/activate && \
+  'cd $HOME/git/robot_sf_ll7 && source .venv/bin/activate && \
    uv run python scripts/tools/run_benchmark_release.py \
      --manifest configs/benchmarks/releases/paper_experiment_matrix_all_planners_v1_release_v0_0_2.yaml \
      --label rel_0_0_2_full 2>&1 | tee output/benchmarks/camera_ready/release_0_0_2_tmux.log'
@@ -116,14 +116,14 @@ Live log path:
 * Updated root cause: Python prerequisites are present, but licensed SocNavBench data assets are not
   present on this machine.
 * Asset validation evidence:
-  + command: `/home/luttkule/git/robot_sf_ll7/.venv/bin/python scripts/tools/prepare_socnav_assets.py --report-json output/tmp/socnav_asset_report.json`
+  + command: `$HOME/git/robot_sf_ll7/.venv/bin/python scripts/tools/prepare_socnav_assets.py --report-json output/tmp/socnav_asset_report.json`
   + report: `output/tmp/socnav_asset_report.json`
   + missing required directories: `wayptnav_data`,  `sd3dis/stanford_building_parser_dataset`, 
  `sd3dis/stanford_building_parser_dataset/traversibles`
 
 * Local machine search found a SocNavBench source clone at `output/repos/SocNavBench`, but it only
   provides code plus `wayptnav_data` ; the required SD3DIS dataset root and traversibles are not
-  present anywhere under `/home/luttkule` .
+  present anywhere under `$HOME` .
 * Post-run analysis artifacts were generated for the failed rerun:
   + `reports/campaign_analysis.json`
   + `reports/campaign_analysis.md`
@@ -137,7 +137,7 @@ Live log path:
 1. Stage required SocNavBench assets using the license-safe runbook in
 `docs/socnav_assets_setup.md` or an existing local `output/SocNavBench` clone.
 2. Validate staged assets:
-  + `/home/luttkule/git/robot_sf_ll7/.venv/bin/python scripts/tools/prepare_socnav_assets.py --report-json output/tmp/socnav_asset_report.json`
+  + `$HOME/git/robot_sf_ll7/.venv/bin/python scripts/tools/prepare_socnav_assets.py --report-json output/tmp/socnav_asset_report.json`
 3. Re-run the release manifest after assets are present and verify:
   + `release/release_result.json`
   + `reports/campaign_summary.json`

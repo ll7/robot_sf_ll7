@@ -43,7 +43,7 @@ entries:
         #4316 branch, so a merge of main into the branch is a no-op and cannot
         conflict. The UNSTABLE merge-state is only freshly-pending CI, not a
         merge conflict. No rebase push was needed. #4316's own PR gate/merge is
-        owned downstream by the imech156-u lane.
+        owned downstream by the workstation lane.
     observed_main_head: "421e5b3e3ecbb8b06977221b9f11fcdc2d613772"
     validation:
       pr_4316_divergence:

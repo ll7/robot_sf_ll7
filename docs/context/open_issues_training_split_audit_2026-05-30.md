@@ -22,7 +22,7 @@ User execution rule for training work:
 - Training jobs expected to finish within 1 hour may run locally.
 - Longer training jobs should be queued on the SLURM cluster.
 
-Local machine caveat: `local.machine.md` on `imech156-u` says GPU jobs are allowed in tmux, but
+Local machine caveat: `local.machine.md` on `workstation` says GPU jobs are allowed in tmux, but
 SLURM submission is not available from this host. SLURM issues therefore remain classified as
 SLURM-needed, but were not submitted in this pass.
 

@@ -135,7 +135,7 @@ Submitted jobs from branch `issue-1427-predictive-slurm-runs`:
   `configs/training/predictive/predictive_obstacle_features_same_seed_issue_1427.yaml`, run id
   `predictive_obstacle_features_same_seed_issue_1427_20260524T110529Z`
 
-Both jobs started on `a30` node `auxme-imech172`. Early logs showed repeated node-side NVML
+Both jobs started on `a30` node `gpu-node-4`. Early logs showed repeated node-side NVML
 `Driver/library version mismatch` warnings, but both jobs continued past startup. At the time of
 this handoff, both jobs had produced base, hardcase, and mixed rollout datasets plus
 `training/predictive_model.pt`. The obstacle-feature run also wrote `training/training_summary.json`,
@@ -166,7 +166,7 @@ Fresh paired rerun from `b0564463`:
 - job `12618`, `pred1427-obs4`, run id
   `predictive_obstacle_features_same_seed_issue_1427_20260524T114637Z`
 
-Both jobs started on `a30` node `auxme-imech172`. As of the 2026-05-24 14:20 CEST refresh, both
+Both jobs started on `a30` node `gpu-node-4`. As of the 2026-05-24 14:20 CEST refresh, both
 were still `RUNNING`. Training completed for both, final eval summaries existed for both, and both
 jobs had entered `scripts/validation/run_predictive_success_campaign.py`. The obstacle-feature job
 proved the schema fix by writing nonempty proxy JSONL artifacts through epoch 40; its generated

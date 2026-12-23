@@ -404,7 +404,7 @@ reportUnusedVariable = true
 ```
 ======================== test session starts =========================
 platform darwin -- Python 3.13.1, pytest-8.3.4, pluggy-1.5.0
-rootdir: /Users/lennart/git/robot_sf_ll7
+rootdir: $HOME/git/robot_sf_ll7
 configfile: pyproject.toml
 plugins: xdist-3.8.0, cov-7.0.0
 collected 55 items
@@ -423,7 +423,7 @@ fast-pysf/tests/test_forces.py::test_desired_force PASSED      [ 50%]
   "created": 1698598800.0,
   "duration": 12.34,
   "exitcode": 0,
-  "root": "/Users/lennart/git/robot_sf_ll7",
+  "root": "$HOME/git/robot_sf_ll7",
   "tests": [
     {
       "nodeid": "tests/test_gym_env.py::test_environment_creation",

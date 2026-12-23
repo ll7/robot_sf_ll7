@@ -149,7 +149,7 @@ paper-facing claim requires additional proof and resolution of the fairness and 
 ## PPO Model Provenance
 
 - **Checkpoint**: `ppo_expert_issue_791_reward_curriculum_eval_aligned_large_capacity_20260417`
-- **Source job**: 11724 (auxme-imech093, L40s, 8h04m)
+- **Source job**: 11724 (gpu-node-2, L40s, 8h04m)
 - **WandB**: ll7/robot_sf/ibo3aqus
 - **Training config**: `configs/training/ppo/ablations/expert_ppo_issue_791_reward_curriculum_promotion_10m_env22_eval_aligned_large_capacity.yaml`
 - **Checkpoint SHA256**: `2b30df812bfcc737924b126b0763d69c567fe20716dc1c1eba8f56f926b49c1d`

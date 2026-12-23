@@ -1,6 +1,6 @@
 # Tasks: Accelerate Slow Benchmark Tests
 
-Feature Dir: /Users/lennart/git/robot_sf_ll7/specs/124-title-accelerate-slow  
+Feature Dir: $HOME/git/robot_sf_ll7/specs/124-title-accelerate-slow  
 Branch: 124-title-accelerate-slow  
 Spec: spec.md  
 Plan: plan.md

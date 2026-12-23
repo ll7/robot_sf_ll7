@@ -10,7 +10,7 @@ leader can be evaluated under the same nominal 100-step budget as the camera-rea
 - Phase A complete: the repo now has a horizon-100 scenario surface, a matching training config,
   and a horizon-400 benchmark reference config.
 - Phase B **complete**: Slurm job `12178` (`robot-sf-issue857-horizon100`) finished
-  `2026-04-30T02:17` after 8h23m on `l40s` (auxme-imech093). Best in-distribution eval
+  `2026-04-30T02:17` after 8h23m on `l40s` (gpu-node-2). Best in-distribution eval
   (70 episodes, horizon-100 manifest) at step 7,864,320 / 10M:
   `success_rate=0.6429`, `collision_rate=0.0429`, `comfort_exposure=0.0190`,
   `path_efficiency=0.3264`, `snqi=-0.3298`.
@@ -19,7 +19,7 @@ leader can be evaluated under the same nominal 100-step budget as the camera-rea
   `output/model_cache/ppo_expert_issue_791_reward_curriculum_eval_aligned_large_capacity_20260417/model.zip`
   was missing because each git worktree owns its own gitignored cache. Resolved by
   creating a relative symlink to the artifact already cached in the parent repo
-  (`/home/luttkule/git/robot_sf_ll7/output/model_cache/...`).
+  (`$HOME/git/robot_sf_ll7/output/model_cache/...`).
 - Phase C **complete**: Slurm job `12205` finished
   `2026-04-30T10:07` after 30m22s on `l40s` (label
   `issue857-phase-c-horizon100-12178`, 7 planners × 47 scenarios × 3 seeds = 987

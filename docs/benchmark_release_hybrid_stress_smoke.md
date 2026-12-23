@@ -100,9 +100,9 @@ counter. `fallback_best_effort`, uncertainty fallback, a non-empty generic
 The smoke contract never authorizes ranking, an SNQI claim, or promotion of the
 stress slice into the 20,160-cell release.
 
-## imech192 submission
+## Cluster submission
 
-Use the private-ops release wrapper on **imech192**, with the same module
+Use the private-ops release wrapper on the GPU cluster, with the same module
 initialization and resource envelope as the corrected full release packet. Keep
 the execution on the canonical cluster lane; do not move this smoke to LiCCA
 or run an ad-hoc shell command that bypasses the wrapper.
@@ -120,7 +120,7 @@ Before admission:
 5. Bind the same source/config/scenario/manifest hashes into the private launch
    packet. Record the exact module setup and startup sentinel in the private
    receipt.
-6. Submit through submit_and_record.sh on imech192. A non-zero diagnostic
+6. Submit through submit_and_record.sh on the cluster. A non-zero diagnostic
    admission exit or any forbidden marker rejects the smoke; do not reuse its
    campaign ID. A zero smoke exit is `diagnostic_stress_smoke_passed`, never
    `release_benchmark_success` or `release_status: ok`.

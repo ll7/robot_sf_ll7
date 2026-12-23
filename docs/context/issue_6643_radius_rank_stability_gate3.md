@@ -62,7 +62,7 @@ all three Gate 2 arms and the checksum-covered provenance.
 
 ```bash
 uv run python scripts/benchmark/analyze_radius_rank_stability_issue_6643.py \
-  --output-dir /home/luttkule/.local/state/ll7-factory/runs/ll7-lease-6643-6dfddeb98161/blocked-evidence-bundle \
+  --output-dir $HOME/.local/state/ll7-factory/runs/ll7-lease-6643-6dfddeb98161/blocked-evidence-bundle \
   --config configs/benchmarks/issue_6642_radius_sweep_arm_1p0m.yaml \
   --print-comments
 # exit 2 is expected: blocked_pending_gate2

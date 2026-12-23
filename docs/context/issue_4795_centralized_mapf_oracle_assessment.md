@@ -126,7 +126,7 @@ variant reduces to standard A*.
 ## Validation
 
 ```bash
-cd /home/luttkule/git/robot_sf_ll7
+cd $HOME/git/robot_sf_ll7
 uv run python scripts/tools/mapf_oracle_diagnostic.py \
   maps/svg_maps/classic_crossing.svg \
   --start 1 1 --goal 38 38 --grid-size 40

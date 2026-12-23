@@ -1,11 +1,11 @@
 
 # Implementation Plan: Optimize CI System Package Installation
 
-**Branch**: `135-the-ci-step` | **Date**: 2025-09-24 | **Spec**: /Users/lennart/git/robot_sf_ll7/specs/135-the-ci-step/spec.md
+**Branch**: `135-the-ci-step` | **Date**: 2025-09-24 | **Spec**: $HOME/git/robot_sf_ll7/specs/135-the-ci-step/spec.md
 **Input**: Featu**Phase Status**:
 - [x] Phase 0: Research complete (/plan command)
 - [x] Phase 1: Design complete (/plan command)
-- [x] Phase 2: Task planning complete (/plan command - describe approach only)pecification from `/Users/lennart/git/robot_sf_ll7/specs/135-the-ci-step/spec.md`
+- [x] Phase 2: Task planning complete (/plan command - describe approach only)pecification from `$HOME/git/robot_sf_ll7/specs/135-the-ci-step/spec.md`
 
 ## Execution Flow (/plan command scope)
 ```

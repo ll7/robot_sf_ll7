@@ -40,25 +40,25 @@ testing-only and must not be reported as fallback or degraded benchmark success.
 ## Validation
 
 ```bash
-PYTHONPATH=$PWD UV_PROJECT_ENVIRONMENT=/home/luttkule/git/robot_sf_ll7/.venv UV_NO_SYNC=1 \
+PYTHONPATH=$PWD UV_PROJECT_ENVIRONMENT=$HOME/git/robot_sf_ll7/.venv UV_NO_SYNC=1 \
   uv run pytest tests/test_planner/test_lidar_occupancy.py \
     tests/benchmark/test_lidar_occupancy_adapter.py \
     tests/benchmark/test_algorithm_metadata_contract.py::test_safety_barrier_accepts_lidar_level_through_sensor_fusion_contract \
     tests/benchmark/test_observation_levels.py::test_observation_level_rejects_unsupported_planner_combination -q
 # 8 passed
 
-PYTHONPATH=$PWD UV_PROJECT_ENVIRONMENT=/home/luttkule/git/robot_sf_ll7/.venv UV_NO_SYNC=1 \
+PYTHONPATH=$PWD UV_PROJECT_ENVIRONMENT=$HOME/git/robot_sf_ll7/.venv UV_NO_SYNC=1 \
   uv run ruff check robot_sf/planner/lidar_occupancy.py robot_sf/benchmark/map_runner.py \
     robot_sf/benchmark/algorithm_metadata.py tests/test_planner/test_lidar_occupancy.py \
     tests/benchmark/test_lidar_occupancy_adapter.py \
     tests/benchmark/test_algorithm_metadata_contract.py
 # All checks passed
 
-PYTHONPATH=$PWD UV_PROJECT_ENVIRONMENT=/home/luttkule/git/robot_sf_ll7/.venv UV_NO_SYNC=1 \
+PYTHONPATH=$PWD UV_PROJECT_ENVIRONMENT=$HOME/git/robot_sf_ll7/.venv UV_NO_SYNC=1 \
   uv run pytest tests/test_range_sensor.py tests/planner/test_safety_barrier.py -q
 # 37 passed
 
-PYTHONPATH=$PWD UV_PROJECT_ENVIRONMENT=/home/luttkule/git/robot_sf_ll7/.venv UV_NO_SYNC=1 \
+PYTHONPATH=$PWD UV_PROJECT_ENVIRONMENT=$HOME/git/robot_sf_ll7/.venv UV_NO_SYNC=1 \
   scripts/dev/check_docs_proof_consistency_diff.sh
 # passed for 8 changed files
 ```

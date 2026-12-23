@@ -2,7 +2,7 @@
 
 **Input- [x] T010 [P] CIJob monitoring setup in scripts/ci_monitoring.py
 - [x] T011 [P] SystemPackage validation in scripts/ci-tests/package_validation.py
-- [x] T012 [P] PerformanceMetric collection in scripts/ci-tests/performance_metrics.py Design documents from `/Users/lennart/git/robot_sf_ll7/specs/135-the-ci-step/`
+- [x] T012 [P] PerformanceMetric collection in scripts/ci-tests/performance_metrics.py Design documents from `$HOME/git/robot_sf_ll7/specs/135-the-ci-step/`
 **Prerequisites**: plan.md (required), research.md, data-model.md, contracts/
 
 ## Execution Flow (main)
@@ -130,4 +130,4 @@ Task: "Integration test for cache effectiveness in scripts/test_ci_cache.py"
 - [x] Parallel tasks are independent (different file paths)
 - [x] Each task specifies exact file path
 - [x] No task modifies same file as another [P] task</content>
-<parameter name="filePath">/Users/lennart/git/robot_sf_ll7/specs/135-the-ci-step/tasks.md
+<parameter name="filePath">$HOME/git/robot_sf_ll7/specs/135-the-ci-step/tasks.md

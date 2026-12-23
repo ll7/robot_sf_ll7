@@ -9,7 +9,7 @@ Worktree: `/tmp/robot_sf_fb6706`
 
 The branch was created from RobotSF `origin/main` at
 `4d91ace3b1f5c24eb4a8da19b01eb22ab75b0b27`. The main RobotSF checkout at
-`/Users/lennart/git/robot_sf_ll7` was not edited. The dissertation checkout was
+`$HOME/git/robot_sf_ll7` was not edited. The dissertation checkout was
 not edited in this pause operation.
 
 Current implementation is local and not yet pushed or opened as a PR. The

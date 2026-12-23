@@ -129,7 +129,7 @@ Artifacts:
 
 Side environment:
 
-- OS: `Linux imech156-u 6.8.0-87-generic #88-Ubuntu SMP PREEMPT_DYNAMIC Sat Oct 11 09:28:41 UTC 2025 x86_64`
+- OS: `Linux workstation 6.8.0-87-generic #88-Ubuntu SMP PREEMPT_DYNAMIC Sat Oct 11 09:28:41 UTC 2025 x86_64`
 - Python: `3.11.11`
 - Timestamp: `2026-04-15T20:47:09+02:00`
 - Venv path: `output/validation/issue_626_sonic_source_repro/latest/.venv`
@@ -138,7 +138,7 @@ Side environment:
 Exact commands rerun:
 
 ```bash
-uv venv --python /home/luttkule/.local/bin/python --system-site-packages \
+uv venv --python $HOME/.local/bin/python --system-site-packages \
   output/validation/issue_626_sonic_source_repro/latest/.venv
 
 cd output/repos/SoNIC-Social-Nav
@@ -164,14 +164,14 @@ Observed stderr before and after the `gym` install:
 
 ```text
 Traceback (most recent call last):
-  File "/home/luttkule/git/robot_sf_ll7/output/repos/SoNIC-Social-Nav/test.py", line 5, in <module>
+  File "$HOME/git/robot_sf_ll7/output/repos/SoNIC-Social-Nav/test.py", line 5, in <module>
     from matplotlib import pyplot as plt
 ModuleNotFoundError: No module named 'matplotlib'
 ```
 
 ```text
 Traceback (most recent call last):
-  File "/home/luttkule/git/robot_sf_ll7/output/repos/SoNIC-Social-Nav/test.py", line 5, in <module>
+  File "$HOME/git/robot_sf_ll7/output/repos/SoNIC-Social-Nav/test.py", line 5, in <module>
     from matplotlib import pyplot as plt
 ModuleNotFoundError: No module named 'matplotlib'
 ```

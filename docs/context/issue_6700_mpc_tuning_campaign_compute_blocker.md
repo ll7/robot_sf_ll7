@@ -32,7 +32,7 @@ that must pass before submission.
    false`, and the lease instruction forbids submitting SLURM jobs without recording an explicit
    blocker. A real campaign launch would violate that bound.
 2. **No SLURM tooling on this host.** `sbatch`, `squeue`, `sacct`, and `srun` are not installed
-   (verified `command -v`/`which` returned nothing on host `imech036`). There is no way to reach a
+   (verified `command -v`/`which` returned nothing on host `lab-pc-1`). There is no way to reach a
    terminal job state from here.
 3. **Prerequisite packet refreeze not on `main`.** The two-phase tuning/held-out config with a
    frozen scenario list hash, the SLURM submission script under `SLURM/`, and the canary config are

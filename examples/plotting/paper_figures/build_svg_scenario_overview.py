@@ -101,7 +101,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--robot-repo-root",
         type=Path,
-        default=Path("/Users/lennart/git/robot_sf_ll7"),
+        default=Path(__file__).resolve().parents[3],
         help="Root path of robot_sf_ll7 repository.",
     )
     parser.add_argument(

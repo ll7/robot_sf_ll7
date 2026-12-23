@@ -89,7 +89,7 @@ BASE_REF=origin/main PYTEST_NUM_WORKERS=8 scripts/dev/pr_ready_check.sh
 ```
 
 They completed in about 293-299s with the full repository suite. These
-local timings come from `PYTEST_NUM_WORKERS=8` on `auxme-imech036`, not from GitHub's
+local timings come from `PYTEST_NUM_WORKERS=8` on `lab-pc-1`, not from GitHub's
 `ubuntu-latest` runner, so they are directional rather than CI-equivalent. The slowest reported
 calls remain concentrated in example smoke coverage and one policy-stack smoke:
 

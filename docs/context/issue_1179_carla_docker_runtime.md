@@ -121,7 +121,7 @@ Observed on `Linux x86_64` with an NVIDIA GeForce RTX 3080: status `not-availabl
 `missing_capability: docker-daemon`, because Docker Engine 29.4.2 client reports `Server: null` and
 fails with permission denied while connecting to `unix:///var/run/docker.sock`.
 
-Current local host status from 2026-05-31 on `auxme-imech036`:
+Current local host status from 2026-05-31 on `lab-pc-1`:
 
 ```bash
 uv run robot-sf-carla-docker-runtime preflight --skip-api-check --json

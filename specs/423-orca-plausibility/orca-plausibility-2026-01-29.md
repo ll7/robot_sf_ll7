@@ -2,7 +2,7 @@
 
 ## Run Summary
 - Policy: `socnav_orca`
-- Scenario config: `/Users/lennart/git/robot_sf_ll7/configs/scenarios/classic_interactions_francis2023.yaml`
+- Scenario config: `$HOME/git/robot_sf_ll7/configs/scenarios/classic_interactions_francis2023.yaml`
 - Episodes: 43
 - Success rate: 0.953
 - Collision rate: 0.000

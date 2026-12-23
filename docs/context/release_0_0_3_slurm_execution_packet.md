@@ -136,13 +136,13 @@ it changes wall-clock/parallelism, so it is left as a documented option, not a s
 repo's own cluster docs:
 
 ```text
-Host licca licca-li-01
-  HostName licca-li-01.rz.uni-augsburg.de
+Host licca
+  HostName <login node>
 ```
 
 This matches `SLURM/Licca/README.md`, the repository's public LiCCA cluster guide:
 
-- Login node `licca-li-01`; AMD EPYC compute nodes, 128 cores each.
+- One login node; AMD EPYC compute nodes, 128 cores each.
 - Partitions: `epyc` (general CPU), `epyc-mem` (4 TiB RAM), `epyc-gpu` (3× A100 80GB),
   `epyc-gpu-sxm` (4× A100-SXM 80GB), `xeon-gpu` (H100-NVL), `test` (short runs).
 - Filesystem: home `/hpc/gpfs2/home/u/$USER` (backed up), scratch
@@ -486,7 +486,7 @@ overnight unattended.
 
 (a) **SLURM reachability:** not reachable from this machine (`sbatch`/`sinfo`/`squeue` all
 absent). The cluster is LiCCA, reachable via `ssh licca` per `~/.ssh/config`
-(`licca-li-01.rz.uni-augsburg.de`), documented in `SLURM/Licca/README.md`.
+and documented in `SLURM/Licca/README.md`.
 
 (b) **Exact next command(s):**
 

@@ -15,7 +15,7 @@ the replay fail-closed, but improves the diagnostics and one plausible robustnes
 - Actor spawn failures now report the blueprint id, spawn API, CARLA transform location, and yaw.
 - Vehicle spawn and replay transforms now use `z=0.6` instead of the generic `z=0.1` actor height.
 
-The live rerun on `imech156-u` still failed before `oracle-replay`:
+The live rerun on `workstation` still failed before `oracle-replay`:
 
 ```text
 CARLA failed to spawn robot with blueprint vehicle.tesla.model3 via try_spawn_actor at x=2.500, y=-5.000, z=0.600, yaw=-0.000

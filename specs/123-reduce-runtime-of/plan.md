@@ -1,7 +1,7 @@
 
 # Implementation Plan: Accelerate Reproducibility Integration Test
 
-**Branch**: `123-reduce-runtime-of` | **Date**: 2025-09-20 | **Spec**: `/Users/lennart/git/robot_sf_ll7/specs/123-reduce-runtime-of/spec.md`
+**Branch**: `123-reduce-runtime-of` | **Date**: 2025-09-20 | **Spec**: `$HOME/git/robot_sf_ll7/specs/123-reduce-runtime-of/spec.md`
 **Input**: Feature specification from `/specs/123-reduce-runtime-of/spec.md`
 
 ## Execution Flow (/plan command scope)

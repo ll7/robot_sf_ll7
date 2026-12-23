@@ -88,11 +88,27 @@ running. The demo needs neither the campaign inputs nor this model.
 
 ## Running and reading a comparison
 
-Use a clean checkout of the recorded revision. The
-[development identity guide](foundation_identity.md) covers the register and a local rehearsal.
-Full runs also require the specified seed set and model files. Keep
-`--arm-isolation subprocess` when invoking the campaign runner. Resume only
-with identical inputs and keep the original configuration and checksums.
+Use a clean checkout of the recorded revision. A campaign needs three inputs
+that a fresh checkout does not contain.
+
+- The register of expected settings. The first command below writes it.
+- The random seeds in `output/release/seed_sets_v0_2_0.yaml`. They are
+  published with the data, see the release notes linked above.
+- The forecast model for the two predictive planners. The
+  [model registry](../../../model/registry.yaml) gives its address and checksum.
+
+```bash
+uv run python scripts/tools/check_foundation_register.py materialize
+uv run python scripts/tools/run_camera_ready_benchmark.py \
+  --config configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml \
+  --arm-isolation subprocess
+```
+
+Without the last option the runner refuses these campaigns. Add
+`--mode preflight` to check the inputs without running an episode. Resume only
+with identical inputs and keep the original configuration and checksums. The
+[identity guide](foundation_identity.md) shows how to compare finished records
+with the register.
 
 Keep the JSONL records with their [compressed trajectories](recording.md).
 The rows describe outcomes, effective settings, first pedestrian contact

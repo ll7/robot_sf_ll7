@@ -49,8 +49,6 @@ updates:
         versions: ["==1.0.1"]
       - dependency-name: "pillow"
         versions: [">=12"]
-      - dependency-name: "torch[cuda]"
-        versions: [">=2.14"]
 
   - package-ecosystem: "uv"
     directory: "/fast-pysf"

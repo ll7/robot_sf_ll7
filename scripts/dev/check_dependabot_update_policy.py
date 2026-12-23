@@ -501,6 +501,8 @@ def validate_blocked_versions(
     locked = {f"{row['name']}=={row['version']}" for row in lock["package"] if "version" in row}
     for name, entry in zip(names, ignored, strict=True):
         limit = limits[name]
+        if "[" in name:
+            raise PolicyError(f"the exclusion of {name} also hides {name.partition('[')[0]}")
         if not entry.get("versions") or set(entry) != {"dependency-name", "versions"}:
             raise PolicyError(f"the exclusion of {name} must list versions and nothing else")
         if limit["set_by"] not in declared | locked:

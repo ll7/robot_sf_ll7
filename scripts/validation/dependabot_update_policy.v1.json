@@ -229,11 +229,6 @@
       "open": "<12",
       "set_by": "moviepy==2.2.1",
       "reason": "moviepy 2.2.1 requires pillow<12.0,>=9.2.0."
-    },
-    "torch[cuda]": {
-      "open": "<2.14",
-      "set_by": "torch[cuda]>=2.13.0,<2.14.0",
-      "reason": "The gpu extra repeats the torch limit. Dependabot raises it for torch, but cannot update this entry alone."
     }
   },
   "security_updates": {

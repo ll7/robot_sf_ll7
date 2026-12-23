@@ -290,7 +290,6 @@ def _blocked_versions_case(tmp_path: Path, **changes: Any) -> tuple[dict[str, An
         ("imitation", {"versions": [">=1.0.1"]}, "1.0.2"),
         ("pillow", {"versions": [">=11.4"]}, "11.4.0"),
         ("gymnasium", {"versions": [">=0.29.2"]}, "0.29.2"),
-        ("torch[cuda]", {"versions": [">=2.13.1"]}, "2.13.1"),
         ("pillow", {"versions": [">=12", "<12"]}, "11.999.999"),
     ],
 )
@@ -315,7 +314,7 @@ def test_exclusion_without_versions_is_rejected(tmp_path: Path, entry: dict[str,
 
 @pytest.mark.parametrize(
     ("name", "set_by"),
-    [("pillow", "moviepy==2.1.2"), ("torch[cuda]", "torch[cuda]>=2.13.0,<2.17.0")],
+    [("pillow", "moviepy==2.1.2"), ("imitation", "stable-baselines3>=2.2.0")],
 )
 def test_exclusion_expires_with_its_limit(tmp_path: Path, name: str, set_by: str) -> None:
     """A changed limit needs a new look, because the excluded versions may work now."""
@@ -332,18 +331,28 @@ def test_exclusion_needs_a_recorded_limit(tmp_path: Path) -> None:
         validate_blocked_versions(REPO_ROOT, policy, path)
 
 
-def test_dependency_names_are_lower_case() -> None:
-    """Dependabot cannot find a mixed-case name in the project file and gives up."""
+def test_dependabot_can_find_and_exclude_each_dependency_by_name(tmp_path: Path) -> None:
+    """Dependabot misses mixed-case names and drops extras from the names of exclusions."""
     project = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    groups = (
-        project["project"]["dependencies"],
-        *project["project"]["optional-dependencies"].values(),
-        *project["dependency-groups"].values(),
-    )
-    names = [
-        re.split(r"[^A-Za-z0-9._-]", item)[0] for g in groups for item in g if isinstance(item, str)
+    requirements = [
+        requirement
+        for group in (
+            project["project"]["dependencies"],
+            *project["project"]["optional-dependencies"].values(),
+            *project["dependency-groups"].values(),
+        )
+        for requirement in group
+        if isinstance(requirement, str)
     ]
+    names = [re.split(r"[^A-Za-z0-9._-]", requirement)[0] for requirement in requirements]
     assert [name for name in names if name != name.lower()] == []
+    assert [item for item in requirements if item.startswith("torch[")] == []
+
+    policy, path = _blocked_versions_case(tmp_path)
+    policy["blocked_versions"]["torch[cuda]"] = policy["blocked_versions"].pop("pillow")
+    path.write_text(path.read_text(encoding="utf-8").replace("pillow", "torch[cuda]"))
+    with pytest.raises(PolicyError, match="also hides torch"):
+        validate_blocked_versions(REPO_ROOT, policy, path)
 
 
 @pytest.mark.parametrize(

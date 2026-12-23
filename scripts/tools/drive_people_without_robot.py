@@ -17,8 +17,16 @@ taken out, and nothing else. The run lasts to the time limit of the trip.
 *Replay.* Every recorded trip in which the robot arrived is played once more with the recorded
 commands and without a planner. When the robot arrives, it is taken out in the same way, and
 everybody walks on until all who have a goal of their own are there, at most to the time limit. A
-replay counts only if every arrival in the recorded part comes out in the same step, for both radii,
-and nobody else arrives in it. A trip that fails is not stored but listed with its reason.
+replay counts only if the robot is where the recording has it in every step and reaches its goal in
+the last one and not before, and if every arrival of a person in the recorded part comes out in the
+same step, for both radii, and nobody else arrives in it.
+
+*Not read.* A recording is checked before it is used: checksum, number and order of the steps, and
+every value that is needed. A trip that fails any check is listed with its reason, and the others go
+on.
+
+*Not for the delay.* Somebody who follows, accompanies or waits for the robot has no goal without it
+and would walk to its last place. Runs of such scenes carry ``readable_for_delay: false``.
 
 An arrival is the first step within 0.50 m (check: 0.20 m) of the last point of a single person's
 path, or the first change of route of a group's member.
@@ -27,7 +35,8 @@ OUT holds ``trips_<share>.jsonl`` with one line per run, ``not_read_<share>.json
 ones and ``paths/`` with one compressed JSON file per run: people's places and speeds for the reset
 and every step, and how often each one was set back to the start of a route. People keep the row they
 have in the recorded paths. ``people`` says who walks to a place of their own and who follows a script
-that needs the robot. A second start skips runs that are complete. Starts are never printed.
+that needs the robot. A second start skips runs that are complete, undamaged, and made by this version
+from the same recordings. Starts are never printed.
 """
 
 from __future__ import annotations
@@ -37,9 +46,10 @@ import gzip
 import hashlib
 import json
 import sys
+import zlib
 from collections import Counter
 from contextlib import contextmanager
-from functools import partial
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -54,12 +64,76 @@ from robot_sf.gym_env.environment_factory import make_robot_env
 from robot_sf.ped_npc.ped_robot_force import PedRobotForce
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Iterable, Iterator
 
 SCHEMA = "people-without-robot.v2"
 TOLERANCE = 1e-9
 #: Distance from the goal at which a single person has arrived, and the stricter check.
 RADII_M = (0.50, 0.20)
+#: Largest distance between the replayed and the recorded robot, in metres.
+ROBOT_TOLERANCE_M = 1e-6
+#: People who need the robot to know where to go.
+TIED = ("with the robot", "waits for the robot")
+
+
+@dataclass(frozen=True)
+class Recording:
+    """What is needed of one recorded trip, checked and taken out of its files."""
+
+    row: dict[str, Any]
+    planner: str
+    states: list[np.ndarray]
+    restarts: list[dict[str, int]]
+    commands: list[tuple[float, float]]
+    robot: np.ndarray
+    digest: str
+
+
+def read_recording(row: dict[str, Any], path: Path) -> Recording:
+    """Read and check one recorded trip.
+
+    Raises:
+        ValueError: When the files do not fit each other or a value is missing.
+    """
+    scene = row["scenario_id"]
+    try:
+        data = path.read_bytes()
+        checksum = hashlib.sha256(data).hexdigest()
+        if checksum != row["episode_trajectory"]["sha256"]:
+            raise ValueError("the path does not fit its checksum")
+        steps = json.loads(gzip.decompress(data))["steps"]
+        if len(steps) != int(row["steps"]) + 1:
+            raise ValueError(f"{len(steps) - 1} steps, the row has {row['steps']}")
+        if [step["step"] for step in steps] != list(range(len(steps))):
+            raise ValueError("steps out of order")
+        commands = []
+        for step in steps[1:]:
+            command = step["controls"]["environment_action"]
+            if command["kind"] != "acceleration":
+                raise ValueError("commands are no accelerations")
+            commands.append((float(command["linear_velocity"]), float(command["angular_velocity"])))
+        restarts = [
+            {
+                p["actor_id"].rsplit("-", 1)[-1]: int(p["route_restarts"])
+                for p in step["pedestrians"]
+            }
+            for step in steps
+        ]
+        return Recording(
+            row=row,
+            planner=planner_of(path),
+            states=[_recorded_state(step) for step in steps],
+            restarts=restarts,
+            commands=commands,
+            robot=np.array([step["robot"]["position"] for step in steps], dtype=float),
+            digest=hashlib.sha256(
+                (checksum + json.dumps(row, sort_keys=True)).encode()
+            ).hexdigest(),
+        )
+    except (LookupError, TypeError, OSError, EOFError, zlib.error) as error:
+        raise ValueError(f"{scene}: damaged recording: {type(error).__name__} {error}") from error
+    except ValueError as error:
+        raise ValueError(f"{scene}: damaged recording: {error}") from error
 
 
 def recorded_trips(folders: list[Path]) -> dict[tuple[str, int], list[tuple[dict, Path]]]:
@@ -175,12 +249,7 @@ def _world(row: dict[str, Any]) -> Iterator[Any]:
         env.close()
 
 
-def _steps_of(path: Path) -> list[dict[str, Any]]:
-    return json.loads(gzip.decompress(path.read_bytes()))["steps"]
-
-
-def _check_speeds(simulator: Any, row: dict[str, Any]) -> None:
-    speeds = _speeds(simulator.pysf_sim.peds.speed_model_record)
+def _check_speeds(speeds: dict[str, Any], row: dict[str, Any]) -> None:
     model = row["effective_physics"]["pedestrian_speed_model"]
     if speeds != model.get("foundation_speed_record", {}):
         raise ValueError(f"{row['scenario_id']}: walking speeds differ from the recorded trip")
@@ -218,34 +287,44 @@ def _result(kind: str, row: dict[str, Any], **values: Any) -> dict[str, Any]:
         "seed": int(row["seed"]),
         "dt": float(row["scenario_params"]["run_dt"]),
         "steps": len(values["frames"]) - 1,
+        "readable_for_delay": all(p["walks"] not in TIED for p in values["people"]),
         "git_hash": _git_hash_fallback(),
         "columns": ["x_m", "y_m", "vx_m_s", "vy_m_s"],
         **values,
     }
 
 
-def run(rows: list[tuple[dict[str, Any], Path]]) -> dict[str, Any]:
-    """Run one start without the robot after checking it against every recording of it."""
-    row = rows[0][0]
+def run(recordings: list[Recording]) -> tuple[dict[str, Any], dict[str, str]]:
+    """Run one start without the robot after checking it against its recordings.
+
+    Returns:
+        The run, and for each planner whose recording does not start like it the reason.
+    """
+    row = recordings[0].row
     scene, start = row["scenario_id"], int(row["seed"])
     limit = int(row["scenario_params"]["run_horizon"])
     with _world(row) as env:
         simulator = env.simulator
         first = _state(simulator)
-        for recorded, _ in rows:
-            _check_speeds(simulator, recorded)
+        speeds = _speeds(simulator.pysf_sim.peds.speed_model_record)
         simulator.step_once([(0.0, 0.0)])
         second = _state(simulator)
-        largest = 0.0
-        for recorded, path in rows:
-            if int(recorded["scenario_params"]["run_horizon"]) != limit:
-                raise ValueError(f"{scene}: recordings with different time limits")
-            steps = _steps_of(path)
-            for name, here, frame in (
-                ("reset", first, steps[0]),
-                ("first step", second, steps[1]),
-            ):
-                largest = max(largest, _difference(name, scene, here, _recorded_state(frame)))
+        largest, other = 0.0, {}
+        for recording in recordings:
+            try:
+                if int(recording.row["scenario_params"]["run_horizon"]) != limit:
+                    raise ValueError(f"{scene}: recordings with different time limits")
+                _check_speeds(speeds, recording.row)
+                for name, here, there in (
+                    ("reset", first, recording.states[0]),
+                    ("first step", second, recording.states[1]),
+                ):
+                    largest = max(largest, _difference(name, scene, here, there))
+            except ValueError as error:
+                other[recording.planner] = str(error)
+        same = [r for r in recordings if r.planner not in other]
+        if not same:
+            raise ValueError("; ".join(sorted(set(other.values()))))
         env.reset(seed=start)
         simulator = env.simulator
         _difference("second reset", scene, _state(simulator), first)
@@ -255,104 +334,198 @@ def run(rows: list[tuple[dict[str, Any], Path]]) -> dict[str, Any]:
         for _ in range(limit):
             simulator.step_once([])
             frames.append(_frame(simulator))
-    return _result(
+    result = _result(
         "without robot",
         row,
-        recorded_git_hashes=sorted({r["git_hash"] for r, _ in rows}),
-        recorded_planners=sorted({planner_of(p) for _, p in rows}),
+        recorded_git_hashes=sorted({r.row["git_hash"] for r in same}),
+        recorded_planners=sorted(r.planner for r in same),
         largest_difference=largest,
         people=people,
         frames=frames,
     )
+    return result, other
 
 
-def replay(row: dict[str, Any], path: Path) -> dict[str, Any]:
+def replay(recording: Recording) -> dict[str, Any]:
     """Play a recorded trip with its commands, take the robot out and let everybody walk on."""
+    row = recording.row
     scene, limit = row["scenario_id"], int(row["scenario_params"]["run_horizon"])
-    recorded = _steps_of(path)
     with _world(row) as env:
         simulator = env.simulator
-        _check_speeds(simulator, row)
-        _difference("reset", scene, _state(simulator), _recorded_state(recorded[0]))
+        _check_speeds(_speeds(simulator.pysf_sim.peds.speed_model_record), row)
+        _difference("reset", scene, _state(simulator), recording.states[0])
         people = people_of(simulator)
-        frames, robot = [_frame(simulator)], [list(simulator.robots[0].pos)]
-        for step in recorded[1:]:
-            command = step["controls"]["environment_action"]
-            if command["kind"] != "acceleration":
-                raise ValueError(f"{scene}: recorded commands are no accelerations")
-            simulator.step_once([(command["linear_velocity"], command["angular_velocity"])])
+        frames, robot, there = [_frame(simulator)], [list(simulator.robots[0].pos)], [False]
+        for command in recording.commands:
+            simulator.step_once([command])
             frames.append(_frame(simulator))
             robot.append(list(simulator.robots[0].pos))
+            there.append(bool(simulator.robot_navs[0].reached_destination))
+        away = float(np.abs(np.array(robot) - recording.robot).max())
+        if not away <= ROBOT_TOLERANCE_M:
+            raise ValueError(f"{scene}: the robot is up to {away:.3g} m from the recorded one")
+        if not there[-1] or any(there[:-1]):
+            raise ValueError(f"{scene}: the robot does not arrive in the last recorded step")
         seen = [
-            {
-                "people": _recorded_state(step).tolist(),
-                "restarts": {
-                    p["actor_id"].rsplit("-", 1)[-1]: p["route_restarts"]
-                    for p in step["pedestrians"]
-                },
-            }
-            for step in recorded
+            {"people": state.tolist(), "restarts": restarts}
+            for state, restarts in zip(recording.states, recording.restarts, strict=True)
         ]
-        late = {
-            radius: (arrivals(people, frames, radius), arrivals(people, seen, radius))
+        wrong = sum(
+            here != recorded
             for radius in RADII_M
-        }
-        if wrong := sum(
-            a != b for here, there in late.values() for a, b in zip(here, there, strict=True)
-        ):
+            for here, recorded in zip(
+                arrivals(people, frames, radius), arrivals(people, seen, radius), strict=True
+            )
+        )
+        if wrong:
             raise ValueError(f"{scene}: {wrong} arrivals differ from the recorded trip")
-        away = np.abs(np.array(robot) - [step["robot"]["position"] for step in recorded]).max()
-        apart = [np.array(a["people"]) - b["people"] for a, b in zip(frames, seen, strict=True)]
+        apart = [
+            np.abs(np.array(frame["people"]).reshape(-1, 4) - state).max(initial=0.0)
+            for frame, state in zip(frames, recording.states, strict=True)
+        ]
         take_robot_out(simulator)
         goals = [i for i, person in enumerate(people) if person["walks"] in ("own path", "route")]
         others = len(goals) < len(people)
         while len(frames) <= limit:
             if not others and len(frames) % 10 == 0:
-                there = arrivals(people, frames, min(RADII_M))
-                if all(there[i] is not None for i in goals):
+                at_goal = arrivals(people, frames, min(RADII_M))
+                if all(at_goal[i] is not None for i in goals):
                     break
             simulator.step_once([])
             frames.append(_frame(simulator))
     return _result(
         "replay",
         row,
-        planner=planner_of(path),
+        planner=recording.planner,
         recorded_git_hash=row["git_hash"],
-        robot_taken_out_at_step=len(recorded) - 1,
-        largest_difference=max((float(np.abs(d).max(initial=0.0)) for d in apart), default=0.0),
-        largest_robot_difference_m=float(away),
+        robot_taken_out_at_step=len(recording.commands),
+        largest_difference=float(max(apart)),
+        largest_robot_difference_m=away,
         people=people,
         frames=frames,
     )
 
 
-def _jobs(
-    scene: str, rows: list[tuple[dict[str, Any], Path]], count: Counter[str]
-) -> Iterator[tuple[str | None, Callable[[], dict[str, Any]]]]:
-    """Yield the run without the robot and one replay for each planner whose robot arrived."""
-    planners = [planner_of(path) for _, path in rows]
-    if len(set(planners)) != len(planners):
-        raise RuntimeError(f"{scene}: a planner has more than one recording of a start")
-    count["starts without the robot"] += 1
-    yield None, partial(run, rows)
-    for row, path in rows:
-        if row["termination_reason"] == "success":
-            count["replays"] += 1
-            yield planner_of(path), partial(replay, row, path)
-        else:
-            count["trips in which the robot did not arrive"] += 1
+def _inputs(recordings: list[Recording]) -> str:
+    """Return one checksum of everything a run depends on."""
+    parts = [SCHEMA, _git_hash_fallback(), *sorted(f"{r.planner}:{r.digest}" for r in recordings)]
+    return hashlib.sha256("|".join(parts).encode()).hexdigest()
 
 
-def _store(out: Path, log: Path, result: dict[str, Any]) -> None:
-    """Write one run and its line."""
-    data = gzip.compress(json.dumps(result, separators=(",", ":")).encode(), mtime=0)
-    digest = hashlib.sha256(data).hexdigest()
-    path = out / "paths" / f"{digest}.json.gz"
-    path.write_bytes(data)
-    entry = {k: v for k, v in result.items() if k not in ("frames", "people", "columns")}
-    entry |= {"path": f"paths/{path.name}", "sha256": digest}
-    with log.open("a", encoding="utf-8") as stream:
-        stream.write(json.dumps(entry) + "\n")
+class _Share:
+    """One share of the starts: what is complete, what was refused, and where it is written."""
+
+    def __init__(self, out: Path, share: str) -> None:
+        """Keep the lines of earlier runs whose files are undamaged, also of one that was cut off."""
+        self.out, name = out, share.replace("/", "_of_")
+        self.log, self.listed = out / f"trips_{name}.jsonl", out / f"not_read_{name}.jsonl"
+        (out / "paths").mkdir(parents=True, exist_ok=True)
+        self.new = self.log.with_suffix(".new")
+        self.earlier: dict[tuple[str, int, str | None, str], dict[str, Any]] = {}
+        files = [file for file in (self.log, self.new) if file.exists()]
+        for line in [v for f in files for v in f.read_text(encoding="utf-8").splitlines()]:
+            if not line.endswith("}"):
+                continue  # the last line of a run that was cut off
+            entry = json.loads(line)
+            path = out / entry["path"]
+            if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == entry["sha256"]:
+                key = entry["scenario_id"], entry["seed"], entry.get("planner"), entry["inputs"]
+                self.earlier[key] = entry
+        self._put(self.earlier.values())
+        self.refused: list[dict[str, Any]] = []
+        self.count: Counter[str] = Counter()
+
+    def _put(self, entries: Iterable[dict[str, Any]]) -> None:
+        """Replace the lines in one step and begin a new file for this run."""
+        kept = self.log.with_suffix(".kept")
+        kept.write_text("".join(json.dumps(entry) + "\n" for entry in entries), encoding="utf-8")
+        kept.replace(self.log)
+        self.new.write_text("", encoding="utf-8")
+
+    def refuse(self, scene: str, start: int, planner: str | None, reason: str) -> None:
+        """List a trip that is not read."""
+        self.refused.append(
+            {"scenario_id": scene, "seed": start, "planner": planner, "reason": reason}
+        )
+        print(f"refused: {planner or 'without robot'}: {reason}", file=sys.stderr)
+
+    def store(self, result: dict[str, Any], inputs: str) -> None:
+        """Write one run and its line."""
+        data = gzip.compress(json.dumps(result, separators=(",", ":")).encode(), mtime=0)
+        digest = hashlib.sha256(data).hexdigest()
+        path = self.out / "paths" / f"{digest}.json.gz"
+        path.write_bytes(data)
+        entry = {k: v for k, v in result.items() if k not in ("frames", "people", "columns")}
+        self.keep(entry | {"inputs": inputs, "path": f"paths/{path.name}", "sha256": digest})
+
+    def keep(self, entry: dict[str, Any]) -> None:
+        """Add the line of a complete run."""
+        with self.new.open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(entry) + "\n")
+
+    def _read(
+        self, scene: str, start: int, rows: list[tuple[dict[str, Any], Path]]
+    ) -> list[Recording]:
+        """Return the intact recordings of a start and list the others."""
+        planners = [planner_of(path) for _, path in rows]
+        if len(set(planners)) != len(planners):
+            raise RuntimeError(f"{scene}: a planner has more than one recording of a start")
+        recordings, reason = [], ""
+        for row, path in rows:
+            try:
+                recordings.append(read_recording(row, path))
+            except ValueError as error:
+                reason = str(error)
+                self.refuse(scene, start, planner_of(path), reason)
+        if not recordings:
+            self.refuse(scene, start, None, f"no recording can be read: {reason}")
+        return recordings
+
+    def _without_robot(
+        self, scene: str, start: int, recordings: list[Recording]
+    ) -> dict[str, str] | None:
+        """Run the start without the robot; return the recordings that begin otherwise."""
+        inputs = _inputs(recordings)
+        if entry := self.earlier.get((scene, start, None, inputs)):
+            self.keep(entry)
+            return entry["other_starts"]
+        try:
+            result, other = run(recordings)
+        except ValueError as error:
+            self.refuse(scene, start, None, str(error))
+            return None
+        self.store(result | {"other_starts": other}, inputs)
+        return other
+
+    def _replay(self, scene: str, start: int, recording: Recording) -> None:
+        inputs = _inputs([recording])
+        if entry := self.earlier.get((scene, start, recording.planner, inputs)):
+            self.keep(entry)
+            return
+        try:
+            self.store(replay(recording), inputs)
+        except ValueError as error:
+            self.refuse(scene, start, recording.planner, str(error))
+
+    def start(self, scene: str, start: int, rows: list[tuple[dict[str, Any], Path]]) -> None:
+        """Run one start without the robot and replay its trips."""
+        self.count["starts without the robot"] += 1
+        recordings = self._read(scene, start, rows)
+        other = self._without_robot(scene, start, recordings) if recordings else None
+        for recording in recordings if other is not None else ():
+            if recording.planner in other:
+                self.refuse(scene, start, recording.planner, other[recording.planner])
+            elif recording.row["termination_reason"] == "success":
+                self.count["replays"] += 1
+                self._replay(scene, start, recording)
+            else:
+                self.count["trips in which the robot did not arrive"] += 1
+
+    def finish(self) -> None:
+        """Put the lines and the list in place."""
+        self.new.replace(self.log)
+        listed = "".join(json.dumps(entry) + "\n" for entry in self.refused)
+        self.listed.write_text(listed, encoding="utf-8")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -370,31 +543,12 @@ def main(argv: list[str] | None = None) -> int:
     if not 0 <= part < parts:
         parser.error("--share needs i/n with 0 <= i < n")
     trips = recorded_trips(args.recorded)
-    log = args.out / f"trips_{part}_of_{parts}.jsonl"
-    (args.out / "paths").mkdir(parents=True, exist_ok=True)
-    done = set()
-    for line in log.read_text(encoding="utf-8").splitlines() if log.exists() else ():
-        entry = json.loads(line)
-        if (args.out / entry["path"]).is_file():
-            done.add((entry["scenario_id"], entry["seed"], entry.get("planner")))
-    count: Counter[str] = Counter()
-    refused = []
+    share = _Share(args.out, args.share)
     for (scene, start), rows in sorted(trips.items())[part::parts]:
-        for planner, job in _jobs(scene, rows, count):
-            if (scene, start, planner) in done:
-                continue
-            try:
-                result = job()
-            except ValueError as error:
-                refused.append({"scenario_id": scene, "seed": start, "planner": planner})
-                refused[-1]["reason"] = str(error)
-                print(f"refused: {planner or 'without robot'}: {error}", file=sys.stderr)
-                continue
-            _store(args.out, log, result)
-    listed = "".join(json.dumps(entry) + "\n" for entry in refused)
-    (args.out / f"not_read_{part}_of_{parts}.jsonl").write_text(listed, encoding="utf-8")
-    print(f"share {args.share}: {dict(count)}, refused {len(refused)}")
-    return int(bool(refused))
+        share.start(scene, start, rows)
+    share.finish()
+    print(f"share {args.share}: {dict(share.count)}, refused {len(share.refused)}")
+    return int(bool(share.refused))
 
 
 if __name__ == "__main__":

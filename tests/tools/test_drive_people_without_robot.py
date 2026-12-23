@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import gzip
+import hashlib
 import json
 from typing import TYPE_CHECKING
+from unittest.mock import patch
 
 import numpy as np
 import pytest
@@ -58,7 +60,7 @@ def _path_of(file: Path) -> Path:
 def _run(tmp_path, file):
     out = tmp_path / "out"
     code = alone.main(["--recorded", str(file.parent), "--out", str(out)])
-    lines = [json.loads(v) for p in out.glob("trips_*") for v in p.read_text().splitlines()]
+    lines = [json.loads(v) for p in out.glob("trips_*.jsonl") for v in p.read_text().splitlines()]
     return code, out, lines
 
 
@@ -98,10 +100,11 @@ def test_scene_that_switches_the_robots_force_off(tmp_path):
 @pytest.mark.parametrize("column", ["position", "velocity"])
 def test_a_recording_that_starts_differently_is_refused(tmp_path, capsys, frame, name, column):
     file = _record(tmp_path)
-    path = _path_of(file)
-    changed = json.loads(gzip.decompress(path.read_bytes()))
-    changed["steps"][frame]["pedestrians"][0][column][0] += 1e-6
-    path.write_bytes(gzip.compress(json.dumps(changed).encode()))
+
+    def shift(steps):
+        steps[frame]["pedestrians"][0][column][0] += 1e-6
+
+    _change(file, shift)
     code, _, lines = _run(tmp_path, file)
     assert code == 1 and not lines
     assert f"{name} differ from the recorded trip" in capsys.readouterr().err
@@ -121,12 +124,34 @@ def test_other_walking_speeds_are_refused(tmp_path, capsys):
 ARRIVES = {"classic_head_on_corridor_low": "route", "francis2023_intersection_wait": "own path"}
 
 
-def _change(file: Path, change) -> None:
-    """Change the stored path of the recording."""
-    path = _path_of(file)
+def _change(file: Path, change, *, sealed: bool = True) -> None:
+    """Change the stored path of the recording; ``sealed`` makes the row's checksum fit."""
+    path, row = _path_of(file), json.loads(file.read_text())
     recorded = json.loads(gzip.decompress(path.read_bytes()))
     change(recorded["steps"])
-    path.write_bytes(gzip.compress(json.dumps(recorded).encode()))
+    data = gzip.compress(json.dumps(recorded).encode())
+    path.write_bytes(data)
+    if sealed:
+        row["episode_trajectory"] |= {
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "bytes": len(data),
+        }
+        file.write_text(json.dumps(row) + "\n")
+
+
+def _copy(file: Path, folder: Path) -> Path:
+    """Copy a recording, so that a test may damage it."""
+    copied = folder / "goal" / "episodes.jsonl"
+    _path = copied.parent / _path_of(file).relative_to(file.parent)
+    _path.parent.mkdir(parents=True)
+    copied.write_text(file.read_text())
+    _path.write_bytes(_path_of(file).read_bytes())
+    return copied
+
+
+def _not_read(out: Path) -> list[dict]:
+    text = (out / "not_read_0_of_1.jsonl").read_text()
+    return [json.loads(line) for line in text.splitlines()]
 
 
 @pytest.fixture(scope="module", params=ARRIVES)
@@ -163,13 +188,9 @@ def test_replay_repeats_the_trip_and_walks_on_without_the_robot(arrived, tmp_pat
 def test_replay_with_another_arrival_is_not_read_but_listed(arrived, tmp_path):
     """Somebody whom the recording has at their goal earlier than the replay."""
     file, walks = arrived
-    row = json.loads(file.read_text())
-    copied = tmp_path / "goal" / "episodes.jsonl"
-    path = copied.parent / row["episode_trajectory"]["path"]
-    path.parent.mkdir(parents=True)
-    copied.write_text(file.read_text())
-    path.write_bytes(_path_of(file).read_bytes())
-    people = alone.replay(row, path)["people"]
+    copied = _copy(file, tmp_path)
+    row, path = json.loads(copied.read_text()), _path_of(copied)
+    people = alone.replay(alone.read_recording(row, path))["people"]
     who = next(i for i, p in enumerate(people) if p["walks"] == walks)
 
     def arrive(steps):
@@ -185,14 +206,128 @@ def test_replay_with_another_arrival_is_not_read_but_listed(arrived, tmp_path):
     assert entry["planner"] == "goal" and "arrivals differ" in entry["reason"]
 
 
-def test_replay_needs_the_recorded_route_changes(arrived, tmp_path):
+def _cut(steps):
+    del steps[2:]
+
+
+def _stand(steps):
+    for step in steps[1:]:
+        step["controls"]["environment_action"] |= {"linear_velocity": 0.0, "angular_velocity": 0.0}
+
+
+def _end_elsewhere(steps):
+    steps[-1]["robot"]["position"][0] += 0.01
+
+
+def _one_more(steps):
+    steps.append(steps[-1])
+
+
+def _swap(steps):
+    steps[7], steps[8] = steps[8], steps[7]
+
+
+def _no_restarts(steps):
+    del steps[3]["pedestrians"][0]["route_restarts"]
+
+
+def _no_command(steps):
+    steps[4]["controls"]["environment_action"] = None
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        (_cut, "steps"),
+        (_one_more, "steps"),
+        (_swap, "order"),
+        (_stand, "robot"),
+        (_end_elsewhere, "robot"),
+        (_no_restarts, "route_restarts"),
+        (_no_command, "damaged"),
+    ],
+)
+def test_damaged_recording_is_listed_and_the_others_go_on(arrived, tmp_path, change, reason):
+    """The damaged trip stands first; the intact one after it is still read."""
     file, _ = arrived
-    row = json.loads(file.read_text())
-    path = tmp_path / "x" / "y" / "z.json.gz"
-    path.parent.mkdir(parents=True)
-    path.write_bytes(_path_of(file).read_bytes())
-    recorded = json.loads(gzip.decompress(path.read_bytes()))
-    del recorded["steps"][3]["pedestrians"][0]["route_restarts"]
-    path.write_bytes(gzip.compress(json.dumps(recorded).encode()))
-    with pytest.raises(KeyError, match="route_restarts"):
-        alone.replay(row, path)
+    bad = _copy(file, tmp_path / "a")
+    _change(bad, change)
+    good = _copy(file, tmp_path / "b")
+    good.parent.rename(tmp_path / "b" / "other")
+    out = tmp_path / "out"
+    code = alone.main(["--recorded", str(tmp_path / "a"), str(tmp_path / "b"), "--out", str(out)])
+    lines = [json.loads(v) for v in (out / "trips_0_of_1.jsonl").read_text().splitlines()]
+    assert code == 1
+    assert [(v["kind"], v.get("planner")) for v in lines] == [
+        ("without robot", None),
+        ("replay", "other"),
+    ]
+    refused = {v["planner"]: v["reason"] for v in _not_read(out)}
+    assert list(refused) == ["goal"] and reason in refused["goal"]
+
+
+def test_right_steps_but_no_arrival_is_not_read(arrived, tmp_path):
+    """Row, checksum and robot fit, but the robot is not at its goal when the recording ends."""
+    file, _ = arrived
+    copied = _copy(file, tmp_path)
+
+    def cut(steps):
+        del steps[-3:]
+
+    _change(copied, cut)
+    row = json.loads(copied.read_text())
+    copied.write_text(json.dumps({**row, "steps": row["steps"] - 3}) + "\n")
+    code, out, _ = _run(tmp_path, copied)
+    (entry,) = _not_read(out)
+    assert code == 1 and "does not arrive" in entry["reason"]
+
+
+def test_path_that_does_not_fit_its_checksum_is_not_read(arrived, tmp_path):
+    copied = _copy(arrived[0], tmp_path)
+    _change(copied, lambda steps: None, sealed=False)
+    path = _path_of(copied)
+    path.write_bytes(path.read_bytes() + b"x")
+    code, out, lines = _run(tmp_path, copied)
+    assert code == 1 and not lines
+    assert all("checksum" in v["reason"] for v in _not_read(out))
+
+
+def test_resuming_reads_changed_recordings_again(arrived, tmp_path):
+    copied = _copy(arrived[0], tmp_path)
+    code, out, lines = _run(tmp_path, copied)
+    assert code == 0 and len(lines) == 2
+    _change(copied, _end_elsewhere)
+    code, out, lines = _run(tmp_path, copied)
+    assert code == 1 and [v["kind"] for v in lines] == ["without robot"]
+    assert [v["planner"] for v in _not_read(out)] == ["goal"]
+    # A result that was damaged after it was written is driven anew as well.
+    (out / lines[0]["path"]).write_bytes(b"x")
+    _, out, (line,) = _run(tmp_path, copied)
+    data = (out / line["path"]).read_bytes()
+    assert hashlib.sha256(data).hexdigest() == line["sha256"]
+
+
+def test_run_that_was_cut_off_goes_on_where_it_stopped(arrived, tmp_path):
+    copied = _copy(arrived[0], tmp_path)
+    with (
+        patch.object(alone, "replay", side_effect=KeyboardInterrupt),
+        pytest.raises(KeyboardInterrupt),
+    ):
+        _run(tmp_path, copied)
+    with patch.object(alone, "run", side_effect=AssertionError("done before the stop")):
+        code, _, lines = _run(tmp_path, copied)
+    assert code == 0 and [v["kind"] for v in lines] == ["without robot", "replay"]
+    assert _run(tmp_path, copied)[2] == lines
+
+
+@pytest.mark.parametrize(
+    ("scene", "readable"),
+    [("francis2023_accompanying_peer", False), ("francis2023_intersection_wait", True)],
+)
+def test_scenes_with_somebody_tied_to_the_robot_are_marked(tmp_path, scene, readable):
+    """Without the robot they would walk on to its last place; that is no delay."""
+    _, out, lines = _run(tmp_path, _record(tmp_path, scene, steps=5))
+    assert [v["readable_for_delay"] for v in lines] == [readable]
+    result = json.loads(gzip.decompress((out / lines[0]["path"]).read_bytes()))
+    tied = any(p["walks"] == "with the robot" for p in result["people"])
+    assert tied is not readable and result["readable_for_delay"] is readable

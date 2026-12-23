@@ -112,7 +112,7 @@ Steps count from 0. Step k is the k-th command after the reset.
 
 `main_no_people` drives the 57 scenes of the main set with every person removed. Names, maps, routes,
 starts, goals and time limits stay the same, so each trip has a partner with people. It shows which
-planners already miss their goal although nobody is there. It takes the first five starts.
+planners already miss their goal although nobody is there. All ten planners use all 30 starts (17,100 trips).
 
 ## Halved step
 

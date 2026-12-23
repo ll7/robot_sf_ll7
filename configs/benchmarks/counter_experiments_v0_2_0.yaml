@@ -50,7 +50,7 @@ conditions:
     section: "6.1"
     campaign: main
     scenario_matrix: configs/scenarios/counter_main_empty.yaml
-    starts: 5
+    starts: 30
     use: study
   hidden_people:
     section: "6.2"

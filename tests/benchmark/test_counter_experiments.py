@@ -204,7 +204,7 @@ def test_every_condition_changes_its_campaign_and_counts_the_planned_trips():
                 assert Path(entry["algo_config"].strip()).is_file()
     assert trips["people_only_brake"] == trips["people_only_step_aside"] == 5700
     assert trips["people_neither"] == 570
-    assert trips["main_no_people"] == 2850
+    assert trips["main_no_people"] == 17_100
     assert trips["corridor"] + trips["corridor_hold_outside"] == 900
     assert trips["corridor_orca_horizon_1s"] == 180
     three = ("corridor_person_later", "corridor_robot_backs_out", "corridor_person_waits_outside")

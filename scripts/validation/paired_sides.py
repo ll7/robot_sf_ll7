@@ -16,7 +16,7 @@ from robot_sf.benchmark.fallback_policy import (
     runtime_fallback_or_degraded_marker,
 )
 from robot_sf.benchmark.map_runner.map_runner_env import build_env_config
-from robot_sf.benchmark.mirrored_side import MIRROR, check_frame, side_row
+from robot_sf.benchmark.mirrored_side import MIRROR, check_paths, side_row
 from robot_sf.benchmark.release_map_mirror import reflect_map_definition
 from scripts.tools.build_counter_experiment_parts import REPO, conditions
 from scripts.validation.compare_trips import load, recording
@@ -93,7 +93,7 @@ def _pair(original, mirror):
     first, second = _recordings(original, mirror)
     config = build_env_config(params, scenario_path=REPO / "scoped_scenarios.json")
     (world,) = config.map_pool.map_defs.values()
-    check_frame(first["steps"][0], second["steps"][0], world.height)
+    check_paths(first["steps"], second["steps"], world.height)
     left = side_row(a, first, world)
     right = side_row(b, second, reflect_map_definition(world, "y"))
     if b["side_test"] != right:

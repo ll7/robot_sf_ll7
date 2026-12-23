@@ -110,6 +110,34 @@ def check_frame(original: dict, mirror: dict, height: float) -> None:
             raise ValueError("Unreflected heading")
 
 
+def _command(frame: dict) -> tuple[float, float]:
+    try:
+        applied = frame["controls"]["applied"]
+        speed, turn = applied["linear_m_s"], applied["turn_rate_rad_s"]
+        if math.isfinite(speed) and math.isfinite(turn):
+            return speed, turn
+    except (KeyError, TypeError):
+        pass
+    raise ValueError("Missing or invalid applied robot command")
+
+
+def check_paths(original: list[dict], mirror: list[dict], height: float) -> None:
+    """Check pedestrians through the first step with different applied commands."""
+    check_frame(original[0], mirror[0], height)
+    for step, (a, b) in enumerate(zip(original[1:], mirror[1:], strict=True), 1):
+        for p, q in zip(a["pedestrians"], b["pedestrians"], strict=True):
+            if p["id"] != q["id"]:
+                raise ValueError(f"Changed pedestrian at step {step}")
+            _points(
+                p["position"], q["position"], height, f"pedestrian position at step {step}", 1e-6
+            )
+        # Simulator.step_once advances pedestrians before applying this step's robot action.
+        speed, turn = _command(a)
+        other_speed, other_turn = _command(b)
+        if abs(speed - other_speed) > 1e-9 or abs(turn + other_turn) > 1e-9:
+            break
+
+
 def _wall_delta(segments, start, end):
     lines = np.asarray(segments, dtype=float)
     origin = lines[:, [0, 2]]

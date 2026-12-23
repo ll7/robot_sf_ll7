@@ -68,10 +68,16 @@ python -m scripts.validation.paired_sides --original "$MAIN" "$WAVE" \
 
 The mirrored episode row has `scenario_params.side_test` in its identity and a `side_test` result.
 The map digest identifies the source file in both orientations. The last command checks the
-inventory, settings, draws, recording digests and reset poses, then recomputes sides from both
-paths. It writes one row per orientation, with `condition`, `original_scene`, `planner`, `start`,
-`orientation`, `first_contact_side` and `contacts`. It prints counts for every cell. A null side
-means no contact. Keep the row file with the private starts.
+inventory, settings, draws, recording digests and reset poses. Both trips and their recordings
+must identify the same simulator commit. Planner fallback or degraded execution invalidates a
+pair. Pedestrian positions must reflect within 1 µm through the first step where applied speeds
+differ or turn rates cease to be opposites (absolute tolerance 1e-9 in m/s and rad/s).
+Pedestrians move before the robot acts in that step. Later paths may diverge.
+
+The reader recomputes sides from both paths and writes one row per orientation, with
+`condition`, `original_scene`, `planner`, `start`, `orientation`, `first_contact_side` and
+`contacts`. It prints counts for every cell. A null side means no contact. Keep the row file
+with the private starts.
 
 Within the collision step, linearly interpolate positions and the shortest heading change to
 first touch. Bearing is measured from the robot nose, positive to the left. The lateral sectors

@@ -140,3 +140,36 @@ def test_pair_refuses_unverified_simulator_version(trips, source):
         trace["git_hash"] = "b" * 40
     with pytest.raises(ValueError, match="simulator"):
         paired_sides._pair(*trips)
+
+
+def _add_steps(trips):
+    for sign, (_, trace) in zip((1, -1), trips, strict=True):
+        for _ in range(3):
+            frame = deepcopy(trace["steps"][0])
+            frame["controls"] = {"applied": {"linear_m_s": 0.5, "turn_rate_rad_s": sign * 0.2}}
+            trace["steps"].append(frame)
+    return trips[1][1]["steps"]
+
+
+@pytest.mark.parametrize("drift", [1, 2, 3])
+def test_pair_refuses_early_pedestrian_drift(trips, drift):
+    mirror = _add_steps(trips)
+    mirror[3]["controls"]["applied"]["turn_rate_rad_s"] = 0.2
+    mirror[drift]["pedestrians"][0]["position"][1] += 0.3
+    with pytest.raises(ValueError, match="pedestrian position"):
+        paired_sides._pair(*trips)
+
+
+def test_pair_refuses_missing_command(trips):
+    mirror = _add_steps(trips)
+    mirror[1]["controls"]["applied"] = None
+    with pytest.raises(ValueError, match="command"):
+        paired_sides._pair(*trips)
+
+
+@pytest.mark.parametrize("field", ["linear_m_s", "turn_rate_rad_s"])
+def test_pair_allows_drift_after_different_command(trips, field):
+    mirror = _add_steps(trips)
+    mirror[2]["controls"]["applied"][field] += 0.1
+    mirror[3]["pedestrians"][0]["position"][1] += 0.3
+    paired_sides._pair(*trips)

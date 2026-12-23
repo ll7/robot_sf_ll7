@@ -89,6 +89,7 @@ from robot_sf.nav.navigation import (
     sample_route,
 )
 from robot_sf.nav.occupancy import circle_collides_any_lines
+from robot_sf.nav.route_again import RouteAgain
 from robot_sf.nav.spawn_clearance import (
     SPAWN_CLEARANCE_MARGIN_M,
     PedestrianRelocationOptions,
@@ -1071,6 +1072,7 @@ class Simulator:
     goal_completion_policy: str = field(init=False)
     robot_goal_sampling_policy: str = field(init=False)
     robot_navs: list[RouteNavigator] = field(init=False)
+    routes_again: list[RouteAgain] = field(init=False, default_factory=list)
     pysf_sim: PySFSimulator = field(init=False)
     pysf_state: PedestrianStates = field(init=False)
     groups: PedestrianGroupings = field(init=False)
@@ -2314,6 +2316,15 @@ class Simulator:
         self._oracle_episode_index += 1
         self._oracle_episode_id = f"simulator-episode-{self._oracle_episode_index}"
         self._oracle_transition_step_index = 0
+        margin = getattr(self.config, "robot_route_again_margin_m", None)
+        self.routes_again = (
+            []
+            if margin is None
+            else [
+                RouteAgain(self.map_def, radius=float(robot.config.radius), margin=margin)
+                for robot in self.robots
+            ]
+        )
         for i, (robot, nav) in enumerate(zip(self.robots, self.robot_navs, strict=False)):
             collision = not nav.reached_waypoint
             is_at_final_goal = nav.reached_destination
@@ -2619,7 +2630,13 @@ class Simulator:
         for robot, nav, action in zip(self.robots, self.robot_navs, actions, strict=True):
             robot.apply_action(action, self.config.time_per_step_in_secs)
             nav.update_position(robot.pos)
+        self._plan_routes_again()
         _record_perceived_robots(self)
+
+    def _plan_routes_again(self) -> None:
+        """Replace routes that a wall blocks; nothing happens while the setting is off."""
+        for route_again, nav in zip(self.routes_again, self.robot_navs, strict=False):
+            route_again.update(nav)
 
     def get_obstacle_lines(self) -> np.ndarray:
         """Return obstacle line segments for collision/occupancy queries.

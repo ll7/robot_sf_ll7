@@ -4442,6 +4442,9 @@ def _setup_and_run_step_loop(args: _StepLoopSetupArgs) -> _EpisodeStepLoopResult
             )
         if slc.interventions is not None:
             args.algo_meta["episode_interventions"] = slc.interventions.record()
+        routes_again = getattr(getattr(env, "simulator", None), "routes_again", None)
+        if routes_again:
+            args.algo_meta["robot_route_again"] = routes_again[0].record()
         state.planner_obstacle_force_law_metadata = _read_policy_obstacle_force_law_metadata(
             args.planner_runtime.policy_fn
         )

@@ -3271,6 +3271,7 @@ _SIMULATION_OVERRIDE_ATTRS = (
     "goal_radius",
     "goal_completion_policy",
     "robot_goal_sampling_policy",
+    "robot_route_again_margin_m",
     "reset_heading_toward_target",
     "pedestrian_model",
     "obstacle_force_law",

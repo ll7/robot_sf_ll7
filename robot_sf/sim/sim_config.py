@@ -419,6 +419,13 @@ class SimulationSettings:
     beyond the robot radius; all other targets and random draws stay the same.
     """
 
+    robot_route_again_margin_m: float | None = field(default=None, kw_only=True)
+    """Plan the robot's route again when a wall blocks the line to its next route point.
+
+    ``None`` (default) keeps the route fixed for the whole run. A number switches it on and is the
+    room in metres, beside the robot radius, that a new route keeps at walls.
+    """
+
     stack_steps: int = 3
     """Deprecated alias for observation history depth.
 

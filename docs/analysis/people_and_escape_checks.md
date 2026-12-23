@@ -190,7 +190,7 @@ unchanged and is recorded with the run when it is on.
 | Do people step aside? | `pedestrian_robot_steering` (simulation) | true | false |
 | Does seeing a person trigger the turn? | `sacadrl_hide_people` (GA3C-CADRL) | false | true |
 | Does the 0.6 m/s band near people cost time? | `v4_moderate_band_people` (both hybrids) | `all` | `ahead`; the profile `no_moderate_band` switches it off |
-| Do people brake or hurry? | `pedestrian_robot_braking` (simulation) | true | false |
+| Do people change speed, mostly by braking? | `pedestrian_robot_braking` (simulation) | true | false |
 
 **Why ORCA and the bounded sampler exchange their rules.** The choice rests on the rules, not on results. The
 exchange needs planners that detect the moment themselves. Otherwise a new detector would be a second change.

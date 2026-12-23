@@ -94,7 +94,9 @@ conditions:
     starts: 1
     use: check
 
-  # How people respond. Both on is campaign main.
+  # How people respond: they step aside (S) and they change their speed for the robot, mostly by
+  # braking (B). The two parts add up to the whole response. B can also speed a person up, for
+  # example away from a robot behind. Both on is campaign main. ``only_brake`` means B alone.
   people_only_brake:
     section: "7.1"
     campaign: main

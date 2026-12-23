@@ -1,0 +1,4 @@
+# Demonstrate a recorded goal fallback. Never use these rows as PPO results.
+model_path: model/ppo_model_retrained_10m_2025-02-01.zip
+obs_mode: vector
+fallback_to_goal: true

@@ -9,6 +9,11 @@ from __future__ import annotations
 
 import pytest
 
+from robot_sf.benchmark.algorithm_metadata import enrich_algorithm_metadata
+from robot_sf.benchmark.map_runner.map_runner_episode import (
+    _finalize_adapter_impact_metadata,
+    _finalize_planner_runtime_metadata,
+)
 from robot_sf.benchmark.observation_levels import (
     observation_level_for_mode,
     runtime_observation_level,
@@ -100,3 +105,31 @@ def test_batch_accepts_a_noncanonical_observation_level_spelling(tmp_path, monke
     assert row["algorithm_metadata"]["observation_level"]["key"] == "tracked_agents_no_noise"
     # Preflight hands the canonical spelling on; no later stage sees the raw one.
     assert job_levels == ["tracked_agents_no_noise"]
+
+
+@pytest.mark.parametrize("step", ["forecast", "adapter impact"])
+def test_metadata_written_after_the_run_keep_the_runtime_level(step):
+    """Planners with a learned forecast get their metadata twice; the second pass kept the old label."""
+    common = {"algo": "prediction_planner", "robot_kinematics": "differential_drive"}
+    after = {
+        "active_observation_mode": "socnav_state",
+        "active_observation_level": "tracked_agents_no_noise",
+        "benchmark_track": None,
+        "track_schema_version": None,
+    }
+    metadata = enrich_algorithm_metadata(
+        **common,
+        metadata={},
+        observation_mode="socnav_state",
+        observation_level="occluded_partial_state",
+    )
+    if step == "forecast":
+        metadata = _finalize_planner_runtime_metadata(
+            metadata, {"foresight_prediction": {"load_status": "loaded"}}, **common, **after
+        )
+    else:
+        metadata["adapter_impact"] = {"requested": True, "native_steps": 1, "adapted_steps": 1}
+        metadata = _finalize_adapter_impact_metadata(metadata, **common, **after)
+    assert metadata["observation_level"]["key"] == "occluded_partial_state"
+    contract = metadata["planner_contract"]["observation_contract"]
+    assert contract["observation_level"] == "occluded_partial_state"

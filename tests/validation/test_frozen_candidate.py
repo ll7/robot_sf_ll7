@@ -68,7 +68,7 @@ def owner_output(cmd, owner_records, transport):
 
 
 @pytest.fixture
-def candidate(monkeypatch, tmp_path):
+def candidate(monkeypatch, tmp_path, tmp_path_factory):
     git = _git_repo(tmp_path)
     base = _commit_file(tmp_path, git, "code.txt", "base", "base")
     head = _commit_file(tmp_path, git, "robot_sf/planner/goal.py", "candidate", "candidate")
@@ -229,6 +229,8 @@ def candidate(monkeypatch, tmp_path):
         "observed": observed,
         "transport": transport,
         "root": tmp_path,
+        # A folder of its own: files beside the source folder survive its clean-up.
+        "outside": tmp_path_factory.mktemp("outside"),
         "review": review,
         "owner_records": owner_records,
     }
@@ -469,7 +471,7 @@ def test_promotion_refuses_identity_changes(candidate, capsys, fault, reason):
 def test_freeze_is_external_and_write_once(candidate, capsys):
     source = candidate["root"] / "manifest-input.json"
     source.write_text(json.dumps(candidate["manifest"]))
-    target = candidate["root"].parent / (candidate["root"].name + "-frozen.json")
+    target = candidate["outside"] / "frozen.json"
     args = [
         "freeze",
         "--input",
@@ -538,7 +540,7 @@ def test_assemble_keeps_evidence_outside_source(candidate, capsys):
     ):
         paths[name] = root / f"{name}.json"
         paths[name].write_text(json.dumps(value))
-    target = root.parent / (root.name + "-evidence.json")
+    target = candidate["outside"] / "evidence.json"
     args = ["assemble", "--repo", "ll7/robot_sf_ll7", "--output", str(target)]
     for name, path in paths.items():
         args.extend(["--" + name, str(path)])
@@ -590,7 +592,7 @@ def test_malformed_receipt_schema_has_a_blocked_verdict(candidate, capsys):
 def test_base_owned_standalone_gate_reads_external_candidate(candidate):
     """The deployed script imports only its own frozen policy and checks source objects."""
     env, root = candidate["envelope"], candidate["root"]
-    trusted = root.parent / (root.name + "-trusted")
+    trusted = candidate["outside"] / "trusted"
     policy_root = Path(gate.__file__).parent
     for name in ("behaviour_receipt.py", "behaviour_receipt.schema.json", "frozen_candidate.py"):
         source = policy_root / name
@@ -731,7 +733,7 @@ def test_freeze_identity_survives_local_manifest_replacement(candidate, capsys, 
     env = candidate["envelope"]
     source = candidate["root"] / "manifest-input.json"
     source.write_text(json.dumps(env["manifest"]))
-    target = candidate["root"].parent / (candidate["root"].name + "-original.json")
+    target = candidate["outside"] / "original.json"
     args = [
         "freeze",
         "--input",

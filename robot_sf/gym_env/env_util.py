@@ -64,9 +64,8 @@ def global_reset_seed(seed: int | None) -> Iterator[None]:
     """Seed legacy global RNGs so same-seed resets produce deterministic episodes.
 
     Some simulator paths still consume Python ``random`` and NumPy's module-level
-    RNG during reset. The caller-owned global RNG state is restored afterward; use
-    a deterministic sensor config such as ``scan_noise=[0.0, 0.0]`` for
-    Gymnasium's deterministic step checker.
+    RNG during reset. The caller-owned global RNG state is restored afterward.
+    LiDAR uses a separate generator owned by each scanner.
     """
     check_simulation_seed(seed, boundary="global_reset_seed")
     if seed is None:

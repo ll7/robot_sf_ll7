@@ -244,6 +244,7 @@ from robot_sf.benchmark.utils import (
     normalize_track_field,
 )
 from robot_sf.common.artifact_paths import get_repository_root
+from robot_sf.common.errors import PPOObservationError
 from robot_sf.common.math_utils import wrap_angle_pi as _normalize_heading
 from robot_sf.gym_env.environment_factory import make_robot_env
 from robot_sf.planner.dwa import (  # noqa: F401 - compatibility re-export for tests.
@@ -870,6 +871,13 @@ def _preflight_policy(  # noqa: C901, PLR0915
             str | None: Fail-closed reason when the planner initialized in fallback mode.
         """
         status = str(meta.get("status", "")).strip().lower()
+        if (
+            algo in {"ppo", "guarded_ppo"}
+            and effective_algo_config.get("fallback_to_goal") is True
+            and meta.get("fallback_reason") == "observation_space_mismatch"
+            and benchmark_profile.strip().lower() not in _STRICT_LEARNED_POLICY_PROFILES
+        ):
+            return None
         if status != "fallback":
             return None
         fallback_reason = str(meta.get("fallback_reason", "")).strip()
@@ -3187,6 +3195,16 @@ def _run_preflight_pipeline(ctx: _BatchContext) -> None:
         robot_kinematics=ctx.kinematics_tag,
         world_scenario=ctx.filtered[0] if ctx.filtered else None,
     )
+    if (
+        ctx.algo.strip().lower() in {"ppo", "guarded_ppo"}
+        and str(ctx.policy_cfg.get("obs_mode", "")).strip().lower() == "vector"
+        and ctx.active_observation_mode != "socnav_state"
+    ):
+        raise PPOObservationError(
+            "PPO obs_mode=vector requires robot, goal and pedestrian fields. "
+            f"The map runner supplies {ctx.active_observation_mode}. "
+            "Select --observation-mode socnav_state for vector inputs."
+        )
     if ctx.algo.strip().lower() == "prediction_planner":
         ctx.algo_contract.update(_prediction_planner_metadata_overrides(ctx.policy_cfg))
     _validate_per_scenario_compatibility(ctx)

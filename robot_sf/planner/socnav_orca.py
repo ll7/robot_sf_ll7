@@ -1331,8 +1331,10 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
     def _heading_permitted(self, direction: np.ndarray) -> bool:
         """Return whether the walls permit the solver's speed in this direction.
 
-        The wall constraints of ORCA are hard (van den Berg et al., section 5.4). Each half-plane
-        contains standing still, so a lower speed in a permitted direction is permitted as well.
+        The wall constraints of ORCA are hard (van den Berg et al., section 5.4). The check uses the
+        full speed of the solver. Where every limit contains standing still, a lower speed in a
+        permitted direction is permitted as well. Beside a rounded wall end within the margin a
+        moving robot can meet a limit that forbids standing still; there this does not follow.
         """
         return not _breaks_half_plane(self._solved_speed * direction, self._wall_half_planes)
 

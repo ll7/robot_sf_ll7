@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -29,6 +30,7 @@ def _build_config() -> SimpleNamespace:
             time_per_step_in_secs=0.1,
             sim_time_in_secs=5.0,
             episode_step_limit=None,
+            pedestrian_seed=None,
             max_sim_steps=50,
             ped_radius=0.3,
             goal_radius=0.5,
@@ -197,7 +199,8 @@ def _patch_multi_robot_dependencies(monkeypatch: pytest.MonkeyPatch) -> None:
     def _fake_init_collision_and_sensors(sim, _cfg, _orig_obs_space):
         """Return one occupancy and sensor placeholder per robot."""
         count = len(sim.robots)
-        return [SimpleNamespace() for _ in range(count)], [SimpleNamespace() for _ in range(count)]
+        occupancies = [SimpleNamespace(seed_lidar=Mock()) for _ in range(count)]
+        return occupancies, [SimpleNamespace() for _ in range(count)]
 
     monkeypatch.setattr(multi_robot_env_mod, "init_spaces", _fake_init_spaces)
     monkeypatch.setattr(multi_robot_env_mod, "init_simulators", _fake_init_simulators)
@@ -276,6 +279,8 @@ def test_multi_robot_env_step_reset_render_and_step_agents(monkeypatch) -> None:
 
         reset_obs, reset_info = env.reset(seed=1001)
         assert env.simulators[0].repopulation_seeds == [1001]
+        for index, state in enumerate(env.states):
+            state.occupancy.seed_lidar.assert_called_with(1001, index)
         assert OBS_DRIVE_STATE in reset_obs
         assert OBS_RAYS in reset_obs
         assert reset_info == {

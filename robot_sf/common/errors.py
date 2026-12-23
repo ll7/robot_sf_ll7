@@ -6,6 +6,10 @@ Provides consistent error raising and warning patterns across the codebase.
 from loguru import logger
 
 
+class PPOObservationError(ValueError):
+    """The benchmark cannot supply the observation required by a PPO checkpoint."""
+
+
 def raise_fatal_with_remedy(msg: str, remedy: str) -> None:
     """Raise a RuntimeError with an actionable remediation message.
 

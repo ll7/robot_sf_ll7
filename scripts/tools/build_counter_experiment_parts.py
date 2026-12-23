@@ -67,6 +67,7 @@ FIELDS = {
     "robot_config",
     "dt",
     "telemetry",
+    "side_test",
     "scenes_per_campaign",
     "starts",
     "use",
@@ -128,7 +129,7 @@ def campaign_for(name: str, condition: dict[str, Any]) -> tuple[dict[str, Any], 
     rows = yaml.safe_load(schedule)["scenarios"]
     campaign["scenario_candidates"] = _scenes(name, condition, campaign["scenario_matrix"])
     overrides = campaign.setdefault("scenario_overrides", {})
-    for section in ("simulation_config", "robot_config"):
+    for section in ("simulation_config", "robot_config", "side_test"):
         for key, value in condition.get(section, {}).items():
             section_values = overrides.setdefault(section, {})
             if section_values.get(key) == value:

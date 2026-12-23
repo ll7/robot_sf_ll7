@@ -368,6 +368,7 @@ def _make_ped_forces(  # noqa: PLR0913
     line_of_sight: bool = False,
     steering: bool = True,
     braking: bool = True,
+    mirror_y: bool = False,
 ) -> list[PySFForce]:
     """Configure pedestrian forces for the physics engine.
 
@@ -389,12 +390,16 @@ def _make_ped_forces(  # noqa: PLR0913
             removes that pedestrian's robot force.
         steering: Whether pedestrians step aside for the robot.
         braking: Whether pedestrians change speed for the robot.
+        mirror_y: Reflect pedestrian interaction ties with the map.
 
     Returns:
         List of Force objects including social, goal attraction, obstacle
         (conditional), and pedestrian-robot interaction (conditional) forces.
     """
     forces = pysf_make_forces(sim, config)
+    if mirror_y:
+        social = next(force for force in forces if isinstance(force, SocialForce))
+        social.mirror_y = True
     sim.peds.get_contact_fixed_discs = (
         partial(_stopped_robot_discs, robots)
         if prf_config.is_active and robot_force_law == TTC_ROBOT_FORCE and braking
@@ -1014,6 +1019,7 @@ def _build_pysf_simulation(  # noqa: C901, PLR0913
             line_of_sight=bool(getattr(config, "pedestrian_robot_line_of_sight", False)),
             steering=bool(getattr(config, "pedestrian_robot_steering", True)),
             braking=bool(getattr(config, "pedestrian_robot_braking", True)),
+            mirror_y=getattr(map_def, "_mirror_route_source", None) is not None,
         ),
     )
     pysf_sim.peds.max_speed_multiplier = config.peds_speed_mult

@@ -44,6 +44,31 @@ conditions:
     starts: 30
     use: study
 
+  mirrored_leader:
+    section: "6.2"
+    campaign: wave_2
+    planners: {sacadrl: null, orca: null}
+    scenarios: [wave_2_lead_stop_1p80_h10, wave_2_lead_stop_1p80_h10__control]
+    side_test: &mirror {condition: mirrored_side_test, orientation: mirrored}
+    starts: 30
+    use: study
+  mirrored_footway:
+    section: "6.2"
+    campaign: wave_2
+    planners: {sacadrl: null}
+    scenarios: [wave_2_clutter_1p80, wave_2_clutter_2p50, wave_2_non_yielding_2p50]
+    side_test: *mirror
+    starts: 30
+    use: study
+  mirrored_doorway:
+    section: "6.2"
+    campaign: main
+    planners: {sacadrl: null}
+    scenarios: [classic_doorway_high_scaled_v1]
+    side_test: *mirror
+    starts: 30
+    use: study
+
   # Rules and endings
   orca_stops:
     section: "6.3"

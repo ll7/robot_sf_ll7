@@ -63,13 +63,9 @@ exclusion reaches into the open versions, names no versions, or rests on a limit
 Dependabot applies these version ranges to security updates as well. A fix inside an excluded range
 cannot be installed before the limit changes, so watch the security alerts for these packages.
 
-Two rules for `pyproject.toml` keep updates possible:
-
-- Write dependency names in lower case. Dependabot does not find a name such as `PyOpenGL` in the
-  file and fails with "Content did not change".
-- Request only extras that the package offers. Dependabot treats a name with an extra as a second
-  dependency. It could not raise the limits of `torch` and `torch[cuda]` together, and an exclusion
-  of `torch[cuda]` would hide `torch` as well.
+Write dependency names in lower case in `pyproject.toml`. Dependabot does not find a name such as
+`PyOpenGL` in the file and fails with "Content did not change". Exclusions cannot name an extra,
+because Dependabot drops it: an exclusion of `torch[cuda]` would hide `torch` as well.
 
 ## Update lanes
 

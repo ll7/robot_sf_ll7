@@ -346,7 +346,6 @@ def test_dependabot_can_find_and_exclude_each_dependency_by_name(tmp_path: Path)
     ]
     names = [re.split(r"[^A-Za-z0-9._-]", requirement)[0] for requirement in requirements]
     assert [name for name in names if name != name.lower()] == []
-    assert [item for item in requirements if item.startswith("torch[")] == []
 
     policy, path = _blocked_versions_case(tmp_path)
     policy["blocked_versions"]["torch[cuda]"] = policy["blocked_versions"].pop("pillow")

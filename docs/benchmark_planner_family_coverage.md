@@ -99,7 +99,7 @@ and improve at least one. Hybrid v4 reverse missed that rule in the
 The table classifies the 14 release planners. "Method cannot" means the published method has no
 backward motion. A planner that cannot reverse may simply be weaker, and that is part of the
 comparison. "Adapter-limited" means the method can produce backward motion but our adapter
-removes it; lane DRIVEBK2 fixes those adapters.
+removed it until [#10688](https://github.com/ll7/robot_sf_ll7/pull/10688).
 
 | Planner | Reverses | Why |
 | --- | --- | --- |
@@ -110,13 +110,13 @@ removes it; lane DRIVEBK2 fixes those adapters.
 | `scenario_adaptive_hybrid_orca_v2_bottleneck_yield_v4` | available, not selected (dev-seed rule) | The Hybrid v4 selection applies in its hybrid scenarios. Its ORCA scenarios follow the `orca` row |
 | `scenario_adaptive_hybrid_orca_v2_collision_guard_v4` | available, not selected (dev-seed rule) | The Hybrid v4 selection applies in its hybrid scenarios. Its ORCA scenarios follow the `orca` row |
 | `orca` | available, not selected | The 0.2.0 profile sets `orca_velocity_conversion: forward_only`. Reverse gave equal outcomes in the [paired development check](experiments/10675-orca/results.md), and the rule there keeps forward-only. Without that setting the adapter reverses only as an escape when the way ahead is blocked ([limited reverse design](design/limited_reverse.md)) |
-| `social_force` | adapter-limited (fixed in lane DRIVEBK2) | The force can point backwards; the adapter projects it onto forward motion |
-| `risk_dwa` | adapter-limited (fixed in lane DRIVEBK2) | The dynamic window starts at zero speed |
-| `predictive_cem` | adapter-limited (fixed in lane DRIVEBK2) | Samples are clipped to nonnegative speed |
-| `prediction_planner` | adapter-limited (fixed in lane DRIVEBK2) | Reverse candidates exist behind a switch that the release configuration leaves off |
-| `socnav_sampling` | adapter-limited (fixed in lane DRIVEBK2) | The heading fan only points forward and speeds are clipped at zero |
-| `ppo` | adapter-limited (fixed in lane DRIVEBK2) | The adapter clips the policy's speed at zero; the checkpoint is evaluated as trained |
-| `guarded_ppo` | adapter-limited (fixed in lane DRIVEBK2) | As `ppo`; its fallback planner is `risk_dwa` |
+| `social_force` | adapter-limited until #10688 | The force can point backwards; the adapter projects it onto forward motion |
+| `risk_dwa` | adapter-limited until #10688 | The dynamic window starts at zero speed |
+| `predictive_cem` | adapter-limited until #10688 | Samples are clipped to nonnegative speed |
+| `prediction_planner` | adapter-limited until #10688 | Reverse candidates exist behind a switch that the release configuration leaves off |
+| `socnav_sampling` | adapter-limited until #10688 | The heading fan only points forward and speeds are clipped at zero |
+| `ppo` | adapter-limited until #10688 | The adapter clips the policy's speed at zero; the checkpoint is evaluated as trained |
+| `guarded_ppo` | adapter-limited until #10688 | As `ppo`; its fallback planner is `risk_dwa` |
 
 ### Backward driving on and off
 

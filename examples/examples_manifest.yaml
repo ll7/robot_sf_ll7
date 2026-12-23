@@ -185,12 +185,12 @@ examples:
     tags: [quickstart]
     expected_runtime: "~10s"
   - path: quickstart/02_trained_model.py
-    name: "02 Trained PPO Benchmark"
-    summary: "Run the Robot SF benchmark with the pre-trained PPO baseline."
+    name: "02 PPO Fallback Diagnostic"
+    summary: "Show how the benchmark records goal seeking when PPO inputs do not fit."
     category_slug: quickstart
     prerequisites:
       - configs/baselines/example_matrix.yaml
-      - configs/baselines/ppo.yaml
+      - configs/baselines/ppo_goal_diagnostic.yaml
     ci_enabled: true
     ci_reason: null
     doc_reference: docs/benchmark.md

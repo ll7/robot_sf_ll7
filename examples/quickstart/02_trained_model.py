@@ -1,23 +1,23 @@
-"""Run the Robot SF benchmark with the pre-trained PPO baseline.
+"""Show how the benchmark records goal seeking when PPO inputs do not fit.
 
 Usage:
     uv run python examples/quickstart/02_trained_model.py
 
 Prerequisites:
-    - None (uses bundled scenario matrix and PPO baseline config)
+    - None (uses the bundled scenario matrix and diagnostic config)
 
 Expected Output:
     - Prints benchmark progress messages to stdout.
     - Prints available algorithms first when not running in fast-demo mode.
     - In fast-demo mode, skips algorithm listing and runs a short horizon-4 smoke benchmark.
-    - Writes PPO episode metrics to output/results/episodes_demo_ppo.jsonl.
+    - Writes goal-seeking diagnostics to output/results/episodes_demo_goal_fallback.jsonl.
 
 Limitations:
     - Fast-demo mode skips algorithm listing and reduces the benchmark horizon to keep smoke
       execution short.
     - The normal interactive path still takes several seconds to execute with horizon=50.
     - `ROBOT_SF_EXAMPLES_MAX_STEPS` overrides both the default and fast-demo horizon settings.
-    - Falls back to a goal-seeking policy if the PPO weights are unavailable.
+    - The bundled weights need LiDAR history. This example explicitly opts into goal seeking.
 
 References:
     - docs/dev_guide.md#quickstart
@@ -60,11 +60,11 @@ def _horizon() -> str:
 
 
 def main() -> int:
-    """Run the quickstart PPO benchmark demo and return the CLI exit code."""
+    """Run the goal-seeking diagnostic and return the CLI exit code."""
     root = project_root()
     matrix = root / "configs/baselines/example_matrix.yaml"
-    ppo_cfg = root / "configs/baselines/ppo.yaml"
-    out = root / "output/results/episodes_demo_ppo.jsonl"
+    ppo_cfg = root / "configs/baselines/ppo_goal_diagnostic.yaml"
+    out = root / "output/results/episodes_demo_goal_fallback.jsonl"
     out_dir = ensure_output_dir(out.parent)
     out = out_dir / out.name
 
@@ -98,7 +98,7 @@ def main() -> int:
     if not _fast_demo_enabled():
         argv.append("--record-forces")
 
-    print("[quickstart] Running benchmark with the PPO baseline...", flush=True)
+    print("[quickstart] Running a goal-seeking diagnostic. These are not PPO results.", flush=True)
     code = cli_main(argv)
     if code == 0:
         print(f"[quickstart] Done. Episodes written to: {out}")

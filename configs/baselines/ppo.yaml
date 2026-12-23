@@ -1,20 +1,7 @@
-# Example PPO baseline configuration for robot_sf_bench
-#
-# Usage:
-#   robot_sf_bench run \
-#     --matrix path/to/matrix.yaml \
-#     --out output/results/episodes.jsonl \
-#     --algo ppo \
-#     --algo-config configs/baselines/ppo.yaml
-#
-# Notes:
-# - model_path: Path to a Stable-Baselines3 PPO .zip file. The default below
-#   matches a tracked model in this repo; change as needed.
-# - obs_mode: "vector" uses derived features (relative goal, velocity, nearest-K
-#   pedestrian offsets). Set to "image" if your PPO policy expects image inputs
-#   provided under obs.robot["image"].
-# - action_space: "velocity" returns {vx, vy}; "unicycle" returns {v, omega}.
-# - device: "auto" | "cpu" | "cuda" | "cuda:0" etc.
+# Negative compatibility example for robot_sf_bench run --algo ppo.
+# The bundled policy requires three drive_state and rays frames. The benchmark
+# vector has only goal, velocity and pedestrian offsets. Preflight must refuse it.
+# For inference, replace model_path with a matching 14-feature vector policy.
 
 model_path: model/ppo_model_retrained_10m_2025-02-01.zip
 
@@ -32,6 +19,5 @@ action_space: velocity # velocity | unicycle
 v_max: 2.0
 omega_max: 1.0
 
-# Robustness: if model fails to predict (e.g., missing file or shape mismatch),
-# fall back to a simple goal-seeking action so runs continue.
-fallback_to_goal: true
+# Set true only for a labeled goal-seeking diagnostic. It does not evaluate PPO.
+fallback_to_goal: false

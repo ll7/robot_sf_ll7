@@ -39,11 +39,9 @@ workers: 1
 record_forces: false
 resume: true
 run_artifact_dir: output/benchmarks/issue_4207_interacting_physics_runs
-# Arm keys mirror the smoke/main probe so the family stays comparable. algo_config is omitted
-# deliberately: no policy checkpoint is attached, so the learned arms (ppo, guarded_ppo,
-# prediction_planner) run in their goal/sampling FALLBACK mode. This is a diagnostic physics probe
-# of the interacting geometry, NOT a trained-planner comparison. Attaching real arm checkpoints is
-# the tracked follow-up; see the packet PHYSICS_RUN_NOTICE.md.
+# This geometry probe intentionally uses fallback commands. Both PPO arms
+# explicitly request the diagnostic so their records identify goal seeking.
+# These arms cannot support a trained-policy comparison.
 arms:
   - key: goal
     structural_class: baseline_reactive
@@ -53,6 +51,8 @@ arms:
   - key: ppo
     structural_class: learned_policy
     algo: ppo
+    algo_config: configs/baselines/ppo_goal_diagnostic.yaml
+    observation_mode: socnav_state
     benchmark_profile: experimental
     development_pedestrian_model: unknown
   - key: prediction_planner
@@ -63,5 +63,7 @@ arms:
   - key: guarded_ppo
     structural_class: constraint_first
     algo: guarded_ppo
+    algo_config: configs/baselines/ppo_goal_diagnostic.yaml
+    observation_mode: socnav_state
     benchmark_profile: experimental
     development_pedestrian_model: unknown

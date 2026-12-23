@@ -41,7 +41,7 @@ def test_goal_and_plan_pixels():
     assert np.any(np.all(row == colors.WHITE, axis=1))
 
 
-def test_sensor_sees_legacy_pixels_across_motion_and_overrides():
+def test_sensor_sees_legacy_pixels_across_motion():
     view = SimulationView(width=160, height=100, scaling=10, focus_on_robot=False)
     legacy = SimulationView(
         width=160,
@@ -63,14 +63,62 @@ def test_sensor_sees_legacy_pixels_across_motion_and_overrides():
             planned_path=[(2, 4), (12, 5)],
             time_per_step_in_secs=0.1,
         )
-        if step == 2:
-            view.color_overrides = {"background": (70, 70, 70)}
         view._prepare_frame(state)
         legacy._prepare_frame(state)
         expected = pygame.surfarray.array3d(legacy.screen).swapaxes(0, 1)
         np.testing.assert_array_equal(sensor.capture_frame(), expected)
         assert legacy.screen.get_at((77, 60))[:3] == (255, 50, 50)
         assert view.screen.get_at((77, 60))[:3] == colors.PEDESTRIAN
+
+
+def _sensor_frame(overrides):
+    """Return what the image sensor sees of a moving robot, one pedestrian and one ray."""
+    view = SimulationView(
+        width=160, height=100, scaling=10, focus_on_robot=False, color_overrides=overrides
+    )
+    sensor = ImageSensor(ImageSensorSettings(width=160, height=100, normalize=False), view)
+    # Constant speed in the last step, so that the acceleration line does not cover the speed line.
+    for step in range(3):
+        pose = ((3.0 + 0.4 * step, 4.0), 0.0)
+        view._prepare_frame(
+            VisualizableSimState(
+                step,
+                VisualizableAction(pose, (1.0, 0.0), (14, 8)),
+                pose,
+                np.array([[8, 6]]),
+                np.array([[[3.0, 4.0], [3.0, 9.0]]]),
+                np.array([[[8, 6], [8, 7]]]),
+                time_per_step_in_secs=0.1,
+            )
+        )
+    colors_seen = {tuple(int(v) for v in pixel) for pixel in sensor.capture_frame().reshape(-1, 3)}
+    view.clear()
+    return colors_seen, tuple(int(v) for v in sensor.capture_frame()[99, 159])
+
+
+def test_custom_colors_reach_the_image_sensor_as_before_the_shared_palette():
+    """Overrides are part of the observation. Dropping them changes a policy's input."""
+    custom = {
+        "background": (70, 70, 70),
+        "robot": (10, 20, 30),
+        "robot_action": (11, 21, 31),
+        "pedestrian": (12, 22, 32),
+        "pedestrian_action": (13, 23, 33),
+        "robot_goal": (14, 24, 34),
+    }
+    seen, cleared = _sensor_frame(custom)
+    assert set(custom.values()) <= seen
+    assert cleared == custom["background"]
+    # The old robot and goal colors are gone. The speed lines keep theirs.
+    assert not {(0, 0, 200), (0, 204, 102)} & seen
+    assert {(65, 105, 225), (255, 50, 50)} <= seen
+
+
+def test_display_only_roles_do_not_change_the_image_sensor():
+    """Roles that could not be overridden before must not reach a policy now."""
+    display_only = set(colors.LEGACY_COLORS) - set(colors.SENSOR_OVERRIDE_ROLES)
+    assert {"lidar", "grid", "planned_path", "robot_speed"} <= display_only
+    assert _sensor_frame(dict.fromkeys(display_only, (1, 2, 3))) == _sensor_frame(None)
 
 
 def test_zone_and_route_marks():

@@ -92,8 +92,8 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [4.0, 6.0]
-    - [2.5, 2.1]
+    - [5.0, 6.0]
+    - [3.5, 2.1]
     speed_m_s: 1.3
     metadata: {preserve_authored_speed: true}
 - name: counter_door_1p25_from_opening_later
@@ -110,8 +110,8 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [4.0, 6.0]
-    - [2.5, 2.1]
+    - [5.0, 6.0]
+    - [3.5, 2.1]
     speed_m_s: 1.3
     metadata: {preserve_authored_speed: true}
     start_delay_s: 2.0
@@ -204,8 +204,8 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [4.0, 6.0]
-    - [2.5, 2.1]
+    - [5.0, 6.0]
+    - [3.5, 2.1]
     speed_m_s: 1.3
     metadata: {preserve_authored_speed: true}
 - name: counter_door_1p35_from_opening_later
@@ -222,8 +222,8 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [4.0, 6.0]
-    - [2.5, 2.1]
+    - [5.0, 6.0]
+    - [3.5, 2.1]
     speed_m_s: 1.3
     metadata: {preserve_authored_speed: true}
     start_delay_s: 2.0
@@ -316,8 +316,8 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [4.0, 6.0]
-    - [2.5, 2.1]
+    - [5.0, 6.0]
+    - [3.5, 2.1]
     speed_m_s: 1.3
     metadata: {preserve_authored_speed: true}
 - name: counter_door_1p45_from_opening_later
@@ -334,8 +334,8 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [4.0, 6.0]
-    - [2.5, 2.1]
+    - [5.0, 6.0]
+    - [3.5, 2.1]
     speed_m_s: 1.3
     metadata: {preserve_authored_speed: true}
     start_delay_s: 2.0
@@ -428,8 +428,8 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [4.0, 6.0]
-    - [2.5, 2.1]
+    - [5.0, 6.0]
+    - [3.5, 2.1]
     speed_m_s: 1.3
     metadata: {preserve_authored_speed: true}
 - name: counter_door_1p85_from_opening_later
@@ -446,8 +446,8 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [4.0, 6.0]
-    - [2.5, 2.1]
+    - [5.0, 6.0]
+    - [3.5, 2.1]
     speed_m_s: 1.3
     metadata: {preserve_authored_speed: true}
     start_delay_s: 2.0

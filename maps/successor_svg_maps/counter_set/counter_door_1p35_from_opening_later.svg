@@ -17,6 +17,6 @@
   </g>
   <g inkscape:label="single_pedestrians">
     <circle cx="9.13" cy="6" r="0.28" fill="#f1cca8" inkscape:label="single_ped_h1_start" stroke="#d9781a" stroke-width="0.056" />
-    <circle cx="2.5" cy="2.1" r="0.28" fill="none" inkscape:label="single_ped_h1_goal" stroke="#d9781a" stroke-width="0.056" />
+    <circle cx="3.5" cy="2.1" r="0.28" fill="none" inkscape:label="single_ped_h1_goal" stroke="#d9781a" stroke-width="0.056" />
   </g>
 </svg>

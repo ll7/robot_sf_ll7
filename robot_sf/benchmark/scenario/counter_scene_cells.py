@@ -126,7 +126,8 @@ def _door_walkers() -> dict[str, tuple[passages.Walker, dict[str, Any]]]:
     # The walking line turns aside only behind the meeting point.
     onward = ((meeting_x - 1.0, line), passages._exit(meeting_x - 2.0, -1, 1))
     toward = passages.Walker("h1", (meeting_x + arrives * speed, line), onward, speed)
-    early_exit = ((passages.START_X + 1.5, line), passages._exit(passages.START_X, -1, 1))
+    # It leaves the line behind the first meeting point and well before the start zone.
+    early_exit = ((passages.START_X + 2.5, line), passages._exit(passages.START_X + 1.0, -1, 1))
     from_opening = passages.Walker("h1", (inside, line), early_exit, speed)
     at_meeting = {"meeting_point": [meeting_x, line]}
     # Both on the line: the walker from the opening and a robot that drives from its start.

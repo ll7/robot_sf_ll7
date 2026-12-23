@@ -16,7 +16,7 @@ import numpy as np
 import pytest
 
 from robot_sf.planner import socnav_sampling_v2 as sampling
-from robot_sf.planner.socnav_base import SocNavPlannerConfig
+from robot_sf.planner.socnav_base import SamplingPlannerAdapter, SocNavPlannerConfig
 from tests.planner import test_release_planner_inputs as inputs
 
 base = inputs.base
@@ -157,6 +157,22 @@ def test_sampler_that_stands_beside_a_clear_move_does_not_use_the_other_rule(
     record = policy._planner_adapter.diagnostics()
     assert abs(speed) > 0.0
     assert (record["least_blocked_steps"], record["least_blocked_first_decision"]) == (1, 1)
+
+
+def test_sampler_decides_without_a_reset(base):
+    """The campaign resets each planner. Other callers create the adapter and drive at once."""
+    passage, obs = _gap_ahead(base, inputs.R + inputs.P + 0.05)
+    config = _policy(SAMPLING, base, passage)._planner_adapter.config
+    fresh = SamplingPlannerAdapter(config=config)
+    assert len(fresh.plan(obs)) == 2
+    assert "least_blocked_steps" not in fresh.diagnostics()
+
+    other = _policy(SAMPLING, base, passage, sampling_no_free_motion_rule="least_blocked")
+    moving = SamplingPlannerAdapter(config=other._planner_adapter.config)
+    assert moving.diagnostics()["least_blocked_steps"] == 0
+    moving.plan(obs)
+    assert moving.diagnostics()["least_blocked_steps"] == 1
+    assert moving.diagnostics()["least_blocked_first_decision"] == 0
 
 
 def _clearances_used(monkeypatch, policy, obs):

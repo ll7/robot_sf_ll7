@@ -969,6 +969,9 @@ class SamplingPlannerAdapter(OccupancyAwarePlannerMixin):
         self._allow_fallback = bool(allow_fallback)
         self._fallback_count = 0
         self._fallback_reason: str | None = None
+        self._sampling_least_blocked_steps = 0
+        self._sampling_least_blocked_first: int | None = None
+        self._sampling_decisions = 0
 
         if self._use_upstream:
             if planner_factory is not None:
@@ -1010,7 +1013,7 @@ class SamplingPlannerAdapter(OccupancyAwarePlannerMixin):
         self._sampling_reverse_mode = False
         self._sampling_direction_streak = 0
         self._sampling_least_blocked_steps = 0
-        self._sampling_least_blocked_first: int | None = None
+        self._sampling_least_blocked_first = None
         self._sampling_decisions = 0
 
     @property

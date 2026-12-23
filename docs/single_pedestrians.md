@@ -63,7 +63,9 @@ Each single pedestrian is defined by:
   reason under `metadata.robot_way` (`tests/benchmark/test_scripted_people.py` checks this)
 - **Start Delay**: `start_delay_s` is limited to `single_pedestrians`; route-spawned pedestrians
   still move continuously
-- **Role Offsets**: `role_offset` is interpreted in the robot frame `(forward, left)` for follow/lead/accompany roles
+- **Role Offsets**: `role_offset` is interpreted in the robot frame `(forward, left)` for follow/lead/accompany roles.
+  With `metadata: {offset_along_route: true}` forward is the direction of the robot's route where the robot is, not its heading, so
+  the place stays where it is while the robot turns on the spot
 
 ### Role Behavior Notes
 
@@ -94,7 +96,8 @@ Each wait rule includes:
 
 Under the 0.2.0 pedestrian model a walker brakes at 2.5 m/s², stands at the authored waypoint and waits
 there for `wait_s`. The rate is the braking limit in front of a resting robot
-([source](release/0.2.0/pedestrian_robot_avoidance.md)). The 0.0.8 model stops within one step on
+([source](release/0.2.0/pedestrian_robot_avoidance.md)). A wait of 0 s only slows a turn: the walker
+brakes to the waypoint and walks on at once. If a robot stands on such a waypoint, the walker passes it like any other. The 0.0.8 model stops within one step on
 reaching the arrival radius.
 
 ## SVG Map Definition

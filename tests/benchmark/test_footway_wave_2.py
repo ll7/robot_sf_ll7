@@ -302,6 +302,21 @@ def test_goal_observes_timed_releases(scenarios, family, width):
         ("wave_2_lead_stop_1p80_h10", 0, "trajectory", [[7.5, 1.9]], "walk in increasing x"),
         ("wave_2_side_entry_1p80_h10", 0, "start", [14.0, 3.9], "hold at reset"),
         (
+            "wave_2_side_entry_1p80_h10",
+            0,
+            "wait_at",
+            [{"waypoint_index": 1, "wait_s": 0.0}],
+            "follow its trajectory from reset",
+        ),
+        # The pause after the crossing has one owner. A second timer there would end it early.
+        (
+            "wave_2_side_entry_1p80_h16",
+            0,
+            "wait_at",
+            [{"waypoint_index": 2, "wait_s": 0.5}],
+            "pause after the crossing",
+        ),
+        (
             "wave_2_delayed_second_1p80_h10",
             0,
             "trajectory",

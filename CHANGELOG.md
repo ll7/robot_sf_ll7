@@ -219,8 +219,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   0.2.0 pedestrian model a scripted walker brakes to a wait at 2.5 m/s² and stands at the authored
   waypoint. Before, it stopped from 1.3 m/s within one step. The joining person of
   `francis2023_join_group` stands at the joining radius and no longer pushes into the middle of the
-  group. `tests/benchmark/test_scripted_people.py` checks every script. The 0.0.8 model and its
+  group. In the twelve delayed-second scenarios the first walker brakes at the turn into the footway
+  and no longer runs into the far wall. In the 1.80 m side-entry and delayed-second events the crossing person now stands
+  at the authored end of the crossing. Before, this person overshot it by 0.20 m, out of the robot's way. The 2.50 m events carry the
+  same braking line. The person walks faster there and still goes up to 0.32 m too far before coming back.
+  `tests/benchmark/test_scripted_people.py` checks every script. The 0.0.8 model and its
   scenarios are unchanged. Campaign rows recorded before this change need a new run.
+
+* **New versions of four scenarios (not repairs).** The double bottleneck has a moved eastbound source
+  (`classic_realworld_double_bottleneck_v4.svg`): it no longer lies across the robot's route line in front of
+  its start area. The old source kept the restart rule of 2.42 m. `wave_2_approach_1p80` and `wave_2_approach_2p50` now show an
+  oncoming approach and pass on a fixed path. The first version asked for a target tied to the robot, so the person turned
+  round and pursued it. No scenario of the wave 2 set shows a pursuit any more. In `francis2023_accompanying_peer` the
+  person's place beside the robot follows the robot's route (`offset_along_route` in the person's metadata) and no longer
+  turns with its heading. Results of the old and the new versions belong to different scenarios
+  (`docs/analysis/people_and_scene_checks.md`, sheets 6 to 8).
 
 * **The trajectory record says who the planner was shown, with full view too.** With
   `observation_visibility.enabled: false` each pedestrian carried the mark `not_applicable`. The

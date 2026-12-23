@@ -306,6 +306,18 @@ scenario_overrides_by_name:
   francis2023_pedestrian_overtaking:
     simulation_config: {max_episode_steps: 750}
   # These pedestrians define the interaction but have no runtime role or speed override.
+  # Robot and person go side by side in one direction (Francis et al. 2023, Fig. 7t). The place
+  # beside the robot follows the robot's route: a person who walks beside a robot does not run
+  # around it because the robot turns on the spot.
+  francis2023_accompanying_peer:
+    single_pedestrians:
+    - id: h1
+      goal: null
+      role: accompany
+      role_target_id: robot:0
+      role_offset: [0.0, 1.0]
+      note: side-by-side with robot
+      metadata: {offset_along_route: true}
   francis2023_down_path:
     metadata:
       goal_area:
@@ -456,7 +468,7 @@ scenario_overrides_by_name:
   # opening instead of pinning on a post face, and l-lane starts >= 3.5 m from the robot
   # spawn zone so the reset spawn guard has no reason to move them.
   classic_realworld_double_bottleneck_high:
-    map_file: ../../maps/successor_svg_maps/issue_10849_classic_realworld_double_bottleneck_v3.svg
+    map_file: ../../maps/successor_svg_maps/classic_realworld_double_bottleneck_v4.svg
     simulation_config:
       ped_density: 0.08
     metadata:

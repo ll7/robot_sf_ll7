@@ -47,7 +47,7 @@ with no checked source for the claimed use. Those values do not set any cell.
 | 12 | Stationary queue and release wave | Built here | `wave_2_queue_release_*` uses three pedestrians with staggered starts. There is no vehicle or boarding geometry. |
 | 13 | Wheelchair, walker, scooter or stroller | Not built | Functional passage space includes the device and the person's movement. A disc walker would omit those constraints. |
 | 14 | Non-yielding or delayed response | Built here | `wave_2_non_yielding_*` uses the norm-set oncoming paths with robot repulsion switched off. The pedestrian still responds to walls. [*HuNavSim 2.0*][hunav] motivates varying responses to the robot. |
-| 15 | Person approaching the robot or child-specific encounter | Built here, general approach | `wave_2_approach_*` uses a walker's robot-relative target. Child-specific perception and size are outside this model. |
+| 15 | Person approaching the robot or child-specific encounter | Built here, oncoming approach | `wave_2_approach_*` is an oncoming approach and pass on a fixed path: a walker heads for the robot from ahead, meets it, passes and walks on along the footway. The first version used a target tied to the robot, so the walker turned round and pursued it. Pursuit is no longer covered. Child-specific perception and size are outside this model. |
 | 16 | Dog and handler with leash | Not built | A tether creates an obstacle between two moving bodies, which independent pedestrians cannot represent. |
 | 17 | Cyclist, scooter rider or skateboarder | Not built | The rider needs a body and steering model. Protocol target speeds are **UNVERIFIED** as speed ranges for shared footways. |
 | 18 | Another delivery robot | Not built | A second active robot requires its own planner and observations. |
@@ -72,8 +72,8 @@ Every script leaves the footway free again. A pedestrian from the side doorway
 pauses for 2.0 s at the end of the crossing, the dwell of the stopping leader, and
 then walks along the footway away from the robot. The pause keeps the meeting
 at the longer headways, where the robot reaches the pedestrian at that point. The
-first pedestrian of the delayed-second pair walks on without a pause, in the
-control too. Pedestrians who walk toward the robot, and those who turn back, go on past the
+first pedestrian of the delayed-second pair brakes at the turn into the footway and walks on
+without a pause, in the control too. Pedestrians who walk toward the robot, and those who turn back, go on past the
 robot's start area. Where the crossing needs more than 2 m/s, the pedestrian goes on at
 1.6 m/s, the speed of the same scene at the longer headways. The list of all changed
 walks is in [scripted_walk_ends.csv](analysis/scripted_walk_ends.csv).

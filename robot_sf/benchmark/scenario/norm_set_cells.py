@@ -63,6 +63,8 @@ ONCOMING_GOALS = (7.5, 8.5, 9.5)
 ONCOMING_EXITS = (1.3, 2.05, 2.8)
 SAME_DIRECTION_STARTS = (7.5, 9.8, 12.1)
 SAME_DIRECTION_GOALS = (30.5, 31.5, 32.5)
+#: The walker who ends next to the wall at the end of the map brakes at the last target.
+BRAKES_AT_END = {"oncoming": 0, "same_direction": 2}
 DENSITIES = (1, 2, 3)
 
 
@@ -241,6 +243,9 @@ def pedestrians(cell: Cell) -> list[dict[str, Any]]:
                     "delay": ONCOMING_DELAYS[index],
                 }
             )
+        if index == BRAKES_AT_END[cell.flow]:
+            last = peds[-1].setdefault("trajectory", [peds[-1]["goal"]])
+            peds[-1]["wait_at"] = [{"waypoint_index": len(last) - 1, "wait_s": 0.0}]
     return peds
 
 
@@ -357,6 +362,8 @@ def render_cell(cell: Cell) -> dict[str, Any]:
         if "trajectory" in ped:
             entry["goal"] = None
             entry["trajectory"] = [[_round(px), _round(py)] for px, py in ped["trajectory"]]
+        if "wait_at" in ped:
+            entry["wait_at"] = ped["wait_at"]
         if ped["delay"]:
             entry["start_delay_s"] = ped["delay"]
         single.append(entry)

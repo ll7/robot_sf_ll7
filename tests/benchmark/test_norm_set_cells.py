@@ -259,7 +259,8 @@ def test_route_gate_refuses_a_door_pedestrian_leg_that_cuts_the_frame(
     def first_draft(cell):
         peds = original(cell)
         for ped in peds:
-            if "trajectory" in ped:
+            if len(ped.get("trajectory", [])) > 1:
+                ped.pop("wait_at", None)
                 ped["trajectory"] = [
                     ped["trajectory"][0],
                     (15.0, ns.lane_y()),

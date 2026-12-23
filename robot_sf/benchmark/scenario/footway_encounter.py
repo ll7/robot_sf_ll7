@@ -93,7 +93,10 @@ def validate_encounter_layout(config: RobotSimulationConfig, contract: Mapping[s
     actors = {ped.id: ped for ped in map_def.single_pedestrians}
     actor = actors[contract["actor"]]
     path = actor.trajectory
-    if not path or actor.start_delay_s or actor.wait_at or actor.role:
+    # A released actor crosses the robot's way at waypoint 1. A stop after that leaves the event alone.
+    free_from = 2 if contract["action"] == "release" else float("inf")
+    waits = any(rule.waypoint_index < free_from for rule in actor.wait_at or [])
+    if not path or actor.start_delay_s or waits or actor.role:
         raise ValueError("An encounter actor must follow its trajectory from reset")
     if contract["action"] != "release":
         if any(end[0] <= start[0] for start, end in pairwise([actor.start, *path])):
@@ -115,6 +118,13 @@ def _validate_release(actors: Mapping[str, Any], actor: Any, contract: Mapping[s
     linger = contract.get("linger")
     if linger is not None and not 2 <= linger["waypoint_index"] < len(path) - 1:
         raise ValueError("A released actor lingers after the crossing and before its last waypoint")
+    if linger is not None and any(
+        rule.wait_s > 0 and rule.waypoint_index == linger["waypoint_index"]
+        for rule in actor.wait_at or []
+    ):
+        raise ValueError(
+            "Only the encounter times the pause after the crossing. A wait ends it early"
+        )
     preceding_id = contract.get("preceding_actor")
     if preceding_id is not None:
         preceding = actors[preceding_id]

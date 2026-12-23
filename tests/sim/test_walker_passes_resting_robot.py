@@ -164,6 +164,23 @@ def test_walker_brakes_for_a_wait_beside_an_occupied_waypoint(robot):
     assert path[-1, 0] > 9.5
 
 
+def test_a_braking_point_is_not_a_stop_beside_a_robot():
+    """A wait of 0 s slows a turn down. A robot on the point leaves the walk as it is without it."""
+    way = [(9.0, 12.0), (15.0, 12.0)]
+    point = [PedestrianWaitRule(waypoint_index=0, wait_s=0.0)]
+    occupied = [
+        _walk(_scene((9.0, 12.45), (4.0, 12.0), trajectory=way, wait_at=wait), 12.0)[0]
+        for wait in (None, point)
+    ]
+    np.testing.assert_array_equal(*occupied)
+
+    free, _ = _walk(_scene((9.0, 17.0), (4.0, 12.0), trajectory=way, wait_at=point), 12.0)
+    speeds = np.linalg.norm(np.diff(free, axis=0), axis=1) / 0.1
+    rest = np.flatnonzero(speeds < 1e-6)
+    assert 1 <= len(rest) <= 2
+    assert np.linalg.norm(free[rest[0]] - way[0]) < 0.03
+
+
 def test_walker_does_not_brake_at_an_occupied_waypoint_without_a_wait():
     """A waypoint to pass through stays one when a robot rests beside the way."""
     sim = _scene((9.0, 12.7), (4.0, 12.0), trajectory=[(9.0, 12.0), (15.0, 12.0)])

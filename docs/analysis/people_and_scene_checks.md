@@ -6,6 +6,17 @@ walking behavior, or the written purpose of a scene. More arrivals are never a r
 Each sheet below was written before the effect of its correction on arrivals was measured in this
 branch. Where an effect was already known from earlier probes, the sheet says so.
 
+Three changes are not repairs of a fault. They are new versions of a scene, because the old scene kept every rule written down for it:
+
+| Sheet | Scenes | Kind |
+| --- | --- | --- |
+| 1 to 5d | scripted walks, stops, groups, the record of who is seen | repair of a fault |
+| 6 | `classic_realworld_double_bottleneck_high`, "double bottleneck with a moved eastbound source (v4)" | new version of the scene |
+| 7 | `wave_2_approach_*`, "oncoming approach and pass on a fixed path" | new version of the scenes |
+| 8 | `francis2023_accompanying_peer`, "companion beside the robot's route" | new version of the scene |
+
+Runs of the old and the new version of such a scene are results of two different scenes. A report names the version.
+
 ## Practice
 
 Looked up on 22 December 2026.
@@ -109,6 +120,131 @@ episode in this simulator, and a person who vanishes in sight of the robot would
   0.0.8 records keep their old text.
 * **Control.** The same episode has the same path before and after. Campaigns with limited sight keep their marks.
 
+## Sheet 5: the turn of the first walker in the delayed-second scenes
+
+* **Requirement.** The scenes release a second person from behind a wall after the first has cleared the robot's way
+  (`docs/footway_scenario_coverage_v0_2_0.md`, family 20). Nobody is meant to run into a wall. A person who brakes abruptly slows by 2.5 m/s² (sheet 2).
+* **Broken.** The first walker comes at 1.5 m/s and turns by 90 degrees at a point 0.12 m before wall contact. The wall takes
+  0.57 to 0.78 m/s in one step from this person.
+* **Proof.** The script alone, with a robot nobody reacts to: 12 of 12 scenes, 5 of 5 development starts.
+* **Concerned.** All planners alike, events and controls.
+* **Correction.** The walker brakes at the turning point like at any scripted stop and walks on at once: one wait rule of 0 s per
+  scene. No new number. The walking model needs 0.75 m for this turn at 1.5 m/s, and the 1.80 m footway leaves 0.62 m behind the
+  robot's route line. Moving the turning point would therefore change where the walker crosses the robot's way.
+* **Control.** With the script alone the first walker crosses the route line at the same time. The second person starts in the same step and
+  crosses the line within 1.1 ms and 2 mm (60 of 60 plays with this correction alone). In the 1.80 m scenes the way is clear 0.1 s later, at least 1.6 s before
+  the second person starts. Afterwards the first walker is 0.5 s behind the old walk, still at least 2.3 m ahead of a robot
+  that never slows.
+* **Known before.** Nothing about arrivals.
+
+## Sheet 5b: the end of the crossing in the side-entry and delayed-second events
+
+* **Requirement.** In the side-entry and delayed-second events the person crosses, pauses for 2.0 s at the end of the crossing and
+  "the robot reaches the pedestrian at that point" at the longer headways (`docs/footway_scenario_coverage_v0_2_0.md`).
+  The authored point at 1.80 m is (14, 1.48), 0.42 m beside the robot's route line and 0.20 m before wall contact.
+* **Broken.** At 1.80 m the person arrives at 1.42 m/s, overshoots the point by 0.20 m and runs into the wall. The wall takes 0.32 to 0.72 m/s in one
+  step. At the headways of 1.0 and 1.6 s the robot therefore meets a person who has just been moved out of its way.
+* **Proof.** The script alone: 27 of 30 plays (six scenes, five starts).
+* **Concerned.** All planners. The overshoot helps those that drive on without slowing.
+* **Correction.** The person brakes to the authored point at 2.5 m/s². The pause starts when the person stands. One line per
+  scene, and in its control. The setup check of these events used to refuse every stop of the crossing person. It now
+  refuses only a stop at or before the robot's way.
+* **Control.** Release and crossing of the robot's route line stay in the same step, within 0.01 m. Gap to a robot that never slows, script alone, five
+  starts (negative: the bodies would overlap):
+
+  | Event | Headway | 1.80 m before | 1.80 m now | 2.50 m before | 2.50 m now |
+  | --- | --- | --- | --- | --- | --- |
+  | side entry | 0.6 s | -0.42 to -0.34 m | the same | -0.58 to -0.44 m | the same |
+  | side entry | 1.0 s | -0.19 to -0.07 m | -0.25 to -0.21 m | -0.31 to -0.12 m | -0.37 to -0.16 m |
+  | side entry | 1.6 s | -0.03 to -0.01 m | -0.21 m | -0.13 to -0.02 m | -0.21 to -0.01 m |
+  | delayed second | 0.6 s | -0.56 to -0.46 m | the same | -0.55 to -0.49 m | the same |
+  | delayed second | 1.0 s | -0.09 to -0.01 m | -0.21 to -0.19 m | -0.27 to -0.05 m | -0.30 to -0.13 m |
+  | delayed second | 1.6 s | -0.11 to -0.01 m | -0.21 to -0.19 m | -0.12 to -0.02 m | -0.15 to -0.02 m |
+
+  A robot that keeps to its route and only waits for the person finishes after 15.0 to 20.8 s. The time limit is 59.4 s.
+* **The 2.50 m events.** They carry the same line, so that both widths follow one rule. The person never reached the wall there, so this is no repair
+  of an impact. Over all corrections the crossing of the robot's route line shifts by at most 2.4 ms and 21 mm (60 plays). The line does not
+  bring the person to the authored point (14, 1.83) as at 1.80 m. The person walks at 1.6 to 2.25 m/s and needs 0.6 to 1.1 m to stop, and the point lies
+  0.42 m behind the route line. The person still goes up to 0.32 m too far (before up to 0.37 m) and comes back.
+
+## Sheet 5c: the turn into the lane in the 2.50 m blind-corner events
+
+* **Requirement.** The person rounds a hidden corner onto the robot's route and then leaves it for the lane beside it. Nobody is
+  meant to run into a wall.
+* **Broken.** The person comes at 1.6 or 2.25 m/s and reaches the lane 0.12 m before wall contact. The wall takes 0.28 to 1.11 m/s in one step.
+* **Proof.** The script alone: 15 of 15 plays.
+* **Concerned.** All planners alike.
+* **Correction.** The person brakes at the point where the lane begins and walks on at once. One line per scene, and in its control.
+* **Control.** The walk is the same to the last bit until at least 1.3 s after the closest approach of a robot that never slows. That approach
+  keeps its time, place and gap (-0.55 to -0.26 m). The robot's way is free at most 0.1 s later.
+
+## Sheet 5d: the end of the walk
+
+* **Requirement.** A person who has passed the robot walks on out of its way and comes to rest.
+* **Broken.** In 21 scenes the person nearest to the end of the map runs into the wall there. 17 last targets lie 2 cm from
+  wall contact. The other four people overshoot theirs by 0.2 m. The wall takes 0.31 to 1.03 m/s in one step.
+* **Proof.** The script alone: 105 of 105 plays.
+* **Concerned.** It happens after the encounter and adds a stop within one step to the record. A robot that drives its route at the design speed
+  has left by then. A slower robot may still be there. Its runs were not compared.
+* **Correction.** The person brakes at the last target. One line per scene. The footway set is generated, so its generator sets it.
+* **Control.** With the script alone every walk is the same to the last bit for at least 15.5 s. The robot has left the map by then
+  and the person is 0.4 m from the last target. Afterwards the people behind stand at most 0.3 m elsewhere.
+
+## Sheet 6: a moved crowd source in the double bottleneck (new version of the scene)
+
+* **Kind.** Not a repaired fault. The rule for restarts asks for 2.42 m between a restarting person and the robot, both bodies and one second of
+  walking. The old source kept this rule. The scene is now the "double bottleneck with a moved eastbound source (v4)".
+* **Reason.** A group that has finished its route starts again in the source of the route. For the robot these are new people. In
+  a real place people come into view from the edge or from behind something. SUMO's trip generator can let all traffic enter
+  and leave [at the fringe of the network](https://sumo.dlr.de/docs/Tools/Trip.html). In the old scene the eastbound source lay across the robot's
+  route line, directly in front of the robot's start area, so people appeared out of nothing in front of it.
+* **What was seen.** 17,100 recorded reference runs (ten planners, 30 development starts) hold 44,254 restarts in 23 scenes. In 21 of them the person
+  appears within 3 m and 45 degrees in front of the robot, the nearest 2.48 m away. All 21 are in this scene, in 300 runs. It is
+  also the only scene with a contact within 5 s of a restart: eight runs of the goal baseline and one of GA3C-CADRL. The 3 m and 45 degrees are
+  a measure chosen for this count.
+* **Concerned.** All planners. Those that brake for people avoid the contact.
+* **Change.** The eastbound source is the mirror image of the westbound one about the route line, 2.75 m beside it. The other 22 scenes
+  keep 2.9 to 18.6 m. No new number and no new rule in the simulator. The source shrinks from 32 to 11 m², so people who start again do so closer together.
+* **Unchanged.** 31 people as before, at the same start places (five of five starts). Routes and their waypoints stay the same.
+* **Check.** `tests/benchmark/test_crowd_sources.py` compares every source with the robot's route in every live matrix. It finds
+  this scene in its old form and no other. It is a check of the drawing: a robot that has left its route can still see a person start again near it.
+
+## Sheet 7: an oncoming approach on a fixed path (new version of the scenes)
+
+* **Kind.** Not a repaired fault. The first card of `wave_2_approach_*` asked for "a walker's robot-relative target", and the old script did that. The scenes
+  now show an oncoming approach and a pass on a fixed path. The person no longer pursues the robot, and no scene of this set shows a pursuit any more.
+* **Reason.** The old target was a point 0.8 m behind the robot that turned with the robot. As long as the person is in front, each turn of the
+  robot sends the person to its other side. After the meeting the person turns round and trails the robot to its goal. People on a footway
+  have a way of their own.
+* **What was seen.** 600 recorded runs (ten planners, 30 development starts): in 118 the person swings to the side by more than 0.5 m three times or more.
+  104 of the 127 runs that do not arrive end within 1.5 s of the first meeting.
+* **Concerned.** All planners. Those that wait or turn in front of the person feel it most.
+* **Change.** The person heads for the point 0.8 m behind the robot's start, where the old target lay at the first moment. After
+  passing the robot the person walks on to the end of the footway, like the oncoming walkers of the footway set. The person starts
+  0.2 s later, because a walker with a way of its own starts at walking speed and the old one started from rest.
+* **What stays.** With the usual avoidance a robot that never slows meets the person at the same time, 2.5 s at 1.80 m and 2.4 s at 2.50 m, and within 0.08 m of the old
+  place. Until then the walks differ by at most 0.11 m. The gap at the meeting grows from 0.06 to 0.11 m at 2.50 m.
+* **Check.** `tests/benchmark/test_scripted_people.py` holds the scenes to the meeting and to the walk past the robot without a turn.
+* **Other people tied to the robot.** Two are left, both in reference scenes and both on purpose. Sheet 8 is about them.
+
+## Sheet 8: the person who walks beside the robot (new version of the scene)
+
+* **Purpose.** Francis et al. ([2023](https://arxiv.org/abs/2306.16740), Fig. 7t) show robot and person side by side, both heading the same way. The note in
+  `francis2023_accompanying_peer` says "side-by-side with robot". The person walks 1.0 m to the left of the robot.
+* **Kind.** Not a repaired fault. The old place was 1.0 m to the left in the robot's own frame, as the setting `role_offset` is documented.
+* **Reason.** A person who walks beside a robot does not run a circle around it because the robot turns on the spot. The place follows from where the two
+  are going. More arrivals are not the reason.
+* **What was seen.** In 54 of 300 recorded runs the person changes between ahead and behind twice or more, all with the prediction planner or the predictive CEM.
+  All 44 time-outs there belong to these two planners.
+* **Change.** The 1.0 m are measured across the robot's route at the place where the robot is. The switch `offset_along_route` in the metadata of the
+  person sets this. It is off everywhere else. No new number.
+* **Not changed.** In `francis2023_leading_human` a person follows 1.5 m behind the robot. No robot turns round there and all 300 recorded runs
+  arrive. The same switch would move the person's target in 298 of these runs, by up to 1.25 m, because the heading always differs a little from the route.
+* **Check.** `tests/sim/test_companion_place.py` turns the robot on the spot and holds the place still. `tests/benchmark/test_scripted_people.py` turns the
+  robot in every scene, looks at the targets the simulator sets and allows only the person of `francis2023_leading_human` to move with it.
+* **Expected, written before the runs.** The eight planners that arrive in every recorded run still do so, in the same time. The prediction planner still
+  does not arrive. It turns little, so the swing is not its reason. With the predictive CEM the person no longer changes sides, and its arrivals change by at most 3 of 10.
+
 ## Results
 
 Written after the corrections. The robot starts and the first positions of all people are the same before
@@ -148,6 +284,95 @@ development starts.
 The person comes to rest 0.80 m from the middle of the group, 0.12 m from the nearest member, and stays there. No step exceeds
 2.5 m/s² after the approach.
 
+### The turn in the delayed-second scenes
+
+Ten planners, twelve scenes, development starts 1001 to 1005, 1,200 paired runs. The first walker ran into the wall in 600 of 600 runs
+before and in none now. Every planner arrives as often as before (467 of 600 in all). Four endings change: GA3C-CADRL touches a wall instead of a person twice, and
+the predictive CEM swaps one arrival and one time-out. The second person crosses the robot's way within 0.1 s of the old time in 247 of 259 runs. In the other
+12 the prediction planner or the predictive CEM already drove differently before the release, because they see the first walker 0.5 s further back.
+
+### The 1.80 m events and the 2.50 m blind corners
+
+Ten planners, nine event scenes, starts 1001 to 1005, 450 paired runs. The wall no longer stops the person at the end of the crossing or at the turn
+(115 of 450 runs before, none now). The person crosses the robot's route line in the same step in 409 of 410 runs and 0.1 s earlier in one.
+
+* **Blind corners.** Every planner arrives as often as before (90 of 150 runs in all).
+* **Events at 1.80 m.** 201 of 300 runs arrive instead of 210. At a headway of 0.6 s it is 73 instead of 71 of 100, at 1.0 s 59 instead of 64 and at 1.6 s 69
+  instead of 75. The robot now meets a person who stands 0.42 m beside its route line, as written. For the goal baseline this means six more contacts, and
+  five of its other contacts come 0.1 s earlier.
+
+| Planner | Arrivals of 30 before | Now |
+| --- | ---: | ---: |
+| Goal baseline | 16 | 10 |
+| GA3C-CADRL | 5 | 0 |
+| Social force | 18 | 16 |
+| ORCA | 15 | 14 |
+| SocNav sampling | 20 | 25 |
+| Risk-DWA | 29 | 29 |
+| Hybrid | 30 | 30 |
+| Hybrid with corridor goals | 24 | 24 |
+| Prediction planner | 30 | 30 |
+| Predictive CEM | 23 | 23 |
+
+### The 2.50 m side-entry and delayed-second events
+
+Ten planners, six event scenes, starts 1001 to 1005, 300 paired runs. The person crosses the route line in the same step in 263 of 268 runs and 0.1 or 0.2 s
+earlier in five. 221 runs arrive instead of 208. Written before the runs was a change of at most 2 of 30 per planner. Two planners go beyond it.
+
+| Planner | Arrivals of 30 before | Now |
+| --- | ---: | ---: |
+| Goal baseline | 15 | 13 |
+| GA3C-CADRL | 5 | 5 |
+| Social force | 7 | 16 |
+| ORCA | 14 | 12 |
+| SocNav sampling | 17 | 25 |
+| Risk-DWA, both hybrids, prediction planner, predictive CEM | 30 each | 30 each |
+
+All 21 changed endings are close calls: where the bodies did not touch, at most 0.11 m lay between them. In the 17 runs that are gained the
+person had gone too far and was touched 0.06 to 0.19 m on the way back to the authored point. The likely reason for the gain is that the person now goes less far and
+so comes back less. At 1.80 m the same line costs arrivals, because there the wall no longer moves the person out of the robot's way.
+
+### The source in the double bottleneck
+
+The old and the new version of the scene, fifty paired runs, ten planners, starts 1001 to 1005. Restarts within 3 m in front of the robot fall from 6 to 0, and the nearest one in front
+moves from 2.59 to 5.21 m. In 225 runs with the new source there is none either, the nearest at 4.14 m. 27 runs arrive before and 26 now. With 30
+starts for seven planners 101 of 210 runs arrive before and 98 now: 20 are gained and 23 lost. Nothing points to an effect on one planner. The
+paths differ from the first restart on, and small changes grow in a crowd of 31 people.
+
+### The approach scenes, old and new version
+
+Ten planners, two scenes, starts 1001 to 1005, 100 runs in each of three versions: the old target, the old target without its turning (0.8 m behind the robot
+along the route), and the new version.
+
+| | Old version | Old version without the turning | New version |
+| --- | ---: | ---: | ---: |
+| Runs that arrive | 79 | 81 | 84 |
+| Time-outs, contacts with the person, contacts with a wall | 2, 10, 9 | 0, 8, 11 | 1, 6, 9 |
+| Runs in which the person swings to the side by more than 0.5 m three times or more | 22 | 8 | 0 |
+| Median time to arrive, hybrid | 40.2 s | 40.2 s | 19.8 s |
+| Median time to arrive, prediction planner | 25.7 s | 27.1 s | 18.9 s |
+
+Of the 21 runs that do not arrive in the old version, 18 end within 1.5 s of the first meeting. Without the turning, four of the 21 arrive and two others no
+longer do. In the new version eight of the 21 arrive and three others no longer do. So most failures come at the meeting itself. How much the turning adds to them cannot be
+read from these few runs, and the later start was not tested on its own. The effect on time is clear: the hybrids spent about 38 s
+within 1 m of a person who trailed them, and now 2 s. The new version is easier after the meeting because the pursuit is gone.
+
+### The person who walks beside the robot, old and new version
+
+Ten planners, starts 1001 to 1010, 100 paired runs. 84 runs arrive in the old version and 81 in the new one. The expectation of sheet 8 is met.
+
+| Planner | Arrivals of 10, old | New | Median time or way, old | New |
+| --- | ---: | ---: | --- | --- |
+| Goal baseline, GA3C-CADRL, ORCA, social force, SocNav sampling, risk-DWA | 10 each | 10 each | 19.7 to 22.0 s | the same within 0.3 s |
+| Both hybrids | 10 each | 10 each | 51.9 s | the same within 1.6 s |
+| Predictive CEM | 4 | 1 | time limit, 35.2 m reached | time limit, 33.6 m reached |
+| Prediction planner | 0 | 0 | time limit, 28.4 m reached | time limit, 15.2 m reached |
+
+The person changes sides in 5 of 10 runs with the predictive CEM before and in none now. Before, this planner turned by 606 degrees (median of the largest turn), now by 153.
+All its runs end near the time limit of 64.4 s. The prediction planner now stands still for most of the run, with the person 1.0 m beside and 0.16 m ahead of it. Robot and person wait for each other,
+because the person only moves on with the robot. The likely reason is that this planner gives way to a person it expects within 0.95 m. In the old version its small
+turns moved the person back and forth, which let it go on from time to time.
+
 ### A robot that never leaves its start
 
 Oncoming walkers now have to get past a robot that still stands in its start area. All of them reach the old
@@ -179,7 +404,8 @@ starts it arrived 14 times before and 14 times after.
 
 ### Rules that stay
 
-`tests/benchmark/test_scripted_people.py` holds every 0.2.0 scenario to three rules.
+`tests/benchmark/test_scripted_people.py` holds every 0.2.0 scenario to these rules, except the sixth.
+`tests/benchmark/test_crowd_sources.py` holds them to the sixth.
 
 1. Nobody ends less than 0.5 m beside a robot on its route, unless the scene names the person and the reason
    under `metadata.robot_way`. Three entries exist, all for members of a standing group.
@@ -187,10 +413,17 @@ starts it arrived 14 times before and 14 times after.
 3. A robot that ignores people arrives in every control. Two families need a condition. In "sudden stop" and "turn-back" the
    robot closes on a slower walker ahead, with or without the event. At 1.67 m/s a robot that ignores people runs into that
    walker. At 0.90 m/s it arrives.
+4. No script leads a person into a wall. A wall may be touched, but it must not take more speed than a person can brake
+   away in that step (0.25 m/s). The test names the two people for whom this still happens, with the reason.
+5. Nobody aims at a point that turns with the robot, except the person who follows the robot in `francis2023_leading_human` (sheet 8).
+6. The source of a route crowd keeps at least the restart distance, 2.42 m, from the robot's route line. This rule is new.
+7. Only the encounter times the pause after a crossing. The setup check refuses a second wait there, which would end the pause early.
 
 ### Open
 
-* Scripted walkers overshoot a waypoint at a sharp turn and at the end of a walk. The first walker of the delayed-second scenes meets the far wall
-  that way, and its velocity changes by up to 0.8 m/s in one step there.
+* Scripted walkers overshoot a waypoint at a sharp turn and at the end of a walk. In two scenes a wall still takes speed from one of
+  them: the person who walks to the back wall of the elevator, and one person in a crowded doorway whom two waiting people push aside.
 * In seven reference scenarios a person ends in or beside the robot's start area. A robot that has left does not meet that person again.
+* People also vanish near the robot when they reach the end of their route. In the 17,100 runs of sheet 6 this happens 270 times within 3 m and 45 degrees in front of
+  the robot, in 13 scenes, 116 times in the two T-intersections and 90 times in the double bottleneck. The nearest was 0.67 m away.
 * A snapshot of a running footway event does not hold the event's clock. This was so before and now includes the pause.

@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from itertools import pairwise
 from math import cos, dist, pi, sin, sqrt
 from typing import TYPE_CHECKING, Protocol
 
@@ -460,6 +461,8 @@ class SinglePedestrianBehavior:
     robot_pose_provider: Callable[[], list[RobotPose]] | None = None
     stop_deceleration_m_s2: float | None = None
     """Braking rate of scripted stops. None keeps the 0.0.8 stop within one step."""
+    robot_routes: Sequence[Sequence[Vec2D]] = ()
+    """Waypoints of the robot's routes, for people whose place beside the robot follows the route."""
     _runtimes: list[SinglePedestrianRuntime] = field(init=False, default_factory=list)
     _id_to_global: dict[str, int] = field(init=False, default_factory=dict)
     _warned_missing_targets: set[int] = field(init=False, default_factory=set)
@@ -494,9 +497,14 @@ class SinglePedestrianBehavior:
                 )
             )
 
-    def set_robot_pose_provider(self, provider: Callable[[], list[RobotPose]] | None) -> None:
-        """Set or update the robot pose provider callback."""
+    def set_robot_pose_provider(
+        self,
+        provider: Callable[[], list[RobotPose]] | None,
+        robot_routes: Sequence[Sequence[Vec2D]] = (),
+    ) -> None:
+        """Set or update the robot pose provider callback and the routes the robots drive."""
         self.robot_pose_provider = provider
+        self.robot_routes = robot_routes
 
     def initialize_trajectory_targets(self) -> None:
         """For foundation-speed walkers, skip start waypoints without a wait or hold."""
@@ -600,10 +608,11 @@ class SinglePedestrianBehavior:
 
         if runtime.waypoint_index in runtime.pending_waits:
             wait_s = runtime.pending_waits.pop(runtime.waypoint_index)
-            runtime.wait_remaining_s = wait_s
-            runtime.waiting_for_advance = True
-            self._hold_position(runtime)
-            return
+            if wait_s > 0 or self.stop_deceleration_m_s2 is None:
+                runtime.wait_remaining_s = wait_s
+                runtime.waiting_for_advance = True
+                self._hold_position(runtime)
+                return
 
         self._advance_waypoint(runtime)
 
@@ -886,7 +895,10 @@ class SinglePedestrianBehavior:
         # A pedestrian who waits at the start has not walked yet and stands from the first step.
         if dist(runtime.definition.start, waypoint) <= self.goal_proximity_threshold:
             return False
-        remaining = self._distance_to_point(runtime, runtime.trajectory, runtime.waypoint_index)
+        remaining = dist(self.states.pos_of(runtime.ped_id), waypoint)
+        if runtime.pending_waits[runtime.waypoint_index] > 0:
+            # Beside a robot on the waypoint the wait takes place too. A wait of 0 s only slows a turn.
+            remaining = self._distance_to_point(runtime, runtime.trajectory, runtime.waypoint_index)
         if not self._brake_to_rest_within(runtime, remaining):
             return remaining <= self.goal_proximity_threshold
         runtime.wait_remaining_s = runtime.pending_waits.pop(runtime.waypoint_index)
@@ -1057,6 +1069,8 @@ class SinglePedestrianBehavior:
         if robot_pose is None:
             return False
         offset = runtime.definition.role_offset or self._default_role_offset(role)
+        if runtime.definition.metadata.get("offset_along_route"):
+            robot_pose = (robot_pose[0], self._route_direction(robot_pose))
         target = self._pose_with_offset(robot_pose, offset)
         self.states.redirect(runtime.ped_id, target)
         return True
@@ -1184,6 +1198,24 @@ class SinglePedestrianBehavior:
                 return None
             return poses[idx]
         return poses[0]
+
+    def _route_direction(self, pose: RobotPose) -> float:
+        """Return where the robot is going: the direction of the nearest leg of its routes.
+
+        Returns:
+            float: Angle of the leg in radians, or the robot's heading without a route.
+        """
+        nearest, direction = float("inf"), pose[1]
+        for start, end in (leg for route in self.robot_routes for leg in pairwise(route)):
+            leg = np.subtract(end, start)
+            length2 = float(leg @ leg)
+            if length2 == 0.0:
+                continue
+            along = min(1.0, max(0.0, float(np.subtract(pose[0], start) @ leg) / length2))
+            distance = dist(pose[0], np.add(start, along * leg))
+            if distance < nearest:
+                nearest, direction = distance, float(np.arctan2(leg[1], leg[0]))
+        return direction
 
     def _pose_with_offset(self, pose: RobotPose, offset: Vec2D) -> Vec2D:
         """Convert a robot-relative offset into a world-space target point.

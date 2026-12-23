@@ -23,12 +23,16 @@ def _corridor(width: float):
     return [box(0.0, 0.0, 20.0, 3.0 - width / 2), box(0.0, 3.0 + width / 2, 20.0, 6.0)]
 
 
-def _observation(walls, position, heading):
+def _observation(walls, position, heading, person=None, speed=0.0):
     """Rasterize the walls exactly as the benchmark does.
 
+    ``person`` is the place of one pedestrian who walks along x at 1 m/s.
+
     Returns:
-        SocNav observation with one robot, no pedestrians and the wall grid.
+        SocNav observation with one robot, its pedestrians and the grid.
     """
+    people = np.zeros((0, 2)) if person is None else np.array([person], dtype=float)
+    walking = np.array([[np.cos(heading), -np.sin(heading)]])[: len(people)]
     grid = OccupancyGrid(
         GridConfig(
             resolution=0.2,
@@ -37,11 +41,12 @@ def _observation(walls, position, heading):
             channels=[GridChannel.OBSTACLES, GridChannel.PEDESTRIANS, GridChannel.COMBINED],
             use_ego_frame=True,
             center_on_robot=True,
+            cell_centered_circles=True,
         )
     )
     grid.generate(
         obstacles=[],
-        pedestrians=(np.zeros((0, 2)), np.zeros(0)),
+        pedestrians=(people, np.full(len(people), 0.28)),
         robot_pose=(position, heading),
         obstacle_polygons=walls,
     )
@@ -49,15 +54,15 @@ def _observation(walls, position, heading):
         "robot": {
             "position": np.array(position),
             "heading": np.array([heading]),
-            "speed": np.array([0.0]),
+            "speed": np.array([speed]),
             "radius": np.array([ROBOT_RADIUS]),
         },
         "goal": {"current": np.array([18.0, 3.0]), "next": np.array([0.0, 0.0])},
         "pedestrians": {
-            "positions": np.zeros((0, 2)),
-            "velocities": np.zeros((0, 2)),
+            "positions": people,
+            "velocities": walking,
             "radius": np.array([0.28]),
-            "count": np.array([0]),
+            "count": np.array([len(people)]),
         },
         "sim": {"timestep": np.array([0.1])},
         "occupancy_grid": grid.to_observation(),
@@ -168,3 +173,35 @@ def test_inside_clearance_band_and_frozen_grid():
     # The frozen adapter sees only the deliberately empty grid.
     env.env_config.sim_config.frozen_wall_distance = True
     assert _solve(adapter, env)[0] == pytest.approx(adapter.config.max_linear_speed)
+
+
+@pytest.mark.parametrize("side", [-1, 1])
+@pytest.mark.parametrize("gap", [0.06, 0.11])
+def test_heading_search_keeps_the_solvers_wall_constraints(side, gap, monkeypatch) -> None:
+    """Within the 0.12 m margin the robot may not turn towards the wall to pass a person.
+
+    State of `wave_2_turn_back_1p80_h06`, start 1004, shortly before the body touched the wall.
+    """
+    walls = _corridor(1.80)
+    adapter = ORCAPlannerAdapter(SocNavPlannerConfig(max_linear_speed=1.67))
+    adapter.bind_env(_environment(polygons=walls))
+    chosen = []
+    search = adapter._get_safe_heading
+
+    def record(robot_pos, direction, observation):
+        result = search(robot_pos, direction, observation)
+        chosen.append((direction, result[0]))
+        return result
+
+    monkeypatch.setattr(adapter, "_get_safe_heading", record)
+    # In the recorded run the adapter's side choice wishes to pass 17 degrees off the wall.
+    wish = 1.67 * np.array([np.cos(np.radians(17.0)), -side * np.sin(np.radians(17.0))])
+    monkeypatch.setattr(adapter, "_apply_commit_bias", lambda **_: wish)
+    position = (10.0, 3.0 + side * (0.9 - ROBOT_RADIUS - gap))
+    person = (11.9, 3.0 - side * 0.05)
+    observation = _observation(walls, position, side * 0.045, person=person, speed=1.0)
+    adapter.plan(observation)
+
+    (asked, picked) = chosen[0]
+    assert side * asked[1] <= 1e-6, "the solver itself does not steer into the wall"
+    assert side * picked[1] <= 1e-6, f"the search turned towards the wall: {picked}"

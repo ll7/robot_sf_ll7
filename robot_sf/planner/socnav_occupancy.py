@@ -481,6 +481,10 @@ class OccupancyAwarePlannerMixin:
         cols, rows = np.minimum(cells, (width - 1, height - 1)).astype(np.intp).T
         return valid, rows, cols
 
+    def _heading_permitted(self, direction: np.ndarray) -> bool:
+        """Return whether the planner's own hard constraints permit a searched heading."""
+        return True
+
     def _select_safe_heading(
         self,
         robot_pos: np.ndarray,
@@ -515,6 +519,8 @@ class OccupancyAwarePlannerMixin:
                 dtype=float,
             )
             candidate = rot @ base_dir
+            if abs(angle) > 1e-9 and not self._heading_permitted(candidate):
+                continue
             obstacle_penalty, ped_penalty = self._path_penalty(
                 robot_pos, candidate, observation, lookahead, max(2, num_candidates)
             )

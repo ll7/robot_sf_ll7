@@ -34,6 +34,7 @@ scenario_defaults:
 scenario_overrides:
   planner_speed_profile: plant_bound
   simulation_config:
+    robot_goal_sampling_policy: footprint_clearance_v2
     obstacle_force_law: moussaid_2009_nearest_v1
     ped_radius: 0.28
     desired_speed_mean: 1.30

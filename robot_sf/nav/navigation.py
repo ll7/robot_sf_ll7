@@ -20,11 +20,12 @@ from robot_sf.nav.map_config import (
     GOAL_COMPLETION_POLICY_GOAL_ZONE_ENTRY_V1,
     GOAL_COMPLETION_POLICY_WAYPOINT_RADIUS_V1,
     ROBOT_GOAL_SAMPLING_FOOTPRINT_CLEARANCE_V1,
+    ROBOT_GOAL_SAMPLING_FOOTPRINT_CLEARANCE_V2,
     MapDefinition,
     normalize_goal_completion_policy,
     normalize_robot_goal_sampling_policy,
 )
-from robot_sf.nav.spawn_clearance import robot_start_exclusions
+from robot_sf.nav.spawn_clearance import ROBOT_GOAL_WALL_DISTANCE_M, robot_start_exclusions
 from robot_sf.ped_npc.ped_zone import sample_zone
 from robot_sf.planner.classic_global_planner import PlanningError
 from robot_sf.planner.visibility_planner import PlanningFailedError
@@ -337,8 +338,12 @@ def _sample_robot_goal(
     goal_zone,
     obstacles: list[PreparedGeometry],
     goal_exclusions: list[PreparedGeometry] | None,
+    wall_exclusions: list[PreparedGeometry] | None = None,
 ) -> Vec2D:
     """Sample a final target under the selected versioned footprint policy.
+
+    A target inside ``wall_exclusions`` is drawn again from a generator of its own, seeded by
+    the rejected target. All other targets and every later random draw stay the same.
 
     Returns:
         Vec2D: A sampled target that satisfies the selected clearance rule.
@@ -346,12 +351,22 @@ def _sample_robot_goal(
     if goal_exclusions is None:
         return sample_zone(goal_zone, 1, obstacle_polygons=obstacles)[0]
     try:
-        return sample_zone(
+        goal = sample_zone(
             goal_zone,
             1,
             obstacle_polygons=obstacles,
             max_attempts_per_point=_ROBOT_GOAL_MAX_ATTEMPTS,
             exclusions=goal_exclusions,
+        )[0]
+        if not any(blocked.intersects(Point(goal)) for blocked in wall_exclusions or []):
+            return goal
+        return sample_zone(
+            goal_zone,
+            1,
+            obstacle_polygons=obstacles,
+            max_attempts_per_point=_ROBOT_GOAL_MAX_ATTEMPTS,
+            exclusions=wall_exclusions,
+            rng=np.random.default_rng(np.asarray(goal, dtype=np.float64).view(np.uint64)),
         )[0]
     except RuntimeError as exc:
         raise RuntimeError(
@@ -366,6 +381,7 @@ def _sample_start_goal_from_routes(
     obstacles: list[PreparedGeometry],
     start_exclusions: list[PreparedGeometry] | None = None,
     goal_exclusions: list[PreparedGeometry] | None = None,
+    wall_exclusions: list[PreparedGeometry] | None = None,
 ) -> tuple[Vec2D, Vec2D, object]:
     """Sample start/goal from route spawn/goal zones.
 
@@ -374,7 +390,7 @@ def _sample_start_goal_from_routes(
     """
     route_choice = sample(routes_for_spawn, k=1)[0]
     start = _sample_robot_start(route_choice.spawn_zone, obstacles, start_exclusions)
-    goal = _sample_robot_goal(route_choice.goal_zone, obstacles, goal_exclusions)
+    goal = _sample_robot_goal(route_choice.goal_zone, obstacles, goal_exclusions, wall_exclusions)
     return start, goal, route_choice
 
 
@@ -386,6 +402,7 @@ def _plan_with_planner(
     prepared_obstacles: list[PreparedGeometry],
     start_exclusions: list[PreparedGeometry] | None = None,
     goal_exclusions: list[PreparedGeometry] | None = None,
+    wall_exclusions: list[PreparedGeometry] | None = None,
 ) -> tuple[SampledRoute | None, int]:
     """Attempt to plan using the configured planner; return route or None plus chosen spawn_id.
 
@@ -420,7 +437,11 @@ def _plan_with_planner(
             )
             if global_sampling
             else _sample_start_goal_from_routes(
-                routes_for_spawn, prepared_obstacles, start_exclusions, goal_exclusions
+                routes_for_spawn,
+                prepared_obstacles,
+                start_exclusions,
+                goal_exclusions,
+                wall_exclusions,
             )
         )
         if sampled is None:
@@ -721,14 +742,18 @@ def sample_route(
         else getattr(map_def, "goal_completion_policy", None)
     )
     resolved_goal_sampling_policy = normalize_robot_goal_sampling_policy(robot_goal_sampling_policy)
-    clearance_aware_goal = (
-        resolved_goal_sampling_policy == ROBOT_GOAL_SAMPLING_FOOTPRINT_CLEARANCE_V1
-    )
+    clearance_aware_goal = resolved_goal_sampling_policy in {
+        ROBOT_GOAL_SAMPLING_FOOTPRINT_CLEARANCE_V1,
+        ROBOT_GOAL_SAMPLING_FOOTPRINT_CLEARANCE_V2,
+    }
     if clearance_aware_goal and robot_radius is None:
-        raise ValueError("footprint_clearance_v1 robot_goal_sampling_policy requires robot_radius")
+        raise ValueError(
+            f"{resolved_goal_sampling_policy} robot_goal_sampling_policy requires robot_radius"
+        )
     if clearance_aware_goal and global_sampling:
         raise ValueError(
-            "footprint_clearance_v1 robot_goal_sampling_policy requires predefined goal zones"
+            f"{resolved_goal_sampling_policy} robot_goal_sampling_policy requires "
+            "predefined goal zones"
         )
     if resolved_completion_policy == GOAL_COMPLETION_POLICY_GOAL_ZONE_ENTRY_V1 and global_sampling:
         raise ValueError(
@@ -740,6 +765,11 @@ def sample_route(
         robot_start_exclusions(map_def, float(robot_radius)) if robot_radius is not None else None
     )
     goal_exclusions = start_exclusions if clearance_aware_goal else None
+    wall_exclusions = (
+        robot_start_exclusions(map_def, float(robot_radius), ROBOT_GOAL_WALL_DISTANCE_M)
+        if resolved_goal_sampling_policy == ROBOT_GOAL_SAMPLING_FOOTPRINT_CLEARANCE_V2
+        else None
+    )
     chosen_spawn = spawn_id
 
     if use_planner and planner is not None:
@@ -751,6 +781,7 @@ def sample_route(
             prepared_obstacles,
             start_exclusions,
             goal_exclusions,
+            wall_exclusions,
         )
         if planned_route is not None:
             return planned_route
@@ -774,7 +805,9 @@ def sample_route(
 
     # Sample an initial spawn and a final goal from the route's spawn and goal zones
     initial_spawn = _sample_robot_start(route.spawn_zone, prepared_obstacles, start_exclusions)
-    final_goal = _sample_robot_goal(route.goal_zone, prepared_obstacles, goal_exclusions)
+    final_goal = _sample_robot_goal(
+        route.goal_zone, prepared_obstacles, goal_exclusions, wall_exclusions
+    )
 
     # Construct the route with optional noise on intermediate waypoints only.
     settings = _resolve_navigation_settings(map_def)

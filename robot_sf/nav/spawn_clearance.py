@@ -32,6 +32,10 @@ if TYPE_CHECKING:
 
 #: Extra surface clearance (metres) kept between spawned agents and walls or robots.
 SPAWN_CLEARANCE_MARGIN_M = 0.1
+#: Surface distance (metres) from a sampled robot goal to walls and map bounds under
+#: ``footprint_clearance_v2``: the largest distance to a wall that a planner of the 0.2.0
+#: release keeps by its own settings (``first_step_obstacle_clearance`` of the predictive CEM).
+ROBOT_GOAL_WALL_DISTANCE_M = 0.35
 #: Reason recorded on benchmark rows whose outcome is caused by a spawn overlap.
 SPAWN_OVERLAP_INVALID_REASON = "spawn_overlap"
 

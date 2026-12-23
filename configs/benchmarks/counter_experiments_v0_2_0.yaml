@@ -9,6 +9,7 @@
 #   dt                  another simulation step
 #   campaigns           the condition runs once in each of these campaigns, instead of ``campaign``
 #   scenes_per_campaign only this many scenes, evenly spaced in file order
+#   side_test           reflect the resolved script and record first contact sides
 #   telemetry           another recording
 #   starts              how many starts each scene and planner gets in the study
 #   use                 study, check, or development
@@ -59,6 +60,31 @@ conditions:
     # development pass. These seven are all such scenes of the first pass.
     scenarios: [classic_bottleneck_medium, classic_doorway_high, classic_doorway_low_scaled_v1,
       classic_doorway_medium_scaled_v1, classic_doorway_high_scaled_v1, francis2023_blind_corner, francis2023_narrow_doorway]
+    starts: 30
+    use: study
+
+  mirrored_leader:
+    section: "6.2"
+    campaign: wave_2
+    planners: {sacadrl: null, orca: null}
+    scenarios: [wave_2_lead_stop_1p80_h10, wave_2_lead_stop_1p80_h10__control]
+    side_test: &mirror {condition: mirrored_side_test, orientation: mirrored}
+    starts: 30
+    use: study
+  mirrored_footway:
+    section: "6.2"
+    campaign: wave_2
+    planners: {sacadrl: null}
+    scenarios: [wave_2_clutter_1p80, wave_2_clutter_2p50, wave_2_non_yielding_2p50]
+    side_test: *mirror
+    starts: 30
+    use: study
+  mirrored_doorway:
+    section: "6.2"
+    campaign: main
+    planners: {sacadrl: null}
+    scenarios: [classic_doorway_high_scaled_v1]
+    side_test: *mirror
     starts: 30
     use: study
 

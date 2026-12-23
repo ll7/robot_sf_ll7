@@ -52,6 +52,7 @@ from robot_sf.benchmark.latency.latency_stress import (
     load_latency_stress_profile,
     validate_latency_stress_profile,
 )
+from robot_sf.benchmark.mirrored_side import MIRROR
 from robot_sf.benchmark.paired_effect_metric_contract import (
     load_paired_effect_metric_contract,
 )
@@ -2041,6 +2042,9 @@ def _parse_scenario_options(payload: dict[str, Any]) -> dict[str, dict[str, Any]
             if key == "scenario_overrides" and section == "planner_speed_profile":
                 if values not in ("plant_bound", "legacy_planner_caps"):
                     raise ValueError("Invalid scenario_overrides.planner_speed_profile")
+            elif key == "scenario_overrides" and section == "side_test":
+                if values != MIRROR:
+                    raise ValueError("Invalid scenario_overrides.side_test")
             elif section not in allowed or not isinstance(values, dict):
                 raise ValueError(f"{key} requires supported scenario sections as mappings")
         scenario_options[key] = sections

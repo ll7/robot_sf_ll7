@@ -1838,6 +1838,28 @@ def _parse_map_definition_snapshot(
     return None
 
 
+def check_separate_conditions(scenario: Mapping[str, Any], *, replay: bool = False) -> None:
+    """Reject mixed counter-experiments before constructing or replaying a world."""
+    settings = scenario.get("simulation_config")
+    if not isinstance(settings, Mapping):
+        if settings is not None:
+            raise ValueError("simulation_config must be a mapping")
+        settings = {}
+    conditions = []
+    if replay:
+        conditions.append("pedestrian replay")
+    if "side_test" in scenario:
+        conditions.append("side_test")
+    if scenario.get("_diagnostic_remove_pedestrian_actors"):
+        conditions.append("empty scene")
+    if "robot_route_again_margin_m" in settings or "robot_route_again_after_standing" in settings:
+        conditions.append("route planning")
+    if "interventions" in settings:
+        conditions.append("interventions")
+    if len(conditions) > 1:
+        raise ValueError(f"Run as separate conditions: {', '.join(conditions)}")
+
+
 def build_robot_config_from_scenario(
     scenario: Mapping[str, Any],
     *,
@@ -1862,6 +1884,7 @@ def build_robot_config_from_scenario(
     from robot_sf.gym_env.unified_config import RobotSimulationConfig  # noqa: PLC0415
 
     _reject_required_platform_semantic_consumers(scenario)
+    check_separate_conditions(scenario)
 
     config = RobotSimulationConfig()
     # Authored packets without a selector predate #10017. Preserve their

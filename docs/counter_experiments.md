@@ -12,6 +12,11 @@ uv run python scripts/validation/compare_trips.py --first OUT_A --second OUT_B
 The first command writes campaign files in parts of about an hour, the second compares two outputs
 start by start.
 
+Run the side test, the empty reference, route planning, interventions and pedestrian replay
+separately. The loader rejects mixed conditions. Replay checks each recording before grouping
+trips. The standing trigger belongs to route planning. Waiting outside and backing out each
+require their own trip.
+
 ## Where a change is written down
 
 | Change | Set in | Recorded in every row |
@@ -23,6 +28,70 @@ start by start.
 `algorithm_metadata.episode_interventions` counts the steps that an intervention changed. A planner
 switch adds its own count to the planner's diagnostics. A count of zero means that the switch
 never acted, so the trip says nothing about the rule.
+
+## Mirrored side test
+
+The ordinary campaigns keep their original orientation. These three entries generate only the
+mirrored partners. All three record the condition `mirrored_side_test`.
+
+| Entry | Planners | Scenes | Trips |
+| --- | --- | --- | ---: |
+| `mirrored_leader` | GA3C-CADRL, ORCA | Stopping leader at 1.80 m and 1.0 s, and the same leader without the stop | 120 |
+| `mirrored_footway` | GA3C-CADRL | Obstacles at 1.80 and 2.50 m, walker holding course at 2.50 m | 90 |
+| `mirrored_doorway` | GA3C-CADRL | High-density scaled doorway | 30 |
+
+The loader resolves the script and draws its variations in the original coordinates. The map
+runner reflects y about half the map height. Sampling the robot route in the original coordinates
+also pairs retries whose random seed depends on the rejected goal. Walkers keep their groups,
+and a left or right choice at an exact pedestrian interaction tie reflects with them. The planner
+receives the resulting scene and chooses its own turns. No mirrored map or second script is stored.
+Applying the side test again leaves the reflected map in place. An `accompany` walker needs an
+explicit `role_offset` because its default puts the walker on the left in both orientations.
+
+Before driving either orientation, run `python scripts/dev/check_fast_pysf_runtime.py` on
+each machine in the Python environment that will run the trips. If the installed copy is stale,
+reinstall with `uv sync --frozen --all-extras --reinstall-package robot-sf` and repeat the check.
+A mirrored trip requires a pedestrian model that supports `SocialForce.mirror_y`.
+
+From the checkout root, set `POOL` to the same YAML list of 30 starts used for the ordinary
+campaigns and `MAIN` and `WAVE` to those two output directories. Use a fresh directory for this
+round. The generated queue can be resumed with the same campaign IDs.
+
+```bash
+set -e
+python scripts/dev/check_fast_pysf_runtime.py
+ROUND="$(dirname "$PWD")/side"
+mkdir -p "$ROUND"
+ln -s "$PWD" "$ROUND/tree"
+python scripts/tools/build_counter_experiment_parts.py --round side --out "$ROUND" \
+  --only mirrored_leader,mirrored_footway,mirrored_doorway --starts-file "$POOL"
+while read -r part; do
+  python scripts/tools/run_camera_ready_benchmark.py --config "$ROUND/cfg/$part.yaml" \
+    --campaign-id "$part" --output-root "$ROUND/results" --workers 1
+done < "$ROUND/queue_rside_here.txt"
+python -m scripts.validation.paired_sides --original "$MAIN" "$WAVE" \
+  --mirrored "$ROUND/results" --starts-file "$POOL" --out "$ROUND/sides.jsonl"
+```
+
+The mirrored episode row has `scenario_params.side_test` in its identity and a `side_test` result.
+The map digest identifies the source file in both orientations. The last command checks the
+inventory, settings, draws, recording digests and reset poses. Both trips and their recordings
+must identify the same simulator commit. Planner fallback or degraded execution invalidates a
+pair. Pedestrian positions must reflect within 1 µm through the first step where applied speeds
+differ or turn rates cease to be opposites (absolute tolerance 1e-9 in m/s and rad/s).
+Pedestrians move before the robot acts in that step. Later paths may diverge.
+
+The reader recomputes sides from both paths and writes one row per orientation, with
+`condition`, `original_scene`, `planner`, `start`, `orientation`, `first_contact_side` and
+`contacts`. It prints counts for every cell. A null side means no contact. Keep the row file
+with the private starts.
+
+Within the collision step, linearly interpolate positions and the shortest heading change to
+first touch. Bearing is measured from the robot nose, positive to the left. The lateral sectors
+have absolute bearing greater than 45° and at most 135°. The other sectors are front and rear.
+Keep the first touch of each partner type in time order, including a wall and person in one step.
+Compare sides separately for each partner type with lateral contact in both orientations.
+These pairs do not enter the ordinary success counts or planner order.
 
 ## Interventions in a running episode
 

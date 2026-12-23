@@ -355,6 +355,18 @@ def _robots_seen_at_rest(
     return np.asarray(rows, dtype=float).reshape(-1, 3)
 
 
+def _mirror_social_force(forces: list[PySFForce]) -> None:
+    """Check support before assignment can silently create an unused attribute."""
+    social = next((force for force in forces if isinstance(force, SocialForce)), None)
+    if social is None or not hasattr(social, "mirror_y"):
+        raise RuntimeError(
+            "Mirrored trips require pysocialforce.SocialForce.mirror_y. "
+            "Reinstall robot-sf from this checkout and run "
+            "python scripts/dev/check_fast_pysf_runtime.py before retrying."
+        )
+    social.mirror_y = True
+
+
 def _make_ped_forces(  # noqa: PLR0913
     sim: PySFSimulator,
     config: PySFSimConfig,
@@ -369,6 +381,7 @@ def _make_ped_forces(  # noqa: PLR0913
     line_of_sight: bool = False,
     steering: bool = True,
     braking: bool = True,
+    mirror_y: bool = False,
 ) -> list[PySFForce]:
     """Configure pedestrian forces for the physics engine.
 
@@ -390,12 +403,15 @@ def _make_ped_forces(  # noqa: PLR0913
             removes that pedestrian's robot force.
         steering: Whether pedestrians step aside for the robot.
         braking: Whether pedestrians change speed for the robot.
+        mirror_y: Reflect pedestrian interaction ties with the map.
 
     Returns:
         List of Force objects including social, goal attraction, obstacle
         (conditional), and pedestrian-robot interaction (conditional) forces.
     """
     forces = pysf_make_forces(sim, config)
+    if mirror_y:
+        _mirror_social_force(forces)
     sim.peds.get_contact_fixed_discs = (
         partial(_stopped_robot_discs, robots)
         if prf_config.is_active and robot_force_law == TTC_ROBOT_FORCE and braking
@@ -1023,6 +1039,7 @@ def _build_pysf_simulation(  # noqa: C901, PLR0913
             line_of_sight=bool(getattr(config, "pedestrian_robot_line_of_sight", False)),
             steering=bool(getattr(config, "pedestrian_robot_steering", True)),
             braking=bool(getattr(config, "pedestrian_robot_braking", True)),
+            mirror_y=getattr(map_def, "_mirror_route_source", None) is not None,
         ),
     )
     pysf_sim.peds.max_speed_multiplier = config.peds_speed_mult

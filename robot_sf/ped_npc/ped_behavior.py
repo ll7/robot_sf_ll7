@@ -774,7 +774,11 @@ class SinglePedestrianBehavior:
         preceding_actor = event.get("preceding_actor")
         if preceding_actor is not None:
             _, preceding_y = self.states.pos_of(self._id_to_global[preceding_actor])
-            if preceding_y > event["clear_y"]:
+            threshold = event["clear_y"]
+            waiting = (
+                preceding_y < threshold if event.get("clear_above") else preceding_y > threshold
+            )
+            if waiting:
                 runtime.proximity_hold_engaged = True
                 self._hold_position(runtime)
                 return True

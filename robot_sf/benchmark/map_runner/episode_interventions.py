@@ -321,6 +321,8 @@ def parse_interventions(raw: Any) -> dict[str, Any]:
             raise ValueError(f"simulation_config.interventions: unknown or empty part {name!r}")
     if "robot_backs_out" in parts and len(parts) > 1:
         raise ValueError("interventions: robot_backs_out replaces commands and stands alone")
+    if "person_waits_outside" in parts and len(parts) > 1:
+        raise ValueError("interventions: person_waits_outside stands alone")
     return parts
 
 

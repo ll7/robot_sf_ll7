@@ -63,6 +63,7 @@ from robot_sf.benchmark.utils import _git_hash_fallback
 from robot_sf.common.artifact_paths import get_repository_root
 from robot_sf.gym_env.environment_factory import make_robot_env
 from robot_sf.ped_npc.ped_robot_force import PedRobotForce
+from robot_sf.training.scenario_loader import check_separate_conditions
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
@@ -95,6 +96,7 @@ class Recording:
 def _check_row(row: dict[str, Any], stored: dict[str, Any]) -> None:
     """Refuse a row that says something else than the header of its stored path."""
     scenario = row["scenario_params"]
+    check_separate_conditions(scenario, replay=True)
     for name, said in (
         ("scenario_id", [row["scenario_id"]]),
         ("seed", [row["seed"]]),
@@ -279,6 +281,7 @@ def _world(row: dict[str, Any]) -> Iterator[Any]:
     """Open the world of a recorded trip, reset to its start."""
     root, start = get_repository_root(), int(row["seed"])
     scenario = json.loads(json.dumps(row["scenario_params"]))
+    check_separate_conditions(scenario, replay=True)
     scenario["map_file"] = str(root / scenario["map_file"])
     prepared, _ = prepare_encounter(scenario, start)
     config = build_env_config(prepared, scenario_path=root / "configs/scenarios/scene.yaml")

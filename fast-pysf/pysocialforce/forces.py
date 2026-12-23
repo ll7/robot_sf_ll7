@@ -248,6 +248,7 @@ class SocialForce:
     """
 
     _obstacle_config: ObstacleForceConfig | None = None
+    mirror_y: bool = False
 
     def __init__(
         self,
@@ -275,6 +276,11 @@ class SocialForce:
         """
         ped_positions = self.peds.pos()
         ped_velocities = self.peds.vel()
+        # At zero interaction angle the kernel breaks ties to one side. Evaluate
+        # in the original frame so that this choice follows the reflected walkers.
+        if self.mirror_y:
+            ped_positions = ped_positions * (1, -1)
+            ped_velocities = ped_velocities * (1, -1)
         obstacle_config = self._obstacle_config
         wall_law = getattr(obstacle_config, "law_version", None)
         frozen_replay = obstacle_config is not None and obstacle_config.contract_legacy_distance
@@ -300,6 +306,8 @@ class SocialForce:
             self.config.gamma,
             kernel_version == SOCIAL_FORCE_KERNEL_WRAPPED_V2,
         )
+        if self.mirror_y:
+            forces[:, 1] *= -1
         return forces * self.config.factor
 
 

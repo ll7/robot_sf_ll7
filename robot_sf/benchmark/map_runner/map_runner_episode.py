@@ -18,6 +18,7 @@ from typing import Any, cast
 import numpy as np
 from loguru import logger
 
+from robot_sf.benchmark import mirrored_side
 from robot_sf.benchmark.algorithm_metadata import (
     enrich_algorithm_metadata,
     infer_execution_mode_from_counts,
@@ -1599,6 +1600,7 @@ def _resolve_episode_run_context(  # noqa: PLR0913
         # This config belongs to this episode. The teardown captures the runtime
         # witness before closing the environment, without changing its identity.
         vars(config)["_footway_encounter"] = {"variation": encounter_variation, "observation": {}}
+    mirrored_side.apply_side_test(config, scenario)
     max_steps = int(scenario.get("simulation_config", {}).get("max_episode_steps", 0) or 0)
     horizon_val = int(horizon) if horizon and horizon > 0 else max_steps
     if horizon_val <= 0:
@@ -5978,6 +5980,10 @@ def _assemble_episode_record(  # noqa: PLR0913
             diagnostics=loop_result.trajectory_diagnostics,
             initial_pedestrian_headings=headings.tolist() if headings is not None else None,
         )
+        if "side_test" in ctx.scenario:
+            record["side_test"] = mirrored_side.side_row(
+                record, record["_episode_trajectory_payload"], loop_result.map_def
+            )
     return record
 
 

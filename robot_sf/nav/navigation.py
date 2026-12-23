@@ -760,6 +760,10 @@ def sample_route(
             "goal_zone_entry_v1 requires a predefined route bound to a goal zone; "
             "global route sampling has no goal rectangle to enter"
         )
+    if getattr(map_def, "_mirror_route_source", None) is not None:
+        return _sample_mirrored_route(
+            map_def, spawn_id, completion_policy, robot_radius, robot_goal_sampling_policy
+        )
     prepared_obstacles = get_prepared_obstacles(map_def)
     start_exclusions = (
         robot_start_exclusions(map_def, float(robot_radius)) if robot_radius is not None else None
@@ -820,6 +824,33 @@ def sample_route(
     )
 
     return route
+
+
+def _sample_mirrored_route(
+    world: MapDefinition,
+    spawn_id: int | None,
+    completion_policy: str | None,
+    robot_radius: float | None,
+    goal_policy: str | None,
+) -> SampledRoute:
+    """Return a reflected route, including waypoint noise and coordinate-seeded goal retries."""
+    if getattr(world, "_use_planner", False) or getattr(world, "_sample_positions_globally", False):
+        raise ValueError("Mirrored routes require authored waypoints")
+    source = world._mirror_route_source
+    source._navigation_settings = _resolve_navigation_settings(world)
+    route = sample_route(
+        source,
+        spawn_id,
+        completion_policy=completion_policy,
+        robot_radius=robot_radius,
+        robot_goal_sampling_policy=goal_policy,
+    )
+    return SampledRoute(
+        [(x, world.height - y) for x, y in route],
+        spawn_id=route.spawn_id,
+        goal_id=route.goal_id,
+        goal_zone=world.robot_routes[0].goal_zone,
+    )
 
 
 def get_prepared_obstacles(map_def: MapDefinition) -> list[PreparedGeometry]:

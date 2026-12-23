@@ -256,3 +256,49 @@ def test_reflection_fails_closed_for_out_of_bounds_points() -> None:
     out_of_bounds.poi_positions[0] = (10.1, 1.5)
     with pytest.raises(ValueError, match="outside map bounds"):
         reflect_map_definition(out_of_bounds, "x")
+
+
+def test_script_and_group_reflection():
+    world = _base_map()
+    person = world.single_pedestrians[0]
+    person.initial_group_id = "friends"
+    person.metadata["approach_event"] = {"action": "turn_back", "exit": [[4.0, 3.0]]}
+    other = reflect_map_definition(world, "y").single_pedestrians[0]
+    assert (other.initial_group_id, other.metadata["approach_event"]["exit"]) == (
+        "friends",
+        [[4.0, 5.0]],
+    )
+
+
+def test_delayed_release_reflection():
+    world = _base_map()
+    event = {"action": "release", "preceding_actor": "first", "clear_y": 2.0}
+    world.single_pedestrians[0].metadata["approach_event"] = event
+    other = reflect_map_definition(world, "y")
+    reflected = other.single_pedestrians[0].metadata["approach_event"]
+    assert reflected == {**event, "clear_y": 6.0, "clear_above": True}
+    back = reflect_map_definition(other, "y")
+    assert back.single_pedestrians[0].metadata["approach_event"] == event
+
+
+def test_release_waits_on_the_approach_side_only():
+    from types import SimpleNamespace
+
+    from robot_sf.ped_npc.ped_behavior import SinglePedestrianBehavior
+
+    walker = SimpleNamespace(
+        _id_to_global={"first": 0},
+        _hold_position=lambda runtime: None,
+        _tick_proximity_hold=lambda runtime: False,
+    )
+    for y, waiting in [(3.0, True), (2.0, False), (1.0, False)]:
+        for location, event in [
+            (y, {"clear_y": 2.0}),
+            (8 - y, {"clear_y": 6.0, "clear_above": True}),
+        ]:
+            walker.states = SimpleNamespace(pos_of=lambda _, value=location: (0, value))
+            runtime = SimpleNamespace(proximity_hold_released=False)
+            held = SinglePedestrianBehavior._tick_approach_release(
+                walker, runtime, {**event, "preceding_actor": "first"}, 1
+            )
+            assert held is waiting

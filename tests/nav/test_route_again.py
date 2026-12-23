@@ -314,8 +314,12 @@ def _parked_trip(**settings) -> dict:
     """Drive 60 steps beside a wall with a robot that gets a zero command from the reset on."""
     scenes = {scene["name"]: dict(scene) for scene in load_scenarios(SCENES)}
     scene = scenes["classic_doorway_low_scaled_v1"]
-    parked = {"interventions": {"delay_release": {"step": 0, "seconds": 1000.0}}}
-    scene["simulation_config"] = {**scene["simulation_config"], **parked, **settings}
+    scene["simulation_config"] = {**scene["simulation_config"], **settings}
+
+    def parked(name, config, **options):
+        _, meta = map_runner._build_policy(name, config, **options)
+        return lambda obs: (0.0, 0.0), meta
+
     return map_runner._run_map_episode(
         scene,
         1001,
@@ -327,6 +331,7 @@ def _parked_trip(**settings) -> dict:
         algo="goal",
         scenario_path=SCENES.resolve(),
         record_simulation_step_trace=True,
+        policy_builder=parked,
     )
 
 

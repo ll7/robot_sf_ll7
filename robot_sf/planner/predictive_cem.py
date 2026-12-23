@@ -100,9 +100,12 @@ class PredictiveCEMConfig:
     # judges its first command as if held over the whole look-ahead. True judges
     # the plan itself, so the published step follows: run its first command.
     execute_best_plan: bool = False
+    late_route_turn: str = "off"
 
     def __post_init__(self) -> None:
         """Validate route selection and physical geometry before execution."""
+        if self.late_route_turn not in ("off", "offer", "no_penalty", "both", "priority"):
+            raise ValueError("Unknown late_route_turn option")
         validate_goal_target_version(self.goal_target_version)
         validate_clearance_model(self.clearance_model)
         radii = {
@@ -136,6 +139,7 @@ class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
         self._no_admissible_command_count = 0
         self._recovery_command = False
         self._recovery_command_count = 0
+        self._reset_turn(None)
         self._predictor = _CEMPredictor(
             config=config.socnav,
             allow_fallback=allow_fallback,
@@ -150,6 +154,8 @@ class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
         socnav = copy(self.config.socnav)
         socnav.predictive_robot_radius = bind_robot_radius(env, declared)
         self.config = replace(self.config, socnav=socnav)
+        rules = getattr(getattr(env, "simulator", None), "routes_again", None)
+        self._reset_turn(rules[0] if rules else None)
         self._bind_input_version(env)
         self._predictor.config = socnav
         if isinstance(self._predictor, PredictionPlannerAdapter):
@@ -525,7 +531,7 @@ class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
             - float(self.config.ttc_weight) * ttc_penalty
             - float(self.config.smoothness_weight) * smooth_penalty
             - float(self.config.occupancy_weight) * mean_occ_penalty
-            - float(self.config.anchor_bias_weight) * anchor_penalty
+            - self._anchor_weight * anchor_penalty
         )
         return -reward
 
@@ -789,7 +795,7 @@ class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
             - float(self.config.ttc_weight) * ttc_pen[alive]
             - float(self.config.smoothness_weight) * smooth_pen[alive]
             - float(self.config.occupancy_weight) * mean_occ
-            - float(self.config.anchor_bias_weight) * anchor_pen[alive]
+            - self._anchor_weight * anchor_pen[alive]
         )
         costs[alive] = -reward
         return costs
@@ -947,7 +953,68 @@ class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
             progress=float(np.linalg.norm(goal - robot_pos) - np.linalg.norm(goal - world)),
         )
 
-    def plan(self, observation: dict[str, object]) -> tuple[float, float]:  # noqa: PLR0915
+    def _reset_turn(self, rule: Any) -> None:
+        """Keep the live route rule and turn history local to one trip."""
+        self._route_rule = rule
+        self._align_target: np.ndarray | None = None
+        self._turn_steps: list[int] = []
+        self._first_search: dict[str, Any] | None = None
+
+    @property
+    def _late_step(self) -> int | None:
+        if self.config.late_route_turn == "off" or self._route_rule is None:
+            return None
+        return self._route_rule.late_command_step
+
+    @property
+    def _anchor_weight(self) -> float:
+        if self.config.late_route_turn in ("no_penalty", "both") and self._late_step is not None:
+            return 0.0
+        return float(self.config.anchor_bias_weight)
+
+    def _begin_search(
+        self, robot_pos: np.ndarray, heading: float, goal: np.ndarray, horizon: int
+    ) -> tuple[np.ndarray | None, dict[str, Any] | None, float]:
+        """Return the extra sequence, first decision record and bearing error."""
+        step = self._late_step
+        mode = self.config.late_route_turn
+        error = 0.0
+        first = None
+        turn = None
+        if step is not None:
+            error = _wrap_angle(
+                float(np.arctan2(goal[1] - robot_pos[1], goal[0] - robot_pos[0])) - heading
+            )
+            if mode in ("offer", "both"):
+                cap = self.config.max_angular_speed
+                rate = float(np.clip(error / (horizon * self.config.rollout_dt), -cap, cap))
+                turn = self._constant_sequence((0.0, rate), horizon)
+            if mode != "priority":
+                self._turn_steps.append(step)
+            if self._first_search is None:
+                first = {
+                    "step": step,
+                    "target": goal.tolist(),
+                    "bearing_error": error,
+                    "anchor_weight": self._anchor_weight,
+                    "rounds": [],
+                    "finalists": {},
+                }
+                self._first_search = first
+
+        return turn, first, error
+
+    def _priority_turn(self, action: np.ndarray, goal: np.ndarray, error: float) -> float | None:
+        """Return a yaw rate from rest with a rear target, continuing until aligned."""
+        if np.all(action == 0) and abs(error) > np.pi / 2 and self._route_rule.standing:
+            self._align_target = goal.copy()
+        if not np.array_equal(self._align_target, goal) or abs(error) < 0.02:
+            self._align_target = None
+            return None
+        cap = self.config.max_angular_speed
+        return float(np.clip(5 * error, -cap, cap))
+
+    def plan(self, observation: dict[str, object]) -> tuple[float, float]:  # noqa: C901, PLR0915
         """Return the first action from the best sampled control sequence."""
         self._no_admissible_command = False
         self._recovery_kind = None
@@ -983,19 +1050,22 @@ class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
         std[:, 0] = float(self.config.init_linear_std)
         std[:, 1] = float(self.config.init_angular_std)
 
-        best_sequence = mean.copy()
-        best_cost = self._sequence_rollout(
-            mean,
-            robot_pos=robot_pos,
-            heading=heading,
-            goal=goal,
-            future=future,
-            mask=mask,
-            observation=observation,
-            anchor_action=anchor_action,
-            grid_payload=grid_payload,
-        )
+        def score(sequence: np.ndarray) -> float:
+            return self._sequence_rollout(
+                sequence,
+                robot_pos=robot_pos,
+                heading=heading,
+                goal=goal,
+                future=future,
+                mask=mask,
+                observation=observation,
+                anchor_action=anchor_action,
+                grid_payload=grid_payload,
+            )
 
+        best_sequence = mean.copy()
+        best_cost = score(mean)
+        turn, first, error = self._begin_search(robot_pos, heading, goal, horizon)
         for _ in range(iterations):
             noise = self._rng.normal(0.0, 1.0, size=(samples, horizon, 2))
             batch = mean[None, :, :] + noise * std[None, :, :]
@@ -1006,6 +1076,8 @@ class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
                 float(self.config.max_angular_speed),
             )
             batch[0] = mean
+            if turn is not None:
+                batch = np.concatenate((batch, turn[None]))
 
             costs = self._batch_sequence_rollout(
                 batch,
@@ -1018,6 +1090,8 @@ class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
                 anchor_action=anchor_action,
                 grid_payload=grid_payload,
             )
+            if first is not None:
+                first["rounds"].append({"commands": batch[:, 0].tolist(), "costs": costs.tolist()})
             elite_idx = np.argsort(costs)[:elite_n]
             elites = batch[elite_idx]
             mean = np.mean(elites, axis=0)
@@ -1028,53 +1102,19 @@ class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
                 best_cost = float(costs[elite_idx[0]])
                 best_sequence = batch[elite_idx[0]].copy()
 
+        best_action = best_sequence[0].copy()
+        comparison = (
+            best_sequence
+            if self.config.execute_best_plan
+            else self._constant_sequence((float(best_action[0]), float(best_action[1])), horizon)
+        )
         arbitration: list[tuple[np.ndarray, float]] = [
-            (
-                best_sequence[0].copy(),
-                self._sequence_rollout(
-                    best_sequence
-                    if self.config.execute_best_plan
-                    else self._constant_sequence(
-                        (float(best_sequence[0, 0]), float(best_sequence[0, 1])), horizon
-                    ),
-                    robot_pos=robot_pos,
-                    heading=heading,
-                    goal=goal,
-                    future=future,
-                    mask=mask,
-                    observation=observation,
-                    anchor_action=anchor_action,
-                    grid_payload=grid_payload,
-                ),
-            ),
+            (best_action, score(comparison)),
             (
                 np.asarray(anchor_action, dtype=float),
-                self._sequence_rollout(
-                    self._constant_sequence(anchor_action, horizon),
-                    robot_pos=robot_pos,
-                    heading=heading,
-                    goal=goal,
-                    future=future,
-                    mask=mask,
-                    observation=observation,
-                    anchor_action=anchor_action,
-                    grid_payload=grid_payload,
-                ),
+                score(self._constant_sequence(anchor_action, horizon)),
             ),
-            (
-                np.zeros(2, dtype=float),
-                self._sequence_rollout(
-                    self._constant_sequence((0.0, 0.0), horizon),
-                    robot_pos=robot_pos,
-                    heading=heading,
-                    goal=goal,
-                    future=future,
-                    mask=mask,
-                    observation=observation,
-                    anchor_action=anchor_action,
-                    grid_payload=grid_payload,
-                ),
-            ),
+            (np.zeros(2, dtype=float), score(self._constant_sequence((0.0, 0.0), horizon))),
         ]
         current_obs = self._min_obstacle_clearance(
             robot_pos, observation=observation, grid_payload=grid_payload
@@ -1093,6 +1133,12 @@ class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
         )
         if recovery_rotation is not None:
             arbitration.append(recovery_rotation)
+        if first is not None:
+            first["best_plan"] = best_sequence.tolist()
+            first["best_cost"] = float(best_cost)
+            names = ("search", "anchor", "stop", "recovery")
+            for name, (candidate, cost) in zip(names, arbitration, strict=False):
+                first["finalists"][name] = {"command": candidate.tolist(), "cost": float(cost)}
         selected_action, selected_cost = min(arbitration, key=lambda item: float(item[1]))
         action = selected_action
         if (
@@ -1127,20 +1173,16 @@ class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
                     )
                 )
                 recovery_candidates.append((tuple(forced_action), "progress_escape"))
-                forced_cost = self._sequence_rollout(
+                forced_cost = score(
                     self._constant_sequence(
-                        (float(forced_action[0]), float(forced_action[1])),
-                        horizon,
-                    ),
-                    robot_pos=robot_pos,
-                    heading=heading,
-                    goal=goal,
-                    future=future,
-                    mask=mask,
-                    observation=observation,
-                    anchor_action=anchor_action,
-                    grid_payload=grid_payload,
+                        (float(forced_action[0]), float(forced_action[1])), horizon
+                    )
                 )
+                if first is not None:
+                    first["finalists"]["escape"] = {
+                        "command": forced_action.tolist(),
+                        "cost": float(forced_cost),
+                    }
                 if forced_cost < float(self.config.invalid_sequence_cost):
                     action = forced_action
                     selected_cost = forced_cost
@@ -1160,6 +1202,28 @@ class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
                     grid_payload=grid_payload,
                 ),
             )
+        return self._finish_search(action, goal, error, horizon, score, first)
+
+    def _finish_search(self, action, goal, error, horizon, score, first) -> tuple[float, float]:
+        """Return the selected command after checking any priority turn against all margins."""
+        if first is not None:
+            first["ordinary"] = list(map(float, action))
+        step = self._late_step
+        if step is not None and self.config.late_route_turn == "priority":
+            rate = self._priority_turn(np.asarray(action), goal, error)
+            if rate is not None:
+                candidate = np.array([0.0, rate])
+                cost = score(self._constant_sequence((0.0, rate), horizon))
+                if first is not None:
+                    first["finalists"]["priority"] = {
+                        "command": candidate.tolist(),
+                        "cost": float(cost),
+                    }
+                if cost < self.config.invalid_sequence_cost:
+                    self._turn_steps.append(step)
+                    action = candidate
+        if first is not None:
+            first["command"] = list(map(float, action))
         return float(action[0]), float(action[1])
 
     def _record_admissibility(self, current_obs: float, selected_cost: float) -> None:
@@ -1180,7 +1244,15 @@ class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
             "recovery_command": self._recovery_command,
             "recovery_command_count": self._recovery_command_count,
         }
+        extra = {}
+        if self.config.late_route_turn != "off":
+            extra["late_route_turn"] = {
+                "mode": self.config.late_route_turn,
+                "acted_steps": self._turn_steps.copy(),
+                "first": self._first_search,
+            }
         return {
+            **extra,
             "planner_type": "PredictiveCEMAdapter",
             **decision,
             "last_decision": decision,
@@ -1270,6 +1342,7 @@ def build_predictive_cem_config(cfg: dict[str, object] | None) -> PredictiveCEMC
         progress_escape_heading_gain=float(cfg.get("progress_escape_heading_gain", 1.5)),
         clearance_model=str(cfg.get("clearance_model", CENTER_CLEARANCE_V1)),
         execute_best_plan=_switch(cfg, "execute_best_plan"),
+        late_route_turn=str(cfg.get("late_route_turn", "off")),
     )
 
 

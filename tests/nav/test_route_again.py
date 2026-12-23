@@ -364,3 +364,25 @@ def test_off_is_written_in_one_way_only(off) -> None:
     """Writing the default would change a trip's identity and checksum, but not the trip."""
     with pytest.raises(ValueError, match="leave it out"):
         _parked_trip(**off)
+
+
+def test_only_a_successful_late_route_enables_the_next_command():
+    here = (20.4, 18.0)
+    for late in (False, True):
+        nav = _nav(here)
+        rule = RouteAgain(
+            _door()[0], radius=RADIUS, margin=MARGIN, after_standing=late, dt=0.1, start=here
+        )
+        _drive(rule, nav, [here] * 48)
+        assert rule.late_command_step is None
+        _drive(rule, nav, [here])
+        assert rule.standing
+        assert rule.late_command_step == (50 if late else None)
+        _drive(rule, nav, [(20.4, 18.5)])
+        assert not rule.standing
+        assert rule.late_command_step == (51 if late else None)
+    blocked = (8.6, 8.0)
+    nav = RouteNavigator(waypoints=[(18.0, 10.0)], pos=blocked, proximity_threshold=1.35)
+    rule = _room(_gap(1.0), after_standing=True, dt=0.1, start=blocked)
+    _drive(rule, nav, [blocked] * 60)
+    assert rule.standing and rule.late_command_step is None

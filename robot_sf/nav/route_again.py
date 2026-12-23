@@ -223,6 +223,16 @@ class RouteAgain:
         if not self._targets or self._targets[-1]["point"] != point:
             self._targets.append({"step": self._step, "point": point})
 
+    @property
+    def late_command_step(self) -> int | None:
+        """Return the next command number only after installing a late route."""
+        return self._step + 1 if self._after_standing and self._started_step is not None else None
+
+    @property
+    def standing(self) -> bool:
+        """Apply the same standing rule at the current position as at the handoff."""
+        return stands(tuple(self._places), dt=self._dt)
+
     def record(self) -> dict[str, Any]:
         """Return what the rule did.
 

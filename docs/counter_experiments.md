@@ -40,6 +40,8 @@ runner reflects y about half the map height. Sampling the robot route in the ori
 also pairs retries whose random seed depends on the rejected goal. Walkers keep their groups,
 and a left or right choice at an exact pedestrian interaction tie reflects with them. The planner
 receives the resulting scene and chooses its own turns. No mirrored map or second script is stored.
+Applying the side test again leaves the reflected map in place. An `accompany` walker needs an
+explicit `role_offset` because its default puts the walker on the left in both orientations.
 
 Before driving either orientation, run `python scripts/dev/check_fast_pysf_runtime.py` on
 each machine in the Python environment that will run the trips. If the installed copy is stale,

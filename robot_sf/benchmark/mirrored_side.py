@@ -28,6 +28,8 @@ def _points(a: Any, b: Any, height: float, field: str, tolerance: float = 1e-9) 
 
 
 def _check_actor(a: dict, b: dict, height: float) -> None:
+    if a.get("role") == "accompany" and a.get("role_offset") is None:
+        raise ValueError("Mirrored accompany requires an explicit role_offset")
     for key in ("start", "goal", "trajectory", "hold_ref_point", "centroid", "o_space_polygon"):
         _points(a.pop(key, None), b.pop(key, None), height, key)
     _points(a.pop("role_offset", None), b.pop("role_offset", None), 0, "role offset")
@@ -83,7 +85,6 @@ def apply_side_test(config: Any, scenario: dict) -> None:
     if len(world.robot_routes) != 1 or world.ped_routes or world.ped_crowded_zones:
         raise ValueError("The side test requires one robot route and scripted pedestrians")
     if getattr(world, "_mirror_route_source", None) is not None:
-        maps[key] = world._mirror_route_source
         return
     mirror = reflect_map_definition(world, "y")
     check_world(world, mirror)

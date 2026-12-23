@@ -208,9 +208,8 @@ def test_redraw_and_waypoint_noise_use_source_coordinates(scripts, monkeypatch):
     expected = np.asarray(paths[0]) * [1, -1] + [0, world.height]
     np.testing.assert_allclose(paths[1], expected, rtol=0, atol=1e-10)
     side.apply_side_test(config, mirrored)
-    (back,) = config.map_pool.map_defs.values()
-    assert back.robot_routes == world.robot_routes
-    assert back.single_pedestrians == world.single_pedestrians
+    (again,) = config.map_pool.map_defs.values()
+    assert again is other
 
 
 def test_mirrored_trip_refuses_legacy_social_force(monkeypatch):
@@ -225,3 +224,21 @@ def test_mirrored_trip_refuses_legacy_social_force(monkeypatch):
     inactive = SimpleNamespace(is_active=False)
     with pytest.raises(RuntimeError, match=r"mirror_y.*check_fast_pysf_runtime"):
         simulator._make_ped_forces(sim, None, [], True, inactive, inactive, mirror_y=True)
+
+
+def test_accompany_requires_explicit_lateral_offset(scripts):
+    scene = {**scripts[LEADER], "side_test": side.MIRROR}
+    config = map_runner_episode._build_env_config(
+        scene, scenario_path=ROOT / "scoped_scenarios.json"
+    )
+    (world,) = config.map_pool.map_defs.values()
+    walker = world.single_pedestrians[0]
+    walker.role = "accompany"
+    walker.role_offset = None
+    with pytest.raises(ValueError, match="accompany.*role_offset"):
+        side.apply_side_test(config, scene)
+
+    walker.role_offset = (0.0, 1.0)
+    side.apply_side_test(config, scene)
+    (other,) = config.map_pool.map_defs.values()
+    assert other.single_pedestrians[0].role_offset == (0.0, -1.0)

@@ -45,11 +45,11 @@ def test_only_the_two_methods_that_choose_any_direction_drive_backward():
 
 
 def test_every_campaign_names_the_one_table_and_nothing_else_decides():
-    for arm in ARMS:
-        for twin in ("", "_w28"):
-            text = yaml.safe_load((BENCHMARKS / f"{STEM}{arm}{twin}.yaml").read_text())
-            assert text["backward_driving"] == str(TABLE)
-            assert "limited_reverse" not in json.dumps(text.get("scenario_overrides", {}))
+    arms = [f"{arm}{twin}" for arm in ARMS for twin in ("", "_w28")]
+    for arm in [*arms, "norm_width", "legacy_planner_caps"]:
+        text = yaml.safe_load((BENCHMARKS / f"{STEM}{arm}.yaml").read_text())
+        assert text["backward_driving"] == str(TABLE)
+        assert "limited_reverse" not in json.dumps(text.get("scenario_overrides", {}))
     assert set(_table()["planners"]) == set(inputs.PLANNERS)
 
 

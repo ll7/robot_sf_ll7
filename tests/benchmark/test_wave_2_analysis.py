@@ -17,7 +17,7 @@ import pytest
 
 from robot_sf.benchmark import campaign_v0_2_0_analysis as ana
 from robot_sf.benchmark import wave_2_analysis as w2
-from robot_sf.benchmark.identity.foundation_register import load_register
+from robot_sf.benchmark.identity.foundation_register import load_register, value_for_episode
 from robot_sf.training.scenario_loader import load_scenarios
 from tests.benchmark.test_campaign_v0_2_0_analysis import (
     ASSET_SHA,
@@ -58,9 +58,12 @@ def _reset(ped_x: float = 14.0) -> dict[str, Any]:
     }
 
 
-def wave_2_row(scenario: dict[str, Any], seed: int, *, contact: bool = False, fired=None):
+def wave_2_row(
+    planner: str, scenario: dict[str, Any], seed: int, *, contact: bool = False, fired=None
+):
     """Return one wave 2 episode with the encounter receipt and effective settings."""
     record = row(scenario["name"], seed, "collision" if contact else "success")
+    record["algo"] = planner
     record["metrics"]["near_misses"] = 1 if contact else 0
     record["effective_physics"] = {
         "schema_version": "effective-physics.v1",
@@ -68,10 +71,7 @@ def wave_2_row(scenario: dict[str, Any], seed: int, *, contact: bool = False, fi
     }
     for entry in REGISTER:
         for field, value in entry["value"].items():
-            if isinstance(value, dict) and "$by_scenario" in value:
-                cases = value["$by_scenario"]
-                value = cases.get(scenario["name"], cases.get("default"))
-            _set_field(record, field, value)
+            _set_field(record, field, value_for_episode(record, entry["id"], value))
     contract = scenario["metadata"].get("encounter")
     if contract is not None:
         enabled = contract["enabled"]
@@ -102,6 +102,7 @@ def build(tmp_path: Path, *, contact=None, fired=None, edit=None) -> dict[str, A
     arms = {
         planner: [
             wave_2_row(
+                planner,
                 scenario,
                 seed,
                 contact=contact(planner, scenario["name"], seed),
@@ -296,9 +297,14 @@ def _oncoming_yields(arms, scenarios, report):
     ] = True
 
 
-def _forward_only(arms, scenarios, report):
+def _orca_without_backward_gear(arms, scenarios, report):
     record = next(r for r in arms["orca"] if r["scenario_id"] == "wave_2_clutter_1p80")
     record["effective_physics"]["release_design_parameters"]["robot_reverse_speed_cap_m_s"] = 0.0
+
+
+def _goal_with_backward_gear(arms, scenarios, report):
+    record = next(r for r in arms["goal"] if r["scenario_id"] == "wave_2_clutter_1p80")
+    record["effective_physics"]["release_design_parameters"]["robot_reverse_speed_cap_m_s"] = 0.5
 
 
 def _twin_state(arms, scenarios, report):
@@ -350,7 +356,8 @@ def _missing_receipt(arms, scenarios, report):
         (_variation, "variation_mismatch"),
         (_avoidance_off, "effective_setting_mismatch"),
         (_oncoming_yields, "effective_setting_mismatch"),
-        (_forward_only, "effective_setting_mismatch"),
+        (_orca_without_backward_gear, "effective_setting_mismatch"),
+        (_goal_with_backward_gear, "effective_setting_mismatch"),
         (_twin_state, "twin_state_mismatch"),
         (_reset_error, "twin_reset_unavailable"),
         (_other_map, "twin_asset_mismatch"),

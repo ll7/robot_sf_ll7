@@ -13,8 +13,10 @@ import yaml
 
 from robot_sf.benchmark.identity.foundation_register import (
     FOUNDATION_REGISTER_SOURCE,
+    MISSING,
     frozen_register_json,
     load_register,
+    value_for_episode,
 )
 from robot_sf.benchmark.scenario.doorway_probe import FOUNDATION_PROBE
 from scripts.tools.check_foundation_register import main
@@ -139,6 +141,48 @@ def test_scenario_specific_values(
         assert json.loads(result.out)["mismatches"] == 0
     else:
         assert diagnostic in result.err
+
+
+@pytest.mark.parametrize(
+    ("planner", "cap", "diagnostic"),
+    [
+        ("orca", 0.5, None),
+        ("goal", 0.0, None),
+        ("orca", 0.0, "robot_reverse_speed_cap_m_s mismatch"),
+        ("goal", 0.5, "robot_reverse_speed_cap_m_s mismatch"),
+        (None, 0.0, "missing algo for planner-specific value"),
+    ],
+)
+def test_planner_specific_values(register_inputs, capsys, planner, cap, diagnostic) -> None:
+    """A value per planner accepts its own planners only."""
+    register_path, episode_path, register = register_inputs
+    field = "effective_physics.release_design_parameters.robot_reverse_speed_cap_m_s"
+    register["entries"][0]["value"] = {field: {"$by_planner": {"default": 0.0, "orca": 0.5}}}
+    register_path.write_text(yaml.safe_dump(register), encoding="utf-8")
+    row = {
+        "effective_physics": {
+            "schema_version": "effective-physics.v1",
+            "release_design_parameters": {"robot_reverse_speed_cap_m_s": cap},
+        }
+    }
+    if planner is not None:
+        row["algo"] = planner
+    episode_path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+    status = main(["--register", str(register_path), "check", str(episode_path)])
+    assert status == (0 if diagnostic is None else 2)
+    assert diagnostic is None or diagnostic in capsys.readouterr().err
+
+
+def test_reverse_driving_of_the_register_equals_the_table_of_the_campaigns() -> None:
+    """F-12 and the table must name the same planners."""
+    root = Path(__file__).resolve().parents[2]
+    register = {e["id"]: e for e in load_register(root / FOUNDATION_REGISTER_SOURCE)}
+    (value,) = register["F-12"]["value"].values()
+    table = yaml.safe_load((root / "configs/benchmarks/backward_driving_v0_2_0.yaml").read_text())
+    allowed = {planner for planner, may in table["planners"].items() if may}
+    cases = dict(value["$by_planner"])
+    assert cases.pop("default") == 0.0
+    assert cases == dict.fromkeys(allowed, 0.5)
 
 
 def test_materialize_hashes_frozen_values_only(register_inputs, tmp_path) -> None:
@@ -268,17 +312,15 @@ def test_arm_receipt_requires_only_the_declared_treatment(tmp_path, capsys, arm,
     entries = load_register(Path(FOUNDATION_REGISTER_SOURCE))
     row = {
         "scenario_id": "francis2023_pedestrian_overtaking",
+        "algo": "goal",
         "effective_physics": {"schema_version": "effective-physics.v1"},
         "action_latency": {"effective_steps": 0, "effective_ms": 0.0},
     }
     for entry in entries:
         for field, value in (entry["value"] or {}).items():
-            if isinstance(value, dict) and "$by_scenario" in value:
-                cases = value["$by_scenario"]
-                if row["scenario_id"] not in cases and "default" not in cases:
-                    continue
-                value = cases.get(row["scenario_id"], cases.get("default"))
-            _record_field(row, field, value)
+            value = value_for_episode(row, entry["id"], value)
+            if value is not MISSING:
+                _record_field(row, field, value)
     path = tmp_path / "episodes.jsonl"
     path.write_text(json.dumps(row) + "\n")
     assert main(["check", str(path)]) == 0
@@ -356,6 +398,7 @@ def test_historical_plant_receipt_preserves_its_geometry(tmp_path, capsys, arm, 
             "metrics",
             "metric_parameters",
             "action_latency",
+            "algo",
         )
     }
     path.write_text(json.dumps(evidence) + "\n")
@@ -369,6 +412,7 @@ def test_historical_plant_receipt_preserves_its_geometry(tmp_path, capsys, arm, 
         assert receipt["changes"] == {
             "scenario_params.effective_robot_plant.radius": 1.0,
             "effective_physics.clearance_definition.robot_radius_m": 1.0,
+            "effective_physics.release_design_parameters.robot_reverse_speed_cap_m_s": 0.5,
         }
     if arm in {"legacy_plant", "rq3_P0"}:
         evidence["algorithm_metadata"]["planner_speed_profile"] = {"name": None}

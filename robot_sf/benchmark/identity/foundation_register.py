@@ -25,7 +25,13 @@ KINDS = FROZEN_KINDS | {
     "scenario-rule",
     "thesis-tooling",
 }
-_MISSING = object()
+#: Ways to give a value per case: selector, the episode field that names the case, its label.
+_SELECTORS = {
+    "$by_scenario": ("scenario_id", "scenario"),
+    "$by_planner": ("algo", "planner"),
+}
+#: The register or the episode has no value here; JSON null is a value.
+MISSING = object()
 
 
 class _RegisterLoader(yaml.SafeLoader):
@@ -131,15 +137,17 @@ def _validate_episode_values(entry_id: str, values: dict[str, Any]) -> None:
             field,
         ):
             raise ValueError(f"{entry_id}: invalid episode field path: {field}")
-        if isinstance(expected, dict) and "$by_scenario" in expected:
-            cases = expected["$by_scenario"]
+        for selector, (_, label) in _SELECTORS.items():
+            if not isinstance(expected, dict) or selector not in expected:
+                continue
+            cases = expected[selector]
             if (
                 len(expected) != 1
                 or not isinstance(cases, dict)
                 or not cases.keys() - {"default"}
                 or any(not name.strip() for name in cases)
             ):
-                raise ValueError(f"{entry_id}: invalid scenario-specific value for {field}")
+                raise ValueError(f"{entry_id}: invalid {label}-specific value for {field}")
     json.dumps(values, sort_keys=True, allow_nan=False)
 
 
@@ -187,27 +195,35 @@ def compare_episode(entries: list[dict[str, Any]], episode: Any) -> None:
         raise ValueError("expected effective-physics.v1 witness")
     for entry in entries:
         for field, expected in (entry["value"] or {}).items():
-            if isinstance(expected, dict) and "$by_scenario" in expected:
-                scenario_id = episode.get("scenario_id")
-                if not isinstance(scenario_id, str) or not scenario_id.strip():
-                    raise ValueError(
-                        f"{entry['id']}: missing scenario_id for scenario-specific value"
-                    )
-                cases = expected["$by_scenario"]
-                expected = cases.get(scenario_id, cases.get("default", _MISSING))
-                if expected is _MISSING:
-                    continue
-            _compare_field(episode, entry["id"], field, expected)
+            expected = value_for_episode(episode, entry["id"], expected)
+            if expected is not MISSING:
+                _compare_field(episode, entry["id"], field, expected)
+
+
+def value_for_episode(episode: dict[str, Any], entry_id: str, expected: Any) -> Any:
+    """Return the value for this episode's scenario or planner, or the one value for all.
+
+    Returns:
+        The expected value; ``MISSING`` when the register names no value for this episode.
+    """
+    for selector, (name_field, label) in _SELECTORS.items():
+        if isinstance(expected, dict) and selector in expected:
+            name = episode.get(name_field)
+            if not isinstance(name, str) or not name.strip():
+                raise ValueError(f"{entry_id}: missing {name_field} for {label}-specific value")
+            cases = expected[selector]
+            return cases.get(name, cases.get("default", MISSING))
+    return expected
 
 
 def _compare_field(episode: dict[str, Any], entry_id: str, field: str, expected: Any) -> None:
     """Distinguish a required omission in a historical record from a JSON null."""
     observed = _episode_field(episode, field)
     if expected == {"$absent": True}:
-        if observed is not _MISSING:
+        if observed is not MISSING:
             raise ValueError(f"{entry_id}: {field} mismatch (expected absent)")
         return
-    if observed is _MISSING:
+    if observed is MISSING:
         raise ValueError(f"{entry_id}: missing episode field {field}")
     if canonical_dumps(observed) != canonical_dumps(expected):
         raise ValueError(
@@ -224,6 +240,6 @@ def _episode_field(episode: dict[str, Any], field: str) -> Any:
     observed: Any = episode
     for part in field.split("."):
         if not isinstance(observed, dict) or part not in observed:
-            return _MISSING
+            return MISSING
         observed = observed[part]
     return observed

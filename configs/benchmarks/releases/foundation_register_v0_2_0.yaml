@@ -3,6 +3,7 @@ release: "0.2.0"
 status: frozen
 # Each value maps a dotted raw episode field to its expected value.
 # $by_scenario selects a value by scenario ID. Without a default, the check applies only to the listed scenarios.
+# $by_planner does the same by planner.
 # Each comparison lists only fields that differ from the main value in the same entry.
 # {$absent: true} requires the field to be absent in that plant's record.
 # The historical plant uses the 0.0.8 force and speed models. Its original 48
@@ -259,15 +260,23 @@ entries:
   - id: F-12
     kind: plant-value
     name: Reverse driving
-    source: "configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml and configs/scenarios/footway_wave_2_v0_2_0.yaml, limited_reverse; robot_sf/robot/differential_drive.py, min_linear_speed; #10709"
+    source: "configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml and configs/scenarios/footway_wave_2_v0_2_0.yaml, max_reverse_speed; configs/benchmarks/backward_driving_v0_2_0.yaml; robot_sf/robot/differential_drive.py, min_linear_speed; #10709"
     value:
-      effective_physics.release_design_parameters.robot_reverse_speed_cap_m_s: 0.50
+      effective_physics.release_design_parameters.robot_reverse_speed_cap_m_s:
+        $by_planner: {default: 0.0, orca: 0.50, social_force: 0.50}
     comparisons:
       legacy_plant:
         effective_physics.release_design_parameters.robot_reverse_speed_cap_m_s: 0.0
       rq3_P0:
         effective_physics.release_design_parameters.robot_reverse_speed_cap_m_s: 0.0
-    note: The 0.50 m/s operating cap applies to the plant. Planner support for reverse commands varies.
+      rq3_P1:
+        effective_physics.release_design_parameters.robot_reverse_speed_cap_m_s: 0.50
+      rq3_P0r:
+        effective_physics.release_design_parameters.robot_reverse_speed_cap_m_s: 0.50
+    note: >-
+      The robot reverses at up to 0.50 m/s. A planner of the study is offered this gear only if its
+      published method or its first configuration provides for it, which holds for ORCA and social force. Turning on
+      the spot stays possible for all. Campaigns that do not name the table keep the robot of the scene files.
   - id: F-13
     kind: plant-value
     name: Simulation time step and command delay

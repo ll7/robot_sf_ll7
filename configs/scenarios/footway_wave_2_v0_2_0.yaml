@@ -11,7 +11,8 @@ scenario_overrides:
   robot_config:
     radius: 0.35
     max_linear_speed: 1.67
-    # Same drive as the main campaign: reverse up to 0.5 m/s (F-12).
+    # Same drive as the main scenes: reverse up to 0.5 m/s (F-12). The campaign decides which
+    # planners get this gear (configs/benchmarks/backward_driving_v0_2_0.yaml).
     limited_reverse: true
     max_reverse_speed: 0.5
   telemetry:

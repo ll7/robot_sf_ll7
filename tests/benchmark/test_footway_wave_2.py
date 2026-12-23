@@ -113,8 +113,9 @@ def test_full_wave_2_inventory_uses_all_planners_and_cells(scenarios):
 NON_YIELDING = ("wave_2_non_yielding_1p80", "wave_2_non_yielding_2p50")
 
 
-def test_every_wave_2_reset_has_main_reverse_and_registered_pedestrian_response(scenarios):
-    """Each reset matches the register: 0.5 m/s reverse, avoidance off only when oncoming."""
+def test_every_wave_2_reset_has_the_registered_drive_and_pedestrian_response(scenarios):
+    """Each reset matches the register: backward gear by planner, avoidance off only when oncoming."""
+    from robot_sf.benchmark.backward_driving import apply_state, state_for
     from robot_sf.benchmark.effective_physics import capture_effective_physics
     from robot_sf.benchmark.identity.foundation_register import compare_episode, load_register
     from robot_sf.benchmark.map_runner.map_runner_env import build_env_config
@@ -122,8 +123,11 @@ def test_every_wave_2_reset_has_main_reverse_and_registered_pedestrian_response(
 
     register = load_register(ROOT / "configs/benchmarks/releases/foundation_register_v0_2_0.yaml")
     entries = [entry for entry in register if entry["id"] in {"F-12", "F-14"}]
+    table = load_campaign_config(CAMPAIGN, repository_root=ROOT).backward_driving
     response = {}
-    for name, row in scenarios.items():
+    for name, scene in scenarios.items():
+        planner = "social_force" if len(response) % 2 else "goal"
+        row = apply_state(scene, state_for(table, planner))
         env = make_robot_env(
             config=build_env_config(row, scenario_path=ROOT / "scoped_scenarios.json"),
             seed=1001,
@@ -134,9 +138,10 @@ def test_every_wave_2_reset_has_main_reverse_and_registered_pedestrian_response(
             physics = capture_effective_physics(env)
         finally:
             env.close()
-        compare_episode(entries, {"effective_physics": physics, "scenario_id": name})
+        episode = {"effective_physics": physics, "scenario_id": name, "algo": planner}
+        compare_episode(entries, episode)
         design = physics["release_design_parameters"]
-        assert design["robot_reverse_speed_cap_m_s"] == 0.5, name
+        assert design["robot_reverse_speed_cap_m_s"] == (0.5 if table[planner] else 0.0), name
         response[name] = design["pedestrian_robot_force_law"]["enabled"]
     assert sorted(name for name, enabled in response.items() if not enabled) == list(NON_YIELDING)
     assert len(response) == 68

@@ -89,6 +89,9 @@ def test_campaign_inherits_the_parent_and_binds_its_plant(
     parent = _yaml(ROOT / bindings["parent"]["campaign_config"])
     campaign = _yaml(_campaign_path(plant))
     expected = dict(parent)
+    # The table names the ten planners of the study. Here the arms are hybrids, whose profiles only
+    # drive forward.
+    expected.pop("backward_driving")
     expected["scenario_matrix"] = bindings["parent"]["scenario_matrix"]
     expected["name"] = f"{STEM}_rq3_{plant}"
     expected["episode_inventory"] = {

@@ -24,6 +24,7 @@ from robot_sf.benchmark.camera_ready_campaign import (
     load_campaign_config,
     prepare_campaign_preflight,
 )
+from robot_sf.benchmark.identity.foundation_register import MISSING, value_for_episode
 from robot_sf.common.artifact_paths import get_repository_root
 from scripts.validation import check_step_zero_seed_pairing as pairing
 
@@ -210,7 +211,7 @@ def write_campaign(
     for key, rows in arms.items():
         arm_dir = root / "runs" / f"{key.lower()}__differential_drive"
         arm_dir.mkdir(parents=True)
-        rows = [dict(r) for r in rows]
+        rows = [{"algo": key, **r} for r in rows]
         for record in rows:
             _write_sidecar(arm_dir, record)
         (arm_dir / "episodes.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
@@ -276,10 +277,8 @@ def bind_arm(
             record.setdefault("effective_physics", {})["schema_version"] = "effective-physics.v1"
             for entry in treatment:
                 for field, value in entry["value"].items():
-                    if isinstance(value, dict) and "$by_scenario" in value:
-                        cases = value["$by_scenario"]
-                        value = cases.get(record["scenario_id"], cases.get("default"))
-                    _set_field(record, field, value)
+                    value = value_for_episode(record, entry["id"], value)
+                    _set_field(record, field, None if value is MISSING else value)
         episodes.write_text("".join(json.dumps(r) + "\n" for r in records))
     return root
 

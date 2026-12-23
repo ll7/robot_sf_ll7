@@ -33,8 +33,10 @@ def _table(**changes):
     return table
 
 
-def test_no_planner_of_the_study_drives_backward():
-    assert _table()["planners"] == dict.fromkeys(inputs.PLANNERS, False)
+def test_only_the_two_methods_that_choose_any_direction_drive_backward():
+    table = _table()["planners"]
+    assert set(table) == set(inputs.PLANNERS)
+    assert {key for key, allowed in table.items() if allowed} == {"orca", "social_force"}
 
 
 def test_every_campaign_names_the_one_table_and_nothing_else_decides():
@@ -83,7 +85,7 @@ def test_table_gives_or_takes_the_robots_backward_gear(tmp_path, allowed):
     table = _table(socnav_sampling=allowed)
     after = _scenarios_of(load_campaign_config(_write(tmp_path, table)), tmp_path)
     for key, scenario in after.items():
-        wanted = allowed and key == "socnav_sampling"
+        wanted = allowed if key == "socnav_sampling" else key in ("orca", "social_force")
         assert scenario.pop("backward_driving") is wanted
         assert scenario["robot_config"].pop("limited_reverse") is wanted
         before[key]["robot_config"].pop("limited_reverse")
@@ -91,16 +93,17 @@ def test_table_gives_or_takes_the_robots_backward_gear(tmp_path, allowed):
 
 
 def test_campaign_refuses_a_profile_that_disagrees(tmp_path):
-    for key in ("orca", inputs.HYBRID, inputs.CONTINUOUS):
+    changes = {"orca": False, inputs.HYBRID: True, inputs.CONTINUOUS: True}
+    for key, allowed in changes.items():
         with pytest.raises(ValueError, match=f"{key}: the profile and the campaign disagree"):
-            load_campaign_config(_write(tmp_path, _table(**{key: True})))
+            load_campaign_config(_write(tmp_path, _table(**{key: allowed})))
     profile = tmp_path / "orca.yaml"
-    profile.write_text("orca_velocity_conversion: reverse_capable\n", encoding="utf-8")
+    profile.write_text("orca_velocity_conversion: forward_only\n", encoding="utf-8")
     other = {"orca": {"algo_config": str(profile)}}
     with pytest.raises(ValueError, match="orca: the profile"):
         load_campaign_config(_write(tmp_path, _table(), other))
-    cfg = load_campaign_config(_write(tmp_path, _table(orca=True), other))
-    assert state_for(cfg.backward_driving, "orca", profile) is True
+    cfg = load_campaign_config(_write(tmp_path, _table(orca=False), other))
+    assert state_for(cfg.backward_driving, "orca", profile) is False
 
 
 def test_campaign_refuses_an_unnamed_planner_and_wrong_entries(tmp_path):

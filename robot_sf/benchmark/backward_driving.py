@@ -1,7 +1,7 @@
 """One place for the question which planners may drive backward.
 
-A campaign names a file (or writes the table itself) under ``backward_driving``. The campaign gives
-or takes the backward gear of the robot that each planner drives. ORCA and the hybrids have a
+A campaign names a file (or writes the table itself) under ``backward_driving``. The robot is the same
+for all; the campaign gives its backward gear only to planners made for it. ORCA and the hybrids have a
 setting of their own in their profile; the campaign refuses a profile that disagrees. Every row
 records the state under ``scenario_params.backward_driving``. Turning on the spot is always allowed.
 """
@@ -21,13 +21,14 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 _HYBRID = "hybrid_rule_v4_fast_progress_static_escape"
-#: Planners whose profile has a setting: its name, the value that allows backward driving, and
-#: what the planner does without the setting.
-PROFILE_SETTINGS: dict[str, tuple[str, Any, Any]] = {
-    "orca": ("orca_velocity_conversion", "reverse_capable", "forward_only"),
-    _HYBRID: ("v4_reverse_candidates_enabled", True, False),
-    f"{_HYBRID}_continuous": ("v4_reverse_candidates_enabled", True, False),
+#: Planners whose profile has a setting: its name and the value that allows backward driving.
+PROFILE_SETTINGS: dict[str, tuple[str, Any]] = {
+    "orca": ("orca_velocity_conversion", "reverse_capable"),
+    _HYBRID: ("v4_reverse_candidates_enabled", True),
+    f"{_HYBRID}_continuous": ("v4_reverse_candidates_enabled", True),
 }
+#: Files that supply what a profile leaves out.
+PRESETS = {"orca": "configs/algos/orca_release_v0_2_0.yaml"}
 #: Planners without a backward command.
 FORWARD_ONLY = frozenset({"goal", "sacadrl"})
 
@@ -57,8 +58,11 @@ def parse_backward_driving(raw: Any, *, read: Callable[[str], str]) -> dict[str,
 
 
 def _profile_allows(key: str, profile: Path | None) -> bool:
-    name, allowing, default = PROFILE_SETTINGS[key]
+    name, allowing = PROFILE_SETTINGS[key]
     settings: dict[str, Any] = {}
+    if key in PRESETS:
+        path = get_repository_root() / PRESETS[key]
+        settings.update(yaml.safe_load(path.read_text(encoding="utf-8")))
     if profile is not None:
         content = yaml.safe_load(profile.read_text(encoding="utf-8")) or {}
         if base := content.get("base_config_path"):
@@ -66,7 +70,7 @@ def _profile_allows(key: str, profile: Path | None) -> bool:
             settings.update(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
         settings.update(content)
         settings.update(content.get("params") or {})
-    return settings.get(name, default) == allowing
+    return settings.get(name) == allowing
 
 
 def state_for(table: Mapping[str, bool], key: str, profile: Path | None) -> bool:

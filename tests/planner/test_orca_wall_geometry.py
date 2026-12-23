@@ -1,5 +1,6 @@
 """The walls ORCA avoids must have the size of the real walls plus the registered margin."""
 
+from itertools import pairwise
 from types import SimpleNamespace
 
 import numpy as np
@@ -9,6 +10,7 @@ from shapely.ops import unary_union
 
 from robot_sf.nav.occupancy_grid import GridChannel, GridConfig, OccupancyGrid
 from robot_sf.planner.socnav import ORCAPlannerAdapter, SocNavPlannerConfig
+from robot_sf.robot.differential_drive import DifferentialDriveSettings
 
 pytest.importorskip("rvo2")
 ROBOT_RADIUS = 0.35
@@ -205,3 +207,79 @@ def test_heading_search_keeps_the_solvers_wall_constraints(side, gap, monkeypatc
     (asked, picked) = chosen[0]
     assert side * asked[1] <= 1e-6, "the solver itself does not steer into the wall"
     assert side * picked[1] <= 1e-6, f"the search turned towards the wall: {picked}"
+
+
+def _backing_adapter(walls):
+    """ORCA with the backward conversion, bound to a robot that may back up at 0.50 m/s."""
+    drive = DifferentialDriveSettings(
+        radius=ROBOT_RADIUS,
+        max_linear_speed=1.67,
+        max_angular_speed=1.0,
+        limited_reverse=True,
+        max_reverse_speed=0.5,
+    )
+    env = _environment(polygons=walls)
+    env.env_config.robot_config = drive
+    env.simulator.robots = [SimpleNamespace(config=drive)]
+    lines = [segment for polygon in walls for segment in pairwise(list(polygon.exterior.coords))]
+    env.simulator.map_def = env.map_def
+    env.simulator.iter_obstacle_segments = lambda: lines
+    env.simulator.get_obstacle_lines = lambda: np.reshape(lines, (-1, 4))
+    config = SocNavPlannerConfig(max_linear_speed=1.67, orca_velocity_conversion="reverse_capable")
+    adapter = ORCAPlannerAdapter(config)
+    adapter.bind_env(env)
+    return adapter
+
+
+@pytest.mark.parametrize("side", [-1, 1])
+@pytest.mark.parametrize("gap", [0.09, 0.11])
+@pytest.mark.parametrize("permitted", [False, True], ids=["correction", "without_it"])
+def test_backing_robot_keeps_the_solvers_wall_constraints(
+    side, gap, permitted, monkeypatch
+) -> None:
+    """The state of the test above, driven backward at the robot's limit of 0.50 m/s."""
+    walls = _corridor(1.80)
+    adapter = _backing_adapter(walls)
+    if permitted:
+        monkeypatch.setattr(adapter, "_heading_permitted", lambda direction: True)
+    chosen = []
+    search = adapter._get_safe_heading
+
+    def record(robot_pos, direction, observation):
+        result = search(robot_pos, direction, observation)
+        chosen.append((direction, result[0]))
+        return result
+
+    monkeypatch.setattr(adapter, "_get_safe_heading", record)
+    wish = 1.67 * np.array([np.cos(np.radians(17.0)), -side * np.sin(np.radians(17.0))])
+    monkeypatch.setattr(adapter, "_apply_commit_bias", lambda **_: wish)
+    position = (10.0, 3.0 + side * (0.9 - ROBOT_RADIUS - gap))
+    heading = np.pi + side * 0.045
+    observation = _observation(
+        walls, position, heading, person=(11.9, 3.0 - side * 0.05), speed=-0.5
+    )
+    linear, _ = adapter.plan(observation)
+
+    (asked, picked) = chosen[0]
+    assert side * asked[1] <= 1e-6
+    turned_to_the_wall = bool(side * picked[1] > 1e-6)
+    assert turned_to_the_wall is permitted
+    if not permitted:
+        assert linear < 0.0, "the robot backs up here"
+
+
+@pytest.mark.parametrize("behind", [0.02, 0.30, 3.0])
+def test_robot_does_not_back_into_a_wall(behind, monkeypatch) -> None:
+    """The solver asks for 1 m/s straight back. A wall ends the room behind the robot."""
+    back = 10.0 - ROBOT_RADIUS - behind
+    walls = [box(back - 1.0, 0.0, back, 6.0)]
+    adapter = _backing_adapter(walls)
+    monkeypatch.setattr(adapter, "plan_velocity_world", lambda _: np.array([-1.0, 0.0]))
+    monkeypatch.setattr(
+        adapter, "_get_safe_heading", lambda pos, direction, observation: (direction, 0.0)
+    )
+    linear, _ = adapter.plan(_observation(walls, (10.0, 3.0), 0.0))
+    if behind > 1.0:
+        assert linear == pytest.approx(-0.5)  # room to stop, at the robot's limit
+    else:
+        assert linear == 0.0

@@ -9,6 +9,7 @@
 #   dt                  another simulation step
 #   campaigns           the condition runs once in each of these campaigns, instead of ``campaign``
 #   scenes_per_campaign only this many scenes, evenly spaced in file order
+#   side_test           reflect the resolved script and record first contact sides
 #   telemetry           another recording
 #   starts              how many starts each scene and planner gets in the study
 #   use                 study, check, or development

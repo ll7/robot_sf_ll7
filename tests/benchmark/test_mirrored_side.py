@@ -166,3 +166,48 @@ def test_contact_interpolates_pose_at_touch():
     assert contact["side"] == "left"
     assert contact["bearing_deg"] == pytest.approx(90)
     assert contact["step_fraction"] == pytest.approx(0.5)
+
+
+def test_redraw_and_waypoint_noise_use_source_coordinates(scripts, monkeypatch):
+    from robot_sf.nav import navigation
+
+    scene = scripts[LEADER]
+    config = map_runner_episode._build_env_config(
+        scene, scenario_path=ROOT / "scoped_scenarios.json"
+    )
+    (world,) = config.map_pool.map_defs.values()
+    mirrored = {**scene, "side_test": side.MIRROR}
+    side.apply_side_test(config, mirrored)
+    (other,) = config.map_pool.map_defs.values()
+    blocked = SimpleNamespace(intersects=lambda point: True)
+    monkeypatch.setattr(navigation, "robot_start_exclusions", lambda *args: [blocked])
+    retries = []
+
+    def draw(zone, count, *, rng=None, **kwargs):
+        if rng is None:
+            return [zone[0]]
+        retries.append(rng.random())
+        return [(zone[0][0], zone[0][1] + retries[-1])]
+
+    monkeypatch.setattr(navigation, "sample_zone", draw)
+    monkeypatch.setattr(np.random, "normal", lambda mean, std, size: np.full(size, 0.02))
+    paths = []
+    for layout in (world, other):
+        monkeypatch.setattr(
+            layout,
+            "_navigation_settings",
+            navigation.NavigationSettings(waypoint_noise_enabled=True, waypoint_noise_std=0.1),
+            raising=False,
+        )
+        paths.append(
+            navigation.sample_route(
+                layout, 0, robot_radius=0.35, robot_goal_sampling_policy="footprint_clearance_v2"
+            )
+        )
+    assert len(retries) == 2 and retries[0] == retries[1]
+    expected = np.asarray(paths[0]) * [1, -1] + [0, world.height]
+    np.testing.assert_allclose(paths[1], expected, rtol=0, atol=1e-10)
+    side.apply_side_test(config, mirrored)
+    (back,) = config.map_pool.map_defs.values()
+    assert back.robot_routes == world.robot_routes
+    assert back.single_pedestrians == world.single_pedestrians

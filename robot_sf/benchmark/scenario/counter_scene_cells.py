@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any
 
 import yaml
 from loguru import logger
+from pysocialforce.config import DesiredForceConfig
 
 from robot_sf.benchmark.scenario import passage_set_cells as passages
 
@@ -104,6 +105,29 @@ def corridor_scenes() -> list[passages.Scene]:
     return scenes
 
 
+def _release(distance: float, speed: float, arrival: float) -> float:
+    """Return the start delay with which a person at rest covers ``distance`` by ``arrival``.
+
+    A person who starts later begins at rest. The goal force closes the gap to the walking speed
+    with its relaxation time, one simulation step after the other. The delay is a whole number of
+    steps, so the arrival is met within half a step.
+    """
+    share = passages.STEP_S / DesiredForceConfig().relaxation_time
+    now, steps, walked = 0.0, 0, 0.0
+    while True:
+        now += share * (speed - now)
+        if walked + now * passages.STEP_S >= distance:
+            break
+        walked += now * passages.STEP_S
+        steps += 1
+    needed = (steps + (distance - walked) / (now * passages.STEP_S)) * passages.STEP_S
+    # The person already walks in the step in which the delay runs out.
+    delay = (round((arrival - needed) / passages.STEP_S) + 1) * passages.STEP_S
+    if delay <= 0.0:
+        raise ValueError("the person would have to start before the episode")
+    return round(delay, 4)
+
+
 def _door_walkers() -> dict[str, tuple[passages.Walker, dict[str, Any]]]:
     """Return the five one-person variants of a doorway.
 
@@ -121,7 +145,7 @@ def _door_walkers() -> dict[str, tuple[passages.Walker, dict[str, Any]]]:
         (meeting_x, line + aside),
         ((meeting_x, line - passages._aside(3)),),
         speed,
-        delay=arrives - aside / speed,
+        delay=_release(aside, speed, arrives),
     )
     # The walking line turns aside only behind the meeting point.
     onward = ((meeting_x - 1.0, line), passages._exit(meeting_x - 2.0, -1, 1))

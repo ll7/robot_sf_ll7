@@ -97,7 +97,7 @@ def test_empty_sidewalks_are_the_five_layouts():
         assert start["robot"]["position"] == original["robot"]["position"]
 
 
-def test_corridors_and_doors_have_the_named_size_and_times():
+def test_corridors_and_doors_have_the_named_size():
     rows = [*cells.corridor_scenes(), *cells.door_scenes(), *cells.empty_door_scenes()]
     assert len({scene.name for scene in rows}) == 6 + 20 + 4
     for scene in rows:
@@ -107,17 +107,53 @@ def test_corridors_and_doors_have_the_named_size_and_times():
         assert free == pytest.approx(scene.facts["width_m"], abs=1e-6)
         assert scene.far_x - passages.OPENING_X == pytest.approx(scene.facts["depth_m"])
     walkers = {v: w for v, (w, _) in cells._door_walkers().items()}
-    robot = passages.robot_time(passages.OPENING_X - 1.5 - passages.START_X)
-
-    def reaches_line(walker):
-        ahead = abs(walker.start[1] - 6.0) if walker.start[1] != 6.0 else walker.start[0] - 7.5
-        return walker.delay + ahead / walker.speed
-
-    assert reaches_line(walkers["crossing"]) == pytest.approx(robot)
-    assert reaches_line(walkers["toward"]) == pytest.approx(robot)
-    assert reaches_line(walkers["crossing_later"]) == pytest.approx(robot + 2.0)
     assert walkers["from_opening"].delay == 0.0 and walkers["from_opening_later"].delay == 2.0
     assert {w.speed for w in walkers.values()} == {1.3}
+
+
+#: An undisturbed robot reaches the point 1.5 m before the entry 3.829 s after the start: 1.67 s to
+#: speed up to 1.67 m/s at 1 m/s2, then 3.6056 m at that speed.
+ROBOT_AT_POINT_S = 3.829
+
+
+@pytest.mark.parametrize("width", ["1p25", "1p35", "1p45", "1p85"])
+@pytest.mark.parametrize(
+    ("variant", "axis", "place", "expected"),
+    [
+        ("crossing", 1, 6.0, ROBOT_AT_POINT_S),
+        ("crossing_later", 1, 6.0, ROBOT_AT_POINT_S + 2.0),
+        ("toward", 0, 7.5, ROBOT_AT_POINT_S),
+    ],
+)
+def test_person_alone_is_at_the_meeting_point_in_time(width, variant, axis, place, expected):
+    """Measured in the simulator with a parked robot and people who ignore it."""
+    path = "counter_doors_people.yaml"
+    scene = _scenes(path)[f"counter_door_{width}_{variant}"]
+    scene["simulation_config"] = {
+        **scene["simulation_config"],
+        "prf_config": {"is_active": False},
+        "interventions": {"delay_release": {"step": 0, "seconds": 1000.0}},
+        "desired_speed_mean": 1.3,
+        "desired_speed_std": 0.0,
+    }
+    row = map_runner._run_map_episode(
+        scene,
+        1001,
+        horizon=70,
+        dt=0.1,
+        record_forces=False,
+        snqi_weights=None,
+        snqi_baseline=None,
+        algo="goal",
+        scenario_path=(CONFIGS / path).resolve(),
+        record_simulation_step_trace=True,
+    )
+    trace = row["algorithm_metadata"]["simulation_step_trace"]
+    frames = [trace["reset"], *trace["steps"]]
+    place_at = [f["pedestrians"][0]["position"][axis] - place for f in frames]
+    after = next(i for i, left in enumerate(place_at) if left <= 0.0)
+    share = place_at[after - 1] / (place_at[after - 1] - place_at[after])
+    assert (after - 1 + share) * 0.1 == pytest.approx(expected, abs=0.05)
 
 
 def _box(area):

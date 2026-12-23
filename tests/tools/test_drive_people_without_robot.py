@@ -307,6 +307,81 @@ def test_resuming_reads_changed_recordings_again(arrived, tmp_path):
     assert hashlib.sha256(data).hexdigest() == line["sha256"]
 
 
+def _two(arrived, tmp_path, change) -> tuple[int, Path, list[dict]]:
+    """Read a trip whose row was changed, and after it an intact one of another planner."""
+    file, _ = arrived
+    bad = _copy(file, tmp_path / "a")
+    bad.write_text(change(bad.read_text()))
+    _copy(file, tmp_path / "b").parent.rename(tmp_path / "b" / "other")
+    out = tmp_path / "out"
+    code = alone.main(["--recorded", str(tmp_path / "a"), str(tmp_path / "b"), "--out", str(out)])
+    return code, out, [json.loads(v) for v in (out / "trips_0_of_1.jsonl").read_text().splitlines()]
+
+
+def _with(**changes):
+    def change(text):
+        row = json.loads(text)
+        for key, value in changes.items():
+            section, _, name = key.rpartition("__")
+            (row[section] if section else row)[name] = value
+        return json.dumps(row) + "\n"
+
+    return change
+
+
+@pytest.mark.parametrize(
+    ("changes", "name"),
+    [
+        ({"scenario_params__run_horizon": 60}, "time limit"),
+        ({"horizon": 60}, "time limit"),
+        ({"scenario_params__run_dt": 0.2}, "time step"),
+        ({"termination_reason": "succesS"}, "ending"),
+        ({"termination_reason": "collision"}, "ending"),
+    ],
+)
+def test_row_that_contradicts_its_recording_is_not_read(arrived, tmp_path, changes, name):
+    """One wrong character in the row, with an intact path and checksum."""
+    code, out, lines = _two(arrived, tmp_path, _with(**changes))
+    assert code == 1
+    assert [(v["kind"], v.get("planner")) for v in lines] == [
+        ("without robot", None),
+        ("replay", "other"),
+    ]
+    assert lines[0]["steps"] == 600  # the limit of the intact recording
+    (entry,) = _not_read(out)
+    assert entry["planner"] == "goal" and name in entry["reason"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda text: text[:-30],
+        lambda text: text.replace('"path":', '"paht":'),
+        lambda text: text.replace('"seed": 1001', '"seed": "x"'),
+    ],
+)
+def test_damaged_row_is_listed_and_the_others_go_on(arrived, tmp_path, change):
+    code, out, lines = _two(arrived, tmp_path, change)
+    assert code == 1 and [v["kind"] for v in lines] == ["without robot", "replay"]
+    (entry,) = _not_read(out)
+    assert entry["planner"] == "goal" and "damaged row 1" in entry["reason"]
+
+
+def test_every_recording_is_listed_when_none_starts_like_the_run(arrived, tmp_path):
+    def shift(steps):
+        steps[0]["pedestrians"][0]["position"][0] += 1e-3
+
+    for name in ("a", "b"):
+        _change(_copy(arrived[0], tmp_path / name), shift)
+    (tmp_path / "b" / "goal").rename(tmp_path / "b" / "other")
+    out = tmp_path / "out"
+    code = alone.main(["--recorded", str(tmp_path / "a"), str(tmp_path / "b"), "--out", str(out)])
+    assert code == 1 and (out / "trips_0_of_1.jsonl").read_text() == ""
+    entries = _not_read(out)
+    assert {v["planner"] for v in entries} == {"goal", "other", None}
+    assert all("reset differ" in v["reason"] for v in entries)
+
+
 def test_run_that_was_cut_off_goes_on_where_it_stopped(arrived, tmp_path):
     copied = _copy(arrived[0], tmp_path)
     with (
@@ -314,6 +389,8 @@ def test_run_that_was_cut_off_goes_on_where_it_stopped(arrived, tmp_path):
         pytest.raises(KeyboardInterrupt),
     ):
         _run(tmp_path, copied)
+    with next((tmp_path / "out").glob("*.new")).open("a") as stream:
+        stream.write('{"scenario_id": "x", "inner": {}')  # the last line is incomplete
     with patch.object(alone, "run", side_effect=AssertionError("done before the stop")):
         code, _, lines = _run(tmp_path, copied)
     assert code == 0 and [v["kind"] for v in lines] == ["without robot", "replay"]

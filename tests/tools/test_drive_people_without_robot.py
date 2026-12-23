@@ -21,14 +21,16 @@ if TYPE_CHECKING:
 STEPS = 60
 
 
-def _record(folder: Path, scene: str = "francis2023_crowd_navigation", **changes) -> Path:
-    """Drive the goal baseline for a few steps and store it as a campaign does."""
+def _record(
+    folder: Path, scene: str = "francis2023_crowd_navigation", steps: int = STEPS, **changes
+) -> Path:
+    """Drive the goal baseline and store the trip as a campaign does."""
     scenario = {**inputs._scenario(scene, 1001), **changes, "telemetry": {"analysis_trace": "gzip"}}
-    scenario["simulation_config"] = {**scenario["simulation_config"], "max_episode_steps": STEPS}
+    scenario["simulation_config"] = {**scenario["simulation_config"], "max_episode_steps": steps}
     row = map_runner._run_map_episode(
         scenario,
         1001,
-        horizon=STEPS,
+        horizon=steps,
         dt=0.1,
         record_forces=True,
         snqi_weights=None,
@@ -64,7 +66,7 @@ def test_people_start_as_recorded_and_walk_on_without_the_robot(tmp_path, capsys
     file = _record(tmp_path)
     code, out, (line,) = _run(tmp_path, file)
     assert code == 0 and line["largest_difference"] <= 1e-9
-    assert line["steps"] == STEPS and line["recordings"] == 1
+    assert line["steps"] == STEPS and line["recorded_planners"] == ["goal"]
     result = json.loads(gzip.decompress((out / line["path"]).read_bytes()))
     recorded = json.loads(gzip.decompress(_path_of(file).read_bytes()))["steps"]
     here = np.array([frame["people"] for frame in result["frames"]])
@@ -74,7 +76,9 @@ def test_people_start_as_recorded_and_walk_on_without_the_robot(tmp_path, capsys
     shared = min(len(here), len(there))
     assert np.abs(here[:shared] - there[:shared]).max() > 0.01  # the robot changed their walk
     printed = "".join(capsys.readouterr()).splitlines()
-    assert [v for v in printed if v.startswith("share")] == ["share 0/1: 1 starts, 0 refused"]
+    (summary,) = [v for v in printed if v.startswith("share")]
+    assert "'starts without the robot': 1" in summary and "refused 0" in summary
+    assert "replays" not in summary and "'trips in which the robot did not arrive': 1" in summary
     # A second start has nothing to do.
     before = (out / line["path"]).stat().st_mtime_ns
     _, _, again = _run(tmp_path, file)
@@ -111,3 +115,84 @@ def test_other_walking_speeds_are_refused(tmp_path, capsys):
     file.write_text(json.dumps(row) + "\n")
     code, _, lines = _run(tmp_path, file)
     assert code == 1 and not lines and "walking speeds differ" in capsys.readouterr().err
+
+
+#: People on routes in groups, and one person on a path of their own. The robot arrives in both.
+ARRIVES = {"classic_head_on_corridor_low": "route", "francis2023_intersection_wait": "own path"}
+
+
+def _change(file: Path, change) -> None:
+    """Change the stored path of the recording."""
+    path = _path_of(file)
+    recorded = json.loads(gzip.decompress(path.read_bytes()))
+    change(recorded["steps"])
+    path.write_bytes(gzip.compress(json.dumps(recorded).encode()))
+
+
+@pytest.fixture(scope="module", params=ARRIVES)
+def arrived(request, tmp_path_factory):
+    file = _record(tmp_path_factory.mktemp("arrived"), request.param, steps=600)
+    assert json.loads(file.read_text())["termination_reason"] == "success"
+    return file, ARRIVES[request.param]
+
+
+def test_replay_repeats_the_trip_and_walks_on_without_the_robot(arrived, tmp_path):
+    file, walks = arrived
+    code, out, lines = _run(tmp_path, file)
+    assert code == 0 and (out / "not_read_0_of_1.jsonl").read_text() == ""
+    (line,) = [v for v in lines if v["kind"] == "replay"]
+    assert line["planner"] == "goal" and line["largest_difference"] <= 1e-9
+    assert line["largest_robot_difference_m"] <= 1e-9
+    result = json.loads(gzip.decompress((out / line["path"]).read_bytes()))
+    recorded = json.loads(gzip.decompress(_path_of(file).read_bytes()))["steps"]
+    assert line["robot_taken_out_at_step"] == len(recorded) - 1 < line["steps"]
+    for frame, there in zip(result["frames"], recorded, strict=False):
+        np.testing.assert_allclose(frame["people"], alone._recorded_state(there), atol=1e-9)
+    people = result["people"]
+    own = [i for i, p in enumerate(people) if p["walks"] in ("own path", "route")]
+    assert walks in {people[i]["walks"] for i in own}
+    there = alone.arrivals(people, result["frames"], 0.50)
+    assert all(there[i] is not None for i in own)
+    for i in own:
+        if people[i]["walks"] == "own path":
+            places = np.array([f["people"][i][:2] for f in result["frames"]])
+            gap = np.linalg.norm(places - people[i]["path"][-1], axis=1)
+            assert gap[there[i]] <= 0.50 and (gap[: there[i]] > 0.50).all()
+
+
+def test_replay_with_another_arrival_is_not_read_but_listed(arrived, tmp_path):
+    """Somebody whom the recording has at their goal earlier than the replay."""
+    file, walks = arrived
+    row = json.loads(file.read_text())
+    copied = tmp_path / "goal" / "episodes.jsonl"
+    path = copied.parent / row["episode_trajectory"]["path"]
+    path.parent.mkdir(parents=True)
+    copied.write_text(file.read_text())
+    path.write_bytes(_path_of(file).read_bytes())
+    people = alone.replay(row, path)["people"]
+    who = next(i for i, p in enumerate(people) if p["walks"] == walks)
+
+    def arrive(steps):
+        if walks == "route":
+            steps[5]["pedestrians"][who]["route_restarts"] = 1
+        else:
+            steps[5]["pedestrians"][who]["position"] = people[who]["path"][-1]
+
+    _change(copied, arrive)
+    code, out, lines = _run(tmp_path, copied)
+    assert code == 1 and [v["kind"] for v in lines] == ["without robot"]
+    (entry,) = [json.loads(v) for v in (out / "not_read_0_of_1.jsonl").read_text().splitlines()]
+    assert entry["planner"] == "goal" and "arrivals differ" in entry["reason"]
+
+
+def test_replay_needs_the_recorded_route_changes(arrived, tmp_path):
+    file, _ = arrived
+    row = json.loads(file.read_text())
+    path = tmp_path / "x" / "y" / "z.json.gz"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(_path_of(file).read_bytes())
+    recorded = json.loads(gzip.decompress(path.read_bytes()))
+    del recorded["steps"][3]["pedestrians"][0]["route_restarts"]
+    path.write_bytes(gzip.compress(json.dumps(recorded).encode()))
+    with pytest.raises(KeyError, match="route_restarts"):
+        alone.replay(row, path)

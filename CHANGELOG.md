@@ -49,9 +49,10 @@ campaign files and limits. Publication dates, results and DOIs belong in the
   of a sidewalk delivery robot. Braking rises from 1.0 to 2.5 m/s² and
   angular acceleration from 1.0 to 3.2 rad/s². Reverse stays off unless
   `limited_reverse` is set, and the planner must then request it.
-- **Robot view.** By default the robot now sees people within 10 m. Walls
-  and nearer people hide others, and a lost track continues for up to 0.5 s.
-  Set `observation_visibility.enabled` to false for the full view of 0.0.7.
+- **Robot view.** By default the observed pedestrian list and grid now hold
+  people within 10 m. Walls and nearer people hide others, and a lost track
+  continues for up to 0.5 s. Set `observation_visibility.enabled` to false
+  for the full view of 0.0.7.
 - **Pedestrian model.** Select the new model with
   `simulation_config.obstacle_force_law: moussaid_2009_nearest_v1`, as the
   campaigns do. People then have a radius of 0.28 m, aim for 1.30 m/s and may
@@ -59,8 +60,8 @@ campaign files and limits. Publication dates, results and DOIs belong in the
   the robot, and wall forces use the nearest wall point. Specify a scripted
   desired speed directly instead of scaling its initial velocity. A scripted
   start too close to the robot start stops the load instead of being moved.
-  Without this setting an environment keeps the 0.0.7 walking model and a
-  radius of 0.40 m.
+  Without this setting an environment keeps the earlier walking model, a
+  radius of 0.40 m and a usual walking speed of 0.65 m/s.
 - Comfort events now count the robot's force alone because the
   pedestrian's own acceleration could cross the threshold without a robot.
 - **Planners.** The comparison has ten planners instead of 14. `ppo` and
@@ -75,8 +76,8 @@ campaign files and limits. Publication dates, results and DOIs belong in the
   the revised world and pinned for a two-second forecast. Replace older
   profiles and verify the checkpoint before running (#10859–#10861).
 - **Display colors.** Maps, the viewer, films and figures share one set of
-  colors. Code that samples rendered frames sees the new colors.
-  `LEGACY_COLORS` restores the old ones in the viewer.
+  colors. Code that samples rendered frames sees the new colors. Image
+  observations keep the old ones. `LEGACY_COLORS` restores them in the viewer.
   [Scene colors](docs/SIM_VIEW.md#scene-colors-and-markers)
 
 ### Fixed

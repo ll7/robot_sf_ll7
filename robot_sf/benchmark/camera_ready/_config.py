@@ -1003,6 +1003,31 @@ def _resolved_seed_inventory(scenarios: list[dict[str, Any]]) -> list[int]:
     return sorted(seeds)
 
 
+def _require_backward_agreement(cfg: CampaignConfig) -> None:
+    """Refuse a planner whose settings in any scene disagree with ``backward_driving``."""
+    from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import (  # noqa: PLC0415
+        resolve_episode_policy_runtime,
+    )
+
+    scenarios = _load_campaign_scenarios(cfg)
+    for planner in cfg.planners:
+        if not planner.enabled:
+            continue
+        allowed = state_for(cfg.backward_driving, planner.key)
+        profile = planner.algo_config_path
+        for scenario in scenarios:
+            try:
+                resolve_episode_policy_runtime(
+                    default_algo=planner.algo,
+                    algo_config_path=str(profile) if profile is not None else None,
+                    scenario={**scenario, "backward_driving": allowed},
+                    seed=0,
+                )
+            except ValueError as error:
+                name = scenario.get("name") or scenario.get("scenario_id")
+                raise ValueError(f"{planner.key}, {name}: {error}") from error
+
+
 def _validate_campaign_config(cfg: CampaignConfig) -> None:  # noqa: C901, PLR0912, PLR0915
     """Validate campaign-level invariants after config parsing."""
     if (
@@ -1021,9 +1046,7 @@ def _validate_campaign_config(cfg: CampaignConfig) -> None:  # noqa: C901, PLR09
                 "scenario_overrides": cfg.scenario_overrides,
             }
         )
-        for planner in cfg.planners:
-            if planner.enabled:
-                state_for(cfg.backward_driving, planner.key, planner.algo_config_path)
+        _require_backward_agreement(cfg)
     if cfg.scenario_horizons_path is not None and not cfg.scenario_horizons_path.is_file():
         raise FileNotFoundError(
             f"Scenario horizon schedule not found: {cfg.scenario_horizons_path}"

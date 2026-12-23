@@ -697,6 +697,8 @@ class SocNavPlannerConfig:
             self.predictive_pedestrian_predictor = init_vars[9]
         for name, value in zip(_COUNTER_EXPERIMENT_DEFAULTS, init_vars[10:], strict=False):
             setattr(self, name, value)
+        if type(self.predictive_allow_reverse_candidates) is not bool:
+            raise TypeError("predictive_allow_reverse_candidates must be true or false")
 
     def __getattribute__(self, name: str) -> Any:
         """Expose the resolved kernel selector without serializing its default.

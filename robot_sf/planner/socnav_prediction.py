@@ -1001,7 +1001,13 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
                 float(v) for v in self.config.predictive_near_field_heading_deltas
             )
 
-        if bool(self.config.predictive_allow_reverse_candidates):
+        drive = getattr(self, "_prediction_drive_settings", None)
+        # A robot without a backward gear gets no backward candidate at all. Cutting its speed
+        # after the scoring would be too late: a scored move can displace another one.
+        extra_reverse = self.config.predictive_allow_reverse_candidates and (
+            drive is None or self._frozen_inputs or plant_reverse_speed(drive) > 0.0
+        )
+        if extra_reverse:
             reverse_ratios = [float(v) for v in self.config.predictive_reverse_candidate_speeds]
             reverse_allowed = not bool(self.config.predictive_reverse_near_field_only)
             reverse_allowed = reverse_allowed or (
@@ -1011,14 +1017,8 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
                 base_speed_ratios.extend(reverse_ratios)
 
         max_v = float(self.config.max_linear_speed) * float(np.clip(cap_ratio, 0.1, 1.0))
-        min_v = (
-            -float(self.config.max_linear_speed)
-            if bool(self.config.predictive_allow_reverse_candidates)
-            else 0.0
-        )
-        plant_reverse = min(
-            plant_reverse_speed(getattr(self, "_prediction_drive_settings", None)), max_v
-        )
+        min_v = -float(self.config.max_linear_speed) if extra_reverse else 0.0
+        plant_reverse = min(plant_reverse_speed(drive), max_v)
         if plant_reverse > 0.0:
             # The bound plant accepts reverse (#10675): mirror every forward speed
             # sample so the lattice spans the plant's reverse range.

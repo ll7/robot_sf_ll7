@@ -16,6 +16,7 @@ from typing import Any
 import yaml
 
 from robot_sf.benchmark.algorithm_readiness import predictive_planner_key
+from robot_sf.benchmark.backward_driving import require_agreement
 from robot_sf.benchmark.local_model_artifacts import validate_no_local_model_artifacts
 from robot_sf.benchmark.map_runner.map_runner_trace import _scenario_id
 from robot_sf.benchmark.map_runner_policies.planner_speed_profile import LEGACY_PLANNER_CAPS
@@ -477,6 +478,8 @@ def resolve_episode_policy_runtime(
     config = _apply_planner_selector_v2_context(algo, config, scenario=scenario, seed=seed)
     config = _apply_explicit_pedestrian_radius(algo, config, scenario)
     config = _apply_foundation_orca_preset(algo, config, scenario)
+    if "backward_driving" in scenario:
+        require_agreement(algo, config, scenario["backward_driving"])
     config = _apply_world_pedestrian_radius(algo, config, scenario)
     return algo, _apply_scenario_uncertainty_envelope_config(algo, config, scenario)
 

@@ -790,8 +790,7 @@ def _prepare_campaign_planner_variant_run(
                 cfg.telemetry
             )
         if cfg.backward_driving is not None:
-            state = state_for(cfg.backward_driving, planner.key, planner.algo_config_path)
-            scoped = apply_state(scoped, state)
+            scoped = apply_state(scoped, state_for(cfg.backward_driving, planner.key))
         scoped_scenarios.append(scoped)
     return _CampaignPlannerVariantRun(
         kinematics=kinematics,

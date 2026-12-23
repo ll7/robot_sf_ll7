@@ -1,9 +1,10 @@
 """One place for the question which planners may drive backward.
 
 A campaign names a file (or writes the table itself) under ``backward_driving``. The robot is the same
-for all; the campaign gives its backward gear only to planners made for it. ORCA and the hybrids have a
-setting of their own in their profile; the campaign refuses a profile that disagrees. Every row
-records the state under ``scenario_params.backward_driving``. Turning on the spot is always allowed.
+for all; the campaign gives its backward gear only to planners made for it. Some planners have a
+setting of their own. It is compared with the table after all settings are merged, for every scene
+when the campaign is loaded and once more before a trip builds its planner. Every row records the
+state under ``scenario_params.backward_driving``. Turning on the spot is always allowed.
 """
 
 from __future__ import annotations
@@ -14,25 +15,20 @@ from typing import TYPE_CHECKING, Any
 
 import yaml
 
-from robot_sf.common.artifact_paths import get_repository_root
+from robot_sf.benchmark.algorithm_readiness import predictive_planner_key
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
 
-_HYBRID = "hybrid_rule_v4_fast_progress_static_escape"
-#: Planners whose profile has a setting: its name and the value that allows backward driving.
-PROFILE_SETTINGS: dict[str, tuple[str, Any]] = {
+#: The method's setting by algorithm: its name and the value that allows backward driving.
+SETTINGS: dict[str, tuple[str, Any]] = {
     "orca": ("orca_velocity_conversion", "reverse_capable"),
-    _HYBRID: ("v4_reverse_candidates_enabled", True),
-    f"{_HYBRID}_continuous": ("v4_reverse_candidates_enabled", True),
+    "hybrid_rule_local_planner": ("v4_reverse_candidates_enabled", True),
 }
-#: Planners that follow the robot's gear, with a setting that adds backward moves on its own.
+#: Algorithms that follow the robot's gear, with a setting that adds backward moves on its own.
 EXTRA_MOVES = dict.fromkeys(
-    ("prediction_planner", "predictive_cem"), ("predictive_allow_reverse_candidates", True)
+    ("prediction_planner", "predictive_cem"), "predictive_allow_reverse_candidates"
 )
-#: Files that supply what a profile leaves out.
-PRESETS = {"orca": "configs/algos/orca_release_v0_2_0.yaml"}
 #: Planners without a backward command.
 FORWARD_ONLY = frozenset({"goal", "sacadrl"})
 
@@ -61,35 +57,36 @@ def parse_backward_driving(raw: Any, *, read: Callable[[str], str]) -> dict[str,
     return {str(key): allowed for key, allowed in table.items()}
 
 
-def _profile_allows(key: str, profile: Path | None) -> bool:
-    name, allowing = {**PROFILE_SETTINGS, **EXTRA_MOVES}[key]
-    settings: dict[str, Any] = {}
-    if key in PRESETS:
-        path = get_repository_root() / PRESETS[key]
-        settings.update(yaml.safe_load(path.read_text(encoding="utf-8")))
-    if profile is not None:
-        content = yaml.safe_load(profile.read_text(encoding="utf-8")) or {}
-        if base := content.get("base_config_path"):
-            path = get_repository_root() / base
-            settings.update(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
-        settings.update(content)
-        settings.update(content.get("params") or {})
-    return settings.get(name) == allowing
-
-
-def state_for(table: Mapping[str, bool], key: str, profile: Path | None) -> bool:
+def state_for(table: Mapping[str, bool], key: str) -> bool:
     """Return whether one planner may drive backward.
 
     Raises:
-        ValueError: When the table does not name the planner or its profile disagrees.
+        ValueError: When the table does not name the planner.
     """
     if key not in table:
         raise ValueError(f"backward_driving does not name planner {key}")
-    if key in PROFILE_SETTINGS and _profile_allows(key, profile) != table[key]:
-        raise ValueError(f"{key}: the profile and the campaign disagree on backward driving")
-    if key in EXTRA_MOVES and not table[key] and _profile_allows(key, profile):
-        raise ValueError(f"{key}: the profile adds backward moves that the campaign forbids")
     return table[key]
+
+
+def require_agreement(algo: str, settings: Mapping[str, Any], allowed: bool) -> None:
+    """Refuse complete planner settings for one scene that disagree with the table.
+
+    Args:
+        algo: The algorithm that drives this scene.
+        settings: Its settings with every file and every change for the scene merged.
+        allowed: The table's entry for the planner.
+    """
+    algo = predictive_planner_key(algo.strip().lower())
+    name, allowing = SETTINGS.get(algo) or (EXTRA_MOVES.get(algo), True)
+    if name is None:
+        return
+    value = settings.get(name, False)
+    if allowing is True and type(value) is not bool:
+        raise ValueError(f"backward driving: {name} needs true or false, not {value!r}")
+    if algo in SETTINGS and (value == allowing) != allowed:
+        raise ValueError(f"backward driving: the campaign says {allowed}, {name} is {value!r}")
+    if algo in EXTRA_MOVES and value and not allowed:
+        raise ValueError(f"backward driving: {name} adds moves that the campaign forbids")
 
 
 def refuse_second_place(sections: Mapping[str, Mapping[str, Any]]) -> None:

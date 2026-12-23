@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import numpy as np
 import pytest
 import yaml
 
@@ -15,6 +16,8 @@ from robot_sf.benchmark.backward_driving import (
 )
 from robot_sf.benchmark.camera_ready import campaign as runner
 from robot_sf.benchmark.camera_ready._config import load_campaign_config
+from robot_sf.planner.socnav import PredictionPlannerAdapter, SocNavPlannerConfig
+from robot_sf.robot.differential_drive import DifferentialDriveSettings
 from tests.planner import test_release_planner_inputs as inputs
 
 BENCHMARKS = Path("configs/benchmarks")
@@ -95,15 +98,15 @@ def test_table_gives_or_takes_the_robots_backward_gear(tmp_path, allowed):
 def test_campaign_refuses_a_profile_that_disagrees(tmp_path):
     changes = {"orca": False, inputs.HYBRID: True, inputs.CONTINUOUS: True}
     for key, allowed in changes.items():
-        with pytest.raises(ValueError, match=f"{key}: the profile and the campaign disagree"):
+        with pytest.raises(ValueError, match=f"{key}, .*the campaign says {allowed}"):
             load_campaign_config(_write(tmp_path, _table(**{key: allowed})))
     profile = tmp_path / "orca.yaml"
     profile.write_text("orca_velocity_conversion: forward_only\n", encoding="utf-8")
     other = {"orca": {"algo_config": str(profile)}}
-    with pytest.raises(ValueError, match="orca: the profile"):
+    with pytest.raises(ValueError, match="orca, .*the campaign says True"):
         load_campaign_config(_write(tmp_path, _table(), other))
     cfg = load_campaign_config(_write(tmp_path, _table(orca=False), other))
-    assert state_for(cfg.backward_driving, "orca", profile) is False
+    assert state_for(cfg.backward_driving, "orca") is False
 
 
 @pytest.mark.parametrize("key", ["prediction_planner", "predictive_cem"])
@@ -113,7 +116,7 @@ def test_campaign_refuses_a_profile_that_adds_backward_moves(tmp_path, key):
     text = release.read_text(encoding="utf-8")
     profile.write_text(text + "\npredictive_allow_reverse_candidates: true\n", encoding="utf-8")
     other = {key: {"algo_config": str(profile)}}
-    with pytest.raises(ValueError, match=f"{key}: the profile adds backward moves"):
+    with pytest.raises(ValueError, match=f"{key}, .*adds moves that the campaign forbids"):
         load_campaign_config(_write(tmp_path, _table(), other))
     load_campaign_config(_write(tmp_path, _table(**{key: True}), other))
 
@@ -161,3 +164,91 @@ def test_forward_only_robot_still_turns_on_the_spot():
     assert drive.current_speed[0] == 0.0
     assert drive.pose[0] == pytest.approx((5.0, 5.0))
     assert drive.pose[1] > 0.2
+
+
+def _one_scene(tmp_path, key, setting, place):
+    """A profile that is valid as a whole and changes the gear for one scene only."""
+    name = "classic_doorway_low_scaled_v1"
+    release = inputs.PLANNERS[key]["algo_config"]
+    inner = {
+        "scenario_overrides": {name: setting},
+        "family_overrides": {"classic": setting},
+        "scenario_algo_overrides": {
+            name: {
+                "algo": inputs.PLANNERS[key]["algo"],
+                "base_config_path": release,
+                "params": setting,
+            }
+        },
+    }[place]
+    profile = tmp_path / f"{key}_{place}.yaml"
+    profile.write_text(yaml.safe_dump({"base_config_path": release, place: inner}))
+    return {key: {"algo_config": str(profile)}}
+
+
+WRONG = {
+    "prediction_planner": {"predictive_allow_reverse_candidates": True},
+    "predictive_cem": {"predictive_allow_reverse_candidates": True},
+    "orca": {"orca_velocity_conversion": "forward_only"},
+    inputs.HYBRID: {"v4_reverse_candidates_enabled": True},
+}
+
+
+@pytest.mark.parametrize(
+    "place", ["scenario_overrides", "family_overrides", "scenario_algo_overrides"]
+)
+@pytest.mark.parametrize("key", WRONG)
+def test_campaign_refuses_a_gear_changed_for_one_scene(tmp_path, key, place):
+    changed = _one_scene(tmp_path, key, WRONG[key], place)
+    with pytest.raises(ValueError, match=f"{key}, classic_doorway_low_scaled_v1: "):
+        load_campaign_config(_write(tmp_path, _table(), changed))
+
+
+@pytest.mark.parametrize("value", ["false", "true", 0, 1, None])
+@pytest.mark.parametrize("key", ["prediction_planner", "predictive_cem", inputs.HYBRID])
+def test_campaign_refuses_a_gear_that_is_not_true_or_false(tmp_path, key, value):
+    setting = dict.fromkeys(WRONG[key], value)
+    changed = _one_scene(tmp_path, key, setting, "scenario_overrides")
+    for allowed in (False, True):
+        with pytest.raises(ValueError, match="needs true or false"):
+            load_campaign_config(_write(tmp_path, _table(**{key: allowed}), changed))
+
+
+@pytest.mark.parametrize("key", WRONG)
+def test_the_planner_is_not_built_from_settings_that_disagree_with_the_row(tmp_path, key):
+    """The same rule once more where a trip gets its settings, without a campaign."""
+    changed = _one_scene(tmp_path, key, WRONG[key], "scenario_overrides")
+    scene = inputs._scenario("classic_doorway_low_scaled_v1", 1001)
+    with pytest.raises(ValueError, match="backward"):
+        inputs.loop.resolve_episode_policy_runtime(
+            default_algo=inputs.PLANNERS[key]["algo"],
+            algo_config_path=changed[key]["algo_config"],
+            scenario={**scene, "backward_driving": key == "orca"},
+            seed=1001,
+        )
+
+
+@pytest.mark.parametrize("value", ["false", 1])
+def test_predictive_settings_refuse_text_and_numbers_for_the_gear(value):
+    with pytest.raises(TypeError, match="predictive_allow_reverse_candidates"):
+        SocNavPlannerConfig(predictive_allow_reverse_candidates=value)
+
+
+@pytest.mark.parametrize("gear", [False, True])
+def test_no_backward_move_is_scored_without_the_robots_gear(gear):
+    """The robot's limit holds before scoring: a scored move can displace another one."""
+    adapter = PredictionPlannerAdapter(
+        SocNavPlannerConfig(
+            max_linear_speed=1.67,
+            predictive_allow_reverse_candidates=True,
+            predictive_reverse_near_field_only=False,
+        ),
+        allow_fallback=True,
+    )
+    adapter._prediction_drive_settings = DifferentialDriveSettings(
+        max_linear_speed=1.67, limited_reverse=gear, max_reverse_speed=0.5
+    )
+    moves = adapter._candidate_set(future_peds=np.zeros((0, 20, 2)), mask=np.zeros(0))
+    slowest = min(v for v, _ in moves)
+    assert slowest == (-0.5 if gear else 0.0)
+    assert len(moves) == len(set(moves))

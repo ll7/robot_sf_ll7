@@ -112,6 +112,53 @@ def test_sampler_with_a_free_motion_does_not_notice_the_switch(base):
     assert moving._planner_adapter.diagnostics()["least_blocked_steps"] == 0
 
 
+@pytest.mark.parametrize("side", [1.0, -1.0], ids=["ahead", "behind"])
+def test_sampler_that_stands_beside_a_clear_move_does_not_use_the_other_rule(
+    base, monkeypatch, side
+):
+    """Only one moving sample is clear, in one driving direction. It costs more than standing."""
+    passage, obs = _gap_ahead(base, 5.0)
+    # Backward samples exist only toward a goal behind the robot.
+    obs = dict(obs, goal_current=obs["robot_position"] + [4.0 * side, 0.0])
+    params = {"sampling_no_free_motion_rule": "least_blocked", "sampling_speed_weight": 0.0}
+    clear = [None]
+    rollout = sampling._rollout
+
+    def watched(pos, heading, speed0, steer, speed, *args, **kwargs):
+        points, travelled = rollout(pos, heading, speed0, steer, speed, *args, **kwargs)
+        watched.speed = speed
+        return points, travelled
+
+    def blocked(start, points, *args):
+        """Moving samples end blocked at their last point, except one of the wanted direction."""
+        if abs(watched.speed) < 0.01:
+            return points.shape[0]
+        if clear[0] is None and watched.speed * side > 0:
+            clear[0] = watched.speed
+            return points.shape[0]
+        return 0
+
+    monkeypatch.setattr(sampling, "_rollout", watched)
+    monkeypatch.setattr(sampling, "_first_blocked", blocked)
+    # The clear sample is the outermost heading, so its angle cost exceeds that of standing.
+    policy = _policy(SAMPLING, base, passage, **params, occupancy_angle_weight=5.0)
+    speed, _ = policy(obs)
+    record = policy._planner_adapter.diagnostics()
+    assert clear[0] is not None and speed == 0.0
+    assert (record["least_blocked_steps"], record["least_blocked_first_decision"]) == (0, None)
+
+    # The same picture without the clear sample is the moment for the rule.
+    monkeypatch.setattr(
+        sampling,
+        "_first_blocked",
+        lambda start, points, *args: points.shape[0] if abs(watched.speed) < 0.01 else 0,
+    )
+    speed, _ = policy(obs)
+    record = policy._planner_adapter.diagnostics()
+    assert abs(speed) > 0.0
+    assert (record["least_blocked_steps"], record["least_blocked_first_decision"]) == (1, 1)
+
+
 def _clearances_used(monkeypatch, policy, obs):
     """Centre distances below which the swept test blocks, for walls and for people."""
     used, original = set(), sampling._first_blocked

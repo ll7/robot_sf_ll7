@@ -206,5 +206,7 @@ exchange needs planners that detect the moment themselves. Otherwise a new detec
 
 ORCA and the sampler each hold one half of the comparison, and each already has the measure that the other
 rule needs: the violated half-planes and the free part of a rollout. ORCA stops only when its solver's velocity lies outside one
-of its half-planes by more than single-precision rounding (1e-4 m/s). The sampler drives the moving
-sample with the longest free part, at the speed of that sample.
+of its half-planes by more than single-precision rounding (1e-4 m/s). The sampler's moment has come when it would
+stand still and no moving sample, forward or backward, stays clear to the end of its rollout. It then drives the
+moving sample with the longest free part, at the speed of that sample. A sampler that stands because standing is
+cheaper than a clear move keeps standing.

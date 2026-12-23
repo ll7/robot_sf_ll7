@@ -1010,6 +1010,8 @@ class SamplingPlannerAdapter(OccupancyAwarePlannerMixin):
         self._sampling_reverse_mode = False
         self._sampling_direction_streak = 0
         self._sampling_least_blocked_steps = 0
+        self._sampling_least_blocked_first: int | None = None
+        self._sampling_decisions = 0
 
     @property
     def reverse_aware(self) -> bool:
@@ -1474,6 +1476,7 @@ class SamplingPlannerAdapter(OccupancyAwarePlannerMixin):
             if self.config.sampling_no_free_motion_rule != SAMPLING_NO_FREE_MOTION_RULES[0]:
                 payload["no_free_motion_rule"] = self.config.sampling_no_free_motion_rule
                 payload["least_blocked_steps"] = self._sampling_least_blocked_steps
+                payload["least_blocked_first_decision"] = self._sampling_least_blocked_first
         return payload
 
     def _sampling_version(self) -> str:

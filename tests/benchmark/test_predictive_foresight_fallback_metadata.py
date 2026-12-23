@@ -12,7 +12,7 @@ from __future__ import annotations
 import hashlib
 import multiprocessing as mp
 from types import SimpleNamespace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pytest
@@ -27,8 +27,12 @@ from robot_sf.benchmark.algorithm_metadata import (
 from robot_sf.benchmark.exact_repeat_campaign import _record_is_degraded
 from robot_sf.models import get_registry_entry
 from robot_sf.planner import socnav as socnav_module
+from robot_sf.planner import socnav_prediction as prediction_module
 from robot_sf.planner.predictive_foresight import PredictiveForesightConfig
 from robot_sf.planner.socnav import PredictionPlannerAdapter, SocNavPlannerConfig
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _UNKNOWN_MODEL_ID = "nonexistent_predictive_model_for_fallback_test"
 
@@ -140,6 +144,43 @@ def test_foresight_failed_load_retains_registry_expected_digest(
     assert provenance["requested_model_id"] == model_id
     assert provenance["requested_checkpoint_sha256"] == expected_digest
     assert provenance["observed_checkpoint_sha256"] is None
+
+
+def _local_only_model(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, digest: str) -> str:
+    """Register a file under a model id without a public download, with the given checksum."""
+    checkpoint = tmp_path / "model.pt"
+    checkpoint.write_bytes(b"checkpoint")
+    entry = {"model_id": "local", "local_path": str(checkpoint), "local_only": True}
+    monkeypatch.setattr(prediction_module, "get_registry_entry", lambda _id: entry)
+    monkeypatch.setattr(socnav_module, "resolve_model_path", lambda _id: checkpoint)
+    monkeypatch.setattr(PredictionPlannerAdapter, "_build_model", lambda _self: object())
+    entry["sha256"] = digest
+    return "local"
+
+
+def test_model_without_public_download_names_its_registered_checksum(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The record says which file was asked for, also while the model has no release asset."""
+    digest = hashlib.sha256(b"checkpoint").hexdigest()
+    model_id = _local_only_model(monkeypatch, tmp_path, digest.upper())
+    adapter = PredictionPlannerAdapter(SocNavPlannerConfig(predictive_model_id=model_id))
+    adapter._ensure_model()
+    provenance = adapter.foresight_diagnostics()["foresight_prediction"]
+    assert provenance["load_status"] == "loaded"
+    assert provenance["requested_checkpoint_sha256"] == digest
+    assert provenance["observed_checkpoint_sha256"] == digest
+
+
+def test_model_without_public_download_refuses_another_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A changed file must not drive under the registered name."""
+    model_id = _local_only_model(monkeypatch, tmp_path, "a" * 64)
+    adapter = PredictionPlannerAdapter(SocNavPlannerConfig(predictive_model_id=model_id))
+    with pytest.raises(ValueError, match="differs from the registry"):
+        adapter._ensure_model()
+    assert adapter.foresight_diagnostics()["foresight_prediction"]["load_status"] == "failed"
 
 
 @pytest.mark.skipif("fork" not in mp.get_all_start_methods(), reason="requires fork isolation")

@@ -242,13 +242,28 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
             entry = get_registry_entry(model_id)
         except (FileNotFoundError, KeyError, TypeError, ValueError):
             return None
-        release = entry.get("github_release")
-        if not isinstance(release, dict):
-            return None
-        digest = release.get("sha256")
-        if not isinstance(digest, str) or not digest.strip():
-            return None
-        return digest.strip().lower()
+        # A model without a public download has its checksum in the entry itself.
+        for source in (entry.get("github_release"), entry):
+            digest = source.get("sha256") if isinstance(source, dict) else None
+            if isinstance(digest, str) and digest.strip():
+                return digest.strip().lower()
+        return None
+
+    def _refuse_other_local_checkpoint(self, checkpoint_sha256: str | None) -> None:
+        """Refuse a changed file of a registered model without a public download.
+
+        A file with a public download is checked while its path is resolved.
+
+        Raises:
+            ValueError: When the file is not the one that the registry names.
+        """
+        model_id = self.config.predictive_model_id
+        expected = self._foresight_provenance.get("requested_checkpoint_sha256")
+        if self.config.predictive_checkpoint_path or not expected or not checkpoint_sha256:
+            return
+        if get_registry_entry(model_id).get("github_release") or checkpoint_sha256 == expected:
+            return
+        raise ValueError(f"checkpoint of {model_id} differs from the registry's SHA-256")
 
     def _record_foresight_load_success(self, checkpoint_sha256: str | None) -> None:
         """Record a successful predictive-model load in foresight provenance."""
@@ -408,6 +423,7 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
         # record even though model construction will fail.
         checkpoint_sha256 = self._compute_checkpoint_sha256()
         try:
+            self._refuse_other_local_checkpoint(checkpoint_sha256)
             self._model = self._build_model()
         except Exception as exc:  # broad catch: load surface unknown; fall back or fail
             self._record_foresight_load_failure(exc, checkpoint_sha256)

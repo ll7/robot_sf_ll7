@@ -7,7 +7,7 @@ Use it for repeated trips and for two settings that must behave alike::
 Each OUT is a folder with ``episodes.jsonl`` files at any depth. Trips are matched by planner,
 scene and start; a trip that occurs twice on one side is an error, also across folders. Every
 column of every recorded step is compared, the forces on the robot, the events, and the outcome,
-metrics and event list of the row; the paths must have the same number of steps. Numbers may
+metrics and event list of the row. A path must hold the reset and every step of its row. Numbers may
 differ by at most ``--tolerance``. Left out are commits, checksums, file names and computing
 times. ``--no-paths`` compares only the rows, for outputs without recorded paths. Starts are
 never printed. Exit code 1 means a difference, or a trip that only one side has.
@@ -60,7 +60,10 @@ def recording(row: dict[str, Any], folder: Path) -> dict[str, Any]:
     content = (folder / entry["path"]).read_bytes()
     if hashlib.sha256(content).hexdigest() != entry["sha256"]:
         raise ValueError(f"damaged path file in {row['scenario_id']}")
-    return json.loads(gzip.decompress(content))
+    recorded = json.loads(gzip.decompress(content))
+    if len(recorded["steps"]) != row["steps"] + 1:  # the state at the reset, then every step
+        raise ValueError(f"incomplete path in {row['scenario_id']}")
+    return recorded
 
 
 def difference(a: Any, b: Any, tolerance: float, where: str = "") -> str | None:

@@ -211,17 +211,17 @@ def test_parts_cover_each_trip_once(tmp_path):
     assert sorted(queued) == sorted(json.loads((tmp_path / "want_rt.json").read_text()))
 
 
-def _output(folder, *, x=1.0, ending="success", seed=1, steps=3, reward=0.5, metric=0.0):
+def _output(folder, *, x=1.0, ending="success", seed=1, steps=3, cut=0, reward=0.5, metric=0.0):
     arm = folder / "goal__differential_drive"
     arm.mkdir(parents=True)
     path = [
         {"robot": {"position": [x, 2.0]}, "events": [], "rl": {"reward": reward}}
-        for _ in range(steps)
+        for _ in range(steps + 1 - cut)
     ]
     content = gzip.compress(json.dumps({"steps": path, "git_hash": folder.name}).encode())
     (arm / "p.gz").write_bytes(content)
     entry = {"path": "p.gz", "sha256": hashlib.sha256(content).hexdigest()}
-    row = {"scenario_id": "s", "seed": seed, "termination_reason": ending, "steps": 3}
+    row = {"scenario_id": "s", "seed": seed, "termination_reason": ending, "steps": steps}
     row |= {"outcome": {}, "metrics": {"m": metric}, "episode_trajectory": entry}
     row |= {"event_ledger": {"software_commit": folder.name}}
     (arm / "episodes.jsonl").write_text(json.dumps(row) + "\n")
@@ -251,9 +251,14 @@ def test_trip_comparison_finds_each_kind_of_difference(tmp_path, capsys):
 
 
 def test_trip_comparison_notices_a_missing_last_frame(tmp_path, capsys):
-    same, short = _output(tmp_path / "a"), _output(tmp_path / "b", steps=2)
-    assert _compare(same, short) == _compare(short, same) == 1
-    assert "step 2, number of recorded steps" in capsys.readouterr().out
+    same, shorter = _output(tmp_path / "a"), _output(tmp_path / "b", steps=2)
+    assert _compare(same, shorter) == _compare(shorter, same) == 1
+    assert "step 3, number of recorded steps" in capsys.readouterr().out
+    # A path that lacks its last frame, and two that lack the same one.
+    cut, twin = _output(tmp_path / "c", cut=1), _output(tmp_path / "d", cut=1)
+    for pair in ((same, cut), (cut, same), (cut, twin)):
+        with pytest.raises(ValueError, match="incomplete path"):
+            _compare(*pair)
 
 
 def test_trip_comparison_refuses_a_trip_in_two_parts_and_a_damaged_path(tmp_path):

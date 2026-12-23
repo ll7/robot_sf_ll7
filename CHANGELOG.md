@@ -37,7 +37,8 @@ campaign files and limits. Publication dates, results and DOIs belong in the
 - Campaigns stream rows and resume interrupted work. Preserve the adjacent
   compressed trajectories to inspect paths, forces and controls. The requested
   speed, the acceleration sent to the environment and the realised speed
-  answer different questions. [Recording guide](docs/release/0.2.0/recording.md)
+  answer different questions. Each row also classifies the first pedestrian
+  contact and reports the time and distance driven in reverse. [Recording guide](docs/release/0.2.0/recording.md)
 - PPO training can use the benchmark world and charge for the impulse a
   robot applies to pedestrians. PPO configurations are separate from the
   ten-planner comparison.
@@ -62,10 +63,21 @@ campaign files and limits. Publication dates, results and DOIs belong in the
   radius of 0.40 m.
 - Comfort events now count the robot's force alone because the
   pedestrian's own acceleration could cross the threshold without a robot.
-- Use `predictive_cem` for the cross-entropy planner (#10852).
-  Both predictive planners use `predictive_v0_2_0_world_v2_h20`, trained for
+- **Planners.** The comparison has ten planners instead of 14. `ppo` and
+  `guarded_ppo` are left out because their weights were trained for the
+  earlier robot and pedestrians. The two `scenario_adaptive_hybrid_orca_v2`
+  planners are left out because they switched settings by scenario. The other
+  two hybrids move from the prefix `hybrid_rule_v3` to `hybrid_rule_v4`, whose
+  speed limits use the free distance to people and the robot's own braking.
+  `predictive_mppi` is now `predictive_cem` because it uses the cross-entropy
+  method (#10852). Old records keep their keys.
+- **Forecast model.** Both predictive planners use `predictive_v0_2_0_world_v2_h20`, trained for
   the revised world and pinned for a two-second forecast. Replace older
   profiles and verify the checkpoint before running (#10859–#10861).
+- **Display colors.** Maps, the viewer, films and figures share one set of
+  colors. Code that samples rendered frames sees the new colors.
+  `LEGACY_COLORS` restores the old ones in the viewer.
+  [Scene colors](docs/SIM_VIEW.md#scene-colors-and-markers)
 
 ### Fixed
 

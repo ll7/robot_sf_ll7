@@ -411,7 +411,9 @@ class SimulationSettings:
 
     ``None`` preserves historical centre-only goal sampling. The explicit
     ``footprint_clearance_v1`` opt-in rejects targets within the robot radius
-    plus spawn-clearance margin of a wall or map bound.
+    plus spawn-clearance margin of a wall or map bound. ``footprint_clearance_v2``
+    also draws again every target nearer to a wall than ``ROBOT_GOAL_WALL_DISTANCE_M``
+    beyond the robot radius; all other targets and random draws stay the same.
     """
 
     stack_steps: int = 3

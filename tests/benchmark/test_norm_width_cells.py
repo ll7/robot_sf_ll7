@@ -202,6 +202,9 @@ ALLOWED_DIFF = {
     "scenario_horizons_sha256",
     "episode_inventory.expected_count",
 }
+# The 1.22 m hallway has no goal that leaves 0.35 m between the 0.35 m robot and both walls, so this
+# campaign keeps the goal rule of its scene file.
+GOAL_RULE = "scenario_overrides.simulation_config.robot_goal_sampling_policy"
 
 
 def _flat(payload: dict, prefix: str = "") -> dict[str, object]:
@@ -221,6 +224,7 @@ def test_campaign_differs_from_main_only_in_name_count_and_scenario_list() -> No
     from scripts.tools.generate_authored_horizon_schedule import free_travel_schedule_bytes
 
     main, norm = _flat(_campaign(MAIN)), _flat(_campaign(NORM))
+    assert main.pop(GOAL_RULE) == "footprint_clearance_v2"
     assert set(main) == set(norm)
     changed = {key for key in main if main[key] != norm[key]}
     assert changed == ALLOWED_DIFF
@@ -235,8 +239,8 @@ def test_campaign_diff_test_catches_a_changed_planner_key() -> None:
     """Mutation: any change outside the allowed keys shows up in the diff."""
     norm = _campaign(NORM)
     norm["seed_policy"]["seed_set"] = "other"
-    changed = {k for k, v in _flat(_campaign(MAIN)).items() if _flat(norm)[k] != v}
-    assert changed - ALLOWED_DIFF == {"seed_policy.seed_set"}
+    changed = {k for k, v in _flat(_campaign(MAIN)).items() if _flat(norm).get(k) != v}
+    assert changed - ALLOWED_DIFF == {"seed_policy.seed_set", GOAL_RULE}
 
 
 def test_campaign_expected_count_is_cells_times_planners_times_seeds() -> None:

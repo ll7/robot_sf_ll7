@@ -15,7 +15,7 @@ import numpy as np
 from robot_sf.benchmark.runtime_seed_guard import check_simulation_seed
 from robot_sf.nav.map_config import (
     GOAL_COMPLETION_POLICY_WAYPOINT_RADIUS_V1,
-    ROBOT_GOAL_SAMPLING_FOOTPRINT_CLEARANCE_V1,
+    ROBOT_GOAL_SAMPLING_LEGACY_V1,
     normalize_goal_completion_policy,
     normalize_robot_goal_sampling_policy,
 )
@@ -88,7 +88,7 @@ class DummySimulator:
                 "robot_goal_sampling_policy": self.robot_goal_sampling_policy,
                 "robot_radius": self.robot_radius,
             }
-            if self.robot_goal_sampling_policy == ROBOT_GOAL_SAMPLING_FOOTPRINT_CLEARANCE_V1
+            if self.robot_goal_sampling_policy != ROBOT_GOAL_SAMPLING_LEGACY_V1
             else {}
         )
         route = sample_route(

@@ -59,9 +59,16 @@ SUPPORTED_GOAL_COMPLETION_POLICIES = frozenset(
 # centre-only default preserves historical maps/configs; the corrected policy
 # rejects target centres whose robot footprint is too close to a wall or bound.
 ROBOT_GOAL_SAMPLING_LEGACY_V1 = "centre_only_v1"
+# The second version draws the same target and replaces it only when it lies closer
+# to a wall than a planner of the release may drive by its own settings.
 ROBOT_GOAL_SAMPLING_FOOTPRINT_CLEARANCE_V1 = "footprint_clearance_v1"
+ROBOT_GOAL_SAMPLING_FOOTPRINT_CLEARANCE_V2 = "footprint_clearance_v2"
 SUPPORTED_ROBOT_GOAL_SAMPLING_POLICIES = frozenset(
-    {ROBOT_GOAL_SAMPLING_LEGACY_V1, ROBOT_GOAL_SAMPLING_FOOTPRINT_CLEARANCE_V1}
+    {
+        ROBOT_GOAL_SAMPLING_LEGACY_V1,
+        ROBOT_GOAL_SAMPLING_FOOTPRINT_CLEARANCE_V1,
+        ROBOT_GOAL_SAMPLING_FOOTPRINT_CLEARANCE_V2,
+    }
 )
 
 
@@ -1793,6 +1800,7 @@ __all__ = [
     "GOAL_COMPLETION_POLICY_GOAL_ZONE_ENTRY_V1",
     "GOAL_COMPLETION_POLICY_WAYPOINT_RADIUS_V1",
     "ROBOT_GOAL_SAMPLING_FOOTPRINT_CLEARANCE_V1",
+    "ROBOT_GOAL_SAMPLING_FOOTPRINT_CLEARANCE_V2",
     "ROBOT_GOAL_SAMPLING_LEGACY_V1",
     "SUPPORTED_GOAL_COMPLETION_POLICIES",
     "SUPPORTED_ROBOT_GOAL_SAMPLING_POLICIES",

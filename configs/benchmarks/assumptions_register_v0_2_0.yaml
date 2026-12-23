@@ -1523,3 +1523,17 @@ rows:
     citation: The dwell of the stopping leader in the same suite (robot_sf/ped_npc/ped_behavior.py, _tick_approach_stop). It keeps the meeting at the longest headway, which comes up to 0.9 s after the end of the crossing.
   status: decided
   varied_by: []
+- id: A-91
+  group: robot plant
+  assumption: The sampled robot goal leaves at least this much room between the robot's body and every wall or map edge.
+  value: 0.35
+  unit: m
+  set_in:
+  - file: robot_sf/nav/spawn_clearance.py
+    key: ROBOT_GOAL_WALL_DISTANCE_M
+  source:
+    kind: convention
+    citation: The largest distance to a wall that a planner of the release keeps by its own settings (first_step_obstacle_clearance of the predictive CEM)
+  status: decided
+  varied_by: []
+  note: Without it A-53 asked four planners to stand closer to a wall than their settings allow. Only a goal that breaks the rule is drawn again.

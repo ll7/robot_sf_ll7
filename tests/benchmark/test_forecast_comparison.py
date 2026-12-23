@@ -15,6 +15,8 @@ from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import 
 
 PLANNERS = ("prediction_planner", "predictive_cem")
 LOADED = {
+    "effective_prediction_mode": "predictive_foresight",
+    "requested_model_id": "predictive_v0_2_0_world_v2_h20",
     "fallback_used": False,
     "fallback_reason": None,
     "load_status": "loaded",
@@ -95,6 +97,22 @@ def test_a_forecast_that_was_not_asked_for_is_refused(change):
         require_usable_forecast(row)
     with pytest.raises(ValueError, match="does not say"):
         require_usable_forecast(_row("prediction_planner", runtime={"other": 1}))
+
+
+@pytest.mark.parametrize("planner", PLANNERS)
+@pytest.mark.parametrize("mode", ["constant_velocity", None])
+def test_the_recorded_mode_counts_not_the_load_flags(planner, mode):
+    runtime = {"foresight_prediction": {**LOADED, "effective_prediction_mode": mode}}
+    with pytest.raises(ValueError, match="predicted with"):
+        require_comparable_forecasts(
+            [_row(planner, runtime=runtime)], [_row(planner, "h20_pred_cv")]
+        )
+    learned = {"pedestrian_predictor": {**CONSTANT, "effective_prediction_mode": "x"}}
+    with pytest.raises(ValueError, match="predicted with x"):
+        require_usable_forecast(_row(planner, "h20_pred_cv", runtime=learned))
+    other = {"foresight_prediction": {**LOADED, "requested_model_id": "older_model"}}
+    with pytest.raises(ValueError, match="another learned model"):
+        require_usable_forecast(_row(planner, runtime=other))
 
 
 def test_wrong_sides_and_missing_partners_are_refused():

@@ -18,6 +18,8 @@ if TYPE_CHECKING:
 PLANNERS = ("prediction_planner", "predictive_cem")
 LOOK_AHEAD_S = 2.0
 LEARNED, CONSTANT = "learned_checkpoint", "constant_velocity"
+#: What the planner records as the mode it predicted with.
+MODES = {LEARNED: "predictive_foresight", CONSTANT: "constant_velocity"}
 #: Settings that say which forecast is used. Nothing else may differ.
 FORECAST_SETTINGS = frozenset({"predictive_pedestrian_predictor", "predictive_model_id"})
 
@@ -69,15 +71,17 @@ def require_usable_forecast(row: Mapping[str, Any]) -> str:
     used = runtime.get("foresight_prediction" if kind == LEARNED else "pedestrian_predictor") or {}
     if used.get("fallback_used") is not False or used.get("fallback_reason"):
         raise ValueError(f"{algo}: a fallback forecast ran, or the row does not say")
+    if used.get("effective_prediction_mode") != MODES[kind]:
+        raise ValueError(f"{algo}: predicted with {used.get('effective_prediction_mode')}")
     if kind == LEARNED:
+        if used.get("requested_model_id") != settings.get("predictive_model_id"):
+            raise ValueError(f"{algo}: another learned model than the profile names")
         found, wanted = (
             used.get("observed_checkpoint_sha256"),
             used.get("requested_checkpoint_sha256"),
         )
         if used.get("load_status") != "loaded" or not found or found != wanted:
             raise ValueError(f"{algo}: the learned forecast was not loaded as asked")
-    elif used.get("effective_prediction_mode") != CONSTANT:
-        raise ValueError(f"{algo}: the constant forecast did not run")
     return kind
 
 

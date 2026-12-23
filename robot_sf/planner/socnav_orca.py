@@ -972,6 +972,8 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         goal_direction_world = self._normalize(goal - robot_pos)
         if np.linalg.norm(goal_direction_world) < self._EPS:
             return preferred_velocity_world
+        # A robot that backs up is not standing still, although its speed is below the threshold.
+        current_speed = abs(current_speed)
 
         blocked = self._direct_path_blocked(
             robot_pos=robot_pos,

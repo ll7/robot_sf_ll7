@@ -32,6 +32,7 @@ from robot_sf.benchmark.map_runner_policies.planner_speed_profile import (
 from robot_sf.gym_env.robot_env import RobotEnv
 from robot_sf.nav.occupancy_grid import OccupancyGrid
 from robot_sf.planner import socnav_sampling_v2 as sampling
+from robot_sf.planner.socnav import ORCAPlannerAdapter, SocNavPlannerConfig
 from robot_sf.robot.differential_drive import DifferentialDriveRobot
 from robot_sf.robot.reverse_drive import plant_reverse_binding
 from robot_sf.sensor.socnav_observation import SocNavObservationFusion
@@ -937,6 +938,33 @@ def test_empty_room_reaches_the_stop_circle(base, key, distance, degrees, ticks)
 def test_empty_room_goal_beside_the_robot(base, key, distance, degrees):
     """The same promise with the goal to the side, where a held command gains least."""
     assert _drive_to(base, key, distance, math.radians(degrees)) <= 0.20
+
+
+@pytest.mark.parametrize("degrees", [-120, 120])
+def test_orca_backing_up_is_not_standing_still(base, degrees):
+    """The way goes back past a wall, 4 m to a goal 0.54 m beside it.
+
+    Compared with its sign, a backward speed counted as standing still. The correction for a
+    robot that stands then pushed it to the left on every step and it never arrived.
+    """
+    assert _drive_to(base, "orca", 4.0, math.radians(degrees), ticks=600) <= 0.20
+
+
+@pytest.mark.parametrize("speed", [-0.5, 0.5])
+def test_orca_counts_only_a_slow_robot_as_standing(speed):
+    adapter = ORCAPlannerAdapter(SocNavPlannerConfig())
+    direct = {"goal": np.array([5.0, 0.0]), "robot_pos": np.zeros(2), "robot_heading": 0.0}
+    for value, standing in ((speed, False), (0.1 * speed, True)):
+        adapter.reset()
+        for _ in range(6):
+            adapter._apply_commit_bias(
+                preferred_velocity_world=np.array([0.5, 0.0]),
+                ped_positions=np.empty((0, 2)),
+                observation={},
+                current_speed=value,
+                **direct,
+            )
+        assert (adapter._stall_cycles > 0) is standing
 
 
 @pytest.mark.parametrize("name", ["h20", "best_plan"])

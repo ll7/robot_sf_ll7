@@ -72,6 +72,64 @@ configured with forward speeds only, and the campaign keeps the gear from them. 
 or of a hybrid that says something else. Turning on the spot stays for all. Every row records the state under
 `scenario_params.backward_driving`.
 
+## Narrow courses without people
+
+The condition `narrow_courses` uses the main campaign and its backward-driving table.
+`configs/benchmarks/narrow_widths.yaml` records the first width with three arrivals by
+20 s for each planner and course, the date and the pilot ledger digest. Each planner
+also drives 10 cm below that width if the opening is wider than the 70 cm disc.
+The parts builder makes these pairs before scheduling work. Running every planner on
+the entire scenario file would include extra pairs.
+
+The map gives the axes of a straight passage or a left turn. The loader reflects the
+left map about y = 6 m for a right turn, including the zones. The robot enters heading
+east. For a bend the shortest path around the square inside corner uses the vertex of
+the wall expanded by half the width less 1 cm. The simulator checks the whole route
+against the walls. The next target becomes active within 1.35 m. The final target is
+the centre of the goal zone, with at least 0.35 m between the robot surface and a wall.
+The campaign counts entry into the zone or arrival within 0.20 m of that target.
+
+Use a private YAML list of ten new, distinct trial keys in the same order everywhere.
+The ten axial positions are the midpoints of equal intervals over the pilot approach.
+With three development trials the builder reproduces the pilot positions instead.
+Keep the panel, campaign files, attempts, logs and outputs private. The following commands
+run from the repository root with its Python environment active. Choose a new directory
+outside the checkout and set `PANEL` to the private file.
+
+```bash
+umask 077
+export PYTHONPATH="$PWD:$PWD/fast-pysf"
+ROUND="$(mktemp -d)"
+ln -s "$PWD" "$ROUND/tree"
+python scripts/tools/build_counter_experiment_parts.py --round n --only narrow_courses \
+  --out "$ROUND" --starts-file "$PANEL"
+mkdir -p "$ROUND/logs"
+while read -r part; do
+  log=$(mktemp "$ROUND/logs/attempt.XXXXXXXX")
+  python scripts/tools/run_camera_ready_benchmark.py --config "$ROUND/cfg/$part.yaml" \
+    --output-root "$ROUND/results" --campaign-id "$part" >"$log" 2>&1 || break
+done < "$ROUND/queue_rn_here.txt"
+python -m scripts.validation.narrow_rows "$ROUND/results" --fresh-panel "$PANEL" \
+  --out "$ROUND/trips.jsonl"
+```
+
+The same campaign ID resumes an interrupted part. The private export checks all 550
+trips and one revision. It uses `key`, `kind`, `cm` and panel index `i` to identify a trip.
+`arrival_s` is null for wall contacts and timeouts. `arrived_by_20s` includes step 200.
+Keep later arrivals through step 492 separate. Each record links to its raw line by
+SHA-256 and includes the reset, path, live targets, commands and events. Keep the raw
+files for the full settings and provenance. The exporter checks for development keys.
+Freshness against earlier private panels is the panel owner's responsibility.
+
+For the 165 development trips replace `--starts-file "$PANEL"` with `--starts 3`
+and `--fresh-panel "$PANEL"` with `--development` in a separate directory.
+To reproduce the table from the original CSV and rebuild its maps and schedules, run
+
+```bash
+python scripts/tools/import_narrow_widths.py "$CELLS" --date 2026-12-23
+python -m robot_sf.benchmark.scenario.narrow_courses
+```
+
 ## Slots that wait
 
 The table ends with conditions that can only be written after something has been seen, such as the

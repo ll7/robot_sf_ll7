@@ -75,7 +75,7 @@ campaign files and limits. Publication dates, results and DOIs belong in the
   `predictive_mppi` is now `predictive_cem` because it uses the cross-entropy
   method (#10852). Old records keep their keys.
 - **Forecast model.** Both predictive planners use
-  `predictive_v0_2_0_world_v2_h20`, trained on the main and footway scenarios
+  `predictive_v0_2_0_world_v3_h20`, trained on the main and footway scenarios
   of 0.2.0 and pinned for a two-second forecast. Replace older profiles and verify the checkpoint
   before running (#10859–#10861).
 - **PPO in the benchmark command.** With `obs_mode: vector`,

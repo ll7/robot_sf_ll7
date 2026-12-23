@@ -24,10 +24,10 @@ pytestmark = pytest.mark.new_feature_no_base(reason="The parent pins no retraine
 
 ROOT = Path(__file__).resolve().parents[2]
 ALGOS = ROOT / "configs/algos"
-RECIPE = "configs/training/predictive/predictor_v0_2_0_world_v2_h20.yaml"
-MODEL_ID = "predictive_v0_2_0_world_v2_h20"
-MODEL_SHA256 = "35243d4f18e2835de12c58e8d30cd8dbea52e0539abf7d84f09a04bf77d6b63a"
-MODEL_BYTES = 5014905
+RECIPE = "configs/training/predictive/predictor_v0_2_0_world_v3_h20.yaml"
+MODEL_ID = "predictive_v0_2_0_world_v3_h20"
+MODEL_SHA256 = "dab201de9dec63e5fe8a20ee95a78b16bd878bd9787c365b7d9f3159f9f0db7e"
+MODEL_BYTES = 5014969
 HISTORICAL_ID = "predictive_v0_2_0_world_all57_v1"
 RELEASE_TAG = "models-predictor-v0-2-0-all57-2026-12-14"
 RELEASE_ASSET = f"{HISTORICAL_ID}-predictive_model.pt"
@@ -72,16 +72,19 @@ def test_registry_pins_the_released_recipe_checkpoint() -> None:
     assert entry["size_bytes"] == MODEL_BYTES
     assert entry["sha256"] == MODEL_SHA256
     assert re.fullmatch(r"[0-9a-f]{40}", entry["commit"])
-    assert entry["commit"] == "48de0c93b7576398ff8cd0c46cc68f725a7dd974"
+    assert entry["commit"] == "1b5f074ecd1362c99d6c15e5599e76af46a75e25"
     assert entry["config_path"] == RECIPE
     assert hashlib.sha256((ROOT / RECIPE).read_bytes()).hexdigest() == (
-        "143255aa0103047f0635c38ef6ef4d2e4297241695d5a39c8546cc80815c046c"
+        "49db9c6618d76dff8ac83814d6d3d44dd241b6e2d6fba5dcf72e059d1bea441a"
     )
     assert _yaml(ROOT / RECIPE)["model_id"] == MODEL_ID
     assert entry["local_path"].endswith(f"{MODEL_ID}/{MODEL_ID}-predictive_model.pt")
-    release = entry["github_release"]
-    assert release["size_bytes"] == entry["size_bytes"]
-    assert release["metadata_asset"] == f"{MODEL_ID}-metadata.json"
+    # The checkpoint of the final world gets its public release pointer before publication.
+    release = entry.get("github_release")
+    assert release or entry["local_only"] is True
+    if release:
+        assert release["size_bytes"] == entry["size_bytes"]
+        assert release["metadata_asset"] == f"{MODEL_ID}-metadata.json"
 
 
 @pytest.mark.parametrize(
@@ -89,10 +92,10 @@ def test_registry_pins_the_released_recipe_checkpoint() -> None:
     [
         (HISTORICAL_ID, RELEASE_TAG, RELEASE_ASSET, RELEASE_SHA256),
         (
-            MODEL_ID,
+            "predictive_v0_2_0_world_v2_h20",
             "models-predictor-v0-2-0-world-v2-h20-2026-12-17",
-            f"{MODEL_ID}-predictive_model.pt",
-            MODEL_SHA256,
+            "predictive_v0_2_0_world_v2_h20-predictive_model.pt",
+            "35243d4f18e2835de12c58e8d30cd8dbea52e0539abf7d84f09a04bf77d6b63a",
         ),
     ],
 )

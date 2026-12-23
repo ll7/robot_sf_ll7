@@ -1,7 +1,7 @@
 """The final 0.2.0 waves run the two predictive planners with the retrained predictor.
 
 Corrected-world protocol 2026-12-17: the pedestrian predictor is retrained on the 0.2.0 world
-(``predictive_v0_2_0_world_v2_h20``) and Prediction Planner and Predictive CEM use it
+(``predictive_v0_2_0_world_v3_h20``) and Prediction Planner and Predictive CEM use it
 in the final waves. Every wave arm is read against ``_main`` on matched keys, so each arm and its
 28-worker twin names the same two learned release profiles. The matrix-certification base config,
 the parked historical plant and the constant-velocity reference addenda ``_main_cvref`` and
@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[2]
 BENCHMARKS = ROOT / "configs/benchmarks"
 STEM = "paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0"
 PREDICTIVE = ("prediction_planner", "predictive_cem")
-RETRAINED_MODEL_ID = "predictive_v0_2_0_world_v2_h20"
+RETRAINED_MODEL_ID = "predictive_v0_2_0_world_v3_h20"
 # Wave 1 (main and every arm read against it), the norm set and wave 2.
 WAVE_ARMS = (
     "main",

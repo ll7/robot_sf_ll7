@@ -797,7 +797,7 @@ def test_foundation_campaign_resolves_world_bound_robot_geometry() -> None:
         historical["goal_tolerance"] = 0.20
         historical[pedestrian_fields[arm]] = pedestrian_radius
         if arm in {"prediction_planner", "predictive_cem"}:
-            historical["predictive_model_id"] = "predictive_v0_2_0_world_v2_h20"
+            historical["predictive_model_id"] = "predictive_v0_2_0_world_v3_h20"
             historical["predictive_horizon_steps"] = 20
             if arm == "predictive_cem":
                 historical["horizon_steps"] = 20

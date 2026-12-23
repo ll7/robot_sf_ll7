@@ -63,7 +63,7 @@ forward speeds only. All may turn on the spot.
 | `prediction_planner` | Prediction-based search | No |
 | `predictive_cem` | Cross-entropy method (CEM) | No |
 
-The last two use [predictive_v0_2_0_world_v2_h20](../../../configs/training/predictive/predictor_v0_2_0_world_v2_h20.md)
+The last two use [predictive_v0_2_0_world_v3_h20](../../../configs/training/predictive/predictor_v0_2_0_world_v3_h20.md)
 on CPU with up to 16 agents and 20 steps of 0.1 s each. The two seconds
 describe the forecast horizon. Check checkpoint provenance before
 running. The demo needs neither the campaign inputs nor this model.

@@ -683,7 +683,7 @@ def test_release_campaign_checkpoints_resolve_after_staging(name, tmp_path, monk
         planner.key for planner in cfg.planners
     }
     assert {arm["model_id"] for arm in local["arms"] if arm["planner_key"] in predictive} <= {
-        "predictive_v0_2_0_world_v2_h20"
+        "predictive_v0_2_0_world_v3_h20"
     }
     for downloaded, resolved in zip(staged["arms"], local["arms"], strict=True):
         assert resolved["status"] == "present_local", resolved

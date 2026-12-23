@@ -169,7 +169,7 @@ def test_addendum_stages_no_predictor_checkpoint(
             if ref.planner_key in PREDICTIVE
         }
 
-    assert references(parent) == {(key, "predictive_v0_2_0_world_v2_h20") for key in PREDICTIVE}
+    assert references(parent) == {(key, "predictive_v0_2_0_world_v3_h20") for key in PREDICTIVE}
     assert references(addendum) == set()
 
 

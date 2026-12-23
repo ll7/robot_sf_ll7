@@ -223,7 +223,7 @@ def test_sweep_planner_configs_pass_first_step_validation(
     if suite == "width":
         # The width diagnostic borrows both release profiles. A fresh checkout cannot
         # run their real first step until the local-only asset has been published.
-        model_id = "predictive_v0_2_0_world_v2_h20"
+        model_id = "predictive_v0_2_0_world_v3_h20"
         keys = {
             ref.planner_key
             for ref in iter_campaign_arm_checkpoint_references(cfg)

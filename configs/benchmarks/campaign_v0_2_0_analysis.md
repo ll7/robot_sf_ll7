@@ -1406,6 +1406,24 @@ ahead, the learned ones 20. A difference between the campaigns then had two poss
 differently. It reads the settings each row ran with. Rows of the earlier files are no reference
 for the learned forecast with 20 steps.
 
+### Goals, backward driving and the forecast model (2026-12-23)
+
+Three inputs changed after development runs and before any run on the evaluation seeds of D13. None was
+chosen for its effect on arrivals.
+
+- **Goals.** Every campaign with the ten planners except `_norm_width` draws a goal again that leaves less than
+  0.35 m between the robot's body and a wall (`footprint_clearance_v2`). Several planners keep up to that distance
+  themselves and stopped short of nearer goals. [Fault sheet](../../docs/analysis/planner_input_checks.md)
+- **Backward driving.** The robot can reverse at up to 0.50 m/s. A planner is offered this only if its
+  published method or its first configuration here provides for it, which holds for ORCA and social
+  force. [One table](backward_driving_v0_2_0.yaml) decides it for all campaigns. The sentences above on the
+  reverse limit hold for these two. Register entry F-12 names the limit per planner.
+- **Forecast model.** People, scenes, goals and ORCA's drive changed, so the model was trained again with the
+  recipe of 2026-12-17. The check stayed the same: at most 0.001 m worse than constant velocity in
+  mean and final error, over all, by source and by driver. [Model card](../training/predictive/predictor_v0_2_0_world_v3_h20.md)
+
+Earlier development rows have other inputs and cannot be pooled with rows of this state.
+
 ### Evaluation seeds (D13)
 
 This rule supersedes earlier instructions to reuse seeds. After fixing the

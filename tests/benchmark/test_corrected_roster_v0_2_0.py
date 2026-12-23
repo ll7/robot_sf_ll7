@@ -31,7 +31,7 @@ def _check_roster(planners, profiles):
     for arm in enabled:
         if arm["key"] in PREDICTIVE:
             profile = profiles[arm["algo_config"]]
-            if profile.get("predictive_model_id") != "predictive_v0_2_0_world_v2_h20":
+            if profile.get("predictive_model_id") != "predictive_v0_2_0_world_v3_h20":
                 raise ValueError("Unexpected predictor")
 
 

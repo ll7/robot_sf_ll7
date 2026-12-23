@@ -30,7 +30,7 @@ from tests.benchmark.test_wave_retrained_predictor_v0_2_0 import (
     STEM,
 )
 
-MODEL = "predictive_v0_2_0_world_v2_h20"
+MODEL = "predictive_v0_2_0_world_v3_h20"
 
 
 def test_loaded_campaigns_bind_one_checkpoint_or_no_checkpoint(monkeypatch):

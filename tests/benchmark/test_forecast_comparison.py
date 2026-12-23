@@ -16,7 +16,7 @@ from robot_sf.benchmark.map_runner_policies.map_runner_policy_resolution import 
 PLANNERS = ("prediction_planner", "predictive_cem")
 LOADED = {
     "effective_prediction_mode": "predictive_foresight",
-    "requested_model_id": "predictive_v0_2_0_world_v2_h20",
+    "requested_model_id": "predictive_v0_2_0_world_v3_h20",
     "fallback_used": False,
     "fallback_reason": None,
     "load_status": "loaded",

@@ -10,9 +10,6 @@ ROUND then holds ``cfg/<part>.yaml`` with the starts beside it, ``want_r<round>.
 number of trips of each part and one ``queue_r<round>_<host>.txt`` per host, longest part first.
 Starts are the development starts from 1001 on, or the first ones of ``--starts-file``, a YAML
 list. The tool never prints starts.
-
-A condition with ``trips`` drives only the trips that this rule chose. ``--trips FILE`` gives the
-list, see ``choose_trips_that_stood.py``; without it the condition is left out.
 """
 
 from __future__ import annotations
@@ -48,8 +45,6 @@ SHORT = {
     HYBRID: "hyb",
     f"{HYBRID}_continuous": "hybc",
 }
-#: Length in hours, name, campaign file and starts of one part.
-Part = tuple[float, str, dict[str, Any], list[int]]
 #: Share of the time limit that a trip uses on average, and seconds of computing per step.
 USED_SHARE = 0.6
 SECONDS_PER_STEP = {
@@ -74,7 +69,6 @@ FIELDS = {
     "telemetry",
     "scenes_per_campaign",
     "starts",
-    "trips",
     "use",
 }
 
@@ -151,14 +145,8 @@ def _seconds(short: str, steps: int) -> float:
 
 
 def parts_of(
-    prefix: str,
-    campaign: dict[str, Any],
-    limits: dict[str, int],
-    starts: list[int],
-    hours: float,
-    *,
-    first_group: int = 0,
-) -> list[Part]:
+    prefix: str, campaign: dict[str, Any], limits: dict[str, int], starts: list[int], hours: float
+) -> list[tuple[float, str, dict[str, Any], list[int]]]:
     """Split a campaign. Starts are split first, then scenes, every n-th into the same part."""
     parts = []
     scenes = campaign["scenario_candidates"]
@@ -171,43 +159,12 @@ def parts_of(
         for i in range(by_start):
             for g in range(by_scene):
                 chosen, mine = scenes[g::by_scene], starts[i::by_start]
-                name = f"{prefix}_{short}_{i}_{first_group + g}"
+                name = f"{prefix}_{short}_{i}_{g}"
                 part = {**campaign, "name": name, "scenario_candidates": chosen}
                 part |= {"planners": [dict(entry)], "workers": 1, "resume": True}
                 part["stop_on_failure"] = False
                 length = len(mine) * sum(_seconds(short, limits[n]) for n in chosen) / 3600
                 parts.append((length, name, part, mine))
-    return parts
-
-
-def chosen_parts(
-    prefix: str,
-    condition: dict[str, Any],
-    campaign: dict[str, Any],
-    limits: dict[str, int],
-    pool: list[int],
-    hours: float,
-    file: Path,
-) -> list[Part]:
-    """Return the parts of the trips that a rule chose, one scene in each."""
-    content = yaml.safe_load(file.read_text(encoding="utf-8"))
-    if content["rule"] != condition["trips"]:
-        raise ValueError(f"{prefix}: the list was made by another rule")
-    entries = {entry["key"]: entry for entry in campaign["planners"]}
-    parts = []
-    for planner, scenes in content["trips"].items():
-        for scene, starts in scenes.items():
-            if planner not in entries or scene not in campaign["scenario_candidates"]:
-                raise ValueError(
-                    f"{prefix}: the list names a trip that the condition does not have"
-                )
-            if len(set(starts)) != len(starts) or not set(starts) <= set(pool):
-                raise ValueError(
-                    f"{prefix}: a chosen start is not among the starts, or is there twice"
-                )
-            one = {**campaign, "planners": [entries[planner]], "scenario_candidates": [scene]}
-            group = campaign["scenario_candidates"].index(scene)
-            parts += parts_of(prefix, one, limits, starts, hours, first_group=group)
     return parts
 
 
@@ -225,7 +182,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--starts", type=int, help="at most this many starts per scene")
     parser.add_argument("--every", type=int, default=1, help="only every n-th scene, for a trial")
     parser.add_argument("--starts-file", type=Path, help="YAML list instead of 1001, 1002, ...")
-    parser.add_argument("--trips", type=Path, help="list of the trips that a rule chose")
     parser.add_argument("--at", default="", help="folder of the round on the computer that runs it")
     parser.add_argument("--hosts", default="here")
     parser.add_argument("--hours", type=float, default=0.8)
@@ -248,15 +204,7 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError("the starts file is too short")
         campaign, limits = campaign_for(name, condition)
         campaign["scenario_candidates"] = campaign["scenario_candidates"][:: args.every]
-        prefix = f"r{args.round}_{name}"
-        if "trips" not in condition:
-            parts += parts_of(prefix, campaign, limits, pool[:count], args.hours)
-        elif args.trips is None:
-            print(f"{name} left out: it needs --trips with the list of rule {condition['trips']}")
-        else:
-            parts += chosen_parts(
-                prefix, condition, campaign, limits, pool[:count], args.hours, args.trips
-            )
+        parts += parts_of(f"r{args.round}_{name}", campaign, limits, pool[:count], args.hours)
     parts.sort(key=lambda part: part[0], reverse=True)
     (args.out / "cfg").mkdir(parents=True, exist_ok=True)
     queues: dict[str, list[str]] = {host: [] for host in args.hosts.split(",")}

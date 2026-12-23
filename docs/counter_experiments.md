@@ -81,19 +81,14 @@ missing near point held it, and not the place where it waited.
 step, place and points, and how often the route was planned. A route that was only confirmed at the next
 step is not listed again.
 
-The late trips are chosen by rule from finished reference trips:
+The late start is driven for every start. The evaluation reads the trips that stand outside at the end of the
+reference, so the number of trips tells nothing about the result. This command proves for either condition that
+each trip equals its reference up to the step after which its route changed, and to the end if it never changed:
 
 ```bash
-uv run python scripts/tools/choose_trips_that_stood.py --reference REFERENCE --out TRIPS.yaml
-uv run python scripts/tools/build_counter_experiment_parts.py --round b --out ROUND \
-    --only doorway_route_again_after_standing --trips TRIPS.yaml
 uv run python scripts/validation/compare_trips.py --until-new-route --common \
     --first REFERENCE --second NEW_ROUTE
 ```
-
-`TRIPS.yaml` says which trips failed, and so does the number of late trips. In a sealed study both belong to the
-results. The last command proves for either condition that each trip equals its reference up to the step after
-which its route changed, and to the end if it never changed.
 
 Practice: navigation stacks plan again at a fixed rate or when the path is blocked, see the
 [behavior trees of Nav2](https://github.com/ros-navigation/navigation2/tree/main/nav2_bt_navigator/behavior_trees).

@@ -41,8 +41,6 @@ SCHEDULE = SCHEDULES / "counter_scenes_v0_2_0.yaml"
 HALF_STEP_SCHEDULE = SCHEDULES / "release_v0_2_0_main_half_step.yaml"
 
 DOORWAYS = tuple(f"classic_doorway_{level}_scaled_v1" for level in ("low", "medium", "high"))
-#: Opening of the scaled doorways as (x0, y0, x1, y1) in metres. The robot comes from the right.
-DOORWAY_OPENING = (21.0, 12.91, 23.0, 14.87)
 
 #: One scene for each layout. Without people the scenes of a layout are the same scene.
 SIDEWALK_LAYOUTS = tuple(

@@ -7,7 +7,7 @@ import math
 import time
 from collections import Counter
 from collections.abc import Callable, Mapping
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -4204,22 +4204,23 @@ def _execute_step_loop(
             env=env,
             step_idx=step_idx,
         )
-        (
-            obs,
-            reward,
-            terminated,
-            truncated,
-            info,
-            sel_payload,
-            applied_environment_action_payload,
-            action_conversion_payload,
-        ) = _step_convert_and_execute(
-            state,
-            slc,
-            policy_command=policy_command,
-            step_is_native=step_is_native,
-            env=env,
-        )
+        with nullcontext() if slc.interventions is None else slc.interventions.gear(env):
+            (
+                obs,
+                reward,
+                terminated,
+                truncated,
+                info,
+                sel_payload,
+                applied_environment_action_payload,
+                action_conversion_payload,
+            ) = _step_convert_and_execute(
+                state,
+                slc,
+                policy_command=policy_command,
+                step_is_native=step_is_native,
+                env=env,
+            )
         (robot_pos, peds, forces_arr, heading, s_vis, s_conf, s_stat, s_reason, ped_headings) = (
             _step_snapshot_and_record(
                 state,

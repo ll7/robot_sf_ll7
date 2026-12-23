@@ -19,8 +19,8 @@ campaign files and limits. Publication dates, results and DOIs belong in the
    and lacks the new pedestrian behaviour. Run through `uv` in the checkout.
 2. **Update custom scenarios and planners.** Supply radii in metres, read
    the live drive limits after reset and check the recorded reverse settings.
-   Correct contradictory pedestrian descriptions before running. The loader
-   now rejects them because silently dropping a scene changes the comparison.
+   Correct contradictory pedestrian descriptions before running. A campaign
+   now stops on them because silently dropping a scene changes the comparison.
 3. **Regenerate runs and downstream tables.** Use the campaign's matrix,
    horizon schedule and planner profiles together. Maps, scenario checksums,
    planner inputs and outcome rules have changed. Start a fresh output directory.
@@ -44,14 +44,23 @@ campaign files and limits. Publication dates, results and DOIs belong in the
 
 ### Changed
 
-- The reference robot has radius 0.35 m and each person has radius 0.28 m.
-  The drive separates acceleration from braking. Its reverse limit applies
-  only when the controller requests reverse. Ordinary walkers aim for
-  1.30 m/s and may accelerate to 1.3 times their desired speed. Specify a
-  scripted desired speed directly instead of scaling its initial velocity.
-- Robot perception includes occlusion and brief memory of lost tracks.
-  Pedestrians anticipate contact with the robot. Wall forces use the nearest
-  wall point. Comfort events now count the robot's force alone because the
+- **Robot defaults.** The radius falls from 1.0 m to 0.35 m, half the length
+  of a sidewalk delivery robot. Braking rises from 1.0 to 2.5 m/s² and
+  angular acceleration from 1.0 to 3.2 rad/s². Reverse stays off unless
+  `limited_reverse` is set, and the planner must then request it.
+- **Robot view.** By default the robot now sees people within 10 m. Walls
+  and nearer people hide others, and a lost track continues for up to 0.5 s.
+  Set `observation_visibility.enabled` to false for the full view of 0.0.7.
+- **Pedestrian model.** Select the new model with
+  `simulation_config.obstacle_force_law: moussaid_2009_nearest_v1`, as the
+  campaigns do. People then have a radius of 0.28 m, aim for 1.30 m/s and may
+  accelerate to 1.3 times their desired speed. They anticipate contact with
+  the robot, and wall forces use the nearest wall point. Specify a scripted
+  desired speed directly instead of scaling its initial velocity. A scripted
+  start too close to the robot start stops the load instead of being moved.
+  Without this setting an environment keeps the 0.0.7 walking model and a
+  radius of 0.40 m.
+- Comfort events now count the robot's force alone because the
   pedestrian's own acceleration could cross the threshold without a robot.
 - Use `predictive_cem` for the cross-entropy planner (#10852).
   Both predictive planners use `predictive_v0_2_0_world_v2_h20`, trained for
@@ -61,8 +70,8 @@ campaign files and limits. Publication dates, results and DOIs belong in the
 ### Fixed
 
 - A robot could stop near a sampled goal just outside the rectangle and
-  time out. With `goal_zone_entry_v1`, a robot has arrived when its center
-  enters the zone or comes within 0.20 m of the sampled target. The rule does
+  time out. With `goal_completion_policy: goal_zone_entry_v1`, a robot
+  has arrived when its center enters the zone or comes within 0.20 m of the sampled target. The rule does
   not check that it reached every intermediate waypoint. Pedestrians must
   follow theirs in order. Both hybrids retain the sampled target on
   final approach. Pedestrian routes avoid blocking arrival areas (#10776,

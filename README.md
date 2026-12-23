@@ -37,8 +37,8 @@ pedestrian-filled environments.
 
 This checkout contains the simulator, campaign definitions and analysis tools.
 The [0.2.0 guide](docs/release/0.2.0/release_notes.md) lists the ten planners,
-the main matrix of 57 scenarios and the comparison campaigns. The reference
-robot has radius 0.35 m and each pedestrian has radius 0.28 m.
+the main matrix of 57 scenarios and the comparison campaigns. In the main
+campaign the robot has radius 0.35 m and each pedestrian has radius 0.28 m.
 
 For dates, results and software and data DOIs, consult the
 [published release notes](https://github.com/ll7/robot_sf_ll7/releases/tag/0.2.0).

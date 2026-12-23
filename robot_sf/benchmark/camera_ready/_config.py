@@ -1818,7 +1818,7 @@ def _load_snqi_v2_config(
 
 def _load_backward_driving(
     payload: dict[str, Any], *, config_path: Path, repository_root: Path | None
-) -> dict[str, dict[str, Any]] | None:
+) -> dict[str, bool] | None:
     """Return which planners may drive backward, or None when the campaign does not say."""
     from robot_sf.benchmark.camera_ready._run_state import (  # noqa: PLC0415 - cycle break
         _resolve_path,

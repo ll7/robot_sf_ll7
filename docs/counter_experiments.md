@@ -66,10 +66,10 @@ rows recorded. Whoever accepts finished parts must call it.
 ## Backward driving
 
 `configs/benchmarks/backward_driving_v0_2_0.yaml` is the only place that says which planners may drive
-backward. Every 0.2.0 campaign names it under `backward_driving`. The campaign gives or takes the backward limit
-of the robot for the planners that follow the robot, and refuses a profile of ORCA or of a hybrid that says
-something else. Every row records the state under `scenario_params.backward_driving`. To drive a planner in its other
-state, write the table with that one value changed into the campaign instead of the file name.
+backward. Every 0.2.0 campaign names it under `backward_driving`. None of the ten may: no published method and no first configuration provides for
+it. The campaign takes the backward gear from the robot and refuses a profile of ORCA or of a hybrid that
+says something else. Turning on the spot stays. Every row records the state under
+`scenario_params.backward_driving`.
 
 ## Slots that wait
 

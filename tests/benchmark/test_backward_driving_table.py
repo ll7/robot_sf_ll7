@@ -9,7 +9,6 @@ import pytest
 import yaml
 
 from robot_sf.benchmark.backward_driving import (
-    SET_BY,
     apply_state,
     parse_backward_driving,
     state_for,
@@ -30,9 +29,12 @@ ARMS = (
 
 def _table(**changes):
     table = yaml.safe_load(TABLE.read_text(encoding="utf-8"))
-    for key, allowed in changes.items():
-        table["planners"][key]["allowed"] = allowed
+    table["planners"].update(changes)
     return table
+
+
+def test_no_planner_of_the_study_drives_backward():
+    assert _table()["planners"] == dict.fromkeys(inputs.PLANNERS, False)
 
 
 def test_every_campaign_names_the_one_table_and_nothing_else_decides():
@@ -76,17 +78,16 @@ def _scenarios_of(cfg, tmp_path):
 
 
 @pytest.mark.parametrize("allowed", [True, False])
-def test_table_reaches_the_robot_of_the_named_planner_only(tmp_path, allowed):
+def test_table_gives_or_takes_the_robots_backward_gear(tmp_path, allowed):
     before = _scenarios_of(load_campaign_config(_write(tmp_path, None)), tmp_path)
     table = _table(socnav_sampling=allowed)
     after = _scenarios_of(load_campaign_config(_write(tmp_path, table)), tmp_path)
     for key, scenario in after.items():
-        state = scenario.pop("backward_driving")
-        assert state == table["planners"][key]
-        if key == "socnav_sampling":
-            assert scenario["robot_config"].pop("limited_reverse") is allowed
-            before[key]["robot_config"].pop("limited_reverse")
-        assert scenario == before[key]
+        wanted = allowed and key == "socnav_sampling"
+        assert scenario.pop("backward_driving") is wanted
+        assert scenario["robot_config"].pop("limited_reverse") is wanted
+        before[key]["robot_config"].pop("limited_reverse")
+        assert scenario == before[key]  # nothing else changes
 
 
 def test_campaign_refuses_a_profile_that_disagrees(tmp_path):
@@ -99,7 +100,7 @@ def test_campaign_refuses_a_profile_that_disagrees(tmp_path):
     with pytest.raises(ValueError, match="orca: the profile"):
         load_campaign_config(_write(tmp_path, _table(), other))
     cfg = load_campaign_config(_write(tmp_path, _table(orca=True), other))
-    assert state_for(cfg.backward_driving, "orca", profile)["allowed"] is True
+    assert state_for(cfg.backward_driving, "orca", profile) is True
 
 
 def test_campaign_refuses_an_unnamed_planner_and_wrong_entries(tmp_path):
@@ -107,18 +108,14 @@ def test_campaign_refuses_an_unnamed_planner_and_wrong_entries(tmp_path):
     del table["planners"]["goal"]
     with pytest.raises(ValueError, match="does not name planner goal"):
         load_campaign_config(_write(tmp_path, table))
-    for entry in ({"allowed": "yes", "set_by": "robot"}, {"allowed": True}, {}):
-        with pytest.raises(ValueError, match="backward_driving"):
-            parse_backward_driving({"schema_version": 1, "planners": {"a": entry}}, read=str)
+    for value in ("no", None, 0, {"allowed": False}):
+        with pytest.raises(ValueError, match="true or false"):
+            parse_backward_driving({"schema_version": 1, "planners": {"a": value}}, read=str)
     with pytest.raises(ValueError, match="no backward command"):
-        parse_backward_driving(
-            {"schema_version": 1, "planners": {"goal": {"allowed": True, "set_by": "nothing"}}},
-            read=str,
-        )
+        parse_backward_driving({"schema_version": 1, "planners": {"goal": True}}, read=str)
     with pytest.raises(ValueError, match="no limit"):
-        apply_state({"robot_config": {}}, {"allowed": True, "set_by": "robot"})
+        apply_state({"robot_config": {}}, True)
     assert parse_backward_driving(None, read=str) is None
-    assert set(SET_BY) > {"robot", "nothing"}
 
 
 def test_forward_only_robot_still_turns_on_the_spot():

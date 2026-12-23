@@ -25,7 +25,7 @@ controls. Each requests 30 seeds per planner and scenario. A matching
 | `radius_030`, `radius_040`, `radius_045` | 57 each | Robot radius in metres, 0.30, 0.40 or 0.45 |
 | `ped_radius_025`, `ped_radius_030` | 57 each | Pedestrian radius in metres, 0.25 or 0.30 |
 | `speed_spread` | 57 | Vary background walking speeds |
-| `density_high` | 57 | Denser scenario matrix |
+| `density_high` | 57 | More pedestrians in 25 scenarios, the other 32 unchanged |
 | `obs_noise_010` | 57 | Position noise with 0.10 m standard deviation |
 | `latency_200ms` | 57 | Delay commands by two steps |
 | `perfect_perception` | 57 | Give planners full pedestrian visibility |

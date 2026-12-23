@@ -36,7 +36,9 @@ trace keep it inline for replay of native metrics such as timeout progress.
 
 When the runner can compare observed positions with the simulated people,
 `visibility_state` reports `visible` or `occluded`, including in full view.
-This is a position match. Noise or a missing observation can affect it.
+This is a position match. `occluded` means that no observed position matched.
+The person may be behind a wall or another person, beyond the 10 m range, or
+continued from memory at an estimated position. Noise can also affect the match.
 Neither `null` nor `not_applicable` establishes that a person was hidden.
 
 On each post-step frame, `controls.requested` records the available speed

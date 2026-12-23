@@ -28,17 +28,24 @@ def _scenario(name="counter_corridor_1p50_line_0p00", **interventions):
     return scene
 
 
-def _drive(scene, steps=70, dt=0.1, key="goal", seen=None):
-    """Drive one trip. ``seen`` collects the time step of each planner call."""
+def _drive(scene, steps=70, dt=0.1, key="goal", seen=None, asked=None):
+    """Drive one trip.
+
+    ``seen`` collects the time step of each planner call, ``asked`` the planner's commands.
+    """
 
     def builder(name, config, **options):
         policy, meta = map_runner._build_policy(name, config, **options)
-        if seen is None:
+        if seen is None and asked is None:
             return policy, meta
 
         def watched(obs):
-            seen.append(float(np.ravel(obs.get("sim_timestep", [np.nan]))[0]))
-            return policy(obs)
+            if seen is not None:
+                seen.append(float(np.ravel(obs.get("sim_timestep", [np.nan]))[0]))
+            command = policy(obs)
+            if asked is not None:
+                asked.append(tuple(float(v) for v in command))
+            return command
 
         watched.__dict__.update(policy.__dict__)
         return watched, meta
@@ -83,16 +90,29 @@ def test_measure_of_the_gap_refuses_what_the_first_version_reached():
 @pytest.mark.parametrize(("width", "line"), [("1p50", "0p00"), ("1p80", "0p16")])
 def test_robot_waits_one_metre_outside_until_the_person_is_out(key, width, line):
     name = f"counter_corridor_{width}_line_{line}"
-    held, robot, person = _drive(_scenario(name, hold_outside=HOLD), key=key, steps=170)
+    planner: list = []
+    held, robot, person = _drive(
+        _scenario(name, hold_outside=HOLD), key=key, steps=170, asked=planner
+    )
     gap = _front_gap(robot, person)
     assert _is_one_metre(gap), gap
-    speed = np.diff(robot[:, 0]) / 0.1
-    braking = -np.diff(speed).min() / 0.1
-    assert braking <= 1.5 + 0.1  # the asked deceleration, not the drive's 2.5 m/s2
+    frames = held["algorithm_metadata"]["simulation_step_trace"]["steps"]
+    held_steps = [
+        i
+        for i, (asked, done) in enumerate(zip(planner, frames, strict=True))
+        if abs(done["planner"]["selected_action"]["linear_velocity"] - asked[0]) > 1e-9
+    ]
+    record = held["algorithm_metadata"]["episode_interventions"]["hold_outside"]
+    assert len(held_steps) == record["steps_changed"] > 5
+    speed = np.array([f["planner"]["applied_plant_velocity"]["linear_m_s"] for f in frames])
+    # While the hold limits the speed, the robot brakes with 1.5 m/s2 at most, to the end.
+    first, last = held_steps[0], held_steps[-1]
+    assert np.diff(speed[first : last + 1]).min() / 0.1 >= -1.5 - 1e-6
+    # Turning is the planner's in every step.
+    turns = [f["planner"]["selected_action"]["angular_velocity"] for f in frames]
+    assert turns == pytest.approx([asked[1] for asked in planner])
     out = np.flatnonzero(person[:, 0] <= 9.0 - P)[0]
     assert robot[-1, 0] > robot[out, 0] + 1.0  # it goes on afterwards
-    record = held["algorithm_metadata"]["episode_interventions"]["hold_outside"]
-    assert record["steps_changed"] > 5
     settings = held["scenario_params"]["simulation_config"]["interventions"]
     assert settings == {"hold_outside": HOLD}
 

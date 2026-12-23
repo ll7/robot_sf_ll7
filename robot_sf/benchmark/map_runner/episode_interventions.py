@@ -23,8 +23,6 @@ import numpy as np
 
 from robot_sf.planner.hybrid_rule_local_planner import braking_speed_limit
 
-_CREEP_M_S = 0.05
-
 
 def _numbers(owner: object, *, positive: tuple[str, ...] = ()) -> None:
     """Refuse values that are not finite numbers, or not positive where that is needed."""
@@ -49,9 +47,9 @@ class HoldOutside:
     The hold covers every person who walks toward the robot from the passage or from behind it,
     from the first step on which they do so until their body has left the passage on the robot's
     side. Meanwhile the forward speed is limited so that braking with ``deceleration_m_s2``, after
-    one more step at the commanded speed, stops the robot's front ``gap_m`` before the entry. At
-    the end of the approach the robot rests and does not turn. A robot whose front has reached
-    the entry is no longer held.
+    one more step at the commanded speed, stops the robot's front ``gap_m`` before the entry. The
+    limit goes to zero without a jump, and the robot may turn as the planner asks. A robot whose
+    front has reached the entry is no longer held.
     """
 
     entry_x_m: float
@@ -210,7 +208,7 @@ class EpisodeInterventions:
         limit = None if hold is None else hold.limit(env, self._awaited, self._dt)
         if limit is not None and speed > limit:
             self._acted("hold_outside", step)
-            speed, turn = (limit, turn) if limit >= _CREEP_M_S else (0.0, 0.0)
+            speed = limit  # turning stays the planner's
         if delay is not None and 0 <= step - delay.step < round(delay.seconds / self._dt):
             self._acted("delay_release", step)
             speed, turn = 0.0, 0.0

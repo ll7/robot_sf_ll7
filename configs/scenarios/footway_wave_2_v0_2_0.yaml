@@ -311,7 +311,9 @@ scenarios:
   - id: first
     start: [14, 3.23]
     goal: null
+    # The turn lies 0.12 m before the wall. The walker brakes to a stop there and walks on at once.
     trajectory: [[14, 1.4], [16.5, 1.4], [32.0, 1.4]]
+    wait_at: [{waypoint_index: 0, wait_s: 0.0}]
     speed_m_s: 1.5
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.2
@@ -339,6 +341,7 @@ scenarios:
     start: [14, 3.23]
     goal: null
     trajectory: [[14, 1.4], [16.5, 1.4], [32.0, 1.4]]
+    wait_at: [{waypoint_index: 0, wait_s: 0.0}]
     speed_m_s: 1.5
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.2
@@ -363,6 +366,7 @@ scenarios:
     start: [14, 3.23]
     goal: null
     trajectory: [[14, 1.4], [16.5, 1.4], [32.0, 1.4]]
+    wait_at: [{waypoint_index: 0, wait_s: 0.0}]
     speed_m_s: 1.5
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.2
@@ -390,6 +394,7 @@ scenarios:
     start: [14, 3.23]
     goal: null
     trajectory: [[14, 1.4], [16.5, 1.4], [32.0, 1.4]]
+    wait_at: [{waypoint_index: 0, wait_s: 0.0}]
     speed_m_s: 1.5
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.2
@@ -414,6 +419,7 @@ scenarios:
     start: [14, 3.23]
     goal: null
     trajectory: [[14, 1.4], [16.5, 1.4], [32.0, 1.4]]
+    wait_at: [{waypoint_index: 0, wait_s: 0.0}]
     speed_m_s: 1.5
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.2
@@ -441,6 +447,7 @@ scenarios:
     start: [14, 3.23]
     goal: null
     trajectory: [[14, 1.4], [16.5, 1.4], [32.0, 1.4]]
+    wait_at: [{waypoint_index: 0, wait_s: 0.0}]
     speed_m_s: 1.5
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.2
@@ -919,6 +926,7 @@ scenarios:
     start: [14, 3.93]
     goal: null
     trajectory: [[14, 1.4], [16.5, 1.4], [32.0, 1.4]]
+    wait_at: [{waypoint_index: 0, wait_s: 0.0}]
     speed_m_s: 1.5
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.75
@@ -946,6 +954,7 @@ scenarios:
     start: [14, 3.93]
     goal: null
     trajectory: [[14, 1.4], [16.5, 1.4], [32.0, 1.4]]
+    wait_at: [{waypoint_index: 0, wait_s: 0.0}]
     speed_m_s: 1.5
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.75
@@ -970,6 +979,7 @@ scenarios:
     start: [14, 3.93]
     goal: null
     trajectory: [[14, 1.4], [16.5, 1.4], [32.0, 1.4]]
+    wait_at: [{waypoint_index: 0, wait_s: 0.0}]
     speed_m_s: 1.5
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.75
@@ -997,6 +1007,7 @@ scenarios:
     start: [14, 3.93]
     goal: null
     trajectory: [[14, 1.4], [16.5, 1.4], [32.0, 1.4]]
+    wait_at: [{waypoint_index: 0, wait_s: 0.0}]
     speed_m_s: 1.5
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.75
@@ -1021,6 +1032,7 @@ scenarios:
     start: [14, 3.93]
     goal: null
     trajectory: [[14, 1.4], [16.5, 1.4], [32.0, 1.4]]
+    wait_at: [{waypoint_index: 0, wait_s: 0.0}]
     speed_m_s: 1.5
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.75
@@ -1048,6 +1060,7 @@ scenarios:
     start: [14, 3.93]
     goal: null
     trajectory: [[14, 1.4], [16.5, 1.4], [32.0, 1.4]]
+    wait_at: [{waypoint_index: 0, wait_s: 0.0}]
     speed_m_s: 1.5
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.75

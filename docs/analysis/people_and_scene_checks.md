@@ -109,6 +109,23 @@ episode in this simulator, and a person who vanishes in sight of the robot would
   0.0.8 records keep their old text.
 * **Control.** The same episode has the same path before and after. Campaigns with limited sight keep their marks.
 
+## Sheet 5: the turn of the first walker in the delayed-second scenes
+
+* **Requirement.** The scenes release a second person from behind a wall after the first has cleared the robot's way
+  (`docs/footway_scenario_coverage_v0_2_0.md`, family 20). Nobody is meant to run into a wall. A person who brakes abruptly slows by 2.5 m/s² (sheet 2).
+* **Broken.** The first walker comes at 1.5 m/s and turns by 90 degrees at a point 0.12 m before wall contact. The wall takes
+  0.57 to 0.78 m/s in one step from this person.
+* **Proof.** The script alone, with a robot nobody reacts to: 12 of 12 scenes, 5 of 5 development starts.
+* **Concerned.** All planners alike, events and controls.
+* **Correction.** The walker brakes at the turning point like at any scripted stop and walks on at once: one wait rule of 0 s per
+  scene. No new number. The walking model needs 0.75 m for this turn at 1.5 m/s, and the 1.80 m footway leaves 0.62 m behind the
+  robot's route line. Moving the turning point would therefore change where the walker crosses the robot's way.
+* **Control.** With the script alone the first walker crosses the route line at the same time. The second person starts in the same step and
+  crosses the line within 1 ms and 2 mm (60 of 60 plays). In the 1.80 m scenes the way is clear 0.1 s later, at least 1.6 s before
+  the second person starts. Afterwards the first walker is 0.5 s behind the old walk, still at least 2.3 m ahead of a robot
+  that never slows.
+* **Known before.** Nothing about arrivals.
+
 ## Results
 
 Written after the corrections. The robot starts and the first positions of all people are the same before
@@ -148,6 +165,13 @@ development starts.
 The person comes to rest 0.80 m from the middle of the group, 0.12 m from the nearest member, and stays there. No step exceeds
 2.5 m/s² after the approach.
 
+### The turn in the delayed-second scenes
+
+Ten planners, twelve scenes, development starts 1001 to 1005, 1,200 paired runs. The first walker ran into the wall in 600 of 600 runs
+before and in none now. Every planner arrives as often as before (467 of 600 in all). Four endings change: GA3C-CADRL touches a wall instead of a person twice, and
+the predictive CEM swaps one arrival and one time-out. The second person crosses the robot's way within 0.1 s of the old time in 247 of 259 runs. In the other
+12 the prediction planner or the predictive CEM already drove differently before the release, because they see the first walker 0.5 s further back.
+
 ### A robot that never leaves its start
 
 Oncoming walkers now have to get past a robot that still stands in its start area. All of them reach the old
@@ -179,7 +203,7 @@ starts it arrived 14 times before and 14 times after.
 
 ### Rules that stay
 
-`tests/benchmark/test_scripted_people.py` holds every 0.2.0 scenario to three rules.
+`tests/benchmark/test_scripted_people.py` holds every 0.2.0 scenario to four rules.
 
 1. Nobody ends less than 0.5 m beside a robot on its route, unless the scene names the person and the reason
    under `metadata.robot_way`. Three entries exist, all for members of a standing group.
@@ -187,10 +211,15 @@ starts it arrived 14 times before and 14 times after.
 3. A robot that ignores people arrives in every control. Two families need a condition. In "sudden stop" and "turn-back" the
    robot closes on a slower walker ahead, with or without the event. At 1.67 m/s a robot that ignores people runs into that
    walker. At 0.90 m/s it arrives.
+4. No script leads a person into a wall. A wall may be touched, but it must not take more speed than a person can brake
+   away in that step (0.25 m/s). The test names 32 people in 32 scenes that still break the rule, with the reason.
 
 ### Open
 
-* Scripted walkers overshoot a waypoint at a sharp turn and at the end of a walk. The first walker of the delayed-second scenes meets the far wall
-  that way, and its velocity changes by up to 0.8 m/s in one step there.
+* Scripted walkers overshoot a waypoint at a sharp turn and at the end of a walk. In 32 scenes a wall stops one of them in one step. In 21
+  that happens at the end of the map, long after the encounter: 17 last targets lie 2 cm from the wall, four walkers overshoot theirs by 0.2 m.
+  In the 1.80 m side-entry and delayed-second events the crossing person overshoots the end of the crossing to the wall. The robot
+  meets the person there at the longer headways. A correction would move the person by up to 0.2 m toward the robot's way, so it would change the encounter. In the three 2.50 m blind-corner events the person turns at a run. The
+  last two are the elevator scene and one crowded doorway.
 * In seven reference scenarios a person ends in or beside the robot's start area. A robot that has left does not meet that person again.
 * A snapshot of a running footway event does not hold the event's clock. This was so before and now includes the pause.

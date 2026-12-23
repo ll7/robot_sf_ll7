@@ -72,8 +72,8 @@ Every script leaves the footway free again. A pedestrian from the side doorway
 pauses for 2.0 s at the end of the crossing, the dwell of the stopping leader, and
 then walks along the footway away from the robot. The pause keeps the meeting
 at the longer headways, where the robot reaches the pedestrian at that point. The
-first pedestrian of the delayed-second pair walks on without a pause, in the
-control too. Pedestrians who walk toward the robot, and those who turn back, go on past the
+first pedestrian of the delayed-second pair brakes at the turn into the footway and walks on
+without a pause, in the control too. Pedestrians who walk toward the robot, and those who turn back, go on past the
 robot's start area. Where the crossing needs more than 2 m/s, the pedestrian goes on at
 1.6 m/s, the speed of the same scene at the longer headways. The list of all changed
 walks is in [scripted_walk_ends.csv](analysis/scripted_walk_ends.csv).

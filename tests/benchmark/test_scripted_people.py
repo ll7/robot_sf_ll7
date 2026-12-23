@@ -3,6 +3,7 @@
 1. Nobody ends in the robot's way unless the scene says why.
 2. Nobody changes speed faster than the walking model can.
 3. Without its event, a control lets a robot arrive that ignores people.
+4. No script leads a person into a wall. The scenes that still do are listed by name.
 """
 
 from __future__ import annotations
@@ -36,7 +37,9 @@ from robot_sf.benchmark.scenario.scripted_people import (
     robot_way,
     robot_way_findings,
     walk_script,
+    wall_impacts,
 )
+from robot_sf.ped_npc.ped_robot_force import STOPPED_ROBOT_MAX_DECELERATION_M_S2
 from robot_sf.training.scenario_loader import build_robot_config_from_scenario, load_scenarios
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -52,6 +55,43 @@ MATRICES = sorted(
     }
 )
 RELAXATION_S = 0.5
+#: Scripts that still lead a person into a wall, with the reason. An entry that is no longer needed fails.
+END_WALL = "the last target lies 2 cm from the wall at the end of the map, after the encounter"
+END_RUN = (
+    "overshoots the last target by 0.2 m into the wall at the end of the map, after the encounter"
+)
+STEP_OUT = "overshoots the end of the crossing at 1.42 m/s; the meeting with the robot is there"
+RUNNING_TURN = "turns at 1.6 to 2.25 m/s beside the wall"
+KNOWN_WALL_IMPACTS = {
+    **{
+        (f"norm_{place}__oncoming_{count}", "h1"): END_WALL
+        for place in (
+            "footway_1p80m",
+            "footway_2p50m",
+            "footway_obstacle_1p00m",
+            "footway_obstacle_1p22m",
+            "building_door_0p90m",
+        )
+        for count in (1, 2, 3)
+    },
+    **{(f"norm_footway_{width}__same_direction_3", "h3"): END_RUN for width in ("1p80m", "2p50m")},
+    **{(f"wave_2_queue_release_{width}", "h3"): END_RUN for width in ("1p80", "2p50")},
+    **{(f"wave_2_non_yielding_{width}", "h1"): END_WALL for width in ("1p80", "2p50")},
+    **{
+        (f"wave_2_{family}_1p80_{headway}", "event"): STEP_OUT
+        for family in ("side_entry", "delayed_second")
+        for headway in ("h06", "h10", "h16")
+    },
+    **{
+        (f"wave_2_blind_corner_2p50_{headway}", "event"): RUNNING_TURN
+        for headway in ("h06", "h10", "h16")
+    },
+    ("francis2023_entering_elevator", "h1"): "walks to the back wall of the elevator",
+    (
+        "classic_doorway_high_scaled_v1",
+        "h3",
+    ): "pushed aside by the two people who wait in the doorway",
+}
 
 
 @cache
@@ -120,6 +160,38 @@ def test_scripts_play_without_jumps_and_leave_the_way_free(suite):
                 continue
             gap = way.distance(Point(walk.positions[-1, index])) - body
             assert gap >= FREE_GAP_M, (name, person.id, walk.positions[-1, index])
+
+
+@pytest.mark.parametrize("suite", SUITES)
+def test_no_script_leads_a_person_into_a_wall(suite):
+    """A wall may be touched. It must not take more speed than a person can brake in that step.
+
+    Nobody reacts to the robot here, so an impact belongs to the script or to the other people.
+    """
+    found = {}
+    for name, row in _campaign_rows(suite).items():
+        if not row.get("single_pedestrians"):
+            continue
+        config = build_robot_config_from_scenario(row, scenario_path=SCOPED)
+        (world,) = config.map_pool.map_defs.values()
+        # The place of these people depends on a robot that this play removes from the map.
+        led = {
+            person.id
+            for person in world.single_pedestrians
+            if person.role in {"follow", "accompany", "lead"} and not person.trajectory
+        }
+        for seed in (1001, 1002):
+            for hit in wall_impacts(
+                walk_script(row, scenario_path=SCOPED, seed=seed),
+                world,
+                ped_radius=config.sim_config.ped_radius,
+                braking_m_s2=STOPPED_ROBOT_MAX_DECELERATION_M_S2,
+            ):
+                if hit["person"] not in led:
+                    found[name, hit["person"]] = hit
+    known = {key for key in KNOWN_WALL_IMPACTS if key[0] in _campaign_rows(suite)}
+    assert set(found) - known == set(), {key: found[key] for key in set(found) - known}
+    assert known - set(found) == set(), "no longer needed"
 
 
 def _old_script(row: dict, old_end: dict[str, tuple]) -> dict:

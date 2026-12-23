@@ -127,6 +127,44 @@ def _touching(world: Any, positions: np.ndarray, radius: float) -> np.ndarray:
     return gaps < TOUCH_GAP_M
 
 
+def wall_impacts(
+    walk: ScriptedWalk, world: Any, *, ped_radius: float, braking_m_s2: float
+) -> list[dict[str, Any]]:
+    """List the people whom the script leads into a wall.
+
+    A person who leans against a wall or slides along it is fine. A wall that takes more speed
+    in one step than the person could brake away in that step has been run into.
+
+    Returns:
+        The hardest impact per person: name, time, place and the speed the wall took in m/s.
+    """
+    from robot_sf.training.authored_pose_check import _obstacle_geometry  # noqa: PLC0415
+
+    walls = _obstacle_geometry(world)
+    points = shapely.points(walk.positions)
+    nearest = shapely.get_coordinates(
+        shapely.get_point(shapely.shortest_line(walls, points), 0)
+    ).reshape(walk.positions.shape)
+    away = walk.positions - nearest
+    distance = np.linalg.norm(away, axis=-1)
+    towards = -np.sum(walk.velocities * away / distance[..., None], axis=-1)
+    taken = towards[:-1] - np.maximum(towards[1:], 0.0)
+    taken[distance[1:] - ped_radius >= TOUCH_GAP_M] = 0.0
+    impacts = []
+    for index, name in enumerate(walk.names):
+        step = int(taken[:, index].argmax())
+        if taken[step, index] > braking_m_s2 * walk.dt:
+            impacts.append(
+                {
+                    "person": name,
+                    "time_s": (step + 1) * walk.dt,
+                    "place": tuple(walk.positions[step + 1, index].tolist()),
+                    "speed_m_s": float(taken[step, index]),
+                }
+            )
+    return impacts
+
+
 def walk_script(
     scenario: dict[str, Any], *, scenario_path: Path, seed: int = 1001, steps: int | None = None
 ) -> ScriptedWalk:

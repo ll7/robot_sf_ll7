@@ -2318,12 +2318,17 @@ class Simulator:
             collision = not nav.reached_waypoint
             is_at_final_goal = nav.reached_destination
             if collision or is_at_final_goal:
-                waypoints = sample_route(
-                    self.map_def,
-                    None if self.random_start_pos else i,
-                    completion_policy=self.goal_completion_policy,
-                    robot_radius=float(robot.config.radius),
-                    robot_goal_sampling_policy=self.robot_goal_sampling_policy,
+                course = getattr(self.map_def, "_narrow_route", None)
+                waypoints = (
+                    course
+                    if course is not None
+                    else sample_route(
+                        self.map_def,
+                        None if self.random_start_pos else i,
+                        completion_policy=self.goal_completion_policy,
+                        robot_radius=float(robot.config.radius),
+                        robot_goal_sampling_policy=self.robot_goal_sampling_policy,
+                    )
                 )
                 nav.new_route(
                     waypoints[1:],
@@ -2333,7 +2338,8 @@ class Simulator:
                     goal_id=getattr(waypoints, "goal_id", None),
                 )
                 spawn = waypoints[0]
-                robot.reset_state((spawn, self._robot_reset_heading(nav, spawn)))
+                heading = 0.0 if course is not None else self._robot_reset_heading(nav, spawn)
+                robot.reset_state((spawn, heading))
         self._enforce_reset_spawn_clearance()
 
     def _enforce_reset_spawn_clearance(self) -> None:  # noqa: C901

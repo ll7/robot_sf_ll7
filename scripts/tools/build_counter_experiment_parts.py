@@ -18,6 +18,7 @@ import argparse
 import hashlib
 import json
 import sys
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -149,12 +150,25 @@ def parts_of(
 ) -> list[tuple[float, str, dict[str, Any], list[int]]]:
     """Split a campaign. Starts are split first, then scenes, every n-th into the same part."""
     parts = []
-    scenes = campaign["scenario_candidates"]
+    narrow = campaign["name"] == "narrow_courses"
+    if narrow:
+        from robot_sf.benchmark.scenario.narrow_courses import cells
+        from robot_sf.benchmark.scenario.narrow_courses import name as course_name
+
+        assignments = cells()
+        if len(set(starts)) != len(starts):
+            raise ValueError("Repeated narrow course trial")
     for entry in campaign["planners"]:
+        scenes = campaign["scenario_candidates"]
+        if narrow:
+            selected = {course_name(*cell) for cell in assignments[entry["key"]]}
+            scenes = [s for s in scenes if s in selected]
+            if not scenes:
+                continue
         short = SHORT[entry["key"]]
         total = len(starts) * sum(_seconds(short, limits[n]) for n in scenes) / 3600
         wanted = max(1, round(total / hours))
-        by_start = min(len(starts), wanted)
+        by_start = len(starts) if narrow else min(len(starts), wanted)
         by_scene = min(len(scenes), max(1, -(-wanted // by_start)))
         for i in range(by_start):
             for g in range(by_scene):
@@ -162,6 +176,13 @@ def parts_of(
                 name = f"{prefix}_{short}_{i}_{g}"
                 part = {**campaign, "name": name, "scenario_candidates": chosen}
                 part |= {"planners": [dict(entry)], "workers": 1, "resume": True}
+                if narrow:
+                    # Each part has one panel member, at the same displacement on every map.
+                    overrides = deepcopy(campaign["scenario_overrides"])
+                    overrides["simulation_config"]["narrow_course_offset_m"] = (
+                        0.5 * i / (by_start - 1) - 0.25 if by_start > 1 else 0.0
+                    )
+                    part["scenario_overrides"] = overrides
                 part["stop_on_failure"] = False
                 length = len(mine) * sum(_seconds(short, limits[n]) for n in chosen) / 3600
                 parts.append((length, name, part, mine))

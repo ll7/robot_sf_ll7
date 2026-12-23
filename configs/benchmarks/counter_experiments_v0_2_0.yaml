@@ -172,6 +172,14 @@ conditions:
     use: study
 
   # New situations
+  narrow_courses:
+    section: "7.6"
+    campaign: main
+    scenario_matrix: configs/scenarios/narrow_courses.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/narrow_courses.yaml
+    starts: 10
+    telemetry: {analysis_trace: all}
+    use: study
   passages_people:
     section: "5"
     campaign: main

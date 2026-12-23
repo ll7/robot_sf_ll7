@@ -341,7 +341,9 @@ def test_torch_213_constraint_is_shared_by_training_and_gpu_extras() -> None:
 
     assert training_requirement.specifier == expected
     assert gpu_requirement.specifier == expected
-    assert gpu_requirement.extras == {"cuda"}
+    # Torch offers no extra for CUDA. A made-up one is ignored by installers, but Dependabot
+    # then treats the entry as a second dependency and cannot update it.
+    assert gpu_requirement.extras == set()
 
     lock_data = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
     locked_project = next(item for item in lock_data["package"] if item["name"] == "robot-sf")
@@ -356,7 +358,7 @@ def test_torch_213_constraint_is_shared_by_training_and_gpu_extras() -> None:
     }
 
     training_lock = locked_torch.get(("extra == 'training'", ()))
-    gpu_lock = locked_torch.get(("extra == 'gpu'", ("cuda",)))
+    gpu_lock = locked_torch.get(("extra == 'gpu'", ()))
     assert training_lock is not None, "uv.lock is missing the training Torch entry"
     assert gpu_lock is not None, "uv.lock is missing the gpu Torch entry"
     assert training_lock.get("specifier") == ">=2.13.0,<2.14.0"

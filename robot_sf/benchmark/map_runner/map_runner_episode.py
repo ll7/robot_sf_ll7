@@ -47,6 +47,10 @@ from robot_sf.benchmark.latency.latency_stress import (
     not_available_latency_metrics,
 )
 from robot_sf.benchmark.map_runner.contact_attribution import ContactAttribution
+from robot_sf.benchmark.map_runner.episode_interventions import (
+    EpisodeInterventions,
+    interventions_for,
+)
 from robot_sf.benchmark.map_runner.map_runner_env import (
     apply_active_observation_mode_to_env_config as _apply_active_observation_mode_to_env_config,
 )
@@ -2402,6 +2406,7 @@ class _StepLoopConfig:
     hybrid_source_field: str | None
     active_harness: Any
     collision_event_context: _CollisionEventContext
+    interventions: EpisodeInterventions | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -2872,7 +2877,7 @@ def _step_policy_inference(
         Tuple of (policy_command, corrupted_ped_positions).
     """
     policy_obs, step_noise_stats = apply_observation_noise(
-        state.obs,
+        state.obs if slc.interventions is None else slc.interventions.observation(state.obs),
         cast("dict[str, Any]", slc.noise_spec),
         slc.noise_rng,
         slc.noise_state,
@@ -4122,6 +4127,7 @@ def _make_step_loop_config(  # noqa: PLR0913
     hybrid_source_field: str | None,
     active_harness: Any,
     collision_event_context: _CollisionEventContext,
+    interventions: EpisodeInterventions | None = None,
 ) -> _StepLoopConfig:
     """Build the read-only step-loop configuration bundle.
 
@@ -4151,6 +4157,7 @@ def _make_step_loop_config(  # noqa: PLR0913
         hybrid_source_field=hybrid_source_field,
         active_harness=active_harness,
         collision_event_context=collision_event_context,
+        interventions=interventions,
     )
 
 
@@ -4171,12 +4178,18 @@ def _execute_step_loop(
         step_goal_current, step_goal_next = (
             _read_step_goals(env) if slc.record_simulation_step_trace else (None, None)
         )
-        policy_command, _ = _step_policy_inference(state, slc, env=env)
+        policy_command = (
+            None if slc.interventions is None else slc.interventions.kept_command(step_idx)
+        )
+        if policy_command is None:
+            policy_command, _ = _step_policy_inference(state, slc, env=env)
         step_is_native, planner_step_decision = _step_hybrid_and_planner_stats(
             state,
             slc,
             planner_stats=planner_stats,
         )
+        if slc.interventions is not None:
+            policy_command = slc.interventions.apply(step_idx, policy_command, env)
         policy_command, actuation_step = _step_actuation_and_tracking(
             state,
             slc,
@@ -4400,6 +4413,9 @@ def _setup_and_run_step_loop(args: _StepLoopSetupArgs) -> _EpisodeStepLoopResult
             collision_event_context=_make_collision_event_context(
                 args.config, state.map_def, args.scenario
             ),
+            interventions=interventions_for(
+                args.scenario, dt=args.config.sim_config.time_per_step_in_secs
+            ),
         )
         # Issue #10675: the live plant is the one reverse switch; every command
         # projection inside the loop admits exactly its signed speed range.
@@ -4424,6 +4440,8 @@ def _setup_and_run_step_loop(args: _StepLoopSetupArgs) -> _EpisodeStepLoopResult
                 .get("policy")
                 != "legacy_runner_cap",
             )
+        if slc.interventions is not None:
+            args.algo_meta["episode_interventions"] = slc.interventions.record()
         state.planner_obstacle_force_law_metadata = _read_policy_obstacle_force_law_metadata(
             args.planner_runtime.policy_fn
         )

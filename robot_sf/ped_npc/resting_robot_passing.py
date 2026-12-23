@@ -370,6 +370,17 @@ class RestingRobotPassing:
         self._sides = np.zeros(0, dtype=np.int64)
         self._gaps = np.zeros(0)
 
+    def forget_side(self, row: int) -> bool:
+        """Clear the side one walker has chosen. For counter-experiments only.
+
+        Returns:
+            Whether the walker had chosen a side.
+        """
+        if row >= len(self._sides) or self._sides[row] == 0:
+            return False
+        self._sides[row] = 0
+        return True
+
     def surface_gaps(self) -> np.ndarray:
         """Return the gap that each walker keeps to a resting robot, in metres.
 

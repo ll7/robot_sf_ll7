@@ -1,0 +1,5 @@
+# Counter-experiment. The release profile, looking 1 s instead of 6 s ahead for people. The time
+# horizon for walls stays.
+base_config_path: configs/algos/orca_release_v0_0_8.yaml
+params:
+  orca_time_horizon: 1.0

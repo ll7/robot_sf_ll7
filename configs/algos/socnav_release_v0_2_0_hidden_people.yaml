@@ -1,0 +1,7 @@
+# Counter-experiment. The release profile of GA3C-CADRL; the network sees no people. They stay in
+# the simulation, the drive and the scoring.
+base_config_path: configs/algos/socnav_release_v0_0_8.yaml
+params:
+  goal_tolerance: 0.20
+  goal_lookahead_m: 5.0
+  sacadrl_hide_people: true

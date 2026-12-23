@@ -3337,10 +3337,18 @@ def _apply_simulation_overrides(  # noqa: C901
         "group_allocation_mode",
         "prf_config",
         "residual_adversary",
+        "interventions",
     }
     unknown = sorted(set(overrides) - supported)
     if unknown:
         raise ValueError(f"simulation_config contains unknown keys: {', '.join(unknown)}")
+    if "interventions" in overrides:
+        # The episode runner applies them; a wrong entry must fail when the scenario loads.
+        from robot_sf.benchmark.map_runner.episode_interventions import (  # noqa: PLC0415
+            parse_interventions,
+        )
+
+        parse_interventions(overrides["interventions"])
     _apply_group_allocation_mode(config, overrides)
     if "groups" in overrides:
         groups = _coerce_finite_float(overrides["groups"], field_name="simulation_config.groups")

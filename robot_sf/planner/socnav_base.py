@@ -62,6 +62,8 @@ _COUNTER_EXPERIMENT_DEFAULTS = {
     "sampling_no_free_motion_rule": SAMPLING_NO_FREE_MOTION_RULES[0],
     # None uses the wall margin for pedestrians too.
     "sampling_pedestrian_margin": None,
+    # The GA3C-CADRL network gets its input as if no pedestrian were in sight.
+    "sacadrl_hide_people": False,
 }
 _SOCNAV_CONFIG_INIT_KEYS = frozenset(
     {
@@ -102,8 +104,12 @@ def _checked_counter_experiment(name: str, value: Any) -> Any:
     """Validate a switch that serves counter-experiments.
 
     Returns:
-        Any: The rule name, or the margin in metres.
+        Any: The rule name, the margin in metres, or the switch.
     """
+    if name == "sacadrl_hide_people":
+        if type(value) is not bool:
+            raise TypeError(f"{name} must be bool")
+        return value
     if name == "sampling_pedestrian_margin":
         if value is None:
             return None
@@ -580,6 +586,8 @@ class SocNavPlannerConfig:
     # Clearance to pedestrians added to the robot radius, apart from the wall margin
     # ``sampling_footprint_margin``, which also applies to pedestrians when this is None.
     sampling_pedestrian_margin: InitVar[float | None] = field(default=None, kw_only=True)
+    # The network sees no pedestrians. Simulation, walls, drive and scoring keep them.
+    sacadrl_hide_people: InitVar[bool] = field(default=False, kw_only=True)
     # Pedestrians whose surface distance (centre distance minus robot and
     # pedestrian radius) is at most this value keep the full, uncapped legacy
     # repulsion.  1.6 m equals a 3.0 m centre distance at the release radii

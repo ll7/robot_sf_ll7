@@ -1,0 +1,13 @@
+# Counter-experiment. The release profile, scoring every gap to a person as if it were 0.05 m wider:
+# each threshold that a person gap is compared with in the score is 0.05 m lower. The body sizes and
+# predictive_near_field_distance, which picks the candidates, stay.
+base_config_path: configs/algos/prediction_planner_release_v0_2_0_h20.yaml
+params:
+  predictive_safe_distance: 0.30
+  predictive_near_distance: 0.65
+  predictive_ttc_distance: 0.85
+  predictive_progress_risk_distance: 1.25
+  predictive_hard_clearance_distance: 0.75
+  predictive_phase_commit_clearance: 1.35
+  predictive_phase_yield_clearance: 0.90
+  predictive_phase_recover_clearance: 1.75

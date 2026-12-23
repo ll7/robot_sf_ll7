@@ -372,6 +372,9 @@ class HybridRuleLocalPlannerConfig:
     v4_stop_clearance_human: float = 0.15
     v4_slow_clearance_human: float = 0.35
     v4_moderate_clearance_human: float = 0.6
+    # Counter-experiment. ``ahead`` lets only people at or ahead of the robot's centre, along
+    # its heading, set the moderate level. Stop, slow and braking limits keep everybody.
+    v4_moderate_band_people: str = "all"
     v4_braking_margin: float = 0.1
     # Reaction time for the braking cap in seconds; a negative value uses the
     # observed simulation timestep (one control step of command latency).
@@ -518,6 +521,10 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         self._v4_clearance_braking = (
             self.config.planner_variant == HYBRID_RULE_V4_CLEARANCE_BRAKING_VARIANT
         )
+        if self.config.v4_moderate_band_people not in ("all", "ahead"):
+            raise ValueError("v4_moderate_band_people must be all or ahead")
+        if self.config.v4_moderate_band_people != "all" and not self._v4_clearance_braking:
+            raise ValueError("v4_moderate_band_people requires the v4 planner")
         if self.config.ablation_disable_hard_guard and not self._v4_clearance_braking:
             raise ValueError("Hard-guard ablation is restricted to the v4 diagnostic controller.")
         if self.config.v4_predictive_braking_enabled:
@@ -656,6 +663,7 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         self._unavailable_counts: Counter[str] = Counter()
         self._fallback_count = 0
         self._protective_stop_count = 0
+        self._moderate_band_released_steps = 0
         self._guard_first_step: int | None = None
         self._braking_first_step: int | None = None
         self._escape_steps = 0
@@ -917,6 +925,16 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
         centre = np.linalg.norm(ped_pos - state["robot_pos"][None, :], axis=1)
         return centre - float(state["robot_radius"]) - float(state["ped_radius"])
 
+    def _v4_moderate_band_applies(self, state: dict[str, Any], clearances: np.ndarray) -> bool:
+        """Return whether a person who counts for the moderate level is near enough for it."""
+        if self.config.v4_moderate_band_people == "all":
+            return True
+        heading = float(state["heading"])
+        offset = state["ped_pos"] - state["robot_pos"][None, :]
+        ahead = offset @ np.array([np.cos(heading), np.sin(heading)]) >= 0.0
+        limit = float(self.config.v4_moderate_clearance_human)
+        return bool(np.any(ahead & (clearances < limit)))
+
     def _v4_human_speed_cap(self, state: dict[str, Any]) -> float:
         """Return the v4 speed cap from surface clearance and braking distance.
 
@@ -967,7 +985,11 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
             elif min_clearance < float(self.config.v4_slow_clearance_human):
                 level, band_cap = "slow", float(self.config.very_slow_speed)
             elif min_clearance < float(self.config.v4_moderate_clearance_human):
-                level, band_cap = "moderate", float(self.config.moderate_speed)
+                if self._v4_moderate_band_applies(state, clearances):
+                    level, band_cap = "moderate", float(self.config.moderate_speed)
+                else:
+                    level, band_cap = "braking", max_speed
+                    self._moderate_band_released_steps += 1
             else:
                 level, band_cap = "braking", max_speed
         cap = max(min(max_speed, band_cap, braking_cap), 0.0)
@@ -4491,6 +4513,9 @@ class HybridRuleLocalPlannerAdapter(OccupancyAwarePlannerMixin):
             ],
             "centre_distance_gates": ["near_human_angular_limit_distance"],
         }
+        if self.config.v4_moderate_band_people != "all":
+            payload["moderate_band_people"] = self.config.v4_moderate_band_people
+            payload["moderate_band_released_steps"] = self._moderate_band_released_steps
         if self.config.v4_predictive_braking_enabled:
             payload.update(
                 model="predictive_stopping_tube_v1",

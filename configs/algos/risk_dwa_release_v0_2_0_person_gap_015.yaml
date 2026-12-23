@@ -1,0 +1,4 @@
+# Counter-experiment. The release profile with 0.15 m instead of 0.35 m as the smallest wanted gap to people.
+base_config_path: configs/algos/risk_dwa_release_v0_2_0.yaml
+params:
+  safe_distance: 0.15

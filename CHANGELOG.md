@@ -93,7 +93,7 @@ campaign files and limits. Publication dates, results and DOIs belong in the
   The model targets a 0.36 m surface gap when braking (#10856). It cannot
   guarantee that gap if the robot stops too late.
 
-#### 22 December corrections
+#### People, planner inputs and records
 
 - **Scripted walkers.** Routes that ended in traffic left people blocking
   the way. Those walks now continue clear of the route. Scheduled stops

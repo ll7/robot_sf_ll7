@@ -176,7 +176,7 @@ For host packages, optional capabilities, and a fuller setup walkthrough, see
 This repository is used as the Robot SF evidence base for dissertation work on scenario-based
 safety validation for autonomous micromobility vehicles. If you are:
 
-- **Reviewing the dissertation**: use the current benchmark-data release DOI
+- **Reviewing the dissertation**: use the benchmark-data release DOI
   `10.5281/zenodo.22814343` (release 0.0.7) and the repository tag
   named by the dissertation or artifact metadata. The dissertation repository maps claims to Robot
   SF evidence and reproduction steps.
@@ -189,9 +189,9 @@ safety validation for autonomous micromobility vehicles. If you are:
   [`docs/contributing_planner.md`](docs/contributing_planner.md) for current extension paths.
 
 - **Citing this work**: use the DOI badge above (`10.5281/zenodo.19563812`) only for the
-  historical release artifact. The current S30/H600 benchmark-data record is release 0.0.7:
-  version DOI `10.5281/zenodo.22814343` (concept DOI `10.5281/zenodo.22814342`),
-  frozen in [`docs/analysis/issue_9431_release_0_0_7_closeout.md`](docs/analysis/issue_9431_release_0_0_7_closeout.md).
+  historical release artifact. The S30/H600 benchmark-data record of release 0.0.7 has the
+  version DOI `10.5281/zenodo.22814343` (concept DOI `10.5281/zenodo.22814342`)
+  and is frozen in [`docs/analysis/issue_9431_release_0_0_7_closeout.md`](docs/analysis/issue_9431_release_0_0_7_closeout.md).
   The September 2026 erratum (version DOI `10.5281/zenodo.22265925`) is superseded history.
 
 ## Development workflow

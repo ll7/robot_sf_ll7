@@ -47,6 +47,27 @@
   `test_empty_room_reaches_the_stop_circle` for the drives and
   `test_cem_terminal_bearing_inside_goal` for the heading.
 
+## Fault sheet: goals nearer to a wall than the planners drive
+
+Written on 23 December 2026 before the effect of the correction was measured.
+
+* **Requirement.** Register entry A-53 again: a planner with a stopping tolerance goes on until 0.20 m from the goal.
+* **Broken.** In 103 of 37,500 development runs (57 reference scenarios, 68 footway events, starts 1001 to 1030) both hybrids, risk-DWA
+  and the predictive CEM stood still 0.21 to 0.32 m before the goal, one run at 0.52 m. The goal zone was not entered either, so the run timed out.
+* **Cause.** The goal could be drawn 0.10 m plus the robot radius from a wall. In 97 of the 103 runs it is one start whose goal
+  leaves 0.15 m between body and wall. The CEM keeps 0.35 m there for its first step, risk-DWA 0.30 m, the hybrid with corridor goals 0.20 m.
+  The other hybrid keeps 0.05 m, but its score prefers a clear wall to the last centimeters. The goal asked for
+  something the planners' own settings advise against.
+* **Correction.** `robot_goal_sampling_policy: footprint_clearance_v2`. The goal is drawn as before. Only a goal that leaves less
+  than 0.35 m between body and wall is drawn again, from a generator of its own that starts from the rejected goal. The start, every other goal and all later random draws
+  stay the same. The number is the largest distance to a wall in the settings of the ten planners; a test reads it there. New register entry A-91.
+* **Room.** Every goal zone of the 17 campaigns has room for it with robots of 0.30 to 0.45 m radius. The 1.22 m hallway of the
+  `norm_width` addendum and one scaled hallway with a robot of 1.0 m radius do not and keep the first version.
+* **Planners concerned.** All ten get the same goals. The rule helps the four that stopped; that was known when this was called a fault.
+* **Not corrected: starts.** A start can also lie inside a planner's own distance. That is a situation a robot can be in,
+  for example after making way for someone, and how a planner gets out of it is a result.
+* **Tests.** `tests/nav/test_goal_wall_distance.py`. With the first version the wall test fails.
+
 ## Reported, not corrected
 
 ### Goal beside a standing robot

@@ -175,6 +175,8 @@ margin equal to the arrival radius therefore leaves an admissible target region 
 0.60 x 0.50 m at 0.20 m and 0.50 x 0.40 m at 0.25 m. Across the route, the zone edges lie
 0.45 m from the walls of the 1.80 m strip, which is the robot radius plus the 0.10 m sampling
 margin, so `footprint_clearance_v1` can draw a target anywhere in the zone.
+The 0.2.0 campaign replaces a target that leaves less than 0.35 m to a wall
+([fault sheet](analysis/planner_input_checks.md#fault-sheet-goals-nearer-to-a-wall-than-the-planners-drive)).
 
 The current sampler has no margin: a target can still fall just inside the entry edge, which
 is the defect of #10776. Zone depth alone cannot remove that case. The completion rule of open

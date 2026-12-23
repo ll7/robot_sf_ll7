@@ -58,8 +58,8 @@ def check_world(original: MapDefinition, mirror: MapDefinition) -> None:
         for a, b in zip(getattr(original, field), getattr(mirror, field), strict=True):
             _check_actor(asdict(a), asdict(b), h)
 
-    def lines(world, flip):
-        def point(x, y):
+    def lines(world: MapDefinition, flip: bool) -> list[list[tuple[float, float]]]:
+        def point(x: float, y: float) -> tuple[float, float]:
             return round(x, 9), round(h - y if flip else y, 9)
 
         return sorted(
@@ -147,7 +147,7 @@ def _wall_delta(segments, start, end):
     if np.any(length_sq == 0):
         raise ValueError("Zero length wall")
 
-    def delta(t):
+    def delta(t: float) -> np.ndarray:
         robot = start + t * (end - start)
         u = np.clip(((robot - origin) * edge).sum(axis=1) / length_sq, 0, 1)
         offsets = origin + u[:, None] * edge - robot
@@ -167,7 +167,7 @@ def _touch(event, a, b, world):
         before = np.asarray(p["position"]) - start
         after = np.asarray(q["position"]) - end
 
-        def delta(t):
+        def delta(t: float) -> np.ndarray:
             return before + t * (after - before)
 
     elif partner in ("static_geometry", "boundary"):

@@ -185,6 +185,7 @@ def _build(args):
             at=args.at or str(args.out.resolve()),
             label=args.round,
             hosts=args.hosts,
+            empty_queue="",
         )
         folder.rename(args.out)
 

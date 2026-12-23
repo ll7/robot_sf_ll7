@@ -170,3 +170,8 @@ def test_refuse_damaged_or_incomplete_inventory(tmp_path, capsys):
     assert not (tmp_path / "out").exists()
     captured = capsys.readouterr()
     assert not captured.out and not any(ch.isdigit() for ch in captured.err)
+
+
+def test_idle_host_keeps_the_ordinary_queue_format(tmp_path):
+    turns.parts.write_parts([], out=tmp_path, at=".", label="empty", hosts="here")
+    assert (tmp_path / "queue_rempty_here.txt").read_bytes() == b"\n"

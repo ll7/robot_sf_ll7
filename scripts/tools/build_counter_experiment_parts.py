@@ -232,7 +232,7 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-def write_parts(parts, *, out: Path, at: str, label: str, hosts: str):
+def write_parts(parts, *, out: Path, at: str, label: str, hosts: str, empty_queue: str = "\n"):
     """Write the queues and return the inventory and hours without announcing their sizes."""
     parts.sort(key=lambda part: part[0], reverse=True)
     (out / "cfg").mkdir(parents=True, exist_ok=True)
@@ -260,7 +260,8 @@ def write_parts(parts, *, out: Path, at: str, label: str, hosts: str):
         load[host] += length
     for host, names in queues.items():
         path = out / f"queue_r{label}_{host}.txt"
-        path.write_text("".join(f"{name}\n" for name in names), encoding="utf-8")
+        # Keep the original blank line on idle hosts unless the caller needs a zero-byte queue.
+        path.write_text("\n".join(names) + "\n" if names else empty_queue, encoding="utf-8")
     text = json.dumps(wanted, indent=0)
     (out / f"want_r{label}.json").write_text(text, encoding="utf-8")
     return wanted, load

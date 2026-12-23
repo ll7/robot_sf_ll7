@@ -37,6 +37,7 @@ from itertools import combinations, pairwise
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 from shapely.geometry import LineString, Point
 from shapely.ops import unary_union
 
@@ -44,6 +45,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
 from robot_sf.benchmark.scenario import passage_set_cells as cells  # noqa: E402
+from robot_sf.benchmark.scenario.scripted_people import ScriptedWalk, wall_impacts  # noqa: E402
 from robot_sf.benchmark.scenario_time_budget import REFERENCE_SPEED_M_S  # noqa: E402
 from scripts.validation.run_norm_set_pilot import (  # noqa: E402
     PED_ARRIVAL_M,
@@ -77,6 +79,7 @@ class Case:
     walkers: tuple[Any, ...]
     limit_s: float
     facts: dict[str, Any]
+    world: Any = None
 
 
 def matrix_for(kind: str, folder: Path | None) -> Path:
@@ -132,6 +135,7 @@ def load_case(matrix: Path, name: str) -> Case:
         walkers=tuple(map_def.single_pedestrians),
         limit_s=scenario["simulation_config"]["max_episode_steps"] * STEP_S,
         facts=scenario["metadata"]["passage_set"],
+        world=map_def,
     )
 
 
@@ -214,7 +218,7 @@ def measured_times(case: Case, folder: Path | None = None) -> list[float]:
     x, y = case.facts["meeting_point"]
     times = []
     for walker, track in zip(case.walkers, row["people"], strict=True):
-        if walker.wait_at:
+        if any(rule.wait_s > 0 for rule in walker.wait_at or []):
             walking = next(k for k, p in enumerate(track) if math.dist(p, track[0]) > 1.0)
             rest = (k for k in range(walking, len(track) - 1) if track[k] == track[k + 1])
             times.append(next(rest, math.inf) * STEP_S)
@@ -230,8 +234,25 @@ def measured_times(case: Case, folder: Path | None = None) -> list[float]:
 # --- what the people do ----------------------------------------------------------------------------
 
 
+def _hits(case: Case, tracks: list[list[Vec]]) -> list[str]:
+    """Name everybody whom a wall takes more speed than a person can brake in one step.
+
+    The rule is the one of ``tests/benchmark/test_scripted_people.py``. People who come from both
+    sides can push each other against the wall of a tight opening.
+    """
+    positions = np.array([track[: min(map(len, tracks))] for track in tracks]).transpose(1, 0, 2)
+    velocities = np.diff(positions, axis=0, prepend=positions[:1]) / STEP_S
+    names = tuple(walker.id for walker in case.walkers)
+    still = np.zeros(positions.shape[:2], dtype=bool)
+    walk = ScriptedWalk(names, positions, velocities, positions[:, 0], still, STEP_S)
+    found = wall_impacts(
+        walk, case.world, ped_radius=cells.PED_RADIUS_M, braking_m_s2=DECELERATION_M_S2
+    )
+    return [f"{hit['person']} hits a wall at {hit['speed_m_s']:.1f} m/s" for hit in found]
+
+
 def people_problems(case: Case, tracks: list[list[Vec]]) -> list[str]:
-    """Return what goes wrong when the people walk: moved start, jump, overlap, stuck, late.
+    """Return what goes wrong when the people walk: moved start, jump, overlap, wall, stuck, late.
 
     Returns:
         One short text per problem, empty when everybody walks through.
@@ -257,6 +278,7 @@ def people_problems(case: Case, tracks: list[list[Vec]]) -> list[str]:
             problems.append(f"{who} stuck")
         if math.dist(track[-1], target) > PED_ARRIVAL_M:
             problems.append(f"{who} does not arrive")
+    problems += _hits(case, tracks)
     named = zip([w.id for w in case.walkers], tracks, strict=True)
     for (i, a), (j, b) in combinations(named, 2):
         gap = min(math.dist(p, q) for p, q in zip(a, b, strict=True)) - 2 * cells.PED_RADIUS_M

@@ -34,6 +34,8 @@ FREE_GAP_M = 0.5
 TOUCH_GAP_M = 0.01
 #: How long everybody has to stand still before a script counts as over.
 SETTLED_S = 3.0
+#: Where people stand who must not disturb a walk, 20 m apart. Out of reach within an episode.
+FAR_AWAY_M = 2000.0
 #: Roles whose place follows the robot, so the script names no resting place.
 _ROBOT_RELATIVE_ROLES = frozenset({"follow", "accompany"})
 
@@ -166,13 +168,21 @@ def wall_impacts(
 
 
 def walk_script(
-    scenario: dict[str, Any], *, scenario_path: Path, seed: int = 1001, steps: int | None = None
+    scenario: dict[str, Any],
+    *,
+    scenario_path: Path,
+    seed: int = 1001,
+    steps: int | None = None,
+    crowd: bool = False,
+    only: str | None = None,
 ) -> ScriptedWalk:
     """Play the script of a scene with a robot that drives its route and disturbs nobody.
 
     The robot starts at the first route point, accelerates to its top speed and leaves the map at
     the end of the route. People do not react to it, but approach triggers see it. The play ends
-    once the robot has left and everybody has stood still for :data:`SETTLED_S`.
+    once the robot has left and everybody has stood still for :data:`SETTLED_S`. With ``crowd`` the
+    route crowd of the scene walks among them. It is left out otherwise. ``only`` names one person
+    who walks the same script alone: everybody else stands far outside the map.
 
     Returns:
         Frames from the reset on, scripted people only.
@@ -184,7 +194,9 @@ def walk_script(
 
     runtime, _ = prepare_encounter(scenario, seed)
     settings = runtime.get("simulation_config") or {}
-    runtime = {**runtime, "simulation_config": {**settings, "ped_density": 0.0}}
+    # The campaign runner derives the crowd from the start of the episode in the same way.
+    people = {"route_spawn_seed": seed, **settings} if crowd else {**settings, "ped_density": 0.0}
+    runtime = {**runtime, "simulation_config": people}
     config = build_robot_config_from_scenario(runtime, scenario_path=scenario_path)
     config.sim_config.prf_config.is_active = False
     config.sim_config.pedestrian_seed = seed
@@ -193,8 +205,12 @@ def walk_script(
     dt = float(config.sim_config.time_per_step_in_secs)
     top, gain = config.robot_config.max_linear_speed, config.robot_config.max_linear_accel
     route = LineString(world.robot_routes[0].waypoints)
-    peds, people = simulator.pysf_sim.peds, [person.id for person in world.single_pedestrians]
-    rows = slice(peds.size() - len(people), None)
+    peds, names = simulator.pysf_sim.peds, [person.id for person in world.single_pedestrians]
+    rows = slice(peds.size() - len(names), None)
+    if only is not None:
+        # Moved after the start, so that the person keeps the drawn speed.
+        others = np.delete(np.arange(peds.size()), rows.start + names.index(only))
+        peds.state[others, 0] = FAR_AWAY_M + np.arange(len(others)) * 20.0
     positions, velocities, robot = [], [], []
     speed = travelled = still = 0.0
     for _ in range(steps or int(config.sim_config.max_sim_steps)):
@@ -217,5 +233,5 @@ def walk_script(
     places = np.asarray(positions)
     touching = _touching(world, places, float(config.sim_config.ped_radius))
     return ScriptedWalk(
-        tuple(people), places, np.asarray(velocities), np.asarray(robot), touching, dt
+        tuple(names), places, np.asarray(velocities), np.asarray(robot), touching, dt
     )

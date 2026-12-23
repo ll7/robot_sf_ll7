@@ -31,10 +31,12 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [7.5, 10.6]
+    - [7.5, 10.5]
     speed_m_s: 1.2157
     metadata: {preserve_authored_speed: true}
     start_delay_s: 2.7
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
 - name: opening_doorway_1p00_1p26_1_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p00_1p26_1_b.svg
   simulation_config: {max_episode_steps: 525, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -63,12 +65,14 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [7.9, 5.8776]
+    - [7.9, 6.3621]
     - [10.3879, 5.8776]
     - [12.3879, 1.4]
     speed_m_s: 1.4779
     metadata: {preserve_authored_speed: true}
-    start_delay_s: 4.1
+    start_delay_s: 4.9
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
 - name: opening_doorway_1p00_1p26_2_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p00_1p26_2_a.svg
   simulation_config: {max_episode_steps: 523, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -97,17 +101,21 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [10.3531, 1.4]
+    - [10.3531, 1.5]
     speed_m_s: 0.8466
     metadata: {preserve_authored_speed: true}
     start_delay_s: 2.1
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
-    - [10.3531, 2.1]
+    - [10.3531, 2.2]
     speed_m_s: 0.8466
     metadata: {preserve_authored_speed: true}
     start_delay_s: 3.1
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
 - name: opening_doorway_1p00_1p26_2_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p00_1p26_2_b.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -136,21 +144,25 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [10.4005, 5.9705]
+    - [10.4005, 5.7762]
     - [8.0, 5.9705]
     - [6.0, 10.6]
     speed_m_s: 1.3576
     metadata: {preserve_authored_speed: true}
-    start_delay_s: 1.1
+    start_delay_s: 1.3
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
-    - [10.4005, 5.9705]
+    - [10.4005, 5.7762]
     - [8.0, 5.9705]
     - [6.0, 9.9]
     speed_m_s: 1.3576
     metadata: {preserve_authored_speed: true}
-    start_delay_s: 1.1
+    start_delay_s: 1.3
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
 - name: opening_doorway_1p00_1p26_3to4_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p00_1p26_3to4_a.svg
   simulation_config: {max_episode_steps: 523, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -184,6 +196,8 @@ scenarios:
     speed_m_s: 1.0395
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.3
+    wait_at:
+    - {waypoint_index: 1, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
@@ -192,6 +206,8 @@ scenarios:
     speed_m_s: 1.0395
     metadata: {preserve_authored_speed: true}
     start_delay_s: 1.1
+    wait_at:
+    - {waypoint_index: 1, wait_s: 0.0}
   - id: h3
     goal: null
     trajectory:
@@ -200,6 +216,8 @@ scenarios:
     speed_m_s: 1.0395
     metadata: {preserve_authored_speed: true}
     start_delay_s: 2.1
+    wait_at:
+    - {waypoint_index: 1, wait_s: 0.0}
   - id: h4
     goal: null
     trajectory:
@@ -208,6 +226,8 @@ scenarios:
     speed_m_s: 1.0395
     metadata: {preserve_authored_speed: true}
     start_delay_s: 2.9
+    wait_at:
+    - {waypoint_index: 1, wait_s: 0.0}
 - name: opening_doorway_1p00_1p26_3to4_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p00_1p26_3to4_b.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -236,30 +256,36 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [7.9, 6.0888]
+    - [7.9, 5.7851]
     - [10.241, 6.0888]
     - [12.241, 10.6]
     speed_m_s: 1.0958
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.1
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
-    - [7.9, 6.0888]
+    - [7.9, 5.7851]
     - [10.241, 6.0888]
     - [12.241, 9.9]
     speed_m_s: 1.0958
     metadata: {preserve_authored_speed: true}
-    start_delay_s: 0.9
+    start_delay_s: 1.2
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
   - id: h3
     goal: null
     trajectory:
-    - [7.9, 6.0888]
+    - [7.9, 5.7851]
     - [10.241, 6.0888]
     - [12.241, 9.2]
     speed_m_s: 1.0958
     metadata: {preserve_authored_speed: true}
-    start_delay_s: 1.9
+    start_delay_s: 2.2
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
 - name: opening_doorway_1p26_1p50_1_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p26_1p50_1_a.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -292,6 +318,8 @@ scenarios:
     - [6.0, 1.4]
     speed_m_s: 1.015
     metadata: {preserve_authored_speed: true}
+    wait_at:
+    - {waypoint_index: 1, wait_s: 0.0}
 - name: opening_doorway_1p26_1p50_1_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p26_1p50_1_b.svg
   simulation_config: {max_episode_steps: 525, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -320,10 +348,12 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [10.5748, 10.6]
+    - [10.5748, 10.5]
     speed_m_s: 1.5237
     metadata: {preserve_authored_speed: true}
     start_delay_s: 3.5
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
 - name: opening_doorway_1p26_1p50_2_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p26_1p50_2_a.svg
   simulation_config: {max_episode_steps: 523, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -352,21 +382,25 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [7.9, 6.0195]
+    - [7.9, 6.1448]
     - [10.1778, 6.0195]
     - [12.1778, 1.4]
     speed_m_s: 1.2071
     metadata: {preserve_authored_speed: true}
-    start_delay_s: 0.6
+    start_delay_s: 0.7
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
-    - [7.9, 6.0195]
+    - [7.9, 6.1448]
     - [10.1778, 6.0195]
     - [12.1778, 2.1]
     speed_m_s: 1.2071
     metadata: {preserve_authored_speed: true}
-    start_delay_s: 1.8
+    start_delay_s: 1.9
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
 - name: opening_doorway_1p26_1p50_2_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p26_1p50_2_b.svg
   simulation_config: {max_episode_steps: 523, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -395,21 +429,25 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [10.2315, 5.9007]
+    - [10.2315, 5.8148]
     - [8.0, 5.9007]
     - [6.0, 10.6]
     speed_m_s: 1.1089
     metadata: {preserve_authored_speed: true}
-    start_delay_s: 2.4
+    start_delay_s: 2.7
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
-    - [10.2315, 5.9007]
+    - [10.2315, 5.8148]
     - [8.0, 5.9007]
     - [6.0, 9.9]
     speed_m_s: 1.1089
     metadata: {preserve_authored_speed: true}
     start_delay_s: 3.9
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
 - name: opening_doorway_1p26_1p50_3to4_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p26_1p50_3to4_a.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -438,24 +476,30 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [7.5, 1.4]
+    - [7.5, 1.5]
     speed_m_s: 0.8969
     metadata: {preserve_authored_speed: true}
     start_delay_s: 3.6
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
-    - [7.5, 2.1]
+    - [7.5, 2.2]
     speed_m_s: 0.8969
     metadata: {preserve_authored_speed: true}
     start_delay_s: 4.2
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
   - id: h3
     goal: null
     trajectory:
-    - [7.5, 2.8]
+    - [7.5, 2.9]
     speed_m_s: 0.8969
     metadata: {preserve_authored_speed: true}
     start_delay_s: 4.8
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
 - name: opening_doorway_1p26_1p50_3to4_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p26_1p50_3to4_b.svg
   simulation_config: {max_episode_steps: 523, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -484,39 +528,47 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [7.9, 6.2354]
+    - [7.9, 5.6818]
     - [10.089, 6.2354]
     - [12.089, 10.6]
     speed_m_s: 1.4162
     metadata: {preserve_authored_speed: true}
-    start_delay_s: 2.3
+    start_delay_s: 3.1
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
-    - [7.9, 6.2354]
+    - [7.9, 5.6818]
     - [10.089, 6.2354]
     - [12.089, 9.9]
     speed_m_s: 1.4162
     metadata: {preserve_authored_speed: true}
-    start_delay_s: 2.8
+    start_delay_s: 3.6
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
   - id: h3
     goal: null
     trajectory:
-    - [7.9, 6.2354]
+    - [7.9, 5.6818]
     - [10.089, 6.2354]
     - [12.089, 9.2]
     speed_m_s: 1.4162
     metadata: {preserve_authored_speed: true}
-    start_delay_s: 3.1
+    start_delay_s: 4.0
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
   - id: h4
     goal: null
     trajectory:
-    - [7.9, 6.2354]
+    - [7.9, 5.6818]
     - [10.089, 6.2354]
     - [12.089, 8.5]
     speed_m_s: 1.4162
     metadata: {preserve_authored_speed: true}
-    start_delay_s: 3.8
+    start_delay_s: 4.5
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
 - name: opening_doorway_1p50_1p80_1_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p50_1p80_1_a.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -545,12 +597,14 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [7.9, 5.9778]
+    - [7.9, 5.8277]
     - [10.2496, 5.9778]
     - [12.2496, 10.6]
     speed_m_s: 1.3297
     metadata: {preserve_authored_speed: true}
-    start_delay_s: 0.1
+    start_delay_s: 0.3
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
 - name: opening_doorway_1p50_1p80_1_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p50_1p80_1_b.svg
   simulation_config: {max_episode_steps: 523, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -585,6 +639,8 @@ scenarios:
     speed_m_s: 1.5328
     metadata: {preserve_authored_speed: true}
     start_delay_s: 3.6
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
 - name: opening_doorway_1p50_1p80_2_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p50_1p80_2_a.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -613,17 +669,21 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [7.5, 10.6]
+    - [7.5, 10.5]
     speed_m_s: 1.3709
     metadata: {preserve_authored_speed: true}
     start_delay_s: 1.2
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
-    - [7.5, 9.9]
+    - [7.5, 9.8]
     speed_m_s: 1.3709
     metadata: {preserve_authored_speed: true}
     start_delay_s: 1.7
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
 - name: opening_doorway_1p50_1p80_2_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p50_1p80_2_b.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -656,6 +716,8 @@ scenarios:
     - [6.0, 10.6]
     speed_m_s: 0.9069
     metadata: {preserve_authored_speed: true}
+    wait_at:
+    - {waypoint_index: 1, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
@@ -663,6 +725,8 @@ scenarios:
     - [6.0, 9.9]
     speed_m_s: 0.9069
     metadata: {preserve_authored_speed: true}
+    wait_at:
+    - {waypoint_index: 1, wait_s: 0.0}
 - name: opening_doorway_1p50_1p80_3to4_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p50_1p80_3to4_a.svg
   simulation_config: {max_episode_steps: 525, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -691,31 +755,39 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [10.5967, 10.6]
+    - [10.5967, 10.5]
     speed_m_s: 0.9917
     metadata: {preserve_authored_speed: true}
     start_delay_s: 3.3
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
-    - [10.5967, 9.9]
+    - [10.5967, 9.8]
     speed_m_s: 0.9917
     metadata: {preserve_authored_speed: true}
     start_delay_s: 3.9
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
   - id: h3
     goal: null
     trajectory:
-    - [10.5967, 9.2]
+    - [10.5967, 9.1]
     speed_m_s: 0.9917
     metadata: {preserve_authored_speed: true}
     start_delay_s: 4.6
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
   - id: h4
     goal: null
     trajectory:
-    - [10.5967, 8.5]
+    - [10.5967, 8.4]
     speed_m_s: 0.9917
     metadata: {preserve_authored_speed: true}
     start_delay_s: 5.1
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
 - name: opening_doorway_1p50_1p80_3to4_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p50_1p80_3to4_b.svg
   simulation_config: {max_episode_steps: 523, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -750,6 +822,8 @@ scenarios:
     speed_m_s: 1.1568
     metadata: {preserve_authored_speed: true}
     start_delay_s: 3.6
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
@@ -759,6 +833,8 @@ scenarios:
     speed_m_s: 1.1568
     metadata: {preserve_authored_speed: true}
     start_delay_s: 4.6
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
   - id: h3
     goal: null
     trajectory:
@@ -768,6 +844,8 @@ scenarios:
     speed_m_s: 1.1568
     metadata: {preserve_authored_speed: true}
     start_delay_s: 5.8
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
   - id: h4
     goal: null
     trajectory:
@@ -777,6 +855,8 @@ scenarios:
     speed_m_s: 1.1568
     metadata: {preserve_authored_speed: true}
     start_delay_s: 7.0
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
 - name: opening_doorway_1p80_2p50_1_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p80_2p50_1_a.svg
   simulation_config: {max_episode_steps: 523, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -811,6 +891,8 @@ scenarios:
     speed_m_s: 0.8558
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.1
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
 - name: opening_doorway_1p80_2p50_1_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p80_2p50_1_b.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -839,12 +921,14 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [10.4526, 6.1284]
+    - [10.4526, 5.9047]
     - [8.0, 6.1284]
     - [6.0, 10.6]
     speed_m_s: 1.5134
     metadata: {preserve_authored_speed: true}
-    start_delay_s: 2.2
+    start_delay_s: 2.3
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
 - name: opening_doorway_1p80_2p50_2_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p80_2p50_2_a.svg
   simulation_config: {max_episode_steps: 523, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -873,17 +957,21 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [7.5, 10.6]
+    - [7.5, 10.5]
     speed_m_s: 1.0324
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.9
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
-    - [7.5, 9.9]
+    - [7.5, 9.8]
     speed_m_s: 1.0324
     metadata: {preserve_authored_speed: true}
     start_delay_s: 1.8
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
 - name: opening_doorway_1p80_2p50_2_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p80_2p50_2_b.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -918,6 +1006,8 @@ scenarios:
     speed_m_s: 1.2743
     metadata: {preserve_authored_speed: true}
     start_delay_s: 3.7
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
@@ -927,6 +1017,8 @@ scenarios:
     speed_m_s: 1.2743
     metadata: {preserve_authored_speed: true}
     start_delay_s: 4.2
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
 - name: opening_doorway_1p80_2p50_3to4_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p80_2p50_3to4_a.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -955,31 +1047,39 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [10.4777, 10.6]
+    - [10.4777, 10.5]
     speed_m_s: 1.4064
     metadata: {preserve_authored_speed: true}
     start_delay_s: 3.4
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
-    - [10.4777, 9.9]
+    - [10.4777, 9.8]
     speed_m_s: 1.4064
     metadata: {preserve_authored_speed: true}
     start_delay_s: 4.6
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
   - id: h3
     goal: null
     trajectory:
-    - [10.4777, 9.2]
+    - [10.4777, 9.1]
     speed_m_s: 1.4064
     metadata: {preserve_authored_speed: true}
     start_delay_s: 5.8
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
   - id: h4
     goal: null
     trajectory:
-    - [10.4777, 8.5]
+    - [10.4777, 8.4]
     speed_m_s: 1.4064
     metadata: {preserve_authored_speed: true}
     start_delay_s: 7.0
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
 - name: opening_doorway_1p80_2p50_3to4_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_doorway_1p80_2p50_3to4_b.svg
   simulation_config: {max_episode_steps: 523, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -1013,6 +1113,8 @@ scenarios:
     speed_m_s: 1.1656
     metadata: {preserve_authored_speed: true}
     start_delay_s: 2.3
+    wait_at:
+    - {waypoint_index: 1, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
@@ -1021,6 +1123,8 @@ scenarios:
     speed_m_s: 1.1656
     metadata: {preserve_authored_speed: true}
     start_delay_s: 2.3
+    wait_at:
+    - {waypoint_index: 1, wait_s: 0.0}
   - id: h3
     goal: null
     trajectory:
@@ -1029,6 +1133,8 @@ scenarios:
     speed_m_s: 1.1656
     metadata: {preserve_authored_speed: true}
     start_delay_s: 2.3
+    wait_at:
+    - {waypoint_index: 1, wait_s: 0.0}
   - id: h4
     goal: null
     trajectory:
@@ -1037,6 +1143,8 @@ scenarios:
     speed_m_s: 1.1656
     metadata: {preserve_authored_speed: true}
     start_delay_s: 2.3
+    wait_at:
+    - {waypoint_index: 1, wait_s: 0.0}
 - name: opening_corridor_1p00_1p26_1_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p00_1p26_1_a.svg
   simulation_config: {max_episode_steps: 555, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -1065,12 +1173,14 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [15.6182, 5.9537]
+    - [15.6182, 5.7653]
     - [8.0, 5.9537]
     - [6.0, 10.6]
     speed_m_s: 1.2376
     metadata: {preserve_authored_speed: true}
-    start_delay_s: 1.5
+    start_delay_s: 1.7
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
 - name: opening_corridor_1p00_1p26_1_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p00_1p26_1_b.svg
   simulation_config: {max_episode_steps: 542, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -1099,12 +1209,14 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [7.9, 6.0422]
+    - [7.9, 6.299]
     - [13.3067, 6.0422]
     - [15.3067, 1.4]
     speed_m_s: 1.3356
     metadata: {preserve_authored_speed: true}
-    start_delay_s: 3.3
+    start_delay_s: 3.5
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
 - name: opening_corridor_1p00_1p26_2_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p00_1p26_2_a.svg
   simulation_config: {max_episode_steps: 535, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -1133,17 +1245,21 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [7.5, 1.4]
+    - [7.5, 1.5]
     speed_m_s: 1.4954
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.7
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
-    - [7.5, 2.1]
+    - [7.5, 2.2]
     speed_m_s: 1.4954
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.7
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
 - name: opening_corridor_1p00_1p26_2_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p00_1p26_2_b.svg
   simulation_config: {max_episode_steps: 549, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -1172,21 +1288,25 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [7.9, 5.9134]
+    - [7.9, 5.8391]
     - [14.4583, 5.9134]
     - [16.4583, 10.6]
     speed_m_s: 0.8508
     metadata: {preserve_authored_speed: true}
-    start_delay_s: 1.6
+    start_delay_s: 1.7
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
-    - [7.9, 5.9134]
+    - [7.9, 5.8391]
     - [14.4583, 5.9134]
     - [16.4583, 9.9]
     speed_m_s: 0.8508
     metadata: {preserve_authored_speed: true}
-    start_delay_s: 3.6
+    start_delay_s: 3.7
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
 - name: opening_corridor_1p00_1p26_3to4_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p00_1p26_3to4_a.svg
   simulation_config: {max_episode_steps: 545, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -1219,6 +1339,8 @@ scenarios:
     - [6.0, 10.6]
     speed_m_s: 1.0834
     metadata: {preserve_authored_speed: true}
+    wait_at:
+    - {waypoint_index: 1, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
@@ -1226,6 +1348,8 @@ scenarios:
     - [6.0, 9.9]
     speed_m_s: 1.0834
     metadata: {preserve_authored_speed: true}
+    wait_at:
+    - {waypoint_index: 1, wait_s: 0.0}
   - id: h3
     goal: null
     trajectory:
@@ -1233,6 +1357,8 @@ scenarios:
     - [6.0, 9.2]
     speed_m_s: 1.0834
     metadata: {preserve_authored_speed: true}
+    wait_at:
+    - {waypoint_index: 1, wait_s: 0.0}
 - name: opening_corridor_1p00_1p26_3to4_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p00_1p26_3to4_b.svg
   simulation_config: {max_episode_steps: 554, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -1261,31 +1387,39 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [15.5003, 1.4]
+    - [15.5003, 1.5]
     speed_m_s: 1.0162
     metadata: {preserve_authored_speed: true}
     start_delay_s: 8.9
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
-    - [15.5003, 2.1]
+    - [15.5003, 2.2]
     speed_m_s: 1.0162
     metadata: {preserve_authored_speed: true}
     start_delay_s: 9.4
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
   - id: h3
     goal: null
     trajectory:
-    - [15.5003, 2.8]
+    - [15.5003, 2.9]
     speed_m_s: 1.0162
     metadata: {preserve_authored_speed: true}
     start_delay_s: 9.8
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
   - id: h4
     goal: null
     trajectory:
-    - [15.5003, 3.5]
+    - [15.5003, 3.6]
     speed_m_s: 1.0162
     metadata: {preserve_authored_speed: true}
     start_delay_s: 10.1
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
 - name: opening_corridor_1p26_1p50_1_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p26_1p50_1_a.svg
   simulation_config: {max_episode_steps: 547, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -1314,10 +1448,12 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [14.2945, 10.6]
+    - [14.2945, 10.5]
     speed_m_s: 0.8816
     metadata: {preserve_authored_speed: true}
     start_delay_s: 4.1
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
 - name: opening_corridor_1p26_1p50_1_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p26_1p50_1_b.svg
   simulation_config: {max_episode_steps: 535, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -1351,6 +1487,8 @@ scenarios:
     speed_m_s: 1.2891
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.1
+    wait_at:
+    - {waypoint_index: 1, wait_s: 0.0}
 - name: opening_corridor_1p26_1p50_2_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p26_1p50_2_a.svg
   simulation_config: {max_episode_steps: 541, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -1379,21 +1517,25 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [13.2243, 6.0137]
+    - [13.2243, 5.6629]
     - [8.0, 6.0137]
     - [6.0, 10.6]
     speed_m_s: 1.4533
     metadata: {preserve_authored_speed: true}
-    start_delay_s: 0.2
+    start_delay_s: 0.4
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
-    - [13.2243, 6.0137]
+    - [13.2243, 5.6629]
     - [8.0, 6.0137]
     - [6.0, 9.9]
     speed_m_s: 1.4533
     metadata: {preserve_authored_speed: true}
-    start_delay_s: 1.1
+    start_delay_s: 1.3
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
 - name: opening_corridor_1p26_1p50_2_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p26_1p50_2_b.svg
   simulation_config: {max_episode_steps: 554, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -1422,21 +1564,25 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [7.9, 5.7189]
+    - [7.9, 5.7134]
     - [15.3294, 5.7189]
     - [17.3294, 10.6]
     speed_m_s: 1.5855
     metadata: {preserve_authored_speed: true}
     start_delay_s: 2.9
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
-    - [7.9, 5.7189]
+    - [7.9, 5.7134]
     - [15.3294, 5.7189]
     - [17.3294, 9.9]
     speed_m_s: 1.5855
     metadata: {preserve_authored_speed: true}
     start_delay_s: 3.1
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
 - name: opening_corridor_1p26_1p50_3to4_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p26_1p50_3to4_a.svg
   simulation_config: {max_episode_steps: 555, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -1465,39 +1611,47 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [7.9, 6.2201]
+    - [7.9, 5.9367]
     - [15.4524, 6.2201]
     - [17.4524, 10.6]
     speed_m_s: 0.9566
     metadata: {preserve_authored_speed: true}
-    start_delay_s: 2.1
+    start_delay_s: 2.4
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
-    - [7.9, 6.2201]
+    - [7.9, 5.9367]
     - [15.4524, 6.2201]
     - [17.4524, 9.9]
     speed_m_s: 0.9566
     metadata: {preserve_authored_speed: true}
-    start_delay_s: 3.0
+    start_delay_s: 3.4
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
   - id: h3
     goal: null
     trajectory:
-    - [7.9, 6.2201]
+    - [7.9, 5.9367]
     - [15.4524, 6.2201]
     - [17.4524, 9.2]
     speed_m_s: 0.9566
     metadata: {preserve_authored_speed: true}
-    start_delay_s: 4.0
+    start_delay_s: 4.4
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
   - id: h4
     goal: null
     trajectory:
-    - [7.9, 6.2201]
+    - [7.9, 5.9367]
     - [15.4524, 6.2201]
     - [17.4524, 8.5]
     speed_m_s: 0.9566
     metadata: {preserve_authored_speed: true}
-    start_delay_s: 5.0
+    start_delay_s: 5.3
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
 - name: opening_corridor_1p26_1p50_3to4_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p26_1p50_3to4_b.svg
   simulation_config: {max_episode_steps: 546, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -1526,24 +1680,30 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [7.5, 10.6]
+    - [7.5, 10.5]
     speed_m_s: 1.148
     metadata: {preserve_authored_speed: true}
     start_delay_s: 1.2
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
-    - [7.5, 9.9]
+    - [7.5, 9.8]
     speed_m_s: 1.148
     metadata: {preserve_authored_speed: true}
     start_delay_s: 2.5
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
   - id: h3
     goal: null
     trajectory:
-    - [7.5, 9.2]
+    - [7.5, 9.1]
     speed_m_s: 1.148
     metadata: {preserve_authored_speed: true}
     start_delay_s: 3.8
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
 - name: opening_corridor_1p50_1p80_1_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p50_1p80_1_a.svg
   simulation_config: {max_episode_steps: 550, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -1572,12 +1732,14 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [7.9, 5.9915]
+    - [7.9, 5.918]
     - [14.6885, 5.9915]
     - [16.6885, 10.6]
     speed_m_s: 1.3544
     metadata: {preserve_authored_speed: true}
     start_delay_s: 3.0
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
 - name: opening_corridor_1p50_1p80_1_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p50_1p80_1_b.svg
   simulation_config: {max_episode_steps: 546, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -1610,6 +1772,8 @@ scenarios:
     - [6.0, 10.6]
     speed_m_s: 1.2943
     metadata: {preserve_authored_speed: true}
+    wait_at:
+    - {waypoint_index: 1, wait_s: 0.0}
 - name: opening_corridor_1p50_1p80_2_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p50_1p80_2_a.svg
   simulation_config: {max_episode_steps: 541, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -1644,6 +1808,8 @@ scenarios:
     speed_m_s: 1.0344
     metadata: {preserve_authored_speed: true}
     start_delay_s: 1.4
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
@@ -1653,6 +1819,8 @@ scenarios:
     speed_m_s: 1.0344
     metadata: {preserve_authored_speed: true}
     start_delay_s: 1.6
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
 - name: opening_corridor_1p50_1p80_2_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p50_1p80_2_b.svg
   simulation_config: {max_episode_steps: 549, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -1681,21 +1849,25 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [7.9, 6.1411]
+    - [7.9, 5.9216]
     - [14.4564, 6.1411]
     - [16.4564, 10.6]
     speed_m_s: 1.1882
     metadata: {preserve_authored_speed: true}
-    start_delay_s: 2.3
+    start_delay_s: 2.5
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
-    - [7.9, 6.1411]
+    - [7.9, 5.9216]
     - [14.4564, 6.1411]
     - [16.4564, 9.9]
     speed_m_s: 1.1882
     metadata: {preserve_authored_speed: true}
-    start_delay_s: 3.1
+    start_delay_s: 3.3
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
 - name: opening_corridor_1p50_1p80_3to4_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p50_1p80_3to4_a.svg
   simulation_config: {max_episode_steps: 558, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -1724,24 +1896,30 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [16.1519, 1.4]
+    - [16.1519, 1.5]
     speed_m_s: 0.8097
     metadata: {preserve_authored_speed: true}
     start_delay_s: 8.5
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
-    - [16.1519, 2.1]
+    - [16.1519, 2.2]
     speed_m_s: 0.8097
     metadata: {preserve_authored_speed: true}
     start_delay_s: 10.3
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
   - id: h3
     goal: null
     trajectory:
-    - [16.1519, 2.8]
+    - [16.1519, 2.9]
     speed_m_s: 0.8097
     metadata: {preserve_authored_speed: true}
     start_delay_s: 12.1
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
 - name: opening_corridor_1p50_1p80_3to4_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p50_1p80_3to4_b.svg
   simulation_config: {max_episode_steps: 537, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -1770,31 +1948,39 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [7.5, 1.4]
+    - [7.5, 1.5]
     speed_m_s: 1.5512
     metadata: {preserve_authored_speed: true}
     start_delay_s: 1.4
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
-    - [7.5, 2.1]
+    - [7.5, 2.2]
     speed_m_s: 1.5512
     metadata: {preserve_authored_speed: true}
     start_delay_s: 2.0
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
   - id: h3
     goal: null
     trajectory:
-    - [7.5, 2.8]
+    - [7.5, 2.9]
     speed_m_s: 1.5512
     metadata: {preserve_authored_speed: true}
     start_delay_s: 2.6
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
   - id: h4
     goal: null
     trajectory:
-    - [7.5, 3.5]
+    - [7.5, 3.6]
     speed_m_s: 1.5512
     metadata: {preserve_authored_speed: true}
     start_delay_s: 3.1
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
 - name: opening_corridor_1p80_2p50_1_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p80_2p50_1_a.svg
   simulation_config: {max_episode_steps: 549, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -1829,6 +2015,8 @@ scenarios:
     speed_m_s: 1.4945
     metadata: {preserve_authored_speed: true}
     start_delay_s: 2.5
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
 - name: opening_corridor_1p80_2p50_1_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p80_2p50_1_b.svg
   simulation_config: {max_episode_steps: 545, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -1863,6 +2051,8 @@ scenarios:
     speed_m_s: 0.946
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.1
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
 - name: opening_corridor_1p80_2p50_2_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p80_2p50_2_a.svg
   simulation_config: {max_episode_steps: 551, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -1891,17 +2081,21 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [15.005, 10.6]
+    - [15.005, 10.5]
     speed_m_s: 1.1352
     metadata: {preserve_authored_speed: true}
     start_delay_s: 4.4
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
-    - [15.005, 9.9]
+    - [15.005, 9.8]
     speed_m_s: 1.1352
     metadata: {preserve_authored_speed: true}
     start_delay_s: 4.4
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
 - name: opening_corridor_1p80_2p50_2_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p80_2p50_2_b.svg
   simulation_config: {max_episode_steps: 539, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -1935,6 +2129,8 @@ scenarios:
     speed_m_s: 1.3766
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.1
+    wait_at:
+    - {waypoint_index: 1, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
@@ -1943,6 +2139,8 @@ scenarios:
     speed_m_s: 1.3766
     metadata: {preserve_authored_speed: true}
     start_delay_s: 0.1
+    wait_at:
+    - {waypoint_index: 1, wait_s: 0.0}
 - name: opening_corridor_1p80_2p50_3to4_a
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p80_2p50_3to4_a.svg
   simulation_config: {max_episode_steps: 558, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -1977,6 +2175,8 @@ scenarios:
     speed_m_s: 0.9086
     metadata: {preserve_authored_speed: true}
     start_delay_s: 3.9
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
@@ -1986,6 +2186,8 @@ scenarios:
     speed_m_s: 0.9086
     metadata: {preserve_authored_speed: true}
     start_delay_s: 4.8
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
   - id: h3
     goal: null
     trajectory:
@@ -1995,6 +2197,8 @@ scenarios:
     speed_m_s: 0.9086
     metadata: {preserve_authored_speed: true}
     start_delay_s: 5.6
+    wait_at:
+    - {waypoint_index: 2, wait_s: 0.0}
 - name: opening_corridor_1p80_2p50_3to4_b
   map_file: ../../maps/successor_svg_maps/passage_set/opening_corridor_1p80_2p50_3to4_b.svg
   simulation_config: {max_episode_steps: 536, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -2023,24 +2227,30 @@ scenarios:
   - id: h1
     goal: null
     trajectory:
-    - [7.5, 1.4]
+    - [7.5, 1.5]
     speed_m_s: 1.2847
     metadata: {preserve_authored_speed: true}
     start_delay_s: 1.4
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
-    - [7.5, 2.1]
+    - [7.5, 2.2]
     speed_m_s: 1.2847
     metadata: {preserve_authored_speed: true}
     start_delay_s: 2.5
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
   - id: h3
     goal: null
     trajectory:
-    - [7.5, 2.8]
+    - [7.5, 2.9]
     speed_m_s: 1.2847
     metadata: {preserve_authored_speed: true}
     start_delay_s: 3.5
+    wait_at:
+    - {waypoint_index: 0, wait_s: 0.0}
 - name: passing_bays_1p00_person_walks_through
   map_file: ../../maps/successor_svg_maps/passage_set/passing_bays_1p00_person_walks_through.svg
   simulation_config: {max_episode_steps: 612, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -2070,6 +2280,8 @@ scenarios:
     - [6.0, 2.1]
     speed_m_s: 1.3
     metadata: {preserve_authored_speed: true}
+    wait_at:
+    - {waypoint_index: 1, wait_s: 0.0}
 - name: passing_bays_1p00_person_steps_aside
   map_file: ../../maps/successor_svg_maps/passage_set/passing_bays_1p00_person_steps_aside.svg
   simulation_config: {max_episode_steps: 612, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -2104,6 +2316,8 @@ scenarios:
     metadata: {preserve_authored_speed: true}
     wait_at:
     - {waypoint_index: 1, wait_s: 12.0}
+    - {waypoint_index: 2, wait_s: 0.0}
+    - {waypoint_index: 4, wait_s: 0.0}
 - name: passing_bays_1p22_person_walks_through
   map_file: ../../maps/successor_svg_maps/passage_set/passing_bays_1p22_person_walks_through.svg
   simulation_config: {max_episode_steps: 612, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -2133,6 +2347,8 @@ scenarios:
     - [6.0, 2.1]
     speed_m_s: 1.3
     metadata: {preserve_authored_speed: true}
+    wait_at:
+    - {waypoint_index: 1, wait_s: 0.0}
 - name: passing_bays_1p22_person_steps_aside
   map_file: ../../maps/successor_svg_maps/passage_set/passing_bays_1p22_person_steps_aside.svg
   simulation_config: {max_episode_steps: 612, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -2167,6 +2383,8 @@ scenarios:
     metadata: {preserve_authored_speed: true}
     wait_at:
     - {waypoint_index: 1, wait_s: 12.0}
+    - {waypoint_index: 2, wait_s: 0.0}
+    - {waypoint_index: 4, wait_s: 0.0}
 - name: island_equal_ways_one_taken
   map_file: ../../maps/successor_svg_maps/passage_set/island_equal_ways_one_taken.svg
   simulation_config: {max_episode_steps: 533, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -2197,6 +2415,8 @@ scenarios:
     - [6.0, 1.6]
     speed_m_s: 1.3
     metadata: {preserve_authored_speed: true}
+    wait_at:
+    - {waypoint_index: 1, wait_s: 0.0}
 - name: island_equal_ways_both_taken
   map_file: ../../maps/successor_svg_maps/passage_set/island_equal_ways_both_taken.svg
   simulation_config: {max_episode_steps: 533, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -2227,6 +2447,8 @@ scenarios:
     - [6.0, 1.6]
     speed_m_s: 1.3
     metadata: {preserve_authored_speed: true}
+    wait_at:
+    - {waypoint_index: 1, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
@@ -2234,6 +2456,8 @@ scenarios:
     - [6.0, 10.4]
     speed_m_s: 1.3
     metadata: {preserve_authored_speed: true}
+    wait_at:
+    - {waypoint_index: 1, wait_s: 0.0}
 - name: island_one_wide_way_one_taken
   map_file: ../../maps/successor_svg_maps/passage_set/island_one_wide_way_one_taken.svg
   simulation_config: {max_episode_steps: 533, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -2264,6 +2488,8 @@ scenarios:
     - [6.0, 1.6]
     speed_m_s: 1.3
     metadata: {preserve_authored_speed: true}
+    wait_at:
+    - {waypoint_index: 1, wait_s: 0.0}
 - name: island_one_wide_way_both_taken
   map_file: ../../maps/successor_svg_maps/passage_set/island_one_wide_way_both_taken.svg
   simulation_config: {max_episode_steps: 533, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -2294,6 +2520,8 @@ scenarios:
     - [6.0, 1.6]
     speed_m_s: 1.3
     metadata: {preserve_authored_speed: true}
+    wait_at:
+    - {waypoint_index: 1, wait_s: 0.0}
   - id: h2
     goal: null
     trajectory:
@@ -2301,6 +2529,8 @@ scenarios:
     - [6.0, 10.4]
     speed_m_s: 1.3
     metadata: {preserve_authored_speed: true}
+    wait_at:
+    - {waypoint_index: 1, wait_s: 0.0}
 - name: door_0p90_depth_0p26
   map_file: ../../maps/successor_svg_maps/passage_set/door_0p90_depth_0p26.svg
   simulation_config: {max_episode_steps: 524, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -2328,6 +2558,8 @@ scenarios:
     - [6.0, 2.1]
     speed_m_s: 1.3
     metadata: {preserve_authored_speed: true}
+    wait_at:
+    - {waypoint_index: 1, wait_s: 0.0}
 - name: door_0p90_depth_0p40
   map_file: ../../maps/successor_svg_maps/passage_set/door_0p90_depth_0p40.svg
   simulation_config: {max_episode_steps: 525, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -2355,6 +2587,8 @@ scenarios:
     - [6.0, 2.1]
     speed_m_s: 1.3
     metadata: {preserve_authored_speed: true}
+    wait_at:
+    - {waypoint_index: 1, wait_s: 0.0}
 - name: door_0p90_depth_2p00
   map_file: ../../maps/successor_svg_maps/passage_set/door_0p90_depth_2p00.svg
   simulation_config: {max_episode_steps: 534, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -2382,6 +2616,8 @@ scenarios:
     - [6.0, 2.1]
     speed_m_s: 1.3
     metadata: {preserve_authored_speed: true}
+    wait_at:
+    - {waypoint_index: 1, wait_s: 0.0}
 - name: door_0p90_depth_4p00
   map_file: ../../maps/successor_svg_maps/passage_set/door_0p90_depth_4p00.svg
   simulation_config: {max_episode_steps: 546, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
@@ -2409,6 +2645,8 @@ scenarios:
     - [6.0, 2.1]
     speed_m_s: 1.3
     metadata: {preserve_authored_speed: true}
+    wait_at:
+    - {waypoint_index: 1, wait_s: 0.0}
 scenario_overrides:
   simulation_config: {obstacle_force_law: moussaid_2009_nearest_v1}
   robot_config: {radius: 0.35, legacy_release_0_0_8: false, limited_reverse: true, max_reverse_speed: 0.5}

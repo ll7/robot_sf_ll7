@@ -132,6 +132,18 @@ def test_a_folder_is_checked_like_the_committed_set(tmp_path: Path) -> None:
     assert rest == {}
 
 
+def test_a_folder_with_a_person_pushed_into_a_wall_is_not_fine(tmp_path: Path) -> None:
+    """Two people come each way through 1.17 m. One is pushed against the frame at 1.3 m/s."""
+    name = "trial_doorway_1p00_1p26_3to4_b"
+    scene = next(s for s in cells.draw_proposals("trial") if s.name == name)
+    folder = tmp_path / "deeper" / "trial"
+    folder.parent.mkdir()
+    cells.write_folder([scene], folder)
+    rows = [check.run_episode(kind, name, 1001, folder, 120) for kind in ("alone", "waiting")]
+    (judged,) = check.report(rows, folder)["with_people"]
+    assert any(p.startswith("h1 hits a wall") for p in judged["problems"]), judged["problems"]
+
+
 @pytest.mark.parametrize(("overlap_m", "contact"), [(0.0003, True), (-0.0003, False)])
 def test_contact_is_judged_before_the_gap_is_rounded(overlap_m: float, contact: bool) -> None:
     """Bodies that overlap by a fraction of a millimetre touch, although the gap reads zero."""

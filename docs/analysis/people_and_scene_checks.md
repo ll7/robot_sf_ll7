@@ -10,7 +10,7 @@ Three changes are not repairs of a fault. They are new versions of a scene, beca
 
 | Sheet | Scenes | Kind |
 | --- | --- | --- |
-| 1 to 5d | scripted walks, stops, groups, the record of who is seen | repair of a fault |
+| 1 to 5d, 9 | scripted walks, stops, groups, the record of who is seen | repair of a fault |
 | 6 | `classic_realworld_double_bottleneck_high`, "double bottleneck with a moved eastbound source (v4)" | new version of the scene |
 | 7 | `wave_2_approach_*`, "oncoming approach and pass on a fixed path" | new version of the scenes |
 | 8 | `francis2023_accompanying_peer`, "companion beside the robot's route" | new version of the scene |
@@ -245,6 +245,25 @@ episode in this simulator, and a person who vanishes in sight of the robot would
 * **Expected, written before the runs.** The eight planners that arrive in every recorded run still do so, in the same time. The prediction planner still
   does not arrive. It turns little, so the swing is not its reason. With the predictive CEM the person no longer changes sides, and its arrivals change by at most 3 of 10.
 
+## Sheet 9: walls in every campaign and in the generated scenes
+
+* **Requirement.** Rule 4: no script leads a person into a wall. The check played the main campaign, the events and the footways only.
+* **Looked at.** All campaigns in which people have other speeds, bodies, neighbours or walls: 30 starts with drawn speeds and with a crowd, three for the
+  others, 2,040 walks. And all scenes from the generators.
+* **How the cause is found.** A person whom a wall stops walks the same script again with the same speed, while everybody else stands far away. If the
+  wall stops this person again, the script is the cause. If not, other people are.
+* **Campaigns: no fault of a script.** Alone, only two people run into a wall. One walks to the back wall of the elevator. The other has a body of 0.60 m in front of
+  the 0.58 m doorway, which is meant to be too narrow. Everybody else is pushed by other people. In the scaled doorways and the bottleneck
+  somebody waits in the opening, and with drawn speeds the next person arrives at another moment and squeezes past (`classic_doorway_medium_scaled_v1` in 14 of 30
+  starts, `classic_bottleneck_high_scaled_v1` in one). In the double bottleneck two streams meet, and in the denser crowd all eight scripted people are pushed against a post in
+  some starts. The wait in the opening is the subject of these scenes. Taking it away or leading people around it would change the
+  meeting, so the scenes stay as they are and the test names them.
+* **Generated scenes: a fault.** In 8 of 20 doorway variants and 42 of 60 passages the script leads a person into the wall, mostly at the end of the walk.
+* **Correction.** In the generators, see `docs/scenario_passage_set.md`, Section 2. No scene is left with an impact.
+* **Control.** The time gaps hold within 0.05 s as before, 14 of 60 start times are new. Every passage still has a way for the robot.
+* **Check.** `tests/benchmark/test_scripted_people.py` plays every campaign that changes how people walk and every matrix from a generator. A new campaign
+  that does so fails until it is listed.
+
 ## Results
 
 Written after the corrections. The robot starts and the first positions of all people are the same before
@@ -414,15 +433,17 @@ starts it arrived 14 times before and 14 times after.
    robot closes on a slower walker ahead, with or without the event. At 1.67 m/s a robot that ignores people runs into that
    walker. At 0.90 m/s it arrives.
 4. No script leads a person into a wall. A wall may be touched, but it must not take more speed than a person can brake
-   away in that step (0.25 m/s). The test names the two people for whom this still happens, with the reason.
+   away in that step (0.25 m/s). The test names the two people for whom this still happens, and the scenes in which other people push
+   somebody against a wall, with the reasons (sheet 9).
 5. Nobody aims at a point that turns with the robot, except the person who follows the robot in `francis2023_leading_human` (sheet 8).
 6. The source of a route crowd keeps at least the restart distance, 2.42 m, from the robot's route line. This rule is new.
 7. Only the encounter times the pause after a crossing. The setup check refuses a second wait there, which would end the pause early.
 
 ### Open
 
-* Scripted walkers overshoot a waypoint at a sharp turn and at the end of a walk. In two scenes a wall still takes speed from one of
-  them: the person who walks to the back wall of the elevator, and one person in a crowded doorway whom two waiting people push aside.
+* Scripted walkers overshoot a waypoint at a sharp turn and at the end of a walk. Sheet 9 names the scenes in which a wall still takes speed from
+  one of them.
+* People who are pushed against a post lose up to 1.2 m/s in one step. A real person would turn the shoulders or wait. The walking model does neither.
 * In seven reference scenarios a person ends in or beside the robot's start area. A robot that has left does not meet that person again.
 * People also vanish near the robot when they reach the end of their route. In the 17,100 runs of sheet 6 this happens 270 times within 3 m and 45 degrees in front of
   the robot, in 13 scenes, 116 times in the two T-intersections and 90 times in the double bottleneck. The nearest was 0.67 m away.

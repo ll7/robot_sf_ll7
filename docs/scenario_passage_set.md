@@ -81,8 +81,16 @@ simulator (`scripts/validation/measure_passage_release.py`, table in
 The first person meets the listed gap within 0.05 s. Each follower comes within 0.07 s of the time
 that follows from the drawn distance, so the gap between two people who follow each other can miss
 by up to 0.09 s. In four tight groups the followers come 0.2 to 0.6 s late, because nobody sets off
-before the person ahead (named in the test). Where time is too short, the start lies up to 0.33 m
+before the person ahead (named in the test). Where time is too short, the start lies up to 0.27 m
 closer on the same line, and 1.06 m closer for the two people who step into a bay.
+
+**Turns and ends.** Nobody is led into a wall (rule 4 of
+[people and scenes](analysis/people_and_scene_checks.md)). Everybody brakes to the last point. A person
+who walks along the wall to the lane and turns into the opening is carried past the turning point by
+walking speed times 0.5 s, the relaxation time of the walking model. Where the far edge of the opening
+is nearer than that, the person turns earlier by what is missing. The line through the opening stays the drawn one. A
+stop at the turn would hold up a group. People who cross the route end 0.10 m farther from the wall than the others, because those
+who stop behind push the first one toward it. The person who leaves a bay brakes before turning into the path.
 
 ## 3. The designed situations
 
@@ -120,7 +128,9 @@ Removing a person changes neither the start nor the goal of the robot, nor the n
 the simulator; a test compares them. `draw_proposals(stream)` draws 48 openings for a search: in each
 cell one proposal with an early and one with a late start of the first person who comes toward the
 robot. `write_folder(scenes, folder)` writes any scenes with their empty versions into a folder, and
-`check_passage_set.py --folder` checks it.
+`check_passage_set.py --folder` checks it. In a proposal people can come from both sides and push each
+other against the wall of a tight opening: 23 of 288 fresh proposals, all among the 114 with people from both sides. No
+script leads them there. The check names these proposals. A search replaces them by the next attempt (`attempts`).
 
 ## 5. Checks
 
@@ -129,6 +139,7 @@ robot. `write_folder(scenes, folder)` writes any scenes with their empty version
 | Files | equal to the generator's output, byte for byte | `tests/benchmark/test_passage_set_cells.py` |
 | Dimensions | widest disc that gets through, depth, bays and both ways measured in the map, within 2 mm | same |
 | Sight | measured from the map and the walking paths | same |
+| Walls | nobody is led or pushed into a wall, over the whole time limit | `tests/benchmark/test_scripted_people.py` for every generated file below `configs/scenarios`, `scripts/validation/check_passage_set.py` for any folder |
 | Times | the listed time of every person, measured in the simulator with a parked robot | same |
 | Starts and routes | the fail-closed start check, the route clearance check and the scenario certificate accept every scenario at radius 0.35 m | same |
 | People alone | nobody reacts to the robot, which stands at its start. Everybody starts in place, walks without a jump, overlap or stop, and arrives | `scripts/validation/check_passage_set.py` |
@@ -148,7 +159,7 @@ uv run python scripts/validation/check_passage_set.py --report rows.jsonl
 
 ## 6. Results of the checks
 
-Run on 2026-12-23, after the start times were measured, with development seeds 1001-1003: the empty
+Run on 2026-12-23, after the start times were measured with the turns and ends of Section 2, with development seeds 1001-1003: the empty
 versions, the people alone and the waiting robot, 612 episodes in all.
 
 - **People.** They get through in all 60 scenarios, alone and past the waiting robot: no jump, no
@@ -158,10 +169,10 @@ versions, the people alone and the waiting robot, 612 episodes in all.
 - **Way for the robot.** One exists in every scenario from the centre and every corner of the start
   zone. The latest arrival takes 53 % of the time limit. In the bay scenarios the robot can also use
   the first bay, and at the islands the free second way.
-- **Encounter.** If nobody gave way, the robot's body would meet a person's in 45 of the 60 scenarios,
-  35 of them among the 48 random ones. In one of them the two overlap by only 0.3 mm.
+- **Encounter.** If nobody gave way, the robot's body would meet a person's in 42 of the 60 scenarios,
+  32 of them among the 48 random ones. In one of them the two overlap by only 3 mm.
 - **Sight.** From the first free line of sight to the closest point an undisturbed robot has 3.1 to 5.6 s
-  (median 3.6 s) if the first person is in view and 0.9 to 4.6 s (median 1.9 s) if hidden.
+  (median 3.6 s) if the first person is in view and 0.9 to 4.3 s (median 1.8 s) if hidden.
 
 ## 7. Limits
 

@@ -52,6 +52,7 @@ ROBOT_ACCELERATION_M_S2 = 1.0
 STEP_S = 0.1
 WALKING_SPEED_M_S = 1.30
 START_LAG_S = 0.4  # lost by a person who starts at rest: relaxation time 0.5 s less one step
+RELAXATION_S = 0.5  # of the walking model, pysocialforce DesiredForceConfig
 
 # Drawn ranges. The sources are in the design document.
 LAYOUTS = ("doorway", "corridor")
@@ -119,7 +120,8 @@ class Walker:
     trajectory: tuple[Point, ...]
     speed: float
     delay: float = 0.0
-    wait_at: tuple[int, float] | None = None
+    waits: tuple[tuple[int, float], ...] = ()
+    """Trajectory index and seconds. A wait of 0 s only brakes to the point. The last point has one."""
 
 
 @dataclass(frozen=True)
@@ -310,6 +312,21 @@ def opening_scene(params: dict[str, Any]) -> Scene:
     )
 
 
+def _turn_early(params: dict[str, Any], lane: float, beyond: float) -> float:
+    """Return how far before the lane a person has to turn into the opening.
+
+    The person walks along the wall to the lane and turns by 90 degrees. The walking model takes
+    the old direction away with its relaxation time, so the walk goes on past the turning point by
+    speed times that time. Where the far edge of the opening is nearer, the person turns earlier by
+    what is missing, as long as the straight line to the point ``beyond`` the face of the wall keeps
+    clear of the near edge. A stop at the turn would hold up a group.
+    """
+    offset = params["side"] * (lane - CENTRE_Y)
+    half = params["width_m"] / 2 - PED_RADIUS_M
+    near = (half - WALL_MARGIN_M - offset) * (BESIDE_WALL_M + beyond) / beyond
+    return max(0.0, min(params["speed_m_s"] * RELAXATION_S - (half + offset), near))
+
+
 def _timed_walkers(
     params: dict[str, Any], far_x: float, lane: float, meeting_x: float
 ) -> tuple[tuple[Walker, ...], float]:
@@ -341,9 +358,11 @@ def _timed_walkers(
             "crossing": meeting_x,
         }[direction]
         starts = [(column, CENTRE_Y + side * _aside(i)) for i in range(count)]
+        beyond = far_x - OPENING_X + 1.0  # from the face where they turn to their next point
+        turn = (column, lane + side * _turn_early(params, lane, beyond))
         paths = {
-            "toward": [(column, lane), (OPENING_X - 1.0, lane)],
-            "same_way": [(column, lane), (far_x + 1.0, lane)],
+            "toward": [turn, (OPENING_X - 1.0, lane)],
+            "same_way": [turn, (far_x + 1.0, lane)],
             "crossing": [],
         }[direction]
         first = (
@@ -363,7 +382,8 @@ def _timed_walkers(
     ends = {
         "toward": lambda i: _exit(OPENING_X - 3.0, -side, i),
         "same_way": lambda i: _exit(far_x + 3.0, -side, i),
-        "crossing": lambda i: _exit(meeting_x, -side, i),
+        # In a row across the route those who stop behind push the first one toward the wall.
+        "crossing": lambda i: _exit(meeting_x, -side, i, CENTRE_Y + side * WALL_MARGIN_M),
     }[direction]
     walkers = []
     for i, start in enumerate(starts):
@@ -427,12 +447,15 @@ def _bay_scene(width: float, steps_aside: bool) -> Scene:
         walk = (robot_time(meeting_x - START_X) + gap) * WALKING_SPEED_M_S
         start = (meeting_x + walk - width / 2 - BAY_M / 2, CENTRE_Y)
         bay = (meeting_x, edge + BAY_M / 2)
-        route, wait = [(meeting_x, CENTRE_Y), bay, (meeting_x, CENTRE_Y), *through], (1, 12.0)
+        route, waits = (
+            [(meeting_x, CENTRE_Y), bay, (meeting_x, CENTRE_Y), *through],
+            ((1, 12.0), (2, 0.0)),
+        )
     else:
         # The robot reaches the first bay 4 s before the person does.
         gap, meeting_x = 4.0, first_bay
         walk = (robot_time(meeting_x - START_X) + gap) * WALKING_SPEED_M_S
-        start, route, wait = (meeting_x + walk, CENTRE_Y), through, None
+        start, route, waits = (meeting_x + walk, CENTRE_Y), through, ()
     return Scene(
         name=name,
         group="designed",
@@ -440,7 +463,7 @@ def _bay_scene(width: float, steps_aside: bool) -> Scene:
         far_x=far_x,
         walls=tuple(walls),
         route=_route(far_x),
-        walkers=(_measured_walker(name, 0, start, tuple(route), wait_at=wait),),
+        walkers=(_measured_walker(name, 0, start, tuple(route), waits=waits),),
         facts={
             "width_m": width,
             "depth_m": round(far_x - OPENING_X, 4),
@@ -648,10 +671,11 @@ def shifted(scene: Scene, ident: str, metres: float) -> Scene:
     """
     walker = _walker(scene, ident)
     axis = 0 if scene.facts.get("direction") == "crossing" else 1
-    line = walker.trajectory[0][axis]
+    # The first point can lie before the line, where a person turns early into a tight opening.
+    line, turn = walker.trajectory[:-1][-1:] or walker.trajectory, walker.trajectory[0]
 
     def move(point: Point) -> Point:
-        if abs(point[axis] - line) > 1e-9:
+        if point != turn and abs(point[axis] - line[0][axis]) > 1e-9:
             return point
         moved = list(point)
         moved[axis] = round(moved[axis] + metres, 6)
@@ -727,14 +751,15 @@ def _proposal_scene(params: dict[str, Any]) -> Scene:
     width, far_x = params["width_m"], round(OPENING_X + params["depth_m"], 4)
     side, speed, toward = params["side"], params["speed_m_s"], params["toward"]
     aside = params["lane_share"] * (width / 2 - PED_RADIUS_M - WALL_MARGIN_M)
-    lane = CENTRE_Y + aside
+    lane, beyond = CENTRE_Y + aside, far_x - OPENING_X + 1.0
     walkers = []
     for i in range(params["people"]):
         behind = i if i < toward else i - toward
         if i >= toward:
             column = OPENING_X - BESIDE_WALL_M
             start = (column, CENTRE_Y + side * _aside(behind))
-            path = [(column, CENTRE_Y - aside), (far_x + 1.0, CENTRE_Y - aside)]
+            turn = CENTRE_Y - aside + side * _turn_early(params, CENTRE_Y - aside, beyond)
+            path = [(column, turn), (far_x + 1.0, CENTRE_Y - aside)]
             end = _exit(far_x + 3.0, -side, behind)
             delay = behind * params["spacing_m"] / speed
         else:
@@ -744,7 +769,7 @@ def _proposal_scene(params: dict[str, Any]) -> Scene:
             if params["sight"] == "hidden":
                 column = far_x + BESIDE_WALL_M
                 start = (column, CENTRE_Y + side * _aside(behind))
-                path.insert(0, (column, lane))
+                path.insert(0, (column, lane + side * _turn_early(params, lane, beyond)))
             delay = params["start_delay_s"] + behind * params["spacing_m"] / speed
         walkers.append(Walker(f"h{i + 1}", start, (*path, end), speed, delay))
     facts = {k: v for k, v in params.items() if k not in {"name", "layout"}}
@@ -861,8 +886,9 @@ def _walker_entry(walker: Walker) -> dict[str, Any]:
     }
     if walker.delay > 0:
         entry["start_delay_s"] = round(walker.delay, 4)
-    if walker.wait_at is not None:
-        entry["wait_at"] = [{"waypoint_index": walker.wait_at[0], "wait_s": walker.wait_at[1]}]
+    # A wait of 0 s only brakes: everybody comes to rest at the last point instead of behind it.
+    waits = (*walker.waits, (len(walker.trajectory) - 1, 0.0))
+    entry["wait_at"] = [{"waypoint_index": index, "wait_s": wait} for index, wait in waits]
     return entry
 
 

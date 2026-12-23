@@ -10,8 +10,8 @@ paper_profile_version: paper-matrix-v1
 scenario_matrix: configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml
 # Resolved-matrix identity for the register (issue #10673): the 12-hex value is the one the
 # release acceptance check compares; the SHA-256 covers the same normalised payload.
-expected_scenario_matrix_hash: ff007c8b2818
-scenario_matrix_resolved_sha256: 1ff422f1ff1a4a77e80890bf016d2bb07e792c224404358e179a1f26c3f168fb
+expected_scenario_matrix_hash: 20dce566889d
+scenario_matrix_resolved_sha256: a9661a60a8c4152b84d07950660cfdca4fddfb45266cc00378918eb7ecb0d937
 comparability_mapping: configs/benchmarks/alyassi_comparability_map_v2.yaml
 route_clearance_certifications: configs/benchmarks/route_clearance_certifications_v1.yaml
 

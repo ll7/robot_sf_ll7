@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import re
 import subprocess
 import tomllib
 from pathlib import Path
@@ -26,6 +27,7 @@ from scripts.dev.check_dependabot_update_policy import (
     load_policy,
     main,
     sync_workflow_action_pins,
+    validate_blocked_versions,
     validate_ci_workflow,
     validate_dependabot_config,
     validate_direct_dependency_coverage,
@@ -263,6 +265,93 @@ def test_live_policy_covers_direct_dependencies_and_ci_surfaces() -> None:
     policy = validate_repository_structure(repo_root=REPO_ROOT)
     validate_ci_workflow(policy)
     validate_dependabot_config()
+
+
+def _blocked_versions_case(tmp_path: Path, **changes: Any) -> tuple[dict[str, Any], Path]:
+    """Return the live policy and a copy of the live configuration with one entry changed."""
+    policy = json.loads(POLICY_PATH.read_text(encoding="utf-8"))
+    config = yaml.safe_load((REPO_ROOT / ".github/dependabot.yml").read_text(encoding="utf-8"))
+    entries = next(item for item in config["updates"] if item["directory"] == "/")["ignore"]
+    for name, entry in changes.get("entries", {}).items():
+        current = next(item for item in entries if item["dependency-name"] == name)
+        current.clear()
+        current.update({"dependency-name": name} | entry)
+    for name, limit in changes.get("limits", {}).items():
+        policy["blocked_versions"][name] |= limit
+    path = tmp_path / "dependabot.yml"
+    path.write_text(yaml.safe_dump(config), encoding="utf-8")
+    return policy, path
+
+
+@pytest.mark.parametrize(
+    ("name", "entry", "hidden"),
+    [
+        # A later release may lift the conflict of 1.0.1, so it must be proposed.
+        ("imitation", {"versions": [">=1.0.1"]}, "1.0.2"),
+        ("pillow", {"versions": [">=11.4"]}, "11.4.0"),
+        ("gymnasium", {"versions": [">=0.29.2"]}, "0.29.2"),
+        ("pillow", {"versions": [">=12", "<12"]}, "11.999.999"),
+    ],
+)
+def test_exclusion_may_not_hide_an_installable_version(
+    tmp_path: Path, name: str, entry: dict[str, Any], hidden: str
+) -> None:
+    """An exclusion that is wider than the recorded conflict suppresses a usable update."""
+    policy, path = _blocked_versions_case(tmp_path, entries={name: entry})
+    with pytest.raises(PolicyError, match=f"too wide. It hides {re.escape(hidden)},"):
+        validate_blocked_versions(REPO_ROOT, policy, path)
+
+
+@pytest.mark.parametrize(
+    "entry", [{}, {"update-types": ["version-update:semver-major"]}, {"versions": []}]
+)
+def test_exclusion_without_versions_is_rejected(tmp_path: Path, entry: dict[str, Any]) -> None:
+    """A bare name hides every version. Update types hide versions that nobody has checked."""
+    policy, path = _blocked_versions_case(tmp_path, entries={"pillow": entry})
+    with pytest.raises(PolicyError, match="must list versions and nothing else"):
+        validate_blocked_versions(REPO_ROOT, policy, path)
+
+
+@pytest.mark.parametrize(
+    ("name", "set_by"),
+    [("pillow", "moviepy==2.1.2"), ("imitation", "stable-baselines3>=2.2.0")],
+)
+def test_exclusion_expires_with_its_limit(tmp_path: Path, name: str, set_by: str) -> None:
+    """A changed limit needs a new look, because the excluded versions may work now."""
+    policy, path = _blocked_versions_case(tmp_path, limits={name: {"set_by": set_by}})
+    with pytest.raises(PolicyError, match="has changed"):
+        validate_blocked_versions(REPO_ROOT, policy, path)
+
+
+def test_exclusion_needs_a_recorded_limit(tmp_path: Path) -> None:
+    """Nobody can judge an exclusion without its reason."""
+    policy, path = _blocked_versions_case(tmp_path)
+    del policy["blocked_versions"]["pillow"]
+    with pytest.raises(PolicyError, match="differ from the recorded limits"):
+        validate_blocked_versions(REPO_ROOT, policy, path)
+
+
+def test_dependabot_can_find_and_exclude_each_dependency_by_name(tmp_path: Path) -> None:
+    """Dependabot misses mixed-case names and drops extras from the names of exclusions."""
+    project = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    requirements = [
+        requirement
+        for group in (
+            project["project"]["dependencies"],
+            *project["project"]["optional-dependencies"].values(),
+            *project["dependency-groups"].values(),
+        )
+        for requirement in group
+        if isinstance(requirement, str)
+    ]
+    names = [re.split(r"[^A-Za-z0-9._-]", requirement)[0] for requirement in requirements]
+    assert [name for name in names if name != name.lower()] == []
+
+    policy, path = _blocked_versions_case(tmp_path)
+    policy["blocked_versions"]["torch[cuda]"] = policy["blocked_versions"].pop("pillow")
+    path.write_text(path.read_text(encoding="utf-8").replace("pillow", "torch[cuda]"))
+    with pytest.raises(PolicyError, match="also hides torch"):
+        validate_blocked_versions(REPO_ROOT, policy, path)
 
 
 @pytest.mark.parametrize(

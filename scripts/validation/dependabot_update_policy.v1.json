@@ -214,6 +214,23 @@
       "tests/contract"
     ]
   },
+  "blocked_versions": {
+    "gymnasium": {
+      "open": "<1.0",
+      "set_by": "imitation==1.0.0",
+      "reason": "imitation 1.0.0 requires gymnasium[classic-control]~=0.29."
+    },
+    "imitation": {
+      "open": "!=1.0.1",
+      "set_by": "stable-baselines3>=2.9.0",
+      "reason": "imitation 1.0.1 requires stable-baselines3~=2.2.1."
+    },
+    "pillow": {
+      "open": "<12",
+      "set_by": "moviepy==2.2.1",
+      "reason": "moviepy 2.2.1 requires pillow<12.0,>=9.2.0."
+    }
+  },
   "security_updates": {
     "independent": true,
     "grouping_rule": "No root dependency group may use applies-to: security-updates.",

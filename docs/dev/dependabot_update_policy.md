@@ -53,6 +53,20 @@ uv run python scripts/dev/check_dependabot_update_policy.py --base-ref origin/ma
 The guard was added after the CodeQL drift repaired by #7903/#7910; #7616/#7618 is the earlier
 immediate repair with the same class of mismatch.
 
+## Blocked version updates
+
+The `ignore` block of the root lane lists only versions that cannot be installed together with the
+rest of the project. `blocked_versions` in the policy file records for each entry which versions stay
+open, which declared requirement or locked version sets the limit, and why. The checker fails if an
+exclusion reaches into the open versions, names no versions, or rests on a limit that has changed.
+
+Dependabot applies these version ranges to security updates as well. A fix inside an excluded range
+cannot be installed before the limit changes, so watch the security alerts for these packages.
+
+Write dependency names in lower case in `pyproject.toml`. Dependabot does not find a name such as
+`PyOpenGL` in the file and fails with "Content did not change". Exclusions cannot name an extra,
+because Dependabot drops it: an exclusion of `torch[cuda]` would hide `torch` as well.
+
 ## Update lanes
 
 High-impact numerical and runtime packages, including NumPy, SciPy, Numba, PyArrow, PyTorch, Gymnasium, Stable-Baselines, TensorFlow, and Ray, remain individual updates. They require fast feedback, the supported Python and operating-system compatibility matrix, and the wheel installation smoke check.

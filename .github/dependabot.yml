@@ -40,6 +40,15 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    # Only versions that cannot be installed together with the rest. The limit behind each
+    # entry is recorded in scripts/validation/dependabot_update_policy.v1.json.
+    ignore:
+      - dependency-name: "gymnasium"
+        versions: [">=1.0"]
+      - dependency-name: "imitation"
+        versions: ["==1.0.1"]
+      - dependency-name: "pillow"
+        versions: [">=12"]
 
   - package-ecosystem: "uv"
     directory: "/fast-pysf"

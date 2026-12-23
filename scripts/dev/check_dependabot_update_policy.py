@@ -35,6 +35,8 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from packaging.specifiers import SpecifierSet
+from packaging.version import Version
 
 from scripts.dev.check_dependency_coherence import (
     CoherenceError,
@@ -249,6 +251,7 @@ def validate_policy(policy: Mapping[str, Any]) -> None:  # noqa: C901, PLR0912
         "ci_only_dependency_groups",
         "classes",
         "transitive_fallback",
+        "blocked_versions",
         "security_updates",
         "rollback",
     }
@@ -444,6 +447,81 @@ def validate_dependabot_config(path: Path = DEFAULT_DEPENDABOT_CONFIG) -> None: 
             raise PolicyError(
                 f"wandb must only match experiment-integrations, got {matching_groups}"
             )
+
+
+def _versions_around(*ranges: SpecifierSet) -> list[Version]:
+    """Return the bounds of the ranges with their next lower and higher neighbors."""
+    versions = set()
+    for bound in [Version(item.version) for item_set in ranges for item in item_set]:
+        major, minor, patch = (*bound.release, 0, 0)[:3]
+        if patch:
+            versions.add((major, minor, patch - 1))
+        elif minor:
+            versions.add((major, minor - 1, 999))
+        elif major:
+            versions.add((major - 1, 999, 999))
+        versions |= {
+            (major, minor, patch),
+            (major, minor, patch + 1),
+            (major, minor + 1, 0),
+            (major + 1, 0, 0),
+        }
+    return [Version(".".join(map(str, version))) for version in sorted(versions)]
+
+
+def validate_blocked_versions(
+    repo_root: Path, policy: Mapping[str, Any], dependabot_path: Path = DEFAULT_DEPENDABOT_CONFIG
+) -> None:
+    """Allow Dependabot to skip only versions that a recorded, current limit rules out.
+
+    Raises:
+        PolicyError: If an exclusion has no limit, reaches into the open versions, or rests on a
+            requirement or locked version that has changed.
+    """
+    document = yaml.safe_load(dependabot_path.read_text(encoding="utf-8"))
+    ignored = _root_uv_update(document).get("ignore") or []
+    limits = _as_mapping(policy["blocked_versions"], "blocked_versions")
+    names = [str(entry.get("dependency-name")) for entry in ignored]
+    if sorted(names) != sorted(limits):
+        raise PolicyError(
+            f"ignored dependencies {sorted(names)} differ from the recorded limits {sorted(limits)}"
+        )
+    project = tomllib.loads((repo_root / "pyproject.toml").read_text(encoding="utf-8"))
+    declared = {
+        requirement
+        for group in (
+            project["project"]["dependencies"],
+            *project["project"]["optional-dependencies"].values(),
+            *project["dependency-groups"].values(),
+        )
+        for requirement in group
+        if isinstance(requirement, str)
+    }
+    lock = tomllib.loads((repo_root / "uv.lock").read_text(encoding="utf-8"))
+    locked = {f"{row['name']}=={row['version']}" for row in lock["package"] if "version" in row}
+    for name, entry in zip(names, ignored, strict=True):
+        limit = limits[name]
+        if "[" in name:
+            raise PolicyError(f"the exclusion of {name} also hides {name.partition('[')[0]}")
+        if not entry.get("versions") or set(entry) != {"dependency-name", "versions"}:
+            raise PolicyError(f"the exclusion of {name} must list versions and nothing else")
+        if limit["set_by"] not in declared | locked:
+            raise PolicyError(
+                f"the limit behind the exclusion of {name} has changed: {limit['set_by']} is "
+                "neither declared nor locked. Check whether newer versions can be installed now."
+            )
+        still_open = SpecifierSet(limit["open"])
+        for excluded in map(SpecifierSet, _as_string_list(entry["versions"], f"ignore.{name}")):
+            hidden = [
+                version
+                for version in _versions_around(still_open, excluded)
+                if version in still_open and version in excluded
+            ]
+            if hidden:
+                raise PolicyError(
+                    f"the exclusion {excluded} of {name} is too wide. It hides {hidden[0]}, which "
+                    f"{limit['open']!r} leaves open"
+                )
 
 
 def validate_ci_workflow(policy: Mapping[str, Any], path: Path = DEFAULT_CI_WORKFLOW) -> None:  # noqa: C901
@@ -1564,6 +1642,7 @@ def validate_repository_structure(
     """Validate policy, Dependabot grouping, CI ownership, and direct coverage."""
     policy = load_policy(policy_path)
     validate_dependabot_config(dependabot_path)
+    validate_blocked_versions(repo_root, policy, dependabot_path)
     validate_ci_workflow(policy, ci_workflow_path)
     direct_names = direct_dependency_names(repo_root)
     validate_direct_dependency_coverage(direct_names, policy)

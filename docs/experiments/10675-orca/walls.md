@@ -214,7 +214,9 @@ measured.
   The wheeled robot drives before it has turned to the requested heading. In the
   last 6 of the 31 runs the solver asks for a direction along the wall while the robot
   still points 7 degrees into it. This is the same cause as for the
-  [larger robots](#larger-robots-touch-walls). It belongs to the method and is reported.
+  [larger robots](#larger-robots-touch-walls). Section 7 of the paper says it outright: a
+  velocity clamped to what the wheels can do "would not strictly guarantee avoiding
+  collisions anymore". It belongs to the method and is reported.
 * **Control.** A step in which the search picks a permitted heading is unchanged.
 
 **Effect, measured afterwards** on development starts 1001 to 1010, ORCA with the release settings. Both columns
@@ -241,6 +243,16 @@ person, while 16 went the other way. The robot can turn or stand more: in a
 slanted passage of 0.90 m the old search got through with 2.2 cm to the wall,
 and the robot now stops at the 12 cm of its margin.
 
+In narrow corridors with people coming towards the robot more trips end in a contact with
+a person. Of 235 pairs in generated test corridors, most of them narrower than 1.8 m,
+77 instead of 44 do, while wall contacts fall from 25 to 10 and arrivals from 159 to 143. More
+contacts appear in 15 layouts, fewer in 2. At doorways it is 32 instead of 36 of 240. In all 39
+new corridor contacts the wall check had removed the turn that the old search chose before the
+entrance. With only that check switched off, every old path returns. Because the check uses the
+full speed of the solver, it also rules out some turns that the slowing robot could make: with
+the reachable speed 18 of the 39 end differently, but two other trips are lost. The paper asks
+for hard wall limits and says nothing about turns at a lower speed, so the check stays.
+
 **Other planners.** In 60 paired runs of social force, SocNav sampling and
 GA3C-CADRL every path is identical. The review repeated this with 27 runs of its
 own, and its release settings of these three never called the shared search.
@@ -248,6 +260,9 @@ Over 2,496 constructed states with slopes, corners, narrow openings and starts
 inside the margin, headings that the walls forbid fell from 42 to none.
 
 ### Narrowest passage
+
+Measured before the correction of the heading search above. With it the robot stops at the
+12 cm of its margin in the slanted passage of 0.90 m, as described there.
 
 The robot of 0.35 m radius needs 0.94 m with both margins. Each width and
 angle was tried in two placements with five development starts each. The robot

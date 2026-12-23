@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import pytest
@@ -14,6 +15,7 @@ from robot_sf.benchmark.backward_driving import (
     parse_backward_driving,
     state_for,
 )
+from robot_sf.benchmark.camera_ready import _config as config_module
 from robot_sf.benchmark.camera_ready import campaign as runner
 from robot_sf.benchmark.camera_ready._config import load_campaign_config
 from robot_sf.planner.socnav import PredictionPlannerAdapter, SocNavPlannerConfig
@@ -51,7 +53,17 @@ def test_every_campaign_names_the_one_table_and_nothing_else_decides():
     assert set(_table()["planners"]) == set(inputs.PLANNERS)
 
 
+@pytest.mark.parametrize("arm", ARMS)
+def test_every_campaign_file_loads_without_its_starts(arm):
+    """The evaluation starts are not in the repository and stay closed on development computers."""
+    asked = AssertionError("loading a campaign asked for its starts")
+    with patch.object(config_module, "_resolve_seed_override", side_effect=asked):
+        cfg = load_campaign_config(BENCHMARKS / f"{STEM}{arm}.yaml")
+    assert cfg.backward_driving == _table()["planners"]
+
+
 def _write(tmp_path, table, planners=None):
+    """The main campaign for one scene, with a development start."""
     text = yaml.safe_load((BENCHMARKS / f"{STEM}main.yaml").read_text(encoding="utf-8"))
     text["backward_driving"] = table
     text["scenario_candidates"] = ["classic_doorway_low_scaled_v1"]

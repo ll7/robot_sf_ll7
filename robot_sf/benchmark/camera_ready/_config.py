@@ -1009,7 +1009,13 @@ def _require_backward_agreement(cfg: CampaignConfig) -> None:
         resolve_episode_policy_runtime,
     )
 
-    scenarios = _load_campaign_scenarios(cfg)
+    # Only the scenes and their settings. The starts may be missing or closed on this computer.
+    scenarios = _filter_scenario_candidates(
+        load_scenarios(cfg.scenario_matrix_path, base_dir=cfg.scenario_matrix_path.parent),
+        names=cfg.scenario_candidates.names,
+        matrix_path=cfg.scenario_matrix_path,
+    )
+    scenarios = _apply_campaign_scenario_options(scenarios, cfg=cfg, seeds=None)
     for planner in cfg.planners:
         if not planner.enabled:
             continue

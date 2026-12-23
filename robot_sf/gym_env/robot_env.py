@@ -57,7 +57,7 @@ from robot_sf.robot.differential_drive import DifferentialDriveSettings
 from robot_sf.robot.reverse_drive import plant_reverse_cap
 from robot_sf.robot.robot_state import RobotState
 from robot_sf.robot.rollover_proxy import RolloverProxyParams, rollover_proxy_telemetry
-from robot_sf.sensor.range_sensor import lidar_ray_scan
+from robot_sf.sensor.range_sensor import lidar_ray_scan_for_display
 from robot_sf.sensor.sensor_fusion import OBS_IMAGE, SensorFusion
 from robot_sf.sensor.social_graph_observation import (
     SocialGraphObservationConfig,
@@ -1598,7 +1598,7 @@ class RobotEnv(BaseEnv):
 
         # Robot position and LIDAR scanning visualization preparation
         robot_pos = self.simulator.robot_poses[0][0]
-        distances, directions = lidar_ray_scan(
+        distances, directions = lidar_ray_scan_for_display(
             self.simulator.robot_poses[0],
             self.state.occupancy,
             self.env_config.lidar_config,

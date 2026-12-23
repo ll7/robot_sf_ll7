@@ -27,7 +27,7 @@ from robot_sf.gym_env.unified_config import MultiRobotConfig
 from robot_sf.render.lidar_visual import render_lidar
 from robot_sf.render.sim_view import SimulationView, VisualizableSimState
 from robot_sf.robot.robot_state import RobotState
-from robot_sf.sensor.range_sensor import lidar_ray_scan
+from robot_sf.sensor.range_sensor import lidar_ray_scan_for_display
 from robot_sf.sensor.sensor_fusion import OBS_DRIVE_STATE, OBS_RAYS
 from robot_sf.sim.simulator import init_simulators
 
@@ -389,7 +389,7 @@ class MultiRobotEnv(MultiAgentEnv):
         sim, robot_idx, state = binding
         robot_pose = sim.robot_poses[robot_idx]
         robot_pos = robot_pose[0]
-        distances, directions = lidar_ray_scan(
+        distances, directions = lidar_ray_scan_for_display(
             robot_pose,
             state.occupancy,
             self.config.lidar_config,

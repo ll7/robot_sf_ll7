@@ -89,3 +89,19 @@ def test_shared_world_scanners_repeat_and_differ():
     assert not np.array_equal(*first)
     assert not np.array_equal(first, noise(None))
     np.testing.assert_array_equal(first, noise(1001))
+
+
+def test_drawing_a_frame_leaves_the_sensor_noise_alone():
+    """A recorded episode and an unrecorded one see the same scans."""
+    settings = LidarScannerSettings(scan_noise=[0.0, 1.0])
+
+    def rays(draw):
+        with closing(make_robot_env(EnvSettings(lidar_config=settings), seed=1001)) as env:
+            seen = [env.reset(seed=1001)[0][OBS_RAYS].copy()]
+            for _ in range(3):
+                if draw:
+                    assert len(env._prepare_visualizable_state().ray_vecs)
+                seen.append(env.step(np.zeros(2, dtype=np.float32))[0][OBS_RAYS].copy())
+        return seen
+
+    np.testing.assert_array_equal(rays(draw=False), rays(draw=True))

@@ -42,7 +42,7 @@ from robot_sf.render.sim_view import (
     VisualizableSimState,
 )
 from robot_sf.robot.robot_state import RobotState
-from robot_sf.sensor.range_sensor import lidar_ray_scan
+from robot_sf.sensor.range_sensor import lidar_ray_scan_for_display
 from robot_sf.sim.simulator import PedSimulator, init_ped_simulators
 
 if TYPE_CHECKING:
@@ -523,7 +523,7 @@ class PedestrianEnv(SingleAgentEnv):
 
         # Robot LIDAR visualization
         robot_pos = self.simulator.robot_poses[0][0]
-        distances, directions = lidar_ray_scan(
+        distances, directions = lidar_ray_scan_for_display(
             self.simulator.robot_poses[0],
             self.robot_state.occupancy,
             self.config.lidar_config,
@@ -548,7 +548,7 @@ class PedestrianEnv(SingleAgentEnv):
             if self.config.ego_ped_lidar_config is not None
             else self.config.lidar_config
         )
-        distances, directions = lidar_ray_scan(
+        distances, directions = lidar_ray_scan_for_display(
             self.simulator.ego_ped_pose,
             self.ped_state.ego_ped_occupancy,
             ego_ped_lidar_config,

@@ -15,6 +15,8 @@ seeded reset derive it from the environment seed and scanner index in a separate
 seed sequence branch. A reset without a seed continues the stream. Neither
 shared settings nor the crowd generator supply random draws. Direct calls to
 `range_postprocessing` without a generator keep their previous behavior.
+Drawing or recording a frame scans once more. That scan restores the stream
+afterwards, so an episode sees the same noise with and without a picture.
 
 ## Practice
 

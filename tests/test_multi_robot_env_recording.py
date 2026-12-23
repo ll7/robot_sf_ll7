@@ -212,7 +212,7 @@ def _patch_multi_robot_dependencies(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(multi_robot_env_mod, "RobotState", _FakeRobotState)
     monkeypatch.setattr(
         multi_robot_env_mod,
-        "lidar_ray_scan",
+        "lidar_ray_scan_for_display",
         lambda pose, occupancy, lidar_cfg: (
             np.array([1.0], dtype=float),
             np.array([0.0], dtype=float),

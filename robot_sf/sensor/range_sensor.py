@@ -821,6 +821,28 @@ def lidar_ray_scan(
     return ranges, ray_angles
 
 
+def lidar_ray_scan_for_display(
+    pose: RobotPose,
+    occ: ContinuousOccupancy,
+    settings: LidarScannerSettings,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Scan for a picture or a recording and leave the sensor's noise stream as it was.
+
+    Without this, an episode that is drawn would see other noise than the same episode undrawn.
+
+    Returns:
+        tuple[numpy.ndarray, numpy.ndarray]: The ranges and ray angles of :func:`lidar_ray_scan`.
+    """
+    rng = occ.lidar_rng
+    if rng is None:
+        return lidar_ray_scan(pose, occ, settings)
+    before = rng.bit_generator.state
+    try:
+        return lidar_ray_scan(pose, occ, settings)
+    finally:
+        rng.bit_generator.state = before
+
+
 def lidar_ray_scan_ranges_only(
     pose: RobotPose,
     occ: ContinuousOccupancy,

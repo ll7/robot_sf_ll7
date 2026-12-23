@@ -90,6 +90,10 @@ def test_without_a_way_the_old_route_stays_and_is_noted_once() -> None:
 
 def test_off_by_default_and_checked() -> None:
     """The setting is off unless a number is given."""
-    assert SimulationSettings().robot_route_again_margin_m is None
+    off, on = SimulationSettings(), SimulationSettings(robot_route_again_margin_m=MARGIN)
+    assert off.robot_route_again_margin_m is None
+    assert "robot_route_again_margin_m" not in off.to_dict()
+    assert on.to_dict()["robot_route_again_margin_m"] == MARGIN
+    assert SimulationSettings(**on.to_dict()).robot_route_again_margin_m == MARGIN
     with pytest.raises(ValueError, match="robot_route_again_margin_m"):
         RouteAgain(_door()[0], radius=RADIUS, margin=-0.1)

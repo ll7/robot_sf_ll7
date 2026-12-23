@@ -288,14 +288,18 @@ _ROBOT_RESPONSE_SWITCHES = (
     "pedestrian_following_speed",
 )
 #: Settings checked on assignment, in the declaration order of their init variables.
-_CHECKED_SETTINGS = (*_ROBOT_RESPONSE_SETTINGS, "pedestrian_following_speed")
+_CHECKED_SETTINGS = (
+    *_ROBOT_RESPONSE_SETTINGS,
+    "pedestrian_following_speed",
+    "robot_route_again_margin_m",
+)
 
 
-def _checked_setting(name: str, value: Any) -> float | bool:
-    """Validate one pedestrian response or following setting.
+def _checked_setting(name: str, value: Any) -> float | bool | None:
+    """Validate one setting of the people's response, their following or the robot's new route.
 
     Returns:
-        The delay or gap as a float, or the switch.
+        The delay, gap or margin as a float, the switch, or None for a margin that is off.
 
     Raises:
         TypeError: For a nonnumeric delay or gap, or a non-bool switch.
@@ -305,6 +309,8 @@ def _checked_setting(name: str, value: Any) -> float | bool:
         if type(value) is not bool:
             raise TypeError(f"{name} must be bool")
         return value
+    if name == "robot_route_again_margin_m" and value is None:
+        return None
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise TypeError(f"{name} must be a number")
     if not isfinite(float(value)) or value < 0:
@@ -417,13 +423,6 @@ class SimulationSettings:
     plus spawn-clearance margin of a wall or map bound. ``footprint_clearance_v2``
     also draws again every target nearer to a wall than ``ROBOT_GOAL_WALL_DISTANCE_M``
     beyond the robot radius; all other targets and random draws stay the same.
-    """
-
-    robot_route_again_margin_m: float | None = field(default=None, kw_only=True)
-    """Plan the robot's route again when a wall blocks the line to its next route point.
-
-    ``None`` (default) keeps the route fixed for the whole run. A number switches it on and is the
-    room in metres, beside the robot radius, that a new route keeps at walls.
     """
 
     stack_steps: int = 3
@@ -706,6 +705,13 @@ class SimulationSettings:
     measured one, so no release profile selects it.
     """
 
+    robot_route_again_margin_m: InitVar[float | None] = field(default=None, kw_only=True)
+    """Plan the robot's route again when a wall blocks the line to its next route point.
+
+    ``None`` (default) keeps the route fixed for the whole run. A number switches it on and is the
+    room in metres, beside the robot radius, that a new route keeps at walls.
+    """
+
     @property
     def resolved_pedestrian_robot_force_law(self) -> str:
         """Return the chosen law, with historical defaults for non-foundation runs."""
@@ -738,6 +744,8 @@ class SimulationSettings:
             overrides["reset_heading_toward_target"] = True
         if self.pedestrian_following_speed:
             overrides["pedestrian_following_speed"] = True
+        if self.robot_route_again_margin_m is not None:
+            overrides["robot_route_again_margin_m"] = self.robot_route_again_margin_m
         overrides.update(self._robot_response_overrides())
         return overrides
 

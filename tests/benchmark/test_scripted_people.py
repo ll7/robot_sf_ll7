@@ -84,6 +84,18 @@ def test_the_campaign_runner_accepts_every_scenario(matrix):
 
 
 @pytest.mark.parametrize("matrix", MATRICES)
+def test_only_named_people_aim_at_a_point_that_turns_with_the_robot(matrix):
+    """Such a target jumps to the other side when the robot turns. Two scenes are about it."""
+    tied = {
+        (row["name"], person["id"])
+        for row in preflight._load_matrix(ROOT / matrix)
+        for person in row.get("single_pedestrians") or []
+        if person.get("role") in {"follow", "lead", "accompany"} and not person.get("trajectory")
+    }
+    assert tied <= {("francis2023_leading_human", "h1"), ("francis2023_accompanying_peer", "h1")}
+
+
+@pytest.mark.parametrize("matrix", MATRICES)
 def test_nobody_ends_in_the_robots_way_without_a_stated_reason(matrix):
     """Static rule over every live matrix, including the arms outside the release campaigns."""
     for row in preflight._load_matrix(ROOT / matrix):

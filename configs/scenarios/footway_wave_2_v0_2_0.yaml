@@ -637,10 +637,11 @@ scenarios:
   - id: h1
     start: [9.5, 1.4]
     goal: null
-    trajectory: null
-    role: follow
-    role_target_id: robot:0
-    role_offset: [-0.8, 0.0]
+    # Walks up to the robot, past it and on to the end of the footway. The first target is the point
+    # 0.8 m behind the robot's start.
+    trajectory: [[3.7, 1.9], [1.3, 1.38]]
+    wait_at: [{waypoint_index: 1, wait_s: 0.0}]
+    start_delay_s: 0.2
   metadata:
     footway_width_m: 1.8
     family: approach
@@ -1257,10 +1258,9 @@ scenarios:
   - id: h1
     start: [9.5, 1.4]
     goal: null
-    trajectory: null
-    role: follow
-    role_target_id: robot:0
-    role_offset: [-0.8, 0.0]
+    trajectory: [[3.7, 2.25], [1.3, 1.38]]
+    wait_at: [{waypoint_index: 1, wait_s: 0.0}]
+    start_delay_s: 0.2
   metadata:
     footway_width_m: 2.5
     family: approach

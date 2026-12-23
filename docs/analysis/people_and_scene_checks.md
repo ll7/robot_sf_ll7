@@ -192,6 +192,26 @@ episode in this simulator, and a person who vanishes in sight of the robot would
 * **Check.** `tests/benchmark/test_crowd_sources.py` compares every source with the robot's route in every live matrix. It finds
   this scene in its old form and no other.
 
+## Sheet 7: the person who walks up to the robot
+
+* **Requirement.** `wave_2_approach_*` shows a person who walks up to the robot (`docs/footway_scenario_coverage_v0_2_0.md`, family 15). The person has a way
+  of its own, as people on a footway do.
+* **Broken.** The person's target was a point 0.8 m behind the robot that turned with the robot. As long as the person is in front, each turn of the
+  robot sends the person to its other side. After the meeting the person turns round and trails the robot to its goal.
+* **Proof.** 600 recorded runs (ten planners, 30 development starts): in 118 the person crosses the footway three times or more.
+  104 of the 127 runs that do not arrive end within 1.5 s of the first meeting.
+* **Concerned.** All planners. Those that wait or turn in front of the person feel it most.
+* **Correction.** The person heads for the point 0.8 m behind the robot's start, where the old target lay at the first moment. After
+  passing the robot the person walks on to the end of the footway, like the oncoming walkers of the footway set. The person starts
+  0.2 s later, because a walker with a way of its own starts at walking speed and the old one started from rest.
+* **Control.** A robot that never slows meets the person at the same time, 2.5 s at 1.80 m and 2.4 s at 2.50 m, and within 0.08 m of the old
+  place. Until then the walks differ by at most 0.11 m.
+* **Other people tied to the robot.** Two are left, both in reference scenes and both on purpose. In `francis2023_leading_human` a person follows
+  1.5 m behind the robot. The same jump can happen when the robot turns round, but no planner does so there (0 of 300 runs), and all
+  300 runs arrive. In `francis2023_accompanying_peer` a person walks 1.0 m beside the robot. This point swings around the robot whenever it
+  turns: in 54 of 300 runs the person changes between ahead and behind twice or more, all with the prediction planner or the predictive CEM.
+  All 44 time-outs there belong to these two planners. `tests/benchmark/test_scripted_people.py` names both scenes, so a new one is noticed.
+
 ## Results
 
 Written after the corrections. The robot starts and the first positions of all people are the same before
@@ -267,6 +287,23 @@ moves from 2.59 to 5.21 m. In 225 runs with the new source there is none either,
 starts for seven planners 101 of 210 runs arrive before and 98 now: 20 are gained and 23 lost. Nothing points to an effect on one planner. The
 paths differ from the first restart on, and small changes grow in a crowd of 31 people.
 
+### The person who walks up to the robot
+
+Ten planners, two scenes, starts 1001 to 1005, 100 runs in each of three versions: the old target, the old target without its turning (0.8 m behind the robot
+along the route), and the corrected walk.
+
+| | Old target | Without the turning | Corrected |
+| --- | ---: | ---: | ---: |
+| Runs that arrive | 79 | 81 | 84 |
+| Time-outs, contacts with the person, contacts with a wall | 2, 10, 9 | 0, 8, 11 | 1, 6, 9 |
+| Runs in which the person crosses the footway three times or more | 22 | 8 | 0 |
+| Median time to arrive, hybrid | 40.2 s | 40.2 s | 19.8 s |
+| Median time to arrive, prediction planner | 25.7 s | 27.1 s | 18.9 s |
+
+Of the 21 runs that do not arrive with the old target, 18 end within 1.5 s of the first meeting. Four of the 21 arrive without the turning and eight with the corrected walk.
+So most failures come from the meeting itself, and the turning target causes about one in five. Its larger effect is on time: the hybrids spent about 38 s
+within 1 m of a person who trailed them, and now 2 s.
+
 ### A robot that never leaves its start
 
 Oncoming walkers now have to get past a robot that still stands in its start area. All of them reach the old
@@ -298,7 +335,8 @@ starts it arrived 14 times before and 14 times after.
 
 ### Rules that stay
 
-`tests/benchmark/test_scripted_people.py` holds every 0.2.0 scenario to four rules.
+`tests/benchmark/test_scripted_people.py` holds every 0.2.0 scenario to five rules.
+`tests/benchmark/test_crowd_sources.py` adds the sixth.
 
 1. Nobody ends less than 0.5 m beside a robot on its route, unless the scene names the person and the reason
    under `metadata.robot_way`. Three entries exist, all for members of a standing group.
@@ -308,6 +346,8 @@ starts it arrived 14 times before and 14 times after.
    walker. At 0.90 m/s it arrives.
 4. No script leads a person into a wall. A wall may be touched, but it must not take more speed than a person can brake
    away in that step (0.25 m/s). The test names the two people for whom this still happens, with the reason.
+5. Nobody aims at a point that turns with the robot, except the two people of the reference scenes named in sheet 7.
+6. The source of a route crowd keeps at least the restart distance, 2.42 m, from the robot's route line.
 
 ### Open
 

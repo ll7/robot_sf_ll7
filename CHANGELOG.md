@@ -94,6 +94,11 @@ campaign files and limits. Publication dates, results and DOIs belong in the
 - A stopped robot could leave pedestrians pushing against its body.
   The model targets a 0.36 m surface gap when braking (#10856). It cannot
   guarantee that gap if the robot stops too late.
+- The trained-model quickstart never used its network. The benchmark command
+  it called reports only the positions of people, while the bundled weights
+  read a LiDAR scan, so every step fell back to goal seeking. The example now
+  drives with the robot and sensors of the training and stops if they do not
+  fit. It no longer writes `output/results/episodes_demo_ppo.jsonl`.
 
 #### People, planner inputs and records
 

@@ -149,10 +149,8 @@ you use separately, with its own version and DOI.
 The three optional quickstart scripts cover different tasks.
 
 1. `01_basic_robot.py` introduces the environment factory and a headless rollout.
-2. `02_trained_model.py` runs a short benchmark with the PPO baseline settings.
-   The bundled weights do not accept its observations, so the robot drives
-   with the goal-seeking fallback. The example shows the benchmark command
-   and its output file.
+2. `02_trained_model.py` lets a bundled PPO policy drive one episode in the
+   setting it was trained for. The policy is not one of the ten planners.
 3. `03_custom_map.py` shows how to load and simulate a custom SVG map.
 
 For host packages, optional capabilities, and a fuller setup walkthrough, see

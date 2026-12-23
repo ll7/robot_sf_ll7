@@ -62,7 +62,7 @@ uv run python examples/quickstart/03_custom_map.py
 ```
 
 Each command runs headless and finishes in under two minutes. The sequence
-introduces factory-based environment creation, benchmark automation, and map
+introduces factory-based environment creation, a trained policy, and map
 customization without requiring additional assets beyond the repository.
 
 ### Reusable Helper Catalog

@@ -50,7 +50,7 @@ REPORT_EVERY = 100
 
 
 class PolicyMismatchError(RuntimeError):
-    """The environment does not offer what the policy was trained with."""
+    """The weights do not load or do not fit the environment."""
 
 
 def _step_budget(default: int) -> int:
@@ -101,7 +101,13 @@ def load_policy(env: RobotEnv) -> PPO:
 
     if not MODEL_PATH.is_file():
         raise FileNotFoundError(f"The trained model is missing: {MODEL_PATH}")
-    policy = PPO.load(MODEL_PATH, device="cpu")
+    try:
+        policy = PPO.load(MODEL_PATH, device="cpu")
+    except Exception as error:
+        # The library raises many types here, among them ValueError, RuntimeError and KeyError.
+        raise PolicyMismatchError(
+            f"The weights do not load: {MODEL_PATH}\n  {type(error).__name__}: {error}"
+        ) from error
     if policy.observation_space != env.observation_space:
         raise PolicyMismatchError(
             "The policy cannot read this environment's observation.\n"

@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import importlib
+import io
 import os
 import re
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -81,6 +83,39 @@ def test_a_changed_observation_stops_the_run(example, monkeypatch) -> None:
     monkeypatch.setattr(example, "training_config", lambda: config)
     with pytest.raises(example.PolicyMismatchError, match="observation"):
         example.drive(max_steps=1)
+
+
+def _without_one_tensor(source: Path, target: Path) -> None:
+    """Copy a policy archive and leave out one tensor that the network needs."""
+    import torch
+
+    with zipfile.ZipFile(source) as old, zipfile.ZipFile(target, "w") as new:
+        for name in old.namelist():
+            content = old.read(name)
+            if name == "policy.pth":
+                tensors = torch.load(io.BytesIO(content), map_location="cpu")
+                del tensors["log_std"]
+                buffer = io.BytesIO()
+                torch.save(tensors, buffer)
+                content = buffer.getvalue()
+            new.writestr(name, content)
+
+
+@pytest.mark.parametrize("damage", ["missing tensor", "cut off", "no archive"])
+def test_unusable_weights_stop_the_run(example, monkeypatch, capsys, tmp_path, damage) -> None:
+    """Weights that do not load end in the same clear message, whatever the library raises."""
+    weights = tmp_path / "unusable.zip"
+    if damage == "missing tensor":
+        _without_one_tensor(example.MODEL_PATH, weights)
+    elif damage == "cut off":
+        weights.write_bytes(example.MODEL_PATH.read_bytes()[:400_000])
+    else:
+        weights.write_bytes(b"not a zip file")
+    monkeypatch.setattr(example, "MODEL_PATH", weights)
+    assert example.main() != 0
+    message = capsys.readouterr().err
+    assert "The trained model cannot drive here." in message
+    assert "unusable.zip" in message
 
 
 def test_missing_weights_stop_the_run(example, monkeypatch, capsys) -> None:

@@ -3318,7 +3318,7 @@ def _apply_group_allocation_mode(
         config.sim_config.group_allocation_mode = mode
 
 
-def _apply_simulation_overrides(  # noqa: C901
+def _apply_simulation_overrides(  # noqa: C901, PLR0912
     config: RobotSimulationConfig,
     overrides: Mapping[str, Any] | None,
 ) -> None:

@@ -162,7 +162,11 @@ def _door_walkers() -> dict[str, tuple[passages.Walker, dict[str, Any]]]:
         "crossing_later": (later, {"direction": "crossing", **at_meeting}),
         "toward": (toward, {"direction": "toward", **at_meeting}),
         "from_opening": (from_opening, in_opening),
-        "from_opening_later": (replace(from_opening, delay=PAUSE_S), in_opening),
+        # The person already walks in the step in which the delay runs out, so one step more.
+        "from_opening_later": (
+            replace(from_opening, delay=round(PAUSE_S + passages.STEP_S, 4)),
+            in_opening,
+        ),
     }
 
 

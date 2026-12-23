@@ -107,7 +107,6 @@ def test_corridors_and_doors_have_the_named_size():
         assert free == pytest.approx(scene.facts["width_m"], abs=1e-6)
         assert scene.far_x - passages.OPENING_X == pytest.approx(scene.facts["depth_m"])
     walkers = {v: w for v, (w, _) in cells._door_walkers().items()}
-    assert walkers["from_opening"].delay == 0.0 and walkers["from_opening_later"].delay == 2.0
     assert {w.speed for w in walkers.values()} == {1.3}
 
 
@@ -126,9 +125,27 @@ ROBOT_AT_POINT_S = 3.829
     ],
 )
 def test_person_alone_is_at_the_meeting_point_in_time(width, variant, axis, place, expected):
-    """Measured in the simulator with a parked robot and people who ignore it."""
+    walked = _walk_alone(f"counter_door_{width}_{variant}", 70)
+    place_at = [position[axis] - place for position in walked]
+    after = next(i for i, left in enumerate(place_at) if left <= 0.0)
+    share = place_at[after - 1] / (place_at[after - 1] - place_at[after])
+    assert (after - 1 + share) * 0.1 == pytest.approx(expected, abs=0.05)
+
+
+@pytest.mark.parametrize("width", ["1p25", "1p85"])
+def test_person_in_the_opening_stands_for_the_whole_wait(width):
+    at_once = _walk_alone(f"counter_door_{width}_from_opening", 25)
+    later = _walk_alone(f"counter_door_{width}_from_opening_later", 25)
+    assert later[0] == at_once[0]
+    assert at_once[1][0] < at_once[0][0]  # walks in the first step
+    assert all(position == later[0] for position in later[:21])  # still there at 2.0 s
+    assert later[21][0] < later[0][0]
+
+
+def _walk_alone(name, steps):
+    """Positions of the person beside a parked robot that nobody minds, from the reset on."""
     path = "counter_doors_people.yaml"
-    scene = _scenes(path)[f"counter_door_{width}_{variant}"]
+    scene = _scenes(path)[name]
     scene["simulation_config"] = {
         **scene["simulation_config"],
         "prf_config": {"is_active": False},
@@ -139,7 +156,7 @@ def test_person_alone_is_at_the_meeting_point_in_time(width, variant, axis, plac
     row = map_runner._run_map_episode(
         scene,
         1001,
-        horizon=70,
+        horizon=steps,
         dt=0.1,
         record_forces=False,
         snqi_weights=None,
@@ -150,10 +167,7 @@ def test_person_alone_is_at_the_meeting_point_in_time(width, variant, axis, plac
     )
     trace = row["algorithm_metadata"]["simulation_step_trace"]
     frames = [trace["reset"], *trace["steps"]]
-    place_at = [f["pedestrians"][0]["position"][axis] - place for f in frames]
-    after = next(i for i, left in enumerate(place_at) if left <= 0.0)
-    share = place_at[after - 1] / (place_at[after - 1] - place_at[after])
-    assert (after - 1 + share) * 0.1 == pytest.approx(expected, abs=0.05)
+    return [f["pedestrians"][0]["position"] for f in frames]
 
 
 def _box(area):

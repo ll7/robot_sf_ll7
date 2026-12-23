@@ -77,6 +77,26 @@ def test_doorway_changes_only_the_route_or_the_people(name):
     assert first["pedestrians"] and not third["pedestrians"]
 
 
+def test_main_set_without_people_changes_nothing_else():
+    full, own = "classic_interactions_francis2023_release_v0_2_0.yaml", "counter_main_empty.yaml"
+    originals, empty = _scenes(full), _scenes(own)
+    assert list(originals) == list(empty) and len(empty) == 57
+    for name, scene in empty.items():
+        scene = dict(scene)
+        assert scene.pop("_diagnostic_remove_pedestrian_actors") is True
+        assert scene == originals[name]
+        start, original = _start(empty[name], own), _start(originals[name], full)
+        assert not start["pedestrians"]
+        assert start["robot"] == original["robot"], name
+    condition = parts.conditions()["main_no_people"]
+    own_campaign, limits = parts.campaign_for("empty", condition)
+    with_people = {k: v for k, v in condition.items() if k != "scenario_matrix"}
+    campaign, expected = parts.campaign_for("full", with_people)
+    assert limits == expected and len(limits) == 57
+    changed = {k for k in campaign if campaign[k] != own_campaign.get(k)}
+    assert changed <= {"name", "scenario_matrix"}
+
+
 def test_empty_sidewalks_are_the_five_layouts():
     full, own = "sidewalk_norm_set_v0_2_0.yaml", "counter_sidewalks_empty.yaml"
     originals, empty = _scenes(full), _scenes(own)
@@ -187,8 +207,11 @@ def test_every_condition_changes_its_campaign_and_counts_the_planned_trips():
                 assert Path(entry["algo_config"].strip()).is_file()
     assert trips["people_only_brake"] == trips["people_only_step_aside"] == 5700
     assert trips["people_neither"] == 570
+    assert trips["main_no_people"] == 2850
     assert trips["corridor"] + trips["corridor_hold_outside"] == 900
     assert trips["corridor_orca_horizon_1s"] == 180
+    three = ("corridor_person_later", "corridor_robot_backs_out", "corridor_person_waits_outside")
+    assert [trips[name] for name in three] == [60, 60, 60]
     assert trips["passages_people"] == 6000 and trips["passages_empty_and_probes"] == 4200
     assert trips["doors_people"] + trips["doors_empty"] == 2400
     assert trips["sidewalks_empty"] == 500 and trips["hidden_people"] <= 240

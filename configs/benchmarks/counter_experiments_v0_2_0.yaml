@@ -33,6 +33,13 @@ conditions:
     scenarios: [classic_doorway_low_scaled_v1__no_people, classic_doorway_medium_scaled_v1__no_people, classic_doorway_high_scaled_v1__no_people]
     starts: 30
     use: study
+  # The reference without people: which planners miss the goal although nobody is there?
+  main_no_people:
+    section: "6.1"
+    campaign: main
+    scenario_matrix: configs/scenarios/counter_main_empty.yaml
+    starts: 5
+    use: study
   hidden_people:
     section: "6.2"
     campaign: main
@@ -160,6 +167,36 @@ conditions:
     scenario_horizons: configs/benchmarks/horizon_schedules/counter_scenes_v0_2_0.yaml
     planners: {hybrid_rule_v4_fast_progress_static_escape: null, hybrid_rule_v4_fast_progress_static_escape_continuous: null}
     simulation_config: {interventions: {hold_outside: {entry_x_m: 9.0, exit_x_m: 13.0, gap_m: 1.0, deceleration_m_s2: 1.5}}}
+    starts: 30
+    use: study
+  corridor_person_later:
+    section: "7.7"
+    campaign: main
+    scenario_matrix: configs/scenarios/counter_corridor_later.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_scenes_v0_2_0.yaml
+    planners: {hybrid_rule_v4_fast_progress_static_escape: null, hybrid_rule_v4_fast_progress_static_escape_continuous: null}
+    starts: 30
+    use: study
+  # The one condition in which a hybrid moves backward: made to, by the intervention. It backs out as
+  # soon as the person is less than 1.71 m from the passage, so before they are inside.
+  corridor_robot_backs_out:
+    section: "7.7"
+    campaign: main
+    scenario_matrix: configs/scenarios/counter_corridor_later.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_scenes_v0_2_0.yaml
+    planners: {hybrid_rule_v4_fast_progress_static_escape: null, hybrid_rule_v4_fast_progress_static_escape_continuous: null}
+    simulation_config: {interventions: {robot_backs_out: {entry_x_m: 9.0, exit_x_m: 13.0, line_y_m: 6.0, near_exit_m: 1.71, gap_m: 1.0, behind_m: 0.3, speed_m_s: 0.5, deceleration_m_s2: 1.5}}}
+    starts: 30
+    use: study
+  # The person waits until the robot has gone past, not only until it is out. That favors the robot;
+  # a person who returned at once would step in front of it.
+  corridor_person_waits_outside:
+    section: "7.7"
+    campaign: main
+    scenario_matrix: configs/scenarios/counter_corridor_later.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_scenes_v0_2_0.yaml
+    planners: {hybrid_rule_v4_fast_progress_static_escape: null, hybrid_rule_v4_fast_progress_static_escape_continuous: null}
+    simulation_config: {interventions: {person_waits_outside: {entry_x_m: 9.0, exit_x_m: 13.0, gap_m: 1.0, aside_m: 1.2}}}
     starts: 30
     use: study
   corridor_orca_horizon_1s:

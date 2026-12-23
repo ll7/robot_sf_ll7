@@ -4,7 +4,8 @@
   people. The maps stay the ones of the main set.
 * The five layouts of the 21 sidewalk scenes without people, on their own maps.
 * A corridor 4 m long, 1.50, 1.65 or 1.80 m wide. One person comes the other way on the centre
-  line or 0.16 m beside it.
+  line or 0.16 m beside it. In a file of its own: 1.50 m wide, centre line, the person 3 s later, so
+  that the robot is inside first.
 * Centred doorways 0.26 m deep and 1.25, 1.35, 1.45 or 1.85 m wide with one person, and empty.
 
 A person's times refer to a robot that starts at the middle of its start zone and that nothing
@@ -62,6 +63,7 @@ SIDEWALK_LAYOUTS = tuple(
 CORRIDOR_WIDTHS_M = (1.50, 1.65, 1.80)
 CORRIDOR_LINES_M = (0.0, 0.16)
 CORRIDOR_SPEED_M_S = 1.2
+LATER_S = 3.0
 DOOR_WIDTHS_M = (1.25, 1.35, 1.45, 1.85)
 DOOR_DEPTH_M = passages.PROBE_DEPTH_M["doorway"]
 BEFORE_ENTRY_M = 1.5
@@ -103,6 +105,14 @@ def corridor_scenes() -> list[passages.Scene]:
                 scene = replace(passages.shifted(scene, "h1", -beside), name=name)
             scenes.append(scene)
     return scenes
+
+
+def later_corridor_scenes() -> list[passages.Scene]:
+    """Return the corridor of 1.50 m with the person ``LATER_S`` later, on the centre line."""
+    scene = next(s for s in corridor_scenes() if s.name == "counter_corridor_1p50_line_0p00")
+    walker = replace(scene.walkers[0], delay=scene.walkers[0].delay + LATER_S)
+    facts = {k: v for k, v in scene.facts.items() if k != "meeting_point"}  # they meet elsewhere
+    return [replace(scene, name=f"{scene.name}_person_later", walkers=(walker,), facts=facts)]
 
 
 def _release(distance: float, speed: float, arrival: float) -> float:
@@ -266,6 +276,11 @@ def render_all() -> dict[Path, str]:
 
     for path, title, scenes in (
         ("counter_corridor", "one person in a 4 m corridor", corridor_scenes()),
+        (
+            "counter_corridor_later",
+            "one person in a 4 m corridor, so late that the robot is inside first",
+            later_corridor_scenes(),
+        ),
         ("counter_doors_people", "centred doorways with one person", door_scenes()),
         ("counter_doors_empty", "the same doorways without a person", empty_door_scenes()),
     ):

@@ -10,6 +10,7 @@ import pytest
 
 from robot_sf.benchmark.map_runner import map_runner
 from robot_sf.benchmark.map_runner.episode_interventions import EpisodeInterventions
+from robot_sf.robot.differential_drive import DifferentialDriveRobot, DifferentialDriveSettings
 from robot_sf.training.scenario_loader import build_robot_config_from_scenario, load_scenarios
 from tests.planner import test_release_planner_inputs as inputs
 
@@ -19,7 +20,8 @@ R, P = 0.35, 0.28
 
 
 def _scenario(name="counter_corridor_1p50_line_0p00", **interventions):
-    scene = dict(next(s for s in load_scenarios(CORRIDOR) if s["name"] == name))
+    path = CORRIDOR.with_name("counter_corridor_later.yaml") if name == LATER else CORRIDOR
+    scene = dict(next(s for s in load_scenarios(path) if s["name"] == name))
     for key, value in inputs.RELEASE["scenario_defaults"].items():
         scene[key] = {**value, **(scene.get(key) or {})}
     for key, value in inputs.RELEASE["scenario_overrides"].items():
@@ -27,6 +29,21 @@ def _scenario(name="counter_corridor_1p50_line_0p00", **interventions):
     if interventions:
         scene["simulation_config"]["interventions"] = interventions
     return scene
+
+
+LATER = "counter_corridor_1p50_line_0p00_person_later"
+WAITS = {"entry_x_m": 9.0, "exit_x_m": 13.0, "gap_m": 1.0, "aside_m": 1.2}
+
+OUT = {
+    "entry_x_m": 9.0,
+    "exit_x_m": 13.0,
+    "line_y_m": 6.0,
+    "near_exit_m": 1.71,
+    "gap_m": 1.0,
+    "behind_m": 0.3,
+    "speed_m_s": 0.5,
+    "deceleration_m_s2": 1.5,
+}
 
 
 def _drive(scene, steps=70, dt=0.1, key="goal", seen=None, asked=None):
@@ -234,3 +251,138 @@ def test_wrong_entries_fail_when_the_scenario_loads(entry, message):
 def test_period_must_fit_the_step():
     with pytest.raises(ValueError, match="multiple of the step"):
         EpisodeInterventions({"decision_period_s": 0.1}, dt=0.04)
+
+
+@pytest.mark.parametrize("key", [inputs.HYBRID, inputs.CONTINUOUS])
+def test_person_waits_outside_until_the_robot_is_out(key):
+    """The robot is inside first in both trips; only the person's way differs."""
+    _, robot, person = _drive(_scenario(LATER), key=key, steps=300)
+    held, moved, waiting = _drive(_scenario(LATER, person_waits_outside=WAITS), key=key, steps=300)
+    enters = int(np.flatnonzero(robot[:, 0] + R > 9.0)[0])
+    assert person[enters, 0] - P >= 13.0  # the robot is in, the person is not
+    assert int(np.flatnonzero(person[:, 0] - P < 13.0)[0]) > enters
+    # Nothing differs until the robot is in.
+    np.testing.assert_array_equal(robot[: enters + 1], moved[: enters + 1])
+    np.testing.assert_array_equal(person[: enters + 1], waiting[: enters + 1])
+    inside = (moved[:, 0] + R > 9.0) & (moved[:, 0] - R < 13.0)
+    assert (waiting[inside, 0] - P >= 13.0).all()
+    leaves = int(np.flatnonzero(inside)[-1]) + 1
+    assert moved[leaves, 0] - R >= 13.0
+    assert waiting[leaves] == pytest.approx((14.28, 7.2), abs=0.25)  # 1 m outside, 1.2 m beside
+    assert np.abs(np.diff(waiting[leaves - 5 : leaves], axis=0)).max() < 1e-6  # stands
+    returns = leaves + int(np.flatnonzero(waiting[leaves:, 1] < waiting[leaves, 1] - 0.02)[0])
+    assert moved[returns, 0] - R >= 14.28 + P  # not in front of the robot
+    after = waiting[leaves:]
+    assert held["status"] == "success"  # the trip ends while the person walks on
+    assert after[-1, 0] < 11.0
+    through = (after[:, 0] > 9.0) & (after[:, 0] < 13.0)
+    assert np.abs(after[through, 1] - 6.0).max() < 0.75 - P
+    record = held["algorithm_metadata"]["episode_interventions"]["person_waits_outside"]
+    assert record["first_step"] == enters and record["steps_changed"] > 20
+    # Until the robot has gone past, not only until it is out: the time in between is on record.
+    assert record["extra_wait_s"] == pytest.approx(0.1 * (returns - leaves), abs=0.21)
+    assert record["extra_wait_s"] > 1.0
+
+
+def test_person_waiting_outside_needs_a_person_who_comes_toward_the_robot():
+    scene = _scenario(LATER, person_waits_outside={**WAITS, "entry_x_m": 0.5, "exit_x_m": 1.0})
+    with pytest.raises(ValueError, match="nobody walks through the passage"):
+        _drive(scene, steps=3)
+
+
+def test_person_who_is_in_first_goes_first():
+    """In the ordinary corridor the person is in before the robot, so nothing changes."""
+    _, robot, person = _drive(_scenario(), steps=120, key=inputs.HYBRID)
+    held, moved, waiting = _drive(
+        _scenario(person_waits_outside=WAITS), steps=120, key=inputs.HYBRID
+    )
+    np.testing.assert_array_equal(robot, moved)
+    np.testing.assert_array_equal(person, waiting)
+    record = held["algorithm_metadata"]["episode_interventions"]["person_waits_outside"]
+    assert record == {"steps_changed": 0, "first_step": None, "extra_wait_s": 0.0}
+
+
+@pytest.mark.parametrize("key", [inputs.HYBRID, inputs.CONTINUOUS])
+def test_robot_backs_out_for_the_person_inside(key):
+    """Forced from outside: the planner and the robot's own setting stay without a backward gear."""
+    scene = {**_scenario(LATER, robot_backs_out=OUT), "backward_driving": False}
+    scene["robot_config"] = {**scene["robot_config"], "limited_reverse": False}
+    plain = {**_scenario(LATER), "backward_driving": False, "robot_config": scene["robot_config"]}
+    asked: list = []
+    row, robot, person = _drive(scene, key=key, steps=300, asked=asked)
+    _, free, _ = _drive(plain, key=key, steps=80)
+    record = row["algorithm_metadata"]["episode_interventions"]["robot_backs_out"]
+    first = record["first_step"]
+    np.testing.assert_array_equal(robot[: first + 1], free[: first + 1])
+    assert 9.0 < robot[first, 0] + R and person[first, 0] < 14.99 <= person[first - 1, 0]
+    steps = row["algorithm_metadata"]["simulation_step_trace"]["steps"]
+    speed = np.array([s["planner"]["applied_plant_velocity"]["linear_m_s"] for s in steps])
+    done = [s["planner"]["selected_action"]["linear_velocity"] for s in steps]
+    replaced = np.array([abs(d - a[0]) > 1e-9 for d, a in zip(done, asked, strict=True)])
+    backward = np.flatnonzero(speed < -1e-9)
+    assert backward.size and backward.min() >= first
+    assert replaced[backward].all() and replaced.sum() <= record["steps_changed"]
+    changed = [k for a, b in record["changed_steps"] for k in range(a, b + 1)]
+    assert set(backward) <= set(changed) and len(changed) == record["steps_changed"]
+    # The person's body is still outside: the rule counts the last 1.71 m before the passage.
+    assert 1.5 < person[first, 0] - P - 13.0 <= 1.71
+    assert speed.min() >= -0.5 - 1e-9 and min(a[0] for a in asked) >= 0.0
+    # 1 m before the entry, until the person has left the passage; then it goes on and arrives.
+    assert 9.0 - R - robot[first:, 0].min() == pytest.approx(1.0, abs=0.005)
+    returns = backward.max() + 1 + int(np.flatnonzero(speed[backward.max() + 1 :] > 0.05)[0])
+    assert person[returns, 0] <= 9.0 - P + 0.05
+    assert row["status"] == "success"
+    physics = row["effective_physics"]["release_design_parameters"]
+    assert physics["robot_reverse_speed_cap_m_s"] == 0.0
+    assert row["scenario_params"]["backward_driving"] is False
+
+
+@pytest.mark.parametrize(("behind", "moves"), [(None, True), (1.5, True), (0.95, False)])
+def test_robot_that_backs_out_stops_for_somebody_behind(behind, moves):
+    """0.95 m between the centres leaves 0.32 m, just the 0.30 m that stay free."""
+    people = [[12.0, 6.0]] + ([] if behind is None else [[10.0 - behind, 6.0]])
+    drive = SimpleNamespace(pose=((10.0, 6.0), 0.0), current_speed=(0.0, 0.0))
+    simulator = SimpleNamespace(robots=[drive], ped_pos=np.array(people))
+    config = SimpleNamespace(
+        robot_config=SimpleNamespace(radius=R), sim_config=SimpleNamespace(ped_radius=P)
+    )
+    env = SimpleNamespace(simulator=simulator, config=config)
+    speed, _ = EpisodeInterventions({"robot_backs_out": OUT}, dt=0.1).apply(0, (1.0, 0.0), env)
+    assert (speed < -0.3) is moves and speed <= 0.0
+
+
+@pytest.mark.parametrize("dt", [0.1, 0.05])
+def test_robot_that_backs_out_keeps_the_whole_gap_behind_it(dt):
+    """On the real drive, which averages the speeds before and after a step."""
+    drive = DifferentialDriveRobot(
+        DifferentialDriveSettings(
+            radius=R,
+            max_linear_speed=1.67,
+            max_angular_speed=1.0,
+            max_linear_accel=1.0,
+            max_linear_decel=2.5,
+            max_angular_accel=3.2,
+            limited_reverse=True,
+            max_reverse_speed=0.5,
+        )
+    )
+    drive.reset_state(((10.0, 6.0), 0.0))
+    behind = 8.9
+    simulator = SimpleNamespace(robots=[drive], ped_pos=np.array([[12.0, 6.0], [behind, 6.0]]))
+    config = SimpleNamespace(
+        robot_config=SimpleNamespace(radius=R), sim_config=SimpleNamespace(ped_radius=P)
+    )
+    env = SimpleNamespace(simulator=simulator, config=config)
+    part = EpisodeInterventions({"robot_backs_out": OUT}, dt=dt)
+    for step in range(round(6.0 / dt)):
+        speed, turn = part.apply(step, (0.0, 0.0), env)
+        now, turning = drive.current_speed
+        drive.apply_action(((speed - now) / dt, (turn - turning) / dt), dt)
+    gap = drive.pos[0] - R - (behind + P)
+    assert drive.current_speed[0] == pytest.approx(0.0, abs=1e-6)
+    assert 0.30 - 1e-9 <= gap <= 0.31
+
+
+def test_backing_out_stands_alone():
+    with pytest.raises(ValueError, match="stands alone"):
+        EpisodeInterventions({"robot_backs_out": OUT, "hold_outside": HOLD}, dt=0.1)

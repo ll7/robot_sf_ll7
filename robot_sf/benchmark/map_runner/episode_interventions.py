@@ -1,9 +1,12 @@
 """Changes to one running episode, for counter-experiments only.
 
-``simulation_config.interventions`` holds at most these four parts. An episode without the entry
+``simulation_config.interventions`` holds at most these six parts. An episode without the entry
 never enters this module, and the entry is part of the recorded scenario.
 
 * ``hold_outside``: the robot waits in front of a narrow passage until the people inside are out.
+* ``robot_backs_out``: a robot that meets somebody inside is driven back out and waits there.
+* ``person_waits_outside``: a person who comes toward the robot waits before a narrow passage
+  until the robot has gone past.
 * ``delay_release``: from one step on the robot gets a zero command for some seconds.
 * ``clear_passing_side``: one person forgets the side on which they walk around a resting robot.
 * ``decision_period_s``: the planner decides at this period although the simulation steps faster.
@@ -14,14 +17,17 @@ written to ``algorithm_metadata.episode_interventions``.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, fields
-from math import isfinite
-from typing import Any
+from math import dist, isfinite, pi, remainder
+from typing import Any, ClassVar
 
 import numpy as np
 
+from robot_sf.ped_npc.ped_behavior import SinglePedestrianBehavior
 from robot_sf.planner.hybrid_rule_local_planner import braking_speed_limit
+from robot_sf.robot.reverse_drive import bound_drive_settings, plant_reverse_binding
 
 
 def _numbers(owner: object, *, positive: tuple[str, ...] = ()) -> None:
@@ -86,6 +92,172 @@ class HoldOutside:
 
 
 @dataclass(frozen=True)
+class RobotBacksOut:
+    """Drive the robot back out of a passage along +x that it entered from smaller x.
+
+    It acts when the robot's front is in the passage while a person ahead of it is in the passage or
+    less than ``near_exit_m`` beyond it, so it usually starts before they are inside. The robot then drives back along ``line_y_m`` with at most
+    ``speed_m_s`` until its front is ``gap_m`` before the entry, and stands there until nobody is
+    ahead in this stretch any more. Behind it, it stops for people with ``behind_m`` to spare,
+    measured to where they are now. Every stop is planned with ``deceleration_m_s2`` for a drive that
+    covers the mean of the speeds before and after each step.
+
+    The planner keeps a robot without a backward gear and is asked as usual; its command is replaced.
+    Only while a replaced step is carried out does the robot have the gear, see
+    ``EpisodeInterventions.gear``.
+    """
+
+    entry_x_m: float
+    exit_x_m: float
+    line_y_m: float
+    near_exit_m: float
+    gap_m: float
+    behind_m: float
+    speed_m_s: float
+    deceleration_m_s2: float
+
+    def __post_init__(self) -> None:
+        """Check the passage and the speed."""
+        _numbers(self, positive=("speed_m_s", "deceleration_m_s2"))
+        if self.entry_x_m >= self.exit_x_m:
+            raise ValueError("interventions: entry_x_m must lie before exit_x_m")
+
+    def command(self, env: Any, active: bool, dt: float) -> tuple[float, float] | None:
+        """Return this step's command, or None when the planner's own command holds.
+
+        ``active`` says whether the part already replaced the last command.
+        """
+        simulator = env.simulator
+        config = env.config if hasattr(env, "config") else env.env_config
+        (x, y), heading = simulator.robots[0].pose
+        now = float(simulator.robots[0].current_speed[0])
+        radius, body = float(config.robot_config.radius), float(config.sim_config.ped_radius)
+        people = np.asarray(simulator.ped_pos, dtype=float).reshape(-1, 2)
+        near_line = np.abs(people[:, 1] - self.line_y_m) < self._half_width
+        ahead = bool(
+            np.any(
+                near_line
+                & (people[:, 0] > max(x, self.entry_x_m - body))
+                & (people[:, 0] - body < self.exit_x_m + self.near_exit_m)
+            )
+        )
+        place = self.entry_x_m - self.gap_m - radius
+        if not active:
+            if not ahead or not self.entry_x_m - radius < x < self.exit_x_m:
+                return None
+        elif not ahead and x <= place + 0.05 and abs(now) < 1e-6:
+            return None
+        if x - place <= 1e-3:
+            return 0.0, 0.0
+        room = x - place
+        for px, py in people:
+            if px < x and abs(py - y) < radius + body + self.behind_m:
+                room = min(room, x - px - radius - body - self.behind_m)
+        # This step covers half of the present speed and half of the next one; the last, incomplete
+        # step of the braking covers up to a dt^2 / 8 more than the formula.
+        room -= max(0.0, -now) * dt / 2 + self.deceleration_m_s2 * dt**2 / 8
+        speed = min(self.speed_m_s, braking_speed_limit(room, self.deceleration_m_s2, dt / 2))
+        heading = remainder(heading, 2.0 * pi)
+        wanted = max(-0.3, min(0.3, 0.8 * (y - self.line_y_m)))
+        return -speed, max(-1.0, min(1.0, 2.0 * (wanted - heading)))
+
+    #: People farther beside the line than this do not come through the passage, in metres.
+    _half_width: ClassVar[float] = 1.5
+
+
+@dataclass(frozen=True)
+class PersonWaitsOutside:
+    """People give way at a passage that runs along +x, to a robot that comes from smaller x.
+
+    It concerns people whose script leads from beyond the passage to before it. While a part of the
+    robot is in the passage, such a person who has not entered walks to a place ``gap_m`` before
+    their entry and ``aside_m`` beside their line, on the side of their start, and waits there until
+    the robot has gone past, or is back before the passage. Then they return to their line and go on.
+    This is longer than until the robot is out, and it favors the robot: a person who returned at
+    once would step in front of it. ``extra_wait_s`` records the time between the two moments.
+    Whoever is in first goes first: a person whose body has entered is left alone.
+    """
+
+    entry_x_m: float
+    exit_x_m: float
+    gap_m: float
+    aside_m: float
+
+    def __post_init__(self) -> None:
+        """Check the passage."""
+        _numbers(self)
+        if self.entry_x_m >= self.exit_x_m:
+            raise ValueError("interventions: entry_x_m must lie before exit_x_m")
+
+
+class _PeopleGiveWay:
+    """Carry out ``PersonWaitsOutside`` in the people's own script."""
+
+    def __init__(self, part: PersonWaitsOutside, env: Any, acted: Any) -> None:
+        """Take over the scripts of the people in ``env``; ``acted`` counts a changed step."""
+        config = env.config if hasattr(env, "config") else env.env_config
+        self._part, self._acted = part, acted
+        self._robot = float(config.robot_config.radius)
+        self._body = float(config.sim_config.ped_radius)
+        self._state: dict[int, str] = {}
+        self.step = 0
+        self.extra_steps = 0
+        behaviors = [
+            b for b in env.simulator.peds_behaviors if isinstance(b, SinglePedestrianBehavior)
+        ]
+        if not any(self._concerns(r) for b in behaviors for r in b._runtimes):
+            raise ValueError("person_waits_outside: nobody walks through the passage to the robot")
+        for behavior in behaviors:
+            behavior.script_override = self
+
+    def _concerns(self, runtime: Any) -> bool:
+        path = runtime.trajectory
+        return bool(
+            path
+            and runtime.definition.start[0] - self._body >= self._part.exit_x_m
+            and path[-1][0] < self._part.entry_x_m
+        )
+
+    def __call__(self, behavior: Any, runtime: Any) -> bool:
+        """Return whether this person's script pauses in this step."""
+        if not self._concerns(runtime) or self._state.get(runtime.ped_id) == "goes on":
+            return False
+        part, who = self._part, runtime.ped_id
+        here = tuple(float(v) for v in behavior.states.pos_of(who))
+        if here[0] - self._body < part.exit_x_m:
+            self._state[who] = "goes on"
+            return False
+        robot_x = float(behavior.robot_pose_provider()[0][0][0])
+        line = runtime.definition.start[1]
+        place = part.exit_x_m + part.gap_m + self._body
+        # Somebody who already gives way waits until the robot's back has passed them, too.
+        until = place + self._body if who in self._state else part.exit_x_m
+        robot_in = robot_x + self._robot > part.entry_x_m and robot_x - self._robot < until
+        side = 1.0 if line >= runtime.trajectory[-1][1] else -1.0
+        if robot_in:
+            self.extra_steps += robot_x - self._robot >= part.exit_x_m
+            target = (place, line + side * part.aside_m)
+            wanted = "waits" if dist(here, target) <= behavior.goal_proximity_threshold else "aside"
+            if self._state.get(who) == "waits" or wanted == "waits":
+                self._state[who] = "waits"
+                behavior._hold_position(runtime)
+            elif self._state.get(who) != "aside":
+                self._state[who] = "aside"
+                behavior.states.redirect(who, target)
+        elif who not in self._state:
+            return False
+        elif abs(here[1] - line) <= behavior.goal_proximity_threshold:
+            self._state[who] = "goes on"
+            behavior.states.redirect(who, runtime.trajectory[runtime.waypoint_index])
+            return False
+        elif self._state[who] != "back":
+            self._state[who] = "back"
+            behavior.states.redirect(who, (place, line))
+        self._acted("person_waits_outside", self.step)
+        return True
+
+
+@dataclass(frozen=True)
 class DelayRelease:
     """Send a zero command from step ``step`` on for ``seconds``."""
 
@@ -116,6 +288,8 @@ class ClearPassingSide:
 
 _PARTS = {
     "hold_outside": HoldOutside,
+    "robot_backs_out": RobotBacksOut,
+    "person_waits_outside": PersonWaitsOutside,
     "delay_release": DelayRelease,
     "clear_passing_side": ClearPassingSide,
 }
@@ -145,6 +319,8 @@ def parse_interventions(raw: Any) -> dict[str, Any]:
                 raise ValueError(f"interventions: {name}: {error}") from error
         else:
             raise ValueError(f"simulation_config.interventions: unknown or empty part {name!r}")
+    if "robot_backs_out" in parts and len(parts) > 1:
+        raise ValueError("interventions: robot_backs_out replaces commands and stands alone")
     return parts
 
 
@@ -158,6 +334,9 @@ class EpisodeInterventions:
         self._counts = dict.fromkeys(self._parts, 0)
         self._first: dict[str, int] = {}
         self._awaited: set[int] = set()
+        self._people: _PeopleGiveWay | None = None
+        self._backs_out = False
+        self._backed_out: list[list[int]] = []
         self._command: Any = None
         self._every = 1
         period = self._parts.get("decision_period_s")
@@ -199,6 +378,22 @@ class EpisodeInterventions:
         """
         self._command = command
         self._clear_side(step, env)
+        waits = self._parts.get("person_waits_outside")
+        if waits is not None:
+            if self._people is None:
+                self._people = _PeopleGiveWay(waits, env, self._acted)
+            self._people.step = step
+        out = self._parts.get("robot_backs_out")
+        if out is not None:
+            replaced = out.command(env, self._backs_out, self._dt)
+            self._backs_out = replaced is not None
+            if replaced is not None:
+                self._acted("robot_backs_out", step)
+                if self._backed_out and self._backed_out[-1][1] == step - 1:
+                    self._backed_out[-1][1] = step
+                else:
+                    self._backed_out.append([step, step])
+                return replaced
         hold, delay = self._parts.get("hold_outside"), self._parts.get("delay_release")
         if hold is None and delay is None:
             return command
@@ -214,6 +409,25 @@ class EpisodeInterventions:
             speed, turn = 0.0, 0.0
         return (speed, turn)
 
+    @contextmanager
+    def gear(self, env: Any) -> Iterator[None]:
+        """Give the robot its backward gear while a step of ``robot_backs_out`` is carried out.
+
+        The planner decides outside this block and never sees the gear.
+        """
+        part = self._parts.get("robot_backs_out")
+        if part is None or not self._backs_out:
+            yield
+            return
+        drive = bound_drive_settings(env)
+        before = drive.limited_reverse, drive.max_reverse_speed
+        drive.limited_reverse, drive.max_reverse_speed = True, part.speed_m_s
+        try:
+            with plant_reverse_binding(drive):
+                yield
+        finally:
+            drive.limited_reverse, drive.max_reverse_speed = before
+
     def _clear_side(self, step: int, env: Any) -> None:
         part = self._parts.get("clear_passing_side")
         if part is None or not part.first_step <= step <= part.last_step:
@@ -227,11 +441,22 @@ class EpisodeInterventions:
             self._acted("clear_passing_side", step)
 
     def record(self) -> dict[str, Any]:
-        """Return how many steps each part changed, and the first of them."""
-        return {
+        """Return how many steps each part changed, and the first of them.
+
+        ``robot_backs_out`` names all its steps, as first and last step of each stretch, because only
+        there the robot may move backward. ``person_waits_outside`` adds the time for which people
+        waited although the robot was already out.
+        """
+        record: dict[str, Any] = {
             name: {"steps_changed": count, "first_step": self._first.get(name)}
             for name, count in self._counts.items()
         }
+        if "robot_backs_out" in record:
+            record["robot_backs_out"]["changed_steps"] = self._backed_out
+        if "person_waits_outside" in record:
+            extra = 0 if self._people is None else self._people.extra_steps
+            record["person_waits_outside"]["extra_wait_s"] = round(extra * self._dt, 9)
+        return record
 
 
 def interventions_for(scenario: Mapping[str, Any] | None, *, dt: float) -> Any | None:

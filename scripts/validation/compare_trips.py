@@ -11,6 +11,14 @@ metrics and event list of the row. A path must hold the reset and every step of 
 differ by at most ``--tolerance``. Left out are commits, checksums, file names and computing
 times. ``--no-paths`` compares only the rows, for outputs without recorded paths. Starts are
 never printed. Exit code 1 means a difference, or a trip that only one side has.
+
+``--until-new-route`` checks a condition that plans the robot's route again against its reference::
+
+    uv run python scripts/validation/compare_trips.py --until-new-route --common \\
+        --first REFERENCE ... --second NEW_ROUTE ...
+
+Each trip must equal its reference up to the step after which its route changed for the first time,
+and to the end if it never changed. A late start must have begun in every trip.
 """
 
 from __future__ import annotations
@@ -123,7 +131,50 @@ def first_difference(
     return (None, place) if place else None
 
 
-def compare(left: Trips, right: Trips, *, tolerance: float, paths: bool = True) -> dict[str, Any]:
+def _new_route_step(first: dict[str, Any], second: dict[str, Any]) -> int | None:
+    """Return the step after which the second trip's route changed first, or None if it never did.
+
+    Raises:
+        ValueError: If the reference has the rule too, or the second trip has no record of it.
+    """
+    key = "robot_route_again"
+    if first.get("algorithm_metadata", {}).get(key) is not None:
+        raise ValueError(f"{first['scenario_id']}: the reference has a new route")
+    record = second.get("algorithm_metadata", {}).get(key)
+    if record is None:
+        raise ValueError(f"{second['scenario_id']}: no new-route record on the second side")
+    return next((route["step"] for route in record["routes"] if route["points"]), None)
+
+
+def first_difference_before_new_route(
+    first: tuple[dict[str, Any], Path], second: tuple[dict[str, Any], Path], tolerance: float
+) -> tuple[int | None, str] | None:
+    """Return where a trip leaves its reference although its route had not changed yet."""
+    step = _new_route_step(first[0], second[0])
+    started = second[0]["algorithm_metadata"]["robot_route_again"]["started_step"]
+    if started is None:
+        return None, "the late start never began"
+    if step is None:
+        return first_difference(first, second, tolerance, paths=True)
+    if step < started:
+        return step, "a new route before the late start began"
+    x, y = recording(*first), recording(*second)
+    if min(len(x["steps"]), len(y["steps"])) <= step:
+        return step, "a trip that ends before its route changed"
+    for index in range(step + 1):
+        if place := difference(x["steps"][index], y["steps"][index], tolerance):
+            return index, place.lstrip(".")
+    return None
+
+
+def compare(
+    left: Trips,
+    right: Trips,
+    *,
+    tolerance: float,
+    paths: bool = True,
+    until_new_route: bool = False,
+) -> dict[str, Any]:
     """Compare two sides.
 
     Returns:
@@ -136,7 +187,11 @@ def compare(left: Trips, right: Trips, *, tolerance: float, paths: bool = True) 
         "different": [],
     }
     for key in sorted(left.keys() & right.keys()):
-        if found := first_difference(left[key], right[key], tolerance, paths=paths):
+        if until_new_route:
+            found = first_difference_before_new_route(left[key], right[key], tolerance)
+        else:
+            found = first_difference(left[key], right[key], tolerance, paths=paths)
+        if found:
             ending = " -> ".join(side[key][0]["termination_reason"] for side in (left, right))
             result["different"].append((*key[:2], *found, ending))
     return result
@@ -167,12 +222,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--tolerance", type=float, default=0.0)
     parser.add_argument("--no-paths", action="store_true")
     parser.add_argument("--common", action="store_true", help="ignore trips that one side lacks")
+    parser.add_argument("--until-new-route", action="store_true", help="see above")
     args = parser.parse_args(argv)
+    if args.until_new_route and args.no_paths:
+        parser.error("--until-new-route needs the recorded paths")
     result = compare(
         load(*args.first),
         load(*args.second),
         tolerance=args.tolerance,
         paths=not args.no_paths,
+        until_new_route=args.until_new_route,
     )
     print("\n".join(report(result)))
     lacking = result["only_first"] + result["only_second"]

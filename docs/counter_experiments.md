@@ -63,6 +63,43 @@ noise is drawn per step; the test does not use noise.
 forecast with constant velocity only trip by trip, and only if no other setting differs. It reads what the
 rows recorded. Whoever accepts finished parts must call it.
 
+## A new route during the trip
+
+In the reference the robot keeps the route it gets at the start. `simulation_config.robot_route_again_margin_m`
+plans it again after every step at which a wall is nearer than the robot radius to the straight line from the
+robot to its next route point. The new route is the shortest way around the walls to the goal, and keeps the
+robot radius plus the margin where it turns. All planners get it in the way they get the fixed route. People
+are not part of it, and the goal, the time limit and the rule of arrival stay. If no way has enough room, the
+old route stays.
+
+`robot_route_again_after_standing: true` lets the rule wait until the robot has stood for 4.9 s, all places
+within 5 cm of the latest one. `robot_sf/nav/standing.py` holds this rule, and the counting of trips that end
+standing uses the same one. Until then the trip equals the reference, so if the robot then drives on, the
+missing near point held it, and not the place where it waited.
+
+`algorithm_metadata.robot_route_again` records the step after which the rule was on, every new route with its
+step, place and points, and how often the route was planned. A route that was only confirmed at the next
+step is not listed again.
+
+The late trips are chosen by rule from finished reference trips:
+
+```bash
+uv run python scripts/tools/choose_trips_that_stood.py --reference REFERENCE --out TRIPS.yaml
+uv run python scripts/tools/build_counter_experiment_parts.py --round b --out ROUND \
+    --only doorway_route_again_after_standing --trips TRIPS.yaml
+uv run python scripts/validation/compare_trips.py --until-new-route --common \
+    --first REFERENCE --second NEW_ROUTE
+```
+
+`TRIPS.yaml` says which trips failed, and so does the number of late trips. In a sealed study both belong to the
+results. The last command proves for either condition that each trip equals its reference up to the step after
+which its route changed, and to the end if it never changed.
+
+Practice: navigation stacks plan again at a fixed rate or when the path is blocked, see the
+[behavior trees of Nav2](https://github.com/ros-navigation/navigation2/tree/main/nav2_bt_navigator/behavior_trees).
+The second kind is used here because it needs no rate. The way comes from a visibility graph, which gives the
+shortest path that [Theta*](https://arxiv.org/abs/1401.3843) approximates on a grid.
+
 ## Backward driving
 
 `configs/benchmarks/backward_driving_v0_2_0.yaml` is the only place that says which planners may drive

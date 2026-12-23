@@ -1537,3 +1537,27 @@ rows:
   status: decided
   varied_by: []
   note: Without it A-53 asked four planners to stand closer to a wall than their settings allow. Only a goal that breaks the rule is drawn again.
+- id: A-92
+  group: planners
+  assumption: In the counter-experiment that plans the robot's route again, a new route keeps this room between the robot's body and the walls where it turns. The reference keeps its fixed route.
+  value: 0.35
+  unit: m
+  set_in:
+  - file: configs/benchmarks/counter_experiments_v0_2_0.yaml
+    key: conditions.doorway_route_again.simulation_config.robot_route_again_margin_m
+  - file: configs/benchmarks/counter_experiments_v0_2_0.yaml
+    key: conditions.doorway_route_again_after_standing.simulation_config.robot_route_again_margin_m
+  - file: configs/algos/predictive_cem_release_v0_2_0_h20.yaml
+    key: first_step_obstacle_clearance
+  source:
+    kind: convention
+    citation: >-
+      Own choice, tested. 0.35 m is the largest wall gap that any of the ten planners keeps, the first step of
+      predictive CEM, so every planner can reach the new points; in development trips at the three narrowed doorways
+      0.20 m gave the same arrivals and 0.05 m almost none, likely because the planners stopped just before the new
+      point while a wall still blocked the next one.
+  status: decided
+  varied_by: []
+  note: >-
+    Prediction planner and risk-DWA, ten starts per doorway each, no backward driving. Arrivals of 30: 30 and 30
+    with 0.35 m, 30 and 30 with 0.20 m, 0 and 2 with 0.05 m. The doorways are 1.96 m wide.

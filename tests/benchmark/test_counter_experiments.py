@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from shapely.geometry import LineString
+from shapely.geometry import LineString, box
 from shapely.ops import unary_union
 
 from robot_sf.benchmark.map_runner import map_runner
@@ -17,6 +17,7 @@ from robot_sf.benchmark.scenario import counter_scene_cells as cells
 from robot_sf.benchmark.scenario import passage_set_cells as passages
 from robot_sf.training.scenario_loader import build_robot_config_from_scenario, load_scenarios
 from scripts.tools import build_counter_experiment_parts as parts
+from scripts.tools import choose_trips_that_stood as chooser
 from scripts.validation import compare_trips
 
 CONFIGS = Path("configs/scenarios")
@@ -57,24 +58,37 @@ def test_files_are_the_generator_output():
 
 
 @pytest.mark.parametrize("name", cells.DOORWAYS)
-def test_doorway_changes_only_the_route_or_the_people(name):
+def test_doorway_without_people_changes_only_the_people(name):
     main, own = "classic_interactions_francis2023_release_v0_2_0.yaml", "counter_doorways.yaml"
     scenes = _scenes(own)
     original = _scenes(main)[name]
-    route, empty = scenes[f"{name}__point_before_entry"], scenes[f"{name}__no_people"]
-    before, after = _map(original, main), _map(route, own)
+    empty = scenes[f"{name}__no_people"]
+    before, after = _map(original, main), _map(empty, own)
     old, new = before.robot_routes[0], after.robot_routes[0]
-    assert (new.waypoints[0], new.waypoints[-1]) == (old.waypoints[0], old.waypoints[-1])
-    assert (new.spawn_zone, new.goal_zone) == (old.spawn_zone, old.goal_zone)
-    (point,) = new.waypoints[1:-1]
-    # Both wall pieces end at the entry, x = 23 m, and leave the opening between them.
-    walls = unary_union([p for o in before.obstacles for p in o.iter_polygons()])
-    probe = LineString([(22.0, 1.5), (22.0, 26.5)]).difference(walls).bounds
-    assert point == (23.0 + 1.0, pytest.approx((probe[1] + probe[3]) / 2))
-    first, second, third = _start(original, main), _start(route, own), _start(empty, own)
-    assert first["robot"]["position"] == second["robot"]["position"] == third["robot"]["position"]
-    assert first["pedestrians"] == second["pedestrians"]
-    assert first["pedestrians"] and not third["pedestrians"]
+    assert (new.waypoints, new.spawn_zone, new.goal_zone) == (
+        old.waypoints,
+        old.spawn_zone,
+        old.goal_zone,
+    )
+    first, second = _start(original, main), _start(empty, own)
+    assert first["robot"]["position"] == second["robot"]["position"]
+    assert first["pedestrians"] and not second["pedestrians"]
+
+
+@pytest.mark.parametrize("name", cells.DOORWAYS)
+def test_the_opening_used_for_counting_is_the_one_of_the_map(name):
+    main = "classic_interactions_francis2023_release_v0_2_0.yaml"
+    walls = unary_union(
+        [p for o in _map(_scenes(main)[name], main).obstacles for p in o.iter_polygons()]
+    )
+    opening = box(*cells.DOORWAY_OPENING)
+    x0, y0, x1, y1 = cells.DOORWAY_OPENING
+    assert opening.intersection(walls).area == pytest.approx(0.0, abs=1e-9)
+    # A hair wider touches both wall pieces, a hair deeper leaves them on either side.
+    assert box(x0, y0 - 0.001, x1, y0).difference(walls).area == pytest.approx(0.0, abs=1e-9)
+    assert box(x0, y1, x1, y1 + 0.001).difference(walls).area == pytest.approx(0.0, abs=1e-9)
+    for x in (x0 - 0.001, x1 + 0.001):
+        assert not LineString([(x, y0 - 0.5), (x, y1 + 0.5)]).intersects(walls)
 
 
 def test_empty_sidewalks_are_the_five_layouts():
@@ -171,8 +185,6 @@ def _walk_alone(name, steps):
 
 
 def _box(area):
-    from shapely.geometry import box
-
     x, y, width, height = area
     return box(x, y, x + width, y + height)
 
@@ -196,6 +208,28 @@ def test_every_condition_changes_its_campaign_and_counts_the_planned_trips():
     assert sum(n for name, n in trips.items() if name.startswith("repeat_")) == 308
     assert trips["following_rule"] == 3300
     assert trips["other_computer"] == trips["without_recording"] == 60
+    # 6.1: the new route for all ten; the late start for at most every trip of three planners.
+    assert trips["doorway_route_again"] == trips["doorway_no_people"] == 900
+    assert trips["doorway_route_again_after_standing"] == 270
+    assert not [name for name in trips if "point" in name]
+
+
+def test_the_new_route_changes_its_setting_and_nothing_else():
+    table = parts.conditions()
+    names = ("doorway_route_again", "doorway_route_again_after_standing")
+    again, late = (parts.campaign_for(name, table[name])[0] for name in names)
+    main = yaml.safe_load(Path(parts.CAMPAIGN.format("main")).read_text())
+    settings = [c["scenario_overrides"]["simulation_config"] for c in (main, again, late)]
+    on = {"robot_route_again_margin_m": 0.35}
+    assert settings[1] == {**settings[0], **on}
+    assert settings[2] == {**settings[1], "robot_route_again_after_standing": True}
+    for campaign in (again, late):
+        assert campaign["scenario_matrix"] == main["scenario_matrix"]
+        assert campaign["scenario_horizons"] == main["scenario_horizons"]
+        assert campaign["backward_driving"] == main["backward_driving"]
+        assert campaign["scenario_candidates"] == list(cells.DOORWAYS)
+    assert again["planners"] == main["planners"]
+    assert [p["key"] for p in late["planners"]] == list(chooser.PLANNERS)
 
 
 def test_halved_step_doubles_every_time_limit():
@@ -283,3 +317,184 @@ def test_trip_comparison_refuses_a_trip_in_two_parts_and_a_damaged_path(tmp_path
     (tmp_path / "b/goal__differential_drive/p.gz").write_bytes(b"x")
     with pytest.raises(ValueError, match="damaged"):
         _compare(first, twin)
+
+
+def _again(folder, start, *, margin=0.35, started=0, routes=(), **trip):
+    """Write a trip that recorded the new-route rule."""
+    out = _output(folder, seed=start, **trip)
+    file = folder / "goal__differential_drive/episodes.jsonl"
+    row = json.loads(file.read_text())
+    row["algorithm_metadata"] = {
+        "robot_route_again": {
+            "margin_m": margin,
+            "after_standing": started != 0,
+            "started_step": started,
+            "steps_planned": len(routes),
+            "routes": [{"step": s, "points": p} for s, p in routes],
+        }
+    }
+    file.write_text(json.dumps(row) + "\n")
+    return out
+
+
+def _move(folder, step):
+    """Move the robot in one recorded step of a written trip."""
+    arm = folder / "goal__differential_drive"
+    recorded = json.loads(gzip.decompress((arm / "p.gz").read_bytes()))
+    recorded["steps"][step]["robot"]["position"][0] += 0.5
+    content = gzip.compress(json.dumps(recorded).encode())
+    (arm / "p.gz").write_bytes(content)
+    row = json.loads((arm / "episodes.jsonl").read_text())
+    row["episode_trajectory"]["sha256"] = hashlib.sha256(content).hexdigest()
+    (arm / "episodes.jsonl").write_text(json.dumps(row) + "\n")
+
+
+NEW, NONE = (2, [[1.0, 2.0]]), (1, None)
+
+
+@pytest.mark.parametrize(
+    ("moved", "trip", "expected"),
+    [
+        (3, {"routes": [NEW]}, 0),  # the first step that the new route can change
+        (2, {"routes": [NEW]}, 1),  # planned at the end of step 2, so this step is still equal
+        (3, {"routes": [NONE, NEW]}, 0),  # no way was found at step 1: nothing changed there
+        (3, {"routes": [NONE]}, 1),  # never a new route: equal to the end
+        (3, {}, 1),
+        (None, {}, 0),
+        (3, {"routes": [NEW], "started": 2}, 0),
+        (3, {"routes": [NEW], "started": None}, 1),  # the late start never began
+        (3, {"routes": [NEW], "started": 3}, 1),  # planned before it began
+    ],
+)
+def test_a_trip_equals_its_reference_until_its_route_changes(tmp_path, moved, trip, expected):
+    reference = _output(tmp_path / "a", steps=5)
+    changed = _again(tmp_path / "b", 1, steps=5, **trip)
+    if moved is not None:
+        _move(tmp_path / "b", moved)
+    assert _compare(reference, changed, "--until-new-route") == expected
+
+
+def test_the_check_needs_the_record_of_the_rule_on_the_second_side(tmp_path):
+    reference = _output(tmp_path / "a")
+    with pytest.raises(ValueError, match="no new-route record"):
+        _compare(reference, _output(tmp_path / "b"), "--until-new-route")
+    changed = _again(tmp_path / "c", 1)
+    with pytest.raises(ValueError, match="reference has a new route"):
+        _compare(changed, changed, "--until-new-route")
+
+
+def _reference(
+    folder, *, places=None, person=(30.0, 14.0), ending="max_steps", starts=(1, 2), **more
+):
+    """Write reference trips of the three planners at the three doors; all end outside."""
+    outside = [[23.5, 11.8]] * 60
+    for planner in chooser.PLANNERS:
+        arm = folder / f"{planner}__differential_drive"
+        arm.mkdir(parents=True)
+        lines = []
+        for scene in cells.DOORWAYS:
+            for start in starts:
+                path = places or outside
+                frames = [
+                    {"robot": {"position": p}, "pedestrians": [{"position": list(person)}]}
+                    for p in path
+                ]
+                content = gzip.compress(json.dumps({"steps": frames, "dt": 0.1}).encode())
+                name = f"{scene}_{start}.gz"
+                (arm / name).write_bytes(content)
+                clear = {"robot_radius_m": 0.35, "pedestrian_radius_m": 0.28}
+                row = {"scenario_id": scene, "seed": start, "steps": len(frames) - 1}
+                row |= {"termination_reason": ending, "algorithm_metadata": {}}
+                row |= {"outcome": {"timeout_event": ending == "max_steps"}}
+                row |= {"effective_physics": {"clearance_definition": clear}}
+                digest = hashlib.sha256(content).hexdigest()
+                row |= {"episode_trajectory": {"path": name, "sha256": digest}, **more}
+                lines.append(json.dumps(row))
+        (arm / "episodes.jsonl").write_text("\n".join(lines) + "\n")
+    return folder
+
+
+def _choose(folder, *options):
+    file = folder.parent / f"{folder.name}_trips.yaml"
+    chooser.main(["--reference", str(folder), "--out", str(file), "--starts", "2", *options])
+    return file
+
+
+INSIDE, CREEPS = [[22.0, 13.9]] * 60, [[23.5, 11.0 + 0.002 * i] for i in range(60)]
+
+
+@pytest.mark.parametrize(
+    ("trip", "chosen"),
+    [
+        ({}, True),
+        ({"places": INSIDE}, False),
+        ({"places": [[23.34, 13.9]] * 60}, False),  # its front is 1 cm inside
+        ({"places": [[23.36, 13.9]] * 60}, True),
+        ({"places": CREEPS}, False),  # 10 cm in 4.9 s
+        ({"places": [[23.5, 11.8]] * 49}, False),
+        ({"person": (22.0, 13.9)}, False),
+        ({"person": (23.27, 13.9)}, False),
+        ({"ending": "success"}, False),
+    ],
+)
+def test_the_chooser_takes_the_trips_that_stand_outside_an_empty_opening(tmp_path, trip, chosen):
+    file = _choose(_reference(tmp_path / "ref", **trip))
+    content = yaml.safe_load(file.read_text())
+    every = {p: {s: [1, 2] for s in cells.DOORWAYS} for p in chooser.PLANNERS}
+    assert content["trips"] == (every if chosen else {})
+    assert file.stat().st_mode & 0o777 == 0o600
+
+
+def test_the_chooser_never_prints_a_start_or_a_count(tmp_path, capsys):
+    file = _choose(_reference(tmp_path / "ref", starts=(1017, 1023)))
+    assert "".join(capsys.readouterr()) == f"wrote {file}\n"
+
+
+def test_the_chooser_refuses_a_reference_that_is_not_complete_or_not_the_reference(tmp_path):
+    with pytest.raises(ValueError, match="starts"):
+        _choose(_reference(tmp_path / "short", starts=(1,)))
+    uneven = _reference(tmp_path / "uneven", starts=(1, 2))
+    file = uneven / f"{chooser.PLANNERS[1]}__differential_drive/episodes.jsonl"
+    file.write_text(file.read_text().replace('"seed": 2', '"seed": 3'))
+    with pytest.raises(ValueError, match="same starts"):  # as many, but others
+        _choose(uneven)
+    with pytest.raises(ValueError, match="new route"):
+        record = {"algorithm_metadata": {"robot_route_again": {"started_step": 0}}}
+        _choose(_reference(tmp_path / "again", **record))
+    complete = _reference(tmp_path / "ref")
+    _choose(complete)
+    with pytest.raises(FileExistsError):
+        _choose(complete)
+
+
+def test_the_late_trips_become_parts_and_only_with_the_chosen_list(tmp_path, capsys):
+    trips = {
+        "prediction_planner": {cells.DOORWAYS[0]: [1001, 1004], cells.DOORWAYS[2]: [1002]},
+        "predictive_cem": {cells.DOORWAYS[1]: [1003]},
+    }
+    file = tmp_path / "trips.yaml"
+    file.write_text(yaml.safe_dump({"rule": chooser.RULE, "trips": trips}))
+    late = "doorway_route_again_after_standing"
+    arguments = ["--round", "t", "--only", f"{late},doorway_route_again", "--starts", "4"]
+    assert parts.main([*arguments, "--out", str(tmp_path / "without")]) == 0
+    assert f"{late} left out" in capsys.readouterr().out
+    wanted = json.loads((tmp_path / "without/want_rt.json").read_text())
+    assert not [name for name in wanted if late in name] and sum(wanted.values()) == 120
+    out = tmp_path / "with"
+    assert parts.main([*arguments, "--out", str(out), "--trips", str(file)]) == 0
+    seen = {}
+    for name in json.loads((out / "want_rt.json").read_text()):
+        if late in name:
+            part = yaml.safe_load((out / "cfg" / f"{name}.yaml").read_text())
+            ((planner,), (scene,)) = part["planners"], part["scenario_candidates"]
+            starts = yaml.safe_load((out / "cfg" / f"starts_{name}.yaml").read_text())["starts"]
+            assert name.rsplit("_", 3)[0] == f"rt_{late}"
+            seen.setdefault(planner["key"], {}).setdefault(scene, []).extend(starts)
+    assert seen == trips
+    file.write_text(yaml.safe_dump({"rule": "chosen_by_hand", "trips": trips}))
+    with pytest.raises(ValueError, match="another rule"):
+        parts.main([*arguments, "--out", str(tmp_path / "hand"), "--trips", str(file)])
+    trips["risk_dwa"] = {cells.DOORWAYS[0]: [1009]}
+    file.write_text(yaml.safe_dump({"rule": chooser.RULE, "trips": trips}))
+    with pytest.raises(ValueError, match="not among the starts"):
+        parts.main([*arguments, "--out", str(tmp_path / "wrong"), "--trips", str(file)])

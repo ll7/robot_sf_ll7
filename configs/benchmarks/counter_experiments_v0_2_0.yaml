@@ -11,18 +11,30 @@
 #   scenes_per_campaign only this many scenes, evenly spaced in file order
 #   telemetry           another recording
 #   starts              how many starts each scene and planner gets in the study
+#   trips               only the trips that this rule chose from the reference (--trips)
 #   use                 study, check, or development
 schema_version: 1
 
 conditions:
   # Doors, turns
-  doorway_point_before_entry:
+  # The robot's route is planned again whenever a wall is nearer than the robot radius to the line to
+  # the next route point. 0.35 m is assumption A-92.
+  doorway_route_again:
     section: "6.0-6.1"
     campaign: main
-    scenario_matrix: configs/scenarios/counter_doorways.yaml
-    scenario_horizons: configs/benchmarks/horizon_schedules/counter_scenes_v0_2_0.yaml
-    scenarios: [classic_doorway_low_scaled_v1__point_before_entry, classic_doorway_medium_scaled_v1__point_before_entry,
-      classic_doorway_high_scaled_v1__point_before_entry]
+    scenarios: [classic_doorway_low_scaled_v1, classic_doorway_medium_scaled_v1, classic_doorway_high_scaled_v1]
+    simulation_config: {robot_route_again_margin_m: 0.35}
+    starts: 30
+    use: study
+  # Why they stop: the reference trips that stand outside at the end, equal until the robot has stood
+  # for 4.9 s. Only then the route is planned again.
+  doorway_route_again_after_standing:
+    section: "6.0-6.1"
+    campaign: main
+    planners: {prediction_planner: null, predictive_cem: null, risk_dwa: null}
+    scenarios: [classic_doorway_low_scaled_v1, classic_doorway_medium_scaled_v1, classic_doorway_high_scaled_v1]
+    simulation_config: {robot_route_again_margin_m: 0.35, robot_route_again_after_standing: true}
+    trips: stood_outside_an_empty_opening_v1
     starts: 30
     use: study
   doorway_no_people:

@@ -3,9 +3,6 @@
 # Use: docs/counter_experiments.md.
 schema_version: 1
 scenarios:
-  classic_doorway_low_scaled_v1__point_before_entry: {recommended_horizon_steps: 600, status: free_travel_time}
-  classic_doorway_medium_scaled_v1__point_before_entry: {recommended_horizon_steps: 600, status: free_travel_time}
-  classic_doorway_high_scaled_v1__point_before_entry: {recommended_horizon_steps: 600, status: free_travel_time}
   classic_doorway_low_scaled_v1__no_people: {recommended_horizon_steps: 600, status: free_travel_time}
   classic_doorway_medium_scaled_v1__no_people: {recommended_horizon_steps: 600, status: free_travel_time}
   classic_doorway_high_scaled_v1__no_people: {recommended_horizon_steps: 600, status: free_travel_time}

@@ -151,7 +151,8 @@ campaign files and limits. Publication dates, results and DOIs belong in the
   CEM now gives its initial proposal the drive limits and walls used by the
   scorer and drops the heading demand at the goal.
 - **Optional experiments.** Switches that change one rule at a time serve to
-  find causes. All are off by default.
+  find causes. All are off by default. One of them plans the robot's route
+  again when a wall blocks the way to its next route point.
   [Counter-experiments](docs/counter_experiments.md)
 - **Reading tracks.** Full visibility used to leave sight evidence unset.
   Read the recorded visibility mark and treat missing evidence as unknown.

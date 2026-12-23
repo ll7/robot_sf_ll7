@@ -600,10 +600,11 @@ class SinglePedestrianBehavior:
 
         if runtime.waypoint_index in runtime.pending_waits:
             wait_s = runtime.pending_waits.pop(runtime.waypoint_index)
-            runtime.wait_remaining_s = wait_s
-            runtime.waiting_for_advance = True
-            self._hold_position(runtime)
-            return
+            if wait_s > 0 or self.stop_deceleration_m_s2 is None:
+                runtime.wait_remaining_s = wait_s
+                runtime.waiting_for_advance = True
+                self._hold_position(runtime)
+                return
 
         self._advance_waypoint(runtime)
 
@@ -886,7 +887,10 @@ class SinglePedestrianBehavior:
         # A pedestrian who waits at the start has not walked yet and stands from the first step.
         if dist(runtime.definition.start, waypoint) <= self.goal_proximity_threshold:
             return False
-        remaining = self._distance_to_point(runtime, runtime.trajectory, runtime.waypoint_index)
+        remaining = dist(self.states.pos_of(runtime.ped_id), waypoint)
+        if runtime.pending_waits[runtime.waypoint_index] > 0:
+            # Beside a robot on the waypoint the wait takes place too. A wait of 0 s only slows a turn.
+            remaining = self._distance_to_point(runtime, runtime.trajectory, runtime.waypoint_index)
         if not self._brake_to_rest_within(runtime, remaining):
             return remaining <= self.goal_proximity_threshold
         runtime.wait_remaining_s = runtime.pending_waits.pop(runtime.waypoint_index)

@@ -637,7 +637,7 @@ scenarios:
   - id: h1
     start: [9.5, 1.4]
     goal: null
-    # Walks up to the robot, past it and on to the end of the footway. The first target is the point
+    # Oncoming approach and pass on a fixed path, on to the end of the footway. The first target is the point
     # 0.8 m behind the robot's start.
     trajectory: [[3.7, 1.9], [1.3, 1.38]]
     wait_at: [{waypoint_index: 1, wait_s: 0.0}]

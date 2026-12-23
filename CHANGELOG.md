@@ -206,10 +206,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `francis2023_join_group` stands at the joining radius and no longer pushes into the middle of the
   group. In the twelve delayed-second scenarios the first walker brakes at the turn into the footway
   and no longer runs into the far wall. In the 1.80 m side-entry and delayed-second events the crossing person now stands
-  at the authored end of the crossing. Before, this person overshot it by 0.20 m, out of the robot's way. In the
-  double bottleneck nobody starts a route again in front of the robot (`classic_realworld_double_bottleneck_v4.svg`). In the two
-  approach scenarios the person has a way of its own and no longer aims at a point that turns with the robot. `tests/benchmark/test_scripted_people.py` checks every script. The 0.0.8 model and its
+  at the authored end of the crossing. Before, this person overshot it by 0.20 m, out of the robot's way.
+  `tests/benchmark/test_scripted_people.py` checks every script. The 0.0.8 model and its
   scenarios are unchanged. Campaign rows recorded before this change need a new run.
+
+* **New versions of three scenarios (not repairs).** The double bottleneck has a moved eastbound source
+  (`classic_realworld_double_bottleneck_v4.svg`): it no longer lies across the robot's route line in front of
+  its start area. The old source kept the restart rule of 2.42 m. `wave_2_approach_1p80` and `wave_2_approach_2p50` now show an
+  oncoming approach and pass on a fixed path. The first version asked for a target tied to the robot, so the person turned
+  round and pursued it. No scenario of the wave 2 set shows a pursuit any more. Results of the old and the new versions
+  belong to different scenarios (`docs/analysis/people_and_scene_checks.md`, sheets 6 and 7).
 
 * **The trajectory record says who the planner was shown, with full view too.** With
   `observation_visibility.enabled: false` each pedestrian carried the mark `not_applicable`. The

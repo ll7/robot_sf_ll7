@@ -81,9 +81,10 @@ campaign files and limits. Publication dates, results and DOIs belong in the
   `robot_sf_bench run --algo ppo` compares the type and length of its input
   with those of the weights before the first run and refuses a mismatch. Goal
   seeking in place of the policy needs `fallback_to_goal: true`. Its default
-  is now false, and each row names it. With `obs_mode: dict` nothing is
-  refused. Inputs that the benchmark does not supply are filled with default
-  values, the row still says `ok`, and only the debug log names them.
+  is now false, and each row names it. `obs_mode: dict` skips this check.
+  Inputs that the benchmark does not supply can be filled with default values
+  while the row still says `ok`. An input of the wrong size fails when the
+  policy is asked for a command.
   [PPO input](docs/analysis/ppo_vector_input.md)
 - **Display colors.** Maps, the viewer, films and figures share one set of
   colors. Code that samples rendered frames sees the new colors. Image

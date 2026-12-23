@@ -67,8 +67,9 @@ emergency stop. Treat those rows as diagnostics.
 
 Dictionary input is not checked before the first run. The adapter fills every
 input that the caller does not supply with a default value inside the
-declared range, writes the names to the debug log and leaves the status at
-`ok`. This behavior was introduced on purpose for checkpoints that declare
+declared range and leaves the status at `ok`. The debug log gives their number
+and names up to six of them per dictionary. An input that is supplied with an
+incompatible size still fails during prediction. This behavior was introduced on purpose for checkpoints that declare
 more inputs than a runner offers ([#3704](https://github.com/ll7/robot_sf_ll7/issues/3704)),
 and a test fixes it. With `obs_mode: dict` the bundled weights therefore run
 in the benchmark command without any of their two inputs. Such rows say

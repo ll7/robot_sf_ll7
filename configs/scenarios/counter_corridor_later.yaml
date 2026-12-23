@@ -6,7 +6,7 @@ scenarios:
 - name: counter_corridor_1p50_line_0p00_person_later
   map_file: ../../maps/successor_svg_maps/counter_set/counter_corridor_1p50_line_0p00_person_later.svg
   simulation_config: {max_episode_steps: 546, ped_density: 0.0, ped_radius: 0.28, goal_completion_policy: goal_zone_entry_v1,
-    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v1}
+    social_force_kernel_version: wrapped_v2, robot_goal_sampling_policy: footprint_clearance_v2}
   robot_config: {}
   metadata:
     archetype: passage_corridor

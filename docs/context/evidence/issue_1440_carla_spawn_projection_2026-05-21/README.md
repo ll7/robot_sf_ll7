@@ -9,7 +9,7 @@ Stacked prerequisite: <https://github.com/ll7/robot_sf_ll7/pull/1439>
 This bundle records the CARLA live replay reruns for the robot spawn-placement blocker found in
 Issue #1437. The first projection attempt used CARLA's projected waypoint transform directly and
 still failed because the waypoint was on the road surface at `z=0.000`. The final attempt applies
-the vehicle spawn height to the projected waypoint and reaches `oracle-replay` on `imech156-u`.
+the vehicle spawn height to the projected waypoint and reaches `oracle-replay` on the fallback host.
 
 Final live result:
 

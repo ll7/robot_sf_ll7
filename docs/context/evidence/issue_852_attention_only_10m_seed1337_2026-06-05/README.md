@@ -12,7 +12,7 @@ evidence because the strict convergence target still fails on collision.
 - Issue: #852
 - Job: `12746` (`gse-852-attn1337`)
 - Partition/QoS: `a30` / `a30-gpu`
-- Node: `auxme-imech172`
+- Node: `gpu-node-4`
 - Worktree: `../robot_sf_ll7.worktrees/gse-852-asym10m-s123`
 - Branch: `gse-852-asym10m-s123`
 - Submit commit: `93a8039a`

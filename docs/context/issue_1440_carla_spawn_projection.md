@@ -12,7 +12,7 @@ Robot-SF start pose is rejected. The branch keeps exact placement first, then us
 `world.get_map().get_waypoint(project_to_road=True)` as an explicit fallback for the robot vehicle
 spawn. The projected waypoint is lifted by the vehicle spawn height before spawning.
 
-The final live run on `workstation` reached:
+The final live run on the fallback host reached:
 
 ```text
 status: oracle-replay

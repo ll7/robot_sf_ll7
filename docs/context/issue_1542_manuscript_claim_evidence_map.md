@@ -325,7 +325,7 @@ and CARLA live replay for certified T0 export payloads."
 
 **#1430 live parity attempt:**
 
-- Host: `imech156-u` (fallback; preferred `imech036` blocked by non-interactive SSH host-key
+- Host: the fallback host (the preferred one was blocked by non-interactive SSH host-key
   verification)
 - Docker daemon: available
 - NVIDIA GPU/container runtime: available

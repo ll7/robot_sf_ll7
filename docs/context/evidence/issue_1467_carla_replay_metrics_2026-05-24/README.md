@@ -4,7 +4,7 @@ Issue: <https://github.com/ll7/robot_sf_ll7/issues/1467>
 Parent: <https://github.com/ll7/robot_sf_ll7/issues/872>
 
 This bundle records the 2026-05-24 native CARLA replay metric probe on
-`auxme-imech036`.
+the lab host.
 
 ## Outcome
 

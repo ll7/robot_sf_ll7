@@ -12,7 +12,7 @@ the local artifacts are promoted or otherwise tied to a durable retrieval path.
 - Job: `12719` (`gse-852-asym10m`)
 - Failed predecessor: `12718`, immediate `srun` symbol failure before training
 - Partition/QoS: `a30` / `a30-gpu`
-- Node: `auxme-imech254`
+- Node: `gpu-node-5`
 - Worktree: `../robot_sf_ll7.worktrees/gse-852-asym10m-s123`
 - Branch: `gse-852-asym10m-s123`
 - Submit commit: `9d5f04df`

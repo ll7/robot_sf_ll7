@@ -9,7 +9,7 @@ Date: 2026-06-02
 - PR: #2021.
 - SLURM job: `12689`, `CANCELLED`, `a30`, elapsed `14:47:53`.
 - Job name: `gse-1977-bcppo`.
-- Node: `auxme-imech172`.
+- Node: `gpu-node-4`.
 - Job commit: `f3234dc0d835e25f42181839e00ce7e9cba24e69`.
 - Submit branch: `issue-1977-bc-warm-start-rerun`.
 - Training config:

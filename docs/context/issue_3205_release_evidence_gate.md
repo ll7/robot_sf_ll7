@@ -32,7 +32,7 @@ this turns that chain into a testable, single-command contract that any future t
 
 ## Validation Evidence
 
-- `uv run pytest tests/tools/test_release_evidence_gate.py` → 5 passed (on imech036 shared venv).
+- `uv run pytest tests/tools/test_release_evidence_gate.py` → 5 passed (shared venv on a lab computer).
 - `ruff check` / `ruff format` → clean.
 - **End-to-end reproduction of release `0.0.2`** (genuine run, exit 0, `status: PASS`):
   - archive SHA-256 matched `64e8510ab7ba934103c709907f66a783c7b3dd2dd58aa4bd725e762da2734d90`;

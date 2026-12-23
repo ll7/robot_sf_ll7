@@ -517,7 +517,7 @@ This pending reason is expected during the daytime drain window.  If it remains 
 the next night window, re-check the node reason with:
 
 ```bash
-scontrol show node gpu-node-3 | rg 'State=|Reason=|Partitions=|Gres='
+scontrol show node "${NODE:?set NODE to the node that the job waits for}" | rg 'State=|Reason=|Partitions=|Gres='
 ```
 
 Candidate allocation:

@@ -71,7 +71,7 @@ checksummed `verbatim_f2_evidence.tar.gz` recovery archive. This normalization
 changes presentation, not the measured input or episode records.
 `reproduction.json` includes producer/launcher references, resource limits,
 source identities and checksummed raw archives. Recovery copies are on the local
-host and imech192; this is not a durable publication or sealed evaluation.
+host and cluster-login; this is not a durable publication or sealed evaluation.
 Raw later collisions and timeouts in the dense crowd/platform interactions remain
 visible in the outcome table, not masked by the endpoint geometry check.
 

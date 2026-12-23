@@ -8,10 +8,10 @@ Evidence bundle:
 ## Outcome
 
 The post-#1329 live replay path was attempted against the certified #1111 payload. The preferred
-`lab-pc-1` route was not usable in this non-interactive run because SSH stopped at host-key
-verification, so the documented fallback host `workstation` was used.
+lab route was not usable in this non-interactive run because SSH stopped at host-key
+verification, so the documented fallback host was used.
 
-On `workstation`, the pinned Docker runtime reached a live CARLA server:
+On the fallback host, the pinned Docker runtime reached a live CARLA server:
 
 - Docker daemon: available.
 - NVIDIA GPU/container runtime: available.

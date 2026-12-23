@@ -6,7 +6,7 @@ logs. The summary is diagnostic-only and not paper-facing evidence.
 
 ## Preservation decision
 
-- Bounded recovery search of the recorded surfaces (Mac, imech156-u, imech036, imech039,
+- Bounded recovery search of the recorded surfaces (Mac, workstation, lab-pc-1, lab-pc-2,
   orphan/worktree archives, private artifact storage, and execution receipts) found no
   recoverable raw candidate/replay tree or execution logs.
 - The committed report and digest inventory are retained as compact diagnostic metadata. They are

@@ -133,7 +133,7 @@ it changes wall-clock/parallelism, so it is left as a documented option, not a s
 "not found" — this is a local development machine (macOS/Darwin, 24 GB RAM), not a login node.
 
 `~/.ssh/config` (read-only, no secrets shown) lists a cluster login host consistent with the
-repo's own cluster docs:
+repo's own cluster docs. As a template, with the name of the node left out:
 
 ```text
 Host licca

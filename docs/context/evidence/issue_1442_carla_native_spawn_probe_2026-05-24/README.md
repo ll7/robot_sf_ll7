@@ -2,7 +2,7 @@
 
 Issue: <https://github.com/ll7/robot_sf_ll7/issues/1442>
 
-This bundle records the 2026-05-24 CARLA parity-gate attempt on `auxme-imech036`.
+This bundle records the 2026-05-24 CARLA parity-gate attempt on the lab host.
 
 ## Outcome
 

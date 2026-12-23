@@ -222,7 +222,7 @@ design. See `CONTRIBUTING.md` for the strict-build contract and the curated sour
 * **[SocNav structured observation example](../examples/advanced/18_socnav_structured_observation.py)** - Run RobotEnv with SocNavBench-style observations and a simple planner adapter.
 * **[SocNav structured observation how-to](./dev/issues/socnav_structured_observation.md)** - Enable `ObservationMode.SOCNAV_STRUCT` and use planner adapters (lightweight + SocNavBench wrapper).
 * **[Issue 403 Grid PPO Training Runbook](./training/issue_403_grid_training.md)** - Step-by-step training for the grid+SocNav PPO expert.
-* **[PPO num_envs Benchmark (workstation)](./training/ppo_num_envs_benchmark_imech156u.md)** - Host utilization, throughput, and stability benchmark for PPO `num_envs` sizing on workstation.
+* **[PPO num_envs Benchmark (workstation)](./training/ppo_num_envs_benchmark_workstation.md)** - Host utilization, throughput, and stability benchmark for PPO `num_envs` sizing on workstation.
 * **[Predictive Planner Training Runbook](./training/predictive_planner_training.md)** - Data collection, training, proxy selection, and benchmark evaluation workflow for `prediction_planner`.
 * **[Leakage-Safe Parametric Curriculum Diagnostic](./parametric_curriculum_diagnostic.md)** - Fixture-only curriculum manifests, deterministic replay, and fail-closed train/evaluation leakage checks.
 * **[Issue #1138 Predictive Obstacle Feature Schema](./context/issue_1138_predictive_obstacle_features_schema.md)** - Stable six-value obstacle-feature contract, sentinel behavior, and map-derived lifecycle follow-up for predictive planner inputs

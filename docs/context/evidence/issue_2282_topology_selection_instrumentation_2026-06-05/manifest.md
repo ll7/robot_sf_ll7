@@ -17,7 +17,7 @@ The raw trace and Markdown report are not tracked and are not treated as durable
 
 ```bash
 scripts/dev/run_worktree_shared_venv.sh \
-  --venv /home/luttkule/git/robot_sf_ll7.worktrees/autopilot-research-cycle-20260605/.venv \
+  --venv $HOME/git/robot_sf_ll7.worktrees/autopilot-research-cycle-20260605/.venv \
   -- uv run python scripts/validation/run_topology_hypothesis_diagnostics.py \
   --candidate topology_guided_hybrid_rule_v0 \
   --stage full_matrix \

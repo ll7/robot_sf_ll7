@@ -141,9 +141,9 @@ After the runs finish:
 uv run python scripts/tools/summarize_ppo_num_envs_benchmark.py \
   --entity ll7 \
   --project robot_sf \
-  --group benchmark-num-envs-imech156u-v8 \
-  --output-json output/benchmarks/ppo_num_envs_imech156u_summary.json \
-  --output-md output/benchmarks/ppo_num_envs_imech156u_summary.md
+  --group "${WANDB_GROUP:?set it to tracking.wandb.group of the benchmark configurations}" \
+  --output-json output/benchmarks/ppo_num_envs_summary.json \
+  --output-md output/benchmarks/ppo_num_envs_summary.md
 ```
 
 This emits a compact table with throughput and latest eval metrics per run.

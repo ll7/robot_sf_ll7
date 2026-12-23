@@ -12,7 +12,7 @@ observed in #1430. The branch adds two CARLA-free hardening changes:
   returns `None` instead of raising;
 - actor spawn failures now include the blueprint id, spawn API, CARLA transform location, and yaw.
 
-The live rerun on fallback host `imech156-u` still failed closed, but with a narrower reason:
+The live rerun on the fallback host still failed closed, but with a narrower reason:
 
 ```text
 CARLA failed to spawn robot with blueprint vehicle.tesla.model3 via try_spawn_actor at x=2.500, y=-5.000, z=0.600, yaw=-0.000
@@ -68,7 +68,7 @@ uv run python scripts/carla_bridge/compare_oracle_replay_metrics.py \
 
 The robot actor-spawn failure is now narrowed to the specific CARLA blueprint, spawn API, and
 transform.
-Changing vehicle Z from `0.1` to `0.6` did not clear the live failure on `imech156-u`, so the next
+Changing vehicle Z from `0.1` to `0.6` did not clear the live failure on that host, so the next
 CARLA slice should inspect whether the certified Robot-SF start pose maps to a valid drivable CARLA
 spawn area, whether a CARLA map spawn-point projection is needed, or whether a different vehicle
 blueprint/spawn strategy is required.

@@ -126,7 +126,8 @@ campaign files and limits. Publication dates, results and DOIs belong in the
   use 2.5 m/s² braking, including waits beside occupied waypoints, because
   instant stops broke the motion model. A joining person stops at the group
   boundary. The walker being followed moves independently so the robot
-  cannot hold that person back.
+  cannot hold that person back. Walkers also brake before a sharp turn and at
+  the end of a walk instead of running into the wall there.
 - **Passing and yielding.** A straight route through a stationary robot
   could leave a walker waiting indefinitely. Walkers check which side fits
   their body and can pass a wall corner.

@@ -37,6 +37,12 @@ never acted, so the trip says nothing about the rule.
 
 Steps count from 0. Step k is the k-th command after the reset.
 
+## The main set without people
+
+`main_no_people` drives the 57 scenes of the main set with every person removed. Names, maps, routes,
+starts, goals and time limits stay the same, so each trip has a partner with people. It shows which
+planners already miss a goal that nobody is near.
+
 ## Halved step
 
 `half_step` moves people and robot every 0.05 s and lets planners decide every 0.1 s. It asks whether

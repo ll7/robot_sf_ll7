@@ -171,6 +171,14 @@ conditions:
     starts: 30
     use: study
 
+  # The reference without people: which planners miss the goal although nobody is there?
+  main_no_people:
+    section: "4"
+    campaign: main
+    scenario_matrix: configs/scenarios/counter_main_empty.yaml
+    starts: 3
+    use: development
+
   # New situations
   passages_people:
     section: "5"

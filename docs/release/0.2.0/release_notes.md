@@ -71,10 +71,10 @@ running. The demo needs neither the campaign inputs nor this model.
   `francis2023_pedestrian_overtaking` caps the robot at 0.70 m/s.
   Reverse is capped at 0.50 m/s. Acceleration and braking limits are 1.0 and
   2.5 m/s². Turn rate and angular acceleration are limited to 1.0 rad/s and
-  3.2 rad/s². Under `goal_zone_entry_v1`, after required waypoints,
-  the robot centre must enter the goal rectangle or come within 0.20 m of
-  the sampled target. A 0.58 m doorway deliberately
-  blocks the 0.70 m diameter robot.
+  3.2 rad/s². Under `goal_zone_entry_v1` the robot has arrived when its
+  center enters the goal rectangle or comes within 0.20 m of the sampled
+  target. It need not have reached every intermediate waypoint. A 0.58 m
+  doorway deliberately blocks the 0.70 m diameter robot.
 - A pedestrian has radius 0.28 m. Ordinary walkers aim for 1.30 m/s.
   [Desired speed, initial speed and speed cap](pedestrian_speed_model.md)
   are separate. [Pedestrian reactions](pedestrian_robot_avoidance.md) differ

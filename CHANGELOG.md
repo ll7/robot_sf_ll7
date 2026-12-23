@@ -61,9 +61,10 @@ campaign files and limits. Publication dates, results and DOIs belong in the
 ### Fixed
 
 - A robot could stop near a sampled goal just outside the rectangle and
-  time out. With `goal_zone_entry_v1`, once any required intermediate
-  waypoints are complete, entering the zone or coming within 0.20 m of the
-  sampled target completes the route. Both hybrids retain that target on
+  time out. With `goal_zone_entry_v1`, a robot has arrived when its center
+  enters the zone or comes within 0.20 m of the sampled target. The rule does
+  not check that it reached every intermediate waypoint. Pedestrians must
+  follow theirs in order. Both hybrids retain the sampled target on
   final approach. Pedestrian routes avoid blocking arrival areas (#10776,
   #10853, #10855).
 - A stopped robot could leave pedestrians pushing against its body.

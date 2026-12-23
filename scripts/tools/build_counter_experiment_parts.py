@@ -226,9 +226,17 @@ def main(argv: list[str] | None = None) -> int:
         campaign, limits = campaign_for(name, condition)
         campaign["scenario_candidates"] = campaign["scenario_candidates"][:: args.every]
         parts += parts_of(f"r{args.round}_{name}", campaign, limits, pool[:count], args.hours)
+    wanted, load = write_parts(parts, out=args.out, at=at, label=args.round, hosts=args.hosts)
+    hours = ", ".join(f"{host} {value:.1f}" for host, value in load.items())
+    print(f"{len(wanted)} parts, {sum(wanted.values())} trips, estimated core hours: {hours}")
+    return 0
+
+
+def write_parts(parts, *, out: Path, at: str, label: str, hosts: str):
+    """Write the queues and return the inventory and hours without announcing their sizes."""
     parts.sort(key=lambda part: part[0], reverse=True)
-    (args.out / "cfg").mkdir(parents=True, exist_ok=True)
-    queues: dict[str, list[str]] = {host: [] for host in args.hosts.split(",")}
+    (out / "cfg").mkdir(parents=True, exist_ok=True)
+    queues: dict[str, list[str]] = {host: [] for host in hosts.split(",")}
     load = dict.fromkeys(queues, 0.0)
     wanted = {}
     for length, name, part, starts in parts:
@@ -237,7 +245,7 @@ def main(argv: list[str] | None = None) -> int:
         (entry,) = part["planners"]
         if entry.get("algo_config"):
             entry["algo_config"] = f"{at}/tree/{entry['algo_config'].strip()}"
-        seeds = args.out / "cfg" / f"starts_{name}.yaml"
+        seeds = out / "cfg" / f"starts_{name}.yaml"
         seeds.write_text(yaml.safe_dump({"starts": starts}), encoding="utf-8")
         part["seed_policy"] = {
             "mode": "seed-set",
@@ -245,19 +253,17 @@ def main(argv: list[str] | None = None) -> int:
             "seed_sets_path": f"{at}/cfg/{seeds.name}",
         }
         text = yaml.safe_dump(part, sort_keys=False)
-        (args.out / "cfg" / f"{name}.yaml").write_text(text, encoding="utf-8")
+        (out / "cfg" / f"{name}.yaml").write_text(text, encoding="utf-8")
         wanted[name] = len(part["scenario_candidates"]) * len(starts)
         host = min(load, key=load.__getitem__)
         queues[host].append(name)
         load[host] += length
     for host, names in queues.items():
-        path = args.out / f"queue_r{args.round}_{host}.txt"
-        path.write_text("\n".join(names) + "\n", encoding="utf-8")
+        path = out / f"queue_r{label}_{host}.txt"
+        path.write_text("".join(f"{name}\n" for name in names), encoding="utf-8")
     text = json.dumps(wanted, indent=0)
-    (args.out / f"want_r{args.round}.json").write_text(text, encoding="utf-8")
-    hours = ", ".join(f"{host} {value:.1f}" for host, value in load.items())
-    print(f"{len(wanted)} parts, {sum(wanted.values())} trips, estimated core hours: {hours}")
-    return 0
+    (out / f"want_r{label}.json").write_text(text, encoding="utf-8")
+    return wanted, load
 
 
 if __name__ == "__main__":

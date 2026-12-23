@@ -15,6 +15,13 @@
 #   use                 study, check, or development
 schema_version: 1
 
+# Only for the private queue built from completed late-route trips.
+late_turn_profiles:
+  offer: configs/algos/predictive_cem_late_offer.yaml
+  no_penalty: configs/algos/predictive_cem_late_no_penalty.yaml
+  both: configs/algos/predictive_cem_late_both.yaml
+  priority: configs/algos/predictive_cem_late_priority.yaml
+
 conditions:
   # Doors, turns
   # The robot's route is planned again whenever a wall is nearer than the robot radius to the line to

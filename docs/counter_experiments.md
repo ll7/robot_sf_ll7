@@ -114,6 +114,43 @@ Steps count from 0. Step k is the k-th command after the reset.
 starts, goals and time limits stay the same, so each trip has a partner with people. It shows which
 planners already miss their goal although nobody is there. All ten planners use all 30 starts (17,100 trips).
 
+## CEM after a late route change
+
+The ordinary part builder leaves out `late_turn_profiles`. Run the following in a private job
+after `doorway_route_again_after_standing` has finished. Give it only the late-route outputs
+and the original draw file. Use a fresh output directory with an existing parent.
+
+```bash
+python -m scripts.tools.select_late_turns --trips "$LATE" --starts-file "$POOL" --out "$ROUND"
+ln -s "$PWD" "$ROUND/tree"
+```
+
+The selector checks all 90 CEM records, their paths and the draw. A successful call is silent.
+It writes the usual campaign files, inventory and queue inside an owner-only directory.
+Keep the directory, queue lengths, runner output and results private. Use the same private
+runner as for the original trips. An empty queue needs no run. A missing, duplicate, damaged
+or mismatched input stops selection. Never substitute another trip.
+
+A trip qualifies when the planner received a command opportunity after a successful late
+route change, timed out standing and ended with no part of any body in the opening. The last
+4.9 seconds must lie within 5 cm of the final position. Earlier entries do not exclude a trip.
+Every qualifying trip gets each of four profiles. The route and time limit stay the same.
+
+| `late_route_turn` | Change after the new route |
+| --- | --- |
+| `offer` | Append a turn in place to each search round. Divide the bearing error by the horizon duration and clip to the yaw limit. Keep all original samples. |
+| `no_penalty` | Set only the cost weight for leaving the reference command to zero. |
+| `both` | Apply both changes. |
+| `priority` | When standing with a zero command and the point more than 90° behind the heading, give a feasible turn in place priority. Clip five times the signed bearing error to the yaw limit. Check the held turn against all margins at each decision until the target changes or the error is below 0.02 rad. |
+
+The default is `off`. The profile alone cannot activate a change on an early route or a failed
+route search. The command following route step k is numbered k + 1 in the path file.
+`algorithm_metadata.planner_runtime.late_route_turn` records the mode, each affected command
+number in `acted_steps` and the first search in `first`. For priority only an override counts.
+For each round, the first commands and full sequence costs correspond by index. The added
+turn comes last. Lower cost wins. The record includes the winning plan, the final candidates
+and costs, the ordinary command and the issued command. With no search the first record is null.
+
 ## Halved step
 
 `half_step` moves people and robot every 0.05 s and lets planners decide every 0.1 s. It asks whether

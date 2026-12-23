@@ -67,6 +67,12 @@ Written on 23 December 2026 before the effect of the correction was measured.
 * **Not corrected: starts.** A start can also lie inside a planner's own distance. That is a situation a robot can be in,
   for example after making way for someone, and how a planner gets out of it is a result.
 * **Tests.** `tests/nav/test_goal_wall_distance.py`. With the first version the wall test fails.
+* **Effect, measured afterwards.** 1,910 pairs with the same start, before and after: every run of the reference, the events and the
+  sidewalks with starts 1001 to 1010 whose goal moves, all ten planners. The part was fixed before the first run. No run gains or loses
+  an encounter with a person at 1.0 m or at 0.5 m; three contacts of the goal baseline right before the goal disappear. Six
+  endings change, all to an arrival. The two paths of a pair part at most 1.63 m before the old goal.
+  The 103 runs that stopped belong to starts 1011 and 1015, which this part does not hold. In the 45 pairs of these two starts measured so far
+  6 stop before the goal with the first version and none with the second.
 
 ## Reported, not corrected
 

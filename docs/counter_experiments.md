@@ -6,7 +6,7 @@ starts from, what it changes, which scenes and planners it needs and how many st
 
 ```bash
 uv run python scripts/tools/build_counter_experiment_parts.py --round a --out ROUND --use study
-uv run python scripts/validation/compare_trips.py OUT_A OUT_B
+uv run python scripts/validation/compare_trips.py --first OUT_A --second OUT_B
 ```
 
 The first command writes campaign files in parts of about an hour, the second compares two outputs

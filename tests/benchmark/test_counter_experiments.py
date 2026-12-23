@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import gzip
+import hashlib
 import json
 from pathlib import Path
 
-import numpy as np
 import pytest
 import yaml
 from shapely.geometry import LineString
@@ -210,24 +210,56 @@ def test_parts_cover_each_trip_once(tmp_path):
     assert sorted(queued) == sorted(json.loads((tmp_path / "want_rt.json").read_text()))
 
 
-def _output(folder, x=1.0, ending="success", seed=1):
+def _output(folder, *, x=1.0, ending="success", seed=1, steps=3, reward=0.5, metric=0.0):
     arm = folder / "goal__differential_drive"
     arm.mkdir(parents=True)
-    step = {"robot": {"position": [x, 2.0]}, "events": [], "rl": {"reward": np.random.rand()}}
-    (arm / "p.gz").write_bytes(gzip.compress(json.dumps({"steps": [step]}).encode()))
-    row = {"scenario_id": "s", "seed": seed, "termination_reason": ending, "steps": 1}
-    row |= {"outcome": {}, "episode_trajectory": {"path": "p.gz"}}
+    path = [
+        {"robot": {"position": [x, 2.0]}, "events": [], "rl": {"reward": reward}}
+        for _ in range(steps)
+    ]
+    content = gzip.compress(json.dumps({"steps": path, "git_hash": folder.name}).encode())
+    (arm / "p.gz").write_bytes(content)
+    entry = {"path": "p.gz", "sha256": hashlib.sha256(content).hexdigest()}
+    row = {"scenario_id": "s", "seed": seed, "termination_reason": ending, "steps": 3}
+    row |= {"outcome": {}, "metrics": {"m": metric}, "episode_trajectory": entry}
+    row |= {"event_ledger": {"software_commit": folder.name}}
     (arm / "episodes.jsonl").write_text(json.dumps(row) + "\n")
     return str(folder)
 
 
+def _compare(first, second, *options):
+    firsts = [first] if isinstance(first, str) else first
+    return compare_trips.main(["--first", *firsts, "--second", second, *options])
+
+
 def test_trip_comparison_finds_each_kind_of_difference(tmp_path, capsys):
-    same, other = _output(tmp_path / "a"), _output(tmp_path / "b")
-    assert compare_trips.main([same, other]) == 0
+    same = _output(tmp_path / "a")
+    assert _compare(same, _output(tmp_path / "b")) == 0  # only the commit differs
     moved = _output(tmp_path / "c", x=1.0 + 1e-6)
-    assert compare_trips.main([same, moved]) == 1
+    assert _compare(same, moved) == 1
     assert "goal, s: step 0, robot.position" in capsys.readouterr().out
-    assert compare_trips.main([same, moved, "--tolerance", "1e-5"]) == 0
-    assert compare_trips.main([same, moved, "--endings-only"]) == 0
-    assert compare_trips.main([same, _output(tmp_path / "d", ending="collision")]) == 1
-    assert compare_trips.main([same, _output(tmp_path / "e", seed=2)]) == 1
+    assert _compare(same, moved, "--tolerance", "1e-5") == 0
+    assert _compare(same, moved, "--no-paths") == 0
+    for name, change in {
+        "d": {"ending": "collision"},
+        "e": {"seed": 2},
+        "f": {"reward": 0.6},
+        "g": {"metric": 1.0},
+    }.items():
+        assert _compare(same, _output(tmp_path / name, **change)) == 1, change
+
+
+def test_trip_comparison_notices_a_missing_last_frame(tmp_path, capsys):
+    same, short = _output(tmp_path / "a"), _output(tmp_path / "b", steps=2)
+    assert _compare(same, short) == _compare(short, same) == 1
+    assert "step 2, number of recorded steps" in capsys.readouterr().out
+
+
+def test_trip_comparison_refuses_a_trip_in_two_parts_and_a_damaged_path(tmp_path):
+    first, twin = _output(tmp_path / "a"), _output(tmp_path / "b")
+    with pytest.raises(ValueError, match="the same trip twice"):
+        _compare([first, twin], first)
+    assert _compare([first, _output(tmp_path / "c", seed=2)], twin, "--common") == 0
+    (tmp_path / "b/goal__differential_drive/p.gz").write_bytes(b"x")
+    with pytest.raises(ValueError, match="damaged"):
+        _compare(first, twin)

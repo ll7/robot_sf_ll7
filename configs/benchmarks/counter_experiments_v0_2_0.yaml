@@ -1,0 +1,282 @@
+# Conditions of the counter-experiments. docs/counter_experiments.md explains them.
+#
+# Each condition starts from a 0.2.0 campaign and changes what it names, nothing else:
+#   campaign            suffix of paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_<campaign>.yaml
+#   scenario_matrix     other scenes, with the time limits in scenario_horizons
+#   scenarios           only these scenes
+#   planners            only these planners; a value names another profile
+#   simulation_config, robot_config   settings on top of the campaign's own
+#   dt                  another simulation step
+#   campaigns           the condition runs once in each of these campaigns, instead of ``campaign``
+#   scenes_per_campaign only this many scenes, evenly spaced in file order
+#   telemetry           another recording
+#   starts              how many starts each scene and planner gets in the study
+#   use                 study, check, or development
+schema_version: 1
+
+conditions:
+  # Doors, turns
+  doorway_point_before_entry:
+    section: "6.0-6.1"
+    campaign: main
+    scenario_matrix: configs/scenarios/counter_doorways.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_scenes_v0_2_0.yaml
+    scenarios: [classic_doorway_low_scaled_v1__point_before_entry, classic_doorway_medium_scaled_v1__point_before_entry,
+      classic_doorway_high_scaled_v1__point_before_entry]
+    starts: 30
+    use: study
+  doorway_no_people:
+    section: "6.0-6.1"
+    campaign: main
+    scenario_matrix: configs/scenarios/counter_doorways.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_scenes_v0_2_0.yaml
+    scenarios: [classic_doorway_low_scaled_v1__no_people, classic_doorway_medium_scaled_v1__no_people, classic_doorway_high_scaled_v1__no_people]
+    starts: 30
+    use: study
+  hidden_people:
+    section: "6.2"
+    campaign: main
+    planners: {sacadrl: configs/algos/socnav_release_v0_2_0_hidden_people.yaml}
+    # Rule: at most eight scenes, those in which GA3C-CADRL touches a wall most often in the last
+    # development pass. These seven are all such scenes of the first pass.
+    scenarios: [classic_bottleneck_medium, classic_doorway_high, classic_doorway_low_scaled_v1,
+      classic_doorway_medium_scaled_v1, classic_doorway_high_scaled_v1, francis2023_blind_corner, francis2023_narrow_doorway]
+    starts: 30
+    use: study
+
+  # Rules and endings
+  orca_stops:
+    section: "6.3"
+    campaign: main
+    planners: {orca: configs/algos/orca_release_v0_2_0_stop_without_free_velocity.yaml}
+    starts: 30
+    use: study
+  sampling_moves_on:
+    section: "6.3"
+    campaign: main
+    planners: {socnav_sampling: configs/algos/socnav_sampling_release_v0_2_0_least_blocked.yaml}
+    starts: 30
+    use: study
+  risk_dwa_gap_015:
+    section: "6.4"
+    campaign: main
+    planners: {risk_dwa: configs/algos/risk_dwa_release_v0_2_0_person_gap_015.yaml}
+    starts: 30
+    use: study
+  no_moderate_band:
+    section: "6.4"
+    campaign: main
+    planners: {hybrid_rule_v4_fast_progress_static_escape: configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_release_0_2_0_no_moderate_band.yaml, hybrid_rule_v4_fast_progress_static_escape_continuous: configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_continuous_release_0_2_0_no_moderate_band.yaml}
+    scenarios: [francis2023_following_human, francis2023_robot_overtaking]
+    starts: 30
+    use: study
+  moderate_band_ahead:
+    section: "6.4"
+    campaign: main
+    planners: {hybrid_rule_v4_fast_progress_static_escape: configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_release_0_2_0_moderate_band_ahead.yaml, hybrid_rule_v4_fast_progress_static_escape_continuous: configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_continuous_release_0_2_0_moderate_band_ahead.yaml}
+    scenarios: [francis2023_following_human, francis2023_robot_overtaking]
+    starts: 30
+    use: study
+  leader_robot_parked:
+    section: "6.4"
+    campaign: main
+    planners: {goal: null}
+    scenarios: [francis2023_following_human]
+    simulation_config: {interventions: {delay_release: {step: 0, seconds: 1000.0}}}
+    starts: 1
+    use: check
+  leader_robot_slow:
+    section: "6.4"
+    campaign: main
+    planners: {goal: null}
+    scenarios: [francis2023_following_human]
+    robot_config: {max_linear_speed: 0.4}
+    starts: 1
+    use: check
+
+  # How people respond. Both on is campaign main.
+  people_only_brake:
+    section: "7.1"
+    campaign: main
+    simulation_config: {pedestrian_robot_steering: false}
+    starts: 10
+    use: study
+  people_only_step_aside:
+    section: "7.1"
+    campaign: main
+    simulation_config: {pedestrian_robot_braking: false}
+    starts: 10
+    use: study
+  people_neither:
+    section: "7.1"
+    campaign: main
+    simulation_config: {pedestrian_robot_steering: false, pedestrian_robot_braking: false}
+    starts: 1  # equal to campaign ped_inattentive; one difference means 10
+    use: check
+
+  # Assumptions and difficult situations
+  sampling_wider_gap:
+    section: "7.3"
+    campaign: main
+    planners: {socnav_sampling: configs/algos/socnav_sampling_release_v0_2_0_people_margin_010.yaml}
+    starts: 30
+    use: study
+  sampling_wider_gap_delay:
+    section: "7.3"
+    campaign: latency_200ms
+    planners: {socnav_sampling: configs/algos/socnav_sampling_release_v0_2_0_people_margin_010.yaml}
+    starts: 30
+    use: study
+  following_rule:
+    section: "7.4"
+    campaign: main
+    simulation_config: {pedestrian_following_speed: true}
+    scenarios: [francis2023_robot_crowding, classic_realworld_double_bottleneck_high, classic_group_crossing_high, francis2023_perpendicular_traffic, classic_cross_trap_high, classic_head_on_corridor_medium, classic_urban_crossing_medium, classic_station_platform_medium, francis2023_circular_crossing, classic_cross_trap_medium, francis2023_crowd_navigation, classic_group_crossing_medium, francis2023_parallel_traffic, classic_overtaking_medium, classic_merging_medium, classic_t_intersection_medium, classic_cross_trap_low, classic_group_crossing_low, classic_overtaking_low, classic_doorway_high_scaled_v1, classic_merging_low, classic_head_on_corridor_low, classic_t_intersection_low, classic_doorway_medium_scaled_v1, classic_bottleneck_high_scaled_v1, classic_doorway_high]
+    starts: 10
+    use: development
+  sidewalks_empty:
+    section: "7.5"
+    campaign: norm_set
+    scenario_matrix: configs/scenarios/counter_sidewalks_empty.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_scenes_v0_2_0.yaml
+    starts: 10
+    use: study
+  corridor:
+    section: "7.7"
+    campaign: main
+    scenario_matrix: configs/scenarios/counter_corridor.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_scenes_v0_2_0.yaml
+    planners: {hybrid_rule_v4_fast_progress_static_escape: null, hybrid_rule_v4_fast_progress_static_escape_continuous: null, orca: null}
+    starts: 30
+    use: study
+  corridor_hold_outside:
+    section: "7.7"
+    campaign: main
+    scenario_matrix: configs/scenarios/counter_corridor.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_scenes_v0_2_0.yaml
+    planners: {hybrid_rule_v4_fast_progress_static_escape: null, hybrid_rule_v4_fast_progress_static_escape_continuous: null}
+    simulation_config: {interventions: {hold_outside: {entry_x_m: 9.0, exit_x_m: 13.0, gap_m: 1.0, deceleration_m_s2: 1.5}}}
+    starts: 30
+    use: study
+  corridor_orca_horizon_1s:
+    section: "7.7"
+    campaign: main
+    scenario_matrix: configs/scenarios/counter_corridor.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_scenes_v0_2_0.yaml
+    planners: {orca: configs/algos/orca_release_v0_2_0_people_horizon_1s.yaml}
+    starts: 30
+    use: study
+
+  # New situations
+  passages_people:
+    section: "5"
+    campaign: main
+    scenario_matrix: configs/scenarios/passage_set_people.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_scenes_v0_2_0.yaml
+    starts: 10
+    use: study
+  passages_empty_and_probes:
+    section: "5"
+    campaign: main
+    scenario_matrix: configs/scenarios/passage_set_empty.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_scenes_v0_2_0.yaml
+    starts: 5
+    use: study
+  doors_people:
+    section: "5"
+    campaign: main
+    scenario_matrix: configs/scenarios/counter_doors_people.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_scenes_v0_2_0.yaml
+    starts: 10
+    use: study
+  doors_empty:
+    section: "5"
+    campaign: main
+    scenario_matrix: configs/scenarios/counter_doors_empty.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_scenes_v0_2_0.yaml
+    starts: 10
+    use: study
+  doors_person_alone:
+    section: "5"
+    campaign: ped_inattentive
+    scenario_matrix: configs/scenarios/counter_doors_people.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_scenes_v0_2_0.yaml
+    planners: {goal: null}
+    simulation_config: {interventions: {delay_release: {step: 0, seconds: 1000.0}}}
+    starts: 10
+    use: check
+
+  # Halved simulation step. The 16 scenes are evenly spaced in file order, without the impassable doorway.
+  half_step:
+    section: "3"
+    campaign: main
+    scenario_horizons: configs/benchmarks/horizon_schedules/release_v0_2_0_main_half_step.yaml
+    scenarios: [classic_bottleneck_low, classic_station_platform_medium, classic_cross_trap_high, classic_group_crossing_low, classic_head_on_corridor_medium, classic_overtaking_low, classic_urban_crossing_medium, francis2023_robot_overtaking, francis2023_blind_corner, francis2023_entering_elevator, francis2023_following_human, francis2023_join_group, francis2023_perpendicular_traffic, plaza_28m__crossing_stream_4__angle_135, classic_doorway_high_scaled_v1, francis2023_narrow_hallway_scaled_v1]
+    dt: 0.05
+    simulation_config: {interventions: {decision_period_s: 0.1}}
+    starts: 10
+    use: check
+  half_step_and_half_decision_period:
+    section: "3"
+    campaign: main
+    scenario_horizons: configs/benchmarks/horizon_schedules/release_v0_2_0_main_half_step.yaml
+    scenarios: [classic_bottleneck_low, classic_station_platform_medium, classic_cross_trap_high, classic_group_crossing_low, classic_head_on_corridor_medium, classic_overtaking_low, classic_urban_crossing_medium, francis2023_robot_overtaking, francis2023_blind_corner, francis2023_entering_elevator, francis2023_following_human, francis2023_join_group, francis2023_perpendicular_traffic, plaza_28m__crossing_stream_4__angle_135, classic_doorway_high_scaled_v1, francis2023_narrow_hallway_scaled_v1]
+    dt: 0.05
+    starts: 10
+    use: development
+
+  # The same trips again: every campaign and planner. Compare with the campaign's own rows.
+  repeat:
+    section: "3"
+    campaigns: [main, main_cvref, ped_inattentive, ped_late_reaction, radius_030, radius_040, radius_045, perfect_perception,
+      obs_noise_010, latency_200ms, speed_spread, density_high, ped_radius_025, ped_radius_030, norm_set, wave_2, wave_2_cvref]
+    scenes_per_campaign: 2
+    starts: 1
+    use: check
+  # Run on another type of computer and compare with the campaign's own rows.
+  other_computer:
+    section: "3"
+    campaign: main
+    scenes_per_campaign: 6
+    starts: 1
+    use: check
+  without_recording:
+    section: "3"
+    campaign: main
+    scenes_per_campaign: 6
+    telemetry: {analysis_trace: none}
+    starts: 1
+    use: check
+
+# Conditions that can be written only after something has been seen. Register the listed facts
+# before the run. ``example`` shows the form.
+open_slots:
+  restart_original:
+    section: "7.1, restart"
+    rule: >-
+      Planners with a contact in the second after a restart. Per planner the first trip with such a
+      contact and the first fully observed trip without, in file order. Repeat the trip unchanged.
+    register: [campaign, planner, scenario, start, step of the restart, person, expected ending]
+  restart_one_second_later:
+    section: "7.1, restart"
+    rule: The same trips. The step is the first command after the last sample at rest.
+    register: [step, expected first difference, expected ending]
+    example: {interventions: {delay_release: {step: 57, seconds: 1.0}}}
+  restart_side_forgotten:
+    section: "7.1, restart"
+    rule: >-
+      The same trips. From the first step of the last stop to the step before the restart the walker
+      chooses the side anew at every step. The simulation drops the side by itself once the robot
+      moves, so clearing it only at the restart changes at most one step.
+    register: [person's row, first step, last step, expected first difference, expected ending]
+    example: {interventions: {clear_passing_side: {pedestrian: 0, first_step: 31, last_step: 56}}}
+  drawings_one_rule_changed:
+    section: "6.6"
+    rule: Up to three pairs of trips with opposite endings. First repeat both, then change one rule.
+    register: [campaign, planner, scenario, start, the one setting or profile that changes, first command expected to
+        differ, expected ending]
+  selected_groups:
+    section: "5"
+    rule: Up to eight triples A (fails), B (nearest that arrives) and C (A without people).
+    register: [scenario file and maps with checksums, planner, the varied input and its two values, kind and place of the
+        failure, first decision expected to change, direction, event in between]

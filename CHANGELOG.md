@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+* **Counter-experiments of the 0.2.0 study can be started from one table.**
+  `configs/benchmarks/counter_experiments_v0_2_0.yaml` names the conditions; each changes one thing
+  in a 0.2.0 campaign. New: GA3C-CADRL without people in its input, the hybrids' 0.6 m/s band only
+  for people ahead, a robot held outside a passage or released later, a walker who forgets the side
+  taken around a resting robot, a halved simulation step with an unchanged decision period, and
+  the scenes they need. All switches are off by default. See `docs/counter_experiments.md`.
+
 * **Passage set: narrow openings, passing bays, islands and doors.** 48 openings drawn by a fixed
   rule from sourced dimensions (width 1.00 to 2.50 m, wall depth 0.06 to 6 m, one to four people,
   three directions, in view or hidden), 12 designed situations, the empty version of each and 24

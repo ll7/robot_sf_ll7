@@ -10,26 +10,10 @@ scenarios:
   classic_doorway_medium_scaled_v1__no_people: {recommended_horizon_steps: 600, status: free_travel_time}
   classic_doorway_high_scaled_v1__no_people: {recommended_horizon_steps: 600, status: free_travel_time}
   norm_footway_1p80m__oncoming_1__no_people: {recommended_horizon_steps: 594, status: free_travel_time}
-  norm_footway_1p80m__oncoming_2__no_people: {recommended_horizon_steps: 594, status: free_travel_time}
-  norm_footway_1p80m__oncoming_3__no_people: {recommended_horizon_steps: 594, status: free_travel_time}
-  norm_footway_1p80m__same_direction_1__no_people: {recommended_horizon_steps: 594, status: free_travel_time}
-  norm_footway_1p80m__same_direction_2__no_people: {recommended_horizon_steps: 594, status: free_travel_time}
-  norm_footway_1p80m__same_direction_3__no_people: {recommended_horizon_steps: 594, status: free_travel_time}
   norm_footway_2p50m__oncoming_1__no_people: {recommended_horizon_steps: 594, status: free_travel_time}
-  norm_footway_2p50m__oncoming_2__no_people: {recommended_horizon_steps: 594, status: free_travel_time}
-  norm_footway_2p50m__oncoming_3__no_people: {recommended_horizon_steps: 594, status: free_travel_time}
-  norm_footway_2p50m__same_direction_1__no_people: {recommended_horizon_steps: 594, status: free_travel_time}
-  norm_footway_2p50m__same_direction_2__no_people: {recommended_horizon_steps: 594, status: free_travel_time}
-  norm_footway_2p50m__same_direction_3__no_people: {recommended_horizon_steps: 594, status: free_travel_time}
   norm_footway_obstacle_1p22m__oncoming_1__no_people: {recommended_horizon_steps: 594, status: free_travel_time}
-  norm_footway_obstacle_1p22m__oncoming_2__no_people: {recommended_horizon_steps: 594, status: free_travel_time}
-  norm_footway_obstacle_1p22m__oncoming_3__no_people: {recommended_horizon_steps: 594, status: free_travel_time}
   norm_footway_obstacle_1p00m__oncoming_1__no_people: {recommended_horizon_steps: 594, status: free_travel_time}
-  norm_footway_obstacle_1p00m__oncoming_2__no_people: {recommended_horizon_steps: 594, status: free_travel_time}
-  norm_footway_obstacle_1p00m__oncoming_3__no_people: {recommended_horizon_steps: 594, status: free_travel_time}
   norm_building_door_0p90m__oncoming_1__no_people: {recommended_horizon_steps: 594, status: free_travel_time}
-  norm_building_door_0p90m__oncoming_2__no_people: {recommended_horizon_steps: 594, status: free_travel_time}
-  norm_building_door_0p90m__oncoming_3__no_people: {recommended_horizon_steps: 594, status: free_travel_time}
   counter_corridor_1p50_line_0p00: {recommended_horizon_steps: 546, status: free_travel_time}
   counter_corridor_1p50_line_0p16: {recommended_horizon_steps: 546, status: free_travel_time}
   counter_corridor_1p65_line_0p00: {recommended_horizon_steps: 546, status: free_travel_time}
@@ -39,23 +23,23 @@ scenarios:
   counter_door_1p25_crossing: {recommended_horizon_steps: 524, status: free_travel_time}
   counter_door_1p25_crossing_later: {recommended_horizon_steps: 524, status: free_travel_time}
   counter_door_1p25_toward: {recommended_horizon_steps: 524, status: free_travel_time}
-  counter_door_1p25_through: {recommended_horizon_steps: 524, status: free_travel_time}
-  counter_door_1p25_through_pause: {recommended_horizon_steps: 524, status: free_travel_time}
+  counter_door_1p25_from_opening: {recommended_horizon_steps: 524, status: free_travel_time}
+  counter_door_1p25_from_opening_later: {recommended_horizon_steps: 524, status: free_travel_time}
   counter_door_1p35_crossing: {recommended_horizon_steps: 524, status: free_travel_time}
   counter_door_1p35_crossing_later: {recommended_horizon_steps: 524, status: free_travel_time}
   counter_door_1p35_toward: {recommended_horizon_steps: 524, status: free_travel_time}
-  counter_door_1p35_through: {recommended_horizon_steps: 524, status: free_travel_time}
-  counter_door_1p35_through_pause: {recommended_horizon_steps: 524, status: free_travel_time}
+  counter_door_1p35_from_opening: {recommended_horizon_steps: 524, status: free_travel_time}
+  counter_door_1p35_from_opening_later: {recommended_horizon_steps: 524, status: free_travel_time}
   counter_door_1p45_crossing: {recommended_horizon_steps: 524, status: free_travel_time}
   counter_door_1p45_crossing_later: {recommended_horizon_steps: 524, status: free_travel_time}
   counter_door_1p45_toward: {recommended_horizon_steps: 524, status: free_travel_time}
-  counter_door_1p45_through: {recommended_horizon_steps: 524, status: free_travel_time}
-  counter_door_1p45_through_pause: {recommended_horizon_steps: 524, status: free_travel_time}
+  counter_door_1p45_from_opening: {recommended_horizon_steps: 524, status: free_travel_time}
+  counter_door_1p45_from_opening_later: {recommended_horizon_steps: 524, status: free_travel_time}
   counter_door_1p85_crossing: {recommended_horizon_steps: 524, status: free_travel_time}
   counter_door_1p85_crossing_later: {recommended_horizon_steps: 524, status: free_travel_time}
   counter_door_1p85_toward: {recommended_horizon_steps: 524, status: free_travel_time}
-  counter_door_1p85_through: {recommended_horizon_steps: 524, status: free_travel_time}
-  counter_door_1p85_through_pause: {recommended_horizon_steps: 524, status: free_travel_time}
+  counter_door_1p85_from_opening: {recommended_horizon_steps: 524, status: free_travel_time}
+  counter_door_1p85_from_opening_later: {recommended_horizon_steps: 524, status: free_travel_time}
   counter_door_1p25_empty: {recommended_horizon_steps: 524, status: free_travel_time}
   counter_door_1p35_empty: {recommended_horizon_steps: 524, status: free_travel_time}
   counter_door_1p45_empty: {recommended_horizon_steps: 524, status: free_travel_time}

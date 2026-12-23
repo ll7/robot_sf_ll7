@@ -62,7 +62,7 @@ CONSTANT_VELOCITY = {"": "_pred_cv", "_legacy_plant": "_legacy_plant"}
 # Constant-velocity reference addenda of _main and _wave_2 (plan amendment 2026-12-15); their
 # like-for-like check is test_cv_reference_addenda_v0_2_0.py.
 CV_REFERENCE_ADDENDA = dict.fromkeys(
-    ("_main_cvref", "_main_cvref_w28", "_wave_2_cvref", "_wave_2_cvref_w28"), "_pred_cv"
+    ("_main_cvref", "_main_cvref_w28", "_wave_2_cvref", "_wave_2_cvref_w28"), "_h20_pred_cv"
 )
 
 

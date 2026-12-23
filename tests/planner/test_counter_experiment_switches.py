@@ -4,6 +4,8 @@
   least (van den Berg et al. 2011, section 5.3), and the bounded sampler stops. Each can use the
   other's rule.
 * The sampler's gap to pedestrians, apart from its gap to walls.
+* What GA3C-CADRL's network sees: nobody.
+* Who counts for the hybrids' 0.6 m/s band: nobody, or only people ahead.
 """
 
 from __future__ import annotations
@@ -171,6 +173,58 @@ def test_sampler_keeps_the_wider_gap_beside_a_person(base):
     assert own < 0.10 <= wider + 0.02
 
 
+def test_ga3c_without_people_in_its_input_drives_as_in_an_empty_room(base):
+    passage, obs = _gap_ahead(base, 2.0, speed=0.4)
+    own = _policy("sacadrl", base, passage)
+    hidden = _policy("sacadrl", base, passage, sacadrl_hide_people=True)
+    empty = _people(passage, obs, [], [])
+    before = {key: np.copy(value) for key, value in obs.items()}
+    assert hidden(obs) == own(empty)
+    assert own(obs) != own(empty)  # the person matters here
+    assert all(np.array_equal(before[key], obs[key]) for key in obs)
+    assert hidden._planner_adapter.diagnostics()["hidden_people_steps"] == 1
+    assert "hidden_people_steps" not in own._planner_adapter.diagnostics()
+
+
+@pytest.mark.parametrize("key", [inputs.HYBRID, inputs.CONTINUOUS])
+def test_hybrid_band_can_ignore_people_behind(base, key):
+    """The 0.6 m/s band runs from 0.25 to 1.37 m of surface gap."""
+    passage, obs = _gap_ahead(base, 3.0, speed=0.4)
+
+    def level(policy, *people):
+        adapter = policy._planner_adapter
+        places = [[side * (inputs.R + inputs.P + gap), 0.0] for side, gap in people]
+        state = adapter._extract_state(_people(passage, obs, places, [[0.0, 0.0]] * len(places)))
+        cap = adapter._v4_human_speed_cap(state)
+        safety = adapter._last_v4_speed_safety
+        assert cap <= safety["braking_cap"] + 1e-9
+        return safety["level"]
+
+    own = _policy(key, base, passage)
+    ahead = _policy(key, base, passage, v4_moderate_band_people="ahead")
+    never = _policy(key, base, passage, v4_moderate_clearance_human=0.25)
+    front, back = 1, -1
+    for people, expected in (
+        ([(front, 1.0)], ("moderate", "moderate", "braking")),
+        ([(back, 1.0)], ("moderate", "braking", "braking")),
+        ([(back, 0.3), (front, 1.0)], ("moderate", "moderate", "braking")),
+        ([(back, 0.2)], ("slow", "slow", "slow")),
+        ([(back, 0.1)], ("stop", "stop", "stop")),
+        ([(back, 1.5)], ("braking", "braking", "braking")),
+    ):
+        assert tuple(level(p, *people) for p in (own, ahead, never)) == expected, people
+    safety = ahead._planner_adapter.diagnostics()["speed_safety"]
+    assert safety["moderate_band_people"] == "ahead"
+    assert safety["moderate_band_released_steps"] == 1
+    assert "moderate_band_people" not in own._planner_adapter.diagnostics()["speed_safety"]
+
+
+def test_hybrid_band_refuses_an_unknown_choice(base):
+    passage, _ = _gap_ahead(base, 3.0)
+    with pytest.raises(ValueError, match="v4_moderate_band_people"):
+        _policy(inputs.HYBRID, base, passage, v4_moderate_band_people="behind")
+
+
 @pytest.mark.parametrize(
     ("name", "value", "error"),
     [
@@ -178,6 +232,7 @@ def test_sampler_keeps_the_wider_gap_beside_a_person(base):
         ("sampling_no_free_motion_rule", True, ValueError),
         ("sampling_pedestrian_margin", -0.1, ValueError),
         ("sampling_pedestrian_margin", "wide", TypeError),
+        ("sacadrl_hide_people", 1, TypeError),
     ],
 )
 def test_switches_refuse_unknown_values(name, value, error):
@@ -191,6 +246,7 @@ def test_switches_enter_the_settings_only_when_changed():
         "orca_no_free_velocity_rule": "stop",
         "sampling_no_free_motion_rule": "least_blocked",
         "sampling_pedestrian_margin": 0.1,
+        "sacadrl_hide_people": True,
     }
     assert not set(changed) & set(default)
     assert SocNavPlannerConfig(**changed).to_dict() == {**default, **changed}
@@ -214,6 +270,8 @@ def test_switches_enter_the_settings_only_when_changed():
             "socnav_sampling_release_v0_2_0_people_margin_010",
             {"sampling_pedestrian_margin": 0.1},
         ),
+        ("orca", "orca_release_v0_2_0_people_horizon_1s", {"orca_time_horizon": 1.0}),
+        ("sacadrl", "socnav_release_v0_2_0_hidden_people", {"sacadrl_hide_people": True}),
     ],
 )
 def test_profile_changes_one_setting_of_the_release_planner(base, key, file, change):
@@ -234,3 +292,42 @@ def test_profile_changes_one_setting_of_the_release_planner(base, key, file, cha
 
     release = resolved(row["algo_config"])
     assert resolved(f"configs/algos/{file}.yaml") == {**release, **change}
+
+
+BAND = "configs/policy_search/candidates/{}_release_0_2_0_{}.yaml"
+
+
+@pytest.mark.parametrize(
+    ("key", "path", "change"),
+    [
+        (
+            "risk_dwa",
+            "configs/algos/risk_dwa_release_v0_2_0_person_gap_015.yaml",
+            {"safe_distance": 0.15},
+        ),
+        *(
+            (key, BAND.format(key, tag), change)
+            for key in (inputs.HYBRID, inputs.CONTINUOUS)
+            for tag, change in (
+                ("no_moderate_band", {"v4_moderate_clearance_human": 0.25}),
+                ("moderate_band_ahead", {"v4_moderate_band_people": "ahead"}),
+            )
+        ),
+    ],
+)
+def test_other_profiles_change_one_setting_too(base, key, path, change):
+    row = inputs.PLANNERS[key]
+
+    def resolved(file):
+        file = file.strip()
+        algo, config = inputs.loop.resolve_episode_policy_runtime(
+            default_algo=row["algo"],
+            algo_config_path=file,
+            algo_config=inputs.loop._parse_algo_config(file),
+            scenario=base[0],
+            seed=1001,
+        )
+        passage, _, _, _ = inputs._passage(base[1], 1.80, 0, 0, 0, people=False)
+        return vars(inputs._policy(algo, config, base[0], passage, 1001)._planner_adapter.config)
+
+    assert resolved(path) == {**resolved(row["algo_config"]), **change}

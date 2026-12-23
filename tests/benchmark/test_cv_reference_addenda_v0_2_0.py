@@ -73,7 +73,7 @@ def _expected_planners(parent: dict[str, Any]) -> list[dict[str, Any]]:
             expected = dict(entry)
             learned = f"configs/algos/{entry['key']}_release_v0_2_0_h20.yaml"
             assert entry["algo_config"] == learned
-            expected["algo_config"] = learned.replace("_h20.yaml", "_pred_cv.yaml")
+            expected["algo_config"] = learned.replace("_h20.yaml", "_h20_pred_cv.yaml")
             entries.append(expected)
     return entries
 

@@ -2,7 +2,7 @@
 
 * The three scaled doorways of the main set with a route point 1 m before the entry, or without
   people. The maps stay the ones of the main set.
-* The 21 sidewalk scenes without people, on their own maps.
+* The five layouts of the 21 sidewalk scenes without people, on their own maps.
 * A corridor 4 m long, 1.50, 1.65 or 1.80 m wide. One person comes the other way on the centre
   line or 0.16 m beside it.
 * Centred doorways 0.26 m deep and 1.25, 1.35, 1.45 or 1.85 m wide with one person, and empty.
@@ -19,13 +19,15 @@ from __future__ import annotations
 import json
 from copy import deepcopy
 from dataclasses import replace
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
 from loguru import logger
 
 from robot_sf.benchmark.scenario import passage_set_cells as passages
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 SCENARIOS = passages.REPO_ROOT / "configs" / "scenarios"
 SCHEDULES = passages.REPO_ROOT / "configs" / "benchmarks" / "horizon_schedules"
@@ -41,8 +43,20 @@ ROUTE_FILE = SCENARIOS / "routes" / "scaled_doorway_point_before_entry.yaml"
 
 DOORWAYS = tuple(f"classic_doorway_{level}_scaled_v1" for level in ("low", "medium", "high"))
 #: Route of the scaled doorways with one more point, 1 m before the entry at x = 23 m and in the
-#: middle of the opening from y = 11.91 to 14.87 m. The robot comes from the right.
-DOORWAY_ROUTE = ((31.0, 13.45), (24.0, 13.39), (8.0, 13.45))
+#: middle of the opening from y = 12.91 to 14.87 m. The robot comes from the right.
+DOORWAY_ROUTE = ((31.0, 13.45), (24.0, 13.89), (8.0, 13.45))
+
+#: One scene for each layout. Without people the scenes of a layout are the same scene.
+SIDEWALK_LAYOUTS = tuple(
+    f"norm_{layout}__oncoming_1"
+    for layout in (
+        "footway_1p80m",
+        "footway_2p50m",
+        "footway_obstacle_1p22m",
+        "footway_obstacle_1p00m",
+        "building_door_0p90m",
+    )
+)
 
 CORRIDOR_WIDTHS_M = (1.50, 1.65, 1.80)
 CORRIDOR_LINES_M = (0.0, 0.16)
@@ -93,9 +107,9 @@ def corridor_scenes() -> list[passages.Scene]:
 def _door_walkers() -> dict[str, tuple[passages.Walker, dict[str, Any]]]:
     """Return the five one-person variants of a doorway.
 
-    ``crossing`` and ``toward`` meet the robot 1.5 m before the entry. ``crossing_later`` starts
-    2 s later. ``through`` reaches the middle of the opening at the moment when the robot is
-    1.5 m before the entry and walks on; ``through_pause`` stands there for 2 s first.
+    ``crossing`` and ``toward`` meet the robot 1.5 m before the entry; ``crossing_later`` starts
+    2 s later. ``from_opening`` stands in the opening and sets off toward the robot at once,
+    ``from_opening_later`` after 2 s. They meet the robot about 3.4 and 2.0 m before the entry.
     """
     speed, line = passages.WALKING_SPEED_M_S, passages.CENTRE_Y
     meeting_x = passages.OPENING_X - BEFORE_ENTRY_M
@@ -112,18 +126,18 @@ def _door_walkers() -> dict[str, tuple[passages.Walker, dict[str, Any]]]:
     # The walking line turns aside only behind the meeting point.
     onward = ((meeting_x - 1.0, line), passages._exit(meeting_x - 2.0, -1, 1))
     toward = passages.Walker("h1", (meeting_x + arrives * speed, line), onward, speed)
-    through = passages.Walker(
-        "h1", (inside + arrives * speed, line), ((inside, line), *onward), speed
-    )
+    early_exit = ((passages.START_X + 1.5, line), passages._exit(passages.START_X, -1, 1))
+    from_opening = passages.Walker("h1", (inside, line), early_exit, speed)
     at_meeting = {"meeting_point": [meeting_x, line]}
-    in_opening = {"direction": "toward", "meeting_point": [round(inside, 4), line]}
+    # Both on the line: the walker from the opening and a robot that drives from its start.
+    in_opening = {"direction": "toward"}
     later = replace(crossing, delay=crossing.delay + PAUSE_S)
     return {
         "crossing": (crossing, {"direction": "crossing", **at_meeting}),
         "crossing_later": (later, {"direction": "crossing", **at_meeting}),
         "toward": (toward, {"direction": "toward", **at_meeting}),
-        "through": (through, in_opening),
-        "through_pause": (replace(through, wait_at=(0, PAUSE_S)), in_opening),
+        "from_opening": (from_opening, in_opening),
+        "from_opening_later": (replace(from_opening, delay=PAUSE_S), in_opening),
     }
 
 
@@ -208,9 +222,14 @@ def render_all() -> dict[Path, str]:
 
     walks = yaml.safe_load(SIDEWALKS.read_text(encoding="utf-8"))
     walk_steps = _steps(SIDEWALK_SCHEDULE)
-    empty = [_variant(e, "no_people", **{_NO_PEOPLE: True}) for e in walks["scenarios"]]
+    empty = [
+        _variant(e, "no_people", **{_NO_PEOPLE: True})
+        for e in walks["scenarios"]
+        if e["name"] in SIDEWALK_LAYOUTS
+    ]
+    assert len(empty) == len(SIDEWALK_LAYOUTS)
     files[SCENARIOS / "counter_sidewalks_empty.yaml"] = _text(
-        "the sidewalk scenes without people", {**walks, "scenarios": empty}
+        "the five sidewalk layouts without people", {**walks, "scenarios": empty}
     )
     steps |= {e["name"]: walk_steps[e["name"].removesuffix("__no_people")] for e in empty}
 
@@ -236,9 +255,7 @@ def render_all() -> dict[Path, str]:
 
 
 def _own_steps(matrix: dict[str, Any]) -> dict[str, int]:
-    return {
-        e["name"]: e["simulation_config"]["max_episode_steps"] for e in matrix["scenarios"]
-    }
+    return {e["name"]: e["simulation_config"]["max_episode_steps"] for e in matrix["scenarios"]}
 
 
 def main() -> int:

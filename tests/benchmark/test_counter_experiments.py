@@ -1,0 +1,197 @@
+"""Scenes, table and part files of the counter-experiments."""
+
+from __future__ import annotations
+
+import gzip
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+import yaml
+from shapely.geometry import LineString
+from shapely.ops import unary_union
+
+from robot_sf.benchmark.map_runner import map_runner
+from robot_sf.benchmark.scenario import counter_scene_cells as cells
+from robot_sf.benchmark.scenario import passage_set_cells as passages
+from robot_sf.training.scenario_loader import build_robot_config_from_scenario, load_scenarios
+from scripts.tools import build_counter_experiment_parts as parts
+from scripts.validation import compare_trips
+
+CONFIGS = Path("configs/scenarios")
+
+
+def _scenes(name):
+    return {s["name"]: dict(s) for s in load_scenarios(CONFIGS / name)}
+
+
+def _map(scene, path):
+    config = build_robot_config_from_scenario(scene, scenario_path=(CONFIGS / path).resolve())
+    (world,) = config.map_pool.map_defs.values()
+    return world
+
+
+def _start(scene, path, seed=1002):
+    """Reset one trip and return its first frame."""
+    row = map_runner._run_map_episode(
+        scene,
+        seed,
+        horizon=1,
+        dt=0.1,
+        record_forces=False,
+        snqi_weights=None,
+        snqi_baseline=None,
+        algo="goal",
+        scenario_path=(CONFIGS / path).resolve(),
+        record_simulation_step_trace=True,
+    )
+    return row["algorithm_metadata"]["simulation_step_trace"]["reset"]
+
+
+def test_files_are_the_generator_output():
+    files = cells.render_all()
+    assert {p for p in files if p.suffix == ".svg"} == set(cells.MAP_DIR.glob("*.svg"))
+    for path, text in files.items():
+        assert path.read_text(encoding="utf-8") == text, path.name
+
+
+@pytest.mark.parametrize("name", cells.DOORWAYS)
+def test_doorway_changes_only_the_route_or_the_people(name):
+    main, own = "classic_interactions_francis2023_release_v0_2_0.yaml", "counter_doorways.yaml"
+    scenes = _scenes(own)
+    original = _scenes(main)[name]
+    route, empty = scenes[f"{name}__point_before_entry"], scenes[f"{name}__no_people"]
+    before, after = _map(original, main), _map(route, own)
+    old, new = before.robot_routes[0], after.robot_routes[0]
+    assert (new.waypoints[0], new.waypoints[-1]) == (old.waypoints[0], old.waypoints[-1])
+    assert (new.spawn_zone, new.goal_zone) == (old.spawn_zone, old.goal_zone)
+    (point,) = new.waypoints[1:-1]
+    # Both wall pieces end at the entry, x = 23 m, and leave the opening between them.
+    walls = unary_union([p for o in before.obstacles for p in o.iter_polygons()])
+    probe = LineString([(22.0, 1.5), (22.0, 26.5)]).difference(walls).bounds
+    assert point == (23.0 + 1.0, pytest.approx((probe[1] + probe[3]) / 2))
+    first, second, third = _start(original, main), _start(route, own), _start(empty, own)
+    assert first["robot"]["position"] == second["robot"]["position"] == third["robot"]["position"]
+    assert first["pedestrians"] == second["pedestrians"]
+    assert first["pedestrians"] and not third["pedestrians"]
+
+
+def test_empty_sidewalks_are_the_five_layouts():
+    full, own = "sidewalk_norm_set_v0_2_0.yaml", "counter_sidewalks_empty.yaml"
+    originals, empty = _scenes(full), _scenes(own)
+    assert len(originals) == 21 and len(empty) == 5
+
+    def layout(world):
+        lines = sorted(str(o.vertices) for o in world.obstacles)
+        route = world.robot_routes[0]
+        return str((lines, route.waypoints, route.spawn_zone, route.goal_zone))
+
+    covered = [layout(_map(s, own)) for s in empty.values()]
+    assert len(set(covered)) == 5
+    assert {layout(_map(s, full)) for s in originals.values()} == set(covered)
+    for name, scene in empty.items():
+        start = _start(scene, own)
+        assert not start["pedestrians"]
+        original = _start(originals[name.removesuffix("__no_people")], full)
+        assert start["robot"]["position"] == original["robot"]["position"]
+
+
+def test_corridors_and_doors_have_the_named_size_and_times():
+    rows = [*cells.corridor_scenes(), *cells.door_scenes(), *cells.empty_door_scenes()]
+    assert len({scene.name for scene in rows}) == 6 + 20 + 4
+    for scene in rows:
+        walls = unary_union([_box(b) for b in scene.walls])
+        x = (passages.OPENING_X + scene.far_x) / 2
+        free = LineString([(x, 1.0), (x, 11.0)]).difference(walls).length
+        assert free == pytest.approx(scene.facts["width_m"], abs=1e-6)
+        assert scene.far_x - passages.OPENING_X == pytest.approx(scene.facts["depth_m"])
+    walkers = {v: w for v, (w, _) in cells._door_walkers().items()}
+    robot = passages.robot_time(passages.OPENING_X - 1.5 - passages.START_X)
+
+    def reaches_line(walker):
+        ahead = abs(walker.start[1] - 6.0) if walker.start[1] != 6.0 else walker.start[0] - 7.5
+        return walker.delay + ahead / walker.speed
+
+    assert reaches_line(walkers["crossing"]) == pytest.approx(robot)
+    assert reaches_line(walkers["toward"]) == pytest.approx(robot)
+    assert reaches_line(walkers["crossing_later"]) == pytest.approx(robot + 2.0)
+    assert walkers["from_opening"].delay == 0.0 and walkers["from_opening_later"].delay == 2.0
+    assert {w.speed for w in walkers.values()} == {1.3}
+
+
+def _box(area):
+    from shapely.geometry import box
+
+    x, y, width, height = area
+    return box(x, y, x + width, y + height)
+
+
+def test_every_condition_changes_its_campaign_and_counts_the_planned_trips():
+    trips = {}
+    for name, condition in parts.conditions().items():
+        campaign, limits = parts.campaign_for(name, condition)
+        trips[name] = len(limits) * len(campaign["planners"]) * condition["starts"]
+        for entry in campaign["planners"]:
+            if entry.get("algo_config"):
+                assert Path(entry["algo_config"].strip()).is_file()
+    assert trips["people_only_brake"] == trips["people_only_step_aside"] == 5700
+    assert trips["people_neither"] == 570
+    assert trips["corridor"] + trips["corridor_hold_outside"] == 900
+    assert trips["corridor_orca_horizon_1s"] == 180
+    assert trips["passages_people"] == 6000 and trips["passages_empty_and_probes"] == 4200
+    assert trips["doors_people"] + trips["doors_empty"] == 2400
+    assert trips["sidewalks_empty"] == 500 and trips["hidden_people"] <= 240
+    assert trips["half_step"] == 1600
+    assert sum(n for name, n in trips.items() if name.startswith("repeat_")) == 308
+    assert trips["other_computer"] == trips["without_recording"] == 60
+
+
+def test_halved_step_doubles_every_time_limit():
+    table = parts.conditions()
+    _, half = parts.campaign_for("half", table["half_step"])
+    _, whole = parts.campaign_for(
+        "whole", {k: v for k, v in table["half_step"].items() if k in ("campaign", "scenarios")}
+    )
+    assert half == {name: 2 * steps for name, steps in whole.items()} and len(half) == 16
+
+
+def test_parts_cover_each_trip_once(tmp_path):
+    chosen = "corridor,corridor_hold_outside,people_neither"
+    arguments = ["--round", "t", "--out", str(tmp_path), "--only", chosen, "--hosts", "a,b"]
+    assert parts.main([*arguments, "--hours", "0.05"]) == 0
+    seen = []
+    for name in json.loads((tmp_path / "want_rt.json").read_text()):
+        part = yaml.safe_load((tmp_path / "cfg" / f"{name}.yaml").read_text())
+        starts = yaml.safe_load((tmp_path / "cfg" / f"starts_{name}.yaml").read_text())["starts"]
+        condition = name.rsplit("_", 3)[0]
+        (planner,) = part["planners"]
+        seen += [
+            (condition, planner["key"], s, n) for s in part["scenario_candidates"] for n in starts
+        ]
+    assert len(seen) == len(set(seen)) == 540 + 360 + 570
+    queued = [n for h in "ab" for n in (tmp_path / f"queue_rt_{h}.txt").read_text().split()]
+    assert sorted(queued) == sorted(json.loads((tmp_path / "want_rt.json").read_text()))
+
+
+def _output(folder, x=1.0, ending="success", seed=1):
+    arm = folder / "goal__differential_drive"
+    arm.mkdir(parents=True)
+    step = {"robot": {"position": [x, 2.0]}, "events": [], "rl": {"reward": np.random.rand()}}
+    (arm / "p.gz").write_bytes(gzip.compress(json.dumps({"steps": [step]}).encode()))
+    row = {"scenario_id": "s", "seed": seed, "termination_reason": ending, "steps": 1}
+    row |= {"outcome": {}, "episode_trajectory": {"path": "p.gz"}}
+    (arm / "episodes.jsonl").write_text(json.dumps(row) + "\n")
+    return str(folder)
+
+
+def test_trip_comparison_finds_each_kind_of_difference(tmp_path, capsys):
+    same, other = _output(tmp_path / "a"), _output(tmp_path / "b")
+    assert compare_trips.main([same, other]) == 0
+    moved = _output(tmp_path / "c", x=1.0 + 1e-6)
+    assert compare_trips.main([same, moved]) == 1
+    assert "goal, s: step 0, robot.position" in capsys.readouterr().out
+    assert compare_trips.main([same, moved, "--tolerance", "1e-5"]) == 0
+    assert compare_trips.main([same, moved, "--endings-only"]) == 0
+    assert compare_trips.main([same, _output(tmp_path / "d", ending="collision")]) == 1
+    assert compare_trips.main([same, _output(tmp_path / "e", seed=2)]) == 1

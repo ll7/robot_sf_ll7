@@ -46,7 +46,8 @@ class HoldOutside:
 
     While the body of any person touches ``entry_x_m`` to ``exit_x_m``, the forward speed is
     limited so that braking with ``deceleration_m_s2`` stops the robot's front ``gap_m`` before
-    the entry. A robot whose front has reached the entry is no longer held.
+    the entry. A robot that is too fast when the person enters stops closer to the entry, and one
+    whose front has reached the entry is no longer held.
     """
 
     entry_x_m: float
@@ -144,7 +145,7 @@ class EpisodeInterventions:
         """Resolve the parts for simulation steps of ``dt`` seconds."""
         self._parts = parse_interventions(raw)
         self._dt = float(dt)
-        self._counts = {name: 0 for name in self._parts}
+        self._counts = dict.fromkeys(self._parts, 0)
         self._first: dict[str, int] = {}
         self._command: Any = None
         self._every = 1

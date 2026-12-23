@@ -12,7 +12,7 @@ public configuration field with its type, default, and stability class.
 - uv package manager (https://docs.astral.sh/uv/)
 
 Optional (GPU):
-- CUDA for `torch[cuda]` if using the `gpu` extra
+- CUDA for `torch` if using the `gpu` extra
 
 ## Install
 1) Install uv (one-time):

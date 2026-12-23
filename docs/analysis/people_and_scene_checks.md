@@ -136,12 +136,12 @@ episode in this simulator, and a person who vanishes in sight of the robot would
   that never slows.
 * **Known before.** Nothing about arrivals.
 
-## Sheet 5b: the end of the crossing in the 1.80 m events
+## Sheet 5b: the end of the crossing in the side-entry and delayed-second events
 
 * **Requirement.** In the side-entry and delayed-second events the person crosses, pauses for 2.0 s at the end of the crossing and
   "the robot reaches the pedestrian at that point" at the longer headways (`docs/footway_scenario_coverage_v0_2_0.md`).
-  The authored point is (14, 1.48), 0.42 m beside the robot's route line and 0.20 m before wall contact.
-* **Broken.** The person arrives at 1.42 m/s, overshoots the point by 0.20 m and runs into the wall. The wall takes 0.32 to 0.72 m/s in one
+  The authored point at 1.80 m is (14, 1.48), 0.42 m beside the robot's route line and 0.20 m before wall contact.
+* **Broken.** At 1.80 m the person arrives at 1.42 m/s, overshoots the point by 0.20 m and runs into the wall. The wall takes 0.32 to 0.72 m/s in one
   step. At the headways of 1.0 and 1.6 s the robot therefore meets a person who has just been moved out of its way.
 * **Proof.** The script alone: 27 of 30 plays (six scenes, five starts).
 * **Concerned.** All planners. The overshoot helps those that drive on without slowing.
@@ -151,17 +151,20 @@ episode in this simulator, and a person who vanishes in sight of the robot would
 * **Control.** Release and crossing of the robot's route line stay in the same step, within 0.01 m. Gap to a robot that never slows, script alone, five
   starts (negative: the bodies would overlap):
 
-  | Event | Headway | 1.80 m before | 1.80 m now | 2.50 m, unchanged |
-  | --- | --- | --- | --- | --- |
-  | side entry | 0.6 s | -0.42 to -0.34 m | the same | -0.58 to -0.44 m |
-  | side entry | 1.0 s | -0.19 to -0.07 m | -0.25 to -0.21 m | -0.31 to -0.12 m |
-  | side entry | 1.6 s | -0.03 to -0.01 m | -0.21 m | -0.13 to -0.02 m |
-  | delayed second | 0.6 s | -0.56 to -0.46 m | the same | -0.55 to -0.49 m |
-  | delayed second | 1.0 s | -0.09 to -0.01 m | -0.21 to -0.19 m | -0.27 to -0.05 m |
-  | delayed second | 1.6 s | -0.11 to -0.01 m | -0.21 to -0.19 m | -0.12 to -0.02 m |
+  | Event | Headway | 1.80 m before | 1.80 m now | 2.50 m before | 2.50 m now |
+  | --- | --- | --- | --- | --- | --- |
+  | side entry | 0.6 s | -0.42 to -0.34 m | the same | -0.58 to -0.44 m | the same |
+  | side entry | 1.0 s | -0.19 to -0.07 m | -0.25 to -0.21 m | -0.31 to -0.12 m | -0.37 to -0.16 m |
+  | side entry | 1.6 s | -0.03 to -0.01 m | -0.21 m | -0.13 to -0.02 m | -0.21 to -0.01 m |
+  | delayed second | 0.6 s | -0.56 to -0.46 m | the same | -0.55 to -0.49 m | the same |
+  | delayed second | 1.0 s | -0.09 to -0.01 m | -0.21 to -0.19 m | -0.27 to -0.05 m | -0.30 to -0.13 m |
+  | delayed second | 1.6 s | -0.11 to -0.01 m | -0.21 to -0.19 m | -0.12 to -0.02 m | -0.15 to -0.02 m |
 
   A robot that keeps to its route and only waits for the person finishes after 15.0 to 20.8 s. The time limit is 59.4 s.
-* **Open.** At 2.50 m the person overshoots the same kind of point by up to 0.37 m, without reaching the wall.
+* **The 2.50 m events.** They carry the same line, so that both widths follow one rule. The person never reached the wall there, so this is no repair
+  of an impact. Over all corrections the crossing of the robot's route line shifts by at most 2.4 ms and 21 mm (60 plays). The line does not
+  bring the person to the authored point (14, 1.83) as at 1.80 m. The person walks at 1.6 to 2.25 m/s and needs 0.6 to 1.1 m to stop, and the point lies
+  0.42 m behind the route line. The person still goes up to 0.32 m too far (before up to 0.37 m) and comes back.
 
 ## Sheet 5c: the turn into the lane in the 2.50 m blind-corner events
 
@@ -296,6 +299,24 @@ Ten planners, nine event scenes, starts 1001 to 1005, 450 paired runs. The wall 
 | Hybrid with corridor goals | 24 | 24 |
 | Prediction planner | 30 | 30 |
 | Predictive CEM | 23 | 23 |
+
+### The 2.50 m side-entry and delayed-second events
+
+Ten planners, six event scenes, starts 1001 to 1005, 300 paired runs. The person crosses the route line in the same step in 263 of 268 runs and 0.1 or 0.2 s
+earlier in five. 221 runs arrive instead of 208. Written before the runs was a change of at most 2 of 30 per planner. Two planners go beyond it.
+
+| Planner | Arrivals of 30 before | Now |
+| --- | ---: | ---: |
+| Goal baseline | 15 | 13 |
+| GA3C-CADRL | 5 | 5 |
+| Social force | 7 | 16 |
+| ORCA | 14 | 12 |
+| SocNav sampling | 17 | 25 |
+| Risk-DWA, both hybrids, prediction planner, predictive CEM | 30 each | 30 each |
+
+All 21 changed endings are close calls: where the bodies did not touch, at most 0.11 m lay between them. In the 17 runs that are gained the
+person had gone too far and was touched 0.06 to 0.19 m on the way back to the authored point. The likely reason for the gain is that the person now goes less far and
+so comes back less. At 1.80 m the same line costs arrivals, because there the wall no longer moves the person out of the robot's way.
 
 ### The source in the double bottleneck
 

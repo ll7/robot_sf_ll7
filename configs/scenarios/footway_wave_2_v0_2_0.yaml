@@ -653,6 +653,7 @@ scenarios:
     start: [14.0, 4.5]
     goal: null
     trajectory: [[14.0, 4.5], [14.0, 2.25], [14, 1.83], [16.0, 1.4], [32.0, 1.4]]
+    wait_at: [{waypoint_index: 2, wait_s: 0.0}]
     speed_m_s: 2.25
     metadata: {preserve_authored_speed: true}
     hold_until_robot_within_m: 3.0
@@ -672,6 +673,7 @@ scenarios:
     start: [14.0, 4.5]
     goal: null
     trajectory: [[14.0, 4.5], [14.0, 2.25], [14, 1.83], [16.0, 1.4], [32.0, 1.4]]
+    wait_at: [{waypoint_index: 2, wait_s: 0.0}]
     speed_m_s: 2.25
     metadata: {preserve_authored_speed: true}
     role: wait
@@ -687,6 +689,7 @@ scenarios:
     start: [14.0, 4.5]
     goal: null
     trajectory: [[14.0, 4.5], [14.0, 2.25], [14, 1.83], [16.0, 1.4], [32.0, 1.4]]
+    wait_at: [{waypoint_index: 2, wait_s: 0.0}]
     speed_m_s: 1.6
     metadata: {preserve_authored_speed: true}
     hold_until_robot_within_m: 3.0
@@ -706,6 +709,7 @@ scenarios:
     start: [14.0, 4.5]
     goal: null
     trajectory: [[14.0, 4.5], [14.0, 2.25], [14, 1.83], [16.0, 1.4], [32.0, 1.4]]
+    wait_at: [{waypoint_index: 2, wait_s: 0.0}]
     speed_m_s: 1.6
     metadata: {preserve_authored_speed: true}
     role: wait
@@ -721,6 +725,7 @@ scenarios:
     start: [14.0, 4.5]
     goal: null
     trajectory: [[14.0, 4.5], [14.0, 2.25], [14, 1.83], [16.0, 1.4], [32.0, 1.4]]
+    wait_at: [{waypoint_index: 2, wait_s: 0.0}]
     speed_m_s: 1.6
     metadata: {preserve_authored_speed: true}
     hold_until_robot_within_m: 3.0
@@ -740,6 +745,7 @@ scenarios:
     start: [14.0, 4.5]
     goal: null
     trajectory: [[14.0, 4.5], [14.0, 2.25], [14, 1.83], [16.0, 1.4], [32.0, 1.4]]
+    wait_at: [{waypoint_index: 2, wait_s: 0.0}]
     speed_m_s: 1.6
     metadata: {preserve_authored_speed: true}
     role: wait
@@ -955,6 +961,7 @@ scenarios:
     start: [14.0, 5.05]
     goal: null
     trajectory: [[14.0, 5.05], [14.0, 2.25], [14, 1.83], [16.0, 1.4], [31.2, 1.4]]
+    wait_at: [{waypoint_index: 2, wait_s: 0.0}]
     speed_m_s: 2.05
     metadata: {preserve_authored_speed: true}
     hold_until_robot_within_m: 3.0
@@ -983,6 +990,7 @@ scenarios:
     start: [14.0, 5.05]
     goal: null
     trajectory: [[14.0, 5.05], [14.0, 2.25], [14, 1.83], [16.0, 1.4], [31.2, 1.4]]
+    wait_at: [{waypoint_index: 2, wait_s: 0.0}]
     speed_m_s: 2.05
     metadata: {preserve_authored_speed: true}
     role: wait
@@ -1008,6 +1016,7 @@ scenarios:
     start: [14.0, 5.05]
     goal: null
     trajectory: [[14.0, 5.05], [14.0, 2.25], [14, 1.83], [16.0, 1.4], [31.2, 1.4]]
+    wait_at: [{waypoint_index: 2, wait_s: 0.0}]
     speed_m_s: 1.6
     metadata: {preserve_authored_speed: true}
     hold_until_robot_within_m: 3.0
@@ -1036,6 +1045,7 @@ scenarios:
     start: [14.0, 5.05]
     goal: null
     trajectory: [[14.0, 5.05], [14.0, 2.25], [14, 1.83], [16.0, 1.4], [31.2, 1.4]]
+    wait_at: [{waypoint_index: 2, wait_s: 0.0}]
     speed_m_s: 1.6
     metadata: {preserve_authored_speed: true}
     role: wait
@@ -1061,6 +1071,7 @@ scenarios:
     start: [14.0, 5.05]
     goal: null
     trajectory: [[14.0, 5.05], [14.0, 2.25], [14, 1.83], [16.0, 1.4], [31.2, 1.4]]
+    wait_at: [{waypoint_index: 2, wait_s: 0.0}]
     speed_m_s: 1.6
     metadata: {preserve_authored_speed: true}
     hold_until_robot_within_m: 3.0
@@ -1089,6 +1100,7 @@ scenarios:
     start: [14.0, 5.05]
     goal: null
     trajectory: [[14.0, 5.05], [14.0, 2.25], [14, 1.83], [16.0, 1.4], [31.2, 1.4]]
+    wait_at: [{waypoint_index: 2, wait_s: 0.0}]
     speed_m_s: 1.6
     metadata: {preserve_authored_speed: true}
     role: wait

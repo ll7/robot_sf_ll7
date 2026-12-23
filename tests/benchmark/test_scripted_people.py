@@ -125,7 +125,7 @@ def test_a_role_beside_a_walk_of_its_own_is_noticed(change, tied):
 
 
 @pytest.mark.parametrize("family", ["side_entry", "delayed_second"])
-@pytest.mark.parametrize("width", ["1p80"])
+@pytest.mark.parametrize("width", ["1p80", "2p50"])
 def test_the_pause_after_the_crossing_keeps_its_length(family, width):
     """The crossing person stands for the authored time and only then walks on."""
     row = _campaign_rows("_wave_2")[f"wave_2_{family}_{width}_h16"]

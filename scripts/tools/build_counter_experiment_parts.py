@@ -27,6 +27,7 @@ REPO = Path(__file__).resolve().parents[2]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
+from robot_sf.benchmark.analysis_trace import normalize_telemetry_profile  # noqa: E402
 from robot_sf.training.scenario_loader import load_scenarios  # noqa: E402
 
 TABLE = REPO / "configs/benchmarks/counter_experiments_v0_2_0.yaml"
@@ -84,6 +85,7 @@ def conditions(path: Path = TABLE) -> dict[str, dict[str, Any]]:
         missing = {"section", "campaign", "starts", "use"} - set(condition)
         if unknown or missing:
             raise ValueError(f"{name}: unknown {sorted(unknown)}, missing {sorted(missing)}")
+        normalize_telemetry_profile(condition.get("telemetry"))  # refuses an unknown recording
     return table
 
 

@@ -185,7 +185,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--trips", type=Path, nargs="+", required=True)
     parser.add_argument("--tolerance", type=float, default=0.0)
     args = parser.parse_args(argv)
-    logger.disable("robot_sf")  # the map loader
     result = check(load(*args.reference), load(*args.trips), tolerance=args.tolerance)
     print(
         f"{result['trips']} trips checked, {len(result['findings'])} with a finding, "
@@ -197,4 +196,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    logger.disable("robot_sf")  # Silence the map loader only in the standalone process.
     sys.exit(main())

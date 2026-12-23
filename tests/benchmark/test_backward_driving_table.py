@@ -106,6 +106,30 @@ def test_campaign_refuses_a_profile_that_disagrees(tmp_path):
     assert state_for(cfg.backward_driving, "orca", profile) is False
 
 
+@pytest.mark.parametrize("key", ["prediction_planner", "predictive_cem"])
+def test_campaign_refuses_a_profile_that_adds_backward_moves(tmp_path, key):
+    release = Path(inputs.PLANNERS[key]["algo_config"])
+    profile = tmp_path / f"{key}.yaml"
+    text = release.read_text(encoding="utf-8")
+    profile.write_text(text + "\npredictive_allow_reverse_candidates: true\n", encoding="utf-8")
+    other = {key: {"algo_config": str(profile)}}
+    with pytest.raises(ValueError, match=f"{key}: the profile adds backward moves"):
+        load_campaign_config(_write(tmp_path, _table(), other))
+    load_campaign_config(_write(tmp_path, _table(**{key: True}), other))
+
+
+@pytest.mark.parametrize("section", ["scenario_defaults", "scenario_overrides"])
+@pytest.mark.parametrize("setting", [{"limited_reverse": True}, {"allow_backwards": True}])
+def test_campaign_refuses_a_second_place_for_the_gear(tmp_path, section, setting):
+    path = _write(tmp_path, _table())
+    text = yaml.safe_load(path.read_text(encoding="utf-8"))
+    robot = text.setdefault(section, {}).setdefault("robot_config", {})
+    robot.update(setting)
+    path.write_text(yaml.safe_dump(text), encoding="utf-8")
+    with pytest.raises(ValueError, match=f"{section}.robot_config.* only backward_driving"):
+        load_campaign_config(path)
+
+
 def test_campaign_refuses_an_unnamed_planner_and_wrong_entries(tmp_path):
     table = _table()
     del table["planners"]["goal"]

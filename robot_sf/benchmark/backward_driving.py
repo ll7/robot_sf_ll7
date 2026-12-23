@@ -27,6 +27,10 @@ PROFILE_SETTINGS: dict[str, tuple[str, Any]] = {
     _HYBRID: ("v4_reverse_candidates_enabled", True),
     f"{_HYBRID}_continuous": ("v4_reverse_candidates_enabled", True),
 }
+#: Planners that follow the robot's gear, with a setting that adds backward moves on its own.
+EXTRA_MOVES = dict.fromkeys(
+    ("prediction_planner", "predictive_cem"), ("predictive_allow_reverse_candidates", True)
+)
 #: Files that supply what a profile leaves out.
 PRESETS = {"orca": "configs/algos/orca_release_v0_2_0.yaml"}
 #: Planners without a backward command.
@@ -58,7 +62,7 @@ def parse_backward_driving(raw: Any, *, read: Callable[[str], str]) -> dict[str,
 
 
 def _profile_allows(key: str, profile: Path | None) -> bool:
-    name, allowing = PROFILE_SETTINGS[key]
+    name, allowing = {**PROFILE_SETTINGS, **EXTRA_MOVES}[key]
     settings: dict[str, Any] = {}
     if key in PRESETS:
         path = get_repository_root() / PRESETS[key]
@@ -83,7 +87,21 @@ def state_for(table: Mapping[str, bool], key: str, profile: Path | None) -> bool
         raise ValueError(f"backward_driving does not name planner {key}")
     if key in PROFILE_SETTINGS and _profile_allows(key, profile) != table[key]:
         raise ValueError(f"{key}: the profile and the campaign disagree on backward driving")
+    if key in EXTRA_MOVES and not table[key] and _profile_allows(key, profile):
+        raise ValueError(f"{key}: the profile adds backward moves that the campaign forbids")
     return table[key]
+
+
+def refuse_second_place(sections: Mapping[str, Mapping[str, Any]]) -> None:
+    """Refuse a campaign that sets the robot's backward gear beside the table.
+
+    Args:
+        sections: The campaign's ``scenario_defaults`` and ``scenario_overrides`` by name.
+    """
+    for name, section in sections.items():
+        for key in ("limited_reverse", "allow_backwards"):
+            if key in (section.get("robot_config") or {}):
+                raise ValueError(f"{name}.robot_config.{key}: only backward_driving decides this")
 
 
 def apply_state(scenario: Mapping[str, Any], allowed: bool) -> dict[str, Any]:

@@ -20,7 +20,11 @@ import yaml
 
 from robot_sf.benchmark.algorithm_readiness import has_predictive_alias_collision
 from robot_sf.benchmark.analysis_trace import normalize_telemetry_profile
-from robot_sf.benchmark.backward_driving import parse_backward_driving, state_for
+from robot_sf.benchmark.backward_driving import (
+    parse_backward_driving,
+    refuse_second_place,
+    state_for,
+)
 from robot_sf.benchmark.camera_ready._config_types import (
     _AMV_DIMENSIONS,
     _CHECKPOINT_PROVENANCE_ENFORCEMENT,
@@ -1011,6 +1015,12 @@ def _validate_campaign_config(cfg: CampaignConfig) -> None:  # noqa: C901, PLR09
     if cfg.retained_metric_contract_path is not None:
         load_paired_effect_metric_contract(cfg.retained_metric_contract_path)
     if cfg.backward_driving is not None:
+        refuse_second_place(
+            {
+                "scenario_defaults": cfg.scenario_defaults,
+                "scenario_overrides": cfg.scenario_overrides,
+            }
+        )
         for planner in cfg.planners:
             if planner.enabled:
                 state_for(cfg.backward_driving, planner.key, planner.algo_config_path)

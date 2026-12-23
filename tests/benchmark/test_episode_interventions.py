@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -115,6 +116,25 @@ def test_robot_waits_one_metre_outside_until_the_person_is_out(key, width, line)
     assert robot[-1, 0] > robot[out, 0] + 1.0  # it goes on afterwards
     settings = held["scenario_params"]["simulation_config"]["interventions"]
     assert settings == {"hold_outside": HOLD}
+
+
+@pytest.mark.parametrize("room", [0.0005, 0.002, 0.005])
+def test_hold_keeps_a_small_speed_and_the_turn(room):
+    """Close to its place the limit is a few cm/s. Rounding it to zero would brake too hard."""
+    simulator = SimpleNamespace(
+        robot_pos=[(9.0 - 1.0 - R - room, 6.0)],
+        ped_pos=np.array([[11.0, 6.0]]),
+        ped_vel=np.array([[-1.2, 0.0]]),
+    )
+    config = SimpleNamespace(
+        robot_config=SimpleNamespace(radius=R), sim_config=SimpleNamespace(ped_radius=P)
+    )
+    env = SimpleNamespace(simulator=simulator, config=config)
+    speed, turn = EpisodeInterventions({"hold_outside": HOLD}, dt=0.1).apply(0, (1.0, 0.4), env)
+    # One step at this speed and then 1.5 m/s2 use up the room exactly.
+    assert 0.0 < speed < 0.05
+    assert speed * 0.1 + speed**2 / (2 * 1.5) == pytest.approx(room)
+    assert turn == 0.4
 
 
 def test_free_hybrid_enters_while_the_person_is_inside():

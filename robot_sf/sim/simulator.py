@@ -398,7 +398,13 @@ def _make_ped_forces(  # noqa: PLR0913
     """
     forces = pysf_make_forces(sim, config)
     if mirror_y:
-        social = next(force for force in forces if isinstance(force, SocialForce))
+        social = next((force for force in forces if isinstance(force, SocialForce)), None)
+        if not hasattr(social, "mirror_y"):
+            raise RuntimeError(
+                "Mirrored trips require pysocialforce.SocialForce.mirror_y. "
+                "Reinstall robot-sf from this checkout and run "
+                "python scripts/dev/check_fast_pysf_runtime.py before retrying."
+            )
         social.mirror_y = True
     sim.peds.get_contact_fixed_discs = (
         partial(_stopped_robot_discs, robots)

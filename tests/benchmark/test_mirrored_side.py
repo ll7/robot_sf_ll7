@@ -211,3 +211,17 @@ def test_redraw_and_waypoint_noise_use_source_coordinates(scripts, monkeypatch):
     (back,) = config.map_pool.map_defs.values()
     assert back.robot_routes == world.robot_routes
     assert back.single_pedestrians == world.single_pedestrians
+
+
+def test_mirrored_trip_refuses_legacy_social_force(monkeypatch):
+    from robot_sf.sim import simulator
+
+    class LegacySocialForce:
+        pass
+
+    monkeypatch.setattr(simulator, "SocialForce", LegacySocialForce)
+    monkeypatch.setattr(simulator, "pysf_make_forces", lambda *_: [LegacySocialForce()])
+    sim = SimpleNamespace(peds=SimpleNamespace())
+    inactive = SimpleNamespace(is_active=False)
+    with pytest.raises(RuntimeError, match=r"mirror_y.*check_fast_pysf_runtime"):
+        simulator._make_ped_forces(sim, None, [], True, inactive, inactive, mirror_y=True)

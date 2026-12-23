@@ -41,12 +41,18 @@ also pairs retries whose random seed depends on the rejected goal. Walkers keep 
 and a left or right choice at an exact pedestrian interaction tie reflects with them. The planner
 receives the resulting scene and chooses its own turns. No mirrored map or second script is stored.
 
+Before driving either orientation, run `python scripts/dev/check_fast_pysf_runtime.py` on
+each machine in the Python environment that will run the trips. If the installed copy is stale,
+reinstall with `uv sync --frozen --all-extras --reinstall-package robot-sf` and repeat the check.
+A mirrored trip requires a pedestrian model that supports `SocialForce.mirror_y`.
+
 From the checkout root, set `POOL` to the same YAML list of 30 starts used for the ordinary
 campaigns and `MAIN` and `WAVE` to those two output directories. Use a fresh directory for this
 round. The generated queue can be resumed with the same campaign IDs.
 
 ```bash
 set -e
+python scripts/dev/check_fast_pysf_runtime.py
 ROUND="$(dirname "$PWD")/side"
 mkdir -p "$ROUND"
 ln -s "$PWD" "$ROUND/tree"

@@ -238,6 +238,28 @@ before and in none now. Every planner arrives as often as before (467 of 600 in 
 the predictive CEM swaps one arrival and one time-out. The second person crosses the robot's way within 0.1 s of the old time in 247 of 259 runs. In the other
 12 the prediction planner or the predictive CEM already drove differently before the release, because they see the first walker 0.5 s further back.
 
+### The 1.80 m events and the 2.50 m blind corners
+
+Ten planners, nine event scenes, starts 1001 to 1005, 450 paired runs. The wall no longer stops the person at the end of the crossing or at the turn
+(115 of 450 runs before, none now). The person crosses the robot's route line in the same step in 409 of 410 runs and 0.1 s earlier in one.
+
+* **Blind corners.** Every planner arrives as often as before (90 of 150 runs in all).
+* **Events at 1.80 m.** 201 of 300 runs arrive instead of 210. At a headway of 0.6 s it is 73 instead of 71 of 100, at 1.0 s 59 instead of 64 and at 1.6 s 69
+  instead of 75. The robot now meets a person who stands 0.42 m beside its route line, as written.
+
+| Planner | Arrivals of 30 before | Now |
+| --- | ---: | ---: |
+| Goal baseline | 16 | 10 |
+| GA3C-CADRL | 5 | 0 |
+| Social force | 18 | 16 |
+| ORCA | 15 | 14 |
+| SocNav sampling | 20 | 25 |
+| Risk-DWA | 29 | 29 |
+| Hybrid | 30 | 30 |
+| Hybrid with corridor goals | 24 | 24 |
+| Prediction planner | 30 | 30 |
+| Predictive CEM | 23 | 23 |
+
 ### The source in the double bottleneck
 
 Fifty paired runs, ten planners, starts 1001 to 1005. Restarts within 3 m in front of the robot fall from 6 to 0, and the nearest one in front

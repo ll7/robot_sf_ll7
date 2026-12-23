@@ -928,6 +928,8 @@ def test_empty_room_reaches_the_stop_circle(base, key, distance, degrees, ticks)
     ("key", "distance", "degrees"),
     [
         *((key, 0.6, 90) for key in STOPPING if key != "predictive_cem"),
+        # Further places where ORCA, turning backward too slowly, circled the goal.
+        *((key, *at) for key in ("orca", "social_force") for at in [(0.3, 110), (0.8, 110)]),
         pytest.param("predictive_cem", 0.6, 90, marks=STANDS_BESIDE_GOAL),
         pytest.param("prediction_planner", 0.28, 115, marks=STANDS_BESIDE_GOAL),
     ],

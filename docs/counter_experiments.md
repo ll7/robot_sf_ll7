@@ -30,7 +30,7 @@ never acted, so the trip says nothing about the rule.
 
 | Part | What it does |
 | --- | --- |
-| `hold_outside` | While the body of any person is in the passage, the forward speed is limited so that the robot's front stops `gap_m` before the entry. The planner is asked as usual. A robot that is too fast when the person enters stops closer to the entry. |
+| `hold_outside` | From the first step on which a person walks toward the robot until this person has left the passage, the forward speed is limited so that the robot's front stops `gap_m` before the entry. The limit counts one step of delay. The planner is asked as usual. |
 | `delay_release` | Zero command from `step` on for `seconds`. From step 0 and for the whole trip it parks the robot. |
 | `clear_passing_side` | One walker chooses the side of a resting robot anew at each step from `first_step` to `last_step`. The simulation drops the remembered side by itself when the robot moves, so clearing it only at the restart changes one step at most. |
 | `decision_period_s` | The planner decides at this period and reads it as its time step, while the simulation uses the shorter `dt`. |

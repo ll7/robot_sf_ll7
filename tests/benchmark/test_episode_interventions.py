@@ -64,22 +64,43 @@ def _drive(scene, steps=70, dt=0.1, key="goal", seen=None):
     return row, robot, person
 
 
-def test_robot_waits_outside_until_the_person_is_out():
-    free, robot, person = _drive(_scenario(), key=inputs.HYBRID, steps=90)
-    assert "episode_interventions" not in free["algorithm_metadata"]
-    inside = (person[:, 0] > 9.0 - P) & (person[:, 0] < 13.0 + P)
-    assert robot[inside, 0].max() + R > 9.0  # unheld it enters while the person is inside
+def _front_gap(robot, person):
+    """Smallest gap between the robot's front and the entry while the person is not yet out."""
+    waiting = person[:, 0] > 9.0 - P
+    return 9.0 - R - robot[waiting, 0].max()
 
-    held, robot, person = _drive(_scenario(hold_outside=HOLD), key=inputs.HYBRID, steps=160)
-    inside = (person[:, 0] > 9.0 - P) & (person[:, 0] < 13.0 + P)
-    assert inside.any()
-    # It is held from the moment the person enters. At full speed that is a little late.
-    assert robot[inside, 0].max() + R <= 9.0 - 0.7
-    assert robot[-1, 0] > robot[inside, 0].max() + 1.0  # it goes on afterwards
+
+def _is_one_metre(gap):
+    return 0.97 <= gap <= 1.0
+
+
+def test_measure_of_the_gap_refuses_what_the_first_version_reached():
+    assert _is_one_metre(1.0) and _is_one_metre(0.97)
+    assert not _is_one_metre(0.95) and not _is_one_metre(0.968) and not _is_one_metre(1.01)
+
+
+@pytest.mark.parametrize("key", [inputs.HYBRID, inputs.CONTINUOUS])
+@pytest.mark.parametrize(("width", "line"), [("1p50", "0p00"), ("1p80", "0p16")])
+def test_robot_waits_one_metre_outside_until_the_person_is_out(key, width, line):
+    name = f"counter_corridor_{width}_line_{line}"
+    held, robot, person = _drive(_scenario(name, hold_outside=HOLD), key=key, steps=170)
+    gap = _front_gap(robot, person)
+    assert _is_one_metre(gap), gap
+    speed = np.diff(robot[:, 0]) / 0.1
+    braking = -np.diff(speed).min() / 0.1
+    assert braking <= 1.5 + 0.1  # the asked deceleration, not the drive's 2.5 m/s2
+    out = np.flatnonzero(person[:, 0] <= 9.0 - P)[0]
+    assert robot[-1, 0] > robot[out, 0] + 1.0  # it goes on afterwards
     record = held["algorithm_metadata"]["episode_interventions"]["hold_outside"]
     assert record["steps_changed"] > 5
     settings = held["scenario_params"]["simulation_config"]["interventions"]
     assert settings == {"hold_outside": HOLD}
+
+
+def test_free_hybrid_enters_while_the_person_is_inside():
+    free, robot, person = _drive(_scenario(), key=inputs.HYBRID, steps=90)
+    assert "episode_interventions" not in free["algorithm_metadata"]
+    assert _front_gap(robot, person) < 0.0
 
 
 def test_later_release_changes_nothing_before_and_holds_for_its_time():

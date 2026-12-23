@@ -16,10 +16,12 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, fields
-from math import isfinite, sqrt
+from math import isfinite
 from typing import Any
 
 import numpy as np
+
+from robot_sf.planner.hybrid_rule_local_planner import braking_speed_limit
 
 _CREEP_M_S = 0.05
 
@@ -44,10 +46,12 @@ def _steps(owner: object, *names: str) -> None:
 class HoldOutside:
     """Wait before a passage that runs along +x, for a robot that comes from smaller x.
 
-    While the body of any person touches ``entry_x_m`` to ``exit_x_m``, the forward speed is
-    limited so that braking with ``deceleration_m_s2`` stops the robot's front ``gap_m`` before
-    the entry. A robot that is too fast when the person enters stops closer to the entry, and one
-    whose front has reached the entry is no longer held.
+    The hold covers every person who walks toward the robot from the passage or from behind it,
+    from the first step on which they do so until their body has left the passage on the robot's
+    side. Meanwhile the forward speed is limited so that braking with ``deceleration_m_s2``, after
+    one more step at the commanded speed, stops the robot's front ``gap_m`` before the entry. At
+    the end of the approach the robot rests and does not turn. A robot whose front has reached
+    the entry is no longer held.
     """
 
     entry_x_m: float
@@ -61,18 +65,26 @@ class HoldOutside:
         if self.entry_x_m >= self.exit_x_m:
             raise ValueError("interventions: entry_x_m must lie before exit_x_m")
 
-    def limit(self, env: Any) -> float | None:
-        """Return the forward speed limit in m/s, or None when the robot may drive freely."""
+    def limit(self, env: Any, awaited: set[int], dt: float) -> float | None:
+        """Return the forward speed limit in m/s, or None when the robot may drive freely.
+
+        ``awaited`` holds the rows of the people the robot waits for and is updated.
+        """
         simulator = env.simulator
         config = env.config if hasattr(env, "config") else env.env_config
         x, radius = float(simulator.robot_pos[0][0]), float(config.robot_config.radius)
         body = float(config.sim_config.ped_radius)
-        people = np.asarray(simulator.ped_pos, dtype=float).reshape(-1, 2)[:, 0]
-        inside = (people > self.entry_x_m - body) & (people < self.exit_x_m + body)
-        if x + radius >= self.entry_x_m or not inside.any():
+        places = np.asarray(simulator.ped_pos, dtype=float).reshape(-1, 2)[:, 0]
+        speeds = np.asarray(simulator.ped_vel, dtype=float).reshape(-1, 2)[:, 0]
+        for row, (place, speed) in enumerate(zip(places, speeds, strict=True)):
+            if place + body <= self.entry_x_m:
+                awaited.discard(row)
+            elif speed < 0.0 or place - body < self.exit_x_m:
+                awaited.add(row)
+        if x + radius >= self.entry_x_m or not awaited:
             return None
         room = self.entry_x_m - self.gap_m - radius - x
-        return sqrt(2.0 * self.deceleration_m_s2 * max(0.0, room))
+        return braking_speed_limit(room, self.deceleration_m_s2, dt)
 
 
 @dataclass(frozen=True)
@@ -147,6 +159,7 @@ class EpisodeInterventions:
         self._dt = float(dt)
         self._counts = dict.fromkeys(self._parts, 0)
         self._first: dict[str, int] = {}
+        self._awaited: set[int] = set()
         self._command: Any = None
         self._every = 1
         period = self._parts.get("decision_period_s")
@@ -194,7 +207,7 @@ class EpisodeInterventions:
         if not isinstance(command, tuple | list | np.ndarray) or len(command) != 2:
             raise TypeError("a held robot needs (forward speed, turn rate) commands")
         speed, turn = float(command[0]), float(command[1])
-        limit = None if hold is None else hold.limit(env)
+        limit = None if hold is None else hold.limit(env, self._awaited, self._dt)
         if limit is not None and speed > limit:
             self._acted("hold_outside", step)
             speed, turn = (limit, turn) if limit >= _CREEP_M_S else (0.0, 0.0)

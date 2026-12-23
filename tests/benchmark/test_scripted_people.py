@@ -102,15 +102,15 @@ def _people_whose_target_turns(row: dict, scenario_path: Path) -> set[str]:
 
 
 @pytest.mark.parametrize("matrix", MATRICES)
-def test_only_named_people_aim_at_a_point_that_turns_with_the_robot(matrix):
-    """Such a target jumps to the other side when the robot turns. Two scenes are about it."""
+def test_only_one_named_person_aims_at_a_point_that_turns_with_the_robot(matrix):
+    """Such a target jumps to the other side when the robot turns. One scene keeps it."""
     tied = {
         (row["name"], person)
         for row in preflight._load_matrix(ROOT / matrix)
         if row.get("single_pedestrians")
         for person in _people_whose_target_turns(row, ROOT / matrix)
     }
-    assert tied <= {("francis2023_leading_human", "h1"), ("francis2023_accompanying_peer", "h1")}
+    assert tied <= {("francis2023_leading_human", "h1")}
 
 
 @pytest.mark.parametrize(

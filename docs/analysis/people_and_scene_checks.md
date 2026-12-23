@@ -6,13 +6,14 @@ walking behavior, or the written purpose of a scene. More arrivals are never a r
 Each sheet below was written before the effect of its correction on arrivals was measured in this
 branch. Where an effect was already known from earlier probes, the sheet says so.
 
-Two changes are not repairs of a fault. They are new versions of a scene, because the old scene kept every rule written down for it:
+Three changes are not repairs of a fault. They are new versions of a scene, because the old scene kept every rule written down for it:
 
 | Sheet | Scenes | Kind |
 | --- | --- | --- |
 | 1 to 5d | scripted walks, stops, groups, the record of who is seen | repair of a fault |
 | 6 | `classic_realworld_double_bottleneck_high`, "double bottleneck with a moved eastbound source (v4)" | new version of the scene |
 | 7 | `wave_2_approach_*`, "oncoming approach and pass on a fixed path" | new version of the scenes |
+| 8 | `francis2023_accompanying_peer`, "companion beside the robot's route" | new version of the scene |
 
 Runs of the old and the new version of such a scene are results of two different scenes. A report names the version.
 
@@ -224,12 +225,25 @@ episode in this simulator, and a person who vanishes in sight of the robot would
 * **What stays.** With the usual avoidance a robot that never slows meets the person at the same time, 2.5 s at 1.80 m and 2.4 s at 2.50 m, and within 0.08 m of the old
   place. Until then the walks differ by at most 0.11 m. The gap at the meeting grows from 0.06 to 0.11 m at 2.50 m.
 * **Check.** `tests/benchmark/test_scripted_people.py` holds the scenes to the meeting and to the walk past the robot without a turn.
-* **Other people tied to the robot.** Two are left, both in reference scenes and both on purpose. In `francis2023_leading_human` a person follows
-  1.5 m behind the robot. The same jump can happen when the robot turns round, but no planner does so there (0 of 300 runs), and all
-  300 runs arrive. In `francis2023_accompanying_peer` a person walks 1.0 m beside the robot. This point swings around the robot whenever it
-  turns: in 54 of 300 runs the person changes between ahead and behind twice or more, all with the prediction planner or the predictive CEM.
-  All 44 time-outs there belong to these two planners. `tests/benchmark/test_scripted_people.py` turns the robot on the spot in every scene, looks at
-  the targets the simulator sets and names both scenes, so a new one is noticed.
+* **Other people tied to the robot.** Two are left, both in reference scenes and both on purpose. Sheet 8 is about them.
+
+## Sheet 8: the person who walks beside the robot (new version of the scene)
+
+* **Purpose.** Francis et al. ([2023](https://arxiv.org/abs/2306.16740), Fig. 7t) show robot and person side by side, both heading the same way. The note in
+  `francis2023_accompanying_peer` says "side-by-side with robot". The person walks 1.0 m to the left of the robot.
+* **Kind.** Not a repaired fault. The old place was 1.0 m to the left in the robot's own frame, as the setting `role_offset` is documented.
+* **Reason.** A person who walks beside a robot does not run a circle around it because the robot turns on the spot. The place follows from where the two
+  are going. More arrivals are not the reason.
+* **What was seen.** In 54 of 300 recorded runs the person changes between ahead and behind twice or more, all with the prediction planner or the predictive CEM.
+  All 44 time-outs there belong to these two planners.
+* **Change.** The 1.0 m are measured across the robot's route at the place where the robot is. The switch `offset_along_route` in the metadata of the
+  person sets this. It is off everywhere else. No new number.
+* **Not changed.** In `francis2023_leading_human` a person follows 1.5 m behind the robot. No robot turns round there and all 300 recorded runs
+  arrive. The same switch would move the person's target in 298 of these runs, by up to 1.25 m, because the heading always differs a little from the route.
+* **Check.** `tests/sim/test_companion_place.py` turns the robot on the spot and holds the place still. `tests/benchmark/test_scripted_people.py` turns the
+  robot in every scene, looks at the targets the simulator sets and allows only the person of `francis2023_leading_human` to move with it.
+* **Expected, written before the runs.** The eight planners that arrive in every recorded run still do so, in the same time. The prediction planner still
+  does not arrive. It turns little, so the swing is not its reason. With the predictive CEM the person no longer changes sides, and its arrivals change by at most 3 of 10.
 
 ## Results
 
@@ -343,6 +357,22 @@ longer do. In the new version eight of the 21 arrive and three others no longer 
 read from these few runs, and the later start was not tested on its own. The effect on time is clear: the hybrids spent about 38 s
 within 1 m of a person who trailed them, and now 2 s. The new version is easier after the meeting because the pursuit is gone.
 
+### The person who walks beside the robot, old and new version
+
+Ten planners, starts 1001 to 1010, 100 paired runs. 84 runs arrive in the old version and 81 in the new one. The expectation of sheet 8 is met.
+
+| Planner | Arrivals of 10, old | New | Median time or way, old | New |
+| --- | ---: | ---: | --- | --- |
+| Goal baseline, GA3C-CADRL, ORCA, social force, SocNav sampling, risk-DWA | 10 each | 10 each | 19.7 to 22.0 s | the same within 0.3 s |
+| Both hybrids | 10 each | 10 each | 51.9 s | the same within 1.6 s |
+| Predictive CEM | 4 | 1 | time limit, 35.2 m reached | time limit, 33.6 m reached |
+| Prediction planner | 0 | 0 | time limit, 28.4 m reached | time limit, 15.2 m reached |
+
+The person changes sides in 5 of 10 runs with the predictive CEM before and in none now. Before, this planner turned by 606 degrees (median of the largest turn), now by 153.
+All its runs end near the time limit of 64.4 s. The prediction planner now stands still for most of the run, with the person 1.0 m beside and 0.16 m ahead of it. Robot and person wait for each other,
+because the person only moves on with the robot. The likely reason is that this planner gives way to a person it expects within 0.95 m. In the old version its small
+turns moved the person back and forth, which let it go on from time to time.
+
 ### A robot that never leaves its start
 
 Oncoming walkers now have to get past a robot that still stands in its start area. All of them reach the old
@@ -385,7 +415,7 @@ starts it arrived 14 times before and 14 times after.
    walker. At 0.90 m/s it arrives.
 4. No script leads a person into a wall. A wall may be touched, but it must not take more speed than a person can brake
    away in that step (0.25 m/s). The test names the two people for whom this still happens, with the reason.
-5. Nobody aims at a point that turns with the robot, except the two people of the reference scenes named in sheet 7.
+5. Nobody aims at a point that turns with the robot, except the person who follows the robot in `francis2023_leading_human` (sheet 8).
 6. The source of a route crowd keeps at least the restart distance, 2.42 m, from the robot's route line. This rule is new.
 7. Only the encounter times the pause after a crossing. The setup check refuses a second wait there, which would end the pause early.
 

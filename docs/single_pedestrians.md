@@ -63,7 +63,9 @@ Each single pedestrian is defined by:
   reason under `metadata.robot_way` (`tests/benchmark/test_scripted_people.py` checks this)
 - **Start Delay**: `start_delay_s` is limited to `single_pedestrians`; route-spawned pedestrians
   still move continuously
-- **Role Offsets**: `role_offset` is interpreted in the robot frame `(forward, left)` for follow/lead/accompany roles
+- **Role Offsets**: `role_offset` is interpreted in the robot frame `(forward, left)` for follow/lead/accompany roles.
+  With `metadata: {offset_along_route: true}` forward is the direction of the robot's route where the robot is, not its heading, so
+  the place stays where it is while the robot turns on the spot
 
 ### Role Behavior Notes
 

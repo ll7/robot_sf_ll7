@@ -960,7 +960,9 @@ def _build_pysf_simulation(  # noqa: C901, PLR0913
     max_robot_radius = max((float(robot.config.radius) for robot in robots), default=0.0)
     for behavior in peds_behaviors:
         if isinstance(behavior, SinglePedestrianBehavior):
-            behavior.set_robot_pose_provider(robot_pose_provider)
+            behavior.set_robot_pose_provider(
+                robot_pose_provider, [route.waypoints for route in map_def.robot_routes]
+            )
             if foundation_speeds:
                 behavior.initialize_trajectory_targets()
                 # The measured mean of abrupt stops, also the braking limit at a resting robot.

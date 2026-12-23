@@ -76,6 +76,27 @@ def test_every_command_comes_from_the_network(example, monkeypatch) -> None:
     assert result["waypoints_reached"] >= 5
 
 
+def test_a_second_run_takes_the_same_way(example, monkeypatch) -> None:
+    """The LiDAR noise and the sampled actions repeat with the seed of the example."""
+    from robot_sf.gym_env.robot_env import RobotEnv
+
+    step, runs = RobotEnv.step, []
+
+    def recorded(self, action):
+        result = step(self, action)
+        runs[-1].append((result[0]["rays"].copy(), np.array(action), self.simulator.robots[0].pos))
+        return result
+
+    monkeypatch.setattr(RobotEnv, "step", recorded)
+    for _ in range(2):
+        runs.append([])
+        example.drive(max_steps=100)
+    assert example.training_config().lidar_config.scan_noise == [0.005, 0.002]
+    for first, second in zip(*runs, strict=True):
+        for one, other in zip(first, second, strict=True):
+            np.testing.assert_array_equal(one, other)
+
+
 def test_a_changed_observation_stops_the_run(example, monkeypatch) -> None:
     """A setting the policy was not trained for ends in a clear message, not in a substitute."""
     config = example.training_config()

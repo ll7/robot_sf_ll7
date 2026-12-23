@@ -15,7 +15,7 @@ Limitations:
       waypoint, and it drives a robot of 1.0 m radius. The 0.2.0 campaigns use another robot
       and other observations, so this policy is not one of their planners.
     - It can speed up and steer but not brake, and it often touches people or walls. From 12
-      starts it arrived twice. The seed below is one of these two.
+      starts it arrived once. The seed below is that start.
     - `ROBOT_SF_EXAMPLES_MAX_STEPS` shortens the episode.
 
 References:
@@ -36,7 +36,6 @@ from robot_sf.gym_env.environment_factory import make_robot_env
 from robot_sf.gym_env.unified_config import RobotSimulationConfig
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
 from robot_sf.sensor.goal_sensor import TARGET_DISTANCE_CAP_M
-from robot_sf.sensor.range_sensor import LidarScannerSettings
 from robot_sf.sim.sim_config import SimulationSettings
 
 if TYPE_CHECKING:
@@ -73,16 +72,14 @@ def training_config() -> RobotSimulationConfig:
     that its speed reading promised. A top speed of 1.0 instead of 2.0 m/s and acceleration
     limits that allow the full change within one step of 0.1 s give the same motion.
 
-    Three differences remain. The LiDAR noise of the training is left out, because no seed
-    controls it: 0.5 % of the rays were lost and 0.2 % shortened. The stacked sensor history
-    starts with copies of the first reading, in training it started with zeros. Goal distances
-    are clipped at 50 m, in training they were not.
+    The LiDAR noise is the default, as in training. Two differences remain. The stacked sensor
+    history starts with copies of the first reading, in training it started with zeros. Goal
+    distances are clipped at 50 m, in training they were not.
     """
     return RobotSimulationConfig(
         sim_config=SimulationSettings(
             stack_steps=3, difficulty=0, ped_density_by_difficulty=[0.04]
         ),
-        lidar_config=LidarScannerSettings(scan_noise=[0.0, 0.0]),
         robot_config=DifferentialDriveSettings(
             radius=1.0,
             max_linear_speed=1.0,

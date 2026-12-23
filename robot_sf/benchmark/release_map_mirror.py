@@ -449,6 +449,17 @@ def _transform_single_pedestrian(
         wait_at = deepcopy(pedestrian.wait_at)
     except Exception as exc:  # Normalize caller-defined metadata deepcopy failures.
         raise ValueError(f"{path} metadata/wait_at could not be copied safely") from exc
+    event = metadata.get("approach_event")
+    if event:
+        if event.get("exit") is not None:
+            event["exit"] = [
+                list(reflect_point(point, width=width, height=height, axis=axis))
+                for point in event["exit"]
+            ]
+        if axis == "y" and event.get("clear_y") is not None:
+            event["clear_y"] = height - event["clear_y"]
+            if not event.pop("clear_above", False):
+                event["clear_above"] = True
     return SinglePedestrianDefinition(
         id=pedestrian.id,
         start=reflect_point(pedestrian.start, width=width, height=height, axis=axis),
@@ -465,6 +476,8 @@ def _transform_single_pedestrian(
         role=pedestrian.role,
         role_target_id=pedestrian.role_target_id,
         role_offset=role_offset,
+        initial_group_id=pedestrian.initial_group_id,
+        join_radius_m=pedestrian.join_radius_m,
         hold_until_robot_within_m=pedestrian.hold_until_robot_within_m,
         hold_ref_point=(
             None

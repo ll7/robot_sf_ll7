@@ -2,7 +2,7 @@ cff-version: 1.2.0
 title: robot_sf_ll7
 message: >-
   Please cite Robot SF 0.2.0 using this software record. Cite any benchmark
-  data separately using the version you analysed.
+  data separately using the version you analyzed.
 type: software
 authors:
   - name: Lennart Luttkus
@@ -11,4 +11,4 @@ repository-code: https://github.com/ll7/robot_sf_ll7
 license: GPL-3.0-only
 version: 0.2.0
 abstract: >-
-  Robot SF simulates a mobile robot navigating among pedestrians. It includes Gymnasium environments, social navigation planners, benchmark scenarios, campaign configurations and tools for recording and analysing episodes.
+  Robot SF simulates a mobile robot navigating among pedestrians. It includes Gymnasium environments, social navigation planners, benchmark scenarios, campaign configurations and tools for recording and analyzing episodes.

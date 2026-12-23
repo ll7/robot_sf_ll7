@@ -22,8 +22,8 @@ controls. Each requests 30 seeds per planner and scenario. A matching
 | Campaign | Scenarios | What changes from main |
 | --- | ---: | --- |
 | `main` | 57 | Reference settings below, 17,100 requested rows |
-| `radius_030`, `radius_040`, `radius_045` | 57 each | Robot radius in metres, 0.30, 0.40 or 0.45 |
-| `ped_radius_025`, `ped_radius_030` | 57 each | Pedestrian radius in metres, 0.25 or 0.30 |
+| `radius_030`, `radius_040`, `radius_045` | 57 each | Robot radius in meters, 0.30, 0.40 or 0.45 |
+| `ped_radius_025`, `ped_radius_030` | 57 each | Pedestrian radius in meters, 0.25 or 0.30 |
 | `speed_spread` | 57 | Vary background walking speeds |
 | `density_high` | 57 | More pedestrians in 25 scenarios, the other 32 unchanged |
 | `obs_noise_010` | 57 | Position noise with 0.10 m standard deviation |

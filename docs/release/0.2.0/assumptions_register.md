@@ -1,6 +1,6 @@
 # Assumption register for 0.2.0
 
-The benchmark rests on modelling assumptions: how large a pedestrian is, how fast the robot may
+The benchmark rests on modeling assumptions: how large a pedestrian is, how fast the robot may
 drive, what the planner can see, when a route counts as complete. The
 [assumption register](../../../configs/benchmarks/assumptions_register_v0_2_0.yaml) lists each
 of them once, next to the campaign configurations it describes. It is versioned with the code,

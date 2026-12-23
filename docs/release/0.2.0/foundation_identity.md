@@ -51,7 +51,7 @@ inventories establish which episodes belong in each campaign.
 The register's grid v1 note refers to earlier recordings. For the
 current comparison the [environment builder](../../../robot_sf/benchmark/map_runner/map_runner_env.py)
 selects grid v2 for the foundation planners unless explicitly overridden.
-It draws pedestrian circles at cell centres with the configured radius
+It draws pedestrian circles at cell centers with the configured radius
 (0.28 m in main). PPO, guarded PPO and SAC retain their checkpoint layouts.
 Read `effective_physics.radius_roles.occupancy_grid.radii_m` for the actual
 radii. The list is empty when there are no pedestrians. The grid is distinct

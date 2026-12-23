@@ -8,7 +8,7 @@
       "name": "Tröster, Marco"
     }
   ],
-  "description": "Robot SF simulates a mobile robot navigating among pedestrians. It includes Gymnasium environments, social navigation planners, benchmark scenarios, campaign configurations and tools for recording and analysing episodes.",
+  "description": "Robot SF simulates a mobile robot navigating among pedestrians. It includes Gymnasium environments, social navigation planners, benchmark scenarios, campaign configurations and tools for recording and analyzing episodes.",
   "license": "GPL-3.0-only",
   "title": "robot_sf_ll7",
   "upload_type": "software"

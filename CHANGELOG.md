@@ -16,8 +16,8 @@ campaign files and limits. Publication dates, results and DOIs belong in the
 
 1. **Install from a fresh checkout.** Follow the [quickstart](README.md#quickstart).
    An older installation of PySocialForce can mask the bundled `fast-pysf`
-   and lacks the new pedestrian behaviour. Run through `uv` in the checkout.
-2. **Update custom scenarios and planners.** Supply radii in metres, read
+   and lacks the new pedestrian behavior. Run through `uv` in the checkout.
+2. **Update custom scenarios and planners.** Supply radii in meters, read
    the live drive limits after reset and check the recorded reverse settings.
    Correct contradictory pedestrian descriptions before running. A campaign
    now stops on them because silently dropping a scene changes the comparison.
@@ -36,9 +36,10 @@ campaign files and limits. Publication dates, results and DOIs belong in the
   library is available for custom scenes.
 - Campaigns stream rows and resume interrupted work. Preserve the adjacent
   compressed trajectories to inspect paths, forces and controls. The requested
-  speed, the acceleration sent to the environment and the realised speed
+  speed, the acceleration sent to the environment and the realized speed
   answer different questions. Each row also classifies the first pedestrian
-  contact and reports the time and distance driven in reverse. [Recording guide](docs/release/0.2.0/recording.md)
+  contact and reports the time and distance driven in reverse. [Recording
+  guide](docs/release/0.2.0/recording.md)
 - PPO training can use the benchmark world and charge for the impulse a
   robot applies to pedestrians. PPO configurations are separate from the
   ten-planner comparison.
@@ -72,9 +73,10 @@ campaign files and limits. Publication dates, results and DOIs belong in the
   speed limits use the free distance to people and the robot's own braking.
   `predictive_mppi` is now `predictive_cem` because it uses the cross-entropy
   method (#10852). Old records keep their keys.
-- **Forecast model.** Both predictive planners use `predictive_v0_2_0_world_v2_h20`, trained for
-  the revised world and pinned for a two-second forecast. Replace older
-  profiles and verify the checkpoint before running (#10859–#10861).
+- **Forecast model.** Both predictive planners use
+  `predictive_v0_2_0_world_v2_h20`, trained for the revised world and pinned
+  for a two-second forecast. Replace older profiles and verify the checkpoint
+  before running (#10859–#10861).
 - **Display colors.** Maps, the viewer, films and figures share one set of
   colors. Code that samples rendered frames sees the new colors. Image
   observations keep the old ones. `LEGACY_COLORS` restores them in the viewer.
@@ -82,13 +84,13 @@ campaign files and limits. Publication dates, results and DOIs belong in the
 
 ### Fixed
 
-- A robot could stop near a sampled goal just outside the rectangle and
-  time out. With `goal_completion_policy: goal_zone_entry_v1`, a robot
-  has arrived when its center enters the zone or comes within 0.20 m of the sampled target. The rule does
-  not check that it reached every intermediate waypoint. Pedestrians must
-  follow theirs in order. Both hybrids retain the sampled target on
-  final approach. Pedestrian routes avoid blocking arrival areas (#10776,
-  #10853, #10855).
+- A robot could stop near a sampled goal just outside the rectangle and time
+  out. With `goal_completion_policy: goal_zone_entry_v1`, a robot has arrived
+  when its center enters the zone or comes within 0.20 m of the sampled
+  target. The rule does not check that it reached every intermediate waypoint.
+  Pedestrians must follow theirs in order. Both hybrids retain the sampled
+  target on final approach. Pedestrian routes avoid blocking arrival areas
+  (#10776, #10853, #10855).
 - A stopped robot could leave pedestrians pushing against its body.
   The model targets a 0.36 m surface gap when braking (#10856). It cannot
   guarantee that gap if the robot stops too late.
@@ -107,7 +109,7 @@ campaign files and limits. Publication dates, results and DOIs belong in the
   disabled separately to isolate their effects.
 - **Planner inputs.** Corner sampling shifted pedestrian circles and rounded
   wall endpoints distorted sloping walls. The corrected grid uses cell
-  centres, the configured body radius and the cells crossed by walls.
+  centers, the configured body radius and the cells crossed by walls.
   Bounded sampling measures distance from the actual pose to occupied
   squares. Social force and sampling now model braking through zero when
   reversing. Risk-DWA sees the grid change in its fallback.

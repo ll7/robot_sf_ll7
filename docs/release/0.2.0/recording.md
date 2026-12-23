@@ -23,7 +23,7 @@ trajectory per result row and records the path relative to the result file,
 the SHA-256 of the compressed bytes and the compressed file size. Preserve the
 adjacent `*.trajectories` directory alongside the results. Each trajectory
 contains the reset frame and each post-step frame. Positions, headings and
-velocities use metres, radians and metres per second. Group membership uses
+velocities use meters, radians and meters per second. Group membership uses
 simulator actor identifiers. A person who reaches the end of a route is set back
 to its start and keeps the identifier, so each person also carries
 `route_restarts`, the number of times this has happened. The identifier and
@@ -43,7 +43,7 @@ Neither `null` nor `not_applicable` establishes that a person was hidden.
 
 On each post-step frame, `controls.requested` records the available speed
 and turn-rate request. `controls.applied` records the speed and turn rate the
-simulated robot reached after the step, in metres per second and radians per
+simulated robot reached after the step, in meters per second and radians per
 second. `controls.environment_action` records the environment action for the
 step, before any configured delay. For differential drive, the fields
 `linear_velocity` and `angular_velocity` keep their historical names but hold

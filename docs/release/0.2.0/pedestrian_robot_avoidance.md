@@ -29,8 +29,8 @@ The cap and extra clearance used here come from the Robot SF tests.
 ## Braking for a stopped robot
 
 A pedestrian who can brake in time aims to stop 0.36 m from the robot's
-surface. With radii of 0.35 m and 0.28 m the centres are then 0.99 m apart.
-The gap is a modelling choice based on the illustrative passing distance in
+surface. With radii of 0.35 m and 0.28 m the centers are then 0.99 m apart.
+The gap is a modeling choice based on the illustrative passing distance in
 [Neggers et al. (2022), §2.3](https://doi.org/10.3389/frobt.2022.915972).
 The study measured comfort during passing. It did not measure stopping distances.
 
@@ -92,7 +92,7 @@ through walls. Two settings change what the pedestrian perceives, not the force 
 `pedestrian_robot_reaction_delay_s` makes the force read the robot state of that many
 seconds earlier, a whole number of simulation steps; during the first steps of an episode
 the pedestrian reacts to the robot's starting state. `pedestrian_robot_line_of_sight`
-removes the force for a pedestrian whose straight line to the robot centre crosses a wall.
+removes the force for a pedestrian whose straight line to the robot center crosses a wall.
 Braking for a robot at rest and collision checks still use the current robot. The way around a
 resting robot follows the delayed state, as the force does. The per-row
 force record names either setting only when it is set. The `_ped_late_reaction` arm of the

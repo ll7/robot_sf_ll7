@@ -67,7 +67,7 @@ uses the spread arm's upper speed bound times the cap factor. This is 2.535 m/s 
 clips desired speeds at 3.0 m/s.
 The error names the scenario and the actor. The 0.0.8 reset guard kept that
 reserve by moving the actor, which silently changed the scenario. Generated
-starts keep the 0.0.8 behaviour: the reset guard still moves them.
+starts keep the 0.0.8 behavior: the reset guard still moves them.
 
 **Changed from 0.0.8.** `max_speed_multiplier` (`peds_speed_mult`) no longer
 derives a desired speed or a cap under the foundation model. It survives only in

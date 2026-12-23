@@ -32,8 +32,8 @@ campaign files and limits. Publication dates, results and DOIs belong in the
   doorways, bottlenecks and hallways. Separate sidewalk and footway sets
   test other encounters. Sensitivity campaigns vary body sizes, walking
   speeds, density, perception, latency and pedestrian reactions. Two controls
-  replace learned forecasts with constant velocity. The separate passage
-  library is available for custom scenes.
+  replace learned forecasts with constant velocity over the same two seconds.
+  The separate passage library is available for custom scenes.
 - Campaigns stream rows and resume interrupted work. Preserve the adjacent
   compressed trajectories to inspect paths, forces and controls. The requested
   speed, the acceleration sent to the environment and the realized speed

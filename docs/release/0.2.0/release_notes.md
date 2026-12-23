@@ -33,7 +33,7 @@ controls. Each requests 30 seeds per planner and scenario. A matching
 | `ped_late_reaction` | 57 | Delay perceived robot state by 0.5 s for avoidance |
 | `norm_set` | 21 | Sidewalk scenarios |
 | `wave_2` | 68 | Footway encounters |
-| `main_cvref`, `wave_2_cvref` | 57, 68 | Only the two predictive planners, with constant-velocity forecasts |
+| `main_cvref`, `wave_2_cvref` | 57, 68 | Only the two predictive planners, with constant-velocity forecasts over the same two seconds |
 
 The unsuffixed publication configuration, `norm_width`, `legacy_plant`,
 `legacy_planner_caps`, `rq3_P0`, `rq3_P0r`, `rq3_P1`, `ppo_retrained` and

@@ -62,3 +62,15 @@ emergency stop. Treat those rows as diagnostics.
   use dictionary input. No study configuration changed. This audit checks
   the vector mismatch and does not certify every external checkpoint,
   dictionary field, normalization rule or action convention.
+
+## What is still accepted
+
+Dictionary input is not checked before the first run. The adapter fills every
+input that the caller does not supply with a default value inside the
+declared range, writes the names to the debug log and leaves the status at
+`ok`. This behavior was introduced on purpose for checkpoints that declare
+more inputs than a runner offers ([#3704](https://github.com/ll7/robot_sf_ll7/issues/3704)),
+and a test fixes it. With `obs_mode: dict` the bundled weights therefore run
+in the benchmark command without any of their two inputs. Such rows say
+nothing about the policy. A refusal needs a decision, per checkpoint, which
+missing inputs are tolerable.

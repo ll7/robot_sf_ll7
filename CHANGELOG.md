@@ -37,9 +37,9 @@ campaign files and limits. Publication dates, results and DOIs belong in the
 - Campaigns stream rows and resume interrupted work. Preserve the adjacent
   compressed trajectories to inspect paths, forces and controls. The requested
   speed, the acceleration sent to the environment and the realized speed
-  answer different questions. Each row also classifies the first pedestrian
-  contact and reports the time and distance driven in reverse. [Recording
-  guide](docs/release/0.2.0/recording.md)
+  answer different questions. Each row reports the time and distance driven in
+  reverse. A row with a pedestrian contact also classifies the first one.
+  [Recording guide](docs/release/0.2.0/recording.md)
 - PPO training can use the benchmark world and charge for the impulse a
   robot applies to pedestrians. PPO configurations are separate from the
   ten-planner comparison.
@@ -74,13 +74,16 @@ campaign files and limits. Publication dates, results and DOIs belong in the
   `predictive_mppi` is now `predictive_cem` because it uses the cross-entropy
   method (#10852). Old records keep their keys.
 - **Forecast model.** Both predictive planners use
-  `predictive_v0_2_0_world_v2_h20`, trained for the revised world and pinned
-  for a two-second forecast. Replace older profiles and verify the checkpoint
+  `predictive_v0_2_0_world_v2_h20`, trained on the main and footway scenarios
+  of 0.2.0 and pinned for a two-second forecast. Replace older profiles and verify the checkpoint
   before running (#10859–#10861).
-- **PPO in the benchmark command.** `robot_sf_bench run --algo ppo` checks
-  before the first run whether the weights can read its input and refuses
-  them otherwise. Goal seeking in place of the policy needs
-  `fallback_to_goal: true`. Its default is now false, and each row names it.
+- **PPO in the benchmark command.** With `obs_mode: vector`,
+  `robot_sf_bench run --algo ppo` compares the type and length of its input
+  with those of the weights before the first run and refuses a mismatch. Goal
+  seeking in place of the policy needs `fallback_to_goal: true`. Its default
+  is now false, and each row names it. With `obs_mode: dict` nothing is
+  refused. Inputs that the benchmark does not supply are filled with default
+  values, the row still says `ok`, and only the debug log names them.
   [PPO input](docs/analysis/ppo_vector_input.md)
 - **Display colors.** Maps, the viewer, films and figures share one set of
   colors. Code that samples rendered frames sees the new colors. Image

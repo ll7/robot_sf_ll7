@@ -482,6 +482,14 @@ def _make_ped_forces(  # noqa: PLR0913
     return forces
 
 
+def _plan_routes_again(simulator: Any) -> None:
+    """Replace routes that a wall blocks; nothing happens while the setting is off."""
+    for route_again, nav in zip(
+        getattr(simulator, "routes_again", ()), simulator.robot_navs, strict=False
+    ):
+        route_again.update(nav)
+
+
 def _record_perceived_robots(simulator: Any) -> None:
     """Store this step's robot state for pedestrians that react with a delay.
 
@@ -2316,15 +2324,6 @@ class Simulator:
         self._oracle_episode_index += 1
         self._oracle_episode_id = f"simulator-episode-{self._oracle_episode_index}"
         self._oracle_transition_step_index = 0
-        margin = getattr(self.config, "robot_route_again_margin_m", None)
-        self.routes_again = (
-            []
-            if margin is None
-            else [
-                RouteAgain(self.map_def, radius=float(robot.config.radius), margin=margin)
-                for robot in self.robots
-            ]
-        )
         for i, (robot, nav) in enumerate(zip(self.robots, self.robot_navs, strict=False)):
             collision = not nav.reached_waypoint
             is_at_final_goal = nav.reached_destination
@@ -2345,6 +2344,13 @@ class Simulator:
                 )
                 spawn = waypoints[0]
                 robot.reset_state((spawn, self._robot_reset_heading(nav, spawn)))
+        rules = [
+            RouteAgain.from_settings(
+                self.map_def, self.config, radius=float(robot.config.radius), start=robot.pos
+            )
+            for robot in self.robots
+        ]
+        self.routes_again = [rule for rule in rules if rule is not None]
         self._enforce_reset_spawn_clearance()
 
     def _enforce_reset_spawn_clearance(self) -> None:  # noqa: C901
@@ -2630,13 +2636,8 @@ class Simulator:
         for robot, nav, action in zip(self.robots, self.robot_navs, actions, strict=True):
             robot.apply_action(action, self.config.time_per_step_in_secs)
             nav.update_position(robot.pos)
-        self._plan_routes_again()
+        _plan_routes_again(self)
         _record_perceived_robots(self)
-
-    def _plan_routes_again(self) -> None:
-        """Replace routes that a wall blocks; nothing happens while the setting is off."""
-        for route_again, nav in zip(self.routes_again, self.robot_navs, strict=False):
-            route_again.update(nav)
 
     def get_obstacle_lines(self) -> np.ndarray:
         """Return obstacle line segments for collision/occupancy queries.

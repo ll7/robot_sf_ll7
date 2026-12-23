@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from shapely.geometry import LineString, box
 
+from robot_sf.benchmark.map_runner import map_runner
 from robot_sf.nav.navigation import RouteNavigator
 from robot_sf.nav.route_again import RouteAgain
 from robot_sf.sim.sim_config import SimulationSettings
+from robot_sf.training.scenario_loader import load_scenarios
 
 RADIUS, MARGIN = 0.35, 0.35
 GOAL = (10.0, 20.0)
@@ -88,12 +91,105 @@ def test_without_a_way_the_old_route_stays_and_is_noted_once() -> None:
     assert [r["points"] for r in again.record()["routes"]] == [None]
 
 
+def test_the_late_start_waits_until_the_robot_stands_and_then_stays_on() -> None:
+    """Before the robot has stood, the route is untouched; afterwards the usual rule applies."""
+    nav = _nav((20.4, 18.0))
+    again = RouteAgain(_door()[0], radius=RADIUS, margin=MARGIN, after_standing=True, dt=0.1)
+    for step in range(1, 21):  # drives beside the wall, blocked all the time
+        nav.update_position((20.4, 16.0 + 0.1 * step))
+        again.update(nav)
+    for _ in range(48):
+        again.update(nav)
+    assert nav.waypoints == [(28.0, 20.0), GOAL]
+    assert again.record() | {"reason": ""} == {
+        "reason": "",
+        "margin_m": MARGIN,
+        "after_standing": True,
+        "started_step": None,
+        "steps_planned": 0,
+        "routes": [],
+    }
+    again.update(nav)  # the fiftieth place within 5 cm: it has stood for 4.9 s
+    assert nav.current_waypoint == pytest.approx((20.7, 19.72))
+    assert again.record()["started_step"] == 69
+    nav.update_position((20.4, 18.5))  # drives again and reaches the point early; the rule stays on
+    again.update(nav)
+    assert nav.current_waypoint == pytest.approx((20.7, 19.72))
+    assert again.record()["steps_planned"] == 2
+
+
+def test_the_late_start_is_noted_even_if_no_wall_is_in_the_way() -> None:
+    """A robot that waits on its line starts the rule, and its route stays."""
+    here = (25.0, 20.0)  # the place at the reset is the first of the fifty
+    nav = _nav(here)
+    again = RouteAgain(
+        _door()[0], radius=RADIUS, margin=MARGIN, after_standing=True, dt=0.1, start=here
+    )
+    for _ in range(60):
+        again.update(nav)
+    assert again.record()["started_step"] == 49
+    assert again.record()["routes"] == []
+    assert nav.waypoints == [(28.0, 20.0), GOAL]
+
+
 def test_off_by_default_and_checked() -> None:
     """The setting is off unless a number is given."""
     off, on = SimulationSettings(), SimulationSettings(robot_route_again_margin_m=MARGIN)
     assert off.robot_route_again_margin_m is None
     assert "robot_route_again_margin_m" not in off.to_dict()
     assert on.to_dict()["robot_route_again_margin_m"] == MARGIN
-    assert SimulationSettings(**on.to_dict()).robot_route_again_margin_m == MARGIN
+    assert "robot_route_again_after_standing" not in {**off.to_dict(), **on.to_dict()}
+    late = SimulationSettings(
+        robot_route_again_margin_m=MARGIN, robot_route_again_after_standing=True
+    )
+    for settings in (off, on, late):
+        assert SimulationSettings(**settings.to_dict()) == settings
+    assert late.to_dict()["robot_route_again_after_standing"] is True
+    assert len({str(settings.to_dict()) for settings in (off, on, late)}) == 3
+    with pytest.raises(TypeError, match="robot_route_again_after_standing"):
+        SimulationSettings(robot_route_again_after_standing=1)
+    with pytest.raises(ValueError, match="robot_route_again_margin_m"):
+        SimulationSettings(robot_route_again_margin_m=float("nan"))
+    with pytest.raises(ValueError, match="needs robot_route_again_margin_m"):
+        RouteAgain.from_settings(
+            _door()[0],
+            SimulationSettings(robot_route_again_after_standing=True),
+            radius=RADIUS,
+        )
+    assert RouteAgain.from_settings(_door()[0], off, radius=RADIUS) is None
     with pytest.raises(ValueError, match="robot_route_again_margin_m"):
         RouteAgain(_door()[0], radius=RADIUS, margin=-0.1)
+
+
+SCENES = Path("configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml")
+
+
+def _parked_trip(**settings) -> dict:
+    """Drive 60 steps beside a robot that gets a zero command from the reset on."""
+    scenes = {scene["name"]: dict(scene) for scene in load_scenarios(SCENES)}
+    scene = scenes["classic_doorway_low_scaled_v1"]
+    parked = {"interventions": {"delay_release": {"step": 0, "seconds": 1000.0}}}
+    scene["simulation_config"] = {**scene["simulation_config"], **parked, **settings}
+    return map_runner._run_map_episode(
+        scene,
+        1001,
+        horizon=60,
+        dt=0.1,
+        record_forces=False,
+        snqi_weights=None,
+        snqi_baseline=None,
+        algo="goal",
+        scenario_path=SCENES.resolve(),
+        record_simulation_step_trace=True,
+    )
+
+
+def test_a_real_trip_records_the_rule_only_while_it_is_on() -> None:
+    """A parked robot has stood after 49 steps, since its place at the reset counts too."""
+    off = _parked_trip()["algorithm_metadata"]
+    late = _parked_trip(robot_route_again_margin_m=MARGIN, robot_route_again_after_standing=True)
+    late = late["algorithm_metadata"]
+    assert "robot_route_again" not in off
+    assert late["robot_route_again"]["started_step"] == 49
+    assert late["robot_route_again"]["routes"] == []
+    assert off["simulation_step_trace"]["steps"] == late["simulation_step_trace"]["steps"]

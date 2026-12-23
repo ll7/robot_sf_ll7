@@ -73,9 +73,10 @@ People are not part of it, and the goal, the time limit and the rule of arrival 
 
 The new route is the shortest way over the corners of the widened walls. Walls are widened by the robot radius
 plus the margin and keep square corners. A way that rounds a corner on a circle can be a little shorter: 17.05 m
-instead of 17.11 m around a square of 2 m by 4 m. The whole way has this room. Only a robot or goal that is nearer to a
-wall is joined to it, by the straight line to the nearest place with this room, and only if the body has room on
-that line. If there is no such way, the old route stays.
+instead of 17.11 m around a square of 2 m by 4 m. From its first point on, the whole way has this room, the goal
+included; sampled goals have it. A robot nearer to a wall joins the way at the nearest place with this room, at most
+√2 times the margin away, which is as far as beside a square corner. Its line to the first point needs the room of its
+body only. If there is no such way, the old route stays.
 
 `robot_route_again_after_standing: true` lets the rule wait until such a wall is in the way of a robot that has
 stood for 4.9 s, all places within 5 cm of the latest one. A robot that waits with a free line ahead does not start
@@ -83,13 +84,17 @@ it. `robot_sf/nav/standing.py` holds the rule for standing, and the counting of 
 one. Until then the trip equals the reference, so if the robot then drives on, the missing near point held it, and
 not the place where it waited. From the first new route on, the rule stays on.
 
-Both settings are off when they are left out. Writing the off value is refused, because it would give the same trip
-another identity and checksum.
+Both settings are off when they are left out. Only a number and `true` are accepted, because another spelling would
+give the same trip another identity and checksum.
 
 `algorithm_metadata.robot_route_again` records the step after which the rule was on, every new route with its
 step, place and points, how often the route was planned, and every change of the next route point from the first
-new route on. A route that was only confirmed at the next step is not listed again. A robot that hovers where the line
-to the next point just clears a wall can get another point at every step; the last list shows this.
+new route on. A route that was only confirmed at the next step is not listed again.
+
+The point at the opening can come back after it was passed. The return is part of why the new route works: a point
+counts as reached 1.35 m before the robot is there, and the rule sets it again until the way to the next one is free.
+Without the return, some robots stay outside again; this was seen with the prediction planner and predictive CEM in
+development trips. A robot that hovers where the line just clears a wall can get another point at every step.
 
 The late start is driven for every start. The evaluation reads the trips that stand outside at the end of the
 reference, so the number of trips tells nothing about the result. This command works for both conditions:
@@ -98,8 +103,8 @@ reference, so the number of trips tells nothing about the result. This command w
 uv run python scripts/validation/check_new_route_trips.py --reference REFERENCE --trips NEW_ROUTE
 ```
 
-It works out from the reference when the rule had to act, compares that with the record, and proves that path, forces
-and events are equal until then, and to the end if the rule had no reason to act.
+It drives the rule again over the recorded places and compares the record and the point of every command with it. Path,
+forces and events must equal the reference until the route changed, and to the end if it never changed.
 
 Practice: navigation stacks plan again at a fixed rate or when the path is blocked, see the
 [behavior trees of Nav2](https://github.com/ros-navigation/navigation2/tree/main/nav2_bt_navigator/behavior_trees).

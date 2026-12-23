@@ -3352,13 +3352,17 @@ def _apply_simulation_overrides(  # noqa: C901, PLR0912
         )
 
         parse_interventions(overrides["interventions"])
-    for name, off in (
-        ("robot_route_again_margin_m", None),
-        ("robot_route_again_after_standing", False),
-    ):
-        if name in overrides and overrides[name] is off:
-            # Two spellings of the same trip would give it two identities and checksums.
-            raise ValueError(f"simulation_config.{name} is off without the entry; leave it out")
+    # A second spelling of the same trip would give it another identity and checksum.
+    if overrides.get("robot_route_again_after_standing", True) is not True:
+        raise ValueError(
+            "simulation_config.robot_route_again_after_standing takes only true; "
+            "it is off without the entry, so leave it out"
+        )
+    if type(overrides.get("robot_route_again_margin_m", 0.0)) not in (int, float):
+        raise ValueError(
+            "simulation_config.robot_route_again_margin_m takes only a number; "
+            "it is off without the entry, so leave it out"
+        )
     _apply_group_allocation_mode(config, overrides)
     if "groups" in overrides:
         groups = _coerce_finite_float(overrides["groups"], field_name="simulation_config.groups")

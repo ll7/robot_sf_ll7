@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from shapely.geometry import LineString, Point, box
+from shapely.geometry import LineString, MultiPoint, Point, box
 from shapely.ops import unary_union
 
 from robot_sf.benchmark.map_runner import map_runner
@@ -104,14 +104,34 @@ def _gap(width: float) -> list[tuple[float, float, float, float]]:
     return [(9.0, 0.0, 11.0, 10 - width / 2), (9.0, 10 + width / 2, 11.0, 20.0)]
 
 
-@pytest.mark.parametrize("goal", [(19.2, 10.0), (19.6, 10.0), (19.65, 10.0)])
-def test_a_goal_near_a_wall_opens_no_gap_elsewhere(goal) -> None:
-    """The smaller room at the goal must not count at a gap of 1.20 m on the way there."""
+@pytest.mark.parametrize("goal", [(19.2, 10.0), (19.3, 10.0)])
+def test_a_narrow_gap_stays_closed(goal) -> None:
+    """The whole way needs the room, and the goal too."""
     beside = [(6.0, 0.0, 7.6, 9.3)]
     assert _room([*_gap(1.2), *beside]).shortest((3.0, 8.0), goal) is None
     assert _room([*_gap(1.39), *beside]).shortest((3.0, 8.0), goal) is None
     way = _room([*_gap(1.41), *beside]).shortest((3.0, 8.0), goal)
     assert way is not None and way[-1] == goal
+    assert _room([]).shortest((3.0, 8.0), (19.31, 10.0)) is None  # less room at the edge of the map
+
+
+def test_no_new_route_joins_the_way_behind_a_gap() -> None:
+    """In a pocket behind a gap of 1.20 m the nearest place with the room is on the other side."""
+    pocket = [*_gap(1.2), (12.2, 7.0, 20.0, 13.0)]
+    inside, outside = (11.8, 10.0), (2.0, 8.0)
+    assert _room(pocket).shortest(inside, outside) is None
+    assert _room(pocket).shortest(outside, inside) is None
+
+
+def test_the_line_to_the_first_point_has_room_for_the_body_and_the_rest_the_full_room() -> None:
+    """Beside one wall the robot may start with less room, also along another one."""
+    walls = [(5.0, 0.0, 6.0, 10.0), (9.0, 0.0, 11.0, 9.95), (17.0, 0.0, 20.0, 10.0)]
+    near, far = (18.0, 10.4), (2.0, 8.0)
+    assert _room(walls).shortest(far, near) is None  # as a goal it has too little room
+    way = _room(walls).shortest(near, far)
+    body = unary_union([box(*wall) for wall in walls])
+    assert LineString([near, way[0]]).distance(body) >= RADIUS
+    assert LineString(way).distance(body) >= RADIUS + MARGIN - 1e-6
 
 
 @pytest.mark.parametrize("goal", [(18.0, 10.0), (19.65, 10.0), (19.7, 10.0), (20.0, 10.0)])
@@ -130,11 +150,9 @@ def test_a_start_near_a_wall_leaves_it_and_then_keeps_the_room() -> None:
 
 def test_the_joining_place_stays_where_the_body_cannot_go_straight_on() -> None:
     """Beside the end of a wall the straight line to the first corner would cut through it."""
-    room = _room([(2.6, 6.1, 4.3, 9.0), (9.5, 15.6, 10.7, 18.6)])
-    near, far = (9.84, 19.04), (16.6, 4.5)
-    joining, corner = pytest.approx((8.8, 19.04)), pytest.approx((8.8, 14.9))
-    assert room.shortest(near, far) == [joining, corner, far]
-    assert room.shortest(far, near) == [corner, joining, near]
+    walls = [(10.9, 6.0, 11.2, 7.8), (10.0, 8.8, 10.9, 11.9)]
+    way = _room(walls).shortest((11.5, 8.08), (11.0, 3.9))
+    assert way == [pytest.approx((11.9, 8.08)), pytest.approx((11.9, 5.3)), (11.0, 3.9)]
 
 
 def test_the_way_is_the_shortest_over_the_corners_of_the_widened_walls() -> None:
@@ -152,10 +170,10 @@ def test_the_way_is_the_shortest_over_the_corners_of_the_widened_walls() -> None
 
 
 def test_every_way_keeps_the_room_of_the_widened_walls() -> None:
-    """Random rooms: the full room everywhere, the body's room on the first and last part."""
+    """Random rooms: the full room everywhere, only the body's room up to the first point."""
     draw = random.Random(7)
     found = 0
-    for _ in range(60):
+    for _ in range(300):
         walls = []
         for _ in range(draw.randint(1, 5)):
             x, y = draw.uniform(2, 16), draw.uniform(2, 16)
@@ -164,17 +182,21 @@ def test_every_way_keeps_the_room_of_the_widened_walls() -> None:
             box(-1, -1, 21, 21).difference(box(0, 0, 20, 20))
         )
         places = [(draw.uniform(0, 20), draw.uniform(0, 20)) for _ in range(2)]
-        way = _room(walls).shortest(*places)
+        room = _room(walls)
+        way = room.shortest(*places)
         if way is None:
             continue
         found += 1
         points = [places[0], *way]
         legs = [LineString(pair) for pair in pairwise(points)]
         assert min(leg.distance(body) for leg in legs) >= RADIUS - 1e-5
-        assert all(leg.distance(body) >= RADIUS + MARGIN - 1e-5 for leg in legs[1:-1])
-        for place in points[1:-1]:
+        assert all(leg.distance(body) >= RADIUS + MARGIN - 1e-5 for leg in legs[1:])
+        # No wall lies between the robot's own line to the first point and the way with full room.
+        beside = MultiPoint([places[0], room._joining_place(places[0]), way[0]]).convex_hull
+        assert not beside.buffer(-1e-9).intersects(body)
+        for place in points[1:]:
             assert Point(place).distance(body) >= RADIUS + MARGIN - 1e-5
-    assert found > 30
+    assert found > 100
 
 
 def _drive(again: RouteAgain, nav: RouteNavigator, places: list[tuple[float, float]]) -> None:
@@ -323,7 +345,15 @@ def test_a_real_trip_records_the_rule_only_while_it_is_on(monkeypatch) -> None:
 
 
 @pytest.mark.parametrize(
-    "off", [{"robot_route_again_margin_m": None}, {"robot_route_again_after_standing": False}]
+    "off",
+    [
+        {"robot_route_again_margin_m": None},
+        {"robot_route_again_margin_m": "0.35"},
+        {"robot_route_again_after_standing": False},
+        {"robot_route_again_after_standing": "false"},
+        {"robot_route_again_after_standing": 0},
+        {"robot_route_again_margin_m": 0.35, "robot_route_again_after_standing": "true"},
+    ],
 )
 def test_off_is_written_in_one_way_only(off) -> None:
     """Writing the default would change a trip's identity and checksum, but not the trip."""

@@ -20,7 +20,7 @@ approximates the same way.
 from __future__ import annotations
 
 from collections import deque
-from math import dist, isfinite
+from math import dist, isfinite, sqrt
 from typing import TYPE_CHECKING, Any
 
 import networkx as nx
@@ -84,6 +84,8 @@ class RouteAgain:
             ]
         )
         room = self._radius + self._margin
+        # From a body's width beside a wall or square corner, the full room is at most this far away.
+        self._joining = sqrt(2.0) * self._margin
         self._free = inside.difference(self._walls.buffer(room, join_style="mitre"))
         self._closed = self._walls.buffer(room - _ROUNDING_M, join_style="mitre")
         rings = [
@@ -137,40 +139,40 @@ class RouteAgain:
             if point != other and not self._closed.intersects(LineString((point, other))):
                 graph.add_edge(point, other, weight=dist(point, other))
 
-    def _into_free(self, place: Vec2D) -> Vec2D | None:
-        """Return the nearest place with the full room, or None if the body cannot go there."""
-        if not self._closed.intersects(Point(place)):
-            return place
+    def _joining_place(self, here: Vec2D) -> Vec2D | None:
+        """Return the nearest place with the full room, or None if it is not right beside the robot.
+
+        A place further away can lie behind a wall or a narrow gap.
+        """
+        if not self._closed.intersects(Point(here)):
+            return here
         if self._free.is_empty:
             return None
-        nearest = _point(nearest_points(self._free, Point(place))[0].coords[0])
-        return nearest if self._body_passes(place, nearest) else None
+        nearest = _point(nearest_points(self._free, Point(here))[0].coords[0])
+        beside = dist(here, nearest) <= self._joining + _ROUNDING_M
+        return nearest if beside and self._body_passes(here, nearest) else None
 
     def shortest(self, start: Vec2D, goal: Vec2D) -> list[Vec2D] | None:
         """Return the turning points and the goal, or None when no way has enough room.
 
-        The whole way has the room of the widened walls. Only a start or goal that lies nearer to a
-        wall is joined to it by the straight line to the nearest place with that room.
+        From the first point on, the whole way has the room of the widened walls, the goal included.
+        A robot nearer to a wall joins it at the nearest place with that room. Its line to the first
+        point needs the room of its body only. The line stays beside the way from the joining place,
+        so it cannot lead through a gap that is closed to the way.
         """
-        first, last = self._into_free(start), self._into_free(goal)
-        if first is None or last is None:
+        first = self._joining_place(start)
+        if first is None:
             return None
         graph = self._graph.copy()
-        graph.add_nodes_from((first, last))
-        self._connect(graph, first, [*self._corners, last])
-        self._connect(graph, last, self._corners)
+        graph.add_nodes_from((first, goal))
+        self._connect(graph, first, [*self._corners, goal])
+        self._connect(graph, goal, self._corners)
         try:
-            way = nx.shortest_path(graph, first, last, weight="weight")
+            way = nx.shortest_path(graph, first, goal, weight="weight")
         except nx.NetworkXNoPath:
             return None
-        # The joining place is no turning point where the body can go straight on.
-        if first != start:
-            way = way[1:] if len(way) > 1 and self._body_passes(start, way[1]) else way
-            way = [start, *way]
-        if last != goal:
-            way = way[:-1] if len(way) > 1 and self._body_passes(way[-2], goal) else way
-            way = [*way, goal]
-        return way[1:]
+        straight_on = first == start or (len(way) > 1 and self._body_passes(start, way[1]))
+        return way[1:] if straight_on else way
 
     def due(self, places: Sequence[Vec2D], target: Vec2D) -> bool:
         """Return whether a wall is in the way of the robot, and for the late start whether it stands.

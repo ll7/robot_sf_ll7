@@ -52,7 +52,7 @@ explain the neighbor and horizon trade-offs.
 | Standing people | An exactly zero velocity keeps an agent with radius 0.28 + 0.12 = 0.40 m. Any nonzero velocity restores 0.28 m. The second solve keeps half the correction and wall priority. Extra braking is off. | Deliberate release choice. Half is the reciprocal agent assumption. A person who stays put may never take their half. The octagon branch requires an unset share. |
 | Preferred motion | Starts at the speed cap toward the current waypoint. Nearby people ahead can bias it sideways. Grid probes, a persistent side choice, stalls and a forward nudge can change it again before speed clipping. | ORCA takes a preferred velocity as input. These steering rules belong to the adapter. |
 | Native solve | Steps at 0.1 s with 6 s for agents and 3 s for walls. Uses up to ten nearest reported people within 10 m. Walls use a separate search radius of 3 × 1.67 + 0.35 = 5.36 m. | Configurable choices. Truncation can omit relevant people. The agent cap does not limit walls. See `Agent.cpp` in the vendored library. |
-| Drive | Searches seven headings over 120 degrees using 2.5 m of grid lookahead. Applies occupancy and heading slowdown, projects forward, and clips the turn to 1 rad/s. The runner projects the command and converts velocity targets to acceleration. The drive limits acceleration, braking and angular acceleration, then integrates wheel speeds. | A separate tracking policy. The realized velocity can leave the solver's feasible set. The planar collision-avoidance guarantee does not carry through this conversion. |
+| Drive | Searches seven headings over 120 degrees using 2.5 m of grid lookahead, limited to [headings that the walls permit](#the-heading-search-stays-inside-the-walls). Applies occupancy and heading slowdown, projects forward, and clips the turn to 1 rad/s. The runner projects the command and converts velocity targets to acceleration. The drive limits acceleration, braking and angular acceleration, then integrates wheel speeds. | A separate tracking policy. The realized velocity can leave the solver's feasible set. The planar collision-avoidance guarantee does not carry through this conversion. |
 
 The release preset previously overwrote supplied planner keys. It now fills
 missing keys. Explicit settings such as a zero margin survive resolution.
@@ -165,6 +165,14 @@ contact. The adapter gave 21 on the same starts.
 
 This behavior belongs to the adapter. It is reported here and not tuned.
 
+The heading search described below is not the cause. With its correction, the
+same 960 runs give 6 and 15 wall contacts again.
+
+| Robot radius | Heading search | Arrivals | Person contacts | Wall contacts | Timeouts |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 0.40 m | Corrected | 426 | 17 | 6 | 31 |
+| 0.45 m | Corrected | 421 | 16 | 15 | 28 |
+
 ### Narrowest passage
 
 The robot of 0.35 m radius needs 0.94 m with both margins. Each width and
@@ -172,4 +180,58 @@ angle was tried in two placements with five development starts each. The robot
 crossed empty straight passages from 0.94 m (10 of 10) and passages slanted by
 15 or 45 degrees from 0.95 m (20 of 20). At 0.94 m the slanted ones gave 1 arrival, 18 timeouts and
 1 wall contact in 20 runs. That contact, at 45 degrees, is the only one in
-these checks at 0.35 m. The adapter crossed no passage of 0.90 m.
+these checks at 0.35 m. The adapter crossed no passage of 0.90 m. The corrected
+heading search leaves all these endings unchanged.
+
+## The heading search stays inside the walls
+
+* **Requirement.** Section 5.4 of the
+  [ORCA paper](https://gamma.cs.unc.edu/ORCA/publications/ORCA.pdf) makes the
+  constraints for obstacles hard. They are not relaxed even when a crowd leaves
+  no free velocity.
+* **Fault.** The solver keeps its wall half-planes. The adapter then replaced the
+  direction. A search over the grid tries seven headings and prefers one with
+  fewer occupied cells ahead. It looks along a line without the body width and did
+  not know the half-planes. Beside a person it could turn one step of 20 degrees
+  towards the wall.
+* **Why the real walls made it visible.** The earlier, thicker walls kept the robot
+  farther away from the real ones. In the footway events below no run touched one.
+* **Correction.** The search may only choose a heading in which the wall half-planes
+  of this step permit the solver's speed. The solver's own direction always stays
+  available. The correction adds no number. The frozen 0.0.8 plant and
+  observations without a bound map keep the old search.
+
+The table compares paired development runs with the release settings. The main
+suite has 57 scenarios with starts 1001 to 1030. The footway events have 68
+scenarios with starts 1001 to 1010.
+
+| Suite | Runs | Walls | Heading search | Arrivals | Person contacts | Wall contacts | Timeouts |
+| --- | ---: | --- | --- | ---: | ---: | ---: | ---: |
+| Main scenarios | 1,710 | Real | Free | 1,626 | 51 | 0 | 33 |
+| Main scenarios | 1,710 | Real | Inside the walls | 1,630 | 49 | 0 | 31 |
+| Footway events | 680 | Thick | Free | 562 | 97 | 0 | 21 |
+| Footway events | 680 | Real | Free | 544 | 115 | 21 | 0 |
+| Footway events | 680 | Real | Inside the walls | 572 | 98 | 10 | 0 |
+
+The real walls alone made the events worse, because the robot now uses the space
+beside a person and the free search turned it into the wall. Both corrections
+belong together. Compared with the thick walls they give ten more arrivals and no
+timeout, at the price of ten wall contacts.
+
+With the real walls, 1,583 of the 1,710 paths in the main scenarios do not depend
+on the search. In the events, 13 wall contacts became arrivals and two arrivals
+became wall contacts. Eight arrivals became contacts with a person, and 25 went the
+other way.
+
+**What remains.** The remaining ten wall contacts occur in
+`wave_2_lead_stop_2p50_h06` (5), `wave_2_lead_stop_2p50_h10` (4) and
+`wave_2_approach_1p80` (1). They have the cause described for
+[larger robots](#larger-robots-touch-walls): the robot drives before it has turned.
+Two counter-experiments repeated these events on the same starts, 30 runs each.
+When the body moved exactly as the solver asked, no run touched a wall, and the
+closest center stayed 0.47 m away, which is the body plus the margin. When the
+robot turned in place first, no run touched a wall either.
+
+**Unchanged.** All 360 ORCA paths of the development replay above are identical
+with the corrected search. So are 42 paired runs of seven other planners, among
+them the three that contain the search, and two replays of the frozen 0.0.8 plant.

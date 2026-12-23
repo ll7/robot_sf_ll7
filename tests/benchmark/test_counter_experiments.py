@@ -210,6 +210,7 @@ def test_every_condition_changes_its_campaign_and_counts_the_planned_trips():
     assert trips["main_no_people"] == 2850
     assert trips["corridor"] + trips["corridor_hold_outside"] == 900
     assert trips["corridor_orca_horizon_1s"] == 180
+    assert trips["corridor_person_later"] + trips["corridor_person_waits_outside"] == 120
     assert trips["passages_people"] == 6000 and trips["passages_empty_and_probes"] == 4200
     assert trips["doors_people"] + trips["doors_empty"] == 2400
     assert trips["sidewalks_empty"] == 500 and trips["hidden_people"] <= 240

@@ -19,7 +19,8 @@ R, P = 0.35, 0.28
 
 
 def _scenario(name="counter_corridor_1p50_line_0p00", **interventions):
-    scene = dict(next(s for s in load_scenarios(CORRIDOR) if s["name"] == name))
+    path = CORRIDOR.with_name("counter_corridor_later.yaml") if name == LATER else CORRIDOR
+    scene = dict(next(s for s in load_scenarios(path) if s["name"] == name))
     for key, value in inputs.RELEASE["scenario_defaults"].items():
         scene[key] = {**value, **(scene.get(key) or {})}
     for key, value in inputs.RELEASE["scenario_overrides"].items():
@@ -27,6 +28,10 @@ def _scenario(name="counter_corridor_1p50_line_0p00", **interventions):
     if interventions:
         scene["simulation_config"]["interventions"] = interventions
     return scene
+
+
+LATER = "counter_corridor_1p50_line_0p00_person_later"
+WAITS = {"entry_x_m": 9.0, "exit_x_m": 13.0, "gap_m": 1.0, "aside_m": 1.2}
 
 
 def _drive(scene, steps=70, dt=0.1, key="goal", seen=None, asked=None):
@@ -234,3 +239,49 @@ def test_wrong_entries_fail_when_the_scenario_loads(entry, message):
 def test_period_must_fit_the_step():
     with pytest.raises(ValueError, match="multiple of the step"):
         EpisodeInterventions({"decision_period_s": 0.1}, dt=0.04)
+
+
+@pytest.mark.parametrize("key", [inputs.HYBRID, inputs.CONTINUOUS])
+def test_person_waits_outside_until_the_robot_is_out(key):
+    """The robot is inside first in both trips; only the person's way differs."""
+    _, robot, person = _drive(_scenario(LATER), key=key, steps=300)
+    held, moved, waiting = _drive(_scenario(LATER, person_waits_outside=WAITS), key=key, steps=300)
+    enters = int(np.flatnonzero(robot[:, 0] + R > 9.0)[0])
+    assert person[enters, 0] - P >= 13.0  # the robot is in, the person is not
+    assert int(np.flatnonzero(person[:, 0] - P < 13.0)[0]) > enters
+    # Nothing differs until the robot is in.
+    np.testing.assert_array_equal(robot[: enters + 1], moved[: enters + 1])
+    np.testing.assert_array_equal(person[: enters + 1], waiting[: enters + 1])
+    inside = (moved[:, 0] + R > 9.0) & (moved[:, 0] - R < 13.0)
+    assert (waiting[inside, 0] - P >= 13.0).all()
+    leaves = int(np.flatnonzero(inside)[-1]) + 1
+    assert moved[leaves, 0] - R >= 13.0
+    assert waiting[leaves] == pytest.approx((14.28, 7.2), abs=0.25)  # 1 m outside, 1.2 m beside
+    assert np.abs(np.diff(waiting[leaves - 5 : leaves], axis=0)).max() < 1e-6  # stands
+    returns = leaves + int(np.flatnonzero(waiting[leaves:, 1] < waiting[leaves, 1] - 0.02)[0])
+    assert moved[returns, 0] - R >= 14.28 + P  # not in front of the robot
+    after = waiting[leaves:]
+    assert held["status"] == "success"  # the trip ends while the person walks on
+    assert after[-1, 0] < 11.0
+    through = (after[:, 0] > 9.0) & (after[:, 0] < 13.0)
+    assert np.abs(after[through, 1] - 6.0).max() < 0.75 - P
+    record = held["algorithm_metadata"]["episode_interventions"]["person_waits_outside"]
+    assert record["first_step"] == enters and record["steps_changed"] > 20
+
+
+def test_person_waiting_outside_needs_a_person_who_comes_toward_the_robot():
+    scene = _scenario(LATER, person_waits_outside={**WAITS, "entry_x_m": 0.5, "exit_x_m": 1.0})
+    with pytest.raises(ValueError, match="nobody walks through the passage"):
+        _drive(scene, steps=3)
+
+
+def test_person_who_is_in_first_goes_first():
+    """In the ordinary corridor the person is in before the robot, so nothing changes."""
+    _, robot, person = _drive(_scenario(), steps=120, key=inputs.HYBRID)
+    held, moved, waiting = _drive(
+        _scenario(person_waits_outside=WAITS), steps=120, key=inputs.HYBRID
+    )
+    np.testing.assert_array_equal(robot, moved)
+    np.testing.assert_array_equal(person, waiting)
+    record = held["algorithm_metadata"]["episode_interventions"]["person_waits_outside"]
+    assert record == {"steps_changed": 0, "first_step": None}

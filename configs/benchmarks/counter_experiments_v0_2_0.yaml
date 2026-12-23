@@ -169,6 +169,23 @@ conditions:
     simulation_config: {interventions: {hold_outside: {entry_x_m: 9.0, exit_x_m: 13.0, gap_m: 1.0, deceleration_m_s2: 1.5}}}
     starts: 30
     use: study
+  corridor_person_later:
+    section: "7.7"
+    campaign: main
+    scenario_matrix: configs/scenarios/counter_corridor_later.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_scenes_v0_2_0.yaml
+    planners: {hybrid_rule_v4_fast_progress_static_escape: null, hybrid_rule_v4_fast_progress_static_escape_continuous: null}
+    starts: 30
+    use: study
+  corridor_person_waits_outside:
+    section: "7.7"
+    campaign: main
+    scenario_matrix: configs/scenarios/counter_corridor_later.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_scenes_v0_2_0.yaml
+    planners: {hybrid_rule_v4_fast_progress_static_escape: null, hybrid_rule_v4_fast_progress_static_escape_continuous: null}
+    simulation_config: {interventions: {person_waits_outside: {entry_x_m: 9.0, exit_x_m: 13.0, gap_m: 1.0, aside_m: 1.2}}}
+    starts: 30
+    use: study
   corridor_orca_horizon_1s:
     section: "7.7"
     campaign: main

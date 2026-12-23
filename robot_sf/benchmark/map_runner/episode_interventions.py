@@ -1,9 +1,11 @@
 """Changes to one running episode, for counter-experiments only.
 
-``simulation_config.interventions`` holds at most these four parts. An episode without the entry
+``simulation_config.interventions`` holds at most these five parts. An episode without the entry
 never enters this module, and the entry is part of the recorded scenario.
 
 * ``hold_outside``: the robot waits in front of a narrow passage until the people inside are out.
+* ``person_waits_outside``: a person who comes toward the robot waits before a narrow passage
+  until the robot is out of it.
 * ``delay_release``: from one step on the robot gets a zero command for some seconds.
 * ``clear_passing_side``: one person forgets the side on which they walk around a resting robot.
 * ``decision_period_s``: the planner decides at this period although the simulation steps faster.
@@ -16,11 +18,12 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, fields
-from math import isfinite
+from math import dist, isfinite
 from typing import Any
 
 import numpy as np
 
+from robot_sf.ped_npc.ped_behavior import SinglePedestrianBehavior
 from robot_sf.planner.hybrid_rule_local_planner import braking_speed_limit
 
 
@@ -86,6 +89,95 @@ class HoldOutside:
 
 
 @dataclass(frozen=True)
+class PersonWaitsOutside:
+    """People give way at a passage that runs along +x, to a robot that comes from smaller x.
+
+    It concerns people whose script leads from beyond the passage to before it. While a part of the
+    robot is in the passage, such a person who has not entered walks to a place ``gap_m`` before
+    their entry and ``aside_m`` beside their line, on the side of their start, and stands there. Once
+    the robot is out and past this place, or back before the passage, they return to their line and
+    go on; earlier they would step in front of it. Whoever is in first goes first: a person
+    whose body has entered is left alone.
+    """
+
+    entry_x_m: float
+    exit_x_m: float
+    gap_m: float
+    aside_m: float
+
+    def __post_init__(self) -> None:
+        """Check the passage."""
+        _numbers(self)
+        if self.entry_x_m >= self.exit_x_m:
+            raise ValueError("interventions: entry_x_m must lie before exit_x_m")
+
+
+class _PeopleGiveWay:
+    """Carry out ``PersonWaitsOutside`` in the people's own script."""
+
+    def __init__(self, part: PersonWaitsOutside, env: Any, acted: Any) -> None:
+        """Take over the scripts of the people in ``env``; ``acted`` counts a changed step."""
+        config = env.config if hasattr(env, "config") else env.env_config
+        self._part, self._acted = part, acted
+        self._robot = float(config.robot_config.radius)
+        self._body = float(config.sim_config.ped_radius)
+        self._state: dict[int, str] = {}
+        self.step = 0
+        behaviors = [
+            b for b in env.simulator.peds_behaviors if isinstance(b, SinglePedestrianBehavior)
+        ]
+        if not any(self._concerns(r) for b in behaviors for r in b._runtimes):
+            raise ValueError("person_waits_outside: nobody walks through the passage to the robot")
+        for behavior in behaviors:
+            behavior.script_override = self
+
+    def _concerns(self, runtime: Any) -> bool:
+        path = runtime.trajectory
+        return bool(
+            path
+            and runtime.definition.start[0] - self._body >= self._part.exit_x_m
+            and path[-1][0] < self._part.entry_x_m
+        )
+
+    def __call__(self, behavior: Any, runtime: Any) -> bool:
+        """Return whether this person's script pauses in this step."""
+        if not self._concerns(runtime) or self._state.get(runtime.ped_id) == "goes on":
+            return False
+        part, who = self._part, runtime.ped_id
+        here = tuple(float(v) for v in behavior.states.pos_of(who))
+        if here[0] - self._body < part.exit_x_m:
+            self._state[who] = "goes on"
+            return False
+        robot_x = float(behavior.robot_pose_provider()[0][0][0])
+        line = runtime.definition.start[1]
+        place = part.exit_x_m + part.gap_m + self._body
+        # Somebody who already gives way waits until the robot's back has passed them, too.
+        until = place + self._body if who in self._state else part.exit_x_m
+        robot_in = robot_x + self._robot > part.entry_x_m and robot_x - self._robot < until
+        side = 1.0 if line >= runtime.trajectory[-1][1] else -1.0
+        if robot_in:
+            target = (place, line + side * part.aside_m)
+            wanted = "waits" if dist(here, target) <= behavior.goal_proximity_threshold else "aside"
+            if self._state.get(who) == "waits" or wanted == "waits":
+                self._state[who] = "waits"
+                behavior._hold_position(runtime)
+            elif self._state.get(who) != "aside":
+                self._state[who] = "aside"
+                behavior.states.redirect(who, target)
+        elif who not in self._state:
+            return False
+        elif abs(here[1] - line) <= behavior.goal_proximity_threshold:
+            self._state[who] = "goes on"
+            behavior.states.redirect(who, runtime.trajectory[runtime.waypoint_index])
+            return False
+        elif self._state[who] != "back":
+            self._state[who] = "back"
+            behavior.states.redirect(who, (place, line))
+        self._acted("person_waits_outside", self.step)
+        return True
+
+
+@dataclass(frozen=True)
 class DelayRelease:
     """Send a zero command from step ``step`` on for ``seconds``."""
 
@@ -116,6 +208,7 @@ class ClearPassingSide:
 
 _PARTS = {
     "hold_outside": HoldOutside,
+    "person_waits_outside": PersonWaitsOutside,
     "delay_release": DelayRelease,
     "clear_passing_side": ClearPassingSide,
 }
@@ -158,6 +251,7 @@ class EpisodeInterventions:
         self._counts = dict.fromkeys(self._parts, 0)
         self._first: dict[str, int] = {}
         self._awaited: set[int] = set()
+        self._people: _PeopleGiveWay | None = None
         self._command: Any = None
         self._every = 1
         period = self._parts.get("decision_period_s")
@@ -199,6 +293,11 @@ class EpisodeInterventions:
         """
         self._command = command
         self._clear_side(step, env)
+        waits = self._parts.get("person_waits_outside")
+        if waits is not None:
+            if self._people is None:
+                self._people = _PeopleGiveWay(waits, env, self._acted)
+            self._people.step = step
         hold, delay = self._parts.get("hold_outside"), self._parts.get("delay_release")
         if hold is None and delay is None:
             return command

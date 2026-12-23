@@ -476,6 +476,11 @@ class SinglePedestrianBehavior:
         repr=False,
     )
 
+    #: Counter-experiments only: called for each walking person; True keeps the usual script back.
+    script_override: (
+        Callable[["SinglePedestrianBehavior", "SinglePedestrianRuntime"], bool] | None
+    ) = field(init=False, default=None, repr=False)
+
     def __post_init__(self):
         """Initialize runtime state for each single pedestrian."""
         if self.goal_proximity_threshold is None:
@@ -594,6 +599,9 @@ class SinglePedestrianBehavior:
             return
 
         if self._tick_wait(runtime):
+            return
+
+        if self.script_override is not None and self.script_override(self, runtime):
             return
 
         encounter = runtime.definition.metadata.get("approach_event")

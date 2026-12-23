@@ -16,9 +16,9 @@
     <path d="M 2.5 6 L 7.8 6 L 12.9432 6 L 17.2432 6" fill="none" inkscape:label="robot_route_0_0" stroke="#1f5fa8" stroke-width="0.2" stroke-dasharray="1 0.4" stroke-linecap="butt" />
   </g>
   <g inkscape:label="single_pedestrians">
-    <circle cx="19.4432" cy="5.4434" r="0.28" fill="#f1cca8" inkscape:label="single_ped_h1_start" stroke="#d9781a" stroke-width="0.056" />
+    <circle cx="19.2422" cy="5.4434" r="0.28" fill="#f1cca8" inkscape:label="single_ped_h1_start" stroke="#d9781a" stroke-width="0.056" />
     <circle cx="6" cy="10.6" r="0.28" fill="none" inkscape:label="single_ped_h1_goal" stroke="#d9781a" stroke-width="0.056" />
-    <circle cx="20.2432" cy="5.4434" r="0.28" fill="#f1cca8" inkscape:label="single_ped_h2_start" stroke="#d9781a" stroke-width="0.056" />
+    <circle cx="20.0422" cy="5.4434" r="0.28" fill="#f1cca8" inkscape:label="single_ped_h2_start" stroke="#d9781a" stroke-width="0.056" />
     <circle cx="6" cy="9.9" r="0.28" fill="none" inkscape:label="single_ped_h2_goal" stroke="#d9781a" stroke-width="0.056" />
   </g>
 </svg>

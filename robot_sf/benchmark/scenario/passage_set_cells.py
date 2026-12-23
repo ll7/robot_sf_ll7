@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING, Any
 import yaml
 from loguru import logger
 
+from robot_sf.benchmark.scenario.passage_set_release import RELEASE
 from robot_sf.benchmark.scenario_time_budget import REFERENCE_SPEED_M_S, free_travel_budget_steps
 from robot_sf.render.svg_style import style_svg
 
@@ -50,6 +51,7 @@ PED_RADIUS_M = 0.28
 ROBOT_ACCELERATION_M_S2 = 1.0
 STEP_S = 0.1
 WALKING_SPEED_M_S = 1.30
+START_LAG_S = 0.4  # lost by a person who starts at rest: relaxation time 0.5 s less one step
 
 # Drawn ranges. The sources are in the design document.
 LAYOUTS = ("doorway", "corridor")
@@ -311,7 +313,10 @@ def opening_scene(params: dict[str, Any]) -> Scene:
 def _timed_walkers(
     params: dict[str, Any], far_x: float, lane: float, meeting_x: float
 ) -> tuple[tuple[Walker, ...], float]:
-    """Place the people and choose their start times from the drawn time gap.
+    """Place the people and choose their starts from the drawn time gap.
+
+    The starts of the committed scenarios are measured (``passage_set_release.py``). For another
+    stream they allow for the start from rest and are up to about 0.6 s late after a turn.
 
     The time gap is the time at which the first person reaches the meeting point minus the time
     at which an undisturbed robot does. The earliest possible gap depends on the walking speed;
@@ -363,13 +368,19 @@ def _timed_walkers(
     walkers = []
     for i, start in enumerate(starts):
         until_meeting = first + ASIDE_STEP_M * i if not in_line else start[0] - meeting_x
+        delay = arrivals[i] - until_meeting / speed
+        # Without a delay a person walks at full speed at once, with one from rest.
+        delay = max(STEP_S, delay - START_LAG_S) if delay > STEP_S / 100 else 0.0
+        if params["name"] in RELEASE:
+            delay, away = RELEASE[params["name"]][i]
+            start = (start[0] + away, start[1]) if in_line else (start[0], start[1] + side * away)
         walkers.append(
             Walker(
                 ident=f"h{i + 1}",
                 start=start,
                 trajectory=(*paths, ends(i)),
                 speed=speed,
-                delay=max(0.0, arrivals[i] - until_meeting / speed),
+                delay=delay,
             )
         )
     return tuple(walkers), gap
@@ -396,11 +407,14 @@ def _bay_scene(width: float, steps_aside: bool) -> Scene:
     walls += [(x0, edge, x1 - x0, BAY_M) for x0, x1 in zip(solid[::2], solid[1::2], strict=True)]
     first_bay, second_bay = (round(x + BAY_M / 2, 4) for x in bays)
     through = [(OPENING_X - 1.0, CENTRE_Y), _exit(OPENING_X - 3.0, -1, 1)]
+    tag = f"{width:.2f}".replace(".", "p")
+    name = f"passing_bays_{tag}_person_{'steps_aside' if steps_aside else 'walks_through'}"
     if steps_aside:
         # In the bay 3 s before the robot would pass it, and there for 12 s.
         gap, meeting_x = -3.0, second_bay
         walk = (robot_time(meeting_x - START_X) + gap) * WALKING_SPEED_M_S
-        start = (meeting_x + walk - width / 2 - BAY_M / 2, CENTRE_Y)
+        ((_, away),) = RELEASE.get(name, ((0.0, 0.0),))
+        start = (meeting_x + walk - width / 2 - BAY_M / 2 + away, CENTRE_Y)
         bay = (meeting_x, edge + BAY_M / 2)
         route, wait = [(meeting_x, CENTRE_Y), bay, (meeting_x, CENTRE_Y), *through], (1, 12.0)
     else:
@@ -408,9 +422,8 @@ def _bay_scene(width: float, steps_aside: bool) -> Scene:
         gap, meeting_x = 4.0, first_bay
         walk = (robot_time(meeting_x - START_X) + gap) * WALKING_SPEED_M_S
         start, route, wait = (meeting_x + walk, CENTRE_Y), through, None
-    tag = f"{width:.2f}".replace(".", "p")
     return Scene(
-        name=f"passing_bays_{tag}_person_{'steps_aside' if steps_aside else 'walks_through'}",
+        name=name,
         group="designed",
         layout="passing_bays",
         far_x=far_x,

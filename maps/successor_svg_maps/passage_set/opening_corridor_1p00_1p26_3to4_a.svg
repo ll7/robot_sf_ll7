@@ -20,7 +20,7 @@
     <circle cx="6" cy="10.6" r="0.28" fill="none" inkscape:label="single_ped_h1_goal" stroke="#d9781a" stroke-width="0.056" />
     <circle cx="16.7277" cy="6.1641" r="0.28" fill="#f1cca8" inkscape:label="single_ped_h2_start" stroke="#d9781a" stroke-width="0.056" />
     <circle cx="6" cy="9.9" r="0.28" fill="none" inkscape:label="single_ped_h2_goal" stroke="#d9781a" stroke-width="0.056" />
-    <circle cx="18.5293" cy="6.1641" r="0.28" fill="#f1cca8" inkscape:label="single_ped_h3_start" stroke="#d9781a" stroke-width="0.056" />
+    <circle cx="18.4503" cy="6.1641" r="0.28" fill="#f1cca8" inkscape:label="single_ped_h3_start" stroke="#d9781a" stroke-width="0.056" />
     <circle cx="6" cy="9.2" r="0.28" fill="none" inkscape:label="single_ped_h3_goal" stroke="#d9781a" stroke-width="0.056" />
   </g>
 </svg>

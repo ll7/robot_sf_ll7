@@ -82,6 +82,8 @@ The CPU demo runs one short episode. Open
 `output/demo/latest/viewer/index.html` in a browser to replay it.
 The same directory contains `episode.jsonl` and `thumbnail.png`.
 The demo works without campaign checkpoints or evaluation data.
+A downloaded source archive runs too, but without the Git history the
+installed package reports version 0.0.3.dev0.
 
 For installation problems run `uv run robot-sf doctor` and see
 [troubleshooting](docs/troubleshooting/doctor.md). For more examples, run
@@ -147,7 +149,10 @@ you use separately, with its own version and DOI.
 The three optional quickstart scripts cover different tasks.
 
 1. `01_basic_robot.py` introduces the environment factory and a headless rollout.
-2. `02_trained_model.py` replays the bundled PPO benchmark example.
+2. `02_trained_model.py` runs a short benchmark with the PPO baseline settings.
+   The bundled weights do not accept its observations, so the robot drives
+   with the goal-seeking fallback. The example shows the benchmark command
+   and its output file.
 3. `03_custom_map.py` shows how to load and simulate a custom SVG map.
 
 For host packages, optional capabilities, and a fuller setup walkthrough, see

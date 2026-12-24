@@ -21,7 +21,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, fields
-from math import dist, isfinite, pi, remainder
+from math import cos, dist, isfinite, pi, remainder, sin
 from typing import Any, ClassVar
 
 import numpy as np
@@ -314,11 +314,20 @@ class PlanterStop:
             people = obs.get("pedestrians", obs)
             prefix = "" if "pedestrians" in obs else "pedestrians_"
             count = np.asarray(people.get(prefix + "count", [0])).item()
-            check["visible"] = count == 1
-            if count != 1:
+            sensors = getattr(getattr(env, "state", None), "sensors", None)
+            live = getattr(sensors, "current_pedestrian_visibility", None)
+            check["visible"] = count == 1 and (live is None or tuple(live) == (True,))
+            if not check["visible"]:
                 return braking_speed_limit(9.0 - self.gap_m - radius - x, 1.5, dt), check
             px, py = map(float, np.asarray(people[prefix + "positions"]).reshape(-1, 2)[0])
             vx, vy = map(float, np.asarray(people[prefix + "velocities"]).reshape(-1, 2)[0])
+            # SocNav supplies map positions but rotates velocities by minus heading.
+            heading = float(
+                np.asarray(
+                    obs["robot"]["heading"] if "robot" in obs else obs["robot_heading"]
+                ).item()
+            )
+            vx, vy = cos(heading) * vx - sin(heading) * vy, sin(heading) * vx + cos(heading) * vy
             body = float(config.sim_config.ped_radius)
             if not all(map(isfinite, (px, py, vx, vy, x, y, radius, body))):
                 raise ValueError("planter_stop requires finite observations")
@@ -392,6 +401,7 @@ class EpisodeInterventions:
         self._dt = float(dt)
         self._obs: Mapping[str, Any] = {}
         self._release: dict[str, Any] | None = None
+        self._observations: list[dict[str, Any]] = []
         self._last_held: dict[str, Any] | None = None
         self._counts = dict.fromkeys(self._parts, 0)
         self._first: dict[str, int] = {}
@@ -480,6 +490,7 @@ class EpisodeInterventions:
             return command
         planter = self._parts["planter_stop"]
         limit, check = planter.decide(env, step, self._dt, self._obs)
+        self._observations.append(check)
         if limit is None:
             self._release = check
         else:
@@ -532,7 +543,9 @@ class EpisodeInterventions:
             for name, count in self._counts.items()
         }
         if "planter_stop" in record:
-            record["planter_stop"].update(release=self._release, last_held=self._last_held)
+            record["planter_stop"].update(
+                release=self._release, last_held=self._last_held, observations=self._observations
+            )
         if "robot_backs_out" in record:
             record["robot_backs_out"]["changed_steps"] = self._backed_out
         if "person_waits_outside" in record:

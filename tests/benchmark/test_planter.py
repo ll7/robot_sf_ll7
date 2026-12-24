@@ -22,11 +22,12 @@ def observed(h, **kwargs):
     env = frame(**kwargs)
     h.observation(
         {
+            "robot": {"heading": [0]},
             "pedestrians": {
                 "count": [1],
                 "positions": env.simulator.ped_pos,
                 "velocities": env.simulator.ped_vel,
-            }
+            },
         }
     )
     return env
@@ -66,11 +67,12 @@ def test_path_includes_interior_tangency_and_actual_robot_offset():
     ):
         h.observation(
             {
+                "robot": {"heading": [0]},
                 "pedestrians": {
                     "count": [1],
                     "positions": f.simulator.ped_pos,
                     "velocities": f.simulator.ped_vel,
-                }
+                },
             }
         )
         assert h.apply(step, (1, 0), f)[0] == 0
@@ -118,6 +120,7 @@ def test_unseen_person_does_not_clear_path_even_if_simulator_knows_position():
     assert h.apply(0, (1, 0), frame(y=8)) == (0, 0)
     h.observation(
         {
+            "robot_heading": [0],
             "pedestrians_count": [1],
             "pedestrians_positions": [[8, 7]],
             "pedestrians_velocities": [[0, 0]],
@@ -129,11 +132,16 @@ def test_unseen_person_does_not_clear_path_even_if_simulator_knows_position():
 
 def test_rotate_track_to_map_and_exclude_remembered_person():
     from math import pi
+
     h = hold("path")
     env = frame(y=7)
     env.state = NS(sensors=NS(current_pedestrian_visibility=(True,)))
-    obs = {"robot_heading": [pi / 2], "pedestrians_count": [1],
-           "pedestrians_positions": [[8, 7]], "pedestrians_velocities": [[-1, 0]]}
+    obs = {
+        "robot_heading": [pi / 2],
+        "pedestrians_count": [1],
+        "pedestrians_positions": [[8, 7]],
+        "pedestrians_velocities": [[-1, 0]],
+    }
     h.observation(obs)
     assert h.apply(0, (1, 0), env)[0] == 0  # walking down across the strip
     env.state.sensors.current_pedestrian_visibility = (False,)

@@ -34,6 +34,7 @@ from robot_sf.benchmark.constants import NEAR_MISS_DIST
 from robot_sf.benchmark.effective_physics import capture_effective_physics
 from robot_sf.benchmark.episode_trajectory import (
     prepare_episode_trajectory,
+    sight_of,
     start_state,
     trajectory_diagnostics,
 )
@@ -2646,6 +2647,7 @@ def _init_step_loop_state(
         trace_actor_ids,
         route_restarts=_read_pedestrian_respawn_epochs(env.simulator),
     )
+    first["pedestrian_sight"] = _recorded_sight(env, trace_actor_ids, len(initial_ped_positions))
     first["start"] = start_state(
         env.simulator, _reset_visibility(initial_ped_positions, trace_actor_ids, obs, config)
     )
@@ -2657,6 +2659,20 @@ def _init_step_loop_state(
         state.reset_spawn_clearance_error,
     ) = _read_reset_spawn_clearance(env.simulator)
     return state
+
+
+def _recorded_sight(
+    env: Any, actor_ids: list[str] | None, count: int
+) -> dict[str, tuple[str | None, int | None]]:
+    """Return what the sensor knows of each person in the observation of the next decision.
+
+    The sensor itself answers. The older visibility marks go by the distance between a person and
+    any reported place: they call someone visible who is only remembered, and miss a noisy
+    measurement that lies farther away.
+    """
+    names = actor_ids or list(map(str, range(count)))
+    sensors = getattr(getattr(env, "state", None), "sensors", None)
+    return dict(zip(names, sight_of(sensors, count), strict=True))
 
 
 def _reset_visibility(
@@ -3277,6 +3293,7 @@ def _step_snapshot_and_record(
             state.trace_actor_ids,
             route_restarts=_read_pedestrian_respawn_epochs(env.simulator),
         )
+        snapshot["pedestrian_sight"] = _recorded_sight(env, state.trace_actor_ids, len(peds))
         robot_velocity = _initial_robot_velocity(env.simulator)
         if robot_velocity is not None:
             snapshot["robot_velocity"] = robot_velocity.tolist()

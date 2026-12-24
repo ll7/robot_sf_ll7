@@ -61,6 +61,33 @@ def trajectory_diagnostics(
     return diagnostics
 
 
+def sight_of(sensors: Any, count: int) -> list[tuple[str | None, int | None]]:
+    """Say for each person what the robot's sensor knows of them in its latest observation.
+
+    ``measured``: this observation holds a measurement of the person, exact or noisy.
+    ``remembered``: the person was not measured, the row is carried on from the last measurement.
+    ``absent``: the observation has no row for them. The second value is the row in the list that
+    the planner gets, which is sorted by distance and can change from frame to frame.
+
+    Returns:
+        One pair per simulator row. Both are None if the sensor does not tell.
+
+    Raises:
+        ValueError: If the sensor's rows do not belong to these people.
+    """
+    sensor = getattr(sensors, "wrapped_adapter", sensors)
+    rows = getattr(sensor, "current_source_indices", None)
+    live = getattr(sensor, "current_pedestrian_visibility", None)
+    if rows is None or live is None:
+        return [(None, None)] * count
+    if len(rows) != len(live) or len(set(rows)) != len(rows) or not set(rows) <= set(range(count)):
+        raise ValueError("the rows of the observation do not belong to the people of this frame")
+    sight: list[tuple[str | None, int | None]] = [("absent", None)] * count
+    for place, (person, measured) in enumerate(zip(rows, live, strict=True)):
+        sight[person] = ("measured" if measured else "remembered", place)
+    return sight
+
+
 def start_state(simulator: Any, people: list[dict[str, Any]]) -> dict[str, Any] | None:
     """Describe the start of a trip beyond places: routes, goals, speeds and first sight.
 
@@ -210,7 +237,9 @@ def prepare_episode_trajectory(
             frame["robot"]["velocity"] = snapshot.pop("robot_velocity")
         velocities = snapshot.pop("pedestrian_velocities", {})
         restarts = snapshot.pop("pedestrian_route_restarts")
+        sight = snapshot.pop("pedestrian_sight", {})
         for actor in frame["pedestrians"]:
+            actor["observed"], actor["observed_row"] = sight.get(str(actor["id"]), (None, None))
             actor["route_restarts"] = restarts.get(str(actor["id"]), 0)
             actor["velocity"] = velocities.get(str(actor["id"]), actor["velocity"])
         frame.update(snapshot)

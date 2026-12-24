@@ -77,6 +77,30 @@ a nonzero command on that same observation. After paths diverge this comparison 
 the brake trip. Compare paired runs separately for the first differing command and the ending.
 The reference keeps its original record, including `no_admissible_command` in the step trace.
 
+### Late sight at the blind corners (7.5)
+
+`blind_corner_full_view` drives the six blind corners of `wave_2` with the event once more, for all
+ten planners, with `observation_visibility: {enabled: false}`, the switch of the campaign with full
+view. Compare each trip with the same scene and start of `wave_2`. The recording shows whether the
+switch acted: `observed` is `measured` in every frame, also while the person stands behind the wall.
+
+### What the recording says about sight
+
+Every person of every frame of a recorded path carries two fields from the robot's own sensor, the
+first frame included. Frame k holds the observation for the command that leads to frame k + 1.
+
+| `observed` | Meaning | `observed_row` |
+| --- | --- | --- |
+| `measured` | this observation holds a measurement of the person, exact or with noise | place in the planner's list |
+| `remembered` | not measured now; the row is carried on from the last measurement, for at most 0.5 s | place in the planner's list |
+| `absent` | no row: never seen, forgotten, or cut off because the list is full | null |
+
+The list is sorted by distance, so the place can change from frame to frame; `id` is the person.
+Both fields are null if a sensor does not tell. The older marks `visibility_state` and
+`track_confidence` stay as they were. They go by the distance between a person and any place in the
+observation: somebody who stands still and has just disappeared stays `visible` there, and a noisy
+measurement more than 0.3 m away counts as `occluded`. Use `observed` for first sight.
+
 ### What the forecasting planners record at each step
 
 These values stand under `steps[k].planner` of the recorded path. They are records only: no command,
@@ -122,7 +146,10 @@ python scripts/validation/check_step_zero_seed_pairing.py --config "$MAIN_YAML" 
   --arm latency_200ms="$DELAY_YAML" --shifts configs/benchmarks/start_shifts_v0_2_0.yaml --out report.json
 ```
 
-A difference elsewhere is a fault and ends the check with exit code 1.
+It compares the robot's pose, goal and whole route with the next point, and for each person the place, group,
+walk and three speeds. `--reference wave_2` goes with the events and `wave_2_cvref`.
+A difference elsewhere is a fault and ends the check with exit code 1. Numbers are equal within 1e-9: between two
+types of computer the last binary digit of a speed at reset can differ.
 
 ## Mirrored side test
 

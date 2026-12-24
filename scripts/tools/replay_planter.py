@@ -1,4 +1,4 @@
-"""Replay the twelve planter conditions together, with one solo walk per matched set."""
+"""Replay all planter conditions together, with one solo walk per matched set."""
 
 from __future__ import annotations
 
@@ -10,8 +10,28 @@ from pathlib import Path
 from typing import Any
 
 from robot_sf.benchmark.map_runner.episode_interventions import parse_interventions
+from scripts.tools import build_counter_experiment_parts as parts
 from scripts.tools import drive_people_without_robot as alone
 from scripts.validation.trip_version import add_expected_version
+
+
+def planter_conditions() -> set[str]:
+    """Return the names of all planter conditions in the table."""
+    return {name for name in parts.conditions() if name.startswith("planter_")}
+
+
+def _response(sc: dict[str, Any]) -> str:
+    """Name how the person responds to the robot, in the words of the condition table."""
+    if not sc.get("prf_config", {}).get("is_active", True):
+        return "off"
+    steers = sc.get("pedestrian_robot_steering", True)
+    brakes = sc.get("pedestrian_robot_braking", True)
+    return {
+        (True, True): "on",
+        (False, True): "only_brake",
+        (True, False): "only_step_aside",
+        (False, False): "neither",
+    }[steers, brakes]
 
 
 def replay_input(row: dict[str, Any]) -> tuple[str, dict[str, Any]]:
@@ -32,9 +52,8 @@ def replay_input(row: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     if "release" not in row["algorithm_metadata"]["episode_interventions"]["planter_stop"]:
         raise ValueError("missing release record")
     place = "short" if part.gap_m == 2.25 else "turn"
-    response = "on" if sc.get("prf_config", {}).get("is_active", True) else "off"
     settings = {k: v for k, v in sc.items() if k != "interventions"}
-    name = f"planter_{place}_{part.rule}_{response}"
+    name = f"planter_{place}_{part.rule}_{_response(sc)}"
     return name, {**row, "scenario_params": {**scene, "simulation_config": settings}}
 
 
@@ -49,14 +68,14 @@ def recording(row: dict[str, Any], path: Path) -> alone.Recording:
 
 
 class _PlanterShare(alone._Share):
-    """Reuse the standard solo and continuation checks with twelve distinct condition keys."""
+    """Reuse the standard solo and continuation checks with one key per condition."""
 
     def _read(
         self, scene: str, start: int, rows: list[tuple[dict[str, Any], Path]]
     ) -> list[alone.Recording]:
         items = [recording(row, path) for row, path in rows]
-        if len(items) != 12 or len({item.planner for item in items}) != 12:
-            raise ValueError("missing or duplicate planter condition")
+        if sorted(item.planner for item in items) != sorted(planter_conditions()):
+            raise ValueError("missing, duplicate or unknown planter condition")
         return sorted(items, key=lambda item: item.planner)
 
 

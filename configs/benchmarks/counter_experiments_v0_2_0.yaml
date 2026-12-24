@@ -267,6 +267,29 @@ conditions:
       prf_config: {is_active: false}
     starts: 30
     use: study
+  # Which part of her response keeps her in the robot's lane when the opening rule lets it go too early?
+  planter_short_edge_only_brake:
+    section: "7.7"
+    campaign: main
+    scenario_matrix: configs/scenarios/counter_planter.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_planter.yaml
+    planners: {goal: null}
+    simulation_config:
+      interventions: {planter_stop: {rule: edge, gap_m: 2.25}}
+      pedestrian_robot_steering: false
+    starts: 30
+    use: study
+  planter_short_edge_only_step_aside:
+    section: "7.7"
+    campaign: main
+    scenario_matrix: configs/scenarios/counter_planter.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_planter.yaml
+    planners: {goal: null}
+    simulation_config:
+      interventions: {planter_stop: {rule: edge, gap_m: 2.25}}
+      pedestrian_robot_braking: false
+    starts: 30
+    use: study
   planter_short_path_on:
     section: "7.7"
     campaign: main

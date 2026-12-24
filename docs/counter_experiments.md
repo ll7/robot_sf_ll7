@@ -398,8 +398,11 @@ removal date: the switches are settings of one study, and the study's files must
 
 ## The planter in §7.7
 
-The twelve conditions named `planter_{short,turn}_{clock,edge,path}_{on,off}` each use
-the goal driver and the same three widths. Use one private corridor panel throughout.
+The twelve conditions named `planter_{short,turn}_{clock,edge,path}_{on,off}` and the two
+named `planter_short_edge_{only_brake,only_step_aside}` each use the goal driver and the same
+three widths. The last two split the response of the person where the edge rule lets the robot
+go too early: in 60 development trips she was touched in 26 of 30 with braking alone and in
+none with stepping aside alone. She brakes for the robot that sets off and stays in its lane. Use one private corridor panel throughout.
 Generate the complete set with the usual counter-experiment builder and the campaign draw.
 The free-travel limit is 515 steps in each scene. Regenerate the maps, scene matrix and
 separate schedule with `python -m robot_sf.benchmark.scenario.counter_scene_cells`.
@@ -419,14 +422,14 @@ if the trip ended first. `last_held` is the last decision before permission, eve
 planner asked for less than the cap. `steps_changed` counts only actual cuts to speed.
 Keep permission, realized stop and subsequent motion distinct.
 
-For solo walks and checked continuation use only the twelve planter outputs together, with
+For solo walks and checked continuation use only the fourteen planter outputs together, with
 no repeats or other conditions in the input directories. Run inside the private workspace.
 
 ```bash
 python -m scripts.tools.replay_planter --recorded "$PLANTER" --out "$WALKS" --expected-version "$VERSION"
 ```
 
-This reader distinguishes the twelve goal recordings by condition, preserves the source row
+This reader distinguishes the fourteen goal recordings by condition, preserves the source row
 and removes only the planter cap on the replay copy. Recorded environment actions already
 include its effect. The ordinary replay guard remains in force. Each complete matched set
 has one solo walk. Only clean arrivals undergo command replay. Check the expected number

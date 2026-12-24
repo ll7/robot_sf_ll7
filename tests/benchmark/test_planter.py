@@ -93,7 +93,7 @@ def test_registered_campaign_grid():
     from scripts.tools import build_counter_experiment_parts as parts
 
     table = {k: v for k, v in parts.conditions().items() if k.startswith("planter_")}
-    assert len(table) == 12
+    assert len(table) == 14
     cells = set()
     for name, condition in table.items():
         campaign, limits = parts.campaign_for(name, condition)
@@ -109,9 +109,27 @@ def test_registered_campaign_grid():
                     settings["rule"],
                     settings["gap_m"],
                     sc.get("prf_config", {}).get("is_active", True),
+                    sc.get("pedestrian_robot_steering", True),
+                    sc.get("pedestrian_robot_braking", True),
                 )
             )
-    assert len(cells) == 36
+    assert len(cells) == 42
+
+
+def test_one_response_at_a_time_changes_only_that_switch():
+    """The two extra cells differ from the responding one in a single setting each."""
+    from scripts.tools import build_counter_experiment_parts as parts
+
+    table = parts.conditions()
+    name = "planter_short_edge_"
+    base, limits = parts.campaign_for(name + "on", table[name + "on"])
+    for ending, switch in (
+        ("only_brake", "pedestrian_robot_steering"),
+        ("only_step_aside", "pedestrian_robot_braking"),
+    ):
+        campaign, same = parts.campaign_for(name + ending, table[name + ending])
+        assert campaign["scenario_overrides"]["simulation_config"].pop(switch) is False
+        assert {**campaign, "name": base["name"]} == base and same == limits
 
 
 def test_unseen_person_does_not_clear_path_even_if_simulator_knows_position():
@@ -170,3 +188,31 @@ def test_replay_copy_keeps_source_and_separates_conditions():
     settings["delay_release"] = {"step": 0, "seconds": 1}
     with pytest.raises(ValueError):
         replay_input(row)
+
+
+@pytest.mark.parametrize(
+    ("settings", "ending"),
+    [
+        ({}, "on"),
+        ({"prf_config": {"is_active": False}}, "off"),
+        ({"pedestrian_robot_steering": False}, "only_brake"),
+        ({"pedestrian_robot_braking": False}, "only_step_aside"),
+    ],
+)
+def test_replay_names_the_condition_like_the_table(settings, ending):
+    from scripts.tools.build_counter_experiment_parts import conditions
+    from scripts.tools.replay_planter import planter_conditions, replay_input
+
+    row = {
+        "scenario_id": "counter_planter_1p18",
+        "algorithm_metadata": {"episode_interventions": {"planter_stop": {"release": None}}},
+        "scenario_params": {
+            "simulation_config": {
+                "interventions": {"planter_stop": {"rule": "edge", "gap_m": 2.25}},
+                **settings,
+            }
+        },
+    }
+    name, _ = replay_input(row)
+    assert name == f"planter_short_edge_{ending}" and name in planter_conditions()
+    assert planter_conditions() == {k for k in conditions() if k.startswith("planter_")}

@@ -110,7 +110,7 @@ def corridor_scenes() -> list[passages.Scene]:
 
 
 def planter_scenes() -> list[passages.Scene]:
-    """The same approach, planter and scripted turn at three opening widths."""
+    """Return the same approach, planter and scripted turn at three opening widths."""
     scenes = []
     far = 13.8
     frame = ((0, 0, 23.8, 1), (0, 11, 23.8, 1), (0, 0, 1, 12), (22.8, 0, 1, 12))

@@ -18,6 +18,20 @@ def frame(x=8.0, y=6.0, dy=0.0, robot_y=6.0):
     )
 
 
+def observed(h, **kwargs):
+    env = frame(**kwargs)
+    h.observation(
+        {
+            "pedestrians": {
+                "count": [1],
+                "positions": env.simulator.ped_pos,
+                "velocities": env.simulator.ped_vel,
+            }
+        }
+    )
+    return env
+
+
 def test_clock_lifts_at_decision_and_stays_up():
     h = hold()
     command = (1.0, -0.5)
@@ -34,9 +48,9 @@ def test_clock_lifts_at_decision_and_stays_up():
 
 def test_edge_whole_body_and_no_rearming():
     h = hold("edge")
-    assert h.apply(0, (1, 0), frame(x=8.721))[0] == 0
-    assert h.apply(1, (1, 0), frame(x=8.72))[0] == 1
-    assert h.apply(2, (1, 0), frame(x=8.8))[0] == 1
+    assert h.apply(0, (1, 0), observed(h, x=8.721))[0] == 0
+    assert h.apply(1, (1, 0), observed(h, x=8.72))[0] == 1
+    assert h.apply(2, (1, 0), observed(h, x=8.8))[0] == 1
     assert h.record()["planter_stop"]["release"]["step"] == 1
 
 
@@ -50,8 +64,17 @@ def test_path_includes_interior_tangency_and_actual_robot_offset():
             frame(y=6.2, dy=1.5),
         )
     ):
+        h.observation(
+            {
+                "pedestrians": {
+                    "count": [1],
+                    "positions": f.simulator.ped_pos,
+                    "velocities": f.simulator.ped_vel,
+                }
+            }
+        )
         assert h.apply(step, (1, 0), f)[0] == 0
-    assert h.apply(4, (1, 0), frame(y=6.64, dy=0.1))[0] == 1
+    assert h.apply(4, (1, 0), observed(h, y=6.64, dy=0.1))[0] == 1
     r = h.record()["planter_stop"]
     assert r["release"]["clearance_m"] == pytest.approx(0.01)
     assert r["last_held"]["clearance_m"] < 0
@@ -93,7 +116,12 @@ def test_unseen_person_does_not_clear_path_even_if_simulator_knows_position():
     h = hold("path")
     h.observation({"pedestrians_count": [0]})
     assert h.apply(0, (1, 0), frame(y=8)) == (0, 0)
-    h.observation({"pedestrians_count": [1], "pedestrians_positions": [[8, 7]],
-                   "pedestrians_velocities": [[0, 0]]})
+    h.observation(
+        {
+            "pedestrians_count": [1],
+            "pedestrians_positions": [[8, 7]],
+            "pedestrians_velocities": [[0, 0]],
+        }
+    )
     assert h.apply(1, (1, 0), frame(y=6)) == (1, 0)
     assert h.record()["planter_stop"]["last_held"]["visible"] is False

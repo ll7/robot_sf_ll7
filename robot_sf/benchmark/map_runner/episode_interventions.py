@@ -300,7 +300,9 @@ class PlanterStop:
         if self.rule not in ("clock", "edge", "path") or self.gap_m not in (2.25, 0.75):
             raise ValueError("planter_stop: unknown rule or place")
 
-    def decide(self, env: Any, step: int, dt: float) -> tuple[float | None, dict[str, Any]]:
+    def decide(
+        self, env: Any, step: int, dt: float, obs: Mapping[str, Any]
+    ) -> tuple[float | None, dict[str, Any]]:
         """Return a speed cap or the evidence for lifting it before this command."""
         config = env.config if hasattr(env, "config") else env.env_config
         radius = float(config.robot_config.radius)
@@ -309,8 +311,14 @@ class PlanterStop:
         check: dict[str, Any] = {"step": step, "time_s": now, "reason": self.rule}
         clear = now >= 7.0
         if self.rule != "clock":
-            ((px, py),) = np.asarray(env.simulator.ped_pos, dtype=float)
-            ((vx, vy),) = np.asarray(env.simulator.ped_vel, dtype=float)
+            people = obs.get("pedestrians", obs)
+            prefix = "" if "pedestrians" in obs else "pedestrians_"
+            count = np.asarray(people.get(prefix + "count", [0])).item()
+            check["visible"] = count == 1
+            if count != 1:
+                return braking_speed_limit(9.0 - self.gap_m - radius - x, 1.5, dt), check
+            px, py = map(float, np.asarray(people[prefix + "positions"]).reshape(-1, 2)[0])
+            vx, vy = map(float, np.asarray(people[prefix + "velocities"]).reshape(-1, 2)[0])
             body = float(config.sim_config.ped_radius)
             if not all(map(isfinite, (px, py, vx, vy, x, y, radius, body))):
                 raise ValueError("planter_stop requires finite observations")
@@ -382,6 +390,7 @@ class EpisodeInterventions:
         """Resolve the parts for simulation steps of ``dt`` seconds."""
         self._parts = parse_interventions(raw)
         self._dt = float(dt)
+        self._obs: Mapping[str, Any] = {}
         self._release: dict[str, Any] | None = None
         self._last_held: dict[str, Any] | None = None
         self._counts = dict.fromkeys(self._parts, 0)
@@ -411,6 +420,8 @@ class EpisodeInterventions:
 
     def observation(self, obs: Any) -> Any:
         """Return the observation with the time between two decisions as its time step."""
+        if "planter_stop" in self._parts:
+            self._obs = obs
         if self._every == 1:
             return obs
         if not isinstance(obs, Mapping):
@@ -423,7 +434,7 @@ class EpisodeInterventions:
             return {**obs, "sim": sim}
         return obs
 
-    def apply(self, step: int, command: Any, env: Any) -> Any:
+    def apply(self, step: int, command: Any, env: Any) -> Any:  # noqa: C901 - isolated intervention branches
         """Change this step's planner command and the people's memory where a part asks for it.
 
         Returns:
@@ -447,18 +458,8 @@ class EpisodeInterventions:
                 else:
                     self._backed_out.append([step, step])
                 return replaced
-        planter = self._parts.get("planter_stop")
-        if planter is not None:
-            if self._release is None:
-                limit, check = planter.decide(env, step, self._dt)
-                if limit is None:
-                    self._release = check
-                else:
-                    self._last_held = check
-                    if command[0] > limit:
-                        self._acted("planter_stop", step)
-                        return limit, command[1]
-            return command
+        if "planter_stop" in self._parts:
+            return self._planter_command(step, command, env)
         hold, delay = self._parts.get("hold_outside"), self._parts.get("delay_release")
         if hold is None and delay is None:
             return command
@@ -473,6 +474,20 @@ class EpisodeInterventions:
             self._acted("delay_release", step)
             speed, turn = 0.0, 0.0
         return (speed, turn)
+
+    def _planter_command(self, step: int, command: Any, env: Any) -> Any:
+        if self._release is not None:
+            return command
+        planter = self._parts["planter_stop"]
+        limit, check = planter.decide(env, step, self._dt, self._obs)
+        if limit is None:
+            self._release = check
+        else:
+            self._last_held = check
+            if command[0] > limit:
+                self._acted("planter_stop", step)
+                return limit, command[1]
+        return command
 
     @contextmanager
     def gear(self, env: Any) -> Iterator[None]:

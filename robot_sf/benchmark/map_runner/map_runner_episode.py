@@ -32,7 +32,11 @@ from robot_sf.benchmark.analysis_trace import (
 )
 from robot_sf.benchmark.constants import NEAR_MISS_DIST
 from robot_sf.benchmark.effective_physics import capture_effective_physics
-from robot_sf.benchmark.episode_trajectory import prepare_episode_trajectory, trajectory_diagnostics
+from robot_sf.benchmark.episode_trajectory import (
+    prepare_episode_trajectory,
+    start_state,
+    trajectory_diagnostics,
+)
 from robot_sf.benchmark.event_ledger import build_event_ledger
 from robot_sf.benchmark.failure_mechanism_taxonomy import unknown_failure_mechanism_record
 from robot_sf.benchmark.group_space_metrics import group_specs_from_map
@@ -2637,13 +2641,15 @@ def _init_step_loop_state(
         )
     state.initial_ped_headings = initial_ped_headings
     state.trace_actor_ids = trace_actor_ids
-    state.trajectory_diagnostics.append(
-        trajectory_diagnostics(
-            env.simulator,
-            trace_actor_ids,
-            route_restarts=_read_pedestrian_respawn_epochs(env.simulator),
-        )
+    first = trajectory_diagnostics(
+        env.simulator,
+        trace_actor_ids,
+        route_restarts=_read_pedestrian_respawn_epochs(env.simulator),
     )
+    first["start"] = start_state(
+        env.simulator, _reset_visibility(initial_ped_positions, trace_actor_ids, obs, config)
+    )
+    state.trajectory_diagnostics.append(first)
     state.initial_goal_distance = initial_goal_distance
     state.sampler_capture = _read_sampler_capture(env)
     (
@@ -2651,6 +2657,27 @@ def _init_step_loop_state(
         state.reset_spawn_clearance_error,
     ) = _read_reset_spawn_clearance(env.simulator)
     return state
+
+
+def _reset_visibility(
+    positions: np.ndarray, actor_ids: list[str] | None, obs: Any, config: Any
+) -> list[dict[str, Any]]:
+    """Return for each person whether the observation of the first decision shows them.
+
+    Returns:
+        One entry per person with the visibility fields of a trace frame.
+    """
+    peds = np.asarray(positions, dtype=float).reshape(-1, 2)
+    visible, confidence, status, reason = _visibility_evidence_for_step(
+        peds=peds, obs=obs, config=config
+    )
+    return _annotate_trace_visibility(
+        [{"id": name} for name in actor_ids or map(str, range(len(peds)))],
+        visible=visible,
+        track_confidence=confidence,
+        evidence_status=status,
+        evidence_reason=reason,
+    )
 
 
 def _reset_robot_heading(simulator: Any, obs: Any) -> float:
@@ -3224,7 +3251,10 @@ def _step_snapshot_and_record(
             component = np.array(component, dtype=float, copy=True)
             if component.shape != peds.shape:
                 raise ValueError("recorded robot force shape differs from pedestrian snapshot")
-            state.robot_force_samples.append({**inputs, "forces": component.tolist()})
+            sample = {**inputs, "forces": component.tolist()}
+            if state.trace_actor_ids is not None:
+                sample["ped_ids"] = list(state.trace_actor_ids)  # the ``id`` of the frames
+            state.robot_force_samples.append(sample)
     heading = _observation_heading(obs, default=state.previous_trace_heading)
     state.robot_headings.append(float(heading))
     (

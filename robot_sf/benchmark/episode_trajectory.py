@@ -8,9 +8,12 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any
 
+import numpy as np
+
 from robot_sf.benchmark.analysis_trace import canonical_json, trace_artifact_sha256
 from robot_sf.benchmark.json_artifacts import json_artifact
 from robot_sf.benchmark.planner_inclusion import to_jsonable_payload
+from robot_sf.ped_npc.walks import people_of
 
 TRAJECTORY_SCHEMA_VERSION = "episode-trajectory.v1"
 _COUNTERS = ("contact_projection_fallback_count", "contact_projection_unresolved_count")
@@ -56,6 +59,48 @@ def trajectory_diagnostics(
     if counters:
         diagnostics["contact_fallback_counters"] = counters
     return diagnostics
+
+
+def start_state(simulator: Any, people: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Describe the start of a trip beyond places: routes, goals, speeds and first sight.
+
+    Two trips begin alike if this block, the places, the headings and the groups of their first
+    frames are equal. ``people`` holds one entry per simulator row with the person's identifier and
+    whether the observation of the first decision shows them.
+
+    Returns:
+        The robot's whole route with its goal, and where each person walks and how fast. None for a
+        simulator that does not tell.
+    """
+    navigators = getattr(simulator, "robot_navs", None)
+    crowd = getattr(getattr(simulator, "pysf_sim", None), "peds", None)
+    if not navigators or not getattr(navigators[0], "waypoints", None) or crowd is None:
+        return None
+    navigator = navigators[0]
+    points = [[float(x), float(y)] for x, y in navigator.waypoints]
+    zone = getattr(navigator, "goal_zone", None)
+    robot = {
+        "route": points,
+        "next_point": int(navigator.waypoint_id),
+        "goal": points[-1],
+        "goal_zone": [[float(x), float(y)] for x, y in zone] if zone is not None else None,
+    }
+    most = np.asarray(crowd.max_speeds, dtype=float).reshape(-1)
+    wanted = getattr(crowd, "desired_speeds", None)
+    columns = {
+        "speed_m_s": np.linalg.norm(np.asarray(crowd.vel(), dtype=float).reshape(-1, 2), axis=1),
+        "desired_speed_m_s": most if wanted is None else np.asarray(wanted, dtype=float),
+        "max_speed_m_s": most,
+        "walks_toward": np.asarray(crowd.goal(), dtype=float).reshape(-1, 2),
+    }
+    walks = people_of(simulator)
+    if any(len(column) != len(people) for column in (walks, *columns.values())):
+        return None
+    rows = [
+        {**person, **{name: column[i].tolist() for name, column in columns.items()}, **walk}
+        for i, (person, walk) in enumerate(zip(people, walks, strict=True))
+    ]
+    return {"robot": robot, "pedestrians": rows}
 
 
 def _predicate_columns(record: dict[str, Any], trace: dict[str, Any]) -> dict[str, str]:

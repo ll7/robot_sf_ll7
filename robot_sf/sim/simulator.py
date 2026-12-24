@@ -2587,6 +2587,7 @@ class Simulator:
         }
         self.last_robot_force_inputs = {
             "peds_pos": positions.tolist(),
+            "peds_vel": np.array(self.pysf_sim.peds.vel(), dtype=float).tolist(),
             "components": components,
             "ped_radius_m": float(self.pysf_sim.peds.agent_radius),
             "social_force_config": social_force_config,

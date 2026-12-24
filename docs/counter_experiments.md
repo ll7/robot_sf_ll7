@@ -72,6 +72,26 @@ motion or ending depends on them, and the gap is worked out after the decision h
 
 At steps between two decisions the values are those of the last decision.
 
+### How a trip starts
+
+The first frame of the recorded path, the reset, holds a `start` block. Two trips begin alike if this block and the
+places, headings and groups of their first frames are equal.
+
+| Field | Meaning |
+| --- | --- |
+| `start.robot.route`, `next_point`, `goal`, `goal_zone` | All points of the robot's route in order, the number of the one it heads for, the last point and the goal area. A larger robot can move a point on the way while the goal stays. |
+| `start.pedestrians[i]` | Person in row i of the frame: `id`, whether the observation of the first decision shows them (`visibility_state` and its evidence), present, desired and largest speed, the point they walk toward, how their way is decided (`walks`) and the points of a route or of a path of their own |
+
+The decision made at frame k is recorded in frame k + 1. A person first visible in frame k, or at the reset with
+k = 0, therefore has the forecast gap at first sight in `planner.forecast_gap_m` of frame k + 1.
+
+### Which person a force of the robot pushes
+
+`robot_force_samples[k]` belongs to command k, between frames k and k + 1. Row i of `ped_ids`, `peds_pos`, `peds_vel` and
+`forces` is the same person: identifier, place and velocity from which the force was worked out, and the force. People
+who reached the end of their route are set back to its start first. For them the place is not that of frame k but
+the new one, and `route_restarts` in frame k + 1 is one higher.
+
 ## Where starts may differ
 
 `configs/benchmarks/start_shifts_v0_2_0.yaml` names for each of the 17 campaigns its partner, the one setting it

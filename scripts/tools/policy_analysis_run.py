@@ -498,8 +498,8 @@ def _build_orca_policy_variant(
     """
     policy = make_orca_policy()
     if policy_name in _ORCA_POLICY_VARIANT_CONFIGS:
-        for field, value in _ORCA_POLICY_VARIANT_CONFIGS[policy_name].items():
-            setattr(policy.adapter.config, field, value)
+        for name, value in _ORCA_POLICY_VARIANT_CONFIGS[policy_name].items():
+            setattr(policy.adapter.config, name, value)
     if policy_name == "socnav_orca":
         if orca_time_horizon is not None:
             policy.adapter.config.orca_time_horizon = float(orca_time_horizon)

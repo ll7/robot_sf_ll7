@@ -3486,6 +3486,8 @@ def _simulation_trace_decision_fields(decision: Any) -> dict[str, Any]:
             "moves_tried",
             "moves_rejected_pedestrian",
             "moves_rejected_wall_only",
+            "solver_radius_m",
+            "solver_stands",
         )
         if key in decision
     }

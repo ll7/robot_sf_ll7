@@ -1,0 +1,6 @@
+# Counter-experiment. The release profile with a gap to people who walk: 0.12 m, the margin that
+# ORCA already keeps to walls and to people who stand. Those two stay as they are.
+# docs/analysis/people_and_escape_checks.md, "Switches for counter-experiments".
+base_config_path: configs/algos/orca_release_v0_0_8.yaml
+params:
+  orca_walking_margin_m: 0.12

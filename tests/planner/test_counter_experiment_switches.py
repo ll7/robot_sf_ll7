@@ -4,19 +4,23 @@
   least (van den Berg et al. 2011, section 5.3), and the bounded sampler stops. Each can use the
   other's rule.
 * The sampler's gap to pedestrians, apart from its gap to walls.
+* ORCA's gap to pedestrians who walk. It already keeps one to those who stand and to walls.
 * What GA3C-CADRL's network sees: nobody.
 * Who counts for the hybrids' 0.6 m/s band: nobody, or only people ahead.
 """
 
 from __future__ import annotations
 
+import json
 import math
+from dataclasses import replace
 
 import numpy as np
 import pytest
 
 from robot_sf.planner import socnav_sampling_v2 as sampling
 from robot_sf.planner.socnav_base import SamplingPlannerAdapter, SocNavPlannerConfig
+from scripts.validation import check_solver_radii
 from tests.planner import test_release_planner_inputs as inputs
 
 base = inputs.base
@@ -88,6 +92,160 @@ def test_orca_with_a_free_velocity_does_not_notice_the_switch(base, distance):
     command = own(obs)
     assert _breaks_a_half_plane(own._planner_adapter) < 1e-4
     assert _policy("orca", base, passage, orca_no_free_velocity_rule="stop")(obs) == command
+
+
+#: Two people walk and two stand. Only a velocity of exactly zero is standing.
+PLACES = [[2.0, 0.6], [2.6, -0.7], [3.5, 0.2], [4.0, -0.3]]
+SPEEDS = [[-0.8, 0.0], [0.0, 0.0], [1e-6, 0.0], [0.0, 0.0]]
+MARGIN = {"orca_walking_margin_m": 0.12}
+
+
+def _solver_input(policy, obs):
+    """Drive one decision and read what RVO2 holds: radii in the order of the people, and walls."""
+    planner = policy._planner_adapter
+    command = policy(obs)
+    sim, robot = planner._rvo2_sim, planner._rvo2_robot_id
+    radii = [round(sim.getAgentRadius(i), 6) for i in planner._rvo2_ped_ids]
+    walls = [sim.getObstacleVertex(i) for i in range(sim.getNumObstacleVertices())]
+    lines = planner._wall_half_planes
+    return command, radii, (round(sim.getAgentRadius(robot), 6), walls, lines)
+
+
+def test_orca_margin_widens_only_people_who_walk(base):
+    passage, obs, _, _ = inputs._passage(base[1], 3.0, 0, 0, 0, speed=0.4, people=False)
+    obs = _people(passage, obs, PLACES, SPEEDS)
+    command, radii, rest = _solver_input(_policy("orca", base, passage), obs)
+    wider, wider_radii, wider_rest = _solver_input(_policy("orca", base, passage, **MARGIN), obs)
+    assert radii == [0.28, 0.40, 0.28, 0.40]
+    assert wider_radii == [0.40, 0.40, 0.40, 0.40]
+    assert rest[0] == 0.35 and rest[1] and rest[2]  # the walls are there
+    assert wider_rest == rest
+    assert wider != command
+
+
+def test_orca_margin_follows_a_person_who_stops_and_starts(base):
+    """The solver is kept between decisions, so the radius must be set at every one."""
+    passage, obs = _gap_ahead(base, 2.0, speed=0.4)
+    policy = _policy("orca", base, passage, orca_walking_margin_m=0.06)
+    seen = []
+    for speed in (-0.5, 0.0, 0.0, -0.5, 0.0):
+        obs = _people(passage, obs, [[2.0, 0.3]], [[speed, 0.0]])
+        seen += _solver_input(policy, obs)[1]
+        decision = policy._planner_adapter.diagnostics()["last_decision"]
+        assert decision == {"solver_radius_m": seen[-1:], "solver_stands": [speed == 0.0]}
+    assert seen == [0.34, 0.40, 0.40, 0.34, 0.40]
+    record = policy._planner_adapter.diagnostics()
+    assert (record["walking_margin_m"], record["walking_margin_steps"]) == (0.06, 2)
+    assert record["solver_radius_person_steps"] == {"stands": {"0.4": 3}, "walks": {"0.34": 2}}
+    # At the goal nothing is solved, so nothing is left over from the decision before.
+    policy(dict(obs, goal_current=obs["robot_position"]))
+    empty = {"solver_radius_m": None, "solver_stands": None}
+    assert policy._planner_adapter.diagnostics()["last_decision"] == empty
+
+
+def test_orca_margin_of_zero_is_the_release_planner(base):
+    passage, obs, _, _ = inputs._passage(base[1], 3.0, 0, 0, 0, speed=0.4, people=False)
+    obs = _people(passage, obs, PLACES, SPEEDS)
+    own = _policy("orca", base, passage)
+    zero = _policy("orca", base, passage, orca_walking_margin_m=0)
+    assert _solver_input(zero, obs) == _solver_input(own, obs)
+    configs = [p._planner_adapter.config for p in (own, zero)]
+    assert configs[0] == configs[1] and configs[0].to_dict() == configs[1].to_dict()
+    records = [p._planner_adapter.diagnostics() for p in (own, zero)]
+    assert records[0] == records[1] and not any("walking" in key for key in records[0])
+
+
+@pytest.mark.parametrize("frozen", [False, True])
+def test_orca_margin_leaves_people_who_stand_as_older_settings_treat_them(base, frozen):
+    """Without a share they are obstacles in the solver, in a frozen replay agents of 0.28 m."""
+    passage, obs, _, _ = inputs._passage(base[1], 3.0, 0, 0, 0, speed=0.4, people=False)
+    obs = _people(passage, obs, PLACES, SPEEDS)
+
+    def solver(**params):
+        policy = _policy("orca", base, passage, **params)
+        adapter = policy._planner_adapter
+        adapter.config = replace(adapter.config, orca_stationary_share=None)
+        adapter._frozen_stationary_agents = frozen
+        return _solver_input(policy, obs)
+
+    _, radii, rest = solver()
+    _, wider, wider_rest = solver(**MARGIN)
+    assert radii == ([0.28] * 4 if frozen else [0.28] * 2)
+    assert wider == ([0.40, 0.28, 0.40, 0.28] if frozen else [0.40] * 2)
+    assert wider_rest == rest
+
+
+def _trip(name, scene, steps=25):
+    """Drive the first steps of a reference trip with the campaign's own runner and write it."""
+    scenario = inputs._scenario(scene, 1002)
+    scenario["simulation_config"] = {**scenario["simulation_config"], "max_episode_steps": steps}
+    scenario["telemetry"] = {"analysis_trace": "gzip"}
+    row = inputs.loop.run_map_episode(
+        scenario,
+        1002,
+        horizon=steps,
+        dt=inputs.DT,
+        record_forces=False,
+        snqi_weights=None,
+        snqi_baseline=None,
+        algo="orca",
+        algo_config_path=str(inputs.ROOT / f"configs/algos/{name}.yaml"),
+        scenario_path=inputs.MATRIX,
+        policy_builder=inputs.runner._build_policy,
+    )
+    return row, row["_episode_trajectory_payload"]
+
+
+def test_every_radius_of_a_trip_is_recorded_and_checked():
+    # Two people stand in this scene and one walks up to them.
+    row, path = _trip("orca_release_v0_2_0_walking_margin_012", "francis2023_join_group")
+    assert row["algorithm_metadata"]["config"]["orca_walking_margin_m"] == 0.12
+    counts = row["algorithm_metadata"]["planner_runtime"]["solver_radius_person_steps"]
+    assert set(counts) == {"stands", "walks"} and all(set(c) == {"0.4"} for c in counts.values())
+    assert sum(len(f["planner"]["solver_radius_m"]) for f in path["steps"][1:]) == sum(
+        count for group in counts.values() for count in group.values()
+    )
+    assert check_solver_radii.finding(row, path, 0.40) is None
+
+    assert check_solver_radii.finding(row, path, 0.34) == "step 1: radius 0.4"
+    people = path["steps"][3]["planner"]["solver_radius_m"]
+    people[0] = 0.28
+    assert check_solver_radii.finding(row, path, 0.40) == "step 3: radius 0.28"
+    del people[0]
+    assert "observed people" in check_solver_radii.finding(row, path, 0.40)
+
+    release, own = _trip("orca_release_v0_0_8", "francis2023_join_group")
+    assert "margin" not in json.dumps(release["algorithm_metadata"]["planner_runtime"])
+    assert "orca_walking_margin_m" not in json.dumps(release)
+    assert not any("solver_radius_m" in frame.get("planner", {}) for frame in own["steps"])
+    assert check_solver_radii.finding(release, own, 0.40) == "no margin to people who walk"
+
+
+def test_orca_margin_reaches_the_solver_used_without_rvo2(base):
+    """The fallback builds its own half-planes. A walker with the margin is one with a wider body."""
+    adapter = _policy("orca", base, _gap_ahead(base, 2.0)[0], **MARGIN)._planner_adapter
+    plain = replace(adapter.config, orca_walking_margin_m=0.0)
+
+    def lines(config, radius, people):
+        adapter.config = config
+        built = adapter._build_orca_lines(
+            robot_pos=np.zeros(2),
+            robot_heading=0.0,
+            robot_velocity=np.array([0.4, 0.0]),
+            ped_positions=np.array(PLACES),
+            ped_velocities=np.array(SPEEDS),
+            robot_radius=0.35,
+            ped_radius=radius,
+            time_step=0.1,
+            handle_stationary_pedestrians=people,
+            walking_margin=config.orca_walking_margin_m,
+        )
+        return [(*line.point, *line.direction) for line in built]
+
+    wider, own = lines(adapter.config, 0.28, True), lines(plain, 0.28, True)
+    broad = lines(plain, 0.40, True)
+    assert [wider[0], wider[2]] == [broad[0], broad[2]] != [own[0], own[2]]
+    assert [wider[1], wider[3]] == [own[1], own[3]] != [broad[1], broad[3]]
 
 
 def test_sampler_without_a_free_motion_stops_or_moves_as_told(base):
@@ -312,6 +470,10 @@ def test_hybrid_band_refuses_an_unknown_choice(base):
         ("sampling_no_free_motion_rule", True, ValueError),
         ("sampling_pedestrian_margin", -0.1, ValueError),
         ("sampling_pedestrian_margin", "wide", TypeError),
+        ("orca_walking_margin_m", -0.12, ValueError),
+        ("orca_walking_margin_m", math.nan, ValueError),
+        ("orca_walking_margin_m", True, TypeError),
+        ("orca_walking_margin_m", None, TypeError),
         ("sacadrl_hide_people", 1, TypeError),
     ],
 )
@@ -327,6 +489,7 @@ def test_switches_enter_the_settings_only_when_changed():
         "sampling_no_free_motion_rule": "least_blocked",
         "sampling_pedestrian_margin": 0.1,
         "sacadrl_hide_people": True,
+        "orca_walking_margin_m": 0.12,
     }
     assert not set(changed) & set(default)
     assert SocNavPlannerConfig(**changed).to_dict() == {**default, **changed}
@@ -351,6 +514,7 @@ def test_switches_enter_the_settings_only_when_changed():
             {"sampling_pedestrian_margin": 0.1},
         ),
         ("orca", "orca_release_v0_2_0_people_horizon_1s", {"orca_time_horizon": 1.0}),
+        ("orca", "orca_release_v0_2_0_walking_margin_012", MARGIN),
         ("sacadrl", "socnav_release_v0_2_0_hidden_people", {"sacadrl_hide_people": True}),
     ],
 )

@@ -1,5 +1,6 @@
 """ORCA + HRVO planner-family implementation extracted from the SocNav facade."""
 
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 from itertools import pairwise
@@ -158,6 +159,10 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         self._adapter_trace_step = 0
         self._no_free_velocity = False
         self._no_free_velocity_stops = 0
+        # What the solver held for each person, kept only with a margin to people who walk.
+        self._solver_people: dict[str, list[Any] | None] = {}
+        self._solver_radius_counts: dict[str, Counter[str]] = {}
+        self._walking_margin_steps = 0
         self._wall_half_planes: tuple[tuple[float, float, float, float], ...] = ()
         self._solved_speed = 0.0
         self._clear_rvo2_simulator()
@@ -515,6 +520,7 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         time_horizon: float | None = None,
         neighbor_dist: float | None = None,
         handle_stationary_pedestrians: bool = False,
+        walking_margin: float = 0.0,
     ) -> list[_OrcaLine]:
         """Build ORCA half-plane constraints for nearby pedestrians/obstacles.
 
@@ -554,6 +560,8 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
             dist_sq = float(np.dot(rel_pos, rel_pos))
             ped_radius_value = float(ped_radius[index]) if use_radius_array else float(ped_radius)
             stationary_pedestrian = handle_stationary_pedestrians and not np.any(ped_vel)
+            if walking_margin and np.any(ped_vel):
+                ped_radius_value += walking_margin
             responsibility = 0.5
             if stationary_pedestrian:
                 ped_radius_value = max(0.0, ped_radius_value + self.config.orca_obstacle_margin)
@@ -1550,6 +1558,7 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         Returns:
             np.ndarray: World-frame ``[vx, vy]`` translational velocity.
         """
+        self._solver_people = {}
         if not self._ensure_rvo2():
             return self._heuristic_velocity_world(observation)
         return self._rvo2_velocity_world(observation)
@@ -1711,6 +1720,8 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
                 for center, radius in zip(obstacle_positions, obstacle_radii, strict=True)
             )
         stationary = np.all(ped_vel_world.reshape(-1, 2) == 0.0, axis=1)
+        walks = ~stationary
+        solved = np.ones(len(stationary), dtype=bool)
         if self._frozen_stationary_agents:
             stationary.fill(False)
         stationary_radius = ped_radius + self.config.orca_obstacle_margin
@@ -1723,9 +1734,10 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
                 tuple((float(x), float(y)) for x, y in center + offsets)
                 for center in ped_positions[stationary]
             )
-            ped_positions = ped_positions[~stationary]
-            ped_vel_world = ped_vel_world[~stationary]
-            stationary = stationary[~stationary]
+            solved = ~stationary
+            ped_positions = ped_positions[solved]
+            ped_vel_world = ped_vel_world[solved]
+            stationary = stationary[solved]
         ped_max_speeds = tuple(
             max(float(np.linalg.norm(velocity)), max_speed) for velocity in ped_vel_world
         )
@@ -1751,17 +1763,16 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         sim.setAgentPosition(robot_id, tuple(robot_pos))
         sim.setAgentVelocity(robot_id, tuple(robot_velocity_world))
         sim.setAgentPrefVelocity(robot_id, tuple(preferred_velocity_world))
-        for ped_id, position, velocity, standing in zip(
-            ped_ids, ped_positions, ped_vel_world, stationary, strict=True
-        ):
-            if stationary_share is not None:
-                # Refresh radii on cached simulators when the actor starts or stops.
-                sim.setAgentRadius(ped_id, stationary_radius if standing else ped_radius)
-            sim.setAgentPosition(ped_id, tuple(position))
-            sim.setAgentVelocity(ped_id, tuple(velocity))
-            sim.setAgentPrefVelocity(ped_id, tuple(velocity))
+        self._set_people(
+            sim,
+            ped_ids,
+            ped_positions,
+            ped_vel_world,
+            self._people_radii(stationary, walks[solved], ped_radius),
+        )
 
         sim.doStep()
+        self._record_solver_people(sim, ped_ids, walks, solved)
         self._keep_wall_half_planes(sim, robot_id)
         if stationary_share is not None and np.any(stationary):
             stationary_ids = {
@@ -1776,6 +1787,67 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
                 stationary_share,
             )
         return self._solved_velocity(sim, robot_id)
+
+    def _people_radii(
+        self, stands: np.ndarray, walks: np.ndarray, ped_radius: float
+    ) -> list[float] | None:
+        """Return each person's solver radius, or None if the radius never changes.
+
+        People who stand keep the obstacle margin, and people who walk get the walking margin. A
+        person can be neither: a frozen replay treats somebody who stands like anybody else.
+        """
+        margin = self.config.orca_walking_margin_m
+        if self.config.orca_stationary_share is None and not margin:
+            return None
+        standing = ped_radius + self.config.orca_obstacle_margin
+        return [
+            standing if stand else ped_radius + margin if walk else ped_radius
+            for stand, walk in zip(stands, walks, strict=True)
+        ]
+
+    @staticmethod
+    def _set_people(
+        sim: Any,
+        ped_ids: list[int],
+        positions: np.ndarray,
+        velocities: np.ndarray,
+        radii: list[float] | None,
+    ) -> None:
+        """Give the solver everybody's place and velocity in this decision."""
+        for index, (ped_id, position, velocity) in enumerate(
+            zip(ped_ids, positions, velocities, strict=True)
+        ):
+            if radii is not None:
+                # Refresh radii on cached simulators when the actor starts or stops.
+                sim.setAgentRadius(ped_id, radii[index])
+            sim.setAgentPosition(ped_id, tuple(position))
+            sim.setAgentVelocity(ped_id, tuple(velocity))
+            sim.setAgentPrefVelocity(ped_id, tuple(velocity))
+
+    def _record_solver_people(
+        self, sim: Any, ped_ids: list[int], walks: np.ndarray, solved: np.ndarray
+    ) -> None:
+        """Read back the radius that the solver held for each person in this decision.
+
+        The lists follow the order of the people in the observation. A person whom older settings
+        give to the solver as an obstacle has no radius there and gets None. Without the margin
+        nothing is recorded.
+        """
+        if not self.config.orca_walking_margin_m:
+            return
+        ids = iter(ped_ids)
+        # RVO2 returns single precision; six digits undo that and nothing else.
+        radii = [round(sim.getAgentRadius(next(ids)), 6) if agent else None for agent in solved]
+        self._solver_people = {
+            "solver_radius_m": radii,
+            "solver_stands": [not bool(walking) for walking in walks],
+        }
+        for radius, walking in zip(radii, walks, strict=True):
+            counts = self._solver_radius_counts.setdefault(
+                "walks" if walking else "stands", Counter()
+            )
+            counts[str(radius)] += 1
+        self._walking_margin_steps += bool(walks.any())
 
     def _keep_wall_half_planes(self, sim: Any, robot_id: int) -> None:
         """Keep the wall constraints of this step for the heading search.
@@ -1893,6 +1965,7 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
             ped_radius=ped_radius,
             time_step=time_step,
             handle_stationary_pedestrians=not self._frozen_stationary_agents,
+            walking_margin=self.config.orca_walking_margin_m,
         )
         obstacle_positions, obstacle_radii = self._extract_obstacles_from_grid(
             observation, robot_pos, robot_heading
@@ -1933,11 +2006,32 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
             observation=observation,
         )
 
+    def _walking_margin_record(self) -> dict[str, Any]:
+        """Return the margin to people who walk, how often it acted and the solver's radii.
+
+        Returns:
+            Nothing with the default margin of zero, so that such a record stays as it was.
+        """
+        margin = getattr(getattr(self, "config", None), "orca_walking_margin_m", 0.0)
+        if not margin:
+            return {}
+        empty = {"solver_radius_m": None, "solver_stands": None}
+        return {
+            "walking_margin_m": margin,
+            "walking_margin_steps": self._walking_margin_steps,
+            "solver_radius_person_steps": {
+                group: dict(sorted(counts.items()))
+                for group, counts in sorted(self._solver_radius_counts.items())
+            },
+            "last_decision": {**empty, **self._solver_people},
+        }
+
     def diagnostics(self) -> dict[str, Any]:
         """Return execution and optional adapter-projection diagnostics."""
         payload: dict[str, Any] = {"planner_type": "ORCAPlannerAdapter"}
         if getattr(getattr(self, "config", None), "orca_no_free_velocity_rule", None) == "stop":
             payload["no_free_velocity_stops"] = self._no_free_velocity_stops
+        payload.update(self._walking_margin_record())
         enabled = bool(getattr(getattr(self, "config", None), "orca_adapter_trace_enabled", False))
         if not enabled:
             return payload

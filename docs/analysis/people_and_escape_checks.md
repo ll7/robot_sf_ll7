@@ -187,6 +187,7 @@ unchanged and is recorded with the run when it is on.
 | What happens without a permitted move? | `orca_no_free_velocity_rule` (planner) | `safest_possible` | `stop` |
 | The same, other way round | `sampling_no_free_motion_rule` (planner) | `stop` | `least_blocked` |
 | Does the gap to people decide? | `sampling_pedestrian_margin` (planner, metres) | none, equal to the wall margin | for example 0.10 |
+| Does ORCA's missing gap to people who walk decide? | `orca_walking_margin_m` (planner, metres) | 0.0 | 0.12, the margin it keeps to walls and to people who stand |
 | Do people step aside? | `pedestrian_robot_steering` (simulation) | true | false |
 | Does seeing a person trigger the turn? | `sacadrl_hide_people` (GA3C-CADRL) | false | true |
 | Does the 0.6 m/s band near people cost time? | `v4_moderate_band_people` (both hybrids) | `all` | `ahead`; the profile `no_moderate_band` switches it off |

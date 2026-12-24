@@ -64,6 +64,8 @@ _COUNTER_EXPERIMENT_DEFAULTS = {
     "sampling_pedestrian_margin": None,
     # The GA3C-CADRL network gets its input as if no pedestrian were in sight.
     "sacadrl_hide_people": False,
+    # ORCA keeps its obstacle margin to walls and to people who stand, and none to walkers.
+    "orca_walking_margin_m": 0.0,
 }
 _SOCNAV_CONFIG_INIT_KEYS = frozenset(
     {
@@ -110,8 +112,8 @@ def _checked_counter_experiment(name: str, value: Any) -> Any:
         if type(value) is not bool:
             raise TypeError(f"{name} must be bool")
         return value
-    if name == "sampling_pedestrian_margin":
-        if value is None:
+    if name in {"sampling_pedestrian_margin", "orca_walking_margin_m"}:
+        if value is None and _COUNTER_EXPERIMENT_DEFAULTS[name] is None:
             return None
         if isinstance(value, bool) or not isinstance(value, int | float):
             raise TypeError(f"{name} must be a number")
@@ -598,6 +600,8 @@ class SocNavPlannerConfig:
     sampling_pedestrian_margin: InitVar[float | None] = field(default=None, kw_only=True)
     # The network sees no pedestrians. Simulation, walls, drive and scoring keep them.
     sacadrl_hide_people: InitVar[bool] = field(default=False, kw_only=True)
+    # Added to the radius of people who walk, for ORCA only. A velocity of exactly zero is standing.
+    orca_walking_margin_m: InitVar[float] = field(default=0.0, kw_only=True)
     # Pedestrians whose surface distance (centre distance minus robot and
     # pedestrian radius) is at most this value keep the full, uncapped legacy
     # repulsion.  1.6 m equals a 3.0 m centre distance at the release radii

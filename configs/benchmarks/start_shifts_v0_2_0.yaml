@@ -1,0 +1,61 @@
+# What each 0.2.0 campaign changes, and where its trips may start otherwise than their partners.
+#
+# scripts/validation/check_step_zero_seed_pairing.py --shifts reads this table. It compares robot,
+# people, groups, goal and route before the first step, each campaign with its partner.
+#   compared_with  the partner; norm_set has scenes of its own and no partner
+#   sets           the one setting in which the campaign differs from its partner; none when only
+#                  the planners' forecast differs
+#   leave_out      parts of the start that the campaign itself sets; they are not compared
+#   may_shift      scenes in which starting points, groups, goals and routes may move as a result:
+#                  every scene ("all") or the listed ones. Any other difference is a fault.
+schema_version: 1
+campaigns:
+  main: {}
+  main_cvref: {compared_with: main}
+  ped_inattentive: {compared_with: main, sets: simulation_config.prf_config.is_active}
+  ped_late_reaction: {compared_with: main, sets: simulation_config.pedestrian_robot_reaction_delay_s}
+  radius_030: {compared_with: main, sets: robot_config.radius, may_shift: all}
+  radius_040: {compared_with: main, sets: robot_config.radius, may_shift: all}
+  radius_045: {compared_with: main, sets: robot_config.radius, may_shift: all}
+  perfect_perception: {compared_with: main, sets: observation_visibility.enabled}
+  obs_noise_010: {compared_with: main, sets: observation_visibility.tracking_noise_std_m}
+  latency_200ms: {compared_with: main, sets: simulation_config.action_latency_ms}
+  speed_spread:
+    compared_with: main
+    sets: simulation_config.pedestrian_speed_arm
+    leave_out: [pedestrian_desired_speeds_m_s, pedestrian_initial_speeds_m_s]
+  density_high:
+    compared_with: main
+    sets: simulation_config.ped_density
+    # The 25 scenes with a background crowd. In the others nobody is added.
+    may_shift:
+    - classic_cross_trap_high
+    - classic_cross_trap_low
+    - classic_cross_trap_medium
+    - classic_doorway_high
+    - classic_doorway_low
+    - classic_doorway_medium
+    - classic_group_crossing_high
+    - classic_group_crossing_low
+    - classic_group_crossing_medium
+    - classic_head_on_corridor_low
+    - classic_head_on_corridor_medium
+    - classic_merging_low
+    - classic_merging_medium
+    - classic_overtaking_low
+    - classic_overtaking_medium
+    - classic_realworld_double_bottleneck_high
+    - classic_station_platform_medium
+    - classic_t_intersection_low
+    - classic_t_intersection_medium
+    - classic_urban_crossing_medium
+    - francis2023_circular_crossing
+    - francis2023_crowd_navigation
+    - francis2023_parallel_traffic
+    - francis2023_perpendicular_traffic
+    - francis2023_robot_crowding
+  ped_radius_025: {compared_with: main, sets: simulation_config.ped_radius, may_shift: all}
+  ped_radius_030: {compared_with: main, sets: simulation_config.ped_radius, may_shift: all}
+  norm_set: {}
+  wave_2: {}
+  wave_2_cvref: {compared_with: wave_2}

@@ -15,6 +15,10 @@ or the first main planner otherwise. Only --spread-exclude can omit a field acro
 arms, and it applies to desired or initial speeds in the speed_spread arm. Reported
 input errors, reset errors, missing cells, or within-arm mismatches in any arm cause
 exit 1. Cross-arm differences alone are reported without failing the gate.
+
+With --shifts TABLE (configs/benchmarks/start_shifts_v0_2_0.yaml) the arms carry the names of the
+0.2.0 campaigns. The table then says what an arm sets itself and in which cells its start may
+move. A difference elsewhere is marked as a fault and causes exit 1.
 """
 
 from __future__ import annotations
@@ -278,6 +282,44 @@ def _compare_states(
     return mismatches
 
 
+@dataclass(frozen=True)
+class Shifts:
+    """What a campaign sets itself, and the cells in which its start may move as a result."""
+
+    leave_out: tuple[str, ...] = ()
+    may_shift: frozenset[str] | None = frozenset()
+
+    def allow(self, cell: str) -> bool:
+        """Return whether the start of this cell may differ from its partner's."""
+        return self.may_shift is None or cell in self.may_shift
+
+
+def _load_shifts(path: Path, names: list[str], cells: list[str]) -> dict[str, Shifts]:
+    """Read the table of shifts for these arms; refuse an unknown arm, field or cell."""
+    table = yaml.safe_load(path.read_text(encoding="utf-8"))["campaigns"]
+    shifts = {}
+    for name in names:
+        entry = table[name] or {}
+        if set(entry) - {"compared_with", "sets", "leave_out", "may_shift"}:
+            raise ValueError(f"{name}: unknown entry in the table of shifts")
+        left, may = tuple(entry.get("leave_out", ())), entry.get("may_shift", [])
+        if set(left) - {DESIRED_SPEEDS, INITIAL_SPEEDS}:
+            raise ValueError(f"{name}: unknown part of the start")
+        if may != "all" and (not isinstance(may, list) or set(may) - set(cells)):
+            raise ValueError(f"{name}: unknown scene in the table of shifts")
+        shifts[name] = Shifts(left, None if may == "all" else frozenset(may))
+    return shifts
+
+
+def _mark_faults(rows: list[dict[str, Any]], name: str, cell: str, shifts: Shifts | None) -> None:
+    """Say of each difference whether the table of shifts allows it. Without a table say nothing."""
+    if shifts is None:
+        return
+    for row in rows:
+        across = row.get("reference_arm") == "main" and name != "main"
+        row["fault"] = not (across and shifts.allow(cell))
+
+
 def _check_arm(
     name: str,
     arm: CampaignArm,
@@ -285,6 +327,7 @@ def _check_arm(
     seeds: list[int],
     main_states: dict[tuple[str, int], dict[str, dict[str, Any]]],
     exclusions: tuple[str, ...],
+    shifts: Shifts | None = None,
 ) -> dict[str, Any]:
     """Save all observed resets and report mismatches against their references."""
     rows = []
@@ -322,6 +365,7 @@ def _check_arm(
                 case_mismatches.extend(_compare_states(states, main_case, "main", exclusions))
             else:
                 case_mismatches.append({"error": "No paired main reference"})
+            _mark_faults(case_mismatches, name, cell, shifts)
             mismatches.extend({"cell": cell, "seed": seed, **row} for row in case_mismatches)
 
     return {
@@ -409,6 +453,11 @@ def main() -> int:
         default=[],
         help="Fields to exclude when comparing speed_spread against main",
     )
+    parser.add_argument(
+        "--shifts",
+        type=Path,
+        help="Table that says what each campaign sets and where its start may move",
+    )
     parser.add_argument("--out", required=True, type=Path, help="JSON report path")
     args = parser.parse_args()
     args.seeds, seed_source = _resolve_seeds(parser, args)
@@ -421,6 +470,8 @@ def main() -> int:
         config_paths[name] = Path(path)
     if args.spread_exclude and "speed_spread" not in config_paths:
         parser.error("--spread-exclude requires a speed_spread arm")
+    if args.spread_exclude and args.shifts:
+        parser.error("--shifts already names what speed_spread leaves out")
 
     try:
         main_arm = _load_arm(args.config)
@@ -429,6 +480,11 @@ def main() -> int:
     cells = args.scenario_ids or list(main_arm.scenarios)
     if set(cells) - main_arm.scenarios.keys() or len(set(cells)) != len(cells):
         parser.error("--scenario-ids requires distinct cells present in the main matrix")
+    try:
+        names = [name for name in config_paths if name != "main"]
+        shifts = _load_shifts(args.shifts, names, list(main_arm.scenarios)) if args.shifts else {}
+    except (*INPUT_ERRORS, KeyError) as exc:
+        parser.error(f"--shifts: {exc}")
 
     arms = {}
     main_states = {}
@@ -440,25 +496,31 @@ def main() -> int:
             print(f"{name}: unpaired (campaign inputs could not be loaded)")
             continue
         excluded = tuple(dict.fromkeys(args.spread_exclude)) if name == "speed_spread" else ()
-        result = _check_arm(name, arm, cells, args.seeds, main_states, excluded)
+        own = shifts.get(name)
+        excluded = own.leave_out if own else excluded
+        result = _check_arm(name, arm, cells, args.seeds, main_states, excluded, own)
         arms[name] = result
         print(
             f"{name}: {result['status']} ({result['resets_captured']} resets, "
             f"{result['reset_errors']} reset errors, {len(result['mismatches'])} mismatches, "
-            f"{len(result['missing_cells'])} missing cells)",
+            + (f"{sum(r['fault'] for r in result['mismatches'])} faults, " if own else "")
+            + f"{len(result['missing_cells'])} missing cells)",
             flush=True,
         )
     atomic_write_json(
         args.out,
         {"step": 0, "cells": cells, "seeds": args.seeds, "seed_source": seed_source, "arms": arms},
     )
-    # Differences against main can be intentional treatment effects.
+    # Differences against main can be intentional treatment effects. The table of shifts says where.
     return int(
         any(
             result.get("error")
             or result["reset_errors"]
             or result["missing_cells"]
-            or any(row.get("reference_arm", name) == name for row in result["mismatches"])
+            or any(
+                row.get("reference_arm", name) == name or row.get("fault")
+                for row in result["mismatches"]
+            )
             for name, result in arms.items()
         )
     )

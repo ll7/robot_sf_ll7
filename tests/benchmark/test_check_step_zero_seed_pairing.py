@@ -219,7 +219,7 @@ def test_spread_exclude_cli_accepts_initial_speeds(
     seen: dict[str, tuple[str, ...]] = {}
 
     def record(name: str, *_args: Any) -> dict:
-        seen[name] = _args[-1]
+        seen[name] = _args[4]
         return {
             "status": "paired",
             "resets_captured": 0,
@@ -323,3 +323,102 @@ def test_dense_bottleneck_reset_keeps_full_crowd_across_planners() -> None:
     positions = first["pedestrian_positions_xy_m"]
     assert len(positions) == 146
     assert all(dist(a, b) >= 0.56 for a, b in combinations(positions, 2))
+
+
+SHIFTS = pairing.Path("configs/benchmarks/start_shifts_v0_2_0.yaml")
+CAMPAIGN = "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_{}.yaml"
+
+
+def _settings(value: Any, at: str = "") -> dict[str, Any]:
+    if not isinstance(value, dict):
+        return {at[1:]: value}
+    return {
+        k: v for name, part in value.items() for k, v in _settings(part, f"{at}.{name}").items()
+    }
+
+
+def test_table_of_shifts_names_what_each_campaign_really_changes() -> None:
+    """Compare the table with the resolved scenes of all 17 campaigns."""
+    table = yaml.safe_load(SHIFTS.read_text(encoding="utf-8"))["campaigns"]
+    scenes = {
+        name: {
+            cell: _settings(scene)
+            for cell, scene in pairing._load_arm(
+                pairing.Path(CAMPAIGN.format(name))
+            ).scenarios.items()
+        }
+        for name in table
+    }
+    assert len(table) == 17
+    for name, entry in table.items():
+        if "compared_with" not in entry:
+            assert name in ("main", "norm_set", "wave_2") and not entry
+            continue
+        partner, changed = scenes[entry["compared_with"]], {}
+        assert scenes[name].keys() == partner.keys()
+        for cell, own in scenes[name].items():
+            for key in own.keys() | partner[cell].keys():
+                if own.get(key) != partner[cell].get(key):
+                    changed.setdefault(key, []).append(cell)
+        assert set(changed) == ({entry["sets"]} if "sets" in entry else set()), name
+        if name == "density_high":
+            assert sorted(changed[entry["sets"]]) == entry["may_shift"]
+            assert len(entry["may_shift"]) == 25
+        assert (entry.get("may_shift") == "all") == ("radius" in name)
+
+
+@pytest.mark.parametrize(
+    ("name", "field", "faults"),
+    [
+        ("radius_030", "robot_pose", 0),
+        ("latency_200ms", "robot_pose", 2),
+        ("density_high", "robot_pose", 2),  # this scene has no background crowd
+        ("speed_spread", pairing.DESIRED_SPEEDS, 0),
+        ("speed_spread", "robot_pose", 2),
+    ],
+)
+def test_a_shift_outside_the_table_is_a_fault(
+    campaign_file: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+    field: str,
+    faults: int,
+) -> None:
+    """Fail only for a start that differs where the campaign cannot move it."""
+    comparison, out = tmp_path / "comparison.yaml", tmp_path / "report.json"
+    payload = yaml.safe_load(campaign_file.read_text(encoding="utf-8"))
+    comparison.write_text(yaml.safe_dump(payload | {"dt": 0.1}), encoding="utf-8")
+    table = yaml.safe_load(SHIFTS.read_text(encoding="utf-8"))
+    cells = pairing._load_arm(campaign_file).scenarios
+    entry = table["campaigns"][name]
+    if isinstance(entry.get("may_shift"), list):
+        entry["may_shift"] = [cell for cell in entry["may_shift"] if cell in cells]
+    shifts = tmp_path / "shifts.yaml"
+    shifts.write_text(yaml.safe_dump(table), encoding="utf-8")
+
+    def capture(arm: Any, _cell: str, _seed: int, _planner: Any) -> tuple[dict, None]:
+        state = {
+            "robot_pose": [0, 0, 0],
+            "pedestrian_positions_xy_m": [[2, 3]],
+            pairing.DESIRED_SPEEDS: [1.3],
+        }
+        return state | ({field: [1, 0, 0]} if arm.dt == 0.1 else {}), None
+
+    monkeypatch.setattr(pairing, "_capture", capture)
+    options = {"--config": campaign_file, "--arm": f"{name}={comparison}", "--seeds": 1001}
+    options |= {"--shifts": shifts, "--out": out}
+    argv = [str(v) for pair in options.items() for v in pair]
+    monkeypatch.setattr(sys, "argv", ["pairing", *argv])
+    assert pairing.main() == int(bool(faults))
+    rows = json.loads(out.read_text(encoding="utf-8"))["arms"][name]["mismatches"]
+    assert sum(row["fault"] for row in rows) == faults
+
+
+def test_a_wrong_table_of_shifts_is_refused(tmp_path: Path) -> None:
+    """Refuse unknown scenes, unknown parts of the start and unknown entries."""
+    for entry in ({"may_shift": ["nowhere"]}, {"leave_out": ["robot_pose"]}, {"moves": "all"}):
+        path = tmp_path / "shifts.yaml"
+        path.write_text(yaml.safe_dump({"campaigns": {"a": entry}}), encoding="utf-8")
+        with pytest.raises(ValueError, match="unknown"):
+            pairing._load_shifts(path, ["a"], ["here"])

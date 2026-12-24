@@ -10,7 +10,7 @@
 #   campaigns           the condition runs once in each of these campaigns, instead of ``campaign``
 #   conditions_from     repeat every condition whose name begins like this; the name and the starts
 #                       are those of the repeat, everything else and ``repeat_of`` come from the first
-#   scenes_per_campaign only this many scenes, evenly spaced in file order
+#   scenes_per_campaign only this many scenes, evenly spaced in file order, of those in ``scenarios`` if given
 #   side_test           reflect the resolved script and record first contact sides
 #   telemetry           another recording
 #   starts              how many starts each scene and planner gets in the study: the first ones in
@@ -128,6 +128,33 @@ conditions:
     section: "6.3"
     campaign: main
     planners: {predictive_cem: configs/algos/predictive_cem_release_v0_2_0_h20_brake.yaml}
+    starts: 30
+    use: study
+  # ORCA keeps 0.12 m to walls and to people who stand, and nothing to people who walk. Here it keeps
+  # the same 0.12 m to them too. The release planner stays the one that is compared with the others.
+  orca_walking_gap:
+    section: "6.4"
+    campaign: main
+    planners: &walking_gap {orca: configs/algos/orca_release_v0_2_0_walking_margin_012.yaml}
+    starts: 30
+    use: study
+  # The events without their controls.
+  orca_walking_gap_events:
+    section: "6.4"
+    campaign: wave_2
+    planners: *walking_gap
+    scenarios: [wave_2_side_entry_1p80_h06, wave_2_side_entry_1p80_h10, wave_2_side_entry_1p80_h16,
+      wave_2_blind_corner_1p80_h06, wave_2_blind_corner_1p80_h10, wave_2_blind_corner_1p80_h16,
+      wave_2_lead_stop_1p80_h06, wave_2_lead_stop_1p80_h10, wave_2_lead_stop_1p80_h16,
+      wave_2_delayed_second_1p80_h06, wave_2_delayed_second_1p80_h10, wave_2_delayed_second_1p80_h16,
+      wave_2_turn_back_1p80_h06, wave_2_turn_back_1p80_h10, wave_2_turn_back_1p80_h16,
+      wave_2_non_yielding_1p80, wave_2_queue_release_1p80, wave_2_clutter_1p80, wave_2_approach_1p80,
+      wave_2_side_entry_2p50_h06, wave_2_side_entry_2p50_h10, wave_2_side_entry_2p50_h16,
+      wave_2_blind_corner_2p50_h06, wave_2_blind_corner_2p50_h10, wave_2_blind_corner_2p50_h16,
+      wave_2_lead_stop_2p50_h06, wave_2_lead_stop_2p50_h10, wave_2_lead_stop_2p50_h16,
+      wave_2_delayed_second_2p50_h06, wave_2_delayed_second_2p50_h10, wave_2_delayed_second_2p50_h16,
+      wave_2_turn_back_2p50_h06, wave_2_turn_back_2p50_h10, wave_2_turn_back_2p50_h16,
+      wave_2_non_yielding_2p50, wave_2_queue_release_2p50, wave_2_clutter_2p50, wave_2_approach_2p50]
     starts: 30
     use: study
   risk_dwa_gap_015:
@@ -559,6 +586,13 @@ conditions:
     starts: 1
     use: check
     repeat_of: predictive_cem_brakes
+  # ORCA with the gap to walkers again: two scenes of the reference and two of the events.
+  repeat_orca_walking_gap:
+    section: "3"
+    conditions_from: orca_walking_gap
+    scenes_per_campaign: 2
+    starts: 1
+    use: check
   # Every condition at the planter again: its first start in every scene.
   repeat_planter:
     section: "3"

@@ -101,7 +101,8 @@ def conditions(path: Path = TABLE) -> dict[str, dict[str, Any]]:
         shared = table.pop(name)
         prefix = shared.pop("conditions_from")
         for first in [n for n in table if n.startswith(prefix)]:
-            table[f"{name}_{first.removeprefix(prefix)}"] = {
+            rest = first.removeprefix(prefix).strip("_")
+            table[f"{name}_{rest}" if rest else name] = {
                 **table[first],
                 **shared,
                 "repeat_of": first,
@@ -164,7 +165,8 @@ def _scenes(name: str, condition: dict[str, Any], matrix: str) -> list[str]:
     wanted = condition.get("scenarios", names)
     if "scenes_per_campaign" in condition:
         count = condition["scenes_per_campaign"]
-        wanted = [names[(2 * i + 1) * len(names) // (2 * count)] for i in range(count)]
+        among = [scene for scene in names if scene in set(wanted)]
+        wanted = [among[(2 * i + 1) * len(among) // (2 * count)] for i in range(count)]
     if len(set(wanted)) != len(wanted) or not set(wanted) <= set(names):
         raise ValueError(f"{name}: scenes that the scenario file does not have once")
     return [scene for scene in names if scene in set(wanted)]

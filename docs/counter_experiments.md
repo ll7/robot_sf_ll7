@@ -77,6 +77,31 @@ a nonzero command on that same observation. After paths diverge this comparison 
 the brake trip. Compare paired runs separately for the first differing command and the ending.
 The reference keeps its original record, including `no_admissible_command` in the step trace.
 
+### ORCA with a gap to people who walk (6.4)
+
+ORCA keeps `orca_obstacle_margin`, 0.12 m, to walls and to people who stand, and nothing to people
+who walk. `orca_walking_gap` drives the 57 reference scenes and `orca_walking_gap_events` the 38
+event scenes without their controls, both with `orca_walking_margin_m: 0.12`: people who walk get the
+same margin, people who stand and walls keep theirs. Standing is a velocity of exactly zero. The value
+was not tuned. The partners are ORCA's own trips of `main` and `wave_2` on the same starts. They stay
+the entry of ORCA in the comparison of the planners. `repeat_orca_walking_gap` drives four trips twice.
+
+`algorithm_metadata.config` holds the margin. A row without the entry used 0.0, which also holds for
+all rows from before the setting existed: the default is not written, so their settings and hashes
+keep their meaning. With a margin the row also records what the solver held:
+
+| Field | Meaning |
+| --- | --- |
+| `planner_runtime.walking_margin_m`, `walking_margin_steps` | the margin; decisions with at least one person who walks |
+| `planner_runtime.solver_radius_person_steps` | person-steps by group (`walks`, `stands`) and radius in metres |
+| `steps[k].planner.solver_radius_m`, `solver_stands` | radius of each person in this decision, read back from the solver, and whether the person stood; same order as `observed_row` of the frame before |
+
+A trip counts only if every radius is 0.40 m, the body of 0.28 m and the margin:
+
+```bash
+python -m scripts.validation.check_solver_radii --trips OUT --radius 0.40 --expected-version "$VERSION"
+```
+
 ### Late sight at the blind corners (7.5)
 
 `blind_corner_full_view` drives the six blind corners of `wave_2` with the event once more, for all

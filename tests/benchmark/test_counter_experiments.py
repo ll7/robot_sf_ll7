@@ -223,9 +223,12 @@ def test_every_condition_changes_its_campaign_and_counts_the_planned_trips():
     assert trips["repeat_planter_braking_on"] == trips["repeat_planter_braking_off"] == 29
     assert sum(planter.values()) == 42 + 58
     assert trips["repeat_risk_dwa_brakes"] == trips["repeat_predictive_cem_brakes"] == 2
+    assert trips["orca_walking_gap"] == 1710 and trips["orca_walking_gap_events"] == 1140
+    assert trips["repeat_orca_walking_gap"] == trips["repeat_orca_walking_gap_events"] == 2
     assert trips["blind_corner_full_view"] == 1800
     assert trips["repeat_blind_corner_full_view"] == 20
-    assert sum(n for name, n in trips.items() if name.startswith("repeat_")) == 308 + 100 + 4 + 20
+    repeats = sum(n for name, n in trips.items() if name.startswith("repeat_"))
+    assert repeats == 308 + 100 + 4 + 20 + 4
     assert trips["following_rule"] == 3300
     assert trips["other_computer"] == trips["without_recording"] == trips["computing_time"] == 60
     assert trips["passable_passages"] == 1400
@@ -370,6 +373,35 @@ def test_blind_corners_with_full_view_change_the_view_and_nothing_else():
     repeat = table[f"repeat_{name}"]
     shared = {"section": "3", "starts": 1, "use": "check", "repeat_of": name}
     assert repeat == {**condition, **shared, "scenarios": [CORNERS[1], CORNERS[4]]}
+
+
+def test_orca_with_a_gap_to_walkers_changes_its_profile_and_nothing_else():
+    """The partners are ORCA's own trips of the reference and of the events, on the same starts."""
+    table = parts.conditions()
+    profile = "configs/algos/orca_release_v0_2_0_walking_margin_012.yaml"
+    for name, partner in (("orca_walking_gap", "main"), ("orca_walking_gap_events", "wave_2")):
+        condition = table[name]
+        assert (condition["campaign"], condition["starts"]) == (partner, 30)
+        assert (condition["planners"], condition["use"]) == ({"orca": profile}, "study")
+        campaign, limits = parts.campaign_for(name, condition)
+        own, own_limits = parts.campaign_for(name, {"campaign": partner})
+        (planner,), (release,) = (
+            [entry for entry in c["planners"] if entry["key"] == "orca"] for c in (campaign, own)
+        )
+        assert planner == {**release, "algo_config": profile}
+        same = {"planners": own["planners"], "scenario_candidates": own["scenario_candidates"]}
+        assert {**campaign, **same} == own
+        # Every reference scene, and every event without its control.
+        scenes = [s for s in own_limits if not s.endswith("__control")]
+        assert campaign["scenario_candidates"] == list(limits) == scenes
+        assert limits == {scene: own_limits[scene] for scene in scenes}
+        assert len(scenes) == {"main": 57, "wave_2": 38}[partner]
+
+        repeat = table[f"repeat_{name}"]
+        shared = {"section": "3", "starts": 1, "scenes_per_campaign": 2, "use": "check"}
+        assert repeat == {**condition, **shared, "repeat_of": name}
+        twice = parts.campaign_for(name, repeat)[0]["scenario_candidates"]
+        assert len(twice) == 2 and set(twice) < set(scenes)
 
 
 @pytest.mark.parametrize("name", ["risk_dwa_brakes", "predictive_cem_brakes"])

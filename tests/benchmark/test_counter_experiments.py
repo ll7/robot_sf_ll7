@@ -419,6 +419,8 @@ def test_the_smaller_empty_panel_is_marked_as_a_repeat():
     table = parts.conditions()
     marked = {n: c["repeat_of"] for n, c in table.items() if "repeat_of" in c}
     assert marked.pop("doorway_no_people") == "main_no_people"
+    for response in ("on", "off"):
+        assert marked.pop(f"repeat_planter_braking_{response}") == f"planter_short_edge_{response}"
     assert all(name == f"repeat_{of}" for name, of in marked.items())
     (small, _), (large, _) = (
         parts.campaign_for(n, table[n]) for n in ("doorway_no_people", "main_no_people")

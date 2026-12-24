@@ -1338,8 +1338,11 @@ rows:
   note: The frozen wave presets supplied 0.40 m to some planners. The runner used the body radius in A-01. The 0.35 m grid v1 radius in F-05 was independent of this binding.
 - id: A-75
   group: planners
-  assumption: Planner clearance and speed settings keep their 0.0.8 tuning, made for a 1.0 m robot and 0.4 m pedestrians, except four hybrid distances recomputed for the 0.35 m robot.
-  value: frozen 0.0.8 settings; hybrid stop, slow and moderate levels and static escape floor derived for the 0.35 m robot
+  assumption: >-
+    Most explicit clearance settings of the planners are carried over from release 0.0.8, which had a 1.0 m robot and
+    0.4 m pedestrians. Four thresholds of each hybrid were calculated again for the 0.35 m robot, and three of the
+    values changed. The planners use the current body sizes where their rules need them (A-74).
+  value: settings of 0.0.8; hybrid stop, slow and moderate levels and static escape floor calculated for the 0.35 m robot
   unit: none
   source_only: true
   source:
@@ -1348,7 +1351,7 @@ rows:
   status: decided
   varied_by: [legacy_planner_caps, legacy_plant, rq3_P0, rq3_P0r, rq3_P1]
   foundation_register: F-23
-  note: The planner-caps arm varies speed limits only. The derived values (stop 0.15 m, slow 0.25 m, moderate 1.37 m surface gap, escape floor 0.35 m) sit in the _derived hybrid candidates and tests/benchmark/test_derived_planner_thresholds_v0_2_0.py recomputes them. Stop stays at 0.15 m. The other three change, including the escape floor inferred from the old radius. The 0.0.8 plant keeps the original values and all three RQ3 plants keep their pinned controllers.
+  note: For most of these numbers no record says for which robot they were first chosen; several are older than the change from centre to surface distances. The speed limits are bound to the drive (A-73). The planner-caps arm varies speed limits only. The derived values (stop 0.15 m, slow 0.25 m, moderate 1.37 m surface gap, escape floor 0.35 m) sit in the _derived hybrid candidates and tests/benchmark/test_derived_planner_thresholds_v0_2_0.py recomputes them. Stop stays at 0.15 m. The other three change, including the escape floor inferred from the old radius. The 0.0.8 plant keeps the original values and all three RQ3 plants keep their pinned controllers.
 - id: A-76
   group: planners
   assumption: ORCA adds this margin around static obstacles and stationary pedestrians.

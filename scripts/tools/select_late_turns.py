@@ -43,7 +43,8 @@ OPENING = box(21.0, 12.91, 23.0, 14.87)
 def _outside(position, radius):
     if len(position) != 2 or not all(map(math.isfinite, position)) or not 0 < radius < math.inf:
         raise TripInputError("Invalid body geometry")
-    return Point(position).distance(OPENING) >= radius
+    # A body that just touches the opening is not outside, also after rounding.
+    return Point(position).distance(OPENING) > radius + 1e-9
 
 
 def eligible(row, trace):

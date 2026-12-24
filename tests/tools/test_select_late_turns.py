@@ -170,6 +170,23 @@ def test_exclusions(change):
     assert not turns.eligible(row, t)
 
 
+@pytest.mark.parametrize(
+    ("robot", "person", "taken"),
+    [
+        ([23.35, 14], None, False),  # the robot's edge just touches the opening
+        ([23.351, 14], None, True),
+        ([24, 12], [20.72, 14], False),  # so does the person's
+        ([24, 12], [20.719, 14], True),
+    ],
+)
+def test_a_body_that_just_touches_the_opening_is_not_outside(robot, person, taken):
+    row, trace = _trip(turns.DOORWAYS[0], 1, outside=True)
+    for frame in trace["steps"][-60:]:
+        frame["robot"] = {"position": robot}
+    trace["steps"][-1]["pedestrians"] = [{"position": person}] if person else []
+    assert turns.eligible(row, trace) is taken
+
+
 def test_refuse_old_queue_inputs(tmp_path, capsys):
     _inputs(tmp_path, 1)
     assert _run(tmp_path, "b" * 40) == 1

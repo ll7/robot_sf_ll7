@@ -159,8 +159,9 @@ def test_replay_copy_keeps_source_and_separates_conditions():
     row = {
         "scenario_id": "counter_planter_1p18",
         "algorithm_metadata": {"episode_interventions": {"planter_stop": {"release": None}}},
-        "scenario_params": {"simulation_config": {"interventions": settings,
-                                                  "prf_config": {"is_active": False}}},
+        "scenario_params": {
+            "simulation_config": {"interventions": settings, "prf_config": {"is_active": False}}
+        },
     }
     name, replay = replay_input(row)
     assert name == "planter_short_path_off"

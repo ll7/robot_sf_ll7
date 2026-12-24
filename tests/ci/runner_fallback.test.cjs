@@ -211,16 +211,18 @@ test('PR recovery requires current open author PR in the same repository', async
   assert.equal(h.writes.length, 2);
 });
 
-test('hosted/running/skipped workload admission finishes observation without waiting', async () => {
-  const jobs = names.flatMap(name => name === 'fast-feedback' ? Array.from({ length: 6 }, (_, i) =>
-    ({ id: i + 1, name: `fast-feedback (${i + 1})`, status: 'in_progress' })) :
-    [{ id: name, name, status: 'completed', conclusion: 'skipped' }]);
-  jobs[0] = { ...jobs[0], status: 'queued', labels: ['ubuntu-latest'] };
-  const h = harness({ jobs: () => jobs });
-  h.args.wait = async () => { assert.fail('completed admission must not sleep'); };
-  await watch(h.args);
-  assert.deepEqual(h.writes, []);
-});
+for (const hostedLabel of ['ubuntu-latest', 'ubuntu-24.04']) {
+  test(`hosted/running/skipped admission finishes observation without waiting (${hostedLabel})`, async () => {
+    const jobs = names.flatMap(name => name === 'fast-feedback' ? Array.from({ length: 6 }, (_, i) =>
+      ({ id: i + 1, name: `fast-feedback (${i + 1})`, status: 'in_progress' })) :
+      [{ id: name, name, status: 'completed', conclusion: 'skipped' }]);
+    jobs[0] = { ...jobs[0], status: 'queued', labels: [hostedLabel] };
+    const h = harness({ jobs: () => jobs });
+    h.args.wait = async () => { assert.fail('completed admission must not sleep'); };
+    await watch(h.args);
+    assert.deepEqual(h.writes, []);
+  });
+}
 
 test('complete pagination finds stranded jobs; API failure/incomplete inventory never writes', async () => {
   const h = harness({ pages: true });

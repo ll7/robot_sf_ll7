@@ -1,6 +1,9 @@
 # Hosted-first CI routing and security review
 
-CI uses `ubuntu-latest` by default. Self-hosted runners are optional disposable
+CI uses `ubuntu-latest` by default. Hosted fast-feedback uses `ubuntu-24.04`
+for the exact seed-1001 replay witness. Ubuntu 26.04's `amd64v3` glibc package
+changes a step-12 force component even with NumPy, OpenBLAS, and Numba pinned.
+Self-hosted runners are optional disposable
 accelerators; removing every registered runner requires no code change. All
 existing jobs, six test shards, path selections, result gates and timeouts remain.
 The availability/recovery owner is `scripts/ci/runner_fallback.cjs`; trust and

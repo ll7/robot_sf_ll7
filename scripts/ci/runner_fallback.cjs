@@ -2,6 +2,7 @@
 
 // Availability/recovery only. The workflow and runner hook still own admission.
 const LABEL = 'robot-sf-ci-ephemeral';
+const HOSTED_LABELS = ['ubuntu-latest', 'ubuntu-24.04'];
 const COSTS = { 'fast-feedback': 6, 'smoke-artifacts': 1, 'wheel-smoke-install': 1,
   'examples-smoke': 1, 'notebooks-smoke': 1 };
 const QUEUE_LIMIT_MS = 10 * 60 * 1000;
@@ -85,7 +86,8 @@ function admissionFinished(jobs) {
     const matching = jobs.filter(job => job.name === name ||
       (name === 'fast-feedback' && /^fast-feedback \([1-6]\)$/.test(job.name)));
     return matching.length >= count && matching.every(job =>
-      ['in_progress', 'completed'].includes(job.status) || job.labels?.includes('ubuntu-latest'));
+      ['in_progress', 'completed'].includes(job.status) ||
+      HOSTED_LABELS.some(label => job.labels?.includes(label)));
   });
 }
 

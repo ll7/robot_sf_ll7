@@ -220,11 +220,12 @@ def test_every_condition_changes_its_campaign_and_counts_the_planned_trips():
     assert trips["sidewalks_empty"] == 500 and trips["hidden_people"] <= 240
     assert trips["half_step"] == 1600
     planter = {name: n for name, n in trips.items() if name.startswith("repeat_planter_")}
-    assert sum(planter.values()) == 42
+    assert trips["repeat_planter_braking_on"] == trips["repeat_planter_braking_off"] == 29
+    assert sum(planter.values()) == 42 + 58
     assert trips["repeat_risk_dwa_brakes"] == trips["repeat_predictive_cem_brakes"] == 2
     assert trips["blind_corner_full_view"] == 1800
     assert trips["repeat_blind_corner_full_view"] == 20
-    assert sum(n for name, n in trips.items() if name.startswith("repeat_")) == 308 + 42 + 4 + 20
+    assert sum(n for name, n in trips.items() if name.startswith("repeat_")) == 308 + 100 + 4 + 20
     assert trips["following_rule"] == 3300
     assert trips["other_computer"] == trips["without_recording"] == trips["computing_time"] == 60
     assert trips["passable_passages"] == 1400

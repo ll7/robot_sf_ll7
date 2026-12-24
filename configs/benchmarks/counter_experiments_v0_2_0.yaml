@@ -565,6 +565,35 @@ conditions:
     conditions_from: planter_
     starts: 1
     use: check
+  # The test of the braking starts from these two: with both responses and with none. At the middle
+  # width they are repeated on every start; the first start is in ``repeat_planter``.
+  repeat_planter_braking_on:
+    section: "3"
+    campaign: main
+    scenario_matrix: configs/scenarios/counter_planter.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_planter.yaml
+    scenarios: [counter_planter_1p18]
+    planners: {goal: null}
+    simulation_config:
+      interventions: {planter_stop: {rule: edge, gap_m: 2.25}}
+    skip_starts: 1
+    starts: 29
+    use: check
+    repeat_of: planter_short_edge_on
+  repeat_planter_braking_off:
+    section: "3"
+    campaign: main
+    scenario_matrix: configs/scenarios/counter_planter.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_planter.yaml
+    scenarios: [counter_planter_1p18]
+    planners: {goal: null}
+    simulation_config:
+      interventions: {planter_stop: {rule: edge, gap_m: 2.25}}
+      prf_config: {is_active: false}
+    skip_starts: 1
+    starts: 29
+    use: check
+    repeat_of: planter_short_edge_off
   # Run on another type of computer and compare with the campaign's own rows.
   other_computer:
     section: "3"

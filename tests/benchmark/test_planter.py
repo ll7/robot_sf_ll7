@@ -224,6 +224,7 @@ def test_each_planter_condition_is_repeated_once_in_every_scene():
     table = parts.conditions()
     planter = [name for name in table if name.startswith("planter_")]
     repeats = {n: c for n, c in table.items() if n.startswith("repeat_planter_")}
+    repeats = {n: c for n, c in repeats.items() if "_braking_" not in n}
     assert set(repeats) == {f"repeat_{name}" for name in planter}
     for name, condition in repeats.items():
         first = condition["repeat_of"]
@@ -231,3 +232,22 @@ def test_each_planter_condition_is_repeated_once_in_every_scene():
         assert (condition["starts"], condition["use"]) == (1, "check")
         same = {**table[first], "starts": 1, "use": "check", "section": "3", "repeat_of": first}
         assert condition == same
+
+
+def test_the_two_ends_of_the_braking_test_are_repeated_on_every_start():
+    from scripts.tools import build_counter_experiment_parts as parts
+
+    table = parts.conditions()
+    draw = {"campaigns": list(range(100, 130)), "new": None, "development": []}
+    for response in ("on", "off"):
+        first, braking = f"planter_short_edge_{response}", f"repeat_planter_braking_{response}"
+        others = {"section", "starts", "skip_starts", "scenarios", "use", "repeat_of"}
+        same = {k: v for k, v in table[braking].items() if k not in others}
+        assert same == {k: v for k, v in table[first].items() if k not in others}
+        assert table[braking]["repeat_of"] == first and table[braking]["use"] == "check"
+        campaign, _ = parts.campaign_for(braking, table[braking])
+        assert campaign["scenario_candidates"] == ["counter_planter_1p18"]
+        once, rest = (
+            parts.starts_of(n, table[n], draw, None) for n in (f"repeat_{first}", braking)
+        )
+        assert once + rest == parts.starts_of(first, table[first], draw, None)

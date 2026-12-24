@@ -15,8 +15,9 @@ published run. The counts below describe inputs only.
 Start with the [main campaign](../../../configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml).
 In `configs/benchmarks/`, append the name in the
 table and `.yaml` to `paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_`.
-The corrected comparison defines 15 ten-planner campaigns and two forecast
-controls. Each requests 30 seeds per planner and scenario. A matching
+The 17 campaigns request 256,500 episodes in total. Fifteen use ten
+planners and two use only the forecasting planners. Each requests 30 seeds
+per planner and scenario. A matching
 `_w28` file changes only the worker count from 40 to 28. Count each comparison once.
 
 | Campaign | Scenarios | What changes from main |
@@ -24,7 +25,7 @@ controls. Each requests 30 seeds per planner and scenario. A matching
 | `main` | 57 | Reference settings below, 17,100 requested rows |
 | `radius_030`, `radius_040`, `radius_045` | 57 each | Robot radius in meters, 0.30, 0.40 or 0.45 |
 | `ped_radius_025`, `ped_radius_030` | 57 each | Pedestrian radius in meters, 0.25 or 0.30 |
-| `speed_spread` | 57 | Vary background walking speeds |
+| `speed_spread` | 57 | Draw eligible [walking speeds](pedestrian_speed_model.md) with mean 1.30 and SD 0.26 m/s, redrawing outside 0.65–1.95 m/s |
 | `density_high` | 57 | More pedestrians in 25 scenarios, the other 32 unchanged |
 | `obs_noise_010` | 57 | Position noise with 0.10 m standard deviation |
 | `latency_200ms` | 57 | Delay commands by two steps |
@@ -38,7 +39,8 @@ controls. Each requests 30 seeds per planner and scenario. A matching
 The unsuffixed publication configuration, `norm_width`, `legacy_plant`,
 `legacy_planner_caps`, `rq3_P0`, `rq3_P0r`, `rq3_P1`, `ppo_retrained` and
 `ppo_replacement` are separate configurations. So are the
-[counter-experiments](../../counter_experiments.md), which change one thing each. A shared version number does
+[counter-experiments](../../counter_experiments.md), including repeated trips
+and conditions selected from earlier records. A shared version number does
 not make their rows part of the comparison.
 
 ## Which planners run
@@ -78,7 +80,8 @@ running. The demo needs neither the campaign inputs nor this model.
   2.5 m/s². Turn rate and angular acceleration are limited to 1.0 rad/s and
   3.2 rad/s². Under `goal_zone_entry_v1` the robot has arrived when its
   center enters the goal rectangle or comes within 0.20 m of the sampled
-  target. It need not have reached every intermediate waypoint. A 0.58 m
+  target. Sampled goals must leave 0.35 m between the robot body and walls
+  or map edges. Arrival does not require every intermediate waypoint. A 0.58 m
   doorway deliberately blocks the 0.70 m diameter robot.
 - A pedestrian has radius 0.28 m. Ordinary walkers aim for 1.30 m/s.
   [Desired speed, initial speed and speed cap](pedestrian_speed_model.md)
@@ -91,29 +94,76 @@ running. The demo needs neither the campaign inputs nor this model.
   allows 517 to 1,625 steps depending on the scenario. Read the schedule
   referenced by each campaign, even when its filename contains `h600`.
 
+## One practice trip per planner
+
+Start at the repository root after the [quickstart](../../../README.md#quickstart).
+Stage the [v3 weights](../../../configs/training/predictive/predictor_v0_2_0_world_v3_h20.md#using-the-checkpoint)
+by hand for offline use. The example creates a separate configuration for a
+single head-on encounter with development seed 1001. It removes the full
+inventory check from this copy only. Use a fresh output directory for each trial.
+
+```bash
+uv run python - <<'PYTHON'
+from pathlib import Path
+import yaml
+
+source = Path("configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml")
+cfg = yaml.safe_load(source.read_text())
+cfg.update(name="practice", workers=1, scenario_candidates=["francis2023_frontal_approach"])
+cfg.pop("episode_inventory")
+cfg["seed_policy"] = dict(mode="seed-set", seed_set="practice", seed_sets_path="output/practice/seeds.yaml")
+out = Path("output/practice")
+out.mkdir(parents=True, exist_ok=True)
+(out / "seeds.yaml").write_text(yaml.safe_dump({"practice": [1001]}))
+(out / "main.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False))
+PYTHON
+uv run python scripts/tools/run_camera_ready_benchmark.py --config output/practice/main.yaml \
+  --output-root output/practice/results --campaign-id practice \
+  --arm-isolation subprocess --skip-publication-bundle
+```
+
+Look for one `episodes.jsonl` row per planner under
+`output/practice/results/practice/runs/`. Check the planner status as well as
+the ending. A collision or timeout is a valid simulation outcome.
+
 ## Running and reading a comparison
 
 Use a clean checkout of the recorded revision. A campaign needs three inputs
 that a fresh checkout does not contain.
 
-- The register of expected settings. The first command below writes it.
-- The random seeds in `output/release/seed_sets_v0_2_0.yaml`. They are
-  published with the data, see the release notes linked above.
-- The forecast model for the two predictive planners. The
-  [model registry](../../../model/registry.yaml) gives its address and checksum.
+- Materialize the register of expected settings with the first command below.
+- Supply the ordered list of 30 evaluation seeds from the matching data record
+  under the YAML key `release_eval_0_2_0` in `output/release/seed_sets_v0_2_0.yaml`.
+  [D13](../../../configs/benchmarks/campaign_v0_2_0_analysis.md#evaluation-seeds-d13)
+  defines the panel. Until it is available use the practice example above.
+- For the two learned profiles, supply the [v3 checkpoint](../../../configs/training/predictive/predictor_v0_2_0_world_v3_h20.md#using-the-checkpoint).
+  Staged preflight checks the cache and can fetch missing weights once published.
+  The two constant-velocity controls need no weights.
 
 ```bash
+set -e
 uv run python scripts/tools/check_foundation_register.py materialize
-uv run python scripts/tools/run_camera_ready_benchmark.py \
-  --config configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml \
-  --arm-isolation subprocess
+arm=main
+config=configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_${arm}.yaml
+uv run python scripts/tools/run_camera_ready_benchmark.py --config "$config" \
+  --mode preflight --checkpoint-preflight-mode enforced_staged
+uv run python scripts/tools/run_camera_ready_benchmark.py --config "$config" \
+  --arm-isolation subprocess --skip-publication-bundle
 ```
 
-Without the last option the runner refuses these campaigns. Add
-`--mode preflight` to check the inputs without running an episode. Resume only
-with identical inputs and keep the original configuration and checksums. The
-[identity guide](foundation_identity.md) shows how to compare finished records
-with the register.
+Set `arm` to any suffix in the table. The matrix from #10673 is included,
+despite the historical “pending” comments in main, its worker variant and
+the legacy caps file. Disregard the eight-step comment in the
+[Prediction Planner](../../../configs/algos/prediction_planner_release_v0_2_0_h20_pred_cv.yaml)
+and [CEM](../../../configs/algos/predictive_cem_release_v0_2_0_h20_pred_cv.yaml)
+control profiles. Both specify `predictive_horizon_steps: 20` and
+`predictive_rollout_dt: 0.1`. Keep campaign and planner files byte-for-byte
+intact because their digests identify the inputs.
+Use subprocess isolation for these campaigns. Resume only with identical
+inputs. Match by planner, scenario and seed, check the
+[allowed differences at reset](../../counter_experiments.md#where-starts-may-differ)
+and verify the [recorded settings](foundation_identity.md#verify-the-plant-against-raw-episode-records).
+The [assumption register](assumptions_register.md) gives the reasons for the defaults.
 
 Keep the JSONL records with their [compressed trajectories](recording.md).
 The rows describe outcomes, effective settings, the first pedestrian contact

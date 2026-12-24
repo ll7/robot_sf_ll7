@@ -28,11 +28,12 @@ campaign files and limits. Publication dates, results and DOIs belong in the
 
 ### Added
 
-- The main comparison pairs ten planners on 57 scenarios, including scaled
+- The main campaign pairs ten planners on 57 scenarios, including scaled
   doorways, bottlenecks and hallways. Separate sidewalk and footway sets
   test other encounters. Sensitivity campaigns vary body sizes, walking
   speeds, density, perception, latency and pedestrian reactions. Two controls
-  replace learned forecasts with constant velocity over the same two seconds.
+  replace learned forecasts with constant velocity over the same two seconds,
+  bringing the total to 17 campaigns.
   The separate passage library is available for custom scenes.
 - Campaigns stream rows and resume interrupted work. Preserve the adjacent
   compressed trajectories to inspect paths, forces and controls. The requested
@@ -154,14 +155,16 @@ campaign files and limits. Publication dates, results and DOIs belong in the
   a precise stop unreachable. Both planners retain slow choices everywhere.
   CEM now gives its initial proposal the drive limits and walls used by the
   scorer and drops the heading demand at the goal.
-- **Optional experiments.** Switches that change one rule at a time serve to
-  find causes. All are off by default. One of them plans the robot's route
-  again when a wall blocks the way to its next route point.
-  [Counter-experiments](docs/counter_experiments.md)
-- **Reading tracks.** Full visibility used to leave sight evidence unset.
-  Read the recorded visibility mark and treat missing evidence as unknown.
-  Split tracks on `route_restarts` because a reset can reuse a person's
-  identifier at a different location.
+- **Counter-experiments.** [Separate campaign parts](docs/counter_experiments.md)
+  test immediate and delayed doorway replanning, four CEM turn rules after a
+  late route change, emergency braking, ORCA clearance to moving people,
+  full sight at blind corners and three departure rules at a planter.
+  The main comparison keeps the original rules.
+- **Reading tracks.** [Recordings](docs/release/0.2.0/recording.md) now link
+  observations to people with `observed` and `observed_row`, including at reset.
+  They distinguish measurements from remembered tracks, identify the recipients
+  of force samples and record the initial route and pedestrian speeds.
+  Split tracks on `route_restarts` because a reset can reuse a person's identifier.
 
 ## Historical development entries
 

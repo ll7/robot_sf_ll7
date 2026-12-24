@@ -1397,11 +1397,11 @@ rows:
   status: decided
   varied_by: [main_cvref, wave_2_cvref]
   note: >-
-    The method was chosen after the earlier strict test failed. The new strict test passed
-    and the prospective engineering tolerance passed. The staged registry entry pins
-    5014969 bytes with SHA-256 dab201de9dec63e5fe8a20ee95a78b16bd878bd9787c365b7d9f3159f9f0db7e.
-    The model-free main and wave-2 CV references keep eight steps, so the navigation
-    contrast also varies horizon. The certification and historical plant profiles keep CV.
+    The v3 retraining of 2026-12-23 uses the December 17 recipe. All ten groups met
+    the 0.001 m tolerance for mean and final error against constant velocity (CV).
+    The registry pins 5014969 bytes with SHA-256 dab201de9dec63e5fe8a20ee95a78b16bd878bd9787c365b7d9f3159f9f0db7e.
+    Both model-free CV references match the learned horizon of 20 steps of 0.1 s.
+    The certification and historical plant profiles keep CV.
 - id: A-79
   group: planners
   assumption: The 0.2.0 waves run no PPO or guarded PPO with weights trained before the 0.2.0 world; retrained weights run later as separate campaigns.

@@ -6,6 +6,14 @@ drive, what the planner can see, when a route counts as complete. The
 of them once, next to the campaign configurations it describes. It is versioned with the code,
 so a change to an assumption and the change to its configuration go into the same pull request.
 
+For the [17 campaigns](release_notes.md#which-files-to-use), start with A-78
+(v3 and the two matched constant-velocity controls), A-91 (goal clearance)
+and A-93 to A-95 (waypoint distances and grid resolution). A-92 describes
+the separate [route change](../../counter_experiments.md#a-new-route-during-the-trip).
+The [condition table](../../../configs/benchmarks/counter_experiments_v0_2_0.yaml)
+specifies the other overrides and repeats. The register also covers historical
+and development arms. Its arm count is not the size of the comparison.
+
 ## What a row says
 
 | Field | Meaning |

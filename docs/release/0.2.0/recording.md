@@ -34,9 +34,26 @@ Gzip recording leaves the existing benchmark metric projection independent of
 trajectory capture. Runs that explicitly request the native simulation-step
 trace keep it inline for replay of native metrics such as timeout progress.
 
+## Sight and command timing
+
+Use `steps[k].pedestrians[i].observed` for first sight, including reset at k = 0.
+A fresh measurement is `measured`, a track carried forward for up to 0.5 s is
+`remembered`, and `absent` means there is no row for this person. A full list
+can also exclude someone. Null means the sensor supplied no evidence.
+`observed_row` indexes the observed list for this frame only. Track a person
+by `id` and `route_restarts` across frames. The decision using frame k appears
+in frame k + 1, if there is another step. A first sight on the terminal frame
+therefore has no subsequent command.
+
+The reset frame also holds the [initial route and walker settings](../../counter_experiments.md#how-a-trip-starts).
+Use [force sample identifiers](../../counter_experiments.md#which-person-a-force-of-the-robot-pushes)
+to join forces to walkers. For the two predictive planners read the
+[forecast gap](../../counter_experiments.md#what-the-forecasting-planners-record-at-each-step)
+on the command frame.
+
 When the runner can compare observed positions with the simulated people,
 `visibility_state` reports `visible` or `occluded`, including in full view.
-This is a position match. `occluded` means that no observed position matched.
+This older mark is a position match. It cannot distinguish memory from a fresh measurement. `occluded` means that no observed position matched.
 The person may be behind a wall or another person, beyond the 10 m range, or
 continued from memory at an estimated position. Noise can also affect the match.
 Neither `null` nor `not_applicable` establishes that a person was hidden.

@@ -1,6 +1,7 @@
 # Pedestrian prediction data and model card · 2026-12-17
 
-**Development evidence for 0.2.0.** Prediction Planner and Predictive CEM use the same
+**Historical development evidence.** For the 17 campaigns use [v3](predictor_v0_2_0_world_v3_h20.md).
+At this revision Prediction Planner and Predictive CEM used the same
 two-second checkpoint. The [dated protocol](../../benchmarks/campaign_v0_2_0_analysis.md#corrected-world-predictor-protocol-2026-12-17)
 records the earlier failed eight-step gate and the subsequent choice of collection method.
 This build does not provide a navigation ranking.
@@ -81,8 +82,8 @@ Each group names the corresponding row of the test or development evaluation
 stored in the model metadata. Source-by-driver intersections are descriptive.
 The five prespecified groups on each set passed both the strict comparison and
 the +0.001 m engineering tolerance. The latter establishes no equivalence.
-The paired navigation references retain eight steps, so their contrast also
-changes the horizon.
+The navigation references at this revision retained eight steps. The subsequent
+v3 comparison uses a matched two-second horizon.
 
 | Set / group | Valid windows ADE / FDE | Points ADE / FDE | CV ADE | Model ADE | Δ ADE | CV FDE | Model FDE | Δ FDE |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|

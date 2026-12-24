@@ -1413,7 +1413,6 @@ models:
 - model_id: predictive_v0_2_0_world_v3_h20
   display_name: Pedestrian predictor of the final 0.2.0 world (20 steps, residual head)
   local_path: output/model_cache/predictive_v0_2_0_world_v3_h20/predictive_v0_2_0_world_v3_h20-predictive_model.pt
-  local_only: true
   sha256: dab201de9dec63e5fe8a20ee95a78b16bd878bd9787c365b7d9f3159f9f0db7e
   size_bytes: 5014969
   config_path: configs/training/predictive/predictor_v0_2_0_world_v3_h20.yaml
@@ -1421,7 +1420,16 @@ models:
   replacement_model_id: ''
   tags: [predictive, planner, trajectory, retrained-0.2.0, velocity-residual]
   notes:
-  - Record a public release pointer before publication.
   - 'Recipe SHA-256 49db9c6618d76dff8ac83814d6d3d44dd241b6e2d6fba5dcf72e059d1bea441a. It equals the recipe of predictive_v0_2_0_world_v2_h20 except for the name.'
   - 'Seed holdout across 57 main and 68 wave-2 scenes. Same 20 x 0.1 s grid for training and scoring.'
   - 'Mean and final error are at most 0.001 m worse than constant velocity over all, by source and by driver, on test and development trips.'
+  github_release:
+    repo: ll7/robot_sf_ll7
+    tag: models-predictor-v0-2-0-world-v3-h20-2026-12-23
+    asset_name: predictive_v0_2_0_world_v3_h20-predictive_model.pt
+    url: https://github.com/ll7/robot_sf_ll7/releases/download/models-predictor-v0-2-0-world-v3-h20-2026-12-23/predictive_v0_2_0_world_v3_h20-predictive_model.pt
+    sha256: dab201de9dec63e5fe8a20ee95a78b16bd878bd9787c365b7d9f3159f9f0db7e
+    size_bytes: 5014969
+    metadata_asset: predictive_v0_2_0_world_v3_h20-metadata.json
+    legal_bundle: predictive_v0_2_0_world_v3_h20-legal.tar.gz
+  public_artifact_source: github_release

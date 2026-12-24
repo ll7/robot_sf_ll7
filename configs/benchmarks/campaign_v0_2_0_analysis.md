@@ -1,5 +1,12 @@
 # Robot SF 0.2.0 campaign analysis
 
+For the [17 comparison campaigns](../../docs/release/0.2.0/release_notes.md#which-files-to-use),
+read the final input amendment and [D13](#evaluation-seeds-d13) below.
+The dated decisions about v2 and eight-step navigation controls describe earlier inputs.
+The two learned planners now use [v3](../training/predictive/predictor_v0_2_0_world_v3_h20.md).
+Both constant-velocity controls match the learned horizon of 20 × 0.1 s.
+[Counter-experiments](../../docs/counter_experiments.md) have their own start and pairing rules.
+
 The original plan fixed the comparisons before the first episode. Later amendments
 record what was already known. Robot SF tests navigation
 planners in simulated pedestrian traffic. Here an episode is one planner attempt on one

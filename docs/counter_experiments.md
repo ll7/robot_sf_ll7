@@ -1,16 +1,73 @@
 # Counter-experiments of the 0.2.0 study
 
-A counter-experiment changes one thing and drives the same planner, scene and start again.
-`configs/benchmarks/counter_experiments_v0_2_0.yaml` holds every condition: which 0.2.0 campaign it
-starts from, what it changes, which scenes and planners it needs and how many starts.
+Start with the [17 comparison campaigns](release/0.2.0/release_notes.md).
+The [condition table](../configs/benchmarks/counter_experiments_v0_2_0.yaml)
+names the parent campaign, overrides, planner keys, scenes and draws for each
+separate test. Pair each trip with its reference by planner, scene and start.
+A repeat checks reproducibility and contributes no additional evidence.
+
+## Run a condition
+
+From the checkout root after the [quickstart](../README.md#quickstart),
+activate the environment. Stage the [forecast weights](../configs/training/predictive/predictor_v0_2_0_world_v3_h20.md#using-the-checkpoint)
+if the condition uses them. This runs the goal planner on one blind corner
+with a development start. The generated paths depend on the `tree` link.
 
 ```bash
-uv run python scripts/tools/build_counter_experiment_parts.py --round a --out ROUND --use study
-uv run python scripts/validation/compare_trips.py --first OUT_A --second OUT_B
+set -e
+source .venv/bin/activate
+export PYTHONPATH="$PWD:$PWD/fast-pysf"
+VERSION=$(git rev-parse HEAD)
+ROUND=$(mktemp -d)
+ln -s "$PWD" "$ROUND/tree"
+python scripts/tools/build_counter_experiment_parts.py --round a --out "$ROUND" \
+  --only blind_corner_full_view --planners goal --starts 1 --every 100
+while read -r part; do
+  [ -n "$part" ] || continue
+  python scripts/tools/run_camera_ready_benchmark.py --config "$ROUND/cfg/$part.yaml" \
+    --output-root "$ROUND/results" --campaign-id "$part" \
+    --arm-isolation subprocess --skip-publication-bundle
+done < "$ROUND/queue_ra_here.txt"
 ```
 
-The first command writes campaign files in parts of about an hour, the second compares two outputs
-start by start.
+Check the row counts against `$ROUND/want_ra.json`. To run a whole condition
+choose its name with `--only`, remove the three trial filters and supply
+the [corresponding draw files](#which-starts-a-condition-takes). Use a new
+directory per condition. For an exact repeat with matching keys use
+`python scripts/validation/compare_trips.py --first OUT_A --second OUT_B`.
+A changed rule can legitimately change the path. Report the first difference.
+
+## Which condition to select
+
+| Condition keys for `--only` | Change or comparison |
+| --- | --- |
+| `doorway_route_again`, `doorway_route_again_after_standing` | [Replan at a blocked segment](#a-new-route-during-the-trip) immediately for all planners or after standing for Prediction Planner, CEM and Risk-DWA. [Four CEM variants](#cem-after-a-late-route-change) require completed late trips. |
+| `main_no_people`, `doorway_no_people`, `sidewalks_empty` | Remove walkers from main, repeat the three scaled doorways, or use empty sidewalks. |
+| `hidden_people` | Hide people from GA3C-CADRL while keeping them in the simulation. |
+| `mirrored_leader`, `mirrored_footway`, `mirrored_doorway` | [Reflect the encounter](#mirrored-side-test) and check the first contact side. |
+| `orca_stops`, `sampling_moves_on` | With no free choice, stop ORCA or let the sampler take the least blocked move. |
+| `risk_dwa_brakes`, `predictive_cem_brakes` | Request a drive-limited stop when all final candidates fail. |
+| `orca_walking_gap`, `orca_walking_gap_events` | Add 0.12 m for moving people in main or the 38 footway events. |
+| `risk_dwa_gap_015`, `no_moderate_band`, `moderate_band_ahead` | Reduce Risk-DWA's gap from 0.35 to 0.15 m, or remove the hybrid's moderate speed band or restrict it to people ahead. |
+| `doorway_no_pause`, `leader_robot_parked`, `leader_robot_slow` | Remove the selected doorway pause, park the follower, or cap it at 0.4 m/s. |
+| `people_only_brake`, `people_only_step_aside`, `people_neither`, `people_neither_rest` | Retain only the speed response, only steering, or neither. See the continuation rule below. |
+| `sampling_wider_gap`, `sampling_wider_gap_delay`, `following_rule` | Add 0.10 m for people with or without command delay, or enable the pedestrian following-speed rule. |
+| `blind_corner_full_view` | Remove visibility limits in six footway events. |
+| `planter_short_*`, `planter_turn_*` | [Change stopping place, departure rule and pedestrian response](#the-planter). Supply an exact key, for example `planter_short_edge_on`. |
+| `corridor`, `corridor_hold_outside`, `corridor_orca_horizon_1s` | Run the corridor reference, make the hybrids wait, or shorten ORCA's horizon for people to one second. |
+| `corridor_person_later`, `corridor_robot_backs_out`, `corridor_person_waits_outside` | Delay the walker, then separately make the robot retreat or the walker wait in that scene. |
+| `narrow_courses`, `passages_people`, `passages_empty_and_probes` | [Planner-specific widths](#narrow-courses-without-people) or the [passage set](scenario_passage_set.md) with people or empty including probes. |
+| `doors_people`, `doors_empty`, `doors_person_alone` | Drive with and without people, or park the robot and disable the pedestrian response. |
+| `half_step`, `half_step_and_half_decision_period` | [Halve the motion step](#halved-step), then also the decision period. |
+| `repeat_main` and `repeat_` plus each other campaign suffix | Repeat two scenes per campaign on the first start. The table also defines separate brake, full-view, margin and planter repeats. |
+| `other_computer`, `without_recording`, `passable_passages`, `computing_time` | Check another computer, turn off the analysis trace, check seven openings, or measure decision time on an idle computer. |
+
+The builder expands `campaigns` and `conditions_from` before applying `--only`.
+To list every accepted key in the checkout, run
+
+```bash
+python -c 'from scripts.tools.build_counter_experiment_parts import conditions; print(*sorted(conditions()), sep="\n")'
+```
 
 Run narrow courses, the side test, the empty reference, route planning, interventions and pedestrian replay
 separately. The loader rejects mixed conditions. Replay checks each recording before grouping
@@ -76,6 +133,7 @@ ordinary winner was already zero. The subset in `changed_steps` counts only repl
 a nonzero command on that same observation. After paths diverge this comparison is local to
 the brake trip. Compare paired runs separately for the first differing command and the ending.
 The reference keeps its original record, including `no_admissible_command` in the step trace.
+Use `repeat_risk_dwa_brakes` and `repeat_predictive_cem_brakes` for two scenes on the first start per planner.
 
 ### ORCA with a gap to people who walk (6.4)
 
@@ -84,8 +142,8 @@ who walk. `orca_walking_gap` drives the 57 reference scenes and `orca_walking_ga
 event scenes without their controls, both with `orca_walking_margin_m: 0.12`: people who walk get the
 same margin, people who stand and walls keep theirs. Standing is a velocity of exactly zero. The value
 was not tuned. The partners are ORCA's own trips of `main` and `wave_2` on the same starts. They stay
-the entry of ORCA in the comparison of the planners. `repeat_orca_walking_gap` drives the first start of
-two reference scenes and two event scenes once more, four trips.
+the entry of ORCA in the comparison of the planners. Use `--only repeat_orca_walking_gap,repeat_orca_walking_gap_events` to repeat the first start of
+two reference scenes and two event scenes, four trips.
 
 `algorithm_metadata.config` holds the margin. A row without the entry used 0.0, which also holds for
 all rows from before the setting existed: the default is not written, so their settings and hashes
@@ -109,6 +167,7 @@ python -m scripts.validation.check_solver_radii --trips OUT --radius 0.40 --expe
 ten planners, with `observation_visibility: {enabled: false}`, the switch of the campaign with full
 view. Compare each trip with the same scene and start of `wave_2`. The recording shows whether the
 switch acted: `observed` is `measured` in every frame, also while the person stands behind the wall.
+`repeat_blind_corner_full_view` repeats the two h10 scenes on the first start for all ten planners.
 
 ### What the recording says about sight
 
@@ -121,7 +180,7 @@ first frame included. Frame k holds the observation for the command that leads t
 | `remembered` | not measured now; the row is carried on from the last measurement, for at most 0.5 s | place in the planner's list |
 | `absent` | no row: never seen, forgotten, or cut off because the list is full | null |
 
-The list is sorted by distance, so the place can change from frame to frame; `id` is the person.
+The list is sorted by distance, so the place can change from frame to frame. Follow the person by `id`.
 Both fields are null if a sensor does not tell. The older marks `visibility_state` and
 `track_confidence` stay as they were. They go by the distance between a person and any place in the
 observation: somebody who stands still and has just disappeared stays `visible` there, and a noisy
@@ -149,10 +208,11 @@ places, headings and groups of their first frames are equal.
 | Field | Meaning |
 | --- | --- |
 | `start.robot.route`, `next_point`, `goal`, `goal_zone` | All points of the robot's route in order, the number of the one it heads for, the last point and the goal area. A larger robot can move a point on the way while the goal stays. |
-| `start.pedestrians[i]` | Person in row i of the frame: `id`, whether the observation of the first decision shows them (`visibility_state` and its evidence), present, desired and largest speed, the point they walk toward, how their way is decided (`walks`) and the points of a route or of a path of their own |
+| `start.pedestrians[i]` | Person in row i of the frame: `id`, the older position match (`visibility_state` and its evidence), present, desired and largest speed, the point they walk toward, how their way is decided (`walks`) and the points of a route or of a path of their own |
 
-The decision made at frame k is recorded in frame k + 1. A person first visible in frame k, or at the reset with
-k = 0, therefore has the forecast gap at first sight in `planner.forecast_gap_m` of frame k + 1.
+The decision made at frame k is recorded in frame k + 1. For a first measurement use
+`steps[k].pedestrians[i].observed`, including k = 0. Read `planner.forecast_gap_m` in frame k + 1 if it
+exists. This is the smallest gap over the forecast, which may concern a different person.
 
 ### Which person a force of the robot pushes
 
@@ -215,7 +275,7 @@ python scripts/tools/build_counter_experiment_parts.py --round side --out "$ROUN
   --only mirrored_leader,mirrored_footway,mirrored_doorway --starts-file "$POOL"
 while read -r part; do
   python scripts/tools/run_camera_ready_benchmark.py --config "$ROUND/cfg/$part.yaml" \
-    --campaign-id "$part" --output-root "$ROUND/results" --workers 1
+    --campaign-id "$part" --output-root "$ROUND/results" --workers 1 --arm-isolation subprocess
 done < "$ROUND/queue_rside_here.txt"
 python -m scripts.validation.paired_sides --original "$MAIN" "$WAVE" \
   --mirrored "$ROUND/results" --starts-file "$POOL" --out "$ROUND/sides.jsonl" \
@@ -253,6 +313,7 @@ These pairs do not enter the ordinary success counts or planner order.
 | `person_waits_outside` | While a part of the robot is in the passage, a person who comes toward it and has not entered goes to a place with the body `gap_m` before their entry and `aside_m` beside their line, on the side of their start, and waits until the robot has gone past. That is longer than until the robot is out and favors the robot; the record gives the difference as `extra_wait_s`. Then they return to their line and walk on. A person who is already in is left alone. |
 | `delay_release` | Zero command from `step` on for `seconds`. From step 0 and for the whole trip it parks the robot. |
 | `clear_passing_side` | One walker chooses the side of a resting robot anew at each step from `first_step` to `last_step`. The simulation drops the remembered side by itself when the robot moves, so clearing it only at the restart changes one step at most. |
+| `planter_stop` | [Hold the robot before the planter](#the-planter) until the chosen clock, edge or path rule releases it. |
 | `decision_period_s` | The planner decides at this period and reads it as its time step, while the simulation uses the shorter `dt`. |
 
 Steps count from 0. Step k is the k-th command after the reset.
@@ -288,8 +349,8 @@ The selector checks all 90 CEM records, their paths and the draw. Contacts count
 inventory and do not qualify for the timeout queue. A successful call is silent. A refusal
 reports the cause without identifying starts or revealing results.
 It writes the usual campaign files, inventory and queue inside an owner-only directory.
-Keep the directory, queue lengths, runner output and results private. Use the same private
-runner as for the original trips. An empty queue needs no run. A missing, duplicate, damaged
+Keep the directory, queue lengths, runner output and results private. Use the [queue loop](#run-a-condition) with
+`queue_rturn_here.txt` in place of `queue_ra_here.txt`. An empty queue needs no run. A missing, duplicate, damaged
 or mismatched input stops selection. Never substitute another trip.
 
 A trip qualifies when the planner received a command opportunity after a successful late
@@ -432,7 +493,7 @@ mkdir -p "$ROUND/logs"
 while read -r part; do
   log=$(mktemp "$ROUND/logs/attempt.XXXXXXXX")
   python scripts/tools/run_camera_ready_benchmark.py --config "$ROUND/cfg/$part.yaml" \
-    --output-root "$ROUND/results" --campaign-id "$part" >"$log" 2>&1 || break
+    --output-root "$ROUND/results" --campaign-id "$part" --arm-isolation subprocess >"$log" 2>&1 || exit 1
 done < "$ROUND/queue_rn_here.txt"
 python -m scripts.validation.narrow_rows "$ROUND/results" --fresh-panel "$PANEL" \
   --out "$ROUND/trips.jsonl" --expected-version "$VERSION"
@@ -468,18 +529,20 @@ that will be used are tested, not every combination. Splitting the simulation st
 step follows [dm_control](https://arxiv.org/abs/2006.12983). There is no switch service and no toggle
 removal date: the switches are settings of one study, and the study's files must stay repeatable.
 
-## The planter in §7.7
+## The planter
 
 The twelve conditions named `planter_{short,turn}_{clock,edge,path}_{on,off}` and the two
 named `planter_short_edge_{only_brake,only_step_aside}` each use the goal driver and the same
-three widths. The last two split the response of the person where the edge rule lets the robot
-go too early: in 60 development trips she was touched in 26 of 30 with braking alone and in
-none with stepping aside alone. She brakes for the robot that sets off and stays in its lane. Use one private corridor panel throughout.
+three widths. The last two isolate the speed response and steering at the short stop with the edge rule.
+In 60 development trips there were 26 contacts in 30 trips with braking alone and none in 30 with steering
+alone. Keep these development counts separate from the comparison. Use the same campaign draw throughout.
 Generate the complete set with the usual counter-experiment builder and the campaign draw.
 The free-travel limit is 515 steps in each scene. Regenerate the maps, scene matrix and
 separate schedule with `python -m robot_sf.benchmark.scenario.counter_scene_cells`.
 
-The front brakes to 2.25 m or 0.75 m before the planter. The driver still controls turning.
+The front brakes to 2.25 m (`short`) or 0.75 m (`turn`) before the planter.
+With `on` the walker responds to the robot. With `off` the robot force is disabled.
+The widths are 1.00, 1.18 and 1.30 m. The driver still controls turning.
 Clock frees the command at 7 s. Edge waits for the entire pedestrian disc to leave on the
 near side. Path extends her observed velocity for one second in map coordinates. It waits
 until the distance from that segment to the robot's remaining route exceeds the sum of
@@ -496,8 +559,8 @@ Keep permission, realized stop and subsequent motion distinct.
 
 For solo walks and checked continuation use only the fourteen planter outputs together, with
 no repeats or other conditions in the input directories. Run inside the private workspace.
-The conditions `repeat_planter_*` drive the first start of every scene once more, 42 trips.
-`repeat_planter_braking_on` and `_off` repeat the opening rule short of the turn at 1.18 m on the
+Prefix each of the fourteen keys with `repeat_` for the first start of every scene, 42 trips.
+`repeat_planter_braking_on` and `repeat_planter_braking_off` repeat the opening rule short of the turn at 1.18 m on the
 other 29 starts, 58 trips: the braking test starts from these two. Compare all of them with
 `scripts/validation/compare_trips.py`.
 

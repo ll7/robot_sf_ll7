@@ -29,7 +29,6 @@ pedestrian-filled environments.
 | Browse all docs by audience | [`docs/README.md`](docs/README.md) |
 | Follow the contributor workflow | [`docs/dev_guide.md`](docs/dev_guide.md) |
 | Contribute docs, planners, scenarios, or fixes | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
-| Review repository conventions for agents and contributors | [`AGENTS.md`](AGENTS.md) |
 | See the historical public Zenodo-backed release artifact | [DOI 10.5281/zenodo.19563812](https://doi.org/10.5281/zenodo.19563812) |
 | Trace upstream lineage and citations | [`ACKNOWLEDGMENTS.md`](ACKNOWLEDGMENTS.md) |
 
@@ -37,8 +36,12 @@ pedestrian-filled environments.
 
 This checkout contains the simulator, campaign definitions and analysis tools.
 The [0.2.0 guide](docs/release/0.2.0/release_notes.md) lists the ten planners,
-the main matrix of 57 scenarios and the comparison campaigns. In the main
-campaign the robot has radius 0.35 m and each pedestrian has radius 0.28 m.
+the main matrix of 57 scenarios and all 17 campaigns. Start with
+[one practice trip per planner](docs/release/0.2.0/release_notes.md#one-practice-trip-per-planner).
+The two forecasting planners need the [v3 checkpoint](configs/training/predictive/predictor_v0_2_0_world_v3_h20.md#using-the-checkpoint).
+Separate [counter-experiments](docs/counter_experiments.md) test individual rules.
+The [recording guide](docs/release/0.2.0/recording.md) explains what the robot saw.
+In the main campaign the robot has radius 0.35 m and each pedestrian has radius 0.28 m.
 
 For dates, results and software and data DOIs, consult the
 [published release notes](https://github.com/ll7/robot_sf_ll7/releases/tag/0.2.0).
@@ -167,18 +170,10 @@ For host packages, optional capabilities, and a fuller setup walkthrough, see
   [10.5281/zenodo.19563812](https://doi.org/10.5281/zenodo.19563812). For 0.2.0, use the
   [campaign guide](docs/release/0.2.0/release_notes.md).
 
-## Dissertation and academic use
+## Reproducing and citing older results
 
-> The following citation instructions apply to the historical 0.0.7 benchmark
-> only. For 0.2.0 use the [release guide](docs/release/0.2.0/release_notes.md).
-
-This repository is used as the Robot SF evidence base for dissertation work on scenario-based
-safety validation for autonomous micromobility vehicles. If you are:
-
-- **Reviewing the dissertation**: use the benchmark-data release DOI
-  `10.5281/zenodo.22814343` (release 0.0.7) and the repository tag
-  named by the dissertation or artifact metadata. The dissertation repository maps claims to Robot
-  SF evidence and reproduction steps.
+For 0.2.0 use the [release guide](docs/release/0.2.0/release_notes.md).
+The benchmark data citations below refer to 0.0.7.
 
 - **Reproducing benchmark results**: clone this repository, check out the release tag or commit
   specified by the artifact, and follow the [Quickstart](#quickstart) plus the benchmark section in
@@ -204,18 +199,14 @@ scripts/dev/run_tests_parallel.sh
 BASE_REF=origin/main scripts/dev/pr_ready_check.sh
 ```
 
-If you are contributing through an agent workflow or want the repository-specific automation rules,
-start with [`AGENTS.md`](AGENTS.md).
-
 ## Contributing
 
 Contributions are welcome. Start with [`CONTRIBUTING.md`](CONTRIBUTING.md) for contribution types,
 PR expectations, and extension pathways. Before starting work:
 
-1. Check [`AGENTS.md`](AGENTS.md) for agent-specific workflow guidance.
-2. Read [`docs/dev_guide.md`](docs/dev_guide.md) for local setup and validation.
-3. Run tests locally with `scripts/dev/run_tests_parallel.sh`.
-4. Run the final gate with `BASE_REF=origin/main scripts/dev/pr_ready_check.sh`.
+1. Read [`docs/dev_guide.md`](docs/dev_guide.md) for local setup and validation.
+2. Run tests locally with `scripts/dev/run_tests_parallel.sh`.
+3. Run the final gate with `BASE_REF=origin/main scripts/dev/pr_ready_check.sh`.
 
 For substantial changes, please open an issue first to discuss the approach.
 

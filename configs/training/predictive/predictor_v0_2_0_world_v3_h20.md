@@ -39,4 +39,26 @@ passes if the model is at most 0.001 m worse in both. All ten groups pass.
 | dev / driver=goal | 0.1164 | 0.0772 | -0.0393 | 0.2990 | 0.1868 | -0.1122 |
 | dev / driver=orca | 0.1144 | 0.0966 | -0.0178 | 0.2897 | 0.2332 | -0.0565 |
 
-This checkpoint has no public download yet. The [model registry](../../../model/registry.yaml) holds its checksum.
+## Using the checkpoint
+
+The [model registry](../../../model/registry.yaml) names the
+[weights](https://github.com/ll7/robot_sf_ll7/releases/download/models-predictor-v0-2-0-world-v3-h20-2026-12-23/predictive_v0_2_0_world_v3_h20-predictive_model.pt) and companion `predictive_v0_2_0_world_v3_h20-metadata.json`.
+Once the model release is available, the [campaign preflight](../../../docs/release/0.2.0/release_notes.md#running-and-reading-a-comparison)
+can fetch and verify the weights. A registry entry alone does not establish availability.
+
+For offline use, copy the exact file into the cache from the repository root.
+Set `WEIGHTS` to the path of your copy. Stop if verification fails.
+
+```bash
+set -e
+file=output/model_cache/predictive_v0_2_0_world_v3_h20/predictive_v0_2_0_world_v3_h20-predictive_model.pt
+mkdir -p "$(dirname "$file")"
+cp "$WEIGHTS" "$file"
+test "$(wc -c < "$file")" -eq 5014969
+echo "dab201de9dec63e5fe8a20ee95a78b16bd878bd9787c365b7d9f3159f9f0db7e  $file" | sha256sum -c -
+export ROBOT_SF_DISABLE_MODEL_DOWNLOADS=1
+```
+
+Both learned profiles use these bytes. The paired `main_cvref` and `wave_2_cvref`
+profiles require no checkpoint and keep the same 20 steps of 0.1 s.
+The errors above measure pedestrian forecasts. They do not measure navigation success.

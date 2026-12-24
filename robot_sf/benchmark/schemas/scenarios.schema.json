@@ -137,7 +137,8 @@
                             "type": "string"
                         },
                         "speed_m_s": {
-                            "type": "number"
+                            "description": "Authored pedestrian speed override in metres per second. Null leaves the speed to the active population model.",
+                            "type": ["number", "null"]
                         },
                         "wait_at": {
                             "type": "array"

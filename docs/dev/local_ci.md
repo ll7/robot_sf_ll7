@@ -10,8 +10,7 @@ A draft PR push runs only the CI `dispatch-ownership` job (Ruff lint, format, an
 CI-helper test subset) and the `ci-draft` feedback job. Other PR jobs skip drafts. The
 `ready_for_review` event starts the full PR checks, including the four fast-feedback
 shards and exact-head changed coverage. Main pushes and merge groups keep the full
-matrix. The separate `pull_request_target` review-bot workflow retains its write
-permission boundary and runs only when the PR is ready.
+matrix.
 
 On ready PRs, `scripts/dev/ci_heavy_paths.py` selects the macOS compatibility
 matrix rows, examples smoke, notebooks smoke, and xdist scratch isolation from

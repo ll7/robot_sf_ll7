@@ -32,3 +32,50 @@ def test_clock_lifts_at_decision_and_stays_up():
     assert record["release"]["step"] == 70
     assert record["release"]["time_s"] == 7.0
     assert record["release"]["reason"] == "clock"
+
+
+def test_edge_whole_body_and_no_rearming():
+    h = hold("edge")
+    assert h.apply(0, (1, 0), frame(x=8.721))[0] == 0
+    assert h.apply(1, (1, 0), frame(x=8.72))[0] == 1
+    assert h.apply(2, (1, 0), frame(x=8.8))[0] == 1
+    assert h.record()["planter_stop"]["release"]["step"] == 1
+
+
+def test_path_includes_interior_tangency_and_actual_robot_offset():
+    h = hold("path")
+    for step, f in enumerate((
+        frame(y=6.63), frame(y=7, dy=-2), frame(y=6.7, x=6.5, robot_y=6.2),
+        frame(y=6.2, dy=1.5),
+    )):
+        assert h.apply(step, (1, 0), f)[0] == 0
+    assert h.apply(4, (1, 0), frame(y=6.64, dy=0.1))[0] == 1
+    r = h.record()["planter_stop"]
+    assert r["release"]["clearance_m"] == pytest.approx(0.01)
+    assert r["last_held"]["clearance_m"] < 0
+
+
+def test_no_mixed_or_unknown_planter_rule():
+    with pytest.raises(ValueError, match="planter_stop"):
+        hold("oracle")
+    with pytest.raises(ValueError, match="stands alone"):
+        hold("path", decision_period_s=0.2)
+
+
+def test_registered_campaign_grid():
+    from scripts.tools import build_counter_experiment_parts as parts
+
+    table = {k: v for k, v in parts.conditions().items() if k.startswith("planter_")}
+    assert len(table) == 12
+    cells = set()
+    for name, condition in table.items():
+        campaign, limits = parts.campaign_for(name, condition)
+        assert [p["key"] for p in campaign["planners"]] == ["goal"]
+        assert condition["starts"] == 30 and condition["use"] == "study"
+        assert len(limits) == 3 and set(limits.values()) == {515}
+        sc = campaign["scenario_overrides"]["simulation_config"]
+        settings = sc["interventions"]["planter_stop"]
+        for scene in limits:
+            cells.add((scene, settings["rule"], settings["gap_m"],
+                       sc.get("prf_config", {}).get("is_active", True)))
+    assert len(cells) == 36

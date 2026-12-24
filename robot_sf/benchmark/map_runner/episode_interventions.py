@@ -1,8 +1,9 @@
 """Changes to one running episode, for counter-experiments only.
 
-``simulation_config.interventions`` holds at most these six parts. An episode without the entry
+``simulation_config.interventions`` holds these optional parts. An episode without the entry
 never enters this module, and the entry is part of the recorded scenario.
 
+* ``planter_stop``: brake before the planter until a single release decision.
 * ``hold_outside``: the robot waits in front of a narrow passage until the people inside are out.
 * ``robot_backs_out``: a robot that meets somebody inside is driven back out and waits there.
 * ``person_waits_outside``: a person who comes toward the robot waits before a narrow passage
@@ -287,7 +288,32 @@ class ClearPassingSide:
             raise ValueError("interventions: first_step must not come after last_step")
 
 
+@dataclass(frozen=True)
+class PlanterStop:
+    """Hold the front short of x=9 on the planter map. Release only once."""
+
+    rule: str
+    gap_m: float
+
+    def __post_init__(self) -> None:
+        """Refuse other rules and places."""
+        if self.rule != "clock" or self.gap_m not in (2.25, 0.75):
+            raise ValueError("planter_stop: unknown rule or place")
+
+    def decide(self, env: Any, step: int, dt: float) -> tuple[float | None, dict[str, Any]]:
+        """Return a speed cap or the evidence for lifting it before this command."""
+        config = env.config if hasattr(env, "config") else env.env_config
+        radius = float(config.robot_config.radius)
+        x, y = map(float, env.simulator.robot_pos[0])
+        now = round(step * dt, 9)
+        check = {"step": step, "time_s": now, "reason": self.rule}
+        if now >= 7.0:
+            return None, check
+        return braking_speed_limit(9.0 - self.gap_m - radius - x, 1.5, dt), check
+
+
 _PARTS = {
+    "planter_stop": PlanterStop,
     "hold_outside": HoldOutside,
     "robot_backs_out": RobotBacksOut,
     "person_waits_outside": PersonWaitsOutside,
@@ -320,6 +346,8 @@ def parse_interventions(raw: Any) -> dict[str, Any]:
                 raise ValueError(f"interventions: {name}: {error}") from error
         else:
             raise ValueError(f"simulation_config.interventions: unknown or empty part {name!r}")
+    if "planter_stop" in parts and len(parts) > 1:
+        raise ValueError("interventions: planter_stop stands alone")
     if "robot_backs_out" in parts and len(parts) > 1:
         raise ValueError("interventions: robot_backs_out replaces commands and stands alone")
     if "person_waits_outside" in parts and len(parts) > 1:
@@ -334,6 +362,8 @@ class EpisodeInterventions:
         """Resolve the parts for simulation steps of ``dt`` seconds."""
         self._parts = parse_interventions(raw)
         self._dt = float(dt)
+        self._release: dict[str, Any] | None = None
+        self._last_held: dict[str, Any] | None = None
         self._counts = dict.fromkeys(self._parts, 0)
         self._first: dict[str, int] = {}
         self._awaited: set[int] = set()
@@ -397,6 +427,18 @@ class EpisodeInterventions:
                 else:
                     self._backed_out.append([step, step])
                 return replaced
+        planter = self._parts.get("planter_stop")
+        if planter is not None:
+            if self._release is None:
+                limit, check = planter.decide(env, step, self._dt)
+                if limit is None:
+                    self._release = check
+                else:
+                    self._last_held = check
+                    if command[0] > limit:
+                        self._acted("planter_stop", step)
+                        return limit, command[1]
+            return command
         hold, delay = self._parts.get("hold_outside"), self._parts.get("delay_release")
         if hold is None and delay is None:
             return command
@@ -454,6 +496,8 @@ class EpisodeInterventions:
             name: {"steps_changed": count, "first_step": self._first.get(name)}
             for name, count in self._counts.items()
         }
+        if "planter_stop" in record:
+            record["planter_stop"].update(release=self._release, last_held=self._last_held)
         if "robot_backs_out" in record:
             record["robot_backs_out"]["changed_steps"] = self._backed_out
         if "person_waits_outside" in record:

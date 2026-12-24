@@ -96,6 +96,15 @@ def conditions(path: Path = TABLE) -> dict[str, dict[str, Any]]:
         shared = table.pop(name)
         for campaign in shared.pop("campaigns"):
             table[f"{name}_{campaign}"] = {**shared, "campaign": campaign}
+    for name in [n for n, c in table.items() if "conditions_from" in c]:
+        shared = table.pop(name)
+        prefix = shared.pop("conditions_from")
+        for first in [n for n in table if n.startswith(prefix)]:
+            table[f"{name}_{first.removeprefix(prefix)}"] = {
+                **table[first],
+                **shared,
+                "repeat_of": first,
+            }
     for name, condition in table.items():
         unknown = set(condition) - FIELDS
         missing = {"section", "campaign", "starts", "use"} - set(condition)

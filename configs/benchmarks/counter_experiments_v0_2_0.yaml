@@ -8,6 +8,8 @@
 #   simulation_config, robot_config   settings on top of the campaign's own
 #   dt                  another simulation step
 #   campaigns           the condition runs once in each of these campaigns, instead of ``campaign``
+#   conditions_from     repeat every condition whose name begins like this; the name and the starts
+#                       are those of the repeat, everything else and ``repeat_of`` come from the first
 #   scenes_per_campaign only this many scenes, evenly spaced in file order
 #   side_test           reflect the resolved script and record first contact sides
 #   telemetry           another recording
@@ -508,6 +510,12 @@ conditions:
     campaigns: [main, main_cvref, ped_inattentive, ped_late_reaction, radius_030, radius_040, radius_045, perfect_perception,
       obs_noise_010, latency_200ms, speed_spread, density_high, ped_radius_025, ped_radius_030, norm_set, wave_2, wave_2_cvref]
     scenes_per_campaign: 2
+    starts: 1
+    use: check
+  # Every condition at the planter again: its first start in every scene.
+  repeat_planter:
+    section: "3"
+    conditions_from: planter_
     starts: 1
     use: check
   # Run on another type of computer and compare with the campaign's own rows.

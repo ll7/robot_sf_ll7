@@ -216,3 +216,18 @@ def test_replay_names_the_condition_like_the_table(settings, ending):
     name, _ = replay_input(row)
     assert name == f"planter_short_edge_{ending}" and name in planter_conditions()
     assert planter_conditions() == {k for k in conditions() if k.startswith("planter_")}
+
+
+def test_each_planter_condition_is_repeated_once_in_every_scene():
+    from scripts.tools import build_counter_experiment_parts as parts
+
+    table = parts.conditions()
+    planter = [name for name in table if name.startswith("planter_")]
+    repeats = {n: c for n, c in table.items() if n.startswith("repeat_planter_")}
+    assert set(repeats) == {f"repeat_{name}" for name in planter}
+    for name, condition in repeats.items():
+        first = condition["repeat_of"]
+        assert name == f"repeat_{first}"
+        assert (condition["starts"], condition["use"]) == (1, "check")
+        same = {**table[first], "starts": 1, "use": "check", "section": "3", "repeat_of": first}
+        assert condition == same

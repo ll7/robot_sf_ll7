@@ -424,6 +424,8 @@ Keep permission, realized stop and subsequent motion distinct.
 
 For solo walks and checked continuation use only the fourteen planter outputs together, with
 no repeats or other conditions in the input directories. Run inside the private workspace.
+The conditions `repeat_planter_*` drive the first start of every scene once more, 42 trips. Compare
+them with `scripts/validation/compare_trips.py`.
 
 ```bash
 python -m scripts.tools.replay_planter --recorded "$PLANTER" --out "$WALKS" --expected-version "$VERSION"

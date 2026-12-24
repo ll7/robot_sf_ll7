@@ -219,7 +219,9 @@ def test_every_condition_changes_its_campaign_and_counts_the_planned_trips():
     assert trips["doors_people"] + trips["doors_empty"] == 2400
     assert trips["sidewalks_empty"] == 500 and trips["hidden_people"] <= 240
     assert trips["half_step"] == 1600
-    assert sum(n for name, n in trips.items() if name.startswith("repeat_")) == 308
+    planter = {name: n for name, n in trips.items() if name.startswith("repeat_planter_")}
+    assert sum(planter.values()) == 42
+    assert sum(n for name, n in trips.items() if name.startswith("repeat_")) == 308 + 42
     assert trips["following_rule"] == 3300
     assert trips["other_computer"] == trips["without_recording"] == trips["computing_time"] == 60
     assert trips["passable_passages"] == 1400
@@ -345,8 +347,11 @@ def test_later_conditions_are_built_only_by_name(tmp_path):
 def test_the_smaller_empty_panel_is_marked_as_a_repeat():
     table = parts.conditions()
     marked = {n: c["repeat_of"] for n, c in table.items() if "repeat_of" in c}
-    assert marked == {"doorway_no_people": "main_no_people"}
-    (small, _), (large, _) = (parts.campaign_for(n, table[n]) for n in next(iter(marked.items())))
+    assert marked.pop("doorway_no_people") == "main_no_people"
+    assert all(name == f"repeat_{of}" for name, of in marked.items())
+    (small, _), (large, _) = (
+        parts.campaign_for(n, table[n]) for n in ("doorway_no_people", "main_no_people")
+    )
     scenes = {s.removesuffix("__no_people") for s in small["scenario_candidates"]}
     assert scenes < set(large["scenario_candidates"])
     assert small["planners"] == large["planners"]

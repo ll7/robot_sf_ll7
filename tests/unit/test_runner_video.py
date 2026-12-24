@@ -14,6 +14,17 @@ from robot_sf.benchmark.runner import run_batch
 SCHEMA_PATH = "robot_sf/benchmark/schemas/episode.schema.v1.json"
 
 
+@pytest.fixture(autouse=True)
+def _do_not_enforce_the_video_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Check the video here, not its share of the run time.
+
+    These episodes take a few milliseconds. The share is below the limit only if this process has
+    just compiled the simulation, so the outcome would depend on the tests that ran before.
+    ``test_runner_helper_coverage.py`` checks the budget with fixed values.
+    """
+    monkeypatch.delenv("ROBOT_SF_PERF_ENFORCE", raising=False)
+
+
 @pytest.mark.skipif(
     importlib.util.find_spec("moviepy") is None,
     reason="moviepy/ffmpeg not available",

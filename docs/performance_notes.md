@@ -182,6 +182,7 @@ Nightly behavior:
 - compares current run against recent history medians
 - stores latest report back into history cache path
 - uploads all perf artifacts from `output/benchmarks/perf/`
+- runs the xdist race validation of the complete test suite in a separate job, `xdist-race`
 
 Regression diagnostics include whether degradation is startup-dominated
 (`env_create_sec`/`first_step_sec`) or steady-state-dominated (`episode_sec`/`steps_per_sec`).

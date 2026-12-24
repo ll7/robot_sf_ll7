@@ -26,6 +26,7 @@ from robot_sf.planner.clearance_geometry import (
     validate_clearance_model,
     validate_surface_clearance_radii,
 )
+from robot_sf.planner.emergency import LEAST_SHORTFALL, EmergencyBrake, validate_emergency_choice
 from robot_sf.planner.goal_target import (
     LEGACY_NEXT_GOAL_V1,
     select_goal_target,
@@ -108,9 +109,11 @@ class RiskDWAPlannerConfig:
     max_linear_accel: float = 1.0
     max_linear_decel: float = 1.0
     max_angular_accel: float = 1.0
+    emergency_choice: str = LEAST_SHORTFALL
 
     def __post_init__(self) -> None:
         """Validate route selection and physical geometry before execution."""
+        validate_emergency_choice(self.emergency_choice)
         validate_goal_target_version(self.goal_target_version)
         validate_clearance_model(self.clearance_model)
         validate_surface_clearance_radii(
@@ -140,6 +143,7 @@ class RiskDWAPlannerConfig:
 class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
     """Deterministic, non-learning dynamic-window style planner."""
 
+    _emergency: EmergencyBrake | None = None
     # Observational only: the target chosen by the last ``plan`` call (world x, y).
     _last_target_xy: tuple[float, float] | None = None
     # The dynamic window extends below zero when the bound plant accepts reverse.
@@ -156,6 +160,7 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
         """Clear counters and the latest recovery decision for a new episode."""
         self._no_admissible_command = False
         self._no_admissible_command_count = 0
+        self._emergency = EmergencyBrake() if self.config.emergency_choice == "brake" else None
         self._recovery_command_count = 0
         self._recovery_command = False
         self._recovery_kind: str | None = None
@@ -684,11 +689,24 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
             ),
         )
 
-    def plan(self, observation: dict[str, Any]) -> tuple[float, float]:
-        """Return best unicycle command `(v, omega)` for the current observation."""
+    def _emergency_command(self, ordinary: tuple[float, float]) -> tuple[float, float]:
+        """Return the ordinary winner or a zero request. The plant limits deceleration."""
+        if self._emergency is None:
+            return ordinary
+        self._recovery_kind = "brake"
+        return self._emergency.apply(ordinary)
+
+    def _begin_decision(self) -> None:
+        """Count even a goal stop and clear the previous command's recovery flags."""
+        if self._emergency is not None:
+            self._emergency.step += 1
         self._no_admissible_command = False
         self._recovery_kind = None
         self._recovery_command = False
+
+    def plan(self, observation: dict[str, Any]) -> tuple[float, float]:
+        """Return best unicycle command `(v, omega)` for the current observation."""
+        self._begin_decision()
         robot_pos, heading, goal, ped_pos, ped_vel = self._extract_robot_goal_ped(observation)
         self._last_target_xy = (float(goal[0]), float(goal[1]))
         grid_payload = self._cache_grid_payload(observation)
@@ -787,6 +805,7 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
                     grid_payload=grid_payload,
                 ),
             )
+            best_cmd = self._emergency_command(best_cmd)
         current_clearance = self._min_obstacle_clearance(
             robot_pos, observation=observation, grid_payload=grid_payload
         )
@@ -818,6 +837,8 @@ class RiskDWAPlannerAdapter(OccupancyAwarePlannerMixin):
                 "max_linear_decel": self.config.max_linear_decel,
                 "max_angular_accel": self.config.max_angular_accel,
             }
+        if self._emergency is not None:
+            runtime["emergency"] = self._emergency.snapshot()
         return runtime
 
     @property
@@ -854,6 +875,7 @@ def build_risk_dwa_config(cfg: dict[str, Any] | None) -> RiskDWAPlannerConfig:
         rollout_dt=float(cfg.get("rollout_dt", 0.2)),
         rollout_steps=int(cfg.get("rollout_steps", 8)),
         goal_tolerance=float(cfg.get("goal_tolerance", 0.25)),
+        emergency_choice=str(cfg.get("emergency_choice", LEAST_SHORTFALL)),
         goal_target_version=str(cfg.get("goal_target_version", LEGACY_NEXT_GOAL_V1)),
         linear_candidates=linear_candidates,
         angular_candidates=angular_candidates,

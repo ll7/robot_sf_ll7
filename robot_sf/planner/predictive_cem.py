@@ -27,6 +27,7 @@ from robot_sf.planner.clearance_geometry import (
     validate_surface_clearance_radii,
 )
 from robot_sf.planner.drive_rollout import batch_native_drive_rollout, native_drive_rollout
+from robot_sf.planner.emergency import LEAST_SHORTFALL, EmergencyBrake, validate_emergency_choice
 from robot_sf.planner.goal_target import (
     LEGACY_NEXT_GOAL_V1,
     select_goal_target,
@@ -102,11 +103,13 @@ class PredictiveCEMConfig:
     # the plan itself, so the published step follows: run its first command.
     execute_best_plan: bool = False
     late_route_turn: str = "off"
+    emergency_choice: str = LEAST_SHORTFALL
 
     def __post_init__(self) -> None:
         """Validate route selection and physical geometry before execution."""
         if self.late_route_turn not in ("off", "offer", "no_penalty", "both", "priority"):
             raise ValueError("Unknown late_route_turn option")
+        validate_emergency_choice(self.emergency_choice)
         validate_goal_target_version(self.goal_target_version)
         validate_clearance_model(self.clearance_model)
         radii = {
@@ -126,6 +129,7 @@ class _CEMPredictor(PredictionPlannerAdapter):
 class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
     """Short-horizon sequence optimizer over learned pedestrian forecasts."""
 
+    _emergency: EmergencyBrake | None = None
     # Observational only: the target chosen by the last ``plan`` call (world x, y).
     _last_target_xy: tuple[float, float] | None = None
     # Observational only: the command chosen by the last ``plan`` call with its forecast, and how
@@ -973,6 +977,7 @@ class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
     def _reset_turn(self, rule: Any) -> None:
         """Keep the live route rule and turn history local to one trip."""
         self._route_rule = rule
+        self._emergency = EmergencyBrake() if self.config.emergency_choice == "brake" else None
         self._align_target: np.ndarray | None = None
         self._turn_steps: list[int] = []
         self._first_search: dict[str, Any] | None = None
@@ -1033,6 +1038,8 @@ class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
 
     def plan(self, observation: dict[str, object]) -> tuple[float, float]:  # noqa: C901, PLR0915
         """Return the first action from the best sampled control sequence."""
+        if self._emergency is not None:
+            self._emergency.step += 1
         self._no_admissible_command = False
         self._recovery_kind = None
         self._recovery_command = False
@@ -1260,6 +1267,7 @@ class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
         if first is not None:
             first["ordinary"] = list(map(float, action))
         step = self._late_step
+        blocked = self._no_admissible_command
         if step is not None and self.config.late_route_turn == "priority":
             rate = self._priority_turn(np.asarray(action), goal, error)
             if rate is not None:
@@ -1273,6 +1281,10 @@ class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
                 if cost < self.config.invalid_sequence_cost:
                     self._turn_steps.append(step)
                     action = candidate
+                    blocked = False
+        if blocked and self._emergency is not None:
+            action = self._emergency.apply((float(action[0]), float(action[1])))
+            self._recovery_kind = "brake"
         if first is not None:
             first["command"] = list(map(float, action))
         return float(action[0]), float(action[1])
@@ -1300,6 +1312,8 @@ class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
             "moves_rejected_wall_only": self._moves_rejected_wall_only,
         }
         extra = {}
+        if self._emergency is not None:
+            extra["emergency"] = self._emergency.snapshot()
         config = getattr(self, "config", None)
         if config is not None and config.late_route_turn != "off":
             extra["late_route_turn"] = {
@@ -1371,6 +1385,7 @@ def build_predictive_cem_config(cfg: dict[str, object] | None) -> PredictiveCEMC
         min_linear_std=float(cfg.get("min_linear_std", 0.05)),
         min_angular_std=float(cfg.get("min_angular_std", 0.08)),
         goal_tolerance=float(cfg.get("goal_tolerance", 0.25)),
+        emergency_choice=str(cfg.get("emergency_choice", LEAST_SHORTFALL)),
         goal_target_version=str(cfg.get("goal_target_version", LEGACY_NEXT_GOAL_V1)),
         max_linear_speed=float(cfg.get("max_linear_speed", 1.4)),
         max_angular_speed=float(cfg.get("max_angular_speed", 1.3)),

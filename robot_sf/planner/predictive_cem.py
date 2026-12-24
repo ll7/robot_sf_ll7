@@ -1249,9 +1249,10 @@ class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
             "recovery_command_count": self._recovery_command_count,
         }
         extra = {}
-        if self.config.late_route_turn != "off":
+        config = getattr(self, "config", None)
+        if config is not None and config.late_route_turn != "off":
             extra["late_route_turn"] = {
-                "mode": self.config.late_route_turn,
+                "mode": config.late_route_turn,
                 "acted_steps": self._turn_steps.copy(),
                 "first": self._first_search,
             }

@@ -224,6 +224,133 @@ conditions:
     scenario_horizons: configs/benchmarks/horizon_schedules/counter_scenes_v0_2_0.yaml
     starts: 10
     use: study
+  # One goal driver. Clock isolates place. Edge and path compare departure rules.
+  planter_short_clock_on:
+    section: "7.7"
+    campaign: main
+    scenario_matrix: configs/scenarios/counter_planter.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_planter.yaml
+    planners: {goal: null}
+    simulation_config:
+      interventions: {planter_stop: {rule: clock, gap_m: 2.25}}
+    starts: 30
+    use: study
+  planter_short_clock_off:
+    section: "7.7"
+    campaign: main
+    scenario_matrix: configs/scenarios/counter_planter.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_planter.yaml
+    planners: {goal: null}
+    simulation_config:
+      interventions: {planter_stop: {rule: clock, gap_m: 2.25}}
+      prf_config: {is_active: false}
+    starts: 30
+    use: study
+  planter_short_edge_on:
+    section: "7.7"
+    campaign: main
+    scenario_matrix: configs/scenarios/counter_planter.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_planter.yaml
+    planners: {goal: null}
+    simulation_config:
+      interventions: {planter_stop: {rule: edge, gap_m: 2.25}}
+    starts: 30
+    use: study
+  planter_short_edge_off:
+    section: "7.7"
+    campaign: main
+    scenario_matrix: configs/scenarios/counter_planter.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_planter.yaml
+    planners: {goal: null}
+    simulation_config:
+      interventions: {planter_stop: {rule: edge, gap_m: 2.25}}
+      prf_config: {is_active: false}
+    starts: 30
+    use: study
+  planter_short_path_on:
+    section: "7.7"
+    campaign: main
+    scenario_matrix: configs/scenarios/counter_planter.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_planter.yaml
+    planners: {goal: null}
+    simulation_config:
+      interventions: {planter_stop: {rule: path, gap_m: 2.25}}
+    starts: 30
+    use: study
+  planter_short_path_off:
+    section: "7.7"
+    campaign: main
+    scenario_matrix: configs/scenarios/counter_planter.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_planter.yaml
+    planners: {goal: null}
+    simulation_config:
+      interventions: {planter_stop: {rule: path, gap_m: 2.25}}
+      prf_config: {is_active: false}
+    starts: 30
+    use: study
+  planter_turn_clock_on:
+    section: "7.7"
+    campaign: main
+    scenario_matrix: configs/scenarios/counter_planter.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_planter.yaml
+    planners: {goal: null}
+    simulation_config:
+      interventions: {planter_stop: {rule: clock, gap_m: 0.75}}
+    starts: 30
+    use: study
+  planter_turn_clock_off:
+    section: "7.7"
+    campaign: main
+    scenario_matrix: configs/scenarios/counter_planter.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_planter.yaml
+    planners: {goal: null}
+    simulation_config:
+      interventions: {planter_stop: {rule: clock, gap_m: 0.75}}
+      prf_config: {is_active: false}
+    starts: 30
+    use: study
+  planter_turn_edge_on:
+    section: "7.7"
+    campaign: main
+    scenario_matrix: configs/scenarios/counter_planter.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_planter.yaml
+    planners: {goal: null}
+    simulation_config:
+      interventions: {planter_stop: {rule: edge, gap_m: 0.75}}
+    starts: 30
+    use: study
+  planter_turn_edge_off:
+    section: "7.7"
+    campaign: main
+    scenario_matrix: configs/scenarios/counter_planter.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_planter.yaml
+    planners: {goal: null}
+    simulation_config:
+      interventions: {planter_stop: {rule: edge, gap_m: 0.75}}
+      prf_config: {is_active: false}
+    starts: 30
+    use: study
+  planter_turn_path_on:
+    section: "7.7"
+    campaign: main
+    scenario_matrix: configs/scenarios/counter_planter.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_planter.yaml
+    planners: {goal: null}
+    simulation_config:
+      interventions: {planter_stop: {rule: path, gap_m: 0.75}}
+    starts: 30
+    use: study
+  planter_turn_path_off:
+    section: "7.7"
+    campaign: main
+    scenario_matrix: configs/scenarios/counter_planter.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_planter.yaml
+    planners: {goal: null}
+    simulation_config:
+      interventions: {planter_stop: {rule: path, gap_m: 0.75}}
+      prf_config: {is_active: false}
+    starts: 30
+    use: study
   corridor:
     section: "7.7"
     campaign: main

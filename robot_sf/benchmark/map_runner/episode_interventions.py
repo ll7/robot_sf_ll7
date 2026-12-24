@@ -297,7 +297,7 @@ class PlanterStop:
 
     def __post_init__(self) -> None:
         """Refuse other rules and places."""
-        if self.rule != "clock" or self.gap_m not in (2.25, 0.75):
+        if self.rule not in ("clock", "edge", "path") or self.gap_m not in (2.25, 0.75):
             raise ValueError("planter_stop: unknown rule or place")
 
     def decide(self, env: Any, step: int, dt: float) -> tuple[float | None, dict[str, Any]]:
@@ -306,8 +306,28 @@ class PlanterStop:
         radius = float(config.robot_config.radius)
         x, y = map(float, env.simulator.robot_pos[0])
         now = round(step * dt, 9)
-        check = {"step": step, "time_s": now, "reason": self.rule}
-        if now >= 7.0:
+        check: dict[str, Any] = {"step": step, "time_s": now, "reason": self.rule}
+        clear = now >= 7.0
+        if self.rule != "clock":
+            ((px, py),) = np.asarray(env.simulator.ped_pos, dtype=float)
+            ((vx, vy),) = np.asarray(env.simulator.ped_vel, dtype=float)
+            body = float(config.sim_config.ped_radius)
+            if not all(map(isfinite, (px, py, vx, vy, x, y, radius, body))):
+                raise ValueError("planter_stop requires finite observations")
+            check.update(position_m=[float(px), float(py)], velocity_m_s=[float(vx), float(vy)])
+            if self.rule == "edge":
+                margin = 9.0 - px - body
+                clear = margin >= -1e-9
+            else:
+                # The intervening segment matters even when both ends are clear.
+                from shapely import LineString, Point  # noqa: PLC0415
+
+                route = LineString([(x, y), (8.6, 6.0), (14.2, 6.0), (16.0, 6.0)])
+                walk = LineString([(px, py), (px + vx, py + vy)]) if vx or vy else Point(px, py)
+                margin = route.distance(walk) - radius - body
+                clear = margin > 1e-9
+            check["clearance_m"] = float(margin)
+        if clear:
             return None, check
         return braking_speed_limit(9.0 - self.gap_m - radius - x, 1.5, dt), check
 

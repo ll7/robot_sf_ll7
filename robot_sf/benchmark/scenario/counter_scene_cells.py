@@ -109,6 +109,31 @@ def corridor_scenes() -> list[passages.Scene]:
     return scenes
 
 
+def planter_scenes() -> list[passages.Scene]:
+    """The same approach, planter and scripted turn at three opening widths."""
+    scenes = []
+    far = 13.8
+    frame = ((0, 0, 23.8, 1), (0, 11, 23.8, 1), (0, 0, 1, 12), (22.8, 0, 1, 12))
+    walker = passages.Walker("h1", (far - 0.4, 6.0), ((7.90, 6.10), (7.55, 8.8)), 1.2)
+    for width in (1.00, 1.18, 1.30):
+        wall = (8.75, 1.0, far - 8.75, 5.0 - width / 2)
+        planter = (9.0, 6.0 + width / 2, far - 9.0, 1.25)
+        scenes.append(
+            passages.Scene(
+                name=f"counter_planter_{width:.2f}".replace(".", "p"),
+                group="counter",
+                layout="corridor",
+                far_x=far,
+                walls=(*frame, wall, planter),
+                route=((5.15, 6.0), (8.6, 6.0), (14.2, 6.0), (16.0, 6.0)),
+                walkers=(walker,),
+                facts={"width_m": width, "depth_m": 4.8, "people": 1},
+                zone_across=0.60,
+            )
+        )
+    return scenes
+
+
 def later_corridor_scenes() -> list[passages.Scene]:
     """Return the corridor of 1.50 m with the person ``LATER_S`` later, on the centre line."""
     scene = next(s for s in corridor_scenes() if s.name == "counter_corridor_1p50_line_0p00")
@@ -294,6 +319,7 @@ def render_all() -> dict[Path, str]:
     steps |= {e["name"]: walk_steps[e["name"].removesuffix("__no_people")] for e in empty}
 
     for path, title, scenes in (
+        ("counter_planter", "one person turning by a planter", planter_scenes()),
         ("counter_corridor", "one person in a 4 m corridor", corridor_scenes()),
         (
             "counter_corridor_later",
@@ -305,8 +331,15 @@ def render_all() -> dict[Path, str]:
     ):
         files |= {MAP_DIR / f"{s.name}.svg": passages.render_map(s) for s in scenes}
         body = yaml.safe_load(passages.render_matrix(scenes, title, map_prefix=MAP_PREFIX))
+        if path == "counter_planter":
+            for entry in body["scenarios"]:
+                entry.pop("seeds", None)  # supplied by the campaign
         files[SCENARIOS / f"{path}.yaml"] = _text(title, body)
-        if path == "counter_corridor_later":
+        if path == "counter_planter":
+            files[SCHEDULES / "counter_planter.yaml"] = _text(
+                "time limits for the planter", _schedule(_own_steps(body), "free_travel_time")
+            )
+        elif path == "counter_corridor_later":
             files[LATER_SCHEDULE] = _text(
                 "time limits for the later corridor",
                 _schedule(_own_steps(body), "free_travel_time"),

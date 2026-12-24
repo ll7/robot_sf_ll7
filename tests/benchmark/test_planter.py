@@ -8,9 +8,7 @@ from robot_sf.benchmark.map_runner.episode_interventions import EpisodeIntervent
 
 
 def hold(rule="clock", **extra):
-    return EpisodeInterventions(
-        {"planter_stop": {"rule": rule, "gap_m": 2.25}, **extra}, dt=0.1
-    )
+    return EpisodeInterventions({"planter_stop": {"rule": rule, "gap_m": 2.25}, **extra}, dt=0.1)
 
 
 def frame(x=8.0, y=6.0, dy=0.0, robot_y=6.0):
@@ -44,10 +42,14 @@ def test_edge_whole_body_and_no_rearming():
 
 def test_path_includes_interior_tangency_and_actual_robot_offset():
     h = hold("path")
-    for step, f in enumerate((
-        frame(y=6.63), frame(y=7, dy=-2), frame(y=6.7, x=6.5, robot_y=6.2),
-        frame(y=6.2, dy=1.5),
-    )):
+    for step, f in enumerate(
+        (
+            frame(y=6.63),
+            frame(y=7, dy=-2),
+            frame(y=6.7, x=6.5, robot_y=6.2),
+            frame(y=6.2, dy=1.5),
+        )
+    ):
         assert h.apply(step, (1, 0), f)[0] == 0
     assert h.apply(4, (1, 0), frame(y=6.64, dy=0.1))[0] == 1
     r = h.record()["planter_stop"]
@@ -76,6 +78,22 @@ def test_registered_campaign_grid():
         sc = campaign["scenario_overrides"]["simulation_config"]
         settings = sc["interventions"]["planter_stop"]
         for scene in limits:
-            cells.add((scene, settings["rule"], settings["gap_m"],
-                       sc.get("prf_config", {}).get("is_active", True)))
+            cells.add(
+                (
+                    scene,
+                    settings["rule"],
+                    settings["gap_m"],
+                    sc.get("prf_config", {}).get("is_active", True),
+                )
+            )
     assert len(cells) == 36
+
+
+def test_unseen_person_does_not_clear_path_even_if_simulator_knows_position():
+    h = hold("path")
+    h.observation({"pedestrians_count": [0]})
+    assert h.apply(0, (1, 0), frame(y=8)) == (0, 0)
+    h.observation({"pedestrians_count": [1], "pedestrians_positions": [[8, 7]],
+                   "pedestrians_velocities": [[0, 0]]})
+    assert h.apply(1, (1, 0), frame(y=6)) == (1, 0)
+    assert h.record()["planter_stop"]["last_held"]["visible"] is False

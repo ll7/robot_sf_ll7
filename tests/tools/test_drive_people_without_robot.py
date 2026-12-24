@@ -109,18 +109,31 @@ def test_scene_that_switches_the_robots_force_off(tmp_path):
     assert code == 0 and line["steps"] == STEPS
 
 
-@pytest.mark.parametrize(("frame", "name"), [(0, "reset"), (1, "first step")])
 @pytest.mark.parametrize("column", ["position", "velocity"])
-def test_a_recording_that_starts_differently_is_refused(tmp_path, capsys, frame, name, column):
+def test_a_recording_of_another_start_is_refused(tmp_path, capsys, column):
     file = _record(tmp_path)
 
     def shift(steps):
-        steps[frame]["pedestrians"][0][column][0] += 1e-6
+        steps[0]["pedestrians"][0][column][0] += 1.1e-5
 
     _change(file, shift)
     code, _, lines = _run(tmp_path, file)
     assert code == 1 and not lines
-    assert f"{name} differ from the recorded trip" in capsys.readouterr().err
+    assert "reset differ from the recorded trip" in capsys.readouterr().err
+
+
+def test_rounding_at_the_reset_and_another_first_step_are_written_down(tmp_path):
+    file = _record(tmp_path)
+
+    def shift(steps):
+        steps[0]["pedestrians"][0]["position"][0] += 0.9e-5
+        steps[1]["pedestrians"][0]["position"][0] += 0.02
+
+    _change(file, shift)
+    code, _, (line,) = _run(tmp_path, file)
+    assert code == 0 and line["kind"] == "without robot"
+    assert line["largest_difference"] == pytest.approx(0.9e-5, rel=1e-3)
+    assert line["largest_difference_after_one_step"] == pytest.approx(0.02, abs=1e-6)
 
 
 def test_other_walking_speeds_are_refused(tmp_path, capsys):
@@ -184,6 +197,7 @@ def test_replay_repeats_the_trip_and_walks_on_without_the_robot(arrived, tmp_pat
     result = json.loads(gzip.decompress((out / line["path"]).read_bytes()))
     recorded = json.loads(gzip.decompress(_path_of(file).read_bytes()))["steps"]
     assert line["robot_taken_out_at_step"] == len(recorded) - 1 < line["steps"]
+    assert line["steps"] == 600  # to the time limit, as without the robot
     for frame, there in zip(result["frames"], recorded, strict=False):
         np.testing.assert_allclose(frame["people"], alone._recorded_state(there), atol=1e-9)
     people = result["people"]
@@ -219,6 +233,25 @@ def test_replay_with_another_arrival_is_not_read_but_listed(arrived, tmp_path):
     assert entry["planner"] == "goal" and "arrivals differ" in entry["reason"]
 
 
+@pytest.mark.parametrize(("drift", "reported"), [(0.9e-5, False), (1.1e-5, True), (0.01, True)])
+@pytest.mark.parametrize("who", ["robot", "people"])
+def test_drift_is_written_down_and_the_replay_still_read(arrived, tmp_path, who, drift, reported):
+    file, _ = arrived
+    copied = _copy(file, tmp_path)
+
+    def move(steps):
+        body = steps[20]["robot"] if who == "robot" else steps[20]["pedestrians"][0]
+        body["position"][1] += drift
+
+    _change(copied, move)
+    code, _, lines = _run(tmp_path, copied)
+    assert code == 0 and [v["kind"] for v in lines] == ["without robot", "replay"]
+    other = {"robot": "people", "people": "robot"}[who]
+    assert lines[1][f"{who}_drift_m"] == pytest.approx(drift, abs=1e-8)
+    assert lines[1][f"{other}_drift_m"] <= 1e-8
+    assert lines[1]["drift_to_report"] is reported
+
+
 def _cut(steps):
     del steps[2:]
 
@@ -226,10 +259,6 @@ def _cut(steps):
 def _stand(steps):
     for step in steps[1:]:
         step["controls"]["environment_action"] |= {"linear_velocity": 0.0, "angular_velocity": 0.0}
-
-
-def _end_elsewhere(steps):
-    steps[-1]["robot"]["position"][0] += 0.01
 
 
 def _one_more(steps):
@@ -255,7 +284,6 @@ def _no_command(steps):
         (_one_more, "steps"),
         (_swap, "order"),
         (_stand, "robot"),
-        (_end_elsewhere, "robot"),
         (_no_restarts, "route_restarts"),
         (_no_command, "damaged"),
     ],
@@ -309,7 +337,7 @@ def test_resuming_reads_changed_recordings_again(arrived, tmp_path):
     copied = _copy(arrived[0], tmp_path)
     code, out, lines = _run(tmp_path, copied)
     assert code == 0 and len(lines) == 2
-    _change(copied, _end_elsewhere)
+    _change(copied, _stand)
     code, out, lines = _run(tmp_path, copied)
     assert code == 1 and [v["kind"] for v in lines] == ["without robot"]
     assert [v["planner"] for v in _not_read(out)] == ["goal"]

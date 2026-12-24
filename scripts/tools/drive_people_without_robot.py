@@ -1,4 +1,4 @@
-"""Run people alone, and replay recorded trips until everybody is at their goal.
+"""Run people alone, and replay recorded trips and let everybody walk on without the robot.
 
 How much later people reach their goal because of the robot needs two runs of the same start: one
 without the robot, and the recorded trip continued after the robot has arrived::
@@ -10,17 +10,17 @@ Each RUN is a folder with ``episodes.jsonl`` files and their paths, at any depth
 
 *Without the robot.* Every scene and start in the recordings is run once, however many planners drove
 it. The world is built and reset exactly as for the trip, with the robot, because its size takes part
-in placing people. A run counts only if three things equal every recording of this start: places and
-speeds at the reset, everybody's walking speed, and places and speeds one step later (people move
-before the robot does, so this step needs no planner). Then the robot and its force on people are
-taken out, and nothing else. The run lasts to the time limit of the trip.
+in placing people. A recording belongs to this start if places and speeds at the reset and everybody's
+walking speed are the same. How far they differ one step later is recorded, not judged. Then the robot
+and its force on people are taken out, and nothing else. The run lasts to the time limit of the trip.
 
 *Replay.* Every recorded trip in which the robot arrived is played once more with the recorded
 commands and without a planner. When the robot arrives, it is taken out in the same way, and
-everybody walks on until all who have a goal of their own are there, at most to the time limit. A
-replay counts only if the robot is where the recording has it in every step and reaches its goal in
-the last one and not before, and if every arrival of a person in the recorded part comes out in the
-same step, for both radii, and nobody else arrives in it.
+everybody walks on to the time limit of the trip, as in the run without the robot. A replay counts only if the robot reaches its goal in the last recorded step and not before, and if
+every arrival of a person in the recorded part comes out in the same step, for both radii, and nobody
+else arrives in it. An arrival at another step is the only reason to reject a replay. How far the
+places of the robot and of the people drift from the recording is written down: ``robot_drift_m``,
+``people_drift_m``, and ``drift_to_report`` from 0.01 mm on. Less is rounding.
 
 *Not read.* A recording is checked before it is used: checksum, number and order of the steps, and
 every value that is needed. Scene, start, time limit, time step and ending are taken from the stored
@@ -71,11 +71,10 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
 
 SCHEMA = "people-without-robot.v2"
-TOLERANCE = 1e-9
 #: Distance from the goal at which a single person has arrived, and the stricter check.
 RADII_M = (0.50, 0.20)
-#: Largest distance between the replayed and the recorded robot, in metres.
-ROBOT_TOLERANCE_M = 1e-6
+#: Drift of a path below 0.01 mm is rounding. More is reported, and the replay still read.
+ROUNDING_M = 1e-5
 #: People who need the robot to know where to go.
 TIED = ("with the robot", "waits for the robot")
 
@@ -224,11 +223,11 @@ def _speeds(record: dict[str, Any] | None) -> dict[str, Any]:
 
 
 def _difference(name: str, scene: str, here: np.ndarray, there: np.ndarray) -> float:
-    """Return the largest difference, or refuse the run."""
+    """Return the largest difference, or refuse a state that belongs to another start."""
     if here.shape != there.shape:
         raise ValueError(f"{scene}: {name}: {len(here)} people, recorded {len(there)}")
     largest = float(np.abs(here - there).max(initial=0.0))
-    if not largest <= TOLERANCE:
+    if not largest <= ROUNDING_M:
         raise ValueError(f"{scene}: {name} differ from the recorded trip by {largest:.3g}")
     return largest
 
@@ -366,17 +365,15 @@ def run(recordings: list[Recording]) -> tuple[dict[str, Any] | None, dict[str, s
         speeds = _speeds(simulator.pysf_sim.peds.speed_model_record)
         simulator.step_once([(0.0, 0.0)])
         second = _state(simulator)
-        largest, other = 0.0, {}
+        largest, first_step, other = 0.0, 0.0, {}
         for recording in recordings:
             try:
                 _check_speeds(speeds, recording.row)
-                for name, here, there in (
-                    ("reset", first, recording.states[0]),
-                    ("first step", second, recording.states[1]),
-                ):
-                    largest = max(largest, _difference(name, scene, here, there))
+                largest = max(largest, _difference("reset", scene, first, recording.states[0]))
             except ValueError as error:
                 other[recording.planner] = str(error)
+                continue
+            first_step = max(first_step, float(np.abs(second - recording.states[1]).max(initial=0)))
         same = [r for r in recordings if r.planner not in other]
         if not same:
             return None, other
@@ -395,6 +392,7 @@ def run(recordings: list[Recording]) -> tuple[dict[str, Any] | None, dict[str, s
         recorded_git_hashes=sorted({r.row["git_hash"] for r in same}),
         recorded_planners=sorted(r.planner for r in same),
         largest_difference=largest,
+        largest_difference_after_one_step=first_step,
         people=people,
         frames=frames,
     )
@@ -416,9 +414,7 @@ def replay(recording: Recording) -> dict[str, Any]:
             frames.append(_frame(simulator))
             robot.append(list(simulator.robots[0].pos))
             there.append(bool(simulator.robot_navs[0].reached_destination))
-        away = float(np.abs(np.array(robot) - recording.robot).max())
-        if not away <= ROBOT_TOLERANCE_M:
-            raise ValueError(f"{scene}: the robot is up to {away:.3g} m from the recorded one")
+        away = np.array(robot) - recording.robot
         if not there[-1] or any(there[:-1]):
             raise ValueError(f"{scene}: the robot does not arrive in the last recorded step")
         seen = [
@@ -434,18 +430,14 @@ def replay(recording: Recording) -> dict[str, Any]:
         )
         if wrong:
             raise ValueError(f"{scene}: {wrong} arrivals differ from the recorded trip")
-        apart = [
-            np.abs(np.array(frame["people"]).reshape(-1, 4) - state).max(initial=0.0)
-            for frame, state in zip(frames, recording.states, strict=True)
-        ]
+        apart = np.array([frame["people"] for frame in frames]).reshape(len(frames), -1, 4)
+        apart -= np.array(recording.states)
+        drift = {
+            "robot_drift_m": float(np.hypot(*away.T).max()),
+            "people_drift_m": float(np.hypot(apart[..., 0], apart[..., 1]).max(initial=0.0)),
+        }
         take_robot_out(simulator)
-        goals = [i for i, person in enumerate(people) if person["walks"] in ("own path", "route")]
-        others = len(goals) < len(people)
         while len(frames) <= limit:
-            if not others and len(frames) % 10 == 0:
-                at_goal = arrivals(people, frames, min(RADII_M))
-                if all(at_goal[i] is not None for i in goals):
-                    break
             simulator.step_once([])
             frames.append(_frame(simulator))
     return _result(
@@ -454,8 +446,10 @@ def replay(recording: Recording) -> dict[str, Any]:
         planner=recording.planner,
         recorded_git_hash=row["git_hash"],
         robot_taken_out_at_step=len(recording.commands),
-        largest_difference=float(max(apart)),
-        largest_robot_difference_m=away,
+        largest_difference=float(np.abs(apart).max(initial=0.0)),
+        largest_robot_difference_m=float(np.abs(away).max()),
+        **drift,
+        drift_to_report=max(drift.values()) >= ROUNDING_M,
         people=people,
         frames=frames,
     )

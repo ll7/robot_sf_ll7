@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import sys
 from itertools import combinations
 from math import dist
@@ -184,6 +185,76 @@ def test_spread_exclusion_applies_only_between_arms(
     assert {field for mismatch in result["mismatches"] for field in mismatch["fields"]} == set(
         expected
     )
+
+
+@pytest.mark.parametrize("field", [pairing.INITIAL_SPEEDS, "pedestrian_positions_xy_m", "goal"])
+def test_numbers_at_reset_are_compared_within_1e_9_and_never_by_checksum(field: str) -> None:
+    """Two types of computer may round the last binary digit of a speed differently."""
+
+    def state(number: float) -> dict[str, Any]:
+        moved = {
+            pairing.INITIAL_SPEEDS: [0.4, number],
+            "pedestrian_positions_xy_m": [[2.0, number], [3.0, 4.0]],
+            "goal": {"current_xy_m": [number, 1.0], "final_xy_m": [7.0, 1.0]},
+        }
+        return {
+            "robot_pose": [0.0, 0.0, 0.0],
+            "groups": {"simulated": [[0, 1]]},
+            field: moved[field],
+        }
+
+    one_bit = math.nextafter(1.3, 2.0)
+    assert pairing.sha256_json(state(1.3)) != pairing.sha256_json(state(one_bit))
+    assert pairing._differing_fields(state(1.3), state(one_bit)) == []
+    assert pairing._differing_fields(state(1.3), state(1.3 + 0.9e-9)) == []
+    assert pairing._differing_fields(state(1.3), state(1.3 + 2e-9)) == [field]
+
+
+MAIN = pairing.Path(
+    "configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml"
+)
+
+
+def _reset_of(cell: str) -> dict[str, Any]:
+    arm = pairing._load_arm(MAIN)
+    state, _ = pairing._capture(arm, cell, 1001, arm.planners[0])
+    return state
+
+
+def test_a_moved_point_in_the_middle_of_the_route_is_another_start() -> None:
+    state = _reset_of("classic_bottleneck_low")
+    points = state["route"]["points_xy_m"]
+    assert len(points) > 2 and state["goal"]["final_xy_m"] == points[-1]
+    for change, fields in ((1.0, ["route"]), (2e-9, ["route"]), (5e-10, [])):
+        moved = json.loads(json.dumps(state))
+        moved["route"]["points_xy_m"][1][0] += change
+        assert pairing._differing_fields(state, moved) == fields
+    later = json.loads(json.dumps(state))
+    later["route"]["next_point"] += 1
+    assert pairing._differing_fields(state, later) == ["route"]
+
+
+def test_wanted_and_largest_speeds_are_told_apart_and_walks_are_compared() -> None:
+    state = _reset_of("classic_doorway_high_scaled_v1")
+    assert state[pairing.DESIRED_SPEEDS] == [1.3] * 3
+    assert state[pairing.MAX_SPEEDS] == pytest.approx([1.69] * 3)
+    other = json.loads(json.dumps(state))
+    other["walks"][0]["path"][1][1] += 0.5
+    assert pairing._differing_fields(state, other) == ["walks"]
+    assert len(state["walks"]) == len(state["pedestrian_positions_xy_m"]) == 3
+
+
+def test_a_missing_person_or_another_group_is_no_rounding() -> None:
+    """Counts, names and members must be the same; only measures have a tolerance."""
+    whole = {pairing.INITIAL_SPEEDS: [1.0, 1.1], "groups": {"authored": {"g": ["h1", "h2"]}}}
+    fewer = {**whole, pairing.INITIAL_SPEEDS: [1.0]}
+    other = {**whole, "groups": {"authored": {"g": ["h1", "h3"]}}}
+    renamed = {**whole, "groups": {"authored": {"k": ["h1", "h2"]}}}
+    assert pairing._differing_fields(whole, fewer) == [pairing.INITIAL_SPEEDS]
+    assert pairing._differing_fields(whole, other) == ["groups"]
+    assert pairing._differing_fields(whole, renamed) == ["groups"]
+    assert pairing._differing_fields(whole, {"groups": whole["groups"]}) == [pairing.INITIAL_SPEEDS]
+    assert pairing._differing_fields(whole, fewer, (pairing.INITIAL_SPEEDS,)) == []
 
 
 def test_legacy_plant_can_agree_internally_and_still_be_unpaired_from_main(
@@ -415,10 +486,20 @@ def test_a_shift_outside_the_table_is_a_fault(
     assert sum(row["fault"] for row in rows) == faults
 
 
+def test_an_arm_is_only_compared_with_the_partner_of_the_table() -> None:
+    cells = list(pairing._load_arm(pairing.Path(CAMPAIGN.format("wave_2"))).scenarios)
+    assert set(pairing._load_shifts(SHIFTS, ["wave_2_cvref"], cells, "wave_2")) == {"wave_2_cvref"}
+    with pytest.raises(ValueError, match="compares it with wave_2"):
+        pairing._load_shifts(SHIFTS, ["wave_2_cvref"], cells)
+    with pytest.raises(ValueError, match="compares it with None"):
+        pairing._load_shifts(SHIFTS, ["norm_set"], cells)
+
+
 def test_a_wrong_table_of_shifts_is_refused(tmp_path: Path) -> None:
     """Refuse unknown scenes, unknown parts of the start and unknown entries."""
     for entry in ({"may_shift": ["nowhere"]}, {"leave_out": ["robot_pose"]}, {"moves": "all"}):
         path = tmp_path / "shifts.yaml"
-        path.write_text(yaml.safe_dump({"campaigns": {"a": entry}}), encoding="utf-8")
+        table = {"campaigns": {"a": {"compared_with": "main", **entry}}}
+        path.write_text(yaml.safe_dump(table), encoding="utf-8")
         with pytest.raises(ValueError, match="unknown"):
             pairing._load_shifts(path, ["a"], ["here"])

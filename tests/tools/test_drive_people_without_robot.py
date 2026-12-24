@@ -5,6 +5,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import math
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
@@ -134,6 +135,21 @@ def test_rounding_at_the_reset_and_another_first_step_are_written_down(tmp_path)
     assert code == 0 and line["kind"] == "without robot"
     assert line["largest_difference"] == pytest.approx(0.9e-5, rel=1e-3)
     assert line["largest_difference_after_one_step"] == pytest.approx(0.02, abs=1e-6)
+
+
+@pytest.mark.parametrize(("change", "same"), [("one bit", True), (2e-9, False)])
+def test_walking_speeds_are_compared_within_1e_9(change, same):
+    """Another type of computer may round the last binary digit of a speed differently."""
+    here = {"model": "m", "per_agent_desired_speeds_m_s": [1.3, 1.2]}
+    speed = math.nextafter(1.3, 2.0) if change == "one bit" else 1.3 + change
+    there = {**here, "per_agent_desired_speeds_m_s": [speed, 1.2]}
+    physics = {"pedestrian_speed_model": {"foundation_speed_record": there}}
+    row = {"scenario_id": "s", "effective_physics": physics}
+    if same:
+        alone._check_speeds(here, row)
+    else:
+        with pytest.raises(ValueError, match="walking speeds differ"):
+            alone._check_speeds(here, row)
 
 
 def test_other_walking_speeds_are_refused(tmp_path, capsys):

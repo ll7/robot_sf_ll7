@@ -66,6 +66,7 @@ from robot_sf.gym_env.environment_factory import make_robot_env
 from robot_sf.ped_npc.ped_robot_force import PedRobotForce
 from robot_sf.ped_npc.walks import people_of
 from robot_sf.training.scenario_loader import check_separate_conditions
+from scripts.validation.compare_trips import difference
 from scripts.validation.trip_version import add_expected_version, check_version
 
 if TYPE_CHECKING:
@@ -275,7 +276,8 @@ def _world(row: dict[str, Any]) -> Iterator[Any]:
 
 def _check_speeds(speeds: dict[str, Any], row: dict[str, Any]) -> None:
     model = row["effective_physics"]["pedestrian_speed_model"]
-    if speeds != model.get("foundation_speed_record", {}):
+    # Within 1e-9: another type of computer may round the last binary digit differently.
+    if difference(speeds, model.get("foundation_speed_record", {}), 1e-9):
         raise ValueError(f"{row['scenario_id']}: walking speeds differ from the recorded trip")
 
 

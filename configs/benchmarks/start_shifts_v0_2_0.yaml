@@ -23,7 +23,7 @@ campaigns:
   speed_spread:
     compared_with: main
     sets: simulation_config.pedestrian_speed_arm
-    leave_out: [pedestrian_desired_speeds_m_s, pedestrian_initial_speeds_m_s]
+    leave_out: [pedestrian_desired_speeds_m_s, pedestrian_initial_speeds_m_s, pedestrian_max_speeds_m_s]
   density_high:
     compared_with: main
     sets: simulation_config.ped_density

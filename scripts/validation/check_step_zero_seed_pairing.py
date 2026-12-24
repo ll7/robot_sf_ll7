@@ -9,16 +9,21 @@ YAML kept in private custody). The analysis of the 0.0.8 plant comparison
 
 The JSON report binds each arm to its campaign, scenario sources and planner files.
 It saves every captured state with SHA-256 digests of the full state, its geometry,
-and the map and route inputs consumed at reset. Compare all fields exactly within
-each arm. Across arms, compare each planner with its main counterpart when present,
-or the first main planner otherwise. Only --spread-exclude can omit a field across
-arms, and it applies to desired or initial speeds in the speed_spread arm. Reported
-input errors, reset errors, missing cells, or within-arm mismatches in any arm cause
+and the map and route inputs consumed at reset. The digests name a state; they never decide
+whether two are equal, because two types of computer can round the last binary digit of a
+number differently. Numbers are equal within 1e-9 (metres, radians, m/s), everything else
+only if it is the same. Compare all fields within each arm. Across arms, compare each
+planner with its main counterpart when present, or the first main planner otherwise.
+Only --spread-exclude can omit a field across arms, and it applies to the speeds of
+the people in the speed_spread arm. Reported input errors, reset errors, missing cells, or
+within-arm mismatches in any arm cause
 exit 1. Cross-arm differences alone are reported without failing the gate.
 
 With --shifts TABLE (configs/benchmarks/start_shifts_v0_2_0.yaml) the arms carry the names of the
 0.2.0 campaigns. The table then says what an arm sets itself and in which cells its start may
-move. A difference elsewhere is marked as a fault and causes exit 1.
+move. A difference elsewhere is marked as a fault and causes exit 1. --reference names the
+campaign behind --config (default main); an arm that the table compares with another one is
+refused, for example wave_2_cvref without --reference wave_2.
 """
 
 from __future__ import annotations
@@ -45,11 +50,14 @@ from robot_sf.benchmark.camera_ready._config import (
 )
 from robot_sf.benchmark.classic_interactions_loader import load_classic_matrix
 from robot_sf.benchmark.map_runner.map_runner import _run_map_episode
+from robot_sf.benchmark.planner_inclusion import to_jsonable_payload
 from robot_sf.benchmark.seed_bands import DEV_SEEDS
 from robot_sf.benchmark.step_zero_provenance import campaign_reset_inputs, reset_assets_sha256
 from robot_sf.common.atomic_io import atomic_write_json
 from robot_sf.gym_env.unified_config import ObservationVisibilitySettings
+from robot_sf.ped_npc.walks import people_of
 from robot_sf.training.scenario_loader import scenario_manifest_sources_sha256
+from scripts.validation.compare_trips import difference
 
 if TYPE_CHECKING:
     from robot_sf.benchmark.camera_ready._config_types import PlannerSpec
@@ -57,7 +65,10 @@ if TYPE_CHECKING:
 
 DESIRED_SPEEDS = "pedestrian_desired_speeds_m_s"
 INITIAL_SPEEDS = "pedestrian_initial_speeds_m_s"
+MAX_SPEEDS = "pedestrian_max_speeds_m_s"
+SPEEDS = (DESIRED_SPEEDS, INITIAL_SPEEDS, MAX_SPEEDS)
 GEOMETRY_FIELDS = ("robot_pose", "pedestrian_positions_xy_m")
+SAME_WITHIN = 1e-9
 RESET_ERRORS = (AssertionError, ImportError, OSError, RuntimeError, TypeError, ValueError)
 INPUT_ERRORS = (OSError, TypeError, ValueError, yaml.YAMLError)
 
@@ -176,28 +187,51 @@ def _omit_default_tracking_noise(scenario: dict[str, Any]) -> None:
 
 
 def _snapshot(env: RobotEnv) -> dict[str, Any]:
-    """Read live state in simulator pedestrian order and sort group memberships."""
+    """Read live state in simulator pedestrian order and sort group memberships.
+
+    It holds the robot's pose, goal and whole route with the point that comes next, and for each
+    person the place, the walk, the point they head for and three speeds: at the reset, wanted
+    and largest.
+    """
     sim = env.simulator
     (x, y), heading = sim.robot_poses[0]
     positions = np.asarray(sim.ped_pos, dtype=float)
     speeds = np.linalg.norm(sim.ped_vel, axis=1)
-    desired = np.asarray(sim.pysf_sim.peds.max_speeds, dtype=float)
+    crowd = sim.pysf_sim.peds
+    desired = np.asarray(crowd.desired_speeds, dtype=float)
+    most = np.asarray(crowd.max_speeds, dtype=float)
+    toward = np.asarray(crowd.goal(), dtype=float).reshape(-1, 2)
+    navigator = sim.robot_navs[0]
+    route = np.asarray(navigator.waypoints, dtype=float).reshape(-1, 2)
     current_goal = np.asarray(sim.goal_pos[0], dtype=float)
     final_goal = np.asarray(sim.robot_navs[0].waypoints[-1], dtype=float)
     pose = [float(x), float(y), float(heading)]
-    if positions.shape != (len(speeds), 2) or desired.shape != speeds.shape:
+    walks = people_of(sim)
+    if positions.shape != (len(speeds), 2) or not (
+        desired.shape == most.shape == speeds.shape and len(toward) == len(walks) == len(speeds)
+    ):
         raise ValueError("Pedestrian positions and speeds disagree on population size")
     if not all(
         np.isfinite(value).all()
-        for value in (pose, positions, speeds, desired, current_goal, final_goal)
+        for value in (pose, positions, speeds, desired, most, current_goal, final_goal, route)
     ):
         raise ValueError("Non-finite value in step-0 state")
     return {
         "robot_pose": pose,
         "goal": {"current_xy_m": current_goal.tolist(), "final_xy_m": final_goal.tolist()},
+        "route": {
+            "points_xy_m": route.tolist(),
+            "next_point": int(navigator.waypoint_id),
+            "goal_zone": to_jsonable_payload(getattr(navigator, "goal_zone", None)),
+        },
         "pedestrian_positions_xy_m": positions.tolist(),
+        "walks": [
+            to_jsonable_payload({**walk, "toward": place.tolist()})
+            for walk, place in zip(walks, toward, strict=True)
+        ],
         DESIRED_SPEEDS: desired.tolist(),
         INITIAL_SPEEDS: speeds.tolist(),
+        MAX_SPEEDS: most.tolist(),
         "groups": {
             "simulated": sorted(
                 sorted(map(int, members)) for members in sim.groups.groups_as_lists
@@ -246,15 +280,11 @@ def _capture(
 def _differing_fields(
     state: dict[str, Any], reference: dict[str, Any], excluded: tuple[str, ...] = ()
 ) -> list[str]:
-    """Compare exact state hashes after projecting out the declared fields."""
-    left = {key: value for key, value in state.items() if key not in excluded}
-    right = {key: value for key, value in reference.items() if key not in excluded}
-    if sha256_json(left) == sha256_json(right):
-        return []
+    """Return the fields that differ, apart from the declared ones."""
     return [
         key
-        for key in sorted(left.keys() | right.keys())
-        if sha256_json(left.get(key)) != sha256_json(right.get(key))
+        for key in sorted((state.keys() | reference.keys()) - set(excluded))
+        if difference(state.get(key), reference.get(key), SAME_WITHIN)
     ]
 
 
@@ -294,21 +324,35 @@ class Shifts:
         return self.may_shift is None or cell in self.may_shift
 
 
-def _load_shifts(path: Path, names: list[str], cells: list[str]) -> dict[str, Shifts]:
-    """Read the table of shifts for these arms; refuse an unknown arm, field or cell."""
+def _load_shifts(
+    path: Path, names: list[str], cells: list[str], reference: str = "main"
+) -> dict[str, Shifts]:
+    """Read the table of shifts for these arms; refuse an unknown arm, partner, field or cell."""
     table = yaml.safe_load(path.read_text(encoding="utf-8"))["campaigns"]
     shifts = {}
     for name in names:
         entry = table[name] or {}
         if set(entry) - {"compared_with", "sets", "leave_out", "may_shift"}:
             raise ValueError(f"{name}: unknown entry in the table of shifts")
+        if entry.get("compared_with") != reference:
+            raise ValueError(f"{name}: the table compares it with {entry.get('compared_with')}")
         left, may = tuple(entry.get("leave_out", ())), entry.get("may_shift", [])
-        if set(left) - {DESIRED_SPEEDS, INITIAL_SPEEDS}:
+        if set(left) - set(SPEEDS):
             raise ValueError(f"{name}: unknown part of the start")
         if may != "all" and (not isinstance(may, list) or set(may) - set(cells)):
             raise ValueError(f"{name}: unknown scene in the table of shifts")
         shifts[name] = Shifts(left, None if may == "all" else frozenset(may))
     return shifts
+
+
+def _shifts_of(args: argparse.Namespace, names: list[str], cells: list[str]) -> dict[str, Shifts]:
+    """Read the table that --shifts names, once --config is the campaign that --reference names."""
+    if not args.shifts:
+        return {}
+    named = args.config.stem.partition("benchmark_data_v0_2_0_")[2]
+    if named and named != args.reference:
+        raise ValueError(f"--config is {named}, not {args.reference}")
+    return _load_shifts(args.shifts, names, cells, args.reference)
 
 
 def _mark_faults(rows: list[dict[str, Any]], name: str, cell: str, shifts: Shifts | None) -> None:
@@ -449,7 +493,7 @@ def main() -> int:
     parser.add_argument(
         "--spread-exclude",
         nargs="+",
-        choices=(DESIRED_SPEEDS, INITIAL_SPEEDS),
+        choices=SPEEDS,
         default=[],
         help="Fields to exclude when comparing speed_spread against main",
     )
@@ -457,6 +501,9 @@ def main() -> int:
         "--shifts",
         type=Path,
         help="Table that says what each campaign sets and where its start may move",
+    )
+    parser.add_argument(
+        "--reference", default="main", help="Name of the campaign behind --config, for --shifts"
     )
     parser.add_argument("--out", required=True, type=Path, help="JSON report path")
     args = parser.parse_args()
@@ -482,7 +529,7 @@ def main() -> int:
         parser.error("--scenario-ids requires distinct cells present in the main matrix")
     try:
         names = [name for name in config_paths if name != "main"]
-        shifts = _load_shifts(args.shifts, names, list(main_arm.scenarios)) if args.shifts else {}
+        shifts = _shifts_of(args, names, list(main_arm.scenarios))
     except (*INPUT_ERRORS, KeyError) as exc:
         parser.error(f"--shifts: {exc}")
 

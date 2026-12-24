@@ -703,10 +703,16 @@ def _single_campaign_report(path: Path | None, campaign: Campaign, cells: list[s
     return arms["main"]
 
 
+def _without_script(state: dict[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in state.items() if key != "walks"}
+
+
 def _check_twin_resets(
     campaign: Campaign, design: Design, path: Path | None
 ) -> Counter[tuple[str, str, str]]:
-    """Compare the full step-zero state of each twin in the single-campaign reset report.
+    """Compare the step-zero state of each twin in the single-campaign reset report.
+
+    The one part left out is what each person will do: that is the event itself.
 
     Returns:
         Failure counts by code, planner and event scenario.
@@ -724,7 +730,7 @@ def _check_twin_resets(
                 first, second = events.get(planner), controls.get(planner)
                 if not first or not second:
                     failures["twin_reset_unavailable", planner, pair.event] += 1
-                elif _state_key(first) != _state_key(second):
+                elif _state_key(_without_script(first)) != _state_key(_without_script(second)):
                     failures["twin_state_mismatch", planner, pair.event] += 1
     return failures
 

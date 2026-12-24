@@ -118,7 +118,8 @@ def build(tmp_path: Path, *, contact=None, fired=None, edit=None) -> dict[str, A
             "cell": scenario["name"],
             "seed": seed,
             "planner": planner,
-            "state": _reset(),
+            # The person's script is the event, so it differs between the twins.
+            "state": _reset() | {"walks": [scenario["name"]]},
             "reset_assets_sha256": ASSET_SHA,
         }
         for scenario in scenarios

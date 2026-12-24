@@ -425,4 +425,7 @@ def test_twins_share_the_full_reset_state(scenarios, family):
                 scenario_path=ROOT / "scoped_scenarios.json",
                 pair_reset_hook=capture,
             )
+    walks = [state.pop("walks") for state in states]
     assert states[0] == states[1]
+    # What the person will do is the event itself and the only difference between the twins.
+    assert walks[0] != walks[1]

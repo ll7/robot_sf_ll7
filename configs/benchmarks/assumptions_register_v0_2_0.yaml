@@ -1561,3 +1561,54 @@ rows:
   note: >-
     Prediction planner and risk-DWA, ten starts per doorway each, no backward driving. Arrivals of 30: 30 and 30
     with 0.35 m, 30 and 30 with 0.20 m, 0 and 2 with 0.05 m. The doorways are 1.96 m wide.
+- id: A-93
+  group: robot plant
+  assumption: >-
+    The robot takes its next route point as soon as its centre is closer to the present one than its own radius plus
+    this distance, 1.35 m with the radius of A-43. The last point is left to A-52.
+  value: 1.0
+  unit: m
+  set_in:
+  - file: robot_sf/sim/sim_config.py
+    key: SimulationSettings.goal_radius
+  source:
+    kind: convention
+    citation: >-
+      Inherited default without a source, in the simulator since December 2022 (c4ccfbc1b). No reason is recorded.
+      No configuration sets another value.
+  status: open
+  varied_by: []
+  note: >-
+    Before a bend the robot already heads for the point behind it, and a wall can stand between the two. A planner
+    without a route search of its own then stops beside the opening. The counter-experiments doorway_route_again and
+    doorway_route_again_after_standing show the effect. They plan the route again where a wall blocks the way to the
+    next point. With the new route the prediction planner and risk-DWA arrive in 30 of 30 trips each at the three
+    narrowed doorways (A-92). No run varies this distance itself.
+- id: A-94
+  group: groups, density and spawning
+  assumption: A background walker, or the centre of its group, takes its next goal as soon as it is closer than this to the present one. At the end of a route it starts again (A-81).
+  value: 1
+  unit: m
+  set_in:
+  - file: robot_sf/ped_npc/ped_behavior.py
+    key: FollowRouteBehavior.goal_proximity_threshold
+  - file: robot_sf/ped_npc/ped_behavior.py
+    key: CrowdedZoneBehavior.goal_proximity_threshold
+  source:
+    kind: convention
+    citation: Inherited default without a source, in the simulator since June 2023 (463ea7f18).
+  status: open
+  varied_by: []
+  note: The same kind of rule as A-93, for pedestrians. Scripted walkers stop within 0.20 m (A-20). The effect of the distance has not been measured.
+- id: A-95
+  group: observation
+  assumption: The occupancy grid that is offered to the planners has square cells of this size, over 32 m by 32 m around the robot.
+  value: 0.2
+  unit: m
+  source_only: true
+  source:
+    kind: convention
+    citation: Default of the benchmark runner without a recorded reason (robot_sf/benchmark/map_runner/map_runner_env.py, build_env_config)
+  status: open
+  varied_by: []
+  note: A planner that reads walls from the grid knows them only to the cell, which matters where the free room beside the robot is not much wider than that. ORCA reads the walls themselves (A-76). The effect of the cell size has not been measured.

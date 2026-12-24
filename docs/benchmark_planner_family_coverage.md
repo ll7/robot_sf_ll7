@@ -79,6 +79,51 @@ and kinematics/adapters in this repository, not a generic literature survey.
 | Diffusion / transformer / multimodal social trajectory planners | missing | none | none | none | No current in-repo benchmark-facing implementation |
 | Full MCTS / long-horizon belief-space predictive planning | missing | none | none | none | Not currently implemented; only partial short-horizon predictive planning exists |
 
+## Reverse Driving In The 0.2.0 Release Planners
+
+From 0.2.0 the differential-drive robot may drive backwards, capped at the forward speed cap of
+1.67 m/s ([#10675](https://github.com/ll7/robot_sf_ll7/issues/10675)). The experimental scenario profile
+`configs/scenarios/classic_interactions_francis2023_foundation_reverse_v1.yaml` turns it on; the
+frozen 0.0.8 release input stays forward-only. One switch decides: the plant's
+`limited_reverse` with `max_reverse_speed`. Every map-runner command projection reads the plant's
+signed speed floor, so a planner's own configuration can neither add nor remove reverse
+(`allow_backwards: true` remains a deprecated alias for reverse at the forward cap).
+
+A planner can reverse only if it asks for a negative speed. Hybrid v4 keeps forward-only candidates
+in the 0.2.0 main profile even after the code default plant enables reverse. The maintainer's
+development-seed rule requires a variant to hold every success, collision, and timeout outcome row
+and improve at least one. Hybrid v4 reverse missed that rule in the
+[paired development check](context/issue_10675_reverse_hybrid_v4_paired.md). The experiment enables
+`v4_reverse_candidates_enabled` in planner params alongside the experimental scenario profile.
+
+The table classifies the 14 release planners. "Method cannot" means the published method has no
+backward motion. A planner that cannot reverse may simply be weaker, and that is part of the
+comparison. "Adapter-limited" means the method can produce backward motion but our adapter
+removes it; lane DRIVEBK2 fixes those adapters.
+
+| Planner | Reverses | Why |
+| --- | --- | --- |
+| `goal` | method cannot | Pure goal pursuit: turn toward the goal and drive forward |
+| `sacadrl` | method cannot | The published GA3C-CADRL action set has only forward speeds; the upstream checkpoint is used as trained |
+| `hybrid_rule_v4_fast_progress_static_escape` | available, not selected (dev-seed rule) | Experimental signed dynamic-window and static-escape candidates use rear-checked rollouts and plant-derived direction dwell |
+| `hybrid_rule_v4_fast_progress_static_escape_continuous` | available, not selected (dev-seed rule) | As above |
+| `scenario_adaptive_hybrid_orca_v2_bottleneck_yield_v4` | available, not selected (dev-seed rule) | The Hybrid v4 selection applies in its hybrid scenarios. Its ORCA scenarios follow the `orca` row |
+| `scenario_adaptive_hybrid_orca_v2_collision_guard_v4` | available, not selected (dev-seed rule) | The Hybrid v4 selection applies in its hybrid scenarios. Its ORCA scenarios follow the `orca` row |
+| `orca` | yes, as a blocked-forward escape only | Reverses after three blocked stationary steps with the goal at least 110 degrees behind; never backs away from a pedestrian ahead ([limited reverse design](design/limited_reverse.md)) |
+| `social_force` | adapter-limited (fixed in lane DRIVEBK2) | The force can point backwards; the adapter projects it onto forward motion |
+| `risk_dwa` | adapter-limited (fixed in lane DRIVEBK2) | The dynamic window starts at zero speed |
+| `predictive_mppi` | adapter-limited (fixed in lane DRIVEBK2) | Samples are clipped to nonnegative speed |
+| `prediction_planner` | adapter-limited (fixed in lane DRIVEBK2) | Reverse candidates exist behind a switch that the release configuration leaves off |
+| `socnav_sampling` | adapter-limited (fixed in lane DRIVEBK2) | The heading fan only points forward and speeds are clipped at zero |
+| `ppo` | adapter-limited (fixed in lane DRIVEBK2) | The adapter clips the policy's speed at zero; the checkpoint is evaluated as trained |
+| `guarded_ppo` | adapter-limited (fixed in lane DRIVEBK2) | As `ppo`; its fallback planner is `risk_dwa` |
+
+Episodes on a differential or bicycle drive record the signed plant speed per step
+(`robot.forward_speed_m_s` in the simulation step trace) and report `reverse_time_s`,
+`reverse_distance_m` and `direction_changes`. `curvature_mean` and
+`socnavbench_path_irregularity` read a backward step in the direction the body faces, so
+changing between forward and reverse along one line is not counted as a turn.
+
 ## Notes On Interpretation
 
 * `baseline-ready` in the benchmark stack currently means `goal`, `social_force`, and `orca`.

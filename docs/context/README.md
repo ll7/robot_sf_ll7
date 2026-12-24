@@ -1,5 +1,7 @@
 # Context Notes Workflow
 
+* [Issue #10675 Hybrid v4 With Reverse, Paired](issue_10675_reverse_hybrid_v4_paired.md):
+  development-seed check of reverse on/off and the hybrid v4 direction dwell.
 * [Issue #9668 Explicit Scenario Budgets](issue_9668_campaign_horizon_authority.md):
   recorded 0.0.7 budget exposure, real 0.0.8 limits, and the fixed/scheduled contract.
 

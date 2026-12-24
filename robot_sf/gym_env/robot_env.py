@@ -54,6 +54,7 @@ from robot_sf.robot.action_adapters import (
     unicycle_velocity_target_to_acceleration,
 )
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
+from robot_sf.robot.reverse_drive import plant_reverse_cap
 from robot_sf.robot.robot_state import RobotState
 from robot_sf.robot.rollover_proxy import RolloverProxyParams, rollover_proxy_telemetry
 from robot_sf.sensor.range_sensor import lidar_ray_scan
@@ -605,7 +606,7 @@ class RobotEnv(BaseEnv):
             robot_config = env_config.robot_config
             if (
                 not isinstance(robot_config, DifferentialDriveSettings)
-                or robot_config.allow_backwards
+                or plant_reverse_cap(robot_config) > 0.0
             ):
                 raise ValueError("velocity_delta requires a no-reverse differential drive")
             high = np.array(

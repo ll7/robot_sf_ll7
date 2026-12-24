@@ -17,7 +17,9 @@ Command2D = tuple[float, float]
 class KinematicsModel(Protocol):
     """Runtime contract for command feasibility and projection."""
 
-    name: str
+    @property
+    def name(self) -> str:
+        """Return the model name used in projection diagnostics."""
 
     def is_feasible(self, command: Command2D) -> bool:
         """Return whether a command is natively feasible for this model."""
@@ -239,6 +241,55 @@ class HolonomicPassthroughKinematicsModel:
         return _build_diagnostics(self, command, projected)
 
 
+def _model_reverse_cap(model: KinematicsModel) -> float | None:
+    """Return a projection model's reverse cap in m/s, or None for passthrough models."""
+    if isinstance(model, DifferentialDriveKinematicsModel):
+        if model.limited_reverse:
+            return float(model.max_reverse_speed)
+        return float(model.max_linear_speed) if model.allow_backwards else 0.0
+    if isinstance(model, BicycleDriveKinematicsModel):
+        return max(0.0, -float(model.min_velocity))
+    return None
+
+
+def bind_projection_to_plant(model: KinematicsModel, plant_cap: float | None) -> KinematicsModel:
+    """Return ``model`` with its reverse range set to the bound plant's reverse cap.
+
+    The plant decides reverse (issue #10675): a planner's algorithm config can
+    neither widen nor narrow the signed speed range that reaches it. Forward,
+    angular and curvature limits are kept. Passthrough models and unbound calls
+    (``plant_cap is None``) return ``model`` unchanged.
+
+    Returns:
+        KinematicsModel: Projection model whose speed floor is ``-plant_cap``.
+    """
+    if plant_cap is None:
+        return model
+    current = _model_reverse_cap(model)
+    if current is None or math.isclose(current, plant_cap, rel_tol=0.0, abs_tol=1e-12):
+        return model
+    reverse = {"limited_reverse": plant_cap > 0.0, "max_reverse_speed": plant_cap or 0.5}
+    if isinstance(model, DifferentialDriveKinematicsModel):
+        return DifferentialDriveKinematicsModel(
+            max_linear_speed=model.max_linear_speed,
+            max_angular_speed=model.max_angular_speed,
+            allow_backwards=False,
+            name=model.name,
+            **reverse,
+        )
+    if not isinstance(model, BicycleDriveKinematicsModel):
+        raise TypeError(f"cannot bind reverse range of {type(model).__name__}")
+    return BicycleDriveKinematicsModel(
+        max_velocity=model.max_velocity,
+        max_angular_speed=model.max_angular_speed,
+        allow_backwards=False,
+        name=model.name,
+        max_curvature=model.max_curvature,
+        creep_speed=model.creep_speed,
+        **reverse,
+    )
+
+
 def resolve_benchmark_kinematics_model(
     *,
     robot_kinematics: str | None,
@@ -287,5 +338,6 @@ __all__ = [
     "DifferentialDriveKinematicsModel",
     "HolonomicPassthroughKinematicsModel",
     "KinematicsModel",
+    "bind_projection_to_plant",
     "resolve_benchmark_kinematics_model",
 ]

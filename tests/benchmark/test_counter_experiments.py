@@ -221,7 +221,9 @@ def test_every_condition_changes_its_campaign_and_counts_the_planned_trips():
     assert trips["half_step"] == 1600
     assert sum(n for name, n in trips.items() if name.startswith("repeat_")) == 308
     assert trips["following_rule"] == 3300
-    assert trips["other_computer"] == trips["without_recording"] == 60
+    assert trips["other_computer"] == trips["without_recording"] == trips["computing_time"] == 60
+    assert trips["passable_passages"] == 1400
+    assert trips["doorway_no_pause"] == 1 and trips["people_neither_rest"] == 5130
     # 6.1: the new route for all ten; the late start for every trip of three planners.
     assert trips["doorway_route_again"] == trips["doorway_no_people"] == 900
     assert trips["doorway_route_again_after_standing"] == 270
@@ -245,6 +247,109 @@ def test_the_new_route_changes_its_setting_and_nothing_else():
     assert again["planners"] == main["planners"]
     planners = ["prediction_planner", "predictive_cem", "risk_dwa"]
     assert [p["key"] for p in late["planners"]] == planners
+
+
+def test_doorway_without_the_pause_changes_only_the_pause():
+    main, own = (
+        "classic_interactions_francis2023_release_v0_2_0.yaml",
+        "counter_doorway_no_pause.yaml",
+    )
+    originals, scenes = _scenes(main), _scenes(own)
+    assert list(scenes) == ["classic_doorway_high_scaled_v1__no_pause"]
+    for name, scene in scenes.items():
+        original = originals[name.removesuffix("__no_pause")]
+        paused = [
+            p["wait_at"][0]["wait_s"] for p in original["single_pedestrians"] if "wait_at" in p
+        ]
+        assert paused == [5.0]
+        assert not any("wait_at" in person for person in scene["single_pedestrians"])
+        walks = [
+            {k: v for k, v in person.items() if k != "wait_at"}
+            for person in original["single_pedestrians"]
+        ]
+        assert scene["single_pedestrians"] == walks
+        assert _start(scene, own) == _start(original, main)
+    limits = [
+        parts.campaign_for(n, parts.conditions()[n])[1]
+        for n in ("doorway_no_pause", "doorway_route_again")
+    ]
+    assert set(limits[0].values()) == set(limits[1].values()) == {600}
+
+
+def _built(folder, *arguments):
+    """Planner, scene and starts of every part that the tool writes."""
+    assert parts.main(["--round", "t", "--out", str(folder), *arguments]) == 0
+    built = set()
+    for name in json.loads((folder / "want_rt.json").read_text()):
+        part = yaml.safe_load((folder / "cfg" / f"{name}.yaml").read_text())
+        starts = yaml.safe_load((folder / "cfg" / f"starts_{name}.yaml").read_text())["starts"]
+        (planner,) = part["planners"]
+        built |= {(planner["key"], s, n) for s in part["scenario_candidates"] for n in starts}
+    return built
+
+
+def test_starts_come_in_draw_order_from_the_draw_of_the_condition(tmp_path):
+    draws = {"old": list(range(530, 500, -1)), "new": list(range(910, 900, -1))}
+    files = {name: tmp_path / f"{name}.yaml" for name in draws}
+    for name, path in files.items():
+        path.write_text(yaml.safe_dump(draws[name]))
+    options = ["--starts-file", str(files["old"]), "--new-starts-file", str(files["new"])]
+
+    def starts(name):
+        return {n for _, _, n in _built(tmp_path / name, "--only", name, *options)}
+
+    assert starts("people_neither") == {530}
+    assert starts("people_neither_rest") == set(range(521, 530))
+    assert starts("people_only_brake") == set(range(521, 531))
+    assert starts("doors_empty") == set(range(901, 911))
+    assert starts("passages_empty_and_probes") == set(range(906, 911))
+    assert starts("passable_passages") == set(range(1001, 1201))  # never the draw
+    with pytest.raises(ValueError, match="no file with the starts of the draw 'new'"):
+        parts.main(
+            ["--round", "t", "--out", str(tmp_path / "x"), "--only", "doors_empty", *options[:2]]
+        )
+
+
+def test_the_neither_panel_is_complete_with_its_rest(tmp_path):
+    first = _built(tmp_path / "a", "--only", "people_neither")
+    rest = _built(tmp_path / "b", "--only", "people_neither_rest")
+    both = _built(tmp_path / "c", "--only", "people_only_brake")
+    assert len(first) == 570 and len(rest) == 5130 and not first & rest
+    assert first | rest == both
+
+
+def test_later_conditions_are_built_only_by_name(tmp_path):
+    later = {n for n, c in parts.conditions().items() if c["use"] == "later"}
+    assert later == {"doorway_no_pause", "people_neither_rest"}
+    parts.main(["--round", "t", "--out", str(tmp_path), "--starts", "1"])
+    names = {n.rsplit("_", 3)[0] for n in json.loads((tmp_path / "want_rt.json").read_text())}
+    assert names == {f"rt_{n}" for n in set(parts.conditions()) - later}
+    hybrid = "hybrid_rule_v4_fast_progress_static_escape_continuous"
+    pause = {(hybrid, "classic_doorway_high_scaled_v1__no_pause", 1001)}
+    assert _built(tmp_path / "one", "--only", "doorway_no_pause") == pause
+    # A larger number of starts does not reach the rest of the panel.
+    assert len(_built(tmp_path / "more", "--only", "people_neither", "--starts", "10")) == 570
+    chosen = [
+        "--only",
+        "corridor",
+        "--planners",
+        "orca",
+        "--scenes",
+        "counter_corridor_1p50_line_0p00",
+    ]
+    assert len(_built(tmp_path / "two", *chosen)) == 30
+    with pytest.raises(ValueError, match="does not have"):
+        _built(tmp_path / "none", *chosen[:2], "--planners", "nobody")
+
+
+def test_the_smaller_empty_panel_is_marked_as_a_repeat():
+    table = parts.conditions()
+    marked = {n: c["repeat_of"] for n, c in table.items() if "repeat_of" in c}
+    assert marked == {"doorway_no_people": "main_no_people"}
+    (small, _), (large, _) = (parts.campaign_for(n, table[n]) for n in next(iter(marked.items())))
+    scenes = {s.removesuffix("__no_people") for s in small["scenario_candidates"]}
+    assert scenes < set(large["scenario_candidates"])
+    assert small["planners"] == large["planners"]
 
 
 def test_halved_step_doubles_every_time_limit():

@@ -27,6 +27,25 @@ python -m scripts.tools.drive_people_without_robot --recorded "$MAIN" --out "$RE
   --share 0/4 --expected-version "$VERSION"
 ```
 
+## Which starts a condition takes
+
+`--starts-file` holds the 30 starts of the campaigns and `--new-starts-file` the ten for new scenes and
+doors, each a YAML list in the order in which they were drawn. A condition takes the first ones of its
+draw, after those that `skip_starts` leaves out. Without files both draws are the development starts from
+1001 on. `draw: development` always takes these.
+
+Three entries are not driven like the others:
+
+| Entry | When | How |
+| --- | --- | --- |
+| `people_neither_rest` | Only if one of the 570 trips of `people_neither` differs from `ped_inattentive` | The other nine of the first ten starts, 5,130 trips: `--only people_neither_rest` |
+| `doorway_no_pause` | After the reference is complete and its trip is drawn: the corridor hybrid's arrival at the doorway with three people that delays them most | `--only doorway_no_pause` with a starts file that holds this one start. Then `drive_people_without_robot` on its output for the same walk without the robot |
+| `doorway_no_people` | With the others, as a repeat check | Its 900 trips are also part of `main_no_people`, which gives every number |
+
+The first case out of many, for example the first departure with a contact, follows
+`configs/benchmarks/case_order_v0_2_0.yaml`: campaign, scene, ascending start number, time.
+`scripts/tools/first_departures.py` picks in this order, however the output is split into files.
+
 ## Where a change is written down
 
 | Change | Set in | Recorded in every row |
@@ -38,6 +57,33 @@ python -m scripts.tools.drive_people_without_robot --recorded "$MAIN" --out "$RE
 `algorithm_metadata.episode_interventions` counts the steps that an intervention changed. A planner
 switch adds its own count to the planner's diagnostics. A count of zero means that the switch
 never acted, so the trip says nothing about the rule.
+
+### What the forecasting planners record at each step
+
+These values stand under `steps[k].planner` of the recorded path. They are records only: no command,
+motion or ending depends on them, and the gap is worked out after the decision has been timed.
+
+| Field | Planner | Meaning |
+| --- | --- | --- |
+| `forecast_gap_m` | prediction planner, predictive CEM | Smallest gap between the surfaces of the robot and any pedestrian in the forecast, in metres, if the robot held the issued command for the whole look-ahead. Negative where the bodies would overlap. Null when the forecast holds nobody or nothing was planned. |
+| `moves_tried` | predictive CEM | Command sequences that the search rounds of this decision sampled and judged. The few held commands of the final comparison are not in it. |
+| `moves_rejected_pedestrian` | predictive CEM | Those among them that break a limit to a pedestrian, whether or not they break a wall limit too. |
+| `moves_rejected_wall_only` | predictive CEM | Those that break only a wall limit. |
+
+At steps between two decisions the values are those of the last decision.
+
+## Where starts may differ
+
+`configs/benchmarks/start_shifts_v0_2_0.yaml` names for each of the 17 campaigns its partner, the one setting it
+changes, and the scenes in which starting points, groups, goals and routes may move as a result: all scenes for
+the robot and pedestrian sizes, the 25 with a background crowd for `density_high`, none for the others.
+
+```bash
+python scripts/validation/check_step_zero_seed_pairing.py --config "$MAIN_YAML" \
+  --arm latency_200ms="$DELAY_YAML" --shifts configs/benchmarks/start_shifts_v0_2_0.yaml --out report.json
+```
+
+A difference elsewhere is a fault and ends the check with exit code 1.
 
 ## Mirrored side test
 
@@ -118,6 +164,15 @@ These pairs do not enter the ordinary success counts or planner order.
 | `decision_period_s` | The planner decides at this period and reads it as its time step, while the simulation uses the shorter `dt`. |
 
 Steps count from 0. Step k is the k-th command after the reset.
+
+## People without the robot
+
+`drive_people_without_robot` replays a trip with its recorded commands, takes the robot out when it arrives and
+lets everybody walk on to the time limit. An arrival at another step, of the
+robot or of a pedestrian, is the only reason to reject a replay. `robot_drift_m` and `people_drift_m` hold the
+largest distance to the recorded places. Less than 0.01 mm is rounding; from there on `drift_to_report` is
+true and the replay is still read. A recording whose people stand elsewhere at the reset belongs to another
+start and is listed as not read.
 
 ## The main set without people
 

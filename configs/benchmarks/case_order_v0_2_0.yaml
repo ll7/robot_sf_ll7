@@ -1,0 +1,67 @@
+# The order in which the 0.2.0 study takes "the first case" out of many: campaign, scene, start
+# number, time. It does not depend on how the output is split into files.
+#
+# The scenes of the reference stand in the order of the study's key to the 57 scenarios, by family.
+# The sidewalk scenes and the events follow in the order of their scenario files.
+schema_version: 1
+campaigns: [main, main_cvref, ped_inattentive, ped_late_reaction, radius_030, radius_040, radius_045,
+  perfect_perception, obs_noise_010, latency_200ms, speed_spread, density_high, ped_radius_025,
+  ped_radius_030, norm_set, wave_2, wave_2_cvref]
+scenes:
+- classic_bottleneck_low
+- classic_bottleneck_medium
+- classic_bottleneck_high
+- classic_bottleneck_low_scaled_v1
+- classic_bottleneck_medium_scaled_v1
+- classic_bottleneck_high_scaled_v1
+- classic_realworld_double_bottleneck_high
+- classic_doorway_low
+- classic_doorway_medium
+- classic_doorway_high
+- classic_doorway_low_scaled_v1
+- classic_doorway_medium_scaled_v1
+- classic_doorway_high_scaled_v1
+- classic_cross_trap_low
+- classic_cross_trap_medium
+- classic_cross_trap_high
+- classic_group_crossing_low
+- classic_group_crossing_medium
+- classic_group_crossing_high
+- classic_head_on_corridor_low
+- classic_head_on_corridor_medium
+- classic_merging_low
+- classic_merging_medium
+- classic_overtaking_low
+- classic_overtaking_medium
+- classic_t_intersection_low
+- classic_t_intersection_medium
+- francis2023_narrow_hallway
+- francis2023_narrow_hallway_scaled_v1
+- francis2023_accompanying_peer
+- francis2023_blind_corner
+- francis2023_circular_crossing
+- classic_urban_crossing_medium
+- francis2023_crowd_navigation
+- francis2023_down_path
+- francis2023_entering_elevator
+- francis2023_entering_room
+- francis2023_exiting_elevator
+- francis2023_exiting_room
+- francis2023_following_human
+- francis2023_frontal_approach
+- francis2023_intersection_no_gesture
+- francis2023_intersection_proceed
+- francis2023_intersection_wait
+- francis2023_join_group
+- francis2023_leading_human
+- francis2023_leave_group
+- plaza_28m__crossing_stream_4__angle_135
+- francis2023_parallel_traffic
+- francis2023_pedestrian_obstruction
+- francis2023_pedestrian_overtaking
+- francis2023_perpendicular_traffic
+- corridor_8m_pillar_offset_1p2m__oncoming_3
+- francis2023_robot_crowding
+- francis2023_robot_overtaking
+- classic_station_platform_medium
+- francis2023_narrow_doorway

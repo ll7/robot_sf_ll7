@@ -11,8 +11,14 @@
 #   scenes_per_campaign only this many scenes, evenly spaced in file order
 #   side_test           reflect the resolved script and record first contact sides
 #   telemetry           another recording
-#   starts              how many starts each scene and planner gets in the study
-#   use                 study, check, or development
+#   starts              how many starts each scene and planner gets in the study: the first ones in
+#                       draw order, after the first ``skip_starts``
+#   draw                ``campaigns`` (default), the 30 starts of the campaigns, ``new``, the ten
+#                       other ones for new scenes and doors, or ``development``, always 1001 on
+#   repeat_of           the condition that drives the same trips under another scene name; the
+#                       numbers come from that one, this one shows that a repeat is equal
+#   use                 study, check, development, or later: built only by name, after something has
+#                       been seen
 schema_version: 1
 
 # Only for the private queue built from completed late-route trips.
@@ -44,14 +50,16 @@ conditions:
     simulation_config: {robot_route_again_margin_m: 0.35, robot_route_again_after_standing: true}
     starts: 30
     use: study
+  # A repeat check: the same 900 trips are part of main_no_people, which gives every number.
   doorway_no_people:
-    section: "6.0-6.1"
+    section: "3"
     campaign: main
     scenario_matrix: configs/scenarios/counter_doorways.yaml
     scenario_horizons: configs/benchmarks/horizon_schedules/counter_scenes_v0_2_0.yaml
     scenarios: [classic_doorway_low_scaled_v1__no_people, classic_doorway_medium_scaled_v1__no_people, classic_doorway_high_scaled_v1__no_people]
+    repeat_of: main_no_people
     starts: 30
-    use: study
+    use: check
   # The reference without people: which planners miss the goal although nobody is there?
   main_no_people:
     section: "6.1"
@@ -64,7 +72,7 @@ conditions:
     campaign: main
     planners: {sacadrl: configs/algos/socnav_release_v0_2_0_hidden_people.yaml}
     # Rule: at most eight scenes, those in which GA3C-CADRL touches a wall most often in the last
-    # development pass. These seven are all such scenes of the first pass.
+    # development pass. These seven are all such scenes of the second pass.
     scenarios: [classic_bottleneck_medium, classic_doorway_high, classic_doorway_low_scaled_v1,
       classic_doorway_medium_scaled_v1, classic_doorway_high_scaled_v1, francis2023_blind_corner, francis2023_narrow_doorway]
     starts: 30
@@ -128,6 +136,18 @@ conditions:
     scenarios: [francis2023_accompanying_peer, francis2023_robot_overtaking]
     starts: 30
     use: study
+  # The first person no longer stops in the doorway with three people. The one start is that of the
+  # corridor hybrid's arrival there with the largest delay of the people (--starts-file). It is driven
+  # with the planner and, from that recording, walked once without the robot
+  # (scripts/tools/drive_people_without_robot.py).
+  doorway_no_pause:
+    section: "6.4"
+    campaign: main
+    planners: {hybrid_rule_v4_fast_progress_static_escape_continuous: null}
+    scenario_matrix: configs/scenarios/counter_doorway_no_pause.yaml
+    scenario_horizons: configs/benchmarks/horizon_schedules/counter_doorway_no_pause.yaml
+    starts: 1
+    use: later
   leader_robot_parked:
     section: "6.4"
     campaign: main
@@ -164,8 +184,16 @@ conditions:
     section: "7.1"
     campaign: main
     simulation_config: {pedestrian_robot_steering: false, pedestrian_robot_braking: false}
-    starts: 1  # equal to campaign ped_inattentive; one difference means 10
+    starts: 1  # equal to campaign ped_inattentive; one difference means people_neither_rest
     use: check
+  # The other nine of the first ten starts. Driven only if a trip of people_neither differs.
+  people_neither_rest:
+    section: "7.1"
+    campaign: main
+    simulation_config: {pedestrian_robot_steering: false, pedestrian_robot_braking: false}
+    skip_starts: 1
+    starts: 9
+    use: later
 
   # Assumptions and difficult situations
   sampling_wider_gap:
@@ -256,6 +284,7 @@ conditions:
   narrow_courses:
     section: "7.6"
     campaign: main
+    draw: new
     scenario_matrix: configs/scenarios/narrow_courses.yaml
     scenario_horizons: configs/benchmarks/horizon_schedules/narrow_courses.yaml
     starts: 10
@@ -264,6 +293,7 @@ conditions:
   passages_people:
     section: "5"
     campaign: main
+    draw: new
     scenario_matrix: configs/scenarios/passage_set_people.yaml
     scenario_horizons: configs/benchmarks/horizon_schedules/counter_scenes_v0_2_0.yaml
     starts: 10
@@ -271,6 +301,7 @@ conditions:
   passages_empty_and_probes:
     section: "5"
     campaign: main
+    draw: new
     scenario_matrix: configs/scenarios/passage_set_empty.yaml
     scenario_horizons: configs/benchmarks/horizon_schedules/counter_scenes_v0_2_0.yaml
     starts: 5
@@ -278,6 +309,7 @@ conditions:
   doors_people:
     section: "5"
     campaign: main
+    draw: new
     scenario_matrix: configs/scenarios/counter_doors_people.yaml
     scenario_horizons: configs/benchmarks/horizon_schedules/counter_scenes_v0_2_0.yaml
     starts: 10
@@ -285,6 +317,7 @@ conditions:
   doors_empty:
     section: "5"
     campaign: main
+    draw: new
     scenario_matrix: configs/scenarios/counter_doors_empty.yaml
     scenario_horizons: configs/benchmarks/horizon_schedules/counter_scenes_v0_2_0.yaml
     starts: 10
@@ -292,6 +325,7 @@ conditions:
   doors_person_alone:
     section: "5"
     campaign: ped_inattentive
+    draw: new
     scenario_matrix: configs/scenarios/counter_doors_people.yaml
     scenario_horizons: configs/benchmarks/horizon_schedules/counter_scenes_v0_2_0.yaml
     planners: {goal: null}
@@ -341,14 +375,37 @@ conditions:
     starts: 1
     use: check
 
+  # Does every one of the seven narrowed passages let the robot through beside its people? The
+  # goal baseline, 200 development starts (docs/scenario_matrix_v0_2_0.md, role check).
+  passable_passages:
+    section: "3"
+    campaign: main
+    planners: {goal: null}
+    scenarios: [classic_doorway_low_scaled_v1, classic_doorway_medium_scaled_v1, classic_doorway_high_scaled_v1,
+      classic_bottleneck_low_scaled_v1, classic_bottleneck_medium_scaled_v1, classic_bottleneck_high_scaled_v1,
+      francis2023_narrow_hallway_scaled_v1]
+    draw: development
+    starts: 200
+    use: check
+  # Seconds per decision, one part at a time on an otherwise idle computer.
+  computing_time:
+    section: "3"
+    campaign: main
+    scenes_per_campaign: 6
+    starts: 1
+    use: check
+
 # Conditions that can be written only after something has been seen. Register the listed facts
 # before the run. ``example`` shows the form.
 open_slots:
   restart_original:
     section: "7.1, restart"
     rule: >-
-      Planners with a contact in the second after a restart. Per planner the first trip with such a
-      contact and the first fully observed trip without, in file order. Repeat the trip unchanged.
+      Planners with a contact in the second after a restart. Per planner the first case with such a
+      contact and the first clean one: a departure beside a passing person with a complete track and
+      no contact in the next second. First means in the order of campaigns and scenes in
+      case_order_v0_2_0.yaml, then ascending start number, then time, never in the order of files
+      (scripts/tools/first_departures.py). Repeat the trip unchanged.
     register: [campaign, planner, scenario, start, step of the restart, person, expected ending]
   restart_one_second_later:
     section: "7.1, restart"

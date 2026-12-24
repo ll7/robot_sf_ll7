@@ -1,6 +1,7 @@
 """Generate the scenes of the counter-experiments: known scenes with one thing changed.
 
-* The three scaled doorways of the main set without people. The maps stay the ones of the main set.
+* The three scaled doorways of the main set without people, and the one with three people without the
+  scripted pause in it. The maps stay the ones of the main set.
 * The five layouts of the 21 sidewalk scenes without people, on their own maps.
 * A corridor 4 m long, 1.50, 1.65 or 1.80 m wide. One person comes the other way on the centre
   line or 0.16 m beside it. In a file of its own: 1.50 m wide, centre line, the person 3 s later, so
@@ -40,9 +41,12 @@ MAIN_SCHEDULE = SCHEDULES / "release_v0_2_0_main_free_travel_v1.yaml"
 SIDEWALK_SCHEDULE = SCHEDULES / "release_v0_2_0_norm_set_free_travel_v1.yaml"
 SCHEDULE = SCHEDULES / "counter_scenes_v0_2_0.yaml"
 LATER_SCHEDULE = SCHEDULES / "counter_corridor_later.yaml"
+NO_PAUSE_SCHEDULE = SCHEDULES / "counter_doorway_no_pause.yaml"
 HALF_STEP_SCHEDULE = SCHEDULES / "release_v0_2_0_main_half_step.yaml"
 
 DOORWAYS = tuple(f"classic_doorway_{level}_scaled_v1" for level in ("low", "medium", "high"))
+#: The doorway in which the first of three people stops for 5 s.
+PAUSE_DOORWAY = DOORWAYS[-1]
 
 #: One scene for each layout. Without people the scenes of a layout are the same scene.
 SIDEWALK_LAYOUTS = tuple(
@@ -211,6 +215,15 @@ def _variant(entry: dict[str, Any], tag: str, **changes: Any) -> dict[str, Any]:
     return entry
 
 
+def _without_pauses(entry: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return the scene's people without their scripted stops on the way, and nothing else changed."""
+    people = deepcopy(entry["single_pedestrians"])
+    pauses = [person.pop("wait_at", None) for person in people]
+    if not any(pauses):
+        raise ValueError(f"{entry['name']}: nobody pauses here")
+    return people
+
+
 def _text(title: str, payload: dict[str, Any]) -> str:
     payload = json.loads(json.dumps(payload))  # shared lists would become YAML references
     return (
@@ -245,6 +258,21 @@ def render_all() -> dict[Path, str]:
     changed = [_variant(e, "no_people", **{_NO_PEOPLE: True}) for e in doors]
     files[SCENARIOS / "counter_doorways.yaml"] = _text(
         "the scaled doorways without people", {**main, "scenarios": changed}
+    )
+    walking = [
+        _variant(e, "no_pause", single_pedestrians=_without_pauses(e))
+        for e in doors
+        if e["name"] == PAUSE_DOORWAY
+    ]
+    files[SCENARIOS / "counter_doorway_no_pause.yaml"] = _text(
+        "the scaled doorway with three people, nobody pauses on the way",
+        {**main, "scenarios": walking},
+    )
+    files[NO_PAUSE_SCHEDULE] = _text(
+        "time limit of the scaled doorway without the pause",
+        _schedule(
+            {e["name"]: main_steps[e["name"].split("__")[0]] for e in walking}, "free_travel_time"
+        ),
     )
     # Keep the shared schedule byte-stable for existing campaign checksums. These
     # historical limits do not register scenes or enable the retired route.

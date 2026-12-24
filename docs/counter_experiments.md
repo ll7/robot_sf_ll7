@@ -84,7 +84,8 @@ who walk. `orca_walking_gap` drives the 57 reference scenes and `orca_walking_ga
 event scenes without their controls, both with `orca_walking_margin_m: 0.12`: people who walk get the
 same margin, people who stand and walls keep theirs. Standing is a velocity of exactly zero. The value
 was not tuned. The partners are ORCA's own trips of `main` and `wave_2` on the same starts. They stay
-the entry of ORCA in the comparison of the planners. `repeat_orca_walking_gap` drives four trips twice.
+the entry of ORCA in the comparison of the planners. `repeat_orca_walking_gap` drives the first start of
+two reference scenes and two event scenes once more, four trips.
 
 `algorithm_metadata.config` holds the margin. A row without the entry used 0.0, which also holds for
 all rows from before the setting existed: the default is not written, so their settings and hashes

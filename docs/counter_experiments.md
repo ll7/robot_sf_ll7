@@ -58,6 +58,25 @@ The first case out of many, for example the first departure with a contact, foll
 switch adds its own count to the planner's diagnostics. A count of zero means that the switch
 never acted, so the trip says nothing about the rule.
 
+### Risk-DWA and Predictive CEM when all final candidates fail (6.3)
+
+The main profiles use `emergency_choice: least_shortfall` by default. After the ordinary
+search and escape checks, each planner ranks rejected commands by their worst clearance margin
+and breaks ties by progress. For CEM the test concerns the final comparison, which can reject
+the first command held constant even when a sampled sequence passed.
+
+`risk_dwa_brakes` and `predictive_cem_brakes` each change one profile setting to
+`emergency_choice: brake`. They request zero linear speed and zero yaw rate on that decision.
+The drive still limits the change in velocity. Risk-DWA's usual reachable braking candidate
+can itself have nonzero speed or turn rate.
+
+The brake runs write `algorithm_metadata.planner_runtime.emergency`. Its `choice` is the
+active rule. The one-based command numbers in `acted_steps` include every use, even if the
+ordinary winner was already zero. The subset in `changed_steps` counts only replacements of
+a nonzero command on that same observation. After paths diverge this comparison is local to
+the brake trip. Compare paired runs separately for the first differing command and the ending.
+The reference keeps its original record, including `no_admissible_command` in the step trace.
+
 ### What the forecasting planners record at each step
 
 These values stand under `steps[k].planner` of the recorded path. They are records only: no command,

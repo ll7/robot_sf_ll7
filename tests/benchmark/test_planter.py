@@ -150,3 +150,22 @@ def test_rotate_track_to_map_and_exclude_remembered_person():
     checks = h.record()["planter_stop"]["observations"]
     assert checks[0]["velocity_m_s"] == pytest.approx([0, -1])
     assert not checks[1]["visible"]
+
+
+def test_replay_copy_keeps_source_and_separates_conditions():
+    from scripts.tools.replay_planter import replay_input
+
+    settings = {"planter_stop": {"rule": "path", "gap_m": 2.25}}
+    row = {
+        "scenario_id": "counter_planter_1p18",
+        "algorithm_metadata": {"episode_interventions": {"planter_stop": {"release": None}}},
+        "scenario_params": {"simulation_config": {"interventions": settings,
+                                                  "prf_config": {"is_active": False}}},
+    }
+    name, replay = replay_input(row)
+    assert name == "planter_short_path_off"
+    assert replay["scenario_params"]["simulation_config"] == {"prf_config": {"is_active": False}}
+    assert row["scenario_params"]["simulation_config"]["interventions"] == settings
+    settings["delay_release"] = {"step": 0, "seconds": 1}
+    with pytest.raises(ValueError):
+        replay_input(row)

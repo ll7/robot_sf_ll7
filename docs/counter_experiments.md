@@ -395,3 +395,39 @@ off means the known behavior, the current state can be read, and both the off st
 that will be used are tested, not every combination. Splitting the simulation step from the control
 step follows [dm_control](https://arxiv.org/abs/2006.12983). There is no switch service and no toggle
 removal date: the switches are settings of one study, and the study's files must stay repeatable.
+
+## The planter in §7.7
+
+The twelve conditions named `planter_{short,turn}_{clock,edge,path}_{on,off}` each use
+the goal driver and the same three widths. Use one private corridor panel throughout.
+Generate the complete set with the usual counter-experiment builder and the campaign draw.
+The free-travel limit is 515 steps in each scene. Regenerate the maps, scene matrix and
+separate schedule with `python -m robot_sf.benchmark.scenario.counter_scene_cells`.
+
+The front brakes to 2.25 m or 0.75 m before the planter. The driver still controls turning.
+Clock frees the command at 7 s. Edge waits for the entire pedestrian disc to leave on the
+near side. Path extends her observed velocity for one second in map coordinates. It waits
+until the distance from that segment to the robot's remaining route exceeds the sum of
+the radii. Use only a current track. A tangent still blocks the route. Losing sight gives
+no permission. None of the three rules can lift the hold after the recording has ended.
+
+Read `algorithm_metadata.episode_interventions.planter_stop`. A decision at step k reads
+frame k and controls the move to frame k+1. The observations end with the release decision
+or the last available command. They record the rule, time and, for the two position tests,
+whether the observation was live and the signed margin when available. `release` is null
+if the trip ended first. `last_held` is the last decision before permission, even if the
+planner asked for less than the cap. `steps_changed` counts only actual cuts to speed.
+Keep permission, realized stop and subsequent motion distinct.
+
+For solo walks and checked continuation use only the twelve planter outputs together, with
+no repeats or other conditions in the input directories. Run inside the private workspace.
+
+```bash
+python -m scripts.tools.replay_planter --recorded "$PLANTER" --out "$WALKS" --expected-version "$VERSION"
+```
+
+This reader distinguishes the twelve goal recordings by condition, preserves the source row
+and removes only the planter cap on the replay copy. Recorded environment actions already
+include its effect. The ordinary replay guard remains in force. Each complete matched set
+has one solo walk. Only clean arrivals undergo command replay. Check the expected number
+of sets separately, since a whole absent set has no recording to inspect.

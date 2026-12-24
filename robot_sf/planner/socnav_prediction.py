@@ -17,6 +17,7 @@ from robot_sf.planner import socnav as _socnav
 from robot_sf.planner.clearance_geometry import (
     CENTER_CLEARANCE_V1,
     pedestrian_clearance,
+    smallest_surface_gap,
     validate_clearance_model,
 )
 from robot_sf.planner.obstacle_features import (
@@ -69,6 +70,8 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
 
     # The candidate lattice spans the bound plant's reverse range (#10675).
     reverse_aware = True
+    # Observational only: command, forecasts, mask, steps and observation of the last ``plan`` call.
+    _chosen_move: tuple[tuple[float, float], np.ndarray, np.ndarray, int, dict] | None = None
 
     def __init__(self, config: SocNavPlannerConfig | None = None, *, allow_fallback: bool = False):
         """Initialize predictive planner adapter and deferred model loading."""
@@ -2019,6 +2022,7 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
         Returns:
             tuple[float, float]: Linear and angular command.
         """
+        self._chosen_move = None
         robot_state, goal_state, _ped_state = self._socnav_fields(observation)
         robot_pos = np.asarray(robot_state.get("position", [0.0, 0.0]), dtype=float)[:2]
         goal = np.asarray(goal_state.get("current", [0.0, 0.0]), dtype=float)[:2]
@@ -2045,11 +2049,39 @@ class PredictionPlannerAdapter(SamplingPlannerAdapter):
             steps=steps,
             best=best,
         )
+        self._chosen_move = (best, future_batch, mask, steps, observation)
         return best
+
+    def _forecast_gap(self) -> float | None:
+        """Return the smallest forecast gap to a pedestrian on the last chosen command.
+
+        The command is held for the whole look-ahead, as in the planner's last comparison. The gap
+        is measured between the surfaces, in metres. It is worked out only when somebody asks, so
+        it takes no part in the decision or its time.
+
+        Returns:
+            The gap, or None when the last call chose nothing or saw nobody.
+        """
+        if self._chosen_move is None:
+            return None
+        (v, w), futures, mask, steps, observation = self._chosen_move
+        dt = max(float(self.config.predictive_rollout_dt), 1e-3)
+        path = self._rollout_robot(v=v, w=w, dt=dt, steps=max(1, steps), observation=observation)
+        gaps = [
+            smallest_surface_gap(
+                future[mask > 0.5],
+                path,
+                robot_radius=self.config.predictive_robot_radius,
+                pedestrian_radius=self.config.predictive_pedestrian_radius,
+            )
+            for future in futures
+        ]
+        return min((gap for gap in gaps if gap is not None), default=None)
 
     def diagnostics(self) -> dict[str, Any]:
         """Return execution diagnostics, including before adapter initialization."""
         return {
+            "last_decision": {"forecast_gap_m": self._forecast_gap()},
             "planner_type": "PredictionPlannerAdapter",
             "prediction_execution_contract": (
                 "native_motion_static_footprint_v2"

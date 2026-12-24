@@ -61,6 +61,27 @@ def pedestrian_clearance(
     return distance
 
 
+def smallest_surface_gap(
+    people: np.ndarray, path: np.ndarray, *, robot_radius: float | None, pedestrian_radius: float
+) -> float | None:
+    """Return the smallest gap between the surfaces of the robot and the people, in metres.
+
+    Args:
+        people: Places of each person at each step, shape (people, steps, 2).
+        path: Places of the robot at the same steps, shape (steps, 2), in the same frame.
+        robot_radius: Radius of the robot. Without one there is no surface.
+        pedestrian_radius: Radius of a person.
+
+    Returns:
+        The gap, negative where the bodies overlap, or None without people, steps or a radius.
+    """
+    steps = min(people.shape[1], len(path)) if people.ndim == 3 else 0
+    if robot_radius is None or steps == 0 or len(people) == 0:
+        return None
+    distances = np.linalg.norm(people[:, :steps] - path[None, :steps], axis=2)
+    return float(np.min(distances)) - float(robot_radius) - float(pedestrian_radius)
+
+
 def occupied_cell_clearance(
     row_offsets: np.ndarray,
     column_offsets: np.ndarray,

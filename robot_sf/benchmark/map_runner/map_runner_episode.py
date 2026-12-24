@@ -3420,7 +3420,7 @@ def _surface_clearances_m(
 
 
 def _simulation_trace_decision_fields(decision: Any) -> dict[str, Any]:
-    """Copy the available planner decision counters into a simulation trace.
+    """Copy the available planner decision counters and forecast gap into a simulation trace.
 
     Returns:
         Available counters, or an empty mapping when the decision is unavailable.
@@ -3435,6 +3435,10 @@ def _simulation_trace_decision_fields(decision: Any) -> dict[str, Any]:
             "recovery_command",
             "recovery_command_count",
             "recovery_kind",
+            "forecast_gap_m",
+            "moves_tried",
+            "moves_rejected_pedestrian",
+            "moves_rejected_wall_only",
         )
         if key in decision
     }

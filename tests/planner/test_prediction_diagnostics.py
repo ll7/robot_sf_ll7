@@ -17,6 +17,7 @@ def test_prediction_diagnostics_unbound(initialized):
         else PredictionPlannerAdapter.__new__(PredictionPlannerAdapter)
     )
     assert adapter.diagnostics() == {
+        "last_decision": {"forecast_gap_m": None},
         "planner_type": "PredictionPlannerAdapter",
         "prediction_execution_contract": "unbound_command_rollout_v1",
         "static_geometry_bound": False,
@@ -35,6 +36,7 @@ def test_prediction_diagnostics_tracks_environment_binding():
         )
     )
     assert adapter.diagnostics() == {
+        "last_decision": {"forecast_gap_m": None},
         "planner_type": "PredictionPlannerAdapter",
         "prediction_execution_contract": "native_motion_static_footprint_v2",
         "static_geometry_bound": True,
@@ -43,6 +45,7 @@ def test_prediction_diagnostics_tracks_environment_binding():
         SimpleNamespace(config=SimpleNamespace(robot_config=DifferentialDriveSettings()))
     )
     assert adapter.diagnostics() == {
+        "last_decision": {"forecast_gap_m": None},
         "planner_type": "PredictionPlannerAdapter",
         "prediction_execution_contract": "unbound_command_rollout_v1",
         "static_geometry_bound": False,

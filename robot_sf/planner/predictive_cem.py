@@ -21,6 +21,7 @@ from robot_sf.planner.clearance_geometry import (
     obstacle_rollout_admissible,
     occupied_cell_clearance,
     pedestrian_clearance,
+    smallest_surface_gap,
     surface_search_radius_cells,
     validate_clearance_model,
     validate_surface_clearance_radii,
@@ -127,6 +128,12 @@ class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
 
     # Observational only: the target chosen by the last ``plan`` call (world x, y).
     _last_target_xy: tuple[float, float] | None = None
+    # Observational only: the command chosen by the last ``plan`` call with its forecast, and how
+    # many sampled moves its search tried and lost to the limits.
+    _chosen_move: tuple[tuple[float, float], np.ndarray, np.ndarray, int, dict] | None = None
+    _moves_tried = 0
+    _moves_rejected_pedestrian = 0
+    _moves_rejected_wall_only = 0
     # Samples extend below zero when the bound plant accepts reverse.
     reverse_aware = True
 
@@ -758,6 +765,12 @@ class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
             if hc is not None:
                 alive[s] = False
                 costs[s] = hc
+        near_person = (min_clear < float(self.config.hard_ped_clearance)) | (
+            first_clear < float(self.config.first_step_ped_clearance)
+        )
+        self._moves_tried += samples
+        self._moves_rejected_pedestrian += int(np.count_nonzero(near_person))
+        self._moves_rejected_wall_only += int(np.count_nonzero(~alive & ~near_person))
 
         if not np.any(alive):
             return costs
@@ -1023,6 +1036,8 @@ class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
         self._no_admissible_command = False
         self._recovery_kind = None
         self._recovery_command = False
+        self._chosen_move = None
+        self._moves_tried = self._moves_rejected_pedestrian = self._moves_rejected_wall_only = 0
         # Recovery rollouts consume observed speed and yaw rate, including
         # sampled/anchor/stop sequences, rather than assuming the body is at rest.
         robot_pos, heading, _, goal = self._extract_state(observation)
@@ -1206,7 +1221,39 @@ class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
                     grid_payload=grid_payload,
                 ),
             )
-        return self._finish_search(action, goal, error, horizon, score, first)
+        command = self._finish_search(action, goal, error, horizon, score, first)
+        self._chosen_move = (command, future, mask, horizon, observation)
+        return command
+
+    def _forecast_gap(self) -> float | None:
+        """Return the smallest forecast gap to a pedestrian on the last chosen command.
+
+        The command is held for the whole look-ahead, as in the final comparison of the released
+        profile. The gap is measured between the surfaces, in metres. It is worked out only when
+        somebody asks, so it takes no part in the decision or its time.
+
+        Returns:
+            The gap, or None when the last call chose nothing or saw nobody.
+        """
+        if self._chosen_move is None:
+            return None
+        command, future, mask, horizon, observation = self._chosen_move
+        sequence = self._constant_sequence(command, horizon)
+        robot_pos, heading, _, _ = self._extract_state(observation)
+        if self._native_rollout_available():
+            path = self._recovery_drive_rollout(sequence, observation, robot_pos, heading)[0]
+        else:
+            dt = float(self.config.rollout_dt)
+            turned = np.arange(horizon) * command[1] * dt
+            path = np.cumsum(
+                command[0] * dt * np.column_stack((np.cos(turned), np.sin(turned))), axis=0
+            )
+        return smallest_surface_gap(
+            future[mask > 0.5],
+            path,
+            robot_radius=self.config.socnav.predictive_robot_radius,
+            pedestrian_radius=self.config.socnav.predictive_pedestrian_radius,
+        )
 
     def _finish_search(self, action, goal, error, horizon, score, first) -> tuple[float, float]:
         """Return the selected command after checking any priority turn against all margins."""
@@ -1247,6 +1294,10 @@ class PredictiveCEMAdapter(OccupancyAwarePlannerMixin):
             "no_admissible_command_count": self._no_admissible_command_count,
             "recovery_command": self._recovery_command,
             "recovery_command_count": self._recovery_command_count,
+            "forecast_gap_m": self._forecast_gap(),
+            "moves_tried": self._moves_tried,
+            "moves_rejected_pedestrian": self._moves_rejected_pedestrian,
+            "moves_rejected_wall_only": self._moves_rejected_wall_only,
         }
         extra = {}
         config = getattr(self, "config", None)

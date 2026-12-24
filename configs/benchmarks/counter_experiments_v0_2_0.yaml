@@ -5,7 +5,7 @@
 #   scenario_matrix     other scenes, with the time limits in scenario_horizons
 #   scenarios           only these scenes
 #   planners            only these planners; a value names another profile
-#   simulation_config, robot_config   settings on top of the campaign's own
+#   simulation_config, robot_config, observation_visibility   settings on top of the campaign's own
 #   dt                  another simulation step
 #   campaigns           the condition runs once in each of these campaigns, instead of ``campaign``
 #   conditions_from     repeat every condition whose name begins like this; the name and the starts
@@ -237,6 +237,16 @@ conditions:
     scenario_matrix: configs/scenarios/counter_sidewalks_empty.yaml
     scenario_horizons: configs/benchmarks/horizon_schedules/counter_scenes_v0_2_0.yaml
     starts: 10
+    use: study
+  # Late sight at the blind corners: the event scenes once more with full view. The person is then
+  # in every observation, also behind the wall. Partner: the same scene and start in wave_2.
+  blind_corner_full_view:
+    section: "7.5"
+    campaign: wave_2
+    scenarios: [wave_2_blind_corner_1p80_h06, wave_2_blind_corner_1p80_h10, wave_2_blind_corner_1p80_h16,
+      wave_2_blind_corner_2p50_h06, wave_2_blind_corner_2p50_h10, wave_2_blind_corner_2p50_h16]
+    observation_visibility: {enabled: false}
+    starts: 30
     use: study
   # One goal driver. Clock isolates place. Edge and path compare departure rules.
   planter_short_clock_on:
@@ -524,6 +534,14 @@ conditions:
     scenes_per_campaign: 2
     starts: 1
     use: check
+  repeat_blind_corner_full_view:
+    section: "3"
+    campaign: wave_2
+    scenarios: [wave_2_blind_corner_1p80_h10, wave_2_blind_corner_2p50_h10]
+    observation_visibility: {enabled: false}
+    starts: 1
+    use: check
+    repeat_of: blind_corner_full_view
   # The brake swap again, in the same two scenes as the campaigns.
   repeat_risk_dwa_brakes:
     section: "3"

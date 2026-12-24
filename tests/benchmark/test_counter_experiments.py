@@ -222,7 +222,9 @@ def test_every_condition_changes_its_campaign_and_counts_the_planned_trips():
     planter = {name: n for name, n in trips.items() if name.startswith("repeat_planter_")}
     assert sum(planter.values()) == 42
     assert trips["repeat_risk_dwa_brakes"] == trips["repeat_predictive_cem_brakes"] == 2
-    assert sum(n for name, n in trips.items() if name.startswith("repeat_")) == 308 + 42 + 4
+    assert trips["blind_corner_full_view"] == 1800
+    assert trips["repeat_blind_corner_full_view"] == 20
+    assert sum(n for name, n in trips.items() if name.startswith("repeat_")) == 308 + 42 + 4 + 20
     assert trips["following_rule"] == 3300
     assert trips["other_computer"] == trips["without_recording"] == trips["computing_time"] == 60
     assert trips["passable_passages"] == 1400
@@ -343,6 +345,30 @@ def test_later_conditions_are_built_only_by_name(tmp_path):
     assert len(_built(tmp_path / "two", *chosen)) == 30
     with pytest.raises(ValueError, match="does not have"):
         _built(tmp_path / "none", *chosen[:2], "--planners", "nobody")
+
+
+CORNERS = [f"wave_2_blind_corner_{w}_{h}" for w in ("1p80", "2p50") for h in ("h06", "h10", "h16")]
+
+
+def test_blind_corners_with_full_view_change_the_view_and_nothing_else():
+    table = parts.conditions()
+    name = "blind_corner_full_view"
+    condition = table[name]
+    assert (condition["section"], condition["starts"], condition["use"]) == ("7.5", 30, "study")
+    campaign, limits = parts.campaign_for(name, condition)
+    events, all_limits = parts.campaign_for(name, {"campaign": "wave_2"})
+    assert campaign["scenario_candidates"] == list(limits) == CORNERS
+    assert limits == {scene: all_limits[scene] for scene in CORNERS}
+    view = campaign["scenario_overrides"]["observation_visibility"]
+    assert view.pop("enabled") is False
+    assert events["scenario_overrides"]["observation_visibility"].pop("enabled") is True
+    assert {**campaign, "scenario_candidates": events["scenario_candidates"]} == events
+    # The same switch as the campaign with full view.
+    full, _ = parts.campaign_for("full", {"campaign": "perfect_perception"})
+    assert full["scenario_overrides"]["observation_visibility"] == {**view, "enabled": False}
+    repeat = table[f"repeat_{name}"]
+    shared = {"section": "3", "starts": 1, "use": "check", "repeat_of": name}
+    assert repeat == {**condition, **shared, "scenarios": [CORNERS[1], CORNERS[4]]}
 
 
 @pytest.mark.parametrize("name", ["risk_dwa_brakes", "predictive_cem_brakes"])

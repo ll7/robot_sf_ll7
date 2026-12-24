@@ -125,3 +125,20 @@ def test_unseen_person_does_not_clear_path_even_if_simulator_knows_position():
     )
     assert h.apply(1, (1, 0), frame(y=6)) == (1, 0)
     assert h.record()["planter_stop"]["last_held"]["visible"] is False
+
+
+def test_rotate_track_to_map_and_exclude_remembered_person():
+    from math import pi
+    h = hold("path")
+    env = frame(y=7)
+    env.state = NS(sensors=NS(current_pedestrian_visibility=(True,)))
+    obs = {"robot_heading": [pi / 2], "pedestrians_count": [1],
+           "pedestrians_positions": [[8, 7]], "pedestrians_velocities": [[-1, 0]]}
+    h.observation(obs)
+    assert h.apply(0, (1, 0), env)[0] == 0  # walking down across the strip
+    env.state.sensors.current_pedestrian_visibility = (False,)
+    h.observation({**obs, "pedestrians_velocities": [[1, 0]]})
+    assert h.apply(1, (1, 0), env)[0] == 0
+    checks = h.record()["planter_stop"]["observations"]
+    assert checks[0]["velocity_m_s"] == pytest.approx([0, -1])
+    assert not checks[1]["visible"]

@@ -1,6 +1,7 @@
 """Check trips that plan the robot's route again against their reference with a fixed route.
 
-    uv run python scripts/validation/check_new_route_trips.py --reference OUT ... --trips OUT ...
+    uv run python scripts/validation/check_new_route_trips.py --reference OUT ... --trips OUT ... \\
+        --expected-version COMMIT
 
 Each OUT is a folder with ``episodes.jsonl`` files at any depth. For every trip of a condition with
 ``robot_route_again_margin_m`` the check does the following:
@@ -43,6 +44,7 @@ from scripts.validation.compare_trips import (  # noqa: E402
     load,
     recording,
 )
+from scripts.validation.trip_version import add_expected_version, check_version  # noqa: E402
 
 KEY = "robot_route_again"
 RECORD_TOLERANCE = 1e-9
@@ -121,6 +123,8 @@ def finding(
     if record is None:
         raise ValueError(f"{scene}: no record of a new route")
     x, y = recording(*first), recording(*second)
+    if x.get("git_hash") != first[0]["git_hash"] or y.get("git_hash") != second[0]["git_hash"]:
+        raise ValueError("Recording has a different simulator version")
     expected, points = replay(second[0], y, _fixed_route(x["steps"]))
     if place := difference(json.loads(json.dumps(expected)), record, RECORD_TOLERANCE, "record"):
         return f"{place} is not what the rule does on this path"
@@ -181,11 +185,17 @@ def main(argv: list[str] | None = None) -> int:
         1 for a finding or a trip without a reference, otherwise 0.
     """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    add_expected_version(parser)
     parser.add_argument("--reference", type=Path, nargs="+", required=True)
     parser.add_argument("--trips", type=Path, nargs="+", required=True)
     parser.add_argument("--tolerance", type=float, default=0.0)
     args = parser.parse_args(argv)
-    result = check(load(*args.reference), load(*args.trips), tolerance=args.tolerance)
+    reference, trips = load(*args.reference), load(*args.trips)
+    for key, (row, _) in trips.items():
+        check_version(row, args.expected_version)
+        if key in reference:
+            check_version(reference[key][0], args.expected_version)
+    result = check(reference, trips, tolerance=args.tolerance)
     print(
         f"{result['trips']} trips checked, {len(result['findings'])} with a finding, "
         f"{result['alone']} without a reference"

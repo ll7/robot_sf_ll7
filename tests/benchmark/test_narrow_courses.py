@@ -15,7 +15,7 @@ from robot_sf.benchmark.map_runner import map_runner
 from robot_sf.benchmark.scenario import narrow_courses as courses
 from robot_sf.training.scenario_loader import build_robot_config_from_scenario, load_scenarios
 from scripts.tools import build_counter_experiment_parts as parts
-from scripts.validation.narrow_rows import trial
+from scripts.validation import narrow_rows
 
 
 def test_narrow_campaign():
@@ -148,7 +148,7 @@ def test_empty_trip(bend):
 
 
 def test_private_row(bend):
-    data = trial(bend, "goal", 0, fresh=False)
+    data = narrow_rows.trial(bend, "goal", 0, fresh=False)
     assert data["end"] == "arrival"
     assert data["arrival_s"] == data["steps"] / 10 and data["arrived_by_20s"]
     assert len(data["path"]) == len(data["controls"]) + 1 == data["steps"] + 1
@@ -174,7 +174,7 @@ def test_unavailable_metric_is_distinct_from_planner_fallback(bend):
     meta = bend["algorithm_metadata"]
     bad = {**meta, "planner_runtime": {"fallback_triggered": True}}
     with pytest.raises(ValueError, match="Planner fallback"):
-        trial({**bend, "algorithm_metadata": bad}, "goal", 0, fresh=False)
+        narrow_rows.trial({**bend, "algorithm_metadata": bad}, "goal", 0, fresh=False)
 
 
 def test_ten_poses_are_new_and_paired():
@@ -190,3 +190,32 @@ def test_ten_poses_are_new_and_paired():
     pilot, fresh = displacements(3), displacements(10)
     assert len(pilot) == 3 and len(fresh) == 10
     assert pilot.isdisjoint(fresh), "repeated pilot poses"
+
+
+def test_export_requires_expected_version(bend, tmp_path, monkeypatch):
+    data = narrow_rows.trial(bend, "goal", 0, fresh=False)
+    monkeypatch.setattr(courses, "cells", lambda: {"goal": [(data["kind"], data["cm"])]})
+    panel = list(narrow_rows.DEV_SEEDS[:3])
+    folder = tmp_path / "goal"
+    folder.mkdir()
+    rows = []
+    params = bend["scenario_params"]
+    for i, seed in enumerate(panel):
+        sim = {**params["simulation_config"], "narrow_course_offset_m": courses.displacement(i, 3)}
+        rows.append({**bend, "seed": seed, "scenario_params": {**params, "simulation_config": sim}})
+    source = folder / "episodes.jsonl"
+    source.write_text("\n".join(map(json.dumps, rows)))
+    out = tmp_path / "trips.jsonl"
+    with pytest.raises(ValueError, match="simulator version"):
+        narrow_rows.export([folder], panel, out, fresh=False, expected_version="b" * 40)
+    assert not out.exists()
+    narrow_rows.export([folder], panel, out, fresh=False, expected_version=bend["git_hash"])
+    assert [json.loads(line)["version"] for line in out.read_text().splitlines()] == [
+        bend["git_hash"]
+    ] * 3
+    original = out.read_bytes()
+    rows[-1]["git_hash"] = "b" * 40
+    source.write_text("\n".join(map(json.dumps, rows)))
+    with pytest.raises(ValueError, match="simulator version"):
+        narrow_rows.export([folder], panel, out, fresh=False, expected_version=bend["git_hash"])
+    assert out.read_bytes() == original

@@ -18,6 +18,7 @@ from robot_sf.benchmark.fallback_policy import (
 )
 from robot_sf.benchmark.scenario import narrow_courses as courses
 from robot_sf.benchmark.seed_bands import DEV_SEEDS
+from scripts.validation.trip_version import add_expected_version, check_version
 
 
 def _ending(row: dict) -> str:
@@ -130,7 +131,7 @@ def trial(row: dict, planner: str, index: int, *, fresh: bool) -> dict:
     }
 
 
-def _records(folders: list[Path], panel: list[int], *, fresh: bool):
+def _records(folders: list[Path], panel: list[int], *, fresh: bool, expected_version: str):
     """Yield a checked result and a digest of its original private record."""
     for folder in folders:
         for file in sorted(folder.rglob("episodes.jsonl")):
@@ -138,6 +139,7 @@ def _records(folders: list[Path], panel: list[int], *, fresh: bool):
             with file.open("rb") as source:
                 for raw in source:
                     row = json.loads(raw)
+                    check_version(row, expected_version)
                     if row["seed"] not in panel:
                         raise ValueError("Unexpected trial")
                     i = panel.index(row["seed"])
@@ -149,7 +151,9 @@ def _records(folders: list[Path], panel: list[int], *, fresh: bool):
                     yield planner, i, data
 
 
-def export(folders: list[Path], panel: list[int], out: Path, *, fresh: bool) -> None:
+def export(
+    folders: list[Path], panel: list[int], out: Path, *, fresh: bool, expected_version: str
+) -> None:
     """Require one complete panel and one simulator revision before publishing rows."""
     size = 10 if fresh else 3
     if len(panel) != size or any(type(n) is not int for n in panel) or len(set(panel)) != size:
@@ -162,17 +166,15 @@ def export(folders: list[Path], panel: list[int], out: Path, *, fresh: bool) -> 
         for kind, cm in cells
         for i in range(size)
     }
-    versions = set()
     tmp = out.with_suffix(".partial")
     with tmp.open("w", encoding="utf-8") as sink:
-        for planner, i, data in _records(folders, panel, fresh=fresh):
+        for planner, i, data in _records(
+            folders, panel, fresh=fresh, expected_version=expected_version
+        ):
             key = planner, data["kind"], data["cm"], i
             if key not in pending:
                 raise ValueError("Duplicate or unexpected passage cell")
             pending.remove(key)
-            versions.add(data["version"])
-            if len(versions) != 1 or not data["version"]:
-                raise ValueError("Mixed or missing simulator revision")
             print(json.dumps(data, allow_nan=False), file=sink, flush=True)
         if pending:
             raise ValueError(f"Missing {len(pending)} passage trips")
@@ -182,6 +184,7 @@ def export(folders: list[Path], panel: list[int], out: Path, *, fresh: bool) -> 
 def main() -> None:
     """Read campaign folders without echoing private identifiers."""
     parser = argparse.ArgumentParser(description=__doc__)
+    add_expected_version(parser)
     parser.add_argument("folders", type=Path, nargs="+")
     parser.add_argument("--out", type=Path, required=True)
     choice = parser.add_mutually_exclusive_group(required=True)
@@ -192,7 +195,13 @@ def main() -> None:
     panel = (
         list(DEV_SEEDS[:3]) if args.development else yaml.safe_load(args.fresh_panel.read_text())
     )
-    export(args.folders, panel, args.out, fresh=not args.development)
+    export(
+        args.folders,
+        panel,
+        args.out,
+        fresh=not args.development,
+        expected_version=args.expected_version,
+    )
 
 
 if __name__ == "__main__":

@@ -3,7 +3,8 @@
 How much later people reach their goal because of the robot needs two runs of the same start: one
 without the robot, and the recorded trip continued after the robot has arrived::
 
-    uv run python scripts/tools/drive_people_without_robot.py --recorded RUN ... --out OUT --share 0/4
+    uv run python -m scripts.tools.drive_people_without_robot --recorded RUN ... --out OUT \\
+        --share 0/4 --expected-version COMMIT
 
 Each RUN is a folder with ``episodes.jsonl`` files and their paths, at any depth.
 
@@ -64,6 +65,7 @@ from robot_sf.common.artifact_paths import get_repository_root
 from robot_sf.gym_env.environment_factory import make_robot_env
 from robot_sf.ped_npc.ped_robot_force import PedRobotForce
 from robot_sf.training.scenario_loader import check_separate_conditions
+from scripts.validation.trip_version import add_expected_version, check_version
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
@@ -98,6 +100,7 @@ def _check_row(row: dict[str, Any], stored: dict[str, Any]) -> None:
     scenario = row["scenario_params"]
     check_separate_conditions(scenario, replay=True)
     for name, said in (
+        ("git_hash", [row["git_hash"]]),
         ("scenario_id", [row["scenario_id"]]),
         ("seed", [row["seed"]]),
         ("horizon", [row["horizon"], scenario["run_horizon"]]),
@@ -109,6 +112,7 @@ def _check_row(row: dict[str, Any], stored: dict[str, Any]) -> None:
 
 
 _HEADER_NAMES = {
+    "git_hash": "simulator version",
     "scenario_id": "scene",
     "seed": "start",
     "horizon": "time limit",
@@ -170,6 +174,8 @@ def read_recording(row: dict[str, Any], path: Path) -> Recording:
 
 def recorded_trips(
     folders: list[Path],
+    *,
+    expected_version: str,
 ) -> tuple[dict[tuple[str, int], list[tuple[dict, Path]]], list[tuple[str, str]]]:
     """Return the rows of every scene and start with their path files.
 
@@ -192,6 +198,7 @@ def recorded_trips(
                     reason = f"damaged row {number} of {file}: {type(error).__name__}"
                     damaged.append((file.parent.name.split("__")[0], reason))
                     continue
+                check_version(row, expected_version)
                 trips.setdefault(key, []).append((row, path))
     return trips, damaged
 
@@ -586,6 +593,7 @@ def main(argv: list[str] | None = None) -> int:
         0 when every run of the share is there, 1 when a run was refused.
     """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    add_expected_version(parser)
     parser.add_argument("--recorded", type=Path, nargs="+", required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--share", default="0/1", help="part i of n, written i/n")
@@ -593,7 +601,7 @@ def main(argv: list[str] | None = None) -> int:
     part, parts = (int(v) for v in args.share.split("/"))
     if not 0 <= part < parts:
         parser.error("--share needs i/n with 0 <= i < n")
-    trips, damaged = recorded_trips(args.recorded)
+    trips, damaged = recorded_trips(args.recorded, expected_version=args.expected_version)
     share = _Share(args.out, args.share)
     for planner, reason in damaged if part == 0 else ():
         share.refuse(None, None, planner, reason)

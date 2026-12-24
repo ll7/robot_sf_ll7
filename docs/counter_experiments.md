@@ -17,6 +17,16 @@ separately. The loader rejects mixed conditions. Replay checks each recording be
 trips. The standing trigger belongs to route planning. Waiting outside and backing out each
 require their own trip.
 
+For the commands below, set `VERSION` to the full simulator commit recorded when preparing
+the run. Supply it independently of the files being checked. The turn selector, paired sides,
+route check, narrow export and pedestrian replay all require `--expected-version "$VERSION"`.
+For example, to replay one share of the recorded trips, run
+
+```bash
+python -m scripts.tools.drive_people_without_robot --recorded "$MAIN" --out "$REPLAY" \
+  --share 0/4 --expected-version "$VERSION"
+```
+
 ## Where a change is written down
 
 | Change | Set in | Recorded in every row |
@@ -70,7 +80,8 @@ while read -r part; do
     --campaign-id "$part" --output-root "$ROUND/results" --workers 1
 done < "$ROUND/queue_rside_here.txt"
 python -m scripts.validation.paired_sides --original "$MAIN" "$WAVE" \
-  --mirrored "$ROUND/results" --starts-file "$POOL" --out "$ROUND/sides.jsonl"
+  --mirrored "$ROUND/results" --starts-file "$POOL" --out "$ROUND/sides.jsonl" \
+  --expected-version "$VERSION"
 ```
 
 The mirrored episode row has `scenario_params.side_test` in its identity and a `side_test` result.
@@ -121,11 +132,14 @@ after `doorway_route_again_after_standing` has finished. Give it only the late-r
 and the original draw file. Use a fresh output directory with an existing parent.
 
 ```bash
-python -m scripts.tools.select_late_turns --trips "$LATE" --starts-file "$POOL" --out "$ROUND"
+python -m scripts.tools.select_late_turns --trips "$LATE" --starts-file "$POOL" --out "$ROUND" \
+  --expected-version "$VERSION"
 ln -s "$PWD" "$ROUND/tree"
 ```
 
-The selector checks all 90 CEM records, their paths and the draw. A successful call is silent.
+The selector checks all 90 CEM records, their paths and the draw. Contacts count toward the
+inventory and do not qualify for the timeout queue. A successful call is silent. A refusal
+reports the cause without identifying starts or revealing results.
 It writes the usual campaign files, inventory and queue inside an owner-only directory.
 Keep the directory, queue lengths, runner output and results private. Use the same private
 runner as for the original trips. An empty queue needs no run. A missing, duplicate, damaged
@@ -215,7 +229,8 @@ The late start is driven for every start. The evaluation reads the trips that st
 reference, so the number of trips tells nothing about the result. This command works for both conditions:
 
 ```bash
-uv run python scripts/validation/check_new_route_trips.py --reference REFERENCE --trips NEW_ROUTE
+uv run python scripts/validation/check_new_route_trips.py --reference REFERENCE --trips NEW_ROUTE \
+  --expected-version "$VERSION"
 ```
 
 It drives the rule again over the recorded places and compares the record and the point of every command with it. Path,
@@ -273,11 +288,11 @@ while read -r part; do
     --output-root "$ROUND/results" --campaign-id "$part" >"$log" 2>&1 || break
 done < "$ROUND/queue_rn_here.txt"
 python -m scripts.validation.narrow_rows "$ROUND/results" --fresh-panel "$PANEL" \
-  --out "$ROUND/trips.jsonl"
+  --out "$ROUND/trips.jsonl" --expected-version "$VERSION"
 ```
 
 The same campaign ID resumes an interrupted part. The private export checks all 550
-trips and one revision. It uses `key`, `kind`, `cm` and panel index `i` to identify a trip.
+trips against the expected revision. It uses `key`, `kind`, `cm` and panel index `i` to identify a trip.
 `arrival_s` is null for wall contacts and timeouts. `arrived_by_20s` includes step 200.
 Keep later arrivals through step 492 separate. Each record links to its raw line by
 SHA-256 and includes the reset, path, live targets, commands and events. Keep the raw

@@ -20,6 +20,7 @@ from robot_sf.benchmark.mirrored_side import MIRROR, check_paths, side_row
 from robot_sf.benchmark.release_map_mirror import reflect_map_definition
 from scripts.tools.build_counter_experiment_parts import REPO, conditions
 from scripts.validation.compare_trips import load, recording
+from scripts.validation.trip_version import add_expected_version, check_version
 
 
 def _originals(folders, wanted):
@@ -112,6 +113,7 @@ def main(argv=None):
         Zero when all pairs have been written.
     """
     parser = argparse.ArgumentParser(description=__doc__)
+    add_expected_version(parser)
     parser.add_argument("--original", type=Path, nargs="+", required=True)
     parser.add_argument("--mirrored", type=Path, nargs="+", required=True)
     parser.add_argument("--starts-file", type=Path, required=True)
@@ -136,6 +138,9 @@ def main(argv=None):
     if mirrors.keys() != wanted:
         raise ValueError("Wrong mirrored trip inventory")
     originals = _originals(args.original, wanted)
+    for trips in (originals, mirrors):
+        for row, _ in trips.values():
+            check_version(row, args.expected_version)
     totals = {}
     with args.out.open("x", encoding="utf-8") as out:
         for key in sorted(wanted):

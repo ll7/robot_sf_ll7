@@ -90,6 +90,8 @@ def trips(monkeypatch):
         row = {
             **identity,
             "algo": "sacadrl",
+            "status": "failure",
+            "termination_reason": "max_steps",
             "scenario_params": {**params, "side_test": MIRROR} if mirrored else params,
             "algorithm_metadata": {},
             "provenance": {"git_hash": identity["git_hash"]},
@@ -173,3 +175,20 @@ def test_pair_allows_drift_after_different_command(trips, field):
     mirror[2]["controls"]["applied"][field] += 0.1
     mirror[3]["pedestrians"][0]["position"][1] += 0.3
     paired_sides._pair(*trips)
+
+
+def test_refuse_matching_pair_from_old_version(trips, tmp_path, monkeypatch):
+    condition = {"side_test": MIRROR, "planners": ["sacadrl"], "scenarios": ["doorway"]}
+    monkeypatch.setattr(paired_sides, "conditions", lambda: {"side": condition})
+    key = ("sacadrl", "doorway", 1)
+    monkeypatch.setattr(paired_sides, "load", lambda *_: {key: trips[1]})
+    monkeypatch.setattr(paired_sides, "_originals", lambda *_: {key: trips[0]})
+    starts = tmp_path / "draw.yaml"
+    starts.write_text("[1]")
+    out = tmp_path / "sides.jsonl"
+    args = ["--original", "a", "--mirrored", "b", "--starts-file", str(starts), "--out", str(out)]
+    with pytest.raises(ValueError, match="simulator version"):
+        paired_sides.main([*args, "--expected-version", "b" * 40])
+    assert not out.exists()
+    assert paired_sides.main([*args, "--expected-version", "a" * 40]) == 0
+    assert len(out.read_text().splitlines()) == 2

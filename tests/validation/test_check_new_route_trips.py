@@ -68,6 +68,8 @@ def _trip(folder: Path, places, *, late=None, start=1, damage=None) -> Path:
     }
     row = {"scenario_id": "s", "seed": start, "steps": steps, "termination_reason": "max_steps"}
     row |= {"outcome": {}, "metrics": {}, "algorithm_metadata": {}}
+    row.update(status="failure", git_hash="a" * 40)
+    recorded["git_hash"] = row["git_hash"]
     robot = {"radius": 0.35}
     row["scenario_params"] = {
         "map_file": MAP,
@@ -233,9 +235,19 @@ def test_a_trip_without_a_reference_fails_and_more_references_do_not(tmp_path, c
     first, second = (_trip(tmp_path / str(n), ASIDE, start=n) for n in (1017, 1023))
     new = _trip(tmp_path / "new", ASIDE, late=False, start=1017)
     other = _trip(tmp_path / "other", ASIDE, late=False, start=1019)
-    assert check.main(["--reference", str(first), str(second), "--trips", str(new)]) == 0
-    assert check.main(["--reference", str(second), "--trips", str(new)]) == 1
-    assert check.main(["--reference", str(first), "--trips", str(new), str(other)]) == 1
+    args = ["--expected-version", "a" * 40, "--reference"]
+    assert check.main([*args, str(first), str(second), "--trips", str(new)]) == 0
+    assert check.main([*args, str(second), "--trips", str(new)]) == 1
+    assert check.main([*args, str(first), "--trips", str(new), str(other)]) == 1
     printed = capsys.readouterr().out
     assert "1 trips checked, 0 with a finding, 1 without a reference" in printed
     assert not any(start in printed for start in ("1017", "1019", "1023"))
+
+
+def test_refuse_old_route_pair(tmp_path):
+    reference = _trip(tmp_path / "reference", ASIDE)
+    new = _trip(tmp_path / "trip", ASIDE, late=False)
+    with pytest.raises(ValueError, match="simulator version"):
+        check.main(
+            ["--expected-version", "b" * 40, "--reference", str(reference), "--trips", str(new)]
+        )

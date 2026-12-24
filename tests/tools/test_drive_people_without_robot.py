@@ -57,9 +57,22 @@ def _path_of(file: Path) -> Path:
     return file.parent / row["episode_trajectory"]["path"]
 
 
+def _drive(out, *folders):
+    return alone.main(
+        [
+            "--expected-version",
+            alone._git_hash_fallback(),
+            "--recorded",
+            *map(str, folders),
+            "--out",
+            str(out),
+        ]
+    )
+
+
 def _run(tmp_path, file):
     out = tmp_path / "out"
-    code = alone.main(["--recorded", str(file.parent), "--out", str(out)])
+    code = _drive(out, file.parent)
     lines = [json.loads(v) for p in out.glob("trips_*.jsonl") for v in p.read_text().splitlines()]
     return code, out, lines
 
@@ -255,7 +268,7 @@ def test_damaged_recording_is_listed_and_the_others_go_on(arrived, tmp_path, cha
     good = _copy(file, tmp_path / "b")
     good.parent.rename(tmp_path / "b" / "other")
     out = tmp_path / "out"
-    code = alone.main(["--recorded", str(tmp_path / "a"), str(tmp_path / "b"), "--out", str(out)])
+    code = _drive(out, tmp_path / "a", tmp_path / "b")
     lines = [json.loads(v) for v in (out / "trips_0_of_1.jsonl").read_text().splitlines()]
     assert code == 1
     assert [(v["kind"], v.get("planner")) for v in lines] == [
@@ -314,7 +327,7 @@ def _two(arrived, tmp_path, change) -> tuple[int, Path, list[dict]]:
     bad.write_text(change(bad.read_text()))
     _copy(file, tmp_path / "b").parent.rename(tmp_path / "b" / "other")
     out = tmp_path / "out"
-    code = alone.main(["--recorded", str(tmp_path / "a"), str(tmp_path / "b"), "--out", str(out)])
+    code = _drive(out, tmp_path / "a", tmp_path / "b")
     return code, out, [json.loads(v) for v in (out / "trips_0_of_1.jsonl").read_text().splitlines()]
 
 
@@ -375,7 +388,7 @@ def test_every_recording_is_listed_when_none_starts_like_the_run(arrived, tmp_pa
         _change(_copy(arrived[0], tmp_path / name), shift)
     (tmp_path / "b" / "goal").rename(tmp_path / "b" / "other")
     out = tmp_path / "out"
-    code = alone.main(["--recorded", str(tmp_path / "a"), str(tmp_path / "b"), "--out", str(out)])
+    code = _drive(out, tmp_path / "a", tmp_path / "b")
     assert code == 1 and (out / "trips_0_of_1.jsonl").read_text() == ""
     entries = _not_read(out)
     assert {v["planner"] for v in entries} == {"goal", "other", None}
@@ -408,3 +421,13 @@ def test_scenes_with_somebody_tied_to_the_robot_are_marked(tmp_path, scene, read
     result = json.loads(gzip.decompress((out / lines[0]["path"]).read_bytes()))
     tied = any(p["walks"] == "with the robot" for p in result["people"])
     assert tied is not readable and result["readable_for_delay"] is readable
+
+
+def test_replay_refuses_old_recordings(tmp_path):
+    file = _record(tmp_path, steps=2)
+    out = tmp_path / "out"
+    with pytest.raises(ValueError, match="simulator version"):
+        alone.main(
+            ["--expected-version", "b" * 40, "--recorded", str(file.parent), "--out", str(out)]
+        )
+    assert not out.exists()

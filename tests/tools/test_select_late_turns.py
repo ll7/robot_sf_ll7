@@ -74,7 +74,25 @@ def _inputs(root, count):
     lines = []
     for scene in turns.DOORWAYS:
         for index, number in enumerate(pool):
-            row, trace = _trip(scene, number, outside=scene == turns.DOORWAYS[1] and index < count)
+            row, trace = _trip(
+                scene,
+                number,
+                outside=(scene == turns.DOORWAYS[1] and index < count)
+                or (scene == turns.DOORWAYS[0] and index < 2),
+            )
+            if scene == turns.DOORWAYS[0] and index < 4:
+                status, reason = [
+                    ("collision", "collision"),
+                    ("success", "success"),
+                    ("failure", "terminated"),
+                    ("failure", "truncated"),
+                ][index]
+                row["status"] = status
+                row["termination_reason"] = trace["termination_reason"] = reason
+                row["outcome"]["timeout_event"] = reason == "truncated"
+                if status in ("collision", "success"):
+                    row["steps"] = 100
+                    trace["steps"] = trace["steps"][:101]
             data = gzip.compress(json.dumps(trace).encode(), compresslevel=1)
             file = directory / f"{len(lines)}.gz"
             file.write_bytes(data)
@@ -87,9 +105,11 @@ def _inputs(root, count):
     return pool
 
 
-def _run(root):
+def _run(root, version="a" * 40):
     return turns.main(
         [
+            "--expected-version",
+            version,
             "--trips",
             str(root / "in"),
             "--starts-file",
@@ -150,26 +170,40 @@ def test_exclusions(change):
     assert not turns.eligible(row, t)
 
 
+def test_refuse_old_queue_inputs(tmp_path, capsys):
+    _inputs(tmp_path, 1)
+    assert _run(tmp_path, "b" * 40) == 1
+    assert not (tmp_path / "out").exists()
+    assert capsys.readouterr() == ("", "Unexpected simulator version\n")
+
+
 def test_refuse_damaged_or_incomplete_inventory(tmp_path, capsys):
     _inputs(tmp_path, 1)
     path = next((tmp_path / "in").rglob("episodes.jsonl"))
     lines = path.read_text().splitlines()
     row = json.loads(lines[0])
-    for incorrect in (
-        lines[1:],
-        [*lines, lines[0]],
-        [json.dumps({**row, "status": "invalid"}), *lines[1:]],
-        [json.dumps({**row, "seed": 78}), *lines[1:]],
+    for reason, incorrect in (
+        ("Incomplete or unexpected CEM inventory", lines[1:]),
+        ("Duplicate or empty trip inventory", [*lines, lines[0]]),
+        (
+            "Invalid trip status or ending",
+            [json.dumps({**row, "status": "private-result"}), *lines[1:]],
+        ),
+        (
+            "Invalid trip status or ending",
+            [json.dumps({**row, "termination_reason": "error"}), *lines[1:]],
+        ),
+        ("Incomplete or unexpected CEM inventory", [json.dumps({**row, "seed": 78}), *lines[1:]]),
     ):
         path.write_text("\n".join(incorrect))
         assert _run(tmp_path) == 1
         assert not (tmp_path / "out").exists()
+        assert capsys.readouterr() == ("", reason + "\n")
     path.write_text("\n".join(lines))
     (path.parent / row["episode_trajectory"]["path"]).write_bytes(b"damaged")
     assert _run(tmp_path) == 1
     assert not (tmp_path / "out").exists()
-    captured = capsys.readouterr()
-    assert not captured.out and not any(ch.isdigit() for ch in captured.err)
+    assert capsys.readouterr() == ("", "Missing or damaged trip recording\n")
 
 
 def test_idle_host_keeps_the_ordinary_queue_format(tmp_path):

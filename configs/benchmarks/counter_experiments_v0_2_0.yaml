@@ -524,6 +524,23 @@ conditions:
     scenes_per_campaign: 2
     starts: 1
     use: check
+  # The brake swap again, in the same two scenes as the campaigns.
+  repeat_risk_dwa_brakes:
+    section: "3"
+    campaign: main
+    planners: {risk_dwa: configs/algos/risk_dwa_release_v0_2_0_brake.yaml}
+    scenes_per_campaign: 2
+    starts: 1
+    use: check
+    repeat_of: risk_dwa_brakes
+  repeat_predictive_cem_brakes:
+    section: "3"
+    campaign: main
+    planners: {predictive_cem: configs/algos/predictive_cem_release_v0_2_0_h20_brake.yaml}
+    scenes_per_campaign: 2
+    starts: 1
+    use: check
+    repeat_of: predictive_cem_brakes
   # Every condition at the planter again: its first start in every scene.
   repeat_planter:
     section: "3"

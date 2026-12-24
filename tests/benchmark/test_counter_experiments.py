@@ -221,7 +221,8 @@ def test_every_condition_changes_its_campaign_and_counts_the_planned_trips():
     assert trips["half_step"] == 1600
     planter = {name: n for name, n in trips.items() if name.startswith("repeat_planter_")}
     assert sum(planter.values()) == 42
-    assert sum(n for name, n in trips.items() if name.startswith("repeat_")) == 308 + 42
+    assert trips["repeat_risk_dwa_brakes"] == trips["repeat_predictive_cem_brakes"] == 2
+    assert sum(n for name, n in trips.items() if name.startswith("repeat_")) == 308 + 42 + 4
     assert trips["following_rule"] == 3300
     assert trips["other_computer"] == trips["without_recording"] == trips["computing_time"] == 60
     assert trips["passable_passages"] == 1400
@@ -342,6 +343,17 @@ def test_later_conditions_are_built_only_by_name(tmp_path):
     assert len(_built(tmp_path / "two", *chosen)) == 30
     with pytest.raises(ValueError, match="does not have"):
         _built(tmp_path / "none", *chosen[:2], "--planners", "nobody")
+
+
+@pytest.mark.parametrize("name", ["risk_dwa_brakes", "predictive_cem_brakes"])
+def test_the_brake_swap_is_repeated_in_the_two_scenes_of_the_campaigns(name):
+    table = parts.conditions()
+    repeat, first = table[f"repeat_{name}"], table[name]
+    shared = {"section": "3", "starts": 1, "scenes_per_campaign": 2, "use": "check"}
+    assert repeat == {**first, **shared, "repeat_of": name}
+    _, scenes = parts.campaign_for(name, repeat)
+    _, others = parts.campaign_for("main", table["repeat_main"])
+    assert scenes == others
 
 
 def test_the_smaller_empty_panel_is_marked_as_a_repeat():

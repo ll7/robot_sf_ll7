@@ -38,7 +38,7 @@ OUT = {
     "entry_x_m": 9.0,
     "exit_x_m": 13.0,
     "line_y_m": 6.0,
-    "near_exit_m": 1.71,
+    "near_exit_m": 0.0,
     "gap_m": 1.0,
     "behind_m": 0.3,
     "speed_m_s": 0.5,
@@ -309,12 +309,13 @@ def test_robot_backs_out_for_the_person_inside(key):
     scene["robot_config"] = {**scene["robot_config"], "limited_reverse": False}
     plain = {**_scenario(LATER), "backward_driving": False, "robot_config": scene["robot_config"]}
     asked: list = []
-    row, robot, person = _drive(scene, key=key, steps=300, asked=asked)
-    _, free, _ = _drive(plain, key=key, steps=80)
+    row, robot, person = _drive(scene, key=key, steps=400, asked=asked)
+    _, free, _ = _drive(plain, key=key, steps=110)
     record = row["algorithm_metadata"]["episode_interventions"]["robot_backs_out"]
     first = record["first_step"]
     np.testing.assert_array_equal(robot[: first + 1], free[: first + 1])
-    assert 9.0 < robot[first, 0] + R and person[first, 0] < 14.99 <= person[first - 1, 0]
+    # Both are inside now for the first time: the robot since earlier, the person since this step.
+    assert 9.0 < robot[first - 1, 0] + R and person[first, 0] - P < 13.0 <= person[first - 1, 0] - P
     steps = row["algorithm_metadata"]["simulation_step_trace"]["steps"]
     speed = np.array([s["planner"]["applied_plant_velocity"]["linear_m_s"] for s in steps])
     done = [s["planner"]["selected_action"]["linear_velocity"] for s in steps]
@@ -324,8 +325,6 @@ def test_robot_backs_out_for_the_person_inside(key):
     assert replaced[backward].all() and replaced.sum() <= record["steps_changed"]
     changed = [k for a, b in record["changed_steps"] for k in range(a, b + 1)]
     assert set(backward) <= set(changed) and len(changed) == record["steps_changed"]
-    # The person's body is still outside: the rule counts the last 1.71 m before the passage.
-    assert 1.5 < person[first, 0] - P - 13.0 <= 1.71
     assert speed.min() >= -0.5 - 1e-9 and min(a[0] for a in asked) >= 0.0
     # 1 m before the entry, until the person has left the passage; then it goes on and arrives.
     assert 9.0 - R - robot[first:, 0].min() == pytest.approx(1.0, abs=0.005)

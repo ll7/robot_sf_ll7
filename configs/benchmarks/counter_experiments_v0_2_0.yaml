@@ -222,14 +222,14 @@ conditions:
     starts: 30
     use: study
   # The one condition in which a hybrid moves backward: made to, by the intervention. It backs out as
-  # soon as the person is less than 1.71 m from the passage, so before they are inside.
+  # soon as a part of both is inside (near_exit_m 0), not when the person is only on the way there.
   corridor_robot_backs_out:
     section: "7.7"
     campaign: main
     scenario_matrix: configs/scenarios/counter_corridor_later.yaml
     scenario_horizons: configs/benchmarks/horizon_schedules/counter_corridor_later.yaml
     planners: {hybrid_rule_v4_fast_progress_static_escape: null, hybrid_rule_v4_fast_progress_static_escape_continuous: null}
-    simulation_config: {interventions: {robot_backs_out: {entry_x_m: 9.0, exit_x_m: 13.0, line_y_m: 6.0, near_exit_m: 1.71, gap_m: 1.0, behind_m: 0.3, speed_m_s: 0.5, deceleration_m_s2: 1.5}}}
+    simulation_config: {interventions: {robot_backs_out: {entry_x_m: 9.0, exit_x_m: 13.0, line_y_m: 6.0, near_exit_m: 0.0, gap_m: 1.0, behind_m: 0.3, speed_m_s: 0.5, deceleration_m_s2: 1.5}}}
     starts: 30
     use: study
   # The person waits until the robot has gone past, not only until it is out. That favors the robot;

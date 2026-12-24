@@ -96,11 +96,12 @@ class RobotBacksOut:
     """Drive the robot back out of a passage along +x that it entered from smaller x.
 
     It acts when the robot's front is in the passage while a person ahead of it is in the passage or
-    less than ``near_exit_m`` beyond it, so it usually starts before they are inside. The robot then drives back along ``line_y_m`` with at most
-    ``speed_m_s`` until its front is ``gap_m`` before the entry, and stands there until nobody is
-    ahead in this stretch any more. Behind it, it stops for people with ``behind_m`` to spare,
-    measured to where they are now. Every stop is planned with ``deceleration_m_s2`` for a drive that
-    covers the mean of the speeds before and after each step.
+    less than ``near_exit_m`` beyond it; with 0 it starts when a part of both is inside. The robot
+    then drives back along ``line_y_m`` with at most ``speed_m_s`` until its front is ``gap_m``
+    before the entry, and stands there until nobody is ahead in this stretch any more. Behind it, it
+    stops for people with ``behind_m`` to spare, measured to where they are now. Every
+    stop is planned with ``deceleration_m_s2`` for a drive that covers the mean of the speeds before
+    and after each step.
 
     The planner keeps a robot without a backward gear and is asked as usual; its command is replaced.
     Only while a replaced step is carried out does the robot have the gear, see

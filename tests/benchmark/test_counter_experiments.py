@@ -7,6 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 
+import numpy as np
 import pytest
 import yaml
 from shapely.geometry import LineString
@@ -152,11 +153,16 @@ def test_person_alone_is_at_the_meeting_point_in_time(width, variant, axis, plac
 @pytest.mark.parametrize("width", ["1p25", "1p85"])
 def test_person_in_the_opening_stands_for_the_whole_wait(width):
     at_once = _walk_alone(f"counter_door_{width}_from_opening", 25)
-    later = _walk_alone(f"counter_door_{width}_from_opening_later", 25)
+    later = _walk_alone(f"counter_door_{width}_from_opening_later", 175)
     assert later[0] == at_once[0]
     assert at_once[1][0] < at_once[0][0]  # walks in the first step
-    assert all(position == later[0] for position in later[:21])  # still there at 2.0 s
-    assert later[21][0] < later[0][0]
+    assert all(position == later[0] for position in later[:101])  # still there at 10.0 s
+    assert later[101][0] < later[0][0]
+    # An undisturbed robot is at the entry long before, and the walk is over 17.5 s after the reset.
+    assert passages.robot_time(passages.OPENING_X - passages.START_X) < 5.0
+    scene = _scenes("counter_doors_people.yaml")[f"counter_door_{width}_from_opening_later"]
+    goal = scene["single_pedestrians"][0]["trajectory"][-1]
+    assert np.hypot(later[-1][0] - goal[0], later[-1][1] - goal[1]) < 0.5
 
 
 def _walk_alone(name, steps):

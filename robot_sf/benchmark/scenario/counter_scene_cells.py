@@ -64,6 +64,8 @@ DOOR_WIDTHS_M = (1.25, 1.35, 1.45, 1.85)
 DOOR_DEPTH_M = passages.PROBE_DEPTH_M["doorway"]
 BEFORE_ENTRY_M = 1.5
 PAUSE_S = 2.0
+#: So long that the robot reaches the doorway while the person still stands in it.
+STANDING_S = 10.0
 
 _NO_PEOPLE = "_diagnostic_remove_pedestrian_actors"
 
@@ -138,8 +140,9 @@ def _door_walkers() -> dict[str, tuple[passages.Walker, dict[str, Any]]]:
     """Return the five one-person variants of a doorway.
 
     ``crossing`` and ``toward`` meet the robot 1.5 m before the entry; ``crossing_later`` starts
-    2 s later. ``from_opening`` stands in the opening and sets off toward the robot at once,
-    ``from_opening_later`` after 2 s. They meet the robot about 3.4 and 2.0 m before the entry.
+    2 s later. ``from_opening`` stands in the opening and sets off toward the robot at once; they
+    meet about 3.4 m before the entry. ``from_opening_later`` stands there for 10 s. A robot that
+    nothing slows down is at the entry after about 5 s, so it meets a standing person.
     """
     speed, line = passages.WALKING_SPEED_M_S, passages.CENTRE_Y
     meeting_x = passages.OPENING_X - BEFORE_ENTRY_M
@@ -170,7 +173,7 @@ def _door_walkers() -> dict[str, tuple[passages.Walker, dict[str, Any]]]:
         "from_opening": (from_opening, in_opening),
         # The person already walks in the step in which the delay runs out, so one step more.
         "from_opening_later": (
-            replace(from_opening, delay=round(PAUSE_S + passages.STEP_S, 4)),
+            replace(from_opening, delay=round(STANDING_S + passages.STEP_S, 4)),
             in_opening,
         ),
     }

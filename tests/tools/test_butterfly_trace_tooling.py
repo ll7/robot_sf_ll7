@@ -319,10 +319,11 @@ def test_print_contrast_renderer_uses_final_width_and_role_colors(
         outcome_b="non_completion",
         b_outcome_step=None,
     )
-    assert legend[0].get_color() == hinge.tsf.INK
-    assert legend[1].get_color() == hinge.tsf.INK
-    assert legend[1].get_linestyle() == "--"
-    assert hinge.COLOR_PED_FOCAL_OUTLINE == hinge.tsf.ORANGE
+    assert legend[0].get_color() == hinge.scene.ROBOT_HEX
+    assert legend[1].get_color() == hinge.scene.ROBOT_HEX
+    assert legend[1].get_linestyle() == "-"
+    assert legend[2].get_marker() == "s"
+    assert hinge.COLOR_PED_FOCAL_OUTLINE == hinge.scene.PEDESTRIAN_HEX
     plt.close("all")
 
 

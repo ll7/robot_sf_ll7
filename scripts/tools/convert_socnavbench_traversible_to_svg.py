@@ -22,6 +22,7 @@ from xml.sax.saxutils import escape
 
 import numpy as np
 
+from robot_sf.render.svg_style import style_svg
 from scripts.tools.manage_external_data import resolve_asset_local_path_by_id
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -356,22 +357,22 @@ def render_svg(
             "    "
             f'<rect id="obstacle_{idx}" x="{_format_float(x)}" y="{_format_float(y)}" '
             f'width="{_format_float(width)}" height="{_format_float(height)}" '
-            'style="fill:#000000" inkscape:label="obstacle" />'
+            'inkscape:label="obstacle" />'
         )
 
     zone_specs = (
-        ("robot_spawn_zone_0", start, "#ffdf00"),
-        ("robot_goal_zone_0", goal, "#ff6c00"),
-        ("ped_spawn_zone_0", goal, "#29a35a"),
-        ("ped_goal_zone_0", start, "#246fe0"),
+        ("robot_spawn_zone_0", start),
+        ("robot_goal_zone_0", goal),
+        ("ped_spawn_zone_0", goal),
+        ("ped_goal_zone_0", start),
     )
-    for label, point, fill in zone_specs:
+    for label, point in zone_specs:
         x, y, width, height = _zone_rect(point, cell)
         lines.append(
             "    "
             f'<rect id="{label}" x="{_format_float(x)}" y="{_format_float(y)}" '
             f'width="{_format_float(width)}" height="{_format_float(height)}" '
-            f'style="fill:{fill}" inkscape:label="{label}" />'
+            f'inkscape:label="{label}" />'
         )
 
     robot_path = _path_d(route, cell)
@@ -380,12 +381,10 @@ def render_svg(
         [
             (
                 f'    <path id="robot_route_0_0" d="{escape(robot_path)}" '
-                'style="fill:none;stroke:#0310b4;stroke-width:0.08" '
                 'inkscape:label="robot_route_0_0" />'
             ),
             (
                 f'    <path id="ped_route_0_0" d="{escape(ped_path)}" '
-                'style="fill:none;stroke:#00a05a;stroke-width:0.08" '
                 'inkscape:label="ped_route_0_0" />'
             ),
             "  </g>",
@@ -406,7 +405,7 @@ def render_svg(
         "route_start_cell": [start.row, start.col],
         "route_goal_cell": [goal.row, goal.col],
     }
-    return "\n".join(lines), metadata
+    return style_svg("\n".join(lines).encode()).decode(), metadata
 
 
 def resolve_source(args: argparse.Namespace) -> Path:

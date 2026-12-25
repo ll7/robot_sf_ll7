@@ -26,6 +26,8 @@ from pathlib import Path
 import numpy as np
 from loguru import logger
 
+from robot_sf.render import colors as scene
+
 try:
     import matplotlib.pyplot as plt
 
@@ -250,19 +252,36 @@ def plot_rollouts(
     map_def.plot_map_obstacles(ax)
     ax.set_aspect("equal", adjustable="box")
 
-    colors = ["C0", "C1", "C2", "C3", "C4"]
+    markers = ("o", "D", "v", "^", "P")
 
     for idx, result in enumerate(results):
         path = np.vstack(result.robot_path)
-        color = colors[idx % len(colors)]
-        ax.plot(path[:, 0], path[:, 1], label=result.name, color=color, linewidth=2)
-        ax.scatter(path[0, 0], path[0, 1], color=color, marker="o", s=35, zorder=3)
+        color = scene.ROBOT_HEX
+        ax.plot(
+            path[:, 0],
+            path[:, 1],
+            label=result.name,
+            color=color,
+            linewidth=2,
+            marker=markers[idx % len(markers)],
+            markevery=10,
+        )
+        ax.scatter(
+            path[0, 0],
+            path[0, 1],
+            edgecolors=color,
+            facecolors=scene.ROBOT_FILL_HEX,
+            marker="s",
+            s=35,
+            zorder=3,
+        )
         ax.scatter(path[-1, 0], path[-1, 1], color=color, marker="x", s=50, zorder=3)
         ax.scatter(
             result.final_goal[0],
             result.final_goal[1],
-            color=color,
-            marker="*",
+            edgecolors=color,
+            facecolors="none",
+            marker="s",
             s=80,
             zorder=3,
         )
@@ -286,8 +305,8 @@ def plot_rollouts(
         ax.plot(
             ped_path[:, 0],
             ped_path[:, 1],
-            color="0.6",
-            linestyle="--",
+            color=scene.PEDESTRIAN_HEX,
+            linestyle="-",
             linewidth=1,
             alpha=0.8,
             label="pedestrians" if "pedestrians" not in ax.get_legend_handles_labels()[1] else None,

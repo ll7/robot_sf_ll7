@@ -7,14 +7,15 @@ are actor roles only, and every role pairs its color with a non-color
 encoding so the view stays legible without color alone.
 
 The preset applies through existing ``SimulationView`` knobs plus the
-``color_overrides`` hook; legacy rendering with ``color_overrides=None`` is
-byte-identical to before.
+``color_overrides`` hook. This explicit preset retains its original shapes and colors.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any
+
+from robot_sf.render import colors as scene
 
 PRESENTATION_FLAT_VERSION = "presentation-flat.v1"
 
@@ -151,7 +152,11 @@ def sim_view_kwargs(
         "display_help": False,
         "show_lidar": False,
         "show_telemetry_panel": False,
-        "color_overrides": {role: entry.color for role, entry in style.roles.items()},
+        "legacy_marks": True,
+        "color_overrides": {
+            **scene.LEGACY_COLORS,
+            **{role: entry.color for role, entry in style.roles.items()},
+        },
     }
 
 

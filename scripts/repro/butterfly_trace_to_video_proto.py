@@ -60,6 +60,8 @@ from typing import Any
 
 import numpy as np
 
+from robot_sf.render import colors as palette
+
 # Must be set before any robot_sf.render module imports pygame.
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
@@ -288,16 +290,16 @@ def build_minimap_figure(
     fig.patch.set_facecolor("white")
     fig.subplots_adjust(left=0.08, right=0.985, top=0.90, bottom=0.16, hspace=0.55)
 
-    ax_speed.plot(time_s, speed, color="#1f77b4", linewidth=1.2)
+    ax_speed.plot(time_s, speed, color=palette.ROBOT_HEX, linewidth=1.2)
     ax_speed.set_ylabel("speed (m/s)", fontsize=8)
     ax_speed.set_title("robot speed  /  robot-pedestrian centre-to-centre distance", fontsize=9)
     ax_speed.tick_params(labelsize=7)
     ax_speed.grid(alpha=0.3)
 
-    ax_clear.plot(time_s, distance, color="#2ca02c", linewidth=1.2, zorder=3)
+    ax_clear.plot(time_s, distance, color=palette.WALL_HEX, linewidth=1.2, zorder=3)
     ax_clear.axhline(
         near_miss_threshold_m,
-        color="#ff7f0e",
+        color=palette.GRAY_HEX,
         linestyle="--",
         linewidth=0.9,
         label=f"near-contact diagnostic <= {near_miss_threshold_m:g} m",
@@ -305,7 +307,7 @@ def build_minimap_figure(
     )
     ax_clear.axhline(
         collision_threshold_m,
-        color="#d62728",
+        color=palette.PEDESTRIAN_HEX,
         linestyle="--",
         linewidth=0.9,
         label=f"collision-proximity diagnostic <= {collision_threshold_m:g} m",
@@ -315,7 +317,7 @@ def build_minimap_figure(
         ax_clear.scatter(
             time_s[near_miss_mask],
             distance[near_miss_mask],
-            color="#ff7f0e",
+            color=palette.GRAY_HEX,
             s=14,
             zorder=5,
             label="near-contact diagnostic step",
@@ -324,7 +326,7 @@ def build_minimap_figure(
         ax_clear.scatter(
             time_s[collision_mask],
             distance[collision_mask],
-            color="#d62728",
+            color=palette.PEDESTRIAN_HEX,
             s=18,
             zorder=6,
             label="collision-proximity diagnostic step",

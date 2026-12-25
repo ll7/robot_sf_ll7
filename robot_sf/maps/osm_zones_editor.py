@@ -67,6 +67,8 @@ from loguru import logger
 from matplotlib.image import imread
 from shapely.geometry import Point, Polygon
 
+from robot_sf.render import colors as scene
+
 try:
     from shapely.ops import nearest_points
 except ImportError:
@@ -561,9 +563,8 @@ class OSMZonesEditor:
 
         polygon_patch = mpatches.Polygon(
             polygon_pixels,
-            alpha=0.3,
-            color="blue" if zone.type == "spawn" else "green",
-            edgecolor="black",
+            facecolor="none" if zone.type == "goal" else scene.PEDESTRIAN_FILL_HEX,
+            edgecolor=scene.PEDESTRIAN_HEX,
             linewidth=1.5,
             label=label or zone.name,
         )
@@ -589,8 +590,12 @@ class OSMZonesEditor:
         line_artists = self.ax.plot(
             xs,
             ys,
-            "o-",
-            color="red",
+            marker="o",
+            linestyle=(
+                0,
+                scene.ROBOT_DASH if route.route_type == "robot" else scene.PEDESTRIAN_DASH,
+            ),
+            color=scene.ROBOT_HEX if route.route_type == "robot" else scene.PEDESTRIAN_HEX,
             linewidth=2,
             markersize=5,
             label=label or route.name,

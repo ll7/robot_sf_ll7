@@ -6,7 +6,7 @@
 
 This file explains how to build a map for robot-sf using a svg-editor.
 All examples are made with [inkscape](https://inkscape.org/).
-![example](./img/inkscape_example.png)
+![Robot and pedestrian routes through a doorway](../maps/styled/svg_maps/classic_doorway.svg)
 
 ### Setup
 
@@ -34,8 +34,8 @@ All simulation-relevant SVG elements must have the exact `inkscape:label` values
 
 ### Building the map
 
-Colours can be selected as desired, as the simulation uses its own colour scheme.
-However, it is best to remain consistent to make the map easier to understand.
+Use the [shared map colors](#colors) below. The simulator reads the labeled
+geometry. You can apply the colors automatically after editing the map.
 
 The most important part is setting the label. In Inkscape this can be done by double-clicking the object in the layers-and-objects list on the right side or by right-clicking the object and selecting the object properties.
 
@@ -100,21 +100,55 @@ To define individually controlled pedestrians, use circles labeled:
 - `single_ped_<id>_start`
 - `single_ped_<id>_goal` (optional)
 
-### Colours
+### Colors
 
-Colours used in the example map:
+[The scene palette](../robot_sf/render/colors.py) supplies one base color per
+actor. Routes, outlines and goal edges use that color. Bodies and starts mix it
+with white. A filled square means start and an open square means goal.
 
-- obstacle: #000000
-- robot_spawn_zone: #ffdf00
-- robot_goal_zone: #ff6c00
-- robot_route: #0300d5 and #0078d5
-- ped_spawn_zone: #23ff00
-- ped_goal_zone: #107400
-- ped_route: #c40202
-- ped_crowded_zone: #b3b3b3
-- poi: #8c4bff
+| Role | Robot | Pedestrian |
+| --- | --- | --- |
+| Outline and route | Blue `#1f5fa8` | Orange `#d9781a` |
+| Start zone | `robot_spawn_zone`, light blue | `ped_spawn_zone`, light orange |
+| Goal zone | `robot_goal_zone`, no fill | `ped_goal_zone`, no fill |
+| Route | `robot_route_*`, long dashes | `ped_route_*`, short dashes |
 
-The colours for the simulation can be found here: [sim_view.py](../robot_sf/render/sim_view.py)
+The standalone PySocialForce label `route` also denotes a pedestrian route.
+Use near-black for `obstacle`. Crowded zones use light gray. Points of interest
+and semantic boundaries use gray. Keep the actual dimensions of each zone.
+Existing rectangular zones remain rectangles and `single_ped_*_start` and
+`single_ped_*_goal` stay circles in SVG. They follow the same fill rule.
+The display can draw square symbols independently of the source geometry.
+
+Run these commands from the repository root after editing a map or the palette.
+
+```bash
+uv run python -m scripts.tools.style_svg_maps
+uv run python -m scripts.tools.generate_map_registry
+uv run python -m scripts.tools.style_svg_maps --check
+uv run python -m scripts.validation.verify_map_catalog
+```
+
+The styling tool uses the Inkscape label first and the ID as a fallback. It
+updates inline CSS and presentation attributes. It preserves geometry, IDs,
+labels and drawing order. The raw OpenStreetMap export retains its source
+colors because building extraction depends on them.
+
+#### Maps with recorded checksums
+
+[The source list](../maps/styled/sources.sha256) identifies byte-pinned maps
+relative to `maps/`. For these maps the tool verifies the original and writes
+the display copy under `maps/styled/` with the same relative path. For example,
+open `maps/styled/svg_maps/classic_doorway.svg` to see the new colors.
+Edit a new working map if you need to change a frozen map's geometry.
+The tool styles other maps in place.
+
+A color change changes the file's SHA-256. For new runs, record the exact map
+path and digest, refresh the live catalog if a catalog entry changed, and
+regenerate the run's input manifest. Adopting a display copy requires a new
+scenario reference and any corresponding probe declaration. Keep the original
+map, catalog and manifest from the recorded revision for frozen runs. Never
+replace a historical checksum to make a new file pass an old check.
 
 ### Validating Your Map
 

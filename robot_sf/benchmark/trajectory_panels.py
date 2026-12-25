@@ -12,6 +12,7 @@ from typing import Any
 import matplotlib
 
 from robot_sf.benchmark.identity.hash_utils import sha256_file as _sha256_file
+from robot_sf.render import colors as scene
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -330,15 +331,45 @@ def _render_episode_panel(
         fig, ax = plt.subplots(figsize=DEFAULT_PANEL_SIZE, constrained_layout=True)
         if robot_xy:
             xs, ys = zip(*robot_xy, strict=True)
-            ax.plot(xs, ys, color="#1f77b4", linewidth=2.0, marker="o", label="robot")
-            ax.scatter([xs[0]], [ys[0]], color="#2ca02c", s=55, zorder=3, label="start")
-            ax.scatter([xs[-1]], [ys[-1]], color="#d62728", s=55, zorder=3, label="terminal")
+            ax.plot(xs, ys, color=scene.ROBOT_HEX, linewidth=2.0, marker="o", label="robot")
+            ax.scatter(
+                [xs[0]],
+                [ys[0]],
+                marker="s",
+                facecolors=scene.ROBOT_FILL_HEX,
+                edgecolors=scene.ROBOT_HEX,
+                s=55,
+                zorder=3,
+                label="start",
+            )
+            terminal = str(trace.frames[-1].planner.get("event", ""))
+            if episode.category == "success":
+                ax.scatter(
+                    [xs[-1]],
+                    [ys[-1]],
+                    marker="s",
+                    facecolors="none",
+                    edgecolors=scene.ROBOT_HEX,
+                    s=55,
+                    zorder=3,
+                    label="terminal",
+                )
+            else:
+                ax.scatter(
+                    [xs[-1]],
+                    [ys[-1]],
+                    marker="x",
+                    color=scene.contact(terminal),
+                    s=55,
+                    zorder=3,
+                    label="terminal",
+                )
         for ped_id, points in sorted(pedestrian_tracks.items()):
             if not points:
                 continue
             xs, ys = zip(*points, strict=True)
-            ax.plot(xs, ys, color="#7f7f7f", linewidth=1.0, linestyle="--", alpha=0.8)
-            ax.scatter(xs, ys, color="#ff7f0e", s=20, alpha=0.8, label=ped_id)
+            ax.plot(xs, ys, color=scene.PEDESTRIAN_HEX, linewidth=1.0, linestyle="-", alpha=0.8)
+            ax.scatter(xs, ys, color=scene.PEDESTRIAN_HEX, s=20, alpha=0.8, label=ped_id)
 
         ax.set_title(f"{trace.source.planner_id} / {trace.source.scenario_id} / {episode.category}")
         ax.set_xlabel("x (m)")

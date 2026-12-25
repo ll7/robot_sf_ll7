@@ -21,6 +21,7 @@ import numpy as np
 
 from robot_sf.benchmark.analysis_trace import canonical_json
 from robot_sf.common.optional_import import try_import
+from robot_sf.render import colors as scene
 
 
 def render_publication_figure(  # noqa: C901, PLR0915
@@ -453,9 +454,16 @@ def _draw_world(
     robot_xy = [xy for xy in robot_xy if isinstance(xy, list) and len(xy) >= 2]
     if robot_xy:
         xy = np.asarray(robot_xy, dtype=float)
-        axis.plot(xy[:, 0], xy[:, 1], color="#1f77b4", linewidth=2.0, label="robot")
-        axis.scatter(xy[0, 0], xy[0, 1], color="#1f77b4", s=18)
-        axis.scatter(xy[-1, 0], xy[-1, 1], color="#1f77b4", s=28, marker="s")
+        axis.plot(xy[:, 0], xy[:, 1], color=scene.ROBOT_HEX, linewidth=2.0, label="robot")
+        axis.scatter(
+            xy[0, 0],
+            xy[0, 1],
+            edgecolors=scene.ROBOT_HEX,
+            marker="s",
+            facecolors=scene.ROBOT_FILL_HEX,
+            s=18,
+        )
+        axis.scatter(xy[-1, 0], xy[-1, 1], color=scene.ROBOT_HEX, s=28, marker="x")
     _draw_actor_series(axis, steps)
     _draw_critical_snapshot(axis, _critical_step(trace))
     axis.set_xlabel("x [m]")
@@ -492,8 +500,8 @@ def _draw_actor_series(axis: Any, steps: list[dict[str, Any]]) -> None:
                 )
     for positions in actor_series.values():
         xy = np.asarray(positions, dtype=float)
-        axis.plot(xy[:, 0], xy[:, 1], color="#d62728", linewidth=1.1, alpha=0.85)
-        axis.scatter(xy[-1, 0], xy[-1, 1], color="#d62728", s=14)
+        axis.plot(xy[:, 0], xy[:, 1], color=scene.PEDESTRIAN_HEX, linewidth=1.1, alpha=0.85)
+        axis.scatter(xy[-1, 0], xy[-1, 1], color=scene.PEDESTRIAN_HEX, s=14)
 
 
 def _draw_critical_snapshot(axis: Any, step: dict[str, Any] | None) -> None:
@@ -503,14 +511,14 @@ def _draw_critical_snapshot(axis: Any, step: dict[str, Any] | None) -> None:
         return
     robot = step.get("robot")
     if isinstance(robot, dict):
-        _scatter_position(axis, robot.get("position"), color="#111111", marker="*", size=65)
+        _scatter_position(axis, robot.get("position"), color=scene.ROBOT_HEX, marker="o", size=65)
     actors = step.get("pedestrians") if isinstance(step.get("pedestrians"), list) else []
     for actor in actors:
         if isinstance(actor, dict):
             _scatter_position(
                 axis,
                 actor.get("position"),
-                color="#f28e2b",
+                color=scene.PEDESTRIAN_HEX,
                 marker="o",
                 size=28,
             )
@@ -648,7 +656,7 @@ def _draw_tracks(
 ) -> None:
     """Draw three shared-absolute-time semantic tracks."""
 
-    colors = ["#1f77b4", "#d62728"]
+    colors = [scene.WALL_HEX, scene.GRAY_HEX]
     all_times: list[float] = []
     for index, (case, trace) in enumerate(zip(cases, traces, strict=True)):
         if not trace:

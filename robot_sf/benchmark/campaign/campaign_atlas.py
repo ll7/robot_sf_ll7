@@ -36,6 +36,8 @@ from itertools import pairwise
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from robot_sf.render import colors as scene
+
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
@@ -912,9 +914,11 @@ def _draw_ensemble_figure(
         lower = median_path - normals * band_radius[:, None]
         band_poly = np.vstack([outer, lower[::-1]])
         ax_map.add_patch(
-            Polygon(band_poly, closed=True, facecolor="#56B4E9", alpha=0.18, edgecolor="none")
+            Polygon(
+                band_poly, closed=True, facecolor=scene.LIGHT_GRAY_HEX, alpha=0.18, edgecolor="none"
+            )
         )
-        # Individual aligned trajectories (faint), outliers marked red.
+        # Individual aligned trajectories (faint), outliers drawn with thicker lines.
         for row, points in aligned:
             xs = np.array([p[1] for p in points])
             ys = np.array([p[2] for p in points])
@@ -922,7 +926,7 @@ def _draw_ensemble_figure(
             ax_map.plot(
                 xs,
                 ys,
-                color="#C0392B" if is_outlier else "#999999",
+                color=scene.ROBOT_HEX if is_outlier else scene.GRAY_HEX,
                 linewidth=1.6 if is_outlier else 0.7,
                 alpha=0.9 if is_outlier else 0.5,
                 zorder=3 if is_outlier else 1,
@@ -932,7 +936,7 @@ def _draw_ensemble_figure(
             ax_map.plot(
                 medoid_path[:, 0],
                 medoid_path[:, 1],
-                color="#009E73",
+                color=scene.ROBOT_HEX,
                 linewidth=2.2,
                 zorder=4,
                 label=f"medoid ({medoid_id})",

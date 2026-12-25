@@ -43,6 +43,7 @@ from robot_sf.analysis_workbench.review_contracts import (
     component_request_from_dict,
     component_result_from_dict,
 )
+from robot_sf.render.colors import WEB_COLORS
 
 # Keep these canonical source tokens local so importing this offline component
 # does not pull optional pygame/moviepy dependencies from the legacy viewer.
@@ -2343,6 +2344,7 @@ def _panel_document(  # noqa: C901, PLR0912, PLR0915
         "goal_geometry": goal,
         "goal": goal,
         "scene_surface": dict(scene.surface),
+        "scene_colors": WEB_COLORS,
         "surfaces": {
             "scene": {
                 "renderer": "offline-canvas",

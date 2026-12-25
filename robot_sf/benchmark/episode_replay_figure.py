@@ -28,6 +28,7 @@ from robot_sf.benchmark.full_classic.replay import (
     ReplayStep,
     validate_replay_episode,
 )
+from robot_sf.render import colors as scene
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -478,7 +479,15 @@ def generate_still(
         except (OSError, ValueError):
             pass
 
-    ax.plot(step.x, step.y, "bo", markersize=15, label="Robot")
+    ax.plot(
+        step.x,
+        step.y,
+        "o",
+        color=scene.ROBOT_HEX,
+        markerfacecolor=scene.ROBOT_FILL_HEX,
+        markersize=15,
+        label="Robot",
+    )
 
     _draw_step_annotation_markers(
         ax, step, step_idx, annotations, step_count=len(replay_episode.steps), markersize=15
@@ -487,7 +496,15 @@ def generate_still(
     if step.ped_positions:
         ped_x = [p[0] for p in step.ped_positions]
         ped_y = [p[1] for p in step.ped_positions]
-        ax.plot(ped_x, ped_y, "ro", markersize=8, label="Pedestrians")
+        ax.plot(
+            ped_x,
+            ped_y,
+            "o",
+            color=scene.PEDESTRIAN_HEX,
+            markerfacecolor=scene.PEDESTRIAN_FILL_HEX,
+            markersize=8,
+            label="Pedestrians",
+        )
 
     stamp_text = (
         f"Ep: {replay_episode.episode_id}\nStep: {step_idx}\nScenario: {replay_episode.scenario_id}"
@@ -499,7 +516,7 @@ def generate_still(
         transform=ax.transAxes,
         fontsize=8,
         verticalalignment="top",
-        bbox={"boxstyle": "round", "facecolor": "wheat", "alpha": 0.5},
+        bbox={"boxstyle": "round", "facecolor": "white", "alpha": 0.5},
     )
 
     ax.set_xlabel("X (m)")
@@ -580,14 +597,28 @@ def generate_filmstrip(
     for idx, (ax, step_idx) in enumerate(zip(axes, frame_steps, strict=False)):
         step = replay_episode.steps[step_idx]
 
-        ax.plot(step.x, step.y, "bo", markersize=10)
+        ax.plot(
+            step.x,
+            step.y,
+            "o",
+            color=scene.ROBOT_HEX,
+            markerfacecolor=scene.ROBOT_FILL_HEX,
+            markersize=10,
+        )
         _draw_step_annotation_markers(
             ax, step, step_idx, annotations, step_count=len(replay_episode.steps), markersize=10
         )
         if step.ped_positions:
             ped_x = [p[0] for p in step.ped_positions]
             ped_y = [p[1] for p in step.ped_positions]
-            ax.plot(ped_x, ped_y, "ro", markersize=6)
+            ax.plot(
+                ped_x,
+                ped_y,
+                "o",
+                color=scene.PEDESTRIAN_HEX,
+                markerfacecolor=scene.PEDESTRIAN_FILL_HEX,
+                markersize=6,
+            )
 
         annotation_lines = _annotation_lines_for_step(
             annotations, step_idx, step_count=len(replay_episode.steps)
@@ -653,9 +684,22 @@ def generate_trajectory(
     robot_x = [s.x for s in replay_episode.steps]
     robot_y = [s.y for s in replay_episode.steps]
 
-    ax.plot(robot_x, robot_y, "b-", linewidth=2, label="Robot trajectory")
-    ax.plot(robot_x[0], robot_y[0], "go", markersize=12, label="Start")
-    ax.plot(robot_x[-1], robot_y[-1], "rs", markersize=12, label="End")
+    ax.plot(robot_x, robot_y, "-", color=scene.ROBOT_HEX, linewidth=2, label="Robot trajectory")
+    ax.plot(
+        robot_x[0],
+        robot_y[0],
+        "s",
+        color=scene.ROBOT_HEX,
+        markerfacecolor=scene.ROBOT_FILL_HEX,
+        markersize=12,
+        label="Start",
+    )
+    ax.plot(robot_x[-1], robot_y[-1], "x", color=scene.ROBOT_HEX, markersize=12, label="End")
+    goal = replay_episode.steps[-1].robot_goal
+    if goal is not None:
+        ax.plot(
+            *goal, "s", markerfacecolor="none", color=scene.ROBOT_HEX, markersize=10, label="Goal"
+        )
 
     for annotation in _step_annotations(annotations, step_count=len(replay_episode.steps)):
         step_idx = annotation["render_step_index"]
@@ -664,8 +708,9 @@ def generate_trajectory(
             ax.plot(
                 step.x,
                 step.y,
-                marker="*",
-                color="gold",
+                marker="o",
+                markerfacecolor="none",
+                color=scene.GRAY_HEX,
                 markeredgecolor="black",
                 markersize=15,
                 linestyle="None",
@@ -676,9 +721,8 @@ def generate_trajectory(
             ax.plot(
                 step.x,
                 step.y,
-                marker="X",
-                color="crimson",
-                markeredgecolor="black",
+                marker="x",
+                color=scene.contact(str(annotation.get("collision_partner_type"))),
                 markersize=11,
                 linestyle="None",
                 label=f"Collision event (ledger t={annotation['event_time_s']:.2f}s)",
@@ -687,7 +731,6 @@ def generate_trajectory(
 
     ped_trajectories = _pedestrian_trajectories(replay_episode)
 
-    colors = plt.cm.tab10(np.linspace(0, 1, max(len(ped_trajectories), 1)))
     for ped_idx, traj in enumerate(ped_trajectories.values()):
         if len(traj) > 1:
             ped_x = [p[0] for p in traj]
@@ -695,8 +738,8 @@ def generate_trajectory(
             ax.plot(
                 ped_x,
                 ped_y,
-                "--",
-                color=colors[ped_idx % len(colors)],
+                "-",
+                color=scene.PEDESTRIAN_HEX,
                 linewidth=1.5,
                 alpha=0.7,
                 label=f"Pedestrian {ped_idx + 1}",
@@ -714,7 +757,7 @@ def generate_trajectory(
         transform=ax.transAxes,
         fontsize=8,
         verticalalignment="top",
-        bbox={"boxstyle": "round", "facecolor": "wheat", "alpha": 0.5},
+        bbox={"boxstyle": "round", "facecolor": "white", "alpha": 0.5},
     )
 
     ax.set_xlabel("X (m)")
@@ -809,9 +852,11 @@ def _step_annotations(
                 and event_time
                 and sample_time
             ):
+                partner = event.get("collision_partner_type")
                 result.append(
                     {
                         "kind": "collision_event",
+                        **({"collision_partner_type": partner} if partner else {}),
                         "render_step_index": step_idx,
                         "event_time_s": event_time[0],
                         "sample_time_s": sample_time[0],
@@ -860,8 +905,9 @@ def _draw_step_annotation_markers(
             ax.plot(
                 step.x,
                 step.y,
-                marker="*",
-                color="gold",
+                marker="o",
+                markerfacecolor="none",
+                color=scene.GRAY_HEX,
                 markeredgecolor="black",
                 markersize=markersize,
                 linestyle="None",
@@ -871,9 +917,8 @@ def _draw_step_annotation_markers(
             ax.plot(
                 step.x,
                 step.y,
-                marker="X",
-                color="crimson",
-                markeredgecolor="black",
+                marker="x",
+                color=scene.contact(str(annotation.get("collision_partner_type"))),
                 markersize=max(markersize - 2, 4),
                 linestyle="None",
                 zorder=6,

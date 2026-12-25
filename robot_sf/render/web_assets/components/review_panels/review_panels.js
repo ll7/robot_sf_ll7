@@ -254,10 +254,14 @@ function drawSceneCanvas(canvas, model, snapshot) {
   const width = canvas.width;
   const height = canvas.height;
   context.clearRect(0, 0, width, height);
-  context.fillStyle = "#0f172a";
+  // Older panel models have no embedded palette. Keep those exports legible.
+  const colors = model?.scene_colors || {
+    background: "white", robot: "black", pedestrian: "gray", wall: "black", gray: "gray"
+  };
+  context.fillStyle = colors.background;
   context.fillRect(0, 0, width, height);
   if (snapshot?.status !== "available") {
-    context.fillStyle = "#fca5a5";
+    context.fillStyle = colors.gray;
     context.font = "14px system-ui, sans-serif";
     context.fillText(`scene unavailable: ${snapshot?.reason || "not recorded"}`, 12, 24);
     return;
@@ -274,7 +278,7 @@ function drawSceneCanvas(canvas, model, snapshot) {
   const map = surface.map || {};
   const bounds = Array.isArray(map?.bounds) ? map.bounds : [];
   const obstacles = Array.isArray(map?.obstacles) ? map.obstacles : [];
-  context.strokeStyle = "#64748b";
+  context.strokeStyle = colors.gray;
   context.lineWidth = 1;
   for (const line of bounds) {
     if (!Array.isArray(line) || line.length < 4) continue;
@@ -288,7 +292,7 @@ function drawSceneCanvas(canvas, model, snapshot) {
     context.lineTo(endCanvas[0], endCanvas[1]);
     context.stroke();
   }
-  context.strokeStyle = "#ef4444";
+  context.strokeStyle = colors.wall;
   for (const obstacle of obstacles) {
     const lines = Array.isArray(obstacle?.lines) ? obstacle.lines : [];
     if (lines.length) {
@@ -319,7 +323,7 @@ function drawSceneCanvas(canvas, model, snapshot) {
     context.stroke();
   }
   const goalZones = Array.isArray(map?.robot_goal_zones) ? map.robot_goal_zones : [];
-  context.strokeStyle = "#22c55e";
+  context.strokeStyle = colors.robot;
   for (const zone of goalZones) {
     const vertices = Array.isArray(zone) ? zone.map(pointValue).filter(Boolean) : [];
     if (vertices.length < 3) continue;
@@ -334,7 +338,7 @@ function drawSceneCanvas(canvas, model, snapshot) {
   }
   const trajectory = Array.isArray(surface.trajectory) ? surface.trajectory : [];
   if (trajectory.length > 1) {
-    context.strokeStyle = "#38bdf8";
+    context.strokeStyle = colors.robot;
     context.beginPath();
     trajectory.forEach((candidate, index) => {
       const point = pointValue(candidate);
@@ -347,10 +351,8 @@ function drawSceneCanvas(canvas, model, snapshot) {
   }
   if (goal) {
     const goalCanvas = toCanvas(goal);
-    context.strokeStyle = "#22c55e";
-    context.beginPath();
-    context.arc(goalCanvas[0], goalCanvas[1], 6, 0, Math.PI * 2);
-    context.stroke();
+    context.strokeStyle = colors.robot;
+    context.strokeRect(goalCanvas[0] - 4, goalCanvas[1] - 4, 8, 8);
     const boundary = model?.goal_geometry?.completion_boundary?.value;
     const radius = finiteNumber(boundary?.radius_m ?? boundary?.radius);
     if (radius !== null && radius > 0) {
@@ -361,12 +363,14 @@ function drawSceneCanvas(canvas, model, snapshot) {
   }
   for (const entry of positions) {
     const point = toCanvas(entry.point);
-    context.fillStyle = entry.kind === "robot" ? "#22c55e" : "#f59e0b";
+    context.strokeStyle = entry.kind === "robot" ? colors.robot : colors.pedestrian;
+    context.fillStyle = entry.kind === "robot" ? colors.robotFill : colors.pedestrianFill;
     context.beginPath();
     context.arc(point[0], point[1], entry.kind === "robot" ? 5 : 4, 0, Math.PI * 2);
     context.fill();
+    context.stroke();
   }
-  context.fillStyle = "#cbd5e1";
+  context.fillStyle = colors.wall;
   context.font = "12px system-ui, sans-serif";
   context.fillText(`source time ${Number(snapshot.sample_time_s).toFixed(3)} s`, 12, height - 8);
 }

@@ -19,11 +19,16 @@
   "input_sha256": {
     "tests/fixtures/adversarial_replay_gallery/issue_1501_compat/scenario.yaml": "bb5bb5010f74d426f0108a43e2b7bcd80e443df3ae8fb7b33b43dc281b0bb04b",
     "tests/fixtures/adversarial_replay_gallery/issue_1501_compat/route_overrides.yaml": "0e8bb9e6242098a33087ca12916d7096b98e90100e79db829a1675b6c8c89cd7",
-    "maps/registry.yaml": "471d863ece35395e09d040610e77e8822f8cdf32a39a5caf88e8b56b1dbdfaad",
+    "maps/registry.yaml": "94a96195a75045f22ee25c1cd72c65d31adca340a912baef168edf0770ba9e3f",
     "maps/svg_maps/classic_crossing.svg": "dec460721d422340653732125f8b02b76f793fb916446275ccefff60fea9c911",
     "robot_sf/benchmark/schemas/scenario_cert.v1.json": "1729b781a2a5079891f854315d34879da9ced728026d571f9105c97a0bd08a61",
     "scripts/tools/certify_scenarios.py": "46f8dedbe90980b515d418b0e655e40b02fbb463a1dbc585243362fed40ebcd6",
     "robot_sf/scenario_certification/v1.py": "ab8492b0bf7242c80f6ff561048fef5e8184d2cb5c1bc14b4ba7bf8d1797253e"
+  },
+  "input_refresh": {
+    "path": "maps/registry.yaml",
+    "previous_sha256": "471d863ece35395e09d040610e77e8822f8cdf32a39a5caf88e8b56b1dbdfaad",
+    "reason": "Checksums of restyled display maps changed in the catalog. The entry and bytes of classic_crossing.svg did not, and the certifier returns the same certificate with either catalog."
   },
   "claim_boundary": {
     "static_route_classification": "canonical scenario_cert.v1 result",

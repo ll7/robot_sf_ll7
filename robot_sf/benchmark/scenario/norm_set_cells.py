@@ -28,6 +28,7 @@ import yaml
 from loguru import logger
 
 from robot_sf.nav.spawn_clearance import SPAWN_CLEARANCE_MARGIN_M
+from robot_sf.render.svg_style import style_svg
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 MAP_DIR = REPO_ROOT / "maps" / "successor_svg_maps"
@@ -243,10 +244,10 @@ def _fmt(value: float) -> str:
     return "0" if text in {"-0", ""} else text
 
 
-def _rect(x: float, y: float, w: float, h: float, label: str, fill: str = "#000000") -> str:
+def _rect(x: float, y: float, w: float, h: float, label: str) -> str:
     return (
         f'    <rect x="{_fmt(x)}" y="{_fmt(y)}" width="{_fmt(w)}" height="{_fmt(h)}" '
-        f'fill="{fill}" inkscape:label="{label}" />'
+        f'fill="none" inkscape:label="{label}" />'
     )
 
 
@@ -305,7 +306,6 @@ def render_map(cell: Cell) -> str:
             ZONE_DEPTH_M,
             ZONE_ACROSS_M,
             "robot_spawn_zone",
-            "#ffdf00",
         ),
         _rect(
             GOAL_ZONE_X[0],
@@ -313,13 +313,12 @@ def render_map(cell: Cell) -> str:
             ZONE_DEPTH_M,
             ZONE_ACROSS_M,
             "robot_goal_zone",
-            "#ff6c00",
         ),
     ]
     route = robot_route(norm)
     d = "M " + " L ".join(f"{_fmt(px)} {_fmt(py)}" for px, py in route)
     lines.append(
-        f'    <path d="{d}" stroke="#0300d5" stroke-width="0.3" fill="none" '
+        f'    <path d="{d}" stroke="none" stroke-width="0" fill="none" '
         'inkscape:label="robot_route_0_0" />'
     )
     lines += ["  </g>", '  <g inkscape:label="single_pedestrians">']
@@ -328,15 +327,15 @@ def render_map(cell: Cell) -> str:
         gx, gy = ped["goal"]
         lines.append(
             f'    <circle cx="{_fmt(sx)}" cy="{_fmt(sy)}" r="{_fmt(PED_RADIUS_M)}" '
-            f'fill="#7fa7ff" stroke="#3a5edb" inkscape:label="single_ped_{ped["id"]}_start" />'
+            f'fill="none" stroke="none" inkscape:label="single_ped_{ped["id"]}_start" />'
         )
         if "trajectory" not in ped:
             lines.append(
                 f'    <circle cx="{_fmt(gx)}" cy="{_fmt(gy)}" r="{_fmt(PED_RADIUS_M)}" '
-                f'fill="none" stroke="#3a5edb" inkscape:label="single_ped_{ped["id"]}_goal" />'
+                f'fill="none" stroke="none" inkscape:label="single_ped_{ped["id"]}_goal" />'
             )
     lines += ["  </g>", "</svg>"]
-    return "\n".join(lines) + "\n"
+    return style_svg(("\n".join(lines) + "\n").encode()).decode()
 
 
 def map_name(cell: Cell) -> str:

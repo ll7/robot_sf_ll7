@@ -89,6 +89,8 @@ from typing import Any
 
 import numpy as np
 
+from robot_sf.render import colors as scene
+
 # Must be set before any robot_sf.render module imports pygame.
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
@@ -123,28 +125,15 @@ from robot_sf.common.robot_defaults import LEGACY_0_0_8_ROBOT_RADIUS
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
 
 # ---------------------------------------------------------------------------
-# Color / style spec: corpus-wide role palette (author ruling), NOT a
-# per-episode Okabe-Ito palette. Robot color is fixed regardless of which
-# panel/episode it is in, matching the constants trace_scene_figure.py
-# already uses for the other trace-comparison figures in this corpus; the
-# focal pedestrian is likewise a fixed, single color across panels. Episode
-# identity (A vs B) is instead carried entirely by a redundant channel this
-# module already draws for its own legend: MARKER_A/MARKER_B (filled circle
-# vs open square) plus linestyle (solid vs dashed, see the render call
-# sites). Reusing tsf.INK/tsf.ORANGE directly (rather than re-declaring the
-# hex values here) keeps the two modules' role-color definitions from
-# drifting apart.
-# ---------------------------------------------------------------------------
-
-COLOR_A = tsf.INK  # robot, both episode panels (was episode-keyed Okabe-Ito blue)
-COLOR_B = tsf.INK  # robot, both episode panels (was episode-keyed Okabe-Ito vermilion)
-COLOR_COMMON_PREFIX = "#777777"
-COLOR_PED_CONTEXT = "#BBBBBB"
-COLOR_PED_FOCAL_OUTLINE = tsf.ORANGE  # was a fixed near-black outline
-COLOR_COLLISION = "#000000"
+# Markers distinguish the two recorded runs.
+COLOR_A = COLOR_B = scene.ROBOT_HEX
+COLOR_COMMON_PREFIX = scene.GRAY_HEX
+COLOR_PED_CONTEXT = scene.PEDESTRIAN_HEX
+COLOR_PED_FOCAL_OUTLINE = scene.PEDESTRIAN_HEX
+COLOR_COLLISION = scene.GRAY_HEX
 
 MARKER_A = "o"  # filled circle
-MARKER_B = "s"  # open square
+MARKER_B = "D"  # diamond
 
 #: Shared translucent-white backing box for direct labels, so text stays legible where it
 #: crosses a trajectory line in this narrow-corridor layout (figure_qa's line-overlap lint
@@ -190,7 +179,7 @@ _PRINT_PANEL_STYLE: dict[str, Any] = {
     "clearance_compact": True,
     #: at ~2.6 in panel width the congestion around the doorway leaves no clear spot
     #: near the outcome marker: the radial search parks the "collision" text next to
-    #: the (unrelated) trace-start diamond, which misattributes it. The X marker stays
+    #: the (unrelated) trace-start square, which misattributes it. The X marker stays
     #: in-panel; its name moves to the legend instead.
     "outcome_label_in_legend": True,
     #: closer-first radial search: at ~2.6 in panel width the screen default's 52 pt
@@ -1229,7 +1218,7 @@ def _draw_panel(  # noqa: C901, PLR0912, PLR0913, PLR0915 - one-panel figure ass
     # difference" -- the separator found by find_separator, not the raw geometric
     # divergence point). Label placement uses the same closed-loop figure_qa-driven search
     # as the distance label (_place_clear_label). Skipped entirely in contrast mode
-    # (no shared prefix -> no pivot to ring; the start diamond glyph marks the trace
+    # (no shared prefix -> no pivot to ring; the start square marks the trace
     # start instead, named "trace start" in the contrast legend).
     if not contrast_mode and divergence_step is not None and divergence_step < len(xy):
         px, py = xy[divergence_step]
@@ -1363,7 +1352,7 @@ def _draw_panel(  # noqa: C901, PLR0912, PLR0913, PLR0915 - one-panel figure ass
             )
         # Print declutter: the outcome marker's name moves to the legend (the doorway
         # congestion leaves no clear spot near the marker itself -- the radial search
-        # would park the text next to the unrelated trace-start diamond).
+        # would park the text next to the unrelated trace-start square).
         if outcome_label_spec is not None and not style["outcome_label_in_legend"]:
             if defer_labels:
                 pending_labels.append(outcome_label_spec)
@@ -1374,10 +1363,10 @@ def _draw_panel(  # noqa: C901, PLR0912, PLR0913, PLR0915 - one-panel figure ass
     ax.scatter(
         [xy[0, 0]],
         [xy[0, 1]],
-        marker="D",
+        marker="s",
         s=55,
-        facecolor="white",
-        edgecolor="black",
+        facecolor=scene.ROBOT_FILL_HEX,
+        edgecolor=color,
         linewidth=1.1,
         zorder=8,
     )
@@ -1386,8 +1375,8 @@ def _draw_panel(  # noqa: C901, PLR0912, PLR0913, PLR0915 - one-panel figure ass
         [xy[-1, 1]],
         marker=marker,
         s=75,
-        facecolor=color,
-        edgecolor="black",
+        facecolor=color if marker == MARKER_A else "white",
+        edgecolor=color,
         linewidth=1.1,
         zorder=8,
     )
@@ -1601,7 +1590,7 @@ def _build_legend_elements(
                 [0],
                 color=COLOR_B,
                 lw=1.8,
-                linestyle="--",
+                linestyle="-",
                 marker=MARKER_B,
                 markersize=5,
                 markerfacecolor="none",
@@ -1633,7 +1622,7 @@ def _build_legend_elements(
             [0],
             color=COLOR_B,
             lw=1.8,
-            linestyle="--",
+            linestyle="-",
             marker=MARKER_B,
             markersize=5,
             markerfacecolor="none",
@@ -1642,10 +1631,10 @@ def _build_legend_elements(
         Line2D(
             [0],
             [0],
-            marker="D",
+            marker="s",
             color="none",
-            markeredgecolor="black",
-            markerfacecolor="white",
+            markeredgecolor=scene.ROBOT_HEX,
+            markerfacecolor=scene.ROBOT_FILL_HEX,
             markersize=7,
             label="trace start",
         ),
@@ -1653,7 +1642,9 @@ def _build_legend_elements(
     if print_layout:
         elements += [
             Line2D([0], [0], color=COLOR_PED_FOCAL_OUTLINE, lw=1.1, label="focal pedestrian"),
-            Line2D([0], [0], color=COLOR_PED_CONTEXT, lw=0.8, label="other pedestrians"),
+            Line2D(
+                [0], [0], color=COLOR_PED_CONTEXT, alpha=0.55, lw=0.8, label="other pedestrians"
+            ),
         ]
         if b_outcome_step is not None and outcome_b == "collision":
             elements.append(
@@ -1812,7 +1803,7 @@ def render_hinge_figure(  # noqa: PLR0913 - top-level figure assembly; each argu
         ep_b,
         color=COLOR_B,
         marker=MARKER_B,
-        linestyle="--",
+        linestyle="-",
         label=f"B -- {label_b}",
         divergence_step=pivot_step,
         common_prefix_end=common_prefix_end,

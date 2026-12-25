@@ -10,6 +10,7 @@ import matplotlib
 from robot_sf.common.logging import configure_logging
 from robot_sf.nav.svg_map_parser import convert_map
 from robot_sf.planner import GlobalPlanner, PlannerConfig, POISampler, plot_global_plan
+from robot_sf.render import colors as scene
 
 
 def _ensure_interactive_backend() -> None:
@@ -66,7 +67,7 @@ def _visualize_planning_debug(  # noqa: C901,PLR0915
     for i, poly in enumerate(inflated):
         if isinstance(poly, Polygon):
             x, y = poly.exterior.xy
-            ax.fill(x, y, alpha=0.3, color="red", edgecolor="darkred", linewidth=1.5)
+            ax.fill(x, y, alpha=0.3, color=scene.WALL_HEX, edgecolor=scene.WALL_HEX, linewidth=1.5)
             # Label obstacles
             centroid = poly.centroid
             ax.text(
@@ -75,15 +76,41 @@ def _visualize_planning_debug(  # noqa: C901,PLR0915
                 f"O{i}",
                 fontsize=8,
                 ha="center",
-                color="darkred",
+                color=scene.WALL_HEX,
                 fontweight="bold",
             )
 
     # Plot start, goal, and via points
-    ax.plot(path[0][0], path[0][1], "go", markersize=12, label="Start", zorder=5)
-    ax.plot(path[-1][0], path[-1][1], "r*", markersize=18, label="Goal", zorder=5)
+    ax.plot(
+        path[0][0],
+        path[0][1],
+        "s",
+        markerfacecolor=scene.ROBOT_FILL_HEX,
+        color=scene.ROBOT_HEX,
+        markersize=12,
+        label="Start",
+        zorder=5,
+    )
+    ax.plot(
+        path[-1][0],
+        path[-1][1],
+        "s",
+        markerfacecolor="none",
+        color=scene.ROBOT_HEX,
+        markersize=18,
+        label="Goal",
+        zorder=5,
+    )
     for vp in via_points:
-        ax.plot(vp[0], vp[1], "y^", markersize=10, label="Via" if vp == via_points[0] else "")
+        ax.plot(
+            vp[0],
+            vp[1],
+            "o",
+            markerfacecolor="none",
+            color=scene.ROBOT_HEX,
+            markersize=10,
+            label="Via" if vp == via_points[0] else "",
+        )
 
     ax.set_xlabel("X [m]")
     ax.set_ylabel("Y [m]")
@@ -102,19 +129,25 @@ def _visualize_planning_debug(  # noqa: C901,PLR0915
     for poly in inflated:
         if isinstance(poly, Polygon):
             x, y = poly.exterior.xy
-            ax.fill(x, y, alpha=0.2, color="red", edgecolor="darkred", linewidth=1)
+            ax.fill(x, y, alpha=0.2, color=scene.WALL_HEX, edgecolor=scene.WALL_HEX, linewidth=1)
 
     # Plot path segments with clearance analysis
     for i, (p1, p2) in enumerate(itertools.pairwise(path)):
         # Check if this segment has a violation
         is_violation = any(seg_idx == i for seg_idx, _, _ in clearance_violations)
-        color = "red" if is_violation else "blue"
+        color = scene.WALL_HEX if is_violation else scene.ROBOT_HEX
         linewidth = 4 if is_violation else 3
 
         ax.plot(
-            [p1[0], p2[0]], [p1[1], p2[1]], color=color, linewidth=linewidth, alpha=0.8, zorder=4
+            [p1[0], p2[0]],
+            [p1[1], p2[1]],
+            color=color,
+            linestyle="--",
+            linewidth=linewidth,
+            alpha=0.8,
+            zorder=4,
         )
-        ax.plot([p1[0], p2[0]], [p1[1], p2[1]], "b--", linewidth=1, alpha=0.3)
+        ax.plot([p1[0], p2[0]], [p1[1], p2[1]], "--", color=scene.ROBOT_HEX, linewidth=1, alpha=0.3)
         mid = ((p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2)
         ax.text(
             mid[0],
@@ -127,12 +160,38 @@ def _visualize_planning_debug(  # noqa: C901,PLR0915
 
     # Plot path nodes
     for i, pt in enumerate(path):
-        ax.plot(pt[0], pt[1], "bo", markersize=6, zorder=5)
+        ax.plot(pt[0], pt[1], "o", color=scene.ROBOT_HEX, markersize=6, zorder=5)
 
-    ax.plot(path[0][0], path[0][1], "go", markersize=12, label="Start", zorder=6)
-    ax.plot(path[-1][0], path[-1][1], "r*", markersize=18, label="Goal", zorder=6)
+    ax.plot(
+        path[0][0],
+        path[0][1],
+        "s",
+        markerfacecolor=scene.ROBOT_FILL_HEX,
+        color=scene.ROBOT_HEX,
+        markersize=12,
+        label="Start",
+        zorder=6,
+    )
+    ax.plot(
+        path[-1][0],
+        path[-1][1],
+        "s",
+        markerfacecolor="none",
+        color=scene.ROBOT_HEX,
+        markersize=18,
+        label="Goal",
+        zorder=6,
+    )
     for vp in via_points:
-        ax.plot(vp[0], vp[1], "y^", markersize=10, zorder=6)
+        ax.plot(
+            vp[0],
+            vp[1],
+            "o",
+            markerfacecolor="none",
+            color=scene.ROBOT_HEX,
+            markersize=10,
+            zorder=6,
+        )
 
     ax.set_xlabel("X [m]")
     ax.set_ylabel("Y [m]")

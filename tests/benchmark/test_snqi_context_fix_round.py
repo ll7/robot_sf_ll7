@@ -190,7 +190,15 @@ def test_receipt_asset_binding_validates_real_delivered_bytes(tmp_path, loader):
 
 
 @pytest.mark.parametrize(
-    "algo", [" PPO ", "sa_cadrl", "prediction_planner", "predictive_mppi", "socnav_sampling"]
+    "algo",
+    [
+        " PPO ",
+        "sa_cadrl",
+        "prediction_planner",
+        "predictive_cem",
+        "predictive_mppi",
+        "socnav_sampling",
+    ],
 )
 def test_all_checkpoint_workers_refuse_mismatch_before_episode_construction(monkeypatch, algo):
     from robot_sf.benchmark.snqi.execution_context import admit_episode_context
@@ -232,7 +240,8 @@ def test_gate_uses_resolved_algorithm_before_environment_or_policy(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "missing_arm", ["guarded_ppo", "prediction_planner", "predictive_mppi", "socnav_sampling"]
+    "missing_arm",
+    ["guarded_ppo", "prediction_planner", "predictive_cem", "predictive_mppi", "socnav_sampling"],
 )
 @pytest.mark.usefixtures("synthetic_execution_admission")
 def test_production_release_census_refuses_a_missing_manifest_learned_arm(

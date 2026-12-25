@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from numba import njit
 from pysocialforce.config import FOUNDATION_WALL_PAIRS, SimulatorConfig
 from pysocialforce.forces import ObstacleForce
 from pysocialforce.simulator import Simulator
@@ -112,11 +113,21 @@ def _legacy_wall_state_digest() -> str:
     return sha256(np.asarray(rows, dtype="<f8").tobytes()).hexdigest()
 
 
-def test_frozen_legacy_wall_state_digest():
-    """Compare frozen bytes in a fresh interpreter, independent of other test imports."""
+def _compile_strict_integer_square():
+    @njit
+    def square(value):
+        return pow(value, 2)
+
+    square(2.0)
+
+
+@pytest.mark.parametrize("warm_strict_math", [False, True])
+def test_frozen_legacy_wall_state_digest(warm_strict_math):
+    """Replay the direct simulator fixture cold and after compiling a strict square."""
     command = (
-        "from tests.test_wall_point_exponential_law import _legacy_wall_state_digest; "
-        "print(_legacy_wall_state_digest())"
+        "from tests import test_wall_point_exponential_law as wall; "
+        f"{'wall._compile_strict_integer_square(); ' if warm_strict_math else ''}"
+        "print(wall._legacy_wall_state_digest())"
     )
     digest = subprocess.check_output([sys.executable, "-c", command], text=True).strip()
     assert digest == "3567ab1c9e5036e8da0884cf021cfad831490b1f42b1e89755e7d456909a0e07"

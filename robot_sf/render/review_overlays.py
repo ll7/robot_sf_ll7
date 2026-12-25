@@ -31,6 +31,8 @@ from typing import TYPE_CHECKING, Any
 
 from PIL import Image, ImageDraw
 
+from robot_sf.render import colors as scene
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
@@ -663,9 +665,9 @@ def _render_paths_layer(
             sp = _world_to_screen(float(pt[0]), float(pt[1]), bounds, width, height)
             screen_pts.append(sp)
     if len(screen_pts) >= 2:
-        draw.line(screen_pts, fill=(64, 160, 255, 180), width=2)
+        draw.line(screen_pts, fill=(*scene.ROBOT, 180), width=2)
         for pt in screen_pts:
-            draw.ellipse((pt[0] - 2, pt[1] - 2, pt[0] + 2, pt[1] + 2), fill=(100, 200, 255, 200))
+            draw.ellipse((pt[0] - 2, pt[1] - 2, pt[0] + 2, pt[1] + 2), fill=(*scene.ROBOT, 200))
 
 
 def _render_clearance_layer(
@@ -689,7 +691,7 @@ def _render_clearance_layer(
     r_px_rad = int(clearance_m * scale)
     draw.ellipse(
         (r_px - r_px_rad, r_py - r_px_rad, r_px + r_px_rad, r_py + r_px_rad),
-        outline=(255, 200, 64, 140),
+        outline=(*scene.GRAY, 140),
         width=1,
     )
     cl_text = f"clr: {clearance_m:.2f}m"
@@ -697,7 +699,7 @@ def _render_clearance_layer(
         (r_px + 8, r_py - 16, r_px + 8 + len(cl_text) * 7 + 4, r_py - 2),
         fill=(0, 0, 0, 160),
     )
-    draw.text((r_px + 10, r_py - 15), cl_text, fill=(255, 220, 100, 240))
+    draw.text((r_px + 10, r_py - 15), cl_text, fill=(*scene.WHITE, 240))
 
 
 def _render_markers_layer(
@@ -714,11 +716,13 @@ def _render_markers_layer(
             ex, ey = _world_to_screen(float(ev_pos[0]), float(ev_pos[1]), bounds, width, height)
             draw.polygon(
                 [(ex, ey - 6), (ex + 6, ey), (ex, ey + 6), (ex - 6, ey)],
-                fill=(255, 220, 0, 200),
+                fill=scene.contact(
+                    str(ev.get("collision_partner_type") or ev.get("target") or ev.get("type"))
+                ),
                 outline=(0, 0, 0, 220),
             )
             ev_name = str(ev.get("type", "event"))
-            draw.text((ex + 8, ey - 6), f"[{ev_name}]", fill=(255, 240, 150, 240))
+            draw.text((ex + 8, ey - 6), f"[{ev_name}]", fill=(*scene.WALL, 240))
 
 
 def _render_labels_layer(
@@ -807,7 +811,9 @@ def _render_actor_glyphs(draw: ImageDraw.ImageDraw, ctx: FrameRenderContext) -> 
             rx, ry = _world_to_screen(
                 float(r_pos[0]), float(r_pos[1]), ctx.bounds, ctx.width, ctx.height
             )
-            draw.ellipse((rx - 5, ry - 5, rx + 5, ry + 5), fill=(0, 180, 255, 220))
+            draw.ellipse(
+                (rx - 5, ry - 5, rx + 5, ry + 5), fill=scene.ROBOT_FILL, outline=scene.ROBOT
+            )
 
     if ctx.frame_data:
         for p in ctx.frame_data.get("pedestrians", []):
@@ -816,7 +822,11 @@ def _render_actor_glyphs(draw: ImageDraw.ImageDraw, ctx: FrameRenderContext) -> 
                 px, py = _world_to_screen(
                     float(ppos[0]), float(ppos[1]), ctx.bounds, ctx.width, ctx.height
                 )
-                draw.ellipse((px - 4, py - 4, px + 4, py + 4), fill=(255, 120, 80, 220))
+                draw.ellipse(
+                    (px - 4, py - 4, px + 4, py + 4),
+                    fill=scene.PEDESTRIAN_FILL,
+                    outline=scene.PEDESTRIAN,
+                )
 
 
 def _render_overlay_frame(ctx: FrameRenderContext) -> Image.Image:

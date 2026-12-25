@@ -63,6 +63,7 @@ KINEMATICS_MODEL_ALL = [
     "DifferentialDriveKinematicsModel",
     "HolonomicPassthroughKinematicsModel",
     "KinematicsModel",
+    "bind_projection_to_plant",
     "resolve_benchmark_kinematics_model",
 ]
 

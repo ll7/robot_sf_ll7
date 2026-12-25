@@ -365,6 +365,27 @@ class TestFigureGeneration:
         assert Path(artifact.path).exists()
         assert artifact.format == "png"
 
+    def test_last_sample_is_distinct_from_the_goal(
+        self, sample_replay_episode, output_dir, monkeypatch
+    ):
+        """A stopped run can end short of its recorded goal."""
+        sample_replay_episode.steps[-1].robot_goal = (13.0, 7.0)
+        markers = {}
+        savefig = replay_figure.plt.savefig
+
+        def inspect_plot(*args, **kwargs):
+            markers.update(
+                {line.get_label(): line.get_marker() for line in replay_figure.plt.gca().lines}
+            )
+            savefig(*args, **kwargs)
+
+        monkeypatch.setattr(replay_figure.plt, "savefig", inspect_plot)
+        generate_trajectory(
+            sample_replay_episode, out_path=output_dir / "trajectory.png", fmt="png"
+        )
+        assert markers["End"] != markers["Goal"]
+        assert markers["Goal"] == "s"
+
     def test_generate_trajectory_pdf(self, sample_replay_episode, output_dir):
         """Test trajectory plot in PDF format."""
         artifact = generate_trajectory(
@@ -451,7 +472,7 @@ class TestRecordedEventAnnotations:
         original_plot = replay_figure.plt.Axes.plot
 
         def record_plot(axis, *args, **kwargs):
-            if kwargs.get("marker") in {"*", "X"}:
+            if kwargs.get("marker") in {"o", "x"}:
                 plotted_markers.append(kwargs.copy())
             return original_plot(axis, *args, **kwargs)
 
@@ -477,12 +498,14 @@ class TestRecordedEventAnnotations:
             "2": ["collision ledger event: t=0.91s"],
         }
         assert any(
-            marker.get("label") == "Minimum-clearance sample" and marker.get("marker") == "*"
+            marker.get("label") == "Minimum-clearance sample"
+            and marker.get("marker") == "o"
+            and marker.get("markerfacecolor") == "none"
             for marker in plotted_markers
         )
         assert any(
             marker.get("label", "").startswith("Collision event (ledger t=")
-            and marker.get("marker") == "X"
+            and marker.get("marker") == "x"
             for marker in plotted_markers
         )
         assert all(Path(artifact["path"]).is_file() for artifact in artifacts.values())

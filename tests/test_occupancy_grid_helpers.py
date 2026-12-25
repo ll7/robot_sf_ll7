@@ -237,3 +237,25 @@ def test_render_pygame_requires_grid_and_pygame(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(og, "pygame", None)
     with pytest.raises(RuntimeError):
         grid.render_pygame(surface=None, robot_pose=((0.0, 0.0), 0.0))
+
+
+def test_render_pygame_colors_cells_by_channel() -> None:
+    """Each occupied cell shows the color of its channel and free cells stay unchanged."""
+    pygame = pytest.importorskip("pygame")
+    expected = {
+        GridChannel.OBSTACLES: (43, 43, 43),
+        GridChannel.PEDESTRIANS: (217, 120, 26),
+        GridChannel.ROBOT: (31, 95, 168),
+        GridChannel.COMBINED: (115, 115, 115),
+    }
+    grid = OccupancyGrid(GridConfig(resolution=1.0, width=5.0, height=1.0, channels=list(expected)))
+    grid._grid_data = np.zeros((4, 1, 5), dtype=float)
+    for index in range(4):
+        grid._grid_data[index, 0, index] = 1.0
+    surface = pygame.Surface((50, 10))
+    surface.fill((255, 255, 255))
+
+    grid.render_pygame(surface, robot_pose=((0.0, 0.0), 0.0), scale=10, alpha=255)
+
+    drawn = [surface.get_at((10 * column + 5, 5))[:3] for column in range(5)]
+    assert drawn == [*expected.values(), (255, 255, 255)]

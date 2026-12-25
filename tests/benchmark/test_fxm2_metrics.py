@@ -238,7 +238,7 @@ def test_map_producer_uses_same_zone_reference_for_efficiency_and_ideal_time():
         scenario={"name": "dev"},
         config=SimpleNamespace(
             sim_config=SimpleNamespace(time_per_step_in_secs=0.1),
-            robot_config=SimpleNamespace(max_linear_speed=1.0),
+            robot_config=SimpleNamespace(max_linear_speed=1.0, radius=0.45),
         ),
         horizon_val=10,
         record_forces=False,

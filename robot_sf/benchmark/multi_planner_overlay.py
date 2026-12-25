@@ -33,6 +33,8 @@ from typing import TYPE_CHECKING, Any
 
 import matplotlib
 
+from robot_sf.render import colors as scene
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
@@ -42,7 +44,6 @@ from robot_sf.benchmark.figures.provenance import (
     build_provenance,
 )
 from robot_sf.benchmark.figures.style import (
-    planner_color,
     publication_style,
 )
 
@@ -385,7 +386,7 @@ def build_overlay_figure(
 ) -> list[Path]:
     """Render a multi-planner trajectory overlay figure.
 
-    Overlays robot paths from each planner using the shared planner palette.
+    Overlays robot paths from each planner using different sample markers.
     Writes provenance sidecar and caption fragment.
 
     Args:
@@ -464,21 +465,21 @@ def _plot_trajectories(
 ) -> None:
     """Plot all planner trajectories and optional pedestrian positions."""
     # Plot each planner trajectory
-    for planner_key, row in trajectory_rows.items():
+    for index, (planner_key, row) in enumerate(trajectory_rows.items()):
         xs = [p[0] for p in row.positions]
         ys = [p[1] for p in row.positions]
-        color = planner_color(planner_key)
+        color = scene.ROBOT_HEX
         ax.plot(
             xs,
             ys,
             color=color,
             linewidth=1.5,
-            marker="o",
+            marker=("o", "^", "D", "v", "P")[index % 5],
             markersize=2,
             label=planner_key,
             zorder=3,
         )
-        # Mark start (square) and goal (star)
+        # Mark start and end
         if row.positions:
             ax.plot(
                 row.positions[0][0],
@@ -487,14 +488,14 @@ def _plot_trajectories(
                 marker="s",
                 markersize=6,
                 zorder=4,
-                fillstyle="none",
+                markerfacecolor=scene.ROBOT_FILL_HEX,
                 markeredgewidth=1.5,
             )
             ax.plot(
                 row.positions[-1][0],
                 row.positions[-1][1],
                 color=color,
-                marker="*",
+                marker="x",
                 markersize=8,
                 zorder=4,
             )
@@ -507,7 +508,7 @@ def _plot_trajectories(
             ax.scatter(
                 ped_xs,
                 ped_ys,
-                color="gray",
+                color=scene.PEDESTRIAN_HEX,
                 s=15,
                 alpha=0.5,
                 zorder=1,

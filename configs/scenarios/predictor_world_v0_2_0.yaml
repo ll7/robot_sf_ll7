@@ -1,0 +1,21 @@
+# Pedestrian-predictor training world for release 0.2.0: the 0.2.0 scenario matrix with the
+# world settings of the 0.2.0 main campaign (its scenario_defaults and the simulation and
+# robot parts of its scenario_overrides). Observation visibility stays off because the
+# training targets are ground-truth future positions.
+# Used by configs/training/predictive/predictor_v0_2_0_world_residual.yaml.
+includes:
+- classic_interactions_francis2023_release_v0_2_0.yaml
+scenario_overrides:
+  simulation_config:
+    obstacle_force_law: moussaid_2009_nearest_v1
+    ped_radius: 0.28
+    desired_speed_mean: 1.30
+    desired_speed_std: 0.0
+  robot_config:
+    max_linear_speed: 1.67
+    legacy_release_0_0_8: false
+    radius: 0.35
+    max_linear_accel: 1.0
+    max_linear_decel: 2.5
+    max_angular_speed: 1.0
+    max_angular_accel: 3.2

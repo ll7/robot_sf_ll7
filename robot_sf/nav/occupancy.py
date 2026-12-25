@@ -18,8 +18,10 @@ from typing import TYPE_CHECKING
 import numba
 import numpy as np
 from loguru import logger
+from pysocialforce.kernel_cache import DISK_CACHE
 
 from robot_sf.common.geometry import euclid_dist
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
 from robot_sf.common.types import Circle2D, Line2D, RobotPose, Vec2D
 
 if TYPE_CHECKING:
@@ -31,7 +33,10 @@ if TYPE_CHECKING:
 _DEGENERATE_SEGMENT_EPS = 1e-12
 
 
-@numba.njit(fastmath=True)  # pragma: no cover - exercised via callers; not line-traceable.
+@numba.njit(  # pragma: no cover - exercised via callers; not line-traceable.
+    fastmath=True,
+    cache=DISK_CACHE,
+)
 def is_circle_circle_intersection(c_1: Circle2D, c_2: Circle2D) -> bool:
     """
     Checks if two circles intersect.
@@ -68,7 +73,10 @@ def is_circle_circle_intersection(c_1: Circle2D, c_2: Circle2D) -> bool:
     return dist_sq <= rad_sum_sq
 
 
-@numba.njit(fastmath=True)  # pragma: no cover - exercised via callers; not line-traceable.
+@numba.njit(  # pragma: no cover - exercised via callers; not line-traceable.
+    fastmath=True,
+    cache=DISK_CACHE,
+)
 def _circle_collides_any_points(
     center_x: float,
     center_y: float,
@@ -89,7 +97,10 @@ def _circle_collides_any_points(
     return False
 
 
-@numba.njit(fastmath=True)  # pragma: no cover - exercised via callers; not line-traceable.
+@numba.njit(  # pragma: no cover - exercised via callers; not line-traceable.
+    fastmath=True,
+    cache=DISK_CACHE,
+)
 def is_circle_line_intersection(circle: Circle2D, segment: Line2D) -> bool:
     """Simple vector math implementation using quadratic solution formula.
 
@@ -130,7 +141,10 @@ def is_circle_line_intersection(circle: Circle2D, segment: Line2D) -> bool:
     return 0 <= -b - disc_root <= 2 * a or 0 <= -b + disc_root <= 2 * a
 
 
-@numba.njit(fastmath=True)  # pragma: no cover - exercised via callers; not line-traceable.
+@numba.njit(  # pragma: no cover - exercised via callers; not line-traceable.
+    fastmath=True,
+    cache=DISK_CACHE,
+)
 def _circle_collides_any_flat_segments(
     c_x: float,
     c_y: float,
@@ -240,7 +254,7 @@ class ContinuousOccupancy:
     get_agent_pose : Callable[[], RobotPose] | None
         Optional callback returning the full agent pose ``((x, y), heading)``.
     agent_radius : float, optional
-        The robot radius, by default 1.0.
+        The configured robot collision radius in metres.
     ped_radius : float, optional
         The pedestrian radius, by default 0.4.
     goal_radius : float, optional
@@ -258,7 +272,7 @@ class ContinuousOccupancy:
         default=None,
         kw_only=True,
     )
-    agent_radius: float = 1.0
+    agent_radius: float = DEFAULT_ROBOT_RADIUS
     ped_radius: float = 0.4
     goal_radius: float = 1.0
 
@@ -407,7 +421,7 @@ class EgoPedContinuousOccupancy(ContinuousOccupancy):
     get_pedestrian_coords : Callable[[], np.ndarray]
         A function to get the pedestrian coordinates.
     agent_radius : float, optional
-        The robot radius, by default 1.0.
+        The configured robot collision radius in metres.
     ped_radius : float, optional
         The pedestrian radius, by default 0.4.
     goal_radius : float, optional

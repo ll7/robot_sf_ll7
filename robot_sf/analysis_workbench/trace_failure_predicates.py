@@ -1908,8 +1908,10 @@ def _bottleneck_deadlocks(
     """
     predicates: list[TraceFailurePredicate] = []
     for frame in trace.frames:
-        event = str(frame.planner.get("event", "")).strip().lower()
-        if event != "bottleneck_deadlock":
+        events = (
+            str(frame.planner.get(key, "")).strip().lower() for key in ("event", "reported_event")
+        )
+        if "bottleneck_deadlock" not in events:
             continue
         predicates.append(
             _predicate(
@@ -1919,7 +1921,7 @@ def _bottleneck_deadlocks(
                 scenario_family=scenario_family,
                 planner_id=trace.source.planner_id,
                 involved_actors=["robot"],
-                evidence_fields={"event": event},
+                evidence_fields={"event": "bottleneck_deadlock"},
                 severity="high",
                 validity_status=VALIDITY_STATUS_VALID,
             )

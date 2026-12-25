@@ -9,13 +9,14 @@ for specific controllers.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import atan2, pi
+from math import atan2, copysign, isfinite, pi
 from typing import TYPE_CHECKING
 
 import numpy as np
 
 from robot_sf.common.math_utils import clip_scalar
 from robot_sf.common.math_utils import wrap_angle_pi as _wrap_angle
+from robot_sf.robot.differential_drive import DifferentialDriveSettings, integrate_drive_velocity
 
 if TYPE_CHECKING:
     from robot_sf.common.types import RobotPose
@@ -103,12 +104,57 @@ def ppo_delta_to_velocity_target(
     return np.clip(speed + action, [0.0, -max_angular_speed], [max_linear_speed, max_angular_speed])
 
 
-def unicycle_velocity_target_to_acceleration(
-    target: np.ndarray,
-    current_speed: np.ndarray,
+def reachable_velocity_target(
+    action: np.ndarray | tuple[float, float],
+    current_speed: np.ndarray | tuple[float, float],
     dt: float,
+    *,
+    drive: DifferentialDriveSettings,
 ) -> np.ndarray:
-    """Convert a velocity target to the drive request before plant acceleration clipping.
+    """Map a signed normalized action into the next-step reachable speed interval.
+
+    Zero holds the current speed. Each sign interpolates toward the corresponding
+    bound, using the plant's braking and acceleration phases at a reversal.
+
+    Returns:
+        Linear and angular velocity targets after one drive step.
+    """
+    command, speed = np.asarray(action, dtype=float), np.asarray(current_speed, dtype=float)
+    if command.shape != (2,) or speed.shape != (2,) or not np.isfinite([command, speed]).all():
+        raise ValueError("reachable command requires finite action and speed pairs")
+    if not isfinite(dt) or dt <= 0.0:
+        raise ValueError("timestep must be finite and positive")
+    command = np.clip(command, -1.0, 1.0)
+    direction = np.sign(command)
+    brake_limit = drive.max_linear_decel or drive.max_linear_accel
+    linear_limit = max(drive.max_linear_accel, brake_limit)
+    linear_endpoint = integrate_drive_velocity(
+        speed[0],
+        direction[0] * linear_limit,
+        dt,
+        accel_limit=drive.max_linear_accel,
+        brake_limit=brake_limit,
+    )
+    endpoint = np.clip(
+        [linear_endpoint, speed[1] + direction[1] * drive.max_angular_accel * dt],
+        [drive.min_linear_speed, -drive.max_angular_speed],
+        [drive.max_linear_speed, drive.max_angular_speed],
+    )
+    return speed + np.abs(command) * (endpoint - speed)
+
+
+def unicycle_velocity_target_to_acceleration(
+    target: np.ndarray | tuple[float, float],
+    current_speed: np.ndarray | tuple[float, float],
+    dt: float,
+    *,
+    drive: object = None,
+) -> np.ndarray:
+    """Request the acceleration that reaches a velocity target in one drive step.
+
+    For a reversing differential drive, account for the braking and acceleration
+    phases of a sign change. The drive still applies its own speed and acceleration
+    bounds for targets beyond its reach.
 
     Returns:
         Requested linear and angular accelerations for this step.
@@ -117,6 +163,45 @@ def unicycle_velocity_target_to_acceleration(
         ValueError: If the timestep is nonfinite or nonpositive.
     """
     dt = float(dt)
-    if not np.isfinite(dt) or dt <= 0.0:
+    if not isfinite(dt) or dt <= 0.0:
         raise ValueError("timestep must be finite and positive")
-    return (np.asarray(target, dtype=float) - np.asarray(current_speed, dtype=float)) / dt
+    target_linear, target_angular = map(float, target)
+    current_linear, current_angular = map(float, current_speed)
+    linear = (target_linear - current_linear) / dt
+    if isinstance(drive, DifferentialDriveSettings) and drive.min_linear_speed < 0.0:
+        linear = _reverse_acceleration(linear, current_linear, target_linear, dt, drive)
+    return np.array([linear, (target_angular - current_angular) / dt], dtype=float)
+
+
+def _reverse_acceleration(
+    request: float, speed: float, target: float, dt: float, drive: DifferentialDriveSettings
+) -> float:
+    """Invert the drive's two phases when a linear target crosses zero.
+
+    Returns:
+        Signed acceleration request, including the drive's saturated request for
+        an unreachable target after crossing zero.
+    """
+    accel = drive.max_linear_accel
+    brake = drive.max_linear_decel or accel
+    if (
+        not (speed > 0.0 > target or speed < 0.0 < target)
+        or brake == accel
+        or abs(request) <= min(brake, accel)
+    ):
+        return request
+
+    # At full braking the drive may use up the entire step reaching zero.
+    remaining = dt - abs(speed) / brake
+    if remaining <= 0.0:
+        return request
+
+    if brake < accel:
+        # Braking is capped. Choose the acceleration in the time left after stopping.
+        magnitude = min(accel, abs(target) / remaining)
+    elif abs(target) >= accel * remaining:
+        magnitude = brake
+    else:
+        # Acceleration after zero is capped. Choose when to finish braking.
+        magnitude = abs(speed) / (dt - abs(target) / accel)
+    return copysign(magnitude, request)

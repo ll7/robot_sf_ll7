@@ -141,21 +141,21 @@ def test_surface_clearance_uses_canonical_radii() -> None:
     assert clearance[1] == -0.4
 
 
-def test_trace_radii_fall_back_to_canonical_defaults() -> None:
-    """Missing radius configuration falls back to the documented defaults."""
-    robot_radius, ped_radius = _trace_surface_radii_m(SimpleNamespace(sim_config=SimpleNamespace()))
-
-    assert (robot_radius, ped_radius) == (1.0, 0.4)
+def test_trace_radii_rejects_missing_robot_radius() -> None:
+    """A trace with no configured robot radius cannot report clearance."""
+    with pytest.raises(ValueError, match="Robot radius is missing or invalid"):
+        _trace_surface_radii_m(SimpleNamespace(sim_config=SimpleNamespace()))
 
 
 def test_trace_radii_rejects_malformed_values() -> None:
-    """Non-numeric or negative radii fall back instead of poisoning clearance math."""
+    """A non-numeric robot radius cannot produce clearance evidence."""
     config = SimpleNamespace(
         robot_config=SimpleNamespace(radius="wide"),
         sim_config=SimpleNamespace(time_per_step_in_secs=0.1, ped_radius=-2.0),
     )
 
-    assert _trace_surface_radii_m(config) == (1.0, 0.4)
+    with pytest.raises(ValueError, match="Robot radius is missing or invalid"):
+        _trace_surface_radii_m(config)
 
 
 def test_read_simulator_ped_headings_round_trips_rows() -> None:
@@ -247,7 +247,10 @@ def _step_harness() -> tuple[_StepLoopState, SimpleNamespace, SimpleNamespace]:
     slc = SimpleNamespace(
         record_simulation_step_trace=True,
         record_forces=False,
-        config=SimpleNamespace(sim_config=SimpleNamespace(time_per_step_in_secs=0.1)),
+        config=SimpleNamespace(
+            sim_config=SimpleNamespace(time_per_step_in_secs=0.1),
+            robot_config=SimpleNamespace(radius=0.45),
+        ),
         single_pedestrian_intent_metadata=None,
         single_pedestrian_vru_metadata=None,
     )
@@ -281,13 +284,16 @@ def test_step_builder_annotates_heading_and_clearance() -> None:
 
     frame = state.simulation_step_trace[0]["pedestrians"][0]
     assert frame["heading"] == 0.5
-    assert frame["surface_clearance_m"] == -0.4
+    assert frame["surface_clearance_m"] == pytest.approx(0.15)
 
 
 def test_finalize_attaches_reset_block_with_schema_version() -> None:
     """Finalization keeps the metric-v2 trace schema and attaches the reset ledger."""
     algo_meta: dict[str, object] = {}
-    config = SimpleNamespace(sim_config=SimpleNamespace(time_per_step_in_secs=0.1))
+    config = SimpleNamespace(
+        sim_config=SimpleNamespace(time_per_step_in_secs=0.1),
+        robot_config=SimpleNamespace(radius=0.45),
+    )
 
     _finalize_trace_metadata(
         algo_meta,  # type: ignore[arg-type]
@@ -317,8 +323,8 @@ def test_finalize_attaches_reset_block_with_schema_version() -> None:
 
     trace = algo_meta["simulation_step_trace"]
     assert trace["schema_version"] == "simulation-step-trace.v2"
-    assert trace["reset"]["collision_at_reset"] is True
-    assert trace["reset"]["min_surface_clearance_m"] == -0.4
+    assert trace["reset"]["collision_at_reset"] is False
+    assert trace["reset"]["min_surface_clearance_m"] == pytest.approx(0.15)
 
 
 def test_reset_provenance_rejects_short_velocity_rows() -> None:

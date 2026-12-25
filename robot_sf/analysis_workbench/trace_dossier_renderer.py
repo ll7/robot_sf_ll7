@@ -12,6 +12,8 @@ from typing import Any
 import matplotlib
 from jsonschema import Draft202012Validator
 
+from robot_sf.render import colors as scene
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
@@ -267,9 +269,27 @@ def _plot_trajectory(trace: SimulationTraceExport, ax: Any) -> None:
         for index, frame in enumerate(trace.frames)
     ]
     robot_x, robot_y = zip(*robot_xy, strict=True)
-    ax.plot(robot_x, robot_y, color="#1f77b4", linewidth=2.0, marker="o", label="robot")
-    ax.scatter([robot_x[0]], [robot_y[0]], color="#2ca02c", s=42, zorder=4, label="start")
-    ax.scatter([robot_x[-1]], [robot_y[-1]], color="#d62728", s=42, zorder=4, label="end")
+    ax.plot(robot_x, robot_y, color=scene.ROBOT_HEX, linewidth=2.0, marker="o", label="robot")
+    ax.scatter(
+        [robot_x[0]],
+        [robot_y[0]],
+        marker="s",
+        facecolors=scene.ROBOT_FILL_HEX,
+        edgecolors=scene.ROBOT_HEX,
+        s=42,
+        zorder=4,
+        label="start",
+    )
+    ax.scatter(
+        [robot_x[-1]],
+        [robot_y[-1]],
+        edgecolors=scene.GRAY_HEX,
+        facecolors="none",
+        marker="o",
+        s=42,
+        zorder=4,
+        label="end",
+    )
 
     tracks: dict[str, list[tuple[float, float]]] = {}
     for frame_index, frame in enumerate(trace.frames):
@@ -283,8 +303,8 @@ def _plot_trajectory(trace: SimulationTraceExport, ax: Any) -> None:
             )
     for ped_id, points in sorted(tracks.items()):
         xs, ys = zip(*points, strict=True)
-        ax.plot(xs, ys, color="#7f7f7f", linewidth=1.0, linestyle="--", alpha=0.8)
-        ax.scatter(xs, ys, s=18, alpha=0.75, label=ped_id)
+        ax.plot(xs, ys, color=scene.PEDESTRIAN_HEX, linewidth=1.0, linestyle="-", alpha=0.8)
+        ax.scatter(xs, ys, color=scene.PEDESTRIAN_HEX, s=18, alpha=0.75, label=ped_id)
 
     ax.set_title("Trajectory")
     ax.set_xlabel("x (m)")
@@ -310,8 +330,10 @@ def _plot_speed_profile(trace: SimulationTraceExport, ax: Any) -> None:
         _finite_number(frame.time_s, context=f"/frames/{index}/time_s")
         for index, frame in enumerate(trace.frames)
     ]
-    ax.plot(times, speeds, color="#1f77b4", marker="o", label="robot speed")
-    ax.plot(times, selected, color="#ff7f0e", marker=".", linestyle="--", label="selected linear")
+    ax.plot(times, speeds, color=scene.ROBOT_HEX, marker="o", label="robot speed")
+    ax.plot(
+        times, selected, color=scene.GRAY_HEX, marker=".", linestyle="--", label="selected linear"
+    )
     ax.set_title("Speed Profile")
     ax.set_xlabel("time (s)")
     ax.set_ylabel("speed (m/s)")
@@ -330,9 +352,17 @@ def _plot_clearance(clearance_points: list[ClearancePoint], ax: Any) -> None:
         if distance_convention == "surface_clearance"
         else "center distance (m)"
     )
-    ax.plot(times, values, color="#9467bd", marker="o")
+    ax.plot(times, values, color=scene.GRAY_HEX, marker="o")
     minimum = min(clearance_points, key=lambda point: (point.value_m, point.time_s, point.step))
-    ax.scatter([minimum.time_s], [minimum.value_m], color="#d62728", s=42, zorder=4)
+    ax.scatter(
+        [minimum.time_s],
+        [minimum.value_m],
+        edgecolors=scene.GRAY_HEX,
+        facecolors="none",
+        marker="o",
+        s=42,
+        zorder=4,
+    )
     ax.annotate(
         f"min {minimum.value_m:.3f} m\n{minimum.pedestrian_id}",
         xy=(minimum.time_s, minimum.value_m),
@@ -355,10 +385,17 @@ def _plot_event_timeline(trace: SimulationTraceExport, ax: Any) -> None:
         event: index
         for index, event in enumerate(sorted({_event_name(frame) for frame in trace.frames}))
     }
-    times = [frame.time_s for frame in trace.frames]
-    ys = [y_by_event[_event_name(frame)] for frame in trace.frames]
-    ax.scatter(times, ys, color="#2ca02c", s=38)
-    for frame, y_value in zip(trace.frames, ys, strict=True):
+    for frame in trace.frames:
+        name = _event_name(frame)
+        y_value = y_by_event[name]
+        contact = "collision" in name.lower() or "contact" in name.lower()
+        ax.scatter(
+            frame.time_s,
+            y_value,
+            marker="x" if contact else "o",
+            color=scene.contact(name) if contact else scene.GRAY_HEX,
+            s=38,
+        )
         event_id = str(frame.planner.get("event_id") or f"step-{frame.step}")
         ax.annotate(
             f"{frame.step}: {_event_name(frame)}\n{event_id}",

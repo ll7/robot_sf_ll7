@@ -9,12 +9,23 @@ from dataclasses import dataclass, field
 from signal import SIGINT, signal
 from threading import Thread
 from time import sleep
+from types import ModuleType
 
 import numpy as np
 import pygame
 
 from pysocialforce.map_config import MapDefinition
 from pysocialforce.simulator import SimState
+
+# PySocialForce can also be installed without the simulator.
+scene: ModuleType | None = None
+try:
+    from robot_sf.render import colors
+except ModuleNotFoundError as error:
+    if error.name != "robot_sf":
+        raise
+else:
+    scene = colors
 
 os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "hide"
 
@@ -26,9 +37,9 @@ RgbColor = tuple[int, int, int]
 
 BACKGROUND_COLOR = (255, 255, 255)
 BACKGROUND_COLOR_TRANSP = (255, 255, 255, 128)
-OBSTACLE_COLOR = (20, 30, 20, 128)
-PED_COLOR = (255, 50, 50)
-PED_ACTION_COLOR = (255, 50, 50)
+OBSTACLE_COLOR = scene.WALL if scene else (20, 30, 20, 128)
+PED_COLOR = scene.PEDESTRIAN if scene else (255, 50, 50)
+PED_ACTION_COLOR = PED_COLOR
 TEXT_COLOR = (0, 0, 0)
 
 
@@ -304,12 +315,11 @@ class SimulationView:
             ped_pos: Array of pedestrian positions.
         """
         for ped_x, ped_y in ped_pos:
-            pygame.draw.circle(
-                self.screen,
-                PED_COLOR,
-                (ped_x + self.offset[0], ped_y + self.offset[1]),
-                self.ped_radius * self.scaling,
-            )
+            center = (ped_x + self.offset[0], ped_y + self.offset[1])
+            radius = self.ped_radius * self.scaling
+            pygame.draw.circle(self.screen, PED_COLOR, center, radius)
+            if scene and radius > 2:
+                pygame.draw.circle(self.screen, scene.PEDESTRIAN_FILL, center, radius - 2)
 
     def _draw_obstacles(self):
         # Iterate over each obstacle in the list of obstacles
@@ -339,18 +349,24 @@ class SimulationView:
         draw the map_def.routes on the screen
         """
         for route in self.map_def.routes:
-            pygame.draw.lines(
-                self.screen,
-                (0, 0, 255),
-                False,
-                [
-                    (
-                        x * self.scaling + self.offset[0],
-                        y * self.scaling + self.offset[1],
-                    )
-                    for x, y in route.waypoints
-                ],
-            )
+            points = [
+                (x * self.scaling + self.offset[0], y * self.scaling + self.offset[1])
+                for x, y in route.waypoints
+            ]
+            if len(points) < 2:
+                continue
+            if scene is None:
+                pygame.draw.lines(self.screen, (0, 0, 255), False, points)
+                continue
+            for start, end in scene.dashes(
+                points, 2 * scene.PEDESTRIAN_DASH[0], 2 * scene.PEDESTRIAN_DASH[1]
+            ):
+                pygame.draw.line(self.screen, PED_COLOR, start, end, width=2)
+            for point, fill in ((points[0], scene.PEDESTRIAN_FILL), (points[-1], scene.WHITE)):
+                mark = pygame.Rect(0, 0, 6, 6)
+                mark.center = point
+                pygame.draw.rect(self.screen, fill, mark)
+                pygame.draw.rect(self.screen, PED_COLOR, mark, width=1)
 
     def _add_text(self, timestep: int):
         """Add timestep and view parameters as text overlay.

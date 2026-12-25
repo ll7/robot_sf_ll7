@@ -101,3 +101,66 @@ def test_hardcase_effective_schema_treats_none_model_family_as_legacy() -> None:
     )
 
     assert schema["name"] == PREDICTIVE_LEGACY_FEATURE_SCHEMA
+
+
+def test_episode_world_uses_the_map_runner_seed_defaults() -> None:
+    """The episode seed fixes route-crowd start states, as in the map runner."""
+    from pathlib import Path
+
+    from robot_sf.training.scenario_loader import load_scenarios
+
+    matrix = (
+        Path(__file__).resolve().parents[2]
+        / "configs/scenarios/classic_interactions_francis2023_release_v0_2_0.yaml"
+    )
+    scenario = load_scenarios(matrix)[0]
+    assert (scenario.get("simulation_config") or {}).get("route_spawn_seed") is None
+    config = collect._episode_env_config(scenario, seed=100123, scenario_path=matrix)
+    assert config.sim_config.route_spawn_seed == 100123
+    explicit = {**scenario, "simulation_config": {**scenario["simulation_config"]}}
+    explicit["simulation_config"]["route_spawn_seed"] = 7
+    config = collect._episode_env_config(explicit, seed=100123, scenario_path=matrix)
+    assert config.sim_config.route_spawn_seed == 7
+
+
+def test_scenario_matrix_robot_follows_the_goal_command(tmp_path) -> None:
+    """The goal policy's velocity command is converted into the env's native action.
+
+    The 0.2.0 differential drive takes acceleration actions. Passed raw, the command
+    (1.2 m/s, heading error) is read as accelerations: the robot runs at the 1.67 m/s plant
+    cap and weaves, unlike any benchmark planner, and the training data no longer match the
+    runtime. The ego features record the robot's speed, so the collected data show it.
+    """
+    from pathlib import Path
+
+    import yaml
+
+    world = Path(__file__).resolve().parents[2] / "configs/scenarios/predictor_world_v0_2_0.yaml"
+    manifest = tmp_path / "seeds.yaml"
+    manifest.write_text(yaml.safe_dump({"francis2023_crowd_navigation": [1151]}), encoding="utf-8")
+    out = tmp_path / "data.npz"
+    assert (
+        collect.main(
+            [
+                "--scenario-matrix",
+                str(world),
+                "--seed-manifest",
+                str(manifest),
+                "--max-steps",
+                "60",
+                "--max-speed",
+                "1.2",
+                "--ego-conditioning",
+                "--output",
+                str(out),
+            ]
+        )
+        == 0
+    )
+    with np.load(out) as data:
+        state, mask = data["state"], data["mask"]
+    robot_speed = state[..., 4][mask > 0.5]
+    robot_turn_rate = state[..., 5][mask > 0.5]
+    assert robot_speed.size > 0
+    assert float(robot_speed.max()) <= 1.2 + 1e-3
+    assert float(np.abs(robot_turn_rate).max()) <= 1.0 + 1e-3

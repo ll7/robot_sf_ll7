@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shlex
 import sys
 from pathlib import Path
@@ -59,6 +60,13 @@ def test_run_map_batch_empty_summary_has_result_provenance(
     assert seed_identity["suite_key"] == "default"
     assert seed_identity["total_jobs"] == 0
     assert seed_identity["written"] == 0
+    run = json.loads(Path(provenance["result_manifest_path"]).read_text())["run"]
+    assert run["logical_cpu_count"] == os.cpu_count()
+    assert run["execution_context"]["cpu_model"]
+    assert run["execution_context"]["thread_env"] == {
+        name: os.environ.get(name)
+        for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")
+    }
 
 
 def test_run_map_batch_records_result_manifest_write_error(

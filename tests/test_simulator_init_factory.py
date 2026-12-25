@@ -11,7 +11,13 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import numpy as np
-from pysocialforce.config import SURFACE_DISTANCE_UNIT_NORMAL_V2, ObstacleForceConfig
+import pytest
+from pysocialforce.config import (
+    FOUNDATION_WALL_DEFAULT,
+    SURFACE_DISTANCE_UNIT_NORMAL_V2,
+    ObstacleForceConfig,
+    SimulatorConfig,
+)
 from pysocialforce.forces import ObstacleForce
 
 from robot_sf.common.types import Line2D, Rect
@@ -30,6 +36,7 @@ from robot_sf.sim.sim_config import SimulationSettings
 from robot_sf.sim.simulator import (
     Simulator,
     _compute_pedestrian_response_multipliers,
+    _configure_foundation_wall,
     init_ped_simulators,
     init_simulators,
 )
@@ -198,6 +205,29 @@ def test_simulator_wires_opt_in_obstacle_force_law_to_fast_pysf() -> None:
     assert simulator.obstacle_force_law_metadata()["law_version"] == SURFACE_DISTANCE_UNIT_NORMAL_V2
 
 
+@pytest.mark.parametrize("radius", [0.0, -0.25, float("nan"), float("inf")])
+def test_foundation_wall_rejects_nonpositive_or_nonfinite_body_radius(radius: float) -> None:
+    """The wall profile refuses an invalid radius even after its defaults were applied."""
+    config = SimulationSettings(obstacle_force_law=FOUNDATION_WALL_DEFAULT)
+    config.ped_radius = radius
+
+    with pytest.raises(ValueError, match="requires a positive, finite pedestrian radius"):
+        _configure_foundation_wall(SimulatorConfig(), config, add_ego_state=False)
+
+
+@pytest.mark.parametrize("speed_setting", ["desired_speed_mean", "desired_speed_std"])
+def test_foundation_wall_rejects_incompatible_speed_at_valid_body_radius(
+    speed_setting: str,
+) -> None:
+    """A valid sensitivity radius still requires the selected profile's speed settings."""
+    config = SimulationSettings(obstacle_force_law=FOUNDATION_WALL_DEFAULT)
+    config.ped_radius = 0.30
+    setattr(config, speed_setting, 0.5)
+
+    with pytest.raises(ValueError, match="^desired speed must match the selected Moussaid profile"):
+        _configure_foundation_wall(SimulatorConfig(), config, add_ego_state=False)
+
+
 def test_simulator_metadata_fallback_reports_disabled_obstacle_forces() -> None:
     """The compatibility metadata path reports inactive obstacle forces safely."""
     simulator = object.__new__(Simulator)
@@ -209,6 +239,26 @@ def test_simulator_metadata_fallback_reports_disabled_obstacle_forces() -> None:
     assert metadata["site"] == "fast_pysf"
     assert metadata["enabled"] is False
     assert metadata["applied"] is False
+
+
+@pytest.mark.parametrize(
+    ("config_fields", "expected_radius"),
+    [
+        pytest.param({}, 0.28, id="legacy-config"),
+        pytest.param({"ped_radius": 0.30}, 0.30, id="configured-radius"),
+    ],
+)
+def test_simulator_metadata_fallback_reports_foundation_body_radius(
+    config_fields: dict[str, float], expected_radius: float
+) -> None:
+    """Foundation wall metadata preserves the configured radius or uses the legacy default."""
+    simulator = object.__new__(Simulator)
+    simulator.config = SimpleNamespace(obstacle_force_law=FOUNDATION_WALL_DEFAULT, **config_fields)
+    simulator.pysf_sim = SimpleNamespace(forces=())
+
+    metadata = simulator.obstacle_force_law_metadata()
+
+    assert metadata["parameters"]["body_radius_m"] == expected_radius
 
 
 def test_simulator_metadata_fallback_reports_obstacle_application_state() -> None:

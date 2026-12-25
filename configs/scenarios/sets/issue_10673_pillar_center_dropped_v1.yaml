@@ -1,0 +1,31 @@
+scenarios:
+# Dropped from the 0.2.0 matrix: ORCA met a pedestrian in 24/30 role-check seeds (rule R1
+# needs 27/30; docs/scenario_matrix_v0_2_0.md). Kept for the extension suite.
+# SCENSEARCH rank 1, author approval 2026-12-07: the straight robot route
+# runs through a centred 0.8 m pillar, so the planner picks the side itself. h1 passes the
+# pillar on a side lane because a walker aimed straight at a pillar stalls in front of it.
+# h2 and h3 follow each other through the lower gap (delays 3 s and 5 s), h1 takes the upper
+# gap and reaches the pillar with a slow robot (about 10.5 s).
+- name: corridor_8m_pillar_center__oncoming_3
+  map_file: ../../../maps/successor_svg_maps/issue_10673_corridor8m_pillar_center_v1.svg
+  simulation_config:
+    max_episode_steps: 400
+    ped_density: 0.0
+    goal_completion_policy: goal_zone_entry_v1
+    social_force_kernel_version: wrapped_v2
+    robot_goal_sampling_policy: footprint_clearance_v1
+  robot_config: {}
+  single_pedestrians:
+  - id: h1
+    goal: null
+    trajectory: [[10.0, 6.3], [2.0, 5.0]]
+    start_delay_s: 3.5
+  - {id: h2, start_delay_s: 3.0}
+  - {id: h3, start_delay_s: 5.0}
+  metadata:
+    archetype: pillar_corridor
+    flow: bi
+    spawn_mode: markers
+    source: SCENSEARCH rank 1; Jia et al. 2019 (obstacle in a corridor)
+    issue: 10673
+  seeds: [1001, 1002, 1003]

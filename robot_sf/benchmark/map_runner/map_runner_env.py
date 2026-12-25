@@ -10,6 +10,11 @@ from loguru import logger
 from robot_sf.benchmark.run_config_provenance import metric_affecting_run_config
 from robot_sf.gym_env.observation_mode import ObservationMode
 from robot_sf.nav.occupancy_grid import GridChannel, GridConfig
+from robot_sf.sensor.socnav_pedestrian_frame import (
+    SOCNAV_OBSERVATION_V1,
+    SOCNAV_OBSERVATION_V2,
+    validate_socnav_observation_version,
+)
 from robot_sf.training.scenario_loader import build_robot_config_from_scenario
 
 if TYPE_CHECKING:
@@ -27,7 +32,12 @@ def build_env_config(
     """Build the benchmark environment config for one scenario.
 
     Set ``occupancy_grid_cell_centered_circles`` in a scenario to opt into
-    cell-centred circle rasterization. Its absence preserves the legacy grid.
+    cell-centred circle rasterization. Set ``occupancy_grid.observation_version``
+    to ``v2`` to draw pedestrians at their configured body radius. The default v1
+    keeps the frozen grid for existing checkpoints. Set ``socnav_observation_version``
+    to ``v2`` to publish the pedestrian list in the robot frame; without the key this
+    builder keeps v1 (see :func:`apply_map_runner_socnav_observation_version` for the
+    map-runner default).
 
     Returns:
         RobotSimulationConfig: Config with SocNav structured observations and grid enabled.
@@ -53,6 +63,12 @@ def build_env_config(
         use_ego_frame=True,
         center_on_robot=True,
         cell_centered_circles=scenario.get("occupancy_grid_cell_centered_circles", False),
+        pedestrian_observation_version=scenario.get("occupancy_grid", {}).get(
+            "observation_version", "v1"
+        ),
+    )
+    config.socnav_observation_version = validate_socnav_observation_version(
+        scenario.get(SOCNAV_OBSERVATION_VERSION_KEY, SOCNAV_OBSERVATION_V1)
     )
     apply_pedestrian_reactivity_to_env_config(config, scenario=scenario)
     if "pedestrian_control_trace_labels" in scenario:
@@ -60,6 +76,45 @@ def build_env_config(
             "pedestrian_control_trace_labels"
         ]
     return config
+
+
+SOCNAV_OBSERVATION_VERSION_KEY = "socnav_observation_version"
+
+
+def _selects_foundation_plant(scenario: Mapping[str, Any]) -> bool:
+    """Mirror the 0.2.0 world selector used by the map runner's policy resolution.
+
+    Returns:
+        Whether the scenario explicitly selects the current (0.2.0) robot plant.
+    """
+    robot = scenario.get("robot_config")
+    return isinstance(robot, Mapping) and robot.get("legacy_release_0_0_8") is False
+
+
+def apply_map_runner_socnav_observation_version(
+    config: RobotSimulationConfig, scenario: Mapping[str, Any]
+) -> str:
+    """Select the SocNav observation version for one map-runner episode.
+
+    An explicit ``socnav_observation_version`` in the scenario wins. Otherwise
+    scenarios on the 0.2.0 world use v2 and older worlds keep v1, so earlier
+    releases reproduce. The map-runner episode loop converts v2 back to the v1
+    layout before any world-frame consumer reads it, so the default is safe only
+    inside that loop; other callers of :func:`build_env_config` keep v1.
+
+    Returns:
+        str: The selected version, also written to ``config``.
+    """
+    if SOCNAV_OBSERVATION_VERSION_KEY in scenario:
+        version = validate_socnav_observation_version(scenario[SOCNAV_OBSERVATION_VERSION_KEY])
+    elif getattr(
+        config, "observation_mode", None
+    ) is ObservationMode.SOCNAV_STRUCT and _selects_foundation_plant(scenario):
+        version = SOCNAV_OBSERVATION_V2
+    else:
+        version = SOCNAV_OBSERVATION_V1
+    config.socnav_observation_version = version
+    return version
 
 
 def representative_metric_affecting_config(
@@ -128,6 +183,7 @@ def apply_active_observation_mode_to_env_config(
     if active_observation_mode != "sensor_fusion_state":
         return
     config.observation_mode = ObservationMode.DEFAULT_GYM
+    config.socnav_observation_version = SOCNAV_OBSERVATION_V1
     config.use_occupancy_grid = False
     config.include_grid_in_observation = False
     config.grid_config = None
@@ -136,6 +192,7 @@ def apply_active_observation_mode_to_env_config(
 _POLICY_ENV_OBSERVATION_OVERRIDE_KEYS = frozenset(
     {
         "include_route_waypoints",
+        "include_goal_next_valid",
         "predictive_foresight_enabled",
         "predictive_foresight_model_id",
         "predictive_foresight_checkpoint_path",

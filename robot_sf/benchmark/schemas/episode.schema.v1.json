@@ -3,6 +3,21 @@
     "$id": "https://example.com/robot-sf/episode.schema.v1.json",
     "title": "RobotSF Benchmark Episode (v1)",
     "type": "object",
+    "$defs": {
+        "pairedEffectMetricValues": {
+            "type": ["object", "null"],
+            "properties": {
+                "min_predicted_separation_m": {
+                    "type": ["number", "null"],
+                    "description": "Predicted separation in metres. Null means no finite separation was available."
+                }
+            }
+        },
+        "corruptedSeparation": {
+            "type": ["number", "null"],
+            "description": "Minimum separation in metres under corrupted tracking. Null means there was no finite sample."
+        }
+    },
     "additionalProperties": true,
     "required": [
         "version",
@@ -134,10 +149,43 @@
             "minLength": 1,
             "description": "Version slug for the benchmark-track metadata contract."
         },
+        "nonfinite_values": {
+            "type": "object",
+            "description": "Reasons for numeric values represented as null. Each key is a JSON Pointer to the affected field.",
+            "propertyNames": {"pattern": "^/"},
+            "additionalProperties": {
+                "enum": [
+                    "undefined",
+                    "positive_infinity",
+                    "negative_infinity",
+                    "tracking_disabled_no_samples",
+                    "no_finite_separation_sample"
+                ]
+            }
+        },
+        "metric_values": {"$ref": "#/$defs/pairedEffectMetricValues"},
         "algorithm_metadata": {
             "type": "object",
             "description": "Metadata about the algorithm/policy used (name, config, status).",
             "properties": {
+                "tracking_precision": {
+                    "type": ["object", "null"],
+                    "properties": {
+                        "min_separation_corrupted_m": {"$ref": "#/$defs/corruptedSeparation"}
+                    }
+                },
+                "observation_digest": {
+                    "type": "object",
+                    "description": "Ordered policy-call input digest and effective SocNav visibility settings.",
+                    "required": ["schema_version", "sha256", "steps", "visibility"],
+                    "properties": {
+                        "schema_version": {"const": "map_policy_observation.v1"},
+                        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+                        "steps": {"type": "integer", "minimum": 0},
+                        "visibility": {"type": ["object", "null"]}
+                    },
+                    "additionalProperties": false
+                },
                 "robot_force_samples": {
                     "type": "array",
                     "description": "Pre-integration pedestrian positions, robot component configurations and acceleration vectors per step.",
@@ -505,6 +553,8 @@
             "type": "object",
             "minProperties": 1,
             "properties": {
+                "min_separation_corrupted_m": {"$ref": "#/$defs/corruptedSeparation"},
+                "metric_values": {"$ref": "#/$defs/pairedEffectMetricValues"},
                 "collisions": {
                     "type": [
                         "number",
@@ -558,6 +608,39 @@
                         }
                     },
                     "additionalProperties": true
+                },
+                "hybrid_mechanism": {
+                    "type": ["object", "null"],
+                    "description": "Hybrid v4 mechanism diagnostics. First steps are zero-based planner decisions and null if the event never occurred.",
+                    "required": [
+                        "guard_candidate_rejections",
+                        "guard_first_step",
+                        "braking_candidate_rejections",
+                        "braking_first_step",
+                        "escape_steps",
+                        "escape_first_step"
+                    ],
+                    "properties": {
+                        "guard_candidate_rejections": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "Candidates vetoed by the hard guard, including braking vetoes."
+                        },
+                        "guard_first_step": {"type": ["integer", "null"], "minimum": 0},
+                        "braking_candidate_rejections": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "Candidates vetoed by a wall or pedestrian braking check."
+                        },
+                        "braking_first_step": {"type": ["integer", "null"], "minimum": 0},
+                        "escape_steps": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "Decisions that selected a corridor subgoal or reverse escape, used a static clearance or corridor transit allowance, or received a static recenter score."
+                        },
+                        "escape_first_step": {"type": ["integer", "null"], "minimum": 0}
+                    },
+                    "additionalProperties": false
                 },
                 "collision_rate": {
                     "type": [
@@ -1165,14 +1248,6 @@
                     "minimum": 0,
                     "description": "Robot model force mean active (m/s\u00b2)."
                 },
-                "robot_force_time_above_ref_s": {
-                    "type": [
-                        "number",
-                        "null"
-                    ],
-                    "minimum": 0,
-                    "description": "Robot model force time above ref s (s)."
-                },
                 "robot_force_exposed_ped_count": {
                     "type": [
                         "number",
@@ -1344,7 +1419,8 @@
                     "number",
                     "integer",
                     "boolean",
-                    "object"
+                    "object",
+                    "null"
                 ]
             }
         },
@@ -1375,6 +1451,43 @@
                 },
                 "timeout_event": {
                     "type": "boolean"
+                }
+            },
+            "additionalProperties": false
+        },
+        "first_pedestrian_contact": {
+            "type": "object",
+            "description": "Kinematic diagnostics for the first runtime pedestrian contact.",
+            "required": [
+                "classification",
+                "robot_speed_at_contact_m_s",
+                "robot_rest_duration_s",
+                "robot_deceleration_last_1s_m_s2",
+                "pedestrian_speed_at_contact_m_s",
+                "pedestrian_speed_at_robot_stop_m_s"
+            ],
+            "properties": {
+                "classification": {
+                    "enum": ["active", "passive", "passive_friendly", null]
+                },
+                "robot_speed_at_contact_m_s": {
+                    "type": ["number", "null"],
+                    "minimum": 0
+                },
+                "robot_rest_duration_s": {
+                    "type": ["number", "null"],
+                    "minimum": 0
+                },
+                "robot_deceleration_last_1s_m_s2": {
+                    "type": ["number", "null"]
+                },
+                "pedestrian_speed_at_contact_m_s": {
+                    "type": ["number", "null"],
+                    "minimum": 0
+                },
+                "pedestrian_speed_at_robot_stop_m_s": {
+                    "type": ["number", "null"],
+                    "minimum": 0
                 }
             },
             "additionalProperties": false
@@ -1430,6 +1543,22 @@
                 }
             },
             "additionalProperties": false
+        },
+        "planner_decision_step_durations_ns": {
+            "type": "array",
+            "description": "Completed planner call durations in nanoseconds. Array index 0 is the call for simulation step 1.",
+            "items": {
+                "type": "integer",
+                "minimum": 0
+            }
+        },
+        "planner_decision_cpu_step_durations_ns": {
+            "type": "array",
+            "description": "Calling-thread CPU time for completed planner calls, in nanoseconds and in the same order as the wall-clock samples.",
+            "items": {
+                "type": "integer",
+                "minimum": 0
+            }
         },
         "notes": {
             "type": "string"

@@ -1,5 +1,5 @@
 {
-  "claim_boundary": "Path normalization and exact producer-byte custody only; no scientific admission or outcome edits. producer-home/<user>/ denotes the original producer home and producer-root/ the original root. Normalized files are inspection copies; use the pinned sources for checksums. Exception: issue_10064 provenance.json now normalizes home-prefix and historical matrix locators in its root inspection record; its original producer bytes/digest remain in reviewed Git ancestry and its review sidecar. Numeric measurements and producer commits are unchanged.",
+  "claim_boundary": "Path normalization and exact producer-byte custody only; no scientific admission or outcome edits. producer-home/<user>/ denotes the original producer home and producer-root/ the original root. Normalized files are inspection copies; use the pinned sources for checksums. Exception: issue_10064 provenance.json now normalizes home-prefix and historical matrix and planner config locators in its root inspection record; its original producer bytes/digest remain in reviewed Git ancestry and its review sidecar. Numeric measurements and producer commits are unchanged.",
   "evidence_status": "diagnostic-only",
   "records": [
     {
@@ -58,14 +58,14 @@
       }
     },
     {
-      "normalization": "Home/root prefixes and historical matrix resolved_path locators normalized in the current record; original producer bytes/digest remain in reviewed Git ancestry; numeric observations, producer commits and measurement digests unchanged.",
+      "normalization": "Home/root prefixes and historical matrix and planner config locators normalized in the current record; original producer bytes/digest remain in reviewed Git ancestry; numeric observations, producer commits and measurement digests unchanged.",
       "portable": {
         "path": "docs/context/evidence/issue_10064_no_admissible_recovery/portable/provenance.json",
-        "sha256": "f628b79ea0ad1ce0e0378e60c382787e353edfb24f2828d905b54f1d28a7bf79"
+        "sha256": "c5ad0b7feec4e98446e329ffc5be29e4f9b4f759ba42e6decb0eb0addd8f7e39"
       },
       "source": {
         "path": "docs/context/evidence/issue_10064_no_admissible_recovery/provenance.json",
-        "sha256": "f628b79ea0ad1ce0e0378e60c382787e353edfb24f2828d905b54f1d28a7bf79"
+        "sha256": "c5ad0b7feec4e98446e329ffc5be29e4f9b4f759ba42e6decb0eb0addd8f7e39"
       }
     },
     {

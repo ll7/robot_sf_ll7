@@ -911,7 +911,9 @@ def test_prediction_adapter_fallback_when_model_missing(monkeypatch):
         raise RuntimeError("missing predictive model")
 
     monkeypatch.setattr(PredictionPlannerAdapter, "_build_model", _boom)
-    adapter = PredictionPlannerAdapter(SocNavPlannerConfig(), allow_fallback=True)
+    adapter = PredictionPlannerAdapter(
+        SocNavPlannerConfig(predictive_robot_radius=0.3), allow_fallback=True
+    )
     obs = _make_obs_with_peds([(1.0, 0.2), (1.6, -0.1)], goal=(4.0, 0.0), heading=0.0)
     v, w = adapter.plan(obs)
     assert np.isfinite(v)
@@ -921,6 +923,7 @@ def test_prediction_adapter_fallback_when_model_missing(monkeypatch):
 def test_prediction_adapter_consumes_configured_forecast_variant() -> None:
     """Configured forecast variants should feed planner-consumed pedestrian futures."""
     cfg = SocNavPlannerConfig(
+        predictive_robot_radius=0.3,
         forecast_variant="interaction_aware",
         forecast_variant_horizons_s=(0.5, 1.0, 1.5),
         forecast_variant_dt_s=0.5,
@@ -948,17 +951,17 @@ def test_prediction_adapter_consumes_configured_forecast_variant() -> None:
 def test_prediction_adapter_reconfigures_forecast_variant_runtime_state() -> None:
     """Runtime configuration changes should not keep a stale baseline predictor."""
     adapter = PredictionPlannerAdapter(
-        SocNavPlannerConfig(forecast_variant="interaction_aware"),
+        SocNavPlannerConfig(predictive_robot_radius=0.3, forecast_variant="interaction_aware"),
         allow_fallback=True,
     )
     assert adapter.get_forecast_variant_execution_mode() == "native"
     assert adapter._baseline_predictor is not None
 
-    adapter.configure(SocNavPlannerConfig(forecast_variant=""))
+    adapter.configure(SocNavPlannerConfig(predictive_robot_radius=0.3, forecast_variant=""))
     assert adapter.get_forecast_variant_execution_mode() == "native"
     assert adapter._baseline_predictor is None
 
-    null_variant_config = SocNavPlannerConfig()
+    null_variant_config = SocNavPlannerConfig(predictive_robot_radius=0.3)
     null_variant_config.forecast_variant = None  # type: ignore[assignment]
     adapter.configure(null_variant_config)
     assert adapter.get_forecast_variant_execution_mode() == "native"
@@ -967,7 +970,7 @@ def test_prediction_adapter_reconfigures_forecast_variant_runtime_state() -> Non
     adapter._model = object()  # type: ignore[assignment]
     adapter._load_error = RuntimeError("stale")
     adapter._fallback_warned = True
-    adapter.configure(SocNavPlannerConfig(forecast_variant="none"))
+    adapter.configure(SocNavPlannerConfig(predictive_robot_radius=0.3, forecast_variant="none"))
     assert adapter._model is None
     assert adapter._load_error is None
     assert adapter._fallback_warned is False
@@ -977,7 +980,7 @@ def test_prediction_adapter_invalid_forecast_variant_fails_closed() -> None:
     """Invalid configured forecast variants should fail closed when fallback is disabled."""
     with pytest.raises(RuntimeError, match="unsupported forecast_variant"):
         PredictionPlannerAdapter(
-            SocNavPlannerConfig(forecast_variant="not-a-variant"),
+            SocNavPlannerConfig(predictive_robot_radius=0.3, forecast_variant="not-a-variant"),
             allow_fallback=False,
         )
 
@@ -999,6 +1002,7 @@ def test_prediction_adapter_baseline_partial_miss_uses_constant_velocity_fallbac
             return _Prediction()
 
     cfg = SocNavPlannerConfig(
+        predictive_robot_radius=0.3,
         forecast_variant="interaction_aware",
         predictive_horizon_steps=3,
         predictive_rollout_dt=0.5,
@@ -1024,7 +1028,9 @@ def test_prediction_adapter_requires_model_when_fallback_disabled(monkeypatch):
         raise RuntimeError("missing predictive model")
 
     monkeypatch.setattr(PredictionPlannerAdapter, "_build_model", _boom)
-    adapter = PredictionPlannerAdapter(SocNavPlannerConfig(), allow_fallback=False)
+    adapter = PredictionPlannerAdapter(
+        SocNavPlannerConfig(predictive_robot_radius=0.3), allow_fallback=False
+    )
     obs = _make_obs(goal=(2.0, 0.0), heading=0.0)
     with pytest.raises(RuntimeError, match="missing predictive model"):
         adapter.plan(obs)
@@ -1041,12 +1047,14 @@ def test_prediction_adapter_ttc_penalty_reduces_speed(monkeypatch):
     obs = _make_obs_with_peds([(1.2, 0.0)], goal=(5.0, 0.0), heading=0.0)
 
     cfg_lo = SocNavPlannerConfig(
+        predictive_robot_radius=0.3,
         predictive_ttc_weight=0.0,
         predictive_ttc_distance=0.9,
         predictive_collision_weight=0.2,
         predictive_candidate_speeds=(0.0, 0.5, 1.0),
     )
     cfg_hi = SocNavPlannerConfig(
+        predictive_robot_radius=0.3,
         predictive_ttc_weight=0.8,
         predictive_ttc_distance=1.2,
         predictive_collision_weight=0.2,
@@ -1102,6 +1110,7 @@ def test_prediction_adapter_progress_risk_penalty_reduces_speed(monkeypatch):
     obs = _make_obs_with_peds([(1.1, 0.0)], goal=(4.0, 0.0), heading=0.0)
 
     cfg_lo = SocNavPlannerConfig(
+        predictive_robot_radius=0.3,
         predictive_progress_risk_weight=0.0,
         predictive_progress_risk_distance=1.3,
         predictive_ttc_weight=0.1,
@@ -1109,6 +1118,7 @@ def test_prediction_adapter_progress_risk_penalty_reduces_speed(monkeypatch):
         predictive_candidate_speeds=(0.0, 0.5, 1.0),
     )
     cfg_hi = SocNavPlannerConfig(
+        predictive_robot_radius=0.3,
         predictive_progress_risk_weight=4.0,
         predictive_progress_risk_distance=1.3,
         predictive_ttc_weight=0.1,
@@ -1130,6 +1140,7 @@ def test_prediction_adapter_adaptive_lattice_expands_near_field(monkeypatch):
 
     monkeypatch.setattr(PredictionPlannerAdapter, "_build_model", _boom)
     cfg = SocNavPlannerConfig(
+        predictive_robot_radius=0.3,
         predictive_near_field_distance=2.5,
         predictive_candidate_speeds=(0.0, 0.5, 1.0),
         predictive_candidate_heading_deltas=(-np.pi / 8, 0.0, np.pi / 8),
@@ -1156,6 +1167,7 @@ def test_prediction_adapter_candidate_set_computes_min_pred_dist_once(monkeypatc
 
     monkeypatch.setattr(PredictionPlannerAdapter, "_build_model", _boom)
     cfg = SocNavPlannerConfig(
+        predictive_robot_radius=0.3,
         predictive_near_field_distance=2.5,
         predictive_candidate_speeds=(0.0, 0.5, 1.0),
         predictive_candidate_heading_deltas=(-np.pi / 8, 0.0, np.pi / 8),
@@ -1194,6 +1206,7 @@ def test_prediction_adapter_reverse_candidates_appear_in_near_field(monkeypatch)
 
     monkeypatch.setattr(PredictionPlannerAdapter, "_build_model", _boom)
     cfg = SocNavPlannerConfig(
+        predictive_robot_radius=0.3,
         predictive_allow_reverse_candidates=True,
         predictive_reverse_candidate_speeds=(-0.15, -0.3),
         predictive_reverse_near_field_only=True,
@@ -1220,6 +1233,7 @@ def test_prediction_adapter_progress_escape_injects_motion_in_clear_space(monkey
 
     monkeypatch.setattr(PredictionPlannerAdapter, "_build_model", _boom)
     cfg = SocNavPlannerConfig(
+        predictive_robot_radius=0.3,
         max_linear_speed=1.0,
         predictive_candidate_speeds=(0.0,),
         predictive_candidate_heading_deltas=(0.0,),
@@ -1242,6 +1256,7 @@ def test_prediction_adapter_progress_escape_respects_clearance_gate(monkeypatch)
 
     monkeypatch.setattr(PredictionPlannerAdapter, "_build_model", _boom)
     cfg = SocNavPlannerConfig(
+        predictive_robot_radius=0.3,
         max_linear_speed=1.0,
         predictive_candidate_speeds=(0.0,),
         predictive_candidate_heading_deltas=(0.0,),
@@ -1273,6 +1288,7 @@ def test_prediction_adapter_progress_escape_keeps_lower_cost_rollout(monkeypatch
 
     monkeypatch.setattr(PredictionPlannerAdapter, "_build_model", _boom)
     cfg = SocNavPlannerConfig(
+        predictive_robot_radius=0.3,
         max_linear_speed=1.0,
         predictive_candidate_speeds=(0.0, 0.2),
         predictive_candidate_heading_deltas=(0.0,),
@@ -1299,6 +1315,7 @@ def test_prediction_adapter_sequence_search_is_deterministic(monkeypatch):
 
     monkeypatch.setattr(PredictionPlannerAdapter, "_build_model", _boom)
     cfg = SocNavPlannerConfig(
+        predictive_robot_radius=0.3,
         predictive_sequence_search_enabled=True,
         predictive_sequence_segments=3,
         predictive_sequence_branch_factor=4,
@@ -1321,6 +1338,7 @@ def test_prediction_adapter_sequence_search_keeps_progress_escape(monkeypatch):
 
     monkeypatch.setattr(PredictionPlannerAdapter, "_build_model", _boom)
     cfg = SocNavPlannerConfig(
+        predictive_robot_radius=0.3,
         max_linear_speed=1.0,
         predictive_sequence_search_enabled=True,
         predictive_candidate_speeds=(0.0,),
@@ -1344,6 +1362,7 @@ def test_prediction_adapter_probabilistic_risk_mode_is_deterministic(monkeypatch
 
     monkeypatch.setattr(PredictionPlannerAdapter, "_build_model", _boom)
     cfg = SocNavPlannerConfig(
+        predictive_robot_radius=0.3,
         predictive_uncertainty_mode="heuristic_gaussian",
         predictive_risk_sample_count=4,
         predictive_risk_seed=13,
@@ -1361,10 +1380,11 @@ def test_prediction_adapter_probabilistic_risk_mode_is_deterministic(monkeypatch
 def test_prediction_adapter_cvar_objective_penalizes_worse_tail() -> None:
     """CVaR aggregation should be strictly more conservative than the mean on skewed samples."""
     cvar_cfg = SocNavPlannerConfig(
+        predictive_robot_radius=0.3,
         predictive_risk_objective="cvar",
         predictive_risk_cvar_alpha=0.5,
     )
-    mean_cfg = SocNavPlannerConfig(predictive_risk_objective="mean")
+    mean_cfg = SocNavPlannerConfig(predictive_robot_radius=0.3, predictive_risk_objective="mean")
     cvar_adapter = PredictionPlannerAdapter(cvar_cfg, allow_fallback=True)
     mean_adapter = PredictionPlannerAdapter(mean_cfg, allow_fallback=True)
     costs = [1.0, 2.0, 10.0, 20.0]
@@ -1382,6 +1402,7 @@ def test_prediction_adapter_mcts_mode_is_deterministic(monkeypatch):
 
     monkeypatch.setattr(PredictionPlannerAdapter, "_build_model", _boom)
     cfg = SocNavPlannerConfig(
+        predictive_robot_radius=0.3,
         predictive_mcts_enabled=True,
         predictive_sequence_segments=3,
         predictive_mcts_iterations=24,
@@ -1416,6 +1437,7 @@ def test_policy_constructors():
 def test_prediction_planner_caching_rollout_in_score_action(monkeypatch):
     """PredictionPlannerAdapter must only call _rollout_robot once per _score_action invocation."""
     cfg = SocNavPlannerConfig(
+        predictive_robot_radius=0.3,
         predictive_candidate_speeds=(0.5,),
         predictive_candidate_heading_deltas=(0.0,),
     )
@@ -1465,7 +1487,9 @@ def _scalar_rollout_robot(v, w, dt, steps):
 
 def test_prediction_rollout_robot_vectorized_parity():
     """Vectorized _rollout_robot must match the scalar recurrence exactly (#5412)."""
-    adapter = PredictionPlannerAdapter(SocNavPlannerConfig(), allow_fallback=True)
+    adapter = PredictionPlannerAdapter(
+        SocNavPlannerConfig(predictive_robot_radius=0.3), allow_fallback=True
+    )
     rng = np.random.default_rng(20260716)
     for _ in range(25):
         v = float(rng.uniform(-1.2, 1.2))
@@ -1484,7 +1508,9 @@ def test_prediction_rollout_robot_vectorized_parity():
 
 def test_prediction_rollout_robot_boundary_steps_match_scalar_reference():
     """Vectorization must preserve zero- and negative-step scalar behavior (#5412)."""
-    adapter = PredictionPlannerAdapter(SocNavPlannerConfig(), allow_fallback=True)
+    adapter = PredictionPlannerAdapter(
+        SocNavPlannerConfig(predictive_robot_radius=0.3), allow_fallback=True
+    )
     got = adapter._rollout_robot(v=0.5, w=0.2, dt=0.1, steps=0)
     assert got.shape == (0, 2)
     assert np.array_equal(got, _scalar_rollout_robot(0.5, 0.2, 0.1, 0))

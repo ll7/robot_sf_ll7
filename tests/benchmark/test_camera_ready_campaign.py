@@ -2782,6 +2782,53 @@ def test_table_artifact_writer_projects_headers_and_escapes_markdown(
     assert nested_md.exists()
 
 
+@pytest.mark.parametrize("arm_isolation", ["in_process", "subprocess"])
+@pytest.mark.parametrize(
+    ("campaign_timing", "scenario_timing"),
+    [
+        pytest.param("all", "off", id="scenario-opt-out"),
+        pytest.param("off", "all", id="scenario-opt-in"),
+    ],
+)
+def test_campaign_timing_preserves_scenario_telemetry(
+    tmp_path: Path, arm_isolation: str, campaign_timing: str, scenario_timing: str
+) -> None:
+    """A campaign preserves the scenario's analysis trace and explicit timing choice."""
+    scenario_path = tmp_path / "scenarios.yaml"
+    scenario_path.write_text(
+        "- name: campaign-telemetry\n"
+        "  map_file: maps/svg_maps/classic_crossing.svg\n"
+        "  simulation_config: {max_episode_steps: 3}\n"
+        "  metadata:\n"
+        f"    telemetry: {{analysis_trace: all, planner_decision_timing: '{scenario_timing}'}}\n",
+        encoding="utf-8",
+    )
+    cfg = CampaignConfig(
+        name="campaign-telemetry",
+        scenario_matrix_path=scenario_path,
+        planners=(PlannerSpec(key="goal", algo="goal", planner_group="core"),),
+        seed_policy=SeedPolicy(mode="fixed-list", seeds=(1001,)),
+        horizon=3,
+        dt=0.1,
+        telemetry={"planner_decision_timing": campaign_timing},
+        stop_on_failure=True,
+    )
+    output_root = tmp_path / "output"
+    run_campaign(
+        cfg,
+        output_root=output_root,
+        skip_publication_bundle=True,
+        arm_isolation=arm_isolation,
+    )
+
+    (episode_path,) = output_root.rglob("episodes.jsonl")
+    record = json.loads(episode_path.read_text(encoding="utf-8"))
+    assert (
+        bool(record["algorithm_metadata"].get("analysis_trace", {}).get("steps")),
+        "planner_decision_timing" in record,
+    ) == (True, scenario_timing == "all")
+
+
 def test_run_campaign_writes_core_artifacts(tmp_path: Path, monkeypatch):  # noqa: PLR0915
     """Campaign runner should emit summary artifacts and publication metadata."""
     scenario_rel = Path("configs/scenarios/single/francis2023_blind_corner.yaml")
@@ -4356,7 +4403,66 @@ def test_planner_report_row_preserves_serialized_key_order() -> None:
         "infeasible_rate",
     )
 
-    assert tuple(row) == identity_keys + metric_keys + metadata_keys
+    assert tuple(row) == identity_keys + metric_keys + metadata_keys + (
+        "pedestrian_contact_active_count",
+        "pedestrian_contact_passive_count",
+        "pedestrian_contact_passive_friendly_count",
+    )
+
+
+def _contact_attribution_sample_rows(*, add_diagnostics: bool) -> list[dict]:
+    """Produce two planner rows with old outcomes and optional new diagnostics."""
+    sample = [
+        {"metrics": {"success": 0.0, "collisions": 1.0, "ped_collision_count": 1.0}},
+        {"metrics": {"success": 0.0, "collisions": 1.0, "ped_collision_count": 1.0}},
+        {"metrics": {"success": 0.0, "collisions": 1.0, "ped_collision_count": 1.0}},
+        {"metrics": {"success": 1.0, "collisions": 0.0}},
+        {"metrics": {"success": 0.0, "collisions": 1.0, "ped_collision_count": 1.0}},
+        {
+            "metrics": {"success": 0.0, "collisions": 1.0},
+            "algorithm_metadata": {"foresight_prediction": {"evidence_eligible": False}},
+        },
+    ]
+    if add_diagnostics:
+        for index, classification in (
+            (0, "active"),
+            (1, "passive"),
+            (2, "passive_friendly"),
+            (5, "active"),
+        ):
+            sample[index]["first_pedestrian_contact"] = {"classification": classification}
+    return [
+        _planner_report_row(
+            PlannerSpec(key=key, algo=key),
+            {"status": "ok"},
+            aggregates=None,
+            kinematics="differential_drive",
+            records=records,
+        )
+        for key, records in (("goal", sample), ("sfm", sample[2:4]))
+    ]
+
+
+@pytest.mark.parametrize("add_diagnostics", [False, True])
+def test_campaign_contact_counts_preserve_legacy_csv_bytes(tmp_path, add_diagnostics):
+    """Count eligible first contacts by planner and keep every prior CSV cell byte-identical."""
+    cfg = SimpleNamespace(paper_facing=False, snqi_weights_path=None)
+    path, *_ = camera_ready_campaign_impl_module._write_campaign_table_artifacts(
+        cfg, tmp_path, _contact_attribution_sample_rows(add_diagnostics=add_diagnostics)
+    )
+    lines = path.read_bytes().splitlines(keepends=True)
+    assert lines[0].endswith(
+        b",pedestrian_contact_active_count,pedestrian_contact_passive_count,"
+        b"pedestrian_contact_passive_friendly_count\n"
+    )
+    expected = (b",1,1,1\n", b",0,0,1\n") if add_diagnostics else (b",0,0,0\n",) * 2
+    assert all(line.endswith(suffix) for line, suffix in zip(lines[1:], expected, strict=True))
+    legacy_csv = b"".join(line.rsplit(b",", maxsplit=3)[0] + b"\n" for line in lines)
+    # SHA-256 of campaign_table.csv for these rows on the pre-change baseline.
+    assert (
+        hashlib.sha256(legacy_csv).hexdigest()
+        == "d800ceb0c9515875d48f835ac3e6581a23514293f215ddbed0d2029a8f59e883"
+    )
 
 
 def test_planner_report_row_exposes_execution_detail_and_command_spaces() -> None:
@@ -4827,11 +4933,11 @@ def test_prepare_campaign_preflight_checks_orca_rvo2_before_loading_scenarios(
     monkeypatch.setitem(sys.modules, "rvo2", None)
 
     def fail_if_scenarios_load(*_args, **_kwargs):
-        raise AssertionError("_load_campaign_scenarios should not run before ORCA preflight")
+        raise AssertionError("Scenarios should not load before ORCA preflight")
 
     monkeypatch.setattr(
-        camera_ready_campaign_module,
-        "_load_campaign_scenarios",
+        camera_ready_preflight_module,
+        "_load_campaign_scenarios_with_sources",
         fail_if_scenarios_load,
     )
 

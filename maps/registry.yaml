@@ -4,7 +4,7 @@ parser_version: parser-capability-metadata.v1
 maps:
 - map_id: 02_simple_maps
   path: svg_maps/02_simple_maps.svg
-  source_sha256: 884184e8ed4a4081f89801d9b8afc1bca436ac46d41957e86ac2c96a36c6d0e0
+  source_sha256: 33d685fa67d97e42bd57ad7031fc66a3ca40b146b21c4df9a3390f62de1b3d35
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -52,7 +52,7 @@ maps:
     rule_ids: []
 - map_id: MIT_corridor
   path: svg_maps/MIT_corridor.svg
-  source_sha256: f305f36734b670e88b97d2df6ed5372168479905dd2dbb89ca534b6dfe03201b
+  source_sha256: c1c00ab8c2daa2760a32b6c4f9907df8b3d5eae20d9536107d917341710be661
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -99,7 +99,7 @@ maps:
     rule_ids: []
 - map_id: atomic_corner_90_test
   path: svg_maps/atomic_corner_90_test.svg
-  source_sha256: 7f29daba3f02b4fa27aeabeabfcdf9ef1b4693d7ce0151cd778ae24d45062842
+  source_sha256: 2bfb75f13e4cc59bc3487c76b5745c9bbb0522881069e7f19e5e4da3537c7064
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -145,7 +145,7 @@ maps:
     rule_ids: []
 - map_id: atomic_corridor_test
   path: svg_maps/atomic_corridor_test.svg
-  source_sha256: a39ed50e06a6eb9bb5e3666d08c7ad6dd838721ef6edf9bceb2e69ae1d97aa0c
+  source_sha256: 1271bb95f431ffafa6ac68631ca694718a53abf5771c8d36585a01155e8e7c0a
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -191,7 +191,7 @@ maps:
     rule_ids: []
 - map_id: atomic_empty_frame_test
   path: svg_maps/atomic_empty_frame_test.svg
-  source_sha256: 692c81005b8519ce59ca17ba450343e213abc84dc82811ff393e494031d50f40
+  source_sha256: db49329a8b3abcf9339991840a16273e3889d95cf1efccaf93258dd6787902e0
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -237,7 +237,7 @@ maps:
     rule_ids: []
 - map_id: atomic_goal_close_test
   path: svg_maps/atomic_goal_close_test.svg
-  source_sha256: c1235bdc867d704791c36ac205737be1ebb82755bca144bfd04852d5016e081e
+  source_sha256: 07fe7b3eb2ee6dd7b1fb637423ad44b58daf715879a9d7106feb5cf5b59b83c9
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -283,7 +283,7 @@ maps:
     rule_ids: []
 - map_id: atomic_goal_inside_obstacle_invalid
   path: svg_maps/atomic_goal_inside_obstacle_invalid.svg
-  source_sha256: d3de519aac0d5153a132b921b57efd86408c1711b80f6c532d85c154d84833d6
+  source_sha256: d252b09bc5c7a60136bd30433b9df9bdac8812617bd983378536201b2fb943b0
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -331,7 +331,7 @@ maps:
     rule_ids: []
 - map_id: atomic_line_wall_obstacle
   path: svg_maps/atomic_line_wall_obstacle.svg
-  source_sha256: 678724d1265a82df457e1f4765eb6bf69fb99de8ef5ce817bf5bc8d7fe6d9cce
+  source_sha256: d08265c6f8c8f20527636cfc8139f0b1dc6a7d4cd3cccebbc899bd820f2bee46
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -379,7 +379,7 @@ maps:
     rule_ids: []
 - map_id: atomic_narrow_passage_test
   path: svg_maps/atomic_narrow_passage_test.svg
-  source_sha256: f512212ef68b2629daa9dd273eb0efa4c4ed89a25d9732ecc7ad0d660d8600f0
+  source_sha256: e6dfd5ee514e738f024e3459c2a76f7cdf6f0cfe9317dc3a364d06f27f227bb9
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -425,7 +425,7 @@ maps:
     rule_ids: []
 - map_id: atomic_single_circle_obstacle
   path: svg_maps/atomic_single_circle_obstacle.svg
-  source_sha256: 1e4303fc272b10830015351d48f6b579b3380bc6116af8f5a0ac08e247704dba
+  source_sha256: de888b0e2e0bdc5de511f866a55a54a58163e07ea1be4ccf0ebd5a5b52770075
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -471,7 +471,7 @@ maps:
     rule_ids: []
 - map_id: atomic_single_rectangle_obstacle
   path: svg_maps/atomic_single_rectangle_obstacle.svg
-  source_sha256: 71b65eda2fdda677da88ca0550779f1c5369b0769dd1641fb4511f7067a291f6
+  source_sha256: b06b83bfebc16929d87d45591eadaef90b0319334f71105dbea0da60c1869565
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -517,7 +517,7 @@ maps:
     rule_ids: []
 - map_id: atomic_start_near_obstacle_test
   path: svg_maps/atomic_start_near_obstacle_test.svg
-  source_sha256: df573c2f4548c95b7cef3e41e9ff019ee04379a0b2b3ac51290051e944004e67
+  source_sha256: 09f49f9e5200734bac6717da212b02e9a15d5f6256f3658aa441e832f0891f8f
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -565,7 +565,7 @@ maps:
     rule_ids: []
 - map_id: atomic_symmetry_split_test
   path: svg_maps/atomic_symmetry_split_test.svg
-  source_sha256: 683587955964d53fe51bb5a26092df023b7515863da49b69fe9ea4b540d2bb02
+  source_sha256: d3b179c3d9783502fc4e5110424efb8324a4513e4a5dfa6af3128042da61d250
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -613,7 +613,7 @@ maps:
     rule_ids: []
 - map_id: atomic_u_trap_test
   path: svg_maps/atomic_u_trap_test.svg
-  source_sha256: 56edca7212dd8868b517920fb1cae15de5cceaa340c3500b63668674a683b9cc
+  source_sha256: d6fda717b57fe2ceb866b2b166d96c68b5dea07502859b8f61cf88930487d8c1
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -1308,7 +1308,7 @@ maps:
     rule_ids: []
 - map_id: construction_corridor_detour
   path: svg_maps/construction_corridor_detour.svg
-  source_sha256: c064dc499d60c6d5b012e53aedc1149eff5c7843c66a6fd92d6927e30f0965dd
+  source_sha256: d9d313b8d5ff4135c1fa87b87dcc77f7f7fe69034fcd3a6e115c05a11e20f3a2
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -1354,7 +1354,7 @@ maps:
     rule_ids: []
 - map_id: construction_corridor_narrowing
   path: svg_maps/construction_corridor_narrowing.svg
-  source_sha256: 4e7256b4e902e7e7f1dad997ca83f0127b597a97f0291773105199c27a6e72af
+  source_sha256: 92d0cf0d46f4e510fa247780d8250d4980b14b50a0e71e9ae2011470a8e76c06
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -1400,7 +1400,7 @@ maps:
     rule_ids: []
 - map_id: construction_corridor_zigzag
   path: svg_maps/construction_corridor_zigzag.svg
-  source_sha256: fbfb5200789863dfc72d480eb7e640ee3f5f612b15e99193f0ef11cf6a847445
+  source_sha256: 907d5834194668377b74b909dd816b7744e1ab99bd916a02a36a5ba7146d6e26
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -1446,7 +1446,7 @@ maps:
     rule_ids: []
 - map_id: corner
   path: svg_maps/masterthesis/corner.svg
-  source_sha256: 72f0ec83bd4cd6445dcb79553ff21740d49653d3d2eab78885ced599320d8ec4
+  source_sha256: 0926745a28678fbc65970f6126914c8fe69bf2ad02a7c8ce64bc82e12751fbd1
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -1491,7 +1491,7 @@ maps:
     rule_ids: []
 - map_id: crossing
   path: svg_maps/crossing.svg
-  source_sha256: 3eb08faaddac30d6af06a01b6cafce3e6a71be9d6da20a66a8680564d504e688
+  source_sha256: a8d4a3b2b65801d2b66addc76a26a7c9039488003470290aed6d980c9b22e9cb
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -1539,7 +1539,7 @@ maps:
     rule_ids: []
 - map_id: debug_05
   path: svg_maps/debug_05.svg
-  source_sha256: 53735a51208f7fdb2a64d96405b234da58348f6e6527cb65f10711f72f15a0f5
+  source_sha256: a04bedd06fc3b857d3493dca66266420d6043f53a42bd78cee329b57b1105056
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -1629,7 +1629,7 @@ maps:
     rule_ids: []
 - map_id: debug_07
   path: svg_maps/debug_07.svg
-  source_sha256: 4ec9cc819cf0972800643a0c4d901d8991ec47c26e9cba0c3b1b2e5bf02b0f8d
+  source_sha256: 64c6759d8b43b91a7d5e9bded9de07b65e484a18c512c893903e85742982b723
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -1674,7 +1674,7 @@ maps:
     rule_ids: []
 - map_id: door_passing
   path: svg_maps/door_passing.svg
-  source_sha256: 5efa5c1a0acbbd9fb18a1133656008dfdb7be321caaf202ee383e1c59f6b0031
+  source_sha256: 10abc0b93c467ecbe9b179e49fc589ea3203bd8f1d6f4757ebd106627399a2db
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -1720,7 +1720,7 @@ maps:
     rule_ids: []
 - map_id: example_map
   path: svg_maps/example_map.svg
-  source_sha256: 2e86036ffe26c64c5f287e6c1e313ff878d9240f1233c9857d4724c20dd4c9ff
+  source_sha256: 1639cf7c677bf849accc06d9f5ab56e52c46a70d4aa47301465d594d089b46cb
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -1767,7 +1767,7 @@ maps:
     rule_ids: []
 - map_id: example_map_with_obstacles
   path: svg_maps/example_map_with_obstacles.svg
-  source_sha256: 818cca2f176c57cc0364f97cb08173c60620121b0728702431173fcd7027b0f0
+  source_sha256: 90dfa1abf9f60cec2cf1ee89c73943b49a68fcfe657b76bfa4bd96354df124b1
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -2733,7 +2733,7 @@ maps:
     rule_ids: []
 - map_id: headon
   path: svg_maps/masterthesis/headon.svg
-  source_sha256: 86938f446e57fe8cf8baf5bcd88a231fe7783139030d5fe332825f84f0bf83a9
+  source_sha256: c6288c9118a24af3e58548b33e78fd25c8d9da3e66ff51d06048d9808b8e75a4
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -2780,7 +2780,7 @@ maps:
     rule_ids: []
 - map_id: intersection
   path: svg_maps/masterthesis/intersection.svg
-  source_sha256: 8032a60bd76f9cee0688908a6e25cc5df0dd3ff8f664d899062e4b0dc6346ea6
+  source_sha256: 26490dcd21772a20edeae5e90aa5f72100947ce705c71f3ac094f97e8a5ef5dd
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -2825,7 +2825,7 @@ maps:
     rule_ids: []
 - map_id: issue_2728_semantic_boundaries
   path: svg_maps/issue_2728_semantic_boundaries.svg
-  source_sha256: 818e6b41286ff7405eadbabb42a32b226fd8aa8846bae80cd099f6999e0bebdc
+  source_sha256: 644ecbf939e3761c1b395bcd007dedfcf5bc6014946cdc7ad8aa0f79ee53f789
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -2870,7 +2870,7 @@ maps:
     rule_ids: []
 - map_id: issue_3233_near_field_observation_noise
   path: svg_maps/issue_3233_near_field_observation_noise.svg
-  source_sha256: 16330a3bb8ad289f87ffb897f21f46a7da1568a492825f77e9bc1096d8484fb7
+  source_sha256: aa59d3638aa9c27617b0f61970cdbf8a505cec9c054d1e2e962e884230b30bc0
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -2916,7 +2916,7 @@ maps:
     rule_ids: []
 - map_id: issue_5303_classic_group_crossing_medium_v2
   path: svg_maps/issue_5303_classic_group_crossing_medium_v2.svg
-  source_sha256: 6ca72854707c8681a413eb931f31d3f9b1ba44d254c0989bbd53aae4d31b5d53
+  source_sha256: dbba4880a3e04b8567f22dadaff2c3ec6fc7a24b53bec1b4ea8afa86ca02930d
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -2961,7 +2961,7 @@ maps:
     rule_ids: []
 - map_id: labeled_example
   path: svg_maps/labeled_example.svg
-  source_sha256: 862c979be70fdcabd673b9403069c0aee527b28bb13796ac4e98f77ac9f1882d
+  source_sha256: 47b369bd7d0eb4b8f1af95a75fc6bf0b1f09a6ea6bdced4f81601e5a1c588216
   role: obstacle_only
   capabilities:
     robot_runtime: false
@@ -3008,7 +3008,7 @@ maps:
     rule_ids: []
 - map_id: map3_1350_buildings_inkscape
   path: svg_maps/map3_1350_buildings_inkscape.svg
-  source_sha256: aa24d28e056a20562f7343fb2b3163fe90ed1f12bfc6187d5b61dc1cf9b446fe
+  source_sha256: a766534c6087be31e09f9680b8dffd070e1f41039167324aa647e5656065afad
   role: obstacle_only
   capabilities:
     robot_runtime: false
@@ -3055,7 +3055,7 @@ maps:
     rule_ids: []
 - map_id: narrow_corridor
   path: svg_maps/narrow_corridor.svg
-  source_sha256: 457352cc0d2705d29177eb830c95aaf621f0e14183b633c6656cdfb85420b9a3
+  source_sha256: 723e5435160e8e418e1fe567298e29dd2aec8f58a9d025ad79c302a7a20366d8
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -3102,7 +3102,7 @@ maps:
     rule_ids: []
 - map_id: narrow_corridor2
   path: svg_maps/narrow_corridor2.svg
-  source_sha256: de87e286d917f6fae3d722d99c972d687d113836acbd552a7ab0b194ed628de1
+  source_sha256: f8cc86d724b9629b6577b0d50bedd273018ba4cb39321ddb7c4f75c0128dfb53
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -3149,7 +3149,7 @@ maps:
     rule_ids: []
 - map_id: overtaking
   path: svg_maps/overtaking.svg
-  source_sha256: 90030ef2709d72c9a6470db14433b180ca0d4ba41cc0f79983e768f1d76d8916
+  source_sha256: ad88d17bc74c90971752a6f9164c4f9432ce874237357da61bf11095979d7c21
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -3195,7 +3195,7 @@ maps:
     rule_ids: []
 - map_id: paper_bench
   path: svg_maps/paper_bench.svg
-  source_sha256: 4974d1a2cb0da9497c7d6aa639a049cd5eac48ca8d8255e05bcdde3ea8cf4e10
+  source_sha256: 03ce1249c197885e9d9d1386bcd720c5ff7027ca71ca94072cddebf356c1876c
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -3244,7 +3244,7 @@ maps:
     rule_ids: []
 - map_id: ped_metrics_example
   path: svg_maps/ped_metrics_example.svg
-  source_sha256: 58dec00cc513a08547e86988ff80c6cebc4be5c7dc710f329b20c17c0eb2603f
+  source_sha256: d2bd9ac18c40f3574f4c3948f31b08bcaee9a1b10777a80285eccca030994af2
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -3293,7 +3293,7 @@ maps:
     rule_ids: []
 - map_id: planner_comparison
   path: svg_maps/planner_comparison.svg
-  source_sha256: f7a8f9512c1097b79bc30ed1de6468a2cf50dd6061427ae5d21aefbe794dfd80
+  source_sha256: 96dcd37373a8b37c6be7c69b7ca6c6eba6be8b8e040c78b061f8a824cc0af051
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -3341,7 +3341,7 @@ maps:
     rule_ids: []
 - map_id: planner_sanity_open
   path: svg_maps/planner_sanity_open.svg
-  source_sha256: 69332a2331fc5aa4ca0d94688fa336f659145305b0cf5fb6ac4f658c6d13f729
+  source_sha256: 2487ab383825b1491b2a98857ed19b8ce464a9a658e68f68c1922fc327290d70
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -3387,7 +3387,7 @@ maps:
     rule_ids: []
 - map_id: planner_test_corridor
   path: svg_maps/planner_test_corridor.svg
-  source_sha256: fffc5ae36b682950929cb044f205c47257a29b0a5e09913c92108c476e31fcbc
+  source_sha256: d281e4bc09dd80cd7fb0ee7febe568d29c7911bf48db64ae31b46ceba0856169
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -3433,7 +3433,7 @@ maps:
     rule_ids: []
 - map_id: planner_test_simple
   path: svg_maps/planner_test_simple.svg
-  source_sha256: 5d3f1485d78af6d48b91be160c94dec63b3af815ef1da5e87ba7896ff0d64b21
+  source_sha256: ea80daf57b3493847ef2890efd7d7bd0ffd137e75c2467341a8c4e481e84e6cc
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -3481,7 +3481,7 @@ maps:
     rule_ids: []
 - map_id: smg_curb_ramp_conflict
   path: svg_maps/smg_curb_ramp_conflict.svg
-  source_sha256: 707bae1e82288634e390868f81dbe061ec95917684dc1140e3f842dc24b5fb11
+  source_sha256: a79e693893d8c786e144ee992b280c6746f74186d6a1b582f78fc5ce452467a2
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -3573,7 +3573,7 @@ maps:
     rule_ids: []
 - map_id: static_humans
   path: svg_maps/static_humans.svg
-  source_sha256: 01820511fdfd90ef5ffa2bc572c2adeda64b5bdae66a414c2eb3ab2e831ca7a8
+  source_sha256: 996f3a55f52d5701a3549af05e1cbd262a18ab748a57265556a3c62852e41aa6
   role: robot_runtime
   capabilities:
     robot_runtime: true
@@ -3619,7 +3619,7 @@ maps:
     rule_ids: []
 - map_id: test_spawn_in_obstacle
   path: svg_maps/test_spawn_in_obstacle.svg
-  source_sha256: f87015c9e4f6c5f9596e3205cfacd8db7d05e08423920d8ed3e5efdde6584723
+  source_sha256: 7bfca7a30bef1cedb53d1d1fdd16f433dd6b1d475e3aeb2a827faedf5a5e5641
   role: robot_runtime
   capabilities:
     robot_runtime: true

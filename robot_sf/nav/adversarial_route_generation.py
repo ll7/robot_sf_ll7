@@ -21,6 +21,7 @@ from shapely.geometry import LineString
 
 from robot_sf.nav.global_route import GlobalRoute
 from robot_sf.planner import ClassicGlobalPlanner, PlanningError
+from robot_sf.render import colors as scene
 
 if TYPE_CHECKING:
     from robot_sf.nav.map_config import MapDefinition
@@ -305,7 +306,7 @@ def _plot_map_background(ax: object, map_def: MapDefinition) -> None:
                 )
             path = MplPath(verts, codes)
             ax.add_patch(
-                PathPatch(path, facecolor="#aaaaaa", edgecolor="#444444", linewidth=0.8, alpha=0.7)
+                PathPatch(path, facecolor=scene.WALL_HEX, edgecolor=scene.WALL_HEX, linewidth=0.8)
             )
 
 
@@ -313,17 +314,19 @@ def _plot_route_set(
     ax: object,
     route_set: CandidateRouteSet,
     *,
-    color: str,
     alpha: float,
     linewidth: float,
 ) -> None:
     """Plot robot and pedestrian trajectory polylines for one candidate set."""
-    for route in [*route_set.robot_routes, *route_set.ped_routes]:
-        if len(route.waypoints) < 2:
-            continue
-        xs = [point[0] for point in route.waypoints]
-        ys = [point[1] for point in route.waypoints]
-        ax.plot(xs, ys, color=color, alpha=alpha, linewidth=linewidth)
+    for routes, color, dashes in (
+        (route_set.robot_routes, scene.ROBOT_HEX, scene.ROBOT_DASH),
+        (route_set.ped_routes, scene.PEDESTRIAN_HEX, scene.PEDESTRIAN_DASH),
+    ):
+        for route in routes:
+            if len(route.waypoints) < 2:
+                continue
+            xs, ys = zip(*route.waypoints, strict=True)
+            ax.plot(xs, ys, color=color, alpha=alpha, linewidth=linewidth, linestyle=(0, dashes))
 
 
 def _write_trajectory_overlay_plot(result: OptimizationResult, run_dir: Path) -> Path:
@@ -341,14 +344,12 @@ def _write_trajectory_overlay_plot(result: OptimizationResult, run_dir: Path) ->
             _plot_route_set(
                 ax,
                 result.valid_candidates_by_trial[trial_idx],
-                color="#666666",
                 alpha=0.22,
                 linewidth=1.0,
             )
         _plot_route_set(
             ax,
             result.best_candidate,
-            color="#000000",
             alpha=0.95,
             linewidth=1.7,
         )

@@ -119,13 +119,20 @@ jobs:
         env:
           NODE_OPTIONS: --use-openssl-ca
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           BEHAVIOUR_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
+          git cat-file -e "$PR_BASE_SHA^{commit}"
+          # December 8 maintainer ruling in #10629. The receipt and replay move
+          # to #10737 for the integrated Foundation tree.
+          if [[ "${GITHUB_REPOSITORY:-}" == "ll7/robot_sf_ll7" && "${PR_BASE_REF:-}" == "dev/foundation-0.2.0" ]]; then
+            echo "::notice::receipt pending. Behaviour receipt and independent replay are deferred to #10737."
+            exit 0
+          fi
           # Before first installation the gate is not active. Never substitute
           # PR-head policy for missing base policy, schema or owner inventory.
-          git cat-file -e "$PR_BASE_SHA^{commit}"
           if ! git cat-file -e "$PR_BASE_SHA:scripts/ci/behaviour_receipt.py"; then
             echo "::notice::Behaviour receipt gate is not installed on the event base; activation follows installation"
             exit 0

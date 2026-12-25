@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any
 from robot_sf.common.artifact_paths import get_repository_root
 
 if TYPE_CHECKING:
+    from robot_sf.benchmark.camera_ready._config_types import SeedPolicy
     from robot_sf.benchmark.latency.latency_stress import LatencyStressProfile
     from robot_sf.benchmark.synthetic_actuation import SyntheticActuationProfile
 
@@ -66,6 +67,19 @@ def _hash_payload(payload: Any) -> str:
 def _sha256_payload(payload: Any) -> str:
     """Return a stable SHA-256 digest for a JSON-serializable payload."""
     return hashlib.sha256(_stable_json_bytes(payload)).hexdigest()
+
+
+def _seed_policy_metadata(policy: SeedPolicy, resolved_seeds: list[int]) -> dict[str, Any]:
+    """Return run metadata with a digest of the ordered list for strict named seed sets."""
+    identity = {"mode": policy.mode, "seed_set": policy.seed_set}
+    if policy.expected_seed_set_size is not None:
+        return {**identity, "resolved_seeds_sha256": _sha256_payload(resolved_seeds)}
+    return {
+        **identity,
+        "seeds": list(policy.seeds),
+        "resolved_seeds": resolved_seeds,
+        "seed_sets_path": _repo_relative(policy.seed_sets_path),
+    }
 
 
 def _sha256_file(path: Path) -> str:
@@ -110,6 +124,14 @@ def _jsonable_repo_relative(value: Any) -> Any:
     return value
 
 
+def _remove_execution_workers(payload: dict[str, Any]) -> None:
+    # Pool size belongs to the execution record. Keep the source file digest intact.
+    payload.pop("workers", None)
+    payload.pop("workers_source", None)
+    for planner in payload.get("planners", ()):
+        planner.pop("workers_override", None)
+
+
 def _config_hash_payload(cfg: Any) -> dict[str, Any]:
     """Return the JSON-ready configuration payload used for campaign hashes.
 
@@ -118,6 +140,7 @@ def _config_hash_payload(cfg: Any) -> dict[str, Any]:
     """
     spec = getattr(cfg, "snqi_v2_spec", None)
     payload = asdict(replace(cfg, snqi_v2_spec=None)) if spec is not None else asdict(cfg)
+    _remove_execution_workers(payload)
     if payload.get("numerical_mode") is None:
         payload.pop("numerical_mode", None)
     payload.pop("snqi_v2_spec", None)
@@ -130,6 +153,18 @@ def _config_hash_payload(cfg: Any) -> dict[str, Any]:
     if getattr(cfg, "tuning_run_provenance", None) is None:
         # Preserve hashes for legacy configs that predate the optional prospective block.
         payload.pop("tuning_run_provenance", None)
+    for key in (
+        "episode_inventory",
+        "scenario_defaults",
+        "scenario_overrides",
+        "execution_blocker",
+    ):
+        if not payload.get(key):
+            payload.pop(key, None)
+    if isinstance(seed_policy := payload.get("seed_policy"), dict):
+        for key in ("expected_seed_set_size", "take"):
+            if seed_policy.get(key) is None:
+                seed_policy.pop(key, None)
     return _jsonable_repo_relative(payload)
 
 

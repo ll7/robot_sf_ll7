@@ -717,6 +717,8 @@ def _canonical_scenario_matrix_hash(
     Returns:
         Stable structural digest after map, seed, and kinematics normalization.
     """
+    from robot_sf.benchmark.map_runner.map_runner_identity import authored_plant_identity  # noqa: PLC0415
+
     payload = _read_yaml_object(scenario_path, "canonical runtime smoke scenario")
     scenarios = _smoke_scenarios(scenario_path, repo_root=repo_root)
     if not isinstance(scenarios, list) or len(scenarios) != 1 or not isinstance(scenarios[0], dict):
@@ -742,7 +744,7 @@ def _canonical_scenario_matrix_hash(
     )
     robot_config["type"] = RUNTIME_SMOKE_KINEMATICS
     scenario["robot_config"] = robot_config
-    return _config_hash([scenario])
+    return _config_hash([authored_plant_identity(scenario)])
 
 
 def _validate_episode_provenance_sidecar(  # noqa: C901, PLR0913, PLR0915

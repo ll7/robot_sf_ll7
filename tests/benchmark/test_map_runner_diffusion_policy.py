@@ -21,7 +21,7 @@ def _map_runner_obs() -> dict[str, object]:
         "pedestrians": {
             "positions": [[0.7, 0.1], [1.1, -0.2]],
             "velocities": [[-0.1, 0.0], [0.0, 0.1]],
-            "radii": [0.25, 0.25],
+            "radius": [0.25],
             "count": [2],
         },
         "dt": [0.1],

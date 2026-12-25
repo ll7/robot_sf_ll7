@@ -258,7 +258,7 @@ def get_canonical_candidate_records() -> list[PlannerCandidateRecord]:
         ),
         PlannerCandidateRecord(
             candidate_id="predictive_mppi",
-            display_name="Predictive MPPI Controller",
+            display_name="Predictive CEM Controller",
             family="sampling_based",
             introduced_stage="candidate_generation",
             highest_stage_reached="release_campaign",

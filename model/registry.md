@@ -28,6 +28,10 @@ notebooks to insert/update entries without manual YAML editing.
   exists on the current machine.
 - `replacement_model_id`: optional migration target surfaced in local-only
   resolution errors.
+- `action_schema`: optional. `campaign_velocity_delta_v1` marks a PPO checkpoint trained on a
+  frozen campaign world with `scripts/training/train_ppo.py`. The checkpoint must record the same
+  schema, `action_semantics` must be `velocity_delta`, and the `ppo` planner then applies the
+  scene's forward, angular and reverse speed limits as the training action wrapper did.
 - `benchmark_promotion` (required for benchmark-promoted learned checkpoints): observation-track
   claim boundary and policy input contract.
 - `tags` / `notes`: free-form metadata for discovery.

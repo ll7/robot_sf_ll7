@@ -48,6 +48,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from robot_sf.render.svg_style import style_svg
+
 Vec2D = tuple[float, float]
 
 
@@ -104,9 +106,6 @@ def _rect_elem(
     rect: tuple[float, float, float, float],
     label: str,
     elem_id: str,
-    fill: str = "none",
-    stroke: str = "black",
-    stroke_width: float = 0.5,
 ) -> str:
     """Render one SVG rectangle element.
 
@@ -117,7 +116,7 @@ def _rect_elem(
     return (
         f'    <rect id="{_esc(elem_id)}" inkscape:label="{_esc(label)}"'
         f' x="{x:.4f}" y="{y:.4f}" width="{w:.4f}" height="{h:.4f}"'
-        f' style="fill:{fill};stroke:{stroke};stroke-width:{stroke_width}" />'
+        " />"
     )
 
 
@@ -125,20 +124,13 @@ def _path_elem(
     d: str,
     label: str,
     elem_id: str,
-    fill: str = "none",
-    stroke: str = "black",
-    stroke_width: float = 0.5,
 ) -> str:
     """Render one SVG path element.
 
     Returns:
         str: Serialized SVG ``path`` element.
     """
-    return (
-        f'    <path id="{_esc(elem_id)}" inkscape:label="{_esc(label)}"'
-        f' d="{_esc(d)}"'
-        f' style="fill:{fill};stroke:{stroke};stroke-width:{stroke_width}" />'
-    )
+    return f'    <path id="{_esc(elem_id)}" inkscape:label="{_esc(label)}" d="{_esc(d)}" />'
 
 
 # ---------------------------------------------------------------------------
@@ -216,9 +208,6 @@ def convert_json_to_svg(map_data: dict[str, Any], output_path: Path) -> None:
                 _obstacle_d(pts),
                 label="obstacle",
                 elem_id=f"obstacle_{i}",
-                fill="#333333",
-                stroke="#000000",
-                stroke_width=0.3,
             )
         )
     lines.append("  </g>")
@@ -234,8 +223,6 @@ def convert_json_to_svg(map_data: dict[str, Any], output_path: Path) -> None:
                 _zone_rect(zone, min_x, min_y),
                 label="robot_spawn_zone",
                 elem_id=f"robot_spawn_zone_{i}",
-                fill="#ffdf00",
-                stroke="none",
             )
         )
 
@@ -245,8 +232,6 @@ def convert_json_to_svg(map_data: dict[str, Any], output_path: Path) -> None:
                 _zone_rect(zone, min_x, min_y),
                 label="robot_goal_zone",
                 elem_id=f"robot_goal_zone_{i}",
-                fill="#ff6c00",
-                stroke="none",
             )
         )
 
@@ -264,8 +249,6 @@ def convert_json_to_svg(map_data: dict[str, Any], output_path: Path) -> None:
                 _path_d(fwd_pts),
                 label=f"robot_route_{spawn}_{goal}",
                 elem_id=f"robot_route_{route_id}",
-                stroke="#0000cc",
-                stroke_width=0.4,
             )
         )
         route_id += 1
@@ -276,8 +259,6 @@ def convert_json_to_svg(map_data: dict[str, Any], output_path: Path) -> None:
                 _path_d(rev_pts),
                 label=f"robot_route_{goal}_{spawn}",
                 elem_id=f"robot_route_{route_id}",
-                stroke="#0000cc",
-                stroke_width=0.4,
             )
         )
         route_id += 1
@@ -295,8 +276,6 @@ def convert_json_to_svg(map_data: dict[str, Any], output_path: Path) -> None:
                 _zone_rect(zone, min_x, min_y),
                 label="ped_spawn_zone",
                 elem_id=f"ped_spawn_zone_{i}",
-                fill="#23ff00",
-                stroke="none",
             )
         )
 
@@ -306,8 +285,6 @@ def convert_json_to_svg(map_data: dict[str, Any], output_path: Path) -> None:
                 _zone_rect(zone, min_x, min_y),
                 label="ped_goal_zone",
                 elem_id=f"ped_goal_zone_{i}",
-                fill="#107400",
-                stroke="none",
             )
         )
 
@@ -317,9 +294,6 @@ def convert_json_to_svg(map_data: dict[str, Any], output_path: Path) -> None:
                 _zone_rect(zone, min_x, min_y),
                 label="ped_crowded_zone",
                 elem_id=f"ped_crowded_zone_{i}",
-                fill="#ff0000",
-                stroke="none",
-                stroke_width=0.2,
             )
         )
 
@@ -333,8 +307,6 @@ def convert_json_to_svg(map_data: dict[str, Any], output_path: Path) -> None:
                 _path_d(pts),
                 label=f"ped_route_{spawn}_{goal}",
                 elem_id=f"ped_route_{route_id}",
-                stroke="#cc0000",
-                stroke_width=0.4,
             )
         )
         route_id += 1
@@ -342,7 +314,7 @@ def convert_json_to_svg(map_data: dict[str, Any], output_path: Path) -> None:
     lines.append("  </g>")
     lines.append("</svg>")
 
-    output_path.write_text("\n".join(lines), encoding="utf-8")
+    output_path.write_bytes(style_svg("\n".join(lines).encode()))
 
     n_robot_routes = len(map_data.get("robot_routes", []))
     print(f"SVG written to {output_path}")

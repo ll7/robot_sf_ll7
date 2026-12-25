@@ -5,16 +5,39 @@ import json
 from collections import Counter
 
 import pytest
+import yaml
 
 from robot_sf.benchmark.camera_ready._config import _load_campaign_scenarios
 from robot_sf.benchmark.camera_ready_campaign import load_campaign_config
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
 from robot_sf.scenario_certification.v1 import scenario_actor_source_census
 from robot_sf.training.scenario_loader import build_robot_config_from_scenario, load_scenarios
 from scripts.validation import run_empty_world_sweep as sweep
 
 
-@pytest.mark.parametrize("suite", ["main", "width"])
-def test_unchanged_emitted_scenarios_load_from_arbitrary_output_dir(tmp_path, suite):
+@pytest.mark.parametrize(
+    ("suite", "use_current_plant"), [("main", False), ("width", False), ("width", True)]
+)
+def test_unchanged_emitted_scenarios_load_from_arbitrary_output_dir(
+    tmp_path, monkeypatch, suite, use_current_plant
+):
+    """Derived manifests reload with the source's effective robot plant and horizon."""
+    if use_current_plant:
+        template = yaml.safe_load((sweep.REPO_ROOT / sweep.SUITES[suite]).read_text())
+        override = tmp_path / "override.yaml"
+        override.write_text(
+            yaml.safe_dump(
+                {
+                    "includes": [str(sweep.REPO_ROOT / template["scenario_matrix"])],
+                    "scenario_overrides": {"robot_config": {"legacy_release_0_0_8": False}},
+                }
+            )
+        )
+        template["scenario_matrix"] = str(override)
+        campaign = tmp_path / "campaign.yaml"
+        campaign.write_text(yaml.safe_dump(template))
+        monkeypatch.setitem(sweep.SUITES, suite, str(campaign))
+
     cfg_path, scenarios = sweep.build_derived_inputs(
         suite,
         seeds=[1001, 1002],
@@ -50,6 +73,9 @@ def test_unchanged_emitted_scenarios_load_from_arbitrary_output_dir(tmp_path, su
             scenario, scenario_path=sweep.REPO_ROOT / "scoped_scenarios.json"
         )
         assert scenario_actor_source_census(config)["verified_empty"] is True
+        plant = config.robot_config
+        expected_plant = (DEFAULT_ROBOT_RADIUS, 3.2, 2.5) if use_current_plant else (1.0, 1.0, 1.0)
+        assert (plant.radius, plant.max_angular_accel, plant.max_linear_decel) == expected_plant
 
 
 @pytest.mark.parametrize("case", ["failed", "missing", "incomplete_trace", "complete", "raised"])

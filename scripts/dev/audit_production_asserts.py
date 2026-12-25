@@ -97,8 +97,8 @@ REVIEWED_ASSERTIONS: dict[tuple[str, str, str], Review] = {
         ownership_references=("#10093", "PR #10100"),
     ),
     (
-        "robot_sf/planner/predictive_mppi.py",
-        "PredictiveMPPIAdapter._sequence_rollout",
+        "robot_sf/planner/predictive_cem.py",
+        "PredictiveCEMAdapter._sequence_rollout",
         "isinstance(clearance, np.ndarray)",
     ): _review(
         "The nonempty masked norm vector is passed to pedestrian_clearance, which preserves positive array dimensionality; this assertion narrows the private helper result before reduction.",
@@ -106,8 +106,8 @@ REVIEWED_ASSERTIONS: dict[tuple[str, str, str], Review] = {
         ownership_references=("#9750", "PR #9926"),
     ),
     (
-        "robot_sf/planner/predictive_mppi.py",
-        "PredictiveMPPIAdapter._batch_sequence_rollout",
+        "robot_sf/planner/predictive_cem.py",
+        "PredictiveCEMAdapter._batch_sequence_rollout",
         "isinstance(clearance, np.ndarray)",
     ): _review(
         "The sample-by-pedestrian norm matrix is passed to pedestrian_clearance, which preserves its positive dimensionality; this assertion narrows the private helper result before per-sample reduction.",

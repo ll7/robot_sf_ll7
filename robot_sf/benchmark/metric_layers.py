@@ -401,15 +401,6 @@ CANONICAL_METRICS["robot_force_mean_active"] = MetricDefinition(
     unit="m/s²",
     description="Robot-attributable model force mean active; simulated component.",
 )
-CANONICAL_METRICS["robot_force_time_above_ref_s"] = MetricDefinition(
-    name="robot_force_time_above_ref_s",
-    layer="comfort",
-    source_keys=("metrics.robot_force_time_above_ref_s",),
-    reduction="mean",
-    higher_is_better=False,
-    unit="s",
-    description="Robot-attributable model force time above ref s; simulated component.",
-)
 CANONICAL_METRICS["robot_force_exposed_ped_count"] = MetricDefinition(
     name="robot_force_exposed_ped_count",
     layer="comfort",

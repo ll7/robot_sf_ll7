@@ -64,6 +64,8 @@ class CollisionEventRecord:
     relative_speed_at_contact: float | None
     clearance_series_source: str
     exact_event_source: str
+    robot_mass_kg: float | None = None
+    relative_speed_at_first_contact_m_s: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,7 +86,13 @@ class EpisodeEventLedger:
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-serializable ledger payload."""
-        return asdict(self)
+        payload = asdict(self)
+        for event in payload["collision_events"]:
+            if event["robot_mass_kg"] is None:
+                del event["robot_mass_kg"]
+                if event["relative_speed_at_first_contact_m_s"] is None:
+                    del event["relative_speed_at_first_contact_m_s"]
+        return payload
 
 
 def _bool_at(payload: Mapping[str, Any], key: str, *, default: bool = False) -> bool:
@@ -219,6 +227,10 @@ def _normalize_collision_event_record(event: Mapping[str, Any]) -> CollisionEven
         relative_speed_at_contact=_finite_float(event.get("relative_speed_at_contact")),
         clearance_series_source=clearance_series_source,
         exact_event_source=exact_event_source,
+        robot_mass_kg=_finite_float(event.get("robot_mass_kg")),
+        relative_speed_at_first_contact_m_s=_finite_float(
+            event.get("relative_speed_at_first_contact_m_s")
+        ),
     )
 
 

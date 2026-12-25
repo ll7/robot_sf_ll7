@@ -1,0 +1,46 @@
+# Generated with generate_authored_horizon_schedule.py --free-travel-time.
+# The longer of three times the free travel time and free travel time plus 45 seconds.
+schema_version: 1
+scenarios:
+  classic_bottleneck_high_norm122_v1:
+    recommended_horizon_steps: 615
+    status: free_travel_time
+  classic_bottleneck_high_norm180_v1:
+    recommended_horizon_steps: 615
+    status: free_travel_time
+  classic_bottleneck_low_norm122_v1:
+    recommended_horizon_steps: 615
+    status: free_travel_time
+  classic_bottleneck_low_norm180_v1:
+    recommended_horizon_steps: 615
+    status: free_travel_time
+  classic_bottleneck_medium_norm122_v1:
+    recommended_horizon_steps: 615
+    status: free_travel_time
+  classic_bottleneck_medium_norm180_v1:
+    recommended_horizon_steps: 615
+    status: free_travel_time
+  classic_doorway_high_norm122_v1:
+    recommended_horizon_steps: 600
+    status: free_travel_time
+  classic_doorway_high_norm180_v1:
+    recommended_horizon_steps: 600
+    status: free_travel_time
+  classic_doorway_low_norm122_v1:
+    recommended_horizon_steps: 600
+    status: free_travel_time
+  classic_doorway_low_norm180_v1:
+    recommended_horizon_steps: 600
+    status: free_travel_time
+  classic_doorway_medium_norm122_v1:
+    recommended_horizon_steps: 600
+    status: free_travel_time
+  classic_doorway_medium_norm180_v1:
+    recommended_horizon_steps: 600
+    status: free_travel_time
+  francis2023_narrow_hallway_norm122_v1:
+    recommended_horizon_steps: 588
+    status: free_travel_time
+  francis2023_narrow_hallway_norm180_v1:
+    recommended_horizon_steps: 588
+    status: free_travel_time

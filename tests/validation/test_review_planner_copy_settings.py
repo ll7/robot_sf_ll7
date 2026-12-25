@@ -37,7 +37,7 @@ def test_reports_raw_copies_and_explains_only_supported_differences(tmp_path):
     planners = [
         {"key": "older", "algo": "hybrid_rule_local_planner"},
         {"key": "newer", "algo": "hybrid_rule_local_planner"},
-        {"key": "mppi", "algo": "predictive_mppi"},
+        {"key": "cem", "algo": "predictive_cem"},
         {"key": "off", "algo": "goal", "enabled": False},
     ]
     resolved = {
@@ -70,7 +70,7 @@ def test_reports_raw_copies_and_explains_only_supported_differences(tmp_path):
                 }
             },
         },
-        "mppi": {
+        "cem": {
             "default": {
                 "config": {
                     "horizon_steps": 12,
@@ -109,23 +109,23 @@ def test_reports_raw_copies_and_explains_only_supported_differences(tmp_path):
         ("newer", "observed", "max_angular_speed"): (1.2, 1.0, "MISMATCH", "drive_clipped"),
         ("newer", "observed", "rollout_dt"): (0.2, 0.1, "MISMATCH", "independent_rollout"),
         ("newer", "unverified", "max_angular_speed"): (1.2, 1.0, "MISMATCH", "review"),
-        ("mppi", "default", "horizon_steps"): (12, 8, "MISMATCH", "review"),
-        ("mppi", "default", "predictive_horizon_steps"): (10, 8, "MISMATCH", "review"),
-        ("mppi", "default", "predictive_horizon_steps + predictive_horizon_boost_steps"): (
+        ("cem", "default", "horizon_steps"): (12, 8, "MISMATCH", "review"),
+        ("cem", "default", "predictive_horizon_steps"): (10, 8, "MISMATCH", "review"),
+        ("cem", "default", "predictive_horizon_steps + predictive_horizon_boost_steps"): (
             16,
             8,
             "MISMATCH",
             "review",
         ),
-        ("mppi", "default", "predictive_rollout_dt"): (0.2, 0.1, "MISMATCH", "review"),
-        ("mppi", "default", "fallback_risk_dwa[0].robot_radius_m"): (1.0, 1.0, "MATCH", None),
-        ("mppi", "default", "fallback_risk_dwa[0].max_linear_speed"): (
+        ("cem", "default", "predictive_rollout_dt"): (0.2, 0.1, "MISMATCH", "review"),
+        ("cem", "default", "fallback_risk_dwa[0].robot_radius_m"): (1.0, 1.0, "MATCH", None),
+        ("cem", "default", "fallback_risk_dwa[0].max_linear_speed"): (
             0.9,
             2.0,
             "MISMATCH",
             "within_drive_limit",
         ),
-        ("mppi", "default", "fallback_risk_dwa[0].dt"): (0.1, 0.1, "MATCH", None),
+        ("cem", "default", "fallback_risk_dwa[0].dt"): (0.1, 0.1, "MATCH", None),
     }
     assert report["summary"] == {"planners": 3, "copies": 16, "mismatches": 14, "needs_review": 11}
 
@@ -143,15 +143,15 @@ def test_missing_run_reference_needs_review(tmp_path):
     """Keep a declared planner value visible when the run has no reference for it."""
     process = _run_review(
         tmp_path,
-        [{"key": "mppi", "algo": "predictive_mppi"}],
-        {"mppi": {"default": {"config": {"forecast_horizon_s": 1.6}}}},
+        [{"key": "cem", "algo": "predictive_cem"}],
+        {"cem": {"default": {"config": {"forecast_horizon_s": 1.6}}}},
     )
 
     assert process.returncode == 0, process.stderr
     report = json.loads(process.stdout)
     assert report["copies"] == [
         {
-            "planner": "mppi",
+            "planner": "cem",
             "variant": "default",
             "field": "forecast_horizon_s",
             "setting": "forecast_horizon_s",
@@ -256,7 +256,7 @@ def test_scenario_review_uses_effective_run_and_bound_policy_settings(tmp_path):
             "base_config_path": "base.yaml",
             "scenario_algo_overrides": {
                 "slow": {
-                    "algo": "predictive_mppi",
+                    "algo": "predictive_cem",
                     "base_config_path": "base.yaml",
                     "params": {"max_linear_speed": 1.1, "horizon_steps": 11, "robot_radius": 1.0},
                 },

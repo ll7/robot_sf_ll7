@@ -26,7 +26,7 @@ from multiprocessing.context import (  # noqa: TC003 - runtime annotation resolu
     BaseContext,
 )
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import Any, Literal, TypedDict
 
 import numpy as np  # noqa: TC002 - runtime type-hint consumers resolve fields.
 
@@ -95,6 +95,17 @@ class OutcomePayload(TypedDict, total=False):
     timeout_event: bool
 
 
+class FirstPedestrianContact(TypedDict):
+    """Kinematic diagnostics for the episode's first pedestrian contact."""
+
+    classification: Literal["active", "passive", "passive_friendly"] | None
+    robot_speed_at_contact_m_s: float | None
+    robot_rest_duration_s: float | None
+    robot_deceleration_last_1s_m_s2: float | None
+    pedestrian_speed_at_contact_m_s: float | None
+    pedestrian_speed_at_robot_stop_m_s: float | None
+
+
 class AdapterImpact(TypedDict, total=False):
     """Adapter-impact counters for algorithm metadata."""
 
@@ -132,6 +143,9 @@ class AlgoMeta(TypedDict, total=False):
     tracking_precision: dict[str, Any]
     ammv_feasibility: dict[str, Any]
     planner_runtime: dict[str, Any]
+    hybrid_mechanism: dict[str, int | None] | None
+    planner_speed_profile: dict[str, str | float]
+    planner_pedestrian_radius_overrides: dict[str, dict[str, float | str]]
     foresight_prediction: dict[str, Any]
     planner_decision_trace: PlannerDecisionTrace
     topology_guided_episode: dict[str, Any]
@@ -145,6 +159,7 @@ class AlgoMeta(TypedDict, total=False):
     latency_stress: dict[str, Any]
     public_requirement: dict[str, Any]
     observation_visibility: dict[str, Any]
+    observation_digest: dict[str, Any]
     safety_shield_contract: dict[str, Any]
     shield_stats: dict[str, Any]
     native_command: dict[str, Any]
@@ -227,6 +242,16 @@ class PlannerDecisionTrace(TypedDict, total=False):
     steps: list[PlannerDecisionTraceEntry]
 
 
+class PlannerDecisionTiming(TypedDict):
+    """Wall-time summary of completed planner calls in one episode."""
+
+    count: int
+    mean_ms: float | None
+    median_ms: float | None
+    p95_ms: float | None
+    max_ms: float | None
+
+
 class EpisodeRecordDict(TypedDict, total=False):
     """Top-level episode record returned by ``run_map_episode``.
 
@@ -241,6 +266,7 @@ class EpisodeRecordDict(TypedDict, total=False):
     scenario_params: dict[str, Any]
     runtime_input_records: list[dict[str, str]]
     selected_map_identity: dict[str, str | None]
+    nonfinite_values: dict[str, str]
     metrics: dict[str, Any]
     safety_predicates: dict[str, Any]
     public_requirement: dict[str, Any]
@@ -262,8 +288,12 @@ class EpisodeRecordDict(TypedDict, total=False):
     horizon: int
     wall_time_sec: float
     timing: dict[str, float]
+    planner_decision_timing: PlannerDecisionTiming
+    planner_decision_step_durations_ns: list[int]
+    planner_decision_cpu_step_durations_ns: list[int]
     termination_reason: str
     outcome: OutcomePayload
+    first_pedestrian_contact: FirstPedestrianContact
     integrity: dict[str, Any]
     pedestrian_model: dict[str, Any]
     development_pedestrian_model: str

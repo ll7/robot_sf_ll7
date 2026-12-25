@@ -607,3 +607,27 @@ See 0.0.8 D-080 for the approved decision-record policy; its tooling is a separa
   for in-scope PRs and release-owner review for branch cuts and fix direction.
 - **Reopen:** More than one release line needs simultaneous maintenance fixes for
   longer than a month.
+
+### D-026: The 0.2.0 foundation release replaces the staged 0.1.x line
+- **Date:** 2026-12-09
+- **Question:** Will the staged 0.1.x releases still ship?
+- **Choice:** The staged 0.1.x line is superseded by the 0.2.0 foundation
+  release. No 0.1.x version will be published. Open work moved to 0.2.1,
+  0.3.0, the backlog and the other milestones listed below.
+- **Decided by:** Release owner, as recorded in
+  [#10098](https://github.com/ll7/robot_sf_ll7/issues/10098#issuecomment-7549710146).
+- **Reason:** The 0.1.0 through 0.1.6 milestones closed with no open issues,
+  and no 0.1.x tag exists. The foundation tracker now sets the scope for 0.2.0.
+- **Alternatives:** Publish the staged 0.1.x releases.
+- **Supersedes:** [D-024](#d-024-in-0x-the-minor-number-names-a-plant-line) and
+  [D-025](#d-025-use-one-integration-trunk-and-short-lived-release-branches)
+  for the staged 0.1.x line.
+- **Evidence:** [#10098](https://github.com/ll7/robot_sf_ll7/issues/10098)
+  holds the staged plan and its replacement decision.
+  [#10629](https://github.com/ll7/robot_sf_ll7/issues/10629) tracks 0.2.0.
+  The release-data check ([#10286](https://github.com/ll7/robot_sf_ll7/issues/10286))
+  moved to the 0.2.0 data release milestone. The training variants
+  ([#9630](https://github.com/ll7/robot_sf_ll7/issues/9630)) are now in 0.3.1.
+- **Implemented in:** This ledger.
+- **Enforced by:** None yet.
+- **Reopen:** New evidence that changes the release plan.

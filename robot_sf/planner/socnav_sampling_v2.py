@@ -52,6 +52,7 @@ from scipy.sparse.csgraph import dijkstra
 
 from robot_sf.common.math_utils import wrap_angle_pi_closed
 from robot_sf.robot.differential_drive import DifferentialDriveRobot, DifferentialDriveSettings
+from robot_sf.robot.reverse_drive import plant_reverse_speed
 
 _DEFAULT_DECEL = 1.0
 _STOPPED_SPEED = 0.1
@@ -527,6 +528,74 @@ def _pedestrian_world_velocities(
     return np.column_stack((c * vel[:, 0] - s * vel[:, 1], s * vel[:, 0] + c * vel[:, 1]))
 
 
+def _heading_motions(
+    target: float,
+    heading: float,
+    v_nominal: float,
+    reverse_cap: float,
+    fractions: tuple[float, ...],
+) -> list[tuple[float, float, float, float, float]]:
+    """Return the samples toward one heading: forward fractions, then reverse ones if allowed.
+
+    Each entry is ``(steer_heading, steer_error, speed, direction, fraction)``. A
+    reverse sample points the robot's rear at ``target`` and drives there at
+    negative speed, at most ``reverse_cap``. Reverse samples exist only for
+    headings behind the robot (rear within 90 degrees of ``target``) and only when
+    they move. Toward a heading ahead, a reverse sample is a hard brake plus a
+    turn away, and the fraction-based speed term would price it as full speed:
+    measured on pedestrian_obstruction it replaced following a slow person by
+    stopping behind them (10/10 successes became timeouts).
+
+    Returns:
+        list[tuple[float, float, float, float, float]]: The sampled motions.
+    """
+    err = wrap_angle_pi_closed(target - heading)
+    forward_speed = v_nominal * max(0.0, 1.0 - abs(err) / pi)
+    samples = [(target, err, forward_speed * float(f), 1.0, float(f)) for f in fractions]
+    rear_err = wrap_angle_pi_closed(target + pi - heading)
+    if reverse_cap > 0.0 and abs(rear_err) <= 0.5 * pi:
+        rear_speed = min(v_nominal, reverse_cap) * max(0.0, 1.0 - abs(rear_err) / pi)
+        samples.extend(
+            (target + pi, rear_err, rear_speed * float(f), -1.0, float(f))
+            for f in fractions
+            if rear_speed * float(f) > 0.0
+        )
+    return samples
+
+
+_REVERSE_LATCH_STEPS = 3  # Same entry/exit count as the ORCA reverse latch (socnav_orca.py).
+
+
+def _latched_best(
+    adapter: Any, forward: dict[str, float] | None, reverse: dict[str, float] | None
+) -> dict[str, float] | None:
+    """Pick the forward or reverse sample with a three-step latch on the direction.
+
+    Without reverse samples this is the forward best, as before. A reverse sample
+    must be strictly cheaper than every forward one on three consecutive steps
+    before the robot backs up, and forward must win three consecutive steps before
+    it drives forward again. Without the latch the memoryless sampler turned its
+    stop-and-go dither in a narrow hallway into forward-reverse chatter (up to 182
+    direction changes per episode on development seeds).
+
+    Returns:
+        dict[str, float] | None: The selected sample, or None when nothing was sampled.
+    """
+    if reverse is None or forward is None:
+        adapter._sampling_reverse_mode = False
+        adapter._sampling_direction_streak = 0
+        return forward or reverse
+    reverse_wins = reverse["cost"] < forward["cost"]
+    mode = bool(getattr(adapter, "_sampling_reverse_mode", False))
+    streak = int(getattr(adapter, "_sampling_direction_streak", 0))
+    streak = streak + 1 if reverse_wins != mode else 0
+    if streak >= _REVERSE_LATCH_STEPS:
+        mode, streak = not mode, 0
+    adapter._sampling_reverse_mode = mode
+    adapter._sampling_direction_streak = streak
+    return reverse if mode else forward
+
+
 def plan_bounded_v2(adapter: Any, observation: dict) -> tuple[float, float]:  # noqa: PLR0915
     """Compute the ``bounded_v2`` (v, w) command for ``SamplingPlannerAdapter``.
 
@@ -589,19 +658,23 @@ def plan_bounded_v2(adapter: Any, observation: dict) -> tuple[float, float]:  # 
         decel,
     )
 
-    best: dict[str, float] | None = None
+    # A reverse-capable plant (#10675) adds moving backing samples per heading:
+    # the robot's rear faces the sampled direction and it drives there at negative
+    # speed. Forward samples come first and win ties, so the reverse range only
+    # changes the choice when backing is strictly cheaper.
+    reverse_cap = min(plant_reverse_speed(settings), v_cap)
+    best_by_direction: dict[float, dict[str, float] | None] = {1.0: None, -1.0: None}
     for offset in offsets:
         target = base_angle + float(offset)
-        err = wrap_angle_pi_closed(target - heading)
-        heading_speed = v_nominal * max(0.0, 1.0 - abs(err) / pi)
-        for fraction in config.sampling_speed_fractions:
-            speed = heading_speed * float(fraction)
+        for steer, steer_err, speed, direction, fraction in _heading_motions(
+            target, heading, v_nominal, reverse_cap, config.sampling_speed_fractions
+        ):
             points, travelled = _rollout(
                 robot_pos,
                 heading,
                 speed0,
-                target,
-                speed,
+                steer,
+                direction * speed,
                 horizon_s,
                 dt,
                 drive,
@@ -618,16 +691,19 @@ def plan_bounded_v2(adapter: Any, observation: dict) -> tuple[float, float]:  # 
                 + float(config.occupancy_angle_weight) * abs(float(offset)) / half_sweep
                 + float(config.sampling_speed_weight) * (1.0 - float(fraction))
             )
-            if best is None or cost < best["cost"]:
-                best = {
+            current = best_by_direction[direction]
+            if current is None or cost < current["cost"]:
+                best_by_direction[direction] = {
                     "cost": cost,
                     "target": target,
-                    "err": err,
+                    "err": steer_err,
                     "speed": speed,
+                    "direction": direction,
                     "free": float(free),
                     "penalty": penalty,
                 }
 
+    best = _latched_best(adapter, best_by_direction[1.0], best_by_direction[-1.0])
     if best is None:  # empty sampling_speed_fractions: nothing was sampled
         adapter._last_sampling_v2 = {"reason": "no_samples"}
         return 0.0, 0.0
@@ -649,7 +725,9 @@ def plan_bounded_v2(adapter: Any, observation: dict) -> tuple[float, float]:  # 
     if braking:
         brake_limit = braking_speed_limit(best["free"], decel, dt, brake_margin)
         linear = min(linear, brake_limit)
-    linear = float(np.clip(linear, 0.0, v_cap))
+    # Forward samples are capped by v_cap, reverse samples by the plant's reverse cap.
+    direction_cap = {1.0: v_cap, -1.0: reverse_cap}[best["direction"]]
+    linear = best["direction"] * float(np.clip(linear, 0.0, direction_cap))
     angular = float(
         np.clip(
             float(config.angular_gain) * best["err"],

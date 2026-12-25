@@ -20,6 +20,11 @@ environments, and requires a byte-checked TestPyPI cold-install receipt before p
 
 ## v0.0.6 preparation boundary
 
+The active preparation marker for the next software release is
+[`configs/releases/release_0_2_0_preparation.yaml`](../configs/releases/release_0_2_0_preparation.yaml),
+which stages `0.2.0` in `CITATION.cff` under the same rules. The section below records the
+original v0.0.6 preparation.
+
 The untagged preparation tree may stage `0.0.6` in `CITATION.cff` through
 [`configs/releases/release_0_0_6_preparation.yaml`](../configs/releases/release_0_0_6_preparation.yaml).
 The marker requires `awaiting_maintainer_approval` and `publication_authorized: false`; it is an

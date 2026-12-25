@@ -26,6 +26,9 @@ from robot_sf.benchmark.metrics import (
     time_to_goal,
 )
 from robot_sf.benchmark.schemas.episode_schema import EpisodeSchema
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
+
+DEFAULT_CONTACT_DISTANCE = DEFAULT_ROBOT_RADIUS + 0.4
 
 
 def _make_episode(T: int, K: int) -> EpisodeData:
@@ -124,7 +127,7 @@ def test_robot_force_recompute_rejects_coincident_centers() -> None:
     ("forces", "dt", "reference", "message"),
     [
         (np.zeros((2, 2)), 0.1, 1.0, "shape"),
-        (np.zeros((1, 1, 2)), 0.0, 1.0, "dt and force reference"),
+        (np.zeros((1, 1, 2)), 0.0, 1.0, "dt must be finite and positive"),
         (np.array([[[np.inf, 0.0]]]), 0.1, 1.0, "infinite robot force"),
     ],
 )
@@ -133,7 +136,7 @@ def test_robot_force_reductions_reject_invalid_inputs(
 ) -> None:
     """Reduction validation fails closed for malformed, invalid, or infinite input."""
     with pytest.raises(ValueError, match=message):
-        metrics_mod.robot_force_reductions(forces, dt=dt, reference=reference)
+        metrics_mod.robot_force_reductions(forces, dt=dt, pp_equiv_reference=reference)
 
 
 @pytest.mark.parametrize(
@@ -247,8 +250,8 @@ def test_metrics_keys_all_collisions():
     # Min distance is center-to-center; clearances are tracked separately.
     assert values["min_distance"] == pytest.approx(0.0)
     assert values["mean_distance"] == pytest.approx(0.0)
-    assert values["min_clearance"] == pytest.approx(-1.4)
-    assert values["mean_clearance"] == pytest.approx(-1.4)
+    assert values["min_clearance"] == pytest.approx(-DEFAULT_CONTACT_DISTANCE)
+    assert values["mean_clearance"] == pytest.approx(-DEFAULT_CONTACT_DISTANCE)
 
 
 def test_metrics_partial_success_flag_present():
@@ -263,18 +266,17 @@ def test_near_miss_region_only():
     """Verify near-miss counts when pedestrians are within threshold but non-overlapping."""
     T, K = 4, 2
     ep = _make_episode(T=T, K=K)
-    # Robot stays at origin
-    # With robot_radius=1.0 and ped_radius=0.4, center distance must be >1.4 to avoid collision.
-    # Values in (1.4, 1.9) map to near misses (clearance in [0.0, 0.5)).
-    ep.peds_pos[:, 0, 0] = 1.5
-    ep.peds_pos[:, 1, 0] = 1.8
+    # The near-miss band extends 0.5 m beyond the radius-sum contact boundary.
+    nearest = DEFAULT_CONTACT_DISTANCE + 0.1
+    ep.peds_pos[:, 0, 0] = nearest
+    ep.peds_pos[:, 1, 0] = DEFAULT_CONTACT_DISTANCE + 0.4
     values = compute_all_metrics(ep, horizon=10)
     # No collisions
     assert values["collisions"] == 0
     # Near miss each timestep because min clearance 0.1 inside [0.0, 0.5).
     assert values["near_misses"] == T
-    assert np.isclose(values["min_distance"], 1.5)
-    assert np.isclose(values["mean_distance"], 1.5)
+    assert np.isclose(values["min_distance"], nearest)
+    assert np.isclose(values["mean_distance"], nearest)
     assert np.isclose(values["min_clearance"], 0.1)
     assert np.isclose(values["mean_clearance"], 0.1)
 
@@ -290,7 +292,7 @@ def test_ttc_near_miss_counts_fast_approach_beyond_distance_threshold():
     values = compute_all_metrics(ep, horizon=3, experimental_near_miss_ttc=True)
 
     assert values["near_misses"] == 0.0
-    assert values["min_clearance"] == pytest.approx(0.6)
+    assert values["min_clearance"] == pytest.approx(2.0 - DEFAULT_CONTACT_DISTANCE)
     assert values["near_misses_ttc"] == 1.0
     assert values["near_misses_ttc_status"] == "ok"
     assert values["near_miss_ttc__max_closing_speed_mps"] == pytest.approx(2.0)
@@ -310,7 +312,11 @@ def test_ttc_near_miss_ignores_slow_drift_at_equal_clearance():
 
     assert "near_misses_ttc" not in baseline
     assert values["near_misses"] == baseline["near_misses"] == 0.0
-    assert values["min_clearance"] == baseline["min_clearance"] == pytest.approx(0.6)
+    assert (
+        values["min_clearance"]
+        == baseline["min_clearance"]
+        == pytest.approx(2.0 - DEFAULT_CONTACT_DISTANCE)
+    )
     assert values["near_misses_ttc"] == 0.0
     assert values["near_misses_ttc_status"] == "ok"
     assert values["near_miss_ttc__max_closing_speed_mps"] == pytest.approx(0.1)
@@ -322,16 +328,16 @@ def test_mixed_collision_and_near_miss():
     """Verify distance and clearance metrics on mixed collision and near-miss timesteps."""
     T = 4
     ep = _make_episode(T=T, K=1)
-    dists = [0.1, 0.2, 1.5, 1.6]
+    dists = [0.1, 0.2, 0.95, 1.05]
     for t, d in enumerate(dists):
         ep.peds_pos[t, 0, 0] = d
     values = compute_all_metrics(ep, horizon=10)
     assert values["collisions"] == 2
     assert values["near_misses"] == 2
     assert np.isclose(values["min_distance"], 0.1)
-    assert np.isclose(values["mean_distance"], 0.85)
-    assert np.isclose(values["min_clearance"], -1.3)
-    assert np.isclose(values["mean_clearance"], -0.55)
+    assert np.isclose(values["mean_distance"], 0.575)
+    assert np.isclose(values["min_clearance"], 0.1 - DEFAULT_CONTACT_DISTANCE)
+    assert np.isclose(values["mean_clearance"], 0.575 - DEFAULT_CONTACT_DISTANCE)
 
 
 def test_metrics_include_agent_collisions_in_total_collision_count():
@@ -626,6 +632,7 @@ def test_force_metrics_basic():
     for t in range(T):
         for k in range(K):
             ep.ped_forces[t, k] = np.array([t + 1, k + 1])  # magnitude grows
+    ep.robot_ped_forces = ep.ped_forces.copy()
     vals = compute_all_metrics(ep, horizon=10)
     # Quantiles should be finite
     assert (
@@ -633,7 +640,7 @@ def test_force_metrics_basic():
         and np.isfinite(vals["force_q90"])
         and np.isfinite(vals["force_q95"])
     )
-    # Exceed events with high placeholder threshold 5.0 should count some
+    # Some robot-force samples exceed the comfort threshold.
     assert vals["force_exceed_events"] > 0
     # Comfort exposure normalized in [0,1]
     assert 0 <= vals["comfort_exposure"] <= 1

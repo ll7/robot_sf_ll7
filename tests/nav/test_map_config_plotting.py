@@ -8,6 +8,7 @@ import types
 import pytest
 
 from robot_sf.nav.map_config import MapDefinition
+from robot_sf.nav.obstacle import Obstacle
 
 
 def test_plot_map_obstacles_loads_matplotlib_only_on_first_plot(
@@ -44,3 +45,19 @@ def test_plot_map_obstacles_loads_matplotlib_only_on_first_plot(
     map_definition = object.__new__(MapDefinition)
     map_definition.obstacles = []
     map_definition.plot_map_obstacles(FakeAxes())
+
+
+def test_plot_map_obstacles_draws_solid_near_black_walls() -> None:
+    """Walls cover their whole area in the wall color and get no outline."""
+    from matplotlib.colors import to_hex
+    from matplotlib.figure import Figure
+
+    map_definition = object.__new__(MapDefinition)
+    map_definition.obstacles = [Obstacle([(1.0, 1.0), (4.0, 1.0), (4.0, 2.0), (1.0, 2.0)])]
+    ax = Figure().subplots()
+    map_definition.plot_map_obstacles(ax)
+
+    (wall,) = ax.patches
+    assert to_hex(wall.get_facecolor()) == "#2b2b2b"
+    assert wall.get_edgecolor()[3] == 0
+    assert wall.get_path().contains_points([(2.5, 1.5), (2.5, 2.5)]).tolist() == [True, False]

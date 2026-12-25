@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import math
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from robot_sf.common.validation import finite_float as _finite_float
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 
 def normalize_pedestrian_impact_controls(
@@ -89,14 +92,30 @@ def _episode_collision_value(record: dict[str, Any]) -> tuple[float | None, str 
     return None, None
 
 
-def summarize_collision_metrics(records: list[dict[str, Any]]) -> dict[str, Any]:
+def summarize_collision_metrics(records: Iterable[dict[str, Any]]) -> dict[str, Any]:
     """Build a batch-level collision summary from successful episode records.
 
     Returns:
         Backward-compatible scalar aliases plus explicit availability metadata.
     """
-    denominator = len(records)
-    if denominator <= 0:
+    denominator = 0
+    collision_count = 0.0
+    collided_episodes = 0
+    available = 0
+    sources: set[str] = set()
+    for record in records:
+        denominator += 1
+        value, source = _episode_collision_value(record)
+        if value is None:
+            continue
+        if source is not None:
+            sources.add(source)
+        available += 1
+        collision_count += value
+        if value > 0.0:
+            collided_episodes += 1
+
+    if denominator == 0:
         return {
             "collision": "not_available",
             "collision_count": "not_available",
@@ -108,21 +127,6 @@ def summarize_collision_metrics(records: list[dict[str, Any]]) -> dict[str, Any]
                 "source": None,
             },
         }
-
-    collision_count = 0.0
-    collided_episodes = 0
-    available = 0
-    sources: set[str] = set()
-    for record in records:
-        value, source = _episode_collision_value(record)
-        if value is None:
-            continue
-        if source is not None:
-            sources.add(source)
-        available += 1
-        collision_count += value
-        if value > 0.0:
-            collided_episodes += 1
 
     if available <= 0:
         return {

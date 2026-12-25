@@ -6,8 +6,10 @@ interactions, and optionally records image sequences for visualization artifacts
 
 import os
 import sys
+from copy import copy
 from dataclasses import dataclass, field
 from math import ceil, cos, floor, pi, sin
+from typing import cast
 
 os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "hide"
 
@@ -21,13 +23,15 @@ except ImportError as err:
 
 from loguru import logger
 
-from robot_sf.common.types import PedPose, RgbColor, RobotPose, Vec2D
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
+from robot_sf.common.types import PedPose, RobotPose, Vec2D
 from robot_sf.nav.map_config import MapDefinition, Obstacle
 from robot_sf.nav.occupancy_grid import (
     OCCUPANCY_FREE_THRESHOLD,
     GridChannel,
     OccupancyGrid,
 )
+from robot_sf.render import colors
 from robot_sf.render.sim_state import VisualizableAction
 from robot_sf.render.sim_state import VisualizableSimState as _VisualizableSimState
 
@@ -49,32 +53,23 @@ from robot_sf.render.sim_view_text_overlay import SimViewTextOverlay
 ## Note: PYGAME_HIDE_SUPPORT_PROMPT is set before importing pygame above
 
 
-BACKGROUND_COLOR = (255, 255, 255)
-BACKGROUND_COLOR_TRANSP = (255, 255, 255, 128)
-OBSTACLE_COLOR = (20, 30, 20, 128)
-PED_SPAWN_COLOR = (255, 204, 203)
-PED_GOAL_COLOR = (144, 238, 144)
-PED_COLOR = (255, 50, 50)
-EGO_PED_COLOR = (108, 70, 117)
-EGO_PED_ACTION_COLOR = (108, 70, 117)
-PED_ROUTE_COLOR = (0, 0, 255)
-ROBOT_ROUTE_COLOR = (30, 30, 255)
-ROBOT_COLOR = (0, 0, 200)
-COLLISION_COLOR = (200, 0, 0)
-ROBOT_ACTION_COLOR = (65, 105, 225)
-ROBOT_ACCEL_COLOR = (255, 215, 0)
-ROBOT_ROTATION_ACTION_COLOR = (255, 165, 0)
-PED_ACTION_COLOR = (255, 50, 50)
-ROBOT_GOAL_COLOR = (0, 204, 102)
-ROBOT_LIDAR_COLOR = (238, 160, 238, 128)
+BACKGROUND_COLOR = colors.WHITE
+BACKGROUND_COLOR_TRANSP = (*colors.WHITE, 128)
+OBSTACLE_COLOR = colors.WALL
+PED_SPAWN_COLOR = PED_GOAL_COLOR = PED_COLOR = colors.PEDESTRIAN
+EGO_PED_COLOR = EGO_PED_ACTION_COLOR = PED_ACTION_COLOR = PED_ROUTE_COLOR = colors.PEDESTRIAN
+ROBOT_ROUTE_COLOR = ROBOT_COLOR = ROBOT_GOAL_COLOR = colors.ROBOT
+ROBOT_ACTION_COLOR = ROBOT_ACCEL_COLOR = ROBOT_ROTATION_ACTION_COLOR = colors.ROBOT
+COLLISION_COLOR = colors.GRAY
+ROBOT_LIDAR_COLOR = (*colors.GRAY, 128)
 TEXT_COLOR = (255, 255, 255)  # White text
 TEXT_BACKGROUND = (0, 0, 0, 180)  # Semi-transparent black background
 TEXT_OUTLINE_COLOR = (0, 0, 0)  # Black outline
 TELEMETRY_PANE_PADDING = 10
 
 # Occupancy grid visualization colors
-GRID_OBSTACLE_COLOR = (255, 255, 0)  # Yellow for obstacles
-GRID_PEDESTRIAN_COLOR = (255, 0, 0)  # Red for pedestrians
+GRID_OBSTACLE_COLOR = colors.WALL
+GRID_PEDESTRIAN_COLOR = colors.PEDESTRIAN
 GRID_FREE_ALPHA = 0  # Transparent for free cells (no rendering)
 _DEFAULT_SPRITE_DIR = os.path.join(os.path.dirname(__file__), "assets")
 _DEFAULT_ROBOT_SPRITE = os.path.join(_DEFAULT_SPRITE_DIR, "robot.png")
@@ -174,7 +169,7 @@ class SimulationView:
     width: float = 1280
     height: float = 720
     scaling: float = 10
-    robot_radius: float = 1.0
+    robot_radius: float = DEFAULT_ROBOT_RADIUS
     ego_ped_radius: float = 0.4
     ped_radius: float = 0.4
     goal_radius: float = 1.0
@@ -239,15 +234,17 @@ class SimulationView:
     robot_sprite_path: str | None = field(default=None)
     ped_sprite_path: str | None = field(default=None)
     ego_ped_sprite_path: str | None = field(default=None)
-    # Opt-in presentation color overrides (issue #9367): maps role names such as
-    # "robot", "pedestrian", "obstacle" or "background" to RGB(A) tuples. None
-    # keeps every module-constant default exactly as before.
+    # Pass colors.LEGACY_COLORS to reproduce the original marks and colors.
+    legacy_marks: bool = field(default=False, kw_only=True)
+    capture_sensor_frame: bool = field(init=False, default=False)
+    sensor_screen: pygame.Surface | None = field(init=False, default=None, repr=False)
     color_overrides: dict[str, tuple[int, ...]] | None = field(default=None)
     _sprite_cache: dict[str, pygame.surface.Surface | None] = field(
         init=False, default_factory=dict
     )
     _sprite_warning_once: set[str] = field(init=False, default_factory=set)
     _ped_last_directions: list[tuple[float, float]] = field(init=False, default_factory=list)
+    _robot_start: Vec2D | None = field(init=False, default=None)
     _prev_robot_pose_xy: tuple[float, float] | None = field(init=False, default=None)
     _prev_robot_speed_vec: np.ndarray | None = field(init=False, default=None)
     _camera_center_world: tuple[float, float] | None = field(init=False, default=None)
@@ -351,6 +348,11 @@ class SimulationView:
             )
             self.observation_space_mode = "auto"
 
+    @property
+    def _legacy_marks(self) -> bool:
+        """Keep the original geometry for the legacy and presentation presets."""
+        return self.legacy_marks or self.color_overrides == colors.LEGACY_COLORS
+
     def _style_color(self, role: str, default: tuple[int, ...]) -> tuple[int, ...]:
         """Resolve one role color through the opt-in presentation overrides.
 
@@ -439,6 +441,25 @@ class SimulationView:
         """Prepare a new frame with the given state."""
         # Adjust the view based on the focus
         self._move_camera(state)
+        if self.capture_sensor_frame:
+            # Snapshot before drawing updates velocity history. Never process
+            # events, tick the clock or append a video frame on the sensor pass.
+            sensor = copy(self)
+            sensor._ped_last_directions = self._ped_last_directions.copy()
+            sensor._text_overlay = SimViewTextOverlay(sensor)
+            sensor.legacy_marks = True
+            sensor.color_overrides = colors.sensor_colors(self.color_overrides)
+            if (
+                self.sensor_screen is None
+                or self.sensor_screen.get_size() != self.screen.get_size()
+            ):
+                self.sensor_screen = pygame.Surface(self.screen.get_size())
+            sensor.screen = self.sensor_screen
+            sensor._paint_frame(state)
+        self._paint_frame(state)
+
+    def _paint_frame(self, state: VisualizableSimState) -> None:
+        """Paint one surface using the current camera and style."""
         self.screen.fill(self._style_color("background", BACKGROUND_COLOR))
 
         # Draw scene components in order
@@ -451,15 +472,23 @@ class SimulationView:
         """Draw static elements like obstacles and grid."""
         if self.map_def.obstacles:
             self._draw_obstacles()
-        self._draw_grid()
+        self._draw_grid(grid_color=self._style_color("grid", colors.LIGHT_GRAY))
 
     def _draw_dynamic_elements(self, state: VisualizableSimState):
         """Draw dynamic elements based on the simulation state."""
         mode = self._observation_overlay_mode(state)
         self._draw_sensor_data(state, mode=mode)
+        if not self._legacy_marks:
+            self._draw_planned_path(state)
+            if getattr(state, "timestep", None) == 0:
+                pose = getattr(state, "robot_pose", None)
+                self._robot_start = tuple(pose[0]) if pose is not None else None
+            if self._robot_start is not None:
+                self._square(self._robot_start, self._style_color("robot", ROBOT_COLOR), start=True)
         self._draw_actions(state)
         self._draw_entities(state)
-        self._draw_planned_path(state)
+        if self._legacy_marks:
+            self._draw_planned_path(state)
         # Draw occupancy grid overlay after entities so it appears on top
         if (
             (mode == "grid" or self.show_occupancy_grid)
@@ -516,14 +545,27 @@ class SimulationView:
         if hasattr(state, "robot_action") and state.robot_action and state.robot_pose is not None:
             self._augment_robot_rotation_action(state.robot_pose, state.robot_action)
             if hasattr(state.robot_action, "goal"):
-                self._augment_goal_position(state.robot_action.goal)
+                goal = state.robot_action.goal
+                path = getattr(state, "planned_path", None)
+                if not self._legacy_marks and path and len(path) > 2:
+                    pygame.draw.circle(
+                        self.screen,
+                        self._style_color("waypoint", ROBOT_COLOR),
+                        self._scale_tuple(goal),
+                        max(3, round(self.scaling * 0.25)),
+                        width=2,
+                    )
+                else:
+                    self._augment_goal_position(goal)
 
         if (
             hasattr(state, "ego_ped_pose")
             and hasattr(state, "ego_ped_action")
             and state.ego_ped_action
         ):
-            self._augment_action(state.ego_ped_action, EGO_PED_ACTION_COLOR)
+            self._augment_action(
+                state.ego_ped_action, self._style_color("ego_ped_action", EGO_PED_ACTION_COLOR)
+            )
 
     def _draw_entities(self, state: VisualizableSimState):
         """Draw all entities (robot, pedestrians, etc.)."""
@@ -794,6 +836,9 @@ class SimulationView:
         This method fills the screen with the background color,
         adds text at position 0, and updates the display.
         """
+        self._robot_start = None
+        if self.sensor_screen is not None:
+            self.sensor_screen.fill(colors.sensor_colors(self.color_overrides)["background"])
         self.screen.fill(self._style_color("background", BACKGROUND_COLOR))
         if self._use_display:
             pygame.display.update()
@@ -808,6 +853,10 @@ class SimulationView:
             # In offscreen mode, just recreate the Surface at the new size
             self.screen = pygame.Surface((int(self.width), int(self.height)))
         self.screen.blit(old_surface, (0, 0))
+        if self.sensor_screen is not None:
+            previous = self.sensor_screen
+            self.sensor_screen = pygame.Surface(self.screen.get_size())
+            self.sensor_screen.blit(previous, (0, 0))
 
     def _move_camera(self, state: VisualizableSimState):
         """Moves the camera based on the focused object."""
@@ -904,6 +953,21 @@ class SimulationView:
         rect = scaled.get_rect(center=center)
         self.screen.blit(scaled, rect)
 
+    def _draw_body(self, center, radius, color, *, robot=False):
+        """Keep the outline inside the footprint and mark the robot center."""
+        if (
+            self._legacy_marks
+            or radius < 2
+            or (self.color_overrides and color in self.color_overrides.values())
+        ):
+            pygame.draw.circle(self.screen, color, center, radius)
+            return
+        fill = colors.body_fill(color)
+        pygame.draw.circle(self.screen, fill, center, radius)
+        pygame.draw.circle(self.screen, color, center, radius, width=2 if radius >= 4 else 1)
+        if robot:
+            pygame.draw.circle(self.screen, color, center, 2)
+
     def _draw_robot(self, pose: RobotPose):
         """Draw the robot as a scaled circle with a heading indicator."""
         position, theta = pose
@@ -919,10 +983,11 @@ class SimulationView:
                 )
                 return
 
-        pygame.draw.circle(self.screen, self._style_color("robot", ROBOT_COLOR), center, radius_px)
+        color = self._style_color("robot", ROBOT_COLOR)
+        self._draw_body(center, radius_px, color, robot=True)
 
         # Draw heading arrow to indicate facing direction
-        arrow_length = max(radius_px * 1.2, 6)
+        arrow_length = max(radius_px * 1.2, 6) if self._legacy_marks else radius_px
         end_x = position[0] + (arrow_length / self.scaling) * np.cos(theta)
         end_y = position[1] + (arrow_length / self.scaling) * np.sin(theta)
         pygame.draw.line(
@@ -952,12 +1017,7 @@ class SimulationView:
                 )
                 return
 
-        pygame.draw.circle(
-            self.screen,
-            self._style_color("ego_ped", EGO_PED_COLOR),
-            center,
-            radius_px,
-        )
+        self._draw_body(center, radius_px, self._style_color("ego_ped", EGO_PED_COLOR))
 
     def _draw_pedestrians(self, ped_pos: np.ndarray, ped_actions: np.ndarray | None = None):
         """Draw pedestrians scaled to their radius with an optional motion indicator.
@@ -980,9 +1040,7 @@ class SimulationView:
             if ped_sprite is not None:
                 self._draw_sprite(ped_sprite, center, radius_px)
             else:
-                pygame.draw.circle(
-                    self.screen, self._style_color("pedestrian", PED_COLOR), center, radius_px
-                )
+                self._draw_body(center, radius_px, self._style_color("pedestrian", PED_COLOR))
 
             # If we have an action for this ped, draw a direction line
             if ped_idx < num_actions:
@@ -1007,28 +1065,36 @@ class SimulationView:
             )
 
     def _draw_spawn_zones(self):
-        # Iterate over each spawn_zone in the list of spawn_zones
-        """Draw pedestrian spawn zones as filled polygons."""
-        for spawn_zone in self.map_def.ped_spawn_zones:
-            # Scale and offset the vertices of the zones
-            vertices_np = np.array(spawn_zone)
-            scaled_vertices = [(self._scale_tuple((x, y))) for x, y in vertices_np]
-            # Draw the spawn zone as a polygon on the screen
-            pygame.draw.polygon(
-                self.screen, self._style_color("ped_spawn_zone", PED_SPAWN_COLOR), scaled_vertices
-            )
+        """Draw pedestrian starts at the centers of the map zones."""
+        color = self._style_color("ped_spawn_zone", PED_SPAWN_COLOR)
+        self._draw_pedestrian_zones(self.map_def.ped_spawn_zones, color, start=True)
 
     def _draw_goal_zones(self):
-        # Iterate over each goal_zone in the list of goal_zones
-        """Draw pedestrian goal zones as filled polygons."""
-        for goal_zone in self.map_def.ped_goal_zones:
-            # Scale and offset the vertices of the goal zones
-            vertices_np = np.array(goal_zone)
-            scaled_vertices = [(self._scale_tuple((x, y))) for x, y in vertices_np]
-            # Draw the goal_zone as a polygon on the screen
-            pygame.draw.polygon(
-                self.screen, self._style_color("ped_goal_zone", PED_GOAL_COLOR), scaled_vertices
-            )
+        """Draw pedestrian goals at the centers of the map zones."""
+        color = self._style_color("ped_goal_zone", PED_GOAL_COLOR)
+        self._draw_pedestrian_zones(self.map_def.ped_goal_zones, color, start=False)
+
+    def _draw_pedestrian_zones(self, zones, color, *, start):
+        for zone in zones:
+            if self._legacy_marks:
+                pygame.draw.polygon(
+                    self.screen, color, [self._scale_tuple(point) for point in zone]
+                )
+            else:
+                center = (np.asarray(zone[0]) + zone[2]) / 2
+                self._square(center, color, start=start)
+
+    def _square(self, point, color, *, start=False):
+        """Draw a point marker without implying a physical footprint."""
+        size = max(5, round(self.scaling * 0.55))
+        rect = pygame.Rect(0, 0, size, size)
+        # Pygame accepts float centers and rounds them to the nearest pixel.
+        rect.center = cast("tuple[int, int]", self._scale_tuple(point))
+        fill = (
+            colors.body_fill(color) if start else self._style_color("background", BACKGROUND_COLOR)
+        )
+        pygame.draw.rect(self.screen, fill, rect)
+        pygame.draw.rect(self.screen, color, rect, width=max(1, size // 5))
 
     def _augment_goal_position(self, robot_goal: Vec2D):
         """Draw the robot goal marker in world space.
@@ -1037,6 +1103,9 @@ class SimulationView:
             robot_goal: Goal position as ``(x, y)`` world coordinates.
         """
         radius_px = self.goal_radius * self.scaling
+        if not self._legacy_marks:
+            self._square(robot_goal, self._style_color("robot_goal", ROBOT_GOAL_COLOR))
+            return
         # Keep the ring visible at minimum zoom without letting it dominate large goals.
         outline_width_px = max(1, min(3, round(radius_px * 0.1)))
         pygame.draw.circle(
@@ -1065,7 +1134,7 @@ class SimulationView:
         for p1, p2 in ray_vecs:
             pygame.draw.line(
                 self.screen,
-                ROBOT_LIDAR_COLOR,
+                self._style_color("lidar", ROBOT_LIDAR_COLOR),
                 self._scale_tuple(p1),
                 self._scale_tuple(p2),
             )
@@ -1094,7 +1163,7 @@ class SimulationView:
         origin: tuple[float, float],
         direction: np.ndarray,
         speed_mps: float,
-        color: tuple[int, int, int] | tuple[int, int, int, int],
+        color: tuple[int, ...],
         speed_scale: float,
     ) -> None:
         """Draw a thin direction line plus a speed line scaled by horizon."""
@@ -1134,7 +1203,7 @@ class SimulationView:
         origin: tuple[float, float],
         direction: np.ndarray,
         length_m: float,
-        color: tuple[int, int, int] | tuple[int, int, int, int],
+        color: tuple[int, ...],
         width_px: int,
     ) -> None:
         """Draw a single vector line from an origin in world-space meters."""
@@ -1178,7 +1247,9 @@ class SimulationView:
             origin=origin,
             direction=speed_dir,
             speed_mps=speed_mps,
-            color=ROBOT_ACTION_COLOR,
+            color=self._style_color(
+                "robot_speed", self._style_color("robot_action", ROBOT_ACTION_COLOR)
+            ),
             speed_scale=1.0,
         )
 
@@ -1199,7 +1270,7 @@ class SimulationView:
             origin=origin,
             direction=accel_dir,
             length_m=accel_len_m,
-            color=ROBOT_ACCEL_COLOR,
+            color=self._style_color("robot_accel", ROBOT_ACCEL_COLOR),
             width_px=self.acceleration_line_width_px,
         )
 
@@ -1241,7 +1312,7 @@ class SimulationView:
         ]
         pygame.draw.lines(
             self.screen,
-            ROBOT_ROTATION_ACTION_COLOR,
+            self._style_color("robot_rotation", ROBOT_ROTATION_ACTION_COLOR),
             False,
             points,
             width=max(1, int(self.rotation_arc_width_px)),
@@ -1270,35 +1341,41 @@ class SimulationView:
                 origin=(float(p1[0]), float(p1[1])),
                 direction=direction,
                 speed_mps=speed_mps,
-                color=PED_ACTION_COLOR,
+                color=self._style_color(
+                    "pedestrian_speed", self._style_color("pedestrian_action", PED_ACTION_COLOR)
+                ),
                 speed_scale=float(self.ped_velocity_scale),
             )
 
     def _draw_pedestrian_routes(self):
-        """
-        draw the map_def.routes on the screen
-        """
+        """Draw pedestrian plans with short dashes."""
         for route in self.map_def.ped_routes:
-            pygame.draw.lines(
-                self.screen,
+            self._draw_route(
+                route.waypoints,
                 self._style_color("ped_route", PED_ROUTE_COLOR),
-                False,
-                [self._scale_tuple((x, y)) for x, y in route.waypoints],
-                width=1,
+                colors.PEDESTRIAN_DASH,
             )
 
     def _draw_robot_routes(self):
-        """
-        draw the map_def.routes on the screen
-        """
+        """Draw robot plans with long dashes."""
         for route in self.map_def.robot_routes:
-            pygame.draw.lines(
-                self.screen,
+            self._draw_route(
+                route.waypoints,
                 self._style_color("robot_route", ROBOT_ROUTE_COLOR),
-                False,
-                [self._scale_tuple((x, y)) for x, y in route.waypoints],
-                width=1,
+                colors.ROBOT_DASH,
             )
+
+    def _draw_route(self, points, color, dash):
+        if len(points) < 2:
+            return
+        scaled = [self._scale_tuple(point) for point in points]
+        if self._legacy_marks:
+            pygame.draw.lines(self.screen, color, False, scaled, width=1)
+            return
+        for start, end in colors.dashes(scaled, 2 * dash[0], 2 * dash[1]):
+            pygame.draw.line(self.screen, color, start, end, width=2)
+        self._square(points[0], color, start=True)
+        self._square(points[-1], color)
 
     def _draw_planned_path(self, state: VisualizableSimState) -> None:
         """Draw the current planned path (debug helper)."""
@@ -1306,9 +1383,24 @@ class SimulationView:
         if not path or len(path) < 2:
             return
         scaled = [self._scale_tuple((x, y)) for x, y in path]
-        pygame.draw.lines(self.screen, (0, 180, 0), False, scaled, width=3)
+        color = self._style_color(
+            "planned_path", self._style_color("robot_route", ROBOT_ROUTE_COLOR)
+        )
+        if not self._legacy_marks:
+            for start, end in colors.dashes(
+                scaled, 2 * colors.ROBOT_DASH[0], 2 * colors.ROBOT_DASH[1]
+            ):
+                pygame.draw.line(self.screen, color, start, end, width=2)
+            self._square(path[-1], self._style_color("robot_goal", ROBOT_GOAL_COLOR))
+            return
+        pygame.draw.lines(self.screen, color, False, scaled, width=3)
         for pt in scaled:
-            pygame.draw.circle(self.screen, (0, 120, 0), pt, max(3, int(self.scaling * 0.2)))
+            pygame.draw.circle(
+                self.screen,
+                self._style_color("waypoint", color),
+                pt,
+                max(3, int(self.scaling * 0.2)),
+            )
 
     def _draw_coordinates(self, x, y):
         """
@@ -1477,8 +1569,8 @@ class SimulationView:
         """
         Render the occupancy grid overlay on the pygame surface.
 
-        Renders the occupancy grid with color-coded channels (obstacles in yellow,
-        pedestrians in red) and supports ego-frame rotation. Uses alpha blending
+        Renders the occupancy grid with color-coded channels (obstacles in near-black,
+        pedestrians in orange) and supports ego-frame rotation. Uses alpha blending
         for transparency.
 
         Args:
@@ -1517,10 +1609,14 @@ class SimulationView:
         )
 
         # Colors keyed by channel enum; fallback uses obstacle color
-        channel_color_map: dict[GridChannel, tuple[int, int, int]] = {
-            GridChannel.OBSTACLES: GRID_OBSTACLE_COLOR,
-            GridChannel.PEDESTRIANS: GRID_PEDESTRIAN_COLOR,
+        channel_color_map: dict[GridChannel, tuple[int, ...]] = {
+            GridChannel.OBSTACLES: self._style_color("grid_obstacle", GRID_OBSTACLE_COLOR),
+            GridChannel.PEDESTRIANS: self._style_color("grid_pedestrian", GRID_PEDESTRIAN_COLOR),
         }
+        if not self._legacy_marks:
+            channel_color_map.update(
+                {GridChannel.ROBOT: colors.ROBOT, GridChannel.COMBINED: colors.GRAY}
+            )
         alpha_scale = float(np.clip(self.grid_alpha, 0.0, 1.0))
 
         # Render each cell with color based on occupancy and channel visibility
@@ -1530,7 +1626,10 @@ class SimulationView:
                 if ch_idx < len(grid.config.channels)
                 else GridChannel.OBSTACLES
             )
-            channel_color = channel_color_map.get(channel_enum, GRID_OBSTACLE_COLOR)
+            # Each cell supplies its own alpha, so an override's alpha is not used.
+            red, green, blue = channel_color_map.get(
+                channel_enum, channel_color_map[GridChannel.OBSTACLES]
+            )[:3]
 
             # Skip rendering if channel visibility is toggled off
             if not self.grid_channel_visibility.get(ch_idx, True):
@@ -1559,7 +1658,7 @@ class SimulationView:
                     cell_pixel_size,
                     cell_pixel_size,
                 )
-                rects_to_draw.append((rect, (*channel_color, alpha)))
+                rects_to_draw.append((rect, (red, green, blue, alpha)))
 
             # Batch draw all rectangles for this channel (more efficient than per-cell draw calls)
             for rect, color in rects_to_draw:
@@ -1705,7 +1804,7 @@ class SimulationView:
         logger.debug(f"Grid channel {channel_idx} visibility: {not current}")
         self.redraw_needed = True
 
-    def _draw_grid(self, grid_increment: int = 50, grid_color: RgbColor = (200, 200, 200)):
+    def _draw_grid(self, grid_increment: int = 50, grid_color: tuple[int, ...] = colors.LIGHT_GRAY):
         """
         Draw a grid on the screen.
         :param grid_increment: The increment of the grid in pixels.
@@ -1745,7 +1844,7 @@ class SimulationView:
     def _draw_camera_aligned_grid(
         self,
         grid_increment: int,
-        grid_color: RgbColor,
+        grid_color: tuple[int, ...],
     ) -> None:
         """Draw an unrotated grid through the active camera transform."""
         if self._camera_center_world is None:

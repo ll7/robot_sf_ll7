@@ -47,9 +47,9 @@ _OPTIMIZED_GUARD_SCRIPT = textwrap.dedent(
     import robot_sf.nav.svg_map_parser as svg
     from robot_sf.planner.dwa import DWAPlannerAdapter
     from robot_sf.planner.guarded_ppo import GuardedPPOAdapter
-    from robot_sf.planner.predictive_mppi import (
-        PredictiveMPPIAdapter,
-        build_predictive_mppi_config,
+    from robot_sf.planner.predictive_cem import (
+        PredictiveCEMAdapter,
+        build_predictive_cem_config,
     )
     from robot_sf.planner.nmpc_social import NMPCSocialConfig, NMPCSocialPlannerAdapter
     from robot_sf.planner.mppi_social import MPPISocialConfig, MPPISocialPlannerAdapter
@@ -227,15 +227,15 @@ _OPTIMIZED_GUARD_SCRIPT = textwrap.dedent(
         lambda: dwa._min_obstacle_clearance(np.zeros(2, dtype=float)),
     )
 
-    predictive_mppi = PredictiveMPPIAdapter(
-        build_predictive_mppi_config({"sample_count": 1, "iterations": 1}),
+    predictive_cem = PredictiveCEMAdapter(
+        build_predictive_cem_config({"sample_count": 1, "iterations": 1}),
         allow_fallback=True,
     )
     expect(
-        "predictive_mppi_obstacle_clearance_observation",
+        "predictive_cem_obstacle_clearance_observation",
         ValueError,
-        "Predictive MPPI obstacle clearance requires observation when grid_payload is absent",
-        lambda: predictive_mppi._min_obstacle_clearance(np.zeros(2, dtype=float)),
+        "Predictive CEM obstacle clearance requires observation when grid_payload is absent",
+        lambda: predictive_cem._min_obstacle_clearance(np.zeros(2, dtype=float)),
     )
 
     nmpc_social = NMPCSocialPlannerAdapter(NMPCSocialConfig(horizon_steps=1))
@@ -388,7 +388,7 @@ _EXPECTED_MARKERS = (
     "PASS ppo_observation: TypeError",
     "PASS occupancy_shape: ValueError",
     "PASS dwa_obstacle_clearance_observation: ValueError",
-    "PASS predictive_mppi_obstacle_clearance_observation: ValueError",
+    "PASS predictive_cem_obstacle_clearance_observation: ValueError",
     "PASS nmpc_social_obstacle_clearance_observation: ValueError",
     "PASS nmpc_social_occupancy_observation: ValueError",
     "PASS mppi_social_obstacle_clearance_observation: ValueError",
@@ -414,7 +414,7 @@ _EXPECTED_MESSAGES = (
     "PPOPolicy requires Observation, got object",
     "Invalid grid shape: (2, 200, 0)",
     "DWA obstacle clearance requires observation when grid_payload is absent",
-    "Predictive MPPI obstacle clearance requires observation when grid_payload is absent",
+    "Predictive CEM obstacle clearance requires observation when grid_payload is absent",
     "NMPC Social obstacle clearance requires observation when grid_payload is absent",
     "NMPC Social occupancy cost requires observation when grid_payload is absent",
     "MPPI Social obstacle clearance requires observation when grid_payload is absent",

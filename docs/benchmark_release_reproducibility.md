@@ -256,6 +256,50 @@ step traces) but **not trajectory-stable across execution contexts**.
   does **not** claim bit-identical step traces across different CPU microarchitectures, OS versions,
   or BLAS libraries (preserving the empirical 2/30 cross-context divergence result from #5817).
 
+**Worker-count preflight**
+
+Run the map-runner worker check from the repository root in the campaign's execution environment.
+
+```bash
+uv run python scripts/validation/check_map_worker_determinism.py
+```
+
+The check runs the same two development episodes at one and two workers. It compares
+the complete canonical JSON rows, including simulation step traces, outcomes, and metrics. It
+excludes the recorded UTC start and end, elapsed wall time, and wall-clock throughput. Missing,
+duplicate, fallback, or differing rows cause a nonzero exit. For a campaign-specific check, pass
+`--scenario-path`, `--scenario-id`, `--algo`, and `--algo-config` with the campaign's staged inputs.
+Use `--benchmark-profile`, `--observation-mode`, `--horizon`, and `--workers` to match the
+execution settings under test.
+
+**Foundation 28-worker launches**
+
+When using the [per-arm Slurm template](../SLURM/submit_release_campaign_arm.sh) on a
+32-CPU A30 node, pass `--cpus-per-task=32` to `sbatch` to override the eight-CPU default.
+At job start, verify that `SLURM_CPUS_PER_TASK` and the job's CPU affinity both give the arm
+32 CPUs. The template sets `OMP_NUM_THREADS`, `MKL_NUM_THREADS`, and `OPENBLAS_NUM_THREADS`
+to `1`. Confirm those settings in the arm process and check active worker and launcher CPU
+use on the first arm. The 28 single-threaded workers leave four CPU slots for the launcher,
+arm process, and other work.
+
+The 20,400-episode Wave 2 release runs from the
+[registered 40-worker config](../configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_wave_2.yaml)
+or, on a 32-CPU node, from the
+[28-worker Wave 2 config](../configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_wave_2_w28.yaml).
+The two files differ only in `workers`, so the 28-worker file changes execution capacity, not the
+episodes or their results; `tests/benchmark/test_worker_variants_v0_2_0.py` fails if they ever
+differ in anything else. Both use the sealed evaluation seed set, so keep both out of development
+launches.
+
+Release analysis binds the file that the package's preview names. The preview, producer manifest,
+episode inventory, and reset report must all record that file's SHA-256; a package that mixes the
+40-worker and 28-worker files is refused. Pass the package's reset report with `--pairing-report`
+and the approved seed digest with `--approved-seed-sha256`, and run
+[`analyze_wave_2_v0_2_0.py`](../scripts/benchmark/analyze_wave_2_v0_2_0.py) in its default release
+mode to pair event and control episodes. `--mode diagnostic` reads a subset and labels every
+output as not release evidence; it applies only to analysis. Read a 28-worker package in
+diagnostic mode only when its production and diagnostic use were explicitly authorized.
+
 ## What Counts As Comparable vs Non-Comparable
 
 Comparable:

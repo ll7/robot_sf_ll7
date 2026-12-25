@@ -101,7 +101,9 @@ def make_forces(sim: ForceContext, config: SimulatorConfig) -> list[forces.Force
     enable_group = config.scene_config.enable_group
     force_list = [
         forces.DesiredForce(config.desired_force_config, sim.peds),
-        forces.SocialForce(config.social_force_config, sim.peds),
+        forces.SocialForce(
+            config.social_force_config, sim.peds, obstacle_config=config.obstacle_force_config
+        ),
         forces.ObstacleForce(config.obstacle_force_config, sim),
     ]
     group_forces = [
@@ -200,6 +202,7 @@ class Simulator_v2:
         return obstacle_force_law_metadata(
             getattr(self.config.obstacle_force_config, "law_version", None),
             site="fast_pysf",
+            body_radius_m=float(self.peds.agent_radius),
             geometry_convention="map_line_endpoints_orthogonal_vector",
             radius_convention="threshold_plus_agent_radius_sigma",
             enabled=False,
@@ -339,6 +342,7 @@ class Simulator:
         return obstacle_force_law_metadata(
             getattr(self.config.obstacle_force_config, "law_version", None),
             site="fast_pysf",
+            body_radius_m=float(self.peds.agent_radius),
             geometry_convention="map_line_endpoints_orthogonal_vector",
             radius_convention="threshold_plus_agent_radius_sigma",
             enabled=False,

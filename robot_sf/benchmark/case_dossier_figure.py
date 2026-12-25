@@ -21,6 +21,8 @@ from typing import Any
 
 import matplotlib
 
+from robot_sf.render import colors as scene
+
 matplotlib.use("Agg", force=True)
 import matplotlib.pyplot as plt
 from jsonschema import Draft202012Validator
@@ -108,12 +110,12 @@ _NARRATIVE_CLAIM_FIELDS = {
 }
 
 PALETTE = {
-    "left": "#0072B2",
-    "right": "#D55E00",
-    "focal": "#CC79A7",
+    "left": scene.ROBOT_HEX,
+    "right": scene.ROBOT_HEX,
+    "focal": scene.PEDESTRIAN_HEX,
     "context": "#7F7F7F",
-    "collision": "#000000",
-    "threshold": "#009E73",
+    "collision": scene.GRAY_HEX,
+    "threshold": scene.GRAY_HEX,
 }
 LINESTYLES = {"left": "-", "right": "--"}
 MARKERS = {"left": "o", "right": "s"}
@@ -1298,13 +1300,25 @@ def _event_identity_caption(traces: dict[str, dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
+def _contact_color(traces: dict[str, dict[str, Any]], time_s: float) -> str:
+    """Return one recorded partner color, or gray for missing or mixed targets."""
+    colors = {
+        scene.contact(str(event.get("collision_partner_type")))
+        for trace in traces.values()
+        for event in _available_events(trace)
+        if event["event_type"] == "exact_collision_event"
+        and round(float(event["time_s"]), 9) == time_s
+    }
+    return colors.pop() if len(colors) == 1 else scene.GRAY_HEX
+
+
 def _draw_event_cursors(ax: Any, traces: dict[str, dict[str, Any]]) -> None:
     groups = _event_groups(traces)
     for index, group in enumerate(groups):
         collision = "exact_collision_event" in group["event_types"]
         ax.axvline(
             group["time_s"],
-            color=PALETTE["collision"] if collision else PALETTE["context"],
+            color=_contact_color(traces, group["time_s"]) if collision else PALETTE["context"],
             linestyle=_EVENT_LINESTYLES[index % len(_EVENT_LINESTYLES)],
             linewidth=1.0,
             alpha=0.55,
@@ -1329,7 +1343,7 @@ def _semantic_style_handles(bound: dict[str, Any]) -> list[Any]:
             Line2D(
                 [0],
                 [0],
-                color="#222222",
+                color=scene.ROBOT_HEX,
                 linestyle="-",
                 marker="o",
                 label=SEMANTIC_STYLE_LABELS[0],
@@ -1338,7 +1352,7 @@ def _semantic_style_handles(bound: dict[str, Any]) -> list[Any]:
                 [0],
                 [0],
                 color=PALETTE["focal"],
-                linestyle=":",
+                linestyle="-",
                 label=SEMANTIC_STYLE_LABELS[1],
             ),
             Line2D([0], [0], color="#222222", linestyle="-", label=SEMANTIC_STYLE_LABELS[2]),
@@ -1447,7 +1461,8 @@ def _draw_world_event_markers(
     frames: list[dict[str, Any]],
     events: list[dict[str, Any]],
 ) -> int:
-    groups = _event_groups({role: {"event_anchors": events}})
+    traces = {role: {"event_anchors": events}}
+    groups = _event_groups(traces)
     for group_index, group in enumerate(groups):
         index = min(
             range(len(frames)),
@@ -1465,7 +1480,7 @@ def _draw_world_event_markers(
                 marker="X" if collision else _EVENT_MARKERS[group_index % len(_EVENT_MARKERS)],
                 s=38 if collision else 24,
                 facecolors="none",
-                edgecolors=PALETTE["collision"] if collision else PALETTE[role],
+                edgecolors=_contact_color(traces, group["time_s"]) if collision else PALETTE[role],
                 linewidths=1.2 if collision else 0.9,
                 zorder=5,
             )
@@ -1489,13 +1504,16 @@ def _draw_world(
         }
     robot_xy = [world["robot"]["position"] for world in worlds]
     focal_xy = [world["focal_actor"]["position"] for world in worlds]
+    ax.scatter(
+        *robot_xy[0], marker="s", edgecolors=scene.ROBOT_HEX, facecolors=scene.ROBOT_FILL_HEX
+    )
     ax.plot(
         [point[0] for point in robot_xy],
         [point[1] for point in robot_xy],
         color=PALETTE[role],
-        linestyle=LINESTYLES[role],
+        linestyle="-",
         marker=MARKERS[role],
-        markevery=[0, len(robot_xy) - 1],
+        markevery=[len(robot_xy) - 1],
         linewidth=1.6,
         markersize=3.5,
         label=f"robot · {role}",
@@ -1504,7 +1522,7 @@ def _draw_world(
         [point[0] for point in focal_xy],
         [point[1] for point in focal_xy],
         color=PALETTE["focal"],
-        linestyle=":",
+        linestyle="-",
         linewidth=1.25,
         label="focal actor",
     )

@@ -13,6 +13,7 @@ from robot_sf.benchmark.camera_ready import campaign
 from robot_sf.benchmark.camera_ready._config import _load_campaign_scenarios, load_campaign_config
 from robot_sf.benchmark.map_runner.map_runner import _build_policy
 from robot_sf.benchmark.map_runner.map_runner_episode import run_map_episode
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -112,7 +113,10 @@ def test_changed_live_config_reaches_final_campaign_manifest(tmp_path):
     assert params["pedestrian_speed_mean_m_s"] == 1.3
     assert params["pedestrian_speed_sd_m_s"] == 0.2
     assert params["pedestrian_speed_cap_m_s"] == 3.0
-    assert params["pedestrian_robot_force_activation_range_m"] == 3.35
+    # The default 2 m threshold is measured from the two bodies, including PedState's 0.35 m disc.
+    assert params["pedestrian_robot_force_activation_range_m"] == pytest.approx(
+        2.0 + 0.35 + DEFAULT_ROBOT_RADIUS
+    )
     assert params["pedestrian_robot_steering_enabled"] is False
     assert params["ttc_definition"]["geometry"] == "center_based"
     assert len(params) == 15

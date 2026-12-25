@@ -4,6 +4,7 @@ from typing import Any
 
 import numpy as np
 
+from robot_sf.common.robot_defaults import require_robot_radius
 from robot_sf.nav.occupancy_grid import OBSERVATION_CHANNEL_ORDER
 from robot_sf.nav.occupancy_grid_utils import world_to_ego
 from robot_sf.planner.clearance_geometry import StaticObstacleClearance
@@ -12,6 +13,7 @@ from robot_sf.planner.clearance_geometry import StaticObstacleClearance
 class OccupancyAwarePlannerMixin:
     """Shared helpers for planners that can leverage occupancy grid observations."""
 
+    config: Any
     _CHANNEL_KEYS = tuple(channel.value for channel in OBSERVATION_CHANNEL_ORDER)
 
     def _simulation_timestep(self, observation: dict) -> float:
@@ -91,10 +93,13 @@ class OccupancyAwarePlannerMixin:
         geometry = getattr(self, "_static_clearance", None)
         if geometry is None or self.config.clearance_model != "surface_v2":
             return None
-        radius = getattr(self.config, "robot_radius_m", None)
-        if radius is None:
-            radius = self.config.socnav.predictive_robot_radius
-        return geometry.clearance(point, float(radius), previous)
+        config = self.config
+        radius = (
+            config.socnav.predictive_robot_radius
+            if hasattr(config, "socnav")
+            else config.robot_radius_m
+        )
+        return geometry.clearance(point, require_robot_radius(radius), previous)
 
     def _obstacle_motion_clearance(self, point, previous, observation, grid_payload) -> float:
         """Return continuous swept clearance when bound, else conservative grid clearance."""
@@ -476,6 +481,10 @@ class OccupancyAwarePlannerMixin:
         cols, rows = np.minimum(cells, (width - 1, height - 1)).astype(np.intp).T
         return valid, rows, cols
 
+    def _heading_permitted(self, direction: np.ndarray) -> bool:
+        """Return whether the planner's own hard constraints permit a searched heading."""
+        return True
+
     def _select_safe_heading(
         self,
         robot_pos: np.ndarray,
@@ -510,6 +519,8 @@ class OccupancyAwarePlannerMixin:
                 dtype=float,
             )
             candidate = rot @ base_dir
+            if abs(angle) > 1e-9 and not self._heading_permitted(candidate):
+                continue
             obstacle_penalty, ped_penalty = self._path_penalty(
                 robot_pos, candidate, observation, lookahead, max(2, num_candidates)
             )

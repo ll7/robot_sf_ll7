@@ -81,6 +81,7 @@ from shapely.geometry import Polygon as _ShapelyPolygon
 from shapely.prepared import PreparedGeometry, prep
 
 from robot_sf.common.validation import _require_finite
+from robot_sf.render import colors as scene
 
 if TYPE_CHECKING:
     from robot_sf.common.types import Circle2D, Line2D, RobotPose
@@ -159,6 +160,8 @@ class GridConfig:
             grids translate to keep the robot near center without rotating axes.
         cell_centered_circles: When True, test circular occupancy at cell centres;
             False retains the legacy corner-aligned circle rasterizer.
+        pedestrian_observation_version: v1 uses the frozen pedestrian grid radius.
+            v2 uses the configured pedestrian body radius.
 
     Invariants:
         - resolution is finite and > 0
@@ -182,12 +185,12 @@ class GridConfig:
     dtype: type = np.float32
     max_distance: float = 0.5
     use_ego_frame: bool = False
-    # NOTE: This default (0.3m) differs from the authoritative robot radius (1.0m)
-    # defined in robot_sf.common.robot_defaults. Changing this would affect grid
-    # rasterization and benchmark metrics. See issue #4856 for details.
+    # Standalone robot-channel rasterization uses a 0.3 m marker.
+    # Collision geometry comes from the configured robot, independent of this channel.
     robot_radius: float = 0.3
     center_on_robot: bool = False
     cell_centered_circles: bool = False
+    pedestrian_observation_version: str = "v1"
 
     def __post_init__(self):
         """Validate configuration parameters."""
@@ -210,6 +213,9 @@ class GridConfig:
             raise ValueError("center_on_robot must be a boolean")
         if not isinstance(self.cell_centered_circles, bool):
             raise ValueError("cell_centered_circles must be a boolean")
+
+        if self.pedestrian_observation_version not in ("v1", "v2"):
+            raise ValueError("pedestrian_observation_version must be v1 or v2")
 
         # Validate dtype
         valid_dtypes = (np.float16, np.float32, np.float64, np.uint8)
@@ -1229,10 +1235,10 @@ class OccupancyGrid:
         )
 
         color_map: dict[GridChannel, tuple[int, int, int, int]] = {
-            GridChannel.OBSTACLES: (255, 235, 128, alpha),  # light yellow
-            GridChannel.PEDESTRIANS: (220, 80, 80, alpha),  # red tint
-            GridChannel.ROBOT: (80, 140, 255, alpha),  # blue tint
-            GridChannel.COMBINED: (255, 170, 120, alpha),  # orange overlay
+            GridChannel.OBSTACLES: (*scene.WALL, alpha),
+            GridChannel.PEDESTRIANS: (*scene.PEDESTRIAN, alpha),
+            GridChannel.ROBOT: (*scene.ROBOT, alpha),
+            GridChannel.COMBINED: (*scene.GRAY, alpha),
         }
 
         for channel_idx, channel in enumerate(self.config.channels):
@@ -1241,7 +1247,7 @@ class OccupancyGrid:
             if rows.size == 0:
                 continue
 
-            color = color_map.get(channel, (200, 200, 200, alpha))
+            color = color_map.get(channel, (*scene.LIGHT_GRAY, alpha))
             for row, col in zip(rows, cols, strict=True):
                 rect = pygame.Rect(int(col * cell_size), int(row * cell_size), cell_size, cell_size)
                 overlay.fill(color, rect)

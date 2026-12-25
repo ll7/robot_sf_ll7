@@ -1,0 +1,67 @@
+# Generated with generate_authored_horizon_schedule.py --free-travel-time.
+# The longer of three times the free travel time and free travel time plus 45 seconds.
+schema_version: 1
+scenarios:
+  norm_building_door_0p90m__oncoming_1:
+    recommended_horizon_steps: 594
+    status: free_travel_time
+  norm_building_door_0p90m__oncoming_2:
+    recommended_horizon_steps: 594
+    status: free_travel_time
+  norm_building_door_0p90m__oncoming_3:
+    recommended_horizon_steps: 594
+    status: free_travel_time
+  norm_footway_1p80m__oncoming_1:
+    recommended_horizon_steps: 594
+    status: free_travel_time
+  norm_footway_1p80m__oncoming_2:
+    recommended_horizon_steps: 594
+    status: free_travel_time
+  norm_footway_1p80m__oncoming_3:
+    recommended_horizon_steps: 594
+    status: free_travel_time
+  norm_footway_1p80m__same_direction_1:
+    recommended_horizon_steps: 594
+    status: free_travel_time
+  norm_footway_1p80m__same_direction_2:
+    recommended_horizon_steps: 594
+    status: free_travel_time
+  norm_footway_1p80m__same_direction_3:
+    recommended_horizon_steps: 594
+    status: free_travel_time
+  norm_footway_2p50m__oncoming_1:
+    recommended_horizon_steps: 594
+    status: free_travel_time
+  norm_footway_2p50m__oncoming_2:
+    recommended_horizon_steps: 594
+    status: free_travel_time
+  norm_footway_2p50m__oncoming_3:
+    recommended_horizon_steps: 594
+    status: free_travel_time
+  norm_footway_2p50m__same_direction_1:
+    recommended_horizon_steps: 594
+    status: free_travel_time
+  norm_footway_2p50m__same_direction_2:
+    recommended_horizon_steps: 594
+    status: free_travel_time
+  norm_footway_2p50m__same_direction_3:
+    recommended_horizon_steps: 594
+    status: free_travel_time
+  norm_footway_obstacle_1p00m__oncoming_1:
+    recommended_horizon_steps: 594
+    status: free_travel_time
+  norm_footway_obstacle_1p00m__oncoming_2:
+    recommended_horizon_steps: 594
+    status: free_travel_time
+  norm_footway_obstacle_1p00m__oncoming_3:
+    recommended_horizon_steps: 594
+    status: free_travel_time
+  norm_footway_obstacle_1p22m__oncoming_1:
+    recommended_horizon_steps: 594
+    status: free_travel_time
+  norm_footway_obstacle_1p22m__oncoming_2:
+    recommended_horizon_steps: 594
+    status: free_travel_time
+  norm_footway_obstacle_1p22m__oncoming_3:
+    recommended_horizon_steps: 594
+    status: free_travel_time

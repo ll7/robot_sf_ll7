@@ -977,7 +977,7 @@ def test_manifest_rejects_non_authoritative_nominal_radius(tmp_path: Path) -> No
     raw = yaml.safe_load(_MANIFEST.read_text(encoding="utf-8"))
     raw["envelope"]["nominal_radius_m"] = 0.9
     candidate = _write_manifest_candidate(raw, tmp_path, "bad-radius.yaml")
-    with pytest.raises(ValueError, match="authoritative|DEFAULT_ROBOT_RADIUS"):
+    with pytest.raises(ValueError, match=r"frozen 0\.0\.8 robot radius"):
         load_three_width_manifest(candidate)
 
 

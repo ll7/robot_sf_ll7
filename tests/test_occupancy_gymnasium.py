@@ -19,8 +19,9 @@ import pytest
 from gymnasium import spaces
 
 from robot_sf.gym_env.environment_factory import make_robot_env
+from robot_sf.gym_env.observation_mode import ObservationMode
 from robot_sf.gym_env.robot_env import RobotEnv
-from robot_sf.gym_env.unified_config import RobotSimulationConfig
+from robot_sf.gym_env.unified_config import ObservationVisibilitySettings, RobotSimulationConfig
 from robot_sf.nav.occupancy_grid import GridChannel, GridConfig, OccupancyGrid
 
 
@@ -325,24 +326,28 @@ class TestVariableGridConfigObservation:
 class TestEnvironmentResetWithGrid:
     """Test T038: Environment reset with occupancy observation."""
 
-    def test_reset_and_step_accept_explicit_pedestrian_radii(self):
-        """Verify the grid pipeline preserves simulator-provided pedestrian radii."""
+    def test_grid_v2_uses_the_configured_radius_on_reset_and_step(self):
+        """Use a different body size to catch a fixed 0.28 m transcription."""
         grid_config = _make_grid_config(width_m=6.0, height_m=6.0, resolution=0.2)
+        grid_config.pedestrian_observation_version = "v2"
         config = RobotSimulationConfig(
             use_occupancy_grid=True,
             grid_config=grid_config,
             include_grid_in_observation=True,
         )
+        config.sim_config.ped_radius = 0.25
 
-        env = make_robot_env(config=config, seed=42)
+        env = make_robot_env(config=config, seed=1001)
         try:
-            env.simulator.ped_radii = np.full(env.simulator.ped_pos.shape[0], 0.25)
-
-            reset_obs, _info = env.reset(seed=42)
+            reset_obs, _info = env.reset(seed=1001)
             assert "occupancy_grid" in reset_obs
+            assert env._last_grid_ped_radii.size > 0
+            assert env._last_grid_ped_radii == pytest.approx(0.25)
 
-            step_obs, *_ = env.step(env.action_space.sample())
+            step_obs, *_ = env.step(np.zeros(env.action_space.shape, dtype=np.float32))
             assert "occupancy_grid" in step_obs
+            assert env._last_grid_ped_radii.size > 0
+            assert env._last_grid_ped_radii == pytest.approx(0.25)
         finally:
             env.close()
 
@@ -614,6 +619,52 @@ class TestStableBaselines3Compatibility:
         except Exception as exc:
             pytest.fail(f"SB3 failed to process observation space: {exc}")
 
+        env.close()
+
+
+def test_socnav_grid_uses_published_detections_on_reset_and_step(monkeypatch) -> None:
+    """A filtered detection never appears in the pedestrian or combined grid."""
+    config = RobotSimulationConfig(
+        observation_mode=ObservationMode.SOCNAV_STRUCT,
+        observation_visibility=ObservationVisibilitySettings(enabled=True, fov_degrees=90.0),
+        use_occupancy_grid=True,
+        include_grid_in_observation=True,
+        grid_config=GridConfig(
+            width=10.0,
+            height=10.0,
+            resolution=0.2,
+            channels=[GridChannel.OBSTACLES, GridChannel.PEDESTRIANS, GridChannel.COMBINED],
+            use_ego_frame=True,
+            center_on_robot=True,
+        ),
+    )
+    env = make_robot_env(config=config)
+
+    def pedestrian_behind_robot(simulator):
+        (x, y), heading = simulator.robots[0].pose
+        return np.array([[x - 3.0 * np.cos(heading), y - 3.0 * np.sin(heading)]])
+
+    try:
+        # Keep a single controlled actor in the sensor and in the grid window.
+        simulator_class = type(env.simulator)
+        monkeypatch.setattr(simulator_class, "ped_pos", property(pedestrian_behind_robot))
+        monkeypatch.setattr(simulator_class, "ped_vel", property(lambda _: np.zeros((1, 2))))
+        monkeypatch.setattr(env.simulator, "step_once", lambda _actions: None)
+
+        initial, _ = env.reset(seed=1001)
+        stepped, *_ = env.step(np.zeros(env.action_space.shape, dtype=np.float32))
+        for obs in (initial, stepped):
+            assert obs["pedestrians_count"][0] == 0
+            obstacles, pedestrians, combined = obs["occupancy_grid"]
+            assert not pedestrians.any()
+            np.testing.assert_array_equal(combined, obstacles)
+
+        config.observation_visibility.enabled = False
+        control, _ = env.reset(seed=1001)
+        assert control["pedestrians_count"][0] == 1
+        assert control["occupancy_grid"][1].any()
+        np.testing.assert_array_equal(control["occupancy_grid"][0], initial["occupancy_grid"][0])
+    finally:
         env.close()
 
 

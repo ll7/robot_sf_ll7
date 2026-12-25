@@ -21,6 +21,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from robot_sf.common.robot_defaults import DEFAULT_ROBOT_RADIUS
 from robot_sf.ped_npc.ped_archetypes import assign_archetype_labels
 from robot_sf.ped_npc.ped_robot_force import PedRobotForce, PedRobotForceConfig
 from robot_sf.sim.sim_config import SimulationSettings
@@ -83,7 +84,7 @@ def test_prf_config_override_preserves_omitted_defaults() -> None:
     prf = robot_cfg.sim_config.prf_config
     assert prf.force_multiplier == pytest.approx(7.5)
     # Omitted fields fall back to PedRobotForceConfig defaults.
-    assert prf.robot_radius == pytest.approx(1.0)
+    assert prf.robot_radius == pytest.approx(DEFAULT_ROBOT_RADIUS)
     assert prf.activation_threshold == pytest.approx(2.0)
     assert prf.is_active is True
 

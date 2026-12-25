@@ -109,7 +109,7 @@
          id="tspan7">goal</tspan></text>
   </g>
   <rect
-     style="fill:#000000;fill-opacity:0.22094691;stroke:#b40305;stroke-width:0.264583;stroke-opacity:1"
+     style="fill:#c8c8c8;fill-opacity:1;stroke:#737373;stroke-width:0.1;stroke-opacity:1"
      id="rect7"
      width="10.954731"
      height="8.6542377"
@@ -122,7 +122,7 @@
      id="layer4"
      inkscape:label="pedestrian">
     <rect
-       style="fill:#107400;fill-opacity:1;stroke:#107400;stroke-width:0.0672082;stroke-linejoin:bevel;stroke-dasharray:none;stroke-opacity:1"
+       style="fill:none;fill-opacity:1;stroke:#d9781a;stroke-width:0.15;stroke-linejoin:bevel;stroke-dasharray:none;stroke-opacity:1"
        id="rect6"
        width="5.4942021"
        height="3.3308041"
@@ -131,7 +131,7 @@
        ry="0.070360474"
        inkscape:label="ped_goal_zone" />
     <rect
-       style="fill:#23ff00;fill-opacity:1;stroke:#23ff00;stroke-width:0.0628139;stroke-linejoin:bevel;stroke-dasharray:none;stroke-opacity:1"
+       style="fill:#f1cca8;fill-opacity:1;stroke:#d9781a;stroke-width:0.15;stroke-linejoin:bevel;stroke-dasharray:none;stroke-opacity:1"
        id="rect5-6"
        width="4.5705709"
        height="3.6476367"
@@ -140,17 +140,17 @@
        ry="0.070222855"
        inkscape:label="ped_spawn_zone" />
     <path
-       style="fill:#000000;fill-opacity:0;stroke:#b40305;stroke-width:0.285382;stroke-opacity:1"
+       style="fill:none;fill-opacity:1;stroke:#d9781a;stroke-width:0.2;stroke-opacity:1"
        d="M 30.709262,11.286085 30.199047,17.798728"
        id="path7"
-       inkscape:label="ped_route_0_0" />
+       inkscape:label="ped_route_0_0" stroke-dasharray="0.4 0.3" stroke-linecap="butt" />
   </g>
   <g
      inkscape:label="robot"
      inkscape:groupmode="layer"
      id="layer1">
     <rect
-       style="fill:#ffdf00;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-linejoin:bevel;stroke-dasharray:none;stroke-opacity:1"
+       style="fill:#c0d2e7;fill-opacity:1;stroke:#1f5fa8;stroke-width:0.15;stroke-linejoin:bevel;stroke-dasharray:none;stroke-opacity:1"
        id="rect3"
        width="6.0914354"
        height="3.9923832"
@@ -159,7 +159,7 @@
        ry="0.083166033"
        inkscape:label="robot_spawn_zone" />
     <rect
-       style="fill:#ff6c00;fill-opacity:1;stroke:#ff6c00;stroke-width:0;stroke-linejoin:bevel;stroke-dasharray:none;stroke-opacity:1"
+       style="fill:none;fill-opacity:1;stroke:#1f5fa8;stroke-width:0.15;stroke-linejoin:bevel;stroke-dasharray:none;stroke-opacity:1"
        id="rect4"
        width="6.202405"
        height="4.0997829"
@@ -168,22 +168,22 @@
        ry="0.11542043"
        inkscape:label="robot_goal_zone" />
     <path
-       style="fill:#000000;fill-opacity:0;stroke:#3544ff;stroke-width:0.264583;stroke-opacity:1"
+       style="fill:none;fill-opacity:1;stroke:#1f5fa8;stroke-width:0.2;stroke-opacity:1"
        d="M 15.062756,10.680863 15.281851,17.36325"
        id="path6"
-       inkscape:label="robot_route_0_0" />
+       inkscape:label="robot_route_0_0" stroke-dasharray="1 0.4" stroke-linecap="butt" />
   </g>
   <g
      inkscape:groupmode="layer"
      id="layer2"
      inkscape:label="Obstacles">
     <path
-       style="fill:#000000;fill-opacity:1;stroke:#0300d5;stroke-width:0.264583"
+       style="fill:#2b2b2b;fill-opacity:1;stroke:none;stroke-width:0.264583"
        d="M 27.989338,34.123988 23.771767,42.449586 30.39938,47.48876 C 30.39938,47.48876 34.343083,43.43551 34.671725,43.325962 35.000367,43.216417 48.200817,43.983248 48.200817,43.983248 L 43.818926,34.28831 Z"
        id="path1"
        inkscape:label="obstacle" />
     <rect
-       style="fill:#000000;fill-opacity:1;stroke:#0000ff;stroke-width:0.264583;stroke-opacity:1"
+       style="fill:#2b2b2b;fill-opacity:1;stroke:none;stroke-width:0.264583;stroke-opacity:1"
        id="rect5"
        width="10.954731"
        height="8.3803701"

@@ -14,7 +14,7 @@ from loguru import logger
 
 from robot_sf.gym_env.environment_factory import make_robot_env
 from robot_sf.gym_env.observation_mode import ObservationMode
-from robot_sf.gym_env.unified_config import RobotSimulationConfig
+from robot_sf.gym_env.unified_config import ObservationVisibilitySettings, RobotSimulationConfig
 from robot_sf.planner.obstacle_features import (
     PREDICTIVE_EGO_FEATURE_SCHEMA,
     PREDICTIVE_EGO_MOTION_PRODUCER_STANDALONE,
@@ -388,7 +388,10 @@ def main() -> int:  # noqa: C901
     logger.add(sys.stderr, level="INFO")
     rng = np.random.default_rng(args.seed)
 
-    cfg = RobotSimulationConfig()
+    # Supervised trajectories require fresh measurements.
+    cfg = RobotSimulationConfig(
+        observation_visibility=ObservationVisibilitySettings(memory_for_lost_pedestrians=False)
+    )
     cfg.observation_mode = ObservationMode.SOCNAV_STRUCT
     cfg.use_planner = bool(args.use_global_routing)
     cfg.sample_positions_globally = bool(args.use_global_routing)

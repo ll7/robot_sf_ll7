@@ -1,0 +1,118 @@
+# Binding amendments to the guard/escape addendum in #10681.
+# Resolve and verify these selections on the integrated campaign freeze before acquisition.
+parent:
+  # The RQ3 registration predates the 0.35 m main plant and the 0.58 m doorway.
+  campaign_config: configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_radius_045.yaml
+  scenario_matrix: configs/scenarios/classic_interactions_francis2023_rq3_v0_2_0.yaml
+  roster_source_commit: b2180fa8203fa0f43fb9d9aa5d0baf194b939a52
+controllers:
+  - main_planner_key: hybrid_rule_v4_fast_progress_static_escape
+    algo_config: >-
+      configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_s30_h600_release_0_2_0_uniform.yaml
+    effective_config_sha256: abd9570c32fc9eb950018bd2258904aa273c52bb153f0a338715b2edf5cbe587
+  - main_planner_key: hybrid_rule_v4_fast_progress_static_escape_continuous
+    algo_config: >-
+      configs/policy_search/candidates/hybrid_rule_v4_fast_progress_static_escape_continuous_s30_h600_release_0_2_0_uniform.yaml
+    effective_config_sha256: 97be86785a9fef1603e778668986c0e2a2918389f92b8542f169425dbfa4aa61
+analysis:
+  primary_metric: collision_free_completion
+  # Apply these expectations separately to each controller.
+  contrasts:
+    guard_main: positive
+    escape_main: descriptive
+    guard_by_escape_interaction: descriptive
+    guard_given_escape_off: descriptive
+    guard_given_escape_on: descriptive
+    escape_given_guard_off: descriptive
+    escape_given_guard_on: descriptive
+# Amendment 2 (10 December 2026, before any 0.2.0 RQ3 evaluation episode):
+# docs/benchmark/release_0_2_0_rq3_amendment_2.md
+groups:
+  # Primary groups stay unchanged in the development group file.
+  primary_source: docs/context/guard_escape_ablation/inputs/groups.yaml
+  width_scaled_confinement:
+    - classic_doorway_low_scaled_v1
+    - classic_doorway_medium_scaled_v1
+    - classic_doorway_high_scaled_v1
+    - classic_bottleneck_low_scaled_v1
+    - classic_bottleneck_medium_scaled_v1
+    - classic_bottleneck_high_scaled_v1
+    - francis2023_narrow_hallway_scaled_v1
+plant:
+  # Both plants run the parent's scenarios, time limits, seeds and controllers.
+  P1:
+    source: parent
+    expected_robot_radius_m: 0.45
+  P0:
+    settings_source: >-
+      configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_legacy_plant.yaml
+    take: [scenario_defaults, scenario_overrides]
+    # The 0.2.0 matrix enables a reverse cap per scenario; the legacy plant has no reverse.
+    compatibility_overrides:
+      robot_config:
+        limited_reverse: false
+    expected_robot_radius_m: 1.0
+    # Amendment 3 (10 December 2026, before any 0.2.0 RQ3 evaluation episode):
+    # docs/benchmark/release_0_2_0_rq3_amendment_3.md. With the 1.0 m robot radius these routes
+    # fail the route-clearance preflight, so P0 runs the parent's scenarios without them.
+    excluded_scenarios:
+      - classic_bottleneck_low_scaled_v1
+      - classic_bottleneck_medium_scaled_v1
+      - classic_bottleneck_high_scaled_v1
+      - classic_doorway_low_scaled_v1
+      - classic_doorway_medium_scaled_v1
+      - classic_doorway_high_scaled_v1
+      - francis2023_narrow_doorway
+  # Amendment 4 (11 December 2026, before any P0r episode on evaluation seeds):
+  # docs/benchmark/release_0_2_0_rq3_amendment_4.md. P0r is P1 with only the legacy robot radius.
+  P0r:
+    source: P1
+    robot_config_overrides:
+      radius: 1.0
+    expected_robot_radius_m: 1.0
+    # Measured at load time with the P0r file on development seeds: the route-clearance preflight
+    # fails in the seven cells of amendment 3, and the authored-start clearance check (#10644)
+    # fails in five more (start_clearance_excluded). None of the twelve is in a registered group.
+    excluded_scenarios:
+      - classic_bottleneck_low_scaled_v1
+      - classic_bottleneck_medium_scaled_v1
+      - classic_bottleneck_high_scaled_v1
+      - classic_doorway_low_scaled_v1
+      - classic_doorway_medium_scaled_v1
+      - classic_doorway_high_scaled_v1
+      - francis2023_narrow_doorway
+      - francis2023_down_path
+      - francis2023_following_human
+      - francis2023_leading_human
+      - francis2023_accompanying_peer
+      - francis2023_join_group
+    start_clearance_excluded:
+      - francis2023_down_path
+      - francis2023_following_human
+      - francis2023_leading_human
+      - francis2023_accompanying_peer
+      - francis2023_join_group
+plant_analysis:
+  moderation_outcome: wall_contact_share
+  # Amendment 3: M is computed on the primary groups only, which are complete in both plants.
+  moderation_groups: [static_constriction, portal, crowding_control]
+  contrasts:
+    guard_main_plant_moderation: positive_in_confinement
+    guard_main_plant_moderation_collision_free_completion: descriptive
+    plant_main: descriptive
+    plant_by_escape_interaction: descriptive
+    plant_by_guard_by_escape_interaction: descriptive
+  # Amendment 3: only francis2023_narrow_hallway_scaled_v1 of this group runs under P0.
+  width_scaled_confinement_under_P0: descriptive
+# Amendment 4: the radius-only plant P0r against P1 and against the full legacy plant P0.
+radius_analysis:
+  outcome: wall_contact_share
+  groups: [static_constriction, portal, crowding_control]
+  contrasts:
+    guard_main_radius_moderation: positive_in_confinement
+    radius_share: registered_rule
+    guard_main_radius_moderation_collision_free_completion: descriptive
+    radius_main: descriptive
+    radius_by_escape_interaction: descriptive
+    radius_by_guard_by_escape_interaction: descriptive
+  width_scaled_confinement_under_P0r: descriptive

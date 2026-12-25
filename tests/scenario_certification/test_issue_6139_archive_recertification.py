@@ -80,7 +80,7 @@ def test_recertification_reconstruction_is_bit_for_bit_faithful(committed_recert
 
 def test_recertification_is_reproducible() -> None:
     """Re-running the corrected certifier reproduces the committed payload and hash."""
-    report = recertify_tracked_archive(_ARCHIVE_PATH)
+    report = recertify_tracked_archive(_ARCHIVE_PATH, robot_radius=1.0)
     payload = recertification_report_to_dict(report, archive_path=_ARCHIVE_PATH)
     committed = json.loads(_RECERT_PATH.read_text(encoding="utf-8"))
     assert payload["recertification_sha256"] == committed["recertification_sha256"]

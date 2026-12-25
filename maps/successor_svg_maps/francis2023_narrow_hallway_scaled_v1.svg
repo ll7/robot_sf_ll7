@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- #10722: based on issue_9762_francis2023_narrow_hallway_goal_zone_entry_v2.svg. -->
+<svg width="30" height="6" viewBox="0 0 30 6" version="1.1"
+  xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape">
+  <g inkscape:label="obstacles">
+    <rect x="0" y="0" width="30" height="1.67" fill="#2b2b2b" inkscape:label="obstacle" stroke="none" />
+    <rect x="0" y="4.33" width="30" height="1.67" fill="#2b2b2b" inkscape:label="obstacle" stroke="none" />
+    <rect x="0" y="0" width="1" height="6" fill="#2b2b2b" inkscape:label="obstacle" stroke="none" />
+    <rect x="29" y="0" width="1" height="6" fill="#2b2b2b" inkscape:label="obstacle" stroke="none" />
+  </g>
+  <g inkscape:label="robot">
+    <rect x="3" y="2.5" width="2" height="0.4" fill="#c0d2e7" inkscape:label="robot_spawn_zone" stroke="#1f5fa8" stroke-width="0.08" />
+    <rect x="26" y="2.5" width="2" height="0.4" fill="none" inkscape:label="robot_goal_zone" stroke="#1f5fa8" stroke-width="0.08" />
+    <path d="M 7 2.70 L 27 2.70" stroke="#1f5fa8" stroke-width="0.2" fill="none" inkscape:label="robot_route_0_0" stroke-dasharray="1 0.4" stroke-linecap="butt" />
+  </g>
+  <g inkscape:label="single_pedestrians">
+    <circle cx="27" cy="3.79" r="0.28" fill="#f1cca8" stroke="#d9781a" inkscape:label="single_ped_h1_start" stroke-width="0.056" />
+    <circle cx="3" cy="3.79" r="0.28" fill="none" stroke="#d9781a" inkscape:label="single_ped_h1_goal" stroke-width="0.056" />
+  </g>
+</svg>

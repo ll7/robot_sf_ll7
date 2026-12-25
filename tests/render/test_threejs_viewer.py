@@ -7,6 +7,7 @@ import numpy as np
 
 from robot_sf.nav.map_config import MapDefinition
 from robot_sf.nav.obstacle import Obstacle
+from robot_sf.render.colors import WEB_COLORS
 from robot_sf.render.jsonl_playback import PlaybackEpisode
 from robot_sf.render.sim_state import VisualizableSimState
 from robot_sf.render.threejs_viewer import (
@@ -108,6 +109,7 @@ def test_export_threejs_viewer_writes_static_assets(tmp_path) -> None:
     assert result.html_path.exists()
     assert (result.output_dir / "viewer.js").exists()
     scene = json.loads(result.scene_path.read_text(encoding="utf-8"))
+    assert scene["colors"] == WEB_COLORS
     assert scene["episode_id"] == 3
     assert len(scene["frames"]) == 1
     assert "three.module.js" in (result.output_dir / "viewer.js").read_text(encoding="utf-8")

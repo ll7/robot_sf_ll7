@@ -13,6 +13,8 @@ from typing import TYPE_CHECKING, Any
 
 import matplotlib
 
+from robot_sf.render import colors as scene
+
 matplotlib.use("Agg", force=True)
 
 import matplotlib.pyplot as plt
@@ -32,17 +34,14 @@ if TYPE_CHECKING:
     from matplotlib.axes import Axes
     from matplotlib.figure import Figure
 
-INK = "#2B2B2B"
-GRAY = "#5D6D7E"
-BLUE = "#2C6FB5"
-TEAL = "#1F8A8A"
-GREEN = "#2E8B57"
-ORANGE = "#D98326"
-PURPLE = "#7D5BA6"
-RED = "#C0392B"
-
-PEDESTRIAN_COLORS = (BLUE, TEAL, ORANGE, PURPLE, GREEN, RED)
-FOCAL_PEDESTRIAN_COLOR = ORANGE
+INK = scene.WALL_HEX
+GRAY = scene.GRAY_HEX
+BLUE = scene.ROBOT_HEX
+# Retain the old exported names for callers that import these symbols.
+ORANGE = PURPLE = TEAL = scene.PEDESTRIAN_HEX
+GREEN = BLUE
+RED = GRAY
+FOCAL_PEDESTRIAN_COLOR = scene.PEDESTRIAN_HEX
 CONTEXT_PEDESTRIAN_COLOR = GRAY
 CONTEXT_PEDESTRIAN_ALPHA = 0.35
 LABEL_MIN_GAP_M = 1.5
@@ -1649,7 +1648,7 @@ def _draw_robot_time_markers(
             )
         )
     for x, y in marker_points:
-        ax.plot(x, y, marker="o", markersize=3.5, color=INK, linestyle="none", zorder=8)
+        ax.plot(x, y, marker="o", markersize=3.5, color=BLUE, linestyle="none", zorder=8)
     for label_spec in label_specs:
         x, y = marker_points[label_spec.marker_position]
         offset, horizontal_alignment, vertical_alignment = _marker_label_layout(
@@ -1714,14 +1713,14 @@ def _pedestrian_styles(
     if not highlight_focal:
         return {
             ped_id: _PedestrianStyle(
-                color=PEDESTRIAN_COLORS[index % len(PEDESTRIAN_COLORS)],
+                color=scene.PEDESTRIAN_HEX,
                 linewidth=0.9,
                 alpha=0.75,
                 draw_markers=True,
                 open_markers=False,
                 show_label=True,
             )
-            for index, ped_id in enumerate(focused_tracks)
+            for ped_id in focused_tracks
         }
 
     focal_id = _focal_pedestrian_id(episode)
@@ -1759,9 +1758,8 @@ def _draw_obstacles(ax: Axes, map_definition: Any, limits: AxisLimits) -> None:
                 Polygon(
                     vertices,
                     closed=True,
-                    facecolor=GRAY,
-                    edgecolor=GRAY,
-                    alpha=0.30,
+                    facecolor=INK,
+                    edgecolor=INK,
                     linewidth=0.8,
                     zorder=1,
                 )
@@ -1785,8 +1783,8 @@ def _draw_zones(ax: Axes, map_definition: Any, episode: EpisodeTrace) -> list[tu
                 Polygon(
                     vertices,
                     closed=True,
-                    fill=False,
-                    edgecolor=GREEN,
+                    facecolor=scene.ROBOT_FILL_HEX if label == "start" else "none",
+                    edgecolor=BLUE,
                     linestyle=linestyle,
                     linewidth=1.0,
                     zorder=2,
@@ -1802,7 +1800,7 @@ def _draw_zones(ax: Axes, map_definition: Any, episode: EpisodeTrace) -> list[tu
                     # small outlined zone is not legible: its glyph box intersects
                     # the zone border and cannot be moved without losing the zone
                     # association.  Retain the centre for conservative marker-label
-                    # suppression, but render only the outline here.
+                    # suppression, but omit the label here.
                     label_suppression_centers.append(center)
     return label_suppression_centers
 
@@ -1850,7 +1848,14 @@ def _draw_key_frames(ax: Axes, episode: EpisodeTrace) -> None:
     """Draw the start/goal and minimum-distance key-frame annotations on the scene panel."""
     start_x, start_y = episode.robot_xy[0]
     ax.scatter(
-        [start_x], [start_y], s=28, color=GREEN, edgecolors="white", linewidths=0.5, zorder=9
+        [start_x],
+        [start_y],
+        s=32,
+        marker="s",
+        facecolors=scene.ROBOT_FILL_HEX,
+        edgecolors=BLUE,
+        linewidths=1.2,
+        zorder=9,
     )
     start_label = ax.annotate(
         "start",
@@ -1858,7 +1863,7 @@ def _draw_key_frames(ax: Axes, episode: EpisodeTrace) -> None:
         xytext=(5, -10),
         textcoords="offset points",
         fontsize=_fs(12),
-        color=GREEN,
+        color=BLUE,
     )
     start_label.set_gid(_KEY_FRAME_LABEL_GID)
 
@@ -1870,7 +1875,7 @@ def _draw_key_frames(ax: Axes, episode: EpisodeTrace) -> None:
         ax.plot(
             [robot_x, ped_x],
             [robot_y, ped_y],
-            color=RED,
+            color=GRAY,
             linestyle="--",
             linewidth=1.0,
             zorder=7,
@@ -1880,7 +1885,7 @@ def _draw_key_frames(ax: Axes, episode: EpisodeTrace) -> None:
             [robot_y, ped_y],
             s=48,
             facecolors="none",
-            edgecolors=RED,
+            edgecolors=GRAY,
             linewidths=1.2,
             zorder=9,
         )
@@ -1892,7 +1897,7 @@ def _draw_key_frames(ax: Axes, episode: EpisodeTrace) -> None:
             xytext=(0, 10),
             textcoords="offset points",
             fontsize=_fs(12),
-            color=RED,
+            color=GRAY,
             ha="center",
         )
         minimum_label.set_gid(_KEY_FRAME_LABEL_GID)
@@ -1904,26 +1909,28 @@ def _draw_key_frames(ax: Axes, episode: EpisodeTrace) -> None:
             [terminal_x],
             [terminal_y],
             s=42,
+            marker="s",
             facecolors="none",
-            edgecolors=GREEN,
+            edgecolors=BLUE,
             linewidths=1.4,
             zorder=9,
         )
         terminal_label = "goal"
-        terminal_color = GREEN
+        terminal_color = BLUE
     else:
+        summary = _mapping(episode.metadata.get("summary"), "metadata.summary")
+        terminal_label = str(summary["termination_reason"])
+        terminal_color = scene.contact(terminal_label)
         ax.scatter(
             [terminal_x],
             [terminal_y],
             s=28,
-            color=RED,
+            marker="X",
+            color=terminal_color,
             edgecolors="white",
             linewidths=0.5,
             zorder=9,
         )
-        summary = _mapping(episode.metadata.get("summary"), "metadata.summary")
-        terminal_label = str(summary["termination_reason"])
-        terminal_color = RED
     terminal_offset = (8, 8) if status.lower() in _SUCCESS_STATUSES else (8, -10)
     terminal_text = ax.annotate(
         terminal_label,
@@ -1988,7 +1995,7 @@ def _draw_scene_panel(  # noqa: C901 - scene assembly with inherent per-element 
     robot_x = [point[0] for point in episode.robot_xy]
     robot_y = [point[1] for point in episode.robot_xy]
     for seg_x, seg_y in _contiguous_segments(robot_x, robot_y):
-        robot_track = ax.plot(seg_x, seg_y, color=INK, linewidth=1.8, zorder=5)[0]
+        robot_track = ax.plot(seg_x, seg_y, color=BLUE, linewidth=1.8, zorder=5)[0]
         robot_track.set_gid(_SCENE_TRAJECTORY_GID)
     marker_points = [episode.robot_xy[index] for index in marker_indices]
     marker_label_specs = _draw_robot_time_markers(
@@ -2115,7 +2122,7 @@ def _draw_timeline(
     """
     time = episode.time_s
     ax.plot(time, episode.min_robot_ped_distance_m, color=INK, linewidth=1.3)
-    envelope_style = _reference_line_style(RED, 0.8)
+    envelope_style = _reference_line_style(GRAY, 0.8)
     ax.axhline(collision_envelope_m, zorder=1, **envelope_style)
     key_handles = [
         Line2D([], [], label=f"collision envelope ({collision_envelope_m:g} m)", **envelope_style)
@@ -2172,14 +2179,14 @@ def _draw_timeline(
         ticks = ticks[::stride]
     ax.set_xticks(ticks)
     min_index = _global_min_index(episode)
-    minimum_guide = ax.axvline(time[min_index], color=RED, linewidth=0.9, alpha=0.8)
+    minimum_guide = ax.axvline(time[min_index], color=GRAY, linewidth=0.9, alpha=0.8)
     minimum_guide.set_gid(_TIMELINE_GUIDE_GID)
     ax.plot(
         time[min_index],
         episode.min_robot_ped_distance_m[min_index],
         marker="o",
         markersize=4,
-        color=RED,
+        color=GRAY,
     )
     speed_ax = ax.twinx()
     speed_ax.plot(time, episode.executed_speed_m_s, color=BLUE, linewidth=1.1)

@@ -428,8 +428,8 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
                     proj_lines.append(cls._OrcaLine(point=point, direction=direction))
                 temp_result = result.copy()
                 perp_direction = np.array([-lines[i].direction[1], lines[i].direction[0]])
-                _idx, result = cls._linear_program2(proj_lines, radius, perp_direction, True)
-                if cls._det(lines[i].direction, lines[i].point - result) > distance:
+                failed_line, result = cls._linear_program2(proj_lines, radius, perp_direction, True)
+                if failed_line < len(proj_lines):
                     result = temp_result
                 distance = cls._det(lines[i].direction, lines[i].point - result)
         return result

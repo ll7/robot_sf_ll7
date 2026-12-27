@@ -251,3 +251,14 @@ def test_ego_grid_obstacle_extraction_and_forward_probe_contract() -> None:
         goal_direction_world=goal_direction,
         observation=observation,
     )
+
+
+def test_orca_keeps_successful_projection_when_wall_and_person_conflict() -> None:
+    """The wall allows vx >= -0.08/3, while the person needs vx <= -0.25."""
+    adapter = orca.ORCAPlannerAdapter(orca.SocNavPlannerConfig(max_linear_speed=1.67))
+    lines = [
+        adapter._OrcaLine(point=np.array([-0.08 / 3, 0.0]), direction=np.array([0.0, -1.0])),
+        adapter._OrcaLine(point=np.array([-0.25, 0.0]), direction=np.array([0.0, 1.0])),
+    ]
+    velocity = adapter._solve_orca_velocity(lines, np.array([1.59, 0.51]), num_obstacle_lines=1)
+    assert velocity[0] == pytest.approx(-0.08 / 3)

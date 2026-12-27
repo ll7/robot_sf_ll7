@@ -65,6 +65,20 @@ def test_walker_brakes_at_the_measured_rate_and_waits_at_the_authored_point(spee
     assert places[-1, 0, 0] > 11.0
 
 
+@pytest.mark.parametrize("step", [0.05, 0.0125])
+def test_the_speed_that_counts_as_standing_does_not_shrink_with_the_step(step):
+    """At 0.1 s a planned pause starts below 0.25 m/s, and it does so at a finer step too."""
+    _, speeds = _walk(
+        [_waiting_walker(speed_m_s=1.3, metadata={"preserve_authored_speed": True})],
+        steps=round(16 / step),
+        obstacle_force_law="moussaid_2009_nearest_v1",
+        time_per_step_in_secs=step,
+    )
+    rest = np.flatnonzero(speeds[:, 0] < 1e-9)
+    assert 0.2 < speeds[rest[0] - 1, 0] <= 0.25
+    assert len(rest) * step == pytest.approx(WAIT_S)
+
+
 def test_walker_who_waits_at_the_start_stands_from_the_first_step():
     """Braking applies to a walk. A wait at the start leaves nobody rolling away."""
     walker = SinglePedestrianDefinition(

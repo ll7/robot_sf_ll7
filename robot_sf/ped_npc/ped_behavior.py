@@ -36,6 +36,10 @@ DEFAULT_HOLD_TIMEOUT_S = 6.0
 #: exactly d/dt steps, and every other duration (e.g. 0.1000000005 s at dt=0.1) keeps ceil(d/dt).
 TIMER_STEP_TOLERANCE = 1e-9
 
+#: Motion step (seconds) for which the speed that counts as standing is meant, see
+#: ``_brake_to_rest_within``.
+STANDING_TEST_STEP_S = 0.1
+
 
 def count_down_timer_s(remaining_s: float, step_s: float) -> float:
     """Subtract one step from a countdown, snapping rounding residue to exactly zero.
@@ -932,7 +936,12 @@ class SinglePedestrianBehavior:
         # Positive root of v * dt / 2 + v**2 / (2 * a) = distance.
         reachable = step * (sqrt(0.25 + 2 * distance / (step * self.time_step_s)) - 0.5)
         speed = float(np.linalg.norm(self.states.ped_velocities[runtime.ped_id]))
-        if distance <= self.goal_proximity_threshold and speed <= step * (1 + TIMER_STEP_TOLERANCE):
+        # The speed that counts as standing stays what it is at the reference step of 0.1 s, also
+        # when the motion step is finer. A test that shrinks with the step starts the pause later.
+        standing = self.stop_deceleration_m_s2 * max(self.time_step_s, STANDING_TEST_STEP_S)
+        if distance <= self.goal_proximity_threshold and speed <= standing * (
+            1 + TIMER_STEP_TOLERANCE
+        ):
             return True
         pedestrians = self._pysf_peds
         if pedestrians is None:

@@ -4,6 +4,7 @@ freshness:
   policy: manual_registry_edit
   max_age_days: 90
   stale_action: update updated_at when candidate rows or routing contracts change
+  stale_reason: no candidate row or routing contract has changed since updated_at
 funnel_config: configs/policy_search/funnel.yaml
 promotion_gates: configs/policy_search/promotion_gates.yaml
 

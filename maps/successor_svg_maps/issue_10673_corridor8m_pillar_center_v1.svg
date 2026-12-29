@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Issue 10673: 8 m corridor, 0.8 m pillar on the centre line, straight robot route -->
+<svg
+  width="30"
+  height="10"
+  viewBox="0 0 30 10"
+  version="1.1"
+  xmlns="http://www.w3.org/2000/svg"
+  xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape">
+  <g inkscape:label="obstacles">
+    <rect x="0" y="0" width="30" height="1" fill="#000000" inkscape:label="obstacle" />
+    <rect x="0" y="9" width="30" height="1" fill="#000000" inkscape:label="obstacle" />
+    <rect x="0" y="0" width="1" height="10" fill="#000000" inkscape:label="obstacle" />
+    <rect x="29" y="0" width="1" height="10" fill="#000000" inkscape:label="obstacle" />
+    <rect x="14.6" y="4.6" width="0.8" height="0.8" fill="#000000" inkscape:label="obstacle" />
+  </g>
+  <g inkscape:label="robot">
+    <rect x="2.5" y="4.0" width="2.0" height="2.0" fill="#ffdf00" inkscape:label="robot_spawn_zone" />
+    <rect x="25.5" y="4.0" width="2.0" height="2.0" fill="#ff6c00" inkscape:label="robot_goal_zone" />
+    <path d="M 5 5 L 26 5" stroke="#0300d5" stroke-width="0.3" fill="none" inkscape:label="robot_route_0_0" />
+  </g>
+  <g inkscape:label="single_pedestrians">
+    <circle cx="21" cy="6.3" r="0.4" fill="#7fa7ff" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h1_start" />
+    <circle cx="2" cy="5" r="0.4" fill="none" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h1_goal" />
+    <circle cx="21" cy="3.5" r="0.4" fill="#7fa7ff" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h2_start" />
+    <circle cx="2" cy="3.5" r="0.4" fill="none" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h2_goal" />
+    <circle cx="21" cy="2.0" r="0.4" fill="#7fa7ff" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h3_start" />
+    <circle cx="2" cy="2.0" r="0.4" fill="none" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h3_goal" />
+  </g>
+</svg>

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Issue 10673: 28 m plaza, four pedestrians crossing the robot line at 135 deg -->
+<svg
+  width="30"
+  height="30"
+  viewBox="0 0 30 30"
+  version="1.1"
+  xmlns="http://www.w3.org/2000/svg"
+  xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape">
+  <g inkscape:label="obstacles">
+    <rect x="0" y="0" width="30" height="1" fill="#000000" inkscape:label="obstacle" />
+    <rect x="0" y="29" width="30" height="1" fill="#000000" inkscape:label="obstacle" />
+    <rect x="0" y="0" width="1" height="30" fill="#000000" inkscape:label="obstacle" />
+    <rect x="29" y="0" width="1" height="30" fill="#000000" inkscape:label="obstacle" />
+  </g>
+  <g inkscape:label="robot">
+    <rect x="2.5" y="14.0" width="2.0" height="2.0" fill="#ffdf00" inkscape:label="robot_spawn_zone" />
+    <rect x="25.5" y="14.0" width="2.0" height="2.0" fill="#ff6c00" inkscape:label="robot_goal_zone" />
+    <path d="M 5 15 L 26 15" stroke="#0300d5" stroke-width="0.3" fill="none" inkscape:label="robot_route_0_0" />
+  </g>
+  <g inkscape:label="single_pedestrians">
+    <circle cx="13.59" cy="12.17" r="0.4" fill="#7fa7ff" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h1_start" />
+    <circle cx="4.4" cy="21.36" r="0.4" fill="none" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h1_goal" />
+    <circle cx="16.42" cy="12.17" r="0.4" fill="#7fa7ff" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h2_start" />
+    <circle cx="7.23" cy="21.36" r="0.4" fill="none" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h2_goal" />
+    <circle cx="19.24" cy="12.17" r="0.4" fill="#7fa7ff" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h3_start" />
+    <circle cx="10.05" cy="21.36" r="0.4" fill="none" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h3_goal" />
+    <circle cx="22.07" cy="12.17" r="0.4" fill="#7fa7ff" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h4_start" />
+    <circle cx="12.88" cy="21.36" r="0.4" fill="none" stroke="#3a5edb" stroke-width="0.1" inkscape:label="single_ped_h4_goal" />
+  </g>
+</svg>

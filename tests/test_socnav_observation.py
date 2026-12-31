@@ -984,3 +984,28 @@ def test_full_tracker_does_not_reuse_lost_id(remember: bool) -> None:
     hidden = fusion.next_obs()["pedestrians"]
     assert hidden["count"][0] == int(remember)
     assert hidden["track_id"][0] == -1
+
+
+def test_intermediate_sighting_survives_hidden_turn() -> None:
+    """A sighting between decisions updates memory, a later hidden turn cannot."""
+    config = RobotSimulationConfig(
+        observation_visibility=ObservationVisibilitySettings(
+            enabled=True,
+            fov_degrees=90.0,
+            memory_for_lost_pedestrians=True,
+            lost_pedestrian_memory_horizon_s=0.1,
+        )
+    )
+    sim = _build_socnav_simulator([[0.0, 2.0]], [[1.0, 0.0]])
+    sim.config.time_per_step_in_secs = 0.05
+    fusion = SocNavObservationFusion(simulator=sim, env_config=config, max_pedestrians=1)
+    assert fusion.next_obs()["pedestrians"]["count"][0] == 0
+    sim.ped_pos[0] = (2.0, 0.0)
+    assert fusion.next_obs()["pedestrians"]["count"][0] == 1
+    sim.ped_pos[0] = (0.0, 2.0)
+    sim.ped_vel[0] = (0.0, 1.0)
+    for x in (2.05, 2.1):
+        remembered = fusion.next_obs()["pedestrians"]
+        np.testing.assert_allclose(remembered["positions"][0], (x, 0.0), atol=1e-6)
+        np.testing.assert_array_equal(remembered["velocities"][0], (1.0, 0.0))
+    assert fusion.next_obs()["pedestrians"]["count"][0] == 0

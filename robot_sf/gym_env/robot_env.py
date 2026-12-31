@@ -1172,20 +1172,14 @@ class RobotEnv(BaseEnv):
         # T044: Update occupancy grid if enabled
         if self.occupancy_grid is not None:
             obstacles, obstacle_polygons = self._get_static_grid_obstacles()
-            # Extract updated pedestrian positions and radii
-            ped_positions = step_ped_positions
-            ped_radii = getattr(self.simulator, "ped_radii", None)
-            if ped_radii is None:
-                ped_radii = np.full(len(ped_positions), 0.35)
-            else:
-                ped_radii = np.asarray(ped_radii, dtype=float)
+            ped_positions, ped_radii = self._grid_pedestrians(obs, step_ped_positions)
             self._last_grid_ped_radii = ped_radii.copy()
             # Get updated robot pose (already in RobotPose format: ((x, y), theta))
             robot_pose = self.simulator.robot_poses[0]
             # Regenerate grid (allow grid config to opt into ego frame)
             self.occupancy_grid.generate(
                 obstacles=obstacles,
-                pedestrians=(np.asarray(ped_positions, dtype=float), ped_radii),
+                pedestrians=(ped_positions, ped_radii),
                 robot_pose=robot_pose,
                 ego_frame=False,
                 obstacle_polygons=obstacle_polygons,
@@ -1301,20 +1295,14 @@ class RobotEnv(BaseEnv):
             if self.occupancy_grid is not None:
                 self._clear_grid_obstacle_cache()
                 obstacles, obstacle_polygons = self._get_static_grid_obstacles()
-                # Extract pedestrian positions and radii from simulator
-                ped_positions = self.simulator.ped_pos
-                ped_radii = getattr(self.simulator, "ped_radii", None)
-                if ped_radii is None:
-                    ped_radii = np.full(len(ped_positions), 0.35)
-                else:
-                    ped_radii = np.asarray(ped_radii, dtype=float)
+                ped_positions, ped_radii = self._grid_pedestrians(obs, self.simulator.ped_pos)
                 self._last_grid_ped_radii = ped_radii.copy()
                 # Get robot pose (already in RobotPose format: ((x, y), theta))
                 robot_pose = self.simulator.robot_poses[0]
                 # Generate grid (allow grid config to opt into ego frame)
                 self.occupancy_grid.generate(
                     obstacles=obstacles,
-                    pedestrians=(np.asarray(ped_positions, dtype=float), ped_radii),
+                    pedestrians=(ped_positions, ped_radii),
                     robot_pose=robot_pose,
                     ego_frame=False,
                     obstacle_polygons=obstacle_polygons,
@@ -1442,6 +1430,26 @@ class RobotEnv(BaseEnv):
                 payload["step_metrics"] = step_metrics
         self._frame_idx += 1
         self._telemetry_session.append(payload)
+
+    def _grid_pedestrians(self, obs: Any, positions: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Return the pedestrian circles available to the grid on this observation."""
+        radii = getattr(self.simulator, "ped_radii", None)
+        if (
+            self.include_grid_in_observation
+            and self.config.observation_mode == ObservationMode.SOCNAV_STRUCT
+            and self.config.observation_visibility.enabled
+        ):
+            # Reuse the filtered, unpadded rows, including any extrapolated positions.
+            # Reading the sensor again would advance observation memory a second time.
+            count = int(obs["pedestrians_count"][0])
+            positions = obs["pedestrians_positions"][:count]
+            # Per-actor simulator radii are not aligned with sorted observation rows.
+            # Retain the grid default when the backend has no explicit radii.
+            radius = float(obs["pedestrians_radius"][0]) if radii is not None else 0.35
+            radii = np.full(count, radius)
+        elif radii is None:
+            radii = np.full(len(positions), 0.35)
+        return np.asarray(positions, dtype=float), np.asarray(radii, dtype=float)
 
     @staticmethod
     def _normalize_obstacles_for_grid(

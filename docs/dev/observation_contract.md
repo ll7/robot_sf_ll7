@@ -187,6 +187,12 @@ unmatched detection keeps `-1` even if a lost track last occupied the same slot.
 When `use_occupancy_grid=True` and `include_grid_in_observation=True`, the observation
 dict includes the grid itself plus flattened metadata fields.
 
+With SocNav visibility enabled, the pedestrian and combined channels use the reported
+positions at reset and after each step, including any remembered positions. Padding and
+hidden true positions contribute no cells. The default grid radius stays 0.35 m. When a
+backend supplies individual radii, this filtered view uses the public SocNav radius because
+the reported rows can be sorted, truncated or extrapolated. Collision checks use physical state.
+
 ### Grid Keys
 
 | Key | Shape | Description |

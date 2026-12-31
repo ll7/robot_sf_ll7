@@ -531,7 +531,8 @@ class SocNavPlannerConfig:
     sampling_braking_envelope: bool = False
     sampling_braking_margin: float = 0.1
     # Keep the optional v2 balance guard out of historical serialized settings.
-    social_force_creep_braking: InitVar[bool] = field(default=False, kw_only=True)
+    # Loose mappings supply raw objects. Only a validated bool reaches the planner.
+    social_force_creep_braking: InitVar[object] = field(default=False, kw_only=True)
 
     def __setattr__(self, name: str, value: Any) -> None:
         """Resolve versioned force selectors immediately and retain provenance."""
@@ -600,10 +601,11 @@ class SocNavPlannerConfig:
         if len(init_vars) > 4:
             self.predictive_heading_lattice_version = init_vars[4]
         if len(init_vars) > 5:
-            if not isinstance(init_vars[5], bool):
+            creep_braking: object = init_vars[5]
+            if not isinstance(creep_braking, bool):
                 raise TypeError("social_force_creep_braking must be a boolean")
             if (
-                init_vars[5]
+                creep_braking
                 and self.social_force_planner_version
                 != SOCIAL_FORCE_PLANNER_RESOLUTION_INDEPENDENT_V2
             ):
@@ -611,7 +613,7 @@ class SocNavPlannerConfig:
                     "social_force_creep_braking requires social_force_planner_version: "
                     "resolution_independent_v2"
                 )
-            self.social_force_creep_braking = init_vars[5]
+            self.social_force_creep_braking: bool = creep_braking
 
     def __getattribute__(self, name: str) -> Any:
         """Expose the resolved kernel selector without serializing its default.

@@ -471,8 +471,11 @@ class SocialForcePlannerAdapter(SamplingPlannerAdapter):
         radius = float(self._as_1d_float(robot.get("radius", [0.0]))[0])
         if radius <= 0.0:
             radius = drive.radius
+        decel = drive.max_linear_decel
+        if decel is None:
+            raise TypeError("max_linear_decel must be resolved before checking braking room")
         distance = stopping_distance(
-            max(speed, floor), float(drive.max_linear_decel), self._resolve_dt(observation), 0.0
+            max(speed, floor), float(decel), self._resolve_dt(observation), 0.0
         )
 
         count = int(self._as_1d_float(pedestrians.get("count", [0]))[0])

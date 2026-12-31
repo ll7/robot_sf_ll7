@@ -251,3 +251,39 @@ def test_ego_grid_obstacle_extraction_and_forward_probe_contract() -> None:
         goal_direction_world=goal_direction,
         observation=observation,
     )
+
+
+@pytest.mark.parametrize(("front", "rear", "expected_vx"), [(0.85, -0.85, 0.0), (0.87, -0.83, 0.1)])
+def test_orca_fallback_balances_opposing_contacts(
+    monkeypatch, front: float, rear: float, expected_vx: float
+) -> None:
+    """Split the unavoidable violation equally, regardless of neighbor order."""
+    monkeypatch.setattr(socnav, "rvo2", None)
+    # At 0.1 s with half responsibility and combined radius 0.9 m, the
+    # incompatible bounds are (-0.25, +0.25) or (-0.15, +0.35) m/s.
+    for pair in ((front, rear), (rear, front)):
+        adapter = orca.ORCAPlannerAdapter(allow_fallback=True)
+        obs = _observation(pedestrians=[(x, 0.0) for x in pair])
+        velocity = adapter.plan_velocity_world(obs)
+        assert velocity[0] == pytest.approx(expected_vx, abs=1e-6)
+
+
+def test_orca_fallback_keeps_static_bound_when_pedestrian_conflicts(monkeypatch) -> None:
+    """The pedestrian requires vx <= -0.25, but the wall requires vx >= -0.05."""
+    monkeypatch.setattr(socnav, "rvo2", None)
+    adapter = orca.ORCAPlannerAdapter(allow_fallback=True)
+    # Rear clearance 1.02 - 0.5 - 0.1 - 0.12 = 0.30 m. The fallback uses
+    # half the clearance over the three-second obstacle horizon.
+    adapter.bind_static_obstacle_points([(-1.02, 0.0)], spacing=0.2)
+    velocity = adapter.plan_velocity_world(_observation(pedestrians=[(0.85, 0.0)]))
+    assert velocity[0] == pytest.approx(-0.05)
+
+
+@pytest.mark.skipif(socnav.rvo2 is None, reason="RVO2 is optional")
+def test_orca_fallback_matches_native_opposing_contact_velocity() -> None:
+    """Cross-check the symmetric case with the native half-share solver."""
+    obs = _observation(pedestrians=[(0.85, 0.0), (-0.85, 0.0)])
+    adapter = orca.ORCAPlannerAdapter()
+    native = adapter.plan_velocity_world(obs)
+    assert native[0] == pytest.approx(0.0, abs=1e-6)
+    assert adapter._heuristic_velocity_world(obs)[0] == pytest.approx(native[0], abs=1e-6)

@@ -50,6 +50,13 @@ _DEFAULT_CLEARANCE_WEIGHT = 3.0
 _DEFAULT_PROGRESS_ESCAPE_DISTANCE_M = 1.2
 
 
+def _validate_turn_at_rest(value: object) -> bool:
+    """Return the option unchanged, rejecting non-boolean configuration values."""
+    if not isinstance(value, bool):
+        raise TypeError("turn_at_rest_enabled must be a boolean")
+    return value
+
+
 def _wrap_angle_batch(angle: np.ndarray) -> np.ndarray:
     """Batched angle wrapping to ``[-pi, pi)`` (numpy equivalent of ``_wrap_angle``).
 
@@ -103,8 +110,7 @@ class PredictiveMPPIConfig:
 
     def __post_init__(self) -> None:
         """Validate route selection and physical geometry before execution."""
-        if not isinstance(self.turn_at_rest_enabled, bool):
-            raise TypeError("turn_at_rest_enabled must be a boolean")
+        _validate_turn_at_rest(self.turn_at_rest_enabled)
         validate_goal_target_version(self.goal_target_version)
         validate_clearance_model(self.clearance_model)
         radii = {
@@ -1256,7 +1262,7 @@ def build_predictive_mppi_config(cfg: dict[str, object] | None) -> PredictiveMPP
         ttc_weight=float(cfg.get("ttc_weight", 0.45)),
         occupancy_weight=float(cfg.get("occupancy_weight", 0.35)),
         anchor_bias_weight=float(cfg.get("anchor_bias_weight", 0.08)),
-        turn_at_rest_enabled=cfg.get("turn_at_rest_enabled", False),
+        turn_at_rest_enabled=_validate_turn_at_rest(cfg.get("turn_at_rest_enabled", False)),
         progress_escape_enabled=bool(cfg.get("progress_escape_enabled", True)),
         progress_escape_distance=float(
             cfg.get("progress_escape_distance", _DEFAULT_PROGRESS_ESCAPE_DISTANCE_M)

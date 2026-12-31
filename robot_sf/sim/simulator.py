@@ -640,7 +640,7 @@ def _build_pysf_simulation(  # noqa: C901, PLR0913
         elif isinstance(behavior, FollowRouteBehavior):
             if foundation_wall:
                 behavior.bind_contact_spawn_clearance(pysf_state, config.ped_radius)
-            if robots:
+            if robots and config.guard_route_respawns:
                 # Route-end respawns must not teleport a group onto the robot (issue #9725).
                 behavior.set_robot_exclusion(
                     robot_pose_provider,
@@ -2051,10 +2051,13 @@ class Simulator:
             )
 
     def _set_route_reaction_clearance(self, exclusion_radius: float) -> None:
-        """Keep route respawns off the current robot pose by the reset reaction buffer."""
+        """Refresh route renewal guards independently of initial placement clearance."""
         for behavior in self.peds_behaviors:
             if isinstance(behavior, FollowRouteBehavior):
-                behavior.set_robot_exclusion(lambda: self.robot_poses, exclusion_radius)
+                behavior.set_robot_exclusion(
+                    (lambda: self.robot_poses) if self.config.guard_route_respawns else None,
+                    exclusion_radius,
+                )
 
     def _capture_robot_ped_forces(self) -> None:
         """Copy already evaluated robot components and their pre-integration inputs."""

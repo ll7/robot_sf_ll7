@@ -207,6 +207,14 @@ Each metadata key is prefixed with `occupancy_grid_meta_`:
 
 Sources: `robot_sf/nav/occupancy_grid.py`, `robot_sf/gym_env/robot_env.py`.
 
+## Route replacement and robot clearance
+
+Generated route groups normally avoid the live robot when they re-enter, even with pedestrian
+repulsion off. To remove this dependence in a map-runner scenario, set
+`peds_have_robot_repulsion: false` and `simulation_config.ignore_robot_on_nonreactive_respawn: true`.
+Replacement may then overlap the robot. Reset clearance, walls, pedestrian clearance rules,
+collision detection and explicitly robot-relative roles are unchanged.
+
 ## Configuration Hooks
 
 - Observation mode: `RobotSimulationConfig.observation_mode`

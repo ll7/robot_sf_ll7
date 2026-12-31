@@ -33,6 +33,16 @@ pedestrian-filled environments.
 | See the historical public Zenodo-backed release artifact | [DOI 10.5281/zenodo.19563812](https://doi.org/10.5281/zenodo.19563812) |
 | Trace upstream lineage and citations | [`ACKNOWLEDGMENTS.md`](ACKNOWLEDGMENTS.md) |
 
+### Try the 0.2.0 planners
+
+[Run one head-on encounter with eight planners](docs/release/0.2.0/first_run.md)
+after installation, with no additional model downloads. The guide uses the
+**0.2.0 tag** and includes a [paired drive with pedestrian response on and off](docs/release/0.2.0/first_run.md#compare-one-drive-with-and-without-pedestrian-response).
+
+When [choosing planners](docs/release/0.2.0/first_run.md#choose-planners),
+`prediction_planner` and `predictive_cem` both require separate v3 forecast
+weights. Verify the file before adding either planner.
+
 ### Current benchmark-data release
 
 The approved benchmark-data release is the 14-arm S30/H600 matrix (48
@@ -79,6 +89,9 @@ git clone https://github.com/ll7/robot_sf_ll7
 cd robot_sf_ll7
 
 scripts/dev/check_runtime_requirements.sh
+# Give Matplotlib a writable configuration directory even with a read-only home.
+export MPLCONFIGDIR="$PWD/output/matplotlib"
+mkdir -p "$MPLCONFIGDIR"
 uv sync --all-extras
 
 # One-command visual demo: run a tiny deterministic episode and open a viewer.

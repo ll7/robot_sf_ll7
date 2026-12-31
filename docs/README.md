@@ -67,6 +67,7 @@ design. See `CONTRIBUTING.md` for the strict-build contract and the curated sour
 
 ### Quick Start
 
+* **[First planner runs on 0.2.0](./release/0.2.0/first_run.md)** - Run eight planners without extra weights and compare pedestrian response on and off.
 * **[Complete Quickstart Guide](../specs/120-social-navigation-benchmark-plan/quickstart.md)** - Step-by-step experiment execution, visualization, and interpretation
 * **[Public API](public_api.md)** - The supported top-level facade (`make_env`, `load_scenario`, `run_episode`), lifecycle guarantees, and deprecation policy
 * **[Scenarios Catalog & CLI](./SCENARIOS.md)** - Bundled scenario discovery, property inspection, and single-file validation

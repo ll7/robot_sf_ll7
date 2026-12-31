@@ -52,6 +52,7 @@ _SOCNAV_CONFIG_INIT_KEYS = frozenset(
         "predictive_occupancy_version",
         "predictive_heading_lattice_version",
         "social_force_creep_braking",
+        "orca_minimax_fallback",
     }
 )
 
@@ -533,6 +534,8 @@ class SocNavPlannerConfig:
     # Keep the optional v2 balance guard out of historical serialized settings.
     # Loose mappings supply raw objects. Only a validated bool reaches the planner.
     social_force_creep_braking: InitVar[object] = field(default=False, kw_only=True)
+    # Only affects the Python ORCA fallback. Preserve historical default hashes.
+    orca_minimax_fallback: InitVar[bool] = field(default=False, kw_only=True)
 
     def __setattr__(self, name: str, value: Any) -> None:
         """Resolve versioned force selectors immediately and retain provenance."""
@@ -614,6 +617,10 @@ class SocNavPlannerConfig:
                     "resolution_independent_v2"
                 )
             self.social_force_creep_braking: bool = creep_braking
+        if len(init_vars) > 6:
+            if not isinstance(init_vars[6], bool):
+                raise TypeError("orca_minimax_fallback must be a boolean")
+            self.orca_minimax_fallback = init_vars[6]
 
     def __getattribute__(self, name: str) -> Any:
         """Expose the resolved kernel selector without serializing its default.
@@ -664,6 +671,8 @@ class SocNavPlannerConfig:
             )
         if self.social_force_creep_braking:
             overrides["social_force_creep_braking"] = True
+        if self.orca_minimax_fallback:
+            overrides["orca_minimax_fallback"] = True
         return overrides
 
     def to_dict(self) -> dict[str, Any]:

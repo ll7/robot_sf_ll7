@@ -192,6 +192,8 @@ positions at reset and after each step, including any remembered positions. Padd
 hidden true positions contribute no cells. The default grid radius stays 0.35 m. When a
 backend supplies individual radii, this filtered view uses the public SocNav radius because
 the reported rows can be sorted, truncated or extrapolated. Collision checks use physical state.
+The effective physics record retains grid radii for all simulated people, including those
+outside the reported rows.
 
 ### Grid Keys
 

@@ -1,10 +1,13 @@
 """Partial SocNav observations must not reveal hidden positions through the grid."""
 
 from contextlib import closing
+from unittest.mock import patch
 
 import numpy as np
 import pytest
+from pysocialforce.config import FOUNDATION_WALL_DEFAULT
 
+from robot_sf.benchmark.effective_physics import capture_effective_physics
 from robot_sf.gym_env.environment_factory import make_robot_env
 from robot_sf.gym_env.observation_mode import ObservationMode
 from robot_sf.gym_env.unified_config import ObservationVisibilitySettings, RobotSimulationConfig
@@ -14,7 +17,7 @@ from robot_sf.nav.svg_map_parser import convert_map
 from robot_sf.sim.sim_config import SimulationSettings
 
 
-def _environment(*, memory: bool = False):
+def _environment(*, memory: bool = False, foundation: bool = False):
     """Cover the whole corridor with a world grid so range filtering is observable."""
     corridor = convert_map("maps/svg_maps/classic_head_on_corridor.svg")
     corridor.single_pedestrians = [
@@ -41,6 +44,8 @@ def _environment(*, memory: bool = False):
             channels=[GridChannel.OBSTACLES, GridChannel.PEDESTRIANS, GridChannel.COMBINED],
         ),
     )
+    if foundation:
+        config.sim_config.obstacle_force_law = FOUNDATION_WALL_DEFAULT
     return make_robot_env(config=config)
 
 
@@ -74,3 +79,32 @@ def test_step_grid_uses_reported_position_until_expiry(memory: bool) -> None:
         assert expired["pedestrians_count"][0] == 0
         assert not expired["occupancy_grid"][1].any()
         np.testing.assert_array_equal(env.simulator.ped_pos[0], (21.0, 20.0))
+
+
+@pytest.mark.parametrize("explicit_radius", [None, 0.42])
+def test_grid_physics_is_independent_of_visible_rows(explicit_radius: float | None) -> None:
+    """Only observed cells change when a stationary person enters and leaves range."""
+    with closing(_environment(foundation=True)) as env:
+        if explicit_radius is not None:
+            env.simulator.ped_radii = np.array([explicit_radius])
+        initial, _ = env.reset()
+        assert not initial["occupancy_grid"][1].any()
+        snapshots = [capture_effective_physics(env)]
+        for x, visible in ((13.0, True), (5.0, False)):
+            env.simulator.robots[0].reset_state(((x, 20.0), 0.0))
+            grid = env.occupancy_grid
+            with patch.object(grid, "generate", wraps=grid.generate) as draw:
+                obs = env.step(np.zeros(2))[0]
+            drawn = draw.call_args.kwargs["pedestrians"][1]
+            radius = 0.35 if explicit_radius is None else obs["pedestrians_radius"][0]
+            np.testing.assert_allclose(drawn, [radius] if visible else [])
+            assert bool(obs["occupancy_grid"][1].any()) is visible
+            assert obs["pedestrians_count"][0] == int(visible)
+            snapshots.append(capture_effective_physics(env))
+
+        for snapshot in snapshots:
+            assert snapshot["radius_roles"]["occupancy_grid"]["radii_m"] == [
+                0.35 if explicit_radius is None else explicit_radius
+            ]
+            parameters = snapshot["release_design_parameters"]
+            assert parameters["pedestrian_radius_convention"] == "role_specific_radii_v1"

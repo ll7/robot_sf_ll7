@@ -1173,7 +1173,6 @@ class RobotEnv(BaseEnv):
         if self.occupancy_grid is not None:
             obstacles, obstacle_polygons = self._get_static_grid_obstacles()
             ped_positions, ped_radii = self._grid_pedestrians(obs, step_ped_positions)
-            self._last_grid_ped_radii = ped_radii.copy()
             # Get updated robot pose (already in RobotPose format: ((x, y), theta))
             robot_pose = self.simulator.robot_poses[0]
             # Regenerate grid (allow grid config to opt into ego frame)
@@ -1296,7 +1295,6 @@ class RobotEnv(BaseEnv):
                 self._clear_grid_obstacle_cache()
                 obstacles, obstacle_polygons = self._get_static_grid_obstacles()
                 ped_positions, ped_radii = self._grid_pedestrians(obs, self.simulator.ped_pos)
-                self._last_grid_ped_radii = ped_radii.copy()
                 # Get robot pose (already in RobotPose format: ((x, y), theta))
                 robot_pose = self.simulator.robot_poses[0]
                 # Generate grid (allow grid config to opt into ego frame)
@@ -1432,8 +1430,17 @@ class RobotEnv(BaseEnv):
         self._telemetry_session.append(payload)
 
     def _grid_pedestrians(self, obs: Any, positions: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """Return the pedestrian circles available to the grid on this observation."""
-        radii = getattr(self.simulator, "ped_radii", None)
+        """Record grid radii for the full population.
+
+        Returns:
+            Positions and radii of the circles to draw for this observation.
+        """
+        explicit = getattr(self.simulator, "ped_radii", None)
+        radii = (
+            np.full(len(positions), 0.35) if explicit is None else np.asarray(explicit, dtype=float)
+        )
+        # Effective physics describes the simulator even when no one is visible.
+        self._last_grid_ped_radii = radii.copy()
         if (
             self.include_grid_in_observation
             and self.config.observation_mode == ObservationMode.SOCNAV_STRUCT
@@ -1445,11 +1452,9 @@ class RobotEnv(BaseEnv):
             positions = obs["pedestrians_positions"][:count]
             # Per-actor simulator radii are not aligned with sorted observation rows.
             # Retain the grid default when the backend has no explicit radii.
-            radius = float(obs["pedestrians_radius"][0]) if radii is not None else 0.35
+            radius = float(obs["pedestrians_radius"][0]) if explicit is not None else 0.35
             radii = np.full(count, radius)
-        elif radii is None:
-            radii = np.full(len(positions), 0.35)
-        return np.asarray(positions, dtype=float), np.asarray(radii, dtype=float)
+        return np.asarray(positions, dtype=float), radii
 
     @staticmethod
     def _normalize_obstacles_for_grid(

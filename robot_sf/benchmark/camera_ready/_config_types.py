@@ -68,6 +68,8 @@ class SeedPolicy:
     seed_set: str | None = None
     seeds: tuple[int, ...] = ()
     seed_sets_path: Path = DEFAULT_SEED_SETS_PATH
+    expected_seed_set_size: int | None = None
+    take: int | None = None
 
 
 @dataclass(frozen=True)
@@ -175,6 +177,14 @@ class RadiusSweepConfig:
 
 
 @dataclass(frozen=True)
+class EpisodeInventoryConfig:
+    """Expected size and register source for a preregistered campaign."""
+
+    register_path: Path
+    expected_count: int
+
+
+@dataclass(frozen=True)
 class CampaignConfig:
     """Top-level camera-ready benchmark campaign config."""
 
@@ -257,3 +267,7 @@ class CampaignConfig:
     # changed path after loading.
     source_config_path: Path | None = None
     source_config_sha256: str | None = None
+    episode_inventory: EpisodeInventoryConfig | None = None
+    scenario_defaults: dict[str, Any] = field(default_factory=dict)
+    scenario_overrides: dict[str, Any] = field(default_factory=dict)
+    execution_blocker: str | None = None

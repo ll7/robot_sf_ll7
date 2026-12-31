@@ -120,6 +120,11 @@ def _build_matrix_summary_rows(
     config_hash = _config_hash(_config_hash_payload(cfg))
     noise_spec = normalize_observation_noise_spec(cfg.observation_noise)
     repeats = len(resolved_seeds)
+    seed_columns = (
+        {"resolved_seeds": list(resolved_seeds)}
+        if cfg.seed_policy.expected_seed_set_size is None
+        else {}
+    )
     horizon_mode = "scenario_horizons" if cfg.scenario_horizons_path is not None else "fixed"
     scenario_horizons_path = (
         _repo_relative(cfg.scenario_horizons_path) if cfg.scenario_horizons_path is not None else ""
@@ -154,7 +159,7 @@ def _build_matrix_summary_rows(
                     "kinematics": kinematics,
                     "seed_policy.mode": cfg.seed_policy.mode,
                     "seed_policy.seed_set": cfg.seed_policy.seed_set,
-                    "resolved_seeds": list(resolved_seeds),
+                    **seed_columns,
                     "repeats": repeats,
                     "horizon_mode": horizon_mode,
                     "horizon": cfg.horizon,

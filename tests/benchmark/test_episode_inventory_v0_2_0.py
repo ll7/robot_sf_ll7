@@ -1,0 +1,456 @@
+"""Campaign-file loading and inventory enforcement without starting a simulation."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+from hashlib import sha256
+from itertools import product
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+import yaml
+
+from robot_sf.benchmark import spawn_preflight
+from robot_sf.benchmark.camera_ready._config import (
+    _load_campaign_scenarios,
+    _resolve_seed_override,
+    load_campaign_config,
+)
+from robot_sf.benchmark.camera_ready._preflight import prepare_campaign_preflight
+from robot_sf.benchmark.camera_ready._resume_plan import build_resume_plan
+from robot_sf.benchmark.camera_ready._runtime_identity import expected_runtime_identity
+from robot_sf.benchmark.camera_ready.campaign import (
+    _collect_subprocess_episodes,
+    _resolve_campaign_runtime_dependencies,
+    _run_campaign_planner_matrix,
+)
+from robot_sf.benchmark.camera_ready.episode_inventory import (
+    build_inventory,
+    staged_weight_hashes,
+    write_inventory,
+)
+from robot_sf.benchmark.utils import _config_hash
+
+pytestmark = pytest.mark.new_feature_no_base(
+    reason="The parent has no 0.2.0 campaign declarations or episode inventory."
+)
+
+ROOT = Path(__file__).resolve().parents[2]
+BENCHMARKS = ROOT / "configs/benchmarks"
+STEM = "paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0"
+LEGACY_STEM = "paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_0_8_candidate_authored"
+MAIN_ROSTER = {
+    arm["key"]
+    for arm in yaml.safe_load((BENCHMARKS / f"{LEGACY_STEM}.yaml").read_text())["planners"]
+}
+# The changed caps in #10686 cover these release entries, including both adaptive hybrids.
+LEGACY_CAP_ROSTER = {
+    "goal",
+    "guarded_ppo",
+    "hybrid_rule_v4_fast_progress_static_escape",
+    "hybrid_rule_v4_fast_progress_static_escape_continuous",
+    "orca",
+    "ppo",
+    "prediction_planner",
+    "predictive_mppi",
+    "risk_dwa",
+    "sacadrl",
+    "scenario_adaptive_hybrid_orca_v2_bottleneck_yield_v4",
+    "scenario_adaptive_hybrid_orca_v2_collision_guard_v4",
+    "social_force",
+    "socnav_sampling",
+}
+SYNTHETIC_EVAL_SEEDS = list(range(90030, 90000, -1))
+
+
+def _test_campaign(tmp_path: Path, suffix: str, *, include_ordinary: bool = False):
+    """Load the tracked config using small local stand-ins for pending inputs."""
+    source = BENCHMARKS / f"{STEM}{suffix}.yaml"
+    raw = yaml.safe_load(source.read_text())
+    assert raw.get("scenario_matrix"), "an inventory arm must declare its scenario matrix"
+    path = tmp_path / source.name
+    raw.pop("scenario_horizons", None)
+    raw.pop("scenario_horizons_sha256", None)
+    # This fixture exercises inventory and treatments independently of #10683's recorder.
+    raw.pop("telemetry", None)
+    path.write_text(yaml.safe_dump(raw))
+    fixture_path = tmp_path / raw["scenario_matrix"]
+    fixture_path.parent.mkdir(parents=True, exist_ok=True)
+    scenario = {
+        "map_file": str(ROOT / "maps/svg_maps/francis2023/francis2023_narrow_doorway.svg"),
+        "simulation_config": {"max_episode_steps": 600},
+        "seeds": [1001],
+    }
+    scenarios = [{**scenario, "name": "case", "robot_config": {"max_linear_speed": 0.7}}]
+    if include_ordinary:
+        scenarios.append({**scenario, "name": "ordinary"})
+    fixture_path.write_text(yaml.safe_dump({"scenarios": scenarios}))
+    seed_path = tmp_path / raw["seed_policy"]["seed_sets_path"]
+    seed_path.parent.mkdir(parents=True, exist_ok=True)
+    seed_path.write_text(yaml.safe_dump({"release_eval_0_2_0": SYNTHETIC_EVAL_SEEDS}))
+    register_path = tmp_path / raw["episode_inventory"]["register_path"]
+    register_path.write_text("status: fixture\n")
+    return load_campaign_config(path)
+
+
+@pytest.mark.parametrize(
+    ("suffix", "roster", "scenarios", "seed_count", "expected"),
+    [
+        ("_main", MAIN_ROSTER, 50, 30, 21000),
+        ("_speed_spread", MAIN_ROSTER, 50, 10, 7000),
+        ("_legacy_plant", MAIN_ROSTER, 48, 30, 20160),
+        ("_legacy_planner_caps", LEGACY_CAP_ROSTER, 50, 30, 21000),
+    ],
+)
+def test_config_generates_full_deterministic_inventory(
+    tmp_path, suffix, roster, scenarios, seed_count, expected
+):
+    """Check all coordinates, manifest byte stability and declared totals."""
+    cfg = _test_campaign(tmp_path, suffix)
+    assert cfg.workers == 40
+    assert {planner.key for planner in cfg.planners} == roster
+    assert cfg.seed_policy.seed_set == "release_eval_0_2_0"
+    assert not cfg.seed_policy.seeds
+    seeds = _resolve_seed_override(cfg.seed_policy)
+    assert seeds == SYNTHETIC_EVAL_SEEDS[:seed_count]
+    assert cfg.episode_inventory.expected_count == expected
+    names = [f"case_{index}" for index in range(scenarios)]
+    matrix = [{"name": name, "seeds": seeds} for name in names]
+    inventory = build_inventory(cfg, matrix)
+    assert len(inventory["episode_keys"]) == expected
+    assert {tuple(key) for key in inventory["episode_keys"]} == set(
+        product(roster, ["differential_drive"], names, SYNTHETIC_EVAL_SEEDS[:seed_count])
+    )
+    first, second = tmp_path / "first.json", tmp_path / "second.json"
+    write_inventory(first, inventory)
+    write_inventory(second, build_inventory(cfg, list(reversed(matrix))))
+    assert first.read_bytes() == second.read_bytes()
+    with pytest.raises(ValueError, match="existing registration"):
+        write_inventory(first, {**inventory, "register_sha256": "changed"})
+
+
+@pytest.mark.parametrize("suffix", ["_main", "_speed_spread", "_legacy_planner_caps"])
+def test_native_loader_preserves_default_and_authored_robot_speed(tmp_path, suffix):
+    """Keep the campaign default and the authored overtaking cap under robot overrides."""
+    scenarios = _load_campaign_scenarios(_test_campaign(tmp_path, suffix, include_ordinary=True))
+    speeds = {
+        scenario["name"]: scenario["robot_config"].get("max_linear_speed") for scenario in scenarios
+    }
+    assert speeds == {"ordinary": 1.67, "case": 0.7}
+    assert all(
+        scenario["robot_config"]["allow_backwards"] is True
+        and "limited_reverse" not in scenario["robot_config"]
+        and "max_reverse_speed" not in scenario["robot_config"]
+        for scenario in scenarios
+    )
+
+
+def test_native_loader_applies_main_plant_and_shared_spread_prefix(tmp_path):
+    """The spread arm changes only the seed prefix and desired-speed distribution."""
+    main = _test_campaign(tmp_path, "_main")
+    spread = _test_campaign(tmp_path, "_speed_spread")
+    main_case = _load_campaign_scenarios(main)[0]
+    spread_case = _load_campaign_scenarios(spread)[0]
+    assert main_case["seeds"][:10] == spread_case["seeds"]
+    assert main_case["simulation_config"]["desired_speed_mean"] == 1.3
+    assert main_case["simulation_config"]["desired_speed_std"] == 0.0
+    assert spread_case == {
+        **main_case,
+        "seeds": SYNTHETIC_EVAL_SEEDS[:10],
+        "simulation_config": {
+            **main_case["simulation_config"],
+            "desired_speed_std": 0.26,
+            "desired_speed_low": 0.65,
+            "desired_speed_high": 1.95,
+            "desired_speed_sampling": "truncated_normal_rejection",
+        },
+    }
+    assert main_case["observation_visibility"]["memory_for_lost_pedestrians"] is True
+    assert main_case["observation_visibility"]["lost_pedestrian_memory_horizon_s"] == 0.5
+    assert main_case["robot_config"]["max_linear_speed"] == 0.7
+    assert main_case["robot_config"]["radius"] == 0.45
+    assert main_case["robot_config"]["allow_backwards"] is True
+    assert main_case["observation_visibility"]["fov_degrees"] == 360.0
+    assert main_case["simulation_config"]["obstacle_force_law"] == "moussaid_2009_nearest_v1"
+    with pytest.raises(ValueError, match="not runnable.*separate seed-derived stream"):
+        prepare_campaign_preflight(spread)
+
+
+def test_trajectory_recording_is_declared_for_main_only():
+    """The main arm opts into the gzip recorder supplied by #10683."""
+    main = yaml.safe_load((BENCHMARKS / f"{STEM}_main.yaml").read_text())
+    assert main["telemetry"]["analysis_trace"] == "gzip"
+    for arm in ("speed_spread", "legacy_plant", "legacy_planner_caps"):
+        comparison = yaml.safe_load((BENCHMARKS / f"{STEM}_{arm}.yaml").read_text())
+        assert "telemetry" not in comparison
+
+
+def test_legacy_caps_use_main_inputs_and_legacy_profile(tmp_path):
+    """The cap comparison holds the main plant, observations, matrix, schedule and seeds fixed."""
+    main = _test_campaign(tmp_path, "_main")
+    caps = _test_campaign(tmp_path, "_legacy_planner_caps")
+    main_case = _load_campaign_scenarios(main)[0]
+    assert main_case["planner_speed_profile"] == "plant_bound"
+    assert _load_campaign_scenarios(caps)[0] == {
+        **main_case,
+        "planner_speed_profile": "legacy_planner_caps",
+    }
+    main_config = yaml.safe_load((BENCHMARKS / f"{STEM}_main.yaml").read_text())
+    caps_config = yaml.safe_load((BENCHMARKS / f"{STEM}_legacy_planner_caps.yaml").read_text())
+    for field in (
+        "scenario_matrix",
+        "scenario_horizons",
+        "scenario_horizons_sha256",
+        "seed_policy",
+    ):
+        assert caps_config[field] == main_config[field]
+    with pytest.raises(ValueError, match="not runnable.*#10686"):
+        prepare_campaign_preflight(caps)
+
+
+def test_orca_conversion_is_absent_from_campaign(tmp_path):
+    """The forward-only ORCA decision leaves one ORCA arm in the main roster."""
+    assert not (BENCHMARKS / f"{STEM}_orca_conversion.yaml").exists()
+    analysis = (BENCHMARKS / "campaign_v0_2_0_analysis.md").read_text()
+    assert "ORCA conversion" not in analysis
+    main = _test_campaign(tmp_path, "_main")
+    assert sum(planner.algo == "orca" for planner in main.planners) == 1
+
+
+def test_seed_inventory_refuses_duplicate_even_outside_selected_prefix(tmp_path):
+    """Validate all 30 source entries before selecting the spread subset."""
+    cfg = _test_campaign(tmp_path, "_speed_spread")
+    cfg.seed_policy.seed_sets_path.write_text(
+        yaml.safe_dump(
+            {"release_eval_0_2_0": [*SYNTHETIC_EVAL_SEEDS[:-1], SYNTHETIC_EVAL_SEEDS[-2]]}
+        )
+    )
+    with pytest.raises(ValueError, match="duplicate seeds"):
+        _resolve_seed_override(cfg.seed_policy)
+
+
+@pytest.mark.parametrize("reserved_seed", [1001, 1200, 4001, 4600, 100_000, 199_999])
+def test_strict_seed_set_refuses_reserved_band_outside_selected_prefix(tmp_path, reserved_seed):
+    """Reject both endpoints of each band even if the overlap is beyond the arm's prefix."""
+    cfg = _test_campaign(tmp_path, "_speed_spread")
+    cfg.seed_policy.seed_sets_path.write_text(
+        yaml.safe_dump({"release_eval_0_2_0": [*SYNTHETIC_EVAL_SEEDS[:-1], reserved_seed]})
+    )
+
+    with pytest.raises(ValueError, match="overlaps development or training seed bands") as exc:
+        _load_campaign_scenarios(cfg)
+
+    assert str(reserved_seed) not in str(exc.value)
+
+
+def test_strict_seed_set_start_artifacts_record_only_the_ordered_list_digest(tmp_path):
+    """Keep the active seed prefix in memory and out of campaign startup artifacts."""
+    cfg = _test_campaign(tmp_path, "_main", include_ordinary=True)
+    goal = next(planner for planner in cfg.planners if planner.key == "goal")
+    cfg = replace(
+        cfg,
+        planners=(goal,),
+        seed_policy=replace(cfg.seed_policy, take=10),
+        episode_inventory=None,
+    )
+    prepared = prepare_campaign_preflight(cfg, output_root=tmp_path / "artifacts")
+
+    active = SYNTHETIC_EVAL_SEEDS[:10]
+    expected_digest = sha256(json.dumps(active, separators=(",", ":")).encode()).hexdigest()
+    manifest_path = prepared["campaign_root"] / "campaign_manifest.json"
+    for path in (manifest_path, prepared["validate_config_path"]):
+        policy = json.loads(path.read_text())["seed_policy"]
+        assert policy["resolved_seeds_sha256"] == expected_digest
+        assert {"seeds", "resolved_seeds"}.isdisjoint(policy)
+    assert prepared["resolved_seeds"] == active
+    for path in (prepared["preview_scenarios_path"], prepared["matrix_summary_json_path"]):
+        payload = path.read_text()
+        assert all(str(seed) not in payload for seed in active)
+
+
+def test_release_spawn_preflight_checks_campaign_robot_geometry(tmp_path, monkeypatch):
+    """Check spawn clearance at the campaign footprint using a synthetic release manifest."""
+    cfg = _test_campaign(tmp_path, "_main")
+    config_path = tmp_path / f"{STEM}_main.yaml"
+    raw = yaml.safe_load(config_path.read_text())
+    # The reset test needs only the treatment that sets the footprint.
+    raw["scenario_overrides"] = {"robot_config": raw["scenario_overrides"]["robot_config"]}
+    config_path.write_text(yaml.safe_dump(raw))
+    path = tmp_path / "release.yaml"
+    path.write_text("release: fixture\n")
+    matrix = cfg.scenario_matrix_path
+    manifest = SimpleNamespace(
+        path=path,
+        canonical_campaign_config_path=config_path,
+        scenario_matrix_path=matrix,
+        scenario_matrix_sha256=sha256(matrix.read_bytes()).hexdigest(),
+        seed_policy={"mode": "fixed-list", "seeds": [1001]},
+    )
+    monkeypatch.setattr(spawn_preflight, "guard_manifest_execution", lambda *_a, **_kw: None)
+
+    report = spawn_preflight.run_manifest_preflight(manifest, respawn_window_steps=1)
+
+    assert report["cell_count"] == 1
+    row = report["rows"][0]
+    assert row.get("robot_radius_m") == pytest.approx(0.45), row.get("cell_error")
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [None, "missing", "duplicate", "unexpected", "changed_by_aggregation", "lost_in_summary"],
+)
+def test_subprocess_aggregation_checks_inventory_on_both_sides(tmp_path, failure):
+    """Exercise campaign aggregation with mutated results and an identity readback."""
+    sha = "a" * 64
+    calls = []
+
+    def aggregate(records, **_kwargs):
+        calls.append(True)
+        assert all(row["campaign_episode_identity"]["weight_sha256"] == sha for row in records)
+        if failure == "changed_by_aggregation":
+            records.append(records[0])
+        reported_count = len(records) - (failure == "lost_in_summary")
+        return {"_meta": {"evidence_eligibility": {"input_record_count": reported_count}}}
+
+    keys = [["ppo", "differential_drive", "case", seed] for seed in SYNTHETIC_EVAL_SEEDS[:2]]
+    rows = [
+        {
+            "scenario_id": "case",
+            "seed": seed,
+            "algorithm_metadata": {"observation_digest": {"sha256": sha}},
+        }
+        for seed in SYNTHETIC_EVAL_SEEDS[:2]
+    ]
+    if failure == "missing":
+        rows.pop()
+    elif failure == "duplicate":
+        rows[-1] = rows[0]
+    elif failure == "unexpected":
+        rows[-1]["seed"] = SYNTHETIC_EVAL_SEEDS[2]
+    episodes_path = tmp_path / "episodes.jsonl"
+    episodes_path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    context = SimpleNamespace(
+        cfg=SimpleNamespace(bootstrap_samples=1, bootstrap_confidence=0.95, bootstrap_seed=1001),
+        inventory={"episode_keys": keys, "register_sha256": sha, "scenario_matrix_sha256": sha},
+        weight_hashes={"ppo": sha},
+        dependencies=SimpleNamespace(compute_aggregates_with_ci=aggregate),
+    )
+    run = SimpleNamespace(kinematics="differential_drive", episodes_path=episodes_path)
+    planner = SimpleNamespace(
+        key="ppo", planner_group="experimental", benchmark_profile="experimental"
+    )
+    args = {
+        "planner": planner,
+        "kinematics": run.kinematics,
+        "status": "ok",
+        "context": context,
+        "warnings": [],
+    }
+    if failure is not None:
+        with pytest.raises(ValueError, match="Episode inventory mismatch|Aggregate input count"):
+            _collect_subprocess_episodes(run, **args)
+        assert bool(calls) == (failure in {"changed_by_aggregation", "lost_in_summary"})
+    else:
+        _collect_subprocess_episodes(run, **args)
+        assert calls == [True]
+        identity = json.loads(episodes_path.read_text().splitlines()[0])[
+            "campaign_episode_identity"
+        ]
+        assert identity == {
+            "episode_key": keys[0],
+            "weight_sha256": sha,
+            "observation_digest": sha,
+            "register_sha256": sha,
+            "scenario_matrix_sha256": sha,
+        }
+
+
+def test_checkpoint_identity_requires_hash_measured_from_staged_bytes():
+    """Reject registry-only and absent hash sources for learned weights."""
+    sha = "a" * 64
+    ref = {"checkpoint_sha256": sha, "hash_source": "computed_file"}
+    planner = {
+        "key": "ppo",
+        "algo": "ppo",
+        "enabled": True,
+        "checkpoint_provenance": {"references": [ref]},
+    }
+    assert staged_weight_hashes([planner]) == {"ppo": sha}
+    ref["hash_source"] = "registry_declared"
+    with pytest.raises(ValueError, match="locally measured"):
+        staged_weight_hashes([planner])
+
+
+@pytest.mark.parametrize("failure", ["exception", "incorrect_count", None])
+def test_completed_arm_resume_checks_preregistered_aggregation(tmp_path, failure):
+    """A complete arm still has to aggregate every registered input row."""
+    cfg = _test_campaign(tmp_path, "_main")
+    goal = next(planner for planner in cfg.planners if planner.key == "goal")
+    assert cfg.episode_inventory is not None
+    cfg = replace(
+        cfg, planners=(goal,), episode_inventory=replace(cfg.episode_inventory, expected_count=1)
+    )
+    scenario = {**_load_campaign_scenarios(cfg)[0], "seeds": [1001]}
+    planner = {"key": "goal", "algo": "goal"}
+    algo, algo_hash = expected_runtime_identity(planner, scenario, 1001)
+    params = {"algo": algo, "algo_config_hash": algo_hash}
+    runs_dir = tmp_path / "runs"
+    arm = runs_dir / "goal__differential_drive"
+    arm.mkdir(parents=True)
+    row = {
+        "scenario_id": "case",
+        "seed": 1001,
+        "scenario_params": params,
+        "config_hash": _config_hash(params),
+    }
+    (arm / "episodes.jsonl").write_text(json.dumps(row) + "\n")
+    (arm / "summary.json").write_text(json.dumps({"status": "ok", "written": 1}))
+    verdicts = build_resume_plan(
+        runs_dir, planners=[planner], kinematics_matrix=["differential_drive"], scenarios=[scenario]
+    )
+    assert verdicts[0].verdict == "skip-complete"
+
+    def aggregate(records, **_kwargs):
+        assert records[0]["campaign_episode_identity"]["episode_key"] == [
+            "goal",
+            "differential_drive",
+            "case",
+            1001,
+        ]
+        if failure == "exception":
+            raise RuntimeError("controlled aggregation failure")
+        return {"_meta": {"evidence_eligibility": {"input_record_count": int(failure is None)}}}
+
+    def run_batch(*_args, **_kwargs):
+        pytest.fail("a completed arm must reuse its rows")
+
+    dependencies = _resolve_campaign_runtime_dependencies(
+        compute_aggregates_with_ci=aggregate, run_batch=run_batch
+    )
+
+    def resume():
+        return _run_campaign_planner_matrix(
+            cfg=cfg,
+            scenarios=[scenario],
+            snqi_weights=None,
+            snqi_baseline=None,
+            runs_dir=runs_dir,
+            dependencies=dependencies,
+            resume_verdicts=verdicts,
+            inventory=build_inventory(cfg, [scenario]),
+            weight_hashes={"goal": None},
+        )
+
+    if failure == "exception":
+        with pytest.raises(RuntimeError, match="controlled aggregation failure"):
+            resume()
+    elif failure == "incorrect_count":
+        with pytest.raises(ValueError, match="Aggregate input count differs"):
+            resume()
+    else:
+        result = resume()
+        assert result.run_entries[0]["aggregates"]["_meta"]["evidence_eligibility"] == {
+            "input_record_count": 1
+        }

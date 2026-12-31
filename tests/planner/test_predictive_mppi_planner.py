@@ -649,3 +649,63 @@ def test_prediction_planner_surface_clearance_subtracts_both_body_radii_once() -
         valid_dists=np.asarray([[2.0]], dtype=float),
     )
     assert clearance == pytest.approx(0.6)
+
+
+@pytest.mark.parametrize("side", [-1.0, 1.0])
+def test_turn_at_rest_competes_with_stop(side):
+    """A separate turn can improve heading when all search samples are stops."""
+    obs = _obs(speed=0.0, goal=(-2.8, side * 1.35))
+
+    def command(**options):
+        config = build_predictive_mppi_config(
+            {
+                "iterations": 1,
+                "sample_count": 8,
+                "init_linear_std": 0.0,
+                "init_angular_std": 0.0,
+                "rollout_dt": 0.1,
+                "max_angular_speed": 1.0,
+                "progress_escape_enabled": False,
+                **options,
+            }
+        )
+        planner = PredictiveMPPIAdapter(config)
+        planner._predictor = _StubPredictor(np.zeros((0, 8, 2)), anchor=(0.0, 0.0))
+        return planner.plan(obs)
+
+    # Over 0.8 s the heading gain is about 0.47. It covers the 0.2
+    # smoothness cost, but not another 8 * 0.08 for departing from stop.
+    assert command() == (0.0, 0.0)
+    assert command(turn_at_rest_enabled=True) == (0.0, side)
+    assert command(turn_at_rest_enabled=True, heading_weight=0.0) == (0.0, 0.0)
+    obs["robot"]["speed"] = np.array([0.1])
+    assert command(turn_at_rest_enabled=True) == (0.0, 0.0)
+    obs["robot"]["speed"] = np.array([0.0])
+    obs["robot"]["angular_velocity"] = np.array([0.2])
+    assert command(turn_at_rest_enabled=True) == (0.0, 0.0)
+
+
+@pytest.mark.parametrize("distance", [0.8, 0.7])
+def test_turn_at_rest_respects_first_step_clearance(distance):
+    """The escape advances 0.055 m. Only the farther disc permits a stationary turn."""
+    config = build_predictive_mppi_config(
+        {
+            "turn_at_rest_enabled": True,
+            "iterations": 1,
+            "sample_count": 8,
+            "init_linear_std": 0.0,
+            "init_angular_std": 0.0,
+            "rollout_dt": 0.1,
+            "first_step_ped_clearance": 0.75,
+        }
+    )
+    planner = PredictiveMPPIAdapter(config)
+    future = np.tile([distance, 0.0], (1, 8, 1))
+    planner._predictor = _StubPredictor(future, anchor=(0.0, 0.0))
+    command = planner.plan(_obs(speed=0.0, goal=(-2.8, 1.35), ped_positions=[(distance, 0.0)]))
+    if distance > 0.75:
+        assert command == (0.0, config.max_angular_speed)
+        assert not planner.diagnostics()["no_admissible_command"]
+    else:
+        assert planner.diagnostics()["no_admissible_command"]
+        assert command == (0.0, 0.0)

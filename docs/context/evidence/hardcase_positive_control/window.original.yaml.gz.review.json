@@ -1,0 +1,7 @@
+{
+  "artifact_path": "docs/context/evidence/hardcase_positive_control/window.original.yaml.gz",
+  "artifact_sha256": "5b440989db39f691f11582ded7dfd4b666c618b19a16bab0d40eb7329a5879f2",
+  "preserved_exact_bytes": true,
+  "review_marker": "AI-GENERATED NEEDS-REVIEW",
+  "schema_version": "evidence-review-marker.v1"
+}

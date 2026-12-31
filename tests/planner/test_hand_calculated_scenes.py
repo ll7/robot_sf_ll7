@@ -1,13 +1,17 @@
 """Single-decision scenes in metres, with positive y to the robot's left.
 
-Use the same discs for all planners. The forecast planners use the explicit
-constant-velocity model so a standing pedestrian stays put without a checkpoint.
+Use the same discs for all planners. Both forecast planners load the public
+predictive_proxy_selected_v1 checkpoint for the input schema, even when
+constant-velocity prediction keeps the pedestrian stationary.
 """
+
+import os
 
 import numpy as np
 import pytest
 
 from robot_sf.benchmark.map_runner.map_runner import _goal_policy
+from robot_sf.models.registry import resolve_model_path
 from robot_sf.planner import socnav
 from robot_sf.planner.hybrid_rule_local_planner import (
     HybridRuleLocalPlannerAdapter,
@@ -140,7 +144,15 @@ def test_risk_dwa_turns_inside_the_reachable_window(side):
 @pytest.mark.parametrize("algorithm", ["prediction_planner", "predictive_mppi"])
 def test_forecast_speed_cap_includes_a_person_behind(algorithm):
     """A stationary rear track is within the near band even on a clear forward ray."""
+    model_id = "predictive_proxy_selected_v1"
+    if os.environ.get("ROBOT_SF_DISABLE_MODEL_DOWNLOADS") == "1":
+        try:
+            resolve_model_path(model_id, allow_download=False)
+        except FileNotFoundError as exc:
+            pytest.skip(str(exc))
+
     options = {
+        "predictive_model_id": model_id,
         "forecast_variant": "cv",
         "predictive_rollout_dt": 0.1,
         "predictive_near_field_speed_cap": 0.65,

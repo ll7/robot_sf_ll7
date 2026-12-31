@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from math import cos, dist, pi, sin
+from math import cos, dist, isclose, pi, sin
 from typing import TYPE_CHECKING, Protocol
 
 import numpy as np
@@ -578,6 +578,13 @@ class SinglePedestrianBehavior:
 
         self._advance_waypoint(runtime)
 
+    def _remaining_after_tick(self, remaining_s: float) -> float:
+        """Return the countdown after one tick, ignoring roundoff at expiration."""
+        # Subtracting 0.05 four times from 0.2 leaves a tiny positive residue.
+        if remaining_s <= self.time_step_s or isclose(remaining_s, self.time_step_s):
+            return 0.0
+        return remaining_s - self.time_step_s
+
     def _tick_start_delay(self, runtime: SinglePedestrianRuntime) -> bool:
         """Hold a pedestrian at its start until the configured release time.
 
@@ -586,9 +593,8 @@ class SinglePedestrianBehavior:
         """
         if runtime.start_delay_remaining_s <= 0:
             return False
-        runtime.start_delay_remaining_s = max(
-            0.0,
-            runtime.start_delay_remaining_s - self.time_step_s,
+        runtime.start_delay_remaining_s = self._remaining_after_tick(
+            runtime.start_delay_remaining_s
         )
         # PySocialForce refreshes max_speeds from the initial state after each update.  Reapply
         # the hold cap before force computation so obstacle forces cannot move a delayed ped.
@@ -636,7 +642,7 @@ class SinglePedestrianBehavior:
         """
         if runtime.wait_remaining_s <= 0:
             return False
-        runtime.wait_remaining_s = max(0.0, runtime.wait_remaining_s - self.time_step_s)
+        runtime.wait_remaining_s = self._remaining_after_tick(runtime.wait_remaining_s)
         self._hold_position(runtime)
         if runtime.wait_remaining_s <= 0 and runtime.waiting_for_advance:
             runtime.waiting_for_advance = False

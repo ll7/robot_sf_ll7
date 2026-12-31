@@ -425,6 +425,83 @@ def test_map_observation_bridge_preserves_optional_successor_validity():
     assert normalized["goal"]["next_valid"] is default["goal_next_valid"]
 
 
+@pytest.mark.parametrize(
+    ("algo", "options"),
+    [
+        ("goal", {}),
+        ("social_force", {}),
+        ("orca", {}),
+        ("socnav_sampling", {}),
+        ("sacadrl", {}),
+        ("risk_dwa", {}),
+        ("prediction_planner", {}),
+        ("predictive_mppi", {}),
+        ("hybrid_rule_local_planner", {"corridor_subgoal_enabled": False}),
+        ("hybrid_rule_local_planner", {"corridor_subgoal_enabled": True}),
+    ],
+    ids=[
+        "goal",
+        "force",
+        "orca",
+        "sampling",
+        "cadrl",
+        "dwa",
+        "prediction",
+        "cem",
+        "hybrid",
+        "corridor",
+    ],
+)
+@pytest.mark.parametrize("enabled", [False, True])
+def test_successor_validity_is_shared_across_planners(algo, options, enabled):
+    """Planner overrides cannot add or hide the environment's successor bit."""
+    from robot_sf.benchmark.map_runner.map_runner import build_map_policy
+    from robot_sf.benchmark.map_runner.map_runner_episode import (
+        _prepare_policy_and_observation_contract,
+    )
+    from robot_sf.gym_env.robot_env import _flatten_nested_dict_obs
+    from robot_sf.gym_env.unified_config import RobotSimulationConfig
+    from robot_sf.sensor.socnav_observation import SocNavObservationFusion
+    from tests.test_socnav_observation import _build_socnav_simulator
+
+    config = RobotSimulationConfig()
+    if enabled:
+        config.include_goal_next_valid = True
+    policy = {"allow_testing_algorithms": True, **options}
+    if algo == "hybrid_rule_local_planner":
+        policy.update(
+            planner_variant="hybrid_rule_v4_clearance_braking",
+            goal_next_validity_enabled=True,
+            env_overrides={"include_goal_next_valid": not enabled},
+        )
+    _prepare_policy_and_observation_contract(
+        scenario={},
+        algo=algo,
+        policy_cfg=policy,
+        config=config,
+        observation_mode=None,
+        observation_level=None,
+        robot_kinematics="differential_drive",
+        robot_command_mode="vx_vy",
+        adapter_impact_eval=False,
+        benchmark_track=None,
+        track_schema_version=None,
+        actuation_profile=None,
+        policy_builder=build_map_policy,
+    )
+    sim = _build_socnav_simulator([])
+    sensor = SocNavObservationFusion(sim, config, 4)
+    for successor in (None, np.zeros(2)):
+        sim.next_goal_pos[0] = successor
+        flat = _flatten_nested_dict_obs(sensor.next_obs())
+        # A real waypoint at the origin and terminal padding have the same coordinates.
+        np.testing.assert_array_equal(flat["goal_next"], [0.0, 0.0])
+        if enabled:
+            assert flat["goal_next_valid"].tolist() == [int(successor is not None)]
+        else:
+            assert "goal_next_valid" not in flat
+
+
 @pytest.mark.parametrize("current_speed,wall_x", [(-0.8, 3.45), (0.0, 3.745)])
 def test_physical_wall_stop_rejects_reverse_toward_wall_behind(current_speed, wall_x):
     """The negative command's swept braking tail must protect the rear footprint."""

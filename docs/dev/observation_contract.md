@@ -178,6 +178,9 @@ part of deterministic identity/state comparisons.  IDs reset with the observatio
 they are not simulator IDs or evidence of scientific tracking quality.  Existing
 `memory_for_lost_pedestrians` remains presentation memory for temporary visibility gaps, while
 the tracker owns identity and estimator lost state; an ambiguous remembered row stays `-1`.
+When memory is enabled (off by default) with a positive horizon, a route replacement
+discards the previous occupant’s sighting. With `include_track_ids` enabled, an
+unmatched detection keeps `-1` even if a lost track last occupied the same slot.
 
 ## Occupancy Grid Augmentation
 

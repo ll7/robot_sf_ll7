@@ -12,6 +12,8 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Any
 
+from robot_sf.ped_npc.identity import respawn_epochs_by_row
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -80,28 +82,12 @@ def observation_episode_ids(env: Any, *, episode_id: str) -> tuple[str, ...]:
         raise ValueError("Pedestrian source indices exceed the current simulator population")
     # Current simulator rows are fixed within an episode, unlike the sorted SOCNAV rows.
     # A route respawn teleports the row to a new start, so it gets a new identity.
-    epochs = _respawn_epochs(simulator)
+    epochs = respawn_epochs_by_row(simulator)
     return tuple(
         f"{episode_id}:simulator-slot-{index}"
         + (f":respawn-{epochs[index]}" if epochs.get(index, 0) else "")
         for index in indices
     )
-
-
-def _respawn_epochs(simulator: Any) -> dict[int, int]:
-    """Collect per-simulator-row route respawn counts from the pedestrian behaviors.
-
-    Returns:
-        Mapping from simulator pedestrian row to respawns this episode (absent means 0).
-    """
-    epochs: dict[int, int] = {}
-    for behavior in getattr(simulator, "peds_behaviors", ()) or ():
-        offset = int(getattr(behavior, "global_ped_offset", 0) or 0)
-        counts = getattr(behavior, "respawn_epochs", None)
-        if isinstance(counts, dict):
-            for local_id, count in counts.items():
-                epochs[offset + int(local_id)] = int(count)
-    return epochs
 
 
 def identity_match_indices(

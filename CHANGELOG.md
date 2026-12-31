@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+* **SocNav observations.** A route replacement now clears the previous
+  occupant’s remembered position. This affects only observations with
+  lost-pedestrian memory enabled (off by default) and a positive horizon.
+  Ordinary occlusions still use the full horizon.
+* **Optional track IDs.** When the tracker is full, an unmatched pedestrian
+  now keeps the unavailable ID (`-1`) instead of inheriting a lost ID from
+  the same slot. This applies with or without position memory.
+
 * **0.1.0 prediction-planner default (#10181).** Binding a differential-drive environment
   selects native-motion prediction; binding static geometry also makes the
   `native_motion_static_footprint_v2` swept-footprint veto always on, with no opt-in flag.

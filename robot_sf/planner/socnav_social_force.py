@@ -500,13 +500,15 @@ class SocialForcePlannerAdapter(SamplingPlannerAdapter):
         else:
             centers -= position
         half = resolution / 2
+        # Grid coordinates can round a tangent cell just outside the footprint.
+        contact_radius = radius + self._EPS
         # Reject distant cells and those entirely behind the robot before building boxes.
-        nearby = np.all(np.abs(centers) <= distance + radius + half, axis=1)
+        nearby = np.all(np.abs(centers) <= distance + contact_radius + half, axis=1)
         ahead = centers @ forward > -half * np.abs(forward).sum()
         x, y = centers[nearby & ahead].T
         cells = shapely.box(x - half, y - half, x + half, y + half)
         segment = shapely.LineString([(0.0, 0.0), distance * forward])
-        return not np.any(shapely.distance(cells, segment) <= radius)
+        return not np.any(shapely.distance(cells, segment) <= contact_radius)
 
     def _pedestrian_radii(self, ped_state: dict, count: int) -> np.ndarray:
         """Resolve scalar or per-person radii consistently for force and creep geometry.

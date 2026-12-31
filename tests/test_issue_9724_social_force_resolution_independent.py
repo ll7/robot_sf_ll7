@@ -598,3 +598,13 @@ def test_balance_creep_checks_jamb_joined_to_nearer_side_wall(ego) -> None:
     assert not adapter._has_creep_room(obs, 0.1)
     obs["robot"]["speed"][0] = 0.0
     assert adapter._has_creep_room(obs, 0.1)
+
+
+def test_balance_creep_counts_tangent_cell_contact() -> None:
+    """A 2.2 m stop plus a 0.35 m radius just touches the wall at 2.55 m."""
+    adapter = _creep_adapter()
+    obs = _with_grid(_observation(speed=2.0), 0.05, lambda x, _y: x > 2.55)
+    obs["robot"]["radius"] = np.array([0.35])
+    assert not adapter._has_creep_room(obs, 0.1)
+    obs["robot"]["radius"] = np.array([0.3499])
+    assert adapter._has_creep_room(obs, 0.1)

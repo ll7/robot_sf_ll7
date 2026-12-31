@@ -6,6 +6,7 @@ command. The best sampled first action competes with the prediction planner
 and stop. Set ``turn_at_rest_enabled: true`` to let a stationary robot compare
 a feasible stop with a turn toward the goal after ordinary arbitration and
 progress escape. Only this comparison omits the repeated anchor penalty.
+Rest means absolute linear speed below 1 mm/s, including while turning.
 The default is off. Static recovery and all-infeasible handling are unchanged.
 """
 
@@ -42,6 +43,7 @@ from robot_sf.planner.socnav import (
 from robot_sf.planner.socnav_base import _SOCNAV_CONFIG_INIT_KEYS
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
 
+_REST_SPEED_MPS = 1e-3
 _DEFAULT_ITERATIONS = 4
 _DEFAULT_GOAL_PROGRESS_WEIGHT = 6.0
 _DEFAULT_CLEARANCE_WEIGHT = 3.0
@@ -846,11 +848,9 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
         """
         if not self.config.turn_at_rest_enabled or recovering:
             return action, cost
-        if speed != 0.0 or np.any(action != 0.0) or cost >= self.config.invalid_sequence_cost:
+        if not np.isfinite(speed) or abs(speed) >= _REST_SPEED_MPS:
             return action, cost
-        robot, _, _ = self._predictor._socnav_fields(rollout["observation"])
-        yaw = self._as_1d_float(robot.get("angular_velocity", [0.0]), pad=1)[0]
-        if yaw != 0.0:
+        if np.any(action != 0.0) or cost >= self.config.invalid_sequence_cost:
             return action, cost
 
         def unbiased_cost(command):

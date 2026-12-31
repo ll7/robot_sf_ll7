@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import pytest
@@ -13,7 +14,7 @@ from robot_sf.planner.predictive_mppi import (
     PredictiveMPPIAdapter,
     build_predictive_mppi_config,
 )
-from robot_sf.robot.differential_drive import DifferentialDriveSettings
+from robot_sf.robot.differential_drive import DifferentialDriveRobot, DifferentialDriveSettings
 
 
 def _obs(
@@ -651,38 +652,99 @@ def test_prediction_planner_surface_clearance_subtracts_both_body_radii_once() -
     assert clearance == pytest.approx(0.6)
 
 
+def _stop_search(**options):
+    """Keep the sampled and anchor commands at zero to isolate turn arbitration."""
+    config = build_predictive_mppi_config(
+        {
+            "iterations": 1,
+            "sample_count": 8,
+            "init_linear_std": 0.0,
+            "init_angular_std": 0.0,
+            "rollout_dt": 0.1,
+            "max_angular_speed": 1.0,
+            "progress_escape_enabled": False,
+            **options,
+        }
+    )
+    planner = PredictiveMPPIAdapter(config)
+    planner._predictor = _StubPredictor(np.zeros((0, 8, 2)), anchor=(0.0, 0.0))
+    return planner
+
+
 @pytest.mark.parametrize("side", [-1.0, 1.0])
 def test_turn_at_rest_competes_with_stop(side):
     """A separate turn can improve heading when all search samples are stops."""
     obs = _obs(speed=0.0, goal=(-2.8, side * 1.35))
 
     def command(**options):
-        config = build_predictive_mppi_config(
-            {
-                "iterations": 1,
-                "sample_count": 8,
-                "init_linear_std": 0.0,
-                "init_angular_std": 0.0,
-                "rollout_dt": 0.1,
-                "max_angular_speed": 1.0,
-                "progress_escape_enabled": False,
-                **options,
-            }
-        )
-        planner = PredictiveMPPIAdapter(config)
-        planner._predictor = _StubPredictor(np.zeros((0, 8, 2)), anchor=(0.0, 0.0))
-        return planner.plan(obs)
+        return _stop_search(**options).plan(obs)
 
     # Over 0.8 s the heading gain is about 0.47. It covers the 0.2
     # smoothness cost, but not another 8 * 0.08 for departing from stop.
     assert command() == (0.0, 0.0)
     assert command(turn_at_rest_enabled=True) == (0.0, side)
     assert command(turn_at_rest_enabled=True, heading_weight=0.0) == (0.0, 0.0)
-    obs["robot"]["speed"] = np.array([0.1])
-    assert command(turn_at_rest_enabled=True) == (0.0, 0.0)
-    obs["robot"]["speed"] = np.array([0.0])
     obs["robot"]["angular_velocity"] = np.array([0.2])
-    assert command(turn_at_rest_enabled=True) == (0.0, 0.0)
+    assert command(turn_at_rest_enabled=True) == (0.0, side)
+    for speed in (-0.0005, 0.0005):
+        obs["robot"]["speed"] = np.array([speed])
+        assert command(turn_at_rest_enabled=True) == (0.0, side)
+    for speed in (-0.1, 0.001):
+        obs["robot"]["speed"] = np.array([speed])
+        assert command(turn_at_rest_enabled=True) == (0.0, 0.0)
+
+
+def test_turn_at_rest_continues_until_facing_goal():
+    """Feed drive yaw back on every step with a stationary person ahead and a goal behind."""
+    planner = _stop_search(turn_at_rest_enabled=True)
+    robot = DifferentialDriveRobot(DifferentialDriveSettings(max_angular_speed=1.0))
+    goal = (-6.0, 3.0)
+    dt = planner.config.rollout_dt
+    turns = []
+    for _ in range(60):
+        position, heading = robot.pose
+        speed, yaw = robot.current_speed
+        obs = _obs(
+            robot=position, heading=heading, speed=speed, goal=goal, ped_positions=[(1.6, 0.0)]
+        )
+        obs["robot"]["angular_velocity"] = np.array([yaw])
+        # The robot only rotates. Express the fixed person in its current frame.
+        relative = 1.6 * np.array([np.cos(heading), -np.sin(heading)])
+        planner._predictor.future = np.tile(relative, (1, 8, 1))
+        forward, turn = planner.plan(obs)
+        assert forward == 0.0
+        turns.append(turn)
+        robot.apply_action((0.0, (turn - yaw) / dt), dt)
+
+    assert all(turn > 0.0 for turn in turns[:10])
+    # The smoothness cost can outweigh the remaining heading gain.
+    assert robot.pose[1] == pytest.approx(np.arctan2(goal[1], goal[0]), abs=np.deg2rad(20))
+    assert turns[-5:] == [0.0] * 5
+    assert robot.current_speed == (0.0, 0.0)
+
+
+def test_turn_at_rest_stops_when_aligned():
+    """Residual yaw alone is no reason to keep turning."""
+    obs = _obs(speed=0.0, goal=(2.0, 0.0))
+    obs["robot"]["angular_velocity"] = np.array([0.2])
+    assert _stop_search(turn_at_rest_enabled=True).plan(obs) == (0.0, 0.0)
+
+
+def test_turn_at_rest_leaves_static_recovery_in_charge():
+    """A feasible recovery stop facing the goal must skip the extra turn comparison."""
+    planner = _stop_search(
+        turn_at_rest_enabled=True,
+        clearance_model="surface_v2",
+        predictive_robot_radius=0.3,
+        hard_obstacle_clearance=0.3,
+    )
+    wall = [(-0.5, -2.0), (-0.5, 2.0)]
+    planner.bind_env(SimpleNamespace(_get_static_grid_obstacles=lambda: ([wall], [])))
+    with patch.object(planner, "_goal_rotation", wraps=planner._goal_rotation) as rotation:
+        assert planner.plan(_obs(speed=0.0)) == (0.0, 0.0)
+    assert planner.diagnostics()["recovery_command"]
+    # Recovery proposes the aligned turn once. Reopening arbitration would repeat it.
+    rotation.assert_called_once()
 
 
 @pytest.mark.parametrize("distance", [0.8, 0.7])

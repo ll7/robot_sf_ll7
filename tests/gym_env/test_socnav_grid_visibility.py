@@ -20,6 +20,7 @@ from robot_sf.sim.sim_config import SimulationSettings
 def _environment(*, memory: bool = False, foundation: bool = False):
     """Cover the whole corridor with a world grid so range filtering is observable."""
     corridor = convert_map("maps/svg_maps/classic_head_on_corridor.svg")
+    assert corridor is not None
     corridor.single_pedestrians = [
         SinglePedestrianDefinition(id="walker", start=(15.0, 20.0), role="wait")
     ]

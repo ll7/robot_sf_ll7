@@ -18,7 +18,7 @@ from collections import deque
 from collections.abc import Callable
 from dataclasses import asdict, is_dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from gymnasium import spaces
@@ -72,6 +72,9 @@ from robot_sf.sim.simulator import (
     init_simulators,  # noqa: F401 (retained for backwards compatibility; may be removed later)
 )
 from robot_sf.telemetry.pane import TelemetrySession
+
+if TYPE_CHECKING:
+    from robot_sf.gym_env.unified_config import ObservationVisibilitySettings
 
 _LEGACY_GOAL_COMPLETION_POLICY = "waypoint_radius_v1"
 
@@ -1441,10 +1444,14 @@ class RobotEnv(BaseEnv):
         )
         # Effective physics describes the simulator even when no one is visible.
         self._last_grid_ped_radii = radii.copy()
+        visibility: ObservationVisibilitySettings | None = getattr(
+            self.config, "observation_visibility", None
+        )
         if (
             self.include_grid_in_observation
             and self.config.observation_mode == ObservationMode.SOCNAV_STRUCT
-            and self.config.observation_visibility.enabled
+            and visibility is not None
+            and visibility.enabled
         ):
             # Reuse the filtered, unpadded rows, including any extrapolated positions.
             # Reading the sensor again would advance observation memory a second time.

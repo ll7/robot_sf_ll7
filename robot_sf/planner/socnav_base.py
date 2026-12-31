@@ -534,8 +534,8 @@ class SocNavPlannerConfig:
     # Keep the optional v2 balance guard out of historical serialized settings.
     # Loose mappings supply raw objects. Only a validated bool reaches the planner.
     social_force_creep_braking: InitVar[object] = field(default=False, kw_only=True)
-    # Only affects the Python ORCA fallback. Preserve historical default hashes.
-    orca_minimax_fallback: InitVar[bool] = field(default=False, kw_only=True)
+    # Validate raw mapping input in __post_init__. Omit the default from hashes.
+    orca_minimax_fallback: InitVar[object] = field(default=False, kw_only=True)
 
     def __setattr__(self, name: str, value: Any) -> None:
         """Resolve versioned force selectors immediately and retain provenance."""
@@ -671,7 +671,7 @@ class SocNavPlannerConfig:
             )
         if self.social_force_creep_braking:
             overrides["social_force_creep_braking"] = True
-        if self.orca_minimax_fallback:
+        if self.orca_minimax_fallback is True:
             overrides["orca_minimax_fallback"] = True
         return overrides
 

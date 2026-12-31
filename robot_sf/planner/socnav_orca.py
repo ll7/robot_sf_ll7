@@ -983,7 +983,7 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
                 begin_line=line_fail,
                 radius=self.config.max_linear_speed,
                 result=new_velocity,
-                minimax=self.config.orca_minimax_fallback,
+                minimax=self.config.orca_minimax_fallback is True,
             )
         return new_velocity
 
@@ -1594,7 +1594,7 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
                 time_horizon=self.config.orca_time_horizon_obst,
                 neighbor_dist=self.config.orca_obstacle_range,
             )
-        if self.config.orca_minimax_fallback:
+        if self.config.orca_minimax_fallback is True:
             new_velocity = self._solve_orca_velocity(
                 obstacle_lines + lines, preferred_velocity, num_obst_lines=len(obstacle_lines)
             )

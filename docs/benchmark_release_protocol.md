@@ -69,6 +69,35 @@ the patch/minor/major split above for `0.x` releases.
 - Reopen if a `0.1.x` patch is found to change an earlier released row. Record:
   [`docs/release/0.1.0/decisions.md`](release/0.1.0/decisions.md) D-024.
 
+### Reopen classes after a plant freeze (proposed)
+
+Status: proposed for the 0.2.0 foundation freeze; not yet a recorded decision.
+The frozen plant is identified by its register checksum (`register_sha256`).
+
+Fixes land on `main` continuously, and the nightly full run diffs every row
+against the previous night. Only the step that moves published results to new
+numbers is batched, at planned release points. Every change after the freeze
+belongs to exactly one class:
+
+| Class | The change | Consequence | When |
+| --- | --- | --- | --- |
+| A | Flips a published ranking, direction or threshold statement, or fixes a safety defect | New minor version with a full rerun | Soon after the fix |
+| B | Changes numbers but no published statement | Collected for the next planned version | Next planned release point |
+| C | Adds a scenario family, planner, diagnostic or metric column | Extension suite with its own table; never pooled into main rates or rankings | Any time |
+| D | Changes no number | No benchmark rerun | Any time |
+
+How to classify a change:
+
+- No diff in existing rows: class D, or class C if it only adds rows or
+  columns. A class C change keeps `register_sha256` unchanged and reproduces
+  the fixed replay sample byte for byte.
+- Diffs in existing rows: class B, unless a published ranking, direction or
+  threshold statement flips or the change fixes a safety defect; then class A.
+- The PR states the class next to `Expected behaviour effect:`.
+
+Open before adoption: how a class A version combines with the line rule above,
+which ties each minor number to a plant line.
+
 Starting with 0.1.1, follow the [planner-copy settings review](benchmark_camera_ready_release.md#planner-copy-settings-review-for-01y) before tagging each benchmark-data release.
 
 ## Historical 0.0.7 Canonical Release Unit

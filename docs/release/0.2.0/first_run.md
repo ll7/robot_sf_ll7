@@ -32,32 +32,41 @@ In a low-priority run on a shared machine, the eight trips took about six
 minutes and the paired drives below took another 77 seconds. Times vary by
 machine. The runner can go quiet for a while between planners.
 
-The example uses the first public development draw and removes the full inventory check
-only from the practice copy. Start with an unused `output/practice` directory.
-Move earlier results aside before repeating the example.
+The example reads the [campaign configuration][campaign] and the first draw
+from the [development set][draws] in the 0.2.0 checkout. It writes a practice
+copy without the full inventory check, then passes that copy to the runner.
+Start with an unused `output/practice` directory. Move earlier results aside
+before repeating the example.
+
+[campaign]: https://github.com/ll7/robot_sf_ll7/blob/0.2.0/configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml
+[draws]: https://github.com/ll7/robot_sf_ll7/blob/0.2.0/configs/benchmarks/releases/seed_sets_v0_2_0_development.yaml
 
 ```bash
 (
 set -e
-uv run python - <<'PY'
+practice_config=output/practice/practice.yaml
+uv run python - "$practice_config" <<'PY'
+import sys
 from pathlib import Path
 import yaml
 
-out = Path("output/practice")
+benchmarks = Path("configs/benchmarks")
+practice = Path(sys.argv[1])
+out = practice.parent
 out.mkdir(parents=True)
 draw = out / "seeds.yaml"
-dev = Path("configs/benchmarks/releases/seed_sets_v0_2_0_development.yaml")
+dev = benchmarks / "releases" / "seed_sets_v0_2_0_development.yaml"
 draw.write_text(yaml.safe_dump({"practice": yaml.safe_load(dev.read_text())["development_v0_2_0"][:1]}))
-source = Path("configs/benchmarks/paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml")
+source = benchmarks / "paper_experiment_matrix_v2_h600_s30_benchmark_data_v0_2_0_main.yaml"
 cfg = yaml.safe_load(source.read_text())
 cfg.pop("episode_inventory")
 cfg.update(name="practice", workers=1, scenario_candidates=["francis2023_frontal_approach"],
            seed_policy=dict(mode="seed-set", seed_set="practice", seed_sets_path=str(draw)))
 forecast = {"prediction_planner", "predictive_cem"}
 cfg["planners"] = [p for p in cfg["planners"] if p["key"] not in forecast]
-(out / "practice.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False))
+practice.write_text(yaml.safe_dump(cfg, sort_keys=False))
 PY
-uv run python scripts/tools/run_camera_ready_benchmark.py --config output/practice/practice.yaml \
+uv run python scripts/tools/run_camera_ready_benchmark.py --config "$practice_config" \
   --output-root output/practice/results --campaign-id practice \
   --arm-isolation subprocess --skip-publication-bundle
 )

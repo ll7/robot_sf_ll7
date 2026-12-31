@@ -287,3 +287,52 @@ def test_orca_fallback_matches_native_opposing_contact_velocity() -> None:
     native = adapter.plan_velocity_world(obs)
     assert native[0] == pytest.approx(0.0, abs=1e-6)
     assert adapter._heuristic_velocity_world(obs)[0] == pytest.approx(native[0], abs=1e-6)
+
+
+def test_orca_fallback_balances_contradictory_walls_and_pedestrian(monkeypatch) -> None:
+    """Symmetric walls force vy = 0 at the minimax solution of Eq. (10)."""
+    monkeypatch.setattr(socnav, "rvo2", None)
+    adapter = orca.ORCAPlannerAdapter(allow_fallback=True)
+    adapter.bind_static_obstacle_points([(0.0, 0.5), (0.0, -0.5)], spacing=0.2)
+    obs = _observation(goal=(8.0, 0.0), pedestrians=[(0.6, 0.0)])
+    obs["robot"]["speed"][0] = 0.5
+    obs["robot"]["radius"][0] = 0.35
+    obs["pedestrians"]["radius"][0] = 0.28
+    vx, vy = adapter.plan_velocity_world(obs)
+
+    # Each wall disc has radius 0.22. Its contact normal is (0.5, ±5) / length.
+    # Moving sideways increases the larger wall violation. On the centreline,
+    # this decreasing bound and the increasing pedestrian violation must meet.
+    length = np.hypot(0.5, 5.0)
+    wall = (5.7 - length) / 2 + (0.5 - vx) * 0.5 / length
+    assert vy == pytest.approx(0.0, abs=1e-6)
+    assert vx - 0.1 == pytest.approx(wall, abs=1e-6)
+
+
+def test_orca_fallback_avoids_oncoming_pedestrian_between_walls(monkeypatch) -> None:
+    """Feed world velocities back to a holonomic robot until the two pass."""
+    monkeypatch.setattr(socnav, "rvo2", None)
+    adapter = orca.ORCAPlannerAdapter(allow_fallback=True)
+    walls = [(x, y) for y in (-0.5, 0.5) for x in np.arange(0.0, 3.0, 0.1)]
+    adapter.bind_static_obstacle_points(walls, spacing=0.1)
+    position = np.array([1.0, 0.0])
+    pedestrian = np.array([3.0, 0.05])
+    speed = heading = 0.0
+    for _ in range(60):
+        obs = _observation(heading=heading, pedestrians=[pedestrian])
+        obs["robot"].update(
+            position=position, speed=np.array([speed, 0.0]), radius=np.array([0.35])
+        )
+        obs["pedestrians"].update(
+            velocities=np.array([[-np.cos(heading), np.sin(heading)]]), radius=np.array([0.28])
+        )
+        velocity = np.asarray(adapter.plan_velocity_world(obs))
+        position = position + 0.1 * velocity
+        pedestrian[0] -= 0.1
+        assert np.linalg.norm(position - pedestrian) >= 0.35 + 0.28
+        speed = float(np.linalg.norm(velocity))
+        if speed > 0.05:
+            heading = float(np.arctan2(velocity[1], velocity[0]))
+        if position[0] > 4.0:
+            break
+    assert position[0] > 4.0

@@ -964,6 +964,11 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
             False,
         )
         if line_fail < len(lines):
+            # Unlike segment obstacles, inflated wall discs can require opposite
+            # escape velocities. If the static prefix alone is infeasible, minimize
+            # the worst violation across all lines (van den Berg et al., Eq. 10).
+            if line_fail < num_obst_lines:
+                num_obst_lines = 0
             new_velocity = self._linear_program3(
                 lines,
                 num_obst_lines=num_obst_lines,

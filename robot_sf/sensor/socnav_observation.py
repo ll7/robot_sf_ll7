@@ -362,7 +362,7 @@ class SocNavObservationFusion:
         self._cache_position_cap_value: np.ndarray | None = None
         self._cache_position_cap_width: float | None = None
         self._cache_position_cap_height: float | None = None
-        self._lost_pedestrian_memory: dict[int, tuple[np.ndarray, np.ndarray, float, int]] = {}
+        self._lost_pedestrian_memory: dict[int, tuple[np.ndarray, np.ndarray, float, int, int]] = {}
 
     def reset_cache(self) -> None:
         """Reset internal caches to match the SensorFusion interface."""
@@ -520,6 +520,7 @@ class SocNavObservationFusion:
         ped_positions: np.ndarray,
         ped_velocities: np.ndarray,
         visibility_mask: np.ndarray,
+        source_track_ids: np.ndarray,
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Return visible pedestrians plus memories and their source-row indices.
 
@@ -550,7 +551,13 @@ class SocNavObservationFusion:
             if bool(visible):
                 position_copy = np.asarray(position, dtype=np.float32).copy()
                 velocity_copy = np.asarray(velocity, dtype=np.float32).copy()
-                self._lost_pedestrian_memory[ped_idx] = (position_copy, velocity_copy, 0.0, epoch)
+                self._lost_pedestrian_memory[ped_idx] = (
+                    position_copy,
+                    velocity_copy,
+                    0.0,
+                    epoch,
+                    int(source_track_ids[ped_idx]),
+                )
                 keep_positions.append(position_copy)
                 keep_velocities.append(velocity_copy)
                 keep_source_indices.append(ped_idx)
@@ -559,7 +566,7 @@ class SocNavObservationFusion:
             remembered = self._lost_pedestrian_memory.get(ped_idx)
             if remembered is None:
                 continue
-            last_position, last_velocity, age_s, seen_epoch = remembered
+            last_position, last_velocity, age_s, seen_epoch, seen_id = remembered
             next_age_s = age_s + step_s
             # A route slot can change occupants while outside the field of view.
             if seen_epoch != epoch or next_age_s > horizon_s:
@@ -572,6 +579,7 @@ class SocNavObservationFusion:
                 velocity_copy,
                 next_age_s,
                 seen_epoch,
+                seen_id,
             )
             keep_positions.append(predicted_position)
             keep_velocities.append(velocity_copy)
@@ -729,7 +737,10 @@ class SocNavObservationFusion:
                 if track.track_id not in used_track_ids
                 and track.last_observation_slot == source_index
             ]
-            if len(matches) == 1:
+            # A full tracker can leave a visible detection unassigned. Only restore
+            # an ID that belonged to the sighting being extrapolated.
+            sighting = self._lost_pedestrian_memory.get(source_index)
+            if len(matches) == 1 and sighting is not None and matches[0].track_id == sighting[-1]:
                 track_ids[output_index] = matches[0].track_id
                 used_track_ids.add(matches[0].track_id)
         return track_ids
@@ -879,6 +890,7 @@ class SocNavObservationFusion:
             ped_positions=ped_positions,
             ped_velocities=ped_velocities,
             visibility_mask=visibility_mask,
+            source_track_ids=source_track_ids,
         )
         ped_track_ids = self._track_ids_for_presentation_rows(
             source_indices=source_indices,

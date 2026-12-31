@@ -952,3 +952,35 @@ def test_replaced_slot_leaves_no_nearby_grid_or_list_entry(monkeypatch: pytest.M
         assert replaced["pedestrians_count"][0] == 0
     finally:
         env.close()
+
+
+@pytest.mark.parametrize("remember", [False, True])
+def test_full_tracker_does_not_reuse_lost_id(remember: bool) -> None:
+    """An unmatched detection and its later extrapolation must stay unidentified."""
+    config = RobotSimulationConfig()
+    config.observation_visibility = ObservationVisibilitySettings(
+        enabled=True,
+        max_range_m=8.0,
+        memory_for_lost_pedestrians=remember,
+        lost_pedestrian_memory_horizon_s=1.0,
+        include_track_ids=True,
+        tracking_config={"enabled": True, "max_tracks": 1, "confirmation_steps": 1},
+    )
+    sim = _build_socnav_simulator([[2, 0]])
+    route = SimpleNamespace(global_ped_offset=0, respawn_epochs={})
+    sim.peds_behaviors = [route]
+    fusion = SocNavObservationFusion(simulator=sim, env_config=config, max_pedestrians=1)
+    first_id = fusion.next_obs()["pedestrians"]["track_id"][0]
+    assert first_id > 0
+    sim.ped_pos[0] = [0, 10]
+    occluded = fusion.next_obs()["pedestrians"]
+    assert occluded["track_id"][0] == (first_id if remember else -1)
+    sim.ped_pos[0] = [0, 7]
+    route.respawn_epochs[0] = 1
+    newcomer = fusion.next_obs()["pedestrians"]
+    assert newcomer["count"][0] == 1
+    assert newcomer["track_id"][0] == -1
+    sim.ped_pos[0] = [0, 10]
+    hidden = fusion.next_obs()["pedestrians"]
+    assert hidden["count"][0] == int(remember)
+    assert hidden["track_id"][0] == -1

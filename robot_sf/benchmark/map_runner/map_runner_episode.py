@@ -216,7 +216,11 @@ from robot_sf.gym_env.reset_metadata import resolve_map_id
 from robot_sf.gym_env.unified_config import RobotSimulationConfig  # noqa: TC001
 from robot_sf.planner.safety_shield import shield_metrics_from_stats
 from robot_sf.robot.bicycle_drive import BicycleDriveSettings
-from robot_sf.robot.reverse_drive import bound_drive_settings, warn_unsupported_reverse
+from robot_sf.robot.reverse_drive import (
+    bound_drive_settings,
+    plant_reverse_binding,
+    warn_unsupported_reverse,
+)
 from robot_sf.robot.safety_wrapper import DeadlockRecoveryMonitor  # noqa: TC001
 from robot_sf.sim.spawn_validation import reset_spawn_clearance
 
@@ -1608,6 +1612,7 @@ def _compute_post_loop_metrics(  # noqa: PLR0913
     completion_policy: str = "waypoint_radius_v1",
     seed: int | None = None,
     robot_headings: list[float],
+    robot_forward_speeds: list[float] | None = None,
     hybrid_command_sources: list[str | None] | None = None,
     ped_positions: list[np.ndarray],
     ped_forces: list[np.ndarray],
@@ -1732,6 +1737,7 @@ def _compute_post_loop_metrics(  # noqa: PLR0913
             robot_radius=float(getattr(robot_config, "radius", 1.0)),
             ped_radius=float(getattr(config.sim_config, "ped_radius", 0.4)),
             episode_metadata=_episode_metadata_for_benchmark_metrics(scenario, map_def),
+            robot_forward_speed=_aligned_forward_speed(robot_forward_speeds, len(robot_positions)),
         )
         if robot_force_samples:
             if len(robot_force_samples) != len(ped_positions):
@@ -2000,6 +2006,7 @@ class _EpisodeStepLoopResult:
     route_waypoints: np.ndarray | None = None
     goal_zone: np.ndarray | None = None
     completion_policy: str = "waypoint_radius_v1"
+    robot_forward_speeds: list[float] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -2025,6 +2032,8 @@ class _StepLoopState:
     previous_collision_ped_pos: np.ndarray | None = None
     robot_positions: list[np.ndarray] = field(default_factory=list)
     robot_headings: list[float] = field(default_factory=list)
+    # Signed plant forward speed per post-step sample (issue #10675).
+    robot_forward_speeds: list[float] = field(default_factory=list)
     ped_positions: list[np.ndarray] = field(default_factory=list)
     ped_forces: list[np.ndarray] = field(default_factory=list)
     robot_force_samples: list[dict[str, Any]] = field(default_factory=list)
@@ -2962,6 +2971,7 @@ def _step_snapshot_and_record(
             if forces_arr.shape != peds.shape:
                 forces_arr = np.zeros_like(peds, dtype=float)
     state.robot_positions.append(robot_pos)
+    state.robot_forward_speeds.append(_plant_forward_speed(env.simulator))
     state.ped_positions.append(peds)
     if slc.record_forces and forces_arr is not None:
         state.ped_forces.append(forces_arr)
@@ -2996,6 +3006,50 @@ def _step_snapshot_and_record(
         step_visibility_reason,
         ped_headings,
     )
+
+
+def _aligned_forward_speed(speeds: list[float] | None, sample_count: int) -> np.ndarray | None:
+    """Return a complete finite signed-speed record, or None when it is unavailable.
+
+    Returns:
+        (T,) signed speeds aligned with the post-step positions, or None.
+    """
+    if not speeds or len(speeds) != sample_count:
+        return None
+    arr = np.asarray(speeds, dtype=float)
+    return arr if np.isfinite(arr).all() else None
+
+
+def _trace_forward_speed(speeds: list[float]) -> float | None:
+    """Return the latest signed plant speed for the step trace, or None if unavailable.
+
+    Returns:
+        Signed speed in m/s, or None for holonomic robots and missing records.
+    """
+    if not speeds or not math.isfinite(speeds[-1]):
+        return None
+    return float(speeds[-1])
+
+
+def _plant_forward_speed(simulator: Any) -> float:
+    """Return the signed forward speed the plant applied in the last step (issue #10675).
+
+    Returns:
+        Signed linear speed in m/s (negative while reversing), or NaN without a robot.
+    """
+    robots = getattr(simulator, "robots", None)
+    if not robots:
+        return float("nan")
+    config = getattr(robots[0], "config", None)
+    if not any(hasattr(config, name) for name in ("min_linear_speed", "min_velocity")):
+        return float("nan")  # holonomic robots have no signed forward axis
+    speed = getattr(robots[0], "current_speed", None)
+    if speed is None:
+        return float("nan")
+    try:
+        return float(speed[0])
+    except (TypeError, IndexError, ValueError):
+        return float("nan")
 
 
 def _trace_surface_radii_m(config: RobotSimulationConfig) -> tuple[float, float]:
@@ -3138,6 +3192,8 @@ def _step_build_simulation_trace(
             "position": [float(sim.robot_pos[0]), float(sim.robot_pos[1])],
             "heading": float(sim.heading),
             "velocity": [float(robot_velocity[0]), float(robot_velocity[1])],
+            # Signed plant speed, negative while reversing (issue #10675).
+            "forward_speed_m_s": _trace_forward_speed(state.robot_forward_speeds),
         },
         "pedestrians": trace_pedestrians,
         "planner": planner_payload,
@@ -3646,6 +3702,7 @@ def _build_step_loop_result(state: _StepLoopState) -> _EpisodeStepLoopResult:
         collision_events=state.collision_events,
         robot_positions=state.robot_positions,
         robot_headings=state.robot_headings,
+        robot_forward_speeds=state.robot_forward_speeds,
         ped_positions=state.ped_positions,
         ped_forces=state.ped_forces,
         robot_force_samples=state.robot_force_samples,
@@ -3885,20 +3942,29 @@ def _setup_and_run_step_loop(args: _StepLoopSetupArgs) -> _EpisodeStepLoopResult
                 args.config, state.map_def, args.scenario
             ),
         )
-        _execute_step_loop(
-            state,
-            slc,
-            env=env,
-            planner_stats=args.planner_runtime.planner_stats,
-            horizon_val=args.horizon_val,
-            normalize_budget_timeout=(
-                _has_authored_horizon_schedule(args.scenario or {})
-                or (args.scenario or {}).get("metadata", {}).get("campaign_horizon", {}).get("mode")
-                == "fixed"
+        # Issue #10675: the live plant is the one reverse switch; every command
+        # projection inside the loop admits exactly its signed speed range.
+        with plant_reverse_binding(bound_drive_settings(env)):
+            _execute_step_loop(
+                state,
+                slc,
+                env=env,
+                planner_stats=args.planner_runtime.planner_stats,
+                horizon_val=args.horizon_val,
+                normalize_budget_timeout=(
+                    _has_authored_horizon_schedule(args.scenario or {})
+                    or (args.scenario or {})
+                    .get("metadata", {})
+                    .get("campaign_horizon", {})
+                    .get("mode")
+                    == "fixed"
+                )
+                and (args.scenario or {})
+                .get("metadata", {})
+                .get("scenario_horizon", {})
+                .get("policy")
+                != "legacy_runner_cap",
             )
-            and (args.scenario or {}).get("metadata", {}).get("scenario_horizon", {}).get("policy")
-            != "legacy_runner_cap",
-        )
         state.planner_obstacle_force_law_metadata = _read_policy_obstacle_force_law_metadata(
             args.planner_runtime.policy_fn
         )
@@ -5791,6 +5857,7 @@ def run_map_episode(  # noqa: PLR0913
         completion_policy=loop_result.completion_policy,
         seed=seed,
         robot_headings=loop_result.robot_headings,
+        robot_forward_speeds=loop_result.robot_forward_speeds,
         hybrid_command_sources=loop_result.hybrid_command_sources,
         ped_positions=loop_result.ped_positions,
         ped_forces=loop_result.ped_forces,

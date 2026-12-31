@@ -29,7 +29,7 @@ from robot_sf.planner.safety_shield import (
     shield_contract_metadata,
     update_shield_stats,
 )
-from robot_sf.robot.reverse_drive import bound_drive_settings
+from robot_sf.robot.reverse_drive import bound_drive_settings, reverse_command_limits
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -133,19 +133,10 @@ def build_adapter_policy(  # noqa: C901
             nonlocal adapter_kinematics_model
             adapter.bind_env(env)
             drive = bound_drive_settings(env, adapter=adapter)
-            if getattr(drive, "limited_reverse", False):
-                adapter_kinematics_model = resolve_benchmark_kinematics_model(
-                    robot_kinematics=robot_kinematics,
-                    command_limits={
-                        **algo_config,
-                        "limited_reverse": True,
-                        "max_reverse_speed": drive.max_reverse_speed,
-                    },
-                )
-            else:
-                adapter_kinematics_model = resolve_benchmark_kinematics_model(
-                    robot_kinematics=robot_kinematics, command_limits=algo_config
-                )
+            adapter_kinematics_model = resolve_benchmark_kinematics_model(
+                robot_kinematics=robot_kinematics,
+                command_limits={**algo_config, **reverse_command_limits(drive)},
+            )
             _policy._kinematics_model = adapter_kinematics_model
 
         _policy._planner_bind_env = _bind_env

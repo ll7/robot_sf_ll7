@@ -7,7 +7,12 @@ from typing import Any
 import numpy as np
 
 from robot_sf.common.math_utils import wrap_angle_pi as _normalize_heading
-from robot_sf.planner.kinematics_model import KinematicsModel, resolve_benchmark_kinematics_model
+from robot_sf.planner.kinematics_model import (
+    KinematicsModel,
+    bind_projection_to_plant,
+    resolve_benchmark_kinematics_model,
+)
+from robot_sf.robot.reverse_drive import bound_plant_reverse_cap
 
 
 def _require_finite(name: str, value: float) -> float:
@@ -36,9 +41,13 @@ def ppo_action_to_unicycle(
         Tuple ``(linear_velocity, angular_velocity, conversion_mode)`` where
         conversion_mode is either ``"native"`` or ``"adapter"``.
     """
-    model = kinematics_model or resolve_benchmark_kinematics_model(
-        robot_kinematics=robot_kinematics,
-        command_limits=cfg,
+    model = bind_projection_to_plant(
+        kinematics_model
+        or resolve_benchmark_kinematics_model(
+            robot_kinematics=robot_kinematics,
+            command_limits=cfg,
+        ),
+        bound_plant_reverse_cap(),
     )
     if "v" in action and "omega" in action:
         v = _require_finite("v", float(action["v"]))

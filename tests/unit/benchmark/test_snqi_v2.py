@@ -3610,7 +3610,7 @@ def test_scenario_routes_refuse_untrusted_config_paths(tmp_path, path_kind):
 
 
 # Canonical definitions plus force contracts; pinned independently of the digest helper.
-DEFINITIONS_SHA256 = "2deac327cf6636cf4e2cb242b245d7f09963ad64401b231b610365be5de8297c"
+DEFINITIONS_SHA256 = "48a948687c2de3ae7eaa9ccd5939ca0bd796d3bcad388ee887f62bea470273a4"
 
 
 def _digest_bound_files(spec_files):

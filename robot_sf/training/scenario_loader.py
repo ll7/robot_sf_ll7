@@ -2021,6 +2021,50 @@ def _reverse_robot_settings(overrides: Mapping[str, Any]) -> dict[str, Any]:
     return kwargs
 
 
+def _resolve_reverse_alias(kwargs: dict[str, Any], *, forward_cap: float) -> None:
+    """Map the deprecated ``allow_backwards`` selector onto the one reverse switch.
+
+    ``limited_reverse`` with ``max_reverse_speed`` is the canonical reverse switch
+    (issue #10675). ``allow_backwards: true`` remains accepted as a deprecated
+    alias for reverse at the forward cap and is completed in place, so planners
+    that read either selector see the same plant. Contradictory pairs fail closed.
+
+    Raises:
+        ValueError: If the two selectors disagree.
+    """
+    from robot_sf.robot.reverse_drive import check_reverse_selectors  # noqa: PLC0415
+
+    allow = kwargs.get("allow_backwards")
+    limited = kwargs.get("limited_reverse")
+    if allow is False and limited is True:
+        raise ValueError(
+            "contradictory reverse settings: allow_backwards=false with limited_reverse=true; "
+            "drop allow_backwards and set limited_reverse and max_reverse_speed"
+        )
+    if allow is not True:
+        return
+    if limited is False:
+        raise ValueError(
+            "contradictory reverse settings: allow_backwards=true with limited_reverse=false; "
+            "set limited_reverse=true and max_reverse_speed instead"
+        )
+    if limited is True or "max_reverse_speed" in kwargs:
+        check_reverse_selectors(
+            allow_backwards=True,
+            limited_reverse=True,
+            max_reverse_speed=kwargs.get("max_reverse_speed", 0.5),
+            forward_cap=forward_cap,
+        )
+    else:
+        logger.warning(
+            "robot_config.allow_backwards is deprecated; read as limited_reverse=true with "
+            "max_reverse_speed equal to the forward cap {} m/s (issue #10675)",
+            forward_cap,
+        )
+    kwargs["limited_reverse"] = True
+    kwargs["max_reverse_speed"] = float(forward_cap)
+
+
 def _differential_robot_settings(overrides: Mapping[str, Any]) -> DifferentialDriveSettings:
     """Build differential-drive settings from scenario overrides.
 
@@ -2066,6 +2110,10 @@ def _differential_robot_settings(overrides: Mapping[str, Any]) -> DifferentialDr
             field_name="allow_backwards",
         )
     kwargs.update(_reverse_robot_settings(overrides))
+    _resolve_reverse_alias(
+        kwargs,
+        forward_cap=kwargs.get("max_linear_speed", DifferentialDriveSettings.max_linear_speed),
+    )
     return DifferentialDriveSettings(**kwargs)
 
 
@@ -2102,6 +2150,9 @@ def _bicycle_robot_settings(overrides: Mapping[str, Any]) -> BicycleDriveSetting
             field_name="allow_backwards",
         )
     kwargs.update(_reverse_robot_settings(overrides))
+    _resolve_reverse_alias(
+        kwargs, forward_cap=kwargs.get("max_velocity", BicycleDriveSettings.max_velocity)
+    )
     return BicycleDriveSettings(**kwargs)
 
 

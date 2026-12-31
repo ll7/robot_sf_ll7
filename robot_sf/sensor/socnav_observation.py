@@ -19,6 +19,7 @@ from shapely.prepared import prep
 from robot_sf.common.math_utils import wrap_angle_pi, wrap_angle_pi_array
 from robot_sf.gym_env.unified_config import RobotSimulationConfig
 from robot_sf.nav.map_config import MapDefinition
+from robot_sf.ped_npc.identity import respawn_epochs_by_row
 from robot_sf.planner.predictive_foresight import (
     PredictiveForesightEncoder,
     predictive_foresight_config_from_source,
@@ -361,7 +362,7 @@ class SocNavObservationFusion:
         self._cache_position_cap_value: np.ndarray | None = None
         self._cache_position_cap_width: float | None = None
         self._cache_position_cap_height: float | None = None
-        self._lost_pedestrian_memory: dict[int, tuple[np.ndarray, np.ndarray, float]] = {}
+        self._lost_pedestrian_memory: dict[int, tuple[np.ndarray, np.ndarray, float, int]] = {}
 
     def reset_cache(self) -> None:
         """Reset internal caches to match the SensorFusion interface."""
@@ -540,14 +541,16 @@ class SocNavObservationFusion:
         keep_velocities: list[np.ndarray] = []
         keep_source_indices: list[int] = []
         live_ids = set(range(ped_positions.shape[0]))
+        epochs = respawn_epochs_by_row(self.simulator)
 
         for ped_idx, (position, velocity, visible) in enumerate(
             zip(ped_positions, ped_velocities, visibility_mask, strict=True)
         ):
+            epoch = epochs.get(ped_idx, 0)
             if bool(visible):
                 position_copy = np.asarray(position, dtype=np.float32).copy()
                 velocity_copy = np.asarray(velocity, dtype=np.float32).copy()
-                self._lost_pedestrian_memory[ped_idx] = (position_copy, velocity_copy, 0.0)
+                self._lost_pedestrian_memory[ped_idx] = (position_copy, velocity_copy, 0.0, epoch)
                 keep_positions.append(position_copy)
                 keep_velocities.append(velocity_copy)
                 keep_source_indices.append(ped_idx)
@@ -556,9 +559,10 @@ class SocNavObservationFusion:
             remembered = self._lost_pedestrian_memory.get(ped_idx)
             if remembered is None:
                 continue
-            last_position, last_velocity, age_s = remembered
+            last_position, last_velocity, age_s, seen_epoch = remembered
             next_age_s = age_s + step_s
-            if next_age_s > horizon_s:
+            # A route slot can change occupants while outside the field of view.
+            if seen_epoch != epoch or next_age_s > horizon_s:
                 self._lost_pedestrian_memory.pop(ped_idx, None)
                 continue
             predicted_position = (last_position + last_velocity * step_s).astype(np.float32)
@@ -567,6 +571,7 @@ class SocNavObservationFusion:
                 predicted_position,
                 velocity_copy,
                 next_age_s,
+                seen_epoch,
             )
             keep_positions.append(predicted_position)
             keep_velocities.append(velocity_copy)

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+* **SocNav observations.** When a route pedestrian leaves, the observation now
+  discards their remembered position as soon as another pedestrian takes their
+  slot. Temporarily hidden pedestrians still retain their usual memory horizon.
+
 * **0.1.0 prediction-planner default (#10181).** Binding a differential-drive environment
   selects native-motion prediction; binding static geometry also makes the
   `native_motion_static_footprint_v2` swept-footprint veto always on, with no opt-in flag.

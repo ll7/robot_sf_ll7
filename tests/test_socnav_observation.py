@@ -852,3 +852,103 @@ def test_position_cap_cache_refreshes_on_map_def_change() -> None:
     # Verify next_obs() also respects refreshed caps
     cap_via_obs = fusion.next_obs()["map"]["size"]
     np.testing.assert_array_equal(cap_via_obs, np.array([60.0, 60.0], dtype=np.float32))
+
+
+def _memory_scene() -> tuple[SimpleNamespace, SimpleNamespace, SocNavObservationFusion]:
+    """Place one persistent pedestrian and one recyclable route slot in view."""
+    config = RobotSimulationConfig()
+    config.observation_visibility = ObservationVisibilitySettings(
+        enabled=True,
+        fov_degrees=90.0,
+        memory_for_lost_pedestrians=True,
+        lost_pedestrian_memory_horizon_s=1.0,
+    )
+    sim = _build_socnav_simulator([[2, 0], [3, 0]], [[1, 0], [0, 0]])
+    route = SimpleNamespace(global_ped_offset=1, respawn_epochs={})
+    sim.peds_behaviors = [SimpleNamespace(), route]
+    fusion = SocNavObservationFusion(simulator=sim, env_config=config, max_pedestrians=4)
+    assert fusion.next_obs()["pedestrians"]["count"][0] == 2
+    sim.ped_pos[:] = [[0, 4], [0, 5]]
+    return sim, route, fusion
+
+
+def test_replaced_slot_preserves_only_other_occluded_track() -> None:
+    """A second replacement must also invalidate the last sighting in that slot."""
+    sim, route, fusion = _memory_scene()
+    for epoch, expected_x in ((1, 2.1), (2, 2.3)):
+        route.respawn_epochs[0] = epoch
+        rows = fusion.next_obs()["pedestrians"]
+        assert rows["count"][0] == 1
+        np.testing.assert_allclose(rows["positions"][0], [expected_x, 0], atol=1e-6)
+        sim.ped_pos[1] = [4 + epoch, 0]
+        rows = fusion.next_obs()["pedestrians"]
+        assert rows["count"][0] == 2
+        np.testing.assert_allclose(rows["positions"][1], sim.ped_pos[1])
+        sim.ped_pos[1] = [0, 5]
+
+
+def test_replaced_slot_absent_from_forecast(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Only the still-present walker may occupy a forecast input row."""
+    from robot_sf.planner.socnav_prediction import PredictionPlannerAdapter
+
+    _, route, fusion = _memory_scene()
+    route.respawn_epochs[0] = 1
+    planner = PredictionPlannerAdapter()
+    monkeypatch.setattr(planner, "_ensure_model", lambda: None)
+    state, mask, _, _ = planner._build_model_input(fusion.next_obs())
+    assert mask.sum() == 1
+    np.testing.assert_allclose(state[0, :2], [2.1, 0])
+
+
+def test_replaced_slot_reset_forgets_same_epoch() -> None:
+    """An episode reset must discard even tracks whose epoch matches again."""
+    _, _, fusion = _memory_scene()
+    fusion.reset_cache()
+    assert fusion.next_obs()["pedestrians"]["count"][0] == 0
+
+
+def test_replaced_slot_leaves_no_nearby_grid_or_list_entry(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Compare the live grid and flattened list when a visible walker respawns far away."""
+    from robot_sf.gym_env.environment_factory import make_robot_env
+    from robot_sf.gym_env.observation_mode import ObservationMode
+    from robot_sf.nav.occupancy_grid import GridChannel, GridConfig
+
+    config = RobotSimulationConfig(
+        observation_mode=ObservationMode.SOCNAV_STRUCT,
+        observation_visibility=ObservationVisibilitySettings(
+            enabled=True,
+            max_range_m=5.0,
+            fov_degrees=360.0,
+            memory_for_lost_pedestrians=True,
+            lost_pedestrian_memory_horizon_s=1.0,
+        ),
+        use_occupancy_grid=True,
+        include_grid_in_observation=True,
+        grid_config=GridConfig(
+            use_ego_frame=True,
+            width=10,
+            height=10,
+            resolution=0.2,
+            channels=[GridChannel.OBSTACLES, GridChannel.PEDESTRIANS],
+        ),
+    )
+    env = make_robot_env(config=config)
+    try:
+        env.reset()
+        sim = env.simulator
+        positions = np.array([sim.robot_poses[0][0]], dtype=float) + [2, 0]
+        route = SimpleNamespace(global_ped_offset=0, respawn_epochs={})
+        monkeypatch.setattr(sim, "peds_behaviors", [route])
+        monkeypatch.setattr(sim, "step_once", lambda actions: None)
+        monkeypatch.setattr(type(sim), "ped_pos", property(lambda _: positions))
+        monkeypatch.setattr(type(sim), "ped_vel", property(lambda _: np.zeros_like(positions)))
+        first = env.step(np.zeros(2))[0]
+        assert first["occupancy_grid"][1].any()
+        assert first["pedestrians_count"][0] == 1
+        positions[0, 0] += 20
+        route.respawn_epochs[0] = 1
+        replaced = env.step(np.zeros(2))[0]
+        assert not replaced["occupancy_grid"][1].any()
+        assert replaced["pedestrians_count"][0] == 0
+    finally:
+        env.close()

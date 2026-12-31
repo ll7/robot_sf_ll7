@@ -859,7 +859,7 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
         if np.any(action != 0.0) or cost >= self.config.invalid_sequence_cost:
             return action, cost
 
-        def unbiased_cost(command):
+        def unbiased_cost(command: Any) -> float:
             # Anchoring a held command to itself removes only the per-step
             # proposal penalty. Smoothness and all hard checks still apply.
             return self._sequence_rollout(

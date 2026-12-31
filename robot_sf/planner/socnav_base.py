@@ -51,6 +51,7 @@ _SOCNAV_CONFIG_INIT_KEYS = frozenset(
         "sampling_repulsion_weight",
         "predictive_occupancy_version",
         "predictive_heading_lattice_version",
+        "social_force_creep_braking",
     }
 )
 
@@ -529,6 +530,8 @@ class SocNavPlannerConfig:
     # robot can brake to a stop before the nearest surface along the swept path.
     sampling_braking_envelope: bool = False
     sampling_braking_margin: float = 0.1
+    # Keep the optional v2 balance guard out of historical serialized settings.
+    social_force_creep_braking: InitVar[bool] = field(default=False, kw_only=True)
 
     def __setattr__(self, name: str, value: Any) -> None:
         """Resolve versioned force selectors immediately and retain provenance."""
@@ -596,6 +599,10 @@ class SocNavPlannerConfig:
             self.predictive_occupancy_version = init_vars[3]
         if len(init_vars) > 4:
             self.predictive_heading_lattice_version = init_vars[4]
+        if len(init_vars) > 5:
+            if not isinstance(init_vars[5], bool):
+                raise TypeError("social_force_creep_braking must be a boolean")
+            self.social_force_creep_braking = init_vars[5]
 
     def __getattribute__(self, name: str) -> Any:
         """Expose the resolved kernel selector without serializing its default.
@@ -644,6 +651,8 @@ class SocNavPlannerConfig:
             overrides["predictive_heading_lattice_version"] = (
                 self.predictive_heading_lattice_version
             )
+        if self.social_force_creep_braking:
+            overrides["social_force_creep_braking"] = True
         return overrides
 
     def to_dict(self) -> dict[str, Any]:

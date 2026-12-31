@@ -319,6 +319,20 @@ The current interface is designed to be forward-compatible:
 - New observation fields can be optional
 - Action space extensions (e.g., acceleration) can be supported
 
+## Braking room for balance creep
+
+In the `social_force` algorithm configuration, set `social_force_creep_braking: true`
+with `social_force_planner_version: resolution_independent_v2` to condition the
+10% forward speed floor on available space. The default is off.
+
+At force balance the planner checks a straight segment of length
+`v * dt + v² / (2 * deceleration)` against observed pedestrian discs and visible
+wall patches. It uses the greater of forward speed and creep speed, the observed
+timestep and the bound drive limits (differential-drive defaults if unbound).
+If the robot footprint would touch an object ahead, the planner keeps the
+projected speed and the usual turn. This only removes the floor. It does not
+predict pedestrian motion or guarantee a collision-free turning arc.
+
 ## References
 
 1. Helbing, D., & Molnár, P. (1995). Social force model for pedestrian dynamics. Physical Review E, 51(4), 4282.

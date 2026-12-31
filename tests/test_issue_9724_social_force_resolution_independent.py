@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 import yaml
 
-from robot_sf.benchmark.map_runner.map_runner import _run_map_episode
+from robot_sf.benchmark.map_runner.map_runner import _build_socnav_config, _run_map_episode
 from robot_sf.planner.socnav import (
     SOCIAL_FORCE_PLANNER_LEGACY_V1,
     SOCIAL_FORCE_PLANNER_RESOLUTION_INDEPENDENT_V2,
@@ -503,3 +503,51 @@ def test_narrow_doorway_dev_seeds_bound_spin_without_turn_flips(seed: int) -> No
         "collision_event": False,
         "timeout_event": True,
     }
+
+
+@pytest.mark.parametrize(
+    ("gap", "dt", "can_creep"), [(0.01, 0.1, False), (0.03, 0.1, True), (0.03, 0.3, False)]
+)
+def test_balance_creep_needs_braking_room_at_standing_person(gap, dt, can_creep):
+    """The floor needs 0.1 * dt plus 0.005 m to stop at unit deceleration."""
+    obs = _observation(peds=np.array([[ROBOT_RADIUS + 0.4 + gap, 0.0]]), dt=dt)
+    # With tau * weight = 0.4, this repulsion almost cancels the 1 m/s goal
+    # target at both gaps. The nearer disc pushes the target just behind us.
+    options = {
+        "social_force_planner_version": V2,
+        "social_force_ped_version": "surface_v3",
+        "social_force_ped_v3_strength": 2.6,
+    }
+    legacy = _build_socnav_config(options)
+    guarded = _build_socnav_config({**options, "social_force_creep_braking": True})
+    v, w = SocialForcePlannerAdapter(legacy).plan(obs)
+    assert v == pytest.approx(0.1)
+    assert w == legacy.max_angular_speed
+    linear, angular = SocialForcePlannerAdapter(guarded).plan(obs)
+    assert angular == w
+    if can_creep:
+        assert linear == v
+    elif gap == 0.01:
+        assert linear == 0.0
+    else:
+        # Removing the floor preserves the force model's small forward component.
+        assert 0.0 < linear < v
+    assert "social_force_creep_braking" not in legacy.to_dict()
+    assert guarded.to_dict()["social_force_creep_braking"] is True
+
+
+def test_balance_creep_checks_the_bound_brake_limit_at_a_wall() -> None:
+    """A 5 cm gap fits a 1.5 cm stop, but not a 6 cm stop with weaker brakes."""
+    from types import SimpleNamespace
+
+    config = SocNavPlannerConfig(
+        social_force_planner_version=V2,
+        social_force_creep_braking=True,
+        social_force_obstacle_v2_strength=2.8,
+    )
+    obs = _with_grid(_observation(), 0.05, lambda x, _y: x > ROBOT_RADIUS + 0.05)
+    assert SocialForcePlannerAdapter(config).plan(obs)[0] == pytest.approx(0.1)
+    adapter = SocialForcePlannerAdapter(config)
+    drive = SimpleNamespace(max_linear_decel=0.1)
+    adapter.bind_env(SimpleNamespace(env_config=SimpleNamespace(robot_config=drive)))
+    assert adapter.plan(obs) == (0.0, config.max_angular_speed)

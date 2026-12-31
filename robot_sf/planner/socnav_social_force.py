@@ -26,6 +26,8 @@ from robot_sf.planner.socnav_base import (
     resolve_social_force_ped_version,
     resolve_social_force_planner_version,
 )
+from robot_sf.planner.socnav_sampling_v2 import stopping_distance
+from robot_sf.robot.differential_drive import DifferentialDriveSettings
 from robot_sf.sim.pedestrian_model_variants import _pairwise_social_force_kernel
 
 SamplingPlannerAdapter = _socnav.SamplingPlannerAdapter
@@ -338,7 +340,9 @@ class SocialForcePlannerAdapter(SamplingPlannerAdapter):
             goal_ahead = (
                 float(to_goal @ np.array([np.cos(robot_heading), np.sin(robot_heading)])) > 0.0
             )
-            return self._unicycle_command_v2(speed, heading_error, goal_ahead=goal_ahead)
+            return self._unicycle_command_v2(
+                speed, heading_error, goal_ahead=goal_ahead, observation=observation
+            )
         angular = float(
             np.clip(
                 self.config.angular_gain * heading_error,
@@ -356,7 +360,12 @@ class SocialForcePlannerAdapter(SamplingPlannerAdapter):
         return linear, angular
 
     def _unicycle_command_v2(
-        self, speed: float, heading_error: float, *, goal_ahead: bool
+        self,
+        speed: float,
+        heading_error: float,
+        *,
+        goal_ahead: bool,
+        observation: dict | None = None,
     ) -> tuple[float, float]:
         """Map a desired world velocity to (v, w) for ``resolution_independent_v2``.
 
@@ -383,7 +392,8 @@ class SocialForcePlannerAdapter(SamplingPlannerAdapter):
           interaction forces cancel and the target's direction is noise.  The
           robot keeps turning in its current direction and creeps forward at
           10 % of its speed limit (turn radius 0.1 m at the defaults), which
-          moves it off the balance point.
+          moves it off the balance point. With social_force_creep_braking,
+          apply this floor only if the forward stopping distance is clear.
         * Hysteresis: otherwise, when ``|error| > 150 deg`` keep the previous
           turn direction, so a target that flips around the robot's back does
           not reverse the turn every step.
@@ -421,7 +431,12 @@ class SocialForcePlannerAdapter(SamplingPlannerAdapter):
             angular = (self._avoid_side or self._last_turn_sign or 1.0) * max_turn
             # Creep forward slowly (radius v/w = 0.1 m at the defaults) so the
             # robot leaves the balance point instead of spinning on it.
-            linear = max(linear, self._BALANCE_CREEP_FRACTION * self._speed_limit())
+            floor = self._BALANCE_CREEP_FRACTION * self._speed_limit()
+            if linear < floor and (
+                not self.config.social_force_creep_braking
+                or (observation is not None and self._has_creep_room(observation, floor))
+            ):
+                linear = floor
         elif self._blocked_latched or (backwards and self._avoid_side != 0.0):
             if self._avoid_side == 0.0:
                 lateral = float(np.sin(heading_error))
@@ -439,6 +454,58 @@ class SocialForcePlannerAdapter(SamplingPlannerAdapter):
             # The robot is driving again: a later blockage may pick a new side.
             self._avoid_side = 0.0
         return linear, angular
+
+    def _has_creep_room(self, observation: dict, floor: float) -> bool:
+        """Check the forward stopping segment against observed discs and wall patches.
+
+        Returns:
+            bool: Whether the speed floor fits within the observed gap.
+        """
+        robot, _, pedestrians = self._socnav_fields(observation)
+        position = self._as_1d_float(robot["position"], pad=2)[:2]
+        heading = float(self._as_1d_float(robot["heading"])[0])
+        forward = np.array([np.cos(heading), np.sin(heading)])
+        speed = float(self._as_1d_float(robot.get("speed", [0.0]))[0])
+        drive = getattr(self, "_sampling_drive_settings", None) or DifferentialDriveSettings()
+        radius = float(self._as_1d_float(robot.get("radius", [0.0]))[0])
+        if radius <= 0.0:
+            radius = drive.radius
+        distance = stopping_distance(
+            max(speed, floor), float(drive.max_linear_decel), self._resolve_dt(observation), 0.0
+        )
+
+        def blocked(points: np.ndarray, radii: float | np.ndarray) -> bool:
+            offsets = points - position
+            along = offsets @ forward
+            nearest = np.clip(along, 0.0, distance)[:, None] * forward
+            gaps = np.linalg.norm(offsets - nearest, axis=1) - (radius + radii)
+            return bool(np.any((along > 0.0) & (gaps <= 0.0)))
+
+        count = int(self._as_1d_float(pedestrians.get("count", [0]))[0])
+        if count > 0:
+            people = np.asarray(pedestrians["positions"], dtype=float).reshape(-1, 2)[:count]
+            if blocked(people, self._pedestrian_radii(pedestrians, len(people))):
+                return False
+        walls, _, _ = self._visible_obstacle_points(observation, position, heading)
+        return not blocked(walls, 0.0)
+
+    def _pedestrian_radii(self, ped_state: dict, count: int) -> np.ndarray:
+        """Resolve scalar or per-person radii consistently for force and creep geometry.
+
+        Returns:
+            np.ndarray: A positive radius per observed pedestrian.
+        """
+        default_ped_radius = float(self.config.social_force_ped_v3_default_ped_radius)
+        # Nested observations carry a scalar ``radius``; the flat form carries
+        # ``pedestrians_radius`` (see ``_socnav_fields``).  Either may be absent.
+        raw_radius = ped_state.get("radii", ped_state.get("radius", default_ped_radius))
+        radius_arr = np.atleast_1d(np.asarray(raw_radius, dtype=float)).reshape(-1)
+        if radius_arr.size == count:
+            ped_radii = radius_arr
+        else:
+            scalar = float(radius_arr.flat[0]) if radius_arr.size > 0 else default_ped_radius
+            ped_radii = np.full(count, scalar)
+        return np.where(np.isfinite(ped_radii) & (ped_radii > 0.0), ped_radii, default_ped_radius)
 
     def _planner_version(self) -> str:
         """Return the resolved social-force planner version (issue #9724)."""
@@ -589,20 +656,7 @@ class SocialForcePlannerAdapter(SamplingPlannerAdapter):
         radius = float(robot_radius) if robot_radius else 0.0
         if radius <= 0.0:
             radius = 1.0  # release robot radius; ped_state rarely carries it
-        default_ped_radius = float(self.config.social_force_ped_v3_default_ped_radius)
-        # Nested observations carry a scalar ``radius``; the flat form carries
-        # ``pedestrians_radius`` (see ``_socnav_fields``).  Either may be absent.
-        raw_radius = ped_state.get("radii", ped_state.get("radius", default_ped_radius))
-        radius_arr = np.atleast_1d(np.asarray(raw_radius, dtype=float)).reshape(-1)
-        count = ped_positions.shape[0]
-        if radius_arr.size == count:
-            ped_radii = radius_arr
-        else:
-            scalar = float(radius_arr.flat[0]) if radius_arr.size > 0 else default_ped_radius
-            ped_radii = np.full(count, scalar)
-        ped_radii = np.where(
-            np.isfinite(ped_radii) & (ped_radii > 0.0), ped_radii, default_ped_radius
-        )
+        ped_radii = self._pedestrian_radii(ped_state, len(ped_positions))
         strength = float(self.config.social_force_ped_v3_strength)
         length = max(float(self.config.social_force_ped_v3_length), self._EPS)
         lambda_importance = float(self.config.social_force_lambda_importance)

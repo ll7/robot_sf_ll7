@@ -1,21 +1,25 @@
 # First planner runs on Robot SF 0.2.0
 
-Use a fresh Git clone with the **0.2.0 tag**, uv and Bash. Keep this page open
+Use a Git clone of Robot SF with a clean working tree, uv and Bash. Keep this page open
 in a browser. Switching to the tag loads the matching campaign files and
 replaces the local documentation with the version shipped in that release.
 Run the blocks in order from the checkout root in the same shell.
 
 ## One trip each for eight planners
 
-Select the release. Check that the second command prints `0.2.0` before continuing.
+Fetch the release tags so older clones can find the release. If you already
+have the tag and are offline, skip the fetch. Check that the last command
+prints `0.2.0` before continuing.
 
 ```bash
+git fetch --tags
 git switch --detach 0.2.0
 git describe --tags --exact-match
 ```
 
 Install the dependencies and give Matplotlib a writable configuration and font
-cache directory, including on machines with a read-only home directory.
+cache directory. This setting applies only to Matplotlib. uv also needs
+write access to its own cache.
 
 ```bash
 export MPLCONFIGDIR="$PWD/output/matplotlib"
@@ -24,7 +28,11 @@ uv sync --all-extras
 ```
 
 The following block runs one head-on encounter per planner with one worker.
-It uses the first public development draw and removes the full inventory check
+In a low-priority run on a shared machine, the eight trips took about six
+minutes and the paired drives below took another 77 seconds. Times vary by
+machine. The runner can go quiet for a while between planners.
+
+The example uses the first public development draw and removes the full inventory check
 only from the practice copy. Start with an unused `output/practice` directory.
 Move earlier results aside before repeating the example.
 

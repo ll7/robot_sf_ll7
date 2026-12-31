@@ -89,7 +89,7 @@ git clone https://github.com/ll7/robot_sf_ll7
 cd robot_sf_ll7
 
 scripts/dev/check_runtime_requirements.sh
-# Give Matplotlib a writable configuration directory even with a read-only home.
+# Keep Matplotlib configuration and fonts in a writable directory.
 export MPLCONFIGDIR="$PWD/output/matplotlib"
 mkdir -p "$MPLCONFIGDIR"
 uv sync --all-extras

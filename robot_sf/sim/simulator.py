@@ -171,6 +171,13 @@ class _ForceStageArrays:
 SPAWN_REACTION_TIME_S = 1.0
 
 
+def _unguarded_contact_radii(config: SimulationSettings, robots: list[Robot]) -> tuple[float, ...]:
+    """Return contact distances for unguarded entries, excluding the reaction buffer."""
+    if config.guard_route_respawns:
+        return ()
+    return tuple(float(robot.config.radius) + config.ped_radius for robot in robots)
+
+
 def _spawn_reaction_buffer(speed_m_s: float) -> float:
     """Return the surface margin plus one reaction interval at the supplied speed.
 
@@ -640,13 +647,14 @@ def _build_pysf_simulation(  # noqa: C901, PLR0913
         elif isinstance(behavior, FollowRouteBehavior):
             if foundation_wall:
                 behavior.bind_contact_spawn_clearance(pysf_state, config.ped_radius)
-            if robots and config.guard_route_respawns:
-                # Route-end respawns must not teleport a group onto the robot (issue #9725).
+            if robots:
+                # Keep the live poses for overlap attribution even without a guard.
                 behavior.set_robot_exclusion(
                     robot_pose_provider,
                     max_robot_radius
                     + float(config.ped_radius)
                     + _spawn_reaction_buffer(spawn_config.initial_speed * config.peds_speed_mult),
+                    record_only_radii=_unguarded_contact_radii(config, robots),
                 )
 
     if include_response_law_multipliers:
@@ -2055,8 +2063,9 @@ class Simulator:
         for behavior in self.peds_behaviors:
             if isinstance(behavior, FollowRouteBehavior):
                 behavior.set_robot_exclusion(
-                    (lambda: self.robot_poses) if self.config.guard_route_respawns else None,
+                    lambda: self.robot_poses,
                     exclusion_radius,
+                    record_only_radii=_unguarded_contact_radii(self.config, self.robots),
                 )
 
     def _capture_robot_ped_forces(self) -> None:

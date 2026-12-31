@@ -602,6 +602,15 @@ class SocNavPlannerConfig:
         if len(init_vars) > 5:
             if not isinstance(init_vars[5], bool):
                 raise TypeError("social_force_creep_braking must be a boolean")
+            if (
+                init_vars[5]
+                and self.social_force_planner_version
+                != SOCIAL_FORCE_PLANNER_RESOLUTION_INDEPENDENT_V2
+            ):
+                raise ValueError(
+                    "social_force_creep_braking requires social_force_planner_version: "
+                    "resolution_independent_v2"
+                )
             self.social_force_creep_braking = init_vars[5]
 
     def __getattribute__(self, name: str) -> Any:

@@ -551,3 +551,50 @@ def test_balance_creep_checks_the_bound_brake_limit_at_a_wall() -> None:
     drive = SimpleNamespace(max_linear_decel=0.1)
     adapter.bind_env(SimpleNamespace(env_config=SimpleNamespace(robot_config=drive)))
     assert adapter.plan(obs) == (0.0, config.max_angular_speed)
+
+
+def test_balance_creep_requires_resolution_independent_planner() -> None:
+    """The default planner has no balance floor for this option to change."""
+    with pytest.raises(ValueError, match="social_force_creep_braking.*resolution_independent_v2"):
+        _build_socnav_config({"social_force_creep_braking": True})
+
+
+def _creep_adapter() -> SocialForcePlannerAdapter:
+    return SocialForcePlannerAdapter(
+        SocNavPlannerConfig(social_force_planner_version=V2, social_force_creep_braking=True)
+    )
+
+
+def test_balance_creep_uses_measured_speed() -> None:
+    """A 10 cm gap fits a 1.5 cm creep stop but not a 17.5 cm stop at 0.5 m/s."""
+    adapter = _creep_adapter()
+    person = np.array([[ROBOT_RADIUS + 0.4 + 0.1, 0.0]])
+    assert adapter._has_creep_room(_observation(peds=person), 0.1)
+    assert not adapter._has_creep_room(_observation(peds=person, speed=0.5), 0.1)
+
+
+def test_balance_creep_only_counts_people_ahead() -> None:
+    """Moving away from a person touching the rear clears the contact."""
+    adapter = _creep_adapter()
+    contact = np.array([[ROBOT_RADIUS + 0.4, 0.0]])
+    assert adapter._has_creep_room(_observation(peds=-contact), 0.1)
+    assert not adapter._has_creep_room(_observation(peds=contact), 0.1)
+
+
+@pytest.mark.parametrize("ego", [True, False])
+def test_balance_creep_checks_jamb_joined_to_nearer_side_wall(ego) -> None:
+    """The stop ends 0.6 m ahead, within one robot radius of the jamb corner."""
+    adapter = _creep_adapter()
+    obs = _observation(speed=1.0, heading=np.pi / 2)
+    obs["robot"]["position"] = np.array([2.0, -1.0])
+
+    def occupied(x, y):
+        if not ego:
+            x, y = y + 1.0, 2.0 - x
+        return (y > 1.05) | ((x > 1.35) & (y > 0.65))
+
+    _with_grid(obs, 0.05, occupied)
+    obs["occupancy_grid_meta_use_ego_frame"] = np.array([float(ego)])
+    assert not adapter._has_creep_room(obs, 0.1)
+    obs["robot"]["speed"][0] = 0.0
+    assert adapter._has_creep_room(obs, 0.1)

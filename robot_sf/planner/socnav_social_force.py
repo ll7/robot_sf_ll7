@@ -4,6 +4,7 @@ from math import atan2, pi
 from typing import Any
 
 import numpy as np
+import shapely
 from pysocialforce.config import (
     LEGACY_SHIFTED_GRADIENT_V1,
     OBSTACLE_FORCE_DISTANCE_FLOOR,
@@ -456,7 +457,7 @@ class SocialForcePlannerAdapter(SamplingPlannerAdapter):
         return linear, angular
 
     def _has_creep_room(self, observation: dict, floor: float) -> bool:
-        """Check the forward stopping segment against observed discs and wall patches.
+        """Check the forward stopping segment against observed discs and occupied cells.
 
         Returns:
             bool: Whether the speed floor fits within the observed gap.
@@ -474,20 +475,38 @@ class SocialForcePlannerAdapter(SamplingPlannerAdapter):
             max(speed, floor), float(drive.max_linear_decel), self._resolve_dt(observation), 0.0
         )
 
-        def blocked(points: np.ndarray, radii: float | np.ndarray) -> bool:
-            offsets = points - position
-            along = offsets @ forward
-            nearest = np.clip(along, 0.0, distance)[:, None] * forward
-            gaps = np.linalg.norm(offsets - nearest, axis=1) - (radius + radii)
-            return bool(np.any((along > 0.0) & (gaps <= 0.0)))
-
         count = int(self._as_1d_float(pedestrians.get("count", [0]))[0])
         if count > 0:
             people = np.asarray(pedestrians["positions"], dtype=float).reshape(-1, 2)[:count]
-            if blocked(people, self._pedestrian_radii(pedestrians, len(people))):
+            offsets = people - position
+            along = offsets @ forward
+            nearest = np.clip(along, 0.0, distance)[:, None] * forward
+            radii = self._pedestrian_radii(pedestrians, len(people))
+            gaps = np.linalg.norm(offsets - nearest, axis=1) - (radius + radii)
+            if np.any((along > 0.0) & (gaps <= 0.0)):
                 return False
-        walls, _, _ = self._visible_obstacle_points(observation, position, heading)
-        return not blocked(walls, 0.0)
+
+        # Force patches may merge a jamb into a nearer side wall. Keep the
+        # occupied squares intact and express the stopping segment in grid axes.
+        payload = self._obstacle_grid_payload(observation)
+        if payload is None:
+            return True
+        grid, meta, channel, resolution = payload
+        indices = np.argwhere(grid[channel] >= float(self.config.social_force_obstacle_threshold))
+        origin = self._as_1d_float(meta.get("origin", [0.0, 0.0]), pad=2)
+        centers = self._grid_cell_centers(indices, origin, resolution)
+        if self._as_1d_float(meta.get("use_ego_frame", [0.0]), pad=1)[0] > 0.5:
+            forward = np.array([1.0, 0.0])
+        else:
+            centers -= position
+        half = resolution / 2
+        # Reject distant cells and those entirely behind the robot before building boxes.
+        nearby = np.all(np.abs(centers) <= distance + radius + half, axis=1)
+        ahead = centers @ forward > -half * np.abs(forward).sum()
+        x, y = centers[nearby & ahead].T
+        cells = shapely.box(x - half, y - half, x + half, y + half)
+        segment = shapely.LineString([(0.0, 0.0), distance * forward])
+        return not np.any(shapely.distance(cells, segment) <= radius)
 
     def _pedestrian_radii(self, ped_state: dict, count: int) -> np.ndarray:
         """Resolve scalar or per-person radii consistently for force and creep geometry.

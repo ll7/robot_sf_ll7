@@ -323,11 +323,14 @@ The current interface is designed to be forward-compatible:
 
 In the `social_force` algorithm configuration, set `social_force_creep_braking: true`
 with `social_force_planner_version: resolution_independent_v2` to condition the
-10% forward speed floor on available space. The default is off.
+10% forward speed floor on available space. The option defaults to off.
+Enabling it with the legacy planner raises a configuration error.
 
 At force balance the planner checks a straight segment of length
-`v * dt + v² / (2 * deceleration)` against observed pedestrian discs and visible
-wall patches. It uses the greater of forward speed and creep speed, the observed
+`v * dt + v² / (2 * deceleration)` against observed pedestrian discs ahead
+and occupied grid cells. This check uses the full cell squares, so a door jamb
+still counts when the force calculation merges it with a side wall.
+The planner uses the greater of measured forward speed and creep speed, the observed
 timestep and the bound drive limits (differential-drive defaults if unbound).
 If the robot footprint would touch an object ahead, the planner keeps the
 projected speed and the usual turn. This only removes the floor. It does not

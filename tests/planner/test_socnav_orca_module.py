@@ -369,3 +369,23 @@ def test_orca_fallback_avoids_oncoming_pedestrian_between_walls(monkeypatch) -> 
         if position[0] > 4.0:
             break
     assert position[0] > 4.0
+
+
+def test_orca_fallback_default_processes_pedestrians_before_walls(monkeypatch) -> None:
+    """The first pedestrian bound wins under the legacy projection rule."""
+    monkeypatch.setattr(socnav, "rvo2", None)
+    adapter = orca.ORCAPlannerAdapter(allow_fallback=True)
+    adapter.bind_static_obstacle_points([(-1.02, 0.0)], spacing=0.2)
+    velocity = adapter.plan_velocity_world(_observation(pedestrians=[(0.85, 0.0)]))
+    assert velocity[0] == pytest.approx(-0.25, abs=1e-6)
+
+
+def test_orca_fallback_rejects_invalid_assignment() -> None:
+    """A rejected update must leave the active selector unchanged."""
+    config = socnav.SocNavPlannerConfig()
+    config.orca_minimax_fallback = True
+    with pytest.raises(TypeError, match="orca_minimax_fallback"):
+        config.orca_minimax_fallback = "true"
+    assert config.to_dict()["orca_minimax_fallback"] is True
+    config.orca_minimax_fallback = False
+    assert "orca_minimax_fallback" not in config.to_dict()

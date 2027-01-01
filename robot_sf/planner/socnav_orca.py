@@ -310,6 +310,8 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         begin_line: int,
         radius: float,
         result: np.ndarray,
+        *,
+        minimax: bool = False,
     ) -> np.ndarray:
         """Resolve infeasible constraints via projection (ORCA fallback).
 
@@ -339,8 +341,15 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
                     proj_lines.append(cls._OrcaLine(point=point, direction=direction))
                 temp_result = result.copy()
                 perp_direction = np.array([-lines[i].direction[1], lines[i].direction[0]])
-                _idx, result = cls._linear_program2(proj_lines, radius, perp_direction, True)
-                if cls._det(lines[i].direction, lines[i].point - result) > distance:
+                failed, result = cls._linear_program2(proj_lines, radius, perp_direction, True)
+                # Legacy projection rejects a larger violation of the original line.
+                # Minimax accepts that compromise if the projected problem succeeded.
+                restore = (
+                    failed < len(proj_lines)
+                    if minimax
+                    else cls._det(lines[i].direction, lines[i].point - result) > distance
+                )
+                if restore:
                     result = temp_result
                 distance = cls._det(lines[i].direction, lines[i].point - result)
         return result
@@ -947,12 +956,12 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         return preferred_velocity_world
 
     def _solve_orca_velocity(
-        self, lines: list[_OrcaLine], preferred_velocity: np.ndarray
+        self, lines: list[_OrcaLine], preferred_velocity: np.ndarray, *, num_obst_lines: int = 0
     ) -> np.ndarray:
-        """Solve ORCA constraints for the new velocity.
+        """Solve ORCA constraints, with a static prefix only in minimax mode.
 
         Returns:
-            np.ndarray: Resulting velocity that satisfies the constraints.
+            np.ndarray: Feasible velocity or a compromise for conflicting constraints.
         """
         if not lines:
             return preferred_velocity
@@ -963,12 +972,18 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
             False,
         )
         if line_fail < len(lines):
+            # Unlike segment obstacles, inflated wall discs can require opposite
+            # escape velocities. If the static prefix alone is infeasible, minimize
+            # the worst violation across all lines (van den Berg et al., Eq. 10).
+            if line_fail < num_obst_lines:
+                num_obst_lines = 0
             new_velocity = self._linear_program3(
                 lines,
-                num_obst_lines=0,
+                num_obst_lines=num_obst_lines,
                 begin_line=line_fail,
                 radius=self.config.max_linear_speed,
                 result=new_velocity,
+                minimax=self.config.orca_minimax_fallback is True,
             )
         return new_velocity
 
@@ -1564,23 +1579,28 @@ class ORCAPlannerAdapter(SamplingPlannerAdapter):
         obstacle_positions, obstacle_radii = self._extract_obstacles_from_grid(
             observation, robot_pos, robot_heading
         )
+        obstacle_lines = []
         if obstacle_positions.size:
             obstacle_velocities = np.zeros_like(obstacle_positions, dtype=float)
-            lines.extend(
-                self._build_orca_lines(
-                    robot_pos=robot_pos,
-                    robot_heading=robot_heading,
-                    robot_velocity=robot_velocity,
-                    ped_positions=obstacle_positions,
-                    ped_velocities=obstacle_velocities,
-                    robot_radius=robot_radius,
-                    ped_radius=obstacle_radii,
-                    time_step=time_step,
-                    time_horizon=self.config.orca_time_horizon_obst,
-                    neighbor_dist=self.config.orca_obstacle_range,
-                )
+            obstacle_lines = self._build_orca_lines(
+                robot_pos=robot_pos,
+                robot_heading=robot_heading,
+                robot_velocity=robot_velocity,
+                ped_positions=obstacle_positions,
+                ped_velocities=obstacle_velocities,
+                robot_radius=robot_radius,
+                ped_radius=obstacle_radii,
+                time_step=time_step,
+                time_horizon=self.config.orca_time_horizon_obst,
+                neighbor_dist=self.config.orca_obstacle_range,
             )
-        new_velocity = self._solve_orca_velocity(lines, preferred_velocity)
+        if self.config.orca_minimax_fallback is True:
+            new_velocity = self._solve_orca_velocity(
+                obstacle_lines + lines, preferred_velocity, num_obst_lines=len(obstacle_lines)
+            )
+        else:
+            lines.extend(obstacle_lines)
+            new_velocity = self._solve_orca_velocity(lines, preferred_velocity)
         return self._ego_to_world(new_velocity, robot_heading)
 
     def _heuristic_plan(self, observation: dict) -> tuple[float, float]:

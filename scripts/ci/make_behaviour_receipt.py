@@ -478,6 +478,16 @@ EXECUTION_EVIDENCE_LOCATIONS: dict[str, Any] = {
     },
     "non_runtime_emissions": {
         (
+            "robot_sf/planner/socnav_base.py",
+            "<module>",
+            "orca_minimax_fallback",
+        ): "Planner configuration selector for the Python ORCA projection rule.",
+        (
+            "robot_sf/planner/socnav_base.py",
+            "_config_hash_overrides",
+            "orca_minimax_fallback",
+        ): "Records the opt-in in the configuration hash independently of solver execution.",
+        (
             "robot_sf/benchmark/forecast/forecast_heavy_model_adapter.py",
             "<module>",
             "degraded_status",

@@ -182,3 +182,15 @@ def test_run_episode_with_orca_algo_does_not_crash():
     assert planner_meta.get("algorithm") == "orca"
     assert planner_meta.get("status") == "ok"
     assert planner_meta.get("policy_step_timeout", {}).get("fallback_actions") == 0
+
+
+def test_orca_metadata_identifies_minimax_without_changing_default_hash() -> None:
+    """Preserve historical run identity and distinguish the enabled fallback."""
+    default = OrcaPlanner({}).get_metadata()
+    disabled = OrcaPlanner({"orca_minimax_fallback": False}).get_metadata()
+    enabled = OrcaPlanner({"orca_minimax_fallback": True}).get_metadata()
+    assert default["config_hash"] == "754315fba408fc3d"
+    assert "orca_minimax_fallback" not in default["config"]
+    assert disabled == default
+    assert enabled["config_hash"] == "2a92c857a39b4cfa"
+    assert enabled["config"]["orca_minimax_fallback"] is True

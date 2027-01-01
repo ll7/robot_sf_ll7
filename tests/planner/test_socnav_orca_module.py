@@ -251,3 +251,141 @@ def test_ego_grid_obstacle_extraction_and_forward_probe_contract() -> None:
         goal_direction_world=goal_direction,
         observation=observation,
     )
+
+
+def test_orca_fallback_defaults_to_legacy_projection(monkeypatch) -> None:
+    """With no opt-in, keep the first pedestrian bound and the old config identity."""
+    monkeypatch.setattr(socnav, "rvo2", None)
+    obs = _observation(pedestrians=[(0.85, 0.0), (-0.85, 0.0)])
+    default = orca.ORCAPlannerAdapter(allow_fallback=True)
+    velocity = default.plan_velocity_world(obs)
+    assert velocity[0] == pytest.approx(-0.25, abs=1e-6)
+    disabled = socnav.SocNavPlannerConfig(orca_minimax_fallback=False)
+    explicit = orca.ORCAPlannerAdapter(disabled, allow_fallback=True)
+    assert np.asarray(explicit.plan_velocity_world(obs)).tobytes() == np.asarray(velocity).tobytes()
+    assert disabled.to_dict() == default.config.to_dict()
+    assert "orca_minimax_fallback" not in disabled.to_dict()
+
+
+def test_orca_fallback_selector_round_trip() -> None:
+    """Only an explicit boolean opt-in changes serialized planner identity."""
+    from robot_sf.baselines.orca import _build_socnav_config
+
+    config = _build_socnav_config({"orca_minimax_fallback": True})
+    assert config.to_dict()["orca_minimax_fallback"] is True
+    assert config != socnav.SocNavPlannerConfig()
+    assert _build_socnav_config(config.to_dict()) == config
+    with pytest.raises(TypeError, match="orca_minimax_fallback"):
+        _build_socnav_config({"orca_minimax_fallback": "false"})
+
+
+def _minimax_adapter() -> orca.ORCAPlannerAdapter:
+    """Enable minimax projection for the Python solver."""
+    return orca.ORCAPlannerAdapter(
+        socnav.SocNavPlannerConfig(orca_minimax_fallback=True), allow_fallback=True
+    )
+
+
+@pytest.mark.parametrize(("front", "rear", "expected_vx"), [(0.85, -0.85, 0.0), (0.87, -0.83, 0.1)])
+def test_orca_fallback_balances_opposing_contacts(
+    monkeypatch, front: float, rear: float, expected_vx: float
+) -> None:
+    """Split the unavoidable violation equally, regardless of neighbor order."""
+    monkeypatch.setattr(socnav, "rvo2", None)
+    # At 0.1 s with half responsibility and combined radius 0.9 m, the
+    # incompatible bounds are (-0.25, +0.25) or (-0.15, +0.35) m/s.
+    for pair in ((front, rear), (rear, front)):
+        adapter = _minimax_adapter()
+        obs = _observation(pedestrians=[(x, 0.0) for x in pair])
+        velocity = adapter.plan_velocity_world(obs)
+        assert velocity[0] == pytest.approx(expected_vx, abs=1e-6)
+
+
+def test_orca_fallback_keeps_static_bound_when_pedestrian_conflicts(monkeypatch) -> None:
+    """The pedestrian requires vx <= -0.25, but the wall requires vx >= -0.05."""
+    monkeypatch.setattr(socnav, "rvo2", None)
+    adapter = _minimax_adapter()
+    # Rear clearance 1.02 - 0.5 - 0.1 - 0.12 = 0.30 m. The fallback uses
+    # half the clearance over the three-second obstacle horizon.
+    adapter.bind_static_obstacle_points([(-1.02, 0.0)], spacing=0.2)
+    velocity = adapter.plan_velocity_world(_observation(pedestrians=[(0.85, 0.0)]))
+    assert velocity[0] == pytest.approx(-0.05)
+
+
+@pytest.mark.skipif(socnav.rvo2 is None, reason="RVO2 is optional")
+def test_orca_fallback_matches_native_opposing_contact_velocity() -> None:
+    """Cross-check the symmetric case with the native half-share solver."""
+    obs = _observation(pedestrians=[(0.85, 0.0), (-0.85, 0.0)])
+    adapter = _minimax_adapter()
+    native = adapter.plan_velocity_world(obs)
+    assert native[0] == pytest.approx(0.0, abs=1e-6)
+    assert adapter._heuristic_velocity_world(obs)[0] == pytest.approx(native[0], abs=1e-6)
+
+
+def test_orca_fallback_balances_contradictory_walls_and_pedestrian(monkeypatch) -> None:
+    """Symmetric walls force vy = 0 at the minimax solution of Eq. (10)."""
+    monkeypatch.setattr(socnav, "rvo2", None)
+    adapter = _minimax_adapter()
+    adapter.bind_static_obstacle_points([(0.0, 0.5), (0.0, -0.5)], spacing=0.2)
+    obs = _observation(goal=(8.0, 0.0), pedestrians=[(0.6, 0.0)])
+    obs["robot"]["speed"][0] = 0.5
+    obs["robot"]["radius"][0] = 0.35
+    obs["pedestrians"]["radius"][0] = 0.28
+    vx, vy = adapter.plan_velocity_world(obs)
+
+    # Each wall disc has radius 0.22. Its contact normal is (0.5, ±5) / length.
+    # Moving sideways increases the larger wall violation. On the centreline,
+    # this decreasing bound and the increasing pedestrian violation must meet.
+    length = np.hypot(0.5, 5.0)
+    wall = (5.7 - length) / 2 + (0.5 - vx) * 0.5 / length
+    assert vy == pytest.approx(0.0, abs=1e-6)
+    assert vx - 0.1 == pytest.approx(wall, abs=1e-6)
+
+
+def test_orca_fallback_avoids_oncoming_pedestrian_between_walls(monkeypatch) -> None:
+    """Feed world velocities back to a holonomic robot until the two pass."""
+    monkeypatch.setattr(socnav, "rvo2", None)
+    adapter = _minimax_adapter()
+    walls = [(x, y) for y in (-0.5, 0.5) for x in np.arange(0.0, 3.0, 0.1)]
+    adapter.bind_static_obstacle_points(walls, spacing=0.1)
+    position = np.array([1.0, 0.0])
+    pedestrian = np.array([3.0, 0.05])
+    speed = heading = 0.0
+    for _ in range(60):
+        obs = _observation(heading=heading, pedestrians=[pedestrian])
+        obs["robot"].update(
+            position=position, speed=np.array([speed, 0.0]), radius=np.array([0.35])
+        )
+        obs["pedestrians"].update(
+            velocities=np.array([[-np.cos(heading), np.sin(heading)]]), radius=np.array([0.28])
+        )
+        velocity = np.asarray(adapter.plan_velocity_world(obs))
+        position = position + 0.1 * velocity
+        pedestrian[0] -= 0.1
+        assert np.linalg.norm(position - pedestrian) >= 0.35 + 0.28
+        speed = float(np.linalg.norm(velocity))
+        if speed > 0.05:
+            heading = float(np.arctan2(velocity[1], velocity[0]))
+        if position[0] > 4.0:
+            break
+    assert position[0] > 4.0
+
+
+def test_orca_fallback_default_processes_pedestrians_before_walls(monkeypatch) -> None:
+    """The first pedestrian bound wins under the legacy projection rule."""
+    monkeypatch.setattr(socnav, "rvo2", None)
+    adapter = orca.ORCAPlannerAdapter(allow_fallback=True)
+    adapter.bind_static_obstacle_points([(-1.02, 0.0)], spacing=0.2)
+    velocity = adapter.plan_velocity_world(_observation(pedestrians=[(0.85, 0.0)]))
+    assert velocity[0] == pytest.approx(-0.25, abs=1e-6)
+
+
+def test_orca_fallback_rejects_invalid_assignment() -> None:
+    """A rejected update must leave the active selector unchanged."""
+    config = socnav.SocNavPlannerConfig()
+    config.orca_minimax_fallback = True
+    with pytest.raises(TypeError, match="orca_minimax_fallback"):
+        config.orca_minimax_fallback = "true"
+    assert config.to_dict()["orca_minimax_fallback"] is True
+    config.orca_minimax_fallback = False
+    assert "orca_minimax_fallback" not in config.to_dict()

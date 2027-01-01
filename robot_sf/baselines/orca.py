@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import asdict, fields
+from dataclasses import fields
 from typing import Any
 
 import numpy as np
@@ -218,7 +218,7 @@ class OrcaPlanner:
         Returns:
             Metadata dict with algorithm, config hash, and status.
         """
-        cfg = asdict(self._config)
+        cfg = self._config.to_dict()
         cfg_hash = hashlib.sha256(json.dumps(cfg, sort_keys=True).encode()).hexdigest()[:16]
         return {
             "algorithm": "orca",

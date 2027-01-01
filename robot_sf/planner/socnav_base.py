@@ -52,6 +52,7 @@ _SOCNAV_CONFIG_INIT_KEYS = frozenset(
         "predictive_occupancy_version",
         "predictive_heading_lattice_version",
         "social_force_creep_braking",
+        "orca_minimax_fallback",
     }
 )
 
@@ -60,15 +61,20 @@ _PREDICTIVE_SCORING_VERSIONS = {
     "predictive_heading_lattice_version": frozenset({"per_step_v1", "horizon_scaled_v2"}),
 }
 
-_SOCNAV_PRIVATE_SELECTORS = frozenset(_PREDICTIVE_SCORING_VERSIONS) | {"sampling_repulsion_weight"}
+_SOCNAV_PRIVATE_SELECTORS = frozenset(_PREDICTIVE_SCORING_VERSIONS) | {
+    "sampling_repulsion_weight",
+    "orca_minimax_fallback",
+}
 
 
 def _resolve_private_selector(name: str, value: Any) -> Any:
-    """Validate versioned prediction selectors; retain legacy sampling weight behavior.
+    """Validate planner selectors on construction and assignment.
 
     Returns:
         Any: The explicit selector value after validation.
     """
+    if name == "orca_minimax_fallback" and not isinstance(value, bool):
+        raise TypeError("orca_minimax_fallback must be a boolean")
     versions = _PREDICTIVE_SCORING_VERSIONS.get(name)
     if versions is not None and value not in versions:
         raise ValueError(f"Unsupported {name}: {value!r}")
@@ -533,6 +539,8 @@ class SocNavPlannerConfig:
     # Keep the optional v2 balance guard out of historical serialized settings.
     # Loose mappings supply raw objects. Only a validated bool reaches the planner.
     social_force_creep_braking: InitVar[object] = field(default=False, kw_only=True)
+    # Validate raw mapping input on assignment. Omit the default from hashes.
+    orca_minimax_fallback: InitVar[object] = field(default=False, kw_only=True)
 
     def __setattr__(self, name: str, value: Any) -> None:
         """Resolve versioned force selectors immediately and retain provenance."""
@@ -614,6 +622,8 @@ class SocNavPlannerConfig:
                     "resolution_independent_v2"
                 )
             self.social_force_creep_braking: bool = creep_braking
+        if len(init_vars) > 6:
+            self.orca_minimax_fallback = init_vars[6]
 
     def __getattribute__(self, name: str) -> Any:
         """Expose the resolved kernel selector without serializing its default.
@@ -631,6 +641,8 @@ class SocNavPlannerConfig:
                 return object.__getattribute__(self, "_predictive_clearance_model")
             except AttributeError:
                 return "center_v1"
+        if name == "orca_minimax_fallback":
+            return getattr(self, "_orca_minimax_fallback", False)
         if name == "sampling_repulsion_weight":
             try:
                 return object.__getattribute__(self, "_sampling_repulsion_weight")
@@ -664,6 +676,8 @@ class SocNavPlannerConfig:
             )
         if self.social_force_creep_braking:
             overrides["social_force_creep_braking"] = True
+        if self.orca_minimax_fallback is True:
+            overrides["orca_minimax_fallback"] = True
         return overrides
 
     def to_dict(self) -> dict[str, Any]:

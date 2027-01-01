@@ -376,7 +376,7 @@ def _build_step_info(meta: dict[str, Any]) -> dict[str, Any]:
 
     Returns:
         Dictionary containing step, meta, collision, success, and is_success flags.
-        Success is defined strictly as full route completion.
+        Success requires route completion without a collision on this step.
     """
     meta.pop("action_space", None)
     collision = bool(
@@ -384,7 +384,7 @@ def _build_step_info(meta: dict[str, Any]) -> dict[str, Any]:
         or meta.get("is_obstacle_collision")
         or meta.get("is_robot_collision")
     )
-    success = bool(meta.get("is_route_complete"))
+    success = bool(meta.get("is_route_complete")) and not collision
     info = {
         "step": meta.get("step"),
         "meta": meta,

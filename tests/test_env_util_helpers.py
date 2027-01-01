@@ -283,3 +283,15 @@ def test_robot_env_flatten_helpers() -> None:
     wrapper.reset_cache()
     flattened = wrapper.next_obs()
     assert "robot_pos" in flattened
+
+
+def test_step_info_collision_takes_priority_over_route_completion() -> None:
+    """Keep the raw goal event even when contact disqualifies the arrival."""
+    arrival = _build_step_info({"is_route_complete": True})
+    assert arrival["success"] is arrival["is_success"] is True
+
+    for contact in ("is_pedestrian_collision", "is_obstacle_collision", "is_robot_collision"):
+        info = _build_step_info({"is_route_complete": True, contact: True})
+        assert info["collision"] is True
+        assert info["meta"]["is_route_complete"] is True
+        assert info["success"] is info["is_success"] is False

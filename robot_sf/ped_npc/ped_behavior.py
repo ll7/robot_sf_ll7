@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from math import cos, dist, pi, sin
+from math import cos, dist, isclose, pi, sin
 from typing import TYPE_CHECKING, Protocol
 
 import numpy as np
@@ -726,7 +726,12 @@ class SinglePedestrianBehavior:
         timeout = runtime.definition.hold_timeout_s
         if timeout is None:
             timeout = DEFAULT_HOLD_TIMEOUT_S
-        if runtime.proximity_hold_elapsed_s >= timeout:
+        # Repeated addition can leave the clock just short of an exact tick.
+        # Scale the tolerance to one tick, independent of the total hold duration.
+        elapsed = runtime.proximity_hold_elapsed_s
+        if elapsed >= timeout or isclose(
+            elapsed, timeout, rel_tol=0.0, abs_tol=1e-9 * self.time_step_s
+        ):
             self._release_proximity_hold(runtime, "timeout")
             return False
         if self._robot_within_hold_radius(runtime):

@@ -237,6 +237,22 @@ def test_proximity_hold_release_times_out_fail_open():
     assert behavior.hold_release_reasons() == {"crosser": "timeout"}
 
 
+@pytest.mark.parametrize(
+    ("timeout", "held_steps"), [(None, 60), (6.0, 60), (7.0, 70), (6.000001, 61)]
+)
+def test_proximity_hold_expires_after_complete_ticks(
+    timeout: float | None, held_steps: int
+) -> None:
+    """Hold for the requested duration, including any genuine fractional tick."""
+    behavior, states = _proximity_hold_behavior([], time_step_s=0.1, hold_timeout_s=timeout)
+    for _ in range(held_steps):
+        behavior.step()
+        assert states[0, 4] == 1.0
+    behavior.step()
+    assert states[0, 4] == 2.0
+    assert behavior.hold_release_reasons() == {"crosser": "timeout"}
+
+
 def test_proximity_hold_reset_reengages_hold():
     """Resetting the behavior re-arms the proximity hold for a new episode."""
     behavior, _ped_states = _proximity_hold_behavior([((2.0, 0.0), 0.0)])

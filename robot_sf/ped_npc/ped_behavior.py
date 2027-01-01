@@ -14,6 +14,7 @@ from robot_sf.common.types import RobotPose, Vec2D, Zone
 from robot_sf.nav.map_config import GlobalRoute, SinglePedestrianDefinition
 from robot_sf.nav.navigation import RouteNavigator
 from robot_sf.nav.spawn_clearance import robot_obstacle_clearance
+from robot_sf.ped_npc.countdown import remaining_after_tick
 from robot_sf.ped_npc.ped_grouping import PedestrianGroupings, PedestrianStates
 from robot_sf.ped_npc.ped_zone import sample_zone
 
@@ -611,9 +612,8 @@ class SinglePedestrianBehavior:
         """
         if runtime.start_delay_remaining_s <= 0:
             return False
-        runtime.start_delay_remaining_s = max(
-            0.0,
-            runtime.start_delay_remaining_s - self.time_step_s,
+        runtime.start_delay_remaining_s = remaining_after_tick(
+            runtime.start_delay_remaining_s, self.time_step_s
         )
         # PySocialForce refreshes max_speeds from the initial state after each update.  Reapply
         # the hold cap before force computation so obstacle forces cannot move a delayed ped.
@@ -661,7 +661,7 @@ class SinglePedestrianBehavior:
         """
         if runtime.wait_remaining_s <= 0:
             return False
-        runtime.wait_remaining_s = max(0.0, runtime.wait_remaining_s - self.time_step_s)
+        runtime.wait_remaining_s = remaining_after_tick(runtime.wait_remaining_s, self.time_step_s)
         self._hold_position(runtime)
         if runtime.wait_remaining_s <= 0 and runtime.waiting_for_advance:
             runtime.waiting_for_advance = False

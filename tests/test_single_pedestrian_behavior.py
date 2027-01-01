@@ -357,3 +357,33 @@ def test_hold_ref_point_coordinates_must_be_finite(hold_ref_point):
             hold_until_robot_within_m=5.5,
             hold_ref_point=hold_ref_point,
         )
+
+
+@pytest.mark.parametrize("at_start", [True, False], ids=["departure", "waypoint"])
+@pytest.mark.parametrize(("duration", "ticks"), [(0.2, 4), (0.200001, 5)])
+def test_fractional_timer_releases_on_expiration_tick(
+    at_start: bool, duration: float, ticks: int
+) -> None:
+    """Four 50 ms ticks cover 200 ms, but a real extra microsecond needs a fifth."""
+    target = (2.0, 0.0)
+    pedestrian = SinglePedestrianDefinition(
+        id="walker",
+        start=(0.0, 0.0),
+        trajectory=[target] if at_start else [(1.0, 0.0), target],
+        start_delay_s=duration if at_start else 0.0,
+        wait_at=[] if at_start else [PedestrianWaitRule(0, duration)],
+    )
+    row = np.zeros((1, 7))
+    if not at_start:
+        row[0, 0] = 1.0
+    states = PedestrianStates(lambda: row)
+    behavior = SinglePedestrianBehavior(
+        states, PedestrianGroupings(states), [pedestrian], single_offset=0, time_step_s=0.05
+    )
+    if not at_start:
+        behavior.step()  # Arrival starts the wait. The countdown begins on the next tick.
+    for _ in range(ticks - 1):
+        behavior.step()
+        np.testing.assert_array_equal(row[0, 4:6], row[0, :2])
+    behavior.step()
+    np.testing.assert_array_equal(row[0, 4:6], target)

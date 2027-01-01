@@ -72,6 +72,7 @@ from robot_sf.benchmark.counterfactual_pair import (
     evaluate_counterfactual_pair,
 )
 from robot_sf.errors import RobotSfError
+from robot_sf.ped_npc.countdown import remaining_after_tick
 
 COMPONENT_ID = "srev22-review-execute"
 COMPONENT_VERSION = "1.0.0"
@@ -1491,7 +1492,7 @@ def _scheduled_start_delay_steps(delay_s: float) -> int:
     remaining_s = delay_s
     steps = 0
     while remaining_s > 0.0:
-        remaining_s = max(0.0, remaining_s - _DT_S)
+        remaining_s = remaining_after_tick(remaining_s, _DT_S)
         steps += 1
     return steps
 

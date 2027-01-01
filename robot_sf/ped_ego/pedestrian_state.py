@@ -60,7 +60,12 @@ class PedestrianState:
     @property
     def max_sim_steps(self) -> int:
         """Calculates the maximum number of simulation steps based on time limit."""
-        return ceil(self.sim_time_limit / self.d_t)
+        # A whole tick count can divide just above an integer, e.g. 2.1 / 0.3.
+        ticks = self.sim_time_limit / self.d_t
+        nearest = round(ticks)
+        if nearest > 0 and math.isclose(ticks, nearest, rel_tol=0.0, abs_tol=1e-9):
+            return nearest
+        return ceil(ticks)
 
     @property
     def is_terminal(self) -> bool:
@@ -114,7 +119,7 @@ class PedestrianState:
             object: The next observation produced by the sensor fusion after advancing one step.
         """
         self.timestep += 1
-        self.sim_time_elapsed += self.d_t
+        self.sim_time_elapsed = self.timestep * self.d_t
         self.is_collision_with_ped = self.ego_ped_occupancy.is_pedestrian_collision
         self.is_collision_with_obst = self.ego_ped_occupancy.is_obstacle_collision
         self.is_collision_with_robot = self.ego_ped_occupancy.is_agent_agent_collision
@@ -122,7 +127,7 @@ class PedestrianState:
         self.is_collision_robot_with_obstacle = self.robot_occupancy.is_obstacle_collision
         self.is_collision_robot_with_pedestrian = self.robot_occupancy.is_pedestrian_collision
         self.distance_to_robot = self.ego_ped_occupancy.distance_to_robot
-        self.is_timeout = self.sim_time_elapsed > self.sim_time_limit
+        self.is_timeout = self.timestep >= self.max_sim_steps
         self.ego_ped_speed = self._extract_linear_speed(self.sensors.robot_speed_sensor())
         self.collision_impact_angle_rad = 0.0
         self.robot_ped_collision_zone = "none"

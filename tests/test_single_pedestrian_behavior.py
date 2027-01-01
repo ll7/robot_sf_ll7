@@ -41,6 +41,27 @@ def test_single_pedestrian_waits_advance_waypoints():
     assert np.allclose(ped_states[0, 4:6], [2.0, 0.0])
 
 
+@pytest.mark.parametrize("scheduled", [False, True])
+def test_zero_wait_still_requests_a_stop(scheduled: bool) -> None:
+    """Omitting a stop advances immediately. Scheduling zero seconds still stops once."""
+    walker = SinglePedestrianDefinition(
+        id="walker",
+        start=(0.0, 0.0),
+        trajectory=[(1.0, 0.0), (2.0, 0.0)],
+        wait_at=[PedestrianWaitRule(0, 0.0)] if scheduled else [],
+    )
+    row = np.array([[1.0, 0.0, 0.2, 0.0, 1.0, 0.0, 0.5]])
+    states = PedestrianStates(lambda: row)
+    behavior = SinglePedestrianBehavior(
+        states, PedestrianGroupings(states), [walker], single_offset=0
+    )
+    behavior.step()
+    if scheduled:
+        np.testing.assert_array_equal(row[0, 2:6], (0.0, 0.0, 1.0, 0.0))
+        behavior.step()
+    np.testing.assert_array_equal(row[0, 4:6], (2.0, 0.0))
+
+
 def test_single_pedestrian_start_delay_releases_to_trajectory():
     """Verify start_delay_s holds a pedestrian before releasing its trajectory."""
     ped = SinglePedestrianDefinition(
@@ -216,6 +237,22 @@ def test_proximity_hold_release_times_out_fail_open():
     assert behavior.hold_release_reasons() == {"crosser": "timeout"}
 
 
+@pytest.mark.parametrize(
+    ("timeout", "held_steps"), [(None, 60), (6.0, 60), (7.0, 70), (6.000001, 61)]
+)
+def test_proximity_hold_expires_after_complete_ticks(
+    timeout: float | None, held_steps: int
+) -> None:
+    """Hold for the requested duration, including any genuine fractional tick."""
+    behavior, states = _proximity_hold_behavior([], time_step_s=0.1, hold_timeout_s=timeout)
+    for _ in range(held_steps):
+        behavior.step()
+        assert states[0, 4] == 1.0
+    behavior.step()
+    assert states[0, 4] == 2.0
+    assert behavior.hold_release_reasons() == {"crosser": "timeout"}
+
+
 def test_proximity_hold_reset_reengages_hold():
     """Resetting the behavior re-arms the proximity hold for a new episode."""
     behavior, _ped_states = _proximity_hold_behavior([((2.0, 0.0), 0.0)])
@@ -336,3 +373,33 @@ def test_hold_ref_point_coordinates_must_be_finite(hold_ref_point):
             hold_until_robot_within_m=5.5,
             hold_ref_point=hold_ref_point,
         )
+
+
+@pytest.mark.parametrize("at_start", [True, False], ids=["departure", "waypoint"])
+@pytest.mark.parametrize(("duration", "ticks"), [(0.2, 4), (0.200001, 5)])
+def test_fractional_timer_releases_on_expiration_tick(
+    at_start: bool, duration: float, ticks: int
+) -> None:
+    """Four 50 ms ticks cover 200 ms, but a real extra microsecond needs a fifth."""
+    target = (2.0, 0.0)
+    pedestrian = SinglePedestrianDefinition(
+        id="walker",
+        start=(0.0, 0.0),
+        trajectory=[target] if at_start else [(1.0, 0.0), target],
+        start_delay_s=duration if at_start else 0.0,
+        wait_at=[] if at_start else [PedestrianWaitRule(0, duration)],
+    )
+    row = np.zeros((1, 7))
+    if not at_start:
+        row[0, 0] = 1.0
+    states = PedestrianStates(lambda: row)
+    behavior = SinglePedestrianBehavior(
+        states, PedestrianGroupings(states), [pedestrian], single_offset=0, time_step_s=0.05
+    )
+    if not at_start:
+        behavior.step()  # Arrival starts the wait. The countdown begins on the next tick.
+    for _ in range(ticks - 1):
+        behavior.step()
+        np.testing.assert_array_equal(row[0, 4:6], row[0, :2])
+    behavior.step()
+    np.testing.assert_array_equal(row[0, 4:6], target)

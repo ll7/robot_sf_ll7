@@ -946,10 +946,13 @@ def test_metric_goal_survives_terminal_waypoint_change(monkeypatch):
     class HandoffEnv(_StepLoopDummyEnv):
         def __init__(self):
             super().__init__()
+            self.simulator.next_goal_pos = [np.array([12.0, 3.0])]
             self.simulator.robot_navs = [SimpleNamespace(waypoints=[(2.0, 0.0), (12.0, 3.0)])]
 
         def step(self, action):
             self.simulator.goal_pos = [np.array([4.0, 0.0])]
+            self.simulator.next_goal_pos = [None]
+            self.simulator.robot_pos = [np.array([0.1, 0.0])]
             self.simulator.robot_navs[0].waypoints[-1] = (99.0, 99.0)
             return super().step(action)
 
@@ -979,9 +982,14 @@ def test_metric_goal_survives_terminal_waypoint_change(monkeypatch):
         algo_meta={"algorithm": "goal"},
         record_forces=True,
         record_planner_decision_trace=False,
-        record_simulation_step_trace=False,
+        record_simulation_step_trace=True,
         single_pedestrian_intent_metadata=[],
         single_pedestrian_vru_metadata=[],
     )
     assert result.goal_vec.tolist() == [12.0, 3.0]
     assert result.initial_goal_distance == pytest.approx(np.sqrt(153.0))
+    # The command used the old targets. The pose and timestamp close the interval.
+    frame = result.simulation_step_trace[0]
+    assert frame["goal"] == {"current": [1.0, 1.0], "next": [12.0, 3.0]}
+    assert frame["robot"]["position"] == [0.1, 0.0]
+    assert frame["time_s"] == pytest.approx(0.1)

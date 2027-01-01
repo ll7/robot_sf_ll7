@@ -83,6 +83,10 @@ def test_nested_translate_path_exact(tmp_path: Path):
     route = next(p for p in converter.path_info if p.label == "ped_route_0_0")
     flat = [c for point in route.coordinates for c in point]
     assert flat == pytest.approx([4.0, 6.0, 14.0, 6.0])
+    # Verify the exported route in both contracts, beyond the parsed path.
+    assert convert_map(svg).ped_routes[0].waypoints == [(0.0, 0.0), (10.0, 0.0)]
+    corrected = convert_map(svg, geometry_contract="corrected")
+    assert corrected.ped_routes[0].waypoints == [(4.0, 6.0), (14.0, 6.0)]
 
 
 def test_nested_translate_circle_exact(tmp_path: Path):

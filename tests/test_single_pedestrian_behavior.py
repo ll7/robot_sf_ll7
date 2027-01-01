@@ -41,6 +41,27 @@ def test_single_pedestrian_waits_advance_waypoints():
     assert np.allclose(ped_states[0, 4:6], [2.0, 0.0])
 
 
+@pytest.mark.parametrize("scheduled", [False, True])
+def test_zero_wait_still_requests_a_stop(scheduled: bool) -> None:
+    """Omitting a stop advances immediately. Scheduling zero seconds still stops once."""
+    walker = SinglePedestrianDefinition(
+        id="walker",
+        start=(0.0, 0.0),
+        trajectory=[(1.0, 0.0), (2.0, 0.0)],
+        wait_at=[PedestrianWaitRule(0, 0.0)] if scheduled else [],
+    )
+    row = np.array([[1.0, 0.0, 0.2, 0.0, 1.0, 0.0, 0.5]])
+    states = PedestrianStates(lambda: row)
+    behavior = SinglePedestrianBehavior(
+        states, PedestrianGroupings(states), [walker], single_offset=0
+    )
+    behavior.step()
+    if scheduled:
+        np.testing.assert_array_equal(row[0, 2:6], (0.0, 0.0, 1.0, 0.0))
+        behavior.step()
+    np.testing.assert_array_equal(row[0, 4:6], (2.0, 0.0))
+
+
 def test_single_pedestrian_start_delay_releases_to_trajectory():
     """Verify start_delay_s holds a pedestrian before releasing its trajectory."""
     ped = SinglePedestrianDefinition(

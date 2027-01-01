@@ -471,8 +471,18 @@ class SimulationSettings:
     group_allocation_mode: InitVar[str] = field(default="legacy", kw_only=True)
     """Group law: legacy (default) or opt-in exact_small_crowd_v1."""
 
+    ignore_robot_on_nonreactive_respawn: InitVar[bool] = field(default=False, kw_only=True)
+    """Omit live robot clearance at route renewal only when robot repulsion is off."""
+
+    @property
+    def guard_route_respawns(self) -> bool:
+        """Whether generated route groups must clear the live robot on renewal."""
+        return self.prf_config.is_active or not self.ignore_robot_on_nonreactive_respawn
+
     def __setattr__(self, name: str, value: Any) -> None:
         """Resolve law assignments immediately and retain selector provenance."""
+        if name == "ignore_robot_on_nonreactive_respawn" and type(value) is not bool:
+            raise TypeError("ignore_robot_on_nonreactive_respawn must be bool")
         if name == "obstacle_force_law":
             resolved, mode = resolve_obstacle_force_law_with_mode(value)
             object.__setattr__(self, name, resolved)
@@ -535,6 +545,8 @@ class SimulationSettings:
             overrides["group_allocation_mode"] = self.group_allocation_mode
         if self.episode_step_limit is not None:
             overrides["episode_step_limit"] = self.episode_step_limit
+        if self.ignore_robot_on_nonreactive_respawn:
+            overrides["ignore_robot_on_nonreactive_respawn"] = True
         return overrides
 
     def to_dict(self) -> dict[str, Any]:
@@ -645,6 +657,8 @@ class SimulationSettings:
             self.episode_step_limit = init_vars[1]
         if len(init_vars) > 2:
             self.group_allocation_mode = init_vars[2]
+        if len(init_vars) > 3:
+            self.ignore_robot_on_nonreactive_respawn = init_vars[3]
         # Check that the simulation time is positive
         if self.sim_time_in_secs <= 0:
             raise ValueError("Simulation length for episodes mustn't be negative or zero!")

@@ -51,6 +51,7 @@ _SOCNAV_CONFIG_INIT_KEYS = frozenset(
         "sampling_repulsion_weight",
         "predictive_occupancy_version",
         "predictive_heading_lattice_version",
+        "social_force_creep_braking",
     }
 )
 
@@ -529,6 +530,9 @@ class SocNavPlannerConfig:
     # robot can brake to a stop before the nearest surface along the swept path.
     sampling_braking_envelope: bool = False
     sampling_braking_margin: float = 0.1
+    # Keep the optional v2 balance guard out of historical serialized settings.
+    # Loose mappings supply raw objects. Only a validated bool reaches the planner.
+    social_force_creep_braking: InitVar[object] = field(default=False, kw_only=True)
 
     def __setattr__(self, name: str, value: Any) -> None:
         """Resolve versioned force selectors immediately and retain provenance."""
@@ -596,6 +600,20 @@ class SocNavPlannerConfig:
             self.predictive_occupancy_version = init_vars[3]
         if len(init_vars) > 4:
             self.predictive_heading_lattice_version = init_vars[4]
+        if len(init_vars) > 5:
+            creep_braking: object = init_vars[5]
+            if not isinstance(creep_braking, bool):
+                raise TypeError("social_force_creep_braking must be a boolean")
+            if (
+                creep_braking
+                and self.social_force_planner_version
+                != SOCIAL_FORCE_PLANNER_RESOLUTION_INDEPENDENT_V2
+            ):
+                raise ValueError(
+                    "social_force_creep_braking requires social_force_planner_version: "
+                    "resolution_independent_v2"
+                )
+            self.social_force_creep_braking: bool = creep_braking
 
     def __getattribute__(self, name: str) -> Any:
         """Expose the resolved kernel selector without serializing its default.
@@ -644,6 +662,8 @@ class SocNavPlannerConfig:
             overrides["predictive_heading_lattice_version"] = (
                 self.predictive_heading_lattice_version
             )
+        if self.social_force_creep_braking:
+            overrides["social_force_creep_braking"] = True
         return overrides
 
     def to_dict(self) -> dict[str, Any]:

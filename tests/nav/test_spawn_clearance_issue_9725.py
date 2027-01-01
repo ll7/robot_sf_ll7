@@ -339,3 +339,24 @@ def test_contact_respawn_never_inserts_overlapping_group() -> None:
     behavior.respawn_group_at_start(gid)
     np.testing.assert_array_equal(states, backup)
     assert behavior.contact_respawn_deferrals == 1
+
+
+def test_record_only_entry_attributes_just_the_touching_member(monkeypatch) -> None:
+    """A later collision with the other member must still count against the planner."""
+    behavior, _groups, gid, states, _ = _route_behavior((0.0, 0.0))
+    behavior.global_ped_offset = 4
+    behavior.set_robot_exclusion(
+        lambda: [((0.0, 0.0), 0.0)], 2.0, record_only_radii=(ROBOT_RADIUS + PED_RADIUS,)
+    )
+    monkeypatch.setattr(
+        "robot_sf.ped_npc.ped_behavior.sample_zone",
+        lambda *args, **kwargs: [(1.6, 0.0), (0.1, 0.0)],
+    )
+    behavior.respawn_group_at_start(gid)
+    touching = int(np.argmin(states[:, 0]))
+    (event,) = behavior.respawn_overlap_events
+    assert event["ped_rows"] == [4 + touching]
+    assert event["positions"] == [[0.1, 0.0]]
+    behavior.reset_at_start = True
+    behavior.reset()
+    assert not behavior.respawn_overlap_events

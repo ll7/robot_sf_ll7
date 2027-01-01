@@ -2,7 +2,12 @@
 
 This planner reuses the learned pedestrian predictor from the predictive
 planner, but optimizes a short action sequence instead of a single lattice
-command. The executed control is the first action of the best sampled sequence.
+command. The best sampled first action competes with the prediction planner
+and stop. Set ``turn_at_rest_enabled: true`` to let a stationary robot compare
+a feasible stop with a turn toward the goal after ordinary arbitration and
+progress escape. Only this comparison omits the repeated anchor penalty.
+Rest means absolute linear speed below 1 mm/s, including while turning.
+The default is off. Static recovery and all-infeasible handling are unchanged.
 """
 
 from __future__ import annotations
@@ -38,10 +43,18 @@ from robot_sf.planner.socnav import (
 from robot_sf.planner.socnav_base import _SOCNAV_CONFIG_INIT_KEYS
 from robot_sf.robot.differential_drive import DifferentialDriveSettings
 
+_REST_SPEED_MPS = 1e-3
 _DEFAULT_ITERATIONS = 4
 _DEFAULT_GOAL_PROGRESS_WEIGHT = 6.0
 _DEFAULT_CLEARANCE_WEIGHT = 3.0
 _DEFAULT_PROGRESS_ESCAPE_DISTANCE_M = 1.2
+
+
+def _validate_turn_at_rest(value: object) -> bool:
+    """Return the option unchanged, rejecting non-boolean configuration values."""
+    if not isinstance(value, bool):
+        raise TypeError("turn_at_rest_enabled must be a boolean")
+    return value
 
 
 def _wrap_angle_batch(angle: np.ndarray) -> np.ndarray:
@@ -93,9 +106,11 @@ class PredictiveMPPIConfig:
     progress_escape_speed: float = 0.55
     progress_escape_heading_gain: float = 1.5
     clearance_model: str = CENTER_CLEARANCE_V1
+    turn_at_rest_enabled: bool = False
 
     def __post_init__(self) -> None:
         """Validate route selection and physical geometry before execution."""
+        _validate_turn_at_rest(self.turn_at_rest_enabled)
         validate_goal_target_version(self.goal_target_version)
         validate_clearance_model(self.clearance_model)
         radii = {
@@ -813,6 +828,50 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
             )
         return None
 
+    def _goal_rotation(
+        self, robot_pos: np.ndarray, heading: float, goal: np.ndarray
+    ) -> tuple[float, float]:
+        """Turn toward the goal within the configured yaw limit.
+
+        Returns:
+            tuple: Zero forward speed and signed yaw rate.
+        """
+        target_heading = float(np.arctan2(goal[1] - robot_pos[1], goal[0] - robot_pos[0]))
+        turn = float(
+            np.clip(
+                _wrap_angle(target_heading - heading),
+                -self.config.max_angular_speed,
+                self.config.max_angular_speed,
+            )
+        )
+        return 0.0, turn
+
+    def _turn_from_stop(self, action, cost, *, speed, horizon, recovering, **rollout):
+        """Compare a stationary stop and a goal-facing turn on equal terms.
+
+        Returns:
+            tuple: Command and cost, retaining the original choice on a tie.
+        """
+        if not self.config.turn_at_rest_enabled or recovering:
+            return action, cost
+        if not np.isfinite(speed) or abs(speed) >= _REST_SPEED_MPS:
+            return action, cost
+        if np.any(action != 0.0) or cost >= self.config.invalid_sequence_cost:
+            return action, cost
+
+        def unbiased_cost(command: Any) -> float:
+            # Anchoring a held command to itself removes only the per-step
+            # proposal penalty. Smoothness and all hard checks still apply.
+            return self._sequence_rollout(
+                self._constant_sequence(command, horizon), anchor_action=command, **rollout
+            )
+
+        rotation = self._goal_rotation(rollout["robot_pos"], rollout["heading"], rollout["goal"])
+        turn_cost = unbiased_cost(rotation)
+        if turn_cost < self.config.invalid_sequence_cost and turn_cost < unbiased_cost((0.0, 0.0)):
+            return np.asarray(rotation), turn_cost
+        return action, cost
+
     def _recovery_rotation(  # noqa: PLR0913
         self,
         current_obs,
@@ -833,15 +892,7 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
         """
         if not self._in_static_recovery(current_obs):
             return None
-        target_heading = float(np.arctan2(goal[1] - robot_pos[1], goal[0] - robot_pos[0]))
-        turn = float(
-            np.clip(
-                _wrap_angle(target_heading - heading),
-                -self.config.max_angular_speed,
-                self.config.max_angular_speed,
-            )
-        )
-        rotation = (0.0, turn)
+        rotation = self._goal_rotation(robot_pos, heading, goal)
         cost = self._sequence_rollout(
             self._constant_sequence(rotation, horizon),
             robot_pos=robot_pos,
@@ -905,13 +956,13 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
         )
 
     def plan(self, observation: dict[str, object]) -> tuple[float, float]:  # noqa: PLR0915
-        """Return the first action from the best sampled control sequence."""
+        """Return the selected sampled or fixed-action command."""
         self._no_admissible_command = False
         self._recovery_kind = None
         self._recovery_command = False
         # Recovery rollouts consume observed speed and yaw rate, including
         # sampled/anchor/stop sequences, rather than assuming the body is at rest.
-        robot_pos, heading, _, goal = self._extract_state(observation)
+        robot_pos, heading, speed, goal = self._extract_state(observation)
         self._last_target_xy = (float(goal[0]), float(goal[1]))
         if float(np.linalg.norm(goal - robot_pos)) <= float(self.config.goal_tolerance):
             return 0.0, 0.0
@@ -1097,6 +1148,20 @@ class PredictiveMPPIAdapter(OccupancyAwarePlannerMixin):
                 if forced_cost < float(self.config.invalid_sequence_cost):
                     action = forced_action
                     selected_cost = forced_cost
+        action, selected_cost = self._turn_from_stop(
+            action,
+            selected_cost,
+            speed=speed,
+            recovering=recovery_rotation is not None,
+            horizon=horizon,
+            robot_pos=robot_pos,
+            heading=heading,
+            goal=goal,
+            future=future,
+            mask=mask,
+            observation=observation,
+            grid_payload=grid_payload,
+        )
         self._record_admissibility(current_obs, selected_cost)
         if self._no_admissible_command:
             action, self._recovery_kind = max(
@@ -1197,6 +1262,7 @@ def build_predictive_mppi_config(cfg: dict[str, object] | None) -> PredictiveMPP
         ttc_weight=float(cfg.get("ttc_weight", 0.45)),
         occupancy_weight=float(cfg.get("occupancy_weight", 0.35)),
         anchor_bias_weight=float(cfg.get("anchor_bias_weight", 0.08)),
+        turn_at_rest_enabled=_validate_turn_at_rest(cfg.get("turn_at_rest_enabled", False)),
         progress_escape_enabled=bool(cfg.get("progress_escape_enabled", True)),
         progress_escape_distance=float(
             cfg.get("progress_escape_distance", _DEFAULT_PROGRESS_ESCAPE_DISTANCE_M)

@@ -175,6 +175,7 @@ class FollowRouteBehavior:
     respawn_epochs: dict[int, int] = field(default_factory=dict)
     """Per local pedestrian id: route respawns this episode (identity-change signal, #10262)."""
 
+    _record_only_radii: tuple[float, ...] = field(init=False, default=(), repr=False)
     contact_respawn_deferrals: int = field(init=False, default=0)
     _contact_spawn_state: PedestrianStates | None = field(init=False, default=None, repr=False)
     _contact_spawn_radius: float = field(init=False, default=0.0, repr=False)
@@ -261,8 +262,11 @@ class FollowRouteBehavior:
         self,
         provider: Callable[[], list[RobotPose]] | None,
         exclusion_radius: float,
+        *,
+        record_only_radii: tuple[float, ...] = (),
     ) -> None:
-        """Bind the robot pose provider and footprint radius used to guard respawns."""
+        """Guard entries by default, or only record contact at each supplied radius."""
+        self._record_only_radii = record_only_radii
         self.robot_pose_provider = provider
         self.robot_exclusion_radius = float(exclusion_radius)
 
@@ -272,7 +276,11 @@ class FollowRouteBehavior:
         Returns:
             One prepared disk of radius ``robot_exclusion_radius`` per robot.
         """
-        if self.robot_pose_provider is None or self.robot_exclusion_radius <= 0.0:
+        if (
+            self._record_only_radii
+            or self.robot_pose_provider is None
+            or self.robot_exclusion_radius <= 0.0
+        ):
             return []
         # Circumscribe the circle so the polygonal buffer never undercuts the radius.
         radius = self.robot_exclusion_radius / cos(pi / 64.0)
@@ -324,6 +332,28 @@ class FollowRouteBehavior:
             for gid in self.navigators.keys():
                 self.respawn_group_at_start(gid, guard_robot=False)
 
+    def _record_respawn_overlap(self, gid: int, positions: list[Vec2D]) -> None:
+        """Record affected rows in the same order used by reposition_group."""
+        members = list(zip(self.groups.groups[gid], positions, strict=True))
+        if self._record_only_radii and self.robot_pose_provider is not None:
+            # Admission ignores the robot, but only actual contacts invalidate a run.
+            robots = list(zip(self.robot_pose_provider(), self._record_only_radii, strict=True))
+            members = [
+                (pid, point)
+                for pid, point in members
+                if any(dist(point, xy) <= radius for (xy, _), radius in robots)
+            ]
+        if not members:
+            return
+        self.respawn_overlap_events.append(
+            {
+                "group_id": int(gid),
+                "ped_rows": sorted(int(pid) + int(self.global_ped_offset) for pid, _ in members),
+                "step": int(self.step_count),
+                "positions": [list(map(float, p)) for _, p in members],
+            }
+        )
+
     def respawn_group_at_start(self, gid: int, *, guard_robot: bool = True) -> None:
         """
         Respawn a group at the start of its route.
@@ -332,8 +362,11 @@ class FollowRouteBehavior:
         when provided), and it is redirected to the first waypoint of its route.
         The waypoint ID of its navigator is reset to 0.
 
-        When a robot pose provider is bound and ``guard_robot`` is true, the legacy
-        spawn sample is drawn first; if it clears every robot footprint it is used
+        In record-only mode an entry is accepted without robot clearance. Physical
+        overlaps still enter the ledger. Reset skips both checks until poses are valid.
+
+        When guarding a route renewal, the legacy spawn sample is drawn first.
+        If it clears every robot footprint it is used
         unchanged, so the random stream is identical to the unguarded behavior. Only a
         sample that lands inside a footprint is replaced by a guarded resample. If the
         robot covers the whole spawn zone, the first (legacy) sample is kept and the
@@ -379,17 +412,9 @@ class FollowRouteBehavior:
                         "keeping the unguarded spawn sample (issue #9725).",
                         gid=gid,
                     )
-                    self.respawn_overlap_events.append(
-                        {
-                            "group_id": int(gid),
-                            "ped_rows": sorted(
-                                int(pid) + int(self.global_ped_offset)
-                                for pid in self.groups.groups[gid]
-                            ),
-                            "step": int(self.step_count),
-                            "positions": [list(map(float, p)) for p in spawn_positions],
-                        }
-                    )
+                    self._record_respawn_overlap(gid, spawn_positions)
+        if guard_robot and self._record_only_radii:
+            self._record_respawn_overlap(gid, spawn_positions)
         self.groups.reposition_group(gid, spawn_positions)
         self.groups.redirect_group(gid, nav.waypoints[0])
         nav.waypoint_id = 0

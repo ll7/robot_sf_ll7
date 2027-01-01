@@ -4,6 +4,48 @@ This document defines the observation schemas used by Robot SF environments. It 
 source of truth for shapes, keys, and normalization conventions expected by policies
 and downstream tooling.
 
+## Simulation steps and recorded targets
+
+- **Order.** In RobotEnv, pedestrian controllers and forces use the preceding robot pose.
+  Pedestrians integrate first, then the robot moves and navigation advances. The returned
+  observation describes the updated state. With `action_latency_steps=N`, the queue applies
+  zero actions for the first N steps and the first request on step N + 1.
+- **Trace time.** For zero-based map-runner step `i`, `goal.current` and `goal.next` are
+  sampled before policy inference, at `i * dt`. The same row's `time_s`, poses and contact
+  flags describe the endpoint, `(i + 1) * dt`. At a waypoint switch, compare those goals
+  with the index before motion. A planner may select a different `planner_target_xy`.
+- **Contact.** RobotEnv tests endpoint geometry. A first hit is reported at that sample.
+  A brief overlap between clear endpoints can go undetected. Tangency counts when the
+  computed distances are equal, and decimal inputs can round to either side. The map
+  runner gives collision priority over arrival and arrival over the step budget. Raw
+  event flags can coincide.
+- **Finer check.** To probe a 100 ms interval, set `simulation_config.time_per_step_in_secs`
+  to `0.05`, double any explicit step budget and apply the same acceleration on both
+  steps, stopping on termination. Scale step-based delays to preserve elapsed time.
+  Each step also updates dynamics, timers and sensing. An intermediate sighting can
+  therefore affect the next decision through memory.
+
+### Routes and pedestrian schedules
+
+- **SVG coordinates.** The default `legacy` import ignores transforms. For translated
+  groups use `convert_map(path, geometry_contract="corrected")` or set
+  `map_geometry_contract: corrected` with an SVG `map_file`. Nested translations add.
+  Unsupported transforms raise an error in corrected mode.
+- **Navigation.** The robot radius plus `goal_radius` sets the switching distance and
+  can shift the initial target along the route. A switch advances at most one waypoint
+  and does not guarantee line of sight. With `footprint_clearance_v1`, final target
+  sampling also checks the body radius plus the clearance margin.
+- **Arrival.** Robot routes can finish with intermediate points pending.
+  `waypoint_radius_v1` checks distance to the final point. `goal_zone_entry_v1` checks
+  whether the centre lies in the goal rectangle, including its boundary.
+- **Waits.** A start delay counts down before integration, so movement can appear on
+  the expiration step. A scheduled zero-second waypoint wait still requests a stop
+  on arrival. Omit the wait rule to advance immediately.
+- **Pairing.** Turning off robot repulsion leaves pedestrian interactions and explicit
+  robot-relative roles active. Matching random inputs do not guarantee identical
+  placements after radius or density changes, or aligned draws after different
+  numbers of renewals or noisy measurements.
+
 ## Default Observation Mode (`ObservationMode.DEFAULT_GYM`)
 
 **Producer:** `robot_sf/sensor/sensor_fusion.py`  
@@ -214,6 +256,16 @@ Each metadata key is prefixed with `occupancy_grid_meta_`:
 - `occupancy_grid_meta_robot_pose` - `(3,)`
 
 Sources: `robot_sf/nav/occupancy_grid.py`, `robot_sf/gym_env/robot_env.py`.
+
+## Route replacement and robot clearance
+
+Generated route groups normally avoid the live robot when they re-enter, even with pedestrian
+repulsion off. To remove this dependence in a map-runner scenario, set
+`peds_have_robot_repulsion: false` and `simulation_config.ignore_robot_on_nonreactive_respawn: true`.
+Physical overlaps at re-entry still appear in the spawn ledger. A matching collision within
+one second invalidates an incomplete run under the existing spawn-validity rule. Merely
+entering the reaction buffer does not. Reset clearance, walls, pedestrian clearance rules,
+collision detection and explicitly robot-relative roles are unchanged.
 
 ## Configuration Hooks
 

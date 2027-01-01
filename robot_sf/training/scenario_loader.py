@@ -2879,6 +2879,7 @@ def _set_simulation_override_attr(
         "pedestrian_uncertainty_envelope_enabled",
         "oracle_force_trace_enabled",
         "sampler_capture_enabled",
+        "ignore_robot_on_nonreactive_respawn",
     }:
         setattr(
             config.sim_config,
@@ -3029,6 +3030,7 @@ _SIMULATION_OVERRIDE_ATTRS = (
     "zanlungo_collision_prediction",
     "anisotropic_fov",
     "alignment_torque",
+    "ignore_robot_on_nonreactive_respawn",
     "route_spawn_distribution",
     "route_spawn_jitter_frac",
     "route_spawn_seed",

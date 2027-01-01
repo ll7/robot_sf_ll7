@@ -406,3 +406,29 @@ def test_checkpoint_capacity_rejects_extra_agents_before_tensorflow(columns, slo
     np.testing.assert_array_equal(model.predict(np.ones((1, columns))), [[0.25, 0.75]])
     assert len(calls) == 1
     assert calls[0]["feed_dict"]["input"].shape == (1, columns)
+
+
+@pytest.mark.parametrize(
+    ("options", "expected"),
+    [({}, [1.0, 2.0]), ({"sacadrl_sorting_method": "closest_last"}, [2.0, 1.0])],
+)
+def test_network_receives_nearest_agents_in_configured_order(monkeypatch, options, expected):
+    """Truncate to the nearest pair before ordering the rows passed to inference."""
+    adapter = sacadrl.SACADRLPlannerAdapter(
+        sacadrl.SocNavPlannerConfig(sacadrl_max_other_agents=2, **options)
+    )
+    inputs = []
+
+    def predict(batch):
+        inputs.append(batch.copy())
+        return np.ones((1, 1))
+
+    model = SimpleNamespace(predict=predict, actions=np.array([[1.0, 0.0]]))
+    monkeypatch.setattr(adapter, "_ensure_model", lambda: model)
+    adapter.plan(_observation(pedestrians=[[2.0, 0.0], [8.0, 0.0], [1.0, 0.0]]))
+
+    (batch,) = inputs
+    assert batch[0, 0] == 2
+    # Five host features precede seven features per pedestrian. With a goal
+    # on the x axis, the first feature of each row is the pedestrian's x.
+    np.testing.assert_array_equal(batch[0, 5::7], expected)

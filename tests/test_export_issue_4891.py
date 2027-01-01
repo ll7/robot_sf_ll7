@@ -6,6 +6,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -462,13 +463,15 @@ class TestPinGeneratedAt:
         )
         bundle_dir = tmp_path / "bundle"
         bundle_dir.mkdir()
+        before = datetime.now(UTC)
         _export_module.write_bundle(
             episode_record=record,
             selection=sel,
             output_dir=bundle_dir,
         )
         meta = json.loads((bundle_dir / "metadata.json").read_text(encoding="utf-8"))
-        assert "2026" in meta["generated_at_utc"]
+        generated = datetime.fromisoformat(meta["generated_at_utc"])
+        assert before <= generated <= datetime.now(UTC)
 
     def test_distance_convention_field_is_center_center(self, tmp_path: Path) -> None:
         """Issue #5141: min_robot_ped_distance_m is center-to-center; declare it."""

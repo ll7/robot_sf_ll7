@@ -1,6 +1,7 @@
 """Tests for pedestrian speed metadata emitted by PedestrianState."""
 
 import numpy as np
+import pytest
 
 from robot_sf.ped_ego.pedestrian_state import PedestrianState
 
@@ -222,16 +223,39 @@ def test_pedestrian_state_reset_clears_flags_and_returns_initial_obs() -> None:
     assert state.is_terminal is False
 
 
-def test_pedestrian_state_max_steps_and_terminal_flags() -> None:
-    """Expose max-step rounding and terminal evaluation across all terminal flags."""
-    state = PedestrianState(
+def _timed_state(dt: float, limit: float) -> PedestrianState:
+    """Build a controlled pedestrian with no collisions or goal arrivals."""
+    return PedestrianState(
         robot_occupancy=_DummyRobotOccupancy(),
         ego_ped_occupancy=_DummyEgoPedOccupancy(),
         sensors=_DummySensors(speed=0.0),
-        d_t=0.3,
-        sim_time_limit=1.0,
+        d_t=dt,
+        sim_time_limit=limit,
     )
 
+
+@pytest.mark.parametrize(
+    ("dt", "limit", "steps"),
+    [(0.1, 8.0, 80), (0.1, 20.0, 200), (0.25, 1.0, 4), (0.3, 2.1, 7), (0.1, 8.000001, 81)],
+)
+def test_controlled_pedestrian_timeout_boundary(dt: float, limit: float, steps: int) -> None:
+    """The first tick reaching the limit must agree with the reported budget."""
+    state = _timed_state(dt, limit)
+    state.reset()
+    assert state.max_sim_steps == steps
+    for _ in range(steps - 1):
+        state.step()
+        assert not state.is_terminal
+    state.step()
+    assert state.is_timeout
+    assert state.is_terminal
+    assert state.meta_dict()["is_timesteps_exceeded"]
+    assert state.timestep == steps
+
+
+def test_pedestrian_state_max_steps_and_terminal_flags() -> None:
+    """Expose max-step rounding and terminal evaluation across all terminal flags."""
+    state = _timed_state(0.3, 1.0)
     assert state.max_sim_steps == 4
 
     terminal_flags = [
